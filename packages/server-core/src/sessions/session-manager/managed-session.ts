@@ -27,6 +27,7 @@ import { type ThinkingLevel, normalizeThinkingLevel } from '@nexgile/shared/agen
 import type { SuggestionTrace } from '../../decisions/suggestions'
 import type { DecisionResult } from '@nexgile/shared/decisions'
 import type { IntentDetection } from '@nexgile/shared/agent/intent'
+import type { HookChat } from './hook-chats'
 import { sessionLog } from './runtime'
 
 /** Agent type - unified backend interface for all providers */
@@ -286,6 +287,8 @@ export interface ManagedSession {
   messageCount?: number
   /** The person's message in whose turn they last refused an action: no next message is guessed after it */
   refusedAfterMessageId?: string
+  /** The chats this session's hooks with `newChat` started, one for each hook and file (runtime-only, hook-chats.ts) */
+  hookChats?: Map<string, Promise<HookChat>>
   // Message queue for handling new messages while processing
   // When a message arrives during processing, we interrupt and queue
   messageQueue: Array<{

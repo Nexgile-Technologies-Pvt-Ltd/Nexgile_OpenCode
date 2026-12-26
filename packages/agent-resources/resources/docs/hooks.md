@@ -268,7 +268,7 @@ The Coding Agent ignores them; OpenCode runs them as before.
 | `name` | The name the Hooks panel shows (else `description`, else the id). |
 | Events `preTaskExecution`, `postTaskExecution` | Around each task of a spec run (see "Spec task events"). `matcher.subjects` takes spec names or globs. |
 | Event `manual` | Runs only when you press **Run** on the hook's page. |
-| `"newChat": true` (agent hooks) | Starts a new chat with the hook's `prompt` (the file's path and what happened to it follow), instead of adding to the running conversation. What an agent action on a file trigger did. |
+| `"newChat": true` (agent hooks) | Starts a new chat with the hook's `prompt` (the file's path and what happened to it follow), instead of adding to the running conversation. What an agent action on a file trigger did. The chat has the hook's and the file's name. When the same chat saves that file again, the hook goes on in the chat it started, until you write there, archive it or delete it. |
 | Agent hooks on other events | An agent hook on TaskStart, UserPromptSubmit, PreToolUse, PreCompact, PostCompact, Stop or the spec task events adds its `prompt` to the conversation (on Stop: a follow-up turn), as OpenCode's agent action did. |
 | `confirm` (Stop hooks) | `true` or `{ "message", "options": [{ "label", "value" }] }` (at most 10): the chat asks before the hook runs, and the choice reaches it as `NEXGILE_CONFIRM_VALUE` / `NEXGILE_CONFIRM_LABEL` (commands) or `{{confirm.value}}` / `{{confirm.label}}` (prompts). |
 
@@ -496,7 +496,7 @@ only in the migration report, which says what each hook file had.
 
 A command hook follows the hooks.json contract above (event JSON on stdin,
 exit 2 blocks, a JSON answer hands the agent text). An agent hook hands the
-agent its `prompt`; on a file event with `newChat` it starts a new chat instead.
+agent its `prompt`; on a file event with `newChat` it starts a new chat instead, one for each file.
 
 ### Spec task events
 

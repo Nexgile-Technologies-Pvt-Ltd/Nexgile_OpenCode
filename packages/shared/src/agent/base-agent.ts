@@ -439,7 +439,7 @@ export abstract class BaseAgent implements AgentBackend {
    * Starts a new chat for a hooks.json agent hook with `newChat` (OpenCode
    * extension, MSH-20), as the older file hooks' agent action did. Set by the host.
    */
-  onHookStartChat: ((request: { hookId: string; scope: string; name: string; event: string; prompt: string }) => Promise<{ sessionId?: string }>) | null = null;
+  onHookStartChat: ((request: { hookId: string; scope: string; name: string; event: string; prompt: string; filePath?: string }) => Promise<{ sessionId?: string }>) | null = null;
 
   // ============================================================
   // Constructor
@@ -913,9 +913,9 @@ export abstract class BaseAgent implements AgentBackend {
         // mcp_tool hooks (MSH-13): a tool of a source connected in this session
         callMcpTool: createPoolMcpToolCaller(() => this.config.mcpPool),
         // OpenCode's agent hooks with `newChat` (MSH-20): the host starts the chat
-        startChat: async ({ loaded, event, prompt }) => {
+        startChat: async ({ loaded, event, prompt, filePath }) => {
           if (!this.onHookStartChat) throw new Error('this session cannot start chats');
-          return this.onHookStartChat({ hookId: loaded.hook.id, scope: loaded.scope, name: loaded.hook.name ?? loaded.hook.id, event, prompt });
+          return this.onHookStartChat({ hookId: loaded.hook.id, scope: loaded.scope, name: loaded.hook.name ?? loaded.hook.id, event, prompt, ...(filePath ? { filePath } : {}) });
         },
       });
     }

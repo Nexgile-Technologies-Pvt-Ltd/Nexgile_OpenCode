@@ -97,6 +97,7 @@ import * as handoff from './session-manager/handoff'
 import * as pullRequests from './session-manager/pull-requests'
 import * as processEventModule from './session-manager/process-event'
 import * as hookConfirm from './session-manager/hook-confirm'
+import * as hookChats from './session-manager/hook-chats'
 import * as skillProposals from './session-manager/skill-proposals'
 import * as promptSuggestions from './session-manager/prompt-suggestions'
 import * as eventStream from './session-manager/event-stream'
@@ -1509,6 +1510,11 @@ export class SessionManager implements ISessionManager {
   /** Answer an Agent Stop hook's confirm card (E7-5): an option's value, or null to skip. */
   respondHookConfirm(sessionId: string, messageId: string, value: string | null): Promise<HookConfirmState | null> {
     return hookConfirm.respondHookConfirm.call(this, sessionId, messageId, value)
+  }
+
+  /** A hook with `newChat`: a chat of its own, one for each file it runs for. */
+  startHookChat(managed: ManagedSession, request: hookChats.HookChatRequest): Promise<{ sessionId: string }> {
+    return hookChats.startHookChat.call(this, managed, request)
   }
 
   /** Suggest skills from my work (SKL-08): judge a completed turn, adding a card when there is a suggestion. */
