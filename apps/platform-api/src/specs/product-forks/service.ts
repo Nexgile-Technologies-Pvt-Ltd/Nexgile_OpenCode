@@ -26,7 +26,7 @@ import { said } from './events.ts'
 import { queueNextLook } from './look.ts'
 import { queueReading } from './reading.ts'
 import { canBeSaid, isWithout, suggestedOf } from './variants.ts'
-import { deleteOthers, insertComparison, lockForks, readCell, readCells, readComparison, readComparisons, readForks, writeCell, writeComparison, writeForks, type CellRow, type ComparisonRow, type ForkRow as StoredFork } from './store.ts'
+import { deleteOthers, insertComparison, lockForks, readCell, readCells, readComparison, readComparisons, readForks, readingCost, writeCell, writeComparison, writeForks, type CellRow, type ComparisonRow, type ForkRow as StoredFork } from './store.ts'
 
 const refused = (reason: ForkRefusal, message: string, details: Record<string, unknown> = {}) => new ApiError('conflict', message, { details: { reason, ...details } })
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
@@ -179,7 +179,7 @@ export async function forksJson(tx: OrgTx, projectId: string, viewer: ForkViewer
     return p ? { id: p.id, name: p.name?.slice(0, 200) ?? null } : null
   }
   // what the forks before cost says what the next one will
-  const ended = [...cells.values()].flat().filter((c) => c.state === 'done').map((c) => ({ files: filesOf(c), costUsd: c.costUsd }))
+  const ended = [...cells.values()].flat().filter((c) => c.state === 'done').map((c) => ({ files: filesOf(c), costUsd: readingCost(c) }))
   const may = viewer.enabled && viewer.mayCompare
 
   const columns = forks.map((f, i): ProductFork => {

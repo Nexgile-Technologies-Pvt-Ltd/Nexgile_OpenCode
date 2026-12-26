@@ -1661,7 +1661,7 @@ function forkFixture(make: (p: { projectId: string; baseId: string; forkId: stri
           const [comparison] = await readComparisons(tx, p.projectId)
           const code = { path: 'a-secret-forked.ts', from: 1, to: 2 }
           const files = { same: 0, changed: 1, missing: 0, only: 0 }
-          await insertCells(tx, comparison!, [{ position: 1, documentId: doc.id, area: null, verdict: 'different', cause: 'fork', reason: null, files, pairs: [{ base: code.path, fork: code.path, cause: 'fork' }], places: [{ kind: 'different', cause: 'fork', base: code, fork: code }], morePlaces: 0, digest: '0'.repeat(64), state: 'waiting', error: null, findings: [] }], at)
+          await insertCells(tx, comparison!, [{ position: 1, documentId: doc.id, area: null, verdict: 'different', cause: 'fork', reason: null, files, pairs: [{ base: code.path, fork: code.path, cause: 'fork' }], places: [{ kind: 'different', cause: 'fork', base: code, fork: code }], morePlaces: 0, digest: '0'.repeat(64), costBeforeUsd: 0, state: 'waiting', error: null, findings: [] }], at)
           const [cell] = await readCells(tx, [comparison!.id])
           await writeCell(tx, { ...cell!, state: 'failed', error: 'no_answer', findings: [{ kind: 'different', cause: 'fork', title: words.title, ref: null, rule: null, ruleText: null, valueName: null, suggestionId: null, base: { says: words.base, code }, fork: { says: words.fork, code } }] }, at)
           await writeComparison(tx, { ...comparison!, state: 'reading', baseCommit: 'a'.repeat(40), forkCommit: 'b'.repeat(40), history: 'none', files, lookedAt: at }, at)

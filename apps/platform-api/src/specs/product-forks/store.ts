@@ -73,10 +73,14 @@ export interface CellRow {
   findings: StoredFinding[]
   /** SCP-10: the last suggestion that the whole feature is not for the fork. */
   suggestionId: string | null
-  /** Of all tries, and of those before the last one. */
+  /** Of all tries for this comparison. */
   costUsd: number
+  /** Of the tries before the last one; of findings that were kept from the comparison before: what reading them cost then. */
   costBeforeUsd: number
 }
+
+/** What it cost to read what the cell says, for this comparison or for one before that said the same. */
+export const readingCost = (c: Pick<CellRow, 'costUsd' | 'costBeforeUsd'>): number => c.costUsd || c.costBeforeUsd
 
 /** A cell with the files the agent reads and the lines a person opens. */
 export interface WholeCell extends CellRow {
@@ -167,7 +171,7 @@ export async function readCell(tx: OrgTx, by: { id: string } | { jobId: string }
   return row ?? null
 }
 
-export type NewCell = Omit<WholeCell, 'id' | 'comparisonId' | 'agentJobId' | 'suggestionId' | 'costUsd' | 'costBeforeUsd'>
+export type NewCell = Omit<WholeCell, 'id' | 'comparisonId' | 'agentJobId' | 'suggestionId' | 'costUsd'>
 
 /** Cells in one statement: one can name some hundred files. */
 const CELLS_AT_ONCE = 50
@@ -177,11 +181,11 @@ export async function insertCells(tx: OrgTx, comparison: Pick<ComparisonRow, 'id
   for (let i = 0; i < cells.length; i += CELLS_AT_ONCE) {
     const rows = cells.slice(i, i + CELLS_AT_ONCE).map((c) => ({ ...c, id: Bun.randomUUIDv7() }))
     await tx.named('specs.product_forks.cells_insert')`
-      insert into fork_comparison_items (id, org_id, project_id, comparison_id, position, document_id, area, verdict, cause, reason, files_same, files_changed, files_missing, files_only, pairs, places, more_places, digest, state, error, findings, read_at, created_at, updated_at)
+      insert into fork_comparison_items (id, org_id, project_id, comparison_id, position, document_id, area, verdict, cause, reason, files_same, files_changed, files_missing, files_only, pairs, places, more_places, digest, state, error, findings, cost_before_usd, read_at, created_at, updated_at)
       select w.id, ${tx.orgId}, ${comparison.projectId}, ${comparison.id}, w.position, w."documentId", w.area, w.verdict, w.cause, w.reason, (w.files->>'same')::int, (w.files->>'changed')::int, (w.files->>'missing')::int, (w.files->>'only')::int,
-        w.pairs, w.places, w."morePlaces", w.digest, w.state, w.error, w.findings, case when w.state = 'done' then ${at}::timestamptz end, ${at}, ${at}
+        w.pairs, w.places, w."morePlaces", w.digest, w.state, w.error, w.findings, w."costBeforeUsd", case when w.state = 'done' then ${at}::timestamptz end, ${at}, ${at}
       from jsonb_to_recordset((${{ v: rows }}::jsonb) -> 'v')
-        as w(id uuid, position int, "documentId" uuid, area text, verdict text, cause text, reason text, files jsonb, pairs jsonb, places jsonb, "morePlaces" int, digest text, state text, error text, findings jsonb)
+        as w(id uuid, position int, "documentId" uuid, area text, verdict text, cause text, reason text, files jsonb, pairs jsonb, places jsonb, "morePlaces" int, digest text, state text, error text, findings jsonb, "costBeforeUsd" numeric)
       where w."documentId" is null or exists (select 1 from spec_documents d where d.org_id = ${tx.orgId} and d.id = w."documentId" and d.deleted_at is null)`
   }
 }

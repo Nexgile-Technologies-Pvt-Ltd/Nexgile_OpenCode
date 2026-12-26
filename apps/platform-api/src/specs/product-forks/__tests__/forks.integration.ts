@@ -521,6 +521,21 @@ test('a feature whose rules changed since: an answer that no longer fits them is
   expect(states(await compare(s))).toEqual(['Südhafen done'])
 })
 
+test('what reading cost here before says what the next reading will cost, also when it was for a comparison before', async () => {
+  written()
+  const s = await scene({ forks: [NORDWIND, SUEDHAFEN] })
+  // four features were read, a file and a quarter of a dollar each
+  await compare(s)
+  await read(s)
+  // compared twice more, with nothing to read the first time
+  expect((await compare(s)).forks.map((f) => f.compared!.estimate)).toEqual([null, null])
+  const refund = headOf(historyOf(null, 3))['src/refunds/refund.ts']!
+  push(SUEDHAFEN, [{ 'src/refunds/refund.ts': refund.replace('amount > 500', 'amount > 300').replace('over 500', 'over 300') }])
+  const now = await compare(s)
+  // a range around that quarter, not the usual 0.10 to 0.50 for a feature where nothing was read yet
+  expect(now.forks.find((f) => f.name === SUEDHAFEN.name)!.compared).toMatchObject({ spentUsd: 0, estimate: { items: 1, files: 1, lowUsd: 0.2, highUsd: 0.3 } })
+})
+
 test('a copy without the history of its base, on another host: nobody is said to have changed something', async () => {
   written()
   const files = headOf(historyOf(SUEDHAFEN, 3))

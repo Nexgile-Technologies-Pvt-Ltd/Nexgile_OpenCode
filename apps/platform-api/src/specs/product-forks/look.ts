@@ -35,7 +35,7 @@ import { said, type ForkEvents } from './events.ts'
 import { counterpartsOf, itemsOf, joined, likeness, namesakes, pairFiles, type CodeRules, type FeaturePlaces, type ForkFile, type TwoSides } from './files.ts'
 import { stillFits, toldRules } from './fitting.ts'
 import { commonHistory, type CommonHistory } from './history.ts'
-import { deleteOthers, insertCells, lockForks, readCells, readComparison, readComparisons, readForks, writeComparison, type CellRow, type ComparisonRow, type NewCell } from './store.ts'
+import { deleteOthers, insertCells, lockForks, readCells, readComparison, readComparisons, readForks, readingCost, writeComparison, type CellRow, type ComparisonRow, type NewCell } from './store.ts'
 
 export const FORK_LOOK_JOB = 'specs.forks.look'
 /** The first list of a large repository's files takes some minutes, and the look waits for it. */
@@ -214,11 +214,12 @@ export async function lookAtFork(env: ForkLookEnv, orgId: string, comparisonId: 
       const answered = (await readCells(tx, before)).filter((c) => c.state === 'done' && c.error === null && c.digest !== null)
       const rules = await rulesOf(tx, answered.flatMap((c) => (c.documentId !== null && c.findings.length > 0 ? [c.documentId] : [])))
       const fitting = answered.filter((c) => c.documentId === null || stillFits(c.findings, rules.get(c.documentId) ?? []))
-      const known = new Map(fitting.map((c) => [`${keyOf(c)} ${c.digest}`, c.findings]))
+      const known = new Map(fitting.map((c) => [`${keyOf(c)} ${c.digest}`, c]))
       const rows = cells.map(({ item, seen: s }, i): NewCell => {
-        const findings = s.digest === null ? undefined : known.get(`${item.documentId ?? `/${item.area}`} ${s.digest}`)
-        const state = !isRead(item, s) ? null : findings ? ('done' as const) : ('waiting' as const)
-        return { position: i + 1, documentId: item.documentId, area: item.area, verdict: s.verdict, cause: s.cause, reason: s.reason, files: s.files, pairs: s.pairs, places: s.places, morePlaces: s.morePlaces, digest: s.digest, state, error: null, findings: state === 'done' ? findings! : [] }
+        const read = s.digest === null ? undefined : known.get(`${item.documentId ?? `/${item.area}`} ${s.digest}`)
+        const state = !isRead(item, s) ? null : read ? ('done' as const) : ('waiting' as const)
+        const kept = state === 'done' ? read! : null
+        return { position: i + 1, documentId: item.documentId, area: item.area, verdict: s.verdict, cause: s.cause, reason: s.reason, files: s.files, pairs: s.pairs, places: s.places, morePlaces: s.morePlaces, digest: s.digest, state, error: null, findings: kept?.findings ?? [], costBeforeUsd: kept ? readingCost(kept) : 0 }
       })
       await insertCells(tx, now, rows, at)
       const waiting = rows.filter((r) => r.state === 'waiting').length
