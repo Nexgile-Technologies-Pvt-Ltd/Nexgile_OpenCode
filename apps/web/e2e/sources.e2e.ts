@@ -38,8 +38,9 @@ import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { rescueCutLoads } from './support/load.ts'
 import { signedInRequestContext, signInAs } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
+import { routeRunnerSockets } from './support/runner-sockets.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
-import { en } from './support/session-checks.ts'
+import { CONNECTION_LOST, en } from './support/session-checks.ts'
 import { allowFakeOAuth, connectionOf, createOAuthApiSource, createOAuthSource, engineWorkspace, FAKE_OAUTH_HOST, fakeSignIn, grant, openRpc, shortenFakeTokens, type Rpc } from './support/sources.ts'
 import { stack } from './support/stack.ts'
 import { steady } from './support/waits.ts'
@@ -578,7 +579,7 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     await expect.poll(async () => (await detail()).tools.map(tool => tool.name), { timeout: 120_000, intervals: [2_000] }).toContain('fetch')
   })
 
-  test('a stdio MCP server from the organisation\'s own registry starts inside the sandbox and lists its tools, with nothing to download', async ({ page, org, fakeGithub, fakeModel }) => {
+  test('a stdio MCP server from the organisation\'s own registry starts inside the sandbox and lists its tools, with nothing to download', async ({ page, org, fakeGithub, fakeModel, consoleGuard }) => {
     test.setTimeout(300_000)
     const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     const owner = await openRpc(page, { orgId: org.id, workspaceId: workspace.id })
@@ -608,6 +609,21 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     await expect.poll(async () => (await detail()).tools.map(tool => tool.name), { timeout: 60_000, intervals: [1_000] }).toEqual(['search_notes'])
     // Started through the runner's launcher, inside the sandbox
     expect(JSON.stringify((await detail()).logs)).toContain('Running in the cloud sandbox')
+
+    // Its details, opened in Settings while the connection is away, show its tools once it is back (#1116: they kept
+    // "The connection to the workspace was interrupted" until they were closed and opened again)
+    consoleGuard.allow(new RegExp(CONNECTION_LOST))
+    const sockets = await routeRunnerSockets(page)
+    await page.goto(workspaceAddress(org, workspace, 'settings/mcp'))
+    const row = page.locator(`[data-testid="mcp-server-row"][data-slug="${slug}"]`)
+    await expect(row).toBeVisible({ timeout: 60_000 })
+    sockets.refuse(4108)
+    await sockets.closeOpen(4108)
+    await row.getByTestId('mcp-server-expand').click()
+    await page.waitForTimeout(1_500)
+    await expect(page.getByTestId('mcp-server-details')).toHaveCount(0)
+    sockets.refuse(null)
+    await expect(page.getByTestId('mcp-server-details').getByTestId('mcp-tool-row')).toContainText('search_notes', { timeout: 60_000 })
   })
 
   test('a chat with the source signed in from its page calls its tool @nightly', async ({ page, browser, org, fakeGithub, realModel, addMember }) => {

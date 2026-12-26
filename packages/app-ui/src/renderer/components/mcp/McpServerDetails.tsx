@@ -21,6 +21,7 @@ import { Spinner } from '@nexgile/ui'
 import { getDateLocale } from '@nexgile/shared/i18n'
 import { Switch } from '@/components/ui/switch'
 import { useRoleAllows } from '@/host'
+import { useKeptRead } from '@/hooks/useKeptRead'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SettingsMenuSelect } from '@/components/settings'
 import { cn } from '@/lib/utils'
@@ -159,18 +160,18 @@ export function McpServerDetails({ workspaceId, slug, readOnlyText, refreshKey }
   const [error, setError] = React.useState<string | null>(null)
   const [tab, setTab] = React.useState('tools')
 
-  const load = React.useCallback(async () => {
-    try {
-      setDetail(await window.electronAPI.getMcpServerDetail(workspaceId, slug))
-      setError(null)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    }
-  }, [workspaceId, slug])
-
-  React.useEffect(() => {
-    void load()
-  }, [load, refreshKey])
+  // Kept: a read that got no answer because the connection dropped leaves the tools on the screen and is tried again
+  const read = React.useCallback(async (workspace: string, isCurrent: () => boolean) => {
+    const next = await window.electronAPI.getMcpServerDetail(workspace, slug)
+    if (!isCurrent()) return
+    setDetail(next)
+    setError(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a new `refreshKey` reads again
+  }, [slug, refreshKey])
+  const showFailure = React.useCallback((e: unknown, willRetry: boolean) => {
+    if (!willRetry) setError(e instanceof Error ? e.message : String(e))
+  }, [])
+  const load = useKeptRead(workspaceId, read, showFailure)
 
   // New log lines show while the details are open (read once per burst of lines)
   React.useEffect(() => {
