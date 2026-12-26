@@ -313,6 +313,7 @@ project.
 | "Too many changes at once. Try again in N min." | More than 120 changes a minute from you. | Wait, then try again. |
 | "These words are not in the item's text…" (Quote in theme) | The words typed are not in the item, or not exactly as written. | Select them in the text, or copy them exactly. |
 | "This item has as many quotes as it can hold (100)…" | The item already has 100 quotes. | Remove a quote it no longer needs. |
+| "No more than 20 web addresses fit here…" (Add link) | The item or the theme already has 20 web addresses. | Remove one that is no longer needed, then add the new one. |
 | "That feature is no longer in the project. Pick another one." (theme details) | The feature was moved to the trash or deleted while the page was open. | Pick another feature, or none. |
 | "That person can no longer own this theme…" (theme details) | The person left the project or no longer may triage feedback. | Pick someone else. |
 | "Keep this under 8192 bytes…" (brief) | The brief is longer than 8 KB in bytes. | Shorten it; the counter under it shows the bytes used. |

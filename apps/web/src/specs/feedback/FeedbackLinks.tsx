@@ -11,7 +11,7 @@ import { PrimaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ITEM_KEY_PATTERN, specPath, workItemPath } from '../paths'
-import { feedbackProblem, type FeedbackProblem } from './model'
+import { feedbackProblem, linkProblem, type FeedbackProblem } from './model'
 import { FeedbackProblemNotice, LabelledSelect, SELECT } from './parts'
 
 export interface FeedbackLinksViewProps {
@@ -121,7 +121,7 @@ export function AddFeedbackLink({ client, orgId, from, specs, onAdded }: { clien
       setTitle('')
       onAdded(answer.link)
     } catch (error) {
-      const found = feedbackProblem(error)
+      const found = linkProblem(error)
       setProblem(found.gone && kind === 'work_item' ? { key: 'specs.feedback.links.noSuchItem', values: { key } } : found)
     } finally {
       setBusy(false)

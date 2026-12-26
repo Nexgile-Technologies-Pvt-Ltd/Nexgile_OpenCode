@@ -15022,6 +15022,7 @@
   "specs.feedback.links.badKey": "Enter a work item key, such as NEX-12.",
   "specs.feedback.links.badUrl": "Enter an https address, such as https://example.atlassian.net/browse/ABC-1.",
   "specs.feedback.links.deleted": "Deleted",
+  "specs.feedback.links.errors.limit": "No more than {{max}} web addresses fit here. Remove one that is no longer needed first.",
   "specs.feedback.links.external": "Web address",
   "specs.feedback.links.itemKey": "Work item key",
   "specs.feedback.links.itemKeyPlaceholder": "NEX-12",

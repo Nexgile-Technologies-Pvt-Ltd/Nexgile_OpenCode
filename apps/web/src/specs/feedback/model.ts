@@ -374,6 +374,12 @@ export function quoteProblem(error: unknown): FeedbackProblem {
   return codeOf(error) === 'limit_reached' ? { ...found, key: 'specs.feedback.quotes.errors.limit' } : found
 }
 
+/** The sentence of a refused link: as `feedbackProblem`, with the 20 web addresses of an item or a theme for `limit_reached` (not the item's files). */
+export function linkProblem(error: unknown): FeedbackProblem {
+  const found = feedbackProblem(error)
+  return codeOf(error) === 'limit_reached' ? { ...found, key: 'specs.feedback.links.errors.limit', values: { max: FEEDBACK_LIMITS.externalLinks } } : found
+}
+
 /** The sentence of a failed post of the public form (signed out: the words never name a project or a team). */
 export function publicFormProblem(error: unknown): FeedbackProblem {
   const code = codeOf(error)

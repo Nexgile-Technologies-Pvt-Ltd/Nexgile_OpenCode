@@ -12,6 +12,7 @@ import {
   filtersOfSearch,
   groupProposals,
   hasFilters,
+  linkProblem,
   listQueryOf,
   mayTriage,
   NO_FILTERS,
@@ -106,6 +107,16 @@ describe('the sentence of a refused call', () => {
     const found = checkFeedbackFields({ title: '', body: 'x'.repeat(100_000) })
     expect(found.length).toBeGreaterThan(0)
     for (const f of found) expect(en(fieldProblem(f).key, fieldProblem(f).values)).not.toContain('specs.')
+  })
+
+  test('the twenty web addresses of an item or a theme are not called its files', () => {
+    const full = err('limit_reached', 422, { limit: 'external_links_per_feedback_item', max: 20 })
+    expect(linkProblem(full)).toMatchObject({ key: 'specs.feedback.links.errors.limit', values: { max: 20 } })
+    expect(en(linkProblem(full).key, linkProblem(full).values)).toBe('No more than 20 web addresses fit here. Remove one that is no longer needed first.')
+    expect(en(linkProblem(err('limit_reached', 422, { limit: 'external_links_per_theme', max: 20 })).key, { max: 20 })).not.toContain('files')
+    // every other refusal reads as it does elsewhere
+    expect(linkProblem(err('version_conflict', 409, { current: {} }))).toEqual(feedbackProblem(err('version_conflict', 409, { current: {} })))
+    expect(linkProblem(err('not_found', 404)).gone).toBe(true)
   })
 
   test('a version conflict, a stale proposal, no new items, the limit of files, rate limits and the switch', () => {
