@@ -7662,6 +7662,7 @@
   "sourceControl.noChanges": "No changes",
   "sourceControl.noFolder": "This session has no folder. Choose one in the composer to see its changes.",
   "sourceControl.notARepo": "This folder is not a git repository.",
+  "sourceControl.nothingToPush": "Everything was pushed already",
   "sourceControl.openFile": "Open {{file}}",
   "sourceControl.pickRepository": "This folder holds several repositories. Choose the one to show.",
   "sourceControl.publish": "Publish",

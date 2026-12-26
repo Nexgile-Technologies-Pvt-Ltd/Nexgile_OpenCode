@@ -46,6 +46,14 @@ describe('a plan', () => {
     expect(textOf(render(createElement(PlanStep, { step: STEPS[3]!, number: 4, names, time: { start: T0, end: T0 }, onChain: false, clock, mayEdit: false, onChange: nothing, onDelete: nothing })))).toContain('Waits for 2. Copy the orders and 3. Tell the call centre')
   })
 
+  test('the steps another waits for stand in the order of the plan, however they were kept', () => {
+    const step = { ...STEPS[3]!, waitsFor: [STEPS[2]!.id, STEPS[1]!.id] }
+    expect(textOf(render(createElement(PlanStep, { step, number: 4, names, time: { start: T0, end: T0 }, onChain: false, clock, mayEdit: false, onChange: nothing, onDelete: nothing })))).toContain('Waits for 2. Copy the orders and 3. Tell the call centre')
+    const steps = [1, 2, 3].map((n) => ({ name: `Step ${n}`, kind: 'work' as const, minutes: 10, waitsFor: n === 3 ? [2, 1] : [], conditions: [] }))
+    const html = render(createElement(Proposal, { plan: plan({ mayEdit: true, proposal: { id: uid(30), at: at(0), steps } }), client, params: { orgId: uid(1), projectId: uid(2), planId: uid(10) }, onSaved: nothing, onStale: nothing }))
+    expect(textOf(html)).toContain('after 1 and 2')
+  })
+
   test('the proposal of the agent is only words until somebody who edits takes it', () => {
     const steps = [
       { name: EVIL, kind: 'work' as const, minutes: 90, waitsFor: [], conditions: [], undo: 'Back' },

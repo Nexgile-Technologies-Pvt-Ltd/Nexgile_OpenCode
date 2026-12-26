@@ -6,7 +6,7 @@ import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, CUTOVER_KINDS, CUTOVER_LIMITS, type CutoverKind, type CutoverPerson, type CutoverPlan, type CutoverPlanList, type CutoverRun, type CutoverRunKind, type CutoverStep } from '@nexgile/platform-client'
 import { presetTimeZone, timeZoneChoices } from '../../cloud/agents/new-workspace'
-import { formatNumber } from '../../format'
+import { formatNumber, zoneName } from '../../format'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
@@ -120,7 +120,7 @@ export function PlanDialog({ client, params, plan, parityPlans, parity = null, o
       </Field>
       <Field id={`${id}-zone`} label={t('specs.cutover.plan.timeZone')} hint={t('specs.cutover.plan.timeZoneHint')}>
         <select id={`${id}-zone`} className={`${SPECS_FIELD} max-w-full`} value={form.timeZone} disabled={busy} onChange={set('timeZone')} aria-describedby={describedBy(`${id}-zone`, true, false)} data-cutover-zone="">
-          {zones.map((z) => <option key={z} value={z}>{z}</option>)}
+          {zones.map((z) => <option key={z} value={z}>{zoneName(z)}</option>)}
         </select>
       </Field>
       <div className="flex min-w-0 flex-wrap gap-3">
@@ -308,7 +308,7 @@ export function StepDialog({ client, params, plan, step, members, onClose, onSta
           </Field>
         </div>
         <div className="min-w-0 flex-1 basis-60">
-          <Field id={`${id}-starts`} label={t('specs.cutover.step.startsAt')} hint={t('specs.cutover.step.startsAtHint', { zone: plan.timeZone })}>
+          <Field id={`${id}-starts`} label={t('specs.cutover.step.startsAt')} hint={t('specs.cutover.step.startsAtHint', { zone: zoneName(plan.timeZone) })}>
             <input id={`${id}-starts`} type="datetime-local" min="2000-01-01T00:00" max="2099-12-31T23:59" className={`${SPECS_FIELD} max-w-full`} value={form.startsAt} disabled={busy} onChange={set('startsAt')} aria-describedby={describedBy(`${id}-starts`, true, false)} data-cutover-step-starts="" />
           </Field>
         </div>

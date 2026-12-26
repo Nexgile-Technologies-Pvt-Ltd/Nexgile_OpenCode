@@ -27,6 +27,7 @@ import {
   numberFormat,
   relativeTimeFormat,
   typedNumber,
+  zoneName,
 } from '../format'
 
 setupI18n()
@@ -231,4 +232,10 @@ describe('the default language', () => {
     expect(formatNumber(1234.5)).toBe('1,234.5')
     expect(formatDate(AT, { timeZone: 'UTC' })).toBe('Dec 1, 2026')
   })
+})
+
+it("a time zone's name is read without its underscores", () => {
+  expect(zoneName('America/Argentina/Buenos_Aires')).toBe('America/Argentina/Buenos Aires')
+  expect(zoneName('America/Port_of_Spain')).toBe('America/Port of Spain')
+  expect(zoneName('UTC')).toBe('UTC')
 })

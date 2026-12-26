@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowDown, Bot, Link2, Pencil, Play, Plus, Printer, Rocket, Trash2, TriangleAlert } from 'lucide-react'
 import type { CutoverPlan, CutoverPlanList, CutoverProposedStep, CutoverRunKind, CutoverRunSummary, CutoverStep, SpecProjectDetail } from '@nexgile/platform-client'
 import { cutoverFindings, instantOf, MINUTE, scheduleOf, type CutoverFinding, type CutoverSchedule } from '@nexgile/spec-model/cutover'
-import { formatList, formatNumber } from '../../format'
+import { formatList, formatNumber, zoneName } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -57,7 +57,7 @@ function Window({ plan, schedule, clock }: { plan: CutoverPlan; schedule: Cutove
   const spare = Math.round((schedule.windowEnd - schedule.end) / MINUTE)
   return (
     <div className="min-w-0 text-label-sm">
-      <p className="wrap-anywhere">{t('specs.cutover.file.windowOf', { start: clock.full(schedule.start), end: clock.full(schedule.windowEnd), zone: plan.timeZone })}</p>
+      <p className="wrap-anywhere">{t('specs.cutover.file.windowOf', { start: clock.full(schedule.start), end: clock.full(schedule.windowEnd), zone: zoneName(plan.timeZone) })}</p>
       {plan.steps.length > 0 && (
         <div className="font-medium" data-cutover-end={new Date(schedule.end).toISOString()} data-cutover-spare={spare}>
           <p>{t('specs.cutover.file.ends', { end: clock.full(schedule.end) })}</p>
@@ -86,7 +86,7 @@ export function PlanStep({ step, number, names, time, onChain, clock, mayEdit, o
         <KindBadge kind={step.kind} />
       </div>
       <p className="text-label-sm"><Who step={step} /></p>
-      {step.waitsFor.length > 0 && <p className="text-label-sm text-foreground/80 wrap-anywhere" data-cutover-waits="">{t('specs.cutover.step.waitsForNames', { steps: formatList(step.waitsFor.map((id) => names.get(id) ?? '')) })}</p>}
+      {step.waitsFor.length > 0 && <p className="text-label-sm text-foreground/80 wrap-anywhere" data-cutover-waits="">{t('specs.cutover.step.waitsForNames', { steps: formatList([...names].flatMap(([id, name]) => (step.waitsFor.includes(id) ? [name] : []))) })}</p>}
       {step.conditions.length > 0 && (
         <div className="min-w-0 text-label-sm">
           <p className="font-medium">{t('specs.cutover.step.conditions')}</p>
@@ -144,7 +144,7 @@ export function Proposal({ plan, client, params, onSaved, onStale }: { plan: Cut
               )}
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <p className="font-medium wrap-anywhere"><StepTitle number={n} name={s.name} /></p>
-                <p className="text-foreground/80 wrap-anywhere">{[t(KIND_KEYS[s.kind]), length(s.minutes), ...(s.owner ? [s.owner] : []), ...(s.waitsFor.length > 0 ? [t('specs.cutover.proposal.after', { numbers: formatList(s.waitsFor.map((w) => formatNumber(w))) })] : [])].join(' · ')}</p>
+                <p className="text-foreground/80 wrap-anywhere">{[t(KIND_KEYS[s.kind]), length(s.minutes), ...(s.owner ? [s.owner] : []), ...(s.waitsFor.length > 0 ? [t('specs.cutover.proposal.after', { numbers: formatList([...s.waitsFor].sort((a, b) => a - b).map((w) => formatNumber(w))) })] : [])].join(' · ')}</p>
                 {after(s).length > 0 && <p className="text-foreground/80 wrap-anywhere" data-cutover-proposed-after="">{t('specs.cutover.proposal.afterPlan', { steps: formatList(after(s)) })}</p>}
                 {s.conditions.length > 0 && <ul className="list-disc pl-5" aria-label={t('specs.cutover.step.conditions')}>{s.conditions.map((c, m) => <li key={m} className="wrap-anywhere">{c}</li>)}</ul>}
                 <StepWords step={{ check: s.check ?? null, undo: s.undo ?? null }} />

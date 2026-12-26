@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CheckCircle2, Clock } from 'lucide-react'
-import { browserTimeZone, timeZones } from '../format'
+import { browserTimeZone, timeZones, zoneName } from '../format'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { useCurrentOrg } from '../shell/OrgRoute'
 import { platform } from '../shell/platform'
@@ -63,7 +63,7 @@ export function OrgTimeZoneView({ saved, canEdit, busy, done, problem, mine, onS
             className="h-9 w-full min-w-0 rounded-md border border-border bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             <option value="">{t('web.settings.general.timeZone.none')}</option>
-            {zones.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+            {zones.map((zone) => <option key={zone} value={zone}>{zoneName(zone)}</option>)}
           </select>
         </div>
         {chosen === '' && mine !== null && mine !== 'UTC' && zones.includes(mine) && <SecondaryButton className="min-h-9" disabled={busy} onClick={() => choose(mine)} data-org-time-zone-mine="">{t('web.settings.general.timeZone.mine', { zone: mine })}</SecondaryButton>}

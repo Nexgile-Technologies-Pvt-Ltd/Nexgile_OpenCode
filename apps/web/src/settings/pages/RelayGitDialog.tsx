@@ -8,7 +8,7 @@
  *
  * What the relays name is read again while the dialog is open: their file is changed on a server, by somebody else.
  */
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { GitRelay } from '@nexgile/platform-client'
 import { formatList } from '../../format'
@@ -62,6 +62,12 @@ function Servers({ choices, fields }: { choices: ServerChoices; fields: FormFiel
   const { t, i18n } = useTranslation()
   const { id, form, problems, busy, onChange } = fields
   const problem = problems.server
+  // Nothing to choose between: the one server is chosen already
+  const only = choices.servers.length === 1 ? choices.servers[0]! : null
+  const preset = only && !form.server ? only : null
+  useEffect(() => {
+    if (preset) onChange({ server: preset.value, label: preset.name })
+  }, [preset, onChange])
   return (
     <>
       <fieldset className="flex min-w-0 flex-col gap-2" disabled={busy} aria-describedby={problem ? `${id}-server-error` : undefined}>

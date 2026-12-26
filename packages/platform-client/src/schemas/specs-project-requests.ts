@@ -155,7 +155,7 @@ export const CreateProjectRequestBody = z
     item: WorkItemRef.optional(),
     specId: Id.optional(),
   })
-  .refine((b) => (b.item === undefined) !== (b.specId === undefined), { message: 'names a work item or a spec, not both', path: ['item'] })
+  .refine((b) => (b.item === undefined) !== (b.specId === undefined), { message: 'name either a work item or a spec: one of them, not both', path: ['item'] })
 export type CreateProjectRequestBody = z.infer<typeof CreateProjectRequestBody>
 
 export const UpdateProjectRequestBody = z

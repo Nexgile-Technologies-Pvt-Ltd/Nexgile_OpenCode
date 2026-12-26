@@ -264,7 +264,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
                 <ArrowDown />
                 <span className="flex-1">{t('sourceControl.pull')}</span>
               </StyledDropdownMenuItem>
-              <StyledDropdownMenuItem disabled={!!busy || status.remotes.length === 0 || !status.branch || !status.head} onClick={network('push', t('sourceControl.pushed'))}>
+              <StyledDropdownMenuItem disabled={!!busy || status.remotes.length === 0 || !status.branch || !status.head} onClick={network('push', t(status.upstream && status.ahead === 0 ? 'sourceControl.nothingToPush' : 'sourceControl.pushed'))}>
                 <ArrowUp />
                 <span className="flex-1">{t('sourceControl.push')}</span>
               </StyledDropdownMenuItem>

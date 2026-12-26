@@ -81,6 +81,9 @@ export function timeZones(selected: string): string[] {
   return [...new Set(['UTC', selected, ...known])].sort()
 }
 
+/** A time zone's name as people read it: "America/New York". */
+export const zoneName = (timeZone: string): string => timeZone.replaceAll('_', ' ')
+
 /** A time from the server (ISO string or epoch milliseconds) or the browser, or null when it does not parse. */
 function toDate(d: Date | number | string): Date | null {
   const at = d instanceof Date ? d.getTime() : typeof d === 'number' ? d : Date.parse(d)

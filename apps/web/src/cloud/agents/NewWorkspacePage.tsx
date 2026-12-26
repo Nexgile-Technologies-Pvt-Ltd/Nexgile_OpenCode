@@ -40,6 +40,7 @@ import { agentsPath, canCreateWorkspace, canInstallApp, gitSettingsPath, workspa
 import { ProblemNotice } from './ProblemNotice'
 import { CopyLinkButton } from './CopyLinkButton'
 import { RequestError } from '../../notifications/RequestError'
+import { zoneName } from '../../format'
 import { InstallButton, isAppNotConfigured } from './InstallButton'
 import { UploadedCodeChoice, uploadAsRepository, useWorkspaceUploads } from './UploadedCodeChoice'
 import {
@@ -547,7 +548,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                       onChange={event => setTimeZone(event.target.value)}
                       className={`${FIELD_SIZE} border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent ${timeZoneError ? 'border-destructive' : ''}`}
                     >
-                      {zones.map(zone => <option key={zone} value={zone}>{zone}</option>)}
+                      {zones.map(zone => <option key={zone} value={zone}>{zoneName(zone)}</option>)}
                     </select>
                     <p id={`${id}-tz-hint`} className="text-label-sm text-muted-foreground">{t('cloud.newWorkspace.timeZone.hint')}</p>
                     {timeZoneError && <p id={`${id}-tz-error`} className="text-label-sm text-destructive">{timeZoneError}</p>}

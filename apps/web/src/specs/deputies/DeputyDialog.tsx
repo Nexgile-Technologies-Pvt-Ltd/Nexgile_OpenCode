@@ -6,7 +6,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DeputyMissingRole, SpecDeputy } from '@nexgile/platform-client'
-import { timeZones } from '../../format'
+import { timeZones, zoneName } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { ROLE_KEYS, SpecsProblemNotice } from '../components/parts'
@@ -145,7 +145,7 @@ export function DeputyForm({ client, orgId, scope, isNew, people, draft, faults,
         <div className="flex min-w-0 flex-col gap-1.5 sm:col-span-2">
           <label htmlFor={`${id}-zone`} className="text-label-sm font-medium">{t('specs.deputies.form.timeZone')}</label>
           <select id={`${id}-zone`} value={draft.timeZone} disabled={busy} onChange={(event) => onChange({ timeZone: event.target.value })} aria-describedby={`${id}-zone-hint`} className={FIELD} data-deputy-zone="">
-            {zones.map((zone) => <option key={zone} value={zone}>{zone.replaceAll('_', ' ')}</option>)}
+            {zones.map((zone) => <option key={zone} value={zone}>{zoneName(zone)}</option>)}
           </select>
           <p id={`${id}-zone-hint`} className="text-label-sm text-foreground/70">{t('specs.deputies.form.timeZoneHint')}</p>
         </div>

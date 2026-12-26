@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { UserRoundCheck } from 'lucide-react'
 import type { SpecDeputy } from '@nexgile/platform-client'
-import { browserTimeZone } from '../../format'
+import { browserTimeZone, zoneName } from '../../format'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
 import { SettingsCard } from '../../settings/components/SettingsCard'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -189,7 +189,7 @@ function DeputyRow({ entry, me, onChange, onEnd }: { entry: SpecDeputy; me: stri
         <p className="font-medium" data-deputy-who="">{t(rowKey(entry, me), { deputy, name })}</p>
         <p data-deputy-days="">
           {t(entry.state === 'now' ? 'specs.deputies.row.now' : 'specs.deputies.row.later', days)}
-          {entry.timeZone !== browserTimeZone() && <span className="text-foreground/70"> {t('specs.deputies.row.zone', { timeZone: entry.timeZone.replaceAll('_', ' ') })}</span>}
+          {entry.timeZone !== browserTimeZone() && <span className="text-foreground/70"> {t('specs.deputies.row.zone', { timeZone: zoneName(entry.timeZone) })}</span>}
         </p>
         <p className="text-foreground/70" data-deputy-places="">{where.join(' ')}</p>
         {entry.setBy && <p className="text-foreground/70" data-deputy-set-by="">{t('specs.deputies.row.setBy', { name: entry.setBy.displayName ?? somebody })}</p>}

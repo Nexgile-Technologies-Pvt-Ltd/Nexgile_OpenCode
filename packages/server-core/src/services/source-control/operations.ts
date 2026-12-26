@@ -160,7 +160,9 @@ export async function getStatus(dir: string): Promise<SourceControlStatusResult>
 export async function initRepository(dir: string): Promise<SourceControlStatusResult> {
   assertFolder(dir)
   if (!(await isDirectory(dir))) throw new Error('The folder does not exist')
-  await gitOrThrow(dir, ['init'])
+  // The first branch is the one the person set in git; where they set none, "main", as the Git hosts name it
+  const chosen = (await git(dir, ['config', '--get', 'init.defaultBranch'])).stdout.trim()
+  await gitOrThrow(dir, chosen ? ['init'] : ['init', '--initial-branch=main'])
   return getStatus(dir)
 }
 

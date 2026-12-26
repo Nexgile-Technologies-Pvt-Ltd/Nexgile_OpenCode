@@ -144,6 +144,8 @@ export function InviteGuestDialog({ orgId, projectId, from, allowedDomains, clie
               onClick={() => {
                 setResult(null)
                 setEmail('')
+                // It was written to the person before
+                setMessage('')
                 setTouched(false)
               }}
             >

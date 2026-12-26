@@ -132,6 +132,27 @@ describe('status, staging and commits', () => {
     expect(result.kind).toBe('repo')
   })
 
+  it('names the first branch "main", or as the person set it in git', async () => {
+    const config = join(base, 'person.gitconfig')
+    const before = process.env.GIT_CONFIG_GLOBAL
+    process.env.GIT_CONFIG_GLOBAL = config
+    try {
+      const branchOf = async (name: string) => {
+        const dir = join(base, name)
+        mkdirSync(dir)
+        const result = await initRepository(dir)
+        return result.kind === 'repo' ? result.status.branch : result.kind
+      }
+      writeFileSync(config, '')
+      expect(await branchOf('named-by-us')).toBe('main')
+      writeFileSync(config, '[init]\n\tdefaultBranch = trunk\n')
+      expect(await branchOf('named-by-them')).toBe('trunk')
+    } finally {
+      if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL
+      else process.env.GIT_CONFIG_GLOBAL = before
+    }
+  })
+
   it('names the repositories below a folder that is not one itself, as in a cloud workspace', async () => {
     const dir = join(base, 'cloud')
     for (const path of ['acme/web', 'acme/api', 'globex/api', 'acme/notes', 'a/b/too-deep', 'node_modules/pkg']) {
