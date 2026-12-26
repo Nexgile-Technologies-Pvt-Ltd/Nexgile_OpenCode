@@ -5,6 +5,7 @@ import { resolve } from 'path'
 import { productionCsp } from './vite/production-csp'
 import { bundledModules } from './vite-plugins/bundled-modules'
 import { editionViteDefine, resolveBuildEdition } from '../../scripts/build/edition'
+import { keepDiffStyles } from '../../scripts/build/keep-diff-styles'
 import { watchPackages } from '../../scripts/build/watch-packages'
 
 // DSK-14: the modules and asset files the build bundles (workers too), for THIRD_PARTY_LICENSES.txt
@@ -28,6 +29,7 @@ export default defineConfig({
     productionCsp(),
     bundled.plugin(),
     watchPackages(resolve(__dirname, '../..')),
+    keepDiffStyles(),
   ],
   worker: {
     plugins: () => [bundled.workerPlugin()],
