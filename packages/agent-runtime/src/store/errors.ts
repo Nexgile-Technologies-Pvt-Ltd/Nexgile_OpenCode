@@ -79,14 +79,15 @@ export function storeError(err: unknown, work: string): unknown {
     if (err.reason === 'statement_timeout') return new StoreError('too_slow', `The database took too long and the statement was canceled (${work}).`, { cause: err })
     return new StoreError('unreachable', `The database does not answer (${work}).`, { cause: err })
   }
+  const state = sqlState(err)
+  // too_many_connections: it is there, and has no room for one more
+  if (state === '53300') return new StoreError('busy', `The database server takes no more connections (${work}).`, { cause: err })
   if (isConnectionError(err)) return new StoreError('unreachable', `The database does not answer (${work}).`, { cause: err })
   if (isCertificateCode((err as { code?: unknown } | null)?.code)) return new StoreError('certificate_refused', `The certificate of the database is not one that this program trusts (${work}).`, { cause: err })
-  const state = sqlState(err)
   if (!state) return err
   if (state === '57014') return new StoreError('too_slow', `The database took too long and the statement was canceled (${work}).`, { cause: err })
-  // 53100 disk_full; 53300 too_many_connections is a server that has no room for one more
+  // disk_full
   if (state === '53100') return new StoreError('full', `The disk of the database is full (${work}). Nothing was written.`, { cause: err })
-  if (state === '53300') return new StoreError('busy', `The database server takes no more connections (${work}).`, { cause: err })
   // 53200 out_of_memory, 53000 insufficient_resources, 53400 configuration_limit_exceeded
   if (state.startsWith('53')) return new StoreError('busy', `The database server has not enough memory or another resource (${work}). Nothing was written.`, { cause: err })
   // 40001 and 40P01: ended for another transaction, 55P03 lock_not_available: a server that lets nobody wait long for a lock
