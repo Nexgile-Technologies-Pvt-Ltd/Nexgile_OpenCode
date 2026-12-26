@@ -106,7 +106,12 @@ const sentence: z.core.$ZodErrorMap = (issue) => {
 
 function unknownFieldSentence(name: string, known: readonly string[], value: unknown): string {
   // `{ label: Yes, it is there }`: YAML ends the label at the comma, and makes a field without a value of the rest
-  if (value === null && /\s/.test(name)) return unknownField(name, known, 'Inside { } a comma ends a text. Put the whole text in quotes, as in { label: "Yes, it is there" }.')
+  if (value === null) {
+    const quotes = 'Inside { } a comma ends a text. Put the whole text in quotes, as in { label: "Yes, it is there" }.'
+    if (/\s/.test(name)) return unknownField(name, known, quotes)
+    // one word behind the comma can also be a field that somebody has begun
+    if (known.includes('label')) return unknownField(name, known, `Does it belong to the text before it? ${quotes}`)
+  }
   if (name === 'then' && known.length === 1 && known[0] === 'steps') return unknownField(name, known, 'The "on_failure" of the whole workflow has only "steps": after them the run has ended.')
   return unknownField(name, known, Object.hasOwn(UNKNOWN_FIELD_HINTS, name) ? UNKNOWN_FIELD_HINTS[name] : undefined)
 }
@@ -136,6 +141,17 @@ function valueAt(root: unknown, path: readonly PropertyKey[]): unknown {
   return value
 }
 
+/** An empty list mostly means "nothing": how that is said at this place. Real models wrote it again and again, and guessed what else to write. */
+function emptyList(path: ProblemPath, otherwise: string): string {
+  const [name, around, over] = [path.at(-1), path.at(-2), path.at(-3)]
+  if (name === 'answers') return 'This list is empty. Take the field "answers" out when nobody is asked.'
+  if (name === 'actions' && around === 'expect') return 'This list is empty. Write what must not happen: "- { action: <id>, times: 0 }". Or take the field "actions" out.'
+  if (name === 'steps' && path.length === 2 && around === 'on_failure') return 'This list is empty. Take the field "on_failure" out when nothing has to be done.'
+  if (name === 'steps' && around === 'on_failure') return 'This list is empty. Without steps of its own, write only "on_failure: stop" or "on_failure: continue".'
+  if (name === 'steps' && over === 'branches') return 'This list is empty. Only "otherwise" may have no steps. Write at least one, such as a step of the kind "end", or let the cases without work fall to "otherwise: { steps: [] }".'
+  return otherwise
+}
+
 function collect(issues: readonly Issue[], root: unknown, before: ProblemPath, into: Problem[]): void {
   for (const issue of issues) {
     if (into.length >= MOST_PROBLEMS) return
@@ -159,7 +175,7 @@ function collect(issues: readonly Issue[], root: unknown, before: ProblemPath, i
     }
     const missing = path.length > 0 && valueAt(root, path) === undefined && issue.code !== 'custom'
     // A union says what to write, but not that nothing is there.
-    const message = missing && issue.code === 'invalid_union' ? `The field "${String(path.at(-1))}" is missing. ${issue.message}` : issue.message
+    const message = missing && issue.code === 'invalid_union' ? `The field "${String(path.at(-1))}" is missing. ${issue.message}` : issue.code === 'too_small' && issue.origin === 'array' ? emptyList(path, issue.message) : issue.message
     into.push({ path, code: missing ? 'missing' : issue.code === 'invalid_type' ? 'wrong_type' : issue.code === 'too_big' ? 'too_large' : 'wrong_value', message })
   }
 }
