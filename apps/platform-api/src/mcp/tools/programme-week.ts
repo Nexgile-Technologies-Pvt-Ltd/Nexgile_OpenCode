@@ -74,6 +74,7 @@ export const readProgrammeStateTool = defineSpecsTool('read_programme_state', as
     '',
     state.text,
   ]
+  if (state.now.releases.length === 0) lines.push('', 'No release of the programme is planned: what was frozen before is not in this answer.')
   if (state.waiting) lines.push('', state.waiting.writtenBy === 'person' ? `A page a person wrote waits to be sent (numbers of ${state.waiting.day}): write none.` : `A page that ${state.waiting.writtenBy === 'agent' ? 'the agent' : 'the numbers alone'} wrote waits to be sent (numbers of ${state.waiting.day}): yours takes its place.`)
   return { result, text: lines.join('\n') }
 })

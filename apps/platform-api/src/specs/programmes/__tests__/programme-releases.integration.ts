@@ -697,8 +697,12 @@ describe('the agent writes the weekly state', () => {
     await fill(p, { approved: 1, items: { done: 2, ready: 3 }, tests: [['fail'], ['pass']], points: 4, late: 1 })
     await fill(q, { points: 9 })
     const g = await programme([{ p, publishes: true }, { p: q }])
+    // an empty list alone reads as if no project had named its release
+    const planned = 'No release of the programme is planned'
+    expect(said(await asAgent(g.id, P.fay, 'read_programme_state'))).toContain(planned)
     const r = await plan(g, { name: 'June', date: '2027-06-01' })
     const read = await asAgent(g.id, P.fay, 'read_programme_state')
+    expect(said(read)).not.toContain(planned)
     expect(read.structuredContent).toMatchObject({
       programme: { id: g.id, key: g.key, name: 'Bank platform', url: expect.stringContaining(`/specs/${g.key}/programme`) },
       day: today(),
