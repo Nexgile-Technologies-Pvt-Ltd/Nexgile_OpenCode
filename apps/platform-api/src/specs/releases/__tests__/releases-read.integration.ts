@@ -475,7 +475,7 @@ describe('the zip', () => {
     const tech = await document(p.id, 'steering', 'tech', 'Tech')
     const good = await freeze(p.id, { name: '東京' })
     const res = await w.app().fetch(`http://localhost:8080${releasePath(good.id, '/export.zip')}`, { headers: { cookie: P.viewer.cookie } })
-    expect([res.status, res.headers.get('content-type'), res.headers.get('content-disposition')]).toEqual([200, 'application/zip', `attachment; filename="${p.key.toLowerCase()}-baseline.zip"`])
+    expect([res.status, res.headers.get('content-type'), res.headers.get('content-disposition')]).toEqual([200, 'application/zip', `attachment; filename="${p.key.toLowerCase()}-baseline.zip"; filename*=UTF-8''${p.key.toLowerCase()}-baseline.zip`])
     expect(Object.keys(unzipSync(new Uint8Array(await res.arrayBuffer()))).sort()).toEqual(['.nexgile/steering/tech.md', 'CONTENTS.md', 'SHA256SUMS', 'release.json'])
     // made up here, so that no file of the repository holds something that looks like a key
     await setText(tech, `# Tech\n\nkey: ${['AKIA', 'QWERTYUIOPASDFGH'].join('')}\n`)
