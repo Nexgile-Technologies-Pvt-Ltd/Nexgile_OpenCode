@@ -177,12 +177,11 @@ export function oneOffJob(settings: EnvironmentSettings, name: string, image: st
   })
 }
 
-function jobSteps(settings: EnvironmentSettings, name: string, job: string, timeout: string): Command[] {
+function jobSteps(settings: EnvironmentSettings, name: string, job: string, minutes: number): Command[] {
   const ns = ['--namespace', settings.namespace]
   return [
     { argv: ['kubectl', 'apply', ...ns, '-f', '-'], stdin: job },
-    { argv: ['kubectl', 'wait', ...ns, '--for=condition=complete', `job/${name}`, `--timeout=${timeout}`] },
-    { argv: ['kubectl', 'logs', ...ns, `job/${name}`] },
+    { argv: ['bun', 'scripts/deploy/deploy.ts', 'wait-job', ...ns, '--job', name, '--minutes', String(minutes)] },
   ]
 }
 
@@ -193,7 +192,7 @@ function migrateStep(input: PlanInput, apiImage: string): Step {
   const job = oneOffJob(input.settings, name, apiImage, ['bun', '../../packages/db/src/migrate.ts', 'up'], [
     { name: 'DATABASE_URL', valueFrom: { secretKeyRef: { name: input.settings.migratorSecret.name, key: input.settings.migratorSecret.key } } },
   ])
-  return { name: `Migrations (${input.manifest.migrations.length} files in the release, as a one-off task of the new image)`, commands: jobSteps(input.settings, name, job, '20m') }
+  return { name: `Migrations (${input.manifest.migrations.length} files in the release, as a one-off task of the new image)`, commands: jobSteps(input.settings, name, job, 20) }
 }
 
 function rolloutStep(settings: EnvironmentSettings, image: string): Step {
@@ -453,10 +452,39 @@ export async function checkIndex(url: string, sha256: string, fetchImpl: typeof 
   return got === sha256 ? null : `${url} serves an index.html with SHA-256 ${got}, the manifest names ${sha256}`
 }
 
+/** What a Job's status says: `kubectl wait --for=condition=complete` waits for the whole time when a Job has failed. */
+export function jobEnd(json: string): 'complete' | 'failed' | null {
+  const { status } = JSON.parse(json) as { status?: { conditions?: Array<{ type?: string; status?: string }> } }
+  const is = (type: string) => status?.conditions?.some(c => c.type === type && c.status === 'True') ?? false
+  return is('Complete') ? 'complete' : is('Failed') ? 'failed' : null
+}
+
+/** wait-job: waits for the end of a one-off Job and prints what it logged, also when it failed or did not end in time; null when it completed. */
+export async function waitForJob(
+  { namespace, job, minutes }: { namespace: string; job: string; minutes: number },
+  { kubectl, out, sleep = ms => Bun.sleep(ms), everyMs = 5_000 }: { kubectl: (args: string[]) => { status: number | null; stdout: string; stderr: string }; out: (line: string) => void; sleep?: (ms: number) => Promise<void>; everyMs?: number },
+): Promise<string | null> {
+  const ns = ['--namespace', namespace]
+  let end: ReturnType<typeof jobEnd> = null
+  let unread = ''
+  for (let waited = 0; ; waited += everyMs) {
+    const got = kubectl(['get', ...ns, `job/${job}`, '-o', 'json'])
+    unread = got.status === 0 ? '' : got.stderr.trim()
+    end = got.status === 0 ? jobEnd(got.stdout) : null
+    if (end || waited >= minutes * 60_000) break
+    await sleep(everyMs)
+  }
+  const logs = kubectl(['logs', ...ns, `job/${job}`])
+  const text = (logs.status === 0 ? logs.stdout : logs.stderr).trim()
+  if (text) out(text)
+  if (end === 'complete') return null
+  return end === 'failed' ? `job/${job} failed; its log is above` : `job/${job} did not end within ${minutes} minutes${unread ? `: ${unread}` : ''}`
+}
+
 export async function main(argv: string[], options: { env?: Record<string, string | undefined>; run?: Runner; out?: (line: string) => void; environmentsDir?: string } = {}): Promise<number> {
   const env = options.env ?? process.env
   const out = options.out ?? console.log
-  // `plan|apply <what> --flags…`; the one-word commands (route, check-index, check-api, check-available) take flags only
+  // `plan|apply <what> --flags…`; the one-word commands (route, check-index, check-api, check-available, wait-job) take flags only
   const [mode, ...after] = argv
   const what = after[0] !== undefined && !after[0].startsWith('--') ? after[0] : undefined
   const rest = what === undefined ? after : after.slice(1)
@@ -492,6 +520,13 @@ export async function main(argv: string[], options: { env?: Record<string, strin
       const available = Number(result.stdout.trim() || '0')
       if (result.status !== 0 || available < min) throw new Error(`deployment/${deployment} has ${available} available pods, fewer than ${min}`)
       out(`deployment/${deployment}: ${available} pods available (at least ${min})`)
+      return 0
+    }
+    if (mode === 'wait-job') {
+      const minutes = Number(flags.minutes)
+      if (!flags.namespace || !flags.job || !(minutes > 0)) throw new Error('usage: deploy.ts wait-job --namespace <ns> --job <name> --minutes <n>')
+      const problem = await waitForJob({ namespace: flags.namespace, job: flags.job, minutes }, { kubectl: args => spawnSync('kubectl', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }), out })
+      if (problem) throw new Error(problem)
       return 0
     }
     if (mode === 'route') {

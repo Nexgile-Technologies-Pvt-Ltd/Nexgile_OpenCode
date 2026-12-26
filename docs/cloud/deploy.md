@@ -176,8 +176,8 @@ without touching the cloud.
    `bun ../../packages/db/src/migrate.ts up` (JSON lines in staging and production), with `DATABASE_URL` read from the `platform-api-migrator` secret
    (OPS-02's `DATABASE_MIGRATOR_URL`, the role with DDL rights; the API's own role has none). `migrate.ts` takes the
    advisory lock (two migrations never run at once) and sets `lock_timeout = 5s` and `statement_timeout = 15min` for
-   each file. The Job never retries (`backoffLimit: 0`); a failure stops the deploy here, and platform-api keeps
-   serving the previous digest.
+   each file. The Job never retries (`backoffLimit: 0`); a failure stops the deploy here at once with the Job's log
+   (`deploy.ts wait-job`), and platform-api keeps serving the previous digest.
 3. **platform-api.** A rolling update to the new digest with `maxUnavailable: 0` and `maxSurge: 1`: a new pod must
    pass readiness before an old one stops. `kubectl rollout status` waits up to 10 minutes, then `check-available`
    confirms that at least `minAvailable` pods serve (2 in production).

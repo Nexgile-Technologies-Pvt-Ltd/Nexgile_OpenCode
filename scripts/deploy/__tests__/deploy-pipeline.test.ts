@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DirectoryStore } from '../../release/store.ts'
-import { applyPlan, checkApi, checkIndex, deployPlan, main as deployMain, productionRef, promotePlan, promotionChecks, route, readEnvironment, renderPlan, rollbackPlan, runnerPromotePlan, type Command, type EnvironmentSettings } from '../deploy.ts'
+import { waitForJob, applyPlan, checkApi, checkIndex, deployPlan, main as deployMain, productionRef, promotePlan, promotionChecks, route, readEnvironment, renderPlan, rollbackPlan, runnerPromotePlan, type Command, type EnvironmentSettings } from '../deploy.ts'
 import { main as recordMain, currentDeployment, recordDeployment, successfulDeployment, type GitHubApi } from '../github-deployments.ts'
 import { buildManifest, main as manifestMain, manifestProblems, migrationNames, readManifest, sameRelease, type ReleaseManifest } from '../manifest.ts'
 import { checkPromotion, codeOwnersOf, codeOwnersPatternMatches } from '../promotion-check.ts'
@@ -423,9 +423,9 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(job.spec.template.spec.containers[0]).toMatchObject({ image: IMAGES['platform-api'], workingDir: '/app/apps/platform-api', command: ['bun', '../../packages/db/src/migrate.ts', 'up'] })
     expect(job.spec.template.spec.containers[0].env).toEqual([{ name: 'DATABASE_URL', valueFrom: { secretKeyRef: { name: 'platform-api-migrator', key: 'DATABASE_MIGRATOR_URL' } } }])
     expect(job.spec.backoffLimit).toBe(0)
-    expect(commands).toContain('kubectl wait --namespace nexgile-platform-api --for=condition=complete job/migrate-123 --timeout=20m')
+    expect(commands).toContain('bun scripts/deploy/deploy.ts wait-job --namespace nexgile-platform-api --job migrate-123 --minutes 20')
     // Migrations finish before the new image serves
-    expect(commands.findIndex(c => c.includes('job/migrate-123'))).toBeLessThan(commands.findIndex(c => c.startsWith('kubectl set image')))
+    expect(commands.findIndex(c => c.includes('--job migrate-123'))).toBeLessThan(commands.findIndex(c => c.startsWith('kubectl set image')))
     expect(commands).toContain(`kubectl set image --namespace nexgile-platform-api deployment/platform-api platform-api=${IMAGES['platform-api']}`)
     expect(JSON.parse(steps[2]!.commands[0]!.argv.at(-1)!)).toEqual({ spec: { strategy: { type: 'RollingUpdate', rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }, minReadySeconds: 10 } })
     expect(commands).toContain('bun scripts/deploy/web-publish.ts live --manifest m.json --env staging --site web --bucket nexgile-staging-web-static')
@@ -485,6 +485,25 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     // No fake-model task in production
     expect(steps.some(s => s.name.includes('fake model'))).toBe(false)
     expect(productionRef(IMAGES['cloud-runner'], PROD_REGISTRY)).toBe(`${PROD_REGISTRY}/cloud-runner@${digest('2')}`)
+  })
+
+  test('a migration that fails stops the deploy at once, and what it logged is shown', async () => {
+    const answer = (stdout: string, status = 0) => ({ status, stdout, stderr: status === 0 ? '' : stdout })
+    const job = (...types: string[]) => JSON.stringify({ status: { conditions: types.map(type => ({ type, status: 'True' })) } })
+    const run = async (states: Array<ReturnType<typeof answer>>, minutes = 20) => {
+      const [said, slept]: [string[], number[]] = [[], []]
+      const problem = await waitForJob({ namespace: 'ns', job: 'migrate-1', minutes }, {
+        kubectl: args => (args[0] === 'logs' ? answer('0400_x.sql: lock timeout') : (states.length > 1 ? states.shift()! : states[0]!)),
+        out: line => said.push(line),
+        sleep: async ms => void slept.push(ms),
+      })
+      return { problem, said, seconds: slept.reduce((n, ms) => n + ms, 0) / 1_000 }
+    }
+    expect(await run([answer('{}'), answer(job()), answer(job('SuccessCriteriaMet', 'Complete'))])).toEqual({ problem: null, said: ['0400_x.sql: lock timeout'], seconds: 10 })
+    expect(await run([answer('{}'), answer(job('FailureTarget', 'Failed'))])).toEqual({ problem: 'job/migrate-1 failed; its log is above', said: ['0400_x.sql: lock timeout'], seconds: 5 })
+    // one that never ends, and a cluster that does not answer in between
+    expect(await run([answer('connection refused', 1), answer('{}')], 1)).toEqual({ problem: 'job/migrate-1 did not end within 1 minutes', said: ['0400_x.sql: lock timeout'], seconds: 60 })
+    expect((await run([answer('connection refused', 1)], 1)).problem).toBe('job/migrate-1 did not end within 1 minutes: connection refused')
   })
 
   test('the pre-promotion checks are the .ts files of infra/deploy/promotion-checks/, sorted, tests aside', () => {
@@ -563,11 +582,12 @@ describe('deploy.ts (steps 4, 6 and 7)', () => {
     expect(ok).toEqual({ ok: true, skipped: ['Smoke: the synthetic workspace wakes and answers ping', 'Smoke: one task end to end with the fake model', "SPC-18's multi-person journey (@phase4) against staging"] })
     expect(ran).toEqual(argvs(steps))
     const stopped: string[] = []
-    const failed = applyPlan(steps, c => (stopped.push(c.argv[0]!), { status: c.argv[0] === 'kubectl' && c.argv[1] === 'wait' ? 1 : 0, output: '' }), () => {})
+    const failed = applyPlan(steps, c => (stopped.push(c.argv[0]!), { status: c.argv.includes('wait-job') ? 1 : 0, output: '' }), () => {})
     expect(failed.ok).toBe(false)
     expect(failed.failedStep).toStartWith('Migrations')
     // The rollout never started
-    expect(stopped.filter(a => a === 'kubectl')).toHaveLength(2)
+    expect(stopped.slice(-2)).toEqual(['kubectl', 'bun'])
+    expect(stopped.filter(a => a === 'kubectl')).toHaveLength(1)
   })
 
   test('plan prints every step and runs nothing; production is reached only through promote', async () => {
