@@ -41,6 +41,11 @@ export function peekAppHost(): AppHost | null {
   return installed
 }
 
+/** Why there is no workspace to show, in the host's words; undefined while the app has one, and on desktop. */
+export function withoutWorkspaceText(): string | undefined {
+  return installed?.workspaceMenu?.withoutWorkspace?.()
+}
+
 /**
  * Whether the installed host offers a client method, for code outside components (module
  * start-up, hooks that tests run without a host). True before a host is installed, as on desktop,

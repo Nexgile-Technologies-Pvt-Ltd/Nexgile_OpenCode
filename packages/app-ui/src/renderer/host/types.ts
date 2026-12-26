@@ -127,6 +127,11 @@ export interface HostWorkspaceMenu {
   /** A first prompt while the web host's personal workspace is asleep. */
   Composer?: ComponentType
   focusComposer?(): void
+  /**
+   * Set only while the app runs without a workspace (the web host's Cowork before the first message, or for a person
+   * who has none): one sentence for the person that says why, shown in place of every page a workspace would fill.
+   */
+  withoutWorkspace?(): string
   /** A React hook: the items now, kept current while the switcher shows. */
   useItems(): HostWorkspaceMenuItems
 }

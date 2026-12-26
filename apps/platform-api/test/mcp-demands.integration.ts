@@ -558,6 +558,13 @@ describe('a contract', () => {
           await call(c, 'list_knowledge_folders'),
         ]
         expect(textOf(said[0]!)).toContain('that only named people may open')
+        // #1118: asked for by the name somebody heard, the answer was only "not found", and the agent took another list
+        for (const tool of ['list_demands', 'read_demand_section']) {
+          const byName = await call(c, tool, { list: 'The price contract' })
+          expect([tool, codeOf(byName)]).toEqual([tool, 'not_found'])
+          expect(textOf(byName)).toContain('This project has a list that only named people may open, and the person you answer is not one of them: the list you named may be it.')
+          said.push(byName)
+        }
         expect(said.slice(0, 6).map(codeOf)).toEqual(['not_found', 'not_found', 'not_found', 'not_found', 'not_found', who === owner() ? 'not_found' : 'forbidden'])
         const words = said.map((r) => `${textOf(r)}${JSON.stringify(r.structuredContent)}`).join('\n')
         for (const secret of ['The price contract', 'gross negligence', 'Exampleville', 'price-contract.docx']) expect([secret, words.includes(secret)]).toEqual([secret, false])
@@ -600,6 +607,9 @@ describe('who may', () => {
       const missing = await call(c, 'read_demand_section', { list: 'The harbour' })
       expect(codeOf(missing)).toBe('not_found')
       expect(textOf(missing)).toContain(`${hub} Roaming hub`)
+      // #1118: the agent answered about another list as if it were the one that was named
+      expect(textOf(missing)).toContain('When you answer from one of them instead, say which one, and that the list the person named was not found.')
+      expect(textOf(missing)).not.toContain('named people')
       expect((await call(c, 'list_demands', { list: 'roaming hub' })).structuredContent).toMatchObject({ list: { id: hub }, others: [] })
       const listed = await call(c, 'list_demands')
       expect(listed.structuredContent).toMatchObject({ list: { id: hub }, others: [{ id: port }] })

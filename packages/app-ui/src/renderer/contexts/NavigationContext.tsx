@@ -39,7 +39,7 @@ import {
   type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import { peekAppHost } from '@/host'
+import { peekAppHost, withoutWorkspaceText } from '@/host'
 import { toast } from 'sonner'
 import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useSession } from '@/hooks/useSession'
@@ -736,7 +736,7 @@ export function NavigationProvider({
   const handleActionNavigation = useCallback(
     async (parsed: ParsedRoute, options?: { newPanel?: boolean; targetLaneId?: 'main' }) => {
       if (!workspaceId) {
-        if (parsed.name === 'new-session' && peekAppHost()?.workspaceMenu) toast.info(t('cloud.cowork.chooseWorkspace'))
+        if (parsed.name === 'new-session' && peekAppHost()?.workspaceMenu) toast.info(withoutWorkspaceText() ?? t('cloud.cowork.chooseWorkspace'), { id: 'no-workspace' })
         return
       }
 

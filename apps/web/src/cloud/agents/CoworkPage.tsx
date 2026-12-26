@@ -57,14 +57,17 @@ function CoworkApp({ workspace, userId, canAddRepository }: { workspace: Workspa
   const { orgId, slug, role } = useCurrentOrg()
   const workspaceMenu = useMemo(() => {
     const menu = createWorkspaceMenu({
-      orgId, orgSlug: slug, role, currentId: workspace?.id ?? null, accountHref: '/account',
+      orgId, orgSlug: slug, role, currentId: workspace?.id ?? null, notRunning: { personal: workspace }, accountHref: '/account',
       signOut: () => void sessionStore.signOut(),
     })
     if (workspace) {
       // Keep the unsent draft in this tab's app while navigating other panes.
-      const draft = { text: '', input: null as HTMLTextAreaElement | null }
+      const draft = { text: '', input: null as HTMLTextAreaElement | null, focus: false }
       menu.Composer = () => <PersonalComposer workspace={workspace} orgId={orgId} slug={slug} userId={userId} draft={draft} canAddRepository={canAddRepository} />
-      menu.focusComposer = () => draft.input?.focus()
+      menu.focusComposer = () => {
+        if (draft.input) draft.input.focus()
+        else draft.focus = true
+      }
     }
     return menu
   }, [orgId, slug, role, workspace, userId, canAddRepository])

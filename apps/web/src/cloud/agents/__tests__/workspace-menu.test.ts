@@ -77,6 +77,23 @@ describe('createWorkspaceMenu', () => {
     expect(result.rename).toBeNull()
   })
 
+  test('without a running workspace it says why, for the person who looks (#1811)', () => {
+    const store = new WorkspacesStore({ client: neverCalled, orgId: IDS.acme })
+    const menuFor = (personal: { cowork: { canRun: boolean } } | null) =>
+      createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role: 'viewer', currentId: null, notRunning: { personal }, store, translate })
+    expect(menuFor({ cowork: { canRun: true } }).withoutWorkspace?.()).toBe('[cloud.cowork.firstMessage]')
+    expect(menuFor({ cowork: { canRun: false } }).withoutWorkspace?.()).toBe('[cloud.cowork.noRunnerHere]')
+    // Nobody has shared one yet, and one that an admin only manages does not open
+    const none = menuFor(null)
+    store.upsert(workspace({ myAccess: 'manage' }))
+    expect(none.withoutWorkspace?.()).toBe('[cloud.agents.empty.descriptionNoCreate]')
+    // Shared while the page is open
+    store.upsert(workspace({ myAccess: 'viewer' }))
+    expect(none.withoutWorkspace?.()).toBe('[cloud.cowork.chooseWorkspace]')
+    // A workspace that runs has nothing to explain
+    expect(createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role: 'viewer', currentId: 'w1', store, translate }).withoutWorkspace).toBeUndefined()
+  })
+
   test("reads the tab's workspace cache; All workspaces is the Agents home; New workspace only for roles that may create", () => {
     const store = new WorkspacesStore({ client: neverCalled, orgId: IDS.acme })
     const ws = workspace({ name: 'cached' })

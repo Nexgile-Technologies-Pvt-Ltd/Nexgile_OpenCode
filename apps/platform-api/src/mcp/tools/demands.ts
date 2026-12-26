@@ -77,7 +77,17 @@ async function namedList(tx: OrgTx, projectId: string, ref: string): Promise<Lis
   const named = lists.filter((l) => nameKey(l.name) === nameKey(ref))
   if (named.length === 1) return named[0]!
   if (named.length > 1) throw new McpToolFailure('invalid_input', `${named.length} lists have this name, the newest first: ${named.map((l) => l.id).join(', ')}. Name one by its id; ask the person when you cannot tell which.`)
-  throw new McpToolFailure('not_found', `The list was not found in this chat's project.${lists.length > 0 ? ` Its lists: ${listNames(lists)}` : ''}`)
+  // A list for named people is not found for everybody else, by its name too. Told only "not found", with the names of the
+  // other lists, the agent answered about one of those as if it were the one the person asked for.
+  const isHidden = (await listHeads(tx, projectId)).some((l) => l.isHidden)
+  throw new McpToolFailure(
+    'not_found',
+    [
+      "The list was not found in this chat's project.",
+      ...(isHidden ? ['This project has a list that only named people may open, and the person you answer is not one of them: the list you named may be it. Say that, and that its people are named by whoever manages the project; say nothing about what may be in it.'] : []),
+      ...(lists.length > 0 ? [`Its lists: ${listNames(lists)} When you answer from one of them instead, say which one, and that the list the person named was not found.`] : []),
+    ].join(' '),
+  )
 }
 
 /** A refusal of the source as the tools say it. */

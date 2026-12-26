@@ -16,7 +16,8 @@ interface ComposerProps {
   slug: string
   userId: string
   canAddRepository: boolean
-  draft: { text: string; input: HTMLTextAreaElement | null }
+  /** `focus`: New was pressed on another page, so the box takes the cursor once it is drawn */
+  draft: { text: string; input: HTMLTextAreaElement | null; focus: boolean }
 }
 
 /** The first prompt, in the shared app's sessions pane, before a runner is needed. */
@@ -59,9 +60,15 @@ export function PersonalComposer({ workspace, orgId, slug, userId, draft, canAdd
     <div className="flex h-full flex-col items-center gap-5 overflow-y-auto px-4 py-6 sm:px-6">
       <h2 className="mt-auto text-center font-serif text-display text-foreground">{t('session.emptyTitleFirst')}</h2>
       <form className="w-full max-w-2xl" onSubmit={event => { event.preventDefault(); void submit() }}>
-        <div className="rounded-2xl border border-border bg-background p-3 shadow-sm focus-within:border-accent">
+        <div className="rounded-2xl border border-border bg-background p-3 shadow-elev-1 focus-within:border-accent">
           <textarea
-            ref={input => { draft.input = input }}
+            ref={input => {
+              draft.input = input
+              if (input && draft.focus) {
+                draft.focus = false
+                input.focus()
+              }
+            }}
             autoFocus
             rows={3}
             className="block w-full resize-none bg-transparent px-1 py-0.5 text-copy text-foreground outline-none placeholder:text-tertiary"

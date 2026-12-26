@@ -102,7 +102,8 @@ import { SidebarPane, type SidebarNavRow } from "./SidebarPane"
 import { useOpenSessionInWorkstream } from "@/components/projects/threads/useOpenSessionInWorkstream"
 import { SidebarHistory, buildHistory, historyBuildOptions, DEFAULT_HISTORY_VIEW, HISTORY_PINNED_GROUP, historySessionItemId, historyProjectItemId, type HistorySessionActions, type HistoryViewOptions } from "./SidebarHistory"
 import { SidebarCustomizeMenu, SidebarMoreMenu } from "./SidebarNavMenus"
-import { peekAppHost, useFeatureOn, useHostCapabilities, useRoleAllows } from "@/host"
+import { DetailEmptyState } from "./DetailEmptyState"
+import { peekAppHost, useFeatureOn, useHostCapabilities, useRoleAllows, withoutWorkspaceText } from "@/host"
 import { WorkspaceSwitcher } from "./WorkspaceSwitcher"
 import { SearchPalette } from "./SearchPalette"
 import { useSessionActions } from "@/hooks/useSessionActions"
@@ -845,6 +846,8 @@ function AppShellContent({
   }, [skills, setSkillsAtom])
   // Automations — state, handlers, loading, subscriptions
   const activeWorkspace = workspaces.find(w => w.id === activeWorkspaceId)
+  // Why the app has no workspace, in the host's words (the web host's Cowork before the first message)
+  const noWorkspace = activeWorkspaceId ? undefined : withoutWorkspaceText()
 
   // Send to Workspace dialog state (driven by sendToWorkspaceAtom set from SessionMenu/BatchSessionMenu)
   const sendToWorkspaceIds = useAtomValue(sendToWorkspaceAtom)
@@ -2688,6 +2691,7 @@ function AppShellContent({
       active: (isSessionsNavigation(navState) && !!sessionFilter && sessionFilter.kind !== 'allSessions') || isWorkflowsView,
       menu: (
         <SidebarMoreMenu
+          hasWorkspace={!noWorkspace}
           sessionStatuses={effectiveSessionStatuses}
           labelTree={labelTree}
           hasUnseenReleaseNotes={hasUnseenReleaseNotes}
@@ -3100,7 +3104,11 @@ function AppShellContent({
               }
             />
             {/* Content: SessionList, SourcesListPanel, or SettingsNavigator based on navigation state */}
-            {isSourcesNavigation(navState) && (
+            {noWorkspace && isAutoCompact && !isSettingsNavigation(navState) && !(isSessionsNavigation(navState) && peekAppHost()?.workspaceMenu?.Composer) && (
+              /* On a phone this column is the whole page: it says why there is nothing in it */
+              <DetailEmptyState message={noWorkspace} />
+            )}
+            {isSourcesNavigation(navState) && !noWorkspace && (
               /* Sources List - filtered by type if sourceFilter is active */
               <SourcesListPanel
                 sources={sources}
@@ -3177,7 +3185,7 @@ function AppShellContent({
                 onHookClick={(scope, hookId) => navigate(routes.view.hooks(scope, hookId))}
               />
             )}
-            {isAutomationsNavigation(navState) && (
+            {isAutomationsNavigation(navState) && !noWorkspace && (
               /* Automations List - filtered by type if automationFilter is active */
               <AutomationsListPanel
                 automations={automations}
@@ -3198,7 +3206,7 @@ function AppShellContent({
                 onSelectSubpage={(subpage) => handleSettingsClick(subpage)}
               />
             )}
-            {isSessionsNavigation(navState) && (
+            {isSessionsNavigation(navState) && !(noWorkspace && isAutoCompact && !peekAppHost()?.workspaceMenu?.Composer) && (
               /* Sessions List */
               <>
                 {/* SessionList: Scrollable list of session cards */}
