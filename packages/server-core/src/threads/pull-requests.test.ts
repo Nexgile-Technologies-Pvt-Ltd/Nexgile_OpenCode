@@ -213,6 +213,75 @@ describe('how threads land their work', () => {
   })
 })
 
+describe('a repository without a commit', () => {
+  /** A clone of an empty repository, as the cloud runner makes it. */
+  const emptyClone = () => {
+    const bare = join(dir, 'new.git')
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare])
+    const fresh = join(dir, 'new')
+    mkdirSync(fresh)
+    sh(fresh, ['init', '-q', '-b', 'main'])
+    sh(fresh, ['config', 'user.email', 'dev@example.com'])
+    sh(fresh, ['config', 'user.name', 'Dev'])
+    sh(fresh, ['config', `url.${bare}.insteadOf`, REMOTE])
+    sh(fresh, ['remote', 'add', 'origin', REMOTE])
+    return { fresh, bare }
+  }
+
+  it('its first thread works in the folder, is told how to make the first commit and its branch, and its PR is found', async () => {
+    const { fresh, bare } = emptyClone()
+    const project = createProject(root, { name: 'New', workingDirectory: fresh })
+    const th = add(project.slug, 'Scaffold the service', { folder: fresh })
+    await runner.schedule('ws', project.id)
+    const started = get(project.slug, th.id)
+    expect(started.worktree).toBeUndefined()
+    expect(sessions.created[0]!.workingDirectory).toBe(fresh)
+    expect(started.base).toBe('main')
+    expect(started.branch).toMatch(/^nexgile\/thread-.*\/scaffold-the-service$/)
+    const told = sessions.sent.get('s1')![0]!
+    expect(told).toContain('The repository has no commit yet')
+    expect(told).toContain(`Your work lands through a pull request from \`${started.branch}\` into \`main\``)
+
+    // the commands of the rules, one after another, make what a pull request needs
+    const rules = told.slice(told.indexOf('The repository has no commit yet'), told.indexOf('## Pull requests'))
+    const commands = [...rules.matchAll(/`git ([^`]+)`/g)].map(m => m[1]!)
+    const run = (command: string) => sh(fresh, [...command.matchAll(/"([^"]*)"|(\S+)/g)].map(m => m[1] ?? m[2]!))
+    expect(commands).toEqual(['symbolic-ref HEAD refs/heads/main', 'commit --allow-empty -m "Initial commit"', `switch -c ${started.branch}`, 'push -u origin main'])
+    for (const command of commands.slice(0, 3)) run(command)
+    writeFileSync(join(fresh, 'app.ts'), 'export const a = 1\n')
+    sh(fresh, ['add', '.'])
+    sh(fresh, ['commit', '-qm', 'Scaffold'])
+    run(commands[3]!)
+    sh(fresh, ['push', '-q', '-u', 'origin', started.branch!])
+    expect(sh(bare, ['ls-tree', '--name-only', 'main'])).toBe('')
+    expect(sh(bare, ['diff', '--name-only', 'main', started.branch!])).toBe('app.ts')
+
+    github.open(started.branch!, { title: 'Scaffold the service' })
+    sessions.end('s1', 'Opened PR #1.')
+    await runner.settled()
+    expect(get(project.slug, th.id)).toMatchObject({ pushed: true, pr: { number: 1, state: 'open' } })
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'pr_card')).toHaveLength(1)
+
+    // the next thread has a branch to start from, so it gets a worktree
+    const next = add(project.slug, 'Enter a change', { folder: fresh })
+    await runner.schedule('ws', project.id)
+    expect(get(project.slug, next.id)).toMatchObject({ worktree: expect.any(String), base: 'origin/main' })
+  })
+
+  it('starts from the base branch that was chosen, and one that opens no pull request is told nothing of it', async () => {
+    const { fresh } = emptyClone()
+    const project = createProject(root, { name: 'New', workingDirectory: fresh })
+    const chosen = add(project.slug, 'Scaffold', { folder: fresh, baseBranch: 'develop' })
+    const without = add(project.slug, 'Try it', { folder: fresh, noPullRequest: true })
+    await runner.schedule('ws', project.id)
+    expect(get(project.slug, chosen.id).base).toBe('develop')
+    const first = [...sessions.sent.values()].map(messages => messages[0]!)
+    expect(first.filter(text => text.includes('refs/heads/develop'))).toHaveLength(1)
+    expect(get(project.slug, without.id).branch).toBeUndefined()
+    expect(first.filter(text => text.includes('has no commit yet'))).toHaveLength(1)
+  })
+})
+
 describe('the PR card', () => {
   it('appears when the thread opens a PR from its branch, and its buttons follow the PR\'s state', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: repo })

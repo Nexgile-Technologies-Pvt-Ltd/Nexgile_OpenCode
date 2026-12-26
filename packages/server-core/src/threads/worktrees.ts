@@ -228,6 +228,15 @@ export class ThreadWorktrees {
   }
 
   /**
+   * A repository without a commit has no branch to start from: the branch its thread makes there after the first commit,
+   * and the one that first commit goes on (`baseBranch`, or the branch the repository is on, as its clone has it).
+   */
+  async firstBranch(repoRoot: string, request: { projectId: string; title: string; baseBranch?: string | null }): Promise<{ branch: string; base: string }> {
+    const on = (await git(repoRoot, ['symbolic-ref', '--quiet', '--short', 'HEAD'])).stdout.trim() || 'main'
+    return { branch: await this.freeBranch(repoRoot, request.projectId, request.title), base: request.baseBranch?.trim().replace(/^origin\//, '') || on }
+  }
+
+  /**
    * THR-15: whether the checkout at `dir` has an `origin` on a host (`https://`, `ssh://`,
    * `git@host:`), where a pull request can be looked up. A folder or `file://` remote has none.
    * The address is read as configured, before any `insteadOf`.

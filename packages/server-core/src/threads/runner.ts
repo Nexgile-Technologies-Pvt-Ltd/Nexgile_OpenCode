@@ -1732,7 +1732,7 @@ export class ThreadRunner {
    * cannot start now (no room for a worktree, or its setup command runs or failed).
    */
   private async workplace(workspaceId: string, project: LoadedProject, thread: ThreadRecord, folder: string): Promise<
-    | { kind: 'folder'; dir: string; git: boolean; plain: boolean }
+    | { kind: 'folder'; dir: string; git: boolean; plain: boolean; first?: { branch: string; base: string } }
     | { kind: 'worktree'; dir: string; branch: string; base: string }
     | { kind: 'wait' }
     | { kind: 'failed'; detail: string }
@@ -1743,10 +1743,20 @@ export class ThreadRunner {
     if (!wantsWorktree(thread) || !repoRoot) {
       return this.contractsPlaced(project, thread, folder) ?? { kind: 'folder', dir: folder, git: !!repoRoot, plain: !repoRoot && wantsWorktree(thread) }
     }
-    // A repository without a commit yet has nothing to branch from: the thread works in the folder.
+    // A repository without a commit yet has nothing to branch from: the thread works in the folder. When its work is to
+    // land through a pull request, it makes the first commit and then the branch named here, so its request is found.
     if (!thread.worktree && !(await this.worktrees.hasCommits(repoRoot))) {
       this.host.log?.info(`[threads] ${config.slug}: ${repoRoot} has no commit yet, so thread ${thread.id} works in the folder itself`)
-      return this.contractsPlaced(project, thread, repoRoot) ?? { kind: 'folder', dir: folder, git: true, plain: false }
+      const failed = this.contractsPlaced(project, thread, repoRoot)
+      if (failed) return failed
+      const lands = !thread.attempt && !thread.noPullRequest && (await this.worktrees.hasHostedRemote(repoRoot))
+      if (!lands) return { kind: 'folder', dir: folder, git: true, plain: false }
+      const first = await this.worktrees.firstBranch(repoRoot, { projectId: config.id, title: thread.title, baseBranch: thread.baseBranch ?? projectThreadSettings(config).baseBranch })
+      this.patch(project, thread.id, th => {
+        th.branch = first.branch
+        th.base = first.base
+      })
+      return { kind: 'folder', dir: folder, git: true, plain: false, first }
     }
     let current = thread
     if (!current.worktree || !existsSync(current.worktree)) {
@@ -1970,7 +1980,9 @@ export class ThreadRunner {
     const goal = this.applyGoal(sessionId, thread.task, config.slug, thread.id)
     // RUN-19: a repository whose requests the host opens (GitLab, Azure DevOps and Bitbucket on the cloud runner): the thread only pushes.
     // RPO-17: a read-only copy of uploaded code: it does not even push
-    const requests = place.kind === 'worktree' ? await requestsByOf(this.github, place.dir) : 'agent'
+    // the branch its work lands from: its worktree's, or the first one of a repository without a commit
+    const own = place.kind === 'worktree' ? place : place.first
+    const requests = own ? await requestsByOf(this.github, place.dir) : 'agent'
     const message = [buildThreadFirstMessage({
       projectName: config.name,
       title: thread.title,
@@ -1981,11 +1993,11 @@ export class ThreadRunner {
       folder: place.dir === 'none' ? '' : place.dir,
       mode: modeSlug,
       doneWhen: thread.doneWhen,
-      ...(place.kind === 'worktree'
+      ...(own
         // THR-17: an attempt leaves its work uncommitted and opens no pull request: no landing for it.
         // HND-02: a work item thread's PR title starts with the item's key; a cloud run without a PR has no landing.
-        ? { worktree: { branch: place.branch, base: place.base, trailer: threadTrailer(config.id, thread.id) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...projectLanding(config), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests !== 'agent' ? { requests } : {}) } }) }
-        : { plainFolder: place.plain }),
+        ? { worktree: { branch: own.branch, base: own.base, trailer: threadTrailer(config.id, thread.id), ...(place.kind === 'folder' ? { first: true } : {}) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...projectLanding(config), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests !== 'agent' ? { requests } : {}) } }) }
+        : { plainFolder: place.kind === 'folder' && place.plain }),
       verify: (this.host.checks?.(project).verify ?? false) && thread.doneWhen.length > 0,
       waitedFor,
       waitedOnBy,

@@ -28,7 +28,13 @@ export interface ThreadFirstMessageInput {
   /** The folder it works in. */
   folder: string
   /** THR-05: its own worktree and branch, when it works in one. */
-  worktree?: { branch: string; base: string; trailer: string }
+  worktree?: {
+    branch: string
+    base: string
+    trailer: string
+    /** The repository has no commit yet: the folder is the repository's own, and the thread makes the first commit and its branch. */
+    first?: boolean
+  }
   /** THR-05: it would have had a worktree, but the folder is not in a git repository. */
   plainFolder?: boolean
   /** The mode it runs in (absent: code). */
@@ -146,6 +152,19 @@ export const THREAD_RUNTIME_RULES = [
   '- When the person denies the install, or it fails, report "blocked": in `could_not_reach` name what is missing and the command that showed it, in `waits_on` the install the person can approve or do themselves, and in `done_when` each check it keeps from running, not met. A check that did not run is never met: when your task needs it, your report is "blocked", not "finished", even when the code is written and committed.',
 ].join('\n')
 
+/**
+ * Where a thread works in a repository that has no commit: a pull request needs a branch to go into, so the thread
+ * makes an empty first commit there and its own branch from it. Model-facing.
+ */
+function firstCommitRules(folder: string, { branch, base }: { branch: string; base: string }): string {
+  return [
+    `You work in the repository's folder itself: ${folder}. The repository has no commit yet, so there is no branch to start from. Before you commit any work:`,
+    `- Make an empty first commit on \`${base}\`, the branch your pull request goes into: \`git symbolic-ref HEAD refs/heads/${base}\`, then \`git commit --allow-empty -m "Initial commit"\`. When \`${base}\` has a commit by now, leave it as it is.`,
+    `- Make your own branch from it: \`git switch -c ${branch}\`. Work and commit only there from then on.`,
+    `- When you push your branch for the first time, push that first commit before it, with \`git push -u origin ${base}\` as a command of its own: it is the one thing you ever push to \`${base}\`.`,
+  ].join('\n')
+}
+
 /** How every thread reports (the reference's `threadReportRules`, the parts that apply here). */
 export function threadReportRules(doneWhen: readonly string[] = [], verify = false): string {
   return [
@@ -193,7 +212,9 @@ export function buildThreadFirstMessage(input: ThreadFirstMessageInput): string 
     '## Where you work',
     ...(input.worktree && input.folder
       ? [
-          `You work in a git worktree of your own: ${input.folder}, on the branch \`${input.worktree.branch}\`, made from \`${input.worktree.base}\`. Your changes stay there: they never touch the person's checkout or another thread's work. Work and commit only there, on that branch; do not switch branches.`,
+          input.worktree.first
+            ? firstCommitRules(input.folder, input.worktree)
+            : `You work in a git worktree of your own: ${input.folder}, on the branch \`${input.worktree.branch}\`, made from \`${input.worktree.base}\`. Your changes stay there: they never touch the person's checkout or another thread's work. Work and commit only there, on that branch; do not switch branches.`,
           `Each commit you make ends with a \`${input.worktree.trailer}\` line, which git adds for you: leave it in place.`,
         ]
       : [
