@@ -24,7 +24,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { featuresPath, platformUpgradePath } from '../paths'
 import { Components, NO_FILTERS, type Filters, type Place } from './Components'
 import { RiskDialog, UpgradeDialog } from './dialogs'
-import { AT_WORK_MS, CLASS_KEYS, isAtWork, PLATFORM_KEYS, upgradesProblem, wayWords } from './model'
+import { AT_WORK_MS, CLASS_KEYS, isAtWork, PLATFORM_KEYS, roundOf, upgradesProblem, wayWords } from './model'
 import { AtWork, LINK, Panel, RepositoryLine, RiskBadge, UnreadRepositories } from './parts'
 
 /** How many components were made in each way, what an upgrade means for it, and why this project says otherwise. */
@@ -227,7 +227,7 @@ function UpgradesOf({ org, project, client }: { org: CurrentOrg; project: SpecPr
                 {inventory.platforms.length > 0 && (
                   <div ref={list} tabIndex={-1} className="min-w-0 focus:outline-none">
                     <Panel id={`${id}-components`} title={t('specs.upgrades.components.title')}>
-                      <Components client={client} params={params} at={at} upgrade={null} platforms={inventory.platforms.map((p) => p.platform)} filters={filters} round={Date.parse(inventory.takenAt)} onFilters={setFilters} />
+                      <Components client={client} params={params} at={at} upgrade={null} platforms={inventory.platforms.map((p) => p.platform)} filters={filters} round={roundOf(inventory)} onFilters={setFilters} />
                     </Panel>
                   </div>
                 )}

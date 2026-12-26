@@ -218,7 +218,7 @@ interface ListState {
   problem: UpgradesProblem | null
 }
 
-/** The components that match, with the next page on demand. `round`: another number has the page read again. */
+/** The components that match, with the next page on demand. `round`: another value has the page read again. */
 export function Components({ client, params, at, upgrade, platforms, filters, round, onFilters, onSay, children }: {
   client: SpecsClient
   params: { orgId: string; projectId: string }
@@ -226,7 +226,7 @@ export function Components({ client, params, at, upgrade, platforms, filters, ro
   upgrade: PlatformUpgrade | null
   platforms: readonly Platform[]
   filters: Filters
-  round: number
+  round: number | string
   onFilters(next: Filters): void
   onSay?: (component: PlatformObjectJson) => void
   children?: ReactNode

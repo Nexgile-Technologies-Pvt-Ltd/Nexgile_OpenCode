@@ -23,12 +23,12 @@ import {
 } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { ComponentFilters, ComponentRow, NO_FILTERS, objectsQuery, type Filters } from '../Components'
-import { API_STATE_KEYS, CLASS_KEYS, isAtWork, lineFault, LIST_KEYS, LIST_TEXT_KEYS, LISTS, listOf, NOTE_KEYS, PLATFORM_KEYS, READ_NOTE_KEYS, RISK_KEYS, SAY_KEYS, SINCE_KEYS, upgradesProblem, wayWords } from '../model'
+import { API_STATE_KEYS, CLASS_KEYS, isAtWork, lineFault, LIST_KEYS, LIST_TEXT_KEYS, LISTS, listOf, NOTE_KEYS, PLATFORM_KEYS, READ_NOTE_KEYS, RISK_KEYS, roundOf, SAY_KEYS, SINCE_KEYS, upgradesProblem, wayWords } from '../model'
 import { AtWork, RepositoryLine, UnreadRepositories } from '../parts'
 import { PlanView } from '../TestPlan'
 import { Notes, SinceBefore } from '../UpgradePage'
 import { ApiVersions, UpgradeList, Ways } from '../UpgradesPage'
-import { AT, component, finding, ID, plan, repository, summary, upgrade, versions, way, word } from './fixtures'
+import { AT, component, finding, ID, overview, plan, repository, summary, upgrade, versions, way, word } from './fixtures'
 
 const noop = () => undefined
 const refusal = (code: string, details?: Record<string, unknown>, status = 409) => new PlatformApiError({ status, code: code as never, message: 'no', ...(details ? { details } : {}) })
@@ -90,6 +90,13 @@ describe('words', () => {
 })
 
 describe('the components', () => {
+  test('the list is read again after a new reading and after a changed risk, not after a changed count of upgrades', () => {
+    const inventory = overview().inventory!
+    const [salesforce] = inventory.platforms
+    expect(roundOf({ ...inventory })).toBe(roundOf(inventory))
+    expect(roundOf({ ...inventory, takenAt: '2026-12-02T10:00:00.000Z' })).not.toBe(roundOf(inventory))
+    expect(roundOf({ ...inventory, platforms: [{ ...salesforce!, ways: salesforce!.ways.map((w) => ({ ...w, risk: w.risk === 'high' ? ('low' as const) : ('high' as const) })) }] })).not.toBe(roundOf(inventory))
+  })
   test('what the platform is asked for: only what is chosen, and no list of verdicts for what is gone', () => {
     expect(objectsQuery(NO_FILTERS, null)).toEqual({})
     const all: Filters = { platform: 'salesforce', way: 'apex', risk: 'high', api: 'calls', query: '  order ', list: 'touched', show: 'new' }

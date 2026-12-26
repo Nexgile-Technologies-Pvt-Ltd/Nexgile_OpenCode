@@ -5,6 +5,7 @@ import {
   type Platform,
   type PlatformClass,
   type PlatformFinding,
+  type PlatformOverview,
   type PlatformReadNote,
   type PlatformRisk,
   type PlatformState,
@@ -85,6 +86,10 @@ export const API_STATE_KEYS = {
 export const isAtWork = (state: PlatformState): boolean => state === 'waiting' || state === 'running'
 /** How often a page asks again while a job is at work, beside the event that says it is done. */
 export const AT_WORK_MS = 4_000
+
+/** Changes with each reading and with each risk that somebody sets: the list of components shows both, so it is read again. */
+export const roundOf = ({ takenAt, platforms }: Pick<NonNullable<PlatformOverview['inventory']>, 'takenAt' | 'platforms'>): string =>
+  JSON.stringify([takenAt, platforms.map((p) => [p.platform, p.ways.map((w) => [w.way, w.risk])])])
 
 export function upgradesProblem(error: unknown): UpgradesProblem {
   const reason = reasonOf(error)
