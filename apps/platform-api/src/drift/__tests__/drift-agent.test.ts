@@ -59,6 +59,18 @@ describe('the sections a spec update may name', () => {
     expect(replaceDriftSection(REQ, 'requirements', 'Requirement 9', 'x')).toBeNull()
   })
 
+  test('a section written at another heading level stays in its chapter', () => {
+    const doc = ['# Design', '', '### Admin 组件', '', '#### Orders（修改）', '', 'Old.', '', '#### Coupons', '', 'Stay.', ''].join('\n')
+    const at = (section: string) => replaceDriftSection(doc, 'design', 'Orders（修改）', section)!.split('\n').filter((line) => line.includes('#'))
+    const kept = ['# Design', '### Admin 组件', '#### Orders（修改）', '#### Coupons']
+    expect(at('### Orders（修改）\n\nNew.')).toEqual(kept)
+    expect(at('##### Orders（修改）\n\nNew.')).toEqual(kept)
+    // What is under it moves with it, a # line in a code fence does not
+    expect(at('## Orders（修改）\n\nNew.\n\n### Close\n\n```sh\n# a comment\n```\n')).toEqual(['# Design', '### Admin 组件', '#### Orders（修改）', '##### Close', '# a comment', '#### Coupons'])
+    // Without its own heading the first heading under it is not taken for it
+    expect(at('##### Close\n\nNew.')).toEqual(['# Design', '### Admin 组件', '#### Orders（修改）', '##### Close', '#### Coupons'])
+  })
+
   test('per document, an update whose section overlaps one kept before it is dropped', () => {
     const documents = [{ target: 'requirements' as const, documentId: 'd1', kind: 'requirements' as const, base: REQ, headings: driftHeadings(REQ, 'requirements') }]
     const u = (heading: string) => ({ document: 'requirements' as const, heading, reason: '', newSectionMarkdown: `## ${heading}\n` })

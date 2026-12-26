@@ -38,8 +38,24 @@ export function driftSectionRange(markdown: string, kind: SpecDocumentKind, head
 }
 
 /**
+ * `section` with its own heading at `level` and the headings under it moved by as much: a reply that wrote the section
+ * of a `####` with a `###` would take it, and all that follows it, out of its chapter.
+ */
+function atLevel(section: string, kind: SpecDocumentKind, level: number): string {
+  const by = level - headingLevel(section.split('\n', 1)[0] ?? '')
+  if (by === 0) return section
+  return splitSpecBlocks(section, kind)
+    .map((block) => {
+      const old = headingLevel(block)
+      return old === 0 ? block : block.replace(/^( {0,3})#+/, `$1${'#'.repeat(Math.min(6, Math.max(1, old + by)))}`)
+    })
+    .join('')
+}
+
+/**
  * `markdown` with the section under `heading` replaced by `section` (its heading line first; the old heading line is
- * kept when `section` starts with no heading). Null when the heading is not one of `driftHeadings`.
+ * kept when `section` starts without it, and the section keeps its level). Null when the heading is not one of
+ * `driftHeadings`.
  */
 export function replaceDriftSection(markdown: string, kind: SpecDocumentKind, heading: string, section: string): string | null {
   const range = driftSectionRange(markdown, kind, heading)
@@ -47,7 +63,12 @@ export function replaceDriftSection(markdown: string, kind: SpecDocumentKind, he
   const blocks = splitSpecBlocks(markdown, kind)
   const eol = markdown.includes('\r\n') ? '\r\n' : '\n'
   let body = section.replace(/\r\n?/g, '\n').replace(/^\n+/, '').replace(/\s+$/, '')
-  if (headingLevel(body.split('\n', 1)[0] ?? '') === 0) body = `${blockKey(blocks[range.from]!)}\n\n${body}`
+  const own = headingLevel(blocks[range.from]!)
+  const firstLine = body.split('\n', 1)[0] ?? ''
+  const first = headingLevel(firstLine)
+  // Another heading that is deeper is the first one under the section's own, which the reply left out
+  if (first === 0 || (first > own && driftHeadingKey(firstLine) !== heading)) body = `${blockKey(blocks[range.from]!)}\n\n${body}`
+  else body = atLevel(body, kind, own)
   if (eol === '\r\n') body = body.replace(/\n/g, '\r\n')
   const after = blocks.slice(range.to).join('')
   return `${blocks.slice(0, range.from).join('')}${body}${eol}${after ? eol : ''}${after}`
