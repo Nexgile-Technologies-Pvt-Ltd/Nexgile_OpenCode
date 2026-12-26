@@ -5,24 +5,24 @@
 The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/mall-swarm) at `04c442fe3183` (Java, with Chinese comments and documents), which replaces
 [macrozheng/mall](https://github.com/macrozheng/mall) (Java). How it is done: [README](../README.md).
 
-85 pages pass, 57 were repaired, 0 are blocked, 32 are not checked yet.
+91 pages pass, 58 were repaired, 0 are blocked, 25 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 148 of 149 | 9 of 16 |
-| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 46 of 47 | 10 of 18 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 149 of 149 | 12 of 16 |
+| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 18 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 37 of 40 | 275 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 138 of 140 | 8 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 118 of 124 | 105 of 152 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 139 of 140 | 10 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 120 of 124 | 149 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 96 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 107 of 110 | 0 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 110 of 110 | 9 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over (in depth) | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 8 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 35 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 43 of 122 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 47 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -221,6 +221,18 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | [cloud/database-export](../../../../docs/cloud/database-export.md) | pass | MySQL 8.4 export with 76 tables by the documented rights and command, import, version 2, triggers, damaged files refused, agent cites the trigger with file and line |
 | [cloud/platform-exports](../../../../docs/cloud/platform-exports.md) | fixed (#1328, `20a546e02`) | Made-up exports of ServiceNow, Power Platform and SAP with Chinese names in a repository: the agent named all rules, the inactive one and the damaged file in 36 s, all right; it wrote 9 numbered rules with 19 pieces of evidence that show the object, its id and the day of the export; the second version of the files marked exactly the changed limit and the job that is gone, the others went to the new file; no e-mail address or person in the words; password in a script masked (#1328), links to ServiceNow files without a wrong line |
 
+## Test cases, test runs and bugs; plans, limits, operation of the cloud
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/tests](../../../../docs/specs/tests.md) | fixed (`1745e528f`) | Import of a qTest file with Chinese, a formula, a secret, doubled and nameless rows, then its next version with cases changed and deleted here; runs by hand, by a script and by the agent (3 of 3 right), stopped, ended and deleted; bugs from results with work item, regression case and resolving by itself; rules proposed by the agent; test accounts approved and revoked; viewer without controls |
+| [cloud/billing](../../../../docs/cloud/billing.md) | pass | Lin Wei on the second organisation: bad and good billing address, checkout, paid, payment failed with the date and the mail to the owner, resumed, cancelled at the end of the period; an editor is told that only an owner can open it |
+| [cloud/usage-and-quotas](../../../../docs/cloud/usage-and-quotas.md) | pass | Usage against the plan's limits, day by day by workspace, CSV of 200 rows, wrong dates refused, an invitation above the plan's 10 members refused with the way out, the member count at 90 percent marked |
+| [cloud/limits](../../../../docs/cloud/limits.md) | pass | Read against what was met: the plan's limits, the running workspaces, sizes of files and texts, the answers 429 and 402 with their reason; the rate limits themselves are raised on the harness |
+| [cloud/feature-flags](../../../../docs/cloud/feature-flags.md) | pass | Tests off for one organisation and the test agent off everywhere with the admin command, tabs and pages say it is turned off, the API answers 403 with the flag, history names who and why, everything back on |
+| [cloud/rest-api](../../../../docs/cloud/rest-api.md) | pass | OpenAPI document public with 102 paths; paging with cursors, wrong limit, cursor and unknown field refused, one key sent twice answers the first case again, another body 409, session-only routes, wrong tokens and methods |
+| [cloud/supported-browsers](../../../../docs/cloud/supported-browsers.md) | pass | A browser without two needed features gets the page that names the supported ones and what is missing, Continue anyway opens the app; Firefox and Safari themselves are left to the browser suites |
+
 ## Not reachable on a local stack
 
 | Route or channel | Why |
@@ -241,6 +253,7 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | `chatgpt:completeOAuth` | Needs a real ChatGPT account of another company; the list of real accounts is in #1104 |
 | `chatgpt:completeOAuthFromUrl` | Needs a real ChatGPT account of another company; the list of real accounts is in #1104 |
 | `chatgpt:startOAuth` | Needs a real ChatGPT account of another company; the list of real accounts is in #1104 |
+| `cloud-workspace:untrust-repository` | No screen calls it: trust is taken away on the Trust page through trust:remove, which was used |
 | `copilot:startOAuth` | Needs a real GitHub Copilot account; the list of real accounts is in #1104 |
 | `drafts:delete` | No screen calls it: a draft is emptied by saving an empty text, which was seen with chats that were left |
 | `drafts:get` | No screen calls it: all drafts are read at once when the workspace opens |
@@ -266,6 +279,8 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | `shell:openFile` | The web app has no program of the computer to open a file with; its own viewer opens files, and the runner refuses such a client |
 | `shell:openUrl` | The web app opens the tab itself, so the call never reaches a server |
 | `shell:showInFolder` | There is no file manager in a browser; the menu entry is not shown in the web app |
+| `skills.library.bundle` | The workspace's runner calls this route, not a browser; a skill published and synced from Zhang Min's workspace went through it |
+| `skills.library.publish` | The workspace's runner calls this route, not a browser; a skill published and synced from Zhang Min's workspace went through it |
 | `threads:recordingPreview` | Only for a browser recording that a thread's app delivers; no thread of this workspace delivered one |
 | `window:getMode` | The web app answers it in the browser itself and never sends it to the workspace |
 | `window:getWorkspace` | The web app answers it in the browser itself and never sends it to the workspace |
