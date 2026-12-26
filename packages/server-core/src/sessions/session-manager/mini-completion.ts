@@ -208,7 +208,8 @@ type PageRequest = Parameters<AgentInstance['queryLlm']>[0] & { maxTokens: numbe
 
 /**
  * `maxTokens` of a page is the room for its answer ("one sentence": 120). A model that thinks first spends it on
- * thinking and writes nothing, so it is asked once more with room for that too.
+ * thinking and writes nothing, so it is asked once more with room for that too. A model that answers with nothing of its
+ * own accord is not asked, and paid, twice.
  */
 export async function queryWithRoomToThink(
   agent: Pick<AgentInstance, 'queryLlm'>,
@@ -216,8 +217,7 @@ export async function queryWithRoomToThink(
   options: Parameters<AgentInstance['queryLlm']>[1],
 ): ReturnType<AgentInstance['queryLlm']> {
   try {
-    const result = await agent.queryLlm(request, options)
-    if (result.text.trim()) return result
+    return await agent.queryLlm(request, options)
   } catch (error) {
     if (!(error instanceof Error && error.message.includes(NO_ANSWER_WITHIN_LIMIT))) throw error
   }
