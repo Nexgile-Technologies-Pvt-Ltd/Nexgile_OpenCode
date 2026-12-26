@@ -48,7 +48,7 @@ describe('Test Accounts (Coding Agent testAccountsSection)', () => {
     addTrustedFolder(folder);
     approveBrowserProjectFile(folder);
     const section = testAccountsSection(folder);
-    expect(section).toContain('# Test Accounts\nTest accounts (you never see the values; type the NAME and the browser fills the value as it types):\n- staging (staging): admin: email admin@shop.example, password STAGING_ADMIN_PASSWORD, authenticator code STAGING_ADMIN_OTP');
+    expect(section).toContain('# Test Accounts\nTest accounts (you never see the values; type the NAME and the browser fills the value as it types; a name is no secret, so you may write it in the chat):\n- staging (staging): admin: email admin@shop.example, password STAGING_ADMIN_PASSWORD, authenticator code STAGING_ADMIN_OTP');
     expect(section).toContain(JOURNEYS);
     expect(section).not.toContain('STAGING_PW');
   });

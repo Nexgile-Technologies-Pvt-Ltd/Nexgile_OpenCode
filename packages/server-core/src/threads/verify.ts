@@ -34,10 +34,10 @@ export type ThreadCheckAsk = (request: { systemPrompt: string; prompt: string; s
 
 /** Turns a check may take; on the last it may only answer. */
 export const CHECK_MAX_TURNS = 6
-/** How long one check may take in all. */
+/** How long one check of a small change may take in all. */
 export const CHECK_TIMEOUT_MS = 180_000
-/** The longest a review of a large change may take. */
-export const REVIEW_TIMEOUT_MAX_MS = 600_000
+/** The longest a check or a review of a large change may take. */
+export const CHECK_TIMEOUT_MAX_MS = 600_000
 
 /**
  * How long the review of a change may take: a second more for every ten changed lines. A model that thinks needs minutes
@@ -45,7 +45,15 @@ export const REVIEW_TIMEOUT_MAX_MS = 600_000
  */
 export function reviewTimeoutMs(files: readonly Pick<ChangedFile, 'added' | 'removed'>[]): number {
   const lines = files.reduce((sum, file) => sum + file.added + file.removed, 0)
-  return Math.min(REVIEW_TIMEOUT_MAX_MS, CHECK_TIMEOUT_MS + Math.floor(lines / 10) * 1000)
+  return Math.min(CHECK_TIMEOUT_MAX_MS, CHECK_TIMEOUT_MS + Math.floor(lines / 10) * 1000)
+}
+
+/**
+ * How long the check of a thread's work may take: as its review, and ten seconds more for every "Done when" line after
+ * the first. Its last answer holds the work against each line, so a work item with twenty criteria takes the longest there.
+ */
+export function verifyTimeoutMs(check: Pick<ThreadVerifyCheck, 'doneWhen' | 'files'>): number {
+  return Math.min(CHECK_TIMEOUT_MAX_MS, reviewTimeoutMs(check.files ?? []) + Math.max(0, check.doneWhen.length - 1) * 10_000)
 }
 
 type Step =
@@ -160,7 +168,7 @@ export async function runVerifyCheck(ask: ThreadCheckAsk, check: ThreadVerifyChe
       const reason = typeof value.reason === 'string' && value.reason.trim() ? value.reason.trim() : undefined
       return { ok: value.ok, reason }
     },
-    ...(timeoutMs ? { timeoutMs } : {}),
+    timeoutMs: timeoutMs ?? verifyTimeoutMs(check),
   })
   if (!result.ok) return { state: 'unchecked', note: `the check ${result.why}.` }
   if (result.value.ok) return result.value.reason ? { state: 'passed', note: result.value.reason } : { state: 'passed' }

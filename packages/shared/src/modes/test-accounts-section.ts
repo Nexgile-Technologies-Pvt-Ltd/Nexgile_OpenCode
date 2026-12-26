@@ -48,7 +48,7 @@ export function describeTestAccounts(folder: string): string {
     return 'No test accounts are set up. They are defined per environment in .nexgile/browser.json (accounts), once the user has approved that file.';
   }
   return [
-    'Test accounts (you never see the values; type the NAME and the browser fills the value as it types):',
+    'Test accounts (you never see the values; type the NAME and the browser fills the value as it types; a name is no secret, so you may write it in the chat):',
     ...lines,
     'Type a name with browser_tool\'s type or fill on a field from the page snapshot. A value only goes into its own environment\'s sites. An authenticator code name gives the code of that moment.',
     'If a sign-in keeps failing, stop and ask the user to check the password where it is kept (Settings → Browser → Test accounts, or the variable it comes from); do not guess, and never ask for a value in the chat.',
