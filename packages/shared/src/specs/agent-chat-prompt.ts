@@ -1632,6 +1632,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     );
   }
   lines.push(
+    ...(readable.length > 0 ? ['Code that you show in a code block beside a `[code:…]` marker is compared with the file, and the person is told of each line that is not there. Copy it from what a tool gave you, never from memory: read the lines again right before you quote more than a few. Write `…` where you leave something out.'] : []),
     'Use only ids the tools or this prompt gave you. Never write a marker for something you did not read.',
     'Outside a marker, name a document, a spec or a suggestion by its title and never by its id: the person does not see ids anywhere, and a long id tells them nothing.',
     ...(writes ? ['The markers are for your answer: write none into the text of a document or of a suggestion.'] : []),

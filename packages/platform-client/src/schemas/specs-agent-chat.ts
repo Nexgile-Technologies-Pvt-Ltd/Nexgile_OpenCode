@@ -326,6 +326,11 @@ export const AgentChatCitation = z.discriminatedUnion('kind', [
     release: z.string().max(100).optional(),
     /** The file on GitHub at the commit the turn read (or the default branch when it is not known). */
     url: z.url({ protocol: /^https?$/ }).max(2048),
+    /**
+     * A code block beside this link quotes the file with lines that are not in it: of how many lines, how many, and the
+     * first of them as the answer has them. Absent when every line is in the file, and when nothing was quoted.
+     */
+    misquoted: z.strictObject({ lines: z.number().int().min(1).max(10_000), missing: z.number().int().min(1).max(10_000), examples: z.array(z.string().max(200)).max(5) }).optional(),
   }),
   z.strictObject({
     kind: z.literal('item'),

@@ -330,6 +330,9 @@ export function chatMarkdown(chat: AgentChatRow, messages: readonly AgentChatMes
     out.push(`## Agent · ${when(m.finishedAt ?? m.createdAt)}`, '')
     const text = linkedAnswerText(m.text, m.citations, place)
     if (text.trim()) out.push(text, '')
+    for (const c of m.citations) {
+      if (c.kind === 'code' && c.misquoted) out.push(`_Of the ${c.misquoted.lines} lines of code beside ${link(citationText(c), citationUrl(c, place))}, ${c.misquoted.missing} ${c.misquoted.missing === 1 ? 'is' : 'are'} not in that file._`, '')
+    }
     if (m.status === 'streaming') out.push('_Still being written when this file was made._', '')
     else if (m.status === 'failed') out.push(`_The answer failed${m.errorCode ? ` (${m.errorCode})` : ''}._`, '')
     else if (m.status === 'canceled') out.push('_Canceled._', '')

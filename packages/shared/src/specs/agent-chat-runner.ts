@@ -27,6 +27,7 @@
  */
 import { isAzureFullName } from '../threads/azure-devops.ts';
 import { isBitbucketFullName } from '../threads/bitbucket.ts';
+import type { QuotedCodeDifference } from './quoted-code.ts';
 
 /** A turn stops at this cost (US dollars) at the most. */
 export const SPEC_AGENT_CHAT_MAX_COST_USD_LIMIT = 100;
@@ -153,6 +154,8 @@ export interface SpecAgentChatEvent {
   toolsUnreachable?: boolean;
   /** `done`: the commit each repository of the request was at (`owner/name` → 40 hex), when it could be read. */
   commits?: Record<string, string>;
+  /** `done`: the code blocks that quote a file with lines it does not have (`quoted-code.ts`), by the marker of the file's link. */
+  quotes?: QuotedCodeDifference[];
 }
 
 /** AGT-9: the longest steer message (the person's 4,000 characters and the words platform-api puts around them). */

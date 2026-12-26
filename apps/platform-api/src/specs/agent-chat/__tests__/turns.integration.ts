@@ -508,6 +508,35 @@ async function mcpClient(token: string): Promise<Client> {
 // ── a turn ──────────────────────────────────────────────────────────────────
 
 describe('a turn on the runner', () => {
+  test('what the runner found of the quoted code stands with the link of its file, in the answer and in its download; what is no such finding is left out', async () => {
+    const link = `[code:${repoFullName}/src/lock.ts:4]`
+    const other = `[code:${repoFullName}/src/open.ts:1]`
+    script = (t) =>
+      void setTimeout(
+        () =>
+          t.push({
+            kind: 'done',
+            text: `It is in ${link}, and opened in ${other}.`,
+            usage: { inputTokens: 1, outputTokens: 1, costUsd: 0.001, toolCalls: 0 },
+            quotes: [
+              { marker: link, lines: 24, missing: 2, examples: ['  take(id:  Id)', 'x'.repeat(500), 7 as unknown as string] },
+              { marker: other, lines: 3, missing: 0, examples: [] },
+              { marker: '[code:someone/else/a.ts:1]', lines: 3, missing: 1, examples: [] },
+              null as never,
+            ],
+          }),
+        5,
+      )
+    const chatId = await newChat(P.editor, { context: { documentId: docId } })
+    const s = await sent(P.editor, chatId, 'Where is the lock?')
+    const done = await ended(s.messageId)
+    expect(done.citations).toMatchObject([{ path: 'src/lock.ts', misquoted: { lines: 24, missing: 2, examples: ['take(id: Id)', 'x'.repeat(200)] } }, { path: 'src/open.ts' }])
+    expect(done.citations[1]).not.toHaveProperty('misquoted')
+    const file = await api.call(P.editor, 'GET', `${chatPath(chatId)}/export.md`)
+    expect(file.text).toContain('_Of the 24 lines of code beside [')
+    expect(file.text).toContain('2 are not in that file._')
+  })
+
   test('the platform makes the prompts, hands a read-only token for the person, streams the answer into the row and the stream, and revokes the token at the end', async () => {
     const chatId = await newChat(P.editor, { context: { documentId: docId } })
     const stream = await openStream(P.editor, chatId)

@@ -315,6 +315,12 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
   cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
+- **Code that the answer quotes is compared with the file.** When a code block stands beside the link of its file and the
+  file does not have some of its lines, a note below the answer says so: how many of the lines, and which ones. A
+  model can write a long piece of a file from memory with a wrong name in it. The agent's runner compares them when the
+  answer ends, with the files as the answer read them. White space, comments and what `…` leaves out do not count. A
+  block that has little in common with the file is a proposal or a sketch, and gets no note. Code within a sentence
+  or a table is not compared.
 - **What it did not read** (TRC-8). Below an answer that read a long knowledge file in part stands "the answer read 6 of 31 chapters",
   with the names of the others. The server counts what was opened, whatever the answer says
   ([knowledge.md](knowledge.md#the-map-of-a-long-file)).

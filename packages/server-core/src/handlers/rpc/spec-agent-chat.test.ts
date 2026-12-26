@@ -14,7 +14,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { basename, join } from 'path'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -25,7 +25,7 @@ import { readMcpServerSettings } from '@nexgile/shared/mcp-config/server-setting
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
 import { getSessionReadScope, isSpecsAgentSession, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
-import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { AGENT_CHAT_COST_POLL_MS, HANDLED_CHANNELS, probeSpecsMcp, readGitCommit, registerSpecAgentChatHandlers, specAgentChatSessions, type McpProbe } from './spec-agent-chat'
@@ -943,6 +943,38 @@ describe('specs:agentChatSend', () => {
     expect(h.created[0]!.options.workingDirectory).toBe(checkouts)
     const done = await h.ended(id.messageId)
     expect(done.commits).toEqual({ 'acme/app': head, 'acme/platform/api': head, [AZURE]: head })
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  posixIt('compares the code an answer quotes with the files in the checkouts, and reads nothing outside them', async () => {
+    const shop = join(checkouts, 'quoting', 'shop')
+    const release = join(checkouts, '.releases', 'quoting', 'shop@v1')
+    mkdirSync(join(shop, 'src'), { recursive: true })
+    mkdirSync(join(release, 'src'), { recursive: true })
+    const lines = ['export const LIMIT = 5', 'export const WAIT_MS = 250', 'export function open(id: string): Lock {', '  return locks.take(id, LIMIT, WAIT_MS)', '}']
+    writeFileSync(join(shop, 'src', 'lock.ts'), lines.join('\n'))
+    writeFileSync(join(release, 'src', 'lock.ts'), lines.join('\n').replace('250', '100'))
+    writeFileSync(join(checkouts, 'quoting', 'secret.ts'), lines.join('\n'))
+    symlinkSync(join(checkouts, 'quoting', 'secret.ts'), join(shop, 'src', 'out.ts'))
+    const block = (link: string, code: string[]) => [`It is in ${link}:`, '', '```ts', ...code, '```', ''].join('\n')
+    const wrong = lines.map((l) => l.replace('locks.take', 'locks.acquire'))
+    const ask = async (answer: string, over: Partial<SpecAgentChatRequest> = {}) => {
+      const id = ids()
+      const h = harness((t) => { setTimeout(() => t.finish(answer), 5) })
+      await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(id, { workingDirectory: checkouts, repositories: ['quoting/shop'], idleMs: SHORT_IDLE, ...over }))
+      return (await h.ended(id.messageId)).quotes
+    }
+    const found = { lines: 4, missing: 1, examples: ['return locks.acquire(id, LIMIT, WAIT_MS)'] }
+    expect(await ask(block('[code:quoting/shop/src/lock.ts:1]', wrong))).toEqual([{ marker: '[code:quoting/shop/src/lock.ts:1]', ...found }])
+    expect(await ask(block('[code:quoting/shop/src/lock.ts:1]', lines))).toBeUndefined()
+    // the release has the other number
+    expect(await ask(block('[code:quoting/shop@v1/src/lock.ts:1]', lines))).toEqual([{ marker: '[code:quoting/shop@v1/src/lock.ts:1]', lines: 4, missing: 1, examples: ['export const WAIT_MS = 250'] }])
+    // of two files the one that fits
+    expect(await ask(block('[code:quoting/shop@v1/src/lock.ts:1] and [code:quoting/shop/src/lock.ts:1]', lines))).toBeUndefined()
+    // a link that leads out of the repository, a file that is not there, and a turn that may read one area only
+    expect(await ask(block('[code:quoting/shop/src/out.ts:1]', wrong))).toBeUndefined()
+    expect(await ask(block('[code:quoting/shop/src/gone.ts:1]', wrong))).toBeUndefined()
+    expect(await ask(block('[code:quoting/shop/src/lock.ts:1]', wrong), { reads: { repository: 'quoting/shop', places: ['src/'] } })).toBeUndefined()
     await Bun.sleep(SHORT_IDLE + 200)
   })
 

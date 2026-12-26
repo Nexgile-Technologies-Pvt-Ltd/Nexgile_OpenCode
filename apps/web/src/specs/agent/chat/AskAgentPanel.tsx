@@ -83,6 +83,7 @@ import { filesBusy, steerable, streamingAnswer, waitingMessages, type ChatState,
 import { codeReadKey, isGettingCode, namesInSentence, openingLiveWords, useCodeRepositories, type CodeRepositoriesState } from './code-repositories'
 import { AnswerCode, CodeRepositoriesLine } from './CodeRepositories'
 import { KnowledgeRead } from './KnowledgeRead'
+import { QuotedCode } from './QuotedCode'
 import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type ChatMenuItem } from './ChatHistory'
 import { QuestionBox, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
@@ -910,6 +911,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
         </p>
       )}
       <AnswerCode message={message} locale={props.locale} />
+      <QuotedCode message={message} />
       <KnowledgeRead message={message} place={props.place} />
       {(message.keptFiles ?? 0) > 0 && (
         <p className="text-label-sm text-foreground/70" data-answer-kept-files={message.keptFiles}>

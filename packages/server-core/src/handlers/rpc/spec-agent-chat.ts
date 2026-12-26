@@ -24,7 +24,8 @@
  * - `specs:agentChatEvent` (workspaceId, SpecAgentChatEvent) goes to the connection that asked, never to other clients:
  *   `delta` events with the text written so far (every 100 ms at most; sub-agents' text is left out, a tool call starts
  *   a new paragraph), then `done` with the whole final answer, its usage and the commit of each repository it was
- *   asked about and of each it opened on demand (RPO-5.1), or `error`.
+ *   asked about and of each it opened on demand (RPO-5.1), and what the code blocks of the answer have that the files
+ *   they stand beside do not (quoted-code.ts), or `error`.
  * - An answer that ends at the model's output limit is asked to go on (`waitForTurnReply`), in the same answer and
  *   within its limits; one that still says nothing is `turn_failed`, never an empty `done`.
  * - RPO-5.1: what a chat opened on demand (`codeReading:open`, session `chat:<id>`) stays open while its session is kept.
@@ -83,6 +84,7 @@ import {
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import type { ISessionManager, MessageAdmission } from '../session-manager-interface'
+import { quotedCodeDifferences } from './quoted-code'
 import { makeSpecsMcpSource, probeSpecsMcp, removeSpecsMcpSource, saveSpecsMcpToken, SPECS_MCP_PROBE_MS, sweepSpecsMcpSources, type McpProbe } from './specs-mcp-source'
 import { waitForTurnReply } from './tasks'
 
@@ -611,7 +613,9 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
           if (commit) commits[repository] = commit
         }
         for (const { repository, commit } of deps.codeReading?.openOf(readingSession(req.chatId)) ?? []) if (commit) commits[repository] = commit
-        push({ kind: 'done', text: answer, usage, toolsUnreachable, ...(Object.keys(commits).length > 0 ? { commits } : {}) })
+        // a turn that may read one area only is told of nothing outside it
+        const quotes = req.workingDirectory && !req.reads ? await quotedCodeDifferences(answer, req.workingDirectory).catch(() => []) : []
+        push({ kind: 'done', text: answer, usage, toolsUnreachable, ...(Object.keys(commits).length > 0 ? { commits } : {}), ...(quotes.length > 0 ? { quotes } : {}) })
       }
       log.info(
         `SPECS_AGENT_CHAT: chat ${req.chatId} ${stopReason ? `ended ${stopReason}` : failed ? 'failed' : asked ? 'answered with questions' : 'answered'} after ${Math.round((now() - started) / 1000)} s, cost ${usage.costUsd.toFixed(4)} USD, ${toolCalls} tool calls`,

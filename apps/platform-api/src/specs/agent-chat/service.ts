@@ -35,6 +35,7 @@ import {
   WORK_ITEM_LIMITS,
   type AgentChatAnswers,
   type AgentChatApplied,
+  type AgentChatCitation,
   type AgentChatDelivered,
   type AgentChatDelivery,
   type AgentChatDocumentType,
@@ -882,6 +883,9 @@ export async function cancelAnswer(env: AgentChatEnv, orgId: string, messageId: 
 
 // ── finish ──────────────────────────────────────────────────────────────────
 
+/** Of how many quoted lines of a file how many are not in it, and the first of them (`AgentChatCitation`). */
+export type Misquoted = NonNullable<Extract<AgentChatCitation, { kind: 'code' }>['misquoted']>
+
 export interface FinishTurnInput {
   orgId: string
   messageId: string
@@ -893,6 +897,8 @@ export interface FinishTurnInput {
   toolsUnreachable?: boolean
   /** The commit the turn read, per repository (`owner/name` in lower case), for code links. */
   commits?: ReadonlyMap<string, string>
+  /** What the answer's code blocks have that the files beside them do not, by the marker of the file's link. */
+  quotes?: ReadonlyMap<string, Misquoted>
   /**
    * AGT-9: what becomes of the messages that waited for this answer: the oldest starts its turn in this transaction
    * (`start`, the default); a PLT-02 job starts it soon on an instance that runs jobs (`later`: this one shuts down);
@@ -979,7 +985,12 @@ export async function finishTurnIn(env: AgentChatEnv, tx: OrgTx, message: AgentC
   text = codeReferencesAsCitations(text)
   const resolved = await resolveCitations(tx, { userId: chat.userId, projectId: chat.projectId, chatId: chat.id, messageId: message.id }, parseAgentChatCitations(text), input.commits ? { commits: input.commits } : {})
   text = fitText(withoutProposalIds(removeAgentChatMarkers(text, resolved.dropped)), AGENT_CHAT_LIMITS.textChars)
-  const citations = resolved.citations.filter((c) => text.includes(c.marker))
+  const citations = resolved.citations
+    .filter((c) => text.includes(c.marker))
+    .map((c) => {
+      const misquoted = c.kind === 'code' ? input.quotes?.get(c.marker) : undefined
+      return misquoted ? { ...c, misquoted } : c
+    })
   // AGT-2.2: the proposals the turn's tools added stay first, also of an answer that did not finish: each was checked
   // and whole when it was made, as the suggestions it left in the documents are
   const proposals = [...message.proposals, ...(await checkedProposals(tx, chat, raw, message.proposals))]

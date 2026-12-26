@@ -96,7 +96,7 @@ import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { choiceOfChat, connectionOfTurn, type TurnConnection } from './models.ts'
-import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, lowerTurnCaps, mayRaiseTurnCaps, raiseTurnCaps, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type TurnUsage } from './service.ts'
+import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, lowerTurnCaps, mayRaiseTurnCaps, raiseTurnCaps, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type Misquoted, type TurnUsage } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
 import { afterRunLines } from '../recovery/prompt.ts'
 import { LEASE_RENEW_MS, recoveryTurnOf, renewLease, runDocumentsOfChat } from '../recovery/work-store.ts'
@@ -115,6 +115,7 @@ import { projectVariants } from '../variants/store.ts'
 import { readPlans } from '../parity/sync.ts'
 import { CODE_RELEASES_FLAG, releasesWithCode } from '../releases/code.ts'
 import { hasRepositoryTemplates } from '../repository-templates.ts'
+import { fitText } from '../fit-text.ts'
 import { decidedSince, leftOutOf } from '../restricted/held.ts'
 import { projectWritingStandard } from '../templates.ts'
 import { promptTerms, textsIn } from '../terms.ts'
@@ -1253,6 +1254,18 @@ function commitsOf(e: SpecAgentChatEvent): Map<string, string> | undefined {
   return out.size > 0 ? out : undefined
 }
 
+/** What the runner found of the answer's quoted code, as the citation keeps it. */
+function quotesOf(e: SpecAgentChatEvent): FinishTurnInput['quotes'] {
+  if (!Array.isArray(e.quotes)) return undefined
+  const count = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 1 && (n as number) <= 10_000
+  const out = new Map<string, Misquoted>()
+  for (const q of e.quotes.slice(0, AGENT_CHAT_LIMITS.citationsPerMessage)) {
+    if (!q || typeof q.marker !== 'string' || !count(q.lines) || !count(q.missing) || !Array.isArray(q.examples)) continue
+    out.set(q.marker, { lines: q.lines, missing: q.missing, examples: q.examples.filter((l) => typeof l === 'string').slice(0, 5).map((l) => fitText(l.replace(/\s+/g, ' ').trim(), 200)) })
+  }
+  return out.size > 0 ? out : undefined
+}
+
 /** The final state an `error` event gives the answer. */
 function endOfError(e: SpecAgentChatEvent): Omit<FinishTurnInput, 'orgId' | 'messageId'> {
   const common = { usage: usageOf(e), toolsUnreachable: e.toolsUnreachable === true }
@@ -1420,7 +1433,8 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
     if (!(await flush())) return void (await endedElsewhere())
     if (e.kind === 'done') {
       const commits = commitsOf(e)
-      return void (await finish({ status: 'done', text: e.text ?? '', usage: usageOf(e), toolsUnreachable: e.toolsUnreachable === true, ...(commits ? { commits } : {}) }))
+      const quotes = quotesOf(e)
+      return void (await finish({ status: 'done', text: e.text ?? '', usage: usageOf(e), toolsUnreachable: e.toolsUnreachable === true, ...(commits ? { commits } : {}), ...(quotes ? { quotes } : {}) }))
     }
     return void (await finish(endOfError(e)))
   }
