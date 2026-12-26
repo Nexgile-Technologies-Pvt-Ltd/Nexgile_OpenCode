@@ -139,12 +139,18 @@ export async function reviewWithAutoMode(
     });
     if (reviewInput === undefined) return { outcome: 'no_verdict', why: 'too large to check automatically', tooLarge: true };
     const started = Date.now();
-    const result = await classifyWithModel(
+    const check = () => classifyWithModel(
       (system, prompt, abort) => host.ask(system, prompt, abort),
       AUTO_MODE_SYSTEM_PROMPT,
       reviewInput,
       { timeoutMs: resolveAutoModeTimeoutMs(host.timeoutMs?.()), ...(signal ? { signal } : {}) },
     );
+    let result = await check();
+    if (result.failure === 'timeout' && !signal?.aborted) {
+      // One slow answer of the model must not leave a run that nobody watches waiting for a person (#1111)
+      host.log?.(`[auto-mode] ${call.toolName}: no answer after ${Date.now() - started} ms, asked once more`);
+      result = await check();
+    }
     if (!result.verdict) {
       host.log?.(`[auto-mode] ${call.toolName}: no verdict (${result.failure ?? 'unknown'}) after ${Date.now() - started} ms`);
       return { outcome: 'no_verdict', why: result.failure === 'timeout' ? 'the check took too long' : 'the check gave no answer' };

@@ -182,3 +182,43 @@ describe('a model that thinks before it answers', () => {
     expect(await askSessionModel.call(manager, 'thinks', { systemPrompt: 'Check', prompt: 'Is it done?' })).toContain('allow')
   })
 })
+
+/**
+ * Seen in a cloud run (#1111): one check of about 130 got no answer within its 15 seconds, and the run, which nobody
+ * watched, stood still until a person pressed Yes.
+ */
+describe('a check that took too long', () => {
+  const call = { toolName: 'Bash', promptType: 'bash', description: 'Execute: make test', command: 'make test' } as never
+  const allow = '{"decision":"allow","category":null,"reason":"Asked for."}'
+  const review = async (answers: Array<string | null>, signal?: AbortSignal) => {
+    let asked = 0
+    const lines: string[] = []
+    const host: AutoModeHost = {
+      history: () => ({ userTurns: [{ text: 'Run the tests', from: 'user' }], priorToolCalls: [] }),
+      facts: () => ({ os: 'linux', sandboxed: false }),
+      // null: the model never answers
+      ask: () => { const answer = answers[asked++]; return answer == null ? new Promise<string>(() => {}) : Promise.resolve(answer) },
+      timeoutMs: () => 2_000,
+      log: line => { lines.push(line) },
+    }
+    return { review: await reviewWithAutoMode('slow', call, { command: 'make test' }, host, signal), asked, lines }
+  }
+
+  it('is made once more before the action is left to a person', async () => {
+    const { review: result, asked, lines } = await review([null, allow])
+    expect([result.outcome, asked]).toEqual(['allow', 2])
+    expect(lines[0]).toContain('asked once more')
+  }, 10_000)
+
+  it('a second one without an answer leaves the action to the person, and there is no third', async () => {
+    const { review: result, asked } = await review([null, null, allow])
+    expect([result, asked]).toEqual([{ outcome: 'no_verdict', why: 'the check took too long' }, 2])
+  }, 10_000)
+
+  it('is not made again once the work was stopped', async () => {
+    const stop = new AbortController()
+    setTimeout(() => stop.abort(), 50)
+    const { review: result, asked } = await review([null, allow], stop.signal)
+    expect([result.outcome, asked]).toEqual(['no_verdict', 1])
+  }, 10_000)
+})

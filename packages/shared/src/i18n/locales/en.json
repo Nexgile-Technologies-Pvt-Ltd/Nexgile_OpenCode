@@ -6349,7 +6349,7 @@
   "settings.permissions.autoMode.notesPlaceholder": "e.g. Pushing images to registry.example.com is routine.",
   "settings.permissions.autoMode.sameAsChat": "Same as the chat",
   "settings.permissions.autoMode.timeout": "Time limit for one check (seconds)",
-  "settings.permissions.autoMode.timeoutDesc": "A check that takes longer leaves the action for you to approve. From 2 to 60; empty is 15.",
+  "settings.permissions.autoMode.timeoutDesc": "A check that takes longer is made once more, then the action is left for you to approve. From 2 to 60; empty is 15.",
   "settings.permissions.autoMode.title": "Auto mode",
   "settings.permissions.connectorTools": "Connector Tools",
   "settings.permissions.connectorToolsDesc": "Choose per tool: Always allow, Needs approval, Always ask or Blocked. Saved in each connector's permissions.json and used at every permission level.",
