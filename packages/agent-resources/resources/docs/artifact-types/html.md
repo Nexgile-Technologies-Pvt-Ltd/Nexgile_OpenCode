@@ -1,6 +1,6 @@
 # HTML artifacts (`html`)
 
-An `html` artifact is a page: a report, a comparison, an explainer, a small tool, a tracker, a dashboard drawn by hand. It runs in a sandboxed frame with no network, follows the reader's light or dark theme, and must work at phone width. The artifacts guide (`~/.nexgile-opencode/docs/artifacts.md`) has the rest: the design guide, the process, the kit.
+An `html` artifact is a page: a report, a comparison, an explainer, a small tool, a tracker, a dashboard drawn by hand. It runs in a sandboxed frame with no network, follows the reader's light or dark theme, and must work at phone width. The artifacts guide (`~/.nexgile-opencode/docs/artifacts.md`) has the rest.
 
 ## Content format
 
@@ -61,8 +61,8 @@ A tracker, a log or a sign-up sheet keeps its records as rows beside the page, n
 - `const stop = await nexgile.db.watch(collection, rows => draw(rows))` calls `draw` with the rows now and after every change (this page, another view, the agent). Draw from it, not from your own copy.
 - `await nexgile.db.add(collection, data)` gives `{ id }`; `set(collection, id, data)`, `update(collection, id, fields)` (merges top-level fields) and `delete(collection, id)`. Asked once, at the first write. A row change makes no version.
 - Limits: JSON only, a row 64 KB, all rows 4 MB, 64 collections named with 1 to 64 letters, digits, `_`, `-` or `.` (not first). Over a limit: `too_large`; no such row: `not_found`; a credential: `refused`.
-- You use the same rows with `read_rows` and `write_rows` (all ops or none). Add the first rows with `write_rows` after `create_artifact`, never on load (no "if the list is empty, add the examples"): the first write asks the person, so the page would open on that question; the render check reports it.
-- An export shows the rows as they were, read-only: writes reject with `read_only`. So do the writes of a person who can only view a shared workspace: keep showing the rows.
+- You use the same rows with `read_rows` and `write_rows` (all ops or none). Add the first rows with `write_rows` after `create_artifact`, never on load (no "if the list is empty, add the examples"): the first write asks the person, so the page would open on that question.
+- In an export, and for a person who can only view a shared workspace, writes reject with `read_only`: keep showing the rows.
 
 ### Project files (`files`)
 
@@ -74,7 +74,7 @@ Declare `files` to read the project's folder (of the chat or thread that made th
 
 ### The AI model (`ai`)
 
-A summariser or a quiz maker asks the person's model: declare `ai`, then `await nexgile.ai.complete({ prompt, system, maxTokens })` gives `{ text }`. Text in, text out: no tools, files, web or history. A prompt at most 32 KB, `maxTokens` at most 4,000, 10 calls a minute and 200 a day. Asked once, at the first call. Show the answer with `textContent`. No model, an export or the render check: `unavailable`; the model failed: `failed`.
+A summariser or a quiz maker asks the person's model: declare `ai`, then `await nexgile.ai.complete({ prompt, system, maxTokens })` gives `{ text }`. Text in, text out: no tools, files, web or history. At most 32 KB a prompt, 4,000 `maxTokens`, 10 calls a minute, 200 a day. Asked once, at the first call. Show the answer with `textContent`. No model, an export or the render check: `unavailable`; the model failed: `failed`.
 
 ```js
 ask.onclick = async () => {
