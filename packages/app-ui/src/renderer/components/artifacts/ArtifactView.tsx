@@ -43,6 +43,7 @@ import { focusSoon } from '@nexgile/ui/focus-soon'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
+import { onPageLeaving } from '@/lib/settled-save'
 import { useTheme } from '@/hooks/useTheme'
 import { useArtifactPaperTheme } from '@/hooks/useArtifactPaperTheme'
 import { artifactEditOnOpenAtom, artifactsAtom } from '@/atoms/artifacts'
@@ -622,8 +623,11 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   React.useEffect(() => {
     if (!editing) return
     const timer = setInterval(() => { void writeDraft() }, ARTIFACT_DRAFT_INTERVAL_MS)
+    // A reload or a closed tab: the words of the last seconds go out before the page does
+    const stopLeaving = onPageLeaving(() => { void writeDraft() })
     return () => {
       clearInterval(timer)
+      stopLeaving()
       // Leaving the view keeps what was typed since the last write
       void writeDraft()
     }

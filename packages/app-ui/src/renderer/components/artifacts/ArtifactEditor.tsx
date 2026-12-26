@@ -64,8 +64,19 @@ function DocEditor({ artifact, start, takesKeyboard, theme, onChange }: Artifact
   const onUpdate = React.useCallback((markdown: string) => {
     onChange(preserveUntouchedBlocks(start, normalized.current ?? markdown, markdown))
   }, [start, onChange])
+  // A new document is one line high: a press on the empty paper below the text goes to its end, as on any page
+  const onPaperPress = (event: React.MouseEvent<HTMLDivElement>) => {
+    const text = event.currentTarget.querySelector<HTMLElement>('.tiptap[contenteditable="true"]')
+    if (event.button !== 0 || !text || !(event.target as Node).contains(text)) return
+    if (event.clientY <= text.getBoundingClientRect().bottom) return
+    event.preventDefault()
+    text.focus()
+    const selection = window.getSelection()
+    selection?.selectAllChildren(text)
+    selection?.collapseToEnd()
+  }
   return (
-    <div className={cn('artifact-doc', theme === 'dark' && 'dark')} data-testid="artifact-doc-editor" aria-label={t('artifacts.edit.editorLabel', { name: artifact.name })} role="group">
+    <div className={cn('artifact-doc min-h-full cursor-text', theme === 'dark' && 'dark')} onMouseDown={onPaperPress} data-testid="artifact-doc-editor" aria-label={t('artifacts.edit.editorLabel', { name: artifact.name })} role="group">
       <div className="artifact-doc-layout">
         <article className="artifact-doc-paper">
           <div className="artifact-doc-body">

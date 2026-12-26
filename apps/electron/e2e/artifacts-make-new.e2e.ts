@@ -277,6 +277,10 @@ test('ART-29: Blank makes an empty doc in edit mode, and an empty or starter art
   await expect(view.getByTestId('artifact-edit-bar')).toBeVisible({ timeout: 15_000 })
   const editor = view.getByTestId('artifact-editor')
   await expect(editor.locator('[contenteditable="true"]').first()).toBeFocused()
+  // A press on the empty paper, far below the only line, keeps the keyboard in the text
+  const paper = (await view.getByTestId('artifact-doc-editor').boundingBox())!
+  await window.mouse.click(paper.x + paper.width / 2, paper.y + paper.height - 24)
+  await expect(editor.locator('[contenteditable="true"]').first()).toBeFocused()
   await window.keyboard.type('Notes from the kickoff')
   await expect(view.getByTestId('artifact-edit-bar')).toHaveAttribute('data-dirty', 'true')
   await window.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s')
