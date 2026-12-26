@@ -72,7 +72,7 @@ export function patternWords(p: RunPattern): string {
     case 'pair':
       return `${said(p.old)} before, ${said(p.new)} now`
     case 'by':
-      return p.by.startsWith('-') ? `always ${p.by.slice(1)} less` : `always ${p.by} more`
+      return `the new value is always ${p.by.startsWith('-') ? `${p.by.slice(1)} less` : `${p.by} more`} than the old one`
     case 'emptied':
       return 'no value any more'
     case 'filled':

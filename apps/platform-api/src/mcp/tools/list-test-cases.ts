@@ -85,7 +85,7 @@ export const listTestCasesTool = defineSpecsTool('list_test_cases', async (deps,
   }
   const lines = result.cases.map((c) => `- **${c.key}** ${c.title} (${c.status}, ${c.steps} step${c.steps === 1 ? '' : 's'})`)
   page.items.forEach((c, i) => c.origin && (lines[i] += `: ${originLine(c.origin)}`))
-  const more = page.nextCursor ? `\n${page.total - result.cases.length} more: call again with cursor.` : ''
+  const more = page.nextCursor ? `\n${page.total - result.cases.length} more: call again with cursor ${page.nextCursor}.` : ''
   const text = lines.length > 0 ? `Test cases of ${found.hit.key} (${page.total}):\n${lines.join('\n')}${more}` : `${found.hit.key} has no test case that matches.`
   return { result, text: page.feature ? `${text}\n\n${neededList(page.feature.title, page.feature.needed)}` : text }
 })

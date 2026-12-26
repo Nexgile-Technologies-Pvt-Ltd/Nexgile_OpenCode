@@ -78,6 +78,6 @@ export async function itemsOfRelease(deps: McpToolDeps, input: Input & { release
   const lines = items.map((i) => `- **${i.key}** ${i.title} (${statusText(i)}, ${i.type}${i.spec ? `, spec ${i.spec.slug}` : ''})`)
   return {
     result: { items: [], nextCursor, release: { name: hit.name, frozenAt, total: recorded.length, matching: matching.length, items } },
-    text: `${[head, ...lines].join('\n')}${nextCursor ? '\n\nMore items follow: call again with `cursor`.' : ''}`,
+    text: `${[head, ...lines].join('\n')}${nextCursor ? `\n\nMore items follow: call again with cursor ${nextCursor}.` : ''}`,
   }
 }

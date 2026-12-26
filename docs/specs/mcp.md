@@ -2540,6 +2540,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1751):** the text of every list that goes on names the cursor of the next page, not only the structured answer: `list_work_items`,
+  `list_done_work_items`, `list_open_points`, `list_test_cases`, `list_document_comments`, `list_live_features` and `list_parity`. A client that
+  gives its model the text alone could not read past the first page.
 - **2026-12 (#1750):** `read_program` answers `aside`: what people set aside, with their reasons, which a session leaves alone.
 - **2026-12 (#1723):** `list_work_items` takes `release`: the items a frozen release recorded, each with the status it had then.
 - **2026-12 (#1121):** the old rules in `list_live_features` say for whom they are too, by the variants of the old project: each entry of

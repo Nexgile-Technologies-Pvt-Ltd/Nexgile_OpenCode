@@ -125,6 +125,6 @@ export const listOpenPointsTool = defineSpecsTool('list_open_points', async (dep
   const text = lines.length > 0 ? [`Open points of ${projectKey} (${read.total}):`, ...lines] : [`${projectKey} has no open point that matches.`]
   for (const e of history ?? []) if (e.body) text.push(`- ${e.at.slice(0, 10)}, ${oneLine(e.by ?? 'someone')}: ${oneLine(e.body)}`)
   if (read.oddities > 0) text.push(`Not in this list: ${read.oddities === 1 ? '1 oddity of the code that nobody decided yet. It counts as an open point too: call again with kind oddity for it.' : `${read.oddities} oddities of the code that nobody decided yet. They count as open points too: call again with kind oddity for them.`}`)
-  if (read.nextCursor) text.push(`${read.total - points.length} more in all: call again with cursor.`)
+  if (read.nextCursor) text.push(`${read.total - points.length} more in all: call again with cursor ${read.nextCursor}.`)
   return { result: { project: { id: projectId, key: projectKey, name }, points, total: read.total, nextCursor: read.nextCursor, ...(history ? { history } : {}) }, text: text.join('\n') }
 })

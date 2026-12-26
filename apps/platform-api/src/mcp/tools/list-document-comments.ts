@@ -54,7 +54,7 @@ export const listDocumentCommentsTool = defineSpecsTool('list_document_comments'
   const text =
     threads.length === 0
       ? 'No comment threads of that status on this document.'
-      : `${threads.length} thread${threads.length === 1 ? '' : 's'}:\n${lines.join('\n')}${out.page.nextCursor ? '\n\n_(More threads: call again with cursor = nextCursor.)_' : ''}\n\n${DATA_NOTE}`
+      : `${threads.length} thread${threads.length === 1 ? '' : 's'}:\n${lines.join('\n')}${out.page.nextCursor ? `\n\n_(More threads: call again with cursor ${out.page.nextCursor}.)_` : ''}\n\n${DATA_NOTE}`
   return { result: { threads, nextCursor: out.page.nextCursor }, text }
 })
 
