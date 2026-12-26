@@ -15,8 +15,12 @@ privileged-action approvals. It reads what the app already keeps on disk
 - **Include message and tool content:** off by default. Off, the record says
   who did what, when and with what outcome (tool names, input parameter names,
   sizes, durations, errors, token use) but holds no message text or tool input
-  or output. Values under secret-looking keys (token, password, api_key,
-  authorization, …) are always replaced with `[REDACTED]`.
+  or output. On, credentials in that content are always replaced with
+  `[REDACTED]`: values under secret-looking keys (token, password, api_key,
+  authorization, …), and in any text the password of an address
+  (`mongodb://user:password@host`), `Authorization` headers, `password=…`,
+  connection strings and keys known by their form. `contentLength` and
+  `resultLength` stay the lengths of the original text.
 - **Include archived sessions:** on by default.
 
 ## Records
@@ -28,7 +32,7 @@ Every record has `type` and an ISO 8601 `timestamp`.
 | `audit_export` | First record: app version, host name, OS user, the filters used, and the signed-in account when there is one |
 | `session` | Workspace, session id and name, created and last-message times, model and connection, permission mode, status, labels, archived/flagged, parent session, automation that started it, token use and cost, message and tool-call counts |
 | `message` | Session, message id, role (user, assistant, error, info, plan, …), turn, content length, attachment names, content (optional) |
-| `tool_call` | Session, tool name and call id, parent call (subagents), status, error flag, duration, input parameter names, redacted input and output (optional) |
+| `tool_call` | Session, tool name and call id, parent call (subagents), status, error flag, duration, input parameter names, input and output, with credentials redacted (optional) |
 | `automation_run` | Automation id, outcome, session it started, webhook method, URL, status code and duration, error |
 | `privileged_action` | Approval events of the privileged-execution broker |
 | `audit_export_end` | Last record: counts of everything exported |

@@ -106,6 +106,19 @@ const MAX_REDACTION_DEPTH = 8;
  * caller-provided objects.
  */
 export function redactSensitiveValues<T>(value: T): T {
+  return copyRedacted(value, (text) => text);
+}
+
+/**
+ * The same for content that goes to somebody else (an audit file, a collector): credentials inside every other text of
+ * the value are replaced as well, as {@link redactSecretsInText} does. `{ command: 'curl -H "Authorization: …"' }` has
+ * a credential and no key that says so.
+ */
+export function redactContent<T>(value: T): T {
+  return copyRedacted(value, redactSecretsInText);
+}
+
+function copyRedacted<T>(value: T, ofText: (text: string) => string): T {
   // Tracks ANCESTORS of the current node, not everything ever visited: a node
   // is a cycle only when it appears on its own path. A permanent visited-set
   // would also flag diamonds (one object referenced from two keys) as
@@ -113,6 +126,7 @@ export function redactSensitiveValues<T>(value: T): T {
   const ancestors = new WeakSet<object>();
 
   const walk = (node: unknown, depth: number): unknown => {
+    if (typeof node === 'string') return ofText(node);
     if (node === null || typeof node !== 'object') return node;
     if (depth >= MAX_REDACTION_DEPTH) return '[MaxDepth]';
     if (ancestors.has(node)) return '[Circular]';

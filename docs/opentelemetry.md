@@ -34,7 +34,9 @@ By default no content leaves the machine: no prompt or response text and no
 tool input or output, only names, sizes, durations, outcomes and token counts.
 Content is exported only when "Include prompt and tool content" is on (or
 `NEXGILE_OTEL_LOG_CONTENT=1`), and each content field is cut at 16,384
-characters.
+characters. Credentials in that content (values under keys such as `password`
+or `api_key`, the password of an address, `Authorization` headers, keys known
+by their form) are replaced with `[REDACTED]` before it is sent.
 
 ## What is exported
 

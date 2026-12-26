@@ -10,7 +10,7 @@
  *   nexgile.cost.usage, nexgile.tool_call.count
  *
  * Content (prompt and response text, tool input and output, error text from tools) is only sent
- * when `includeContent` is on; it is off by default, and then only names, sizes, durations,
+ * when `includeContent` is on, with the credentials in it redacted; it is off by default, and then only names, sizes, durations,
  * token counts and outcomes leave the machine.
  *
  * Telemetry never throws into the session: every entry point catches its own errors.
@@ -34,6 +34,7 @@ import {
   type OtlpExporterOptions,
   type ResolvedOtelConfig,
 } from '@nexgile/shared/telemetry/otlp'
+import { redactContent } from '@nexgile/shared/utils/redaction'
 
 /** The longest content string exported per field when content capture is on. */
 export const MAX_CONTENT_CHARS = 16_384
@@ -67,6 +68,11 @@ interface TurnState {
   responseChars: number
   responseText: string
   error?: string
+}
+
+/** A text for the collector: its credentials redacted first, so that none is cut in two and kept, then truncated. */
+function contentOf(text: string): string {
+  return truncate(redactContent(text))
 }
 
 function truncate(text: string): string {
@@ -207,7 +213,7 @@ export class AgentActivityTelemetry {
         prompt_length: prompt.length,
         attachments: details.attachments ?? 0,
         'prompt.hidden': details.hidden ?? false,
-        prompt: this.config.includeContent ? truncate(prompt) : undefined,
+        prompt: this.config.includeContent ? contentOf(prompt) : undefined,
       }, { traceId: turn.traceId, spanId: turn.spanId })
       this.exporter!.addToSum('nexgile.turn.count', 'Turns (messages sent to the agent)', '{turn}', { model: ctx.model }, 1)
     })
@@ -276,7 +282,7 @@ export class AgentActivityTelemetry {
               'tool.success': !event.isError,
               'tool.output_length': event.result?.length ?? 0,
             },
-            status: event.isError ? { code: StatusCode.ERROR, message: content ? truncate(event.result ?? '') : 'tool error' } : { code: StatusCode.OK },
+            status: event.isError ? { code: StatusCode.ERROR, message: content ? contentOf(event.result ?? '') : 'tool error' } : { code: StatusCode.OK },
           })
           this.emit('nexgile.tool_result', ctx, {
             tool_name: name,
@@ -285,8 +291,8 @@ export class AgentActivityTelemetry {
             success: !event.isError,
             duration_ms: durationMs,
             tool_output_length: event.result?.length ?? 0,
-            tool_input: content && input ? truncate(safeJson(input)) : undefined,
-            tool_output: content ? truncate(event.result ?? '') : undefined,
+            tool_input: content && input ? truncate(safeJson(redactContent(input))) : undefined,
+            tool_output: content ? contentOf(event.result ?? '') : undefined,
           }, { severity: event.isError ? 'WARN' : 'INFO', traceId, spanId })
           this.exporter!.addToSum('nexgile.tool_call.count', 'Tool calls', '{call}', { tool_name: name, success: !event.isError }, 1)
           break
@@ -294,7 +300,7 @@ export class AgentActivityTelemetry {
         case 'text_complete': {
           if (turn && !event.isIntermediate && !event.parentToolUseId) {
             turn.responseChars += event.text.length
-            if (this.config.includeContent) turn.responseText = truncate(turn.responseText ? `${turn.responseText}\n\n${event.text}` : event.text)
+            if (this.config.includeContent) turn.responseText = truncate(turn.responseText ? `${turn.responseText}\n\n${redactContent(event.text)}` : redactContent(event.text))
           }
           break
         }

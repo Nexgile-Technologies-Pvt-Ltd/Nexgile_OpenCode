@@ -166,6 +166,25 @@ describe('AgentActivityTelemetry', () => {
     expect(String(attr(long, 'prompt'))).toContain('[truncated 10 chars]')
   })
 
+  it('redacts the credentials in the content it exports, also one the truncation would cut in two (#1120)', async () => {
+    const { telemetry, advance, sent, logs } = setup({ includeContent: true })
+    const uri = 'mongodb://things:Pa55-w0rd!@10.0.0.7:27017/things'
+    telemetry.turnStarted(ctx, `Why does ${uri} time out?`)
+    telemetry.observe(ctx, { type: 'tool_start', toolName: 'Bash', toolUseId: 'tu9', input: { command: `mongosh ${uri}`, env: { DB_PASSWORD: 'Pa55-w0rd!' }, timeout: 5 } })
+    telemetry.observe(ctx, { type: 'tool_result', toolUseId: 'tu9', toolName: 'Bash', result: `${'x'.repeat(MAX_CONTENT_CHARS - 24)}${uri}`, isError: true })
+    telemetry.observe(ctx, { type: 'text_complete', text: `The login ${uri} is refused.` })
+    advance(10)
+    telemetry.observe(ctx, { type: 'complete' })
+    await telemetry.flush()
+    const everything = JSON.stringify(sent.map(b => b.json))
+    expect(everything).not.toContain('Pa55')
+    const events = logs()
+    const of = (name: string) => events.find((e: any) => e.eventName === name)
+    expect(attr(of('nexgile.user_prompt'), 'prompt')).toBe('Why does mongodb://things:[REDACTED]@10.0.0.7:27017/things time out?')
+    expect(JSON.parse(String(attr(of('nexgile.tool_result'), 'tool_input')))).toEqual({ command: 'mongosh mongodb://things:[REDACTED]@10.0.0.7:27017/things', env: { DB_PASSWORD: '[REDACTED]' }, timeout: 5 })
+    expect(attr(of('nexgile.api_request'), 'response')).toBe('The login mongodb://things:[REDACTED]@10.0.0.7:27017/things is refused.')
+  })
+
   it('reports API errors and marks the turn as failed', async () => {
     const { telemetry, logs, spans } = setup()
     telemetry.turnStarted(ctx, 'hi')

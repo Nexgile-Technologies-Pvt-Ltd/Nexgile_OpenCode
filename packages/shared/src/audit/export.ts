@@ -11,9 +11,10 @@
  *
  * Both get a `<file>.sha256` file next to them (`sha256sum -c` compatible).
  *
- * Secrets: values under secret-looking keys (token, password, api_key, authorization, …) in
- * tool input are always redacted. Message text, tool input and tool output are only included
- * when `includeContent` is on.
+ * Secrets: message text, tool input and tool output are only included when `includeContent` is on, and
+ * what looks like a credential in them is always redacted: values under secret-looking keys (token,
+ * password, api_key, authorization, …), and in any text the login of an address (`user:password@host`),
+ * `Authorization` headers, `password=…`, connection strings and keys known by their form.
  */
 
 import { createHash } from 'node:crypto'
@@ -25,7 +26,7 @@ import type { Workspace } from '@nexgile/core/types'
 import { AUTOMATIONS_HISTORY_FILE } from '../automations/constants.ts'
 import { listSessions, loadSession } from '../sessions/storage.ts'
 import type { StoredMessage, StoredSession } from '../sessions/types.ts'
-import { redactSensitiveValues } from '../utils/redaction.ts'
+import { redactContent } from '../utils/redaction.ts'
 import type {
   AuditCounts,
   AuditExportHeader,
@@ -67,6 +68,9 @@ function clip(text: string): string {
   return text.length > AUDIT_MAX_CONTENT_CHARS ? `${text.slice(0, AUDIT_MAX_CONTENT_CHARS)}…[truncated ${text.length - AUDIT_MAX_CONTENT_CHARS} chars]` : text
 }
 
+/** A text for the file: its credentials redacted first, so that none is cut in two and kept, then clipped. */
+const contentText = (text: string): string => clip(redactContent(text))
+
 function readJsonl(path: string): Record<string, unknown>[] {
   if (!existsSync(path)) return []
   const out: Record<string, unknown>[] = []
@@ -105,11 +109,11 @@ function toolRecord(workspaceId: string, session: StoredSession, message: Stored
     status: message.toolStatus,
     isError: Boolean(message.isError || message.toolStatus === 'error'),
     durationMs: message.toolDuration,
-    intent: includeContent ? message.toolIntent : undefined,
+    intent: includeContent && message.toolIntent !== undefined ? contentText(message.toolIntent) : undefined,
     inputKeys: Object.keys(input),
-    input: includeContent ? (redactSensitiveValues(input) as Record<string, unknown>) : undefined,
+    input: includeContent ? redactContent(input) : undefined,
     resultLength: result.length,
-    result: includeContent ? clip(result) : undefined,
+    result: includeContent ? contentText(result) : undefined,
   }
 }
 
@@ -212,7 +216,7 @@ export function* collectAuditRecords(sources: AuditSources, options: AuditExport
           role: message.type,
           turnId: message.turnId,
           contentLength: message.content?.length ?? 0,
-          content: options.includeContent ? clip(message.content ?? '') : undefined,
+          content: options.includeContent ? contentText(message.content ?? '') : undefined,
           attachments: message.attachments?.length ? message.attachments.map(a => a.name) : undefined,
           level: message.infoLevel,
           errorCode: message.errorCode,
@@ -232,12 +236,12 @@ export function* collectAuditRecords(sources: AuditSources, options: AuditExport
         automationId: String(run.id ?? ''),
         ok: Boolean(run.ok),
         sessionId: typeof run.sessionId === 'string' ? run.sessionId : undefined,
-        error: typeof run.error === 'string' ? run.error : (typeof webhook?.error === 'string' ? webhook.error : undefined),
+        error: typeof run.error === 'string' ? contentText(run.error) : (typeof webhook?.error === 'string' ? contentText(webhook.error) : undefined),
         skipped: typeof run.skipped === 'string' ? run.skipped : undefined,
         webhook: webhook
           ? { method: webhook.method as string | undefined, url: webhook.url as string | undefined, statusCode: webhook.statusCode as number | undefined, durationMs: webhook.durationMs as number | undefined }
           : undefined,
-        prompt: options.includeContent && typeof run.prompt === 'string' ? run.prompt : undefined,
+        prompt: options.includeContent && typeof run.prompt === 'string' ? contentText(run.prompt) : undefined,
       }
     }
   }
@@ -255,7 +259,7 @@ export function* collectAuditRecords(sources: AuditSources, options: AuditExport
         timestamp: iso(ms) ?? header.timestamp,
         event: String(event ?? 'unknown'),
         sessionId: typeof sessionId === 'string' ? sessionId : undefined,
-        details: redactSensitiveValues(details),
+        details: redactContent(details),
       }
     }
   }

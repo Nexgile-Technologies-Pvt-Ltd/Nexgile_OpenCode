@@ -12,7 +12,7 @@ export interface AuditExportOptions {
   from?: number
   /** Only activity at or before this time (ms since epoch). */
   to?: number
-  /** Include message text and tool input and output (secrets in tool input are always redacted). */
+  /** Include message text and tool input and output (what looks like a credential in them is always redacted). */
   includeContent: boolean
   /** Include archived sessions (default true: an audit record should be complete). */
   includeArchived?: boolean
@@ -159,7 +159,7 @@ export interface AuditToolCallRecord {
   intent?: string
   /** Names of the input parameters (always present) */
   inputKeys: string[]
-  /** Input with secret-looking fields redacted (content only) */
+  /** Input with secret-looking fields, and credentials inside its other texts, redacted (content only) */
   input?: Record<string, unknown>
   resultLength: number
   result?: string

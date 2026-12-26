@@ -118,6 +118,44 @@ describe('collectAuditRecords', () => {
     expect(text).toContain('[REDACTED]')
   })
 
+  /**
+   * A file with the login of a database in it was read, edited and named in the chat: the export with content held
+   * the password twelve times, since only values under a key such as `password` were redacted (#1120, E12).
+   */
+  it('redacts a credential inside any text: a command, a file\'s content, an output, a message, a prompt', async () => {
+    const uri = 'mongodb://things:Pa55-w0rd!@10.0.0.7:27017/things'
+    const bearer = ['ey', 'JhbGciOi', 'abcdefghijklmnop'].join('')
+    // The password begins before the longest content of a field ends, and goes on after it
+    const long = `${'x'.repeat(99_970)} ${uri} the end`
+    await saveSession(session(wsB, 's4', { name: 'Things DB 数据库', messages: [
+      { id: 'm1', type: 'user', content: `Why does ${uri} time out? 为什么`, timestamp: T + 1_000 },
+      { id: 'm2', type: 'tool', content: '', toolName: 'Edit', toolUseId: 'u2', toolIntent: `Move ${uri} out`, toolInput: { file_path: '/app/db.py', edits: [{ old_string: `MONGO = "${uri}"`, new_string: 'MONGO = os.environ["MONGO"]' }], replace_all: false, limit: 3 }, toolResult: `- MONGO = "${uri}"`, toolStatus: 'completed', timestamp: T + 2_000 },
+      { id: 'm3', type: 'tool', content: '', toolName: 'Bash', toolUseId: 'u3', toolInput: { command: `curl -H "Authorization: Bearer ${bearer}" https://api.example.test/things?limit=5` }, toolResult: long, toolStatus: 'completed', timestamp: T + 3_000 },
+      { id: 'm4', type: 'assistant', content: `Moved. It was ${uri}.`, timestamp: T + 4_000 },
+    ] as never }))
+    writeFileSync(join(wsB, AUTOMATIONS_HISTORY_FILE), JSON.stringify({ id: 'ping', ts: T + 5_000, ok: false, prompt: `Ping ${uri}`, error: `cannot reach ${uri}` }))
+    writeFileSync(sources.privilegedActionsLog!, JSON.stringify({ timestamp: new Date(T + 6_000).toISOString(), event: 'privileged_approved', sessionId: 's4', command: `mongosh ${uri}` }))
+
+    const records = all({ includeContent: true, workspaceIds: ['B'] })
+    const text = JSON.stringify(records)
+    expect(text).not.toContain('Pa55')
+    expect(text).not.toContain('w0rd')
+    expect(text).not.toContain(bearer)
+    // What an auditor reads stays: who, where, and the text around it
+    const of = (id: string) => records.find(r => 'messageId' in r && r.messageId === id) as unknown as Record<string, unknown>
+    expect(of('m1').content).toBe('Why does mongodb://things:[REDACTED]@10.0.0.7:27017/things time out? 为什么')
+    expect(of('m2')).toMatchObject({
+      intent: 'Move mongodb://things:[REDACTED]@10.0.0.7:27017/things out',
+      input: { file_path: '/app/db.py', edits: [{ new_string: 'MONGO = os.environ["MONGO"]' }], replace_all: false, limit: 3 },
+      resultLength: uri.length + 12,
+    })
+    expect((of('m3').input as { command: string }).command).toContain('https://api.example.test/things?limit=5')
+    expect(of('m3').resultLength).toBe(long.length)
+    expect(String(of('m3').result)).toStartWith('xxx')
+    expect(records.find(r => r.type === 'automation_run')).toMatchObject({ prompt: 'Ping mongodb://things:[REDACTED]@10.0.0.7:27017/things' })
+    expect(records.find(r => r.type === 'privileged_action')).toMatchObject({ details: { command: 'mongosh mongodb://things:[REDACTED]@10.0.0.7:27017/things' } })
+  })
+
   it('filters by time range, workspace and archive state', () => {
     const recent = all({ from: T - 86_400_000 })
     expect(recent.filter(r => r.type === 'session').map(r => (r as { sessionId: string }).sessionId)).toEqual(['s1', 's2'])

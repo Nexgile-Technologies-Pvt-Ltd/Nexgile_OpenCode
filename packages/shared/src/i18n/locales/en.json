@@ -5932,7 +5932,7 @@
   "settings.enterprise.audit.formatDesc": "JSON Lines keeps every field and can be verified; CSV opens in spreadsheets.",
   "settings.enterprise.audit.includeArchived": "Include archived sessions",
   "settings.enterprise.audit.includeContent": "Include message and tool content",
-  "settings.enterprise.audit.includeContentDesc": "Message text and tool input and output. Off: only who, what, when and outcomes. Secrets in tool input are always redacted.",
+  "settings.enterprise.audit.includeContentDesc": "Message text and tool input and output. Off: only who, what, when and outcomes. Passwords, tokens and keys in them are always redacted.",
   "settings.enterprise.audit.lastDays": "Last {{days}} days",
   "settings.enterprise.audit.period": "Period",
   "settings.enterprise.audit.showInFolder": "Show in folder",

@@ -11,6 +11,7 @@ import {
   EMAIL_PLACEHOLDER,
   REDACTED_VALUE,
   redactEventInPlace,
+  redactContent,
   redactSecretsInMarkup,
   redactSecretsInText,
   redactSensitiveHeaders,
@@ -18,6 +19,17 @@ import {
   redactUrlForLog,
   SENSITIVE_HEADER_NAMES,
 } from '../index.ts';
+
+describe('redactContent', () => {
+  test('values under secret-looking keys, and credentials inside every other text, however deep', () => {
+    const input = { command: 'psql postgres://app:Pa55-w0rd!@db/app', steps: [{ old_string: 'password = "Pa55-w0rd!"', api_key: 'k' }], limit: 5, all: false, none: null };
+    expect(redactContent(input)).toEqual({ command: 'psql postgres://app:[REDACTED]@db/app', steps: [{ old_string: 'password = "[REDACTED]"', api_key: '[REDACTED]' }], limit: 5, all: false, none: null });
+    expect(input.command).toContain('Pa55'); // a copy: the value itself stays
+    expect(redactContent('Authorization: Bearer abcdefghijkl')).toBe('Authorization: [REDACTED]');
+    expect(redactContent(['数据库 🚀', ''])).toEqual(['数据库 🚀', '']);
+    expect(redactSensitiveValues(input).command).toBe(input.command); // keys only
+  });
+});
 
 describe('redactSensitiveValues cycle handling', () => {
   test('a diamond (same object under two keys, no cycle) is preserved in BOTH branches', () => {
