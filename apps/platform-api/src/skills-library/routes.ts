@@ -81,6 +81,7 @@ export function skillsLibraryHandlers(deps: AppDeps): Handlers<R> {
     db: deps.db,
     objects: deps.objects,
     audit: deps.auditSink,
+    notifier: deps.notifier,
     metrics: { publish: deps.metrics.skillsLibraryPublish, bundleBytes: deps.metrics.skillsLibraryBundleBytes },
     log: ctx.log,
   })

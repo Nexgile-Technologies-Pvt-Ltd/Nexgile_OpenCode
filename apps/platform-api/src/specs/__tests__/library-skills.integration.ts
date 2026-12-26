@@ -164,6 +164,7 @@ async function aCodingSkill(name: string): Promise<string> {
     db: w.t.db,
     objects: w.deps.objects,
     audit: w.deps.auditSink,
+    notifier: w.deps.notifier,
     metrics: { publish: w.deps.metrics.skillsLibraryPublish, bundleBytes: w.deps.metrics.skillsLibraryBundleBytes },
     log: w.deps.logger,
   }
@@ -269,7 +270,7 @@ describe('Publish to organisation', () => {
     const specsName = `specs-only-${run}`
     const specsDoc = await aSkill(projectId, specsName, skillText(specsName, V1))
     await published(projectId, specsDoc)
-    const env: LibraryEnv = { db: w.t.db, objects: w.deps.objects, audit: w.deps.auditSink, metrics: { publish: w.deps.metrics.skillsLibraryPublish, bundleBytes: w.deps.metrics.skillsLibraryBundleBytes }, log: w.deps.logger }
+    const env: LibraryEnv = { db: w.t.db, objects: w.deps.objects, audit: w.deps.auditSink, notifier: w.deps.notifier, metrics: { publish: w.deps.metrics.skillsLibraryPublish, bundleBytes: w.deps.metrics.skillsLibraryBundleBytes }, log: w.deps.logger }
     const actor = { userId: P.editor.userId, reviewer: false, auditActor: { type: 'user' as const, id: P.editor.userId }, meta: { requestId: null, ip: null, userAgent: null } }
     const tar = packLibraryBundle(specsName, [{ path: 'SKILL.md', bytes: new TextEncoder().encode(`---\nname: ${specsName}\ndescription: x\n---\n# x\n`) }])
     await expect(publishVersion(env, actor, { orgId: A, tar, from: { kind: 'desktop', source: 'workspace' } })).rejects.toMatchObject({ code: 'name_taken', details: { name: specsName, target: 'specs_agent' } })

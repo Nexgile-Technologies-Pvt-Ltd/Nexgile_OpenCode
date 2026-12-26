@@ -10,6 +10,7 @@
  *   with a comment's thread open; without a usable document id, the spec;
  * - suggestion, review and phase types (SPC-04, SPC-07), and any other type naming a spec: the document
  *   `/o/<slug>/specs/<KEY>/s/<specSlug>/<kind>`, or the spec without a document kind;
+ * - a version of a skill of the organisation's Skills Library (#1308, `skills.version.*`): the skill's page, `/o/<slug>/specs/skills-library/<skillId>`;
  * - the same types for a document of the project itself (a feature, a design, a product or steering document, a skill): its page by its
  *   name (`docName`), `/o/<slug>/specs/<KEY>/features/<name>?thread=<id>`; the project's home without a usable name;
  * - work item types (SPC-10): `/o/<slug>/specs/<KEY>/items/<itemKey>`;
@@ -67,7 +68,7 @@
  */
 import type { InboxItem } from '../notifications/inbox-store'
 import { payloadString, registerNotificationLink } from '../notifications/links'
-import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath, releaseFixesPath } from './paths'
+import { automationPath, automationsPath, changePath, changesPath, closingPath, demandsPath, documentFilePath, expertInterviewPath, featurePath, isAutomationId, isDocumentFileId, isDocumentId, isDocumentKind, isItemKeyOf, isProgrammeWeekId, isProjectDocName, isProjectKey, isProjectRequestId, isSecurityFindingId, isSpecSlug, isTestRunId, isUrgentFixId, knowledgeNotePath, librarySkillPath, openPointPath, openPointsPath, knowledgePath, myWorkPath, newCodePath, orgKnowledgePath, ownDocPath, parityWaitingPath, programmeWeeksPath, projectPath, projectRequestPath, projectRequestsPath, projectSettingsPath, questionAnswersPath, questionSetsPath, recoveryPath, ruleCheckProgressPath, ruleChecksPath, sourceQuestionsPath, securityFindingPath, securityFindingsPath, skillsLibraryPath, specContractPath, specPath, specsHomePath, standardsPath, testBugPath, testBugsPath, testCasePath, testRunPath, testRunsPath, testsPath, themePath, themesPath, urgentFixesPath, urgentFixPath, workItemPath, sourcesToCheckPath, releaseFixesPath } from './paths'
 import { memberQuestionsPath } from '../guest/paths'
 import { settingsPath } from '../settings/registry'
 import { DEPUTIES_PAGE } from './deputies/model'
@@ -247,7 +248,13 @@ export function handoverNotificationLink(item: Pick<InboxItem, 'type' | 'payload
 
 let registered = false
 
-/** Registers the `specs.`, `automations.`, `guest.` and `handover.` links once (both importers call it). */
+/** #1308: the skill whose version waits for a review or was decided; without a skill that reads, the library. */
+export function skillVersionNotificationLink(item: Pick<InboxItem, 'payload'>, org: { slug: string }): string {
+  const skillId = payloadString(item, 'skillId')
+  return skillId && isDocumentId(skillId) ? librarySkillPath(org.slug, skillId) : skillsLibraryPath(org.slug)
+}
+
+/** Registers the `specs.`, `automations.`, `guest.`, `handover.` and `skills.version.` links once (both importers call it). */
 export function registerSpecsNotificationLinks(): void {
   if (registered) return
   registered = true
@@ -255,6 +262,7 @@ export function registerSpecsNotificationLinks(): void {
   registerNotificationLink('automations.', automationsNotificationLink)
   registerNotificationLink('guest.', guestsNotificationLink)
   registerNotificationLink('handover.', handoverNotificationLink)
+  registerNotificationLink('skills.version.', skillVersionNotificationLink)
 }
 
 registerSpecsNotificationLinks()

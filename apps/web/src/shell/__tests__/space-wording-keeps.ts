@@ -196,6 +196,7 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.types.member.joined.description': 'team',
   'web.notifications.types.org.deletion_scheduled.description': 'team',
   'web.notifications.types.org.deletion_scheduled.title': 'team',
+  'web.notifications.types.skills.version.waits.description': 'team',
   'web.notifications.types.sso.break_glass_used.description': 'team',
   'web.notifications.types.sso.certificate_expiring.description': 'team',
   'web.notifications.types.sso.domain_lapsed.description': 'team',
@@ -432,6 +433,8 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.email.member.access_ending.body': 'team',
   'web.notifications.email.member.access_ending.subject': 'team',
   'web.notifications.email.member.access_ending.subject_anonymous': 'team',
+  // a version of a skill waits for somebody else's review
+  'web.notifications.email.skills.version.waits.body': 'team',
   // TRC-9: how many of the others may read a file: in a personal space there is nobody else
   'specs.restricted.says.organisation_one': 'team',
   'specs.restricted.says.organisation_other': 'team',

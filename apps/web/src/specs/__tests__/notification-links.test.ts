@@ -8,7 +8,7 @@ import { describe, expect, test } from 'bun:test'
 import { linkFor } from '../../notifications/links'
 import type { InboxItem } from '../../notifications/inbox-store'
 import { item } from '../../notifications/__tests__/fixtures'
-import { automationsNotificationLink, handoverNotificationLink, registerSpecsNotificationLinks, specsNotificationLink } from '../notification-links'
+import { automationsNotificationLink, handoverNotificationLink, registerSpecsNotificationLinks, skillVersionNotificationLink, specsNotificationLink } from '../notification-links'
 
 const ORG = { slug: 'acme-dev' }
 const FULL = { projectKey: 'NEX', specSlug: 'dark-mode-toggle', documentKind: 'requirements', threadId: 'c0ffee-1', itemKey: 'NEX-12' }
@@ -334,6 +334,14 @@ describe('handoverNotificationLink (SGN-9)', () => {
 
   test('a payload that is not one leads to the Members page, never to an address of its own', () => {
     for (const payload of [null, { projectKey: '../x' }, { projectKey: 'nex' }, { projectKey: 7 }]) expect(hlink('handover.left', payload)).toBe('/o/acme-dev/settings/members')
+  })
+})
+
+describe('skillVersionNotificationLink (#1308)', () => {
+  test("the skill's page; without an id that is one, the library", () => {
+    const at = (payload: Record<string, unknown> | null) => skillVersionNotificationLink({ payload } as Pick<InboxItem, 'payload'>, ORG)
+    expect(at({ skillId: '0195d8a4-6c1e-7a00-8000-0000000000f9', name: 'release-notes', version: 3 })).toBe('/o/acme-dev/specs/skills-library/0195d8a4-6c1e-7a00-8000-0000000000f9')
+    for (const payload of [null, {}, { skillId: '../x' }, { skillId: 7 }]) expect(at(payload)).toBe('/o/acme-dev/specs/skills-library')
   })
 })
 

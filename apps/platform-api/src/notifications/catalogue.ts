@@ -169,6 +169,9 @@ const HandoverPayload = z.strictObject({
   personName: Display.nullable(),
   count: z.number().int().min(1),
 })
+/** SAG-03 (#1308): a version of a library skill, by the skill's name. What the skill says is read on its page. */
+const SkillVersionPayload = z.strictObject({ skillId: Id, name: Display, version: z.number().int().min(1), actorName: Display.nullable() })
+
 /** STU-8 (#1580): a release of a project of Studio, by the project's title and the version. Never the words of a person, a finding or a file. */
 const StudioReleasePayload = z.strictObject({
   projectId: Id,
@@ -1265,6 +1268,20 @@ export const NOTIFICATION_TYPES = {
     owner: 'SGN-9',
     payload: HandoverPayload.extend({ kind: z.enum(['passed', 'asked', 'declined']), actorName: Display.nullable(), connectionName: Display.optional() }),
     defaults: { inApp: true, email: true },
+  },
+  // SAG-03 (#1308): a version of a skill in the organisation's Skills Library waits for a review: to the Owners and Admins.
+  'skills.version.waits': {
+    category: 'organization',
+    owner: 'SAG-03',
+    payload: SkillVersionPayload,
+    defaults: { inApp: true, email: true },
+  },
+  // SAG-03 (#1308): somebody else approved or rejected it: to whoever published it.
+  'skills.version.decided': {
+    category: 'organization',
+    owner: 'SAG-03',
+    payload: SkillVersionPayload.extend({ decision: z.enum(['approved', 'rejected']) }),
+    defaults: { inApp: true, email: false },
   },
   // STU-8 (#1580): somebody asked for a release of a project of Studio: to everybody who may approve exactly this one.
   'studio.release.waits': {

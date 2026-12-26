@@ -57,6 +57,8 @@ an agent said or a credential.
 | `workspace.retention_warning` | agents | OPS-07 | the workspace's owner | on | on | Mandatory. A workspace not opened for 60 and 83 days: its volume and snapshots are deleted at 90 days ([privacy-requests.md](../runbooks/privacy-requests.md)). |
 | `org.deletion_scheduled` | security | OPS-07 | owners | off | on | Mandatory, email only, and sent although the organisation is deleted: when its data goes, with the link to restore it until then (`/o/<slug>/settings/data#restore=<orgId>`). |
 | `privacy.breach_notice` | security | OPS-07 | owners | on | on | Mandatory, and sent to an organisation in its deletion grace period too. An operator sends it when a security incident affected the organisation's data (`bun run admin breach-notice`, [data-breach.md](../runbooks/data-breach.md)): the incident's reference, when it was found and the kinds of data; the details follow from support. Once per incident and organisation. |
+| `skills.version.waits` | organization | SAG-03 | owners and admins, but not the person who published it | on | on | A version of a skill waits for a review in the [Skills library](../specs/skills-library.md#who-is-told). Once a day for each skill while nobody has decided. |
+| `skills.version.decided` | organization | SAG-03 | the person who published the version | on | off | Somebody else approved or rejected it. |
 
 The `specs.*` types are added by SPC-04, SPC-05, SPC-07 and SPC-10 with the rows they are about; those products send
 them through `SpecsNotifier` (`producers.ts`), which refuses any other type.

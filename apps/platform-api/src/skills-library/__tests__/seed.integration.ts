@@ -42,6 +42,7 @@ const deps = (): SeedDeps => ({
     db: w.t.db,
     objects: w.deps.objects,
     audit: w.deps.auditSink,
+    notifier: api.deps.notifier,
     metrics: { publish: api.deps.metrics.skillsLibraryPublish, bundleBytes: api.deps.metrics.skillsLibraryBundleBytes },
     log,
   }),

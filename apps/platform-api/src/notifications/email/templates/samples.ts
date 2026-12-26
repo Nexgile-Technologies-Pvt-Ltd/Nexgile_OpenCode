@@ -163,6 +163,8 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'specs.programme.week_sent': { projectId: TEST_CASE.projectId, projectKey: 'ONE', programme: 'New bank platform', weekId: '0195d8a4-6c1e-7a00-8000-0000000000f7', day: '2027-01-11' },
   'specs.deputy.changed': { kind: 'set', you: 'deputy', personName: 'Kim Example', deputyName: 'Dana Owner', actorName: 'Olivia Owner', from: '2027-01-05', until: '2027-01-23' },
   'handover.left': { projectId: TEST_CASE.projectId, projectKey: 'NEX', personName: 'Kim Example', count: 16 },
+  'skills.version.waits': { skillId: '0195d8a4-6c1e-7a00-8000-0000000000f9', name: 'release-notes', version: 3, actorName: 'Eddie Editor' },
+  'skills.version.decided': { skillId: '0195d8a4-6c1e-7a00-8000-0000000000f9', name: 'release-notes', version: 3, actorName: 'Ada Admin', decision: 'approved' },
   'studio.release.waits': { projectId: TEST_CASE.projectId, releaseId: '0195d8a4-6c1e-7a00-8000-0000000000f8', name: 'Refunds', version: '1.4.0', actorName: 'Eddie Editor' },
   'studio.release.decided': { projectId: TEST_CASE.projectId, releaseId: '0195d8a4-6c1e-7a00-8000-0000000000f8', name: 'Refunds', version: '1.4.0', actorName: 'Ada Admin', what: 'approved' },
   'handover.passed_on': { projectId: null, projectKey: null, personName: 'Kim Example', count: 3, kind: 'passed', actorName: 'Olivia Owner' },

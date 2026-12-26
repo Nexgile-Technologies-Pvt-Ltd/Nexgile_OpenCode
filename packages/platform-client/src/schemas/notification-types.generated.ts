@@ -121,6 +121,8 @@ export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] =
   { type: 'knowledge.connection_ending', category: 'security', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.knowledge.connection_ending.title' },
   { type: 'knowledge.relay_away', category: 'security', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.knowledge.relay_away.title' },
   { type: 'handover.passed_on', category: 'specs', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.handover.passed_on.title' },
+  { type: 'skills.version.waits', category: 'organization', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.skills.version.waits.title' },
+  { type: 'skills.version.decided', category: 'organization', defaults: { inApp: true, email: false }, mandatory: false, titleKey: 'web.notifications.types.skills.version.decided.title' },
   { type: 'studio.release.waits', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.release.waits.title' },
   { type: 'studio.release.decided', category: 'agents', defaults: { inApp: true, email: true }, mandatory: false, titleKey: 'web.notifications.types.studio.release.decided.title' },
 ]

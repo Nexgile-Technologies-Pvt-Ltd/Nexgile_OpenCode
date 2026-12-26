@@ -84,6 +84,17 @@ A skill's page shows every version: who published it and from where, its size an
 **Download (.tar)** link (a five-minute link), and its security scan report with each finding's severity, rule, file
 and line. Members see approved versions; pending and rejected ones only the publisher, Admins and Owners see.
 
+### Who is told
+
+| When | Who | How |
+|---|---|---|
+| A version waits for a review | every Owner and Admin, except the person who published it | In the app and by email. For each skill once a day while nobody has decided, so somebody who publishes five times in an hour sends one message. The first version after a decision is told at once. |
+| It was approved or rejected | the person who published it, unless they did it themselves | In the app. The email is off until they turn it on. |
+
+A message names the skill, the version and the person, and opens the skill's page. It never says what the skill contains.
+A version that is approved at once, because the setting is off or because Nexgile published it, sends nothing. Each person
+chooses the channels in their [notification settings](../cloud/notifications.md).
+
 **Deprecate this skill** takes it away everywhere: running workspaces stop loading it within minutes, desktop apps at
 their next sync, and it cannot be installed again. Its versions stay on the page for the record. A newer version can still
 be published; approving it brings the skill back.

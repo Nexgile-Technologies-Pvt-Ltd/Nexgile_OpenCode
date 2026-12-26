@@ -158,6 +158,11 @@ function renderEveryBranch(ctx: RenderContext): Array<{ type: string; email: Ren
   one('member.access_ending', { ...SAMPLE_PAYLOADS['member.access_ending'], memberName: null, days: 1 }, ctx)
   // SGN-8: what became of a deputy, to either of the two; and why a deputy hears of a request
   for (const you of ['deputy', 'person'] as const) for (const kind of ['set', 'changed', 'ended'] as const) one('specs.deputy.changed', { ...SAMPLE_PAYLOADS['specs.deputy.changed'], you, kind, actorName: null }, ctx)
+  // #1308: a version of a library skill, with and without the names (minimal email detail)
+  for (const detail of ['full', 'minimal'] as const) {
+    one('skills.version.waits', { ...SAMPLE_PAYLOADS['skills.version.waits'], actorName: null }, { ...ctx, detail })
+    for (const decision of ['approved', 'rejected'] as const) one('skills.version.decided', { ...SAMPLE_PAYLOADS['skills.version.decided'], decision }, { ...ctx, detail })
+  }
   // STU-8 (#1580): what became of a release, with and without the names (minimal email detail)
   for (const detail of ['full', 'minimal'] as const) {
     one('studio.release.waits', { ...SAMPLE_PAYLOADS['studio.release.waits'], actorName: null }, { ...ctx, detail })

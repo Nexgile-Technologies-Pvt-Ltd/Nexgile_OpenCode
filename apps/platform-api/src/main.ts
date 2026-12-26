@@ -1020,7 +1020,7 @@ export async function startPlatform(config: PlatformConfig, logger: Logger, opti
     registerStudioGitJobs(registry, () => studioGitEnv(deps))
     // CAG-2: nexgile-work-item, approved and For everyone, in each new organisation's library
     registerSeedBuiltinJob(registry, () => ({
-      library: (log) => ({ db, objects: deps.objects, audit: deps.auditSink, metrics: { publish: deps.metrics.skillsLibraryPublish, bundleBytes: deps.metrics.skillsLibraryBundleBytes }, log }),
+      library: (log) => ({ db, objects: deps.objects, audit: deps.auditSink, notifier: deps.notifier, metrics: { publish: deps.metrics.skillsLibraryPublish, bundleBytes: deps.metrics.skillsLibraryBundleBytes }, log }),
       enabled: (orgId) => deps.flags.isEnabled('specs.skills_library', { orgId }),
     }))
     // SAG-09: Ask the agent chats go 24 hours after Delete chat and after SPECS_AGENT_CHAT_RETENTION_DAYS without use;

@@ -1528,6 +1528,7 @@ function specsLibrarySkill(): Promise<string> {
       db: w.t.db,
       objects: w.deps.objects,
       audit: w.deps.auditSink,
+      notifier: w.deps.notifier,
       metrics: { publish: w.deps.metrics.skillsLibraryPublish, bundleBytes: w.deps.metrics.skillsLibraryBundleBytes },
       log: w.deps.logger,
     }

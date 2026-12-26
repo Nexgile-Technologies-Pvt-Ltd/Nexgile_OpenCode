@@ -37,11 +37,13 @@ import type { AuditActorType, AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../modules/runners/call-runner.ts'
 import type { ObjectsService } from '../modules/storage/objects-service.ts'
+import type { Notifier } from '../notifications/notify.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { Counter, Histogram } from '../observability/metrics.ts'
 import { runnerWorkspaceId } from '../specs/agent-jobs/runner-workspace.ts'
 import { checkBundle, type CheckedBundle } from './bundle.ts'
 import { enqueueLibraryChanged, SKILLS_SERVICE, type LibraryChangeTargets } from './jobs.ts'
+import { tellPublisher, tellReviewers } from './notices.ts'
 import { SKILL_BUNDLE_CLASS, skillBundleOwnerRef } from './object-class.ts'
 import {
   addInstall,
@@ -78,6 +80,8 @@ export interface LibraryEnv {
   db: Pick<Db, 'withOrg'>
   objects: Pick<ObjectsService, 'beginServerUpload' | 'putServerPart' | 'finishServerUpload' | 'abortServerUpload'>
   audit: AuditSink
+  /** Tells who can review, and who published (notices.ts). */
+  notifier: Notifier
   metrics: { publish: Counter; bundleBytes: Histogram }
   log: Logger
   /** Where the scan's temporary folders go (the system's temporary folder by default). */
@@ -184,6 +188,7 @@ export async function publishVersion(env: LibraryEnv, actor: LibraryActor, input
         })
         // An approved version of an active skill changes what its runners load (a Specs agent skill: none).
         if (review === 'approved' && next.state === 'active') await enqueueChange(tx, { id: next.skillId, forEveryone: next.forEveryone, target })
+        if (review === 'pending') await tellReviewers(env, tx, actor.userId, { skillId: next.skillId, name: bundle.name, version: next.version })
         result = { skill: await requireSkill(tx, actor, next.skillId), version: publicVersion(version) }
       },
     )
@@ -394,7 +399,7 @@ export async function visibleVersion(tx: OrgTx, viewer: LibraryViewer, skillId: 
 // ---------------------------------------------------------------------------------------------------------------
 // Review
 
-export async function reviewSkillVersion(env: Pick<LibraryEnv, 'audit' | 'log'>, tx: OrgTx, actor: LibraryActor, input: { skillId: string; version: number; decision: 'approved' | 'rejected' }): Promise<LibraryPublishResult> {
+export async function reviewSkillVersion(env: Pick<LibraryEnv, 'audit' | 'log' | 'notifier'>, tx: OrgTx, actor: LibraryActor, input: { skillId: string; version: number; decision: 'approved' | 'rejected' }): Promise<LibraryPublishResult> {
   const skill = await lockSkill(tx, input.skillId)
   if (!skill) throw new ApiError('not_found')
   const current = await lockVersion(tx, input.skillId, input.version)
@@ -418,7 +423,9 @@ export async function reviewSkillVersion(env: Pick<LibraryEnv, 'audit' | 'log'>,
     await record(env, tx, actor, 'skills.version_rejected', skillTarget(skill.id), { version: updated.version, sha256: updated.sha256 })
   }
   env.log.info('Skill version reviewed', { event: 'skills.version_reviewed', org_id: tx.orgId, skill_id: skill.id, version: updated.version, review: input.decision, self_review: selfReview })
-  return { skill: await requireSkill(tx, actor, skill.id), version: publicVersion(updated) }
+  const reviewed = await requireSkill(tx, actor, skill.id)
+  await tellPublisher(env, tx, actor.userId, { skillId: skill.id, name: reviewed.name, version: updated.version }, current.publishedBy, input.decision)
+  return { skill: reviewed, version: publicVersion(updated) }
 }
 
 export async function deprecateSkill(env: Pick<LibraryEnv, 'audit'>, tx: OrgTx, actor: LibraryActor, skillId: string): Promise<LibrarySkill> {

@@ -567,6 +567,8 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
   'specs.programme.joined': programmeJoinedEmail,
   'specs.programme.week_sent': programmeWeekEmail,
   'handover.left': (data, ctx) => handoverEmail('left', data, null, ctx),
+  'skills.version.waits': (data, ctx) => skillVersionEmail('waits', data, ctx),
+  'skills.version.decided': (data, ctx) => skillVersionEmail(data.decision, data, ctx),
   'studio.release.waits': (data, ctx) => studioReleaseEmail('waits', data, ctx),
   'studio.release.decided': (data, ctx) => studioReleaseEmail(data.what, data, ctx),
   'handover.passed_on': (data, ctx) => handoverEmail(data.kind, data, data.actorName, ctx, data.kind === 'declined' ? data.connectionName : undefined),
@@ -1057,6 +1059,19 @@ function handoverEmail(kind: 'left' | NotificationPayload<'handover.passed_on'>[
     heading: subject,
     paragraphs: [{ key: `${P}.handover.${kind}.${kind === 'left' && data.projectKey ? 'bodyIn' : 'body'}`, params }],
     action: { label: { key: `${P}.handover.${kind}.action` }, href: `${orgPath(ctx)}${place}` },
+    reason: reason(ctx),
+  }
+}
+
+/** SAG-03 (#1308): that a version of a library skill waits for a review, or what became of it. */
+function skillVersionEmail(kind: 'waits' | NotificationPayload<'skills.version.decided'>['decision'], data: NotificationPayload<'skills.version.waits'>, ctx: RenderContext): EmailBody {
+  const params = { name: data.name, version: data.version, actorName: data.actorName ?? String(ctx.t(`${P}.specs.phase.someone`)) }
+  const subject: Msg = ctx.detail === 'full' ? { key: `${P}.skills.version.${kind}.subject`, params } : { key: `${P}.skills.version.${kind}.subjectMinimal` }
+  return {
+    subject,
+    heading: subject,
+    paragraphs: [{ key: `${P}.skills.version.${kind}.body`, params }],
+    action: { label: { key: `${P}.skills.version.action` }, href: `${orgPath(ctx)}/specs/skills-library/${enc(data.skillId)}` },
     reason: reason(ctx),
   }
 }

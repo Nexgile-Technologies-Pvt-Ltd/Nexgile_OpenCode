@@ -205,6 +205,21 @@ describe('detailOf (SGN-8)', () => {
   })
 })
 
+describe("a version of a skill in the organisation's library (#1308)", () => {
+  test('the skill, and who did what with which version', () => {
+    const said = (type: string, more: object = {}) => {
+      const { subject, detail } = linesOf({ type: `skills.version.${type}`, payload: { skillId: 's', name: 'release-notes', version: 3, actorName: 'Ada', ...more } }, { somebody: 'Somebody', locale: 'en' })
+      return [subject, detail && (en as Record<string, string>)[detail.key]!.replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(detail.values[name]))]
+    }
+    expect(said('waits')).toEqual(['release-notes', 'Ada published version 3. It waits for a review.'])
+    expect(said('decided', { decision: 'approved' })).toEqual(['release-notes', 'Ada approved version 3.'])
+    expect(said('decided', { decision: 'rejected', actorName: null })).toEqual(['release-notes', 'Somebody rejected version 3.'])
+    // a newer server's word, or no version: the skill alone
+    expect(said('decided', { decision: 'moved' })).toEqual(['release-notes', null])
+    expect(said('waits', { version: '3' })).toEqual(['release-notes', null])
+  })
+})
+
 describe('a release of Studio (#1580)', () => {
   test('the project, and who did what with which version', () => {
     const payload = { projectId: 'p', releaseId: 'r', name: 'Refunds', version: '1.4.0', actorName: 'Ada' }

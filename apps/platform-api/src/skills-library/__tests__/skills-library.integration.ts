@@ -306,6 +306,36 @@ describe('publish from the desktop, review, For everyone, version 2', () => {
     expect((await call(P.editor, 'GET', `${org()}/skills/${v1.skill.id}/versions/3/bundle`)).status).toBe(302)
   })
 
+  test('#1308: a version that waits tells the other Owners and Admins, once a day while nobody decided; a decision tells who published it, and nobody of their own step', async () => {
+    const people = new Map([P.owner, P.admin, P.admin2, P.editor, P.viewer].map((p) => [p.userId, p] as const))
+    const told = async (type: string, skillId: string) => {
+      const rows = (await w.t.admin`select user_id, payload from notifications where org_id = ${A} and type = ${type} and payload->>'skillId' = ${skillId} order by created_at, user_id`) as Array<{ user_id: string; payload: { version: number; decision?: string } }>
+      return rows.map((r) => `${[P.owner, P.admin, P.admin2, P.editor, P.viewer].indexOf(people.get(r.user_id)!)} v${r.payload.version}${r.payload.decision ? ` ${r.payload.decision}` : ''}`).sort()
+    }
+    const mails = async (type: string, skillId: string) =>
+      ((await w.t.admin`select count(*)::int as n from email_outbox where org_id = ${A} and template = ${type} and data->>'skillId' = ${skillId}`) as Array<{ n: number }>)[0]!.n
+    const name = newName('told')
+    const v1 = await published(P.editor, name)
+    const id = v1.skill.id
+    // the Owner and both Admins, in the app and by email; not who published it, nor a Viewer
+    expect(await told('skills.version.waits', id)).toEqual(['0 v1', '1 v1', '2 v1'])
+    expect(await mails('skills.version.waits', id)).toBe(3)
+    // a second version a moment later, still undecided: nobody is told again
+    await published(P.editor, name, { extra: [{ path: 'two.md', bytes: enc.encode('two\n') }] })
+    expect(await told('skills.version.waits', id)).toEqual(['0 v1', '1 v1', '2 v1'])
+    // the decision goes to who published, in the app only
+    expect((await reject(P.admin, id, 1)).status).toBe(200)
+    expect((await approve(P.admin, id, 2)).status).toBe(200)
+    expect(await told('skills.version.decided', id)).toEqual(['3 v1 rejected', '3 v2 approved'])
+    expect(await mails('skills.version.decided', id)).toBe(0)
+    // the next version after a decision is told at once, and an Admin who publishes is not told of their own
+    await published(P.admin, name, { extra: [{ path: 'three.md', bytes: enc.encode('three\n') }] })
+    expect(await told('skills.version.waits', id)).toEqual(['0 v1', '0 v3', '1 v1', '2 v1', '2 v3'])
+    const [row] = (await w.t.admin`select payload from notifications where org_id = ${A} and type = 'skills.version.waits' and payload->>'skillId' = ${id} limit 1`) as Array<{ payload: Record<string, unknown> }>
+    expect(Object.keys(row!.payload).sort()).toEqual(['actorName', 'name', 'skillId', 'version'])
+    expect(row!.payload.name).toBe(name)
+  })
+
   test('in an organisation whose only Owner published the version, the Owner approves it and the audit row has selfReview true', async () => {
     const solo = await w.signIn(uniqueEmail('sag03-solo'))
     const o = await createOrg(w, solo, 'Solo org', `solo-${run}`)
@@ -315,6 +345,8 @@ describe('publish from the desktop, review, For everyone, version 2', () => {
     const ok = await api.call(solo, 'POST', `${org(o.id)}/skills/${r.body.skill.id}/versions/1/approve`)
     expect([ok.status, ok.body.version?.review]).toEqual([200, 'approved'])
     expect((await auditRows(w.t.admin, o.id, 'skills.version_approved')).map((a) => a.details)).toEqual([{ version: 1, sha256: r.body.version.sha256, selfReview: true, reactivated: false }])
+    // #1308: nobody is told of their own step
+    expect((await w.t.admin`select count(*)::int as n from notifications where org_id = ${o.id} and type like 'skills.version.%'`)[0].n).toBe(0)
   })
 
   test('a rejected version is kept 30 days, then the sweep deletes its tar and its row; an approved one stays', async () => {

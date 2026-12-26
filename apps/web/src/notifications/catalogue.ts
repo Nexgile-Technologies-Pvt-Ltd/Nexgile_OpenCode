@@ -31,7 +31,7 @@ export function notificationTypeInfo(type: string): NotificationTypeInfo | undef
  * other people. The preferences page leaves them out where its settings are for a personal space, so no row there is
  * about an organisation the person does not have.
  */
-export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.release.decided', 'studio.release.waits'])
+export const NEVER_IN_A_PERSONAL_SPACE: ReadonlySet<string> = new Set(['guest.access_ending', 'guest.access_paused', 'guest.document_added', 'guest.invitation_accepted', 'guest.invitation_received', 'guest.project_added', 'guest.review_due', 'guest.questions', 'handover.left', 'handover.passed_on', 'member.access_ending', 'member.joined', 'org.deletion_scheduled', 'skills.version.decided', 'skills.version.waits', 'specs.deputy.changed', 'sso.break_glass_used', 'sso.certificate_expiring', 'sso.domain_lapsed', 'studio.release.decided', 'studio.release.waits'])
 
 /** The types to list for a space: all of them, in a personal space those it can be sent, and those of Studio only where it is open (`studio: false`: it is not). */
 export function typesListedFor<T extends { type: string }>(types: readonly T[], space: { personal?: boolean; studio?: boolean } | null | undefined): readonly T[] {
@@ -206,6 +206,18 @@ const STUDIO_RELEASE_KEYS: ReadonlyMap<unknown, string> = new Map([
   ['taken_back', 'web.notifications.inbox.studioRelease.takenBack'],
 ])
 
+const SKILL_VERSION_KEYS: ReadonlyMap<unknown, string> = new Map([
+  ['waits', 'web.notifications.inbox.skillVersion.waits'],
+  ['approved', 'web.notifications.inbox.skillVersion.approved'],
+  ['rejected', 'web.notifications.inbox.skillVersion.rejected'],
+])
+
+/** SAG-03 (#1308): who did what with which version of a library skill. The skill is the item's subject. */
+const skillVersionDetail = (what: unknown, payload: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail | null => {
+  const key = SKILL_VERSION_KEYS.get(what)
+  return key && typeof payload.version === 'number' ? { key, values: { version: payload.version, actorName: personName(payload.actorName, somebody) } } : null
+}
+
 /** STU-8 (#1580): who did what with which version. The project is the item's subject. */
 const studioReleaseDetail = (what: unknown, payload: Record<string, unknown>, { somebody }: { somebody: string }): NotificationDetail | null => {
   const [key, version] = [STUDIO_RELEASE_KEYS.get(what), textOf(payload, 'version')]
@@ -220,6 +232,8 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null
   },
   'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: 'web.notifications.email.handover.left.subject', values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
+  'skills.version.waits': (payload, words) => skillVersionDetail('waits', payload, words),
+  'skills.version.decided': (payload, words) => skillVersionDetail(payload.decision, payload, words),
   'studio.release.waits': (payload, words) => studioReleaseDetail('waits', payload, words),
   'studio.release.decided': (payload, words) => studioReleaseDetail(payload.what, payload, words),
   'handover.passed_on': (payload, { somebody }) => {
