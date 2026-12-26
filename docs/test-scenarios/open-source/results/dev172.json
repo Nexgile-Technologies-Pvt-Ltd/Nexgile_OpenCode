@@ -1051,7 +1051,8 @@
     "tools:setBrowserToolEnabled": "no screen calls it: the client's method has no caller in packages/app-ui, apps/web or the desktop renderer",
     "window:getMode": "no screen calls it: the client's method has no caller in packages/app-ui, apps/web or the desktop renderer",
     "window:getWorkspace": "the browser host answers it itself (apps/web/src/host/method-dispositions.ts: BROWSER), so the runner is never asked",
-    "workspaces.rpc": "the WebSocket of every open workspace: used all through these tests, but its opening writes no request line, which is what the harness counts"
+    "workspaces.rpc": "the WebSocket of every open workspace: used all through these tests, but its opening writes no request line, which is what the harness counts",
+    "skills:marketplaceUpdate": "Offered only when a skill installed from the marketplace has changed at its source since; GitHub's hourly limit for this machine's shared address was used up when I tried (the page says so, with the time it resets). The tests of the installer (packages/shared/src/skills/marketplace/__tests__/installer.test.ts) update one from a made-up source"
   },
   "used": {
     "routes": [
@@ -2652,6 +2653,7 @@
       "projects:archive",
       "projects:checkFolder",
       "projects:create",
+      "projects:delete",
       "projects:deleteSecret",
       "projects:get",
       "projects:getOne",
@@ -2838,6 +2840,7 @@
       "threads:checkGitHubCli",
       "threads:clearSideQuestions",
       "threads:compareThreads",
+      "threads:continueChat",
       "threads:deleteMessage",
       "threads:editMessage",
       "threads:getApps",
@@ -2862,6 +2865,7 @@
       "threads:reopenThread",
       "threads:resolveThread",
       "threads:restartCoordinator",
+      "threads:resumeThreads",
       "threads:retryCoordinator",
       "threads:retrySetup",
       "threads:rewindThread",
