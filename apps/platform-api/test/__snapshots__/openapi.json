@@ -52137,6 +52137,18 @@
                             "format": "uuid",
                             "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
+                          "cowork": {
+                            "type": "object",
+                            "properties": {
+                              "canRun": {
+                                "type": "boolean"
+                              }
+                            },
+                            "required": [
+                              "canRun"
+                            ],
+                            "additionalProperties": false
+                          },
                           "name": {
                             "type": "string",
                             "maxLength": 80
@@ -52421,6 +52433,18 @@
                           "format": "uuid",
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                         },
+                        "cowork": {
+                          "type": "object",
+                          "properties": {
+                            "canRun": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "canRun"
+                          ],
+                          "additionalProperties": false
+                        },
                         "name": {
                           "type": "string",
                           "maxLength": 80
@@ -52661,8 +52685,11 @@
                     "type": "string",
                     "maxLength": 400
                   },
+                  "personal": {
+                    "type": "boolean",
+                    "const": true
+                  },
                   "repositoryIds": {
-                    "minItems": 1,
                     "maxItems": 5,
                     "type": "array",
                     "items": {
@@ -52754,6 +52781,18 @@
                           "type": "string",
                           "format": "uuid",
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "cowork": {
+                          "type": "object",
+                          "properties": {
+                            "canRun": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "canRun"
+                          ],
+                          "additionalProperties": false
                         },
                         "name": {
                           "type": "string",
@@ -53036,6 +53075,18 @@
                           "type": "string",
                           "format": "uuid",
                           "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                        },
+                        "cowork": {
+                          "type": "object",
+                          "properties": {
+                            "canRun": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "canRun"
+                          ],
+                          "additionalProperties": false
                         },
                         "name": {
                           "type": "string",
