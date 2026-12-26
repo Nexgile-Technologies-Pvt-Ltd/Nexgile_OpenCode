@@ -64,7 +64,7 @@ registerContextProvider({
   resolve: request => resolveRemoteContext('repository', request),
 })
 
-// `#docs react`, `#docs react@18`, `#docs pypi:requests`: the installed copy's README first, then npm / PyPI.
+// `#docs react`, `#docs react@18`, `#docs pypi:requests`, `#docs nuget:Polly`: the installed copy's README first, then npm / PyPI / NuGet.
 registerContextProvider({
   id: 'docs',
   descriptionKey: 'chatContext.docs',

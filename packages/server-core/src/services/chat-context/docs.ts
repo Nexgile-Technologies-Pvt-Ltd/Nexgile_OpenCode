@@ -4,56 +4,51 @@
  * Where it looks, in order:
  * 1. The copy installed in the session's project: `node_modules/<name>` (walking up from the
  *    working directory) or a Python virtualenv's `site-packages/<name>-*.dist-info/METADATA`.
- *    That is the version the code actually uses, and it works offline.
- * 2. The package registries: npm, then PyPI (PyPI first in a Python-only project).
+ *    That is the version the code actually uses, and it works offline. A NuGet package that the .NET files of
+ *    the repository name comes before these, from NuGet's folder on this computer (docs-nuget.ts).
+ * 2. The package registries: npm, then PyPI (PyPI first in a Python-only project, NuGet first in a .NET one).
+ *    One name can be three libraries in three registries, so the label says which registry it came from.
  *
- * Spec: `react`, `react@18`, `@scope/pkg`, `npm:left-pad`, `pypi:requests`, `py:requests==2.31.0`.
- * Registry URLs can point at a mirror with NEXGILE_DOCS_NPM_REGISTRY / NEXGILE_DOCS_PYPI_URL.
+ * Spec: `react`, `react@18`, `@scope/pkg`, `npm:left-pad`, `pypi:requests`, `py:requests==2.31.0`, `nuget:Polly@8`.
+ * Registry URLs can point at a mirror with NEXGILE_DOCS_NPM_REGISTRY / NEXGILE_DOCS_PYPI_URL / NEXGILE_DOCS_NUGET_URL.
  */
 
 import { readdir, readFile } from 'node:fs/promises'
 import { dirname, join, parse as parsePath } from 'node:path'
 import type { ResolvedChatContext } from '@nexgile/shared/protocol'
+import { findReadme, pickVersion, versionMatches, type FoundDocs } from './docs-found'
+import { dotnetProject, fetchNuget, findInstalledNuget } from './docs-nuget'
 import { capText, isDirectory, readTextFile } from './files'
 
 const MAX_DOC_CHARS = 60_000
 const FETCH_TIMEOUT_MS = 20_000
 const MAX_REGISTRY_BYTES = 40 * 1024 * 1024
 
-export type DocsEcosystem = 'npm' | 'pypi'
+export type DocsEcosystem = 'npm' | 'pypi' | 'nuget'
 
 export interface DocsSpec {
   name: string
   version?: string
-  /** Set when the user named the ecosystem (`npm:` / `pypi:`) */
+  /** Set when the user named the ecosystem (`npm:` / `pypi:` / `nuget:`) */
   ecosystem?: DocsEcosystem
 }
 
 export interface DocsContextOptions {
   npmRegistry?: string
   pypiUrl?: string
+  nugetUrl?: string
   fetchImpl?: typeof fetch
   maxChars?: number
-}
-
-interface FoundDocs {
-  name: string
-  version?: string
-  source: 'installed' | 'npm' | 'pypi'
-  summary?: string
-  homepage?: string
-  text: string
-  /** Where it came from (file path or URL) */
-  location: string
 }
 
 /** Parse `#docs` arguments. Exported for tests. */
 export function parseDocsSpec(raw: string): DocsSpec {
   let spec = raw.trim()
   let ecosystem: DocsEcosystem | undefined
-  const prefix = /^(npm|pypi|py|pip):/i.exec(spec)
+  const prefix = /^(npm|pypi|py|pip|nuget):/i.exec(spec)
   if (prefix) {
-    ecosystem = prefix[1]!.toLowerCase() === 'npm' ? 'npm' : 'pypi'
+    const typed = prefix[1]!.toLowerCase()
+    ecosystem = typed === 'npm' || typed === 'nuget' ? typed : 'pypi'
     spec = spec.slice(prefix[0].length)
   }
   let name = spec
@@ -81,50 +76,76 @@ export async function resolveDocsContext(
   workingDirectory: string | undefined,
   options: DocsContextOptions = {},
 ): Promise<ResolvedChatContext> {
-  if (!argument?.trim()) throw new Error('Add a library after #docs, for example #docs react or #docs pypi:requests')
+  if (!argument?.trim()) throw new Error('Add a library after #docs, for example #docs react, #docs pypi:requests or #docs nuget:Polly')
   const spec = parseDocsSpec(argument)
   const npmRegistry = (options.npmRegistry ?? process.env.NEXGILE_DOCS_NPM_REGISTRY ?? 'https://registry.npmjs.org').replace(/\/+$/, '')
   const pypiUrl = (options.pypiUrl ?? process.env.NEXGILE_DOCS_PYPI_URL ?? 'https://pypi.org').replace(/\/+$/, '')
+  const nugetUrl = (options.nugetUrl ?? process.env.NEXGILE_DOCS_NUGET_URL ?? 'https://api.nuget.org/v3-flatcontainer').replace(/\/+$/, '')
   const doFetch = options.fetchImpl ?? fetch
-  const tried: string[] = []
-  const errors: string[] = []
-
-  const attempts: Array<() => Promise<FoundDocs | null>> = []
   const dir = workingDirectory && (await isDirectory(workingDirectory)) ? workingDirectory : undefined
-  if (dir && spec.ecosystem !== 'pypi') {
-    attempts.push(() => { tried.push('node_modules'); return findInstalledNpm(dir, spec) })
-  }
-  if (dir && spec.ecosystem !== 'npm') {
-    attempts.push(() => { tried.push('Python virtualenv'); return findInstalledPython(dir, spec) })
-  }
-  const npm = () => { tried.push('npm'); return fetchNpm(npmRegistry, spec, doFetch) }
-  const pypi = () => { tried.push('PyPI'); return fetchPypi(pypiUrl, spec, doFetch) }
-  if (spec.ecosystem === 'npm') attempts.push(npm)
-  else if (spec.ecosystem === 'pypi') attempts.push(pypi)
-  else if (dir && (await looksLikePythonProject(dir))) attempts.push(pypi, npm)
-  else attempts.push(npm, pypi)
+  const wants = (ecosystem: DocsEcosystem) => spec.ecosystem === undefined || spec.ecosystem === ecosystem
+  // `@scope/name` is an npm name only
+  const dotnet = dir && wants('nuget') && !spec.name.startsWith('@') ? await dotnetProject(dir) : null
+  const named = dotnet?.versionOf(spec.name)
 
-  for (const attempt of attempts) {
+  const npm: Place = { name: 'npm', online: true, find: () => fetchNpm(npmRegistry, spec, doFetch) }
+  const pypi: Place = { name: 'PyPI', online: true, find: () => fetchPypi(pypiUrl, spec, doFetch) }
+  const nuget: Place = { name: 'NuGet', online: true, find: () => fetchNuget(nugetUrl, spec.name, spec.version, named, url => fetchText(url, doFetch)) }
+  const nugetFolder: Place = { name: 'NuGet packages', find: () => findInstalledNuget(spec.name, spec.version, named) }
+
+  const places: Place[] = []
+  if (named !== undefined) {
+    // The .NET files name it: that is the library that is meant, whatever else has its name
+    places.push(...(named ? [nugetFolder, nuget] : [nuget, nugetFolder]))
+  } else {
+    if (dir && wants('npm')) places.push({ name: 'node_modules', find: () => findInstalledNpm(dir, spec) })
+    if (dir && wants('pypi')) places.push({ name: 'Python virtualenv', find: () => findInstalledPython(dir, spec) })
+    const fromNuget = dotnet || spec.ecosystem === 'nuget' ? [nuget, nugetFolder] : []
+    if (spec.ecosystem) places.push(...{ npm: [npm], pypi: [pypi], nuget: fromNuget }[spec.ecosystem])
+    else if (dir && (await looksLikePythonProject(dir))) places.push(pypi, ...fromNuget, npm)
+    else if (dir && (await namedByPackageJson(dir, spec.name))) places.push(npm, ...fromNuget, pypi)
+    else places.push(...fromNuget, npm, pypi)
+  }
+
+  const tried: string[] = []
+  let problem = ''
+  let unreachable = false
+  for (const place of places) {
+    // Whether the registry that did not answer has it is not known: the next one's library of that name could be another
+    if (place.online && unreachable) continue
+    tried.push(place.name)
     try {
-      const found = await attempt()
+      const found = await place.find()
       if (found) return toContext(found, options.maxChars ?? MAX_DOC_CHARS)
     } catch (error) {
-      errors.push(error instanceof Error ? error.message : String(error))
+      unreachable ||= error instanceof RegistryUnreachable
+      problem = `: ${error instanceof Error ? error.message : String(error)}`
     }
   }
-  const where = tried.join(', ')
-  throw new Error(`No documentation found for ${spec.name}${spec.version ? `@${spec.version}` : ''} (looked in ${where})${errors.length ? `: ${errors[errors.length - 1]}` : ''}`)
+  throw new Error(`No documentation found for ${spec.name}${spec.version ? `@${spec.version}` : ''} (looked in ${tried.join(', ')})${problem}`)
 }
+
+/** One place to look in. `online`: a package registry. */
+interface Place {
+  name: string
+  online?: true
+  find: () => Promise<FoundDocs | null>
+}
+
+/** A registry gave no answer, so nobody knows whether it has the library. */
+class RegistryUnreachable extends Error {}
+
+const REGISTRY_NAMES = { npm: 'npm', pypi: 'PyPI', nuget: 'NuGet' } as const
 
 function toContext(found: FoundDocs, maxChars: number): ResolvedChatContext {
   const header = [
     `Library: ${found.name}${found.version ? ` ${found.version}` : ''}`,
-    `Source: ${found.source === 'installed' ? `installed copy (${found.location})` : found.location}`,
+    `Source: ${found.source === 'installed' ? `installed copy (${found.location})` : `${found.location} (${REGISTRY_NAMES[found.source]})`}`,
     ...(found.summary ? [`Summary: ${found.summary}`] : []),
     ...(found.homepage ? [`Homepage: ${found.homepage}`] : []),
   ]
   return {
-    label: `${found.name}${found.version ? ` ${found.version}` : ''} docs`,
+    label: `${found.name}${found.version ? ` ${found.version}` : ''} docs${found.source === 'installed' ? '' : ` (${REGISTRY_NAMES[found.source]})`}`,
     body: `${header.join('\n')}\n\n${capText(found.text.trim(), maxChars, 'documentation')}`,
     attrs: {
       library: found.name,
@@ -166,19 +187,6 @@ async function findInstalledNpm(startDir: string, spec: DocsSpec): Promise<Found
     dir = parent
   }
   return null
-}
-
-async function findReadme(pkgDir: string): Promise<string | null> {
-  let entries: string[]
-  try {
-    entries = await readdir(pkgDir)
-  } catch {
-    return null
-  }
-  const name = entries.find(e => /^readme(\.(md|markdown|txt|rst))?$/i.test(e))
-  if (!name) return null
-  const read = await readTextFile(join(pkgDir, name), 512 * 1024)
-  return read?.text.trim() ? read.text : null
 }
 
 /** PEP 503 name normalization. */
@@ -262,6 +270,15 @@ function parseMetadata(text: string): { headers: Map<string, string>; descriptio
   return { headers, description: body, projectUrl }
 }
 
+/** Whether the nearest package.json lists the library: then it is the npm one, also in a repository of another language. */
+async function namedByPackageJson(startDir: string, name: string): Promise<boolean> {
+  for (let dir = startDir; ; dir = dirname(dir)) {
+    const manifest = await readJson(join(dir, 'package.json'))
+    if (manifest) return ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'].some(group => manifest[group]?.[name] !== undefined)
+    if (dirname(dir) === dir) return false
+  }
+}
+
 async function looksLikePythonProject(dir: string): Promise<boolean> {
   const has = async (name: string) => (await readTextFile(join(dir, name), 1)) !== null
   const python = (await has('pyproject.toml')) || (await has('requirements.txt')) || (await has('setup.py'))
@@ -324,49 +341,28 @@ async function fetchPypi(base: string, spec: DocsSpec, doFetch: typeof fetch): P
 }
 
 /** GET JSON; null on 404; throws on other failures. */
-async function fetchJson(url: string, doFetch: typeof fetch): Promise<any | null> {
+const fetchJson = (url: string, doFetch: typeof fetch): Promise<any | null> => fetchAs(url, doFetch, 'application/json', response => response.json())
+
+/** GET text; null on 404; throws on other failures. */
+const fetchText = (url: string, doFetch: typeof fetch): Promise<string | null> => fetchAs(url, doFetch, '*/*', response => response.text())
+
+async function fetchAs<T>(url: string, doFetch: typeof fetch, accept: string, read: (response: Response) => Promise<T>): Promise<T | null> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS)
   try {
-    const response = await doFetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } })
+    const response = await doFetch(url, { signal: controller.signal, headers: { Accept: accept } })
     if (response.status === 404) return null
-    if (!response.ok) throw new Error(`${url} answered ${response.status}`)
+    if (!response.ok) throw new RegistryUnreachable(`${url} answered ${response.status}`)
     const length = Number(response.headers.get('content-length') ?? 0)
     if (length > MAX_REGISTRY_BYTES) throw new Error(`${url} is too large to read`)
-    return await response.json()
+    return await read(response)
   } catch (error) {
-    if (controller.signal.aborted) throw new Error(`Timed out reaching ${new URL(url).host}`)
-    if (error instanceof Error && /answered|too large/.test(error.message)) throw error
-    throw new Error(`Could not reach ${new URL(url).host}: ${error instanceof Error ? error.message : String(error)}`)
+    if (controller.signal.aborted) throw new RegistryUnreachable(`Timed out reaching ${new URL(url).host}`)
+    if (error instanceof RegistryUnreachable || (error instanceof Error && /too large/.test(error.message))) throw error
+    throw new RegistryUnreachable(`Could not reach ${new URL(url).host}: ${error instanceof Error ? error.message : String(error)}`)
   } finally {
     clearTimeout(timer)
   }
-}
-
-/** Does `installed` satisfy a typed version (`18`, `18.2`, `18.2.0`, `v18`)? */
-function versionMatches(installed: string, wanted: string): boolean {
-  const want = wanted.replace(/^[v=^~]+/, '')
-  return installed === want || installed.startsWith(`${want}.`)
-}
-
-/** Highest version among `versions` that matches a typed prefix (`18` → `18.3.1`). */
-function pickVersion(versions: string[], wanted: string): string | undefined {
-  const matching = versions.filter(v => versionMatches(v, wanted) && !v.includes('-'))
-  const pool = matching.length > 0 ? matching : versions.filter(v => versionMatches(v, wanted))
-  return pool.sort(compareVersions).pop()
-}
-
-function compareVersions(a: string, b: string): number {
-  const pa = a.split(/[.-]/).map(p => (/^\d+$/.test(p) ? Number(p) : p))
-  const pb = b.split(/[.-]/).map(p => (/^\d+$/.test(p) ? Number(p) : p))
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const x = pa[i] ?? 0
-    const y = pb[i] ?? 0
-    if (x === y) continue
-    if (typeof x === 'number' && typeof y === 'number') return x - y
-    return String(x).localeCompare(String(y))
-  }
-  return 0
 }
 
 async function readJson(path: string): Promise<any | null> {

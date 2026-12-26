@@ -19,6 +19,7 @@ Test scenarios for issues #55 to #61. See [README.md](README.md) for how to run 
 |---|---|---|---|
 | 55.1 | #codebase adds relevant code from the local index; index stays current | As described | e2e codebase-context |
 | 55.2 | Corner: binary files, ignored files, huge files | Not indexed | unit codebase-index.test.ts |
+| 55.3 | The agent names a line of the code that #codebase added | The line of the file: each line of the snippet carries its number | unit chat-context/codebase.test.ts |
 
 **End-to-end tests (real app)**
 
@@ -76,6 +77,7 @@ Test scenarios for issues #55 to #61. See [README.md](README.md) for how to run 
 |---|---|---|---|
 | 57.1 | #docs adds installed library docs and registry docs | Added to the message | e2e docs-context |
 | 57.2 | Corner: unknown library | Says nothing found | unit chat-context/docs.test.ts |
+| 57.3 | #docs in a .NET project (`#docs Polly`): the NuGet package the project files name, at their version, not a Python or npm package of that name; `nuget:` as a prefix; the label says which registry the text is from | As described | unit chat-context/docs.test.ts |
 
 **End-to-end tests (real app)**
 
