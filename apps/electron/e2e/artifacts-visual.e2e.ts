@@ -88,6 +88,9 @@ const PROBE_PAGE = `<!doctype html>
   })
 </script></body></html>`
 
+/** The same page without its listener: it asks the app for nothing, so it gets no page record and stays a file. */
+const PLAIN_PAGE = PROBE_PAGE.replace(/ {2}addEventListener\('message'[\s\S]*?\n {2}\}\)\n/, '')
+
 let llm: FakeLlmServer
 /** The live page `write_artifact_data` writes to, and the gate that holds the write until the page is open. */
 let liveSlug = ''
@@ -300,9 +303,12 @@ test('ART-18: an html artifact cannot reach window.parent, the app\'s localStora
   // Something in the app's own storage for the page to look for
   await window.evaluate(() => globalThis.localStorage.setItem('art18-probe', 'the app\'s secret'))
   const ws = await workspaceId(window)
+  expect(PLAIN_PAGE).not.toContain('craft-pages')
   const items = [
     { id: await seedPage(window, ws, 'Signups tracker page', 'interactive'), mode: 'live', name: 'page' },
-    { id: await seed(window, ws, { type: 'html', name: 'Plain probe page', content: PROBE_PAGE }), mode: 'static', name: 'plain' },
+    { id: await seed(window, ws, { type: 'html', name: 'Plain probe page', content: PLAIN_PAGE }), mode: 'static', name: 'plain' },
+    // Made like the plain one, but its code listens for the app's data: the app answers it like a page
+    { id: await seed(window, ws, { type: 'html', name: 'Asking probe page', content: PROBE_PAGE }), mode: 'live', name: 'asking' },
   ]
   for (const item of items) {
     await openArtifact(window, item.id)
