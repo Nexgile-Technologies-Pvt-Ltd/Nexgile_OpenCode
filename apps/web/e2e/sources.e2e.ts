@@ -43,7 +43,7 @@ import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { CONNECTION_LOST, en } from './support/session-checks.ts'
 import { allowFakeOAuth, connectionOf, createOAuthApiSource, createOAuthSource, engineWorkspace, FAKE_OAUTH_HOST, fakeSignIn, grant, openRpc, shortenFakeTokens, type Rpc } from './support/sources.ts'
 import { stack } from './support/stack.ts'
-import { steady } from './support/waits.ts'
+import { holds, steady } from './support/waits.ts'
 import { asOwner, createReadyWorkspace, deleteWorkspaces, runnerCall } from './support/workspace.ts'
 
 /** Not "Docs": a source of that name gets Google Docs' icon from Google's servers. */
@@ -620,8 +620,7 @@ test.describe('signing a source in from the browser (WEB-16)', () => {
     sockets.refuse(4108)
     await sockets.closeOpen(4108)
     await row.getByTestId('mcp-server-expand').click()
-    await page.waitForTimeout(1_500)
-    await expect(page.getByTestId('mcp-server-details')).toHaveCount(0)
+    await holds(() => page.getByTestId('mcp-server-details').count(), 0, 1_500, 'no details while the connection is away')
     sockets.refuse(null)
     await expect(page.getByTestId('mcp-server-details').getByTestId('mcp-tool-row')).toContainText('search_notes', { timeout: 60_000 })
   })
