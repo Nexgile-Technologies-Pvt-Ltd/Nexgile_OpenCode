@@ -66,6 +66,9 @@ describe('## Environment', () => {
     // Found with a new service whose plan named Testcontainers (#1111)
     expect(section).toContain('Testcontainers and Docker Compose do not start here')
     expect(section).toContain('`io.zonky.test:embedded-postgres`')
+    // Found when the merged change ran for the first time (#1111): the tests knew only H2, and the service did not start on MySQL
+    expect(section).toContain('Tests on another database than the one the product runs on')
+    expect(section).toContain('`offline:mysql`')
     const many = environmentPromptSection(facts({ ...linux, cloudHosts: Array.from({ length: 63 }, (_, i) => `h${i}.example`) }))
     expect(many).toContain('h59.example and 3 more.')
     expect(environmentPromptSection(facts(linux))).not.toContain('cloud workspace')
