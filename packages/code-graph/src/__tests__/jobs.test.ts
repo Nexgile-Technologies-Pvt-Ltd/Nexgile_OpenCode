@@ -28,6 +28,8 @@ const OTHER: Record<string, string> = {
     ' RUN PROGRAM(PAYDB2) PLAN(PAY)',
     '/*',
     '//S5       EXEC PGM=PAYCALC',
+    '//STEPLIB  DD DSN=PROD.LOADLIB,DISP=SHR',
+    '//         DD DSN=PROD.LOADLIB2,DISP=SHR',
     '//WORK     DD DSN=&&WORK,DISP=(NEW,PASS)',
     '//LEDG     DD DSN=PROD.PAY.LEDGER,DISP=OLD',
     '//GEN      DD DSN=PROD.PAY.SORTED(+1),DISP=(NEW,CATLG)',
@@ -102,10 +104,10 @@ describe.skipIf(!hasNode)('the batch jobs of a repository', () => {
       { file: 'PROD.PAY.TIMES', line: 6 },
       { file: 'PROD.PAY.IN', line: 7 },
       { file: 'PROD.PAY.INNER', line: 7 },
-      { file: 'PROD.PAY.LEDGER', line: 16 },
+      { file: 'PROD.PAY.LEDGER', line: 18 },
     ])
-    // the DD of the step takes the place of the procedure's, temporary files and names with variables are left out
-    expect(job.writes).toEqual([{ file: 'PROD.PAY.OTHER', line: 8 }, { file: 'PROD.PAY.LEDGER', line: 16 }, { file: 'PROD.PAY.SORTED', line: 17 }])
+    // the DD of the step takes the place of the procedure's; temporary files, names with variables and the libraries of programs are left out
+    expect(job.writes).toEqual([{ file: 'PROD.PAY.OTHER', line: 8 }, { file: 'PROD.PAY.LEDGER', line: 18 }, { file: 'PROD.PAY.SORTED', line: 19 }])
     expect(job.programs.map(one => [one.name, one.file, one.line]).sort()).toEqual([
       ['IKJEFT01', null, 10], ['PAYCALC', 'cobol/PAYCALC.cbl', 14], ['PAYDB2', null, 12], ['PIN', null, 7], ['PINL', null, 6], ['POUT', null, 7], ['proc:MISSING', null, 9],
     ])

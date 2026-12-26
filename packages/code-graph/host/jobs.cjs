@@ -90,7 +90,8 @@ function jobsOf(entry, view, args) {
     const details = detailsOf(link.metadata)
     const { dd = '', procStep = '', override = false, symbolic = false } = details
     if (override) own.overrides.add(`${lower(String(procStep))}\0${lower(String(dd))}`)
-    if (symbolic || link.name.includes('&')) continue
+    // the libraries that the programs are loaded from are no data of the job
+    if (symbolic || link.name.includes('&') || /^(?:STEPLIB|JOBLIB)$/i.test(String(dd))) continue
     // DISP=OLD has a link of each kind: the program's word stands in the place of both
     const known = files.inStep(stepOf.get(link.source), details).how(String(dd))
     for (const kind of known ? ['reads', 'writes'].filter(kind => known[kind]) : [link.kind]) own.files.push({ kind, name: link.name, line: link.line, dd: lower(String(dd)) })

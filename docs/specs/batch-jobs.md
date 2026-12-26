@@ -114,7 +114,8 @@ A plan has only the name of a script. Where two folders of the repository have a
 `files/backup.sh`, the map names both, because only the scheduler knows which one runs.
 
 A job that waits for a file waits for the job that writes it, so with the code two chains can turn out to be one. Files that only one job
-knows (`&&TEMP`) and names that are only known at run time (`&HLQ..PAY`) are left out. For a script the page says whether it is there, not
+knows (`&&TEMP`), names that are only known at run time (`&HLQ..PAY`) and the libraries that programs are loaded from
+(`STEPLIB`, `JOBLIB`) are left out. For a script the page says whether it is there, not
 which files it reads.
 
 ## The map

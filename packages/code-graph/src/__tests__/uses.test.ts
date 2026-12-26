@@ -221,6 +221,10 @@ describe.skipIf(!hasNode)('the data files of batch jobs', () => {
     expect(said(fixed)).toEqual(['payin r 12', 'payout w 12', 'paylog w 13', 'paylog w 15', 'payout r 16', 'payin w 17'])
     expect(said('IDENTIFICATION DIVISION.\nFILE-CONTROL.\n  SELECT A-FILE ASSIGN TO "data/ledger".\nPROCEDURE DIVISION.\nMAIN.\n  OPEN I-O A-FILE *> OUTPUT\n  .\n')).toEqual(['ledger rw 6'])
     expect(said('no program at all, OPEN INPUT X')).toEqual([])
+    // A READ that follows without a full stop is the next statement (#1121: its file counted as written); in SHARING it belongs to the OPEN
+    const files = 'IDENTIFICATION DIVISION.\nFILE-CONTROL.\n  SELECT IN-FILE ASSIGN TO TARIFF.\n  SELECT OUT-FILE ASSIGN TO BILLS.\nPROCEDURE DIVISION.\nMAIN.\n'
+    expect(said(`${files}  OPEN INPUT IN-FILE\n  OPEN OUTPUT OUT-FILE\n  READ IN-FILE\n  GOBACK.\n`)).toEqual(['tariff r 7', 'bills w 8'])
+    expect(said(`${files}  OPEN INPUT IN-FILE SHARING WITH READ ONLY OUTPUT OUT-FILE.\n`)).toEqual(['tariff r 7', 'bills w 7'])
   })
 })
 

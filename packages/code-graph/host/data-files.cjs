@@ -29,8 +29,8 @@ const WRITES = { reads: false, writes: true }
 const BOTH = { reads: true, writes: true }
 const either = (a, b) => ({ reads: a.reads || b.reads, writes: a.writes || b.writes })
 const MODES = { 'INPUT': READS, 'OUTPUT': WRITES, 'I-O': BOTH, 'EXTEND': WRITES }
-/** What may stand between the files of an OPEN. */
-const FILLERS = new Set(['WITH', 'NO', 'REWIND', 'LOCK', 'REVERSED', 'SHARING', 'ALL', 'OTHER', 'READ', 'ONLY'])
+/** What may stand between the files of an OPEN; `READ` only in `SHARING WITH READ ONLY`, elsewhere the next statement begins with it. */
+const FILLERS = new Set(['WITH', 'NO', 'REWIND', 'LOCK', 'REVERSED', 'SHARING', 'ALL', 'OTHER', 'ONLY'])
 const TOKEN = /"[^"\n]*"|'[^'\n]*'|[A-Za-z0-9$#@](?:[\w$#@-]*[\w$#@])?|\./g
 
 /** The cards that say nothing of what is in the file: every sort has a SORTIN. */
@@ -63,9 +63,12 @@ function openedIn(text) {
   /** The list of files that is being read: how they are opened. */
   let how = null
   let sorting = false
+  let before = ''
   linesOf(text).forEach((line, index) => {
     for (const [token] of line.matchAll(TOKEN)) {
       const word = token.toUpperCase()
+      const isShared = word === 'READ' && (before === 'SHARING' || before === 'WITH')
+      before = word
       if (word === 'FILE-CONTROL') { part = 'files'; continue }
       if (word === 'DATA' || word === 'PROCEDURE') {
         // a word of the language: no file or paragraph has this name
@@ -98,7 +101,7 @@ function openedIn(text) {
       if (how === null) continue
       if (!sorting && MODES[word]) how = MODES[word]
       else if (cards.has(word)) { if (how !== 'open') opened.push({ card: cards.get(word), how, line: index + 1 }) }
-      else if (!FILLERS.has(word)) {
+      else if (!FILLERS.has(word) && !isShared) {
         // The next statement began. After the files of USING a SORT may go on to its GIVING
         if (how === WRITES) sorting = false
         how = null
