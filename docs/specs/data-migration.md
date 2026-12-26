@@ -68,8 +68,8 @@ A table in the requirements, one row for each count or sum that must be the same
 | Number of customers | rows of `cust` | rows of `customers` | 0 | |
 | Sum of the invoices of 2026 | `inv.amt` of 2026 | `invoices.total` of 2026 | 0.01 | rounded in the old system |
 
-- **Allowed difference** is a number such as `0.01`. When it is empty or not a number, no difference is allowed, and the
-  Checks panel says so (`MIGRATION_CHECK_DIFFERENCE`).
+- **Allowed difference** is a number such as `0.01`. When it is empty, no difference is allowed. When it is not a number,
+  none is allowed either, and the Checks panel says so (`MIGRATION_CHECK_DIFFERENCE`).
 - Two rows with the same name count once (`MIGRATION_CHECK_TWICE`). A rehearsal holds the values of at most 500 checks
   (`MIGRATION_CHECKS_MANY`).
 

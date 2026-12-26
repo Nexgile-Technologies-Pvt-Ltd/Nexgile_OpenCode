@@ -73,6 +73,19 @@ describe('limits out of tried values', () => {
   });
 });
 
+describe('amounts in a field that is a text to the page', () => {
+  const amounts = [tried('5000.00', true), tried('10.00', true), tried('5000', true), tried('5000.01', false, 'Above 5000.00.'), tried('9.99', false, 'Below 10.00.'), tried('0', false, 'Below 10.00.'), tried('999999999', false, 'Above 5000.00.'), tried('abc', false, 'Not numeric.')];
+  test('are compared by their size, not by how many characters they have', () => {
+    const l = fieldLimits(field('Dispute amount'), amounts);
+    expect([l.measure, l.low.taken?.value, l.low.refused?.value, l.high.taken?.value, l.high.refused?.value, l.others.map((t) => t.value)]).toEqual(['number', '10.00', '9.99', '5000', '5000.01', ['abc']]);
+  });
+  test('a text that was taken makes it a text again', () => {
+    expect(fieldLimits(field('Case number'), [tried('AB123456', true), tried('123456', false), tried('AB1234567', false)])).toMatchObject({ measure: 'length', high: { taken: { value: 'AB123456' }, refused: { value: 'AB1234567' } } });
+    // numbers were refused only: nobody knows what it takes
+    expect(fieldLimits(field('Case number'), [tried('1', false), tried('abc', false)]).measure).toBe('length');
+  });
+});
+
 describe('what is still to be looked at', () => {
   test('without any screen: the first one', () => expect(wantedThings([])).toEqual([{ key: 'start', kind: 'start', screenId: null, name: null, button: null, missing: null }]));
 

@@ -117,13 +117,16 @@ function newestTries(tries: readonly ProgramTry[]): ProgramTry[] {
 }
 
 /**
- * What the values that were tried in one field say of its limits. A number is compared by its size. A text only with one that
- * goes on where it ends: of two different texts nobody can say that the length made the difference.
+ * What the values that were tried in one field say of its limits. A number is compared by its size, also in a field that is a
+ * text to the page, as an old program's amounts are: when it took nothing but numbers. A text only with one that goes on where
+ * it ends: of two different texts nobody can say that the length made the difference.
  */
 export function fieldLimits(field: Pick<ProgramField, 'kind'>, tries: readonly ProgramTry[]): FieldLimits {
   const newest = newestTries(tries);
   const filled = newest.filter((t) => t.value.trim() !== '');
-  const measure = field.kind === 'number' ? 'number' : 'length';
+  const isNumber = (t: ProgramTry) => numberOf(t.value) !== null;
+  const numbersOnly = filled.some((t) => t.taken) && filled.every((t) => !t.taken || isNumber(t)) && filled.some((t) => !t.taken && isNumber(t));
+  const measure = field.kind === 'number' || (field.kind === 'text' && numbersOnly) ? 'number' : 'length';
   const sizeOf = (t: ProgramTry): number | null => (measure === 'number' ? numberOf(t.value) : field.kind === 'text' ? Array.from(t.value).length : null);
   const sized = filled.flatMap((t) => {
     const size = sizeOf(t);
