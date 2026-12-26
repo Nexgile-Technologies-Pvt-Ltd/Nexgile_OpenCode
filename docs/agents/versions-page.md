@@ -41,6 +41,10 @@ newest one is named and the others are folded in. When it cannot be known which 
 Of a long text only the words that are different are shown, with a few around them. What came is underlined and what went is struck through, and
 a screen reader hears "New" and "Deleted". A source that the person may not open is named without its words.
 
+A sign that nobody sees is written out, here, in the files and on the pages of the [business map](map-review.md): `re[U+200B]fund`. So two texts that
+only look the same are told apart, and a sentence that is hidden in an instruction is there to be seen. The [check](checks.md#signs-that-nobody-sees)
+refuses a package with such signs.
+
 The search wants every typed word: in the sentence, in its place, in the name of the file or in the name of the person.
 
 ## In the picture

@@ -1,14 +1,12 @@
 /** Names and sentences of a description: cleaned, cut, and taken apart into words. No model reads them here: they are data. */
 import { characterCount, fieldNameProblem, PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 
-/** What cannot stand in an entry: characters that nobody sees, marks that turn the direction of a text, and halves of characters. */
-const INVISIBLE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\u2060\uFEFF\u202A-\u202E\u2066-\u2069]|[\u{E0000}-\u{E007F}]/gu
-
-/** A text without invisible characters and with at most `max` characters, or `undefined` when nothing is left. */
+/** A text without signs that nobody sees and with at most `max` characters, or `undefined` when nothing is left. */
 export function cleanText(value: unknown, max: number): string | undefined {
   if (typeof value !== 'string') return undefined
   // A text of a hostile file can have millions of characters, and only its beginning is needed.
-  const text = value.slice(0, max * 4 + 1_000).toWellFormed().replace(INVISIBLE, '').replace(/\r\n?/g, '\n').trim()
+  const text = withoutStrange(value.slice(0, max * 4 + 1_000).toWellFormed().replace(/\r\n?|[\u2028\u2029]/g, '\n')).trim()
   if (text === '') return undefined
   return characterCount(text) <= max ? text : `${[...text].slice(0, max - 1).join('').trimEnd()}…`
 }

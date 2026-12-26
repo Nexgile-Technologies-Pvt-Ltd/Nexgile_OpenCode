@@ -25,6 +25,12 @@ import { wordsOfEditor } from './editor-words'
 import { isFindInFiles } from './keys'
 import { highlighting, languageOf } from './languages'
 
+/**
+ * Signs without a picture that the editor does not mark by itself: letters of tags (but for the flags of England, Scotland and Wales, which
+ * are made of them), fillers, and marks of direction. `@nexgile/agent-spec/signs` has the whole rule, and the check says where one stands.
+ */
+const MORE_UNSEEN = /(?<!\u{1f3f4}[\u{e0000}-\u{e007f}]*)[\u{e0000}-\u{e007f}]|[\u115f\u1160\u180e\u202a-\u202c\u2060-\u2065\u2068\u206a-\u206f\u2800\u3164\uffa0\ue000-\uf8ff]/u
+
 /** A change that no person typed here. */
 const fromOutside = Annotation.define<boolean>()
 /** The page hears of typed letters at most this often, and at the latest this long after the last one. */
@@ -183,7 +189,7 @@ export const Editor = forwardRef<EditorHandle, EditorProps>(function Editor(prop
       EditorState.tabSize.of(2),
       indentUnit.of('  '),
       EditorView.lineWrapping,
-      lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine(), highlightSpecialChars(), highlightSelectionMatches(),
+      lineNumbers(), foldGutter(), highlightActiveLineGutter(), highlightActiveLine(), highlightSpecialChars({ addSpecialChars: MORE_UNSEEN }), highlightSelectionMatches(),
       history(), drawSelection(), indentOnInput(), bracketMatching(), closeBrackets(), search({ top: true }),
       languageOf(path), highlighting, editorFindings, editorPlaces(places), editorHints(() => now.current.hints), theme, measuring.of([]),
       // The page looks in all files. With Caps Lock the editor would take the same keys for Ctrl+F.

@@ -4,6 +4,7 @@
  */
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
+import { written } from '@nexgile/agent-spec/signs'
 import type { StudioMapKind } from '@nexgile/platform-client'
 import { i18n } from '@nexgile/shared/i18n'
 import * as v from '../changes/values'
@@ -130,8 +131,9 @@ export function rowsOf(t: TFunction, kind: StudioMapKind, content: Readonly<Reco
     const isTable = kind === 'rule' && field === 'table'
     const how = isTable ? tableLines : kind === 'object' && field === 'table' ? one(v.plain) : HOW[field]
     const more = isTable ? tableEnd(value, say) : []
-    const lines = [...wordsOr(how, value, say, all), ...more]
-    return { field, label: fieldLabel(t, kind, field), lines, ...(isTable && { ordered: true as const }), ...(TECHNICAL[kind].has(field) && { technical: true as const }) }
+    // whoever approves an entry has to see everything that an agent gets
+    const lines = [...wordsOr(how, value, say, all), ...more].map((line) => written(line))
+    return { field, label: written(fieldLabel(t, kind, field)), lines, ...(isTable && { ordered: true as const }), ...(TECHNICAL[kind].has(field) && { technical: true as const }) }
   })
 }
 
@@ -156,13 +158,16 @@ function tableEnd(value: Json, say: Speaker): string[] {
 
 export const kindWord = (t: TFunction, kind: StudioMapKind): string => t(`studio.map.kind.${kind}`)
 /** `role:finance-lead` as "the role finance-lead", and a person by their address. Null is nobody. */
-export const ownerWords = (t: TFunction, owner: string | null): string => (owner === null ? t('studio.map.noOwner') : v.who(owner, speaker(t)))
+export const ownerWords = (t: TFunction, owner: string | null): string => (owner === null ? t('studio.map.noOwner') : written(v.who(owner, speaker(t))))
 /** `database orders` as "the database orders". */
 export function sourceWords(t: TFunction, source: string): string {
   const [, kind, ref] = /^(\S+) (.*)$/s.exec(source) ?? []
-  return kind && ref ? v.sources({ kind, ref }, speaker(t)) : source
+  return written(kind && ref ? v.sources({ kind, ref }, speaker(t)) : source)
 }
-export const valueWords = (t: TFunction, value: unknown): string => v.any(value as Json | undefined, speaker(t))
+export const valueWords = (t: TFunction, value: unknown): string => written(v.any(value as Json | undefined, speaker(t)))
+
+/** What people call it, or else its id. */
+export const entryName = ({ title, id }: { title: string | null; id: string }): string => written(title?.trim() || id)
 
 /** The checks of docs/agents/map-checks.md, by the name that a result has. */
 export const CHECK_WORDS = {

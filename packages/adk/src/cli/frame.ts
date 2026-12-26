@@ -1,5 +1,6 @@
 /** The frame around one command: reads its arguments, and prints what it gives back. */
 import { parseArgs } from 'node:util'
+import { written } from '@nexgile/agent-spec/signs'
 import type { Call, Command, Option, Result, Surroundings } from './command.ts'
 import { CommandError, EXIT, wrongUse, type ExitCode } from './exit.ts'
 import { countFindings, sayFinding, sayHidden } from './findings.ts'
@@ -23,15 +24,16 @@ export const table = (rows: ReadonlyArray<readonly [string, string]>): string =>
   return rows.map(([left, right]) => `  ${left.padEnd(width)}  ${right}`).join('\n')
 }
 
-/** Everything that draws nothing, but for the few signs that emoji and some languages need, as long as they are not in a row. */
-const UNSEEN = /[\u200c\u200d\ufe0e\ufe0f]{3,}|(?![\u200c\u200d\ufe0e\ufe0f])[\p{Cc}\p{Default_Ignorable_Code_Point}\u2028\u2029]/gu
-const written = (sign: string): string => {
-  const code = sign.codePointAt(0)!.toString(16).padStart(4, '0')
-  return sign === '\n' ? '\\n' : code.length > 4 ? `\\u{${code}}` : `\\u${code}`
+const code = (sign: string): string => {
+  const hex = sign.codePointAt(0)!.toString(16).padStart(4, '0')
+  return hex.length > 4 ? `\\u{${hex}}` : `\\u${hex}`
 }
 
-/** One text is one line. What came from a file or a Runtime can hold signs that move the cursor, turn the direction of writing or hide words: they are written out. */
-export const visible = (text: string): string => text.replaceAll(UNSEEN, (signs) => [...signs].map(written).join(''))
+/**
+ * One text is one line. What came from a file or a Runtime can hold signs that move the cursor, turn the direction of writing or hide words:
+ * they are written out, the same ones as on every page.
+ */
+export const visible = (text: string): string => written(text, code).replaceAll('\n', '\\n').replaceAll('\t', code)
 
 function helpFor(command: Command, typed: string): string {
   const options = { ...command.options, ...COMMON }

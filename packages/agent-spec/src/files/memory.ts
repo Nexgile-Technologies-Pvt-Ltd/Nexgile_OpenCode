@@ -11,4 +11,6 @@ export class PackageMemory {
   readonly right = new WeakMap<Uint8Array, { path: string; value: unknown }>()
   /** Files whose text holds nothing that looks like a key or a password. */
   readonly withoutSecret = new WeakSet<Uint8Array>()
+  /** Files whose text holds no sign that nobody sees, and no letter that looks like another one. */
+  readonly plain = new WeakSet<Uint8Array>()
 }

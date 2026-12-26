@@ -363,7 +363,7 @@ describe('odd databases', () => {
   })
 
   test('a comment with invisible marks loses them, and one of 5,000 characters is cut', async () => {
-    const { map } = await draft([table('a.items', { id: 'integer' }, { primaryKey: ['id'], comment: `One \u202Eitem\u0007 ${'x'.repeat(5_000)}` })])
+    const { map } = await draft([table('a.items', { id: 'integer' }, { primaryKey: ['id'], comment: `One \u202Ei\u200bt\u00adem\u0007\u{e0041} ${'x'.repeat(5_000)}` })])
     expect(entry(map, 'object', 'item').content.description).toStartWith('One item xxx')
     expectFiles(map)
   })

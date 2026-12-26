@@ -1,20 +1,27 @@
 /** How a value is written in YAML when a person would have written it: without quotes where nobody can misread it. */
 
+import { strangeIn, withoutStrange } from '../signs/index.ts'
+
 /** The words that YAML 1.2, or an older program, reads as true, false or nothing. */
 const OTHER_WORDS = /^(?:null|~|true|false|yes|no|on|off|y|n)$/i
 const NUMBER = /^(?:0o[0-7]+|0x[\da-f]+|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?|[-+]?\.(?:inf|nan))$/i
 /** Characters that nobody sees, or that not every reader takes as they are. */
-const HIDDEN = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\ufffe\uffff]/
+const hasHidden = (text: string) => strangeIn(text).length > 0
 
 function isPlain(text: string, inFlow: boolean): boolean {
-  if (text === '' || text !== text.trim() || /[\n\t]/.test(text) || HIDDEN.test(text)) return false
+  if (text === '' || text !== text.trim() || /[\n\t]/.test(text) || hasHidden(text)) return false
   if (/^[-?:,[\]{}#&*!|>'"%@`=<]/.test(text) || /:(?:\s|$)|\s#/.test(text) || text.startsWith('...')) return false
   if (inFlow && /[,[\]{}]/.test(text)) return false
   return !OTHER_WORDS.test(text) && !NUMBER.test(text)
 }
 
-export const inQuotes = (text: string) =>
-  JSON.stringify(text).replace(/[\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff\ufffe\uffff]/g, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`)
+/** `\u200b`, `\U000e0041` */
+export function escaped(sign: string): string {
+  const code = sign.codePointAt(0)!.toString(16)
+  return code.length > 4 ? `\\U${code.padStart(8, '0')}` : `\\u${code.padStart(4, '0')}`
+}
+
+export const inQuotes = (text: string) => `"${withoutStrange(text, escaped, (part) => JSON.stringify(part).slice(1, -1))}"`
 
 /** A text, a number, true, false or null on one line. */
 export function onOneLine(value: unknown, inFlow: boolean): string {
@@ -23,7 +30,7 @@ export function onOneLine(value: unknown, inFlow: boolean): string {
 }
 
 /** Whether a text can stand as lines of its own below a "|". */
-export const fitsInLines = (text: string) => text.includes('\n') && /[^\s]/.test(text) && !HIDDEN.test(text)
+export const fitsInLines = (text: string) => text.includes('\n') && /[^\s]/.test(text) && !hasHidden(text)
 
 const endOf = (text: string) => (text.endsWith('\n\n') || text === '\n' ? '+' : text.endsWith('\n') ? '' : '-')
 

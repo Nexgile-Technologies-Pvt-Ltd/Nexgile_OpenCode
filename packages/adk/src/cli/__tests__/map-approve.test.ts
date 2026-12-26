@@ -147,11 +147,19 @@ test('an approval that somebody typed into a file, or that another key signed, d
 })
 
 test('nothing in a file can hide from the person what they approve', async () => {
-  edit(join(cwd, INVOICE), 'title: Invoice', 'title: Invoice # not \u202e this \u200b \u{e0041}\u{e0100} \u200d\u200c\u200d ❤️‍🔥 می‌خواهم')
+  // what a language needs is right, and written out all the same
+  const comment = '# การ\u200bคืน 葛\u{e0100} שלום\u200f, ❤️‍🔥 می‌خواهم'
+  edit(join(cwd, INVOICE), 'title: Invoice', `title: Invoice ${comment}`)
   const { asked } = await approve([...AS_MIA, '--entry', 'object/invoice'], [''])
-  expect(asked[0]).toContain('\n  title: Invoice # not \\u202e this \\u200b \\u{e0041}\\u{e0100} \\u200d\\u200c\\u200d ❤️‍🔥 می‌خواهم\n')
-  // and in the content itself such a sign is an error
-  edit(join(cwd, INVOICE), 'title: Invoice', 'title: "Invoice\\e[2K"')
+  expect(asked[0]).toContain('\n  title: Invoice # การ\\u200bคืน 葛\\u{e0100} שלום\\u200f, ❤️‍🔥 می‌خواهم\n')
+  // every other one is an error, also in a comment
+  edit(join(cwd, INVOICE), comment, '# not \u202e this \u200b \u{e0041}\u{e0100} \u200d\u200c\u200d')
+  const hidden = await approve([...AS_MIA, '--entry', 'object/invoice'], [])
+  expect([hidden.exit, hidden.error]).toEqual([1, expect.stringContaining('invoice.yaml:7:22 UNSEEN_SIGN This line holds 7 signs that nobody sees, or that turn the text around: U+202E, U+200B, ')])
+  expect(hidden.error).not.toMatch(/[\u202e\u200b-\u200d\u{e0041}\u{e0100}]/u)
+  // and so is one that the file writes out
+  edit(join(cwd, INVOICE), '# not \u202e this \u200b \u{e0041}\u{e0100} \u200d\u200c\u200d', '')
+  edit(join(cwd, INVOICE), 'title: Invoice ', 'title: "Invoice\\e[2K"')
   const wrong = await approve([...AS_MIA, '--entry', 'object/invoice'], [])
   expect([wrong.exit, wrong.error]).toEqual([1, expect.stringContaining('invoice.yaml')])
   expect(wrong.error).toContain('U+001B')

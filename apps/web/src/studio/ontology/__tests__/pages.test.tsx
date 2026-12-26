@@ -6,6 +6,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { readPackage } from '@nexgile/agent-spec/files'
+import { partsOf } from '@nexgile/agent-spec/signs'
 import { STUDIO_MAP_LEFT_OUT, STUDIO_MAP_LIMITS, STUDIO_MAP_REFUSALS, STUDIO_MAP_STATES, type StudioMapChecked, type StudioMapEntry, type StudioMapItem } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { IDS } from '../../../shell/__tests__/fake-fetch'
@@ -52,6 +53,23 @@ describe('an entry', () => {
     const folded = markup.slice(markup.indexOf('<details'), markup.indexOf('</details>'))
     expect(folded).toContain('data-entry-field="call"')
     expect(folded).not.toContain('data-entry-field="limit"')
+  })
+
+  test('a sign that nobody sees is written out in every field, before anybody approves it (#1625)', () => {
+    const hide = (value: unknown): unknown =>
+      typeof value === 'string' ? value.replace(/(?<=^.)|$/su, '\u200b')
+        : Array.isArray(value) ? value.map(hide)
+        : typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, hide(one)]))
+        : value
+    for (const { from, kind, content } of EXAMPLES) {
+      const hidden = hide(content) as typeof content
+      const one = entry({ kind, id: String(content.id), title: String(hidden.title), content: hidden, open: [{ kind: 'question', text: 'Wh\u202ey?', reason: 'So\u200b.', risk: 'high' }] as StudioMapEntry['open'] })
+      const said = textOf(view(one, { was: { ...one, content } }))
+      expect({ from, unseen: partsOf(said).filter(({ isUnseen }) => isUnseen) }).toEqual({ from, unseen: [] })
+      expect(said).toContain('Wh[U+202E]y?')
+      expect(said).toContain('So[U+200B].')
+      expect(said.split('[U+200B]').length, from).toBeGreaterThan(5)
+    }
   })
 
   test('what each check said stands there with the time and in words, and a check of a newer program with its name', () => {

@@ -10,7 +10,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
-import { ownerWords } from './entry-words'
+import { entryName, ownerWords } from './entry-words'
 import { CheckLines, failedChecks, Origin, Says } from './EntryView'
 import { conflictOf, mapProblem } from './map-words'
 import { LINK, Marks, Problem } from './parts'
@@ -117,7 +117,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
         {items.map((item, index) => {
           const key = keyText(item)
           const entry = entries[index]
-          const name = (entry ?? item).title.trim() || item.id
+          const name = entryName({ title: (entry ?? item).title, id: item.id })
           const why = whyNot(item)
           return (
             <li key={key} className={`flex min-w-0 flex-col gap-2 rounded-lg border p-3 ${why ? 'border-destructive' : 'border-border'}`} data-together-entry={key}>

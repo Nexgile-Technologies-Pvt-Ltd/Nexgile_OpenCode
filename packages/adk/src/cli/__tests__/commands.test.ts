@@ -153,7 +153,8 @@ describe('check', () => {
     writeFileSync(join(cwd, 'p', 'models.yaml'), 'models:\n  "a\\e[2J\\u202e\\nb": { size: 3 }\n')
     const { out, error } = await call('check', 'p')
     expect(out + error).not.toMatch(/[\u001b\u202e]/)
-    expect(out.split('\n')[0]).toStartWith('p/models.yaml:2:22 wrong_value models.a\\u001b[2J\\u202e\\nb: ')
+    expect(out.split('\n')[0]).toBe('p/models.yaml:2:3 UNSEEN_SIGN This line holds 2 signs that nobody sees, or that turn the text around: U+001B, U+202E.')
+    expect(out).toContain('\np/models.yaml:2:22 wrong_value models.a\\u001b[2J\\u202e\\nb: ')
   })
 
   test('says where, as a compiler says it, from the folder in which somebody stands', async () => {

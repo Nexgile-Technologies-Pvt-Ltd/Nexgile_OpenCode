@@ -2,6 +2,7 @@
 import { useCallback, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { BadgeCheck, Ban, CircleSlash, Hourglass, PenLine, TriangleAlert, Undo2, type LucideIcon } from 'lucide-react'
+import { written } from '@nexgile/agent-spec/signs'
 import { STUDIO_RELEASE_LIMITS, type StudioRelease, type StudioReleaseState } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
@@ -53,7 +54,7 @@ export function Step({ name, words, said }: { name: string; words: string; said:
   return (
     <li className="min-w-0" data-release-step={name}>
       <p dir="auto" className="wrap-anywhere">{t(words, { name: nameOr(t, said.by), time: formatDateTime(said.at) })}</p>
-      {said.words && <blockquote dir="auto" className="border-s-2 border-border ps-3 whitespace-pre-line wrap-anywhere">{said.words}</blockquote>}
+      {said.words && <blockquote dir="auto" className="border-s-2 border-border ps-3 whitespace-pre-line wrap-anywhere">{written(said.words)}</blockquote>}
     </li>
   )
 }

@@ -3,12 +3,13 @@ import { forwardRef, useMemo, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usesOf, type Use } from '@nexgile/agent-spec/changes'
 import type { PackageModel } from '@nexgile/agent-spec/files'
+import { written } from '@nexgile/agent-spec/signs'
 import type { StudioMapDecide, StudioMapEntry, StudioMapKey, StudioMapPoint, StudioMapSource } from '@nexgile/platform-client'
 import { formatDate, formatDateTime, formatPercent } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import { changeLines, PART, withSide } from './entry-changes'
-import { checkWords, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
+import { checkWords, entryName, fieldLabel, ownerWords, rowsOf, sourceWords, valueWords, type EntryRow } from './entry-words'
 import { Changes, LABEL, LINK, Marks, Problem, Section } from './parts'
 
 /** More lines than this in one field are folded in, so that an object with 60 fields does not hide what comes behind them. */
@@ -74,9 +75,9 @@ export function Origin({ source }: { source: StudioMapSource }) {
   const where = sourceWords(t, `${kind} ${ref}`)
   return (
     <li className="flex min-w-0 flex-col gap-1.5" data-entry-source={access}>
-      <p dir="auto" className="wrap-anywhere">{place ? t('studio.changes.value.sourcePlace', { source: where, place }) : where}</p>
+      <p dir="auto" className="wrap-anywhere">{place ? t('studio.changes.value.sourcePlace', { source: where, place: written(place) }) : where}</p>
       {access === 'closed' ? <p className="text-secondary" data-source-closed="">{t('studio.map.sourceClosed')}</p>
-        : quote && <blockquote dir="auto" className="min-w-0 border-s-2 border-accent bg-sunken px-3 py-2 whitespace-pre-line wrap-anywhere">{quote}</blockquote>}
+        : quote && <blockquote dir="auto" className="min-w-0 border-s-2 border-accent bg-sunken px-3 py-2 whitespace-pre-line wrap-anywhere">{written(quote)}</blockquote>}
       {(how || readAt) && <p className="text-label-sm text-secondary">{[how, readAt && t('studio.map.readAt', { time: formatDate(readAt) })].filter(Boolean).join(' ')}</p>}
     </li>
   )
@@ -89,9 +90,9 @@ export function Points({ points, entry }: { points: readonly StudioMapPoint[]; e
       {points.map(({ kind, field, text, value, reason, risk }, index) => (
         <li key={index} className={`min-w-0 rounded-md border p-3 ${risk === 'high' ? 'border-destructive' : 'border-[color:var(--border-control)]'}`} data-entry-point={kind}>
           <p className={LABEL}>{[t(`studio.map.point.${kind}`), field && fieldLabel(t, entry.kind, field.split('.')[0]!)].filter(Boolean).join(', ')}</p>
-          <p dir="auto" className="whitespace-pre-line wrap-anywhere">{text}</p>
+          <p dir="auto" className="whitespace-pre-line wrap-anywhere">{written(text)}</p>
           {value !== undefined && <p dir="auto" className="wrap-anywhere">{t('studio.map.point.value', { value: valueWords(t, value) })}</p>}
-          {reason && <p dir="auto" className="whitespace-pre-line text-secondary wrap-anywhere">{t('studio.map.point.reason', { reason })}</p>}
+          {reason && <p dir="auto" className="whitespace-pre-line text-secondary wrap-anywhere">{t('studio.map.point.reason', { reason: written(reason) })}</p>}
         </li>
       ))}
     </ul>
@@ -108,7 +109,7 @@ export function CheckLines({ results }: { results: CheckResults }) {
       {results.map(({ name, outcome, note }) => (
         <li key={name} className="min-w-0 wrap-anywhere" data-check={outcome} data-check-name={name}>
           <span className={`font-medium ${outcome === 'failed' ? 'text-destructive' : ''}`}>{t(`studio.map.check.${outcome}`)}</span> {checkWords(t, name)}
-          {note && <span dir="auto" className="block text-secondary">{note}</span>}
+          {note && <span dir="auto" className="block text-secondary">{written(note)}</span>}
         </li>
       ))}
     </ul>
@@ -158,7 +159,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
   const isOnlyUnsaid = (entry.state === 'draft' || entry.state === 'tested') && entry.approved?.changes.length === 0
   // Who may not decide needs one sentence, and not all that would be in the way of somebody else
   const blocks = !mayDecide ? [] : entry.blocks.filter((block) => block !== 'nothing_to_approve' && block !== 'no_right')
-  const name = entry.title.trim() || entry.id
+  const name = entryName(entry)
   const checks = (
     <Section title={t('studio.map.part.checks')} name="checks">
       {entry.checks ? (
@@ -210,7 +211,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
         {entry.problems.length > 0 && (
           <Section title={t('studio.map.part.problems')} name="problems">
             <ul className="flex min-w-0 list-disc flex-col gap-1 ps-5">
-              {entry.problems.map(({ path, message }, index) => <li key={index} className="wrap-anywhere">{path.length > 0 && <span className="font-medium">{[fieldLabel(t, entry.kind, path[0]!), ...path.slice(1)].join(', ')}: </span>}{message}</li>)}
+              {entry.problems.map(({ path, message }, index) => <li key={index} className="wrap-anywhere">{path.length > 0 && <span className="font-medium">{[fieldLabel(t, entry.kind, path[0]!), ...path.slice(1)].join(', ')}: </span>}{written(message)}</li>)}
             </ul>
           </Section>
         )}
@@ -227,7 +228,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
             <ul role="list" className="flex min-w-0 flex-col gap-1">
               {entry.names.map((other) => (
                 <li key={`${other.kind}/${other.id}`} className="min-w-0 wrap-anywhere">
-                  {other.state === null ? t('studio.map.names.missing', { name: other.id }) : <><ShellLink href={hrefOf(other)} dir="auto" className={LINK}>{other.title || other.id}</ShellLink> <span className="text-secondary">{t(`studio.map.state.${other.state}`)}</span></>}
+                  {other.state === null ? t('studio.map.names.missing', { name: other.id }) : <><ShellLink href={hrefOf(other)} dir="auto" className={LINK}>{entryName(other)}</ShellLink> <span className="text-secondary">{t(`studio.map.state.${other.state}`)}</span></>}
                 </li>
               ))}
             </ul>
@@ -239,7 +240,7 @@ export const EntryView = forwardRef<HTMLHeadingElement, EntryViewProps>(function
 
         {entry.approved && (
           <Section title={t('studio.map.part.approved')} name="approved">
-            <p className="wrap-anywhere">{t('studio.map.approvedBy', { name: entry.approved.by?.name ?? t('studio.map.somebody'), time: formatDateTime(entry.approved.at) })} {entry.approved.others.length > 0 && t('studio.map.approvedToo', { names: entry.approved.others.map((one) => one?.name ?? t('studio.map.somebody')).join(', ') })} {entry.approved.note && <span dir="auto">“{entry.approved.note}”</span>}</p>
+            <p className="wrap-anywhere">{t('studio.map.approvedBy', { name: entry.approved.by?.name ?? t('studio.map.somebody'), time: formatDateTime(entry.approved.at) })} {entry.approved.others.length > 0 && t('studio.map.approvedToo', { names: entry.approved.others.map((one) => one?.name ?? t('studio.map.somebody')).join(', ') })} {entry.approved.note && <span dir="auto">“{written(entry.approved.note)}”</span>}</p>
             {sinceApproval && <><p className="font-medium">{t('studio.map.sinceApproval')}</p><Changes lines={sinceApproval} /></>}
           </Section>
         )}

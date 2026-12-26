@@ -5,6 +5,7 @@
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { CHANGE_KEYS, describeChanges, type Change } from '@nexgile/agent-spec/changes'
 import { CONDITION_KINDS, CONNECTION_KINDS, EFFECTS, ENTRY_STATES, FAULTS, LINK_MANY, PACKAGE_PARTS, SOURCE_KINDS, STEP_KINDS, TEXT_FORMATS, TOOL_KINDS } from '@nexgile/agent-spec/schema'
+import { partsOf } from '@nexgile/agent-spec/signs'
 import type { StudioChange } from '@nexgile/platform-client'
 import { i18n, setupI18n, SUPPORTED_LANGUAGE_CODES } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json'
@@ -46,6 +47,39 @@ const PEOPLE = /^(approval|entry\.owner|entry\.approved|manifest\.owner|rule\.|s
 
 /** Only a digest is another one, and both of them say nothing to a person. */
 const DIGESTS = ['call.digest.changed', 'test.made_from.changed']
+
+describe('a sign that nobody sees (#1625)', () => {
+  /** The same value with such a sign in each of its texts. */
+  const hide = (value: unknown): unknown =>
+    typeof value === 'string' ? value.replace(/(?<=^.)|$/su, '\u200b')
+      : Array.isArray(value) ? value.map(hide)
+      : typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value).map(([name, one]) => [name, hide(one)]))
+      : value
+
+  test('is written out in every sentence, in what stands below it, and in the place of the change', () => {
+    let count = 0
+    for (const all of changes.values()) {
+      for (const one of all.slice(0, 5)) {
+        const { sentence, places } = (() => {
+          const next = { ...one, ...(hide({ before: one.before, after: one.after, title: one.title, words: undefined }) as object), inside: one.inside.map((place) => ({ ...place, title: 'St\u202eep' })) } as StudioChange
+          return { sentence: sentenceOf(next, t), places: placesOf(next, t) }
+        })()
+        const { before = '', after = '' } = sentence.below ?? {}
+        const shown = [...sentence.pieces.map(({ text }) => text), before, after, ...places].join('\n')
+        expect({ key: one.key, kind: one.kind, unseen: partsOf(shown).filter(({ isUnseen }) => isUnseen) }).toEqual({ key: one.key, kind: one.kind, unseen: [] })
+        if (shown.includes('[U+200B]')) count++
+      }
+    }
+    expect(count).toBeGreaterThan(500)
+  })
+
+  test('two texts that look the same are told apart', () => {
+    expect(said(change('agent.title', 'changed', { before: 'Refund', after: 'Re\u200bfund' }))).toContain('Re[U+200B]fund')
+    expect(said(change('agent.title', 'changed', { before: 'Refund', after: 'Re\u200bfund' }))).toContain('Refund')
+    const { below } = sentenceOf(change('agent.instructions', 'changed', { words: [{ kind: 'same', text: 'Read it.' }, { kind: 'added', text: '\u{e0041}\u{e0042}' }, { kind: 'gap', text: '' }] }), t)
+    expect(below?.words).toEqual([{ kind: 'same', text: 'Read it.' }, { kind: 'added', text: '[U+E0041][U+E0042]' }, { kind: 'gap', text: '' }])
+  })
+})
 
 describe('a sentence for each kind of change', () => {
   test('every pair of key and kind has one in every language, and there is none too many', () => {
@@ -212,7 +246,8 @@ describe('what comes from the server can be anything', () => {
 
   test('a value cannot write into the sentence', () => {
     const evil = '{{before}} $t(studio.home.title) <b>\uE000before\uE001 $& $1'
-    expect(said(change('agent.title', 'changed', { before: 'old', after: evil }))).toBe(`The title of the agent is now ${evil}. It was old.`)
+    const seen = '{{before}} $t(studio.home.title) <b>[U+E000]before[U+E001] $& $1'
+    expect(said(change('agent.title', 'changed', { before: 'old', after: evil }))).toBe(`The title of the agent is now ${seen}. It was old.`)
   })
 
   test('a long text of which only the changed words came', () => {

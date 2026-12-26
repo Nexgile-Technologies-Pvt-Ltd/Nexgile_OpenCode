@@ -3,6 +3,7 @@ import { memo, useDeferredValue, useId, useMemo, useState, type ReactNode } from
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
 import { CircleHelp, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioComparison, StudioQuote, StudioTouched, StudioVersion } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { Notice } from '../../pages/page-parts'
@@ -62,8 +63,8 @@ function Quotes({ quotes }: { quotes: NonNullable<StudioChange['quotes']> }) {
   const { t } = useTranslation()
   const quote = ({ ref, place, text }: StudioQuote, index: number) => (
     <li key={index} className="min-w-0 border-s-2 border-border ps-3 text-label-sm" data-quote={text === null ? 'closed' : 'open'}>
-      <p dir="auto" className="text-secondary wrap-anywhere">{place ? t('studio.changes.quote.at', { source: ref, place }) : ref}</p>
-      {text === null ? <p>{t('studio.changes.quote.closed')}</p> : <blockquote dir="auto" className="whitespace-pre-line wrap-anywhere">{text}</blockquote>}
+      <p dir="auto" className="text-secondary wrap-anywhere">{written(place ? t('studio.changes.quote.at', { source: ref, place }) : ref)}</p>
+      {text === null ? <p>{t('studio.changes.quote.closed')}</p> : <blockquote dir="auto" className="whitespace-pre-line wrap-anywhere">{written(text)}</blockquote>}
     </li>
   )
   return (
@@ -85,7 +86,7 @@ export function touchedWords(t: TFunction, touched: StudioTouched | undefined, o
     const first = touched[part].first.filter(({ id }) => own.part !== part || own.id !== id)
     const total = touched[part].total - (touched[part].first.length - first.length)
     if (total === 0) return []
-    const names = first.map(({ id, title }) => t('studio.changes.touched.name', { name: title || id }))
+    const names = first.map(({ id, title }) => t('studio.changes.touched.name', { name: written(title || id) }))
     if (total > first.length) names.push(t('studio.changes.touched.more', { count: total - first.length, number: formatNumber(total - first.length) }))
     return [t(key, { count: total, names: formatList(names) })]
   })

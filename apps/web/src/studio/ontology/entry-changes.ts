@@ -7,6 +7,7 @@ import { diffContents, type EntryContent } from '@nexgile/agent-ontology/entry'
 import { describeChanges, type Change, type Risk } from '@nexgile/agent-spec/changes'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { filePath, type PartName } from '@nexgile/agent-spec/schema'
+import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioMapChange, StudioMapKind } from '@nexgile/platform-client'
 import { sentenceOf, type Sentence } from '../changes/sentences'
 import { fieldLabel, valueWords } from './entry-words'
@@ -65,7 +66,7 @@ export function changeLines(t: TFunction, kind: StudioMapKind, before: Content, 
   }
   return diffContents(before as EntryContent, after as EntryContent).map(({ path, before: was, after: is }) => ({
     form: 'values',
-    label: [fieldLabel(t, kind, path[0]!), ...path.slice(1)].join(', '),
+    label: written([fieldLabel(t, kind, path[0]!), ...path.slice(1)].join(', ')),
     before: was === undefined ? null : valueWords(t, was),
     after: is === undefined ? null : valueWords(t, is),
   }))

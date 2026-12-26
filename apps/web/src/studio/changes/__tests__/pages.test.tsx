@@ -9,6 +9,8 @@ import { I18nextProvider } from 'react-i18next'
 import { StudioComparison, StudioSitting, type StudioChange, type StudioVersion } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { studioProblem } from '../../studio-errors'
+import { hunksOf } from '../comparison'
+import { Lines } from '../InFiles'
 import { InWords, talkOf } from '../InWords'
 import { SittingRows, VersionRows } from '../VersionList'
 
@@ -52,6 +54,25 @@ describe('a source', () => {
     expect(text.match(/data-quote="closed"/g)).toHaveLength(2)
     expect(text).not.toContain('<blockquote')
     expect(words(text)).toContain('You may not open this source, so its words are not shown.')
+  })
+})
+
+describe('a sign that nobody sees (#1625)', () => {
+  test('stands in a quote, in the names of what uses it, and in the lines of a file', () => {
+    const quotes = { before: [], after: [{ kind: 'document', ref: 'pol\u200bicy.pdf', place: 'page 3', text: 'Up to\u202e 800 euros.' }] }
+    const touched = { ...nobody, agents: { total: 1, first: [{ id: 'reader', title: 'Read\u00ader' }] } }
+    const text = words(show(answer({ changes: [change({ key: 'entry.source', quotes })], touched: [touched] })))
+    expect(text).toContain('pol[U+200B]icy.pdf, page 3 Up to[U+202E] 800 euros.')
+    expect(text).toContain('Read[U+00AD]er')
+    const lines = html(<Lines hunks={hunksOf('a: refund\n# note\n', 'a: re\u200bfund\n# note\u{e0041}\n')} wanted={null} name="a.yaml" />)
+    expect(words(lines)).toContain('a: re[U+200B]fund')
+    expect(words(lines)).toContain('# note[U+E0041]')
+  })
+
+  test('is none in the line end of Windows', () => {
+    const lines = html(<Lines hunks={hunksOf('a: 1\r\nb: 2\r\n', 'a: 1\r\nb: 3\r\n')} wanted={null} name="a.yaml" />)
+    expect(words(lines)).toContain('b: 3')
+    expect(lines).not.toContain('U+')
   })
 })
 

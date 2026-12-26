@@ -1,4 +1,5 @@
 /** The values of a settled case as a person reads and writes them (EVL-4): "1,200.00", "Yes", "Feb 15, 2027". */
+import { written } from '@nexgile/agent-spec/signs'
 import type { TFunction } from 'i18next'
 import { fieldPlaces, testedOf, type FieldPlace } from '@nexgile/agent-spec/make-tests'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
@@ -44,11 +45,12 @@ export function valueWords(t: TFunction, value: unknown, type: string | undefine
   if (value === null || value === undefined) return t('studio.tests.value.nothing')
   if (typeof value === 'boolean') return t(value ? 'studio.tests.value.yes' : 'studio.tests.value.no')
   if (typeof value === 'number') return numberWords(value)
-  if (typeof value !== 'string') return JSON.stringify(value)
+  if (typeof value !== 'string') return written(JSON.stringify(value))
   if (value === '') return t('studio.tests.value.empty')
   if (type === 'decimal') return numberWords(value)
   if (type === 'date' && DAY.test(value)) return dayWords(value)
-  return type === 'date-time' ? formatDateTime(value) || value : value
+  // two values that only look the same are told apart
+  return (type === 'date-time' && formatDateTime(value)) || written(value)
 }
 
 /** "allowed: Yes, reason: The invoice is paid." */

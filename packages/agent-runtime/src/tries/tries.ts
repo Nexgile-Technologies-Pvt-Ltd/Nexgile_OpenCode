@@ -159,7 +159,7 @@ export class Tries {
     if (there && !isTry) throw new OrderFailed('input_refused', 'The number of this try belongs to other work of this Runtime. Start a new one.')
     if (there && there.state !== 'queued') return begun
     const [problem] = problemsOf(opened.package)
-    if (problem) throw new OrderFailed('package_refused', `The check of the package finds an error: ${problem.file}: ${problem.message}`)
+    if (problem) throw new OrderFailed('package_refused', `The check of the package finds an error: ${problem.file}${problem.line === undefined ? '' : `:${problem.line}`}: ${problem.message}`)
     if (!Object.hasOwn(pkg.workflows, workflow)) throw new OrderFailed('package_refused', 'agent' in start ? `The draft has no agent "${start.agent}".` : `The draft has no workflow "${start.workflow}".`)
     if (model !== undefined && !area.models.includes(model)) throw new OrderFailed('input_refused', `The settings of the Runtime name no model "${model}" for the area "${areaId}".`)
 

@@ -6,7 +6,7 @@ import { STUDIO_MAP_KINDS, STUDIO_MAP_LIMITS, STUDIO_MAP_RISKS, type StudioMapIt
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
-import { kindWord, ownerWords, sourceWords } from './entry-words'
+import { entryName, kindWord, ownerWords, sourceWords } from './entry-words'
 import { waits, type MapSnapshot } from './map-store'
 import { FIELD, Marks, Problem } from './parts'
 import { filterCount, keyText, MAP_STATES, NO_FILTERS, sameKey, type MapFilters, type MapState } from './place'
@@ -116,7 +116,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
               {entries.map((item) => {
                 const key = keyText(item)
                 const isOpen = sameKey(open, item)
-                const name = item.title.trim() || item.id
+                const name = entryName(item)
                 return (
                   <li key={key} className={`flex min-w-0 items-start gap-2 rounded-lg border p-2.5 ${isOpen ? 'border-accent bg-fill-selected' : 'border-border bg-raised hover:bg-sunken'}`} data-map-row={key}>
                     {onChoose && (mayGoTogether(item) ? (

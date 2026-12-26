@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PACKAGE_PARTS, emptyPackage, partOfPath, type AgentPackage, type Step } from '../../schema/index.ts'
 import { editYaml, migratePackage, readPackage, writePackage, type Migration, type OpenPackage, type PackageFiles } from '../index.ts'
+import { strangeIn } from '../../signs/index.ts'
 import { same } from '../edit.ts'
 import { readYaml } from '../yaml.ts'
 import { bytes, example, examples, smallest, textOf } from './helpers.ts'
@@ -237,6 +238,16 @@ describe('texts of several lines', () => {
     expect(text).toContain('"1.10"')
     expect(text).toContain('\\u200b')
     expect(text).toContain('  - 😀\n')
+  })
+
+  test('a sign that nobody sees is written out, so that everybody sees it in the file, and the value stays the same', () => {
+    const all = ['a\u200bb', 'a\u{e0041}b', 'a\u3164b', 'a\ufe0fb', 'a\u2800b', 'a\ue000b', 'a\u061cb', 'a\u{e0101}\u{e0102}b', 'one\ntwo\u202e\n', '"\\\u200b"', '\\u200b', 'การ\u200bคืน', '👩‍💻', 'می\u200cخواهم']
+    const text = edit('list: [x]\nblock:\n  - x\n', { list: all, block: all })
+    expect(strangeIn(text)).toEqual([])
+    expect(text).toContain('"a\\U000e0041b"')
+    expect(text).toContain('"a\\U000e0101\\U000e0102b"')
+    expect(text).toContain('"\\"\\\\\\u200b\\""')
+    expect(text).toContain('  - การ\u200bคืน\n  - 👩‍💻\n  - می\u200cخواهم\n')
   })
 })
 

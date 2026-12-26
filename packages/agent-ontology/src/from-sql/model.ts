@@ -7,6 +7,7 @@
  * instructions.
  */
 import { textProblem } from '@nexgile/agent-spec/schema'
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { columnOf, isUnique, placeOf, tableKey, type TableDescription } from './describe.ts'
 import { comparable, linkName, type LinkGuess, type TableLink } from './links.ts'
 import type { TableMeaning } from './objects.ts'
@@ -90,7 +91,12 @@ const PART_TABLES = 25
 const OTHER_TABLES = 300
 const COMMENT_CHARACTERS = 300
 
-const short = (comment: string | undefined): string | undefined => (comment === undefined ? undefined : comment.length <= COMMENT_CHARACTERS ? comment : `${comment.slice(0, COMMENT_CHARACTERS)}…`)
+const short = (comment: string | undefined): string | undefined => {
+  if (comment === undefined) return undefined
+  // nobody who reads the database sees such signs, so they are not for the model either
+  const text = withoutStrange(comment.slice(0, COMMENT_CHARACTERS * 4).toWellFormed())
+  return text.length <= COMMENT_CHARACTERS ? text : `${text.slice(0, COMMENT_CHARACTERS)}…`
+}
 
 /** What the model sees of a table. Examples are there only when the reader was allowed to read them. */
 function shown(table: TableDescription, links: readonly TableLink[]): object {
@@ -187,7 +193,8 @@ export function checkAnswer(answer: Record<string, unknown>, part: readonly Tabl
   const here = new Set(part.map(tableKey))
   const words = (value: unknown, max: number, lines: 'one' | 'many'): string | undefined => {
     if (value === undefined || value === null) return undefined
-    if (typeof value === 'string' && value.trim() !== '' && [...value].length <= max && textProblem(value.trim(), lines) === null) return value.trim()
+    const text = typeof value === 'string' && value.length <= max * 4 ? withoutStrange(value).trim() : ''
+    if (text !== '' && [...text].length <= max && textProblem(text, lines) === null) return text
     throwAway('unusable', typeof value === 'string' ? value : typeof value)
     return undefined
   }

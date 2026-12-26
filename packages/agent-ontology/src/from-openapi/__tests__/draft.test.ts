@@ -112,6 +112,9 @@ describe('texts that speak to a model are data', () => {
   test('invisible characters and marks that turn a text around are taken out', async () => {
     const drafts = await draftsOf(fileOf({ '/a': { get: { summary: 'Li\u200Bsts\u202E a\u0007', description: 'x\u{E0041}y', ...id } } }))
     expect(at(drafts, 'GET /a')).toMatchObject({ title: 'Lists a', description: 'xy' })
+    // the ones that a pattern forgets, and lines that end in an old way
+    const more = await draftsOf(fileOf({ '/a': { get: { summary: 'Li\u00adsts\u3164 \u2066a\ue000', description: 'x\u2028y\r\nz\u200d \u{e0101}การ\u200bคืน 👩‍💻', ...id } } }))
+    expect(at(more, 'GET /a')).toMatchObject({ title: 'Lists a', description: 'x\ny\nz การ\u200bคืน 👩‍💻' })
   })
 
   test('expressions in names and texts stay texts', async () => {

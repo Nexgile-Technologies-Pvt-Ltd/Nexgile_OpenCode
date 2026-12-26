@@ -13,6 +13,7 @@ import { documentProblems, readingOf, repairOf } from './reading.ts'
 import { checkPeople } from './people.ts'
 import { checkRights } from './rights.ts'
 import { checkSecrets } from './secrets.ts'
+import { checkSigns } from './signs.ts'
 import { checkTables } from './tables.ts'
 import { checkTeams } from './teams.ts'
 import { checkTimes } from './times.ts'
@@ -84,6 +85,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkRights(known, cedar, add)
   checkPeople(known, add)
   checkSecrets(files, known, add, memory)
+  checkSigns(files, add, memory)
 
   const sorted = inOrder(findings)
   const errors = sorted.filter(({ severity }) => severity === 'error').length
@@ -92,11 +94,16 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
-/** By file, line and column, then by code, so that the same package gives the same list. A secret that was found in two ways is said once. */
+/**
+ * By file, line and column, then by code, so that the same package gives the same list. A secret that was found in two ways is said once, and
+ * so is a sign that the reader of the file refuses too.
+ */
 function inOrder(findings: readonly Finding[]): Finding[] {
   const secrets = new Set<string>()
+  const refused = new Set(findings.flatMap(({ message, file, line }) => (/ invisible (?:character|mark) /.test(message) ? [`${file}:${line}`] : [])))
   return findings
     .filter(({ code, file, line }) => {
+      if (code === 'UNSEEN_SIGN') return !refused.has(`${file}:${line}`)
       if (code !== 'SECRET_IN_PACKAGE') return true
       const place = `${file}:${line}`
       if (secrets.has(place)) return false

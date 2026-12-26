@@ -1,5 +1,6 @@
 /** From the columns of a table to the fields of a business object. */
 import { PACKAGE_LIMITS, fieldNameProblem, textProblem, type DataSchema } from '@nexgile/agent-spec/schema'
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { ColumnDescription, TableDescription } from './describe.ts'
 import { looksPersonal } from './personal.ts'
 
@@ -68,8 +69,8 @@ export function fieldNameOf(column: string, taken: ReadonlySet<string>): string 
 
 /** A comment of the database as a description: one that a package may hold, or nothing. */
 export function descriptionFrom(comment: string | undefined): { description?: string } {
-  // A comment is a text of somebody else. Marks that nobody can see, and that turn or hide a part of it, do not come along
-  const text = comment?.toWellFormed().replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u202A-\u202E\u2066-\u2069]/g, '').trim()
+  // A comment is a text of somebody else. Signs that nobody can see, and that turn or hide a part of it, do not come along
+  const text = comment === undefined ? undefined : withoutStrange(comment.toWellFormed().replace(/\r\n?/g, '\n')).trim()
   if (!text) return {}
   const letters = [...text]
   return { description: letters.length <= PACKAGE_LIMITS.description ? text : `${letters.slice(0, PACKAGE_LIMITS.description - 1).join('')}…` }

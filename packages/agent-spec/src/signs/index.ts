@@ -53,6 +53,51 @@ export function partsOf(text: string): Array<{ text: string; isUnseen: boolean }
   return parts
 }
 
+/** Where words stand without a space, U+200B says where a line may break. */
+const WITHOUT_SPACES = '[' + ['Thai', 'Lao', 'Khmer', 'Myanmar', 'Tibetan', 'Han', 'Hiragana', 'Katakana'].map((script) => String.raw`\p{Script=${script}}`).join('') + ']'
+/** Hebrew, Arabic and others that are written from right to left. There a mark of direction puts a comma or a number at its place. */
+const RIGHT = String.raw`\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}`
+const FROM_RIGHT = new RegExp(`[${RIGHT}]`, 'u')
+/** Not within a word of another alphabet. */
+const OF_A_WORD = String.raw`(?![${RIGHT}])[\p{L}\p{N}]`
+const DIRECTION = new RegExp(String.raw`(?<!${OF_A_WORD})[\u200e\u200f\u061c]|[\u200e\u200f\u061c](?!${OF_A_WORD})`, 'gu')
+const BREAK = new RegExp(String.raw`(?<=${WITHOUT_SPACES}\p{M}*)\u200b(?=${WITHOUT_SPACES})`, 'gu')
+/** The form of a Chinese or Japanese letter, as in the name of a person. */
+const FORM = /(?<=\p{Script=Han})[\ufe00-\ufe02\u{e0100}-\u{e01ef}]/gu
+
+/**
+ * Those signs that have no reason to stand in a text that somebody wrote, with their place in it. A page marks more (`partsOf`), because
+ * there two different values must never look the same. Here a text of any language is right as its people write it.
+ */
+export function strangeIn(text: string): Array<{ sign: string; at: number }> {
+  const found: Array<{ sign: string; at: number }> = []
+  let at = 0
+  let home: Set<number> | null = null
+  for (const part of partsOf(text)) {
+    if (part.isUnseen) {
+      home ??= new Set([...[BREAK, FORM].flatMap((pattern) => [...text.matchAll(pattern)]), ...linesFromRight(text)].map(({ index }) => index))
+      if (!home.has(at)) found.push({ sign: part.text, at })
+    }
+    at += part.text.length
+  }
+  return found
+}
+/** The marks of direction in lines that have a letter of such a script. */
+const linesFromRight = (text: string): Array<{ index: number }> =>
+  [...text.matchAll(/.+/g)].flatMap(({ 0: line, index: start }) => (FROM_RIGHT.test(line) ? [...line.matchAll(DIRECTION)].map(({ index }) => ({ index: start + index })) : []))
+
+/** The text without them, or with what `write` gives for each one. */
+export function withoutStrange(text: string, write: (sign: string) => string = () => '', keep: (part: string) => string = (part) => part): string {
+  const found = strangeIn(text)
+  let from = 0
+  const parts = found.map(({ sign, at }) => {
+    const part = keep(text.slice(from, at))
+    from = at + sign.length
+    return part + write(sign)
+  })
+  return parts.join('') + keep(text.slice(from))
+}
+
 /** `U+202E` */
 export const nameOfSign = (sign: string): string => `U+${sign.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}`
 
@@ -66,18 +111,19 @@ const isLike = (letter: string): boolean => LIKE_LATIN.includes(letter)
 const OTHER = /[\p{Script=Cyrillic}\p{Script=Greek}]/gu
 
 /**
- * Letters that look like Latin ones and are not, in words where nobody expects them: beside Latin letters (`pаypal`), or in a word of
- * such letters alone, such as `АВС-100`, when nothing else in the text is written in that alphabet. Each one once.
+ * Words that hold a letter that looks like a Latin one and is none, where nobody expects it: beside Latin letters (`pаypal`), or in a word
+ * of such letters alone, such as `АВС-100`, when nothing else in the text is written in that alphabet.
  */
-export function lookAlikes(text: string): string[] {
+export function wordsWithLookAlikes(text: string): Array<{ word: string; at: number; letters: string[] }> {
   const others = text.match(OTHER)
   if (!others) return []
   // whoever writes Russian or Greek has other letters too
   const isOfThatAlphabet = others.some((letter) => !isLike(letter))
-  const found = new Set<string>()
-  for (const [word] of text.matchAll(WORDS)) {
-    const own = (word.match(OTHER) ?? []).filter(isLike)
-    if (own.length > 0 && (/\p{Script=Latin}/u.test(word) || !isOfThatAlphabet)) for (const letter of own) found.add(letter)
-  }
-  return [...found]
+  return [...text.matchAll(WORDS)].flatMap(({ 0: word, index: at }) => {
+    const letters = [...new Set((word.match(OTHER) ?? []).filter(isLike))]
+    return letters.length > 0 && (/\p{Script=Latin}/u.test(word) || !isOfThatAlphabet) ? [{ word, at, letters }] : []
+  })
 }
+
+/** Their letters, each one once. */
+export const lookAlikes = (text: string): string[] => [...new Set(wordsWithLookAlikes(text).flatMap(({ letters }) => letters))]

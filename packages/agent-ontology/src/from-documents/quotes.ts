@@ -8,13 +8,15 @@
  *
  * What comes back is the whole sentence. A quote can leave out "In general," or "not" at its edge, and the sentence shows it.
  */
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { blockAt, placeOf, type Block, type ReadDocument } from './document.ts'
 
 const DIGIT = /\p{N}/u
 const WORD = /[\p{L}\p{M}\p{N}]/u
 /** Writing without spaces between words: a quote may begin anywhere in it. */
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
-const LEFT_OUT = /[\s\p{Pd}\u00AD\u200B-\u200D\u2060\uFEFF\u2212*_`|\\#>]/u
+/** Signs that nobody sees are left out too: a sentence is found with them and without them. */
+const LEFT_OUT = /[\s\p{Pd}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800\u2212*_`|\\#>]/u
 const SAME: Record<string, string> = { '\u2018': "'", '\u2019': "'", '\u201A': "'", '\u201C': '"', '\u201D': '"', '\u201E': '"', '\u00AB': '"', '\u00BB': '"', '\u2026': '...' }
 /** Stands for what was between two digits: "5 000" is not "5000" and not "50 00". */
 const BETWEEN = '\u0001'
@@ -144,7 +146,7 @@ export class QuoteBook {
 
 /** Words in one line, as a person reads them. */
 export function inOneLine(text: string): string {
-  return text
+  return withoutStrange(text.replace(/\r\n?/g, '\n'))
     .replace(/[\u00AD\u200B-\u200D\u2060\uFEFF]/g, '')
     .replace(/(\p{Ll})-[ \t]*\s*\n\s*(?=\p{Ll})/gu, '$1')
     .replace(/^\s*(?:#{1,6}|>|[-*+•])\s+/, '')

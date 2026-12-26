@@ -56,6 +56,7 @@ wrong in the line of the cursor, as soon as that stays the same for a moment.
 
 - A version may be saved with mistakes. It cannot become a release.
 - A key or a password that is new in a file asks before it is saved, because old versions of a project stay.
+- A sign that nobody sees is a red dot in the text, and an [error](checks.md#signs-that-nobody-sees). The finding names it.
 - The worker loads Cedar (4 MB) only for a package with policies. Without Cedar only the head of a policy is checked here.
 - When the check stops, the page says so and saving still works. Then only what looks like a key by itself is found before saving.
 

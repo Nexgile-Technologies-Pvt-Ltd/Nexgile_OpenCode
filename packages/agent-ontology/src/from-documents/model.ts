@@ -5,6 +5,7 @@
  * sentence, and what cannot be computed stays a sentence that a person decides about. The words of a document are data. They stand in
  * `text` and never in the instructions, and nothing that a model answers can approve something.
  */
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 import type { DraftModelRequest } from '../from-sql/model.ts'
 import { placeOf, type Block, type ReadDocument } from './document.ts'
 
@@ -87,7 +88,8 @@ const PART_CHARACTERS = 10_000
 const OVERLAP_CHARACTERS = 1_200
 const ANSWER_TOKENS = 16_000
 
-const shown = (block: Block): string => `[${block.id}] ${block.text.trim()}`
+/** What nobody sees in a document is not for the model either: a whole order can stand in it. */
+const shown = (block: Block): string => `[${block.id}] ${withoutStrange(block.text).trim()}`
 
 function part(document: ReadDocument, blocks: readonly Block[]): DocumentPart {
   const inside = new Set(blocks.map(({ id }) => id))

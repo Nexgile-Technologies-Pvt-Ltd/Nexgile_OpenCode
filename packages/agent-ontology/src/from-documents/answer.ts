@@ -5,6 +5,7 @@
  * "approved" has no field at all.
  */
 import { textProblem } from '@nexgile/agent-spec/schema'
+import { withoutStrange } from '@nexgile/agent-spec/signs'
 import { speaksToModel } from '../orders.ts'
 import { amountsIn } from './amounts.ts'
 import type { ReadDocument } from './document.ts'
@@ -64,7 +65,7 @@ export interface CheckedAnswer {
 type Fields = Record<string, unknown>
 const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
 const listOf = (value: unknown): Fields[] => (Array.isArray(value) ? value.filter(isFields) : [])
-const textOf = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' ? value.trim() : null)
+const textOf = (value: unknown): string | null => (typeof value === 'string' && withoutStrange(value).trim()) || null
 const oneOf = <Of extends string>(all: readonly Of[], value: unknown): Of | null => all.find((one) => one === value) ?? null
 
 /** A title that a file may hold, or null. A number in it has to be in the sentences, "5,000" for "5k" too, because people read the title first. */

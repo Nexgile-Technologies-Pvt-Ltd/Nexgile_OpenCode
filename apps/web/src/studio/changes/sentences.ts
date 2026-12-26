@@ -7,6 +7,7 @@
  */
 import type { TFunction } from 'i18next'
 import type { Json } from '@nexgile/agent-spec/expr'
+import { written } from '@nexgile/agent-spec/signs'
 import type { StudioChange, StudioTextPiece } from '@nexgile/platform-client'
 import type { StepTitles } from '../words'
 import * as v from './values'
@@ -211,8 +212,17 @@ export function sentenceOf(change: StudioChange, t: TFunction, titles?: StepTitl
   const said = t(sentence, marks)
   // a change that only a newer version of the app has a sentence for
   const text = said === sentence ? t(`studio.changes.unknown.${kind}`, { key }) : said
-  return { pieces: piecesOf(text, values), below }
+  // what nobody sees is written out: whoever approves a change has to see what an agent gets
+  for (const [name, value] of Object.entries(values)) values[name] = written(value)
+  return { pieces: piecesOf(text, values), below: below && writtenBelow(below) }
 }
+
+const writtenBelow = ({ form, before, after, words }: NonNullable<Sentence['below']>): Sentence['below'] => ({
+  form,
+  ...(before !== undefined && { before: written(before) }),
+  ...(after !== undefined && { after: written(after) }),
+  ...(words && { words: words.map((piece) => (piece.kind === 'gap' ? piece : { ...piece, text: written(piece.text) })) }),
+})
 
 /** The sentence as one text, for a search and for a list of the browser. */
 export const textOf = ({ pieces }: Sentence): string => pieces.map(({ text }) => text).join('')

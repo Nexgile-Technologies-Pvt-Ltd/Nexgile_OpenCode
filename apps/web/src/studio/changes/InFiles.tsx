@@ -1,6 +1,7 @@
 /** A comparison as code (STU-7): the files that are different, and the lines of one of them. */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { written } from '@nexgile/agent-spec/signs'
 import type { DiffLine } from '@nexgile/shared/artifacts/version-diff'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
@@ -37,7 +38,7 @@ function Line({ lines, index, isWanted }: { lines: readonly DiffLine[]; index: n
       <span aria-hidden="true" className="select-none">{sign}</span>
       <span className="min-w-0 whitespace-pre-wrap wrap-anywhere">
         {word && <span className="sr-only">{t(word)} </span>}
-        {more(from)}{text.slice(from, to) || ' '}{more(text.length - to)}
+        {more(from)}{written(text.slice(from, to)) || ' '}{more(text.length - to)}
       </span>
     </div>
   )

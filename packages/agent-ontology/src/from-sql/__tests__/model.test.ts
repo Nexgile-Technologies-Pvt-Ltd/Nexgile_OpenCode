@@ -34,6 +34,14 @@ describe('what a model proposes', () => {
     expect(content(map, 'person')).toMatchObject({ source: { found_by: { method: 'key' } } })
   })
 
+  test('has no sign that nobody sees, and the model gets none', async () => {
+    const answers = model(said([about('a.items', { title: 'An \u200bitem\u{e0041}' }), about('a.orders', { meaning: 'What\u202e was ordered.' })]))
+    const { map } = await run([table('a.items', { id: 'integer' }, { primaryKey: ['id'], comment: 'Things\u{e0041}\u{e0042} on a sh\u00adelf' }), table('a.orders', { id: 'integer' }, { primaryKey: ['id'] })], answers)
+    expect(content(map, 'item')).toMatchObject({ title: 'An item', description: 'Things on a shelf' })
+    expect(content(map, 'order')).toMatchObject({ description: 'What was ordered.' })
+    expect(answers.requests[0]!.text).toContain('Things on a shelf')
+  })
+
   test('that names something that does not exist is thrown away and counted, and none of it is in the map', async () => {
     const { map, drafts } = await run(shop(), model(said(
       [about('sales.invoices'), about('orders'), about('sales.orders', { columns: [{ column: 'discount', title: 'Discount' }], currencies: [{ amount: 'total', currency: 'waehrung' }] })],

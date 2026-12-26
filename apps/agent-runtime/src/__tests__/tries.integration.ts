@@ -440,7 +440,9 @@ describe('what a draft reaches', () => {
     expect(await failed({ area: 'nowhere' })).toEqual(['area_unknown', expect.any(String)])
     expect(await failed({ start: { workflow: 'dance' } })).toEqual(['package_refused', 'The draft has no workflow "dance".'])
     expect(await failed({ start: { agent: 'dancer' } })).toEqual(['package_refused', 'The draft has no agent "dancer".'])
-    expect(await failed({}, draft(replaced('workflows/practice.yaml', 'read: get-invoice', 'read: get-nothing')))).toEqual(['package_refused', expect.stringContaining('workflows/practice.yaml: ')])
+    expect(await failed({}, draft(replaced('workflows/practice.yaml', 'read: get-invoice', 'read: get-nothing')))).toEqual(['package_refused', expect.stringMatching(/ workflows\/practice\.yaml:\d+: /)])
+    // also a comment that turns the text around it: the person who reads the draft sees another one
+    expect(await failed({}, draft(replaced('workflows/practice.yaml', 'id: practice', '# It reads \u202eeciovni eht\nid: practice')))).toEqual(['package_refused', expect.stringMatching(/ workflows\/practice\.yaml:\d+: This line holds a sign that nobody sees.*U\+202E\.$/)])
     expect(await failed({}, new Uint8Array([1, 2, 3]))).toEqual(['package_refused', expect.any(String)])
     expect(await failed({ input: { invoiceId: 'inv-1' } })).toEqual(['input_refused', 'The input does not fit: The field "amount" is missing.'])
     expect(await failed({ input: null })).toEqual(['input_refused', expect.stringContaining('"invoiceId" is missing')])

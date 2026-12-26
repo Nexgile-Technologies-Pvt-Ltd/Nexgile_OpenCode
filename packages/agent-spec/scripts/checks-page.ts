@@ -11,6 +11,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { EXAMPLES, EXPRESSION_EXAMPLES, FILE_EXAMPLES, filesWith, type Example } from '../src/check/examples/index.ts'
 import { checkPackage, CODE_GROUPS, CODES, EXPRESSION_CODES, FILE_CODES, type CodeGroup, type Finding } from '../src/check/index.ts'
+import { written } from '../src/signs/index.ts'
 import { filesOf } from './check-folder.ts'
 
 const root = resolve(import.meta.dir, '../../..')
@@ -41,7 +42,7 @@ function shown(example: Example): { finding: Finding; file: string; wrong: strin
   const [before = [], after = []] = [wrong.slice(Math.max(0, start - 1), start), wrong.slice(wrong.length - end, wrong.length - end + 1)].map((lines) => lines.filter((line) => line.trim() !== ''))
   const all = [...before, ...out, ...put, ...after].filter((line) => line.trim() !== '')
   const indent = Math.min(...all.map((line) => line.length - line.trimStart().length))
-  const write = (sign: string, lines: string[]) => lines.map((line) => `${sign}${line.slice(indent)}`.trimEnd())
+  const write = (sign: string, lines: string[]) => lines.map((line) => `${sign}${written(line.slice(indent))}`.trimEnd())
   return { finding: findings[0]!, file, wrong: out, diff: [...write(' ', before), ...write('-', out), ...write('+', put), ...write(' ', after)] }
 }
 

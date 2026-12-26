@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'documents'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'documents'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -19,6 +19,7 @@ export interface CodeInfo {
 
 export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: string }>> = {
   safety: { title: 'Safety', about: 'Each of these is an error. A package without any action has none of them, except for a secret.' },
+  signs: { title: 'Signs that nobody sees', about: 'Who approves a package reads what a page or a comparison shows. The agent gets everything that is there.' },
   order: { title: 'The order of the steps', about: 'What a picture of the workflow would show: circles, steps that nothing reaches, and ways that lead nowhere.' },
   names: { title: 'Names in other files', about: 'A name that one file uses has to be there in another one.' },
   rights: { title: 'Rights and policies', about: 'What the Runtime would refuse, said before the release.' },
@@ -81,6 +82,17 @@ export const CODES = codes({
     group: 'safety', severity: 'error',
     says: 'A file holds something that looks like a key or a password.',
     why: 'A package goes to Git, to reviewers and into every release. A secret belongs into the settings of the area.',
+  },
+
+  UNSEEN_SIGN: {
+    group: 'signs', severity: 'error',
+    says: 'A file holds a sign that no page shows, or one that turns the text around it.',
+    why: 'A whole sentence can be hidden in an instruction like this. Whoever approves the change does not see it, and the model reads it.',
+  },
+  LOOK_ALIKE_LETTER: {
+    group: 'signs', severity: 'warning',
+    says: 'A word holds a letter of another alphabet that looks like a Latin one.',
+    why: 'An address or a fixed value reads as the right one and is another. A rule that asks for it never fits.',
   },
 
   STEP_CIRCLE: {
