@@ -223,6 +223,14 @@ export const OPERATOR_PAGES: ReadonlySet<string> = new Set([
   'cloud/infrastructure', 'cloud/runner-hosting', 'cloud/runner-gateway', 'cloud/runner-control-channel', 'cloud/local-stack', 'cloud/secrets-and-keys', 'specs/phase-4-acceptance',
 ])
 
+/**
+ * Routes that came with a plan of their own, whose issues test each of their criteria: Nexgile Studio, Runtime and ADK
+ * (#1351). They are in a group, so that none is forgotten, and no open-source test (#1109) waits for them.
+ */
+export const ROUTES_OF_OTHER_PLANS: readonly string[] = ['studio', 'studioLink']
+
+export const isOfOtherPlan = (routeId: string): boolean => ROUTES_OF_OTHER_PLANS.some(prefix => routeId === prefix || routeId.startsWith(`${prefix}.`))
+
 export const groupOfPage = (page: string): FeatureGroup | undefined => FEATURE_GROUPS.find(g => g.pages.includes(page))
 
 /** The group whose longest prefix fits the route id: `specs.knowledge` before `specs`. */

@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { dirname } from 'node:path'
 import { ROUTES } from '../../packages/platform-client/src/routes.ts'
 import { CLOUD_CHANNELS } from '../../packages/protocol/src/cloud-availability.ts'
-import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, type GroupId } from './features.ts'
+import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, isOfOtherPlan, type GroupId } from './features.ts'
 
 export interface Used {
   /** Answers below 400 */
@@ -29,8 +29,8 @@ export const emptyCoverage = (): Coverage => ({ routes: {}, channels: {} })
 
 const PERSON_AUTH: ReadonlySet<string> = new Set(['session', 'session_or_token', 'public', 'oauth'])
 
-/** The routes a person or a program of theirs calls. Runner, webhook and operator routes run by themselves. */
-export const personRoutes = (): string[] => Object.entries(ROUTES).filter(([, route]) => PERSON_AUTH.has(String(route.auth))).map(([id]) => id)
+/** The routes a person or a program of theirs calls. Runner, webhook and operator routes run by themselves, and another plan tests its own. */
+export const personRoutes = (): string[] => Object.entries(ROUTES).filter(([id, route]) => PERSON_AUTH.has(String(route.auth)) && !isOfOtherPlan(id)).map(([id]) => id)
 
 /** The channels a person's web app calls on a cloud runner. */
 export const personChannels = (): string[] =>

@@ -6,7 +6,7 @@ import { CLOUD_CHANNELS } from '../../packages/protocol/src/cloud-availability.t
 import { ROUTES } from '../../packages/platform-client/src/routes.ts'
 import { SPEC_PROJECT_KEY_PATTERN } from '../../packages/platform-client/src/schemas/specs.ts'
 import { countLine, coverageByGroup, emptyCoverage, personChannels, personRoutes, readJson, troubleIn } from '../oss-harness/coverage.ts'
-import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
+import { FEATURE_GROUPS, groupOfChannel, groupOfRoute, isOfOtherPlan, OPERATOR_PAGES, pageFile, pagesFor } from '../oss-harness/features.ts'
 import { buildOrKeep, imageBuildEnv, proxyCaDockerfile, stackStep } from '../oss-harness/machine.ts'
 import { addUsage, MODELS, modelServer, newLines, upstreamBody, usageIn, type Spent } from '../oss-harness/recorder.ts'
 import { ASSIGNMENTS, assignmentOf, DEVS, projectKeys } from '../oss-harness/repositories.ts'
@@ -42,6 +42,12 @@ describe('the list of features (scripts/oss-harness/features.ts)', () => {
     const namespaces = FEATURE_GROUPS.flatMap(g => g.channels)
     expect(namespaces.filter(n => !Object.keys(CLOUD_CHANNELS).some(name => name.startsWith(`${n}:`))), 'namespaces of no channel').toEqual([])
     expect(twice(namespaces)).toEqual([])
+  })
+
+  it('does not wait for the routes that another plan tests', () => {
+    expect(Object.keys(ROUTES).filter(isOfOtherPlan).length).toBeGreaterThan(0)
+    expect(personRoutes().filter(isOfOtherPlan)).toEqual([])
+    expect(isOfOtherPlan('specs.agentChats.get')).toBe(false)
   })
 
   it('takes the longest prefix that fits', () => {
