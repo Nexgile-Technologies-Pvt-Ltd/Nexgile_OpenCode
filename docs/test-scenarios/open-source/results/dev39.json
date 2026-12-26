@@ -17,17 +17,17 @@
     },
     "cloud/scheduled-tasks": {
       "outcome": "fixed",
-      "checked": "Clock-change nights (02:30 left out in spring, quarter-hourly paused in autumn, next run in the past), access level of a /schedule task; roles, time zone, wake, run now, history, failure, once, delete by hand",
+      "checked": "Clock-change nights (02:30 left out in spring, quarter-hourly paused in autumn, next run in the past), access level of a /schedule task; roles, time zone, run now, history, once, delete by hand. A stopped workspace woke by itself a minute early and its task ran at the minute. A run whose AI service did not answer stood as done: it is failed now, with the reason.",
       "issue": 1111,
-      "commit": "38ba784c5",
-      "at": "2026-12-24T13:31:20.575Z"
+      "commit": "617612007b",
+      "at": "2026-12-26T14:56:17.328Z"
     },
     "cloud/secrets-and-keys": {
       "outcome": "fixed",
-      "checked": "Added, replaced, let expire and deleted organisation and workspace secrets by hand; a workspace's own value won; editors and viewers were kept out. A command that printed a secret put its value into the chat and to the AI provider: masked now.",
+      "checked": "Added, replaced, let expire and deleted organisation and workspace secrets by hand; a workspace's own value won; editors and viewers were kept out. A command that printed a secret put its value into the chat and to the AI provider: masked now. A thread could commit a secret's value: refused now, with the file and the secret's name.",
       "issue": 1111,
-      "commit": "0df60c848",
-      "at": "2026-12-24T14:07:20.553Z"
+      "commit": "8f5d21d1ae",
+      "at": "2026-12-26T14:56:18.230Z"
     },
     "cloud/sources": {
       "outcome": "fixed",
@@ -52,17 +52,17 @@
     },
     "cloud/browser-and-terminal": {
       "outcome": "fixed",
-      "checked": "Terminal (200,000 lines, paste over 64 KB, emoji, kill, viewer), browser panel (picker, console, network, recording, replay, test accounts, saved secrets, sites, sign-ins, refused addresses), a recorded test and a thread's journey with its video. Fixed: secrets in accounts, repository's browser file in subfolders, refused address, stopped command",
+      "checked": "Terminal (200,000 lines, paste over 64 KB, emoji, kill, viewer, a full-screen program that follows a resize and a page reload), browser panel (picker, console, network, recording, replay, test accounts, saved secrets, sites, sign-ins, refused addresses, a port where nothing listens), a recorded test and a thread's journey with its video. Fixed: secrets in accounts, repository's browser file in subfolders, refused address, stopped command",
       "issue": 1111,
       "commit": "803729e40",
-      "at": "2026-12-24T21:34:10.154Z"
+      "at": "2026-12-26T14:56:19.771Z"
     },
     "cloud/files-in-the-browser": {
       "outcome": "fixed",
-      "checked": "Explorer, editor, Quick Open, search and replace, diffs, uploads and downloads, files that are not UTF-8, a crash during an upload, drafts with files after a reload, Office and picture previews. Fixed: characters lost in files that are not UTF-8, unsaved changes dropped, Retry after a crash, Word previews that left parts out",
+      "checked": "Explorer, editor, Quick Open, search and replace, diffs, uploads and downloads, files that are not UTF-8, 50 MB of text and of bytes (not opened, downloaded byte for byte), names with umlauts, spaces, & and brackets, a crash during an upload, drafts with files after a reload, Office and picture previews. Fixed: characters lost in files that are not UTF-8, unsaved changes dropped, Retry after a crash, Word previews that left parts out",
       "issue": 1111,
       "commit": "787c14d1f",
-      "at": "2026-12-24T21:34:22.368Z"
+      "at": "2026-12-26T14:56:19.013Z"
     },
     "cloud/features-in-the-browser": {
       "outcome": "fixed",
