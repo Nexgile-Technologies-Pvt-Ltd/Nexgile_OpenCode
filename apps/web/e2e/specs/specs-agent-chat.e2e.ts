@@ -303,7 +303,7 @@ test.describe('Ask the agent with runner containers', () => {
     await openDocument(ana, team, target, 'requirements')
     await chatTab(ana).click()
     await expect(chat(ana)).toBeVisible()
-    await expect(chat(ana)).toContainText(en('specs.agent.chat.noChats'))
+    await expect(chat(ana).locator('[data-chat-none]')).toHaveText(en('specs.agent.drawer.empty'))
     await expectNoSeriousViolations(ana)
 
     // the answer streams: Cancel shows, Tab reaches it from the question box, the live region has whole sentences only
@@ -1266,13 +1266,19 @@ test.describe('AGT-3: skills with runner containers', () => {
     await expect(chat(ana).locator('[data-chat-skill-suggestion="review-requirements"]')).toBeVisible()
     await expect(chat(ana).locator('[data-chat-skill-suggestion="split-into-work-items"]')).toHaveCount(0)
 
+    await expectNoSeriousViolations(ana, { include: '[data-agent-drawer]' })
+
     // "/" opens the menu; Escape closes it and not the drawer
     await box.click()
     await box.pressSequentially('/')
     const menu = chat(ana).locator('[data-chat-skill-menu]')
     await expect(menu).toBeVisible()
     await expect(menu.locator('[data-chat-skill-option="split-into-work-items"]')).toBeVisible()
-    await expectNoSeriousViolations(ana, { include: '[data-agent-drawer]' })
+    // the menu floats: it covers what the question is about, with its ×, whole, and ends somewhere over the list of
+    // chats, which was looked at above without it
+    const [over, about] = [(await menu.boundingBox())!, (await ana.locator('[data-agent-chip-remove]').boundingBox())!]
+    expect(over.x + over.width, 'no strip of the × stays beside the menu').toBeGreaterThanOrEqual(about.x + about.width)
+    await expectNoSeriousViolations(ana, { include: '[data-agent-drawer]', exclude: ['[data-chat-list]'] })
     await box.press('Escape')
     await expect(menu).toHaveCount(0)
     await expect(ana.locator('[data-agent-drawer]')).toBeVisible()

@@ -1,6 +1,6 @@
 ---
 skill: builtin/requirements-done
-version: 2
+version: 3
 points: 20
 pass: 15
 ---
@@ -16,7 +16,8 @@ never changes the document. The checks named below are `RUBRIC_CHECKS['builtin/r
 counts are read by `requirementsDoneCountsOf`.
 
 Version 2 (TRC-7) also names the requirements without a source, in a project that asks for one for every requirement. The fixture's
-project does not, so nothing here is scored for it.
+project does not, so nothing here is scored for it. Version 3 names the skills that check a document without research, when a
+project has none; the fixture has some, so nothing here is scored for that either.
 
 ## Scenario
 

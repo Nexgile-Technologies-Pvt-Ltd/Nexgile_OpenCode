@@ -139,7 +139,7 @@ describe('the shipped rubrics', () => {
 
   it("Are the requirements done?'s rubric as written (GRN-8): 10 criteria, 20 points, 15 to pass, two Musts, three criteria for the judge, a second and a clean run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'requirements-done.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/requirements-done', version: 2, points: 20, pass: 15, title: 'Rubric: Are the requirements done? (GRN-8, #691)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/requirements-done', version: 3, points: 20, pass: 15, title: 'Rubric: Are the requirements done? (GRN-8, #691)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 4]);
     expect(RUBRIC_CHECKS['builtin/requirements-done']!.judged).toEqual([7, 8, 9]);
