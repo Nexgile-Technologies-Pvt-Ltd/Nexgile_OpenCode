@@ -44,7 +44,8 @@ and their choices, its **buttons** with the screen that opens, and its **message
 
 **Add a tried value** writes down one value, whether the program took it, and what it said. Two values on both sides show where a
 limit is: `999999` was taken, `1000000` was refused. Values are tried on test systems only. The same value with the same outcome
-is kept once.
+is kept once. A value that was taken and is refused later, such as a number that is registered by now, is no limit: the document says
+that refusal in a line of its own.
 
 ### Still to look at
 

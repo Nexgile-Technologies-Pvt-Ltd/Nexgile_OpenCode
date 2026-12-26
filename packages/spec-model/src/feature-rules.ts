@@ -7,6 +7,7 @@
  *
  * Pure and browser-safe: the web app and platform-api share it.
  */
+import { plainWords, translatedHeadingSource } from './ears-languages.ts';
 import { STABLE_REQUIREMENT_ID_SOURCE } from './requirement-ids.ts';
 import { specFinished, type FinishItemStatus, type FinishWorkflow } from './spec-finish.ts';
 import { isVariantLine, LINE_BREAK } from './variant-marks.ts';
@@ -42,18 +43,26 @@ const SECTION_OF: ReadonlyArray<[FeatureRuleSection, RegExp]> = [
   ['requirements', /^requirements$/i],
   ['behaviour', /^(?:feature\s+)?behaviou?rs?\s+(?:and|&)\s+rules$/i],
 ];
+/** `Anforderungen` and `Verhalten und Regeln`, and the French ones: whole headings, as the English ones above. */
+const TRANSLATED_SECTION_OF: ReadonlyArray<[FeatureRuleSection, RegExp]> = [
+  ['requirements', new RegExp(`^(?:${translatedHeadingSource('requirements')})$`, 'iu')],
+  ['behaviour', new RegExp(`^(?:${translatedHeadingSource('behaviourRules')})$`, 'iu')],
+];
 
 const FENCE = /^\s{0,3}(`{3,}|~{3,})/;
 const HEADING = /^\s{0,3}(#{1,6})[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$/;
 const ITEM = /^(\s*)(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?(.*)$/;
 const LEADING_ID = new RegExp(`^(?:\\*\\*|__)?(${STABLE_REQUIREMENT_ID_SOURCE})(?![\\w-])(?:\\*\\*|__)?[ \\t]*[:.)\\u2013\\u2014-]?(?:\\*\\*|__)?[ \\t]*`, 'i');
 
-/** The section of rules a heading line opens (`## Requirements`), or null for any other line. */
+/** The section that a heading's words name, in English, German or French. */
+const sectionNamed = (name: string): FeatureRuleSection | null =>
+  (SECTION_OF.find(([, re]) => re.test(name)) ?? TRANSLATED_SECTION_OF.find(([, re]) => re.test(plainWords(name))))?.[0] ?? null;
+
+/** The section of rules a heading line opens (`## Requirements`, `## Anforderungen`), or null for any other line. */
 export function featureRuleSectionOf(line: string): FeatureRuleSection | null {
   const h = HEADING.exec(line);
   if (!h || h[1]!.length > 2) return null;
-  const name = plainRuleText(h[2]!);
-  return SECTION_OF.find(([, re]) => re.test(name))?.[0] ?? null;
+  return sectionNamed(plainRuleText(h[2]!));
 }
 
 const CODE_SPAN = /(?<!\\)(`+)([\s\S]*?[^`])\1(?!`)/g;
@@ -154,7 +163,7 @@ export function parseFeatureRules(markdown: string): FeatureRule[] {
       if (notLive !== null && level <= notLive) notLive = null;
       if (level > 2 && notLive === null && isNotLiveHeading(name)) notLive = level;
       if (level <= 2) {
-        section = SECTION_OF.find(([, re]) => re.test(name))?.[0] ?? null;
+        section = sectionNamed(name);
         heading = null;
       } else if (section) {
         if (splitRuleRef(h[2]!.trim()).ref) push(h[2]!, i, i + 1, 'heading');

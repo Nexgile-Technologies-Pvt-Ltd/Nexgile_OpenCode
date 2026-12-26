@@ -57,6 +57,17 @@ describe('limits out of tried values', () => {
     expect([l.high.taken!.value, l.high.refused]).toEqual(['10', null]);
   });
 
+  test('a value that was taken and is refused later is no limit: its number is registered already', () => {
+    const [short, twice, long] = ['Serial number must have 6 to 8 digits.', 'This meter is registered already.', 'Serial number must have 6 to 8 digits.'];
+    const number = screen('Register', { fields: [field('Serial number')], tries: [tried('12345', false, short), tried('123456', true), tried('123456', false, twice), tried('123456789', false, long), tried('12345678', true)].map((t) => ({ ...t, field: 'Serial number' })) });
+    expect(texts(number)).toEqual([
+      'The screen has the field “Serial number”: text.',
+      '“Serial number” takes 123456 and refuses 12345 with “Serial number must have 6 to 8 digits.”.',
+      '“Serial number” takes 12345678 and refuses 123456789 with “Serial number must have 6 to 8 digits.”.',
+      '“Serial number” refuses “123456” with “This meter is registered already.”.',
+    ]);
+  });
+
   test('of a text: the length only where one text goes on where the other ends', () => {
     const l = fieldLimits(field('Name'), [tried('aaaa', true), tried('aaaaa', false, 'Too long.'), tried('aaaaaaa', false), tried('a', false, 'Too short.'), tried('aa', true)]);
     expect([l.low.refused!.value, l.low.taken!.value, l.high.taken!.value, l.high.refused!.value]).toEqual(['a', 'aa', 'aaaa', 'aaaaa']);

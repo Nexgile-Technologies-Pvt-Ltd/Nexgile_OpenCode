@@ -11,7 +11,7 @@
  * - {@link joinEntries}: a screen that is described a second time.
  * - {@link markedAddress}: whether an address is one of those that a person marked as the real system.
  */
-import type { SpecLanguage } from './ears-languages.ts';
+import { EARS_LANGUAGES, type SpecLanguage } from './ears-languages.ts';
 import { featureRuleSectionOf, plainRuleText, ruleKey } from './feature-rules.ts';
 
 export const PROGRAM_FIELD_KINDS = ['text', 'number', 'date', 'choice', 'yes_no', 'file', 'other'] as const;
@@ -117,13 +117,27 @@ function newestTries(tries: readonly ProgramTry[]): ProgramTry[] {
 }
 
 /**
+ * The refusals of values that the field had taken before: a number that is registered already, a day that is closed. Its size
+ * is not why, so it is no limit, and the try that took it still says how far the field goes.
+ */
+function refusedLater(tries: readonly ProgramTry[], newest: readonly ProgramTry[]): Map<ProgramTry, ProgramTry> {
+  return new Map(
+    newest.flatMap((t) => {
+      const before = t.taken || t.value.trim() === '' ? undefined : tries.findLast((o) => o.taken && o.value === t.value);
+      return before ? [[t, before] as const] : [];
+    }),
+  );
+}
+
+/**
  * What the values that were tried in one field say of its limits. A number is compared by its size, also in a field that is a
  * text to the page, as an old program's amounts are: when it took nothing but numbers. A text only with one that goes on where
  * it ends, and only when no longer one is taken: of two different texts nobody can say that the length made the difference.
  */
 export function fieldLimits(field: Pick<ProgramField, 'kind'>, tries: readonly ProgramTry[]): FieldLimits {
   const newest = newestTries(tries);
-  const filled = newest.filter((t) => t.value.trim() !== '');
+  const later = refusedLater(tries, newest);
+  const filled = newest.filter((t) => t.value.trim() !== '').map((t) => later.get(t) ?? t);
   const isNumber = (t: ProgramTry) => numberOf(t.value) !== null;
   const numbersOnly = filled.some((t) => t.taken) && filled.every((t) => !t.taken || isNumber(t)) && filled.some((t) => !t.taken && isNumber(t));
   const measure = field.kind === 'number' || (field.kind === 'text' && numbersOnly) ? 'number' : 'length';
@@ -151,7 +165,7 @@ export function fieldLimits(field: Pick<ProgramField, 'kind'>, tries: readonly P
     measure,
     high: { taken: high?.t ?? most?.t ?? null, refused: above?.t ?? null },
     low: { taken: low?.t ?? least?.t ?? null, refused: below?.t ?? null },
-    others: filled.filter((t) => !t.taken && !explained.has(t)),
+    others: newest.filter((t) => t.value.trim() !== '' && !t.taken && !explained.has(t)),
   };
 }
 
@@ -283,7 +297,7 @@ const WORDS: Record<SpecLanguage, Words> = {
   de: {
     quote: (t) => `„${t}“`,
     head: (p) => `Der Quelltext von ${p} ist verloren. Was hier steht, wurde von außen auf den Masken gesehen und nicht im Code gelesen: Es ist weniger sicher. Was niemand gesehen hat, steht nicht da.`,
-    screens: 'Behaviour and rules',
+    screens: EARS_LANGUAGES.de.headings.behaviourRules.text,
     kinds: { text: 'Text', number: 'eine Zahl', date: 'ein Datum', choice: 'eine Auswahl', yes_no: 'ja oder nein', file: 'eine Datei', other: 'etwas anderes' },
     field: (n, k, d) => `Die Maske hat das Feld ${n}: ${k}${d}.`,
     maxLength: (n) => `, höchstens ${n} Zeichen`,
@@ -300,7 +314,7 @@ const WORDS: Record<SpecLanguage, Words> = {
   fr: {
     quote: (t) => `« ${t} »`,
     head: (p) => `Le code source de ${p} est perdu. Ce qui est écrit ici a été vu de l'extérieur, sur ses écrans, et non lu dans le code : c'est moins sûr. Ce que personne n'a vu n'est pas dit.`,
-    screens: 'Behaviour and rules',
+    screens: EARS_LANGUAGES.fr.headings.behaviourRules.text,
     kinds: { text: 'du texte', number: 'un nombre', date: 'une date', choice: 'un choix', yes_no: 'oui ou non', file: 'un fichier', other: 'autre chose' },
     field: (n, k, d) => `L'écran a le champ ${n} : ${k}${d}.`,
     maxLength: (n) => `, au plus ${n} caractère${n === 1 ? '' : 's'}`,

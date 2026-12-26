@@ -159,7 +159,8 @@ Requirements check shows are those of the document's language.
 
 `# Anforderungsdokument`, `### Anforderung 3: …`, `#### Akzeptanzkriterien` and their French forms are read like the
 English headings, also in a document of another language, so an import or a paste keeps its requirements and IDs. IDs
-(`3.1`, `REQ-CHK-003`, `C1`) are the same in every language.
+(`3.1`, `REQ-CHK-003`, `C1`) are the same in every language. The rules of a [feature document](features.md) are found below
+`## Anforderungen` and `## Verhalten und Regeln`, and the French headings, in the same way.
 
 A document may hold criteria of more than one language. Each is read in its own, so the traceability and the tasks keep
 them, and `EARS007` names the lines that are not in the document's language, once for each requirement and language.

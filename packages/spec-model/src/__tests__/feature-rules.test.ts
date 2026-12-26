@@ -119,6 +119,14 @@ describe('parseFeatureRules', () => {
     expect(text(parseFeatureRules('## Behavior & rules\n- one\n## Feature behaviour and rules\n- two\n## Requirements of others\n- three\n'))).toEqual(['one', 'two']);
   });
 
+  test('the two sections in German and French, as a project in that language has them', () => {
+    const texts = (md: string) => parseFeatureRules(md).map((r) => [r.section, r.text]);
+    expect(texts('# Rechnung\n\n## Begriffe\n\n- Konto\n\n## Anforderungen\n\n- REQ-A-001: Eins.\n\n## Verhalten und Regeln\n\n- REQ-A-002: Zwei.\n\n## Nicht im Umfang\n\n- Drei.')).toEqual([['requirements', 'Eins.'], ['behaviour', 'Zwei.']]);
+    expect(texts('## Exigences\n\n- Un.\n\n## **Comportement et règles**\n\n- Deux.')).toEqual([['requirements', 'Un.'], ['behaviour', 'Deux.']]);
+    // a heading that only begins with the word is another section
+    expect(texts('## Anforderungen an den Betrieb\n\n- Eins.')).toEqual([]);
+  });
+
   test('other scripts and emoji', () => {
     expect(text(parseFeatureRules('## Requirements\n- 返金は5日以内に支払われる。\n- Rückerstattung 💶 bis 100 €\n'))).toEqual(['返金は5日以内に支払われる。', 'Rückerstattung 💶 bis 100 €']);
   });
