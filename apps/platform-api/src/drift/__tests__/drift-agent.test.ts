@@ -136,6 +136,11 @@ describe('what GitHub shows of a verdict', () => {
   test('titles, the comment and when it is wanted', () => {
     expect(verdictTitle({ items: 1, matches: 0 })).toBe('0 of 1 work item matches the spec')
     expect(verdictTitle({ items: 3, matches: 2 })).toBe('2 of 3 work items match the spec')
+    // every item matches and the check is no success all the same: a host's list of checks shows only the title, so it says why
+    expect(verdictTitle({ items: 1, matches: 1, specUpdates: 1, unexpected: 0 })).toBe('1 of 1 work item matches the spec, but 1 spec section would change')
+    expect(verdictTitle({ items: 2, matches: 2, specUpdates: 2, unexpected: 1, contractChanges: 1 })).toBe('2 of 2 work items match the spec, but 2 spec sections would change, 1 change is covered by no linked item and 1 breaking difference from an API contract')
+    // an item that does not match is reason enough
+    expect(verdictTitle({ items: 2, matches: 1, specUpdates: 2, unexpected: 1 })).toBe('1 of 2 work items match the spec')
     expect(commentBody({ title: 't', summary: 's' })).toBe(`${COMMENT_MARKER}\n### Nexgile drift check: t\n\ns`)
     const row = { repositoryPrivate: true, reason: null, counts, status: 'completed' as const, staleFrom: null }
     expect(wantsComment(row, true)).toBe(true)

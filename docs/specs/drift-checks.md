@@ -188,6 +188,9 @@ ids of the rules, never their words.
 | the pull request is an [urgent fix](urgent-fixes.md): nothing is compared, "Urgent, spec owed by 12 March 2027" | always **Neutral** |
 | it has the label for urgent fixes, and the project already owes too many specs | **Neutral** by default; **Failure** when the project chose it |
 
+When every item matches and the check is not a success all the same, its title says why: "1 of 1 work item matches the
+spec, but 1 spec section would change".
+
 **Success is advice, not an approval.** It comes from a model that read text anyone opening the pull request can
 write. Do not make **Nexgile drift check** a required status check in GitHub's branch protection, and do not merge
 because it passed.

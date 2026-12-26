@@ -49,10 +49,24 @@ export function codeSpan(text: string, max = GITHUB_EVIDENCE_MAX_CHARS): string 
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
-/** "2 of 3 work items match the spec"; IMP-2: and what it changes that should have stayed, because a host's list of checks shows no more than this. */
-export function verdictTitle(c: Pick<DriftCounts, 'items' | 'matches' | 'heldChanges'>): string {
+/** "2 of 3 work items match the spec"; IMP-2: and what it changes that should have stayed. */
+function itemsLine(c: Pick<DriftCounts, 'items' | 'matches' | 'heldChanges'>): string {
   const matches = c.items === 1 ? `${c.matches} of 1 work item matches the spec` : `${c.matches} of ${c.items} work items match the spec`
   return c.heldChanges ? `${matches}, but ${plural(c.heldChanges, 'changed file should stay as it is', 'changed files should stay as they are')}` : matches
+}
+
+/**
+ * The check's title. A host's list of checks shows no more than this, so when every item matches and the check is not a
+ * success all the same, it says why: "1 of 1 work item matches the spec, but 1 spec section would change".
+ */
+export function verdictTitle(c: Pick<DriftCounts, 'items' | 'matches'> & Partial<DriftCounts>): string {
+  if (c.heldChanges || c.matches < c.items) return itemsLine(c)
+  const others = [
+    ...(c.specUpdates ? [plural(c.specUpdates, 'spec section would change', 'spec sections would change')] : []),
+    ...(c.unexpected ? [plural(c.unexpected, 'change is covered by no linked item', 'changes are covered by no linked item')] : []),
+    ...(c.contractChanges ? [plural(c.contractChanges, 'breaking difference from an API contract', 'breaking differences from an API contract')] : []),
+  ]
+  return others.length > 0 ? `${itemsLine(c)}, but ${others.length > 2 ? `${others.slice(0, -1).join(', ')} and ${others.at(-1)}` : others.join(' and ')}` : itemsLine(c)
 }
 
 /** The counts in words (the whole summary of a public repository's check). */
@@ -62,7 +76,7 @@ export function countsLine(c: DriftCounts): string {
   const uncovered = c.uncovered === undefined ? '' : `; ${plural(c.uncovered, 'changed file no document covers', 'changed files no document covers')}`
   // DSI-1: absent when no API contract of the project names a file of the repository
   const contracts = c.contractChanges === undefined ? '' : `; ${plural(c.contractChanges, 'breaking difference from an API contract', 'breaking differences from an API contract')}`
-  return `${verdictTitle(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}${uncovered}${contracts}.`
+  return `${itemsLine(c)}: ${parts.join(', ')}. ${plural(c.specUpdates, 'spec section would change', 'spec sections would change')}; ${plural(c.unexpected, 'change no linked item covers', 'changes no linked item covers')}${uncovered}${contracts}.`
 }
 
 /** The heading of DSI-1's list of API files compared with their contracts. */
