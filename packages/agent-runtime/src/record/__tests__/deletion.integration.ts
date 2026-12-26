@@ -527,7 +527,7 @@ describe('the time that records stay', () => {
     expect((await ledger.claim({ ...claimOf(young), key: [ADA, old.runId] })).kind).toBe('claimed')
   })
 
-  test('an action of a deleted record is not done a second time, and its key says nothing about what was in it', async () => {
+  test.each([0, 1, 2])('an action of a deleted record is not done a second time, and its key says nothing about what was in it: its case was forgotten %i times before', async (times) => {
     await setDays(30)
     const old = await fullRun()
     const ledger = new PostgresLedger({ store: w.t.store, now: w.clock.now, keys: w.keys })
@@ -537,6 +537,7 @@ describe('the time that records stay', () => {
     await ledger.send('finance', taken.attempt.attemptId)
     await ledger.settle('finance', taken.attempt.attemptId, { state: 'done', output: null })
     w.clock.at = Date.now()
+    for (let time = 0; time < times; time++) expect(await deletePersonalData(options, 'finance', old.caseId, by)).toEqual([old.runId])
     expect((await keep()).deletedRuns).toBe(1)
     const rows = (await w.sql`select key from action_attempts where run_id = ${old.runId}`) as Array<{ key: string }>
     expect(rows.map(({ key }) => key)).toEqual(rows.map(() => expect.stringMatching(/^forgotten:test:[0-9a-f]{64}$/)))
