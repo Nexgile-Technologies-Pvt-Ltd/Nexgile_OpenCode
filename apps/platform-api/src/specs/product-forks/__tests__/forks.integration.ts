@@ -860,6 +860,19 @@ test('a stop at each step: what waits is gone, what is read is finished, and the
   const done = await read(s, [SUEDHAFEN], P.second)
   expect(prompts.length - before).toBe(1)
   expect(done.forks[1]).toMatchObject({ comparison: { state: 'done', startedBy: { id: P.second.userId } }, compared: { spentUsd: 0.75, estimate: null }, allowed: ['compare'] })
+
+  // stopped while the last one is read: nothing is left to go on with, so it is done
+  await ok(ask(s, { repositoryIds: [s.at[REPOS.Nordwind!]] }), 201)
+  await looks()
+  const last = comparisonOf(await table(s, P.editor), NORDWIND)
+  script = null
+  await ok(start(s, [last]))
+  await settle()
+  expect(states(await ok(stop(s, last)))[0]).toBe('Nordwind stopped')
+  script = scriptedModel
+  await settle()
+  const all = await table(s, P.editor)
+  expect([states(all)[0], all.forks[0]!.allowed]).toEqual(['Nordwind done', ['compare']])
 })
 
 test('answers that say nothing, and jobs that fail: the cell says why, the cost of every try counts, and only those are read again', async () => {

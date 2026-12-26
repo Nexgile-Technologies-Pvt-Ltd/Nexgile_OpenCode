@@ -87,14 +87,16 @@ async function startOne(env: ForkReadEnv, orgId: string, projectId: string): Pro
       async (tx) => {
         await lockForks(tx, projectId)
         const position = new Map((await readForks(tx, projectId)).map((f) => [f.repositoryId, f.position]))
-        const reading = (await readComparisons(tx, projectId)).filter((c) => c.state === 'reading').sort((a, b) => position.get(a.repositoryId)! - position.get(b.repositoryId)!)
-        const cells = Map.groupBy(await readCells(tx, reading.map((c) => c.id)), (c) => c.comparisonId)
+        // one that a person stopped ends as done too, when what the agent was at was the last of it
+        const open = (await readComparisons(tx, projectId)).filter((c) => c.state === 'reading' || (c.state === 'stopped' && c.error === null && c.startedAt !== null)).sort((a, b) => position.get(a.repositoryId)! - position.get(b.repositoryId)!)
+        const cells = Map.groupBy(await readCells(tx, open.map((c) => c.id)), (c) => c.comparisonId)
         const of = (c: ComparisonRow, state: CellRow['state']) => (cells.get(c.id) ?? []).filter((x) => x.state === state)
-        for (const c of reading) {
+        for (const c of open) {
           if (of(c, 'waiting').length > 0 || of(c, 'reading').length > 0) continue
           await writeComparison(tx, { ...c, state: 'done', error: null, errorSide: null, endedAt: at() }, at())
           await said(tx, env.events, null, c, 'done', { cells: of(c, 'done').length, findings: of(c, 'done').reduce((n, x) => n + x.findings.length, 0) })
         }
+        const reading = open.filter((c) => c.state === 'reading')
         if (reading.reduce((n, c) => n + of(c, 'reading').length, 0) >= FORK_LIMITS.atOnce) return 'over'
         const comparison = reading.find((c) => of(c, 'waiting').length > 0)
         if (!comparison) return 'over'
