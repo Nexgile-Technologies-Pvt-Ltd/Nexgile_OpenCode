@@ -27,6 +27,7 @@ You choose:
 
 Until you choose, only you see the text. The agent cannot send it another way: every tool that writes something for others waits
 in the same way. The audit log keeps your choice with your name and the time, and says how many files there were, not which.
+The agent is told the restricted files by their ids, never by name: so it keeps back what those files say and no more.
 
 Where you are asked:
 

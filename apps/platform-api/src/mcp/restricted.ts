@@ -15,7 +15,7 @@ import { SPECS_MCP_TOOLS, type SpecsMcpToolName } from '@nexgile/platform-client
 import type { RestrictedSources } from '@nexgile/platform-client'
 import { readableKnowledgeFiles } from '../knowledge/authz.ts'
 import { textArray } from '../modules/oauth/clients.ts'
-import { fileIdsIn, NAMED_MAX, peopleOf, restrictedAmong, saidOf } from '../specs/restricted/files.ts'
+import { fileIdsIn, NAMED_MAX, peopleOf, restrictedAmong, saidOf, type RestrictedFile } from '../specs/restricted/files.ts'
 import { keepText, PROGRAM_READS_MS, type HeldRow } from '../specs/restricted/held.ts'
 import { RESTRICTED_FLAG } from '../specs/restricted/switch.ts'
 import { callerKeyOf, type McpClientInfo, type McpPrincipal } from './actor.ts'
@@ -106,9 +106,21 @@ export function restrictedWords(s: RestrictedSources): string {
   return s.readers === null ? `${what} that not everybody of this project may read` : `${what} that only ${s.readers} of the ${s.people} people of this project may read`
 }
 
-const told = (said: RestrictedSources, tool: string, id: string, rest: string): string =>
-  `Not sent: this text rests on ${restrictedWords(said)}. The person it is for decides whether the project may see it, so the call of ${tool} waits for them (${id}). ` +
-  `Do not make it again, and do not write what the files say anywhere else. ${rest}`
+/** Files named to the agent; a longer list says how many more. */
+const IDS_TOLD = 10
+/**
+ * Which files they are, by id and never by name: the agent has the ids beside what it read, and without them it takes some other
+ * file for the restricted one and keeps that one's words back (#1116).
+ */
+const idsOf = (files: readonly Pick<RestrictedFile, 'id'>[]): string => {
+  const ids = files.slice(0, IDS_TOLD).map((f) => f.id)
+  const more = files.length - ids.length
+  return `${ids.length === 1 ? 'file' : 'files'} ${ids.join(', ')}${more > 0 ? ` and ${more} more` : ''}`
+}
+
+const told = (said: RestrictedSources, files: readonly RestrictedFile[], tool: string, id: string, rest: string): string =>
+  `Not sent: this text rests on ${restrictedWords(said)} (${idsOf(files)}). The person it is for decides whether the project may see it, so the call of ${tool} waits for them (${id}). ` +
+  `Do not make it again, and do not write what ${files.length === 1 ? 'that file says' : 'those files say'} anywhere else. What you read in other places you may say. ${rest}`
 
 interface Asking {
   orgId: string
@@ -230,7 +242,7 @@ export async function askBefore(deps: McpToolDeps, ctx: McpToolContext, tool: st
         : turn.automation
           ? 'Say in your answer that it waits, and for whom.'
           : 'They see it with Send anyway, Leave out and Cancel under your answer. Say in your answer that it waits for them.'
-      return { kind: 'held', ...kept, message: told(said, tool, kept.id, rest) }
+      return { kind: 'held', ...kept, message: told(said, files, tool, kept.id, rest) }
     },
     { userId, name: 'mcp.restricted.hold' },
   )

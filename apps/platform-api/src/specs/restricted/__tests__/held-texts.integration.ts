@@ -42,6 +42,9 @@ describe('an answer of Ask the agent', () => {
     // owner, colleague (an Admin of the organisation), editor and viewer
     expect(refused.text).toContain('a knowledge file that only 2 of the 4 people of this project may read')
     expect(refused.text).not.toContain('contract.md')
+    // which file it is, as the agent knows it: it kept back the words of an open file before, and called that one restricted
+    expect(refused.text).toContain(`(file ${ids.contract!})`)
+    expect(refused.text).toContain('What you read in other places you may say.')
     expect(await shown()).toEqual(before)
 
     // the person sees it whole, with the files that they may read by name
