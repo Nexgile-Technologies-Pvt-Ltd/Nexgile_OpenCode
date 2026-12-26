@@ -105,6 +105,8 @@ describe('core built-in modes (MSH-02)', () => {
     // How many threads an ask makes is the coordinator's judgement of the request (the person's own
     // split wins), never a set count or a fixed example to copy
     expect(COORDINATOR_PROMPT).toContain('How many threads that makes depends on the request, never on a set count');
+    // A person who asks for a thread gets one, also for what the coordinator could look up itself
+    expect(COORDINATOR_PROMPT).toContain('except when the person asks for a thread ("start a thread that reads the README"): then it is new work, however small it is');
     expect(COORDINATOR_PROMPT).toContain('When the person says how to split it');
     expect(COORDINATOR_PROMPT).toContain('A smaller ask starts at once, even when one thread waits for another');
     expect(COORDINATOR_PROMPT).toContain('Whether an ask is big is your judgement of how much it holds, not a number of threads');
