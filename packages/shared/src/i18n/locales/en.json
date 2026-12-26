@@ -8579,7 +8579,7 @@
   "specs.agent.errors.targetGone": "The document or its spec was deleted before the agent started.",
   "specs.agent.errors.timeout": "The agent took too long and was stopped. No changes were suggested.",
   "specs.agent.errors.tooManyPending": "This document already has too many suggestions waiting. Accept or reject some, then try again.",
-  "specs.agent.errors.turnFailed": "The agent stopped with an error before it finished. Try again, or ask an organisation admin to check the organisation's AI connection.",
+  "specs.agent.errors.turnFailed": "The agent stopped with an error before it finished. Try again. If it keeps happening, ask an organisation admin to check the organisation's AI connection.",
   "specs.agent.errors.turnFailed_personalSpace": "The agent stopped with an error before it finished. Try again, or check the AI connection in your personal space's settings.",
   "specs.agent.errors.unavailable": "The service is busy. Try again in a moment.",
   "specs.agent.errors.unexpected": "Something went wrong. Try again.",

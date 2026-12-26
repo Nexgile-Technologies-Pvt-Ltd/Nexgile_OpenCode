@@ -137,7 +137,7 @@ queued before an owner turned it off ends **Refused** (`no_ai_connection`) witho
 | The Agent tab says | What happened | What to do |
 |---|---|---|
 | "The agent's answer held no document, so nothing was suggested." | The model answered without a document, or with one cut off. | Try again; a more specific instruction helps. |
-| "The agent stopped with an error before it finished." | The model or the runner failed the turn (an expired key, a model that does not exist, the provider down). | Try again, or ask an organisation admin to check the organisation's shared AI connection ([organisation-ai.md](../cloud/organisation-ai.md)). |
+| "The agent stopped with an error before it finished." | The model or the runner failed the turn (an expired key, a model that does not exist, the provider down, a runner without memory left). | Try again. If it keeps happening, ask an organisation admin to check the organisation's shared AI connection ([organisation-ai.md](../cloud/organisation-ai.md)). |
 | "The agent could not be reached." | The project's agent workspace did not answer after 4 attempts. | Try again in a few minutes. |
 | "The agent could not start, because a limit of the plan is reached." | The plan has no room for the project's agent workspace, which counts as a workspace, or another limit of the plan is reached. | Delete a workspace that nobody needs, or ask an owner or admin for a larger plan. |
 | "The agent stopped or could not start, because the workspaces have used the time that the plan allows in a month." | The agent sleeps when nobody asks it anything, and waking it needs runner time ([usage-and-quotas.md](../cloud/usage-and-quotas.md)). | Wait for the next month, or ask an owner or admin for a larger plan. |
