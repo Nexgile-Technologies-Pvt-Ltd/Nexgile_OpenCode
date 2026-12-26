@@ -29,7 +29,7 @@ const RELEASE_FLOW = {
   nodes: [
     { id: 'plan', kind: 'shape', text: 'Plan the release' },
     { id: 'branch', kind: 'shape', text: 'Cut the branch' },
-    { id: 'test', kind: 'shape', text: 'Run the tests' },
+    { id: 'test', kind: 'shape', text: 'Run the tests: ReleaseDispatcherServiceTest.dispatch()' },
     { id: 'notes', kind: 'sticky', text: 'Write release notes', color: 'yellow' },
     { id: 'ship', kind: 'shape', text: 'Ship' },
     { id: 'announce', kind: 'text', text: 'Announce' },
@@ -198,6 +198,9 @@ test('whiteboard artifacts: a laid-out release flow, drag with connectors, the p
         expect(a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true)
       }
     }
+    // A long name from the code breaks inside its shape; it was cut off at both sides
+    const label = await whiteboard.locator('[data-wb-node="test"] > div').first().evaluate(el => [el.scrollWidth, el.clientWidth])
+    expect(label[0]).toBeLessThanOrEqual(label[1]!)
     // Accessible names: what each node is and says
     await expect(whiteboard.getByRole('button', { name: 'Shape: Plan the release' })).toBeVisible()
     await expect(whiteboard.getByRole('button', { name: 'Sticky note: Write release notes' })).toBeVisible()
