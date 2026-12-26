@@ -107,7 +107,7 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
         const result = { kind: 'done' as const, at: at.toISOString(), version: null }
         if (call.onlyPages === undefined) {
           const { documents, notes } = await readAll(hits.slice(0, MOST_DOCUMENTS), reading())
-          const found = answerOf(question, documents, limit, schema)
+          const found = await answerOf(question, documents, limit, schema, { signal: system.signal })
           const why = (one: Document): LeftOut | null => ('unread' in one ? 'not_read' : found.shown.has(one) ? null : 'no_room')
           return { ...result, output: fitted(schema, found.output, system.name), more: found.more || more, notes: [...found.notes, ...notes], documents: documents.map((one) => foundOf(one, why(one))) }
         }
@@ -122,7 +122,7 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
           looked += room
         }
         const usable = documents.filter(isUsable)
-        const found = answerOf(question, usable, limit, schema, { isForDecision: true })
+        const found = await answerOf(question, usable, limit, schema, { isForDecision: true, signal: system.signal })
         // one that has every word can say something else, so whoever decides has to know that it was not read
         const unread = approved.slice(looked).filter((hit) => hit.hasEveryWord)
         const waiting = await readAll(unread.slice(0, MOST_DOCUMENTS), { ...reading(), withText: false, isNeeded: true })
@@ -138,10 +138,12 @@ export function createSharePointConnector({ reader = createDocumentReader(), ...
           if (!isUsable(one)) return versions.has(one.page) ? 'other_version' : 'not_approved'
           return 'unread' in one ? 'not_read' : found.shown.has(one) ? null : 'no_room'
         }
+        const read: FoundDocument[] = []
+        for (const one of documents) read.push(foundOf(one, why(one), isUsable(one) && 'parts' in one ? await bestParts(question, one, system.signal) : []))
         return {
           ...result, output: fitted(schema, found.output, system.name), more: found.more || more || approved.length > looked, notes: found.notes,
           documents: [
-            ...documents.map((one) => foundOf(one, why(one), isUsable(one) && 'parts' in one ? bestParts(question, one) : [])),
+            ...read,
             // one that could be used and has only some of the words fits less than those that were read: `more` says that there are such
             ...[...waiting.documents, ...named.documents.filter((one) => !isUsable(one))].map((one) => foundOf(one, why(one))),
           ],

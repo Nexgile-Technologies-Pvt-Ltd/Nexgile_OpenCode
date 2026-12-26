@@ -10,8 +10,11 @@ const MARK = '[struck out: '
 
 export const struck = (text: string): string => BEGIN + text + END
 
-/** The words of a document, in which these signs mean nothing: some fonts have a picture at their place. */
-export const plainWords = (text: string): string => text.replace(/[\uE000\uE001]/g, '')
+/**
+ * The words of a document, in which these signs mean nothing: some fonts have a picture at their place. The sign 0 and half of a sign stand
+ * as one that cannot be read. No text goes to `struck` or to `Blocks` before.
+ */
+export const plainWords = (text: string): string => text.replace(/[\uE000\uE001]/g, '').replaceAll('\0', '\uFFFD').toWellFormed()
 
 /** How many characters a text has when its signs are written out. */
 export const writtenLength = (text: string): number => text.length + (text.split(BEGIN).length - 1) * (MARK.length - 1)
@@ -27,12 +30,17 @@ export function eachStruck(pieces: readonly string[]): string[] {
   })
 }
 
-/** The text as an agent reads it. */
+/** The text as an agent reads it. No pattern here looks for an end that may not be there: with many beginnings, that takes hours. */
 export function written(text: string): string {
   if (!/[\uE000\uE001]/.test(text)) return text
   return plainWords(text
     .replace(/\uE001(\s*)\uE000/g, '$1')
-    .replace(/\uE000(\s*)([^\uE000\uE001]*?)(\s*)\uE001/g, (_, before: string, words: string, after: string) => (words === '' ? before + after : `${before}${MARK}${inBrackets(words)}]${after}`)))
+    .replace(/\uE000([^\uE000\uE001]*)\uE001/g, (_, inside: string) => {
+      const words = inside.trim()
+      if (words === '') return inside
+      const from = inside.indexOf(words)
+      return `${inside.slice(0, from)}${MARK}${inBrackets(words)}]${inside.slice(from + words.length)}`
+    }))
     .replace(/ {2,}/g, ' ').replace(/ ?\n ?/g, '\n').trim()
 }
 

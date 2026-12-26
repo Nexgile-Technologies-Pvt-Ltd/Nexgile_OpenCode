@@ -40,9 +40,13 @@ export interface FileText {
   /** What of the file is not in the blocks, in plain words. */
   notes: string[]
 }
-export type Converted = FileText | { kind: 'unreadable'; why: Unreadable }
+export interface NotRead {
+  kind: 'unreadable'
+  why: Unreadable
+}
+export type Converted = FileText | NotRead
 
-export const unreadable = (why: Unreadable): Converted => ({ kind: 'unreadable', why })
+export const unreadable = (why: Unreadable): NotRead => ({ kind: 'unreadable', why })
 
 /** More text than this is not kept: about 2,000 pages. */
 export const MOST_CHARACTERS = 6_000_000

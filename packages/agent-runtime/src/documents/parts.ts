@@ -1,11 +1,14 @@
 /** A text is cut into parts, each with the place where it stands, and the parts that fit a question best are chosen from several documents. */
-import type { FileText } from './blocks.ts'
+import { Turns } from '../clock/index.ts'
+import type { Converted, FileText, NotRead } from './blocks.ts'
 import { eachStruck, written, writtenLength } from './struck.ts'
-import { likeness, wordsOf } from './words.ts'
+import { Finder, wordsOf } from './words.ts'
 
 /** About 300 words: enough to be understood alone, and small enough that ten of them can be read. */
 const PART_CHARACTERS = 1_600
 const MOST_PLACE = 200
+/** Parts of one document. A text of 2,000 pages has less than half of that, one of very many small chapters can have more. */
+export const MOST_PARTS = 10_000
 
 export interface Part {
   /** "Returns > Exceptions", "Page 4" or "Line 12", as the document allows. */
@@ -14,7 +17,18 @@ export interface Part {
   text: string
 }
 
-export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' | 'head' | 'tables'>): Part[] {
+/** A file whose text is cut already: this is what leaves the process that reads it. */
+export type ReadFile = { kind: 'text'; parts: Part[]; notes: string[] } | NotRead
+
+export function cut(read: Converted): ReadFile {
+  if (read.kind === 'unreadable') return read
+  const parts = partsOf(read, MOST_PARTS + 1)
+  if (parts.length <= MOST_PARTS) return { kind: 'text', parts, notes: read.notes }
+  return { kind: 'text', parts: parts.slice(0, MOST_PARTS), notes: [...read.notes, `The document has very many chapters or pages. Only its first ${MOST_PARTS.toLocaleString('en-US')} parts were read.`] }
+}
+
+/** `most`: with more parts than this, the end of the text is not looked at. */
+export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' | 'head' | 'tables'>, most = Infinity): Part[] {
   const parts: Part[] = []
   const headings: Array<{ level: number; text: string }> = []
   let text = ''
@@ -24,10 +38,11 @@ export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' |
     text = ''
   }
   for (const block of blocks) {
+    if (parts.length >= most) return parts
     if (block.level !== undefined) {
       flush()
       while (headings.length > 0 && headings.at(-1)!.level >= block.level) headings.pop()
-      headings.push({ level: block.level, text: written(block.text).replaceAll('\n', ' ') })
+      headings.push({ level: block.level, text: written(block.text).slice(0, MOST_PLACE).replaceAll('\n', ' ') })
       continue
     }
     const here = placeOf(headings, block.page, block.line)
@@ -63,7 +78,7 @@ function piecesOf(text: string): string[] {
   if (writtenLength(text) <= PART_CHARACTERS) return [written(text)]
   const pieces: string[] = []
   let rest = text
-  while (writtenLength(rest) > PART_CHARACTERS) {
+  while (rest.length > PART_CHARACTERS || writtenLength(rest) > PART_CHARACTERS) {
     const marks = writtenLength(rest.slice(0, PART_CHARACTERS)) - PART_CHARACTERS
     const most = Math.max(PART_CHARACTERS / 2, PART_CHARACTERS - Math.max(0, marks))
     const first = rest.slice(0, most)
@@ -86,31 +101,87 @@ export interface Chosen<T> extends Part {
 const IN_PLACE = 0.6
 const IN_TITLE = 0.3
 
+export interface Choice<T> {
+  chosen: Chosen<T>[]
+  /** Whether others fit the question, too. */
+  more: boolean
+}
+
+interface Scored {
+  part: Part
+  /** The place of its document in the order of the search, and its own in the document. */
+  rank: number
+  at: number
+  /** Its words. */
+  length: number
+  /** How often each word of the question was found, by its number. What was not found is not here. */
+  found: Array<[word: number, much: number]>
+  score: number
+}
+
+const isBefore = (a: Scored, b: Scored): boolean => (b.score - a.score || a.rank - b.rank || a.at - b.at) < 0
+
+/** The best ones, the best first. A search can find a hundred thousand parts, and an answer has room for some of them. */
+class Best {
+  readonly all: Scored[] = []
+  constructor(private readonly most: number) {}
+
+  add(one: Scored): void {
+    if (this.all.length === this.most && !isBefore(one, this.all.at(-1)!)) return
+    this.all.splice(this.all.findLastIndex((other) => !isBefore(one, other)) + 1, 0, one)
+    if (this.all.length > this.most) this.all.pop()
+  }
+}
+
 /**
  * The parts that fit the question best, the best first. A word counts more when few parts have it. `documents` stand in the order of the
  * search: of a document in which no word of the question is found, its beginning comes, because the search knows more words than this does.
+ *
+ * `isFromEach`: each document gives its best part before one gives a second one. The documents can be large and the question long, so
+ * whatever else the program does goes on meanwhile.
  */
-export function chooseParts<T extends { title: string }>(question: string, documents: ReadonlyArray<{ of: T; parts: readonly Part[] }>, most: number): { chosen: Chosen<T>[]; more: boolean } {
-  const asked = [...new Set(wordsOf(question))]
-  const all = documents.flatMap(({ of, parts }, rank) => parts.map((part, at) => {
-    const [text, place, title] = [part.text, part.place, of.title].map(wordsOf) as [string[], string[], string[]]
-    return { of, part, rank, at, length: text.length, found: asked.map((word) => countIn(word, text) + IN_PLACE * Math.min(1, countIn(word, place)) + IN_TITLE * Math.min(1, countIn(word, title))) }
-  }))
-  const usual = all.reduce((sum, { length }) => sum + length, 0) / Math.max(1, all.length)
-  const weights = asked.map((_, i) => {
-    const having = all.filter(({ found }) => found[i]! > 0).length
-    return Math.log(1 + (all.length - having + 0.5) / (having + 0.5))
-  })
-  const scored = all.map((one) => ({
-    ...one,
-    // a word that comes ten times does not count ten times, and a long part has more words by itself
-    score: one.found.reduce((sum, count, i) => sum + weights[i]! * ((count * 2.2) / (count + 1.2 * (0.25 + (0.75 * one.length) / Math.max(1, usual)))), 0),
-  }))
-  const hasWords = new Set(scored.filter(({ score }) => score > 0).map(({ rank }) => rank))
-  const fitting = scored.filter(({ score, rank, at }) => score > 0 || (at === 0 && !hasWords.has(rank)))
-  fitting.sort((a, b) => b.score - a.score || a.rank - b.rank || a.at - b.at)
-  return { chosen: fitting.slice(0, most).map(({ of, part }) => ({ of, ...part })), more: fitting.length > most }
-}
+export async function chooseParts<T extends { title: string }>(question: string, documents: ReadonlyArray<{ of: T; parts: readonly Part[] }>, most: number, { isFromEach = false, signal }: { isFromEach?: boolean; signal?: AbortSignal } = {}): Promise<Choice<T>> {
+  const turns = new Turns(signal)
+  const finder = new Finder(wordsOf(question))
+  const having = new Float64Array(finder.size)
+  const all: Scored[] = []
+  let words = 0
+  for (const [rank, { of, parts }] of documents.entries()) {
+    const title = finder.countIn(wordsOf(of.title))
+    let [place, inPlace] = ['', finder.countIn([])]
+    for (const [at, part] of parts.entries()) {
+      if (turns.isOver) await turns.rest()
+      if (part.place !== place) [place, inPlace] = [part.place, finder.countIn(wordsOf(part.place))]
+      const own = wordsOf(part.text)
+      const text = finder.countIn(own)
+      const found = [...new Set([...text.keys(), ...inPlace.keys(), ...title.keys()])].sort((a, b) => a - b)
+        .map((word): [number, number] => [word, (text.get(word) ?? 0) + IN_PLACE * Math.min(1, inPlace.get(word) ?? 0) + IN_TITLE * Math.min(1, title.get(word) ?? 0)])
+      for (const [word] of found) having[word]!++
+      words += own.length
+      all.push({ part, rank, at, length: own.length, found, score: 0 })
+    }
+  }
 
-/** How often the word, or another form of it, is among these. */
-const countIn = (word: string, words: readonly string[]): number => words.reduce((sum, one) => sum + likeness(word, one), 0)
+  const usual = words / Math.max(1, all.length)
+  const weights = Array.from(having, (count) => Math.log(1 + (all.length - count + 0.5) / (count + 0.5)))
+  const best = new Best(most)
+  /** The best one of each document. */
+  const firsts = new Map<number, Scored>()
+  let fitting = 0
+  const take = (one: Scored): void => {
+    fitting++
+    best.add(one)
+    const first = firsts.get(one.rank)
+    if (!first || isBefore(one, first)) firsts.set(one.rank, one)
+  }
+  for (const one of all) {
+    if (turns.isOver) await turns.rest()
+    // a word that comes ten times does not count ten times, and a long part has more words by itself
+    one.score = one.found.reduce((sum, [word, count]) => sum + weights[word]! * ((count * 2.2) / (count + 1.2 * (0.25 + (0.75 * one.length) / Math.max(1, usual)))), 0)
+    if (one.score > 0) take(one)
+  }
+  for (const [rank, { parts }] of documents.entries()) if (!firsts.has(rank) && parts.length > 0) take({ part: parts[0]!, rank, at: 0, length: 0, found: [], score: 0 })
+
+  const wanted = isFromEach ? [...new Set([...[...firsts.values()].sort((a, b) => (isBefore(a, b) ? -1 : 1)), ...best.all])].slice(0, most).sort((a, b) => (isBefore(a, b) ? -1 : 1)) : best.all
+  return { chosen: wanted.map(({ part, rank }) => ({ of: documents[rank]!.of, ...part })), more: fitting > most }
+}

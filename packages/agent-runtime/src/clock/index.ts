@@ -2,6 +2,7 @@ import type { Clock } from '../contracts/index.ts'
 
 export { pause } from './pause.ts'
 export { SAME_TIME_MS, SharedClock, type SharedClockParts } from './shared.ts'
+export { atOnce, inTurns, Turns } from './turns.ts'
 
 /** `setTimeout` takes 24.8 days at most, and does more at once. Longer waits are cut into pieces. */
 const LONGEST = 2 ** 31 - 1

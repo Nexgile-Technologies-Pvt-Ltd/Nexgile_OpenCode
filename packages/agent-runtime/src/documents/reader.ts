@@ -4,8 +4,9 @@
  */
 import { fileURLToPath } from 'node:url'
 import { ownProcess } from '../own-process/index.ts'
-import { unreadable, type Converted } from './blocks.ts'
+import { unreadable } from './blocks.ts'
 import type { Form } from './convert.ts'
+import type { ReadFile } from './parts.ts'
 
 /** So many files are read at the same time by one program. The others wait. */
 const AT_ONCE = 3
@@ -22,8 +23,8 @@ export interface DocumentReaderOptions {
 }
 
 export interface DocumentReader {
-  /** The text of a file. Rejects only when the signal ends it. */
-  read(form: Form, bytes: Uint8Array, signal?: AbortSignal): Promise<Converted>
+  /** The text of a file, in parts. Rejects only when the signal ends it. */
+  read(form: Form, bytes: Uint8Array, signal?: AbortSignal): Promise<ReadFile>
 }
 
 export function createDocumentReader({ mostMs = MOST_MS, mostMemory = MOST_MEMORY, child = CHILD }: DocumentReaderOptions = {}): DocumentReader {
@@ -31,7 +32,7 @@ export function createDocumentReader({ mostMs = MOST_MS, mostMemory = MOST_MEMOR
   return {
     async read(form, bytes, signal) {
       const answer = await readers.run(bytes, { args: [form], ...(signal && { signal }) })
-      if (answer.ok) return JSON.parse(answer.said) as Converted
+      if (answer.ok) return JSON.parse(answer.said) as ReadFile
       // it says itself when a file is damaged; when it ends in another way, the file has brought it down
       return unreadable(answer.why === 'too_much' ? 'too_much' : 'damaged')
     },

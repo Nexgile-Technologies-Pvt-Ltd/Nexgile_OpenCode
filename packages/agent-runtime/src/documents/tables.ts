@@ -225,7 +225,7 @@ const overAt = ({ over, rows }: Table, { places }: Row): Place | undefined => {
   const found = over.get(places.length)
   return found && found.last >= rows ? found : undefined
 }
-const lineOf = (inside: readonly Block[]): string => inside.map(({ text }) => text.replace(/\s*\n\s*/g, ' ').trim()).filter((text) => text !== '').join(' ')
+const lineOf = (inside: readonly Block[]): string => inside.flatMap(({ text }) => text.split('\n')).map((line) => line.trim()).filter((line) => line !== '').join(' ')
 const again = (text: string): string => (text.length <= MOST_AGAIN ? text : `${eachStruck([text.slice(0, MOST_AGAIN).toWellFormed()])[0]}…`)
 
 /** A cell with a chapter, a long text or a table of its own in it. */

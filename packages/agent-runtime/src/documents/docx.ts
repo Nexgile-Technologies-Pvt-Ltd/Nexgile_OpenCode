@@ -97,7 +97,7 @@ function stylesOf(styles: string): Styles {
 /** Deleted, moved to another place, and the older form of a drawing that stands beside its new one. */
 const LEFT = new Set(['del', 'moveFrom', 'Fallback', 'pPrChange', 'rPrChange', 'tblPrChange', 'tblPrExChange', 'trPrChange', 'tcPrChange'])
 
-const markOf = (attributes: Attributes) => `[footnote ${valueOf(attributes, 'id')}]`
+const markOf = (attributes: Attributes) => `[footnote ${plainWords(valueOf(attributes, 'id') ?? '')}]`
 
 /** What is open while the document is read. A text box stands in the middle of another paragraph. */
 interface Paragraph {

@@ -66,7 +66,10 @@ export function addHtml(html: string, blocks: Blocks): void {
     onclosetag(name) {
       const { isHidden: wasHidden = false, isStruck = false } = open.pop() ?? {}
       if (name === 'style' && rules !== null) {
-        for (const [, names, rule] of rules.matchAll(/([^{}]*)\{([^{}]*)\}/g)) if (LINE_THROUGH.test(rule!)) for (const [, one] of names!.matchAll(/(?:^|,)\s*[a-z]*\.([\w-]+)\s*(?=,|$)/gi)) struckClasses.add(one!)
+        for (const rule of rules.split('}')) {
+          const [names, look] = rule.split('{').slice(-2)
+          if (look !== undefined && LINE_THROUGH.test(look)) for (const [, one] of names!.matchAll(/(?:^|,)\s*[a-z]*\.([\w-]+)\s*(?=,|$)/gi)) struckClasses.add(one!)
+        }
         rules = null
       }
       if (hidden === 0) {

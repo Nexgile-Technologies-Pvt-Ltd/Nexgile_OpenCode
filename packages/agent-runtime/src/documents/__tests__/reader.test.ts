@@ -12,7 +12,7 @@ let count = 0
 /** A process that does something else. `say` answers as the real one does. */
 function child(code: string): string {
   const path = join(folder, `child-${++count}.ts`)
-  writeFileSync(path, `const say = (text: string) => Bun.write(Bun.stdout, JSON.stringify({ kind: 'text', notes: [], blocks: [{ text }] }))\n${code}\nexport {}\n`)
+  writeFileSync(path, `const say = (text: string) => Bun.write(Bun.stdout, JSON.stringify({ kind: 'text', notes: [], parts: [{ place: '', text }] }))\n${code}\nexport {}\n`)
   return path
 }
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -35,7 +35,7 @@ describe('the process', () => {
     const reader = createDocumentReader({ child: child(`await say(JSON.stringify({ names: Object.keys(process.env), form: process.argv[2], text: await Bun.stdin.text() }))`) })
     const result = await reader.read('markdown', bytes('# x'))
     delete process.env.MADE_UP_SECRET
-    const { names, form, text } = JSON.parse(result.kind === 'text' ? result.blocks[0]!.text : '')
+    const { names, form, text } = JSON.parse(result.kind === 'text' ? result.parts[0]!.text : '')
     expect([form, text]).toEqual(['markdown', '# x'])
     expect(names.filter((name: string) => !/^(BUN_RUNTIME_TRANSPILER_CACHE_PATH|SystemRoot)$/.test(name))).toEqual([])
   })
@@ -84,7 +84,7 @@ describe('the process', () => {
     await readings[0]
     while (!isOpen('e')) await Bun.sleep(5)
     for (const name of ['b', 'c', 'e']) writeFileSync(`${open}${name}.go`, '')
-    expect((await Promise.all([...readings, fifth])).map((result) => result.kind === 'text' && result.blocks[0]!.text)).toEqual(['a', 'b', 'c', 'e'])
+    expect((await Promise.all([...readings, fifth])).map((result) => result.kind === 'text' && result.parts[0]!.text)).toEqual(['a', 'b', 'c', 'e'])
     expect(isOpen('d')).toBe(false)
   })
 })
@@ -93,12 +93,12 @@ describe('the real process', () => {
   const reader = createDocumentReader()
   test('reads a PDF, a Word file and a page', async () => {
     expect(await Promise.all([reader.read('pdf', pdfFile([{ lines: ['Returns'] }])), reader.read('docx', docxFile(paragraph('Fees'))), reader.read('html', bytes('<h1>注文</h1>'))])).toEqual([
-      { kind: 'text', blocks: [{ text: 'Returns', page: 1 }], notes: [] }, { kind: 'text', blocks: [{ text: 'Fees' }], notes: [] }, { kind: 'text', blocks: [{ text: '注文', level: 1 }], notes: [] },
+      { kind: 'text', parts: [{ text: 'Returns', place: 'Page 1' }], notes: [] }, { kind: 'text', parts: [{ text: 'Fees', place: '' }], notes: [] }, { kind: 'text', parts: [{ text: '注文', place: '' }], notes: [] },
     ])
   })
 
   test('a file of 20 MB goes in and comes out', async () => {
     const result = await reader.read('text', bytes('Rules '.repeat(3_500_000)))
-    expect(result.kind === 'text' && [result.blocks.length, result.blocks[0]!.text.length, result.notes.length]).toEqual([1, 6_000_000, 1])
+    expect(result.kind === 'text' && [result.parts.map(({ text }) => text).join(' ').length, result.notes.length]).toEqual([5_999_999, 1])
   })
 })

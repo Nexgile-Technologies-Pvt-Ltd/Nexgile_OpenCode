@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { zipSync } from 'fflate'
 import type { Converted, FileText } from '../blocks.ts'
 import { convert, formOf, type Form } from '../convert.ts'
-import { partsOf } from '../parts.ts'
+import { cut, partsOf } from '../parts.ts'
 import { docxFile, heading, lockedDocx, oldWord, paragraph, pdfFile, run, table } from './files.ts'
 
 const bytes = (text: string) => new TextEncoder().encode(text)
@@ -179,4 +179,88 @@ describe('plain text', () => {
     expect(blocks.reduce((sum, { text }) => sum + text.length, 0)).toBeLessThanOrEqual(6_000_000)
     expect(notes).toEqual(['The document is very long. Only its first 6 million characters were read.'])
   })
+})
+
+describe('a file that is made to do harm, or only odd', () => {
+  // the reader marks what is struck out with these two, and fonts of symbols use them for pictures
+  const [A, B] = ['\uE000', '\uE001']
+
+  test('a sign of the file is never one of the reader: what has no line through it is not struck out', async () => {
+    const told = 'Refunds within 30 days hold'
+    const words = `Refunds within ${A} 30 days ${B} hold`
+    expect(await partsIn('text', words)).toEqual([`Line 1: ${told}`])
+    expect(await partsIn('table', `a;${A}b${B}\n${words}`)).toEqual([`Line 2: a;b\n${told}`])
+    expect(await partsIn('html', `<p>${words}</p>`)).toEqual([`: ${told}`])
+    expect(await partsIn('html', '<p>Refunds within &#xE000; 30 days &#xE001; hold<img alt="&#xE000;x&#xE001;" src="x.png"></p>')).toEqual([`: ${told} [picture: x]`])
+    expect(await partsIn('docx', docxFile(paragraph(words)))).toEqual([`: ${told}`])
+    expect(await partsIn('docx', docxFile(paragraph(run('A')).replace('>A<', '>&#xE000;30&#xE001;<')))).toEqual([': 30'])
+  })
+
+  test('a real line through the words is still told, also beside such a sign', async () => {
+    expect(await partsIn('html', `<p>${B}Within <s>14 ${A}</s><s>days ${B}</s> 30 days${A}</p>`)).toEqual([': Within [struck out: 14 days] 30 days'])
+    expect(await partsIn('docx', docxFile(paragraph(run(`Within ${A}`) + run(`14${B}`, '<w:strike/>') + run(' ', '<w:strike/>') + run('30 days'))))).toEqual([': Within [struck out: 14] 30 days'])
+  })
+
+  test('what cannot be saved stands as a sign that cannot be read', async () => {
+    expect((await partsIn('text', `${'x'.repeat(10_000)}\n\n30\0days`)).at(-1)).toEndWith('x\n30\uFFFDdays')
+    expect((await partsIn('html', '<p>30&#xD800;days&#0;</p>'))[0]!.isWellFormed()).toBe(true)
+  })
+
+  test('the first line of a table is cut where it stands before each part, and it stands whole among them', async () => {
+    const columns = Array.from({ length: 1_000 }, (_, i) => `column ${i}`).join(';')
+    const file = await textOf('table', `${columns}\n${'1;2;3\n'.repeat(1_000)}`)
+    expect([file.head, file.notes]).toEqual([columns.slice(0, 1_600), ['The first line of the table is very long. Only its first 1,600 characters stand before each part.']])
+    const parts = partsOf(file)
+    expect(Math.max(...parts.map(({ text }) => text.length))).toBeLessThanOrEqual(3_202)
+    expect(parts.map(({ text }) => text.slice(1_601)).join('')).toContain('column 999')
+    // only a first line, and a line of the greatest length that is not cut
+    expect((await textOf('table', columns)).notes).toEqual([])
+    expect(await textOf('table', `${'a'.repeat(1_600)}\nb`)).toMatchObject({ head: 'a'.repeat(1_600), notes: [], blocks: [{ text: 'b', line: 2 }] })
+  })
+
+  test('of very many small chapters, the first ones are read, and it is told', async () => {
+    const chapters = (count: number) => Array.from({ length: count }, (_, i) => `# ${i}\n\nx\n`).join('\n')
+    const many = cut(await textOf('markdown', chapters(10_001)))
+    expect(many.kind === 'text' && [many.parts.length, many.parts.at(-1), many.notes]).toEqual([10_000, { place: '9999', text: 'x' }, ['The document has very many chapters or pages. Only its first 10,000 parts were read.']])
+    expect(cut(await textOf('markdown', chapters(10_000)))).toMatchObject({ notes: [] })
+    expect(cut(await read('text', ' '))).toEqual({ kind: 'unreadable', why: 'empty' })
+  })
+
+  test('the signs at the end of a heading go, and those of a word stay', async () => {
+    expect((await textOf('markdown', '# Returns ##\n\n## C#\n\n### # #\n\n#  A  B  \n\n#no heading\n\n# ')).blocks).toEqual([
+      { text: 'Returns', level: 1, line: 1 }, { text: 'C#', level: 2, line: 3 }, { text: '#', level: 3, line: 5 }, { text: 'A B', level: 1, line: 7 }, { text: '#no heading', line: 9 }, { text: '#', line: 11 },
+    ])
+  })
+
+  const SIGNS = [A, B, `${A} `, `${B} `, ' ', '\t', '\n', '\n ', ' \n', '\u00a0', '\uFEFF', '\0', '#', '# ', '# a ', '`', '```\n', '~~a ', '~~a~~ ', '>', '> ', '|', ';', '"', '&', '&amp;', '&#xE000;', '<', '<p>', '<s>', '<s> </s>', '<table><tr><td>', '<!--', '<h1>', '<p style="', ';display:', '返', '\u0301', '😀', '[struck out: ']
+  const around: Record<string, Array<(many: string) => string>> = { text: [(many) => `a${many}b\nc`], markdown: [(many) => `# a${many}b\nc`], table: [(many) => `a${many}b\nc${many}`], html: [(many) => `<p>a</p>${many}`, (many) => `<p style="${many}">b</p>`, (many) => `<style>${many}</style><p>b</p>`, (many) => `<pre><s>a${many}b</s></pre>`, (many) => `<table><tr><td><pre>a${many}b</pre></td><td>c</td></tr></table>`] }
+  test.each(['text', 'markdown', 'table', 'html'] as const)('%s: no sign that is repeated makes the reading long', async (form) => {
+    const slow: string[] = []
+    for (const sign of SIGNS) {
+      const many = sign.repeat(Math.ceil(300_000 / Buffer.byteLength(sign)))
+      for (const file of around[form]!) {
+        const begun = performance.now()
+        await read(form, file(many))
+        if (performance.now() - begun > 2_500) slow.push(`${JSON.stringify(sign)}: ${Math.round(performance.now() - begun)} ms`)
+      }
+    }
+    expect(slow).toEqual([])
+  }, 120_000)
+
+  test('a line that only nearly divides the head of a table from its rows is looked at in proportion to its length', async () => {
+    const begun = performance.now()
+    const { blocks } = await textOf('markdown', `|:-${' '.repeat(1_900)}x\n`.repeat(500))
+    expect(blocks).toHaveLength(1)
+    // some milliseconds; before, two seconds for each MB
+    expect(performance.now() - begun).toBeLessThan(500)
+  })
+
+  test('Word: no sign that is repeated makes the reading long', async () => {
+    for (const sign of [A, B, ' ', '\u00a0', '\n', '&#xE000;', '</w:t><w:t>', '</w:t><w:br/><w:t> ', '</w:t></w:r><w:r><w:rPr><w:strike/></w:rPr><w:t>x ']) {
+      const file = docxFile(paragraph(run('A')).replace('>A<', `>a${sign.repeat(Math.ceil(300_000 / sign.length))}b<`))
+      const begun = performance.now()
+      await read('docx', file)
+      expect([sign, performance.now() - begun < 2_500]).toEqual([sign, true])
+    }
+  }, 60_000)
 })

@@ -1,6 +1,5 @@
 /** Reads one document that the search has found, as the person who asks: whether they still may, which version holds, and its text. */
-import type { Converted, DocumentReader, Part, Unreadable } from '../../documents/index.ts'
-import { formOf, partsOf } from '../../documents/index.ts'
+import { formOf, type DocumentReader, type Part, type ReadFile, type Unreadable } from '../../documents/index.ts'
 import { TooLarge, type Graph, type Hit, type Item, type SitePage, type WebPart } from './graph.ts'
 import { siteOfPage, type Sites } from './sites.ts'
 
@@ -95,7 +94,7 @@ async function readFile(hit: Hit, { graph, sites, reader, signal }: Reading, wit
     const held = published ? { version: published.id, changedAt: published.changedAt } : {}
     if (!withText) return { ...about, ...held, notes: [], parts: [] }
 
-    let read: Converted
+    let read: ReadFile
     try {
       const bytes = await graph.content(hit, published?.id ?? null, { site, mostBytes: MOST_BYTES })
       if (bytes === null) return null
@@ -116,7 +115,7 @@ async function readFile(hit: Hit, { graph, sites, reader, signal }: Reading, wit
     if (!isSame) notes.unshift('It was changed again and again while it was read, so it is not certain to which version this text belongs.')
     if (published) notes.push(`There is a newer draft (${about.version}). This is the last published version.`)
     if (after.publication?.level === 'checkout') notes.push('It is checked out: somebody is changing it.')
-    return { ...about, ...(isSame ? held : { version: UNKNOWN }), notes, parts: partsOf(read) }
+    return { ...about, ...(isSame ? held : { version: UNKNOWN }), notes, parts: read.parts }
   }
 }
 
@@ -140,7 +139,7 @@ async function readPage(at: string, { siteId, pageId }: { siteId: string; pageId
   if (!withText) return { ...about, notes: [], parts: [] }
   const read = await reader.read('html', new TextEncoder().encode(`<!doctype html><meta charset="utf-8"><body>${webPartsOf(page).map(htmlOf).join('')}`), signal)
   if (read.kind === 'unreadable') return { ...about, unread: UNREAD[read.why] }
-  return { ...about, notes: [...read.notes, ...(isDraft ? ['This is a draft of the page, which only its writers see. What everybody sees can say something else.'] : [])], parts: partsOf(read) }
+  return { ...about, notes: [...read.notes, ...(isDraft ? ['This is a draft of the page, which only its writers see. What everybody sees can say something else.'] : [])], parts: read.parts }
 }
 
 const webPartsOf = ({ canvasLayout }: SitePage): WebPart[] => [

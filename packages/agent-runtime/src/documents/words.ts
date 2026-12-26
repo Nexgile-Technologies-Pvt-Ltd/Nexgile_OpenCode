@@ -22,3 +22,46 @@ export function likeness(a: string, b: string): number {
   const shared = sharedStart(a, b)
   return shared >= 4 && shared >= 0.6 * Math.max(a.length, b.length) + 0.75 ? 0.6 : 0
 }
+
+/** Fewer letters at the beginning make no form of the same word: see `likeness`. */
+const START = 4
+
+/** Finds the words of a question among others. Each word is held only to those that begin like it, so a long question costs as much as a short one. */
+export class Finder {
+  private readonly words: string[]
+  private readonly numbers: ReadonlyMap<string, number>
+  private readonly byStart = new Map<string, number[]>()
+
+  constructor(asked: readonly string[]) {
+    this.words = [...new Set(asked)]
+    this.numbers = new Map(this.words.map((word, number) => [word, number]))
+    for (const [number, word] of this.words.entries()) {
+      if (word.length < START) continue
+      const start = word.slice(0, START)
+      const others = this.byStart.get(start)
+      if (others) others.push(number)
+      else this.byStart.set(start, [number])
+    }
+  }
+
+  get size(): number {
+    return this.words.length
+  }
+
+  /** How often each word of the question, or another form of it, is among these, by its number. */
+  countIn(words: readonly string[]): ReadonlyMap<number, number> {
+    const found = new Map<number, number>()
+    const add = (number: number, much: number) => void found.set(number, (found.get(number) ?? 0) + much)
+    for (const word of words) {
+      const same = this.numbers.get(word)
+      if (same !== undefined) add(same, 1)
+      if (word.length < START) continue
+      for (const number of this.byStart.get(word.slice(0, START)) ?? []) {
+        if (number === same) continue
+        const much = likeness(this.words[number]!, word)
+        if (much > 0) add(number, much)
+      }
+    }
+    return found
+  }
+}

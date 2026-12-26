@@ -2,6 +2,10 @@
 import { Blocks, unreadable, type Converted } from './blocks.ts'
 import { plainWords, struck } from './struck.ts'
 
+/** The first line of a table stands before each part of it, so a longer one is cut there. */
+export const MOST_HEAD = 1_600
+const CUT_HEAD = `The first line of the table is very long. Only its first ${MOST_HEAD.toLocaleString('en-US')} characters stand before each part.`
+
 const GUESSED = 'The file does not say how its signs are written. Some of them may be wrong.'
 
 /** The text, or null when these bytes are none. `named`: what the file or the system says about its signs. */
@@ -21,7 +25,7 @@ export function decoded(bytes: Uint8Array, named?: string): { text: string; isGu
 }
 
 /** The line of Markdown between the first row of a table and the others: `|---|:-:|`. */
-const isUnderHead = (line: string): boolean => line.length < 2_000 && line.includes('|') && /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/.test(line)
+const isUnderHead = (line: string): boolean => line.length < 2_000 && line.includes('|') && /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/.test(line.trim())
 
 /** `~~old~~` of Markdown is struck out, and in a piece of code it is only text. */
 const withStruck = (text: string): string => text.replace(/`[^`\n]{0,500}`|~~(?=[^\s~])([^~]*[^\s~])~~(?!~)/g, (all, words?: string) => (words === undefined ? all : struck(words)))
@@ -34,11 +38,13 @@ export function convertPlain(bytes: Uint8Array, form: 'text' | 'markdown' | 'tab
   const blocks = new Blocks()
   if (form === 'table') {
     const [first = { text: '', line: 1 }, ...rows] = rowsOf(lines)
+    const hasRows = rows.length > 0
+    const isLong = first.text.length > MOST_HEAD
+    // cut in front of the parts, it stands whole among them
+    if (!hasRows || isLong) blocks.add(first)
     for (const row of rows) blocks.add(row)
-    const hasLines = blocks.all.length > 0
-    if (!hasLines) blocks.add(first)
-    const result = blocks.result(read.isGuessed ? [GUESSED] : [])
-    return result.kind === 'text' && hasLines ? { ...result, head: first.text } : result
+    const result = blocks.result([...(read.isGuessed ? [GUESSED] : []), ...(hasRows && isLong ? [CUT_HEAD] : [])])
+    return result.kind === 'text' && hasRows ? { ...result, head: isLong ? first.text.slice(0, MOST_HEAD).toWellFormed() : first.text } : result
   }
   let from = 0
   let paragraph: string[] = []
@@ -56,7 +62,7 @@ export function convertPlain(bytes: Uint8Array, form: 'text' | 'markdown' | 'tab
   for (const [i, line] of lines.entries()) {
     const isFence = form === 'markdown' && /^\s*(?:```|~~~)/.test(line)
     if (isFence) [isCode, hasCode] = [!isCode, true]
-    const heading = form === 'markdown' && !isCode ? /^(#{1,6})\s+(.+?)\s*#*$/.exec(line) : null
+    const heading = form === 'markdown' && !isCode ? /^(#{1,6})\s+(\S.*)$/.exec(line) : null
     if (heading || (line.trim() === '' && !isCode)) flush()
     if (heading || line.trim() === '' || isFence) table = undefined
     if (table) {
@@ -70,7 +76,7 @@ export function convertPlain(bytes: Uint8Array, form: 'text' | 'markdown' | 'tab
       blocks.add({ text: `${line}\n${lines[i + 1]}`, line: i + 1, table: table.number, isHead: true })
       continue
     }
-    if (heading) blocks.add({ text: sayStruck(heading[2]!), level: heading[1]!.length, line: i + 1 })
+    if (heading) blocks.add({ text: sayStruck(withoutEnd(heading[2]!)), level: heading[1]!.length, line: i + 1 })
     else if (line.trim() !== '') {
       if (paragraph.length === 0) from = i
       paragraph.push(line)
@@ -124,4 +130,12 @@ function endOf(line: string, isInside: boolean): 'in_row' | 'in_cell' | 'unclear
     } else if (/(?:^|[,;\t|])\s*$/.test(line.slice(Math.max(0, index - 20), index))) isQuoted = true
   }
   return isQuoted ? 'in_cell' : 'in_row'
+}
+
+/** A heading may end with the signs that it begins with: `## Returns ##`. In `# C#` it is a letter of the word. */
+function withoutEnd(heading: string): string {
+  const text = heading.trimEnd()
+  let end = text.length
+  while (end > 0 && text[end - 1] === '#') end--
+  return end > 0 && end < text.length && /\s/.test(text[end - 1]!) ? text.slice(0, end).trimEnd() : text
 }
