@@ -87,6 +87,19 @@ for (const protocol of BOTH) {
       expect((await world.open()).length).toBe(1)
     })
 
+    test('that has signs in its new text that no database takes: it is told like any other, and does not hold up the look', async () => {
+      await world.watch.round('finance', { isStart: true })
+      const strange = { ...PAY, description: 'Pays \0 any\ud83d invoice \\u0000 now.' }
+      world.server.tools = [FIND, strange]
+      expect(await nextHour()).toEqual({ looked: 1, changed: 1, failed: 0 })
+      expect(await statesOf()).toEqual({ 'action/pay-invoice': 'outdated' })
+      const digest = await digestOf(strange)
+      expect(await world.open()).toMatchObject([{ kind: 'changed', seenDigest: digest, after: { description: 'Pays \ufffd any\ufffd invoice \\u0000 now.' } }])
+      expect(await confirm(digest)).toBe('confirmed')
+      expect(await nextHour()).toEqual({ looked: 1, changed: 0, failed: 0 })
+      expect(await statesOf()).toEqual({ 'action/pay-invoice': 'approved' })
+    })
+
     test('that changes between two looks: the call that meets it notes it at once', async () => {
       await world.watch.round('finance', { isStart: true })
       world.server.tools = [FIND, PAY_NOW]

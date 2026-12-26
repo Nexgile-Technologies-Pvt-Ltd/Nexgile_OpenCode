@@ -4,6 +4,7 @@
  */
 import type { Json } from '../contracts/json.ts'
 import { all, one, sqlOf, type AreaTx } from './internal.ts'
+import { saveableJson } from './saveable.ts'
 
 export type SourceKind = 'database' | 'service' | 'document'
 /** `dates`: the last day of the entry is over. */
@@ -106,7 +107,7 @@ export async function putEntryFacts(tx: AreaTx, { kind, source }: SourceName, ro
   await sqlOf(tx)`
     insert into entry_facts (area_id, package, entry, kind, source, digest, facts, accepted, taken_at)
     select ${tx.area}, r.package, r.entry, ${kind}, ${source}, r.digest, r.facts, r.accepted, ${at}
-    from jsonb_to_recordset(${JSON.stringify(rows)}::text::jsonb) as r (package text, entry text, digest text, facts jsonb, accepted jsonb)
+    from jsonb_to_recordset(${saveableJson(rows)}::text::jsonb) as r (package text, entry text, digest text, facts jsonb, accepted jsonb)
     on conflict (area_id, package, entry, kind, source) do update set digest = excluded.digest, facts = excluded.facts, accepted = excluded.accepted, taken_at = excluded.taken_at`
 }
 
@@ -177,8 +178,8 @@ export async function getEvidence(tx: AreaTx, { package: name, entry, kind, sour
 export async function putFinding(tx: AreaTx, { isNews, evidence, ...row }: Omit<FindingRow, 'toldAt'> & { evidence: Json; isNews: boolean }): Promise<void> {
   await sqlOf(tx)`
     insert into entry_findings (area_id, package, entry, kind, source, digest, title, owner, state, seen, changes, evidence, used_by, found_at, until)
-    values (${tx.area}, ${row.package}, ${row.entry}, ${row.kind}, ${row.source}, ${row.digest}, ${row.title}, ${row.owner}, ${row.state}, ${row.seen}, ${JSON.stringify(row.changes)}::text::jsonb,
-      ${evidence === null ? null : JSON.stringify(evidence)}::text::jsonb, ${JSON.stringify(row.usedBy)}::text::jsonb, ${row.foundAt}, ${row.until})
+    values (${tx.area}, ${row.package}, ${row.entry}, ${row.kind}, ${row.source}, ${row.digest}, ${row.title}, ${row.owner}, ${row.state}, ${row.seen}, ${saveableJson(row.changes)}::text::jsonb,
+      ${evidence === null ? null : saveableJson(evidence)}::text::jsonb, ${JSON.stringify(row.usedBy)}::text::jsonb, ${row.foundAt}, ${row.until})
     on conflict (area_id, package, entry, kind, source) do update set digest = excluded.digest, title = excluded.title, owner = excluded.owner, state = excluded.state, seen = excluded.seen, changes = excluded.changes,
       evidence = excluded.evidence, used_by = excluded.used_by, found_at = excluded.found_at, until = excluded.until,
       told_at = case when ${isNews} then null else entry_findings.told_at end, message_id = case when ${isNews} then null else entry_findings.message_id end`

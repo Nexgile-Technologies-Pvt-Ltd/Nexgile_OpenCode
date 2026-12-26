@@ -7,7 +7,7 @@ import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
 import type { ApprovedVersion, ContentAnswer, FoundDocument, FoundWrite, Json, JsonObject, RunScope, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
 import { type Evidence, untilItAnswers } from '../ledger/index.ts'
 import { SETTINGS_AWAY } from '../connectors/failure.ts'
-import { isAway, StoreError } from '../store/index.ts'
+import { isAway, madeSaveable, StoreError } from '../store/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { BY_SYSTEM } from './events.ts'
 import type { Accounts, GatewayParts } from './parts.ts'
@@ -253,8 +253,8 @@ export const personOf = (tool: Pick<PreparedRead, 'connection'>, forPerson: stri
 
 const MOST_NOTES = 50
 const LONGEST_NOTE = 1_000
-/** The notes of a connector, never more than an agent reads. */
-const wordsFrom = (notes: readonly string[]): string[] => notes.slice(0, MOST_NOTES).map((note) => (note.length > LONGEST_NOTE ? `${note.slice(0, LONGEST_NOTE).toWellFormed()}…` : note))
+/** The notes of a connector, never more than an agent reads. They can name a field as the system wrote it, and have to be kept beside what was done. */
+const wordsFrom = (notes: readonly string[]): string[] => notes.slice(0, MOST_NOTES).map((note) => madeSaveable(note.length > LONGEST_NOTE ? `${note.slice(0, LONGEST_NOTE)}…` : note))
 
 const fitted = (schema: DataSchema, value: Json): Json => {
   const fits = fitData(schema, value)

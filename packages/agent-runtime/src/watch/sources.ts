@@ -84,16 +84,16 @@ export class SourceWatch {
       result.looked++
       const look = await this.look(areaId, { kind, source }, all, signal).catch((error: unknown): Look => ({ ok: false, code: 'failed', message: `The look ended with an error (${error instanceof Error ? error.name : 'unknown'}).` }))
       if (signal?.aborted) break
-      if (look.ok) await this.note(areaId, { kind, source }, look.seen, startedAt, result)
-      else {
+      const failed = look.ok ? await this.note(areaId, { kind, source }, look.seen, startedAt, result).then(() => null, (error: unknown) => ({ code: 'not_written', message: `What the look found could not be written down (${error instanceof Error ? error.name : 'unknown'}).` })) : look
+      if (failed) {
         result.failed++
         const { failures } = await this.deps.store.inArea(areaId, async (tx) => {
           const at = this.deps.clock.now()
-          const row = await endSourceLook(tx, { kind, source }, { at, nextAt: new Date(at.getTime() + LOOK_AGAIN_AFTER_FAILURE_MS), why: look.message })
+          const row = await endSourceLook(tx, { kind, source }, { at, nextAt: new Date(at.getTime() + LOOK_AGAIN_AFTER_FAILURE_MS), why: failed.message })
           await tellUnseen(tx, row, all, at)
           return row
         }, 'map.no_look')
-        this.deps.log.warn('source_not_looked_at', { area: areaId, kind, source, code: look.code, times: failures })
+        this.deps.log.warn('source_not_looked_at', { area: areaId, kind, source, code: failed.code, times: failures })
       }
     }
     // after all sources, so that a new version of a business system with its database, its service and its documents is one email

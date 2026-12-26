@@ -95,7 +95,8 @@ const short = (comment: string | undefined): string | undefined => {
   if (comment === undefined) return undefined
   // nobody who reads the database sees such signs, so they are not for the model either
   const text = withoutStrange(comment.slice(0, COMMENT_CHARACTERS * 4).toWellFormed())
-  return text.length <= COMMENT_CHARACTERS ? text : `${text.slice(0, COMMENT_CHARACTERS)}…`
+  const letters = [...text]
+  return letters.length <= COMMENT_CHARACTERS ? text : `${letters.slice(0, COMMENT_CHARACTERS).join('')}…`
 }
 
 /** What the model sees of a table. Examples are there only when the reader was allowed to read them. */

@@ -371,6 +371,30 @@ describe('a source that cannot be read is no change', () => {
   })
 })
 
+describe('signs that no database takes', () => {
+  // the first 260 units of a long text are kept: with one letter more in front, the end of them is inside of a sign
+  const around = (letters: string) => `Refunds above 500 EUR need the head of finance. ${letters}${'😀'.repeat(300)}\n`
+  test('a text that is cut inside of a sign, and names and words that a service wrote wrongly, are looked at like all others', async () => {
+    for (const letters of ['', 'a', 'ab']) {
+      await w.reset()
+      await w.document('refund-policy.pdf.md', around(letters))
+      await alter(`alter table finance.invoices add column "half" text; comment on column finance.invoices.total is '${`${letters}${'😀'.repeat(200)}`}'`)
+      const strange = (words: string) => openapiOf(({ answer }) => { Object.assign(answer.properties.status!, { description: words }); answer.properties['a\ud83d\0'] = { type: 'string' } })
+      w.openapi = strange('How \0 it \ud83d stands')
+      expect(await w.round()).toEqual({ ...NOTHING, looked: 3 })
+      w.clock.forward(DAY)
+      expect(await w.round()).toEqual({ ...NOTHING, looked: 3 })
+      w.clock.forward(DAY)
+      w.openapi = strange('How \0 it \ud83d stood')
+      await w.document('refund-policy.pdf.md', around(`${letters}b`))
+      expect(await w.round()).toMatchObject({ looked: 3, asked: 2, failed: 0 })
+      const said = (await w.findings()).flatMap(({ changes }) => changes.map(({ text }) => text))
+      expect(said.every((text) => text.isWellFormed() && !text.includes('\0') && !/\ufffd…/.test(text))).toBe(true)
+      expect(said).toContainEqual(expect.stringContaining('How it \ufffd stood'))
+    }
+  })
+})
+
 describe('an email that nobody needs any more is not sent', () => {
   test('when the source is right again before it goes out, or somebody else has the role now', async () => {
     await alter('alter table finance.invoices drop column total')
@@ -733,6 +757,19 @@ describe('several programs on one database', () => {
     const watch = new SourceWatch({ ...w.deps, lookAtDatabase: () => Promise.reject(new RangeError('made up')) })
     expect(await watch.round('finance')).toEqual({ ...NOTHING, failed: 1 })
     expect((await w.looks()).find(({ source }) => source === 'erp')).toMatchObject({ why: 'The look ended with an error (RangeError).' })
+  })
+  test('nor does what was found in one of them and cannot be written down: it counts as no look, and is told like one', async () => {
+    let isDatabase = false
+    const store = Object.assign(Object.create(w.deps.store) as typeof w.deps.store, { inArea: (async (area, work, name) => { if (name === 'map.note' && isDatabase) { isDatabase = false; throw new RangeError('made up') } return w.deps.store.inArea(area, work, name) }) satisfies typeof w.deps.store.inArea })
+    const watch = new SourceWatch({ ...w.deps, store, lookAtDatabase: (...all) => { isDatabase = true; return w.deps.lookAtDatabase(...all) } })
+    expect(await watch.round('finance')).toEqual({ ...NOTHING, failed: 1 })
+    expect((await w.looks()).map(({ kind, why, failures }) => [kind, why, failures])).toEqual([['database', 'What the look found could not be written down (RangeError).', 1], ['document', null, 0], ['service', null, 0]])
+    for (let hour = 1; hour <= 72; hour++) { w.clock.forward(HOUR); await watch.round('finance') }
+    expect((await w.troubles()).map(({ code, about }) => [code, about])).toEqual([['map.no_look', { kind: 'database', source: 'erp' }]])
+  })
+  test('and when the own database is away, the round ends with that', async () => {
+    const store = Object.assign(Object.create(w.deps.store) as typeof w.deps.store, { inArea: (async (area, work, name) => { if (name === 'map.note' || name === 'map.no_look') throw new RangeError('away'); return w.deps.store.inArea(area, work, name) }) satisfies typeof w.deps.store.inArea })
+    await expect(new SourceWatch({ ...w.deps, store }).round('finance')).rejects.toThrow('away')
   })
 })
 

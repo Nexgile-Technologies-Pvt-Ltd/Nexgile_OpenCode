@@ -5,6 +5,12 @@ export const isSaveable = (text: string): boolean => !text.includes('\0') && tex
 /** The same text with a sign for each that PostgreSQL does not take. For words about a value, such as an error; never for the value itself. */
 export const madeSaveable = (text: string): string => text.replaceAll('\0', '\uFFFD').toWellFormed()
 
+/**
+ * The JSON of what a system says about itself, such as the description of a tool, with a sign for each that PostgreSQL does not take. `JSON.stringify`
+ * writes half of a character and the sign 0 as an escape, and nothing else that begins like one: a backslash of the text itself is two.
+ */
+export const saveableJson = (value: unknown): string => JSON.stringify(value).replace(/\\\\|\\u(?:0000|d[89a-f][0-9a-f]{2})/g, (part) => (part.length === 2 ? part : '\\ufffd'))
+
 interface Place {
   value: unknown
   name: string

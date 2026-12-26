@@ -1,6 +1,7 @@
 /** The tools of MCP servers as they were seen (GTW-6): their texts, the entries whose tool has changed, and when a connection was looked at. */
 import type { Json } from '../contracts/json.ts'
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
+import { saveableJson } from './saveable.ts'
 
 export interface ToolVersionRow {
   connection: string
@@ -16,7 +17,7 @@ export interface ToolVersionRow {
 export async function putToolVersion(tx: AreaTx, seen: { connection: string; tool: string; digest: string; definition: { [name: string]: Json }; at: Date }): Promise<void> {
   await sqlOf(tx)`
     insert into tool_versions (area_id, connection, tool, digest, definition, first_seen_at, last_seen_at)
-    values (${tx.area}, ${seen.connection}, ${seen.tool}, ${seen.digest}, ${JSON.stringify(seen.definition)}::text::jsonb, ${seen.at}, ${seen.at})
+    values (${tx.area}, ${seen.connection}, ${seen.tool}, ${seen.digest}, ${saveableJson(seen.definition)}::text::jsonb, ${seen.at}, ${seen.at})
     on conflict (area_id, connection, tool, digest) do update set last_seen_at = greatest(tool_versions.last_seen_at, excluded.last_seen_at)`
 }
 

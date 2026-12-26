@@ -120,6 +120,16 @@ describe('what a connector says about an answer', () => {
     expect(w.finance.writes).toHaveLength(1)
   })
 
+  test('can name a field with a sign that no database takes, and the action is done all the same', async () => {
+    w.finance.notesOfWrites = ['The field "a\0b\ud83d" is left out.']
+    const request = book(scope, { invoiceId: 'inv-signs' })
+    const first = await act(request)
+    expect(first).toMatchObject({ kind: 'done', notes: ['The field "a\ufffdb\ufffd" is left out.'] })
+    w.restart()
+    expect(await act(request)).toEqual(first)
+    expect(w.finance.writes).toHaveLength(1)
+  })
+
   test('comes from the look when the answer was lost, and else only from the answer', async () => {
     w.finance.notes = ['The data is a copy.']
     w.finance.next = ['loses_answer']

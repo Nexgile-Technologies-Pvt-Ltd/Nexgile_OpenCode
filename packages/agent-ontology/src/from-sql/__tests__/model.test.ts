@@ -42,6 +42,15 @@ describe('what a model proposes', () => {
     expect(answers.requests[0]!.text).toContain('Things on a shelf')
   })
 
+  test('has the first 300 characters of a long comment, and never half of one', async () => {
+    for (const before of ['', 'a']) {
+      const answers = model(said([]))
+      await run([table('a.items', { id: 'integer' }, { primaryKey: ['id'], comment: `${before}${'😀'.repeat(400)}` })], answers)
+      const [shown] = (JSON.parse(answers.requests[0]!.text) as { tables: { comment?: string }[] }).tables
+      expect(shown!.comment).toBe(`${before}${'😀'.repeat(300 - before.length)}…`)
+    }
+  })
+
   test('that names something that does not exist is thrown away and counted, and none of it is in the map', async () => {
     const { map, drafts } = await run(shop(), model(said(
       [about('sales.invoices'), about('orders'), about('sales.orders', { columns: [{ column: 'discount', title: 'Discount' }], currencies: [{ amount: 'total', currency: 'waehrung' }] })],

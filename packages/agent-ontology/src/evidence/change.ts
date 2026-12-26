@@ -79,8 +79,10 @@ export const MOST_CHANGES = 100
 
 /** Text that is kept to be compared: short ones as they are, long ones with a sum that tells two of them apart. */
 export function kept(text: string, most = 300): string {
-  const line = text.replace(/\s+/g, ' ').trim()
-  return line.length <= most ? line : `${line.slice(0, most - 40)}… (${line.length} characters, ${sumOf(line)})`
+  const line = text.toWellFormed().replaceAll('\0', '\uFFFD').replace(/\s+/g, ' ').trim()
+  // a character of two units is kept whole or not at all: no database takes half of one
+  const end = /[\uD800-\uDBFF]/.test(line[most - 41] ?? '') ? most - 41 : most - 40
+  return line.length <= most ? line : `${line.slice(0, end)}… (${line.length} characters, ${sumOf(line)})`
 }
 
 /** A short sum of a text. It only tells whether two are the same, and proves nothing against somebody who wants to deceive. */
