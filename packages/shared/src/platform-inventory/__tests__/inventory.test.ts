@@ -93,6 +93,16 @@ describe('the inventory of a repository', () => {
     expect(before.apiVersion).toBe(58)
   })
 
+  test("what the vendor's notes say of its own object reaches the team's settings in it, too", () => {
+    const own = (files: Record<string, string>) => inventory(files).objects.flatMap(o => o.uses.filter(use => use.replace('~', '') === o.name.toLowerCase()))
+    const object = (name: string) => ({ [`src/objects/${name}.object`]: `<?xml version="1.0"?>\n<CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">\n<fields><fullName>Nickname__c</fullName></fields>\n</CustomObject>` })
+    expect(own({ 'src/t052.tabu.json': '[]' })).toEqual(['t052'])
+    expect(own({ 'src/zlimits.tabu.json': '[]' })).toEqual([])
+    expect(own(object('Contact'))).toEqual(['~contact'])
+    expect(own(object('OpportunityLineItem'))).toEqual(['opportunitylineitem'])
+    expect(own(object('Order__c'))).toEqual([])
+  })
+
   test('no secret and no comment becomes a name', () => {
     const key = ['sk', 'live', 'Abcdef0123456789Abcdef01'].join('_')
     const { objects } = inventory({ 'classes/A.cls': `public class A {\n  // ConnectApi.Secret.inComment\n  static final String API_KEY = '${key}';\n  void a() { ConnectApi.ChatterFeeds.postFeedElement(null, 'me'); }\n}\n` })

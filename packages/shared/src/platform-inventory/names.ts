@@ -106,6 +106,10 @@ function sapUses(text: string, isXml: boolean): Map<string, number> {
   return found
 }
 
+/** A thing of the platform itself by its own name, as a use of it is kept: what the notes say of `VBAK` is said of the settings in it too. */
+export const itsOwnName = (platform: InventoryPlatform, name: string): string =>
+  platform === 'sap' || name.includes('.') || hasInnerCapital(name) || hasUnderscore(name) ? name.toLowerCase() : weak(name)
+
 /** What a file uses, by its text without comments. */
 export function usesIn(platform: InventoryPlatform, text: string, isXml = false): string[] {
   const found = platform === 'sap' ? sapUses(text, isXml) : salesforceUses(text)
@@ -123,14 +127,19 @@ export interface NotedName {
   goes: boolean
 }
 
-const GOES_RE = /\b(?:retir(?:e|es|ed|ing|ement)|remov(?:e|es|ed|al|ing)|no\s+longer|deprecat\w+|delet(?:e|es|ed|ion)|obsolete|unsupported|not\s+(?:be\s+)?supported|end\s+of\s+(?:support|life|maintenance)|discontinu\w+|sunset\w*|withdrawn|stops?\s+working|disabled|entf[aä]ll\w*|entfernt|abgek[uü]ndigt|abgeschaltet|nicht\s+mehr|veraltet|obsolet|wird\s+gel[oö]scht|plus\s+disponible|supprim\w+|obsol[eè]te)\b/iu
+/**
+ * "No longer", with what is over: a thing that "has 23 digits and no longer 15" or "no longer needs a key" has changed and is
+ * still there.
+ */
+const NO_LONGER_RE = /\b(?:no\s+longer\s+(?:(?:be|being|been|is|are|an?|the|part\s+of|in|officially|actively|fully)\s+)*(?:supported|available|there|exists?|works?|working|shipped|delivered|included|contained|provided|offered|maintained|used|use|usable|usage|valid|allowed|permitted|possible|accepted|callable|accessible|recommended|released|active|enabled|functional|standard|product|scope|answers?|runs?)|nicht\s+mehr\s+(?:unterst[uü]tz\w*|verf[uü]gbar|vorhanden|m[oö]glich|ausgeliefert|enthalten|verwende\w*|benutz\w*|nutzbar|gepflegt|angeboten|zul[aä]ssig|erlaubt|freigegeben|g[uü]ltig|lauff[aä]hig|aktiv|empfohlen|existier\w*|im\s+(?:Lieferumfang|Standard)))\b/iu
+const GOES_RE = /\b(?:retir(?:e|es|ed|ing|ement)|remov(?:e|es|ed|al|ing)|deprecat\w+|delet(?:e|es|ed|ion)|obsolete|unsupported|not\s+(?:be\s+)?supported|end\s+of\s+(?:support|life|maintenance)|discontinu\w+|sunset\w*|withdrawn|stops?\s+working|disabled|entf[aä]ll\w*|entfernt|abgek[uü]ndigt|abgeschaltet|veraltet|obsolet|wird\s+gel[oö]scht|plus\s+disponible|supprim\w+|obsol[eè]te)\b/iu
 /** What follows takes the place of what goes away, until "instead of". */
 const TAKES_OVER_RE = /\b(?:use|switch\s+to|move\s+to|migrate\s+to|change\s+to|replaced?\s+(?:it\s+|them\s+)?(?:by|with)|superseded\s+by|in\s+favou?r\s+of|verwenden\s+sie|nutzen\s+sie|ersetzt\s+durch|utilisez|remplac\w+\s+par)\b/iu
 const INSTEAD_OF_RE = /\b(?:instead\s+of|rather\s+than|anstelle\s+(?:von|des|der)|statt|au\s+lieu\s+d\w*)\b/iu
 
 /** Whether the words from `at` on are said of what goes away. */
 function goesAt(sentence: string, at: number): boolean {
-  if (!GOES_RE.test(sentence)) return false
+  if (!GOES_RE.test(sentence) && !NO_LONGER_RE.test(sentence)) return false
   const before = sentence.slice(0, at)
   const instead = before.search(INSTEAD_OF_RE)
   const takes = before.search(TAKES_OVER_RE)

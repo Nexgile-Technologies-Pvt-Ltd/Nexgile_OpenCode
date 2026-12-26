@@ -67,6 +67,13 @@ describe('names in the vendor\'s notes', () => {
     expect(goes('salesforce', 'Use ConnectApi.FeedItems instead of ConnectApi.ChatterFeeds, which was removed.')).toMatchObject({ 'connectapi.feeditems': false, 'connectapi.chatterfeeds': true })
     expect(goes('sap', 'Der Funktionsbaustein BAPI_SALESORDER_CREATEFROMDAT1 wird nicht mehr unterstützt, verwenden Sie BAPI_SALESORDER_CREATEFROMDAT2.')).toEqual({ bapi_salesorder_createfromdat1: true, bapi_salesorder_createfromdat2: false })
   })
+  test('"no longer" says that a thing goes away only with what is over: one that has changed is still there', () => {
+    expect(goes('sap', 'The data element NETWR has 23 digits and no longer 15.')).toEqual({ netwr: false })
+    expect(goes('sap', 'Das Datenelement NETWR hat nicht mehr 15 Stellen.\nTransaktion ME21 ist nicht mehr verfügbar.')).toMatchObject({ netwr: false, me21: true })
+    expect(goes('salesforce', 'A call of HttpRequest.setEndpoint no longer needs a remote site.')).toMatchObject({ 'httprequest.setendpoint': false })
+    for (const over of ['is no longer supported', 'will no longer be available', 'is no longer part of the product', 'is no longer officially supported', 'no longer works', 'can no longer be used'])
+      expect(goes('salesforce', `The clause WITH SECURITY_ENFORCED ${over} in version 67.0.`)).toMatchObject({ security_enforced: true })
+  })
   test('a word of the language counts only when the object is meant', () => {
     expect(goes('salesforce', 'Order your upgrade early. The Account object has a new field. Case studies are online.')).toEqual({ '~account': false })
     expect(goes('salesforce', 'In case of an account without `Contact` records, nothing changes.')).toEqual({ '~contact': false })

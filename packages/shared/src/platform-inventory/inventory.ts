@@ -16,7 +16,7 @@ import { platformOf } from '../codebase-index/metadata-symbols.ts'
 import { isPlatformFile, languageOfClass } from '../codebase-index/platform-code.ts'
 import { redactSecretsInText } from '../utils/redaction.ts'
 import { apiCallsIn, API_CALLS_MAX, versionNumber } from './api-versions.ts'
-import { NAMES_MAX, usesIn, withoutComments } from './names.ts'
+import { itsOwnName, NAMES_MAX, usesIn, withoutComments } from './names.ts'
 import { salesforceFile, salesforceOwner, type PlacedFile } from './salesforce-files.ts'
 import { isOwnSapName, isSapExitInclude, SAP_SETTINGS, sapFile } from './sap-files.ts'
 import { wayOf, type InventoryPlatform, type InventoryWay, type ObjectOrigin } from './ways.ts'
@@ -258,8 +258,8 @@ function objectOf({ file, files: unsorted }: Group, print: (parts: readonly stri
   const { way, of } = platform === 'sap' ? sapWay(type, name, made) : { way: salesforceWay(type, name, made), of: undefined }
   const from = made && (platform === 'sap' ? way !== 'program' && way !== 'settings' && way !== 'standard' : true) ? made : undefined
   const uses = new Set<string>()
-  // of a standard object that is in the repository, also what is said of itself
-  if (wayOf(platform, way)!.class === 'standard' || way === 'modification') uses.add(platform === 'sap' ? name.toLowerCase() : `~${name.toLowerCase()}`)
+  // of an object of the vendor, also when the team only has settings in it: what is said of itself
+  if (platform === 'sap' ? !isOwnSapName(type, name) : salesforceOwner({ type, name }) === 'salesforce') uses.add(itsOwnName(platform, name))
   for (const f of files) for (const use of f.facts?.uses ?? []) if (uses.size < NAMES_MAX) uses.add(use)
   return {
     platform,

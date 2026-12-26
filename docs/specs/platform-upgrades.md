@@ -74,13 +74,14 @@ Put the vendor's notes into the project's or the organisation's [knowledge](know
 SAP's simplification list, a readme file. Then choose **New upgrade**, with a name, the planned day and up to 20 of these files.
 
 The repositories are read again, and each component is held against the notes by name: classes and methods, objects and fields,
-tags, function modules, tables, transactions. A repository whose Git host does not answer is asked again for about five minutes;
+tags, function modules, tables, transactions. Your settings in an object of the vendor, such as the entries of a table of SAP, are
+found by the name of that object, too. A repository whose Git host does not answer is asked again for about five minutes;
 then the page names it and goes on with the others.
 
 | List | Meaning |
 | --- | --- |
 | **Touched** | The notes say that something it uses goes away ("retired", "no longer supported", "removed"), or somebody said so |
-| **May be touched** | The notes speak of something it uses |
+| **May be touched** | The notes speak of something it uses, also when they only say that it has changed ("has 23 digits and no longer 15") |
 | **Not named** | The notes name nothing it uses. **That does not say that it goes on working** |
 | **Nothing to do** | A person looked at it and said why |
 
