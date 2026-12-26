@@ -6,9 +6,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { type Random, randomFrom } from '../../testing/random.ts'
 import {
-  addApproval, addDecision, addQuestion, addQuestionFile, type ApprovalRow, type AreaTx, countInbox, endApproval, endQuestion, endSignal, getApproval, getQuestion, giveApprovalBack, holdLiveInbox,
+  addApproval, addAttempt, addDecision, addNotices, addQuestion, addQuestionFile, type ApprovalRow, type AreaTx, countInbox, delayNotices, deleteOldNotices, endApproval, endNotices, endQuestion, endSignal, getApproval, getQuestion, giveApprovalBack, holdLiveInbox,
   type InboxQuestion, listApprovalsAlike, listApprovalsOfRequest, listDue, listInbox, listLiveApprovals, listOpenQuestions, listQuestionFiles, listQuestionsAbout,
-  listSameQuestions, listSignalsDue, lockApprovalsLike, moveApproval, moveQuestion, nextOfInbox, noteNothingDone, putArea, putPerson, type QuestionRow, sha256, useApproval,
+  listSameQuestions, listSignalsDue, lockApprovalsLike, markAttemptSent, moveApproval, moveQuestion, nextOfInbox, noteNothingDone, putArea, putPerson, type QuestionRow, sha256, takeNotices, useApproval,
 } from '../index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
@@ -31,6 +31,7 @@ const runsOf = (area: string) => ['refund', 'refund', 'delivery'].map((workflow,
 async function addArea(area: string): Promise<void> {
   await t.store.asAdministrator((tx) => putArea(tx, { id: area, name: area, timeZone: 'Europe/Berlin', at: at(0) }))
   const releaseId = await addTestRelease(t.store, area)
+  await addTestRelease(t.store, area, '2.0.0')
   for (const run of runsOf(area)) await addTestRun(t.store, area, { ...run, releaseId })
 }
 
@@ -163,7 +164,7 @@ class World {
       }
       return
     }
-    switch (random.below(7)) {
+    switch (random.below(8)) {
       case 0: {
         const handedOverBy = this.maybe('ben')
         const { remindAt: _stays, ...moved } = times
@@ -292,4 +293,108 @@ test('files of one question are not those of another', async () => {
     }
     expect((await listQuestionFiles(tx, 'q-2')).map(({ id }) => id)).toEqual(['file-of-q-2'])
   })
+})
+
+test('a yes can be used again only when no call has left under it, and only beside no other one for the same', async () => {
+  await addArea('back')
+  const [runId, otherRun] = runsOf('back').map(({ id }) => id) as [string, string]
+  await t.store.inArea('back', async (tx) => {
+    const times = { askedAt: at(0), remindAt: at(1), deadlineAt: at(2), remindStandInAt: null, endsAt: at(3), lastStep: null, standInAskedAt: null, standIn: null, amount: null, notBy: [], ownAllowed: null, wantedBy: [], retries: 0, peopleNeeded: 1, rule: 'any', effect: 'final' as const, role: 'lead', request: { inline: {} } }
+    const used = async (name: string) => {
+      await addApproval(tx, { ...times, id: name, runId, requestKey: name, digest: name, title: name })
+      await endApproval(tx, name, { state: 'given', reason: null, at: at(1) })
+      expect(await useApproval(tx, name, { requestKey: `${name}/call`, at: at(2) })).toBe(true)
+    }
+    const attempt = async (id: string, requestKey: string, isSent: boolean, inRun = runId) => {
+      const { caseId } = (await getApproval(tx, 'held'))!
+      expect(await addAttempt(tx, { id, runId: inRun, caseId, releaseDigest: 'd', requestKey, action: 'pay', key: id, keyFields: [], input: { inline: {} }, inputDigest: 'd', keyIsSent: true, at: at(2) })).not.toBeNull()
+      if (isSent) await markAttemptSent(tx, id, { at: at(2), answerBy: at(3), lateMs: 1 })
+    }
+    for (const name of ['held', 'left', 'beside', 'plain']) await used(name)
+    // one call was held back, another one of the run and the same request of another run have left
+    await attempt('held back', 'held/call', false)
+    await attempt('another call', 'left/call', true)
+    await attempt('of another run', 'held/call', true, otherRun)
+    await addApproval(tx, { ...times, id: 'beside-2', runId, requestKey: 'beside', digest: 'beside', title: 'beside' })
+    const back = async (id: string, by: { runId?: string; requestKey?: string } = {}) => await giveApprovalBack(tx, { id, runId, requestKey: `${id}/call`, ...by })
+    expect({ left: await back('left'), beside: await back('beside'), ofAnother: await back('plain', { requestKey: 'held/call' }), inAnother: await back('plain', { runId: otherRun }) }).toEqual({ left: false, beside: false, ofAnother: false, inAnother: false })
+    expect({ held: await back('held'), again: await back('held'), plain: await back('plain') }).toEqual({ held: true, again: false, plain: true })
+    await endApproval(tx, 'beside-2', { state: 'over', reason: null, at: at(3) })
+    expect(await back('beside')).toBe(true)
+  })
+})
+
+test('the emails that wait, in any order, are those of a plain list', async () => {
+  const [area, other] = ['notices', 'notices-of-others']
+  for (const one of [area, other]) await addArea(one)
+  const random = randomFrom(5)
+  const things = Array.from({ length: 8 }, (_, n) => ({ id: `thing-${n}`, about: random.pick(['approval', 'question'] as const), isOpen: true }))
+  await t.store.inArea(area, async (tx) => {
+    const times = { askedAt: at(0), remindAt: at(1), deadlineAt: at(2), remindStandInAt: null, endsAt: at(3), lastStep: null, standInAskedAt: null, standIn: null, title: 'It', request: { inline: {} }, role: 'lead', runId: runsOf(area)[0]!.id }
+    for (const { id, about } of things) {
+      if (about === 'question') await addQuestion(tx, { ...times, id, requestKey: id, toPeople: null, about: null })
+      else await addApproval(tx, { ...times, id, requestKey: id, digest: id, rule: 'any', effect: 'final', amount: null, notBy: [], ownAllowed: null, wantedBy: [], retries: 0, peopleNeeded: 1 })
+    }
+  })
+  interface Notice { id?: string; person: string; thing: string; kind: 'asked' | 'remind'; created: number; next: number | null; ended: number | null; result: 'sent' | 'refused' | null }
+  let list: Notice[] = []
+  const known = (one: Pick<Notice, 'person' | 'thing' | 'kind'>) => list.some((notice) => notice.person === one.person && notice.thing === one.thing && notice.kind === one.kind)
+  let taken = 0
+  for (let now = 1; now <= 400; now++) {
+    await t.store.inArea(area, async (tx) => {
+      switch (random.below(6)) {
+        case 0: case 1: {
+          const thing = random.pick(things)
+          const kind = random.pick(['asked', 'remind'] as const)
+          const people = random.shuffle(PEOPLE).slice(random.below(2))
+          await addNotices(tx, thing, kind, people, at(now))
+          for (const person of people) if (!known({ person, thing: thing.id, kind })) list.push({ person, thing: thing.id, kind, created: now, next: now, ended: null, result: null })
+          return
+        }
+        case 2: case 3: {
+          const [quiet, lease] = [now - random.below(8), now + 1 + random.below(5)]
+          const got = await takeNotices(tx, at(now), at(quiet), at(lease))
+          const due = list.filter((one) => one.next !== null && one.next <= now && !list.some((sent) => sent.person === one.person && sent.result === 'sent' && sent.ended! > quiet))
+          const first = Math.min(...due.map((one) => one.next!))
+          // of several that wait equally long, any may be the first
+          expect(due.filter((one) => one.next === first).map((one) => one.person).includes(got?.person ?? '')).toBe(due.length > 0)
+          if (!got) return
+          taken++
+          const mine = list.filter((one) => one.person === got.person && one.next !== null && one.next <= now)
+          expect(got.notices.map((one) => one.createdAt.getTime())).toEqual(mine.map((one) => at(one.created).getTime()).sort((a, b) => a - b))
+          expect(got.notices.map((one) => `${one.aboutId} ${one.kind}`).sort()).toEqual(mine.map((one) => `${one.thing} ${one.kind}`).sort())
+          for (const one of mine) Object.assign(one, { next: lease, id: got.notices.find((notice) => notice.aboutId === one.thing && notice.kind === one.kind)!.id })
+          return
+        }
+        case 4: {
+          const some = random.shuffle(list.filter((one) => one.id !== undefined)).slice(0, random.below(4))
+          const ids = some.map((one) => one.id!)
+          if (random.below(3) === 0) {
+            const later = now + random.below(6)
+            await delayNotices(tx, ids, at(later))
+            for (const one of some) if (one.ended === null) one.next = later
+          } else {
+            const result = random.pick(['sent', 'refused'] as const)
+            await endNotices(tx, ids, result, at(now))
+            for (const one of some) if (one.ended === null) Object.assign(one, { next: null, ended: now, result })
+          }
+          return
+        }
+        default: {
+          const thing = random.pick(things)
+          if (random.below(6) === 0 && thing.isOpen) {
+            if (thing.about === 'approval') await endApproval(tx, thing.id, { state: 'refused', reason: null, at: at(now) })
+            else await endQuestion(tx, (await getQuestion(tx, { id: thing.id }))!, { state: 'over', reason: null, at: at(now) })
+            thing.isOpen = false
+          }
+          const before = now - random.below(20)
+          const isOld = (one: Notice) => one.ended !== null && one.ended < before && !things.find(({ id }) => id === one.thing)!.isOpen
+          expect(await deleteOldNotices(tx, at(before))).toBe(list.filter(isOld).length)
+          list = list.filter((one) => !isOld(one))
+        }
+      }
+    })
+    if (now % 50 === 0) await t.store.inArea(other, async (tx) => expect([await takeNotices(tx, at(900), at(900), at(901)), await deleteOldNotices(tx, at(900))]).toEqual([null, 0]))
+  }
+  expect(taken).toBeGreaterThan(30)
 })
