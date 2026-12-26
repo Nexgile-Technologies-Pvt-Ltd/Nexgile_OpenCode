@@ -3,7 +3,7 @@ name: work-item-writing-rules
 description: "How this project writes work items and task lists: titles, types, priorities, each item's purpose, acceptance and out of scope, links to requirements, dependencies, and how big an item may be. Read it before creating or changing work items or a tasks.md."
 category: work_items
 rules: [work_items.write]
-version: 5
+version: 6
 ---
 
 # Work item writing rules
@@ -57,6 +57,7 @@ Work items are made from the tasks of a spec, so every task follows the rules ab
 - Mark a task that is nice to have (extra tests, extra docs) as optional with `- [ ]*`.
 - Every task and sub-task is a step that can be finished and checked on its own, and includes its tests: none only writes the tests of another. Every acceptance criterion is covered by at least one task.
 - Parts that nothing starts are not finished. When the design adds something that runs or is opened (a service, a scheduled job, a route, a page, a command), one task connects it to what starts it in the product: the entry point, its registration and its configuration, beside those of its neighbours. Its test starts it that way and uses it, instead of calling the parts.
+- A repository without code has nothing the tasks can be built into. There one task creates the project, and every task that needs it depends on it: the build, the entry point that starts the product, a test that starts it, a README that says how to build, test and run it, and the check that builds and tests each pull request.
 - A bug's tasks start with a test that reproduces the bug and fails, then the fix, then the tests that guard its Unchanged Behaviour.
 
 ## What does not belong in a work item

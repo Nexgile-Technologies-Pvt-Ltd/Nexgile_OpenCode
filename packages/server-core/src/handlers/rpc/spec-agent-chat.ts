@@ -27,7 +27,8 @@
  *   asked about and of each it opened on demand (RPO-5.1), and what the code blocks of the answer have that the files
  *   they stand beside do not (quoted-code.ts), or `error`.
  * - An answer that ends at the model's output limit is asked to go on (`waitForTurnReply`), in the same answer and
- *   within its limits; one that still says nothing is `turn_failed`, never an empty `done`.
+ *   within its limits; one that still says nothing is `turn_failed`, never an empty `done`. One that ended after tool calls
+ *   without a word is asked once for its words (`SPEC_AGENT_CHAT_NO_WORDS`).
  * - RPO-5.1: what a chat opened on demand (`codeReading:open`, session `chat:<id>`) stays open while its session is kept.
  * - GRN-2: once a call of the main agent to `ask_questions` succeeded (the platform stored the Questions card on the
  *   answer), the turn is stopped and ends `done` with the text written before the call: the person answers the card
@@ -69,6 +70,7 @@ import {
   SPEC_AGENT_CHAT_CODE_MISSING,
   SPEC_AGENT_CHAT_IDLE_MS,
   SPEC_AGENT_CHAT_LAST_WORDS,
+  SPEC_AGENT_CHAT_NO_WORDS,
   SPEC_AGENT_CHAT_NO_ROOM,
   SPEC_AGENT_CHAT_REPLY_MAX_CHARS,
   SPEC_AGENT_CHAT_TOOL_PATTERNS,
@@ -593,6 +595,8 @@ export function registerSpecAgentChatHandlers(server: RpcServer, deps: HandlerDe
           if (!lastWords || stopReason || asked) throw err
           return replyTo(SPEC_AGENT_CHAT_LAST_WORDS)
         })
+        // a real model ended with its last tool call: once more, for the words. When they do not come either, what it did still counts
+        if (!reply.trim() && !written.trim() && toolCalls > 0 && !lastWords && !stopReason && !asked) reply = await replyTo(SPEC_AGENT_CHAT_NO_WORDS).catch(() => '')
       } catch (err) {
         failure = err
       } finally {

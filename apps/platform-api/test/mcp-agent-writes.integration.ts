@@ -942,6 +942,29 @@ describe('AGT-2.2: the proposal tools', () => {
     expect(await proposalsOf(turn.messageId)).toHaveLength(1)
   })
 
+  test('a suggestion on tasks: a number that a task has is refused with the next free one, also below a paragraph, and a field of a task with who can write it (#1111)', async () => {
+    const ctx = { audit: w.deps.auditSink, now: () => w.clock.now }
+    const plan = await f.inA((tx) => createSpec(tx, { ...ctx, limits: DEFAULT_SPECS_LIMITS }, { userId: f.people.owner.userId, source: 'person' as const }, f.project.id, { name: `Fields ${Date.now().toString(36)}`, type: 'feature' }), f.people.owner.userId)
+    const document = plan.documents.find((d) => d.kind === 'tasks')!.id
+    await w.t.admin`update spec_documents set markdown = ${'# Plan\n\n- [ ] 1. Store the waits\n  - One row for each\n  - _Requirements: 1.1_\n- [ ] 2. Show the waits\n  - _Requirements: 1.2_\n  - _Depends: 1_\n'} where id = ${document}`
+    const turn = await turnOf(f.people.editor)
+    await withTurn(turn, async (c) => {
+      const suggest = (kind: string, exact: string, text: string) => call(c, 'suggest_spec_change', { document, kind, quote: { exact }, text, note: 'n' })
+      const taken = await suggest('insert', 'Plan', '\n\nThis comes first.\n\n- [ ] 1. Create the project\n  - With its build\n')
+      expect(messageOf(taken)).toStartWith('text: the list has an item 1 already')
+      expect(messageOf(taken)).toContain('Number the new one 3')
+      expect(messageOf(taken)).toContain('name it in their _Depends:_ lines')
+      for (const refused of [await suggest('insert', 'Store the waits', '\n  - _Depends: 3_'), await suggest('replace', '_Depends: 1_', '_Depends: 1, 3_'), await suggest('insert', 'One row for each', '\n_Depends: 3_')]) {
+        expect(codeOf(refused)).toBe('invalid_input')
+        expect(messageOf(refused)).toStartWith('quote: the _Requirements:_ and _Depends:_ lines of a task are its fields')
+      }
+      // a whole task has its fields with it
+      const made = await suggest('insert', 'Show the waits', '\n- [ ] 3. Create the project\n  - With its build\n  - _Requirements: 1.1_\n')
+      expect(made.isError ? made.structuredContent : null).toBeNull()
+    })
+    expect(await w.t.admin`select kind from spec_suggestions where document_id = ${document}`).toHaveLength(1)
+  })
+
   test('GRN-1.3: work items in a phase, each with the member who takes it: a phase by its name in any case, or a new one; a member by email, name or `me`; a Viewer, an outsider or no one is refused', async () => {
     const stamp = Date.now().toString(36)
     const phaseName = `Build ${stamp}`

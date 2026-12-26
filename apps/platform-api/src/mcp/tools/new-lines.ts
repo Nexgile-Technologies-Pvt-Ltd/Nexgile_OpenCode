@@ -18,7 +18,7 @@ function noPlace(out: Refused): string {
     case 'under_item':
       return 'a line indented under a list item cannot be added on its own: it would become part of the line of the item. Write it into the item with kind replace, or add an item of its own.'
     case 'number_taken':
-      return `the list has an item ${out.number} already, or one waits in another suggestion, and an item keeps its number. Number the new one ${out.next}: it goes after the last item.`
+      return `the list has an item ${out.number} already, or one waits in another suggestion, and an item keeps its number. Number the new one ${out.next}: it goes after the last item. In a list of tasks the _Depends:_ lines say what is built first, not the numbers, so a task that others wait for can be the last one: name it in their _Depends:_ lines.`
     case 'number_passed':
       return `the list goes up to ${out.next - 1} already, and a new item stands after the last one: number it ${out.next}. The number of a deleted item is not used again.`
     case 'number_kept':

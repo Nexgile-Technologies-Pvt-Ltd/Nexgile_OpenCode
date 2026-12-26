@@ -117,6 +117,21 @@ const numberOf = (line: string): number | null => {
   return id && /^\d+$/.test(id) ? Number(id) : null
 }
 
+/**
+ * The first task of a text that has the number of a task the document has already, wherever both stand: a task that begins below a
+ * paragraph of the text, or above the list, would be a second one of its number once somebody accepts it. Null when none has, and for a
+ * document that begins its numbers again in each of its parts.
+ */
+function takenTask(doc: ProseMirrorNode, markdown: string): Extract<NewLinesPlace, { refused: 'number_taken' }> | null {
+  const has: number[] = []
+  doc.descendants((node) => {
+    if (node.type.name === N.specTaskItem && !node.attrs.indent && /^\d+$/.test(String(node.attrs.id ?? ''))) has.push(Number(node.attrs.id))
+  })
+  if (new Set(has).size < has.length) return null
+  const number = markdown.split('\n').filter((line) => indentOf(line) < 2 && taskLine(line)).map(numberOf).find((one) => one !== null && has.includes(one))
+  return number === undefined || number === null ? null : { refused: 'number_taken', number, next: Math.max(...has) + 1 }
+}
+
 /** The number of the item whose text begins at `pos`; null where no numbered item begins. */
 function itemNumberAt(doc: ProseMirrorNode, pos: number): number | null {
   const $pos = doc.resolve(pos)
@@ -343,5 +358,5 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
     if (taken.includes(number!)) return { refused: 'number_taken', number: number!, next: free }
     if (number! < free) return { refused: 'number_passed', number: number!, next: free }
   }
-  return { from: place.to, to: place.to, markdown: lines.markdown }
+  return takenTask(doc, lines.markdown) ?? { from: place.to, to: place.to, markdown: lines.markdown }
 }

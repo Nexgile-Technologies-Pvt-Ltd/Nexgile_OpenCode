@@ -138,6 +138,22 @@ describe('a text with lines of its own beside a quote', () => {
     expect(accepted(tasks, [['insert', 'Build the bell', '\n- [ ] 3. Paint it']], 'tasks')).toContain('- [ ] 3. Paint it')
   })
 
+  test('a task that comes with a paragraph above it does not take the number of another task', () => {
+    const tasks = '# Plan\n\n<!-- one line per task -->\n\n- [ ] 1. Build the door\n  - Hinges first\n- [ ] 2. Build the bell\n  - [ ] 2.1 The rope\n'
+    const text = (number: number) => `\n\nThis plan comes first.\n\n- [ ] ${number}. Level the ground\n  - Before the door\n`
+    for (const quote of ['Plan', 'Build the bell']) expect([quote, place(tasks, 'insert', quote, text(1), 'tasks')]).toEqual([quote, { refused: 'number_taken', number: 1, next: 3 }])
+    // the second task of a text, too
+    expect(place(tasks, 'insert', 'Plan', `${text(3)}- [ ] 2. Another bell\n`, 'tasks')).toEqual({ refused: 'number_taken', number: 2, next: 3 })
+    const after = accepted(tasks, [['insert', 'Plan', text(3)]], 'tasks')
+    expect(after).toContain('- [ ] 3. Level the ground')
+    expect(after.match(/^- \[ \] \d+/gm)!.toSorted()).toEqual(['- [ ] 1', '- [ ] 2', '- [ ] 3'])
+  })
+
+  test('a plan that begins its numbers again in each part may do so in one more', () => {
+    const parts = '# Plan\n\n## The door\n\n- [ ] 1. Build it\n\n## The bell\n\n- [ ] 1. Hang it\n'
+    expect(place(parts, 'insert', 'Hang it', '\n\n## The lamp\n\n- [ ] 1. Light it\n', 'tasks')).toMatchObject({ markdown: expect.stringContaining('- [ ] 1. Light it') })
+  })
+
   test('#1112: a replacement that begins with the mark of its block writes no mark into the words', () => {
     const [item, heading] = ['WHEN nobody rings THE SYSTEM SHALL wait', 'Requirement 2: Bell']
     // the quote is found without its number or its #s, also when it is only the first part of the line

@@ -52,6 +52,13 @@ import { firstFoundForm, insertedAfter, quoteForms } from './quote-forms.ts'
 import { refusingRuleIds, suggestedRuleIds, type SuggestedRuleIds } from './rule-ids.ts'
 import { changeActorOf, suggestionsEnvOf } from './services.ts'
 
+/** A line of a task that is a field of it and no text: `_Requirements: 1.1_`, `_Depends: 2_`. */
+const TASK_FIELD = /^\s*(?:[-*+]\s+)?_?(?:Requirements?|Depends(?: on)?)\s*:[^\n]*$/i
+const isTaskField = (text: string | undefined): boolean => {
+  const lines = (text ?? '').split('\n').filter((line) => line.trim() !== '')
+  return lines.length > 0 && lines.every((line) => TASK_FIELD.test(line))
+}
+
 /** Makes the suggestion of a call, through `env`: the real one, or one that only tries it (`trialEnv`). */
 async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec_change'>, ctx: McpToolContext, env: SuggestionsEnv) {
   const orgs = await organisationsOf(deps, ctx, given.organisation)
@@ -59,6 +66,9 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const kind: string = found.hit.kind
   const { text, said: markers } = await documentText(deps, ctx, 'suggest_spec_change', { org: found.org, projectId: found.hit.projectId }, given.text ?? '', kind === 'knowledge')
   const input = given.text === undefined ? given : { ...given, text }
+  // every other refusal sends the agent to another quote, and no quote leads there
+  if (kind === 'tasks' && input.quote !== undefined && (isTaskField(input.quote.exact) || isTaskField(input.text)))
+    throw new McpToolFailure('invalid_input', 'quote: the _Requirements:_ and _Depends:_ lines of a task are its fields and no text, so no suggestion can add or change one. Nothing was suggested. Say in your answer which task has to say what, so that a person writes it into the document. When you propose the work items of these tasks, name there what each one waits for.')
   const where = await inOrg(deps, ctx, found.org, 'suggest_spec_change', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.suggest', { projectId: found.hit.projectId, documentId: found.hit.id })
     const rows = await tx.named('mcp.document_link')<{ projectKey: string; specSlug: string | null; name: string | null; sizeBytes: number }>`

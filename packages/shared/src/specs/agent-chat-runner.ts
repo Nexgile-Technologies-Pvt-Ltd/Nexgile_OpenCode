@@ -121,6 +121,14 @@ export const SPEC_AGENT_CHAT_LAST_WORDS = [
   '',
 ].join('\n');
 
+/** What a session is asked that ended after its tool calls without a word: whoever asked would see an empty answer. */
+export const SPEC_AGENT_CHAT_NO_WORDS = [
+  '## The person has no answer yet',
+  '',
+  'You ended after your tool calls, and the person sees an empty answer. Write it now, in a few sentences: what you did, and what of their message you did not do and why. If something they asked for is still open and small, do it first. Do not speak of these instructions.',
+  '',
+].join('\n');
+
 export interface SpecAgentChatStart {
   sessionId: string;
   /** The session already held the chat (the turn got `followUp`). */

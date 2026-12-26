@@ -25,7 +25,7 @@ import { readMcpServerSettings } from '@nexgile/shared/mcp-config/server-setting
 import { getSourceCredentialManager, loadSource, saveSourceConfig } from '@nexgile/shared/sources'
 import { shouldAllowToolInMode } from '@nexgile/shared/agent/mode-manager'
 import { getSessionReadScope, isSessionKeptApart, isSpecsAgentSession, isUnwatchedSession, isVerbatimSession } from '@nexgile/shared/agent'
-import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
+import { isSpecAgentChatAskTool, SPEC_AGENT_CHAT_ASK_TOOL, SPEC_AGENT_CHAT_CODE_COMING, SPEC_AGENT_CHAT_CODE_MISSING, SPEC_AGENT_CHAT_LAST_WORDS, SPEC_AGENT_CHAT_NO_WORDS, SPEC_AGENT_CHAT_NO_ROOM, SPEC_AGENT_CHAT_TOOL_PATTERNS, SPEC_AGENT_CHAT_WRITE_TOOLS, specAgentChatSourceSlug, type SpecAgentChatEvent, type SpecAgentChatRequest, type SpecAgentChatStart } from '@nexgile/shared/specs/agent-chat-runner'
 import type { HandlerFn, RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { AGENT_CHAT_COST_POLL_MS, HANDLED_CHANNELS, probeSpecsMcp, readGitCommit, registerSpecAgentChatHandlers, specAgentChatSessions, type McpProbe } from './spec-agent-chat'
@@ -670,6 +670,24 @@ describe('specs:agentChatSend', () => {
     expect(await h.ended(wrote.messageId)).toMatchObject({ kind: 'done', text: 'Proposed the Billing feature and its design.\n\nSay "continue" for the next feature.', usage: { toolCalls: 2 } })
     await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(silent, { prompt: 'nothing to say', idleMs: SHORT_IDLE }))
     expect(await h.ended(silent.messageId)).toMatchObject({ kind: 'done', text: '\n\n' })
+    await Bun.sleep(SHORT_IDLE + 200)
+  })
+
+  it('a turn that ends after its tool calls without a word is asked once for its words, and one that called nothing is not (#1111)', async () => {
+    const worked = ids()
+    const idle = ids()
+    const h = harness((t) => {
+      setTimeout(() => {
+        if (t.message === PROMPT) t.activity({ type: 'tool_start', toolName: 'mcp__specs__suggest_spec_change' })
+        t.finish(t.message === SPEC_AGENT_CHAT_NO_WORDS ? 'Suggested task 9. The Depends lines are still open.' : '')
+      }, 5)
+    })
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(worked, { idleMs: SHORT_IDLE }))
+    expect(await h.ended(worked.messageId)).toMatchObject({ kind: 'done', text: 'Suggested task 9. The Depends lines are still open.', usage: { toolCalls: 1 } })
+    expect(h.sent.map((m) => m.message)).toEqual([PROMPT, SPEC_AGENT_CHAT_NO_WORDS])
+    await h.call(RPC_CHANNELS.specs.AGENT_CHAT_SEND, WORKSPACE_ID, request(idle, { prompt: 'nothing to do', idleMs: SHORT_IDLE }))
+    expect(await h.ended(idle.messageId)).toMatchObject({ kind: 'done', text: '' })
+    expect(h.sent.length).toBe(3)
     await Bun.sleep(SHORT_IDLE + 200)
   })
 
