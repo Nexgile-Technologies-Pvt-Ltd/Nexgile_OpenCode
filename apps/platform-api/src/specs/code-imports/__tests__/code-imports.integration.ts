@@ -257,7 +257,11 @@ describe('an export becomes a repository of the project', () => {
       const { import: item, version, upload } = CodeImportUpload.parse(made.body)
       const [row] = (await w.t.admin`select key from objects where id = ${upload.objectId}`) as Array<{ key: string }>
       await w.deps.objectStore.put('objects', row!.key, bytes, { contentType: 'text/plain', sizeBytes: bytes.byteLength })
+      expect((await detail(item.id)).latest).toMatchObject({ state: 'uploading', number: version.number })
       expect((await w.call(P.owner, 'POST', `${org()}/objects/${upload.objectId}/complete`)).status).toBeLessThan(300)
+      // all of it is there: while storage looks at it, nobody is told that the upload is not finished, or can send it again
+      expect((await detail(item.id)).latest).toMatchObject({ state: 'processing', number: version.number })
+      expect((await w.call(P.owner, 'POST', `${org()}/code-imports/${item.id}/versions`, { fileName: 'x.txt', contentType: 'text/plain', sizeBytes: 3, sha256: 'a'.repeat(64) })).body).toMatchObject({ error: { code: 'conflict', details: { reason: 'import_running' } } })
       await w.deps.objects.verify(A, upload.objectId)
       return { importId: item.id, versionId: version.id, objectId: upload.objectId, number: version.number }
     }

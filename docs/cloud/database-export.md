@@ -194,6 +194,8 @@ to such a file opens it in the web app, at the version and the lines it names.
 
 - **Read only.** A runner gets the files as a Git repository and cannot push to it: a push is refused with the reason. An
   import cannot be exported to, watched for pull requests, chosen for an automation or disconnected; it is deleted.
+- **While a file is on its way**, the page says whether it is still being sent or already being read. Once all of it has arrived
+  you can leave the page.
 - **What was not taken** says why: no file of the script, its end is missing, a damaged line, an archive with more than the
   one file, too much text. The version before stays as it is.
 - **Hidden values.** What looks like a password, a key or a token is replaced before anything is stored, in every file, and

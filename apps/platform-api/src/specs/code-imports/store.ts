@@ -93,8 +93,10 @@ const IMPORT_COLUMNS = (tx: OrgTx) => tx.fragment`
   (select c.id from spec_project_repositories c where c.org_id = i.org_id and c.project_id = i.project_id and c.git_repository_id = i.repository_id) as "connectionId",
   i.created_at as "createdAt", i.updated_at as "updatedAt"`
 
+/** A file that arrived whole and that storage still looks at is on its way to the job: it counts as being read, and nobody is asked to send it again. */
 const VERSION_COLUMNS = (tx: OrgTx) => tx.fragment`
-  v.id, v.import_id as "importId", v.number, v.state, v.failure, v.failed_path as "failedPath", v.object_id as "objectId", v.upload_id as "uploadId",
+  v.id, v.import_id as "importId", v.number, case when v.state = 'uploading' and exists (
+    select 1 from objects o where o.org_id = v.org_id and o.id = v.object_id and o.state = 'verifying') then 'processing' else v.state end as state, v.failure, v.failed_path as "failedPath", v.object_id as "objectId", v.upload_id as "uploadId",
   v.named, to_char(v.dated, 'YYYY-MM-DD') as dated, v.file_name as "fileName", v.size_bytes::float8 as "sizeBytes",
   v.commit_sha as "commitSha", v.tree_sha as "treeSha", v.facts - 'schemas' - 'unreadable' - 'missing' - 'counts' - 'leftOut' as facts,
   coalesce((v.facts #>> '{leftOut,total}')::int, 0) as "leftOut",

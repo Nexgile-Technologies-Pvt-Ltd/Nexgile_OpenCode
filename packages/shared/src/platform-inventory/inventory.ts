@@ -22,7 +22,7 @@ import { isOwnSapName, isSapExitInclude, SAP_SETTINGS, sapFile } from './sap-fil
 import { wayOf, type InventoryPlatform, type InventoryWay, type ObjectOrigin } from './ways.ts'
 
 /** Changes when the same text gives other facts: what was kept before is read again. */
-export const FACTS_VERSION = 1
+export const FACTS_VERSION = 2
 /** Files of a component that are named; the others are counted. */
 export const FILES_NAMED = 40
 /** A program longer than this is data. */
@@ -67,8 +67,10 @@ function salesforceFacts(path: string, file: PlacedFile, lines: readonly string[
   const isXml = isMeta || platformOf(lines) !== undefined
   if (file.read === 'check') {
     const [type] = [file.type]
+    // the whole text of a class or trigger of an installed package: Salesforce gives its name and never its code
+    const isHidden = (type === 'ApexClass' || type === 'ApexTrigger') && text.trim() === '(hidden)'
     const isIt = type === 'ApexClass' ? languageOfClass(lines) === 'Apex' : type === 'ApexTrigger' ? isPlatformFile('Apex', lines) : type === 'ApexPage' || type === 'ApexComponent' ? isPlatformFile('Visualforce', lines) : platformOf(lines) === 'salesforce'
-    if (!isIt) return { not: true }
+    if (!isIt && !isHidden) return { not: true }
   }
   const facts: FileFacts = {}
   const version = isXml ? versionNumber(/<apiVersion>\s*([\d.]+)\s*<\/apiVersion>/.exec(text)?.[1] ?? '') : null

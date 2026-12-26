@@ -72,6 +72,18 @@ describe('the inventory of a repository', () => {
     expect(objects.map(o => [o.name, o.way])).toEqual([['Order__c_Record_Page', 'settings'], ['billing__Invoice__c-billing__Invoice Layout', 'package']])
   })
 
+  test('a class of an installed package is one, although Salesforce gives its name without its code', () => {
+    const meta = (tag: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<${tag} xmlns="http://soap.sforce.com/2006/04/metadata"><apiVersion>45.0</apiVersion></${tag}>\n`
+    const { objects, others } = inventory({
+      'src/classes/csx__Billing.cls': '(hidden)',
+      'src/classes/csx__Billing.cls-meta.xml': meta('ApexClass'),
+      'src/triggers/csx__OnBill.trigger': '(hidden)\n',
+      'src/triggers/csx__OnBill.trigger-meta.xml': meta('ApexTrigger'),
+    })
+    expect(objects.map(o => [o.name, o.way, o.files.length])).toEqual([['csx__Billing', 'package', 2], ['csx__OnBill', 'package', 2]])
+    expect(others).toBe(0)
+  })
+
   test('files of other programs are no components', () => {
     const { objects, others } = inventory({
       'letters/desk.cls': '\\NeedsTeXFormat{LaTeX2e}\n\\ProvidesClass{desk}\n',

@@ -153,14 +153,14 @@ export function UploadExport({ to, client, label, name, primary = false, waiting
 }
 
 /** Asks before an import goes, with all that goes with it. */
-export function DeleteImportDialog({ orgId, item, client, onClose, onDeleted }: { orgId: string; item: Pick<CodeImport, 'id' | 'name'>; client: ImportsClient; onClose(): void; onDeleted(): void }) {
+export function DeleteImportDialog({ orgId, item, client, onClose, onDeleted }: { orgId: string; item: Pick<CodeImport, 'id' | 'name' | 'fullName'>; client: ImportsClient; onClose(): void; onDeleted(): void }) {
   const { t } = useTranslation()
   return (
     <ConfirmDialog
       name="delete-database-import"
       danger
       title={t('specs.database.delete.title', { name: nameProps(item.name).children })}
-      description={<p>{t('specs.database.delete.description')}</p>}
+      description={<div className="flex flex-col gap-2"><ImportFullName item={item} /><p>{t('specs.database.delete.description')}</p></div>}
       confirmLabel={t('specs.database.delete.confirm')}
       busyLabel={t('specs.database.delete.busy')}
       describe={importProblem}
