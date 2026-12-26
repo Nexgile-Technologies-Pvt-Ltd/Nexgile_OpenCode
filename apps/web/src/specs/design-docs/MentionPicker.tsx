@@ -274,6 +274,10 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
   const [q, setQ] = useState(initialQuery)
   const components = mode === 'component'
   const [targets, setTargets] = useState<MentionTarget[]>([])
+  /** The words `targets` were found for: they stay on the screen until those of the words typed since then come. */
+  const [foundFor, setFoundFor] = useState('')
+  /** Enter came before the results of the words in the box: it takes the first of them, never one of the words before. */
+  const enterWaits = useRef(false)
   const [active, setActive] = useState(0)
   const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [errorKey, setErrorKey] = useState<string | null>(null)
@@ -324,6 +328,7 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
         const order = (k: MentionTarget['kind']) => MENTION_TARGET_KINDS.indexOf(k)
         // a document does not mention itself; a component it defines may be named in it
         setTargets(found.items.filter(i => (i.kind === 'component' || documentId === null || i.documentId !== documentId) && (kindsKey === null || kindsKey.split(',').includes(i.kind))).sort((a, b) => order(a.kind) - order(b.kind)))
+        setFoundFor(query)
         setActive(0)
         setState('ready')
         setErrorKey(null)
@@ -368,10 +373,19 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
     onChoose(row.target, null)
   }
 
+  useEffect(() => {
+    if (!enterWaits.current || foundFor !== q.trim()) return
+    enterWaits.current = false
+    choose(rows[active])
+  })
+
   const onKeyDown = (event: ReactKeyboardEvent) => {
     if (event.key === 'ArrowDown') setActive(a => Math.min(a + 1, rows.length - 1))
     else if (event.key === 'ArrowUp') setActive(a => Math.max(a - 1, 0))
-    else if (event.key === 'Enter') choose(rows[active])
+    else if (event.key === 'Enter') {
+      if (!chosen && foundFor !== q.trim() && rows[active]?.type !== 'person') enterWaits.current = true
+      else choose(rows[active])
+    }
     else if (event.key === 'Backspace' && chosen && q === '') setChosen(null)
     else return
     event.preventDefault()
@@ -422,7 +436,10 @@ export function MentionPickerDialog({ orgId, projectId, documentId, mode = 'item
             maxLength={MENTION_LIMITS.queryChars}
             value={chosen ? '' : q}
             readOnly={chosen !== null}
-            onChange={event => setQ(event.target.value)}
+            onChange={event => {
+              enterWaits.current = false
+              setQ(event.target.value)
+            }}
             onKeyDown={onKeyDown}
             className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-mention-query=""

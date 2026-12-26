@@ -156,6 +156,17 @@ test('AC1, AC7, AC14: a word typed in the editor is found within 5 s; the box op
   await expect(hits(page).first()).toBeInViewport()
   await expect(criteria).toBeInViewport()
   await expect(hits(page)).toHaveCount(0, { timeout: 5_000 })
+
+  // a result is chosen, and more words are typed before the server answers: Enter goes with the words, not to the old result
+  await searchBox(page).fill('lockout')
+  await expect(options(page).first()).toContainText(HEADING_PATH)
+  await searchBox(page).press('ArrowDown')
+  await expect(options(page).first()).toHaveAttribute('aria-selected', 'true')
+  await page.route(/\/specs-search\?/, () => {})
+  await searchBox(page).pressSequentially(' minutes')
+  await expect(options(page).first()).toBeVisible()
+  await searchBox(page).press('Enter')
+  await expect(page).toHaveURL(/\/specs\/search\?q=lockout%20minutes$/)
 })
 
 test('AC3, AC4, AC7, AC14: the page groups documents, comments and items, filters with chips, opens each kind with the keyboard, and shows nothing to a non-member', async ({ page, browser, specsTeam }) => {

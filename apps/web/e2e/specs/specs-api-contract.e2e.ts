@@ -220,7 +220,10 @@ test('the search finds a contract by a route, a field and a comment, and opens e
   const search = async (words: string) => {
     await expect(async () => {
       await box.fill('')
+      // the results of the words before stay until these are answered
+      const answer = reader.waitForResponse((response) => new URL(response.url()).searchParams.get('q') === words, { timeout: 5_000 })
       await box.fill(words)
+      await answer
       await expect(option.first()).toBeVisible({ timeout: 2_000 })
     }).toPass({ timeout: 30_000 })
   }

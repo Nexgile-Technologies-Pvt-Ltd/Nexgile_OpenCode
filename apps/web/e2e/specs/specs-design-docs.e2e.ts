@@ -218,7 +218,18 @@ test('a service design: the diagram draws as typed, keeps the last drawing on an
   await page.locator('[data-link-picker-query]').fill('todo')
   await expect(page.locator('[data-link-picker-choice="src/todo.ts"]')).toBeVisible()
   await expectNoSeriousViolations(page, { include: '[data-link-picker]' })
-  await pick(page, 'todo', 'src/todo.ts')
+  // other words and Enter at once, before their answer: the file of the words before is not linked, the new one is
+  await page.locator('[data-link-picker-query]').fill('readme')
+  await expect(page.locator('[data-link-picker-choice="README.md"]')).toBeVisible()
+  await page.route(/\/repositories\/[^/]+\/paths\?/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_000))
+    await route.continue()
+  })
+  await page.locator('[data-link-picker-query]').fill('todo')
+  await expect(page.locator('[data-link-picker-choice="README.md"]')).toBeVisible()
+  await page.locator('[data-link-picker-query]').press('Enter')
+  await expect(picker(page)).toHaveCount(0)
+  await page.unroute(/\/repositories\/[^/]+\/paths\?/)
   const stored = await untilStored(team, doc.id, md => md.includes('[todo.ts](../../src/todo.ts)'), 'the picked link')
   expect(stored).toContain('[gone](../../src/gone.ts)')
 

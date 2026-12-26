@@ -235,6 +235,10 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
   const id = useId()
   const [q, setQ] = useState('')
   const [choices, setChoices] = useState<Choice[]>([])
+  /** The words `choices` were found for: they stay on the screen until those of the words typed since then come. */
+  const [foundFor, setFoundFor] = useState('')
+  /** Enter came before the results of the words in the box: it takes the first of them, never one of the words before. */
+  const enterWaits = useRef(false)
   const [active, setActive] = useState(0)
   const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle')
   const [errorKey, setErrorKey] = useState<string | null>(null)
@@ -288,6 +292,7 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
         }
         if (stale) return
         setChoices(next)
+        setFoundFor(query)
         setActive(0)
         setState('ready')
         setErrorKey(null)
@@ -312,10 +317,19 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
     onChoose({ href: relativeLink(filePath, choice.path), text: choice.type === 'design' ? choice.label : linkText(choice.path) })
   }
 
+  useEffect(() => {
+    if (!enterWaits.current || foundFor !== q.trim()) return
+    enterWaits.current = false
+    choose(choices[active])
+  })
+
   const onKeyDown = (event: ReactKeyboardEvent) => {
     if (event.key === 'ArrowDown') setActive(a => Math.min(a + 1, choices.length - 1))
     else if (event.key === 'ArrowUp') setActive(a => Math.max(a - 1, 0))
-    else if (event.key === 'Enter') choose(choices[active])
+    else if (event.key === 'Enter') {
+      if (foundFor !== q.trim()) enterWaits.current = true
+      else choose(choices[active])
+    }
     else return
     event.preventDefault()
   }
@@ -359,7 +373,10 @@ export function LinkPickerDialog({ mode, orgId, projectId, documentId, filePath,
                 autoComplete="off"
                 maxLength={200}
                 value={q}
-                onChange={event => setQ(event.target.value)}
+                onChange={event => {
+                  enterWaits.current = false
+                  setQ(event.target.value)
+                }}
                 onKeyDown={onKeyDown}
                 className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 data-link-picker-query=""

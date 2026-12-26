@@ -135,6 +135,26 @@ test('@ mentions a work item, a theme and a heading: chips with the title and st
     await page.keyboard.type(' or ')
     await openPickerByTyping(page)
     await search(page, 'Checkout pages', 'feedback', 'Checkout pages are slow')
+    // other words, their answer held back, and Enter at once: nothing of the words before is taken
+    let answer = () => {}
+    const held = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    await page.route(/\/mention-targets\?/, async (route) => {
+      await held
+      await route.continue()
+    })
+    await query(page).fill('Design')
+    await expect(page.locator('[data-mention-choice="feedback"]').first()).toBeVisible()
+    await query(page).press('Enter')
+    await holds(() => page.locator('[data-mention-results]').getAttribute('data-mention-results').then((state) => state === 'headings'), false, 500, 'a result taken')
+    await expect(picker(page)).toBeVisible()
+    // the answer comes: Enter takes its first result, a document, whose headings are offered next
+    answer()
+    await expect(page.locator('[data-mention-results="headings"]')).toBeVisible()
+    await page.unroute(/\/mention-targets\?/)
+    await picker(page).getByRole('button', { name: en('specs.mentions.picker.back') }).click()
+    await search(page, 'Checkout pages', 'feedback', 'Checkout pages are slow')
     await page.locator('[data-mention-choice="feedback"]').first().dblclick()
     await expect(picker(page)).toHaveCount(0)
     await expect(chip(page, 'feedback', 'FB-1')).toHaveCount(1)

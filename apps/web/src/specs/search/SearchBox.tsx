@@ -265,6 +265,8 @@ export function SearchBox({ client = platform, shortcutBadge = false }: { client
       onChange={next => {
         setValue(next)
         setOpen(true)
+        // the results of the words before stay until the new ones come: Enter opens none of them
+        setActive(-1)
       }}
       onKeyDown={onKeyDown}
       onFocus={() => setOpen(true)}
