@@ -2523,11 +2523,3 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | An order with its input, and what comes back | order | 8 MiB and 16 MiB | — | 422 `limit_reached` (`details.limit`: `studio_order_bytes`); 413 for the Runtime, which says that the result is too large | STU-12 |
 | What somebody typed into a try, and what came of it | order | 30 days | — | it is deleted | STU-12 |
 | Days for which the numbers of a Runtime are kept | Runtime | 400 days | — | older days are deleted | STU-12 |
-
-## Not on main yet
-
-Limits later issues add. When one lands, its variables are added to an area above (the catalogue test fails until they are).
-
-| What | Variables | Owner |
-|---|---|---|
-| One spec attachment | `SPECS_ATTACHMENT_MAX_BYTES` | SPC-17 |

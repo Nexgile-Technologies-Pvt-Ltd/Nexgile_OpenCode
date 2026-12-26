@@ -644,10 +644,8 @@ export function routeOwner(id: string): string | null {
   return best?.owner ?? null
 }
 
-/** The limits later issues add, with their owners (OPS-13 step 1's list). */
-export const NOT_ON_MAIN: readonly PendingLimit[] = [
-  { what: 'One spec attachment', variables: ['SPECS_ATTACHMENT_MAX_BYTES'], owner: 'SPC-17' },
-]
+/** The limits later issues add, with their owners (OPS-13 step 1's list); the page has a part for them while there are any. */
+export const NOT_ON_MAIN: readonly PendingLimit[] = []
 
 /** True when `name` is one of `patterns` (a name, or a prefix with `*`, which may also stand inside the name). */
 export function matchesVariable(name: string, patterns: readonly string[]): boolean {
@@ -2338,7 +2336,7 @@ export function renderLimits(areas: readonly LimitArea[] = limitAreas(), pending
     for (const l of area.limits) out.push(`| ${[l.what, l.key, l.limit, l.window, l.over, l.owner].map(cell).join(' | ')} |`)
     out.push('')
   }
-  out.push(
+  if (pending.length > 0) out.push(
     '## Not on main yet',
     '',
     'Limits later issues add. When one lands, its variables are added to an area above (the catalogue test fails until ' +

@@ -18,7 +18,7 @@ CI jobs and integrations with an [API token](api-tokens.md). The route table is 
 - **Unknown fields** in a body or query are refused (400 `validation_failed`), so a typo never passes silently. Only
   the public routes, which links in mails open, take a query field that they do not know.
 - **Text** is Unicode. Half of a character, as a program leaves it that cuts a text to a length, is stored as `U+FFFD`;
-  a NUL character is refused (400).
+  a NUL character is refused (400, or 422 where a route checks its own texts).
 
 ## Lists
 

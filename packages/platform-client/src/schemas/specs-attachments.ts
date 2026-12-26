@@ -56,7 +56,7 @@ const MiB = 1024 * 1024
 
 /** Limits of SPC-17 step 4, and EDT-3's for prototypes and videos. */
 export const ATTACHMENT_LIMITS = {
-  /** `SPECS_ATTACHMENT_MAX_BYTES`: 10 MB per image or file. */
+  /** 10 MB per image or file. */
   maxBytes: 10 * MiB,
   /** EDT-3: an HTML prototype embedded in a document, one self-contained file. */
   maxHtmlBytes: 5 * MiB,
