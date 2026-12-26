@@ -253,7 +253,7 @@ export async function createReadyWorkspace(
   })
   const opened = page.locator('[data-startup], [data-workspace-app]').filter({ visible: true }).first()
   await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents/w/${workspace.id}`), opened, { guard: deps.guard, timeout: 60_000 })
-  const route = await trustAndOpen(page, deps.model, { guard: deps.guard })
+  const route = await trustAndOpen(page, deps.model, { repositories: 1 + others.length, guard: deps.guard })
   return { workspace, installed, route }
 }
 
