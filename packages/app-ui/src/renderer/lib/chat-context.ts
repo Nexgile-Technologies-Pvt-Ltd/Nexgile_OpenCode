@@ -72,6 +72,8 @@ export interface ChatContextItem {
   provider: string
   /** Short label for the chip and the collapsed badge, e.g. `App.tsx:10-24` */
   label: string
+  /** What the badge in the transcript says on hover, after its label: why something is missing */
+  detail?: string
   /** The text the model receives */
   body: string
   /** Extra attributes on the `<context>` tag (file path, line range, language…) */
@@ -308,7 +310,7 @@ export function buildMessageWithContext(message: string, items: ChatContextItem[
     const block = formatContextBlock(item)
     const start = text.length
     text += block
-    badges.push({ type: 'context', label: item.label, rawText: block, start, end: start + block.length, collapsedLabel: item.label })
+    badges.push({ type: 'context', label: item.label, rawText: block, start, end: start + block.length, collapsedLabel: item.label, ...(item.detail ? { detail: item.detail } : {}) })
   }
   return { message: text, badges }
 }
@@ -349,17 +351,18 @@ export async function expandChatContext(sessionId: string, message: string, file
   const checked = await withoutIgnoredFiles(sessionId, items, fileChecker === undefined ? defaultFileChecker() : fileChecker)
   failed.push(...checked.failed)
   const missing = [
-    ...empty.map(id => notAdded(`#${id}`, 'there was nothing to add')),
-    ...failed.map(failure => notAdded(failure.token, failure.forModel ?? failure.error)),
+    ...empty.map(id => notAdded(`#${id}`, 'there was nothing to add', i18n.t('workbench.contextEmpty', { providers: `#${id}` }))),
+    ...failed.map(failure => notAdded(failure.token, failure.forModel ?? failure.error, failure.error)),
   ]
   return { ...buildMessageWithContext(message, [...checked.items, ...missing]), empty, failed }
 }
 
-function notAdded(token: string, reason: string): ChatContextItem {
+function notAdded(token: string, reason: string, detail: string): ChatContextItem {
   return {
     id: newContextItemId(),
     provider: token.slice(1).split(/\s/)[0]!,
     label: i18n.t('chatContext.notAdded', { token }),
+    detail,
     body: `${token} is not part of this message: ${reason}. Do not take something else for it: say that it is missing if the answer needs it.`,
     attrs: { missing: 'true' },
   }

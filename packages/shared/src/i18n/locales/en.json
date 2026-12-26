@@ -1437,7 +1437,6 @@
   "chat.connectionUnavailable": "Connection Unavailable",
   "chat.connectionUnavailableDescription": "The connection used by this session has been removed. Create a new session to continue.",
   "chat.context": "Context",
-  "chat.contextBadge": "Context badge",
   "chat.contextMenu.allSteering": "All steering files",
   "chat.contextMenu.spec": "Spec",
   "chat.contextMenu.steering": "Steering",

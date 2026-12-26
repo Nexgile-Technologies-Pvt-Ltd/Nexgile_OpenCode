@@ -158,18 +158,18 @@ function CommandBadge({ badge }: { badge: ContentBadge }) {
 
 /**
  * ContextBadge - Renders a context badge that collapses hidden content
- * Shows collapsed label and hides the raw content from display
+ * Shows collapsed label and hides the raw content from display; the tooltip has the label in full (the badge cuts a
+ * long one) and what there is to say about it, such as why a context was not added
  * Note: edit_request badges are handled separately by EditRequestBadge
  */
 function ContextBadge({ badge }: { badge: ContentBadge }) {
-  const { t } = useTranslation()
   const displayLabel = badge.collapsedLabel || badge.label
 
   return (
     <span
       className="inline-flex items-center gap-1 h-[22px] px-1.5 mr-1 rounded-sm bg-raised shadow-elev-1 text-label-sm align-middle"
       style={{ verticalAlign: 'middle', transform: 'translateY(-1px)' }}
-      title={t('chat.contextBadge')}
+      title={badge.detail ? `${displayLabel}\n${badge.detail}` : displayLabel}
     >
       <span className="size-3 rounded-xs bg-fill-hover flex items-center justify-center text-tertiary shrink-0 text-caption leading-none">
         {CONTEXT_ICON_TEXT}

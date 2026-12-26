@@ -49,6 +49,8 @@ describe('chat context', () => {
     removePendingContext('s1', 'pending2')
     const result = await expandChatContext('s1', 'use #testa and #testb')
     expect(result.badges.map(b => b.label)).toEqual(['a.ts:2-3', 'A', '#testb not added'])
+    // The person reads why on the badge, also after the notice is gone
+    expect(result.badges.map(b => b.detail)).toEqual([undefined, undefined, 'Nothing to attach for #testb'])
     // The model is told, or it answers about something else it finds
     expect(result.message).toContain('#testb is not part of this message: there was nothing to add.')
     expect(result.empty).toEqual(['testb'])
@@ -102,6 +104,7 @@ describe('chat context', () => {
       const result = await expandChatContext('s2', 'read #testurl a.dev and #testurl bad.dev, plus #testurl')
       expect(seen).toEqual(['a.dev', 'bad.dev'])
       expect(result.badges.map(b => b.label)).toEqual(['a.dev', '#testurl not added', '#testurl bad.dev not added'])
+      expect(result.badges.at(-1)!.detail).toBe(result.failed[0]!.error)
       expect(result.message).toContain('#testurl bad.dev is not part of this message: answered 404.')
       expect(result.failed).toEqual([{ token: '#testurl bad.dev', error: 'answered 404' }])
       expect(result.empty).toEqual(['testurl'])

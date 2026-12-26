@@ -102,6 +102,8 @@ export interface ContentBadge {
    * and hides the original content
    */
   collapsedLabel?: string;
+  /** Context badges: what its tooltip says after the label, such as why a context was not added */
+  detail?: string;
   /**
    * File path for file badges - stores the full path for click handler
    * Used when the badge represents a clickable file reference
