@@ -197,6 +197,23 @@ describe('approval (AC 2)', () => {
     }
   }, 30_000)
 
+  it('a server at an address that the network rules refuse says which one and who can allow it; another failure keeps its words', async () => {
+    const skill = loaded(makeSkill(tmp, 'far', { far: { url: 'https://far.example/mcp' }, gone: { url: 'https://gone.example/mcp' } }), 'far')
+    const pool: SkillMcpPool = {
+      addSkillServer: async (slug) => { throw new Error(slug === skillMcpPoolSlug('far', 'far') ? 'Proxy refused to open a tunnel: 403 Forbidden' : 'Server answered 404') },
+      removeSkillServer: async () => {},
+      getTools: () => [],
+    }
+    const s = session(pool, 'session-far')
+    for (const server of readSkillMcpFile(skill.path)!.servers) recordSkillMcpDecision(skillMcpApprovalKey('global', server.hash, undefined), true)
+    await s.load(skill)
+    expect(Object.fromEntries(listSkillMcpServers('/ws').map(e => [e.server, [e.state, e.error]]))).toEqual({
+      far: ['failed', 'The network rules do not let Nexgile reach far.example. Ask an admin to allow this address.'],
+      gone: ['failed', 'Server answered 404'],
+    })
+    s.dispose()
+  })
+
   it('the skills policy (allowSkillMcp: false) and Enable MCP Servers off start nothing', async () => {
     const dir = makeSkill(tmp, 'db-tools')
     recordSkillMcpDecision(skillMcpApprovalKey('global', readSkillMcpFile(dir)!.servers[0]!.hash, undefined), true)

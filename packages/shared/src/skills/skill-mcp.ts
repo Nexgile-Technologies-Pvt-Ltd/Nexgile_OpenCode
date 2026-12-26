@@ -22,6 +22,7 @@ import { projectMcpApprovalKey } from '../mcp-config/project-files.ts'
 import { isMcpServersEnabled } from '../mcp-config/servers-enabled.ts'
 import type { PluginMcpServerEntry } from '../plugins/types.ts'
 import type { SdkMcpServerConfig } from '../agent/backend/types.ts'
+import { networkRefusalText, refusedByNetworkRules } from '../utils/network-refusal.ts'
 import { currentSkillsPolicy } from './policy-state.ts'
 import type { LoadedSkill } from './types.ts'
 import type { SkillMcpDecision, SkillMcpServerEntry, SkillMcpServerState, SkillMcpSummary } from './skill-mcp-types.ts'
@@ -461,7 +462,9 @@ export class SessionSkillMcp {
         : `The MCP server "${server.name}" of the skill "${entry.skillName}" started but offers no tools.`)
     } catch (error) {
       entry.state = 'failed'
-      entry.error = error instanceof Error ? error.message : String(error)
+      const reason = error instanceof Error ? error.message : String(error)
+      // The words of the proxy in front say neither which address nor who can allow it
+      entry.error = server.entry.url && refusedByNetworkRules(reason) ? networkRefusalText(server.entry.url) : reason
       this.debug(`${entry.skillName}: "${server.name}" could not start: ${entry.error}`)
       this.note(`This skill's tools could not start (MCP server "${server.name}" of the skill "${entry.skillName}"): ${entry.error}`)
     }
