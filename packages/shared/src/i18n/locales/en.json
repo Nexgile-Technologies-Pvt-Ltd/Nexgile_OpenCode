@@ -29258,6 +29258,7 @@
   "specs.workItems.errors.phaseGone": "This phase isn't there any more. Choose another one.",
   "specs.workItems.errors.repositoryNotConnected": "This pull request's repository isn't connected here.",
   "specs.workItems.errors.requirements": "Write the numbers of requirements with commas between them, such as 1.2, E1, each once.",
+  "specs.workItems.errors.runActive": "Somebody else's cloud run works on this item. It can be moved to In progress again when the run has ended.",
   "specs.workItems.errors.section": "This text is too long. A purpose, and what is out of scope, may each have {{size}} KB.",
   "specs.workItems.errors.setInJira": "The ticket sets this field. Change it there.",
   "specs.workItems.errors.title": "A title is one line of 1 to {{count}} characters.",

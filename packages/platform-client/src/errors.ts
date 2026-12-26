@@ -347,7 +347,7 @@ export const ERROR_CODES = {
   rescan_too_soon: { status: 429, i18nKey: 'specs.prs.errors.rescanTooSoon' },
   // HND-02: Run in cloud.
   /** The item has an active cloud run (`details`: `runId`, `requestedBy`, `requestedByName`, `status`); its panel shows it. */
-  run_active: { status: 409, i18nKey: 'specs.cloudRun.errors.runActive' },
+  run_active: { status: 409, i18nKey: 'specs.workItems.errors.runActive' },
   /** The item is Done or Canceled (`details.status`). */
   item_closed: { status: 409, i18nKey: 'specs.cloudRun.errors.itemClosed' },
   /** Items it waits for are not done (`details.keys`); `force: true` starts anyway and the thread's task says so. */
