@@ -196,6 +196,16 @@ export interface PersonMessageExtra {
   replyTo?: SendMessageOptions['replyTo']
   /** Who wrote it, where several people share the workspace (`SendMessageOptions.author`). */
   author?: SendMessageOptions['author']
+  /** The words were typed on the page of the thread's chat, not in its pane: what that chat sends with them, and how. */
+  chat?: ThreadChatSend
+}
+
+/** A message from the page of a thread's chat, which waits for word that the message is in the chat. */
+export interface ThreadChatSend {
+  options: SendMessageOptions
+  deliver: (text: string, options: SendMessageOptions | undefined) => Promise<void>
+  /** The turn could not start, so `deliver` is never called. */
+  notSent: (error: unknown) => void
 }
 
 export interface ThreadChecks {
@@ -2273,7 +2283,12 @@ export class ThreadRunner {
       const goal = this.applyGoal(sessionId, words, config.slug, threadId)
       if (goal) words = buildGoalDirective(goal)
     }
-    // THR-10: at its budget, resuming it asks the person again; the words wait for Approve.
+    // THR-10: at its budget, resuming it asks the person again; the words wait for Approve. On the page of its chat they
+    // stay in view there, and the page says why they were not sent.
+    if (extra?.chat && !working && budgetReached(this.noteSpend(project, thread).budget)) {
+      this.askBudget(workspaceId, project, threadId)
+      throw new Error('This thread reached its budget. Approve more for it in its workstream, then send this again.')
+    }
     if (!working && this.holdForBudget(workspaceId, project, thread, words)) {
       this.patch(project, threadId, th => { th.personSaid = said })
       return 'budget'
@@ -2312,10 +2327,12 @@ export class ThreadRunner {
     // ART-49: an Ask to change carries its selection note and the id its edits are held under; with
     // them a message to a working thread waits for the turn's end instead of being steered in.
     const selection = {
+      ...extra?.chat?.options,
       ...(extra?.artifactSelectionId ? { artifactSelectionId: extra.artifactSelectionId } : {}),
       // A reply waits for the turn's end too: its note goes with its own turn
       ...(extra?.replyTo ? { replyTo: extra.replyTo } : {}),
       ...(extra?.author ? { author: extra.author } : {}),
+      ...(extra?.chat ? { deliver: extra.chat.deliver } : {}),
     }
     const options = working
       ? { person: 'steer' as const, ...selection, ...(extra?.turnNote ? { turnNote: extra.turnNote } : {}) }
@@ -2326,8 +2343,11 @@ export class ThreadRunner {
       this.ended({ sessionId, workspaceId, reason: 'error', finalText: error instanceof Error ? error.message : String(error) })
     }
     // Words whose turn could not start (the worktree did not come back) wait for the thread's next
-    // turn: they are not lost with it.
-    const keep = () => { this.patch(project, threadId, th => { th.pendingNotes = [...(th.pendingNotes ?? []), words].slice(-20) }) }
+    // turn: they are not lost with it. Those of the page of its chat stay in view there.
+    const keep = (error: unknown) => {
+      if (extra?.chat) extra.chat.notSent(error)
+      else this.patch(project, threadId, th => { th.pendingNotes = [...(th.pendingNotes ?? []), words].slice(-20) })
+    }
     if (working) {
       // Written while the turn being started still waits for its worktree: after its message,
       // never before it into a folder still being set up.
@@ -2345,12 +2365,12 @@ export class ThreadRunner {
    * and set up); until then the turn is `handing`, so the person's words written meanwhile wait for
    * it. When `ready` rejects, `notSent` runs and then `fail`; `fail` also takes a send that fails.
    */
-  private handOver(threadId: string, ready: Promise<void>, send: () => Promise<void>, fail: (error: unknown) => void, notSent?: () => void): void {
+  private handOver(threadId: string, ready: Promise<void>, send: () => Promise<void>, fail: (error: unknown) => void, notSent?: (error: unknown) => void): void {
     const handed = ready.then(() => { void send().catch(fail) })
     this.handing.set(threadId, handed)
     void handed
       .then(() => undefined, (error: unknown) => {
-        notSent?.()
+        notSent?.(error)
         fail(error)
       })
       .catch(() => undefined)
@@ -3975,10 +3995,10 @@ export class ThreadRunner {
    * a turn they start (`turn`) carries the waiting notes in its turn note, which the model reads and
    * the chat does not show; words that go into a running turn (`steer`) leave them waiting.
    */
-  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: Pick<SendMessageOptions, 'hidden' | 'sender' | 'turnNote' | 'artifactSelectionId' | 'replyTo' | 'author'> & { person?: 'turn' | 'steer' }): Promise<void> {
-    const { person, ...rest } = options ?? {}
+  private sendToThread(root: string, slug: string, threadId: string, sessionId: string, text: string, options?: SendMessageOptions & { person?: 'turn' | 'steer'; deliver?: ThreadChatSend['deliver'] }): Promise<void> {
+    const { person, deliver, ...rest } = options ?? {}
     const sendOptions = Object.keys(rest).length > 0 ? rest : undefined
-    const send = (message: string, opts = sendOptions) => opts ? this.host.sessions.sendMessage(sessionId, message, undefined, undefined, opts) : this.host.sessions.sendMessage(sessionId, message)
+    const send = (message: string, opts: SendMessageOptions | undefined = sendOptions) => deliver ? deliver(message, opts) : opts ? this.host.sessions.sendMessage(sessionId, message, undefined, undefined, opts) : this.host.sessions.sendMessage(sessionId, message)
     if (person === 'steer') return send(text)
     let notes: string[] = []
     updateThreads(root, slug, threads => {

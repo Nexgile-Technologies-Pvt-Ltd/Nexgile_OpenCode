@@ -116,7 +116,7 @@ import {
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import { ProjectCoordinator, ThreadStartRefusal, type CoordinatorSessions } from './coordinator'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
-import { ThreadRunner, type PersonMessageExtra, type ThreadChecks, type ThreadRunnerSessions } from './runner'
+import { ThreadRunner, type PersonMessageExtra, type ThreadChatSend, type ThreadChecks, type ThreadRunnerSessions } from './runner'
 import { ThreadApps, type ThreadAppsDeps } from './apps'
 import type { DevServerHost } from '@nexgile/shared/dev-servers'
 import { threadAppCommand, type ThreadAppStatus } from '@nexgile/shared/threads/apps'
@@ -1281,6 +1281,27 @@ export class ThreadsService {
   async getThreadStep(workspaceId: string, projectIdOrSlug: string, threadId: string, stepId: string): Promise<string | null> {
     const { thread } = this.thread(workspaceId, projectIdOrSlug, threadId)
     return threadStepFullText(await this.sessionMessages(thread.sessionId), stepId) ?? null
+  }
+
+  /**
+   * The person's words from the page of a thread's own chat (a link, the status bar or a notification opens it): they are
+   * the thread's as those of its pane are. Its record keeps them, its checks weigh them, its budget holds, and it is
+   * shown at work and followed. Sent past it, a correction was unknown to the check, which sent the thread back with the
+   * task as it was. False, with nothing done, for any other chat and for what is not the person's words.
+   */
+  async sendFromChat(workspaceId: string, sessionId: string, text: string, send: ThreadChatSend): Promise<boolean> {
+    const { hidden, sender, appReadsAnswer, replyTo, author, turnNote, artifactSelectionId, ...options } = send.options
+    if (hidden || sender || appReadsAnswer || !text.trim() || /^\s*\/compact\s*$/i.test(text)) return false
+    const chat = this.threadOfSession(workspaceId, sessionId)
+    if (!chat) return false
+    await this.runner.sendFromPerson(workspaceId, chat.slug, chat.thread.id, text, {
+      ...(replyTo ? { replyTo } : {}),
+      ...(author ? { author } : {}),
+      ...(turnNote ? { turnNote } : {}),
+      ...(artifactSelectionId ? { artifactSelectionId } : {}),
+      chat: { ...send, options },
+    })
+    return true
   }
 
   /** THR-07: the person's words from a thread's pane (see `ThreadRunner.sendFromPerson`). */

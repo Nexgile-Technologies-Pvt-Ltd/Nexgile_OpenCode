@@ -24,7 +24,7 @@ import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
 import { appendProjectChatEntry, COORDINATOR_NO_REPLY, newThreadsId, readProjectChat, readThreadsIndex, updateThreads, type ThreadRecord } from '@nexgile/shared/threads'
 import { threadState } from '@nexgile/shared/threads/state'
 import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/threads/settings'
-import type { CreateSessionOptions } from '@nexgile/shared/protocol'
+import type { CreateSessionOptions, SendMessageOptions } from '@nexgile/shared/protocol'
 import type { ThreadsToolCallbacks } from '@nexgile/session-tools-core'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { bringBackThreadFolder } from '../sessions/session-manager/thread-folder'
@@ -534,6 +534,68 @@ describe('the person\'s message to a resolved thread (as Claude\'s project threa
     await until(() => !!record(project.slug, id).resolvedAt && !!record(project.slug, id).worktreeRemovedAt)
     expect(record(project.slug, id).resolvedBy).toBe('auto')
     expect(record(project.slug, id).lastReport?.report.summary).toBe('The cart is fine.')
+  })
+
+  it('takes words from the page of its chat as those of its pane: kept for its checks, sent as that chat sends them', async () => {
+    const { project, id, sessionId, log } = await resolvedReviewer()
+    updateThreads(root, project.slug, threads => {
+      const th = threads.find(t => t.id === id)
+      if (th) th.verification = { state: 'passed', rounds: 0, at: '2026-12-26T10:00:00.000Z' }
+    })
+    const delivered: Array<{ text: string; options?: SendMessageOptions }> = []
+    const send = {
+      options: { optimisticMessageId: 'typed-1', skillSlugs: ['review'] },
+      deliver: async (text: string, options?: SendMessageOptions) => { delivered.push({ text, options }) },
+      notSent: (error: unknown) => { throw error },
+    }
+    expect(await service.sendFromChat('ws', sessionId, 'Leave the cart out.', send)).toBe(true)
+    await until(() => delivered.length === 1)
+    expect(delivered[0]).toMatchObject({ text: 'Leave the cart out.', options: { optimisticMessageId: 'typed-1', skillSlugs: ['review'] } })
+    expect(delivered[0]!.options!.turnNote).toContain('The person wrote the message above')
+    const taken = record(project.slug, id)
+    expect(taken.personSaid?.map(said => said.text)).toEqual(['Leave the cart out.'])
+    expect(taken.verification).toBeUndefined()
+    expect(threadState(taken)).toBe('working')
+
+    // Its turn is on: more words are steered into it, in the same way
+    expect(await service.sendFromChat('ws', sessionId, 'And the taxes.', send)).toBe(true)
+    await until(() => delivered.length === 2)
+    expect(record(project.slug, id).personSaid).toHaveLength(2)
+    expect(log).toEqual([])
+
+    // Another chat's words, the app's own messages and /compact are not the thread's
+    expect(await service.sendFromChat('ws', 'another-chat', 'Hello', send)).toBe(false)
+    expect(await service.sendFromChat('ws', sessionId, 'Go on.', { ...send, options: { hidden: true } })).toBe(false)
+    expect(await service.sendFromChat('ws', sessionId, '/compact', send)).toBe(false)
+    expect(delivered).toHaveLength(2)
+  })
+
+  it('refuses words from the page of its chat at its budget, and says so where the turn cannot start', async () => {
+    const { project, id, sessionId } = await resolvedReviewer()
+    const delivered: string[] = []
+    const refused: unknown[] = []
+    const send = { options: {}, deliver: async (text: string) => { delivered.push(text) }, notSent: (error: unknown) => { refused.push(error) } }
+    updateThreads(root, project.slug, threads => {
+      const th = threads.find(t => t.id === id)
+      if (th) th.budget = { usd: 1, base: 1 }
+    })
+    let costUsd = 1.5
+    sessions.api.getSessionSnapshot = ((sid: string) => ({ id: sid, tokenUsage: { inputTokens: 0, outputTokens: 0, totalTokens: 0, contextTokens: 0, costUsd } })) as never
+    await expect(service.sendFromChat('ws', sessionId, 'Over budget.', send)).rejects.toThrow('This thread reached its budget')
+    expect(threadState(record(project.slug, id))).toBe('needs_you')
+    expect(record(project.slug, id).pendingNotes).toBeUndefined()
+
+    costUsd = 0.1
+    updateThreads(root, project.slug, threads => {
+      const th = threads.find(t => t.id === id)
+      if (th) th.budget = { usd: 5, base: 5 }
+    })
+    service.runner.worktrees.reopen = async () => { throw new Error('The disk is full.') }
+    await service.sendFromChat('ws', sessionId, 'Within budget.', send)
+    await until(() => refused.length === 1)
+    expect(String(refused[0])).toContain('The disk is full.')
+    expect(record(project.slug, id).pendingNotes).toBeUndefined()
+    expect(delivered).toEqual([])
   })
 
   it('at its budget it is reopened and the words wait for Approve; then its worktree comes back and they go', async () => {

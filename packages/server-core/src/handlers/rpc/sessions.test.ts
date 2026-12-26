@@ -4,6 +4,7 @@ import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { HandlerFn, RequestContext, RpcServer } from '../../transport/types'
 import type { HandlerDeps } from '../handler-deps'
 import { configureThreadsService, getThreadsService, resetThreadsServiceForTests } from '../../threads/service'
+import type { ThreadChatSend } from '../../threads/runner'
 import { registerSessionsHandlers } from './sessions'
 
 /** The sessions handlers over a stand-in session manager: what each call reached. */
@@ -42,6 +43,10 @@ function harness() {
     async getSession(sessionId: string) {
       const messages = sessionId === 'written-in' ? [{ id: 'm1' }] : []
       return sessionId === 'gone' ? null : { id: sessionId, workspaceId: 'ws', messages, isProcessing: sessionId === 'at-work' }
+    },
+    async sendMessage(sessionId: string, text: string, _files: unknown, _stored: unknown, options: unknown, _id: unknown, _retry: unknown, onAck: (messageId: string) => void) {
+      record('sendMessage')(sessionId, text, options)
+      onAck('m-sent')
     },
     async deleteSession(sessionId: string) { record('deleteSession')(sessionId) },
     async runUtilityCompletion(workspaceId: string, prompt: string, options: unknown) {
@@ -169,6 +174,37 @@ describe('Restore and Edit in the chat of a thread', () => {
     expect(calls).toEqual([])
     await call(RPC_CHANNELS.sessions.COMMAND, {}, 'gone', { type: 'restoreCheckpoint', messageId: 'm1' })
     expect(calls).toEqual([{ method: 'restoreCheckpoint', args: ['gone', 'm1', { stopReply: true, by: undefined }] }])
+  })
+})
+
+describe('A message from the page of a chat', () => {
+  afterEach(resetThreadsServiceForTests)
+  const principal = { sub: 'user-erin', orgId: 'org', workspaceId: 'ws', role: 'editor', name: 'Erin Editor', kind: 'person', tokenId: 't1' } as const
+
+  it('goes to the thread when the chat is one, and answers once it is in the chat', async () => {
+    const { call, calls } = harness()
+    configureThreadsService(() => ({ resolveWorkspaceRoot: () => null }) as never)
+    let refuse: Error | undefined
+    Object.assign(getThreadsService(), {
+      sendFromChat: async (_ws: string, sessionId: string, text: string, send: ThreadChatSend) => {
+        if (sessionId !== 'known') return false
+        if (refuse) throw refuse
+        if (text === 'No room') send.notSent(new Error('Its folder did not come back.'))
+        else void send.deliver(text, { ...send.options, turnNote: 'From the thread' })
+        return true
+      },
+    })
+    const send = (sessionId: string, text: string) => call(RPC_CHANNELS.sessions.SEND_MESSAGE, { principal }, sessionId, text, undefined, undefined, { optimisticMessageId: 'o1' })
+    expect(await send('known', 'Leave it out')).toEqual({ accepted: true, messageId: 'm-sent' })
+    const author = { id: 'user-erin', name: 'Erin Editor' }
+    expect(calls).toEqual([{ method: 'sendMessage', args: ['known', 'Leave it out', { optimisticMessageId: 'o1', author, turnNote: 'From the thread' }] }])
+    expect(await send('gone', 'Hello')).toEqual({ accepted: true, messageId: 'm-sent' })
+    expect(calls.at(-1)).toEqual({ method: 'sendMessage', args: ['gone', 'Hello', { optimisticMessageId: 'o1', author }] })
+
+    await expect(send('known', 'No room')).rejects.toThrow('Its folder did not come back.')
+    refuse = new Error('This thread reached its budget.')
+    await expect(send('known', 'More')).rejects.toThrow('reached its budget')
+    expect(calls).toHaveLength(2)
   })
 })
 

@@ -422,36 +422,50 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
         }
       }
 
-      sessionManager
-        .sendMessage(sessionId, message, attachments, storedAttachments, withAuthor(options, ctx.principal), undefined, undefined, onAck, { callerClientId })
-        .then(() => {
-          // sendMessage finished without firing onAck — should not happen in
-          // practice (every code path that creates a user message acks).
-          // Treat as a defensive failure rather than silently dropping.
-          if (!acked) {
-            acked = true
-            reject(new Error('sendMessage completed without persisting a user message'))
-          }
-        })
-        .catch(err => {
-          log.error('Error in sendMessage:', err)
-          if (!acked) {
-            // Pre-persist error — surface synchronously to the caller.
-            acked = true
-            reject(err)
-            return
-          }
-          // Post-persist error — route via the event stream as today.
-          pushTyped(server, RPC_CHANNELS.sessions.EVENT, { to: 'client', clientId: callerClientId }, {
-            type: 'error',
-            sessionId,
-            error: err instanceof Error ? err.message : 'Unknown error'
-          } as SessionEvent)
-          pushTyped(server, RPC_CHANNELS.sessions.EVENT, { to: 'client', clientId: callerClientId }, {
-            type: 'complete',
-            sessionId
-          } as SessionEvent)
-        })
+      const deliver = (text: string, sendOptions: SendMessageOptions | undefined) => {
+        const sent = sessionManager.sendMessage(sessionId, text, attachments, storedAttachments, sendOptions, undefined, undefined, onAck, { callerClientId })
+        sent
+          .then(() => {
+            // sendMessage finished without firing onAck — should not happen in
+            // practice (every code path that creates a user message acks).
+            // Treat as a defensive failure rather than silently dropping.
+            if (!acked) {
+              acked = true
+              reject(new Error('sendMessage completed without persisting a user message'))
+            }
+          })
+          .catch(err => {
+            log.error('Error in sendMessage:', err)
+            if (!acked) {
+              // Pre-persist error — surface synchronously to the caller.
+              acked = true
+              reject(err)
+              return
+            }
+            // Post-persist error — route via the event stream as today.
+            pushTyped(server, RPC_CHANNELS.sessions.EVENT, { to: 'client', clientId: callerClientId }, {
+              type: 'error',
+              sessionId,
+              error: err instanceof Error ? err.message : 'Unknown error'
+            } as SessionEvent)
+            pushTyped(server, RPC_CHANNELS.sessions.EVENT, { to: 'client', clientId: callerClientId }, {
+              type: 'complete',
+              sessionId
+            } as SessionEvent)
+          })
+        return sent
+      }
+
+      const own = withAuthor(options, ctx.principal)
+      const threads = startedThreads()
+      if (!threads) {
+        void deliver(message, own)
+        return
+      }
+      // On the page of a thread's chat, the thread takes the words as it does those of its pane
+      threads.sendFromChat(workspaceOf(ctx, sessionId), sessionId, message, { options: own ?? {}, deliver, notSent: reject })
+        .then(taken => { if (!taken) void deliver(message, own) })
+        .catch(reject)
     })
   })
 
