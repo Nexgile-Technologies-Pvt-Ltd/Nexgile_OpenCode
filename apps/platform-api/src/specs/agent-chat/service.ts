@@ -44,6 +44,7 @@ import {
   type AgentChatProposal,
   type AgentChatMessageContext,
   type AgentChatReference,
+  type AgentChatTask,
   type CreateAgentChatBody,
 } from '@nexgile/platform-client'
 import {
@@ -103,7 +104,7 @@ import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachm
 import { withLinksThatOpen } from './own-links.ts'
 import { checkedReferences } from './references.ts'
 import { requireReadableSkill } from './skills.ts'
-import { decideTurnCaps, longRunRead, workflowOfTurn, type TurnCaps } from './workflow-caps.ts'
+import { decideTurnCaps, longRunRead, taskReads, workflowOfTurn, type TurnCaps } from './workflow-caps.ts'
 import { guestAgentUse, type GuestAgentUse } from './guest-limit.ts'
 import { chatRoomDecision, dailyTurnsDecision, personTurnsToday } from './limits.ts'
 import {
@@ -375,6 +376,8 @@ export interface SendOptions {
    * Questions card (turns.ts); with a question only, behind `specs.agent_plan_first`.
    */
   planOnly?: boolean | undefined
+  /** The long tool that the button's request is for (workflow-caps.ts): the turn has a workflow's caps from the start. */
+  task?: AgentChatTask | undefined
 }
 
 /** SGN-10: 409 `agent_not_ready` for a guest whose organisation lets none ask, before anything of how it connects its AI is said. */
@@ -427,7 +430,7 @@ export async function turnRoom(
   userId: string,
   skillId: string | null,
   nowMs: number,
-  { stored = 0, plans = false }: { stored?: number; plans?: boolean } = {},
+  { stored = 0, plans = false, task = null }: { stored?: number; plans?: boolean; task?: AgentChatTask | null } = {},
 ): Promise<{ caps: TurnCaps; fellBack: boolean }> {
   await refuseGuestWithoutAgent(tx, userId, nowMs)
   // ACC-2: the chat's turn runs in the project's agent workspace on the organisation's default AI connection
@@ -438,7 +441,7 @@ export async function turnRoom(
   await lockOrgAgentJobs(tx)
   await refuseDailyTurns(env, tx, userId, nowMs)
   // BRN-1.1: a turn that runs a workflow skill has the workflow's raised caps while the day's cost leaves room
-  const workflow = workflowSkillsOn(env, tx.orgId, userId) ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId, plans) : null
+  const workflow = workflowSkillsOn(env, tx.orgId, userId) ? await workflowOfTurn(tx, { userId, projectId: chat.projectId, chatId: chat.id }, skillId, { plans, task }) : null
   const limits = { ...env.config, orgDailyCostUsd: dailyCostLimitUsd(env, hosted) }
   const { caps, spend, fellBack } = decideTurnCaps(limits, workflow, await agentSpendToday(tx, tx.orgId, nowMs, { withRecovery: hosted }), nowMs)
   if (!spend.allowed) {
@@ -590,10 +593,12 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
       if (planOnly && !env.flagEnabled('specs.agent_plan_first', { orgId, userId: actor.userId })) {
         throw new ApiError('feature_disabled', undefined, { details: { flag: 'specs.agent_plan_first' } })
       }
+      const task = opts.task ?? null
+      if (task && opts.answers) throw invalid('body.task', 'send a task with a question, not with answers')
       if (chat.streaming) {
         // AGT-9: while an answer streams, a message waits for it or goes into it; without a delivery, as before
         if (!opts.delivery || opts.answers) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
-        const waiting = await storeWaiting(env, tx, { userId: actor.userId, chat, delivery: opts.delivery, text: typed, context, references, attachments, skillIds, planOnly })
+        const waiting = await storeWaiting(env, tx, { userId: actor.userId, chat, delivery: opts.delivery, text: typed, context, references, attachments, skillIds, planOnly, task })
         return { kind: 'waiting', delivery: opts.delivery, ...waiting }
       }
       // GRN-2: answers go to the card that is the chat's last message, once (the chat's lock orders the sends: the
@@ -609,16 +614,16 @@ export async function sendMessage(env: AgentChatEnv, orgId: string, actor: ChatA
         question = fitText(renderAgentChatAnswers(card.questions, answers), AGENT_CHAT_LIMITS.textChars)
       }
       const nowMs = env.now()
-      const { caps, fellBack } = await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs, { plans: planOnly || carriesOutPlan })
+      const { caps, fellBack } = await turnRoom(env, tx, chat, actor.userId, skillIds[0] ?? null, nowMs, { plans: planOnly || carriesOutPlan, task })
       const questionId = Bun.randomUUIDv7()
       const answerId = Bun.randomUUIDv7()
       const at = new Date(nowMs)
       try {
         await tx.named('specs.agent_chat.insert_question')`
-          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, answers, attachments, skill_ids, plan_only, created_at, finished_at)
+          insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, context, refs, answers, attachments, skill_ids, skill_reads, plan_only, created_at, finished_at)
           values (${questionId}, ${orgId}, ${chatId}, 'person', ${question}, 'done', ${JSON.stringify(context ?? {})}::text::jsonb,
                   ${references.length > 0 ? JSON.stringify(references) : null}::text::jsonb, ${answers ? JSON.stringify(answers) : null}::text::jsonb,
-                  ${attachments.length > 0 ? JSON.stringify(attachments.map(messageAttachmentOf)) : null}::text::jsonb, ${`{${skillIds.join(',')}}`}::uuid[], ${planOnly}, ${at}, ${at})`
+                  ${attachments.length > 0 ? JSON.stringify(attachments.map(messageAttachmentOf)) : null}::text::jsonb, ${`{${skillIds.join(',')}}`}::uuid[], ${taskReads(task)}::text::jsonb, ${planOnly}, ${at}, ${at})`
         await storeAnswer(env, tx, chatId, answerId, caps, nowMs, planOnly)
       } catch (err) {
         // the partial unique index: one streaming answer per chat (the chat's lock above orders sends of this chat)

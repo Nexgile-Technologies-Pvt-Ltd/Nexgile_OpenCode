@@ -172,6 +172,7 @@ export function agentChatHandlers(deps: AppDeps): Handlers<typeof SPECS_AGENT_CH
           skillId: body.skillId,
           delivery: body.delivery,
           planOnly: body.planOnly,
+          task: body.task,
         })
         traceProject(ctx, sent.chat.projectId)
         return { messageId: sent.answer.id, question: messageJson(sent.question), answer: messageJson(sent.answer), delivered: sent.delivered }

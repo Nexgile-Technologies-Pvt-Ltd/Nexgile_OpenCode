@@ -75,6 +75,14 @@ export function withFileNames(value: unknown, files: HeldText['files']): unknown
   )
 }
 
+/** An id that stands for something with a name on the project's pages, as that name. */
+export function withNames(value: unknown, names: HeldText['names']): unknown {
+  if (typeof value === 'string') return names.find((n) => n.id === value.toLowerCase())?.name ?? value
+  if (Array.isArray(value)) return value.map((item) => withNames(item, names))
+  if (typeof value !== 'object' || value === null) return value
+  return Object.fromEntries(Object.entries(value).map(([key, of]) => [key, withNames(of, names)]))
+}
+
 export const isWaiting = (text: Pick<HeldText, 'state'>): boolean => text.state === 'waiting' || text.state === 'sending'
 
 export interface Outcome {

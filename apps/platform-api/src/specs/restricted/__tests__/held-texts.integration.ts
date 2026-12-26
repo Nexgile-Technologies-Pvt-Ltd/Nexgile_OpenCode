@@ -246,6 +246,23 @@ describe('an answer of Ask the agent', () => {
     expect(await rows()).toMatchObject({ sets: before.sets + 1, items: before.items + 1 })
   })
 
+  test('#1123: what an id in the words stands for is said by its name, while it is there', async () => {
+    const { ids } = await filesFor({ contract: ['editor'] })
+    const turn = await turnOf(P.editor)
+    await reads(turn, ids.contract!)
+    const plan = Bun.randomUUIDv7()
+    await w.t.admin`insert into cutover_plans (id, org_id, project_id, name, time_zone, starts_at, ends_at) values (${plan}, ${A}, ${project}, 'The night of the switch', 'UTC', '2027-03-06T20:00', '2027-03-07T04:00')`
+    try {
+      expect((await tool(turn, 'propose_cutover', { plan, steps: [{ name: 'Close the shops', kind: 'work', minutes: 15 }] })).code).toBe('needs_person')
+      const [text] = await held(P.editor)
+      expect(text).toMatchObject({ tool: 'propose_cutover', names: [{ id: plan, name: 'The night of the switch' }] })
+      await w.t.admin`delete from cutover_plans where id = ${plan}`
+      expect((await held(P.editor))[0]).toMatchObject({ names: [] })
+    } finally {
+      await w.t.admin`delete from cutover_plans where id = ${plan}`
+    }
+  })
+
   test('the role counts when it is sent: who became a Viewer meanwhile writes nothing', async () => {
     const { ids } = await filesFor({ contract: ['editor'] })
     const spec = await aSpec()

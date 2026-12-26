@@ -17,5 +17,5 @@ export function askToCompare(orgId: string, projectId: string, merge: Pick<Produ
   const from = typeof document === 'undefined' ? null : document.activeElement
   // the name is a person's text: on one line, and short, as the request's other names
   const name = merge.name.replace(/\s+/g, ' ').trim().slice(0, 100)
-  void openChatWithSkill({ orgId, projectId, request: i18n.t('specs.productMerge.agent.request', { name }), source: null, from })
+  void openChatWithSkill({ orgId, projectId, request: i18n.t('specs.productMerge.agent.request', { name }), source: null, task: 'propose_merge', from })
 }

@@ -37,13 +37,14 @@
  */
 import { asReader, forModel, isDbUnavailable, throughOutage, withoutFiles, type ModelReader, type OrgTx } from '@nexgile/db'
 import { checkoutSubmodules } from '../../code-index/submodules.ts'
-import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type RepositoryNotRead } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type AgentChatCodeRead, type AgentChatTask, type RepositoryNotRead } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import {
   AGENT_CHAT_PROMPT_DOCUMENT_CHARS,
   AGENT_CHAT_PROMPT_SOURCE_CHARS,
   AGENT_CHAT_STEER_NOTE,
   agentChatCarryOutPlanLines,
+  agentChatTaskLines,
   agentChatHeldTextLines,
   agentChatProposalStateLines,
   agentChatContextLines,
@@ -135,6 +136,14 @@ export const WAIT_SHOWN_AFTER_MS = 6_000
 export const PROMPT_DOCUMENTS_MAX = 200
 /** How long `specs:agentChatSend` may take: the runner checks `/mcp` (5 s) and makes the session first. */
 const SEND_CALL_TIMEOUT_MS = 60_000
+/** Where the prompt says that the turn has the tool a button asks for. */
+const TASK_TOLD = {
+  propose_closing: 'closingAvailable',
+  propose_cutover: 'cutoverAvailable',
+  propose_difference_reasons: 'runDifferencesAvailable',
+  check_platform_upgrade: 'platformUpgradeAvailable',
+  propose_merge: 'mergeAvailable',
+} as const satisfies Record<AgentChatTask, string>
 /** AGT-9: a send refused because the chat's turn before is still ending is sent again this often, this many times. */
 const SEND_BUSY_RETRY_MS = 1_000
 const SEND_BUSY_TRIES = 8
@@ -635,6 +644,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
       const planned = question.answers ? all.find((m) => m.id === question.answers?.messageId && m.role === 'agent') : undefined
       const carryOutLines = (withTools: boolean) =>
         question.answers && planned?.planOnly ? agentChatCarryOutPlanLines({ toolsAvailable: withTools, writesAvailable: writes, skipped: question.answers.skipped }) : []
+      // a button's request names its tool, where the turn has it: the agent calls it before it reads the project's documents
+      const taskLines = question.task !== null && base[TASK_TOLD[question.task]] === true && writes ? agentChatTaskLines(question.task) : []
       // TRC-9: what became of the texts that waited for the person when they wrote this question
       const texts = before ? await decidedSince(tx, chat.id, before.createdAt) : null
       const heldLines = texts ? agentChatHeldTextLines(texts.decided, texts.waiting) : []
@@ -680,8 +691,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         impact: impactOn && !narrow,
         ruleFiles: ruleFilesOn && !narrow,
         messages,
-        skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...(withTools ? standardLines : []), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools)],
-        followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...standardLines, ...newTerms, ...followUpLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true)],
+        skill: (withTools) => [...partLines, ...agentChatLanguageLines({ project: language, document: about }), ...(withTools ? standardLines : []), ...allTerms, ...agentChatTurnSkillLines(skillInput, withTools).lines, ...planLines(withTools), ...runLines(withTools), ...heldLines, ...proposalLines, ...carryOutLines(withTools), ...(withTools ? taskLines : [])],
+        followUpSkill: [...partLines, ...agentChatLanguageLines({ project: language, document: about }, contextNow === null), ...standardLines, ...newTerms, ...followUpLines, ...planLines(true), ...runLines(true), ...heldLines, ...proposalLines, ...carryOutLines(true), ...taskLines],
         references: referenceLines,
         contextNow,
         maxChars: Math.min(deps.promptMaxChars ?? SPEC_AGENT_CHAT_PROMPT_MAX_CHARS, SPEC_AGENT_CHAT_PROMPT_MAX_CHARS),

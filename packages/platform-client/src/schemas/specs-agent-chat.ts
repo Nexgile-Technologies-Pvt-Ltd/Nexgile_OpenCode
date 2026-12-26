@@ -262,6 +262,13 @@ export type AgentChatMessageStatus = (typeof AGENT_CHAT_MESSAGE_STATUSES)[number
 export const AGENT_CHAT_DELIVERIES = ['queue', 'steer'] as const
 export type AgentChatDelivery = (typeof AGENT_CHAT_DELIVERIES)[number]
 
+/**
+ * What a button of the Specs pages asks the agent for ("Have the agent fill the list"), by the tool that hands it in:
+ * each goes through the documents of a whole project, so its turn has a workflow's time and cost from the start.
+ */
+export const AGENT_CHAT_TASKS = ['propose_closing', 'propose_cutover', 'propose_difference_reasons', 'check_platform_upgrade', 'propose_merge'] as const
+export type AgentChatTask = (typeof AGENT_CHAT_TASKS)[number]
+
 /** AGT-9: what a send did: started a turn, waits for the answer that streams, or went into it. */
 export const AGENT_CHAT_DELIVERED = ['started', 'queued', 'steered'] as const
 export type AgentChatDelivered = (typeof AGENT_CHAT_DELIVERED)[number]
@@ -1165,6 +1172,8 @@ export const SendAgentChatMessageBody = z
      * only (not with answers, not a steer); 403 `feature_disabled` while `specs.agent_plan_first` is off.
      */
     planOnly: z.boolean().optional(),
+    /** The request of a button for something long, sent as that button wrote it (words may follow it); not with answers, not a steer. */
+    task: z.enum(AGENT_CHAT_TASKS).optional(),
     /**
      * AGT-9: while an answer streams, `queue` (wait for it) or `steer` (into it; text only). Absent: 409
      * `turn_in_progress` while one streams. Nothing streaming: the question starts as usual.
@@ -1178,9 +1187,10 @@ export const SendAgentChatMessageBody = z
     if (body.answers !== undefined && body.skillId !== undefined) ctx.addIssue({ code: 'custom', path: ['skillId'], message: 'choose a skill with a question, not with answers' })
     if (body.answers !== undefined && body.delivery !== undefined) ctx.addIssue({ code: 'custom', path: ['delivery'], message: 'answers go to their card, not into an answer that streams' })
     if (body.answers !== undefined && body.planOnly === true) ctx.addIssue({ code: 'custom', path: ['planOnly'], message: 'plan with a question, not with answers' })
+    if (body.answers !== undefined && body.task !== undefined) ctx.addIssue({ code: 'custom', path: ['task'], message: 'send a task with a question, not with answers' })
     if (body.delivery === 'steer') {
       // GRN-7: nor Plan first (a steer goes into a turn that runs); `planOnly: false` asks for no plan, so it may come
-      for (const key of ['context', 'references', 'attachmentIds', 'skillId', 'planOnly'] as const) {
+      for (const key of ['context', 'references', 'attachmentIds', 'skillId', 'planOnly', 'task'] as const) {
         if (body[key] !== undefined && body[key] !== false) ctx.addIssue({ code: 'custom', path: [key], message: 'a steer is text only' })
       }
     }

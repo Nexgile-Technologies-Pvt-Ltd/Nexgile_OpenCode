@@ -37,11 +37,14 @@
  *   button ("Have the agent fill the list"), and the agent reads both systems' documents before it hands in its one
  *   proposal. A turn that calls one has the caps from then on, as one that takes a skill: the agent used to be stopped
  *   after 3 minutes, its list was cut to what it had, and the chat said only that the answer took too long (#1113).
+ *   The button's request says which tool it is for (`task` of the send), and has the caps from the start: an agent that
+ *   searched the documents before it called the tool was stopped all the same, with nothing proposed (#1123).
  * - A turn that passes its cap ends as every turn does, `failed` / `cost_limit` or `timeout`; the workflow's progress
  *   is what its last `set_workflow_state` saved (each save commits at once), so the run resumes from the last finished
  *   step.
  */
 import type { OrgTx } from '@nexgile/db'
+import type { AgentChatTask } from '@nexgile/platform-client/schemas/specs-agent-chat'
 import type { SpecAgentWorkflow } from '@nexgile/platform-client/schemas/specs-workflows'
 import type { SpecsAgentConfig } from '../../config.ts'
 import { dailyCostDecision, type CostDecision } from '../agent-jobs/limits.ts'
@@ -86,11 +89,13 @@ export const LONG_TOOLS = Object.freeze({
   propose_difference_reasons: 'parity',
   check_platform_upgrade: 'platform_upgrade',
   propose_merge: 'merge',
-} as const satisfies Record<string, LongRun>)
+} as const satisfies Record<AgentChatTask, LongRun>)
 export type LongTool = keyof typeof LONG_TOOLS
 
 /** How a called long tool stands in the answer's `skill_reads`, beside the ids of the skills it read. */
 const longToolKey = (tool: LongTool) => `tool:${tool}`
+/** A question's `skill_reads`: the long tool that its button asked for, so that a question that waits keeps it. */
+export const taskReads = (task: LongTool | null): string | null => (task === null ? null : JSON.stringify({ [longToolKey(task)]: 1 }))
 const LONG_TOOL_KEYS = JSON.stringify((Object.keys(LONG_TOOLS) as LongTool[]).map(longToolKey))
 
 /** A turn's cost cap and wall time, and the workflow whose raised caps it has (null: a turn's own caps). */
@@ -128,11 +133,13 @@ const LONG_RUNS = JSON.stringify(Object.keys(WORKFLOW_SKILL_SOURCES))
 /**
  * The workflow a question's turn runs: the chosen skill's when it chose one, else that of the chat's last question that
  * chose a skill or of an answer after it that read one of a workflow (in the chat's transaction, before the question is
- * stored), or null. `plans`: the question asks for a plan (Plan first), or is the pick of such an answer's card.
+ * stored), or null. `plans`: the question asks for a plan (Plan first), or is the pick of such an answer's card. `task`:
+ * the long tool that the button's request is for.
  */
-export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null, plans = false): Promise<LongRun | null> {
+export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null, { plans = false, task = null }: { plans?: boolean; task?: LongTool | null } = {}): Promise<LongRun | null> {
   if (!(await mayRunWorkflow(tx, who))) return null
   if (plans) return 'plan'
+  if (task !== null) return LONG_TOOLS[task]
   if (chosenSkillId !== null) return workflowOfSkill(tx, who, chosenSkillId)
   const [last] = await tx.named('specs.agent_chat.last_skill')<{ skillId: string }>`
     select s.id::text as "skillId" from spec_agent_chat_messages m

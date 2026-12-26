@@ -21,6 +21,7 @@ import {
   draftWith,
   DRAFT_FLAGS,
   DRAFT_TEST_CASES_SOURCE,
+  openChatWithSkill,
   requestTitle,
   watchDrawerClose,
 } from '../draft-with-agent'
@@ -169,6 +170,34 @@ describe('opening the agent', () => {
     expect(agentDrawerSnapshot().open).toBe(true)
     expect(calls).not.toContain('specs.agentChats.send')
     expect(calls).not.toContain('specs.agentChats.create')
+  })
+
+  test('#1123: a request that goes through a whole project says which tool it is for, until the person asks something else', async () => {
+    const bodies: Array<Record<string, unknown>> = []
+    const projectId = aProject()
+    const { client } = fakeClient([])
+    const plain = client.call.bind(client) as (...args: unknown[]) => Promise<unknown>
+    ;(client as { call: unknown }).call = async (route: string, input: { body: Record<string, unknown> }) => {
+      if (route === 'specs.agentChats.create') return { chat: { id: ID(900), projectId } }
+      if (route !== 'specs.agentChats.send') return plain(route, input)
+      bodies.push(input.body)
+      throw new Error('the network is gone')
+    }
+    const store = chatStoreFor(client, { orgId: ORG, projectId })
+    const request = 'Fill the list for closing the old system.'
+    const press = () => openChatWithSkill({ orgId: ORG, projectId, request, source: null, task: 'propose_closing', client })
+    await press()
+    // words after the request are still that request, and a question that did not arrive is sent again as it was
+    store.setDraft(`${request}\n\nOnly the interfaces`)
+    await store.send()
+    await store.send()
+    // another question, and another button's request
+    store.setDraft('What is an interface?')
+    await store.send()
+    await press()
+    await openChatWithSkill({ orgId: ORG, projectId, request: REQUEST, client })
+    await store.send()
+    expect(bodies.map((b) => b.task)).toEqual(['propose_closing', 'propose_closing', undefined, undefined])
   })
 
   test('Escape while the spec is read: the drawer stays closed and the chat is left as it was', async () => {

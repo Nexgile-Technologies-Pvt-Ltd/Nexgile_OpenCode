@@ -20,7 +20,7 @@ const held = (id: string, over: Partial<HeldText> = {}): HeldText => {
   const { mark: _mark, ...counts } = sources()
   return {
     id, origin: 'chat', chatId: 'chat', messageId: 'message', jobId: null, by: null, tool: 'suggest_spec_change', arguments: { document: 'd1', kind: 'replace', text: 'Within 30 days.' }, texts: [],
-    document: { id: 'd1', title: 'Requirements', specSlug: 'paying' }, sources: counts, files: [{ id: 'f1', name: 'contract.pdf' }], closed: false, mayLeaveOut: true, state: 'waiting', result: null,
+    document: { id: 'd1', title: 'Requirements', specSlug: 'paying' }, sources: counts, files: [{ id: 'f1', name: 'contract.pdf' }], names: [], closed: false, mayLeaveOut: true, state: 'waiting', result: null,
     createdAt: '2026-12-23T08:00:00.000Z', expiresAt: '2027-01-22T08:00:00.000Z', decidedAt: null, ...over,
   }
 }
@@ -96,6 +96,14 @@ describe('the texts that wait', () => {
     expect(text).not.toContain('f1')
     // one that the person may not read has no name here
     expect(text).toContain('File id: f9')
+  })
+
+  test('#1123: an id that stands for something with a name is said by that name', () => {
+    const [plan, tax, other] = ['01a2b0d9-fccf-7535-a4bf-282d650239f4', '01a2b0da-6311-77bd-a5ee-b88eb8630f44', '01a2b0da-6314-73e7-a083-780456c58ce0']
+    const args = { plan: plan.toUpperCase(), reasons: [{ difference: tax, reason: 'The bill rounds each line.' }, { difference: other, reason: 'Nobody knows.' }] }
+    const text = textOf(draw([held('one', { tool: 'propose_difference_reasons', arguments: args, names: [{ id: plan, name: 'Old shop to new shop' }, { id: tax, name: 'Tax' }] })]))
+    for (const words of ['Old shop to new shop', 'Difference: Tax', `Difference: ${other}`]) expect(text).toContain(words)
+    expect(text).not.toContain(tax)
   })
 
   test('one whose file the person cannot open any more is not shown and cannot be sent, also not with all of them', () => {

@@ -19,6 +19,7 @@
  * the Tests tab and drafting test cases are on (`specs.agent_chat`, `specs.agent_writes`, `specs.tests`,
  * `specs.agent_test_cases`), on a document of the person's own project (not one shared with them alone).
  */
+import type { AgentChatTask } from '@nexgile/platform-client'
 import type { SpecDocumentKind } from '@nexgile/spec-editor'
 import { flagsStore } from '../../shell/flags'
 import { platform } from '../../shell/platform'
@@ -123,6 +124,8 @@ export interface DraftInput {
    * me questions names a Q&A skill; null: a request without a skill (RPL-4).
    */
   source?: string | null
+  /** The tool that hands in what the request asks for, when that goes through a whole project: its turn gets the time for it. */
+  task?: AgentChatTask
   /** The requirements document as a chip (the Test cases list); none on the document itself. */
   reference?: DraftReference | null
   from?: Element | null
@@ -190,6 +193,7 @@ async function draftWithWatch(input: DraftInput, watch: DrawerCloseWatch): Promi
   const key = `${input.orgId}/${input.projectId}`
   const before = lastFilled.get(key)
   store.setDraft(draftWith(input.request, store.snapshot().draft, before?.request))
+  store.setTask(input.task ? { task: input.task, request: input.request } : null)
   const ref = input.reference
   const referencesOn = input.referencesOn ?? addToChatShown
   if (ref && referencesOn(input.orgId) && !store.snapshot().references.some((r) => r.key === ref.key)) store.addReferences([ref])

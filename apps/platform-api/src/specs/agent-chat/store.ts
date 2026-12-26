@@ -22,7 +22,7 @@ import type {
   AgentChatQuestions,
   AgentChatTurnChange,
 } from '@nexgile/platform-client'
-import { AgentChatCodeRead, RepositoryNotRead, type KnowledgeRead } from '@nexgile/platform-client'
+import { AGENT_CHAT_TASKS, AgentChatCodeRead, RepositoryNotRead, type AgentChatTask, type KnowledgeRead } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
 import { parseReadingReport } from '../../knowledge/reading-report.ts'
 import { chatContextOf, messageContextOf, type ChatContext, type MessageContext } from './context.ts'
@@ -113,6 +113,8 @@ export interface AgentChatMessageRow {
   queuedAt: Date | null
   /** GRN-7: a question sent with Plan first, and the answer to it (that turn read only). */
   planOnly: boolean
+  /** The long tool that a question's button asked for (workflow-caps.ts); null for an answer. */
+  task: AgentChatTask | null
   createdAt: Date
   finishedAt: Date | null
 }
@@ -158,6 +160,10 @@ const messageOf = ({ refs, attachments, repositoriesNotRead, codeRead, knowledge
   skills: Array.isArray(r.skills) ? (r.skills as AgentChatMessageSkill[]) : [],
 })
 
+/** The long tool that a question's button asked for: how its `skill_reads` holds it (workflow-caps.ts `taskReads`). */
+export const taskColumn = (tx: OrgTx) =>
+  tx.fragment`case when role = 'person' then (select t from unnest(${`{${AGENT_CHAT_TASKS.join(',')}}`}::text[]) t where jsonb_exists(coalesce(skill_reads, '{}'::jsonb), 'tool:' || t) limit 1) end as task`
+
 /**
  * A message's columns (of `spec_agent_chat_messages` without an alias), as `RawMessage`; AGT-3's skills named as they
  * are now, in the order the message recorded them (skills.ts).
@@ -171,7 +177,7 @@ const messageColumns = (tx: OrgTx) =>
                                order by array_position(spec_agent_chat_messages.skill_ids, d.id))
               from spec_documents d
               where d.org_id = spec_agent_chat_messages.org_id and d.kind = 'skill' and d.id = any(spec_agent_chat_messages.skill_ids)), '[]'::jsonb) as skills,
-    delivery, steered_into as "steeredInto", queued_at as "queuedAt", plan_only as "planOnly",
+    delivery, steered_into as "steeredInto", queued_at as "queuedAt", plan_only as "planOnly", ${taskColumn(tx)},
     created_at as "createdAt", finished_at as "finishedAt"`
 
 /**

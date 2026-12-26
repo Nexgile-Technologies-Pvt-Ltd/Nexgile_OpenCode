@@ -28,7 +28,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue } from '@nexgile/db'
-import { AGENT_CHAT_LIMITS, type AgentChatDelivery, type AgentChatErrorCode, type AgentChatMessageContext } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, type AgentChatDelivery, type AgentChatErrorCode, type AgentChatMessageContext, type AgentChatTask } from '@nexgile/platform-client'
 import { renderAgentChatSteer } from '@nexgile/shared/specs/agent-chat-prompt'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -38,8 +38,8 @@ import { configuredAgentChatEnv } from './env.ts'
 import { chatRoomDecision } from './limits.ts'
 import type { StoredReference } from './references.ts'
 import { chatFull, invalid, refuseDailyTurns, startNext, storeAnswer, touchAsked, turnRoom, turnStartOf, type AgentChatEnv, type AgentChatTurnStart, type SentMessage } from './service.ts'
-import { ownChat, readChat, readMessage, streamingMessage, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
-import type { TurnCaps } from './workflow-caps.ts'
+import { ownChat, readChat, readMessage, streamingMessage, taskColumn, type AgentChatMessageRow, type AgentChatRow } from './store.ts'
+import { taskReads, type TurnCaps } from './workflow-caps.ts'
 
 /** The PLT-02 job that starts a chat's waiting messages (payload `{ chatId }`). */
 export const AGENT_CHAT_QUEUE_JOB = 'agent_chat.start_queued'
@@ -71,12 +71,14 @@ interface WaitingRow {
   skillIds: string[]
   /** GRN-7: a Plan first question waits as one. */
   planOnly: boolean
+  /** The long tool its button asked for. */
+  task: AgentChatTask | null
 }
 
 /** The chat's waiting messages, oldest first. */
 async function waitingMessages(tx: OrgTx, chatId: string): Promise<WaitingRow[]> {
   return tx.named('specs.agent_chat.waiting')<WaitingRow>`
-    select id, status, queued_at as "queuedAt", skill_ids as "skillIds", plan_only as "planOnly" from spec_agent_chat_messages
+    select id, status, queued_at as "queuedAt", skill_ids as "skillIds", plan_only as "planOnly", ${taskColumn(tx)} from spec_agent_chat_messages
     where org_id = ${tx.orgId} and chat_id = ${chatId} and status in ('queued', 'steering')
     order by queued_at, id`
 }
@@ -101,6 +103,8 @@ export interface WaitingInput {
   skillIds: readonly string[]
   /** GRN-7: a Plan first question (checked by the send); never a steer. */
   planOnly: boolean
+  /** The long tool that the button's request is for; never a steer. */
+  task: AgentChatTask | null
 }
 
 /** Stores a message sent while an answer streams (the send's transaction, under the chat's lock). */
@@ -111,7 +115,7 @@ export async function storeWaiting(env: AgentChatEnv, tx: OrgTx, input: WaitingI
   const answer = await streamingMessage(tx, chat.id)
   if (!answer) throw new ApiError('turn_in_progress', 'An answer of this chat is still streaming.')
   const steer = input.delivery === 'steer'
-  if (steer && (input.references.length > 0 || input.attachments.length > 0 || input.skillIds.length > 0 || input.planOnly)) throw invalid('body.delivery', 'a steer is text only')
+  if (steer && (input.references.length > 0 || input.attachments.length > 0 || input.skillIds.length > 0 || input.planOnly || input.task !== null)) throw invalid('body.delivery', 'a steer is text only')
   const waiting = (await waitingMessages(tx, chat.id)).length
   const max = AGENT_CHAT_LIMITS.queuedPerChat
   if (waiting >= max) throw new ApiError('limit_reached', `At most ${max} messages can wait for an answer in a chat.`, { details: { limit: 'queued_messages', max } })
@@ -123,12 +127,12 @@ export async function storeWaiting(env: AgentChatEnv, tx: OrgTx, input: WaitingI
   const id = Bun.randomUUIDv7()
   const at = new Date(nowMs)
   await tx.named('specs.agent_chat.insert_waiting')`
-    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, delivery, context, refs, attachments, skill_ids, plan_only, queued_at, created_at)
+    insert into spec_agent_chat_messages (id, org_id, chat_id, role, text, status, delivery, context, refs, attachments, skill_ids, skill_reads, plan_only, queued_at, created_at)
     values (${id}, ${tx.orgId}, ${chat.id}, 'person', ${input.text}, ${steer ? 'steering' : 'queued'}, ${input.delivery},
             ${JSON.stringify(steer ? {} : (input.context ?? {}))}::text::jsonb,
             ${input.references.length > 0 ? JSON.stringify(input.references) : null}::text::jsonb,
             ${input.attachments.length > 0 ? JSON.stringify(input.attachments.map(messageAttachmentOf)) : null}::text::jsonb,
-            ${`{${input.skillIds.join(',')}}`}::uuid[], ${input.planOnly}, ${at}, ${at})`
+            ${`{${input.skillIds.join(',')}}`}::uuid[], ${taskReads(input.task)}::text::jsonb, ${input.planOnly}, ${at}, ${at})`
   await attachToQuestion(tx, id, input.attachments)
   // a steer whose sender goes away before the runner answered is started by this job (a no-op otherwise)
   if (steer) await enqueueQueueStart(tx, chat.id, nowMs, STEER_WAIT_MS + JOB_DELAY_MS)
@@ -216,7 +220,7 @@ export async function startQueuedIn(env: AgentChatEnv, tx: OrgTx, chatId: string
       if (!(await findLiveProject(tx, chat.projectId))) throw new ApiError('not_found')
       // the chat as it is now: this message is in its count already
       const now = (await readChat(tx, chat.id)) ?? chat
-      const { caps, fellBack } = await turnRoom(env, tx, now, chat.userId, next.skillIds[0] ?? null, nowMs, { stored: 1, plans: next.planOnly })
+      const { caps, fellBack } = await turnRoom(env, tx, now, chat.userId, next.skillIds[0] ?? null, nowMs, { stored: 1, plans: next.planOnly, task: next.task })
       const answerId = Bun.randomUUIDv7()
       await tx.named('specs.agent_chat.queued_starts')`
         update spec_agent_chat_messages set status = 'done', created_at = ${at}, finished_at = ${at}

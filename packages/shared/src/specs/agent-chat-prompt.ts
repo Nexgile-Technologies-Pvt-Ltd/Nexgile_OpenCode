@@ -2317,6 +2317,14 @@ export function agentChatHeldTextLines(decided: readonly AgentChatHeldText[], wa
   return out;
 }
 
+/** A button's request for something that goes through a whole project: which tool takes it, called before the reading. */
+export const agentChatTaskLines = (tool: string): string[] => [
+  '## This request',
+  '',
+  `The person pressed a button that asks for ${tool}. Call ${tool} first, with nothing to propose, to see what it is about and what is there already. Then read what you need, and hand in what you found with ${tool}: an answer in the chat alone leaves the page empty.`,
+  '',
+];
+
 export function agentChatCarryOutPlanLines(opts: { toolsAvailable: boolean; writesAvailable: boolean; skipped: boolean }): string[] {
   if (opts.skipped) {
     return [

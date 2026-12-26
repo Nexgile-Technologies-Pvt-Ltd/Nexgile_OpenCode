@@ -46,6 +46,7 @@ function row(over: Partial<AgentChatMessageRow>): AgentChatMessageRow {
     steeredInto: null,
     queuedAt: null,
     planOnly: false,
+    task: null,
     createdAt: at(seq),
     finishedAt: null,
     ...over,

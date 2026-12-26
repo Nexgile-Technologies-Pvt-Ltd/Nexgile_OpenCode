@@ -73,6 +73,8 @@ export const HELD_TEXT_FILES_SHOWN = 20
 export const HELD_TEXT_DAYS = 30
 
 /** A text that waits for the person who asks for it. Nobody else sees it. */
+export const HELD_TEXT_NAMES_SHOWN = 200
+
 export const HeldText = z.strictObject({
   id: Id,
   origin: z.enum(HELD_TEXT_ORIGINS),
@@ -92,6 +94,8 @@ export const HeldText = z.strictObject({
   sources: RestrictedSources,
   /** The files by name, those that the person may read now. */
   files: z.array(z.strictObject({ id: Id, name: z.string().max(1000) })).max(HELD_TEXT_FILES_SHOWN),
+  /** What the ids in `arguments` stand for, where the project's pages show it by name: a plan, a step, a difference of a run. */
+  names: z.array(z.strictObject({ id: Id, name: z.string().max(1000) })).max(HELD_TEXT_NAMES_SHOWN),
   /** The person may not open one of the files any more, or its source cannot say so just now: the words are not shown, and cannot be sent. */
   closed: z.boolean(),
   /** Whether **Leave out** does something: a chat and a job can write again without the files. */

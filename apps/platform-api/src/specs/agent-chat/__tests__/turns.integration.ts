@@ -3067,8 +3067,12 @@ describe('TST-2.1: the agent drafts test cases', () => {
       expect(await told()).toBe(false)
       await w.t.admin`insert into parity_closings (id, org_id, project_id, plan_id) values (${closingId}, ${A}, ${projectId}, ${planId})`
       expect(await told()).toBe(true)
+      // #1123: a button's request says to call it before the documents are read
+      const pressed = async () => (await draftTurn(P.editor, [], 'Fill the list for closing the old shop', { extra: { task: 'propose_closing' } })).req.prompt.includes('Call propose_closing first')
+      expect(await pressed()).toBe(true)
       flags.writes = false
       expect(await told()).toBe(false)
+      expect(await pressed()).toBe(false)
       flags.writes = true
       flags.closing = false
       expect(await told()).toBe(false)
@@ -3732,6 +3736,19 @@ describe("BRN-1.1: a turn that runs a workflow skill has the workflow's caps", (
     // the tool was called for that question: the next one starts as any other
     script = defaultScript
     expect(capsOf(await asked(P.editor, chatId, 'And now?'))).toEqual([0.5, 1000])
+  })
+
+  test("#1123: a button's request has the caps from the start, whatever its agent does first; the questions after it do not", async () => {
+    cfg.chatTimeoutMs = 1000
+    cfg.chatWorkflowTimeoutMs = 20_000
+    const chatId = await newChat(P.editor)
+    const s = await sent(P.editor, chatId, 'Fill the list for closing the old system.', api, { task: 'propose_closing' })
+    expect(await ended(s.messageId)).toMatchObject({ status: 'done' })
+    expect(capsOf(requests.find((r) => r.messageId === s.messageId)!)).toEqual([5, 20_000])
+    expect(capsOf(await asked(P.editor, chatId, 'And now?'))).toEqual([0.5, 1000])
+    // who may not suggest has a question's own caps, as with a skill
+    const viewerChat = await newChat(P.viewer)
+    expect(capsOf(await asked(P.viewer, viewerChat, 'Fill the list for closing the old system.', { task: 'propose_closing' }))).toEqual([0.5, 1000])
   })
 
   test('#1346: the watchdog of an answer that got more time waits as long; with no instance to hold it, it ends then', async () => {

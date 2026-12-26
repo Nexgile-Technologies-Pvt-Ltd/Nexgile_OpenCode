@@ -11,7 +11,7 @@
  * The words of a text go away with the decision. The audit log says who chose what and when, with numbers and without a name.
  */
 import type { Db, OrgTx } from '@nexgile/db'
-import { HELD_TEXT_DAYS, HELD_TEXT_FILES_SHOWN, HELD_TEXTS_SHOWN, HELD_TEXTS_WAITING_MAX, type HeldText, type HeldTextDecideBody, type HeldTextOrigin, type HeldTextState } from '@nexgile/platform-client'
+import { HELD_TEXT_DAYS, HELD_TEXT_FILES_SHOWN, HELD_TEXT_NAMES_SHOWN, HELD_TEXTS_SHOWN, HELD_TEXTS_WAITING_MAX, type HeldText, type HeldTextDecideBody, type HeldTextOrigin, type HeldTextState } from '@nexgile/platform-client'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
@@ -112,6 +112,33 @@ const isClosedTo = (readable: ReadonlyMap<string, unknown>, files: readonly Rest
 /** Of the files of these texts, those that the person may open in the project now. A source that is not shared with the project (any more) does not count there (SRC-8). */
 const readableHere = (tx: OrgTx, userId: string, projectId: string, rows: readonly HeldRow[]) => readableKnowledgeFiles(tx, userId, rows.flatMap((r) => r.fileIds), { countingIn: projectId })
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Every id among the values of what the agent wanted to send. */
+function idsIn(value: unknown, found = new Set<string>()): Set<string> {
+  if (typeof value === 'string' && UUID.test(value)) found.add(value.toLowerCase())
+  else if (typeof value === 'object' && value !== null) for (const part of Object.values(value)) idsIn(part, found)
+  return found
+}
+
+/**
+ * The names of the plans, steps, points and differences that these texts are about: a person cannot decide on
+ * "Difference: 01a2b0da-…". Everybody of the project reads them on its pages.
+ */
+async function namesOf(tx: OrgTx, projectId: string, contents: ReadonlyArray<HeldContent | null>): Promise<Map<string, string>> {
+  const ids = [...new Set(contents.flatMap((c) => (c && 'arguments' in c ? [...idsIn(c.arguments)] : [])))]
+  if (ids.length === 0) return new Map()
+  const rows = await tx.named('specs.restricted.held_names')<{ id: string; name: string }>`
+    with asked as (select unnest(${textArray(ids)}::uuid[]) as id)
+    select p.id, p.name from parity_plans p join asked using (id) where p.org_id = ${tx.orgId} and p.project_id = ${projectId}
+    union all select g.id, g.field from parity_run_groups g join asked using (id) where g.org_id = ${tx.orgId} and g.project_id = ${projectId}
+    union all select c.id, c.name from parity_closing_points c join asked using (id) where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
+    union all select c.id, c.name from cutover_plans c join asked using (id) where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
+    union all select s.id, s.name from cutover_steps s join asked using (id) where s.org_id = ${tx.orgId} and s.project_id = ${projectId}
+    union all select m.id, m.name from product_merges m join asked using (id) where m.org_id = ${tx.orgId} and m.project_id = ${projectId}`
+  return new Map(rows.map((r) => [r.id, r.name]))
+}
+
 /** Texts of one project, as their person sees them. */
 export async function heldTextsJson(tx: OrgTx, userId: string, rows: readonly HeldRow[], now: Date): Promise<HeldText[]> {
   if (rows.length === 0) return []
@@ -125,6 +152,7 @@ export async function heldTextsJson(tx: OrgTx, userId: string, rows: readonly He
   const people = new Map<string, string[]>()
   for (const projectId of new Set(rows.map((r) => r.projectId))) people.set(projectId, await peopleOf(tx, projectId))
   const names = await readableHere(tx, userId, rows[0]!.projectId, rows)
+  const said = await namesOf(tx, rows[0]!.projectId, rows.map((r) => r.content))
   const out: HeldText[] = []
   for (const row of rows) {
     const inProject = people.get(row.projectId)!
@@ -147,6 +175,7 @@ export async function heldTextsJson(tx: OrgTx, userId: string, rows: readonly He
       // opened to everybody since: nothing is restricted any more, and the person still decides
       sources: files.length > 0 ? await saidOf(tx, inProject, files) : { files: row.fileIds.length, label: null, limited: false, readers: null, people: inProject.length },
       files: row.fileIds.flatMap((id) => names.get(id) ?? []).slice(0, HELD_TEXT_FILES_SHOWN).map(({ id, name }) => ({ id, name })),
+      names: content && 'arguments' in content ? [...idsIn(content.arguments)].flatMap((id) => (said.has(id) ? { id, name: said.get(id)! } : [])).slice(0, HELD_TEXT_NAMES_SHOWN) : [],
       closed,
       mayLeaveOut: mayLeaveOut(row),
       state,

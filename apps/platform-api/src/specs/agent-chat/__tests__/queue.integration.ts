@@ -567,6 +567,22 @@ describe('when it cannot start, Remove, and the kill switch', () => {
     await endedAnswer(next.id)
   })
 
+  test("#1123: a button's request that waits keeps what it is for: its turn has a workflow's time; a steer has none", async () => {
+    const { chatId, turn } = await streamingChat()
+    const fill = await sent(P.owner, chatId, 'Fill the list for closing the old system.', { delivery: 'queue', task: 'propose_closing' })
+    const plain = await sent(P.owner, chatId, 'And the next one?', { delivery: 'queue' })
+    expect((await send(P.owner, chatId, 'Fill the list.', { delivery: 'steer', task: 'propose_closing' })).status).toBe(400)
+    turn.done()
+    const answer = await answerAfter(chatId, fill.question.id)
+    const filling = await turnOf(answer.id)
+    expect([filling.req.maxCostUsd, filling.req.timeoutMs]).toEqual([5, 900_000])
+    filling.done()
+    const after = await turnOf((await answerAfter(chatId, plain.question.id)).id)
+    expect([after.req.maxCostUsd, after.req.timeoutMs]).toEqual([0.5, 60_000])
+    after.done()
+    await endedAnswer((await answerAfter(chatId, plain.question.id)).id)
+  })
+
   test('the kill switch specs.agent_chat stops the answer: a waiting message is failed with feature_disabled, not started', async () => {
     const { chatId, first } = await streamingChat()
     const waiting = await sent(P.owner, chatId, 'queued before Ask the agent went off', { delivery: 'queue' })

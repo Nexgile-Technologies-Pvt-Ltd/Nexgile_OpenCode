@@ -15,5 +15,5 @@ export const askAboutUpgradeShown = (orgId: string, upgrade: Pick<PlatformUpgrad
   upgrade.mayEdit && upgrade.counts !== null && UPGRADE_AGENT_FLAGS.every((key) => isOn(orgId, key))
 
 export function askAboutUpgrade(at: { orgId: string; projectId: string }, upgrade: Pick<PlatformUpgrade, 'name'>, from: Element | null): void {
-  void openChatWithSkill({ ...at, request: i18n.t('specs.upgrades.agentRequest', { name: upgrade.name.replace(/\s+/g, ' ').trim() }), source: null, from })
+  void openChatWithSkill({ ...at, request: i18n.t('specs.upgrades.agentRequest', { name: upgrade.name.replace(/\s+/g, ' ').trim() }), source: null, task: 'check_platform_upgrade', from })
 }

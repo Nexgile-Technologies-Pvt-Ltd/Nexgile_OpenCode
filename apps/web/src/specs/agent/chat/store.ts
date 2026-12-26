@@ -55,7 +55,7 @@
  *   chat: as set on this page, otherwise as the chat's last question was sent (so it survives a reload). A new chat
  *   starts with it off; set before the first question, it goes with the chat that question starts.
  */
-import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type AgentChatTask, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
 import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
@@ -213,6 +213,8 @@ export interface ChatStore {
   setDraft(text: string): void
   /** AGT-3.2: the skill the next question carries (null: none). */
   chooseSkill(skill: ChatSkill | null): void
+  /** What a button filled in is for (`task` of the send), while the box still begins with its request. */
+  setTask(task: { task: AgentChatTask; request: string } | null): void
   /** AGT-7: the open chat's model, or the one a new chat starts with (null: the default); a refusal's sentence is the caller's. */
   chooseModel(choice: AgentChatModelChoice | null): Promise<HistoryOutcome>
   /** AGT-9: `delivery` while an answer streams: wait for it (`queue`) or go into it (`steer`, text only). */
@@ -409,6 +411,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
   // GRN-7: the Plan first switch as set on this page, per chat; and the new chat's, until its first question starts it
   const planByChat = new Map<string, boolean>()
   let newChatPlan = false
+  // what the button that filled in the box asks for
+  let task: { task: AgentChatTask; request: string } | null = null
   const planFirstOf = (chatId: string, messages: readonly AgentChatMessage[]) => planByChat.get(chatId) ?? lastQuestionPlanned(messages)
 
   // TST-2: the person's tests rights, read once (the test case list's `allowed`). Without `tests.write` the card says
@@ -894,6 +898,10 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       set({ skill, problem: null })
     },
 
+    setTask(next) {
+      task = next
+    },
+
     setPlanFirst(on) {
       if (state.chatId) planByChat.set(state.chatId, on)
       else newChatPlan = on
@@ -917,6 +925,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
       const skill = state.skill
       // GRN-7: Plan first goes with a question (queued too) while the switch and its kill switch are on; never a steer
       const planOnly = !steer && state.planFirst === true && o.planOn?.() !== false
+      // a button's request that the person changed into another question is that question
+      const asked = !steer && task && text.trimStart().startsWith(task.request) ? task : null
       try {
         chatId = await ensureChat(opts)
         if (stopped || !chatId) return false
@@ -931,9 +941,11 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
               ...(skill ? { skillId: skill.id } : {}),
               ...(streaming && delivery ? { delivery } : {}),
               ...(planOnly ? { planOnly: true } : {}),
+              ...(asked ? { task: asked.task } : {}),
             }
         const sent = await o.client.call('specs.agentChats.send', { params: { orgId: o.orgId, chatId }, body }, { idempotencyKey: newKey() })
         if (stopped || state.chatId !== chatId) return false
+        if (task === asked) task = null
         // the chips went with the question
         const taken = new Set(ready.map((f) => f.key))
         setFiles(
