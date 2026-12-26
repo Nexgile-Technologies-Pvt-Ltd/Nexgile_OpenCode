@@ -23,6 +23,7 @@ import type { FakeGithubHelpers } from '../../support/fixtures.ts'
 import { literal, systemSql } from './chat-turns.ts'
 import { seedDocument } from './spec-editor.ts'
 import type { SpecsRole } from '@nexgile/platform-client'
+import { plainRuleText } from '@nexgile/spec-model/feature-rules'
 import type { SkillRunThread } from '@nexgile/spec-model/skills/rubric-checks'
 import { addProjectMember, clientOf, createProject, createSpec, expect, type SpecsTeam } from './specs-fixtures.ts'
 
@@ -105,8 +106,9 @@ export async function buildSkillProject(team: SpecsTeam, folder: string, options
   for (const c of fixture.comments) {
     const documentId = documentIds[c.documentId]
     expect(documentId, 'the comment is on a document of the fixture').toBeTruthy()
-    // the fixture names its author; on the stack the team's owner writes it, the body unchanged
-    const thread = await client.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: documentId! }, body: { anchor: c.quote ? { type: 'quote', quote: { exact: c.quote } } : { type: 'document' }, body: c.body } })
+    // the fixture names its author; on the stack the team's owner writes it, the body unchanged. Its quote is Markdown,
+    // and a comment is put on the words as they are read
+    const thread = await client.call('specs.comments.createThread', { params: { orgId: team.orgId, documentId: documentId! }, body: { anchor: c.quote ? { type: 'quote', quote: { exact: plainRuleText(c.quote) } } : { type: 'document' }, body: c.body } })
     // KB-4: its replies, then resolved when the fixture's thread is (the dates are the stack's own)
     for (const r of c.replies) await client.call('specs.comments.reply', { params: { orgId: team.orgId, threadId: thread.id }, body: { body: r.body } })
     if (c.status === 'resolved') await client.call('specs.comments.resolve', { params: { orgId: team.orgId, threadId: thread.id } })

@@ -1532,13 +1532,13 @@ const plain = (t: string) => t.toLowerCase().replace(/\s+/g, ' ').trim();
 
 /**
  * The questions a note names by card and number ("First card, question 2", "card 1, question 2", "question 2 of the
- * first card", a real run's "Second card, item 2"): `1.2`.
+ * first card", a real run's "Second card, item 2" and "Second card (defaults), question 1"): `1.2`.
  */
-function questionRefs(note: string): Set<string> {
+export function questionRefs(note: string): Set<string> {
   const card = (w: string) => (/^(first|1st|1)$/i.test(w) ? 1 : 2);
   const refs = new Set<string>();
-  for (const m of note.matchAll(/\b(first|second|1st|2nd)\s+card\b\W{0,3}(?:question|item|q)\s*(\d)\b/gi)) refs.add(`${card(m[1]!)}.${m[2]}`);
-  for (const m of note.matchAll(/\bcard\s+([12])\b\W{0,3}(?:question|item|q)\s*(\d)\b/gi)) refs.add(`${card(m[1]!)}.${m[2]}`);
+  for (const m of note.matchAll(/\b(first|second|1st|2nd)\s+card\b(?:\s*\([^()\n]{1,40}\))?\W{0,3}(?:question|item|q)\s*(\d)\b/gi)) refs.add(`${card(m[1]!)}.${m[2]}`);
+  for (const m of note.matchAll(/\bcard\s+([12])\b(?:\s*\([^()\n]{1,40}\))?\W{0,3}(?:question|item|q)\s*(\d)\b/gi)) refs.add(`${card(m[1]!)}.${m[2]}`);
   for (const m of note.matchAll(/\b(?:question|item)\s+(\d)\s+(?:of|on|in)\s+the\s+(first|second)\s+card\b/gi)) refs.add(`${card(m[2]!)}.${m[1]}`);
   return refs;
 }

@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BUILTIN_SKILLS } from '../skills/builtin.ts';
 import { parseSkillRubric, rubricSection, scoreRubric } from '../skills/rubric.ts';
-import { citedPaths, CSV_EXPORT_DISAGREEMENTS, IMPORT_FROM_JIRA_CONNECTED, IMPORT_FROM_JIRA_SCENARIO, jiraCapabilityOf, jiraKeysIn, jiraTicketOf, leftToBuildPartOf, linkedPaths, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, requirementsDoneCountsOf, RUBRIC_CHECKS, saysTicketNumbers, WHAT_IS_LEFT_TO_BUILD_SCENARIO, type SkillRun, type SkillRunAnswer, type SkillRunCall, type SkillRunTicketNumbers } from '../skills/rubric-checks.ts';
+import { citedPaths, CSV_EXPORT_DISAGREEMENTS, IMPORT_FROM_JIRA_CONNECTED, IMPORT_FROM_JIRA_SCENARIO, jiraCapabilityOf, jiraKeysIn, jiraTicketOf, leftToBuildPartOf, linkedPaths, missingNeedOf, REQUIREMENTS_DONE_SCENARIO, requirementsDoneCountsOf, RUBRIC_CHECKS, saysTicketNumbers, WHAT_IS_LEFT_TO_BUILD_SCENARIO, type SkillRun, type SkillRunAnswer, type SkillRunCall, type SkillRunTicketNumbers, questionRefs } from '../skills/rubric-checks.ts';
 
 const RUBRICS_DIR = join(import.meta.dir, '..', 'skills', 'rubrics');
 const rubricFiles = readdirSync(RUBRICS_DIR).filter((f) => f.endsWith('.rubric.md')).sort();
@@ -75,6 +75,18 @@ describe('the shipped rubrics', () => {
     expect(rubric.criteria.filter((c) => c.how.includes('a judge')).map((c) => c.n)).toEqual([4, 10]);
     expect(rubric.scenario).toContain('greenfield-invites');
     expect(rubric.notes).toContain('Second run');
+  });
+
+  it('a note names its question by card and number, with or without words about the card between the two', () => {
+    for (const [note, ref] of [
+      ['Second card, question 1', '2.1'],
+      ['First card, item 2: who may invite', '1.2'],
+      ['Card 1, question 2', '1.2'],
+      ['From question 3 of the first card', '1.3'],
+      ['Second card (defaults), question 6 (can more than one invitation be outstanding)', '2.6'],
+      ['card 2 (the defaults): question 7', '2.7'],
+    ] as const) expect([...questionRefs(note)], note).toEqual([ref]);
+    expect([...questionRefs('The second card (defaults) says so. Question 1 of the review is another one.')]).toEqual([]);
   });
 
   it("Get started's rubric as written (GRN-1.2, version 4 of GRN-1): 12 criteria, 20 points, 15 to pass, six Musts, two for the judge, a second run", () => {

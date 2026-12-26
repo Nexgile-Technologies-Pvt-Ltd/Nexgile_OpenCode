@@ -83,14 +83,19 @@ export function ruleCoverage(rules: ReadonlyArray<{ id: string; text: string }>,
 /**
  * Text that looks like a secret written out: a password, passcode, token, API key or secret followed by its value
  * ("password: hunter2", "the token is ngp_…"), or a value of a known shape (a Nexgile API token, a key such as
- * `sk-…`). Where a secret is kept ("the password from the team's vault") is not one.
+ * `sk-…`). Where a secret is kept ("the password from the team's vault") is not one, nor is what is said about it ("a
+ * wrong password is known", "the token is expired"): after "is", a plain word counts only in quotation marks.
  */
 export function looksLikeSecret(text: string): boolean {
   if (/\b(?:ngp|sk|ghp|gho|xox[abp])[-_][A-Za-z0-9_-]{12,}/.test(text)) return true;
-  const m = /\b(?:password|passcode|passwd|pwd|token|api[ _-]?key|secret)\s*(?:is|=|:)\s*["'`]?([^\s"'`,;.)]+)/i.exec(text);
-  if (!m) return false;
-  // "the password is in the vault", "the token: see the secret store" name a place, not a value
-  return !/^(?:in|at|from|kept|stored|see|the|a|an|on|under)$/i.test(m[1]!);
+  for (const m of text.matchAll(/\b(?:password|passcode|passwd|pwd|token|api[ _-]?key|secret)\s*(is|=|:)\s*(["'`]?)([^\s"'`,;.)]+)/gi)) {
+    const [, verb, quoted, value] = m;
+    // "the password is in the vault", "the token: see the secret store" name a place, not a value
+    if (/^(?:in|at|from|kept|stored|see|the|a|an|on|under)$/i.test(value!)) continue;
+    if (verb!.toLowerCase() === 'is' && !quoted && /^[a-z]+$/.test(value!)) continue;
+    return true;
+  }
+  return false;
 }
 
 /** What makes a drafted case one the skill does not write. */
