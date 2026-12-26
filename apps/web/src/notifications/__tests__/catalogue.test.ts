@@ -146,6 +146,7 @@ describe('linesOf', () => {
     expect(said('handover.left', { projectKey: null, personName: 'Kim', count: 2 })).toEqual([null, 'email.handover.left.subject', { count: 2, name: 'Kim' }])
     expect(said('guest.access_ending', { projectKey: 'PAY', guestName: null, domain: 'auditor.test', endsOn: '2027-01-07', days: 14 })).toEqual(['auditor.test', 'email.guest.access_ending.subject', { name: 'auditor.test', projectKey: 'PAY', date: 'Jan 7, 2027' }])
     expect(said('member.access_ending', { memberName: 'Eli', endsOn: '2027-01-15' })).toEqual(['Eli', 'inbox.lastDay', { date: 'Jan 15, 2027' }])
+    expect(said('specs.programme.joined', { projectId: 'p1', projectKey: 'PAY', programmeId: 'g1', programme: 'Tax 2027' })).toEqual(['Tax 2027', 'email.specs.programme.joined.subject', { projectKey: 'PAY' }])
     expect(said('specs.standards.exception_decided', { projectKey: 'PAY', ruleNumber: '2.1', until: '2027-01-15', decision: 'approved' })).toEqual([null, 'email.specs.standards.exception_approved.subject', { ruleNumber: '2.1', projectKey: 'PAY', until: 'Jan 15, 2027' }])
   })
 

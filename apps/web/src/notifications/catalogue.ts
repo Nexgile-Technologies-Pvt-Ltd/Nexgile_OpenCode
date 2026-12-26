@@ -232,6 +232,11 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null
   },
   'handover.left': (payload, { somebody }) => typeof payload.count === 'number' ? { key: 'web.notifications.email.handover.left.subject', values: { count: payload.count, name: personName(payload.personName, somebody) } } : null,
+  // the programme is the item's subject: a person who runs several projects must read which one it is about
+  'specs.programme.joined': (payload) => {
+    const projectKey = textOf(payload, 'projectKey')
+    return projectKey ? { key: 'web.notifications.email.specs.programme.joined.subject', values: { projectKey } } : null
+  },
   'skills.version.waits': (payload, words) => skillVersionDetail('waits', payload, words),
   'skills.version.decided': (payload, words) => skillVersionDetail(payload.decision, payload, words),
   'studio.release.waits': (payload, words) => studioReleaseDetail('waits', payload, words),
