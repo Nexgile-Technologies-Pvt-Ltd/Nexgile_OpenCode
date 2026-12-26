@@ -12,7 +12,7 @@ import type { ReadDocument } from './document.ts'
 import type { DocumentPart } from './model.ts'
 import { ASK_KINDS, COMPARISONS, GIVES_KINDS } from './model.ts'
 import { signsOf, signsOfDocument, type QuoteBook } from './quotes.ts'
-import { checkReading, roleName, wordsOf, type Known, type Misread, type Reading, type SaidReading, type SaidValue, type Statement } from './reading.ts'
+import { checkReading, namesRole, roleName, wordsOf, type Comparison, type Known, type Misread, type Reading, type SaidReading, type SaidValue, type Statement } from './reading.ts'
 import type { OpenPoint } from '../entry/open.ts'
 import { daysIn, unclearIn } from './words.ts'
 
@@ -88,10 +88,21 @@ function valueOf(value: unknown, kinds: readonly SaidValue['kind'][]): SaidValue
   return { name, title: [...title].length > 120 || textProblem(title, 'one') !== null || speaksToModel(title, 'document') ? name : title, kind, unit: textOf(value.unit) }
 }
 
+/** A comparison, also as small models write it: `=`, or `"is": "yes"` for a question with yes or no. */
+const OTHERWISE_WRITTEN: Readonly<Record<string, Comparison>> = { '=': 'is', '==': 'is', '!=': 'is_not', '>': 'more', '>=': 'at_least', '<': 'less', '<=': 'at_most' }
+function comparisonOf(is: unknown, values: readonly string[]): Comparison | null {
+  const word = typeof is === 'boolean' ? (is ? 'yes' : 'no') : typeof is === 'string' ? is.trim().toLowerCase() : ''
+  if ((word === 'yes' || word === 'no') && values.length === 1 && values[0]!.toLowerCase() === word) return 'is'
+  return oneOf(COMPARISONS, word) ?? OTHERWISE_WRITTEN[word] ?? null
+}
+
 function readingOf(said: Fields, places: ReadonlyMap<number, number>): SaidReading {
   const word = (value: unknown): string | null => (typeof value === 'boolean' ? (value ? 'yes' : 'no') : typeof value === 'number' ? String(value) : textOf(value))
   const rows = listOf(said.rows).map((row) => ({
-    when: listOf(row.when).map((one) => ({ ask: textOf(one.ask) ?? '', is: oneOf(COMPARISONS, one.is), values: (Array.isArray(one.values) ? one.values : [one.values]).flatMap((each) => word(each) ?? []) })),
+    when: listOf(row.when).map((one) => {
+      const values = (Array.isArray(one.values) ? one.values : [one.values]).flatMap((each) => word(each) ?? [])
+      return { ask: textOf(one.ask) ?? '', is: comparisonOf(one.is, values), values }
+    }),
     gives: word(row.gives),
     quote: places.get(Number(row.quote)) ?? 0,
   }))
@@ -142,7 +153,7 @@ export function checkAnswer(answer: Fields, { document }: DocumentPart, book: Qu
       reading: usable ? result.reading : null,
       misread,
       unclear: words,
-      role: role !== null && signsOf(role).length > 2 && [...role].length <= 120 && signsOfDocument(document).includes(signsOf(role)) ? roleName(role) : null,
+      role: role !== null && [...role].length <= 120 && namesRole(signsOfDocument(document), role) ? roleName(role) : null,
       from: dayOf(said.from, all),
       until: dayOf(said.until, all),
       orders,
@@ -160,8 +171,15 @@ export function checkAnswer(answer: Fields, { document }: DocumentPart, book: Qu
     return made === null ? [] : [made]
   })
   const inside = (words: string | null, { document: of }: Statement): string | null => (words !== null && signsOf(words).length > 2 && [...words].length <= 120 && signsOfDocument(of).includes(signsOf(words)) ? words.replace(/\s+/g, ' ') : null)
+  const dates = single(answer.dates, (said, statement): FoundDates | null => {
+    const [from, until] = [dayOf(said.from, statement.found.exact), dayOf(said.until, statement.found.exact)]
+    return from === null && until === null ? null : { statement, from, until }
+  })
+  /** "Valid from 1 June 2026" is no rule of its own: each rule of the document gets this day, and shows the sentence. */
+  const isDay = ({ reading, misread, role, orders, statements }: FoundRule): boolean =>
+    reading === null && misread === null && role === null && !orders && statements.every(({ found }) => dates.some(({ statement }) => statement.found.from === found.from && statement.found.to === found.to))
   return {
-    rules,
+    rules: rules.filter((rule) => !isDay(rule)),
     things: single(answer.objects, (said, statement) => {
       const title = titleOf(said.title, statement.found.sentence, document.language)
       const names = new Set<string>()
@@ -174,9 +192,6 @@ export function checkAnswer(answer: Fields, { document }: DocumentPart, book: Qu
       const standIn = inside(textOf(said.stand_in), statement)
       return { title: roleName(title), statement, standIn: standIn !== null && signsOf(statement.found.sentence).includes(signsOf(standIn)) ? roleName(standIn) : null }
     }),
-    dates: single(answer.dates, (said, statement) => {
-      const [from, until] = [dayOf(said.from, statement.found.exact), dayOf(said.until, statement.found.exact)]
-      return from === null && until === null ? null : { statement, from, until }
-    }),
+    dates,
   }
 }

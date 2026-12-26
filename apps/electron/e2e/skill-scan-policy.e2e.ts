@@ -10,6 +10,8 @@
  *   folder; a turned-off catalog requests nothing, a forbidden name is Not allowed.
  * - `block-high`: the same skill cannot be installed at all.
  * - A policy that cannot be read turns installing off and says why.
+ * - Cancel scan ends a download that hangs: nothing is installed, nothing stays in the temporary folder, and Retry
+ *   starts again.
  */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -239,5 +241,36 @@ test('block-high refuses a High finding; a broken policy turns installing off', 
   await expect(window.getByTestId('skills-marketplace-turned-off')).toBeVisible()
   await expect(window.getByTestId('skills-marketplace-add-url')).toHaveCount(0)
   if (shots) await window.screenshot({ path: join(shots, 'skl04-failed-closed.png') })
+  expect(pageErrors).toEqual([])
+})
+
+test('Cancel scan ends a download that hangs, and nothing is installed', async ({ launch, profile }) => {
+  test.setTimeout(240_000)
+  const tmp = join(profile.home, 'tmp')
+  mkdirSync(tmp, { recursive: true })
+  const { window, pageErrors } = await launch({ env: { ...sources.env(), TMPDIR: tmp, TEMP: tmp, TMP: tmp } })
+  await setUpFakeModel(window, llm)
+  await openMarketplace(window)
+
+  // The scan before the details: GitHub never answers for one file
+  sources.heldFiles = 'scripts/install.sh'
+  await row(window, 'Setup').getByRole('button', { name: 'View details for Setup' }).click()
+  const progress = window.getByTestId('skill-scan-progress')
+  await expect(progress.getByRole('status')).toHaveText(/^Downloading the skill's files: [01] of 2$/)
+  await progress.getByTestId('skill-scan-cancel').click()
+  await expect(window.getByText('The scan was cancelled. Nothing was installed.')).toBeVisible()
+  await expect(progress).toHaveCount(0)
+  expect(existsSync(join(profile.configDir, 'skills', 'setup'))).toBe(false)
+  // What was downloaded before Cancel is gone
+  expect(readdirSync(join(tmp, 'nexgile-skill-previews'))).toEqual([])
+
+  // Retry, once GitHub answers again, reads the skill and installs it
+  sources.heldFiles = null
+  await window.getByRole('button', { name: 'Retry', exact: true }).click()
+  const actions = window.getByTestId('skill-detail').getByTestId('skill-install-actions')
+  await expect(actions.getByTestId('skill-scan-preview')).toBeVisible()
+  await actions.getByTestId('skill-scan-accept').check()
+  await actions.getByRole('button', { name: 'Install', exact: true }).click()
+  await expect.poll(() => existsSync(join(profile.configDir, 'skills', 'setup', 'SKILL.md'))).toBe(true)
   expect(pageErrors).toEqual([])
 })

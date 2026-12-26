@@ -46,6 +46,7 @@ import {
   commentInFrame,
   commentRows,
   commentStatusLabel,
+  commentsHintKey,
   cssPath,
   heldCount,
   isWatchedNewVersion,
@@ -946,7 +947,7 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
           <X aria-hidden />
         </button>
       </div>
-      {!readOnly && <p className="shrink-0 px-[18px] pb-2.5 text-[0.78125rem] leading-[1.45] text-tertiary">{t('artifacts.comments.hint')}</p>}
+      {!readOnly && <p className="shrink-0 px-[18px] pb-2.5 text-[0.78125rem] leading-[1.45] text-tertiary">{t(commentsHintKey(artifact))}</p>}
       {held > 0 && !readOnly && (
         <div className="shrink-0 px-3.5 pb-1.5">
           <button

@@ -9,6 +9,7 @@
  */
 import { type AgentPackage, checkData, type DataProblem, fitData, type ObjectData, type Step } from '@nexgile/agent-spec/schema'
 import { type StudioLinkOrder, TRY_LIMITS, type TryProgress, type TryResult, TrySaid, type TryStep } from '@nexgile/agent-spec/studio-link'
+import { whyInputHeld } from '../agent-step/index.ts'
 import { saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, JsonObject, Problem, Questions } from '../contracts/index.ts'
@@ -169,7 +170,7 @@ export class Tries {
       const wrong = checkData(form, value ?? {})
       if (wrong.length > 0) throw refuse(`does not fit: ${placesOf(wrong)}`)
       const { value: input, ...note } = await content.check({ areaId, caseId, place: 'input', value: (value ?? {}) as JsonObject })
-      if (note.verdict === 'refuse') throw refuse(note.refusedBy ? `is not let in by the check "${note.refusedBy.name}": ${note.refusedBy.reason}` : 'has something in it that the rules of the area do not let in.')
+      if (note.verdict === 'refuse') throw refuse(whyInputHeld(note))
       const left = checkData(form, input)
       if (left.length > 0) throw refuse(`has values that the area hides, and what is left does not fit: ${placesOf(left)}`)
       return { input: input as JsonObject, content: saysSomething(note) ? note : null }

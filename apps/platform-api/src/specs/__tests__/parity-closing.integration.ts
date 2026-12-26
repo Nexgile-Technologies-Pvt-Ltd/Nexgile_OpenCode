@@ -23,17 +23,30 @@ import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { CLOSING_TEMPLATE_KINDS, CLOSING_TEXTS } from '@nexgile/spec-model/closing'
 import { png } from './attachment-fixtures.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { caseRemindersEnv, runDueCases } from '../../feedback/case-reminders.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { createCapturingLogger, createLogger } from '../../observability/logger.ts'
 import { longRunOfAnswer } from '../agent-chat/__tests__/long-run.ts'
+import { remindApprovals } from '../approval-reminders.ts'
+import { approvalsEnv } from '../approvals.ts'
 import { createAttachmentMetrics, inspectAttachmentJob } from '../attachments.ts'
 import { materializeInTx, runMaterializedHandlers } from '../collab/materialize.ts'
+import { followControls, followControlsEnv } from '../controls/follow.ts'
 import { startDesignDocs } from '../design-docs/index.ts'
+import { tellOfNewCode } from '../new-code/notices.ts'
+import { openPointRemindersEnv, runDuePoints } from '../open-points/reminders.ts'
 import { closingRemindersEnv, runDueDates } from '../parity/closing/reminders.ts'
 import { createProjectDoc } from '../project-docs.ts'
+import { remindUnanswered, requestRemindersEnv } from '../project-requests/reminders.ts'
+import { runQuestionSets } from '../question-sets/daily.ts'
+import { questionSetsEnv } from '../question-sets/env.ts'
+import { tellOfFixes } from '../release-fixes/notices.ts'
 import { startSearchIndex } from '../search/index.ts'
 import { archiveProject, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, removeMember, restoreProject, type SpecsContext } from '../store.ts'
+import { urgentFixesEnv } from '../urgent-fixes/index.ts'
+import { remindUrgentFixes } from '../urgent-fixes/reminders.ts'
 
 setDefaultTimeout(60_000)
 
@@ -498,6 +511,76 @@ describe('closing the system', () => {
       const rows = (await w.t.admin`select verb, data from spec_activity where project_id = ${id!} and verb in ('specs.closing.closed', 'specs.closing.reopened') order by id`) as Array<{ verb: string; data: Record<string, unknown> }>
       expect(rows.map((r) => [r.verb, r.data.side])).toEqual([['specs.closing.closed', side], ['specs.closing.reopened', side]])
     }
+  })
+
+  test('nobody is reminded of what waits in the old project, and nothing in it goes on by itself, until it is open again', async () => {
+    const p = await aList([])
+    const { admin } = w.t
+    // a Monday morning, on which every kind of notice is sent, some days after all of it was written
+    let monday = Date.parse(`${today(4)}T10:00:00Z`)
+    while (new Date(monday).getUTCDay() !== 1) monday += DAY
+    const day = (days: number) => new Date(monday + days * DAY).toISOString().slice(0, 10)
+    const at = (days: number) => new Date(monday + days * DAY)
+
+    // an approval step that is reminded of each day
+    const { spec, documents } = await inOrg((tx) => createSpec(tx, sctx, person(P.owner), p.oldId, { name: 'Checkout', type: 'feature', flow: 'requirements-first' }))
+    const requirements = documents.find((d) => d.kind === 'requirements')!.id
+    await write(requirements, '# Requirements\n\n## 1. Paying\n\nThe old shop takes cash.\n')
+    const steps = [{ id: 'legal', name: 'Legal', order: 1, required: 1, approverRoles: [], approvers: [P.admin.userId] }]
+    expect((await w.call(P.owner, 'PATCH', `${org()}/specs/${spec.id}/approval-policy`, { steps, remindAfterDays: 1 })).status).toBe(200)
+    expect((await w.call(P.editor, 'POST', `${org()}/specs/${spec.id}/phases/requirements/review-requests`, { userIds: [P.admin.userId] })).status).toBe(201)
+    const id = () => Bun.randomUUIDv7()
+    await admin`insert into open_points (id, org_id, project_id, number, kind, state, title, source, owner_user_id, due_on) values (${id()}, ${A}, ${p.oldId}, 900, 'contradiction', 'open', 'Which one', 'person', ${P.editor.userId}, ${day(0)}::date)`
+    await admin`insert into urgent_fixes (id, org_id, project_id, body, origin, recorded_at, owner_user_id, due_on, updated_at) values (${id()}, ${A}, ${p.oldId}, 'Tills', 'person', ${at(-9)}, ${P.editor.userId}, ${day(-6)}::date, ${at(-9)})`
+    const [theme, set, list] = [id(), id(), id()]
+    await admin`insert into feedback_themes (id, org_id, project_id, number, title) values (${theme}, ${A}, ${p.oldId}, 900, 'Dark mode')`
+    await admin`insert into feedback_theme_cases (theme_id, org_id, project_id, state, later_on, created_by) values (${theme}, ${A}, ${p.oldId}, 'later', ${day(-1)}::date, ${P.editor.userId})`
+    await admin`insert into question_sets (id, org_id, project_id, state, title, due_on, sent_at, created_by) values (${set}, ${A}, ${p.oldId}, 'open', 'Tills', ${day(-1)}::date, ${at(-9)}, ${P.editor.userId})`
+    await admin`insert into demand_lists (id, org_id, project_id, name, kind) values (${list}, ${A}, ${p.oldId}, 'Cards', 'regulation')`
+    await admin`insert into project_requests (id, org_id, project_id, number, to_project_id, to_project_name, title, need, needed_by, sent_at, updated_at, created_by) values (${id()}, ${A}, ${p.oldId}, 1, ${p.projectId}, 'New shop', 'Prices', 'By night', ${day(30)}::date, ${at(-40)}, ${at(-40)}, ${P.editor.userId})`
+    const [installation, git, connected] = [id(), id(), id()]
+    await admin`insert into git_installations (id, org_id, provider, external_id, account_login, account_type) values (${installation}, ${A}, 'github', ${`cls-${Date.now()}`}, 'old-shop', 'organization')`
+    await admin`insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at) values (${git}, ${A}, ${installation}, 'github', ${`${Date.now()}`}, 'old-shop/code', 'main', true, 'https://github.com/old-shop/code', 'https://github.com/old-shop/code.git', now())`
+    await admin`insert into spec_project_repositories (id, org_id, project_id, git_repository_id) values (${connected}, ${A}, ${p.oldId}, ${git})`
+    await admin`insert into spec_document_links (id, org_id, project_id, document_id, position, kind, href, target_path) values (${id()}, ${A}, ${p.oldId}, ${requirements}, 0, 'code', 'src/pay.cs', 'src/pay.cs')`
+    await admin`insert into uncovered_code (id, org_id, project_id, repository_id, folder, files, first_commit, first_seen_at, last_added_at) values (${id()}, ${A}, ${p.oldId}, ${connected}, 'src/night', '{a.cs,b.cs,c.cs}', ${'a'.repeat(40)}, ${at(-9)}, ${at(-9)})`
+    await admin`update spec_projects set new_code_weekly = true, new_code_alert_files = 1, new_code_alert_days = 1 where id = ${p.oldId}`
+    await admin`insert into release_fixes (id, org_id, project_id, repository_id, branch, commit_sha, change_key, places, answer, main_commit, found_at) values (${id()}, ${A}, ${p.oldId}, ${connected}, 'release/1', ${'b'.repeat(40)}, ${'d'.repeat(64)}, '[]'::jsonb, 'missing', ${'c'.repeat(40)}, ${at(-3)})`
+
+    const now = () => monday
+    const notifier = createSpecsNotifier(w.deps.notifier)
+    const on = { db: w.t.db, now, notifier, logger: quiet, enabled: () => true }
+    const everyJob = async () => {
+      const failed = [
+        await remindApprovals({ ...approvalsEnv(w.deps), now }),
+        await runDuePoints({ ...openPointRemindersEnv(w.deps), now }),
+        await remindUrgentFixes({ ...urgentFixesEnv(w.deps), now }),
+        await runDueCases({ ...caseRemindersEnv(w.deps), now }),
+        await runQuestionSets({ ...questionSetsEnv(w.deps), now }),
+        await remindUnanswered({ ...requestRemindersEnv(w.deps), now }),
+        await followControls({ ...followControlsEnv(w.deps), now }),
+        await tellOfNewCode(on),
+      ].map((r) => r.failed)
+      await tellOfFixes(on, A, p.oldId)
+      expect(failed).toEqual(failed.map(() => 0))
+    }
+    const [{ key: oldKey }] = (await admin`select key from spec_projects where id = ${p.oldId}`) as [{ key: string }]
+    const kinds = async () => ((await admin`select distinct type from notifications where org_id = ${A} and payload ->> 'projectKey' = ${oldKey} and type <> 'specs.review.requested' order by type`) as Array<{ type: string }>).map((r) => r.type)
+    const state = async () => ((await admin`select (select state from question_sets where id = ${set}) as "set", (select state from feedback_theme_cases where theme_id = ${theme}) as "case", (select count(*)::int from control_follows where list_id = ${list}) as looked`) as unknown[])[0]
+
+    good(await close(p))
+    await everyJob()
+    expect(await kinds()).toEqual([])
+    expect(await state()).toEqual({ set: 'open', case: 'later', looked: 0 })
+
+    // what waited is still there for who opens it again
+    good(await reopen(p))
+    await everyJob()
+    expect(await kinds()).toEqual([
+      'specs.new_code.waiting', 'specs.new_code.weekly', 'specs.open_point.due', 'specs.phase.step_reminder', 'specs.project_request.warning',
+      'specs.release_fixes.missing', 'specs.theme_case.returned', 'specs.urgent_fix.due', 'specs.urgent_fix.overdue', 'specs.urgent_fix.weekly',
+    ])
+    expect(await state()).toEqual({ set: 'closed', case: 'to_decide', looked: 1 })
   })
 
   test('names what took its place only for who may see that', async () => {

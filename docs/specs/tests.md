@@ -493,7 +493,8 @@ table, is not UTF-8, lacks a column or has one twice, or has more than 1,000 row
 **Run with agent** fills in and sends forms, so its dialog asks you to confirm that the address is a test system, each
 time and again for another address (422 `invalid_agent_run`, rule `not_confirmed`, without it). The environments of the
 project's `.nexgile/browser.json` are offered there once the agent's workspace has the file. One with the kind `production`
-cannot be chosen, and an address that belongs to it cannot be used. The platform reads the file again before each case: when
+cannot be chosen, and an address that belongs to it cannot be used; nor can one with the kind `local`, a developer's
+computer, which the agent does not reach. The platform reads the file again before each case: when
 the address or the environment is production there, the agent run ends before it opens a page (`production_environment`), and
 the cases stay Untested. With `*.shop.example` as production and `staging.shop.example` as staging, staging may be tested.
 

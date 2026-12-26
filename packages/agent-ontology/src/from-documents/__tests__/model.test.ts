@@ -11,6 +11,8 @@ describe('a document as questions', () => {
     const [only, ...more] = parts('# Orders\n\nOrders need a signature.\n\nReturns are refused.')
     expect(more).toEqual([])
     expect(only!.request.text).toBe('Document: "orders.md", Orders\n\n[1] # Orders\n[2] Orders need a signature.\n[3] Returns are refused.')
+    const languages = { 'The order is approved by the team lead, and it is sent to the customer.': 'English', 'Die Bestellung wird von der Teamleitung genehmigt und an den Kunden geschickt.': 'German' }
+    for (const [text, language] of Object.entries(languages)) expect(documentParts(readDocument({ name: 'a.md', text }))[0]!.request.text).toContain(`\nThe text is in ${language}. Write every "title" in ${language}.\n\n[1] `)
     expect(only!.request.instructions.length).toBeGreaterThan(500)
     expect(only!.request.answer).toMatchObject({ type: 'object' })
   })

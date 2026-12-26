@@ -75,8 +75,11 @@ of them, and the rows that are left out, each with its reason.
 - **New version** imports the next file. A version never changes, because runs rest on it: you see how many cases are new,
   changed and gone, and a file with the same cases makes no version.
 - **Personal data and secrets** go through what the organisation chose for [personal data](personal-data.md) before anything is
-  stored: hidden, or the row is left out, or you are asked. Write made-up cases, or take the names out of real ones.
-- With fewer than 50 cases, one answer more or less moves the result by more than two of 100. The page says so.
+  stored: hidden, or the row is left out, or, where the organisation asks, the import names the rows for you to look at before
+  you import them (an import with a token gets the same rows in its answer). Write made-up cases, or take the names out of real
+  ones.
+- With fewer than 50 cases, one answer more or less moves the result by more than two of 100. The import says so before anything
+  is stored.
 
 **Search in the cases** and the filters find a case. **Download CSV** at the top gives the newest version, for your program; each
 version in the list **Versions** has its own.
@@ -169,6 +172,7 @@ How the section and the targets are read from a text, and how runs are judged an
 
 ## Turning it off
 
-The switch `specs.ai_features` ([runbook](../runbooks/kill-switches.md#specsai_features)): while it is off, the section, its
-template and its targets are not offered, the checks say nothing about them, and nothing is imported. What is there can be read,
-downloaded and deleted, and the results that runs recorded stay.
+The switch `specs.ai_features` ([runbook](../runbooks/kill-switches.md#specsai_features)): while it is off, the section and its
+template are not offered, the checks say nothing about them, and nothing is imported, renamed or counted again. The three targets
+stay in **Choose quality targets**: they are criteria like any other, and so is what documents say already. What is there can be
+read, downloaded and deleted, a run too, and the results that runs recorded stay.

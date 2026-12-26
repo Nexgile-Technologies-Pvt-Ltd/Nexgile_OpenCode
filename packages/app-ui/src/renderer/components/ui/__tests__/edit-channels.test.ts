@@ -14,7 +14,7 @@ describe('the edits an agent is asked for', () => {
   })
 
   test('an editor is not offered what is the owner’s to change: sources, tool permissions, scheduled tasks', () => {
-    for (const key of ['source-config', 'source-guide', 'source-tool-permissions', 'source-permissions', 'add-source', 'workspace-permissions', 'automation-config', 'preferences-notes'] as const) {
+    for (const key of ['source-config', 'source-guide', 'source-tool-permissions', 'source-permissions', 'add-source', 'workspace-permissions', 'add-automation', 'automation-config', 'preferences-notes'] as const) {
       expect({ key, offered: offered(key, 'editor') }).toEqual({ key, offered: false })
       expect({ key, offered: offered(key, 'owner') }).toEqual({ key, offered: true })
     }

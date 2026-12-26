@@ -254,6 +254,7 @@ export function ItemContext({
   assumptions,
   oddities,
   knowledge = true,
+  feedback = true,
   client,
   reload = 0,
   onChanged,
@@ -268,6 +269,8 @@ export function ItemContext({
   oddities?: readonly WorkItemOddity[]
   /** The picker offers knowledge files (on unless said otherwise: while the switch is off, adding one answers 403 and says so). */
   knowledge?: boolean
+  /** The picker offers feedback and themes: not to somebody who is shown a part of the project, or is its guest (`seesLess`). */
+  feedback?: boolean
   client: Pick<SpecsClient, 'call'>
   /** Changes when the project's events say something changed: the links are read again. */
   reload?: number
@@ -352,7 +355,7 @@ export function ItemContext({
       pending={pending}
       picker={
         <ContextPicker
-          kinds={pickerKinds(knowledge)}
+          kinds={pickerKinds(knowledge, feedback)}
           search={search}
           label={t('specs.workItems.context.add')}
           taken={taken}

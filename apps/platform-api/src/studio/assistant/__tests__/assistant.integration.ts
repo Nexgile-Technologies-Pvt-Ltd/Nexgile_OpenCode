@@ -257,6 +257,68 @@ describe('a draft', () => {
   })
 })
 
+describe('what a real model does (measured, #1404)', () => {
+  test('empty lists beside the files are no mistake. All of them empty name nothing', async () => {
+    const id = await world.project()
+    const said: ToolSaid[] = []
+    const { chatId } = await world.ask(editor, id, 'A better name.', async (turn) => {
+      said.push(await turn.call('propose_package_change', { summary: 'Nothing.', files: [], deleted: [], found: { entries: [], owner: 'role:finance-head' } }))
+      said.push(await turn.call('propose_package_change', { summary: 'A better name.', files: [TITLE], deleted: [], found: { entries: [], owner: 'role:finance-head' } }))
+      turn.done('Done.')
+    })
+    expect(said[0]!.text).toContain('Name at least one file.')
+    // the first call took no round
+    expect(said[1]!.result).toMatchObject({ round: 1, taken: [WORKFLOW], refused: [], ok: true })
+    expect((await world.draft(editor, id, chatId))!.files.map(({ path }) => path)).toEqual([WORKFLOW])
+  })
+
+  test('a file that cannot be read: the answer has the words of the line, cut when it is long', async () => {
+    const id = await world.project()
+    let said: ToolSaid | undefined
+    await world.ask(editor, id, 'A better name.', async (turn) => {
+      const content = (line: string) => `id: refund\n  ${line}\nsteps: []\n`
+      const files = [{ path: WORKFLOW, content: content('title: Friday: the deputy') }, { path: 'workflows/long.yaml', content: content(`title: Friday: ${'x'.repeat(400)}`) }]
+      said = await turn.call('propose_package_change', { summary: 'A better name.', files })
+      turn.done('Done.')
+    })
+    expect(said!.text).toContain(' The line: title: Friday: the deputy\n')
+    expect(said!.text).toMatch(/ The line: title: Friday: x{100,}…\n/)
+    expect(said!.text).toContain('Nothing of this call is in your draft.')
+  })
+})
+
+describe('a file in which only a comment is new', () => {
+  test('is named to the assistant, so that it does not tell the person that something happens differently', async () => {
+    const id = await world.project()
+    const said: ToolSaid[] = []
+    const COMMENT = edited(WORKFLOW, 'steps:', '# Above 1,000 euros the management is asked too.\nsteps:')
+    await world.ask(editor, id, 'Above 1,000 euros the management has to agree too.', async (turn) => {
+      for (const files of [[COMMENT], [TITLE]]) said.push(await turn.call('propose_package_change', { summary: 'The management is asked.', files }))
+      turn.done('Done.')
+    })
+    expect(said[0]!.text).toContain(`These files do the same as before, because only comments or the form are different. Do not tell the person that they changed what happens:\n- ${WORKFLOW}\n`)
+    expect(said[1]!.text).not.toContain('do the same as before')
+  })
+})
+
+describe('a package without a workflow', () => {
+  test('the answer says so until one is there, and not when no round is left', async () => {
+    const id = await world.project()
+    const said: ToolSaid[] = []
+    const hint = 'The package has no workflow yet, so nothing in it runs.'
+    await world.ask(editor, id, 'Begin anew.', async (turn) => {
+      const without = async (more = '') => said.push(await turn.call('propose_package_change', { summary: 'Begin anew.', deleted: [WORKFLOW], files: [{ path: 'skills/tone/SKILL.md', content: `---\nname: tone\ndescription: How we write${more}\n---\n\nBe short.\n` }] }))
+      await without()
+      said.push(await turn.call('propose_package_change', { summary: 'With it again.', files: [TITLE] }))
+      for (const more of ['.', '..', '...']) await without(more)
+      turn.done('Done.')
+    })
+    expect(said.map(({ text }) => text.includes(hint))).toEqual([true, false, true, true, false])
+    expect(said[0]!.text).toContain('only 4 more calls are possible in this answer.')
+    expect(said[3]!.text).toContain('only 1 more call is possible in this answer.')
+  })
+})
+
 describe('what stays with a person', () => {
   const NONE = edited(ACTION, 'limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }', 'limit: { max: none, reason: The policy says so. }')
 

@@ -312,6 +312,8 @@ interface ChatDisplayProps {
   placeholder?: string | string[]
   /** Label shown as empty state in compact mode (e.g., "Permission Settings") */
   emptyStateLabel?: string
+  /** What the empty compact chat asks, in place of "What would you like to change?" */
+  emptyStateQuestion?: string
   /** When true, the session's locked connection has been removed - disables send and shows unavailable state */
   connectionUnavailable?: boolean
 }
@@ -404,6 +406,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   transcriptOverlay,
   placeholder,
   emptyStateLabel,
+  emptyStateQuestion,
   // Connection unavailable
   connectionUnavailable = false,
 }, ref) {
@@ -1838,7 +1841,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                   {/* Empty state for compact mode - inviting conversational prompt, centered in full popover */}
                   {/* The "what to change" hint is EditPopover's (the only caller passing emptyStateLabel);
                       compact/mobile chats share compactMode but are not edits */}
-                  {compactMode && emptyStateLabel !== undefined && turns.length === 0 && <CompactEmptyState />}
+                  {compactMode && emptyStateLabel !== undefined && turns.length === 0 && <CompactEmptyState question={emptyStateQuestion} />}
                   {emptyStateLabel === undefined && !messagesLoading && !messagesLoadError && turns.length === 0 && !hasUnrenderedLoadedMessages && !onlyHiddenMessages && (
                     briefTaskSlug ? (
                       <TaskBriefState

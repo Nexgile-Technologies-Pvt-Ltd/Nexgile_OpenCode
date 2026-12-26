@@ -4,6 +4,7 @@
  * somebody with a part can open, and the sentence of each refusal.
  */
 import { describe, expect, test } from 'bun:test'
+import type { ReactElement } from 'react'
 import { PlatformApiError, type OrgRole, SPECS_AREA_ROLES, SpecAreaMember, SpecPersonSees, type FeatureTreeNode, type PlatformErrorCode, type SpecAreaReader, type SpecAreaReaders } from '@nexgile/platform-client'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { chipText, mentionPath } from '../../design-docs/mentions-model'
@@ -11,12 +12,14 @@ import { isShown, type SpecDocumentContext } from '../../editor/registries'
 import { matchSpecsRoute } from '../../paths'
 import { mayChangeFeatures, onPartsOnly, visibleSettingsTabs } from '../../permissions'
 import { specsProblem } from '../../specs-errors'
+import { PointsNav } from '../../open-points/oddity-parts'
+import { TestsNav } from '../../tests/parts'
 import { AREA_ROLE_HELP_KEYS } from '../AccessDialog'
 import { AreaPicker } from '../AreaPicker'
 import { PartsList } from '../AreasSettings'
 import { areaRows, areasProblem, moveChange, peopleOf, readerLabel, specChange, toggled } from '../model'
 import { SpecReaders } from '../PartReaders'
-import { PART_PAGES } from '../places'
+import { GUEST_PAGES, GUEST_TABS, OpenPagesContext, PART_PAGES } from '../places'
 import { PersonSees, SEES_KEYS } from '../SeesDialog'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
@@ -172,6 +175,25 @@ describe('somebody with a role on a part', () => {
     const closed = ['NEX/settings', 'NEX/settings/members', 'NEX/product', 'NEX/design', 'NEX/skills', 'NEX/feedback', 'NEX/automations', 'NEX/history', 'NEX/open-points', 'NEX/releases', 'NEX/demands', 'NEX/changes', 'NEX/parity', 'NEX/tests/runs', 'NEX/tests/bugs']
     expect(closed.filter(page)).toEqual([])
     expect(closed.filter((path) => matchSpecsRoute(path).page === 'notFound')).toEqual([])
+  })
+
+  // #1777: the search and the project's home name every document to a guest, whose pages were not found
+  test('a guest of the whole project opens each of its documents, with a tab for those that have one', () => {
+    const page = (path: string) => GUEST_PAGES.has(matchSpecsRoute(path).page)
+    const open = ['NEX', 'NEX/product', 'NEX/product/tech', 'NEX/design', 'NEX/design/overview', 'NEX/skills/plan', 'NEX/tests/runs', 'NEX/tests/bugs/1', 'NEX/open-points/OP-1', 'NEX/oddities']
+    expect(open.filter((path) => !page(path))).toEqual([])
+    expect(['NEX/settings', 'NEX/skills', 'NEX/history', 'NEX/automations', 'NEX/tests/ai', 'NEX/tests/links', 'NEX/requests', 'NEX/urgent-fixes'].filter(page)).toEqual([])
+    expect([...GUEST_TABS].filter((tab) => tab !== 'openPoints' && tab !== 'specs' && !page(`NEX/${tab}`))).toEqual([])
+  })
+
+  test('the links between the pages of a tab lead a guest only to those that open', () => {
+    const nav = (pages: typeof GUEST_PAGES | null, of: ReactElement) => [...render(<OpenPagesContext.Provider value={pages}>{of}</OpenPagesContext.Provider>).matchAll(/data-(?:tests|points)-nav-link="(\w+)"/g)].map((m) => m[1])
+    const tests = <TestsNav orgSlug="acme" projectKey="NEX" current="cases" />
+    const points = <PointsNav at={{ orgId: id(1), orgSlug: 'acme', projectKey: 'NEX' }} current="points" />
+    expect([nav(null, tests), nav(GUEST_PAGES, tests)]).toEqual([['cases', 'runs', 'bugs', 'rules', 'ai'], ['cases', 'runs', 'bugs']])
+    expect([nav(null, points), nav(GUEST_PAGES, points)]).toEqual([['points', 'oddities'], ['points', 'oddities']])
+    // one page alone needs no links
+    expect(nav(PART_PAGES, tests)).toEqual([])
   })
 
   test('sees the panels and buttons that are made for a part, and no other', () => {

@@ -22,8 +22,8 @@ from nexgile_adk.errors import WrongExpression
 
 __all__ = [
     "Expr", "Operand", "Reference", "RunReference", "StepReference", "WrongExpression", "all_of", "any_of", "contains", "days_between",
-    "decimal", "ends_with", "is_missing", "length", "literal", "lower", "matches", "max_of", "min_of", "none_of", "number", "one_of", "round_to",
-    "starts_with", "today", "trim",
+    "decimal", "ends_with", "first", "is_missing", "join", "length", "literal", "lower", "matches", "max_of", "min_of", "none_of", "number",
+    "one_of", "pick", "round_to", "sort", "starts_with", "sum_of", "today", "trim", "unique", "where",
 ]  # fmt: skip
 
 
@@ -470,3 +470,60 @@ def is_missing(value: Expr) -> Expr:
     if not isinstance(value, Reference):
         raise WrongExpression("Only a reference can be missing, such as c.input.limit.")
     return _call("is_missing", value)
+
+
+# --- The functions that go through a list. The name of a field stands in quotes, as a path: "amount", "customer.country" --------------------
+
+
+def _named(function: str, *names: object) -> None:
+    for name in names:
+        if name is not None and not isinstance(name, str):
+            raise WrongExpression(
+                f'{function} takes names that are written in the package and never taken from a value: {function}(c.input.lines, "amount").'
+            )
+
+
+def where(items: Operand, *condition: Operand) -> Expr:
+    """The items that fit, in their order: ``where(c.input.lines, "amount", ">", 100)``, and for simple items ``where(c.input.tags, "!=", "new")``.
+
+    With a field alone, ``where(c.input.lines, "discount")``, those that have it. An item without the field never fits.
+    """
+    if not 1 <= len(condition) <= 3:
+        raise WrongExpression('Write the condition in parts: where(c.input.lines, "amount", ">", 100).')
+    _named("where", condition[0], condition[1] if len(condition) == 3 else None)
+    return _call("where", items, *condition)
+
+
+def sort(items: Operand, *by: str) -> Expr:
+    """The items in order, the smallest first: ``sort(c.input.lines, "amount")``. With ``"down"`` at the end the largest comes first."""
+    _named("sort", *by)
+    return _call("sort", items, *by)
+
+
+def first(items: Operand, count: Operand) -> Expr:
+    """The first items of the list, at most so many."""
+    return _call("first", items, count)
+
+
+def unique(items: Operand, field: str | None = None) -> Expr:
+    """Each value only once, or of the items with the same value in a field only the first one."""
+    _named("unique", field)
+    return _call("unique", items) if field is None else _call("unique", items, field)
+
+
+def pick(items: Operand, field: str) -> Expr:
+    """What stands in this field of each item, as a list."""
+    _named("pick", field)
+    return _call("pick", items, field)
+
+
+def sum_of(items: Operand, field: str | None = None) -> Expr:
+    """``sum`` of the language: all numbers or amounts of a list together, exactly. Amounts have to be in one currency."""
+    _named("sum_of", field)
+    return _call("sum", items) if field is None else _call("sum", items, field)
+
+
+def join(items: Operand, between: str) -> Expr:
+    """The texts of a list as one text, with this between them."""
+    _named("join", between)
+    return _call("join", items, between)

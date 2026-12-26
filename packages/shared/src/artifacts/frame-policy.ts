@@ -15,7 +15,7 @@
  * from the main process, never the frame.
  */
 
-import { PAGE_PICK_SCRIPT, PAGE_PICK_SCRIPT_TAG } from './page-pick.ts';
+import { PAGE_PICK_SCRIPT, PAGE_PICK_SCRIPT_HASH, PAGE_PICK_SCRIPT_TAG } from './page-pick.ts';
 
 /** What an html artifact's frame may load: its own code, the kit, `data:`/`blob:` pictures and media. */
 export const ARTIFACT_FRAME_CSP =
@@ -25,8 +25,6 @@ export const ARTIFACT_FRAME_CSP =
 
 /** The attribute that marks the viewer's policy in a page (taken out of what the page saves). */
 export const ARTIFACT_FRAME_POLICY_ATTRIBUTE = 'data-nexgile-frame-policy';
-
-const POLICY_META = `<meta http-equiv="Content-Security-Policy" content="${ARTIFACT_FRAME_CSP}" ${ARTIFACT_FRAME_POLICY_ATTRIBUTE}="">`;
 
 /** Leading white space and comments, then the doctype if there is one: what may stand before the policy. */
 const LEADING = /^(?:\s|<!--[\s\S]*?-->)*(?:<!doctype\b[^>]*>)?/i;
@@ -42,13 +40,18 @@ const POLICY_TAG = new RegExp(`<meta\\b[^>]*\\s${ARTIFACT_FRAME_POLICY_ATTRIBUTE
  *
  * Added in the renderer, after the render lease's digest (computed on the stored content in the
  * main process), so the lease and grants stay bound to what the agent or the person wrote.
+ *
+ * `scripts`: true (the page's code runs), false (a frame that runs none), or `'viewer'` (a page without scripts whose
+ * parts the person points at: only the viewer's own two scripts run).
  */
-export function withArtifactFramePolicy(html: string, options: { scripts?: boolean } = {}): string {
+export function withArtifactFramePolicy(html: string, options: { scripts?: boolean | 'viewer' } = {}): string {
   const page = kitOrigin ? rewriteKitUrls(html, `${kitOrigin}/kit/`) : html;
   const lead = LEADING.exec(page)?.[0] ?? '';
   const rest = page.slice(lead.length);
-  const policy = kitOrigin ? policyMeta(ARTIFACT_FRAME_CSP.replace(/(^|\s)kit:(?=;|\s|$)/g, `$1${kitOrigin}`)) : POLICY_META;
-  return options.scripts === false
+  const { scripts = true } = options;
+  const csp = scripts === 'viewer' ? VIEWER_SCRIPTS_CSP : ARTIFACT_FRAME_CSP;
+  const policy = policyMeta(kitOrigin ? csp.replace(/(^|\s)kit:(?=;|\s|$)/g, `$1${kitOrigin}`) : csp);
+  return scripts === false
     ? lead + policy + withSrcdocFragmentLinks(rest)
     : lead + policy + IN_PAGE_LINKS_SCRIPT + PAGE_PICK_SCRIPT + rest;
 }
@@ -120,6 +123,19 @@ export const IN_PAGE_LINKS_SCRIPT =
   ` var smooth = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) ? 'smooth' : 'auto';` +
   ` if (to) to.scrollIntoView({ behavior: smooth, block: 'start' }); else if (!id || id === 'top') scrollTo({ top: 0, behavior: smooth });` +
   ` }); })();</script>`;
+
+/** The hash that names the script above in a policy; `frame-policy.test.ts` says the new one after a change. */
+export const IN_PAGE_LINKS_SCRIPT_HASH = 'sha256-QiCJlzTi6KR+9+dBG0KsYpHHgOSU8CX8HkcSxxAzS+8=';
+
+/**
+ * The policy of a page without scripts while the person points at a part of it (Edit in place, Comment). The viewer's
+ * two scripts, named by their hashes, are the only code that runs: the page's own scripts, its handlers and its
+ * `javascript:` links still do nothing.
+ */
+const VIEWER_SCRIPTS_CSP = ARTIFACT_FRAME_CSP.replace(
+  "script-src 'unsafe-inline' kit:",
+  `script-src '${IN_PAGE_LINKS_SCRIPT_HASH}' '${PAGE_PICK_SCRIPT_HASH}'`,
+);
 
 /**
  * A frame with no scripts: its in-page links name the srcdoc document itself (`about:srcdoc#id`),

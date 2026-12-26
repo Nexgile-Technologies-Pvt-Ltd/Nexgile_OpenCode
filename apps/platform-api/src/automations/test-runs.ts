@@ -63,6 +63,16 @@ export function likePattern(q: string | undefined): string | null {
   return `%${words.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
 }
 
+/**
+ * The words a person typed into Test's search, each to be found in this order with anything between them: "email req"
+ * finds the requirements of the spec "Email notices", which no single phrase of its label holds. Pure.
+ */
+export function wordsPattern(q: string | undefined): string | null {
+  const words = (q ?? '').split(/\s+/).filter(Boolean)
+  if (words.length === 0) return null
+  return `%${words.map((w) => w.replace(/[\\%_]/g, (c) => `\\${c}`)).join('%')}%`
+}
+
 const arrayLiteral = (values: readonly string[] | undefined): string | null => (values && values.length > 0 ? `{${values.map((v) => `"${v.replace(/["\\]/g, '\\$&')}"`).join(',')}}` : null)
 
 interface RecordRow extends Omit<AutomationTestRecord, 'at'> {
@@ -212,7 +222,7 @@ export async function testRecords(tx: OrgTx, row: AutomationRow, query: { trigge
   const trigger = triggerAt(row, query.triggerIndex, 'query.triggerIndex')
   const type = testRecordTypeOf(trigger)
   if (!type) return { type: null, items: [] }
-  const rows = await findRecords(tx, row, trigger, type, { like: likePattern(query.q), filters: true, limit: AUTOMATION_TEST_RECORDS_MAX })
+  const rows = await findRecords(tx, row, trigger, type, { like: wordsPattern(query.q), filters: true, limit: AUTOMATION_TEST_RECORDS_MAX })
   return { type, items: rows.map(recordJson) }
 }
 

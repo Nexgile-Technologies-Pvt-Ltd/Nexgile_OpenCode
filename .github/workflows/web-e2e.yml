@@ -1,7 +1,7 @@
 # The web app's end-to-end suites (WEB-11, apps/web/e2e/README.md) on every change that can break the cloud, in
-# parallel jobs so a run takes about 25 minutes: `dev-runner` runs WEB-01's development-runner suite (its own servers
+# parallel jobs so a run takes under an hour: `dev-runner` runs WEB-01's development-runner suite (its own servers
 # on 9100, 9101 and 5180) in Chromium, Firefox and WebKit; `stack` starts the local stack (OPS-01's `cloud:dev`) and
-# runs the stack suite, one job per browser and half (Playwright's `--shard`): the @smoke tests first, then the rest
+# runs the stack suite, one job per browser and twelfth (Playwright's `--shard`): the @smoke tests first, then the rest
 # except @nightly, @quarantine and @security. Each job scans its report, traces and stack logs and fails when any of
 # them holds a secret value, then uploads them. The `security` job (WEB-10) runs beside them: the stack with the built
 # app (`--web=dist`, the headers production gets), the @security tests in the three browsers, and a ZAP baseline scan
@@ -138,18 +138,18 @@ jobs:
           retention-days: 14
 
   stack:
-    # One browser and a quarter of its tests per job: the whole stack suite in one job (about 1,070 tests in three
-    # browsers) passed the 45-minute limit, and from 19 December 2026 so did half of it in Firefox and WebKit, whose
-    # second shard stopped after about 161 of its 285 tests (#830; Chromium's took 41.8 of its 45 minutes)
-    name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/4)
+    # One browser and a twelfth of its tests per job. The suite has about 1,040 tests in each browser: on 24 December
+    # 2026 nine of the twelve jobs of a quarter reached their 45 minutes, WebKit's second with 71 of 254 tests done
+    # (#1106). A quarter would take 153 minutes there, a twelfth takes about 51; a job's own setup takes under 3
+    name: Web end-to-end, stack (${{ matrix.browser }} ${{ matrix.shard }}/12)
     # Docker runs here; the macOS and Windows hosted runners cannot run the stack's Linux containers
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         browser: [chromium, firefox, webkit]
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
         # WEB-12: the phone projects (Pixel 7 and iPhone 13 at 390 px; accessibility.e2e.ts and touch.e2e.ts only)
         # run in their engine's jobs
         include:
@@ -218,13 +218,13 @@ jobs:
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: smoke
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/4 --grep @smoke --grep-invert "@nightly|@quarantine|@perf"
+        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/12 --grep @smoke --grep-invert "@nightly|@quarantine|@perf" --pass-with-no-tests
 
       - name: Stack suite
         env:
           NEXGILE_E2E_REUSE_STACK: "1"
           NEXGILE_E2E_STEP: main
-        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/4 --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4" --pass-with-no-tests
+        run: bun run test:e2e:web -- ${{ matrix.projects }} --shard=${{ matrix.shard }}/12 --grep-invert "@smoke|@nightly|@quarantine|@security|@perf|@phase4" --pass-with-no-tests
 
       # Writes infra/.data/logs/compose.log (the containers' logs) as it stops them.
       - name: Stop the local stack

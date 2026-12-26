@@ -18,6 +18,7 @@ import {
   type ContentMarkKind,
   type ContentPlace,
   type ContentRequest,
+  type ContentRule,
   type Json,
   type RevealedValue,
 } from '../contracts/index.ts'
@@ -26,10 +27,11 @@ import { cardInNumber, findAll, sameValueKey } from './find.ts'
 import { DEPTH_MAX } from './depth.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
 import { OUTSIDE_PLACES, PATHS_MAX, type ContentHit } from './kinds.ts'
+import { findOwn, type OwnHit, type OwnRule, OwnWork } from './own-rules.ts'
 import { lookForOrders } from './orders.ts'
 import type { OutsideCheck, OutsideCheckAnswer } from './outside-checks.ts'
 import type { ContentPolicy } from './policy.ts'
-import { read } from './reading.ts'
+import { read, type Reading } from './reading.ts'
 import { signsIn, withoutForeignSigns } from './signs.ts'
 
 export interface ContentChecksOptions {
@@ -40,11 +42,19 @@ export interface ContentChecksOptions {
 
 const REVEALED_KINDS: readonly ContentKind[] = CONTENT_KINDS.filter((kind) => kind !== 'secret')
 
-/** One text of a value, with what was found in it. */
+/** What a sign takes the place of. */
+interface Hidden {
+  kind: ContentKind
+  start: number
+  end: number
+  value: string
+}
+
+/** One text of a value, with what is hidden in it. */
 interface Piece {
   path: string
   text: string
-  hits: ContentHit[]
+  hits: Hidden[]
   /** A number that a system gave as a number. */
   number?: true
 }
@@ -56,6 +66,9 @@ interface Looked {
   marks: Array<[kind: ContentMarkKind, count: number]>
   pictures: number
   hits: ContentHit[]
+  own: OwnHit[]
+  /** The rules of the area whose pattern took too long here. */
+  tooLong: readonly string[]
 }
 
 /** A list has the names of its fields and many values again in each line. A text of this length is looked at once for a whole value. */
@@ -63,15 +76,19 @@ const KEPT_LENGTH = 100
 const KEPT_MOST = 10_000
 
 /** What somebody outside wrote is looked at for hidden orders, once, when it comes in. Later it stands among our own words, which speak to a model too. */
-function* look(written: string, isFromOutside: boolean): Generator<void, Looked> {
-  if (!isFromOutside) return { text: written, marks: [], pictures: 0, hits: yield* findAll(written, yield* read(written)) }
-  const { text: own, count } = withoutForeignSigns(written)
-  const reading = yield* read(own)
-  const signs = yield* lookForOrders(own, reading)
+function* look(written: string, isFromOutside: boolean, find: { shapes: boolean; own: readonly OwnRule[]; work: OwnWork }): Generator<void, Looked> {
+  const found = function* (text: string, reading: Reading): Generator<void, Pick<Looked, 'hits' | 'own' | 'tooLong'>> {
+    const { hits: own, tooLong } = yield* findOwn(find.own, reading, find.work)
+    return { hits: find.shapes ? yield* findAll(text, reading) : [], own, tooLong }
+  }
+  if (!isFromOutside) return { text: written, marks: [], pictures: 0, ...(yield* found(written, yield* read(written))) }
+  const { text: ours, count } = withoutForeignSigns(written)
+  const reading = yield* read(ours)
+  const signs = yield* lookForOrders(ours, reading)
   // a person never saw them, so nothing is lost when a model does not either
-  const text = yield* replaceAt(own, signs.invisible.map(([start, end]) => ({ start, end })), () => '')
+  const text = yield* replaceAt(ours, signs.invisible.map(([start, end]) => ({ start, end })), () => '')
   const marks: Looked['marks'] = [['foreign_sign', count], ['speaks_to_model', signs.orders], ['unseen_text', signs.unseen], ['coded_part', signs.coded], ['invisible_characters', signs.invisible.length]]
-  return { text, marks: marks.filter(([, many]) => many > 0), pictures: signs.pictures, hits: yield* findAll(text, text === own ? reading : yield* read(text)) }
+  return { text, marks: marks.filter(([, many]) => many > 0), pictures: signs.pictures, ...(yield* found(text, text === ours ? reading : yield* read(text))) }
 }
 
 /** Counts with their first places. */
@@ -113,12 +130,25 @@ export function createContentChecks({ values, policyOf, outside = [] }: ContentC
     const policy = await policyOf(areaId)
     const rules = policy.places[place]
     const allowed = new Set(request.allowed)
-    const goesThrough = (kind: ContentKind) => rules[kind] === 'let_through' || (rules[kind] === 'ask' && allowed.has(kind))
+    const goesThrough = (kind: ContentKind) => kind !== 'own' && (rules[kind] === 'let_through' || (rules[kind] === 'ask' && allowed.has(kind)))
+    /** What the rules of the area do with it here; the ones that let it through find nothing. */
+    const own = policy.own.filter((rule) => rule.places[place] !== 'let_through' && !(rule.places[place] === 'ask' && allowed.has(`own:${rule.name}`)))
+    const isHiddenBy = (rule: ContentRule) => rule !== 'note'
+    const find = { shapes: request.onlyOwn !== true, own, work: new OwnWork() }
 
     const found = new Places<ContentKind>()
     const marks = new Places<ContentMarkKind>()
     const gaps = new Places<ContentGapKind>()
     const pieces: Piece[] = []
+    const raises = (kind: ContentMarkKind) => kind === 'topic' || policy.marks[kind] === 'approval'
+    let checkRefuses = false
+    let checkRaises = false
+    /** A check that could not be made: the area says what follows. */
+    const failed = (kind: 'outside_check_failed' | 'own_check_failed', by: string, path: string) => {
+      gaps.add(kind, path, 1, by)
+      if (policy.outsideCheckFails === 'refuse') checkRefuses = true
+      if (policy.outsideCheckFails === 'approval') checkRaises = true
+    }
 
     const turns = new Turns(signal)
     const isFromOutside = OUTSIDE_PLACES.has(place)
@@ -126,15 +156,17 @@ export function createContentChecks({ values, policyOf, outside = [] }: ContentC
     const take = function* (written: string, path: string, number?: true): Generator<void, boolean> {
       let looked = kept.get(written)
       if (!looked) {
-        looked = yield* look(written, isFromOutside)
+        looked = yield* look(written, isFromOutside, find)
         if (written.length <= KEPT_LENGTH && kept.size < KEPT_MOST) kept.set(written, looked)
       }
       for (const [kind, count] of looked.marks) marks.add(kind, path, count)
       if (looked.pictures > 0) gaps.add('picture', path, looked.pictures)
+      for (const name of looked.tooLong) failed('own_check_failed', name, path)
       const hits = looked.hits.filter((hit) => !goesThrough(hit.kind))
       for (const hit of hits) found.add(hit.kind, path)
-      pieces.push({ path, text: looked.text, hits, ...(number ? { number } : {}) })
-      return looked.hits.length === 0
+      for (const { rule } of looked.own) found.add('own', path, 1, rule.name)
+      pieces.push({ path, text: looked.text, hits: together(looked.text, hits.filter(({ kind }) => isHiddenBy(rules[kind])), looked.own.filter(({ rule }) => isHiddenBy(rule.places[place]))), ...(number ? { number } : {}) })
+      return looked.hits.length + looked.own.length === 0
     }
 
     let tooDeep = false
@@ -142,8 +174,8 @@ export function createContentChecks({ values, policyOf, outside = [] }: ContentC
       yield
       if (typeof node === 'string') return void (yield* take(node, path))
       if (typeof node === 'number') {
-        const card = cardInNumber(node)
-        if (card !== null) yield* take(card, path, true)
+        const digits = numberToLookAt(node, own)
+        if (digits !== null) yield* take(digits, path, true)
         return
       }
       if (node === null || typeof node === 'boolean') return
@@ -184,32 +216,31 @@ export function createContentChecks({ values, policyOf, outside = [] }: ContentC
     await turns.rest()
 
     let refusedBy: ContentAnswer['refusedBy']
-    let outsideRefuses = false
-    let outsideRaises = false
     for (const other of outside) {
-      if (!other.places.has(place) || texts.length === 0) continue
+      if (!other.places.has(place) || texts.length === 0 || (request.onlyOwn && !other.isOwn) || other.isFor?.(areaId, place) === false) continue
       const answer = await ask(other, { areaId, place, texts, signal })
       if (answer === null) {
-        gaps.add('outside_check_failed', '', 1, other.name)
-        if (policy.outsideCheckFails === 'refuse') outsideRefuses = true
-        if (policy.outsideCheckFails === 'approval') outsideRaises = true
+        failed('outside_check_failed', other.name, '')
         continue
       }
       if (answer.refuse) refusedBy ??= { name: other.name, reason: answer.refuse.reason }
-      for (const mark of answer.marks ?? []) marks.add(mark.kind, pieces[mark.text]?.path ?? '', 1, other.name)
+      for (const mark of answer.marks ?? []) {
+        marks.add(mark.kind, pieces[mark.text]?.path ?? '', 1, mark.by ?? other.name)
+        checkRaises ||= mark.raises ?? raises(mark.kind)
+      }
       const more = (answer.values ?? []).filter((v) => !goesThrough(v.kind))
       if (more.length > 0) texts = await hideMore(values, { areaId, caseId }, texts, more, (v) => found.add(v.kind, pieces[v.text]!.path))
     }
 
-    const findings = found.list(CONTENT_KINDS).map(({ kind, count, paths }): ContentFinding => ({ kind, rule: rules[kind], count, paths }))
+    const findings = found.list(CONTENT_KINDS).map(({ kind, by, count, paths }): ContentFinding => ({ kind, ...(by !== undefined && { by }), rule: kind === 'own' ? own.find(({ name }) => name === by)!.places[place] : rules[kind], count, paths }))
     const marked = marks.list(CONTENT_MARKS)
-    const refused = tooDeep || outsideRefuses || refusedBy !== undefined || findings.some((f) => f.rule === 'refuse')
+    const refused = tooDeep || checkRefuses || refusedBy !== undefined || findings.some((f) => f.rule === 'refuse')
     return {
       verdict: refused ? 'refuse' : findings.some((f) => f.rule === 'ask') ? 'ask' : 'pass',
-      value: (await inTurns(rebuild(value, pieces, texts), turns)) as Checked<T>,
+      value: (await inTurns(rebuild(value, pieces, texts, own), turns)) as Checked<T>,
       found: findings,
       marks: marked,
-      raisesApproval: outsideRaises || marked.some((mark) => policy.marks[mark.kind] === 'approval'),
+      raisesApproval: checkRaises || marked.some((mark) => mark.kind !== 'topic' && policy.marks[mark.kind] === 'approval'),
       gaps: gaps.list(CONTENT_GAPS),
       ...(refusedBy ? { refusedBy } : {}),
     }
@@ -243,7 +274,36 @@ export function createContentChecks({ values, policyOf, outside = [] }: ContentC
     return { value: out as Checked<T>, revealed, unknown }
   }
 
-  return { check, reveal }
+  async function looksAtAnswers(areaId: string): Promise<boolean> {
+    const { own } = await policyOf(areaId)
+    return own.some(({ places }) => places.to_system !== 'let_through') || outside.some((other) => other.isOwn && other.places.has('to_system') && other.isFor?.(areaId, 'to_system') !== false)
+  }
+
+  return { check, reveal, looksAtAnswers }
+}
+
+/** The digits of a number that a system gave as a number, when it can be a card or something that the area looks for. */
+function numberToLookAt(node: number, own: readonly OwnRule[]): string | null {
+  return cardInNumber(node) ?? (own.length > 0 ? String(node) : null)
+}
+
+/** What is hidden in a text. Where a value and a word of the area lie over each other, one sign takes the place of both. */
+function together(text: string, hits: readonly ContentHit[], own: readonly OwnHit[]): Hidden[] {
+  if (own.length === 0) return [...hits]
+  const all: Hidden[] = [...hits, ...own.map(({ start, end }): Hidden => ({ kind: 'own', start, end, value: text.slice(start, end) }))].sort((a, b) => a.start - b.start || b.end - a.end)
+  const out: Hidden[] = []
+  for (const hit of all) {
+    const last = out.at(-1)
+    if (!last || hit.start >= last.end) out.push({ ...hit })
+    else {
+      // a key never comes back, so what holds one is one; a value that is whole keeps its own spelling
+      const kind = [last.kind, hit.kind].includes('secret') ? 'secret' : last.kind === 'own' ? hit.kind : last.kind
+      const [start, end] = [last.start, Math.max(last.end, hit.end)]
+      const whole = [last, hit].find((one) => one.kind === kind && one.start === start && one.end === end)
+      out[out.length - 1] = whole ?? { kind, start, end, value: text.slice(start, end) }
+    }
+  }
+  return out
 }
 
 /** A part of a message that is a picture, in the shapes of the model vendors and of a file. */
@@ -298,13 +358,13 @@ async function hideMore(
 }
 
 /** The value again, with the texts that were looked at in their order. */
-function* rebuild(value: Json, pieces: readonly Piece[], texts: readonly string[]): Generator<void, Json> {
+function* rebuild(value: Json, pieces: readonly Piece[], texts: readonly string[], own: readonly OwnRule[]): Generator<void, Json> {
   let next = 0
   const build = function* (node: Json, depth: number): Generator<void, Json> {
     yield
     if (typeof node === 'string') return texts[next++]!
     if (typeof node === 'number') {
-      if (cardInNumber(node) === null) return node
+      if (numberToLookAt(node, own) === null) return node
       const index = next++
       // a card that the area lets through stays a number
       return pieces[index]!.hits.length > 0 ? texts[index]! : node

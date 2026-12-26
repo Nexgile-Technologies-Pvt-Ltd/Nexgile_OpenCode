@@ -73,6 +73,12 @@ function frontMatterLines(lines: readonly SpecLine[]): number {
   return end === -1 ? 0 : end + 1;
 }
 
+/** A text longer than `max` characters ends with "…", so nobody takes the rest for missing in the document. */
+function shortened(text: string, max: number): string {
+  const chars = Array.from(text);
+  return chars.length > max ? `${chars.slice(0, max - 1).join('')}…` : text;
+}
+
 /** The goals of one document, in its order; an ID that stands there twice comes twice. */
 export function goalsOf(markdown: string): WrittenGoal[] {
   if (!mayHaveGoals(markdown)) return [];
@@ -109,7 +115,7 @@ export function goalsOf(markdown: string): WrittenGoal[] {
     }
     const all = words.filter(Boolean).join(' ').trim();
     // an ID alone is a goal somebody is about to write
-    if (all !== '') goals.push({ number: start.number, words: Array.from(all).slice(0, GOAL_LIMITS.wordsChars).join(''), line: i + 1 });
+    if (all !== '') goals.push({ number: start.number, words: shortened(all, GOAL_LIMITS.wordsChars), line: i + 1 });
   }
   return goals;
 }

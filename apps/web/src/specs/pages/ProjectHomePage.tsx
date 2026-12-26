@@ -62,7 +62,7 @@ import { GET_STARTED_SOURCE, runUnderWay, startGetStarted } from '../agent/chat/
 import { GetStartedBlock, useWorkflowView } from '../agent/chat/GetStarted'
 import { chatStoreFor } from '../agent/chat/store'
 import { peopleOf } from '../areas/model'
-import { GUEST_PAGES, LIVE_TEXT_PAGES, PART_PAGES, SpecsPageContext } from '../areas/places'
+import { GUEST_PAGES, LIVE_TEXT_PAGES, OpenPagesContext, PART_PAGES, SpecsPageContext } from '../areas/places'
 import { AREA_WORDS, areaRequest, areasShown } from '../home/areas'
 import { AreaSteps } from '../home/AreaSteps'
 import { ChecklistBlock, ShowChecklistButton, useChecklistState } from '../home/ChecklistBlock'
@@ -437,7 +437,8 @@ export function WithProject({ projectKey, client = platform, render }: { project
   const { state, reload, checkAccess, replace } = useSpecsProject(org.orgId, projectKey, client)
   useProjectAccess(org.orgId, state.status === 'ready' && !(page && LIVE_TEXT_PAGES.has(page)) ? state.project.id : null, () => void checkAccess())
   // Guests and people with access to part of the project can only open certain pages.
-  const denied = state.status === 'ready' && page && seesLess(state.project) && !(state.project.guest ? GUEST_PAGES : PART_PAGES).has(page)
+  const pages = state.status === 'ready' && seesLess(state.project) ? (state.project.guest ? GUEST_PAGES : PART_PAGES) : null
+  const denied = page !== null && pages !== null && !pages.has(page)
   useEffect(() => {
     if (!publish || state.status === 'loading') return
     if (state.status !== 'ready' || denied) {
@@ -455,7 +456,7 @@ export function WithProject({ projectKey, client = platform, render }: { project
     if (problem.notAllowed || problem.gone) return <NotFoundPage />
     return <ProjectLoading orgSlug={org.slug} problem={problem} onRetry={() => void reload()} />
   }
-  return render(org, state.project, { reload, replace })
+  return <OpenPagesContext.Provider value={pages}>{render(org, state.project, { reload, replace })}</OpenPagesContext.Provider>
 }
 
 export default function ProjectHomePage({ projectKey, client = platform }: { projectKey: string; client?: SpecsClient }) {

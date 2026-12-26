@@ -94,36 +94,36 @@ export interface ApiRoutes {
       content: {
         places: {
           input: {
-            card: "let_through" | "hide" | "ask" | "refuse"
-            iban: "let_through" | "hide" | "ask" | "refuse"
-            us_ssn: "let_through" | "hide" | "ask" | "refuse"
-            email: "let_through" | "hide" | "ask" | "refuse"
-            phone: "let_through" | "hide" | "ask" | "refuse"
-            secret: "let_through" | "hide" | "ask" | "refuse"
+            card: "let_through" | "note" | "hide" | "ask" | "refuse"
+            iban: "let_through" | "note" | "hide" | "ask" | "refuse"
+            us_ssn: "let_through" | "note" | "hide" | "ask" | "refuse"
+            email: "let_through" | "note" | "hide" | "ask" | "refuse"
+            phone: "let_through" | "note" | "hide" | "ask" | "refuse"
+            secret: "let_through" | "note" | "hide" | "ask" | "refuse"
           }
           from_outside: {
-            card: "let_through" | "hide" | "ask" | "refuse"
-            iban: "let_through" | "hide" | "ask" | "refuse"
-            us_ssn: "let_through" | "hide" | "ask" | "refuse"
-            email: "let_through" | "hide" | "ask" | "refuse"
-            phone: "let_through" | "hide" | "ask" | "refuse"
-            secret: "let_through" | "hide" | "ask" | "refuse"
+            card: "let_through" | "note" | "hide" | "ask" | "refuse"
+            iban: "let_through" | "note" | "hide" | "ask" | "refuse"
+            us_ssn: "let_through" | "note" | "hide" | "ask" | "refuse"
+            email: "let_through" | "note" | "hide" | "ask" | "refuse"
+            phone: "let_through" | "note" | "hide" | "ask" | "refuse"
+            secret: "let_through" | "note" | "hide" | "ask" | "refuse"
           }
           to_model: {
-            card: "let_through" | "hide" | "ask" | "refuse"
-            iban: "let_through" | "hide" | "ask" | "refuse"
-            us_ssn: "let_through" | "hide" | "ask" | "refuse"
-            email: "let_through" | "hide" | "ask" | "refuse"
-            phone: "let_through" | "hide" | "ask" | "refuse"
-            secret: "let_through" | "hide" | "ask" | "refuse"
+            card: "let_through" | "note" | "hide" | "ask" | "refuse"
+            iban: "let_through" | "note" | "hide" | "ask" | "refuse"
+            us_ssn: "let_through" | "note" | "hide" | "ask" | "refuse"
+            email: "let_through" | "note" | "hide" | "ask" | "refuse"
+            phone: "let_through" | "note" | "hide" | "ask" | "refuse"
+            secret: "let_through" | "note" | "hide" | "ask" | "refuse"
           }
           to_system: {
-            card: "let_through" | "hide" | "ask" | "refuse"
-            iban: "let_through" | "hide" | "ask" | "refuse"
-            us_ssn: "let_through" | "hide" | "ask" | "refuse"
-            email: "let_through" | "hide" | "ask" | "refuse"
-            phone: "let_through" | "hide" | "ask" | "refuse"
-            secret: "let_through" | "hide" | "ask" | "refuse"
+            card: "let_through" | "note" | "hide" | "ask" | "refuse"
+            iban: "let_through" | "note" | "hide" | "ask" | "refuse"
+            us_ssn: "let_through" | "note" | "hide" | "ask" | "refuse"
+            email: "let_through" | "note" | "hide" | "ask" | "refuse"
+            phone: "let_through" | "note" | "hide" | "ask" | "refuse"
+            secret: "let_through" | "note" | "hide" | "ask" | "refuse"
           }
         }
         marks: {
@@ -133,7 +133,22 @@ export interface ApiRoutes {
           coded_part: "approval" | "note"
           foreign_sign: "approval" | "note"
         }
-        limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders">
+        own: Array<{
+          name: string
+          places: {
+            input: "let_through" | "note" | "hide" | "ask" | "refuse"
+            from_outside: "let_through" | "note" | "hide" | "ask" | "refuse"
+            to_model: "let_through" | "note" | "hide" | "ask" | "refuse"
+            to_system: "let_through" | "note" | "hide" | "ask" | "refuse"
+          }
+        }>
+        topics: Array<{
+          name: string
+          about: string
+          places: Array<"input" | "from_outside" | "to_model" | "to_system">
+          then: "refuse" | "approval" | "note"
+        }>
+        limits: Array<"pictures" | "names" | "passwords" | "spread" | "other_orders" | "own_words">
       }
     }
   }

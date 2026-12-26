@@ -78,6 +78,22 @@ describe('rules that do not fit together', () => {
     expect(joined).toHaveLength(4)
     expect(joined[1]!.rule.statements.map(({ found: { sentence } }) => sentence)).toEqual(['A return is possible within 30 days.', 'Returns: 30 days.'])
   })
+  test('two sentences of one rule that contradict each other are one question at this rule, and one sentence alone is none', () => {
+    const both = found(doc('b.md', 'A return is possible within 30 days. A return is possible within 14 days.\n\nReturns are refused.'), rule('Days', ['A return is possible within 30 days.', 'A return is possible within 14 days.']), 'Returns are refused.')
+    const twice = { one: 0, two: 0, about: 'the days.' }
+    expect(join(both, [{ ...nothing, against: [twice, twice, { one: 1, two: 1, about: null }] }], []).map(({ points }) => points.map(({ text }) => text))).toEqual([['Two sentences of this rule contradict each other: “A return is possible within 30 days.” / “A return is possible within 14 days.” It is about: the days. Which one holds?'], []])
+  })
+  test('the question shows the sentence that differs, and not one that both rules have', () => {
+    const approval = (euros: string) => ['New suppliers are approved by the head of purchasing.', `Suppliers with more than ${euros} euros a year are also approved by the finance director.`]
+    const [old, young] = [doc('2025.md', approval('100,000').join(' ')), doc('2026.md', approval('50,000').join(' '))]
+    const rules = [...found(old, rule('Approval', approval('100,000'))), ...found(young, rule('Approval', approval('50,000')))]
+    const texts = join(rules, [{ ...nothing, against: [{ one: 0, two: 1, about: null }] }], []).map(({ points }) => points[0]!.text)
+    expect(texts[0]).toContain('more than 50,000 euros')
+    expect(texts[1]).toContain('more than 100,000 euros')
+    // with nothing else to show, the same words at another place are shown
+    const same = [...found(old, approval('100,000')[0]!), ...found(young, approval('100,000')[0]!)]
+    expect(join(same, [{ ...nothing, against: [{ one: 0, two: 1, about: null }] }], [])[0]!.points[0]!.text).toContain('head of purchasing')
+  })
   test('what a model calls the same with another number is a contradiction', () => {
     expect(codes(join(rules(), [{ ...nothing, same: [[0, 2]] }], []))).toEqual([['contradiction'], [], ['contradiction'], [], []])
   })
@@ -114,11 +130,11 @@ describe('rules that do not fit together', () => {
 
 describe('an answer to the comparison', () => {
   test('numbers that no rule has are thrown away and counted', () => {
-    expect(readComparison({ same: [[1, 2, 9], [3], [0, 1]], against: [{ rules: [1, 3], about: 'the limit' }, { rules: [2, 77], about: 'x' }, { rules: [2, 2], about: 'x' }], exceptions: [{ exception: 3, of: 1 }, { exception: 'a', of: 1 }] }, 3)).toEqual({
+    expect(readComparison({ same: [[1, 2, 9], [3], [0, 1]], against: [{ rules: [1, 3], about: 'the limit' }, { rules: [2, 77], about: 'x' }, { rules: [2, 2], about: 'two days' }, { rules: [77, 77], about: 'x' }, { rules: [3], about: null }, { rules: [], about: 'x' }], exceptions: [{ exception: 3, of: 1 }, { exception: 'a', of: 1 }] }, 3)).toEqual({
       same: [[0, 1]],
-      against: [{ one: 0, two: 2, about: 'the limit' }],
+      against: [{ one: 0, two: 2, about: 'the limit' }, { one: 1, two: 1, about: 'two days' }, { one: 2, two: 2, about: null }],
       exceptions: [{ one: 2, two: 0, about: null }],
-      invented: 4,
+      invented: 5,
     })
   })
   test('another form is no answer to anything', () => {

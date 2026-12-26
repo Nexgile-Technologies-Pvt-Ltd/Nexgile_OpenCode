@@ -273,6 +273,8 @@ describe('the registry', () => {
       'specs.automations.runNow': 'specs.automations',
       // AUTO-3: Test on a real record, as Run now (its list of records reads only)
       'specs.automations.test': 'specs.automations',
+      // #1118: Add of a recommended automation makes an automation, as create does (the list of what is offered reads only)
+      'specs.automations.addRecommended': 'specs.automations',
       // SPC-09: "Check again" and the path picker read GitHub, behind the same switch as SPC-13's exports
       'specs.designDocs.check': 'specs.repo_sync',
       'specs.designDocs.paths': 'specs.repo_sync',

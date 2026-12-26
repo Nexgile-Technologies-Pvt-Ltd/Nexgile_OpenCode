@@ -290,7 +290,7 @@ export function AutomationsListPanel({
                   {t('automations.addAutomation')}
                 </Button>
               }
-              {...getEditConfig('automation-config', workspaceRootPath)}
+              {...getEditConfig('add-automation', workspaceRootPath)}
             />
           )}
         </EntityListEmptyScreen>

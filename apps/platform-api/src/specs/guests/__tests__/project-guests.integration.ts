@@ -241,6 +241,35 @@ describe('a role on the whole project', () => {
     await until(() => textOf(whole).includes('and a guest wrote it') && textOf(along).includes('and a guest wrote it'), 'the text at the others')
   })
 
+  // #1777: their pages offered each of these, and the answer was "not found"
+  test('an Editor settles open points, changes several test cases, links bugs to work, and writes the first product documents', async () => {
+    const [ed, com] = [await newGuest(), await newGuest('commenter')]
+    const made = async (path: string, body: unknown) => {
+      const answer = await call(ed, 'POST', s.of(path), body)
+      expect({ path, status: answer.status, text: answer.status === 201 ? '' : answer.text }).toEqual({ path, status: 201, text: '' })
+      return answer.body
+    }
+    const { point } = await made('/open-points', { kind: 'assumption', title: 'Prices are net' })
+    const { testCase } = await made('/test-cases', { title: 'A price of 0', steps: [{ action: 'Send 0', expected: 'Refused' }] })
+    const { bug } = await made('/test-bugs', { title: 'Zero is taken', description: 'It is stored' })
+    const at = s.of(`/open-points/${point.number}`)
+    const tries = (who: Person) =>
+      Promise.all([
+        call(who, 'GET', `${at}/rests-on-it`),
+        call(who, 'POST', s.of('/test-cases/bulk'), { ids: [testCase.id], status: 'active' }),
+        call(who, 'POST', s.org(`/test-bugs/${bug.id}/work-items`), { create: true }),
+        call(who, 'POST', `${at}/decisions`, { outcome: 'confirmed', decision: 'They are net', reason: 'The shop says so', updatedAt: point.updatedAt }),
+      ])
+    // a Commenter reads what rests on it, and is refused the rest by their role
+    expect((await tries(com)).map((a) => a.status)).toEqual([200, 403, 403, 403])
+    const [rests, bulk, linked, decided] = await tries(ed)
+    expect([rests!.status, bulk!.body?.changed, linked!.status, decided!.body?.point?.state ?? decided!.text]).toEqual([200, 1, 201, 'confirmed'])
+    expect((await call(ed, 'POST', s.of('/documents/starter-set'), {})).status).toBeLessThan(300)
+    // a run by the agent is on a machine of the organisation, and stays its members'
+    const { run } = await made('/test-runs', { name: 'By hand', caseIds: [testCase.id] })
+    expect((await call(ed, 'GET', s.org(`/test-runs/${run.id}/agent-run`))).status).toBe(404)
+  })
+
   test('an Editor reads the API contracts of a spec: the page offers no change that they would be refused, and names no repository', async () => {
     const ed = await newGuest()
     const contracts = s.org(`/specs/${s.pricing.specId}/contracts`)

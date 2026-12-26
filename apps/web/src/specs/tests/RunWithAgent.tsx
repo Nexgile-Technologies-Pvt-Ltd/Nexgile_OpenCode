@@ -10,7 +10,7 @@
  *   connection cannot be used links to the AI settings (ACC-2).
  * - RUL-8 (`specs.rule_tests`): **Start** needs the person's word that the address is a test system, given again for
  *   another address. The environments come from the project's file when it can be read, and a production one cannot be
- *   chosen, nor its address be typed.
+ *   chosen, nor its address be typed. One of the kind `local` cannot be chosen either: it is a developer's computer.
  * - The progress says what the agent runs now (`TC-2`, 2 of 3), what it cost of the run's limit, and how it ended;
  *   **Stop** (who started it, the run's owner, a project admin) stops the running case and leaves the rest Untested.
  */
@@ -25,7 +25,7 @@ import { useFlag } from '../../shell/flags'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
-import { agentRunLive, agentRunProblem, agentRunSentence, checkAgentRun, codePoints, productionOf, startAgentRunBody, usd, type AgentRunProblem, type AgentRunValues } from './agent-run'
+import { agentRunLive, agentRunProblem, agentRunSentence, checkAgentRun, closedEnvironmentKey, codePoints, productionOf, startAgentRunBody, usd, type AgentRunProblem, type AgentRunValues } from './agent-run'
 import { faultOf } from './model'
 import { FIELD, FieldFault, LABEL, TestsProblemNotice } from './parts'
 
@@ -281,9 +281,10 @@ export function RunWithAgentDialog({ orgId, projectId, orgSlug, runId, client, m
           >
             <option value="">{t('specs.tests.agent.noEnvironment')}</option>
             {values.browserEnvironment && !environments.some((e) => e.name === values.browserEnvironment) && <option value={values.browserEnvironment}>{values.browserEnvironment}</option>}
-            {environments.map((e) => (
-              <option key={e.name} value={e.name} disabled={e.kind === 'production'}>{e.kind === 'production' ? t('specs.tests.agent.productionEnvironment', { name: e.name }) : e.name}</option>
-            ))}
+            {environments.map((e) => {
+              const closed = closedEnvironmentKey(e)
+              return <option key={e.name} value={e.name} disabled={closed !== null}>{closed ? t(closed, { name: e.name }) : e.name}</option>
+            })}
           </select>
         ) : (
           <input

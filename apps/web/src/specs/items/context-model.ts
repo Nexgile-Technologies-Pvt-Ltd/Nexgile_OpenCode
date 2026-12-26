@@ -97,7 +97,7 @@ export function contextProblem(error: unknown): WorkItemProblem {
   return workItemProblem(error)
 }
 
-/** The kinds the "Add context" picker offers: knowledge files only while knowledge is on. */
-export function pickerKinds(knowledge: boolean): WorkItemContextKind[] {
-  return CONTEXT_KIND_ORDER.filter((k) => knowledge || k !== 'knowledge_file')
+/** The kinds the "Add context" picker offers: knowledge files only while knowledge is on, feedback and themes only to who may read them. */
+export function pickerKinds(knowledge: boolean, feedback = true): WorkItemContextKind[] {
+  return CONTEXT_KIND_ORDER.filter((k) => (knowledge || k !== 'knowledge_file') && (feedback || (k !== 'feedback_item' && k !== 'theme')))
 }

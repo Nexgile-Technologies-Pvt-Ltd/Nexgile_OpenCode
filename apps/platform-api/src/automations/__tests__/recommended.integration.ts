@@ -25,6 +25,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
 import { orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
+import { changeFlag } from '../../flags/store.ts'
 import { createNote } from '../../knowledge/files.ts'
 import { SHIPPED_CATALOGUE } from '../recommended-catalogue.ts'
 import { CODE_DRIFT, mutableCatalogue, REVIEW_DESIGN, UNSHIPPED } from './recommended-fixtures.ts'
@@ -82,6 +83,23 @@ async function repository(projectId: string): Promise<string> {
 
 const rowOf = async (id: string) =>
   ((await w.t.admin`select recommended_id, recommended_version, enabled, run_as_user_id, created_by, next_run_at from automations where id = ${id}`) as Array<Record<string, unknown>>)[0]
+
+/** The operator's switch for organisation A alone, as `bun run admin flags set <key> --deny-org` sets it. */
+async function setFlag(key: string, on: boolean): Promise<void> {
+  await changeFlag(
+    w.t.db,
+    key,
+    (before) => {
+      const { denyOrgs, enabled: _enabled, ...rest } = before ?? { enabled: true }
+      const deny = (denyOrgs ?? []).filter((id) => id !== A)
+      if (!on) deny.push(A)
+      return { ...rest, enabled: true, ...(deny.length > 0 ? { denyOrgs: deny } : {}) }
+    },
+    { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: `AUTO-2 test: ${key} ${on ? 'on' : 'off'}` },
+  )
+  // this file's app has a flag service of its own
+  await app.deps.flags.refresh()
+}
 
 const countIn = async (projectId: string) => ((await w.t.admin`select count(*)::int as n from automations where project_id = ${projectId}`) as Array<{ n: number }>)[0]!.n
 
@@ -273,6 +291,25 @@ describe('Add', () => {
     const q = await project()
     expect(errorOf(await off.call(P.editor, 'POST', `${org()}/spec-projects/${q}/recommended-automations/${REVIEW_DESIGN.id}/add`))).toEqual([403, 'feature_disabled', undefined])
     expect(await countIn(q)).toBe(0)
+  })
+
+  test('#1118: the switch specs.automations off for the organisation refuses Add as it refuses create, and makes nothing; the list still reads; on again, Add works', async () => {
+    catalogue.set([REVIEW_DESIGN, CODE_DRIFT, UNSHIPPED])
+    const p = await project()
+    await setFlag('specs.automations', false)
+    try {
+      const refused = await add(P.editor, p, REVIEW_DESIGN.id)
+      expect([refused.status, refused.body?.error?.code, refused.body?.error?.details?.flag]).toEqual([403, 'feature_disabled', 'specs.automations'])
+      expect(await countIn(p)).toBe(0)
+      expect((await list(P.editor, p)).status).toBe(200)
+      // a Viewer hears about the role and somebody outside nothing, as before
+      expect((await add(P.viewer, p, REVIEW_DESIGN.id)).body?.error?.code).toBe('forbidden')
+      expect((await add(P.outsider, p, REVIEW_DESIGN.id)).status).toBe(404)
+    } finally {
+      await setFlag('specs.automations', true)
+    }
+    expect((await add(P.editor, p, REVIEW_DESIGN.id)).status).toBe(201)
+    expect(await countIn(p)).toBe(1)
   })
 })
 

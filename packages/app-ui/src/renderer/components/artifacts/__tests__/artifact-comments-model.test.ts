@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { boxFrom, commentInFrame, commentRows, commentStatusLabel, heldCount, isWatchedNewVersion, pinPlace } from '../artifact-comments-model'
+import { boxFrom, commentInFrame, commentRows, commentsHintKey, commentStatusLabel, heldCount, isWatchedNewVersion, pinPlace } from '../artifact-comments-model'
 
 // ART-40 (#273): what comment mode draws.
 
@@ -14,6 +14,11 @@ describe('comment mode model', () => {
     expect(v2.map(r => [r.comment.id, r.number, r.status])).toEqual([['a', 1, 'resolved'], ['b', 2, 'held'], ['d', 3, 'sent']])
     expect(heldCount(v2)).toBe(1)
     expect(commentStatusLabel(v2[0]!)).toEqual({ key: 'artifacts.comments.status.resolved', values: { n: 2 } })
+  })
+
+  it('says where comments go: to the agent that made it, or for a person\'s own creation to a chat', () => {
+    expect(commentsHintKey({ owner: { kind: 'session', sessionId: 's1' } })).toBe('artifacts.comments.hint')
+    expect(commentsHintKey({ owner: { kind: 'user' } })).toBe('artifacts.comments.hintOwn')
   })
 
   it('places a pin at the top right of its box, scaled to the width drawn now', () => {

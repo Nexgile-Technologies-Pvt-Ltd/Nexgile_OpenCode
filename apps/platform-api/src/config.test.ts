@@ -586,6 +586,7 @@ describe('runner settings (PLT-07)', () => {
       volumeRetentionDays: 7,
       otlpEndpoint: null,
       tlsCaFile: null,
+      dialProxy: null,
       runtimeClass: null,
       pendingProvider: null,
       kubernetes: null,
@@ -1137,6 +1138,8 @@ describe('fly-machines runner settings (ADR 0015)', () => {
       egressApp: 'nexgile-staging-egress',
       region: 'iad',
       platformUrl: 'https://nexgile-staging-api.internal:8081',
+      platformAddresses: null,
+      scope: null,
       imageRepository: 'registry.fly.io/nexgile-staging-runners',
       egressImageRepository: null,
       caCertFile: caCert,
@@ -1146,6 +1149,34 @@ describe('fly-machines runner settings (ADR 0015)', () => {
     const shown = JSON.stringify(redactedConfig(c))
     expect(redactedConfig(c)).toMatchObject({ runner_provider: 'fly-machines', runner_provider_pending: null, runner_fly_app: 'nexgile-staging-runners', runner_fly_egress_app: 'nexgile-staging-egress', runner_fly_region: 'iad', runner_fly_platform_url: 'https://nexgile-staging-api.internal:8081' })
     for (const secret of ['fm2_runners-token-for-config-test', ca.keyPem.split('\n')[1]!]) expect(shown).not.toContain(secret)
+  })
+
+  test("a developer's machine: its scope, the relay's address in place of a lookup, and the proxy it dials its runners through; staging takes the scope only", () => {
+    const dev = {
+      ...staging,
+      NEXGILE_ENV: 'development',
+      RUNNER_PROVIDER: 'fly-machines',
+      RUNNER_FLY_PLATFORM_URL: 'https://p-d1a2b3c4.nexgile-dev.internal:8081',
+      RUNNER_FLY_PLATFORM_ADDRESSES: 'fdaa:0:1:a7b:1::2, fdaa:0:1:a7b:1::3',
+      RUNNER_FLY_SCOPE: 'd1a2b3c4',
+      RUNNER_DIAL_PROXY: 'http://127.0.0.1:4107',
+    }
+    const c = raw(dev)
+    expect([c.runners.provider, c.runners.fly?.scope, c.runners.fly?.platformAddresses, c.runners.dialProxy]).toEqual(['fly-machines', 'd1a2b3c4', ['fdaa:0:1:a7b:1::2', 'fdaa:0:1:a7b:1::3'], 'http://127.0.0.1:4107'])
+    expect(redactedConfig(c)).toMatchObject({ runner_fly_scope: 'd1a2b3c4' })
+    // staging: a scope is a name on its Machines; the two others are a developer's machine's only
+    const s = raw({ ...staging, RUNNER_FLY_SCOPE: 'blue' })
+    expect([s.runners.fly?.scope, s.runners.fly?.platformAddresses, s.runners.dialProxy]).toEqual(['blue', null, null])
+    const cases: Array<[Record<string, string>, string]> = [
+      [{ ...staging, RUNNER_FLY_PLATFORM_ADDRESSES: 'fdaa:0:1:a7b:1::2' }, 'RUNNER_FLY_PLATFORM_ADDRESSES: not in staging'],
+      [{ ...staging, RUNNER_DIAL_PROXY: 'http://127.0.0.1:4107' }, 'RUNNER_DIAL_PROXY: not in staging'],
+      [{ ...dev, RUNNER_FLY_PLATFORM_ADDRESSES: 'relay.internal' }, 'RUNNER_FLY_PLATFORM_ADDRESSES: one to eight IP addresses'],
+      [{ ...dev, RUNNER_FLY_SCOPE: 'Not_A_Scope' }, 'RUNNER_FLY_SCOPE: 2 to 40 lower-case letters, digits and -'],
+      [{ ...dev, RUNNER_DIAL_PROXY: 'http://proxy.example.com:8080' }, 'RUNNER_DIAL_PROXY: must be http://127.0.0.1:<port>'],
+      [{ ...dev, RUNNER_DIAL_PROXY: 'https://127.0.0.1:4107' }, 'RUNNER_DIAL_PROXY: must be http://127.0.0.1:<port>'],
+      [{ ...dev, RUNNER_DIAL_PROXY: 'http://127.0.0.1' }, 'RUNNER_DIAL_PROXY: must be http://127.0.0.1:<port>'],
+    ]
+    for (const [env, problem] of cases) expect(rawProblems(env)).toContain(problem)
   })
 
   test('one setting asks for the provider, and startup names everything it still lacks', () => {

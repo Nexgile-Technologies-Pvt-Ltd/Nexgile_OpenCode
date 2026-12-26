@@ -14,9 +14,16 @@ address and a **Copy** button. This guide uses `https://cloud.example.com/mcp`: 
 The agent acts as you, with your role in each project, so it sees only what you can open.
 
 - **Read:** `whoami`, `list_projects`, `list_work_items` (by default the items assigned to you that are not Done or
-  Canceled), `get_work_item`, `list_spec_documents` and `read_spec_document`.
-- **Change:** set an item In progress, In review or Blocked (with a note), link its pull request, comment, and propose
-  a change to a spec as a suggestion that people review.
+  Canceled), `get_work_item`, `list_spec_documents` and `read_spec_document`; and what the team keeps beside them: the
+  search, the knowledge files, the comments on a document, open points, feedback and its themes, test cases, and what
+  is known of the code. [mcp.md](mcp.md#tools) has every tool.
+- **Change:** set an item In progress, In review or Blocked (with a note), link its pull request, comment on an item
+  or on a passage of a document, and propose a change to a spec or to a knowledge note as a suggestion that people
+  review. It can also record work nobody planned as a new work item and correct an item, start a knowledge note (its
+  text arrives as suggestions), send feedback to the project's inbox and group feedback into a theme.
+
+What it writes after it read a file that not everybody of the project may read waits for you on the page **Texts that
+wait for your answer** ([restricted-sources.md](restricted-sources.md)): you send it or cancel it.
 
 It cannot mark an item Done on its own word: Done needs a linked pull request that has merged, and otherwise the tool
 answers `needs_person` so that a person decides. It cannot approve or restore spec versions, edit a spec document

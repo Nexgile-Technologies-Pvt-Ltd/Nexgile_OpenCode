@@ -81,7 +81,7 @@ then the page names it and goes on with the others.
 
 | List | Meaning |
 | --- | --- |
-| **Touched** | The notes say that something it uses goes away ("retired", "no longer supported", "removed"), or somebody said so |
+| **Touched** | The notes say that something it uses goes away ("retired", "no longer supported", "removed", "eliminated", "replaced by"; in the notes of SAP also "not available"), or somebody said so |
 | **May be touched** | The notes speak of something it uses, also when they only say that it has changed ("has 23 digits and no longer 15") |
 | **Not named** | The notes name nothing it uses. **That does not say that it goes on working** |
 | **Nothing to do** | A person looked at it and said why |

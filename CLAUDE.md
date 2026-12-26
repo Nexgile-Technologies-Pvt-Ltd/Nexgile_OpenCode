@@ -59,9 +59,11 @@ This has consequences. Keep to them:
 - **The local API runs no background jobs** (`PLATFORM_ROLE=api`). A job a local action queues, such as a
   notification email, is run by staging's own service, which sends real mail. Enter only addresses that end in
   `.test`, never a real person's.
-- **Do not print these values.** Never copy a value of `infra/dev/staging-db.env` into a chat answer, a commit
-  message, an issue, a pull request or a log. Other secrets (the mailbox password, Fly.io tokens, platform-api's own
-  database passwords) are not in the repository and stay out: ask the owner before adding any.
+- **Do not print these values.** Never copy a value of `infra/dev/staging-db.env` or of
+  `infra/dev/fly-workspaces.env` ([Workspaces on Fly.io](#workspaces-on-flyio)) into a chat answer, a commit message,
+  an issue, a pull request or a log. Other secrets (the mailbox password, staging's own Fly.io tokens and runner
+  certificates, platform-api's own database passwords) are not in the repository and stay out: ask the owner before
+  adding any.
 - **The integration tests never use staging.** `bun run test:platform` needs `TEST_DATABASE_URL`, an admin URL of a
   PostgreSQL on the machine ([docs/cloud/database.md](docs/cloud/database.md)).
 
@@ -118,10 +120,42 @@ curl -H "Authorization: Bearer <token>" http://127.0.0.1:4100/api/v1/orgs
 To sign in in a browser, open http://localhost:5180, press **Continue with your Nexgile account** and pick a person.
 Sign-in by email works too: enter a test address, then read the code in the newest file of `infra/.data/local-mail/`.
 
+## Workspaces on Fly.io
+
+```sh
+bun run local:dev --workspaces --detach   # needs PostgreSQL 16 or later on the machine (no Docker, nothing else)
+bun run local:dev status                  # also: whether the relay holds this machine's connection
+bun run local:dev stop                    # also stops this machine's Machines on Fly.io
+```
+
+With `--workspaces` a workspace created on localhost runs as it does on staging: a Fly Machine with the runner, one
+with its egress gateway, and a volume, in two Fly.io apps that only developers' machines use
+(`nexgile-dev-runners`, `nexgile-dev-egress`). The machine reaches them through a relay over HTTPS
+(`https://nexgile-dev-relay.fly.dev`), so nothing is installed: no WireGuard, no Fly.io account, no `flyctl`. The
+apps, their tokens and the relay's token are in [`infra/dev/fly-workspaces.env`](infra/dev/fly-workspaces.env), in
+the repository on purpose (the owner's decision of 2026-12-26). The
+[local stack guide](docs/cloud/local-stack.md#workspaces-on-flyio) explains every part.
+
+- **It always uses a database of the machine** (the option implies `--local-db`), never staging's: the service that
+  makes runners removes the ones its database does not know, which on staging's database would be staging's own.
+  Never give a local API staging's Fly.io apps or tokens, for the same reason.
+- **It costs money while it runs:** about US$0.02 an hour for each running workspace and US$1.50 a month for each
+  workspace's volume. Run `bun run local:dev stop` when you are done, and delete in the app the workspaces you
+  made for a test. The relay stops the Machines of a machine that went away 30 minutes later.
+- **A workspace needs a repository the runner can clone over the internet.** The made-up Bitbucket and Azure DevOps
+  of `--local-db` are not: their checkout fails and the workspace opens without files. A real one is connected
+  under Settings, Git with an access token (Connect another Git server, Connect GitLab); this was not tried yet.
+- **The AI model** needs a provider key entered in the workspace. There is no fake model here.
+- A first start of a workspace takes about a minute and a half.
+- In a Claude Code web session the environment must also allow `nexgile-dev-relay.fly.dev` and
+  `api.machines.dev`, and the container needs PostgreSQL 16 or later. This was run on a developer's machine
+  (Windows), not yet inside a cloud session.
+
 ## What does not run locally
 
-- **Workspaces.** The local API has no runner provider (`RUNNER_PROVIDER=none`): creating or starting a workspace
-  answers 503 `runner_provider_not_configured`. Workspaces run on staging itself.
+- **Workspaces, unless you ask for them.** By default the local API has no runner provider
+  (`RUNNER_PROVIDER=none`): creating or starting a workspace answers 503 `runner_provider_not_configured`.
+  [Workspaces on Fly.io](#workspaces-on-flyio) below runs them.
 - **GitHub and GitLab.** No app is configured, so no repository can be connected from a local API.
 - **Object storage.** Uploads go to the folder `infra/.data/local-objects/`, not to staging's buckets.
 - **Telemetry.** Nothing is exported.

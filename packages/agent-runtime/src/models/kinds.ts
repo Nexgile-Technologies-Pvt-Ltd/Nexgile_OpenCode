@@ -13,6 +13,7 @@ import type { Fetch } from '../http/index.ts'
 import type { GoogleAccess } from './google-access.ts'
 import type { ListedModel } from './price-list.ts'
 import type { SecretSource } from '../secrets/local.ts'
+import { MOST_THINKING_TOKENS } from './highest-use.ts'
 import type { ConnectionSettings, ModelChoice } from './settings.ts'
 
 /** When nobody says how much a model can read and write. */
@@ -31,6 +32,11 @@ export interface VendorCall {
   stream(context: TranscriptContext, options: SimpleStreamOptions): AssistantMessageEventStream
   options: SimpleStreamOptions
   factsOf(piece: unknown): PieceFacts
+  /**
+   * What thinking may take beside the answer, where the vendor counts both against one maximum. The adapters for Anthropic's models add it by
+   * themselves. Without it, a model that thinks for long has no room left to answer.
+   */
+  roomToThink: number
   /** Texts that must not be seen in anything that comes back. */
   secrets: string[]
 }
@@ -64,6 +70,9 @@ export const apiOf = (connection: ConnectionSettings): Api => {
       return 'google-vertex'
   }
 }
+
+/** As the adapters count it for the vendors that have a budget for thinking. `MOST_THINKING_TOKENS` is the highest of them. */
+const THINKING_TOKENS: Record<ModelChoice['thinking'], number> = { off: 0, low: 2_048, medium: 8_192, high: MOST_THINKING_TOKENS }
 
 export async function vendorCall(
   name: string,
@@ -114,6 +123,7 @@ export async function vendorCall(
           ...(key === null && { fetch: withHeaders(tools.fetch, headers => headers.delete('authorization')) }),
         },
         factsOf: connection.api === 'responses' ? responsesFacts : chatFacts,
+        roomToThink: THINKING_TOKENS[chosen.thinking],
         secrets: key === null ? [] : [key],
       }
     }
@@ -127,6 +137,7 @@ export async function vendorCall(
         stream: (context, more) => anthropicMessagesApi().streamSimple(model, context, more),
         options: { ...options, apiKey: key },
         factsOf: anthropicFacts,
+        roomToThink: 0,
         secrets: [key],
       }
     }
@@ -142,6 +153,7 @@ export async function vendorCall(
           env: { AZURE_OPENAI_BASE_URL: connection.address, AZURE_OPENAI_API_VERSION: connection.apiVersion },
         },
         factsOf: responsesFacts,
+        roomToThink: THINKING_TOKENS[chosen.thinking],
         secrets: [key],
       }
     }
@@ -171,6 +183,7 @@ export async function vendorCall(
         stream: (context, more) => bedrockConverseStreamApi().streamSimple(model, context, more),
         options: { ...withoutFetch, env, ...(bearer !== undefined && { apiKey: bearer }), onPayload: payload => ({ ...(payload as object), messages: takingTurns((payload as { messages?: BedrockMessage[] }).messages ?? []) }) },
         factsOf: bedrockFacts,
+        roomToThink: 0,
         secrets,
       }
     }
@@ -193,6 +206,7 @@ export async function vendorCall(
           onPayload: payload => ({ ...(payload as object), model: path }),
         },
         factsOf: vertexFacts,
+        roomToThink: THINKING_TOKENS[chosen.thinking],
         secrets: [token, ...(account === null ? [] : secretsInAccount(account))],
       }
     }

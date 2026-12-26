@@ -26,7 +26,7 @@ import { secondOpinionLine, verificationLine } from '@nexgile/shared/threads/ver
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
 import { fallbackReport, GO_ON_MESSAGE, reportFromTool, ThreadRunner, threadModeSlug, type ThreadRunnerSessions } from './runner'
-import type { ThreadCheckAsk } from './verify'
+import { CHECK_MAX_TURNS, type ThreadCheckAsk } from './verify'
 
 class FakeSessions {
   readonly created: Array<CreateSessionOptions & { id: string }> = []
@@ -554,7 +554,9 @@ describe('checks (THR-06)', () => {
   })
 
   checkIt('finishes a thread with no "Done when" lines unchecked, and says when the check reached no verdict', async () => {
-    const { ask, asked } = verdicts('not json', 'still not json', 'nope', 'no', 'no', 'no', 'no')
+    // Every turn, and the one more after a last turn without a verdict
+    const answers = Array.from({ length: CHECK_MAX_TURNS + 1 }, () => 'not json')
+    const { ask, asked } = verdicts(...answers)
     runner = checkedRunner(ask)
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     addThreads(project.slug, ['No lines'])
@@ -565,7 +567,7 @@ describe('checks (THR-06)', () => {
     expect(threadState(thread(project.slug, 'No lines'))).toBe('finished')
     await finishTurn('s2', 'Done.')
     await until(() => thread(project.slug, 'Mute check').lastReport !== undefined)
-    expect(asked).toHaveLength(7)
+    expect(asked).toHaveLength(answers.length)
     expect(verificationLine(thread(project.slug, 'Mute check'))).toEqual({ key: 'threads.verify.unchecked', values: { note: 'the check reached no verdict.' } })
   })
 

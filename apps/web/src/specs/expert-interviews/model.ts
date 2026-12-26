@@ -149,9 +149,9 @@ export const sameDraft = (a: readonly DraftQuestion[], b: readonly DraftQuestion
 
 // ── what became of the answers ──────────────────────────────────────────────
 
-/** One that the person does not answer any more: it can go to somebody else too. */
-export const mayPass = (i: Pick<ExpertInterview, 'state' | 'expertActive'>, q: ExpertInterview['questions'][number]): boolean =>
-  q.passedTo === null && (q.state === 'unknown' || (q.state === 'waiting' && i.state !== 'draft' && (i.state === 'stopped' || !i.expertActive)))
+/** One that the person does not answer any more: it can go to somebody else too. Never one of questions nobody was sent, which the server refuses. */
+export const mayPass = (i: Pick<ExpertInterview, 'state' | 'expertActive' | 'sentAt'>, q: ExpertInterview['questions'][number]): boolean =>
+  q.passedTo === null && i.sentAt !== null && (q.state === 'unknown' || (q.state === 'waiting' && i.state !== 'draft' && (i.state === 'stopped' || !i.expertActive)))
 /** A sentence the person confirmed that is in no document and that nobody left out. */
 export const needsPlace = (s: ExpertStatement): boolean => s.outcome?.kind === 'waiting' && s.outcome.problem !== 'left'
 

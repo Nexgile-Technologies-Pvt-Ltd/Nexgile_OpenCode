@@ -35,25 +35,30 @@ async function modelsOf(connection: ConnectionSettings): Promise<ReadonlyArray<M
   const list = await import('@earendil-works/pi-ai/providers/all')
   switch (connection.kind) {
     case 'anthropic':
-      return list.getBuiltinModels('anthropic')
+      // At an address that nobody knows, such as a program of the customer's own in front of the models, the names are those of Anthropic
+      return [...(await modelsAt(connection.address, 'anthropic-messages')), ...list.getBuiltinModels('anthropic')]
     case 'azure-openai':
       return list.getBuiltinModels('azure').filter(model => model.api === 'azure-openai-responses')
     case 'amazon-bedrock':
       return list.getBuiltinModels('amazon-bedrock')
     case 'google-vertex':
       return list.getBuiltinModels('google-vertex')
-    case 'openai-compatible': {
-      // Many vendors have an API like OpenAI's: the address says which one it is
-      const host = hostOf(connection.address)
-      const api = connection.api === 'responses' ? 'openai-responses' : 'openai-completions'
-      const models = list
-        .getBuiltinProviders()
-        .flatMap(provider => list.getBuiltinModels(provider) as ReadonlyArray<Model<Api>>)
-        .filter(model => hostOf(model.baseUrl) === host)
-      // The price is the same for both APIs of a vendor; what the API is like is not
-      return models.map(model => (model.api === api ? model : { ...model, compat: undefined, thinkingLevelMap: undefined }))
-    }
+    case 'openai-compatible':
+      return modelsAt(connection.address, connection.api === 'responses' ? 'openai-responses' : 'openai-completions')
   }
+}
+
+/** Many vendors have an API like OpenAI's or like Anthropic's, and some have both: the address says which vendor it is. */
+async function modelsAt(address: string, api: Api): Promise<Array<Model<Api>>> {
+  const list = await import('@earendil-works/pi-ai/providers/all')
+  const host = hostOf(address)
+  const models = list
+    .getBuiltinProviders()
+    .flatMap(provider => list.getBuiltinModels(provider) as ReadonlyArray<Model<Api>>)
+    .filter(model => hostOf(model.baseUrl) === host)
+  const own = models.filter(model => model.api === api)
+  // The price and the sizes are the same for all APIs of a vendor; what the API is like is not
+  return [...own, ...models.filter(model => model.api !== api).map(model => ({ ...model, compat: undefined, thinkingLevelMap: undefined }))]
 }
 
 function hostOf(address: string): string | null {

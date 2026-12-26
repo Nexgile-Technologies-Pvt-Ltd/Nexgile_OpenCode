@@ -36,7 +36,8 @@ within a day where there is none.
   the project's work items. Otherwise it is the [responsible person](drift-checks.md#the-responsible-person) of the
   project's drift checks, and without one an Owner or Admin of the project.
 - When several projects use the repository with the same label, it is recorded in the one whose work items the pull
-  request names, else in the first by its key.
+  request names, else in the first by its key. A project that is archived, or whose system was
+  [switched off](close-old-system.md), is left out.
 - One pull request is recorded once in a project. Taking the label off changes nothing; a withdrawn one is not recorded
   again by its label.
 - A pull request that was closed without a merge is not recorded.

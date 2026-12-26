@@ -11,6 +11,7 @@ import type { Db, JobQueue, OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
+import { readOnlyRow } from '../authz.ts'
 import { adminsOf } from '../urgent-fixes/pull-request.ts'
 
 export const TELL_JOB = 'specs.release_fixes.tell'
@@ -52,7 +53,7 @@ export async function tellOfFixes(env: NoticeEnv, orgId: string, projectId: stri
     orgId,
     async (tx) => {
       const [project] = await tx.named('specs.release_fixes.project')<{ key: string }>`
-        select key from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null for update`
+        select p.key from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${projectId} and p.archived_at is null and not ${readOnlyRow(tx)} for update of p`
       if (!project) return 0
       const due = await tx.named('specs.release_fixes.told')<{ id: string }>`
         update release_fixes set told_at = ${now}

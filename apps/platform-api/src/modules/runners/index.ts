@@ -51,7 +51,7 @@ import { KubernetesRunnerHost, loadEgressGatewayModule } from './providers/kuber
 import { RunnerCaIssuer } from './providers/runner-ca.ts'
 import type { WorkspaceActivitySource } from './idle.ts'
 import { mayStartAfterFailure } from './lifecycle.ts'
-import { defaultReadinessChecks, type ReadinessChecks } from './readiness.ts'
+import { defaultReadinessChecks, readinessChecksThrough, type ReadinessChecks } from './readiness.ts'
 import { RECONCILE_JOB, Reconciler, type RunnerMetrics } from './reconciler.ts'
 import { makingRoom, stopOldNetwork, stopRestingAgent } from './resting-agents.ts'
 import { getWorkspace, lockOrgLimits, lockWorkspace, markWorkspaceActive, orgSuspended, setDesiredState, type WorkspaceRow } from './store.ts'
@@ -246,6 +246,8 @@ export function providerFor(config: PlatformConfig, logger?: Logger, metrics?: P
         egressTokenFile: f.egressTokenFile,
         egressImageRepository: f.egressImageRepository,
         region: f.region,
+        scope: f.scope,
+        ...(f.platformAddresses ? { addresses: { [new URL(f.platformUrl).hostname]: f.platformAddresses } } : {}),
         encryptionKeyId: FLY_VOLUME_KEY_ID,
         // the Machines' root init, from the folder the runner profile and docker-egress.ts come from
         init: readFileSync(join(config.runners.docker.securityDir, INIT_FILE), 'utf8'),
@@ -280,7 +282,7 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
   const restingDeps = { now, auditSink: options.auditSink, queue, ...(options.activity ? { activity: options.activity } : {}) }
   const quota = makingRoom(options.quota ?? settingsRunnerQuota(config.runners), (tx) => stopRestingAgent(tx, restingDeps))
   const provider = options.provider !== undefined ? options.provider : providerFor(config, logger, options.metrics)
-  const readiness = options.readiness ?? defaultReadinessChecks
+  const readiness = options.readiness ?? (config.runners.dialProxy ? readinessChecksThrough(config.runners.dialProxy) : defaultReadinessChecks)
   const reconciler = provider
     ? new Reconciler({
         db,

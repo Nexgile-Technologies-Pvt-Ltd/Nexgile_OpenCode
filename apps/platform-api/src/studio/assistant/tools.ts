@@ -55,6 +55,8 @@ interface Said<T> {
 /** Characters of files in one answer: what a model can take in at once. */
 const SHOWN = 60_000
 const ENTRIES_SHOWN = 300
+/** Of the words of an unreadable line, so that the model finds it. */
+const LINE_CHARS = 200
 /** How often a proposal is laid over anew because somebody saved, or a second call was faster. */
 const TRIES = 5
 
@@ -332,25 +334,37 @@ export async function proposeChange(env: ToolsEnv, turn: StudioTurnRef, input: S
     })
     if (!kept) continue
     // somebody saved meanwhile: what counts is the check of the newest version with the draft in it
-    const check = kept.newest ? ((await packageReading().propose({ package: kept.newest, draft: kept.files, changes: [] }))?.check ?? null) : over.check
+    const now = kept.newest ? await packageReading().propose({ package: kept.newest, draft: kept.files, changes: [] }) : over
+    const check = now?.check ?? null
     const roundsLeft = L.rounds - kept.round
     const { outdated } = kept
+    const doesNothing = !layOver(kept.newest ?? seen.files, kept.files).some(([path]) => path.startsWith('workflows/'))
     return {
       result: { round: kept.round, roundsLeft, taken: taken.filter((path) => !outdated.includes(path)), refused: over.refused, outdated, ok: check?.ok === true && over.refused.length === 0, draftFiles: kept.files.length },
-      text: proposedText({ taken, refused: over.refused, outdated, moved: kept.moved, check, files: kept.files, roundsLeft }),
+      text: proposedText({ given, taken, refused: over.refused, outdated, moved: kept.moved, check, files: kept.files, same: now?.same ?? [], doesNothing, roundsLeft }),
     }
   }
   throw new ToolRefusal('unavailable', 'The project changes too fast at the moment. Try again.')
 }
 
-function proposedText({ taken, refused, outdated, moved, check, files, roundsLeft }: { taken: string[]; refused: Refused[]; outdated: string[]; moved: string[]; check: DraftCheck | null; files: Changes; roundsLeft: number }): string {
+/** The words of a line. A model finds a line by its words: it miscounts lines. */
+function wordsOfLine(content: string | null | undefined, line: number | undefined): string {
+  const words = line === undefined ? '' : (content?.split('\n')[line - 1]?.trim() ?? '')
+  return words === '' ? '' : ` The line: ${words.length > LINE_CHARS ? `${words.slice(0, LINE_CHARS - 1)}…` : words}`
+}
+
+function proposedText({ given, taken, refused, outdated, moved, check, files, same, doesNothing, roundsLeft }: { given: ReadonlyMap<string, string | null>; taken: string[]; refused: Refused[]; outdated: string[]; moved: string[]; check: DraftCheck | null; files: Changes; same: string[]; doesNothing: boolean; roundsLeft: number }): string {
   const isRight = check?.ok === true && refused.length === 0 && outdated.length === 0
   return [
-    ...(refused.length > 0 ? [`These files were not taken. The draft has them as they were before:\n${list(refused.map(({ file, line, message }) => `${file}${line === undefined ? '' : `, line ${line}`}: ${message}`))}`] : []),
+    ...(refused.length > 0 ? [`These files were not taken. The draft has them as they were before:\n${list(refused.map(({ file, line, message }) => `${file}${line === undefined ? '' : `, line ${line}`}: ${message}${wordsOfLine(given.get(file), line)}`))}`] : []),
     ...overtaken(outdated),
     ...(moved.length > 0 ? [`Somebody saved a newer version meanwhile, in which these files are different. Your draft lies over it now:\n${list(moved.slice(0, 50))}`] : []),
     taken.length === 0 ? 'Nothing of this call is in your draft.' : files.length === 0 ? 'Your draft is empty: the files are as in the project.' : `The person sees your draft now. It changes:\n${list(files.map(([path, content]) => (content === null ? `${path} (deleted)` : path)))}`,
+    // a model that wrote only a comment about a change told the person that the change was there
+    ...(same.length > 0 ? [`These files do the same as before, because only comments or the form are different. Do not tell the person that they changed what happens:\n${list(same)}`] : []),
     ...checkLines(check),
+    // some models hand in one kind of file after the other, and have no round left for the workflow
+    ...(doesNothing && roundsLeft > 0 ? [`The package has no workflow yet, so nothing in it runs. When the person wants one, put everything that is still missing into the next call: only ${plural(roundsLeft, 'more call')} ${roundsLeft === 1 ? 'is' : 'are'} possible in this answer.`] : []),
     isRight
       ? 'Tell the person now what the draft does, what you assumed and what is still open.'
       : roundsLeft > 0

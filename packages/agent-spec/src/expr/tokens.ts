@@ -33,6 +33,9 @@ const OTHER_SIGNS: ReadonlyArray<readonly [sign: string, hint: string]> = [
 const NUMBER = /\d[\d._]*(?:[A-Za-z_][A-Za-z0-9_]*)?/y
 const DAY_OR_MOMENT = /\d{4}-\d{2}-\d{2}(?:T[\d:.]*(?:Z|[+-]\d{2}:\d{2})?)?(?![\w-])/y
 const NAME = /[A-Za-z_][A-Za-z0-9_]*/y
+/** What stands behind the first name of output.order.id. Only the id of a step has a "-": elsewhere it is a minus. */
+const FIELDS = /(?:\.[A-Za-z_][A-Za-z0-9_]*)+/y
+const FIELDS_OF_STEP = /\.[a-z][a-z0-9-]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*/y
 const SPACE = /[ \t\r\n]+/y
 const PLAIN_NUMBER = /^(?:0|[1-9]\d*)(?:\.\d+)?$/
 
@@ -84,6 +87,11 @@ export function tokensOf(text: string): Token[] {
       at += name.length
       tokens.push({ kind: 'name', text: name, from, to: at })
       continue
+    }
+    const before = tokens.at(-1)
+    const fields = before?.kind === 'name' && before.to === from ? take(before.text === 'steps' ? FIELDS_OF_STEP : FIELDS) : null
+    if (before && fields !== null) {
+      throw new ExprError('unexpected', `A field stands inside "\${ }": write \${${before.text}${fields}}.`, before.from, from + fields.length)
     }
     const other = OTHER_SIGNS.find(([sign]) => text.startsWith(sign, at))
     const sign = SIGNS.find((known) => text.startsWith(known, at))

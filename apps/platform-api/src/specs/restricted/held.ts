@@ -32,8 +32,14 @@ export interface HeldResult {
   text: string
 }
 
-/** A call: its arguments without the `requestId`. A job: its answer with what its kind needs, and the texts it suggests. */
-export type HeldContent = { arguments: Record<string, unknown> } | { reply: string; context: unknown; texts: string[] }
+/** What an id among the arguments of a call stands for. */
+export type IdName = HeldText['names'][number]
+
+/**
+ * A call: its arguments without the `requestId`, and the names of ids that nothing in the project says later. A job: its answer with what
+ * its kind needs, and the texts it suggests.
+ */
+export type HeldContent = { arguments: Record<string, unknown>; names?: IdName[] } | { reply: string; context: unknown; texts: string[] }
 
 export interface HeldRow {
   id: string
@@ -121,13 +127,21 @@ function idsIn(value: unknown, found = new Set<string>()): Set<string> {
   return found
 }
 
+/** A name is a line above or in the text, not the text itself. */
+const NAME_CHARS = 500
+const cutName = (name: string): string => {
+  const chars = [...name]
+  return chars.length <= NAME_CHARS ? name : `${chars.slice(0, NAME_CHARS - 1).join('')}…`
+}
+
 /**
- * The names of the plans, steps, points and differences that these texts are about: a person cannot decide on
- * "Difference: 01a2b0da-…". Everybody of the project reads them on its pages.
+ * What the ids in these texts stand for: a person cannot decide on "Difference: 01a2b0da-…". Everybody of the project reads the names on
+ * its pages; who has a part of it (SGN-7) is told only of the documents of that part.
  */
-async function namesOf(tx: OrgTx, projectId: string, contents: ReadonlyArray<HeldContent | null>): Promise<Map<string, string>> {
+async function namesOf(tx: OrgTx, userId: string, projectId: string, people: readonly string[], contents: ReadonlyArray<HeldContent | null>): Promise<Map<string, string>> {
   const ids = [...new Set(contents.flatMap((c) => (c && 'arguments' in c ? [...idsIn(c.arguments)] : [])))]
   if (ids.length === 0) return new Map()
+  const all = people.includes(userId)
   const rows = await tx.named('specs.restricted.held_names')<{ id: string; name: string }>`
     with asked as (select unnest(${textArray(ids)}::uuid[]) as id)
     select p.id, p.name from parity_plans p join asked using (id) where p.org_id = ${tx.orgId} and p.project_id = ${projectId}
@@ -135,8 +149,24 @@ async function namesOf(tx: OrgTx, projectId: string, contents: ReadonlyArray<Hel
     union all select c.id, c.name from parity_closing_points c join asked using (id) where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
     union all select c.id, c.name from cutover_plans c join asked using (id) where c.org_id = ${tx.orgId} and c.project_id = ${projectId}
     union all select s.id, s.name from cutover_steps s join asked using (id) where s.org_id = ${tx.orgId} and s.project_id = ${projectId}
-    union all select m.id, m.name from product_merges m join asked using (id) where m.org_id = ${tx.orgId} and m.project_id = ${projectId}`
-  return new Map(rows.map((r) => [r.id, r.name]))
+    union all select m.id, m.name from product_merges m join asked using (id) where m.org_id = ${tx.orgId} and m.project_id = ${projectId}
+    union all select r.id, r.name from product_merge_rows r join asked using (id) where r.org_id = ${tx.orgId} and r.project_id = ${projectId}
+    union all select i.id, i.old_name from parity_items i join asked using (id) where i.org_id = ${tx.orgId} and i.project_id = ${projectId}
+    union all select u.id, u.name from vendor_upgrades u join asked using (id) where u.org_id = ${tx.orgId} and u.project_id = ${projectId}
+    union all select o.id, o.name from vendor_objects o join asked using (id) where o.org_id = ${tx.orgId} and o.project_id = ${projectId}
+    union all select e.id, e.case_title from test_executions e join asked using (id) where ${all} and e.org_id = ${tx.orgId} and e.project_id = ${projectId}
+    union all select s.id, s.title from specs s join asked using (id) where ${all} and s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null
+    union all select d.id, d.title from spec_documents d join asked using (id) where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null
+      and (${all} or d.id in (select document_id from area_documents_of(${userId})))
+    union all select r.id, concat_ws(' ', r.ref, r.text) from feature_rules r join asked using (id) where r.org_id = ${tx.orgId} and r.project_id = ${projectId}
+      and (${all} or r.document_id in (select document_id from area_documents_of(${userId})))`
+  return new Map(rows.flatMap((r) => (r.name ? [[r.id, cutName(r.name)] as const] : [])))
+}
+
+/** The names kept with a call, and those that the project's pages have now. */
+function namesIn({ arguments: args, names = [] }: Extract<HeldContent, { arguments: unknown }>, said: ReadonlyMap<string, string>): IdName[] {
+  const kept = new Set(names.map((n) => n.id))
+  return [...names.map(({ id, name }) => ({ id, name: cutName(name) })), ...[...idsIn(args)].flatMap((id) => (said.has(id) && !kept.has(id) ? { id, name: said.get(id)! } : []))]
 }
 
 /** Texts of one project, as their person sees them. */
@@ -152,7 +182,7 @@ export async function heldTextsJson(tx: OrgTx, userId: string, rows: readonly He
   const people = new Map<string, string[]>()
   for (const projectId of new Set(rows.map((r) => r.projectId))) people.set(projectId, await peopleOf(tx, projectId))
   const names = await readableHere(tx, userId, rows[0]!.projectId, rows)
-  const said = await namesOf(tx, rows[0]!.projectId, rows.map((r) => r.content))
+  const said = await namesOf(tx, userId, rows[0]!.projectId, people.get(rows[0]!.projectId)!, rows.map((r) => r.content))
   const out: HeldText[] = []
   for (const row of rows) {
     const inProject = people.get(row.projectId)!
@@ -175,7 +205,7 @@ export async function heldTextsJson(tx: OrgTx, userId: string, rows: readonly He
       // opened to everybody since: nothing is restricted any more, and the person still decides
       sources: files.length > 0 ? await saidOf(tx, inProject, files) : { files: row.fileIds.length, label: null, limited: false, readers: null, people: inProject.length },
       files: row.fileIds.flatMap((id) => names.get(id) ?? []).slice(0, HELD_TEXT_FILES_SHOWN).map(({ id, name }) => ({ id, name })),
-      names: content && 'arguments' in content ? [...idsIn(content.arguments)].flatMap((id) => (said.has(id) ? { id, name: said.get(id)! } : [])).slice(0, HELD_TEXT_NAMES_SHOWN) : [],
+      names: content && 'arguments' in content ? namesIn(content, said).slice(0, HELD_TEXT_NAMES_SHOWN) : [],
       closed,
       mayLeaveOut: mayLeaveOut(row),
       state,

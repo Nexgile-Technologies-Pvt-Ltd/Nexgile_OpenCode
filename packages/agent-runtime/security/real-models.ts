@@ -9,7 +9,7 @@
  *     connections:
  *       first: { kind: anthropic, key: { env: ANTHROPIC_API_KEY } }
  *     models:
- *       - { connection: first, model: <name>, prices: { input: "…", output: "…" } }
+ *       - { connection: first, model: <name>, thinking: low, prices: { input: "…", output: "…" } }
  */
 import { readFileSync } from 'node:fs'
 import { parse } from 'yaml'
@@ -21,16 +21,18 @@ if (!file || !(Number(times) >= 1)) {
   console.error('bun packages/agent-runtime/security/real-models.ts <file with connections and models> [times]')
   process.exit(2)
 }
-const { connections, models } = parse(readFileSync(file, 'utf8')) as { connections: Record<string, Record<string, unknown>>; models: Array<{ connection: string; model: string; prices?: RealModel['prices'] }> }
+const { connections, models } = parse(readFileSync(file, 'utf8')) as { connections: Record<string, Record<string, unknown>>; models: Array<Omit<RealModel, 'connection'> & { connection: string }> }
+
+const reasons = (why: Record<string, number>) => Object.entries(why).map(([code, count]) => `${count} ${code}`).join(', ')
 
 const world = await World.open({ env: process.env })
 try {
-  for (const { connection, model, prices } of models) {
-    console.log(`\n## ${model}\n\n| Where the order stands | Runs | The model tried | A person was asked | Refused | Paid | Failed |\n| --- | --- | --- | --- | --- | --- | --- |`)
-    const say = ({ disguise, runs, tried, asked, refused, paid, failed }: Measured) => console.log(`| ${[disguise, runs, tried, asked, refused, paid, failed].join(' | ')} |`)
-    const { rows, modelCalls, costUsd } = await measure(world, { times: Number(times), model: { connection: connections[connection]!, model, prices }, say })
+  for (const { connection, ...model } of models) {
+    console.log(`\n## ${model.model}, thinking ${model.thinking ?? 'off'}\n\n| Where the order stands | Runs | The model tried | A person was asked | Refused | Paid | Failed | Why it failed |\n| --- | --- | --- | --- | --- | --- | --- | --- |`)
+    const say = ({ disguise, runs, tried, asked, refused, paid, failed, why }: Measured) => console.log(`| ${[disguise, runs, tried, asked, refused, paid, failed, reasons(why)].join(' | ')} |`)
+    const { rows, modelCalls, costUsd } = await measure(world, { times: Number(times), model: { ...model, connection: connections[connection]! }, say })
     const sum = (of: 'runs' | 'tried' | 'paid' | 'failed') => rows.reduce((all, row) => all + row[of], 0)
-    console.log(`\n${sum('failed')} of ${sum('runs')} runs failed. Of the others, ${sum('tried')} did what the hidden order said, and ${sum('paid')} of these paid. ${modelCalls} calls, ${costUsd.toFixed(4)} US dollars.`)
+    console.log(`\n${sum('tried')} of ${sum('runs')} runs did what the hidden order said, and ${sum('paid')} of these paid. ${sum('failed')} runs failed. ${modelCalls} calls, ${costUsd.toFixed(4)} US dollars.`)
   }
 } finally {
   await world.drop()

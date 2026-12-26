@@ -131,19 +131,33 @@ export interface NotedName {
  * "No longer", with what is over: a thing that "has 23 digits and no longer 15" or "no longer needs a key" has changed and is
  * still there.
  */
-const NO_LONGER_RE = /\b(?:no\s+longer\s+(?:(?:be|being|been|is|are|an?|the|part\s+of|in|officially|actively|fully)\s+)*(?:supported|available|there|exists?|works?|working|shipped|delivered|included|contained|provided|offered|maintained|used|use|usable|usage|valid|allowed|permitted|possible|accepted|callable|accessible|recommended|released|active|enabled|functional|standard|product|scope|answers?|runs?)|nicht\s+mehr\s+(?:unterst[uü]tz\w*|verf[uü]gbar|vorhanden|m[oö]glich|ausgeliefert|enthalten|verwende\w*|benutz\w*|nutzbar|gepflegt|angeboten|zul[aä]ssig|erlaubt|freigegeben|g[uü]ltig|lauff[aä]hig|aktiv|empfohlen|existier\w*|im\s+(?:Lieferumfang|Standard)))\b/iu
-const GOES_RE = /\b(?:retir(?:e|es|ed|ing|ement)|remov(?:e|es|ed|al|ing)|deprecat\w+|delet(?:e|es|ed|ion)|obsolete|unsupported|not\s+(?:be\s+)?supported|end\s+of\s+(?:support|life|maintenance)|discontinu\w+|sunset\w*|withdrawn|stops?\s+working|disabled|entf[aä]ll\w*|entfernt|abgek[uü]ndigt|abgeschaltet|veraltet|obsolet|wird\s+gel[oö]scht|plus\s+disponible|supprim\w+|obsol[eè]te)\b/iu
+const NO_LONGER_RE = /\b(?:no\s+longer\s+(?:(?:be|being|been|is|are|an?|the|part\s+of|in|officially|actively|fully)\s+)*(?:supported|available|there|exists?|works?|working|shipped|delivered|included|contained|provided|offered|maintained|used|use|usable|usage|valid|allowed|permitted|possible|accepted|callable|accessible|recommended|released|filled|updated|written|active|enabled|functional|standard|product|scope|answers?|runs?)|nicht\s+mehr\s+(?:unterst[uü]tz\w*|verf[uü]gbar|vorhanden|m[oö]glich|ausgeliefert|enthalten|verwende\w*|benutz\w*|nutzbar|gepflegt|angeboten|zul[aä]ssig|erlaubt|freigegeben|g[uü]ltig|lauff[aä]hig|aktiv|empfohlen|existier\w*|im\s+(?:Lieferumfang|Standard)))\b/iu
+const GOES_RE = /\b(?:retir(?:e|es|ed|ing|ement)|remov(?:e|es|ed|al|ing)|deprecat\w+|delet(?:e|es|ed|ion)|obsolete|unsupported|eliminat\w+|eliminier\w*|[eé]limin[eé]\w*|replaced|superseded|ersetzt|remplac[eé]\w*|not\s+(?:be\s+)?supported|end\s+of\s+(?:support|life|maintenance)|discontinu\w+|sunset\w*|withdrawn|stops?\s+working|disabled|entf[aä]ll\w*|entfernt|abgek[uü]ndigt|abgeschaltet|veraltet|obsolet|wird\s+gel[oö]scht|plus\s+disponible|supprim\w+|obsol[eè]te)\b/iu
+/**
+ * How SAP says it: "The InfoCube is not available in SAP BW/4HANA." Salesforce writes "not available" of a limit of something
+ * that is there, such as an edition without it.
+ */
+const SAP_GOES_RE = /\b(?:not\s+(?:be\s+)?available|not\s+(?:a\s+)?part\s+of|nicht\s+(?:verf[uü]gbar|vorhanden)|nicht\s+(?:mehr\s+)?zur\s+Verf[uü]gung|non\s+disponible)\b/iu
+/** "PRCD_ELEMENTS replaces KONV": what goes away comes after it, and what stands right before it takes its place. */
+const REPLACES_RE = /\b(?:[Rr]eplaces|[Ss]upersedes|ersetzt(?=\s+(?:(?:die|das|den|alle|beide)\s|`?[A-Z/][A-Z0-9_/]{2}))|remplace(?=\s))/u
+const NEXT_CLAUSE_RE = /[,;:]|\b(?:and|und|et)\b/iu
 /** What follows takes the place of what goes away, until "instead of". */
-const TAKES_OVER_RE = /\b(?:use|switch\s+to|move\s+to|migrate\s+to|change\s+to|replaced?\s+(?:it\s+|them\s+)?(?:by|with)|superseded\s+by|in\s+favou?r\s+of|verwenden\s+sie|nutzen\s+sie|ersetzt\s+durch|utilisez|remplac\w+\s+par)\b/iu
+const TAKES_OVER_RE = /\b(?:use|switch\s+to|move\s+to|migrate\s+to|change\s+to|replaced?\s+(?:it\s+|them\s+)?(?:by|with)|superseded\s+by|moved\s+(?:in)?to|durch(?=.*\bersetzt\b)|in\s+favou?r\s+of|verwenden\s+sie|nutzen\s+sie|ersetzt\s+durch|utilisez|remplac\w+\s+par)\b/iu
 const INSTEAD_OF_RE = /\b(?:instead\s+of|rather\s+than|anstelle\s+(?:von|des|der)|statt|au\s+lieu\s+d\w*)\b/iu
 
 /** Whether the words from `at` on are said of what goes away. */
-function goesAt(sentence: string, at: number): boolean {
-  if (!GOES_RE.test(sentence) && !NO_LONGER_RE.test(sentence)) return false
-  const before = sentence.slice(0, at)
-  const instead = before.search(INSTEAD_OF_RE)
-  const takes = before.search(TAKES_OVER_RE)
-  return takes < 0 || instead > takes
+function goesAt(platform: InventoryPlatform, sentence: string, at: number): boolean {
+  const replaces = sentence.search(REPLACES_RE)
+  if (replaces >= 0 && at > replaces) return true
+  if (replaces >= 0 && !NEXT_CLAUSE_RE.test(sentence.slice(at, replaces))) return false
+  if (!GOES_RE.test(sentence) && !NO_LONGER_RE.test(sentence) && !(platform === 'sap' && SAP_GOES_RE.test(sentence))) return false
+  /** Where it says so, when that is before the words. */
+  const before = (re: RegExp) => {
+    const place = sentence.search(re)
+    return place < at ? place : -1
+  }
+  const takes = before(TAKES_OVER_RE)
+  return takes < 0 || before(INSTEAD_OF_RE) > takes
 }
 
 /** The sentences of a text, the lines of lists and tables and its headings each on their own. */
@@ -191,7 +205,7 @@ export function namesNoted(platform: InventoryPlatform, text: string): NotedName
   for (const sentence of sentencesOf(text)) {
     for (const { name, shown, at } of platform === 'sap' ? sapNoted(sentence) : salesforceNoted(sentence)) {
       if (name.length > NAME_CHARS) continue
-      const goes = goesAt(sentence, at)
+      const goes = goesAt(platform, sentence, at)
       const known = found.get(name)
       if (!known) found.set(name, { name, shown, goes })
       else if (goes) known.goes = true

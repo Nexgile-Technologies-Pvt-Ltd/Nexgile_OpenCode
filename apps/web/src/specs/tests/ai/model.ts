@@ -198,6 +198,12 @@ export const nameOfFile = (fileName: string): string => Array.from(fileName.repl
 export const nameForFile = (name: string, before: string | null, chosen: string): string =>
   name.trim() === '' || (before !== null && name === nameOfFile(before)) ? nameOfFile(chosen) : name
 
+/**
+ * The name once another file is chosen, with the file it follows from then on. The dialog keeps that file by itself: one that is
+ * refused for its size names the test set too, and never becomes the dialog's file.
+ */
+export const nameAfterFile = (was: { name: string; file: string | null }, chosen: string): { name: string; file: string } => ({ name: nameForFile(was.name, was.file, chosen), file: chosen })
+
 export const EXAMPLES = {
   cases: {
     fileName: 'test-set.csv',

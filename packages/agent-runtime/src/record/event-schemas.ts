@@ -327,7 +327,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       requestKey: name.nullable(),
       place: z.enum(CONTENT_PLACES),
       verdict: z.enum(['pass', 'ask', 'refuse']),
-      found: z.array(z.strictObject({ kind: z.enum(CONTENT_KINDS), rule: z.enum(CONTENT_RULES), count, paths: places })).max(100),
+      found: z.array(z.strictObject({ kind: z.enum(CONTENT_KINDS), by: name.optional(), rule: z.enum(CONTENT_RULES), count, paths: places })).max(100),
       marks: z.array(z.strictObject({ kind: z.enum(CONTENT_MARKS), count, paths: places, by: name.optional() })).max(1_000),
       gaps: z.array(z.strictObject({ kind: z.enum(CONTENT_GAPS), count, paths: places, by: name.optional() })).max(1_000),
       raisesApproval: z.boolean(),

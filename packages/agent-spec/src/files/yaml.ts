@@ -78,6 +78,8 @@ function sayError(error: YAMLError, text: string): { message: string; offset: nu
       return { offset, message: 'The indentation of this line does not fit the lines above it. All fields of one group begin in the same column.' }
     }
     default:
+      // { amount: ${input.amount} }: YAML takes the inner bracket for a new group
+      if (text.startsWith('${', from - 1)) return { offset: from - 1, message: 'Inside "{ }" or "[ ]" a value from the case stands in quotes: "${…}". Put quotes around it.' }
       return { offset: from, message: `This is no YAML: ${error.message.split('\n')[0]!.replace(/ at line \d+, column \d+:?$/, '')}.`.replace(/\.\.$/, '.') }
   }
 }

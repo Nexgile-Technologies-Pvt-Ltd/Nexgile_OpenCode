@@ -8,7 +8,8 @@ import { createHash } from 'node:crypto'
 import {
   type ContentAnswer,
   type ContentChecks,
-  type ContentKind,
+  type ContentAllowed,
+  type ContentShape,
   type DurableContext,
   type Json,
   type JsonObject,
@@ -31,7 +32,7 @@ export interface CheckedRequest {
 /** Who is asked when the area wants a person to decide, and how long each of them has. */
 const ASKED = { role: 'approver', standInRole: 'administrator', hours: 24 }
 
-const WORDS: Readonly<Record<ContentKind, readonly [one: string, several: string]>> = {
+const WORDS: Readonly<Record<ContentShape, readonly [one: string, several: string]>> = {
   card: ['card number', 'card numbers'],
   iban: ['IBAN', 'IBANs'],
   us_ssn: ['social security number', 'social security numbers'],
@@ -45,7 +46,7 @@ export async function checkForModel(
   checks: ContentChecks,
   scope: RunScope,
   request: ModelRequest,
-  allowed: readonly ContentKind[],
+  allowed: readonly ContentAllowed[],
   signal: AbortSignal,
 ): Promise<CheckedRequest> {
   const { value, ...note } = await checks.check(
@@ -106,9 +107,9 @@ function withNewBorders(text: string): string {
 /** Why the request may not go to the model, for the person who looks at the run. */
 export function whyHeld(note: ContentNote): string {
   if (note.refusedBy) return `The check "${note.refusedBy.name}" does not let this step go to a model: ${note.refusedBy.reason}`
-  const kinds = kindsWith(note, note.verdict === 'refuse' ? 'refuse' : 'ask')
-  if (kinds.length > 0) return `The rules of the area do not let this go to a model: ${counted(note, kinds)}.`
-  const failed = note.gaps.find((gap) => gap.kind === 'outside_check_failed')
+  const what = counted(note, note.verdict === 'refuse' ? 'refuse' : 'ask')
+  if (what !== '') return `The rules of the area do not let this go to a model: ${what}.`
+  const failed = note.gaps.find((gap) => gap.kind === 'outside_check_failed' || gap.kind === 'own_check_failed')
   if (failed) return `The check "${failed.by}" could not be asked, and the area lets nothing go to a model without it.`
   return 'A value of this step has too many levels to be checked, so it does not go to a model.'
 }
@@ -116,17 +117,34 @@ export function whyHeld(note: ContentNote): string {
 /** Why the text of a file does not get into the step. */
 export function whyFileHeld({ field }: InputFile, note: ContentNote): string {
   if (note.refusedBy) return `The check "${note.refusedBy.name}" does not let the file in "${field}" in: ${note.refusedBy.reason}`
-  const kinds = kindsWith(note, 'refuse')
-  return `The rules of the area do not let the file in "${field}" in${kinds.length > 0 ? `: ${counted(note, kinds)}` : ''}.`
+  const what = counted(note, 'refuse')
+  return `The rules of the area do not let the file in "${field}" in${what === '' ? '' : `: ${what}`}.`
 }
 
-export function kindsWith(note: ContentNote, rule: 'ask' | 'refuse'): ContentKind[] {
-  return note.found.filter((finding) => finding.rule === rule).map((finding) => finding.kind)
+/** Why an answer of the agent does not get out, for its model, which may write it again, and for the person who looks at the run. Null: it does. */
+export function whyAnswerHeld(note: ContentNote): string | null {
+  if (note.verdict === 'pass') return null
+  if (note.refusedBy) return `The answer does not get out: ${note.refusedBy.reason}`
+  const what = [counted(note, 'refuse'), counted(note, 'ask')].filter((part) => part !== '').join(', ')
+  if (what !== '') return `The answer holds what the area does not let out: ${what}.`
+  return 'The answer could not be checked, and the area lets nothing out without that.'
 }
 
-function counted(note: ContentNote, kinds: readonly ContentKind[]): string {
-  const parts = note.found.filter(({ kind }) => kinds.includes(kind))
-  return parts.map(({ kind, count }) => `${count} ${WORDS[kind][count === 1 ? 0 : 1]}`).join(', ')
+/** Why what comes in does not get in: for the person who sent it. */
+export function whyInputHeld(note: ContentNote): string {
+  if (note.refusedBy) return `is not let in by the check "${note.refusedBy.name}": ${note.refusedBy.reason}`
+  const what = counted(note, 'refuse')
+  return `has something in it that the rules of the area do not let in${what === '' ? '' : `: ${what}`}.`
+}
+
+export function kindsWith(note: ContentNote, rule: 'ask' | 'refuse'): ContentAllowed[] {
+  return note.found.filter((finding) => finding.rule === rule).map(({ kind, by }) => (kind === 'own' ? (`own:${by!}` as const) : kind))
+}
+
+/** "2 card numbers, 1 × "Customer number"", never the values themselves. */
+function counted(note: ContentNote, rule: 'ask' | 'refuse'): string {
+  const parts = note.found.filter((finding) => finding.rule === rule)
+  return parts.map(({ kind, by, count }) => (kind === 'own' ? `${count} × "${by}"` : `${count} ${WORDS[kind][count === 1 ? 0 : 1]}`)).join(', ')
 }
 
 /**
@@ -137,7 +155,7 @@ export async function askPerson(
   { ctx, questions }: { ctx: DurableContext; questions: Questions },
   { scope, key, agentId, note, until }: { scope: RunScope; key: string; agentId: string; note: ContentNote; until?: Date | null },
 ): Promise<boolean> {
-  const what = counted(note, kindsWith(note, 'ask'))
+  const what = counted(note, 'ask')
   const requestKey = `${key}/content`
   const now = ctx.now().getTime()
   const asked = await ctx.step(

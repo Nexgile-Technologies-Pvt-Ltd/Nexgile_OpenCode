@@ -242,7 +242,9 @@ describe('cloud-ci.yml', () => {
     expect(step('migrations', 'Checkout').with).toMatchObject({ 'fetch-depth': 0 })
     expect(step('migrations', 'Every migration on an empty database').run).toContain('bun packages/db/src/migrate.ts up')
     const base = step('migrations', 'The base commit').run!
-    expect(base).toContain('pull_request) base="origin/$BASE_REF"')
+    // never the base branch as it is now: it gains migrations while a run waits, and the check would call them deleted
+    expect(base).toContain('pull_request) base="HEAD^1"')
+    expect(base).not.toContain('origin/')
     expect(base).toContain('git worktree add --detach "$RUNNER_TEMP/base" "$base"')
     const both = step('migrations', "The base commit's migrations, then only this change's new files").run!
     expect(both.indexOf('cd "$RUNNER_TEMP/base" && DATABASE_URL="$SERVER_URL/ci_base" bun packages/db/src/migrate.ts up')).toBeLessThan(both.lastIndexOf('DATABASE_URL="$SERVER_URL/ci_base" bun packages/db/src/migrate.ts up'))

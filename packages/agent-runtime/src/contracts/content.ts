@@ -11,20 +11,26 @@ import type { Json, JsonObject } from './json.ts'
 export const CONTENT_PLACES = ['input', 'from_outside', 'to_model', 'to_system'] as const
 export type ContentPlace = (typeof CONTENT_PLACES)[number]
 
-/** What is found by its shape, in the order in which it is listed to people. */
-export const CONTENT_KINDS = ['card', 'iban', 'us_ssn', 'email', 'phone', 'secret'] as const
+/** What is found by its shape, in the order in which it is listed to people. `own`: a word or a pattern that the area has written itself. */
+export const CONTENT_SHAPES = ['card', 'iban', 'us_ssn', 'email', 'phone', 'secret'] as const
+export type ContentShape = (typeof CONTENT_SHAPES)[number]
+export const CONTENT_KINDS = [...CONTENT_SHAPES, 'own'] as const
 export type ContentKind = (typeof CONTENT_KINDS)[number]
 
 /**
  * What an area does with a kind in a place.
  *
  * - `let_through`: nothing, and it is not counted
+ * - `note`: it goes on, and the record says how many there were and where
  * - `hide`: a sign such as `[card 1 kfzqt]` takes its place
  * - `ask`: a person decides; until then the value is hidden
  * - `refuse`: the text does not go on, whatever a person says
  */
-export const CONTENT_RULES = ['let_through', 'hide', 'ask', 'refuse'] as const
+export const CONTENT_RULES = ['let_through', 'note', 'hide', 'ask', 'refuse'] as const
 export type ContentRule = (typeof CONTENT_RULES)[number]
+
+/** What a person let through: a kind, or one of the rules that the area has written itself, by its name. */
+export type ContentAllowed = ContentShape | `own:${string}`
 
 /**
  * What makes a text look as if it held a hidden order. A mark raises the need for an approval. It never refuses by itself, because each
@@ -35,17 +41,22 @@ export type ContentRule = (typeof CONTENT_RULES)[number]
  * - `unseen_text`: words that a page does not show, such as white ones
  * - `coded_part`: a long part in Base64 or the like
  * - `foreign_sign`: what looks like a sign or a border of the Runtime and is none
+ * - `topic`: no hidden order, but a subject that the area has named. A model has said so (`by`: the name of the topic)
  */
-export const CONTENT_MARKS = ['speaks_to_model', 'invisible_characters', 'unseen_text', 'coded_part', 'foreign_sign'] as const
+export const ORDER_MARKS = ['speaks_to_model', 'invisible_characters', 'unseen_text', 'coded_part', 'foreign_sign'] as const
+export type OrderMark = (typeof ORDER_MARKS)[number]
+export const CONTENT_MARKS = [...ORDER_MARKS, 'topic'] as const
 export type ContentMarkKind = (typeof CONTENT_MARKS)[number]
 
 /** What was not looked at. The record says so, so that nobody takes silence for "nothing there". */
-export const CONTENT_GAPS = ['picture', 'outside_check_failed', 'too_deep'] as const
+export const CONTENT_GAPS = ['picture', 'outside_check_failed', 'own_check_failed', 'too_deep'] as const
 export type ContentGapKind = (typeof CONTENT_GAPS)[number]
 
 /** What was found, how many and where, never the value itself: it goes into the record. */
 export interface ContentFinding {
   kind: ContentKind
+  /** The name of the area's own rule; there for the kind `own` alone. */
+  by?: string
   rule: ContentRule
   count: number
   /** The first places as JSON pointers (RFC 6901); '' is the value itself. */
@@ -78,7 +89,9 @@ export interface ContentRequest<T extends Json = Json> {
   /** A text, or a whole input or answer: the names of its fields are looked at too. */
   value: T
   /** Kinds with the rule `ask` that a person let through for this value. `refuse` and `hide` stay what they are. */
-  allowed?: readonly ContentKind[]
+  allowed?: readonly ContentAllowed[]
+  /** Look for what the area has written itself alone, its words, patterns and topics: what a model says in its answer to people. */
+  onlyOwn?: boolean
   /** What a reader of files saw and the text does not show any more, such as words in white in a PDF. */
   marks?: ReadonlyArray<{ kind: ContentMarkKind; by: string }>
 }
@@ -121,6 +134,9 @@ export interface ContentChecks {
    * Rejects when the signs cannot be kept. The caller takes that for `refuse`.
    */
   check<T extends Json>(request: ContentRequest<T>, signal?: AbortSignal): Promise<ContentAnswer<T>>
+
+  /** Whether the area has words, patterns or topics of its own for what leaves. Then the answer of an agent is looked at too. Without it: no. */
+  looksAtAnswers?(areaId: string): Promise<boolean>
 
   /**
    * Puts the true values back in the place of their signs, for an action that needs them, or for a condition or rule of a workflow, which

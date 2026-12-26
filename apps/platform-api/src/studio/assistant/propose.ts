@@ -45,6 +45,8 @@ export interface DraftCheck {
 
 export interface Proposed {
   draft: Changes
+  /** Files of the draft that say the same as in the project: only comments or the form are different. */
+  same: string[]
   refused: Refused[]
   check: DraftCheck
 }
@@ -115,7 +117,11 @@ export function propose({ package: files, draft: before, changes }: ProposeTask)
     else draft.set(path, had)
   }
   const kept: Changes = [...draft].sort(([a], [b]) => (a < b ? -1 : 1))
-  return { draft: kept, refused, check: checkDraft(layOver(files, kept)) }
+  const isSame = ([path, content]: Changes[number]): boolean => {
+    const is = read(path, content)
+    return is !== null && Bun.deepEquals(read(path, project.get(path)), is)
+  }
+  return { draft: kept, same: kept.filter(isSame).map(([path]) => path), refused, check: checkDraft(layOver(files, kept)) }
 }
 
 export function checkDraft(files: Texts): DraftCheck {

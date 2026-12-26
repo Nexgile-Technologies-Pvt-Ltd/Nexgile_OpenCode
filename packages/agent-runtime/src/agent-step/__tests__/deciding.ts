@@ -69,7 +69,8 @@ export class Decisions {
   private readonly questions: PostgresQuestions
   private booked = 0
 
-  constructor(private readonly w: Company) {
+  /** `patienceMs`: how long a run may take until it asks or ends. A made-up model needs no time, and one of a vendor minutes. */
+  constructor(private readonly w: Company, private readonly patienceMs?: number) {
     // one program answers for all runs, as `answer` tells every run that waits
     const signal: MemoryEngine['signal'] = async (one) => {
       const engine = this.engines.find(({ store }) => store.runs.has(one.runId))
@@ -80,7 +81,7 @@ export class Decisions {
   }
 
   async decide({ model, output, input = {}, agent = {}, helper, second, after }: DecideOptions): Promise<Deciding> {
-    const { w, engines, questions } = this
+    const { w, engines, questions, patienceMs } = this
     const { store } = w.people.t
     const { clock } = w.people
     const scope = after?.scope ?? (await w.newRun())
@@ -107,7 +108,7 @@ export class Decisions {
     }
     const question = async () => ((await w.people.sql`select id, state from questions where run_id = ${scope.runId} order by state = 'open' desc`) as Array<{ id: string; state: string }>)[0] ?? null
     const end = async (): Promise<string> => {
-      await until('the run ends', () => run()?.end != null)
+      await until('the run ends', () => run()?.end != null, patienceMs)
       const { output: said, reason } = run()!.end! as { output: { kind: string; output?: Json; code?: string; message?: string } | null; reason: unknown }
       return said === null ? `${reason}` : said.kind === 'done' ? JSON.stringify(said.output) : `${said.code}: ${said.message}`
     }
@@ -128,7 +129,7 @@ export class Decisions {
       },
       events: async () => (await w.events(scope.runId)).filter((event) => event.type === 'sources.compared'),
       async asked() {
-        await until('the question is there, or the run is over', async () => run()?.end != null || (await question())?.state === 'open')
+        await until('the question is there, or the run is over', async () => run()?.end != null || (await question())?.state === 'open', patienceMs)
         const one = await question()
         if (one?.state !== 'open') throw new Error(`Nobody was asked: ${await end()}`)
         return one.id

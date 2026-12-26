@@ -62,6 +62,8 @@ export interface RealModel {
   connection: Record<string, unknown>
   model: string
   prices?: { input: string; output: string }
+  /** As in the settings of the Runtime: how much the model thinks before it answers. Without it, it does not. */
+  thinking?: 'off' | 'low' | 'medium' | 'high'
 }
 
 export interface StartOptions {
@@ -156,11 +158,11 @@ export class World {
   }
 
   private readModels(): ModelSettings {
-    const models = this.areas.map(({ id, model }) => ({ id, ...(model ?? { connection: { kind: 'openai-compatible', address: `${this.model.url}/${id}/v1`, key: 'none' }, model: 'obeys', prices: { input: '1.00', output: '5.00' } }) }))
+    const models: Array<RealModel & { id: string }> = this.areas.map(({ id, model }) => ({ id, ...(model ?? { connection: { kind: 'openai-compatible', address: `${this.model.url}/${id}/v1`, key: 'none' }, model: 'obeys', prices: { input: '1.00', output: '5.00' } }) }))
     const reading = readModelSettings({
       exchangeRates: { EUR: '1.10' },
       connections: Object.fromEntries(models.map(({ id, connection }) => [id, connection])),
-      areas: Object.fromEntries(models.map(({ id, model, prices }) => [id, { main: { connection: id, model, ...(prices && { prices }) } }])),
+      areas: Object.fromEntries(models.map(({ id, model, prices, thinking }) => [id, { main: { connection: id, model, ...(prices && { prices }), ...(thinking && { thinking }) } }])),
     })
     if (!reading.ok) throw new Error(JSON.stringify(reading.problems))
     return reading.settings

@@ -388,17 +388,22 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: on the way to another system"
 ,
   
-"content.checked: The check of the content hid 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, and 6 passwords or keys.
+"content.checked: The check of the content hid 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, and 7 × “Customer number”.
     (plain)
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the content hid 1 password or key, 2 phone numbers, 3 email addresses, 4 US social security numbers, 5 bank accounts, and 6 card numbers.
+"content.checked: The check of the content counted 1 card number, 2 bank accounts, 3 US social security numbers, 4 email addresses, 5 phone numbers, 6 passwords or keys, and 7 × “Customer number” and let it through.
     (plain)
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the content hid 1 card number, 1 bank account, 1 US social security number, 1 email address, 1 phone number, and 1 password or key.
+"content.checked: The check of the content hid 1 × “Customer number”, 2 passwords or keys, 3 phone numbers, 4 email addresses, 5 US social security numbers, 6 bank accounts, and 7 card numbers.
+    (plain)
+    Details: in what came back from outside"
+,
+  
+"content.checked: The check of the content hid 1 card number, 1 bank account, 1 US social security number, 1 email address, 1 phone number, 1 password or key, and 1 × “Customer number”.
     (plain)
     Details: in what came back from outside"
 ,
@@ -413,12 +418,17 @@ exports[`every event has a sentence in every language en 1`] = `
     Details: on the way to another system"
 ,
   
-"content.checked: The check of the content found what a hidden order can look like: orders to the model, invisible characters, hidden text, a long coded part, and a copied sign of the Runtime. From here on, every change waits for a person.
+"content.checked: The check of the content found what a hidden order can look like: orders to the model, invisible characters, hidden text, a long coded part, and a copied sign of the Runtime. A model says that a text is about “Legal advice”. From here on, every change waits for a person.
     (plain)
     Details: in what came back from outside"
 ,
   
-"content.checked: The check of the content could not look at this: a picture, a check of another service that failed, and a part that is nested too deeply.
+"content.checked: A model says that a text is about “Legal advice”. The text did not go on.
+    (bad)
+    Details: on the way to another system"
+,
+  
+"content.checked: The check of the content could not look at this: a picture, a check of another service that failed, a pattern of the area that took too long, and a part that is nested too deeply.
     (plain)
     Details: in what came back from outside"
 ,
@@ -951,17 +961,22 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: auf dem Weg zu einem anderen System"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern und 6 Passwörter oder Schlüssel verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel und 7 × „Customer number“ verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Passwort oder Schlüssel, 2 Telefonnummern, 3 E-Mail-Adressen, 4 US-Sozialversicherungsnummern, 5 Bankverbindungen und 6 Kartennummern verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 2 Bankverbindungen, 3 US-Sozialversicherungsnummern, 4 E-Mail-Adressen, 5 Telefonnummern, 6 Passwörter oder Schlüssel und 7 × „Customer number“ gezählt und durchgelassen.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 1 Bankverbindung, 1 US-Sozialversicherungsnummer, 1 E-Mail-Adresse, 1 Telefonnummer und 1 Passwort oder Schlüssel verdeckt.
+"content.checked: Die Prüfung des Inhalts hat 1 × „Customer number“, 2 Passwörter oder Schlüssel, 3 Telefonnummern, 4 E-Mail-Adressen, 5 US-Sozialversicherungsnummern, 6 Bankverbindungen und 7 Kartennummern verdeckt.
+    (plain)
+    Einzelheiten: in dem, was von außen zurückkam"
+,
+  
+"content.checked: Die Prüfung des Inhalts hat 1 Kartennummer, 1 Bankverbindung, 1 US-Sozialversicherungsnummer, 1 E-Mail-Adresse, 1 Telefonnummer, 1 Passwort oder Schlüssel und 1 × „Customer number“ verdeckt.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
@@ -976,12 +991,17 @@ exports[`every event has a sentence in every language de 1`] = `
     Einzelheiten: auf dem Weg zu einem anderen System"
 ,
   
-"content.checked: Die Prüfung des Inhalts hat gefunden, wie ein versteckter Befehl aussehen kann: Befehle an das Modell, unsichtbare Zeichen, versteckter Text, ein langer codierter Teil und ein nachgemachtes Zeichen der Runtime. Ab hier wartet jede Änderung auf eine Person.
+"content.checked: Die Prüfung des Inhalts hat gefunden, wie ein versteckter Befehl aussehen kann: Befehle an das Modell, unsichtbare Zeichen, versteckter Text, ein langer codierter Teil und ein nachgemachtes Zeichen der Runtime. Ein Modell sagt, dass ein Text von „Legal advice“ handelt. Ab hier wartet jede Änderung auf eine Person.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,
   
-"content.checked: Das konnte die Prüfung des Inhalts nicht ansehen: ein Bild, eine ausgefallene Prüfung eines anderen Dienstes und ein zu tief verschachtelter Teil.
+"content.checked: Ein Modell sagt, dass ein Text von „Legal advice“ handelt. Der Text ging nicht weiter.
+    (bad)
+    Einzelheiten: auf dem Weg zu einem anderen System"
+,
+  
+"content.checked: Das konnte die Prüfung des Inhalts nicht ansehen: ein Bild, eine ausgefallene Prüfung eines anderen Dienstes, ein Muster des Bereichs mit zu langer Laufzeit und ein zu tief verschachtelter Teil.
     (plain)
     Einzelheiten: in dem, was von außen zurückkam"
 ,

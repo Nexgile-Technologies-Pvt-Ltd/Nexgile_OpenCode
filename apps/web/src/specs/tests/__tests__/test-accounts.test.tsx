@@ -10,7 +10,7 @@ import { describe, expect, test } from 'bun:test'
 import { TEST_ACCOUNTS_FILE_STATES, type TestAccountsFile, type TestAccountsFileAnswer } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { matchSpecsRoute } from '../../paths'
-import { accountsNotReady, checkSecretInput, FILE_STATE_KEYS, FileView, MissingKey, secretKeysOfFile, testAccountsProblem, withoutApproval } from '../TestAccountsSettings'
+import { accountsNotReady, checkSecretInput, FILE_STATE_KEYS, FileView, MissingKey, secretKeysOfFile, testAccountsProblem, unnamedKeySentence, withoutApproval } from '../TestAccountsSettings'
 
 const DIGEST = 'ab'.repeat(32)
 const FILE: TestAccountsFile = {
@@ -189,6 +189,13 @@ describe('the file as the tab shows it', () => {
     expect(textOf(markup)).toContain(en('specs.tests.accounts.errorsTitle'))
     expect(textOf(markup)).toContain('A password is never written in the project file.')
     expect(view(answer('not_approved'))).toContain('break-all')
+  })
+
+  test('a key that no account names: while the file has a mistake, the account with it may be the one that names the key', () => {
+    expect(en(unnamedKeySentence(FILE))).toBe('The file no longer names this key.')
+    expect(en(unnamedKeySentence({ ...FILE, errors: ['environments.staging is left out, with all its accounts, until this is put right.'] })))
+      .toBe('No account that could be read names this key. Put the problems in the file right before you delete it.')
+    expect(en(unnamedKeySentence(null))).toBe('The file no longer names this key.')
   })
 })
 

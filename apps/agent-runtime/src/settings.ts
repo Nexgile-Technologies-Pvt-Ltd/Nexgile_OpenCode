@@ -7,8 +7,8 @@
  */
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, resolve } from 'node:path'
-import { parseContentPolicy, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
-import { CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '@nexgile/agent-runtime/contracts'
+import { parseContentPolicy, TOPIC_RULES, whyNoPattern, type ContentPolicy } from '@nexgile/agent-runtime/content-checks'
+import { CONTENT_PLACES, CONTENT_RULES, CONTENT_SHAPES, ORDER_MARKS } from '@nexgile/agent-runtime/contracts'
 import { networkSettings, type NetworkSettings } from '@nexgile/agent-runtime/http'
 import { modelSettings, type ModelSettings } from '@nexgile/agent-runtime/models'
 import { DEFAULT_OBSERVATION_DAYS } from '@nexgile/agent-runtime/observations'
@@ -344,10 +344,33 @@ function schemas({ folder, env }: SettingsSource) {
     .transform((v) => ({ target: targetOf(v), traces: v.traces, metrics: v.metrics, logs: v.logs }))
 
   const partly = <K extends string, T extends z.ZodType>(names: readonly K[], value: T) => z.strictObject(Object.fromEntries(names.map((name) => [name, value.optional()])))
+  // the name stands in the record, in questions to people and in what a model reads
+  const ownName = z.string().trim().min(1, 'is missing').max(80, 'has more than 80 characters').regex(/^[^\p{C}"[\]<>]*$/u, 'is one line without quotes, square brackets and < >')
+  const eachNameOnce = [(list: Array<{ name: string }>) => new Set(list.map(({ name }) => name)).size === list.length, 'has the same name twice'] as const
+  const ownRule = z
+    .strictObject({
+      name: ownName,
+      words: z.array(z.string().trim().refine((word) => word.length >= 2, 'needs at least 2 characters').max(200, 'has more than 200 characters')).min(1).max(500).optional(),
+      pattern: z.string().min(1).superRefine((source, ctx) => {
+        const why = whyNoPattern(source)
+        if (why !== null) ctx.addIssue({ code: 'custom', message: why, input: undefined })
+      }).optional(),
+      then: z.enum(CONTENT_RULES).default('hide'),
+      places: partly(CONTENT_PLACES, z.enum(CONTENT_RULES)).optional(),
+    })
+    .refine(({ words, pattern }) => words !== undefined || pattern !== undefined, 'needs "words" or "pattern"')
+  const topic = z.strictObject({
+    name: ownName,
+    about: z.string().trim().refine((sentence) => sentence.length >= 10, 'needs a sentence that says what belongs to it').max(1_000, 'has more than 1,000 characters'),
+    places: z.array(z.enum(CONTENT_PLACES)).min(1).optional(),
+    then: z.enum(TOPIC_RULES).default('refuse'),
+  })
   const content = z
     .strictObject({
-      places: partly(CONTENT_PLACES, partly(CONTENT_KINDS, z.enum(CONTENT_RULES))).optional(),
-      marks: partly(CONTENT_MARKS, z.enum(['approval', 'note'])).optional(),
+      places: partly(CONTENT_PLACES, partly(CONTENT_SHAPES, z.enum(CONTENT_RULES))).optional(),
+      marks: partly(ORDER_MARKS, z.enum(['approval', 'note'])).optional(),
+      own: z.array(ownRule).max(50).refine(...eachNameOnce).optional(),
+      topics: z.array(topic).max(20).refine(...eachNameOnce).optional(),
       outsideCheckFails: z.enum(['approval', 'note', 'refuse']).optional(),
     })
     .nullish()
@@ -550,6 +573,9 @@ function checkNames(given: Record<string, unknown>, problem: (path: string[], me
     for (const { path, place } of places) {
       for (const service of ['vault', 'aws', 'azure']) if (isGroup(place) && service in place && !(isGroup(secrets) && service in secrets)) problem(['areas', id, ...path, service], `needs "secrets.${service}" beside "areas": where this key service is, and how the Runtime gets in`)
     }
+    const topics = isGroup(area.content) ? area.content.topics : undefined
+    const roles = isGroup(models) && isGroup(models.areas) ? models.areas[id] : undefined
+    if (Array.isArray(topics) && topics.length > 0 && !(isGroup(roles) && 'judge' in roles)) problem(['areas', id, 'content', 'topics'], `needs a model that says whether a text is about them: "models.areas.${id}.judge"`)
     if (!isGroup(area.roles)) continue
     for (const role of Object.keys(area.roles)) if (!ROLE.test(role)) problem(['areas', id, 'roles', role], 'is not a role: small letters, digits and "-", at most 64')
     if (!('administrator' in area.roles)) problem(['areas', id, 'roles', 'administrator'], 'is missing: without an administrator nobody could give a role in this area')

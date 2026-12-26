@@ -106,6 +106,15 @@ describe('the texts that wait', () => {
     expect(text).not.toContain(tax)
   })
 
+  test('#1112: the differences between a copy and its document are read in their words', () => {
+    const copy = '01a2b33c-7a26-7111-af89-fcefc5a8613b'
+    const args = { document: 'd1', copy, variant: 'NORD', suggest: [{ id: '1k6vgik', names: [] }, { id: 'x81', names: ['Longest name'] }] }
+    const names = [{ id: copy, name: 'Looking after the catalogue' }, { id: '1k6vgik', name: '+ Print the article number.' }, { id: 'x81', name: '50 characters → 80 characters' }]
+    const text = textOf(draw([held('one', { tool: 'suggest_from_copy', arguments: args, names })]))
+    for (const words of ['Looking after the catalogue', 'NORD', 'Differences to suggest', 'Difference: + Print the article number.', 'Names of its values: –', 'Difference: 50 characters → 80 characters', '- Longest name']) expect(text).toContain(words)
+    for (const id of [copy, '1k6vgik', 'x81']) expect(text).not.toContain(id)
+  })
+
   test('one whose file the person cannot open any more is not shown and cannot be sent, also not with all of them', () => {
     const html = draw([held('one', { closed: true, arguments: null, files: [] }), held('two')])
     expect(textOf(html)).toContain('You cannot open a file any more')

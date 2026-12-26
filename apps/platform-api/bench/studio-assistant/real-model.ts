@@ -32,6 +32,14 @@ export interface RealModel {
   finished(answerId: string): Promise<void>
   /** Why the model gave up on an answer, in the words of the model client. */
   problems: Map<string, string>
+  /** By the answer: each proposal with what the service said to it. */
+  proposals: Map<string, Proposal[]>
+}
+
+/** The files as the model wrote them, and the findings that it read. */
+export interface Proposal {
+  input: unknown
+  text: string
 }
 
 export interface RealModelOptions {
@@ -46,6 +54,7 @@ export function realModel({ world, model, areaId, role }: RealModelOptions): Rea
   const chats = new Map<string, ModelMessage[]>()
   const ends = new Map<string, PromiseWithResolvers<void>>()
   const problems = new Map<string, string>()
+  const proposals = new Map<string, Proposal[]>()
   const used: Used = { calls: 0, inputTokens: 0, outputTokens: 0, costUsd: 0, isPriceUnknown: false, models: [] }
   let tools: Promise<ModelTool[]> | undefined
   const endOf = (id: string) => {
@@ -103,6 +112,7 @@ export function realModel({ world, model, areaId, role }: RealModelOptions): Rea
         const result: ToolResult = hasAsked ? { text: 'Your answer has ended with the questions.', isError: true } : said.ended === 'length' ? { text: 'Your answer was too long and was cut, so this call was not made. Do less at once.', isError: true } : await callTool(turn, call)
         mine.toolCalls++
         messages.push({ role: 'tool', callId: call.callId, name: call.name, ...result })
+        if (call.name === 'propose_package_change') proposals.set(messageId, [...(proposals.get(messageId) ?? []), { input: call.input, text: result.text }])
         hasAsked ||= call.name === 'ask_questions' && !result.isError
       }
       if (hasAsked) return turn.done(texts.join('\n\n') || 'I have some questions first.', { usage: usage() })
@@ -123,7 +133,7 @@ export function realModel({ world, model, areaId, role }: RealModelOptions): Rea
     }
   }
 
-  return { play, used, problems, finished: (id) => endOf(id).promise }
+  return { play, used, problems, proposals, finished: (id) => endOf(id).promise }
 }
 
 type ToolResult = Pick<Extract<ModelMessage, { role: 'tool' }>, 'text' | 'isError'>

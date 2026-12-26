@@ -61,6 +61,11 @@ export interface PersonRow {
  * the service had closed is back with all roles that were given by hand.
  */
 export async function putPerson(tx: AdminTx, person: { id: string; issuer: string; subject: string; email: string | null; name: string; at: Date }): Promise<PersonRow> {
+  // Somebody who has a fixed id, such as the testers of a draft, can come from two transactions at once. The statement below only lets the rule of
+  // the issuer and the subject be met, and the rule of the id would refuse the second one. This one waits for the first and does nothing
+  await sqlOf(tx)`
+    insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.name}, ${person.at}, ${person.at})
+    on conflict do nothing`
   const [row] = await sqlOf(tx)<PersonRow>`
     insert into people (id, issuer, subject, email, name, created_at, last_seen_at) values (${person.id}, ${person.issuer}, ${person.subject}, ${person.email}, ${person.name}, ${person.at}, ${person.at})
     on conflict (issuer, subject) do update set email = excluded.email, name = excluded.name, last_seen_at = excluded.last_seen_at,

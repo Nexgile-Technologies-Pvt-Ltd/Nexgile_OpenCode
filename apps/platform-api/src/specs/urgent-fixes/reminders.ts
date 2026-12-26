@@ -10,6 +10,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { addWorkingDays } from '@nexgile/spec-model/urgent-fix'
 import type { JobRegistry } from '../../jobs/registry.ts'
+import { readOnlyRow } from '../authz.ts'
 import { mayOwn } from './access.ts'
 import type { UrgentFixesEnv } from './draft.ts'
 import { adminsOf } from './pull-request.ts'
@@ -38,7 +39,7 @@ async function dueFixes(env: Env, today: string, after: { orgId: string; id: str
     'specs.urgent_fixes',
     (tx) => tx.named('specs.urgent_fixes.remind_due')<{ orgId: string; id: string }>`
       select f.org_id as "orgId", f.id from urgent_fixes f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
-      where f.state = 'open' and p.archived_at is null and f.due_on <= ${today}::date and (f.owner_reminded_on is null or f.admins_reminded_on is null)
+      where f.state = 'open' and p.archived_at is null and not ${readOnlyRow(tx)} and f.due_on <= ${today}::date and (f.owner_reminded_on is null or f.admins_reminded_on is null)
         and (${after?.orgId ?? null}::uuid is null or (f.org_id, f.id) > (${after?.orgId ?? null}::uuid, ${after?.id ?? null}::uuid))
       order by f.org_id, f.id limit ${BATCH}`,
     { name: 'specs.urgent_fixes.remind_due' },
@@ -102,7 +103,7 @@ async function remindWeekly(env: Env, today: string, out: RemindersSent): Promis
     'specs.urgent_fixes',
     (tx) => tx.named('specs.urgent_fixes.weekly_projects')<{ orgId: string; projectId: string; key: string }>`
       select f.org_id as "orgId", f.project_id as "projectId", p.key from urgent_fixes f join spec_projects p on p.org_id = f.org_id and p.id = f.project_id
-      where f.state = 'open' and p.archived_at is null and f.due_on < ${today}::date group by 1, 2, 3 order by 1, 2`,
+      where f.state = 'open' and p.archived_at is null and not ${readOnlyRow(tx)} and f.due_on < ${today}::date group by 1, 2, 3 order by 1, 2`,
     { name: 'specs.urgent_fixes.weekly_projects' },
   )
   for (const p of projects) {

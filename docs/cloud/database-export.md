@@ -202,7 +202,8 @@ to such a file opens it in the web app, at the version and the lines it names.
 - **While a file is on its way**, the page says whether it is still being sent or already being read. Once all of it has arrived
   you can leave the page.
 - **What was not taken** says why: no file of the script, its end is missing, a damaged line, an archive with more than the
-  one file, too much text. The version before stays as it is.
+  one file, too much text. The version before stays as it is. A line is also damaged when an editor or a mail program broke
+  it in two: send the file as a .zip file, or run the script again.
 - **Hidden values.** What looks like a password, a key or a token is replaced before anything is stored, in every file, and
   the version lists the places. The uploaded file itself is deleted once it was read. Text that a rule does not recognise as
   a secret stays: look for such values yourself.

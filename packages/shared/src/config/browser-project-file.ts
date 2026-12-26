@@ -16,6 +16,7 @@
 
 import { z } from 'zod'
 import { parseSitePattern } from './browser-site-policy.ts'
+import { describeJsonProblem, scanJsonText } from './json-text.ts'
 
 /** The project file, read from `<project>/.nexgile/browser.json`. */
 export const BROWSER_PROJECT_FILE_NAME = 'browser.json'
@@ -432,11 +433,14 @@ export function parseBrowserProjectFile(text: string | undefined): ParsedBrowser
   const result: ParsedBrowserProjectFile = { valid: false, sites: [], groups: [], block: [], vaults: {}, environments: [], errors: [], warnings: [] }
   if (text === undefined) return result
 
+  const source = text.replace(/^﻿/, '')
   let raw: unknown
   try {
-    raw = JSON.parse(text.replace(/^﻿/, ''))
-  } catch (error) {
-    result.errors.push(`.nexgile/browser.json is not valid JSON: ${error instanceof Error ? error.message : String(error)}`)
+    raw = JSON.parse(source)
+  } catch {
+    // Not the engine's message: it names no line, and it repeats a word of the file, which can be a password without quotes
+    const { problem } = scanJsonText(source)
+    result.errors.push(!source.trim() ? '.nexgile/browser.json is empty.' : `.nexgile/browser.json is not valid JSON.${problem ? ` ${describeJsonProblem(problem)}` : ''}`)
     return result
   }
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
@@ -449,6 +453,9 @@ export function parseBrowserProjectFile(text: string | undefined): ParsedBrowser
   const file = raw as Record<string, unknown>
   const errors = result.errors
 
+  for (const { path, line } of scanJsonText(source).duplicates) {
+    errors.push(`${path}: this name is there twice (again at line ${line}). Only the last one counts; give each a name of its own.`)
+  }
   for (const key of Object.keys(file)) {
     if (!TOP_LEVEL_KEYS.has(key)) errors.push(`"${key}" is not a field of .nexgile/browser.json; it is ignored.`)
   }

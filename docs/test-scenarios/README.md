@@ -44,6 +44,7 @@ runners start).
 - [E15 Artifacts (#233, #234 to #300)](E15-artifacts.md)
 - [The whole product with 14 large open-source systems](open-source/README.md): one end-to-end story for each,
   every feature in each story, with DeepSeek (`bun run oss:harness`)
+- [Nexgile Studio, its Runtime and the Console](studio/README.md): scenarios as code, with an Excel sheet of what was seen
 - [Release-readiness checklist (DSK-07, #471)](release-checklist.md): the manual pass each release
   candidate goes through on every system before its stable release
 

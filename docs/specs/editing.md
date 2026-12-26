@@ -135,6 +135,7 @@ someone writes, imports or pastes at the top level of a document. A table inside
   selected (drag across them), either deletes the table. ArrowDown in the last row (or ArrowRight at the end of the
   last cell) of a table that ends the document puts the caret after it, where typing starts a paragraph; ArrowUp (or
   ArrowLeft) before a table that starts it does the same above. Ctrl+End and Ctrl+Home go there from anywhere.
+- **Three clicks** in a cell select that cell, also below its text; what is typed next replaces it.
 - **The table menu.** With the caret in a table, a **Table** button at its top-right corner (below the corner when
   there is no room above) opens the menu: Insert row above or below, Delete row, Insert column left or right, Delete
   column, Align left, centre or right (a tick shows the column's alignment; choosing it again takes it off), and

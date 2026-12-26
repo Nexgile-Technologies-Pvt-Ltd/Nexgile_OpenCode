@@ -692,6 +692,24 @@ describe('an answer', () => {
     expect((await mine(s)).questions.map((q) => q.kind)).toEqual(['number', 'last'])
   })
 
+  test('#1118: an answer that changes takes the further question nobody answered with it, and the new answer may get its own', async () => {
+    const s = await scene()
+    const i = await asked(s)
+    const further = { question: 'How long is a while?', context: 'The rule needs a number.', example: '', options: [] }
+    script = () => understood({ further })
+    await say(s, i.q[0]!, { answer: 'said', text: 'It takes a while.' })
+    await settle()
+    expect((await mine(s)).questions.map((q) => [q.kind, q.question])).toEqual([['further', further.question], ['number', LIMIT.question], ['last', LAST_EXPERT_QUESTION]])
+    // the person says something else before they answered it: a question about words they took back would only confuse
+    script = (prompt) => {
+      expect(prompt).toContain('one further question is possible.')
+      return understood({ sentences: [{ what: 'new', text: 'It takes 3 days.', words: '3 days' }], further: { ...further, question: 'Are these working days?' } })
+    }
+    await say(s, i.q[0]!, { answer: 'said', text: 'It takes 3 days.' })
+    await settle()
+    expect((await mine(s)).questions.map((q) => [q.kind, q.question, q.follows])).toEqual([['further', 'Are these working days?', i.q[0]!], ['number', LIMIT.question, null], ['last', LAST_EXPERT_QUESTION, null]])
+  })
+
   test('"I do not know, ask Purchasing" names who knows it, and the question goes to a person there', async () => {
     const s = await scene()
     const i = await asked(s)

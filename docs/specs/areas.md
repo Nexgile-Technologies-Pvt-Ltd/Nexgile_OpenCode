@@ -36,8 +36,9 @@ a role, and the features.
 | Edit the documents, decide suggestions, name versions | | | yes |
 | Create and change work items of the part's specs | | | yes |
 
-**New item** beside their work items asks for one of the part's specs: what has none belongs to no part. An Editor of a part does not make specs, move or delete features, approve, or write test cases: that needs a role on the
-whole project. The same goes for adding, renaming, replacing and deleting an [API contract](api-contracts.md), and for its **Changes** and
+**New item** beside their work items asks for one of the part's specs: what has none belongs to no part. An Editor of a part moves their items on the board, changes several at once and links what explains them. They
+do not make specs, move or delete features, change the roadmap's phases, check the links to the code, approve, or write test cases: that
+needs a role on the whole project. The same goes for adding, renaming, replacing and deleting an [API contract](api-contracts.md), and for its **Changes** and
 **Callers**. Its text is read, and written, like any other document.
 
 - Somebody has a role on the whole project **or** on a part, never both. Adding a person to the project's members takes the

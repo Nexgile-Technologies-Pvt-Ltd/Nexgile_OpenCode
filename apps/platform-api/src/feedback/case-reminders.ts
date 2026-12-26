@@ -16,6 +16,7 @@ import type { AppDeps } from '../http/deps.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import type { Logger } from '../observability/logger.ts'
+import { readOnlyRow } from '../specs/authz.ts'
 import { dayOf, settleReturn, THEME_CASES_FLAG } from './cases.ts'
 import type { FeedbackEnv } from './service.ts'
 import { readTheme, type ThemeRow } from './store.ts'
@@ -89,7 +90,7 @@ async function settleOne(env: CaseRemindersEnv, due: Due, shippedBefore: Date): 
       const theme = await readTheme(tx, due.themeId, { forUpdate: true })
       if (!theme || theme.status === 'archived') return null
       const [project] = await tx.named('specs.theme_cases.project')<{ key: string }>`
-        select key from spec_projects where org_id = ${tx.orgId} and id = ${theme.projectId} and archived_at is null`
+        select p.key from spec_projects p where p.org_id = ${tx.orgId} and p.id = ${theme.projectId} and p.archived_at is null and not ${readOnlyRow(tx)}`
       if (!project) return null
       const [row] = await tx.named('specs.theme_cases.row')<{ state: 'later' | 'yes'; laterOn: string | null; asked: boolean }>`
         select state, to_char(later_on, 'YYYY-MM-DD') as "laterOn",

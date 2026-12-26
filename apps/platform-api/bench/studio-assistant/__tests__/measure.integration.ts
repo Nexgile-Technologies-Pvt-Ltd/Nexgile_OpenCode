@@ -186,13 +186,15 @@ test('what the command needs is said before a model is called', async () => {
     run([...address, '--most-usd', 'much']),
     run(['--address', 'nowhere']),
     run([...address, '--thinking', 'hard']),
+    run([...address, '--kind', 'openai-compatible', '--key', 'OTHER_API_KEY']),
+    run([...address, '--kind', 'telepathy']),
     run(address, { TEST_DATABASE_URL: undefined }),
     // never a database of somebody else, whatever stands in the environment
     run(address, { TEST_DATABASE_URL: 'postgres://postgres:made-up@db.example.test:5432/postgres' }),
     run(address, { TEST_DATABASE_URL: 'postgres://postgres@127.0.0.1:1/postgres' }),
   ])
   expect(refused.map(({ code, out }) => [code, out])).toEqual(refused.map(() => [2, '']))
-  const wanted = ['ANTHROPIC_API_KEY is not set', 'There is no description nope.', '--at-once has to be', '--most-usd has to be', 'models.connections.claude.address', 'models.areas.studio.main.thinking', 'TEST_DATABASE_URL has to name', 'TEST_DATABASE_URL has to name', 'names does not answer']
+  const wanted = ['ANTHROPIC_API_KEY is not set', 'There is no description nope.', '--at-once has to be', '--most-usd has to be', 'models.connections.vendor.address', 'models.areas.studio.main.thinking', 'OTHER_API_KEY is not set', 'models.connections.vendor.kind', 'TEST_DATABASE_URL has to name', 'TEST_DATABASE_URL has to name', 'names does not answer']
   for (const [at, { err }] of refused.entries()) expect(err).toContain(wanted[at]!)
   expect(vendors.seen).toEqual([])
 }, 60_000)

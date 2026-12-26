@@ -50,6 +50,17 @@ regexes = [
 ]
 
 [[allowlists]]
+description = "infra/dev/fly-workspaces.env: the token of the developers' relay and the deploy tokens of the developers' two Fly.io apps (nexgile-dev-runners, nexgile-dev-egress), for `bun run local:dev --workspaces`. These are real secrets, in the repository by the owner's decision of 2026-12-26 (docs/cloud/fly.md, 'Developers' workspaces'), which sets aside the rule above for these three values only. They open the developers' apps and nothing of staging. Each regex is a whole line of that file: its variable's name and its value's shape (32 bytes of hex for the relay; a Fly.io token of two parts for an app), so any other line, or another kind of value under these names, is still found. Nothing else may be added to that file without the same decision."
+condition = "AND"
+paths = ['''^infra/dev/fly-workspaces\.env$''']
+regexTarget = "line"
+regexes = [
+  '''(?:^|\n)WORKSPACES_RELAY_TOKEN=[0-9a-f]{64}$''',
+  '''(?:^|\n)WORKSPACES_FLY_RUNNERS_TOKEN=FlyV1 fm2_[A-Za-z0-9+/=_]{100,900},fm2_[A-Za-z0-9+/=_]{20,900}$''',
+  '''(?:^|\n)WORKSPACES_FLY_EGRESS_TOKEN=FlyV1 fm2_[A-Za-z0-9+/=_]{100,900},fm2_[A-Za-z0-9+/=_]{20,900}$''',
+]
+
+[[allowlists]]
 description = "CLAUDE.md: the fixed API tokens of the eight development people (.test addresses), which apps/platform-api/src/modules/api-tokens/dev-token.ts derives from each address. Listed for automated tests at the owner's request of 2026-12-18; each opens only its person's development organisation."
 condition = "AND"
 paths = ['''^CLAUDE\.md$''']

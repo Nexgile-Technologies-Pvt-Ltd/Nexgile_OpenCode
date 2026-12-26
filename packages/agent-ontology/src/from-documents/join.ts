@@ -168,7 +168,9 @@ export function readComparison(answer: Record<string, unknown>, count: number): 
   const about = (value: unknown): string | null => (typeof value === 'string' && value.trim() !== '' && value.length <= 200 && !/[\p{Cc}\p{Cf}]/u.test(value) && !speaksToModel(value, 'document') ? value.trim() : null)
   const pair = (one: unknown, two: unknown, words: unknown): Pair[] => { const [a, b] = [numberOf(one), numberOf(two)]; return a === null || b === null || a === b ? [] : [{ one: a, two: b, about: about(words) }] }
   const same = (Array.isArray(answer.same) ? answer.same : []).filter(Array.isArray).map((group: unknown[]) => [...new Set(group.flatMap((one) => numberOf(one) ?? []))]).filter((group) => group.length > 1)
-  const against = records(answer.against).flatMap(({ rules, about: words }) => (Array.isArray(rules) && rules.length >= 2 ? rules.flatMap((one, index) => rules.slice(index + 1).flatMap((two) => pair(one, two, words))) : []))
+  /** One number alone or twice: two sentences of this one rule do not fit together. */
+  const within = (one: unknown, words: unknown): Pair[] => { const rule = numberOf(one); return rule === null ? [] : [{ one: rule, two: rule, about: about(words) }] }
+  const against = records(answer.against).flatMap(({ rules, about: words }) => (!Array.isArray(rules) ? [] : new Set(rules).size === 1 ? within(rules[0], words) : rules.flatMap((one, index) => rules.slice(index + 1).flatMap((two) => pair(one, two, words)))))
   const exceptions = records(answer.exceptions).flatMap(({ exception, of }) => pair(exception, of, null))
   return { same, against, exceptions, invented }
 }
@@ -200,8 +202,9 @@ export function join(rules: readonly FoundRule[], compared: readonly Compared[],
   const once = new Set<string>()
   for (const { one, two, about } of against) {
     const [left, right] = [end(one), end(two)]
-    if (left === right || once.has(`${Math.min(left, right)} ${Math.max(left, right)}`)) continue
+    if ((left === right && one !== two) || once.has(`${Math.min(left, right)} ${Math.max(left, right)}`)) continue
     once.add(`${Math.min(left, right)} ${Math.max(left, right)}`)
+    if (left === right) { if (all[left]!.statements.length > 1) points[left]!.push(contradictionWithin(all[left]!, about)); continue }
     for (const [own, other] of [[left, right], [right, left]] as const) points[own]!.push(contradiction(all[own]!, all[other]!, about, versions))
   }
   for (const { one, two } of exceptions) {
@@ -217,11 +220,16 @@ export function join(rules: readonly FoundRule[], compared: readonly Compared[],
 /** Both have a number, so another number is another limit and not a detail that one of them leaves out. */
 const bothLimit = (one: FoundRule, two: FoundRule): boolean => numbersOf(one) !== '' && numbersOf(two) !== ''
 
-/** Of two rules with several sentences the two that share the most words: those are what the question is about. */
+/**
+ * Of two rules with several sentences the two that share the most words: those are what the question is about. A sentence that both rules
+ * have contradicts nothing, so it is taken only when there is no other one.
+ */
 function nearest(own: FoundRule, other: FoundRule): Statement {
   const words = (statement: Statement) => new Set((wordsOf(statement).toLowerCase().match(/\p{L}{3,}/gu) ?? []).map((word) => word.replace(/s$/, '')))
   const mine = own.statements.map(words)
-  const scored = other.statements.map((statement) => { const its = words(statement); return { statement, score: Math.max(...mine.map((one) => [...one].filter((word) => its.has(word)).length / (one.size + its.size || 1))) } })
+  const both = new Set(own.statements.map(({ found }) => signsOf(found.sentence)))
+  const differ = other.statements.filter(({ found }) => !both.has(signsOf(found.sentence)))
+  const scored = (differ.length > 0 ? differ : other.statements).map((statement) => { const its = words(statement); return { statement, score: Math.max(...mine.map((one) => [...one].filter((word) => its.has(word)).length / (one.size + its.size || 1))) } })
   return scored.reduce((best, one) => (one.score > best.score ? one : best)).statement
 }
 
@@ -233,6 +241,16 @@ function contradiction(own: FoundRule, other: FoundRule, about: string | null, v
     code: 'contradiction',
     risk: 'high',
     text: `${version ? 'Another version of the same text says something else' : 'Another sentence contradicts this one'}, in ${nameOfPlace(its)}: “${shortly(its)}”${about ? ` It is about: ${about.replace(/[.\s]+$/, '')}.` : ''} Which one holds? Take the other one out.`,
+  }
+}
+
+/** Two sentences that stand in one rule, because they answer the same question, and answer it differently. */
+function contradictionWithin({ statements }: FoundRule, about: string | null): OpenPoint {
+  return {
+    kind: 'question',
+    code: 'contradiction',
+    risk: 'high',
+    text: `Two sentences of this rule contradict each other: ${statements.slice(0, 6).map((one) => `“${shortly(one)}”`).join(' / ')}${about ? ` It is about: ${about.replace(/[.\s]+$/, '')}.` : ''} Which one holds?`,
   }
 }
 

@@ -121,7 +121,7 @@ describe('the list that comes with the program', () => {
   const key = { env: 'KEY' }
 
   /** Models of the list itself, so that a newer Pi with other models does not break the test. */
-  const firstPriced = async (provider: 'anthropic' | 'openai' | 'amazon-bedrock' | 'google-vertex') => {
+  const firstPriced = async (provider: 'anthropic' | 'openai' | 'amazon-bedrock' | 'google-vertex' | 'deepseek') => {
     const { getBuiltinModels } = await import('@earendil-works/pi-ai/providers/all')
     return getBuiltinModels(provider).find(model => model.cost.input > 0 && model.cost.output > 0)!
   }
@@ -137,6 +137,16 @@ describe('the list that comes with the program', () => {
     const listed = await listedModel(of(connection), known.id)
     expect(listed!.prices).toMatchObject({ input: fromNumber(known.cost.input), output: fromNumber(known.cost.output), from: 'list' })
     expect(listed!.contextTokens).toBe(known.contextWindow)
+  })
+
+  test('a vendor with an API like Anthropic\'s is known by its address, and what is known of its models holds there too', async () => {
+    const known = await firstPriced('deepseek')
+    const at = (address: string, name: string) => listedModel(of({ kind: 'anthropic', address, key }), name)
+    expect(await at('https://api.deepseek.com/anthropic', known.id)).toMatchObject({ contextTokens: known.contextWindow, reasoning: true, compat: undefined, thinkingLevelMap: undefined })
+    expect(await at('https://api.anthropic.com', known.id)).toBeNull()
+    // a program of the customer's own in front of Anthropic's models
+    const claude = await firstPriced('anthropic')
+    expect(await at('https://models.example.test/anthropic', claude.id)).toMatchObject({ contextTokens: claude.contextWindow })
   })
 
   test('a model that the list does not know, or a server that nobody knows, has none', async () => {

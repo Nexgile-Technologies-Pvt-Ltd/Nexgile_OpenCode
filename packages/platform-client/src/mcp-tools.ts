@@ -1724,7 +1724,7 @@ const SubmitFeedbackInput = z.strictObject({
     .min(1)
     .max(SPECS_MCP_LIMITS.feedbackBodyChars * 2)
     .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
-    .describe('What happened or what is missing, 1 to 10000 characters of Markdown'),
+    .describe('What happened or what is missing, 1 to 10000 characters of plain text: the team reads it as you send it, so marks such as ** and # stay visible'),
   metadata: FeedbackMetadata.optional().describe('Flat string, number and boolean values the team can filter by (app version, page, environment), at most 4 KB as JSON'),
   requestId: RequestId.optional(),
 })
@@ -2626,20 +2626,20 @@ const ReadDocumentsOutput = z.strictObject({
   parts: z.number().int().min(0),
 })
 const FoundEntries = z.strictObject({
-  entries: z.array(FoundEntryName).min(1).max(STUDIO_ASSISTANT_LIMITS.draftFiles).describe('Their names: rule/refund-limit'),
+  entries: z.array(FoundEntryName).max(STUDIO_ASSISTANT_LIMITS.draftFiles).describe('Their names: rule/refund-limit'),
   owner: z.string().max(200).regex(/^role:[a-z0-9][a-z0-9-]*$/, { message: 'is not a role such as role:finance-head' }).describe('The role that is responsible for them, such as role:finance-head, when they name none'),
   valid_from: Day.optional().describe('From which day those hold whose document names no day'),
 })
+/** Each of the three lists may be empty: many models write an empty list where they mean nothing. All three empty is refused by the call itself. */
 const ProposePackageChangeInput = z.strictObject({
   summary: z.string().trim().min(1).max(STUDIO_ASSISTANT_LIMITS.summaryChars).refine(multiLine, { message: 'must not contain control characters' }).describe('What the whole draft does, in the language of the person, in one to three sentences'),
   files: z
     .array(z.strictObject({ path: PackagePath, content: z.string().max(STUDIO_PROJECT_LIMITS.fileBytes).describe('The whole new text of the file') }))
-    .min(1)
     .max(STUDIO_ASSISTANT_LIMITS.draftFiles)
     .optional()
     .describe('Files to write, each as a whole'),
   found: FoundEntries.optional().describe('Entries that were found in the documents and go in as they are, with their sentences. You do not write their files'),
-  deleted: z.array(PackagePath).min(1).max(STUDIO_ASSISTANT_LIMITS.draftFiles).optional().describe('Files to delete'),
+  deleted: z.array(PackagePath).max(STUDIO_ASSISTANT_LIMITS.draftFiles).optional().describe('Files to delete'),
 })
 const ProposePackageChangeOutput = z.strictObject({
   round: z.number().int().min(1).max(STUDIO_ASSISTANT_LIMITS.rounds),

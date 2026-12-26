@@ -186,6 +186,9 @@ export function decodeActivityCursor(cursor: string | undefined): string | null 
   return m[1] as string
 }
 
+/** What an item was linked to may be outside the part of the project that a person sees (SGN-7): they are told of the link, not of its target. */
+const CONTEXT_VERBS = ['specs.work_item.context_linked', 'specs.work_item.context_unlinked'] as const
+
 /**
  * The project's activity, newest first (by id, the order the rows were written). The id is read as text, so the
  * order names the column (`a.id`): a bare `order by id` would sort the text alias (99 before 100).
@@ -194,7 +197,9 @@ export async function listActivity(tx: OrgTx, projectId: string, page: { limit: 
   const before = decodeActivityCursor(page.cursor)
   const rows = await tx.named('specs.activity.list')<ShownActivity>`
     select a.id::text as id, a.verb, a.object_type as "objectType", a.object_id as "objectId", a.source, a.source_ref as "sourceRef",
-           a.chain_depth as "chainDepth", a.actor_user_id as "actorUserId", a.spec_id as "specId", a.data, a.at, nullif(left(u.display_name, 200), '') as "actorName",
+           a.chain_depth as "chainDepth", a.actor_user_id as "actorUserId", a.spec_id as "specId",
+           case when a.verb = any(${`{${CONTEXT_VERBS.join(',')}}`}::text[]) and not (select public.area_open()) then a.data - 'targetId' else a.data end as data,
+           a.at, nullif(left(u.display_name, 200), '') as "actorName",
            (select g.email_domain from org_guests g
              where g.org_id = a.org_id and g.user_id = a.actor_user_id and g.created_at <= a.at and (g.ended_at is null or g.ended_at >= a.at)
              order by g.created_at desc limit 1) as "guestDomain"

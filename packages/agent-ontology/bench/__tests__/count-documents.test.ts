@@ -76,6 +76,24 @@ describe('the count, with small maps made by hand', () => {
     const { rules } = await count(rule('Returns', 'Returns are possible within 30 days.', { asks: [value('in_time', 'In time', 'yes_no')], gives: allowed, rows: [row(['in_time is yes'], 'yes')], otherwise: 'no' }))
     expect(rules.incomplete).toEqual(['Returns within 30 days (without: at_most 30 days)'])
   })
+  test('a limit can be the value that a rule gives, on the side that its sentence names', async () => {
+    const most = (number: number) => rule('Days', `Returns are possible within ${number} days.`, { asks: [value('kind', 'Kind', 'choice')], gives: value('days', 'Most days', 'number:days'), rows: [row(['kind is shoes'], String(number))] })
+    expect((await count(CLERK, LEAD, most(30))).rules).toEqual({ right: 3, found: 3, incomplete: [], missing: [] })
+    const least = { ...RIGHT, rules: [{ ...RIGHT.rules[2]!, bounds: ['at_least 30 days'] }] }
+    expect(countDocuments(least, documents, await draft(most(30))).rules.incomplete).toEqual(['Returns within 30 days (without: at_least 30 days)'])
+    expect(countDocuments(least, documents, await draft(most(30))).drafts.wrong).toMatchObject([{ why: 'other_limit' }])
+    const bare = [{ name: 'orders.txt', text: 'The limit for a return is 30 days.' }]
+    const open = await draftFromDocuments({ documents: bare, model: careful(answer([{ ...most(30), quotes: [{ block: 1, quote: 'The limit for a return is 30 days.' }] } as SaidRule])), readAt: '2026-12-25T00:00:00Z' })
+    for (const bound of ['at_least 30 days', 'at_most 30 days']) expect(countDocuments({ rules: [{ rule: 'x', quote: 'The limit for a return is 30 days.', bounds: [bound] }] }, bare, open).rules.found).toBe(1)
+  })
+  test('people are found with where they work, and two in one draft are both', async () => {
+    const text = [{ name: 'a.txt', text: 'Clerks in customer service decide up to 100 euros. The manager and the system owner approve orders of more than 100 euros.' }]
+    const by2 = (who: string, quote: string, ask: string) => rule('Who', quote, { asks: [amount], gives: by, rows: [row([ask], who)] })
+    const [low, high] = ['Clerks in customer service decide up to 100 euros.', 'The manager and the system owner approve orders of more than 100 euros.']
+    const drafts = await draftFromDocuments({ documents: text, model: careful(answer([by2('Clerks in customer service', low!, 'amount at_most 100'), by2('manager and system owner', high!, 'amount more 100')])), readAt: '2026-12-25T00:00:00Z' })
+    const found = (quote: string, who: string) => countDocuments({ rules: [{ rule: who, quote, who }] }, text, drafts).rules.found
+    expect([found(low!, 'clerk'), found(high!, 'manager'), found(high!, 'system owner'), found(low!, 'customer service'), found(high!, 'team lead')]).toEqual([1, 1, 1, 1, 0])
+  })
   test('a sentence that is no rule, and one that is only usually so', async () => {
     const drafts = await draft(rule('The room', 'The room is on the second floor.'), rule('Sent', 'Orders are usually sent on the same day.'))
     // As if the word had not been noticed
@@ -237,11 +255,11 @@ describe('the measured run', () => {
   test('each procedure is counted, and the report has the model, the cost, the targets and every miss', async () => {
     const options = { procedures: [refunds!, party!], model: model(), price: { input: '3', output: '15', currency: 'USD' }, readAt: 'x' }
     const measured = await measureDocuments(options)
-    expect(measured).toMatchObject({ models: ['test-model-1'], prompt: 'from-documents/1', usage: { questions: 3 }, cost: { currency: 'USD' } })
+    expect(measured).toMatchObject({ models: ['test-model-1'], prompt: 'from-documents/2', usage: { questions: 3 }, cost: { currency: 'USD' } })
     expect(measured.procedures[0]!.count).toMatchObject({ rules: { right: 14, found: 14 }, drafts: { all: 16, computed: 12, also: 3, wrong: [] }, contradictions: { planted: 1, found: 1 }, gaps: { planted: 3, found: 3 }, unclear: { planted: 1, marked: 1, asRule: 0 }, quotes: { all: 19, inDocument: 19 } })
     expect(metAll(measured)).toBe(true)
     const said = sayMeasured(measured, '2026-12-25')
-    expect(said).toStartWith('Measured on 2026-12-25 with test-model-1, questions from-documents/1: 3 questions, ')
+    expect(said).toStartWith('Measured on 2026-12-25 with test-model-1, questions from-documents/2: 3 questions, ')
     expect(said).toContain('| refunds | 14 of 14 | 0 | 0 | 16 | 12 | 3 | 0 | 1 of 1 | 1 | 3 of 3 | 1 of 1 |')
     expect(said).toContain('| Right rules that were found | 14 of 14 (100.0%) | at least 85% | yes |')
     const estimate = estimateMeasured(options.procedures, options.price)

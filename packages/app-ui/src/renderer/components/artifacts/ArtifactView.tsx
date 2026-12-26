@@ -915,9 +915,10 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   // ART-41: Send a copy… and Publish to Claude, of the version shown
   const shareMenu = useArtifactShareMenu(activeWorkspaceId, config, shownVersionN ?? viewing)
-  const viewActions = React.useMemo((): ArtifactViewActions => ({ writable, besideSessionId }), [writable, besideSessionId])
   const canEdit = writable && Boolean(editorKind) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
   const canEditInPlace = writable && Boolean(selectionKindFor(config?.type ?? '')) && !edit && tab === 'preview' && state.kind === 'ready' && content !== null && shownVersionN === current && viewing === current
+  const pointing = commentMode || (editMode && canEditInPlace)
+  const viewActions = React.useMemo((): ArtifactViewActions => ({ writable, besideSessionId, pointing }), [writable, besideSessionId, pointing])
 
   // Blank Doc (ART-29) opens straight into editing, once
   const [editOnOpen, setEditOnOpen] = useAtom(artifactEditOnOpenAtom)

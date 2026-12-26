@@ -25,6 +25,7 @@ export type EditContextKey =
   | 'add-label'
   | 'edit-views'
   | 'edit-tool-icons'
+  | 'add-automation'
   | 'automation-config'
 
 /**
@@ -54,5 +55,6 @@ export const EDIT_CHANNELS: Record<EditContextKey, string> = {
   'add-label': RPC_CHANNELS.labels.CREATE,
   'edit-views': RPC_CHANNELS.views.SAVE,
   'edit-tool-icons': RPC_CHANNELS.appearance.SET_RICH_TOOL_DESCRIPTIONS,
+  'add-automation': RPC_CHANNELS.automations.CREATE_SCHEDULE,
   'automation-config': RPC_CHANNELS.automations.CREATE_SCHEDULE,
 }

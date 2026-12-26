@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import { inTurns, Turns } from '../../clock/index.ts'
 import { longestStop } from '../../testing/standstill.ts'
 import { cleanedValue, secretCleaner, withoutSecrets } from '../index.ts'
-import { valueCleaned } from '../without.ts'
+import { valueCleaned, withoutMasked } from '../without.ts'
 
 /** Signs that each way of writing changes, around a piece that no way does. */
 const SECRET = `p/+"Kq7Marker"%&='<\\é 💶x`
@@ -161,5 +161,22 @@ describe('a secret in the text of somebody else', () => {
       expect(clean(text)).toBe(text)
     }
     expect(performance.now() - began).toBeLessThan(5_000)
+  })
+})
+
+describe('a key that a vendor shows in part', () => {
+  const key = 'sk-made0up0key0021f'
+  test.each([
+    ['Your api key: ****021f is invalid', 'Your api key: [secret] is invalid'],
+    ['Incorrect API key provided: sk-made*****************021f.', 'Incorrect API key provided: [secret].'],
+    ['key sk-m...21f, key sk-made…, key …1f', 'key [secret], key [secret], key [secret]'],
+  ])('%s', (said, clean) => expect(withoutMasked(said, [key])).toBe(clean))
+
+  test('other stars and dots stay, and so does a single sign', () => {
+    for (const said of ['** 021f **', 'wait...', '…f', '***other***', 'a...b', 'It is 021f', '***']) expect(withoutMasked(said, [key])).toBe(said)
+    expect(withoutMasked('****021f', [])).toBe('****021f')
+    const began = performance.now()
+    withoutMasked('a'.repeat(200_000) + '*'.repeat(200_000), [key])
+    expect(performance.now() - began).toBeLessThan(2_000)
   })
 })

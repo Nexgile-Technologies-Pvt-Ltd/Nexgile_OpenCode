@@ -219,6 +219,12 @@ describe('the tools clients see', () => {
     }
   })
 
+  test('#1118: submit_feedback does not ask for Markdown: the inbox shows every text of feedback as plain text, marks and all', async () => {
+    const tool = (await listedTools(false)).find((t) => t.name === 'submit_feedback') as { inputSchema: { properties: { body: { description: string } } } }
+    expect(tool.inputSchema.properties.body.description).not.toMatch(/markdown/i)
+    expect(tool.inputSchema.properties.body.description).toContain('plain text')
+  })
+
   test('docs/specs/mcp.md describes every tool and keeps a Changes list', () => {
     const doc = readFileSync(join(REPO, 'docs/specs/mcp.md'), 'utf8')
     for (const name of Object.keys(SPECS_MCP_TOOLS)) expect(doc).toContain(`### \`${name}\``)

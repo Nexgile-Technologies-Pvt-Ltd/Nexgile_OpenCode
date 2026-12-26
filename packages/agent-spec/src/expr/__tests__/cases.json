@@ -258,6 +258,108 @@
           "type": {
             "kind": "decimal"
           }
+        },
+        "bills": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "id": {
+                  "type": {
+                    "kind": "text"
+                  }
+                },
+                "customer": {
+                  "type": {
+                    "kind": "text"
+                  }
+                },
+                "amount": {
+                  "type": {
+                    "kind": "money",
+                    "currency": "EUR"
+                  }
+                },
+                "due": {
+                  "type": {
+                    "kind": "date"
+                  }
+                },
+                "seen": {
+                  "type": {
+                    "kind": "time"
+                  }
+                },
+                "status": {
+                  "type": {
+                    "kind": "text",
+                    "oneOf": [
+                      "open",
+                      "paid"
+                    ]
+                  }
+                },
+                "count": {
+                  "type": {
+                    "kind": "whole"
+                  }
+                },
+                "paid": {
+                  "type": {
+                    "kind": "boolean"
+                  }
+                },
+                "discount": {
+                  "type": {
+                    "kind": "decimal"
+                  },
+                  "optional": true
+                },
+                "cost": {
+                  "type": {
+                    "kind": "money",
+                    "currency": null,
+                    "currencyField": "currency"
+                  }
+                },
+                "currency": {
+                  "type": {
+                    "kind": "text"
+                  }
+                },
+                "place": {
+                  "type": {
+                    "kind": "object",
+                    "fields": {
+                      "city": {
+                        "type": {
+                          "kind": "text"
+                        }
+                      },
+                      "zip": {
+                        "type": {
+                          "kind": "text"
+                        },
+                        "optional": true
+                      }
+                    }
+                  },
+                  "optional": true
+                }
+              }
+            },
+            "most": 50
+          }
+        },
+        "counts": {
+          "type": {
+            "kind": "list",
+            "of": {
+              "kind": "whole"
+            },
+            "least": 1
+          }
         }
       }
     },
@@ -396,7 +498,74 @@
       },
       "large": "999999999999999999.999999",
       "iban": "DE89 3704 0044 0532 0130 00",
-      "unit-price": "7.5"
+      "unit-price": "7.5",
+      "bills": [
+        {
+          "id": "b-1",
+          "customer": "ada",
+          "amount": "100.10",
+          "due": "2027-03-01",
+          "seen": "2027-03-01T10:00:00Z",
+          "status": "open",
+          "count": 2,
+          "paid": false,
+          "cost": "5.00",
+          "currency": "EUR",
+          "discount": "0.5",
+          "place": {
+            "city": "Bonn",
+            "zip": "53111"
+          }
+        },
+        {
+          "id": "b-2",
+          "customer": "Bob",
+          "amount": "0.20",
+          "due": "2027-01-15",
+          "seen": "2027-03-01T10:00:00+02:00",
+          "status": "paid",
+          "count": 1,
+          "paid": true,
+          "cost": "7.00",
+          "currency": "USD",
+          "place": {
+            "city": "Ulm"
+          }
+        },
+        {
+          "id": "b-3",
+          "customer": "ada",
+          "amount": "100.1",
+          "due": "2027-02-01",
+          "seen": "2027-02-28T10:00:00Z",
+          "status": "open",
+          "count": 5,
+          "paid": false,
+          "cost": "1.00",
+          "currency": "EUR",
+          "discount": null
+        },
+        {
+          "id": "b-4",
+          "customer": "Zoe",
+          "amount": "30.00",
+          "due": "2027-03-01",
+          "seen": "2027-03-02T10:00:00Z",
+          "status": "open",
+          "count": 3,
+          "paid": true,
+          "cost": "9.00",
+          "currency": "EUR",
+          "discount": "0.25",
+          "place": null
+        }
+      ],
+      "counts": [
+        3,
+        1,
+        3,
+        2
+      ]
     },
     "output": {
       "status": "booked"
@@ -749,6 +918,87 @@
     {"id": "matches-13", "text": "matches(\"\", \"^$\")", "gives": true},
     {"id": "matches-14", "text": "matches(\"a\\nb\", \"^b\")", "gives": false},
     {"id": "matches-15", "text": "matches(\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!\", \"^(a+)+$\")", "gives": false},
-    {"id": "matches-16", "text": "matches(\"😀\", \"^.$\")", "gives": true}
+    {"id": "matches-16", "text": "matches(\"😀\", \"^.$\")", "gives": true},
+    {"id": "where-1", "text": "pick(where(${input.bills}, \"status\", \"==\", \"open\"), \"id\")", "gives": ["b-1", "b-3", "b-4"]},
+    {"id": "where-2", "text": "pick(where(${input.bills}, \"amount\", \">\", 30), \"id\")", "gives": ["b-1", "b-3"]},
+    {"id": "where-3", "text": "pick(where(${input.bills}, \"amount\", \">=\", 30.00), \"id\")", "gives": ["b-1", "b-3", "b-4"]},
+    {"id": "where-4", "text": "pick(where(${input.bills}, \"due\", \"<\", 2027-03-01), \"id\")", "gives": ["b-2", "b-3"]},
+    {"id": "where-5", "text": "pick(where(${input.bills}, \"seen\", \"<=\", 2027-03-01T08:00:00Z), \"id\")", "gives": ["b-2", "b-3"]},
+    {"id": "where-6", "text": "pick(where(${input.bills}, \"customer\", \"!=\", \"ada\"), \"id\")", "gives": ["b-2", "b-4"]},
+    {"id": "where-7", "text": "pick(where(${input.bills}, \"discount\"), \"discount\")", "gives": ["0.5", "0.25"]},
+    {"id": "where-8", "text": "pick(where(${input.bills}, \"discount\", \"!=\", 0.5), \"id\")", "gives": ["b-4"]},
+    {"id": "where-9", "text": "pick(where(${input.bills}, \"place.city\", \"==\", \"Ulm\"), \"id\")", "gives": ["b-2"]},
+    {"id": "where-10", "text": "pick(where(${input.bills}, \"paid\", \"==\", true), \"id\")", "gives": ["b-2", "b-4"]},
+    {"id": "where-11", "text": "where(${input.amounts}, \">\", 0.1)", "gives": ["0.2", "0.3"]},
+    {"id": "where-12", "text": "where(${input.places}, \"!=\", \"a\")", "gives": ["b"]},
+    {"id": "where-13", "text": "where(${input.bills}, \"customer\", \"==\", \"nobody\")", "gives": []},
+    {"id": "where-14", "text": "len(where(${input.bills}, \"customer\", \"==\", lower(\"ADA\")))", "gives": 2},
+    {"id": "where-15", "text": "where(${input.bills}, \"status\", \"==\", \"late\")", "refused": "never_equal"},
+    {"id": "where-16", "text": "where(${input.bills}, \"state\", \"==\", \"open\")", "refused": "unknown_field"},
+    {"id": "where-17", "text": "where(${input.bills}, \"customer\", \">\", \"a\")", "refused": "wrong_type"},
+    {"id": "where-18", "text": "where(${input.bills}, \"amount\", \">\", \"30\")", "refused": "wrong_type"},
+    {"id": "where-19", "text": "where(${input.bills}, \"amount\", \"=\", 30)", "refused": "wrong_arguments"},
+    {"id": "where-20", "text": "where(${input.bills}, ${input.note}, \"==\", \"x\")", "refused": "wrong_arguments"},
+    {"id": "where-21", "text": "where(${input.amounts}, \"amount\")", "refused": "wrong_arguments"},
+    {"id": "where-22", "text": "where(${input.bills}, \"amount\", \">\", ${input.dollars})", "refused": "wrong_currency"},
+    {"id": "where-23", "text": "where(${input.bills}, \"cost\", \">\", 5)", "refused": "wrong_currency"},
+    {"id": "where-24", "text": "pick(where(where(${input.bills}, \"currency\", \"==\", \"EUR\"), \"cost\", \">\", 4), \"cost\")", "gives": ["5.00", "9.00"]},
+    {"id": "where-25", "text": "where(${input.bills}, \"place\", \"==\", \"Ulm\")", "refused": "wrong_type"},
+    {"id": "where-26", "text": "where(${input.amount}, \"==\", 5)", "refused": "wrong_type"},
+    {"id": "where-27", "text": "where(${input.bills}, \"status\", \"==\")", "refused": "wrong_arguments"},
+    {"id": "sort-1", "text": "pick(sort(${input.bills}, \"amount\"), \"id\")", "gives": ["b-2", "b-4", "b-1", "b-3"]},
+    {"id": "sort-2", "text": "pick(sort(${input.bills}, \"amount\", \"down\"), \"id\")", "gives": ["b-1", "b-3", "b-4", "b-2"]},
+    {"id": "sort-3", "text": "pick(sort(${input.bills}, \"due\", \"up\"), \"id\")", "gives": ["b-2", "b-3", "b-1", "b-4"]},
+    {"id": "sort-4", "text": "pick(sort(${input.bills}, \"customer\"), \"customer\")", "gives": ["ada", "ada", "Bob", "Zoe"]},
+    {"id": "sort-5", "text": "sort(${input.counts})", "gives": [1, 2, 3, 3]},
+    {"id": "sort-6", "text": "sort(${input.days}, \"down\")", "gives": ["2027-05-01", "2026-12-31"]},
+    {"id": "sort-7", "text": "sort(${input.tags})", "gives": ["Café", "urgent", "vip"]},
+    {"id": "sort-8", "text": "sort(${input.bills}, \"cost\")", "fails": "wrong_currency"},
+    {"id": "sort-9", "text": "sort(${input.bills}, \"discount\")", "fails": "missing"},
+    {"id": "sort-10", "text": "sort(${input.bills})", "refused": "wrong_arguments"},
+    {"id": "sort-11", "text": "sort(${input.bills}, \"amount\", \"downwards\")", "refused": "wrong_arguments"},
+    {"id": "sort-12", "text": "sort(${input.bills}, \"paid\")", "refused": "wrong_type"},
+    {"id": "sort-13", "text": "sort(${input.nothing})", "gives": []},
+    {"id": "sort-14", "text": "sort(${input.places})", "fails": "missing"},
+    {"id": "first-1", "text": "first(${input.counts}, 2)", "gives": [3, 1]},
+    {"id": "first-2", "text": "first(${input.counts}, 100)", "gives": [3, 1, 3, 2]},
+    {"id": "first-3", "text": "first(${input.counts}, 0)", "refused": "wrong_arguments"},
+    {"id": "first-4", "text": "first(${input.counts}, ${input.quantity} - 3)", "gives": []},
+    {"id": "first-5", "text": "first(${input.counts}, ${input.quantity} - 4)", "fails": "wrong_value"},
+    {"id": "first-6", "text": "first(${input.counts}, 1.5)", "refused": "wrong_type"},
+    {"id": "first-7", "text": "pick(first(sort(${input.bills}, \"amount\", \"down\"), 1), \"id\")", "gives": ["b-1"]},
+    {"id": "unique-1", "text": "unique(${input.counts})", "gives": [3, 1, 2]},
+    {"id": "unique-2", "text": "pick(unique(${input.bills}, \"customer\"), \"id\")", "gives": ["b-1", "b-2", "b-4"]},
+    {"id": "unique-3", "text": "pick(unique(${input.bills}, \"amount\"), \"id\")", "gives": ["b-1", "b-2", "b-4"]},
+    {"id": "unique-4", "text": "unique(${input.bills}, \"place\")", "refused": "wrong_type"},
+    {"id": "unique-5", "text": "len(unique(${input.bills}, \"cost\"))", "gives": 4},
+    {"id": "pick-1", "text": "pick(${input.bills}, \"amount\")", "gives": ["100.10", "0.20", "100.1", "30.00"]},
+    {"id": "pick-2", "text": "max(pick(${input.bills}, \"amount\"))", "gives": "100.10"},
+    {"id": "pick-3", "text": "pick(${input.bills}, \"discount\")", "fails": "missing"},
+    {"id": "pick-4", "text": "pick(${input.bills}, \"cost\")", "refused": "wrong_currency"},
+    {"id": "pick-5", "text": "pick(${input.bills}, \"constructor\")", "refused": "unknown_field"},
+    {"id": "pick-6", "text": "pick(${input.bills}, \"place.zip\")", "fails": "missing"},
+    {"id": "pick-7", "text": "contains(pick(${input.bills}, \"status\"), \"paid\")", "gives": true},
+    {"id": "sum-1", "text": "sum(${input.amounts})", "gives": "0.6"},
+    {"id": "sum-2", "text": "sum(${input.counts})", "gives": 9},
+    {"id": "sum-3", "text": "sum(${input.bills}, \"amount\")", "gives": "230.40"},
+    {"id": "sum-4", "text": "sum(${input.bills}, \"amount\") > 230.39", "gives": true},
+    {"id": "sum-5", "text": "sum(${input.bills}, \"amount\") + ${input.dollars}", "refused": "wrong_currency"},
+    {"id": "sum-6", "text": "sum(${input.nothing})", "gives": "0"},
+    {"id": "sum-7", "text": "sum(where(${input.bills}, \"customer\", \"==\", \"nobody\"), \"amount\")", "gives": "0"},
+    {"id": "sum-8", "text": "sum(${input.bills}, \"cost\")", "fails": "wrong_currency"},
+    {"id": "sum-9", "text": "sum(where(${input.bills}, \"currency\", \"==\", \"EUR\"), \"cost\")", "gives": "15.00"},
+    {"id": "sum-10", "text": "sum(where(${input.bills}, \"currency\", \"==\", \"CHF\"), \"cost\")", "gives": "0"},
+    {"id": "sum-11", "text": "sum(${input.bills}, \"discount\")", "fails": "missing"},
+    {"id": "sum-12", "text": "sum(where(${input.bills}, \"discount\"), \"discount\")", "gives": "0.75"},
+    {"id": "sum-13", "text": "sum(${input.tags})", "refused": "wrong_type"},
+    {"id": "sum-14", "text": "sum(${input.bills}, \"count\") / len(${input.bills})", "gives": "2.75"},
+    {"id": "sum-15", "text": "sum(where(${input.bills}, \"currency\", \"!=\", \"USD\"), \"cost\")", "gives": "15.00"},
+    {"id": "sum-16", "text": "sum(where(${input.bills}, \"currency\", \"!=\", \"USD\"), \"cost\") > 5", "refused": "wrong_currency"},
+    {"id": "join-1", "text": "join(pick(${input.bills}, \"id\"), \", \")", "gives": "b-1, b-2, b-3, b-4"},
+    {"id": "join-2", "text": "join(where(${input.tags}, \"==\", \"none\"), \", \")", "gives": ""},
+    {"id": "join-3", "text": "join(${input.bills}, \", \")", "refused": "wrong_type"},
+    {"id": "join-4", "text": "join(${input.tags}, ${input.note})", "refused": "wrong_arguments"},
+    {"id": "join-5", "text": "join(${input.places}, \"\")", "fails": "missing"}
   ]
 }

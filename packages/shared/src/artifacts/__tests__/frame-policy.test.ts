@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'bun:test'
-import { ARTIFACT_FRAME_CSP, ARTIFACT_FRAME_POLICY_ATTRIBUTE, artifactDocumentKitUrl, IN_PAGE_LINKS_SCRIPT, rewriteKitUrls, setArtifactDocumentKitOrigin, setArtifactFrameKitOrigin, stripArtifactFramePolicy, withArtifactFramePolicy } from '../frame-policy'
+import { ARTIFACT_FRAME_CSP, ARTIFACT_FRAME_POLICY_ATTRIBUTE, artifactDocumentKitUrl, IN_PAGE_LINKS_SCRIPT, IN_PAGE_LINKS_SCRIPT_HASH, rewriteKitUrls, setArtifactDocumentKitOrigin, setArtifactFrameKitOrigin, stripArtifactFramePolicy, withArtifactFramePolicy } from '../frame-policy'
 import { injectCapabilityShim, stripCapabilityShim } from '../capabilities'
-import { PAGE_PICK_SCRIPT } from '../page-pick'
+import { PAGE_PICK_SCRIPT, PAGE_PICK_SCRIPT_HASH } from '../page-pick'
 import { ARTIFACT_FRAME_CSP as EXPORTED_FRAME_CSP, EXPORT_CSP_INLINE_SCRIPTS } from '../../export'
 
 const POLICY = `<meta http-equiv="Content-Security-Policy" content="${ARTIFACT_FRAME_CSP}" ${ARTIFACT_FRAME_POLICY_ATTRIBUTE}="">`
@@ -121,6 +122,42 @@ describe('in-page links in a srcdoc frame', () => {
     expect(framed).toContain('<a href="about:srcdoc#pricing">')
     expect(framed).toContain('<a href="https://example.com/#x">')
     expect(framed.startsWith(`<!doctype html>${POLICY}`)).toBe(true)
+  })
+})
+
+describe('a page without scripts whose parts the person points at (Edit in place, Comment)', () => {
+  /** The hash a policy names a script by: of the text between its tags. */
+  const hashOf = (tag: string) => `sha256-${createHash('sha256').update(tag.replace(/^<script[^>]*>/, '').replace(/<\/script>$/, ''), 'utf8').digest('base64')}`
+
+  it('the hashes are those of the two scripts the viewer adds', () => {
+    expect(PAGE_PICK_SCRIPT_HASH).toBe(hashOf(PAGE_PICK_SCRIPT))
+    expect(IN_PAGE_LINKS_SCRIPT_HASH).toBe(hashOf(IN_PAGE_LINKS_SCRIPT))
+  })
+
+  it('lets those two run and nothing of the page, and keeps every other rule', () => {
+    const framed = withArtifactFramePolicy(PAGE, { scripts: 'viewer' })
+    const policy = directives(/content="([^"]+)"/.exec(framed)![1]!)
+    expect(policy.get('script-src')).toEqual([`'${IN_PAGE_LINKS_SCRIPT_HASH}'`, `'${PAGE_PICK_SCRIPT_HASH}'`])
+    const others = directives(ARTIFACT_FRAME_CSP)
+    others.delete('script-src')
+    policy.delete('script-src')
+    expect(policy).toEqual(others)
+    // The policy is still the first element, with the two scripts after it
+    expect(framed.indexOf('<meta http-equiv')).toBe('<!doctype html>'.length)
+    expect(framed.indexOf(IN_PAGE_LINKS_SCRIPT)).toBeLessThan(framed.indexOf(PAGE_PICK_SCRIPT))
+    expect(framed.indexOf(PAGE_PICK_SCRIPT)).toBeLessThan(framed.indexOf('var mine = 1'))
+    expect(stripArtifactFramePolicy(framed)).toBe(PAGE)
+  })
+
+  it('names the frames origin where the kit comes from it, as every frame does', () => {
+    try {
+      setArtifactFrameKitOrigin('https://frames.example.test')
+      const policy = directives(/content="([^"]+)"/.exec(withArtifactFramePolicy(PAGE, { scripts: 'viewer' }))![1]!)
+      expect(policy.get('style-src')).toEqual(["'unsafe-inline'", 'https://frames.example.test'])
+      expect(policy.get('script-src')).toEqual([`'${IN_PAGE_LINKS_SCRIPT_HASH}'`, `'${PAGE_PICK_SCRIPT_HASH}'`])
+    } finally {
+      setArtifactFrameKitOrigin(null)
+    }
   })
 })
 

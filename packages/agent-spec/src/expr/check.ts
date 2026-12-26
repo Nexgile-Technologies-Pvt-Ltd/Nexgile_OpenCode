@@ -2,7 +2,8 @@
  * Checks an expression against the types of its place in the package, before anything runs. Every mistake has its place in the text. A
  * mistake inside a part is said once and does not make the parts around it wrong too.
  */
-import { FUNCTION_NAMES, functionOf, whyNeverEqual, whyNotComparable, wider } from './functions.ts'
+import { whyNotAsked, whyNotComparable, wider } from './comparable.ts'
+import { FUNCTION_NAMES, functionOf } from './functions.ts'
 import type { CheckedArg } from './functions.ts'
 import { parseExpression } from './parse.ts'
 import { nameOfSign, written } from '../signs/index.ts'
@@ -167,14 +168,8 @@ class Checker {
   }
 
   private comparison(expr: Extract<Expr, { kind: 'compare' }>, left: ExprType, right: ExprType): void {
-    const problem = whyNotComparable(left, right)
-    if (problem) return this.complain(problem.code, problem.message, expr)
-    if (expr.op === '==' || expr.op === '!=') {
-      const never = whyNeverEqual(left, expr.right) ?? whyNeverEqual(right, expr.left)
-      if (never) this.complain('never_equal', never, expr)
-    } else if (left.kind === 'text' || left.kind === 'boolean') {
-      this.complain('wrong_type', `${left.kind === 'text' ? 'Texts have' : 'True and false have'} no order. Compare with "==" or "!="${left.kind === 'text' ? ', or write decimal(…) around a text that holds a number' : ''}.`, expr)
-    }
+    const problem = whyNotAsked(expr.op, left, right, expr.left, expr.right)
+    if (problem) this.complain(problem.code, problem.message, expr)
   }
 
   private math(expr: Extract<Expr, { kind: 'math' }>, left: ExprType, right: ExprType): ExprType | null {
@@ -232,9 +227,14 @@ class Checker {
       this.complain('wrong_arguments', `Write ${known.usage}. ${args.length === 0 ? 'Nothing stands' : args.length === 1 ? 'One value stands' : `${args.length} values stand`} between its brackets.`, expr)
       return this.plain(null)
     }
+    const before = this.errors.length
     const type = known.check(args, (code, message, arg) => this.complain(code, message, arg?.expr ?? expr))
     if (expr.name === 'min' || expr.name === 'max') this.extreme(expr.name, args, there)
     const [list] = args
+    if (known.mayStop && list?.type?.kind === 'list' && type && this.errors.length === before) {
+      const why = known.mayStop(args, !holdsItems(list, there))
+      if (why !== null) this.mayBeMissing(expr, why)
+    }
     if (list?.type?.kind === 'list' && list.expr.kind === 'reference' && expr.name !== 'len') this.withoutCurrency(`An item of ${writeReference(list.expr.reference)}`, list.type.of, expr)
     // a list that holds something is not empty
     if (expr.name === 'contains' && args[0]?.type?.kind === 'list') return { type, known: { whenTrue: filled(args[0].expr), whenFalse: NOTHING } }
@@ -245,11 +245,11 @@ class Checker {
   /** The smallest or the largest of a list: there is none in an empty one, and none that is sure when a place in it is empty. */
   private extreme(name: 'min' | 'max', args: readonly CheckedArg[], there: ReadonlySet<string>): void {
     const [only] = args
-    if (args.length !== 1 || only?.type?.kind !== 'list' || only.expr.kind !== 'reference') return
+    if (args.length !== 1 || only?.type?.kind !== 'list') return
     const { type, expr } = only
-    const text = writeReference(only.expr.reference)
+    const text = writeList(sameLength(expr))
     if (type.gaps) this.mayBeMissing(expr, `An item of ${text} may be null, and then this stops the run. Take "nullable" out of its items where the list comes from, or look at one item after the other in "each".`)
-    if ((type.least ?? 0) > 0 || [...filled(expr)].some((one) => there.has(one))) return
+    if (holdsItems(only, there)) return
     const none = `${text} may be empty, and then it has no ${name === 'min' ? 'smallest' : 'largest'} value and this stops the run.`
     this.mayBeMissing(expr, this.canAsk ? `${none} Ask first: "len(${text}) > 0 and …".` : `${none} Write "minItems: 1" where the list comes from.`)
   }
@@ -355,8 +355,28 @@ class Checker {
 
 const fieldIn = (type: ExprType, name: string): ExprField | null => (type.kind === 'object' && Object.hasOwn(type.fields, name) ? type.fields[name]! : null)
 
+/** The list from which this one is made and which is empty exactly when this one is: the order, one field, or the first ones change nothing about that. */
+function sameLength(list: Expr): Expr {
+  while (list.kind === 'call' && list.args[0] && (list.name === 'sort' || list.name === 'unique' || list.name === 'pick' || (list.name === 'first' && list.args[1]?.kind === 'literal'))) list = list.args[0]
+  return list
+}
+
+/** A list as a person would write it, to compare it and to name it in a message. */
+function writeList(expr: Expr): string {
+  if (expr.kind === 'reference') return writeReference(expr.reference)
+  if (expr.kind === 'call') return `${expr.name}(${expr.args.map(writeList).join(', ')})`
+  if (expr.kind === 'literal') return expr.type === 'text' ? JSON.stringify(expr.value) : String(expr.value)
+  return '…'
+}
+
 /** How a list that is not empty stands among the values that are there. */
-const filled = (list: Expr): ReadonlySet<string> => (list.kind === 'reference' ? new Set([`len(${writeReference(list.reference)})`]) : NOTHING)
+const filled = (list: Expr): ReadonlySet<string> => {
+  const text = writeList(sameLength(list))
+  return text.includes('…') ? NOTHING : new Set([`len(${text})`])
+}
+
+const holdsItems = ({ expr, type }: CheckedArg, there: ReadonlySet<string>): boolean =>
+  (type?.kind === 'list' && (type.least ?? 0) > 0) || [...filled(expr)].some((one) => there.has(one))
 
 /** What `len(${input.lines}) > 0` and every other comparison of a length with a number says about an empty list. */
 function knownOfLength({ op, left, right }: Extract<Expr, { kind: 'compare' }>): Known {

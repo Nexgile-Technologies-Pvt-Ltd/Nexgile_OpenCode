@@ -1000,6 +1000,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
               projectKey={project.key}
               itemKey={item.key}
               canWrite={itemRights(project.allowed).edit}
+              feedback={!part}
               assumptions={item.assumptions}
               oddities={item.oddities}
               client={client}

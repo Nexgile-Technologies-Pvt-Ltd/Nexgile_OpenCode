@@ -211,6 +211,8 @@ export const LINKED_TO_KINDS: readonly WorkItemContextTargetKind[] = ['spec', ..
 
 /** Reads the project's targets: the picker's search, and the names of the address's ids. */
 export interface ContextTargetsSource {
+  /** What the person may look for (every kind without it). */
+  kinds?: readonly WorkItemContextTargetKind[]
   search: ContextTargetSearch
   resolve(ids: readonly string[]): Promise<readonly WorkItemContextTarget[]>
 }
@@ -261,7 +263,7 @@ function LinkedToFilter({ value, source, onChange }: { value: readonly string[];
         )}
         {open && !full && (
           <ContextPicker
-            kinds={LINKED_TO_KINDS}
+            kinds={source.kinds ?? LINKED_TO_KINDS}
             search={source.search}
             label={t('specs.views.filters.linkedTo')}
             taken={new Set(value)}

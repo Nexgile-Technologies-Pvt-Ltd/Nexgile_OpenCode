@@ -86,7 +86,7 @@ The refund clerk of the package `packages/agent-runtime/examples/refund-clerk`, 
 | LangGraph | `refund-clerk-langgraph` | `langgraph` 1.3.6, `langchain` 1.7.1, `fastmcp` 4.2.11, `mcp` 2.4.1 |
 | Microsoft Agent Framework | `refund-clerk-agent-framework` | `agent-framework-core` 1.29.0, `mcp` 2.4.1, `tenacity` 9.2.1 |
 
-Each folder has the agent (`agent.py`), its `requirements.txt` with these versions, a model that follows a script (`scripted_model.py`), and a page that says how to start it. With the scripted model the example needs no key of a model vendor and costs nothing. A real model takes its place with one argument. We have not asked a real model yet; the tests run this way with a made-up vendor that checks the tools as a real one does.
+Each folder has the agent (`agent.py`), its `requirements.txt` with these versions, a model that follows a script (`scripted_model.py`), and a page that says how to start it. With the scripted model the example needs no key of a model vendor and costs nothing. A real model takes its place with one argument. The tests run this way with a made-up vendor that checks the tools as a real one does. On 26 December 2026 both examples did three tasks with two real models of DeepSeek: a small refund, one that waits for a person, and one above the limit. Nothing was booked twice or against a rule, and each time the model said what the door had answered.
 
 The lines that connect the kit with the door, with LangGraph:
 
@@ -165,7 +165,7 @@ The two examples have a test in this repository. Beside them we let the clients 
   - The clients for TypeScript give their program the status and the whole body. Those that begin with `server/discover` say for a key that is not valid only `the server requires authorization (HTTP 401)`.
   - The client for Python from version 2 on, and every kit on it, gives the sentence of the door, such as `This access key has sent 5 requests in this minute. That is the most for one key. Ask again in 40 seconds.`, and the next request after that time is answered on the same connection. Agno puts it into `MCP tool 'book-refund' failed: …` for its model. LangChain shows its model the number alone, `failed with JSON-RPC error 429.`
   - Version 1 of the client for Python ends its connection, and so do the kits on it. A call after that raised `CancelledError` with the client alone, and did not come back within 100 seconds with CrewAI, AutoGen and Semantic Kernel. Give each call a time limit there, and make a new client after it.
-- **Not tried:** a real model behind any of these kits, their older versions other than the ones named, and what they do in a browser.
+- **Not tried:** a real model behind any of these kits, except LangChain's and Microsoft's as in the examples above, their older versions other than the ones named, and what they do in a browser.
 
 ### The same clients on a bad day
 

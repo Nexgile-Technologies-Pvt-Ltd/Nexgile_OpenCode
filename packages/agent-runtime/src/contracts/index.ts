@@ -23,7 +23,10 @@ export {
   CONTENT_MARKS,
   CONTENT_PLACES,
   CONTENT_RULES,
+  CONTENT_SHAPES,
+  ORDER_MARKS,
   type Checked,
+  type ContentAllowed,
   type ContentAnswer,
   type ContentChecks,
   type ContentFinding,
@@ -35,6 +38,8 @@ export {
   type ContentPlace,
   type ContentRequest,
   type ContentRule,
+  type ContentShape,
+  type OrderMark,
   type RevealedValue,
 } from './content.ts'
 export type { ModelAnswer, ModelClient, ModelFailure, ModelMessage, ModelName, ModelRequest, ModelTool, ModelToolCall, ModelTry, ModelUsage } from './model.ts'

@@ -173,14 +173,16 @@ function ContractWork({ parts, view, contract, specSlug, client, library, place,
   translate.current = t
   const { id, specId, name } = contract
   const ready = parts.ready
+  // SGN-7: what the server checks reads the whole spec's project, and is not for somebody with a part of it, or its guest
+  const api = parts.ctx.part ? null : client
   useEffect(() => {
     if (!editor || editor.isDestroyed || !ready) return
     return startContractChecks(
       editor,
       { orgId, specId, documentId: id, specSlug, name },
-      { client: contractClient(), library, api: client, t: (key, values) => translate.current(key, values), report: (error) => reportEditorProblem(error, 'checks', id) },
+      { client: contractClient(), library, api, t: (key, values) => translate.current(key, values), report: (error) => reportEditorProblem(error, 'checks', id) },
     )
-  }, [client, editor, id, library, name, orgId, ready, specId, specSlug])
+  }, [api, editor, id, library, name, orgId, ready, specId, specSlug])
 
   const go = useRef(onPlace)
   go.current = onPlace

@@ -6,7 +6,7 @@
  * that. A sentence that the list has under `also` is right and counts for nothing. Everything else that a draft says is wrong, also when one
  * could argue about it: a person reads `wrong` and decides whether the list has a mistake.
  */
-import { readDocument, signsOf, type DocumentDrafts, type DraftedRule, type WrittenDocument } from '../src/from-documents/index.ts'
+import { amountsIn, cutAt, readDocument, signsOf, type DocumentDrafts, type DraftedRule, type WrittenDocument } from '../src/from-documents/index.ts'
 import type { RightList, RightRule } from './procedures.ts'
 
 export type WhyWrong = 'not_in_list' | 'not_a_rule' | 'unclear_as_rule' | 'other_limit' | 'other_person'
@@ -34,24 +34,38 @@ function boundOf(words: string): Bound {
   if (!is) throw new Error(`“${words}” is no limit: write at_most 100 EUR`)
   return { cut: cutOf(is), value: Number(value), unit: unit ?? null }
 }
-const boundsOf = ({ reading }: DraftedRule): Bound[] => (reading?.cases ?? []).flatMap(({ when }) => when.flatMap(({ ask, is, values }): Bound[] => {
+const asksOf = ({ reading }: DraftedRule): Bound[] => (reading?.cases ?? []).flatMap(({ when }) => when.flatMap(({ ask, is, values }): Bound[] => {
   const known = reading!.asks.find(({ name }) => name === ask)
   return is === 'is' || is === 'is_not' || !known || (known.kind !== 'amount' && known.kind !== 'number') ? [] : [{ cut: cutOf(is), value: Number(values[0]), unit: known.unit }]
 }))
+/** "At most 40 percent" can also be the value that a rule gives, "largest part = 40". Its side is then where the words of its sentence put it, and either one when they do not say it. */
+function givesOf({ reading, sentences }: DraftedRule): Bound[] {
+  const { gives, cases = [] } = reading ?? {}
+  if (!gives || (gives.kind !== 'amount' && gives.kind !== 'number')) return []
+  return cases.flatMap(({ gives: given, says }) => {
+    const value = Number(given)
+    const words = sentences[says] ?? ''
+    const cuts = amountsIn(words).filter((amount) => Number(amount.value) === value).map((amount) => cutAt(words, amount))
+    return (['above', 'below'] as const).filter((side) => cuts.some((cut) => cut === side) || cuts.every((cut) => cut === null || cut === 'open')).map((cut) => ({ cut, value, unit: gives.unit }))
+  })
+}
+const boundsOf = (draft: DraftedRule): Bound[] => [...asksOf(draft), ...givesOf(draft)]
 const isSame = (one: Bound, two: Bound): boolean => one.cut === two.cut && one.value === two.value && (one.unit === null || two.unit === null || one.unit === two.unit)
 
 /** The people that a draft names as the ones who decide. */
 function peopleOf({ reading, form }: DraftedRule): string[] {
   const given = reading?.gives.kind === 'role' ? [...reading.cases.map(({ gives }) => gives), reading.otherwise].filter((one): one is string => typeof one === 'string') : []
-  const person = form.decided_by && form.decided_by !== 'role:process-owner' ? [form.decided_by.replace('role:', '')] : []
+  const person = form.decided_by && form.decided_by !== 'role:process-owner' ? [form.decided_by.replace('role:', '').replaceAll('-', ' ')] : []
   // "Above 500 the team lead approves" becomes "needed", and the title says who
   const needed = Object.values(form.output.properties).flatMap(({ title }) => /^(.+): /.exec(title ?? '')?.[1] ?? [])
   return [...given, ...person, ...needed]
 }
 const isPerson = (one: string, two: string): boolean => { const [a, b] = [one, two].map((name) => letters(name).replace(/s$/, '')) as [string, string]; return a !== '' && b !== '' && (a.endsWith(b) || b.endsWith(a)) }
+/** "Clerks in customer service" are clerks, and "manager and system owner" are both. */
+const oneByOne = (people: string): string[] => [people, ...people.split(/\s*[,;&/+]\s*|\s+(?:and|und|sowie)\s+/iu)].flatMap((one) => [one, one.replace(/(?<=\S)\s+(?:in|at|im|am|who|that)\s.*$/iu, '')])
 /** A role as it can be written in an id: "Geschäftsführung" is `geschaeftsfuehrung` there. */
 const namesOf = (who: string): string[] => [who, who.replace(/ä/gi, 'ae').replace(/ö/gi, 'oe').replace(/ü/gi, 'ue').replace(/ß/g, 'ss')]
-const has = (people: readonly string[], who: string): boolean => people.some((one) => namesOf(who).some((name) => isPerson(one, name)))
+const has = (people: readonly string[], who: string): boolean => people.flatMap(oneByOne).some((one) => namesOf(who).some((name) => isPerson(one, name)))
 
 const sentencesOf = ({ find }: DraftedRule): string[] => [find.content.source ?? []].flat().flatMap((source) => ('quote' in source && source.quote ? [source.quote] : []))
 const codesOf = ({ find }: DraftedRule): string[] => (find.open ?? []).map(({ code }) => code)

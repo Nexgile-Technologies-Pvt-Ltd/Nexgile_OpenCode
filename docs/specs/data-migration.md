@@ -100,8 +100,9 @@ turns it on ([approvals](approvals.md#who-may-approve)).
 ## Let the agent draft it
 
 Attach the list of the old tables to a question in **Ask the agent** and choose the skill **Data migration mapping** with
-`/`. The agent suggests the mapping at the end of the design, with every field the documents do not settle marked `?`,
-and the checks at the end of the requirements: a count for each table, sums of money by year, open items and samples.
+`/`. When the design does not list the new tables yet, say where they are, such as a folder of the code. The agent
+suggests the mapping at the end of the design, with every field the documents do not settle marked `?`, and the checks
+at the end of the requirements: a count for each table, sums of money by year, open items and samples.
 Attach the structure only (tables, columns and types), never an extract of records
 ([skills](skills.md#data-migration-mapping)). A chat takes no `.sql` file: save the `CREATE TABLE` statements as a `.txt` file first.
 

@@ -2,7 +2,8 @@
  * What stands behind the app's own links and its Delete questions in a cloud workspace (#1123).
  *
  * - "Add Skill" (and every other "tell the agent" box that starts a chat) opens a new chat with the message sent. It
- *   once went through a `nexgilecode://` link that only the desktop app follows, so the message was lost.
+ *   once went through a `nexgilecode://` link that only the desktop app follows, so the message was lost. Its box asks
+ *   what to add, and sends no command for its chat before there is one.
  * - "Open in new window" opens a tab on that page, a settings page as the dialog over the chats, and a tab opened for a
  *   new chat starts one.
  * - A link in an answer gets a chat ready but never sends its text or gives the chat full rights, and never deletes.
@@ -32,6 +33,8 @@ test.describe('links and questions of the workspace app', () => {
     test.setTimeout(300_000)
     // The app logs the refused deletion of the only connection
     consoleGuard.allow(/^Failed to delete connection: /)
+    const sent: string[] = []
+    page.on('websocket', socket => socket.on('framesent', frame => { sent.push(String(frame.payload)) }))
     await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
     const go = (route: string) => page.evaluate((to) => {
       globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: to }, bubbles: true }))
@@ -41,7 +44,12 @@ test.describe('links and questions of the workspace app', () => {
 
     await go('skills')
     await page.getByRole('button', { name: en('sidebarMenu.addSkill'), exact: true }).click()
+    // The window asks what to add, and asks the server nothing about a chat that is not made yet
+    await expect(page.getByRole('dialog').getByText(en('editPopover.placeholder.addSkill'), { exact: true })).toBeVisible()
+    await expect(page.getByRole('dialog').getByText(en('editPopover.whatToChange'))).toHaveCount(0)
     await page.getByRole('dialog').getByRole('textbox').fill(SKILL)
+    expect(sent.some(frame => frame.includes('sessions:'))).toBe(true)
+    expect(sent.filter(frame => frame.includes('"sessions:command"') && frame.includes('["pending"'))).toEqual([])
     await page.keyboard.press('Enter')
     await expect.poll(() => routeOf(page.url()), { message: 'the new chat' }).toMatch(/\/session\//)
     await expect(page.getByText(SKILL).first()).toBeVisible()

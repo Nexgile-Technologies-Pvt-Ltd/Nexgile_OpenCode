@@ -33,7 +33,7 @@ const over = (changes: Changes, draft: Changes = [], files = REFUND) => propose(
 describe('what a model proposes', () => {
   test('is laid over the newest version, and the whole package is checked', () => {
     const done = over(change(WORKFLOW, 'title: Read the letter', 'title: Read what the customer wrote'))
-    expect(done).toEqual({ draft: [[WORKFLOW, expect.stringContaining('Read what the customer wrote')]], refused: [], check: { ok: true, errors: 0, warnings: 0, findings: [], rest: 0, waiting: [] } })
+    expect(done).toEqual({ draft: [[WORKFLOW, expect.stringContaining('Read what the customer wrote')]], same: [], refused: [], check: { ok: true, errors: 0, warnings: 0, findings: [], rest: 0, waiting: [] } })
     // a mistake in this file shows although only this file came
     const wrong = over(change(WORKFLOW, 'agent: letter-reader', 'agent: letter-writer'))
     for (const finding of wrong.check.findings) StudioFinding.parse(finding)
@@ -57,11 +57,24 @@ describe('what a model proposes', () => {
   test('comes on top of what it proposed before, also taking it back', () => {
     const first = over([...change(WORKFLOW, 'title: Read the letter', 'title: Read it'), ['agents/second.yaml', 'id: second\n']])
     const second = over([['agents/second.yaml', null], [WORKFLOW, fileOf(REFUND, WORKFLOW)]], first.draft)
-    expect([first.draft.map(([path]) => path), second]).toEqual([['agents/second.yaml', WORKFLOW], { draft: [], refused: [], check: expect.objectContaining({ ok: true }) }])
+    expect([first.draft.map(([path]) => path), second]).toEqual([['agents/second.yaml', WORKFLOW], { draft: [], same: [], refused: [], check: expect.objectContaining({ ok: true }) }])
     // a file of the project is deleted by the draft, not by the call
     const gone = over([['tests/small-refund.yaml', null]])
     expect(gone.draft).toEqual([['tests/small-refund.yaml', null]])
     expect(layOver(REFUND, gone.draft).length).toBe(REFUND.length - 1)
+  })
+
+  test('says which files of the draft do the same as before', () => {
+    const SKILL = 'skills/refund-letters/SKILL.md'
+    const comment = change(WORKFLOW, 'steps:', '# Above 1,000 euros the management is asked too.\nsteps:')
+    const form = change(ACTION, /^title: (.*)$/m, 'title: "$1"')
+    const body: Changes = [[SKILL, `${fileOf(REFUND, SKILL)}\nBe short.\n`]]
+    const policy = change('policies/refund.cedar', /^/, '// New words.\n')
+    const done = over([...comment, ...form, ...body, ...policy, ...change('tests/small-refund.yaml', /^title: .*$/m, 'title: Another name'), ['tests/new.yaml', fileOf(REFUND, 'tests/small-refund.yaml')], ['tests/large-refund-refused.yaml', null]])
+    expect([done.refused, done.same]).toEqual([[], [ACTION, WORKFLOW]])
+    // with a real change on top it is no longer one of them, also when the comment came in an earlier call
+    expect(over(change(WORKFLOW, 'title: Read the letter', 'title: Read it'), comment).same).toEqual([])
+    expect(over(body, comment).same).toEqual([WORKFLOW])
   })
 
   test('that nobody can read is refused with its line, and the rest is taken', () => {

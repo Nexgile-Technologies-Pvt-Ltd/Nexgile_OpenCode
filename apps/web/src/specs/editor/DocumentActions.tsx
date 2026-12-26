@@ -105,8 +105,10 @@ export interface MenuPlace {
 const THIRD_CLICK_MS = 500
 
 /**
- * Whether a double click was just made. It selects a word, and the menu comes up below it, which may be where the pointer
- * is: the third click of a triple click is meant for the paragraph and not for a button of the menu.
+ * Whether a double or a triple click was just made. The second click selects a word, and the menu comes up below it,
+ * which may be where the pointer is: the third click is meant for the text and not for a button of the menu. The menu
+ * stays out of the way during the third click too, because the editor asks which element lies under the pointer: with
+ * the menu there, a triple click in a cell of a table selected the whole table.
  */
 function useThirdClickDue(): boolean {
   const [due, setDue] = useState(false)
@@ -114,8 +116,9 @@ function useThirdClickDue(): boolean {
     let timer: ReturnType<typeof setTimeout> | undefined
     const pressed = (event: MouseEvent) => {
       clearTimeout(timer)
-      setDue(event.detail === 2)
-      if (event.detail === 2) timer = setTimeout(() => setDue(false), THIRD_CLICK_MS)
+      const many = event.detail >= 2
+      setDue(many)
+      if (many) timer = setTimeout(() => setDue(false), THIRD_CLICK_MS)
     }
     document.addEventListener('mousedown', pressed, true)
     return () => {

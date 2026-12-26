@@ -20,7 +20,7 @@ Values stand inside `${ }`. Everything else stands around them.
 | `${item}`, `${item.<field>}`, `${index}` | Inside `each`: the item, and its place in the list from 0 |
 | `${run.id}`, `${run.caseId}`, `${run.startedAt}` | The run, its case, and when it started |
 
-A field of an object in an object is written with another point: `${input.customer.group}`. A list has no fields; use `each` to look at its items. A reference inside quotes is an error, because it would stay as it is written.
+A field of an object in an object is written with another point: `${input.customer.group}`. A list has no fields: `where`, `pick` and `sum` take the name of a field in quotes ([Lists](#lists)), and `each` goes through the items one by one. A reference inside quotes is an error, because it would stay as it is written.
 
 ## Values that you write
 
@@ -61,10 +61,34 @@ A field of an object in an object is written with another point: `${input.custom
 | `max(a, b, …) or max(list)` | The largest of several numbers, amounts, dates or times, or of a list. |
 | `days_between(start, end)` | How many days the end is after the start, by the calendar: below zero when it is before. A time counts as the day it falls on in the time zone of the workflow. |
 | `today()` | The date on which the run started, in the time zone of the workflow. It stays the same when a run is continued on another day. |
+| `where(list, "field", "==", value) or where(list, "==", value) or where(list, "field")` | The items whose field fits, in their order: where(${input.lines}, "amount", ">", 100). The sign is one of ==, !=, <, <=, > and >=. With the field alone: the items that have it. An item without the field never fits. |
+| `sort(list), sort(list, "field") or sort(list, "field", "down")` | The items in the order of their value or of a field, the smallest first. With "down" the largest comes first: sort(${input.lines}, "amount", "down"). Those that are equal keep their order. Texts go by their letters, small and capital ones alike. |
+| `first(list, count)` | The first items of the list, at most so many: first(sort(${input.lines}, "amount", "down"), 10). A shorter list stays as it is. |
+| `unique(list) or unique(list, "field")` | Each value only once, or of the items with the same value in a field only the first one: unique(${input.lines}, "customerId"). |
+| `pick(list, "field")` | What stands in this field of each item, as a list: max(pick(${input.lines}, "amount")). |
+| `sum(list) or sum(list, "field")` | All numbers or amounts of a list together, exactly: sum(${input.lines}, "amount"). Amounts have to be in one currency. The sum of an empty list is 0. |
+| `join(list, ", ")` | The texts of a list as one text, with this between them: join(pick(${input.lines}, "invoiceId"), ", "). An empty list gives an empty text. |
 | `one_of(value, a, b, …)` | True when the value is one of those that follow: one_of(${input.country}, "DE", "AT"). |
 | `is_missing(${input.field})` | True when there is no value: the field is not there or is null, or its step was skipped. An empty text is a value. |
 
 A pattern of `matches` may hold characters, `.`, `[a-z]`, `[^a-z]`, `\d \D \w \W \s \S \t \n \r`, `( )`, `|`, `*`, `+`, `?`, `{2}`, `{2,}`, `{2,5}`, `^` and `$`. It cannot point back to a bracket or look around, and it is written in the package and never taken from a value. Its time grows with the length of the text and not faster, whatever the pattern is. A text above 10,000 characters is an error.
+
+## Lists
+
+`where`, `sort`, `first`, `unique`, `pick`, `sum` and `join` go through a whole list at once. They fit into each other, and the list itself stays as it is:
+
+```expr
+sum(where(${input.lines}, "customerId", "==", "C-7"), "amount") > 500
+```
+
+- The name of a field stands in quotes and is written in the package, never taken from a value. A field inside a field is written with a point: `"customer.country"`. The check knows the fields of the items, so a name that is not there is an error.
+- **Two conditions** are two times `where`: `where(where(${input.lines}, "amount", ">", 100), "customerId", "==", "C-7")`.
+- **An item without the field** never fits a `where`, not even with `!=`. `sort`, `unique`, `pick` and `sum` stop the run at such an item, and the check says so before. Take the items that have it first: `sum(where(${input.lines}, "discount"), "discount")`.
+- **The first ten** are `first(sort(${input.lines}, "amount", "down"), 10)`. Items with the same value keep their order.
+- **Amounts** are added exactly and only in one currency. When each item names its own currency, take those of one currency first: `sum(where(${input.lines}, "currency", "==", "EUR"), "total")`. The check then knows that the sum is in EUR.
+- **An empty list** has the sum 0, and `join` makes an empty text of it. When only the items know the currency, nobody knows that of an empty list, and the sum stops the run. The check warns about it.
+- **Texts** are put in order by their letters, small and capital ones alike, and in the same way on every machine. Letters with an accent come after `z`.
+- A list out of these functions is a value like any other. Name it in the `expressions` of a rule, and a step `each` goes through the output of that rule.
 
 ## Types do not change by themselves
 
@@ -97,7 +121,7 @@ The check warns about a value that may be missing and that nobody asked about. W
 
 - A field that its schema does not name under `required`, or that has `nullable: true`.
 - The result of a step that may be skipped or may fail, and the result of a read that finds nothing: one row of a database, one record of ServiceNow, or an `output` with `nullable: true`. Ask `is_missing(${steps.look.output})`. In the `check` of an action, ask `not is_missing(${output}) and …`: without it nobody can say that the action did not happen.
-- An item of a list whose items have `nullable: true`: `is_missing(${item})` inside `each`. `contains` passes over such an item. `min` and `max` have no result then.
+- An item of a list whose items have `nullable: true`: `is_missing(${item})` inside `each`. `contains` and `where` pass over such an item. `min`, `max`, `sum`, `sort`, `unique` and `join` have no result then.
 - The smallest and the largest of an empty list. Ask `len(${input.prices}) > 0 and max(${input.prices}) > 500`, or write `minItems: 1` into the schema.
 - The currency of an amount with `currency_field`. The amount cannot be read without it, also when a step has handed it on. Hand the field with the currency on beside it, under any name: `output: { total: "${item.sum}", money: "${item.currency}" }`.
 - A field inside a group or a list that a step hands on as a whole, when the one who gets it needs that field.

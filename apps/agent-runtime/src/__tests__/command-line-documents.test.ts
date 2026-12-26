@@ -54,7 +54,7 @@ test('the same drafts as the Runtime makes with the same answers. The second tim
   expect(out.split('\n')).toContain('shop/ontology/rules/who-approves-a-refund.yaml')
   for (const part of ['Reading the documents: 0 of 1\n', '16 rules: 12 can be computed, and 4 are decided by a person.\n- ', '- Who approves a refund (refunds.txt, page 2)\n    “', '\n    = ', 'Who is responsible for what the map says about this document?', 'answered 2 questions with 2,000 tokens in and 50 out.']) expect(error).toContain(part)
   const [first] = vendors.seen
-  expect(first).toMatchObject({ path: '/v1/chat/completions', body: { model: 'made-up-1', stream: true, max_completion_tokens: 16_000 } })
+  expect(first).toMatchObject({ path: '/v1/chat/completions', body: { model: 'made-up-1', stream: true, max_tokens: 32_384 } })
   expect(first!.headers.authorization).toBe(`Bearer ${KEY}`)
   expect(Object.values(command.files()).join('\n') + out + error).not.toContain(KEY)
   if (process.platform !== 'win32') expect(statSync(join(command.folder, KEPT)).mode & 0o777).toBe(0o600)
@@ -62,6 +62,8 @@ test('the same drafts as the Runtime makes with the same answers. The second tim
   const files = command.files()
   const again = await draft(...model(), '--yes')
   expect(again).toEqual({ exit: 0, out: '', error: expect.stringMatching(/\n0 new drafts, 0 changed, \d+ as before\.\n[\s\S]*Everything was answered before, so no model was asked\./) })
+  // nothing would be sent, so nobody has to say yes
+  expect(await draft(...model())).toEqual(again)
   expect(vendors.seen).toHaveLength(2)
   expect(command.files()).toEqual(files)
 
@@ -95,7 +97,7 @@ test('the service stops in the middle: what was answered is kept, and the same c
   const before = Object.keys(command.files())
   vendors.plan(says(REFUNDS), ...Array.from({ length: 4 }, () => ({ kind: 'error' as const, status: 529, message: 'Overloaded', headers: NOW })))
   const broken = await draft(...model(), '--yes')
-  expect(broken).toEqual({ exit: 4, out: '', error: expect.stringMatching(/127\.0\.0\.1:\d+ cannot answer now, with the status 529: Overloaded No entry was written\. What was answered so far is in shop\/\.nexgile\/documents\.json: the same command goes on from there\.\n$/) })
+  expect(broken).toEqual({ exit: 4, out: '', error: expect.stringMatching(/127\.0\.0\.1:\d+ cannot answer now, with the status 529: Overloaded\. No entry was written\. What was answered so far is in shop\/\.nexgile\/documents\.json: the same command goes on from there\.\n$/) })
   expect(vendors.seen).toHaveLength(5)
   expect(Object.keys(command.files())).toEqual([KEPT, ...before].sort())
   vendors.reset()
@@ -151,7 +153,7 @@ test('wrong use is said in one sentence, a key is never repeated, and nothing is
   expect(vendors.seen).toEqual([])
   // nothing listens there: said at once
   const nobody = await draft('--model', 'm', '--model-service', 'http://127.0.0.1:9/v1', '--yes')
-  expect([nobody.exit, nobody.error]).toEqual([4, expect.stringContaining('Cannot reach 127.0.0.1:9: nothing listens there (ECONNREFUSED).')])
+  expect([nobody.exit, nobody.error]).toEqual([4, expect.stringContaining('Cannot reach 127.0.0.1:9: nothing listens there (ECONNREFUSED). No entry was written.\n')])
 }, 30_000)
 
 test.skipIf(process.platform === 'win32')('at a terminal it asks before a word is sent', async () => {

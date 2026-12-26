@@ -71,6 +71,14 @@ None of them cost money. No single guess of the minutes decides the order: with 
 
 **What changed since.** On the same day #1466 closed most of the gaps that these runs had shown: a table that the account may not read is drafted from the catalogue, a table is a copy only when it looks like its original, the things of the service are linked, and columns such as `lead` and `by_login` find their table. The same command now gives **229 minutes**: 43 objects found and 1 incomplete, 63 links found and 2 missing, and none wrong. This is no fair measurement any more, because these changes were made by people who had seen what was missing. It says that the known gaps are closed, and not how another company would fare. Only a new company can say that.
 
-**What is not measured yet:** a coding agent, and our own way with a model. Both need the key of a model vendor, and are on the list in #1445. When a coding agent needs fewer minutes than our way with the same model, this result is out of date.
+**With a model for the two procedures.** Measured on 26 December 2026 with `deepseek-flash`, a small and cheap model, and the program of that day. Three runs, 121 to 125 minutes for a person:
+
+| Way | Minutes of a person | Time of a run | Objects (44) | Links (65) | Rules (28) | Reads and actions (13) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Our drafts, with `deepseek-flash` | **121, 125 and 122** | 224 to 301 s | 43 found, 1 incomplete, 9 to 11 wrong | 63 found, 2 missing | 25 or 26 found, 2 or 3 incomplete, none missing, up to 2 wrong | 11 found, 2 incomplete, 1 wrong |
+
+One run cost 0.05 US dollars. Compare it with the 229 minutes of today's program without a model: the rules cost a person 49 to 55 minutes in place of 168. In return the model drafts things of the procedures that a person has to take out again, such as "claim" or "credit", which another object already stands for. A rule that is incomplete leaves out a role or a limit.
+
+**What is not measured yet:** a coding agent. It may run every command, so it needs a machine that holds nothing of value, and nobody had one with the key of a vendor. It is on the list in #1445. When a coding agent needs fewer minutes than our way with the same model, this result is out of date.
 
 **What to know about these numbers.** The company is made up, and its people know our way: whoever wrote the right map of the returns desk also built the drafts from OpenAPI files, and some faults in the data are of the kind that our checks look for. The right map and the minutes were on `main` before the first run and have not changed since. The code that reads our package was corrected once after the first run: it had not recognised one draft whose name was already taken by another. The library's first three runs ended with an error because we had called it in a wrong way. They are not counted.

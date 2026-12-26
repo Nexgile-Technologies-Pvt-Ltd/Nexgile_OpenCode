@@ -32,9 +32,10 @@ bun run local:dev stop
 | Database | Staging's own, on Fly.io, over TLS (`infra/dev/staging-db.env`). With `--local-db`: a PostgreSQL 16 or later of the machine | PostgreSQL in Docker, with scratch data |
 | Mail | Files in `infra/.data/local-mail/` by default. With staging's database, you can opt into SMTP | Mailpit |
 | Objects | The folder `infra/.data/local-objects/` | SeaweedFS (S3) |
-| Workspaces, the fake model, the fake GitHub | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503 | Yes |
+| Workspaces | No: `RUNNER_PROVIDER=none`, and creating a workspace answers 503. With `--workspaces`: on Fly.io ([Workspaces on Fly.io](#workspaces-on-flyio)) | Yes, in containers of the machine |
+| The fake model, the fake GitHub | No | Yes |
 | The fake Microsoft, Confluence and Jira ([Fake document systems](#fake-document-systems)), the fake Azure DevOps ([Fake Azure DevOps](#fake-azure-devops)) and the fake Bitbucket ([Fake Bitbucket](#fake-bitbucket)) | With `--local-db` only, so that nothing from them gets into staging's database | Yes |
-| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems), 4141 (Azure DevOps), 4142 (Bitbucket). Also 4102, only where port 5432 is closed | |
+| Ports | The same: 5180 and 5181 (web), 4100 and 4101 (platform-api), 9400 (sign-in), 4140 (document systems), 4141 (Azure DevOps), 4142 (Bitbucket). Also 4102, only where port 5432 is closed, and 4103 with `--workspaces` | |
 
 With staging's database, what you change locally you change on staging, for everyone. So the local
 API runs no background jobs (`PLATFORM_ROLE=api`) and `local:dev` never runs a migration there: it
@@ -73,6 +74,66 @@ of its own (`apps/platform-api/scripts/local-watch.ts`, which moves into `apps/p
 the service loads) and with `infra/dev/local-api.bunfig.toml` as Bun's settings, because the root's
 `bunfig.toml` preloads the AI fetch interceptor, which the service refuses to start with. It reads
 the `.env` and `.env.local` of `apps/platform-api` as before, and never the root's.
+
+### Workspaces on Fly.io
+
+`bun run local:dev --workspaces` runs workspaces too. Each one is what it is on staging: a Fly Machine with the
+runner, a second one with its egress gateway, and a volume. They live in two Fly.io apps that only developers'
+machines use (`nexgile-dev-runners` and `nexgile-dev-egress`), on a private network apart from staging's. The machine
+needs PostgreSQL 16 or later, because the option implies `--local-db`, and nothing else: no WireGuard, no Fly.io
+account and no `flyctl`.
+
+```sh
+bun run local:dev --workspaces --detach
+bun run local:dev status     # also: whether the relay holds this machine's connection
+bun run local:dev stop       # also stops this machine's Machines on Fly.io
+```
+
+A first start of a workspace took 85 seconds on 26 December 2026 (Fly.io pulls the runner image); the workspace
+then opens in the browser at http://localhost:5180 as it does on staging.
+
+- **Why a database of the machine, never staging's.** The service that makes runners also removes the runners its
+  database does not know (`reconciler.ts`, every 10 minutes), and a runner takes connections from the one platform-api
+  that made it. On staging's database a local API and staging's own service would take each other's workspaces apart.
+  The eight test people and their tokens exist in the local database too.
+- **The relay.** A developer's machine is not in Fly.io's private network, and a runner and platform-api each open
+  connections to the other. Both cross the relay `nexgile-dev-relay` (`infra/fly/dev/relay/`), over HTTPS that the
+  developer's machine opens, so it also works behind a proxy that passes nothing but HTTPS.
+  `scripts/local-dev-workspaces.ts` is the machine's side (log: `local-workspaces.log`): it holds the control
+  connection, and it is the proxy on `127.0.0.1:4103` that platform-api reaches its runners through
+  (`RUNNER_DIAL_PROXY`). The relay is a pipe: TLS runs through it end to end in both directions, and it passes a
+  developer's machine to a runner's two ports and to nothing else.
+- **This machine's scope and CA.** `infra/.data/workspaces/` holds a random scope (`d` and ten hex digits), a
+  certificate authority made on this machine and the internal listener's certificate. The provider writes the scope
+  on the Machines it makes and sees no others (`RUNNER_FLY_SCOPE`), so developers share the two apps and nobody's
+  clean-up touches another's workspaces. A runner trusts this machine's CA only; nothing of staging is used.
+- **The tokens.** [`infra/dev/fly-workspaces.env`](../../infra/dev/fly-workspaces.env) holds the relay's token and
+  a deploy token for each of the two apps. They are real and committed on purpose (the owner's decision of
+  26 December 2026). They open the developers' apps and nothing of staging. Never copy them anywhere else.
+- **The image** is the runner image staging runs (`RUNNER_IMAGE` of `infra/fly/staging/api/fly.toml`). To try a
+  change of the runner itself, build an image and name it there; this mode does not build one.
+- **Repositories.** A runner on Fly.io clones over the internet, so a workspace needs a repository it can reach
+  there. The made-up Bitbucket and Azure DevOps of `--local-db` are not: their checkout ends "Authentication
+  failed", and the workspace opens without files. Connect a real one under Settings, Git with **Connect another Git
+  server** or **Connect GitLab** and an access token of your own (the product's ordinary path; not yet tried from
+  a local API). The GitHub App is not configured locally.
+- **The AI model.** There is no fake model here: enter a provider key of your own in the workspace.
+
+What it costs, and what stops it: about US$0.02 an hour for each running workspace and US$1.50 a month for each
+workspace's 10 GB volume while the workspace exists.
+
+- `bun run local:dev stop` stops this machine's Machines. At the next start the workspaces that ran start again by
+  themselves (the state reads `crash_restart` for a moment).
+- A machine that went away without `stop` (a closed laptop, a lost network): the relay stops its Machines 30 minutes
+  after its connection ended.
+- At most two workspaces run at once for one machine (`PLATFORM_MAX_RUNNING_RUNNERS`).
+- Delete a workspace in the app when it is no longer needed: its Machines and its volume go at once
+  (`WORKSPACE_VOLUME_RETENTION_DAYS=0` here). Deleting `infra/.data` instead leaves them on Fly.io, where only the
+  owner can remove them ([fly.md](fly.md#developers-workspaces)).
+
+If `status` shows the relay as `connecting`: the machine cannot reach `https://nexgile-dev-relay.fly.dev` (in a
+Claude Code web session the environment's allowed domains must include it and `api.machines.dev`), or another
+machine started with a copy of this machine's `infra/.data/workspaces/scope`.
 
 ## Prerequisites
 

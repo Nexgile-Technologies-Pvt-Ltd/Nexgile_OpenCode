@@ -47,12 +47,16 @@ export class ReadinessChecks {
 /** How long one health request may take. */
 export const HEALTH_TIMEOUT_MS = 2000
 
-/** The `health` check: the runner's health URL answers 200 (RUN-01's `/health`, which answers 503 until it is ok). */
-export const healthCheck: RunnerReadinessCheck = async ({ status }) => {
+/**
+ * The `health` check: the runner's health URL answers 200 (RUN-01's `/health`, which answers 503 until it is ok).
+ * `proxy` is RUNNER_DIAL_PROXY (a developer's machine reaches its runners through it); null asks directly.
+ */
+export const healthCheckThrough = (proxy: string | null): RunnerReadinessCheck => async ({ status }) => {
   const url = status.endpoint?.healthUrl
   if (!url) return false
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(HEALTH_TIMEOUT_MS), redirect: 'manual' })
+    // (`proxy` is Bun's own option of fetch, not in the DOM type)
+    const res = await fetch(url, { signal: AbortSignal.timeout(proxy ? HEALTH_TIMEOUT_MS * 3 : HEALTH_TIMEOUT_MS), redirect: 'manual', ...(proxy ? { proxy } : {}) } as RequestInit)
     await res.body?.cancel().catch(() => {})
     return res.status === 200
   } catch {
@@ -62,6 +66,16 @@ export const healthCheck: RunnerReadinessCheck = async ({ status }) => {
 
 /** The `registered` check (PLT-15): the instance's `register` call succeeded. */
 export const registeredCheck: RunnerReadinessCheck = async ({ tx, runnerInstanceId, registers }) => !registers || (await isRegistered(tx, runnerInstanceId))
+
+export const healthCheck: RunnerReadinessCheck = healthCheckThrough(null)
+
+/** The checks of a process whose runners are reached through RUNNER_DIAL_PROXY: the same two. */
+export function readinessChecksThrough(proxy: string): ReadinessChecks {
+  const checks = new ReadinessChecks()
+  checks.register('health', healthCheckThrough(proxy))
+  checks.register('registered', registeredCheck)
+  return checks
+}
 
 /** The process's checks: `health` and `registered`. */
 export const defaultReadinessChecks = new ReadinessChecks()

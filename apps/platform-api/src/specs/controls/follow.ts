@@ -18,7 +18,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
 import type { Logger } from '../../observability/logger.ts'
-import { findLiveProject, projectPeople } from '../authz.ts'
+import { findLiveProject, projectPeople, readOnlyRow } from '../authz.ts'
 import { managersOf } from '../project-requests/people.ts'
 import { dayOf, loadControls } from './chain.ts'
 import { wentBack } from './state.ts'
@@ -63,7 +63,7 @@ export async function followControls(env: FollowControlsEnv, opts: { batch?: num
         )
         select u.org_id::text as "orgId", u.list_id::text as "listId", u.project_id::text as "projectId"
         from used u
-        join spec_projects p on p.org_id = u.org_id and p.id = u.project_id and p.archived_at is null
+        join spec_projects p on p.org_id = u.org_id and p.id = u.project_id and p.archived_at is null and not ${readOnlyRow(tx)}
         left join control_follows f on f.org_id = u.org_id and f.list_id = u.list_id and f.project_id = u.project_id
         where (f.checked_at is null or f.checked_at < ${midnight}
           or (select a.at from spec_activity a where a.org_id = u.org_id and a.project_id = u.project_id order by a.id desc limit 1) > f.checked_at - ${OVERLAP_MS}::int * interval '1 millisecond'

@@ -3,7 +3,7 @@
  * other way round, so that the port answers as long as something still works.
  */
 import type { Clock, ModelClient } from '@nexgile/agent-runtime/contracts'
-import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, storedHiddenValues } from '@nexgile/agent-runtime/content-checks'
+import { type ContentPolicy, createContentChecks, DEFAULT_CONTENT_POLICY, hidesInNames, storedHiddenValues, topicCheck } from '@nexgile/agent-runtime/content-checks'
 import { pause, systemClock } from '@nexgile/agent-runtime/clock'
 import { migrateEngine } from '@nexgile/agent-runtime/engine'
 import { Identities, tellKeyEnds } from '@nexgile/agent-runtime/identity'
@@ -281,7 +281,9 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
     const policies = new Map(settings.areas.map(({ id, content }) => [id, content]))
     const policyOf = (area: string): ContentPolicy => policies.get(area) ?? DEFAULT_CONTENT_POLICY
-    const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }), policyOf })
+    // the models come later, and nobody asks one before the Runtime is ready
+    const askModel: ModelClient['call'] = (request, signal) => models.call(request, signal)
+    const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }), policyOf, outside: [topicCheck({ models: { call: askModel }, policyOf })] })
     const hidesInName = hidesInNames(policyOf)
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, content, log, clock })
     const stops = new StoredStops({ store, record, clock })

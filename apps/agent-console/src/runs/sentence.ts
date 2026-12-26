@@ -242,15 +242,20 @@ const askedFacts = (event: EventOf<'action.asked'>, words: Words): Fact[] =>
 /** What the check of the content found: by kind and number, never a value. One event can say several things. */
 function contentSentence(event: EventOf<'content.checked'>, words: Words): Sentence {
   const { sentence } = bound(words)
-  const counted = (found: readonly ContentFinding[]): string => words.list(found.map(({ kind, count }) => words.t(`runs.content.kind.${kind}`, { count })))
+  const counted = (found: readonly ContentFinding[]): string => words.list(found.map(({ kind, by, count }) => (kind === 'own' ? words.t('runs.content.kind.own', { count, name: by ?? '' }) : words.t(`runs.content.kind.${kind}`, { count }))))
   const by = (rule: ContentFinding['rule']): ContentFinding[] => event.found.filter((finding) => finding.rule === rule)
   const parts: string[] = []
   // what holds the text back comes first
   if (event.verdict === 'refuse' && by('refuse').length > 0) parts.push(sentence('runs.story.contentRefuse', { what: counted(by('refuse')) }))
   if (by('ask').length > 0) parts.push(sentence('runs.story.contentAsk', { what: counted(by('ask')) }))
   if (by('hide').length > 0) parts.push(sentence('runs.story.contentHid', { what: counted(by('hide')) }))
-  if (event.marks.length > 0) parts.push(sentence('runs.story.contentMarks', { what: words.list([...new Set(event.marks.map(({ kind }) => words.t(`runs.content.mark.${kind}`)))]) }))
+  if (by('note').length > 0) parts.push(sentence('runs.story.contentNoted', { what: counted(by('note')) }))
+  const orders = event.marks.filter(({ kind }) => kind !== 'topic')
+  const topics = event.marks.filter(({ kind }) => kind === 'topic')
+  if (orders.length > 0) parts.push(sentence('runs.story.contentMarks', { what: words.list([...new Set(orders.map(({ kind }) => words.t(`runs.content.mark.${kind}`)))]) }))
+  if (topics.length > 0) parts.push(sentence('runs.story.contentTopics', { what: words.list(topics.map(({ by: name }) => words.t('runs.content.mark.topic', { name: name ?? '' }))) }))
   if (event.gaps.length > 0) parts.push(sentence('runs.story.contentGaps', { what: words.list([...new Set(event.gaps.map(({ kind }) => words.t(`runs.content.gap.${kind}`)))]) }))
+  if (event.verdict === 'refuse' && by('refuse').length === 0) parts.push(sentence('runs.story.contentStopped'))
   if (event.raisesApproval) parts.push(sentence('runs.story.contentRaises'))
   return { text: parts.join(' '), tone: event.verdict === 'pass' ? 'plain' : event.verdict === 'ask' ? 'waiting' : 'bad', facts: words.facts(words.fact('runs.fact.details', words.t(`runs.content.place.${event.place}`))) }
 }

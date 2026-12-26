@@ -123,12 +123,12 @@ switch off for them alone: `bun run admin flags set specs.automations --deny-org
 
 ### The switch
 
-For everyone: `bun run admin flags kill specs.automations --reason "<incident>" --operator <your email>`. Create, turn
-on and Run now answer 403 `feature_disabled`; new runs are skipped `feature_disabled`; queued and running ones are
-canceled and their work stopped within a minute (the watchdog checks every 30 seconds). Back on: `bun run admin flags
-set specs.automations --enabled true …`; nothing missed is replayed. When the database itself is the problem,
-`AUTOMATIONS_DISABLED=true` in the platform-api environment does the same without reading the flags (it needs a
-restart of the instances).
+For everyone: `bun run admin flags kill specs.automations --reason "<incident>" --operator <your email>`. Create, Add
+of a recommended automation, turn on, Run now and Test answer 403 `feature_disabled`; new runs are skipped
+`feature_disabled`; queued and running ones are canceled and their work stopped within a minute (the watchdog checks
+every 30 seconds). Back on: `bun run admin flags set specs.automations --enabled true …`; nothing missed is replayed.
+When the database itself is the problem, `AUTOMATIONS_DISABLED=true` in the platform-api environment does the same
+without reading the flags (it needs a restart of the instances).
 
 ## When to escalate
 

@@ -362,6 +362,24 @@ describe('answering', () => {
     expect([q1!.verdict, q2!.verdict]).toEqual(['nobody', 'same'])
   })
 
+  test('#1118: somebody is asked only questions of this set; another set\'s question adds nobody', async () => {
+    const p = await aProject()
+    const set = await sent(p, [change, free], [people[0]!])
+    const other = await sent(p, [{ ...free, text: 'What is missing in the other list?' }], [people[1]!])
+    // a question of another set, alone or beside one of this set: refused, and nobody is added with nothing to answer
+    for (const questionIds of [[other.items[0]!.id], [set.items[0]!.id, other.items[0]!.id]]) {
+      const res = await call(P.ed, 'POST', setsUrl(p, `/${set.id}/people`), { userId: people[2]!.userId, questionIds })
+      expect(res.status).toBe(400)
+      expect(JSON.stringify(res.body)).toContain('must be a question of this set')
+    }
+    expect((await get(p, set.id)).asks.length).toBe(1)
+    expect(await mine(people[2]!, set.id)).toBe(404)
+    expect((await told(people[2]!, 'specs.question_set.sent')).some((n) => n.setId === set.id)).toBe(false)
+    // its own question still works
+    ok(await call(P.ed, 'POST', setsUrl(p, `/${set.id}/people`), { userId: people[2]!.userId, questionIds: [set.items[1]!.id] }))
+    expect((await mySet(people[2]!, set.id)).items.map((q) => q.text)).toEqual([free.text!])
+  })
+
   test('people are added and taken out while it is open, and what they said stays', async () => {
     const p = await aProject()
     const set = await sent(p, [change], [people[0]!, people[1]!])

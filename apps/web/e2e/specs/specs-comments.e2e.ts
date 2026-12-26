@@ -105,6 +105,26 @@ test('a triple click selects the paragraph, also where the menu beside the selec
   await expect(page.locator('[data-new-comment]')).toBeVisible()
 })
 
+test('a triple click below the text of a table cell selects that cell and not the whole table', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' })
+  const long = 'why a difference is allowed '.repeat(12).trim()
+  await seedDocument(team, target.documents.requirements!, `# Requirements Document\n\n| Check | Allowed | Reason |\n| --- | --- | --- |\n| Sum of prices | <0> | ${long} |\n`)
+  const { page } = team.people[EDITOR]!
+  await openDocument(page, team, target, 'requirements')
+  const cells = editorContent(page).locator('td')
+  const box = (await cells.nth(1).boundingBox())!
+  // the menu of the word that the second click selects comes up where the pointer is
+  const [x, y] = [box.x + box.width / 2, box.y + 44]
+  await page.mouse.click(x, y, { clickCount: 2 })
+  await expect(page.locator('[data-selection-menu]')).toBeVisible()
+  await page.mouse.down({ clickCount: 3 })
+  await page.mouse.up({ clickCount: 3 })
+  await page.keyboard.type('0.01')
+  await expect(cells).toHaveText(['Sum of prices', '0.01', long])
+  await expect(editorContent(page).locator('th')).toHaveText(['Check', 'Allowed', 'Reason'])
+})
+
 test('AC1: a Commenter comments with Ctrl+Alt+M; an Editor sees it within 1 s, opens it from the keyboard and replies mentioning the Owner, who gets one notification and lands on the thread', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }, { email: EDITOR, orgRole: 'editor' }])
   const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter', [EDITOR]: 'editor' })

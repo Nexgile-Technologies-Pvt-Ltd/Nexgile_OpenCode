@@ -135,7 +135,7 @@ describe('the input', () => {
       kind: 'refused', reason: 'input_wrong', message: 'The input does not fit the workflow "returns".',
       fields: [
         { field: 'order', message: 'The field "order" is missing.', code: 'missing' }, { field: 'pieces', message: 'This is less than 1.', code: 'too_small' },
-        { field: 'Ada Example', message: 'There is no field "Ada Example" here.', code: 'unknown_field' },
+        { field: 'Ada Example', message: 'There is no field "Ada Example" here. Possible here: order, pieces, note.', code: 'unknown_field' },
       ],
     })
     for (const input of [[], null, 'x', 7, undefined]) expect(reasonOf(await area.start(input))).toBe('input_wrong')

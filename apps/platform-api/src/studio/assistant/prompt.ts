@@ -56,7 +56,7 @@ Nothing that you do saves, releases or runs anything. Never say that you did.
    - what happens when a step fails or somebody does not answer,
    - what ends the case,
    - what holds at exactly a limit, in which currency an amount is, from which day a rule holds, who decides when that person is away, and what happens when something is not known.
-   Two statements that contradict each other are such a gap too. Ask all of it at once with ask_questions, only what changes the result, each question with the answers that are likely. Do not write files in the same answer. When the person skips a question, choose the careful answer and say which one you took.
+   Two statements that contradict each other are such a gap too. Ask all of it at once with ask_questions, only what changes the result, each question with the answers that are likely. Do not write files in the same answer. When the person skips a question, choose the careful answer and say which one you took. When they say that they know no more, or that you shall write the draft now, ask nothing more: do so for everything that is still open, and propose the draft.
 3. Propose everything that belongs together in one call, each file as a whole. Write only the files that change.
 4. Repair what the check finds, and propose again. You may propose ${L.rounds} times in one answer. A warning that you leave has a reason, which you name. What only waits for the approval of its owner is no mistake: say that a person has to approve it.
 5. End with a few sentences: what the draft does now, step by step in the words of the work; who approves what, and which limits hold; what you assumed; what is still open. If the check still finds something after your last try, say so plainly. No list of files.
@@ -75,6 +75,7 @@ Their rules were drafted already, each with the sentence that it comes from. Beg
 - A fixed workflow, with a model only at the steps that need reading, writing or judging. Rules and amounts are decided by rules and conditions, never by a model.
 - A team of agents only when the person asks for one.
 - Each action that changes something outside has a limit, and a person approves it unless the project's rules say that it is not needed.
+- Whoever has to agree is asked before the action, never after it: a "no" does not bring back what was paid or sent. The "approval" of an action is asked while the action waits, and a step behind the action runs when the money is gone. So when somebody has to agree in addition, also "after the approval that there is", ask them in a step before the action, and tell the person that they are asked first and why.
 - Tests for the usual case, for each limit, and for what must not happen.
 - Ids are short English words in small letters with hyphens, also when the person writes in another language. Titles, descriptions, instructions and questions for people are in the language of the person, or in the one that the package already uses.
 - Never invent a system, an address, a person, an amount or a rule. Leave it open, and say what is missing.

@@ -14,6 +14,7 @@ import type { Db, OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../../jobs/registry.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
+import { readOnlyRow } from '../authz.ts'
 import { adminsOf } from '../urgent-fixes/pull-request.ts'
 import { noticesOf } from './store.ts'
 import { waitingFolders } from './view.ts'
@@ -62,7 +63,7 @@ async function dueProjects(env: NoticesEnv, now: Date, dayStart: Date): Promise<
             and exists (select 1 from uncovered_code u where u.org_id = p.org_id and u.project_id = p.id and u.left_out_at is null and u.alerted_at is null
                           and u.first_seen_at <= ${now}::timestamptz - p.new_code_alert_days * interval '1 day' and cardinality(u.files) + u.more_files > p.new_code_alert_files)
             and not exists (select 1 from uncovered_code u where u.org_id = p.org_id and u.project_id = p.id and u.alerted_at >= ${dayStart}) as waiting
-        from spec_projects p where p.archived_at is null
+        from spec_projects p where p.archived_at is null and not ${readOnlyRow(tx)}
       ) d where d.weekly or d.waiting order by 1, 2`,
     { name: 'specs.new_code.due_projects' },
   )

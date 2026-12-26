@@ -261,7 +261,8 @@ function ManagedSettingsSection() {
 export default function EnterpriseSettingsPage() {
   const { t } = useTranslation()
   const capabilities = useHostCapabilities()
-  const words = enterpriseTextKeys(useProviderHost())
+  const host = useProviderHost()
+  const words = enterpriseTextKeys(host)
   const offersOtel = capabilities.isMethodAvailable('getOpenTelemetrySettings')
   const offersAudit = capabilities.isMethodAvailable('exportAuditRecord')
 
@@ -443,7 +444,8 @@ export default function EnterpriseSettingsPage() {
                 description={t('settings.enterprise.otel.endpointDesc')}
                 value={otelForm.endpoint}
                 onChange={(endpoint) => setOtelForm(prev => ({ ...prev, endpoint }))}
-                placeholder="http://localhost:4318"
+                // A collector on the machine itself is the usual one; a cloud workspace reaches none there
+                placeholder={host === 'cloud' ? 'https://collector.example.com' : 'http://localhost:4318'}
                 type="url"
                 inCard
               />

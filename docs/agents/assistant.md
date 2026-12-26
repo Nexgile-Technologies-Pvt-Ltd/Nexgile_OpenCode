@@ -94,5 +94,22 @@ ANTHROPIC_API_KEY=... TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5433/postg
   bun apps/platform-api/bench/studio-assistant/run.ts --model claude-opus-5-6
 ```
 
+Measured on 26 December 2026 with two models of DeepSeek, without thinking:
+
+| | `deepseek-v4-pro` | `deepseek-flash` |
+| --- | --- | --- |
+| Without findings, target 24 of 30 | 26 (short 8, long 8, gaps 10) | 16 to 17 in three runs |
+| Asked about the gap, target 8 of 10 | 10 | 8 to 10 |
+| Cost of all 30 | 2.11 US dollars | 0.47 to 0.54 US dollars |
+
+The large model meets both targets, the small one only the second: take a large model for the assistant. The numbers of the large model are from one run.
+It had 20 of 30 in the run before. Then the check got clearer sentences about the mistakes that the models had made, which say what to write instead. No
+other vendor was measured, and the instructions of the assistant got two more sentences after these runs.
+
+The check cannot see that a draft does something else than the person asked for. Asked in German for one more approval "after the one that there is" in
+the refund example, 4 of the first 12 drafts put that question behind the payment, in both models. Since the instructions name this trap, 17 of 18 ask
+before it. In the other one only a comment was new, and the assistant said that the approval was there: it hears now when a file does the same as before,
+and that did not come back in 6 tries. So look at the picture of a draft before you take it.
+
 [The page of the set](../../apps/platform-api/bench/studio-assistant/README.md) says what is in it and what counts. Measure again after a change
 of `prompt.ts`, of the tools' descriptions or of the guide to the format, and write the numbers into the issue.

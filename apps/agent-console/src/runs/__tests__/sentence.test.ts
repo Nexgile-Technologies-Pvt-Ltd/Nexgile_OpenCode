@@ -16,9 +16,9 @@ const EVENT_NAMES = all<EventName>({
 })
 const REFUSALS = all<Refusal>({ stopped: true, cannot_undo: true, not_valid: true, not_named: true, no_access: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, data_changed: true, over_limit: true, unavailable: true })
 const LEFT_OUT = all<LeftOut>({ not_approved: true, other_version: true, other_case: true, not_now: true, draft: true, not_read: true, no_room: true })
-const CONTENT_KINDS = all<ContentKind>({ card: true, iban: true, us_ssn: true, email: true, phone: true, secret: true })
-const CONTENT_MARKS = all<ContentMarkKind>({ speaks_to_model: true, invisible_characters: true, unseen_text: true, coded_part: true, foreign_sign: true })
-const CONTENT_GAPS = all<ContentGapKind>({ picture: true, outside_check_failed: true, too_deep: true })
+const CONTENT_KINDS = all<ContentKind>({ card: true, iban: true, us_ssn: true, email: true, phone: true, secret: true, own: true })
+const CONTENT_MARKS = all<ContentMarkKind>({ speaks_to_model: true, invisible_characters: true, unseen_text: true, coded_part: true, foreign_sign: true, topic: true })
+const CONTENT_GAPS = all<ContentGapKind>({ picture: true, outside_check_failed: true, own_check_failed: true, too_deep: true })
 const CONTENT_PLACES = all<ContentPlace>({ input: true, from_outside: true, to_model: true, to_system: true })
 
 const deadline = '2026-12-06T09:00:00.000Z'
@@ -37,7 +37,7 @@ const decided = (result: 'given' | 'refused' | 'over' | 'withdrawn', people: str
   saw: 'Pay back 300 EUR to Ada Example',
 })
 const checked = (more: object): RunEvent => ({ type: 'content.checked', v: 1, step: 'read-letter', requestKey: null, place: 'from_outside', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false, ...more }) as RunEvent
-const found = (rule: string, kinds: readonly string[] = CONTENT_KINDS) => kinds.map((kind, index) => ({ kind, rule, count: index + 1, paths: ['/a'] }))
+const found = (rule: string, kinds: readonly string[] = CONTENT_KINDS) => kinds.map((kind, index) => ({ kind, ...(kind === 'own' && { by: 'Customer number' }), rule, count: index + 1, paths: ['/a'] }))
 const rule = (more: object): RunEvent => ({ type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true }, ...more }) as RunEvent
 const compared = (result: string, person: string | null = null): RunEvent => ({
   type: 'sources.compared', v: 1, step: 'decide', result, person,
@@ -106,11 +106,13 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   { type: 'question.answered', v: 1, questionId: 'question-1', result: 'withdrawn', answer: null, person: null },
   ...CONTENT_PLACES.map((place) => checked({ place, found: found('hide', ['iban']) })),
   checked({ found: found('hide') }),
+  checked({ found: found('note') }),
   checked({ found: found('hide', [...CONTENT_KINDS].reverse()) }),
   checked({ found: found('hide').map((finding) => ({ ...finding, count: 1 })) }),
   checked({ place: 'to_model', verdict: 'ask', found: [...found('hide', ['card']), ...found('ask', ['iban', 'phone'])] }),
   checked({ place: 'to_system', verdict: 'refuse', found: found('refuse', ['secret']) }),
-  checked({ marks: CONTENT_MARKS.map((kind) => ({ kind, count: 1, paths: ['/a'] })), raisesApproval: true }),
+  checked({ marks: CONTENT_MARKS.map((kind) => ({ kind, count: 1, paths: ['/a'], ...(kind === 'topic' && { by: 'Legal advice' }) })), raisesApproval: true }),
+  checked({ place: 'to_system', verdict: 'refuse', marks: [{ kind: 'topic', count: 1, paths: [''], by: 'Legal advice' }] }),
   checked({ gaps: CONTENT_GAPS.map((kind) => ({ kind, count: 1, paths: ['/a'] })) }),
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'pause', person: 'person-2', reason: 'Ada Example has called.' },
   { type: 'run.stopped', v: 1, stopId: 'stop-1', form: 'end', person: 'person-2', reason: 'Ada Example has called.' },

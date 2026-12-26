@@ -2159,8 +2159,8 @@ while its answer streams. Needs the person's right to suggest in the project (Co
 
 Write (SAG-05). Sends feedback to a `project`'s inbox (key or id, with `organisation` optional), where the team triages
 it with what users send through the public form, the API and the app: a bug the agent ran into, something missing in
-the product, a request a person asked it to pass on. Input: `title` (one line, 1 to 200 characters), `body` (Markdown,
-1 to 10,000 characters), `metadata` (optional: a flat object of string, number and boolean values such as the app
+the product, a request a person asked it to pass on. Input: `title` (one line, 1 to 200 characters), `body` (plain text,
+1 to 10,000 characters: the inbox shows feedback as it was sent, so `**` and `#` stay what they are), `metadata` (optional: a flat object of string, number and boolean values such as the app
 version or the environment, at most 4 KB as JSON), `requestId`. The item gets the next `FB-<n>` of the project, source
 MCP, and the submitter is the client's name and the person; the answer is its `id`, `key` and `url`. Needs a role on
 the project (Viewers and above); 120 items an hour per sign-in (a personal API token shares this with the API's
@@ -2281,9 +2281,9 @@ already; `part` gives the next part of a long list. `document` gives the text of
 
 Only in such an answer. It is a read tool, because it changes nothing of the project: `files` (each with its whole new
 text), `found` (entries of `read_documents`, which go in with their sentences, with the `owner` and the day `valid_from`
-for those that name none) and `deleted` go into the draft that the person sees beside the chat and takes or throws away. `summary` says what
-the whole draft does. A file that sets a limit to `none` where there was one is not taken, whatever the model was told, and an approval
-that the model wrote is taken out of an entry of the map. The answer says what was `taken`, what was `refused` with the line and the reason, whether the check
+for those that name none) and `deleted` go into the draft that the person sees beside the chat and takes or throws away. Each of the three may be
+an empty list, but not all of them. `summary` says what the whole draft does. A file that sets a limit to `none` where there was one is not taken, whatever the model was told, and an approval
+that the model wrote is taken out of an entry of the map. The answer says what was `taken`, what was `refused` with the line, its words and the reason, whether the check
 finds nothing more to repair (`ok`), the `round` and how many are left (`roundsLeft`; five in one answer). Errors: `forbidden`,
 `invalid_input`, `limit_reached` (no round left), `unavailable` (others change the project at this moment).
 
@@ -2542,6 +2542,11 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1769):** `read_package_format` takes the part `lists`: how one expression filters, orders, cuts and adds up a list, and what a
+  condition in a decision table can say. (The part came with #1769; this entry and the snapshot followed in the test of #1118, which found
+  the snapshot test failing on main.)
+- **2026-12 (#1118):** `submit_feedback` describes its `body` as plain text, not as Markdown: the inbox shows every text of feedback as it
+  was sent, so an agent that wrote `**twice**` left the stars for the team to read.
 - **2026-12 (#1751):** the text of every list that goes on names the cursor of the next page, not only the structured answer: `list_work_items`,
   `list_done_work_items`, `list_open_points`, `list_test_cases`, `list_document_comments`, `list_live_features` and `list_parity`. A client that
   gives its model the text alone could not read past the first page.

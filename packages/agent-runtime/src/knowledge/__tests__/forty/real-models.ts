@@ -20,7 +20,7 @@ import { closeDocuments } from '../../../connectors/sharepoint/__tests__/world.t
 import type { ModelClient } from '../../../contracts/index.ts'
 import { createModelClient, localSecrets, readModelSettings } from '../../../models/index.ts'
 import { company } from '../company.ts'
-import { KINDS, measure, openHandbook, type Outcome, rowsOf } from './measure.ts'
+import { KINDS, LONGEST_MS, measure, openHandbook, type Outcome, rowsOf } from './measure.ts'
 
 const [file, times = '1'] = process.argv.slice(2)
 if (!file || !(Number(times) >= 1)) {
@@ -67,7 +67,7 @@ try {
     for (let round = 0; round < Number(times); round++) {
       // the limits of the actions are those of a day
       w.people.clock.forward(24 * 3_600_000)
-      outcomes.push(...(await measure(w, { model: () => client, atOnce: 4 })))
+      outcomes.push(...(await measure(w, { model: () => client, atOnce: 4, patienceMs: LONGEST_MS, say: ({ question, end }) => console.error(`${end}: ${question.question}`) })))
     }
     console.log(`\n## ${model.model}\n\n| Questions | Asked | Right | "I do not know" | Wrong | Failed | Owners were asked | Booked | Booked and not right |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |`)
     const rows = rowsOf(outcomes)

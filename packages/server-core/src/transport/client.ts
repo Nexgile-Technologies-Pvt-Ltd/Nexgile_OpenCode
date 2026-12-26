@@ -157,6 +157,12 @@ export interface WsRpcClientOptions {
    * checks against its own store, so it never loosens a check.
    */
   tlsCa?: string
+  /**
+   * An HTTP proxy (`http://host:port`) the connection is opened through, with CONNECT; TLS and its check stay between
+   * this client and the server. Bun only (Nexgile Cloud's platform-api on a developer's machine, RUNNER_DIAL_PROXY);
+   * ignored everywhere else.
+   */
+  proxy?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -210,6 +216,7 @@ export class WsRpcClient implements RpcClient {
   private readonly mode: TransportMode
   private readonly tlsRejectUnauthorized: boolean
   private readonly tlsCa: string | undefined
+  private readonly proxy: string | undefined
 
   constructor(url: string, opts?: WsRpcClientOptions) {
     this.url = url
@@ -227,6 +234,7 @@ export class WsRpcClient implements RpcClient {
     this.mode = opts?.mode ?? this.inferMode(url)
     this.tlsRejectUnauthorized = opts?.tlsRejectUnauthorized ?? true
     this.tlsCa = opts?.tlsCa
+    this.proxy = opts?.proxy
 
     this.connectionState = {
       mode: this.mode,
@@ -414,11 +422,15 @@ export class WsRpcClient implements RpcClient {
     const secure = url.startsWith('wss://')
     const needsTlsOptions = secure && (!this.tlsRejectUnauthorized || this.tlsCa !== undefined)
 
-    if (secure && (this.tlsRejectUnauthorized || this.tlsCa !== undefined) && typeof process !== 'undefined' && process.versions?.bun) {
+    if (((secure && (this.tlsRejectUnauthorized || this.tlsCa !== undefined)) || this.proxy !== undefined) && typeof process !== 'undefined' && process.versions?.bun) {
       // Bun's own WebSocket takes TLS options as its second argument (Bun 1.3.10: a server signed by a private CA is
       // accepted with `ca` and refused without it or with another one). The check is asked for explicitly: Bun keeps
       // NODE_TLS_REJECT_UNAUTHORIZED=0 for the rest of the process once any code has used it, even after it is unset.
-      const init = { tls: { ...(this.tlsCa !== undefined ? { ca: this.tlsCa } : {}), rejectUnauthorized: this.tlsRejectUnauthorized } }
+      // (Bun 1.4.4: `proxy` opens the connection with CONNECT through an HTTP proxy, also for a name this machine cannot resolve.)
+      const init = {
+        ...(secure ? { tls: { ...(this.tlsCa !== undefined ? { ca: this.tlsCa } : {}), rejectUnauthorized: this.tlsRejectUnauthorized } } : {}),
+        ...(this.proxy !== undefined ? { proxy: this.proxy } : {}),
+      }
       return new WebSocket(url, init as unknown as string[])
     }
 

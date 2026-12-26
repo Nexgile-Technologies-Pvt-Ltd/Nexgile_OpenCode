@@ -84,6 +84,8 @@ describe('the words and addresses of a Context', () => {
     expect(contextProblem(new PlatformApiError({ status: 403, code: 'forbidden', message: 'x' })).key).not.toBe('specs.workItems.context.errors.gone')
     expect(pickerKinds(true)).toEqual(['document', 'knowledge_file', 'feedback_item', 'theme'])
     expect(pickerKinds(false)).toEqual(['document', 'feedback_item', 'theme'])
+    // #1112: nobody is offered feedback who may not read it
+    expect(pickerKinds(true, false)).toEqual(['document', 'knowledge_file'])
     expect(LINKED_TO_KINDS[0]).toBe('spec')
   })
 

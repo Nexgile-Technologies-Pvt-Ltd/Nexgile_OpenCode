@@ -35,7 +35,7 @@
               "type": "string",
               "minLength": 1,
               "maxLength": 2000,
-              "description": "What makes two starts the same case: \"${input.invoiceId}\"."
+              "description": "What makes two starts the same case: \"${input.invoiceId}\". One value, because an expression does not put texts together."
             },
             "keep": {
               "type": "string",

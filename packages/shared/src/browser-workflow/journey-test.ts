@@ -13,7 +13,8 @@
  *  - A page on the origin the recording started on is written relative (`page.goto('/login')`): a
  *    rerun gives each environment's address as `baseURL`. A page the user reached by clicking is
  *    an assertion (`await expect(page).toHaveURL('/account')`), not a second `goto`. An address whose
- *    password, code or token was left out of the recording is checked by a pattern that allows any.
+ *    password, code or token was left out of the recording is checked by a pattern that allows any, and
+ *    so is one that carries the account's email or user name: another environment has another account.
  *  - The answer to a question of the page (`confirm`, `prompt`, `alert`, "Leave this page?") is
  *    written before the action that made the page ask (`page.once('dialog', …)`, #1257): a question
  *    holds the page, and Playwright answers one that nobody waits for with "no".
@@ -22,7 +23,7 @@
  */
 
 import { plainLetters } from '../utils/slug'
-import { addressPattern, withheldValues } from './addresses'
+import { addressPattern, withheldValues, withoutAccounts } from './addresses'
 import type { RecordedStep, RecordedTarget } from './types'
 
 export interface JourneyAccount {
@@ -229,6 +230,8 @@ export function buildJourneyTest(input: BuildJourneyTestInput): JourneyTest {
   const named = identities(steps, input.accounts ?? [])
   const variables: string[] = []
   const noteVariable = (variable: string) => { if (!variables.includes(variable)) variables.push(variable) }
+  /** The emails and user names that the test reads from `E2E_` variables, so far */
+  const accountValues = new Set<string>()
   let lastAccount = 'USER'
   let needsTotp = false
   /** A line of the test, with the answers to the questions it makes the page ask. */
@@ -248,8 +251,11 @@ export function buildJourneyTest(input: BuildJourneyTestInput): JourneyTest {
         const leaving = previous?.type === 'dialog' && previous.kind === 'beforeunload'
         const byAction = step.caused === true || (!leaving && previous !== undefined && previous.type !== 'navigate')
         const withheld = step.withheld ?? []
-        if (byAction) body.push(`await expect(page).toHaveURL(${withheld.length ? addressPattern(address, withheld) : quote(address)})`)
-        else body.push(`${withheld.length ? `// Recorded without ${withheldValues(withheld)}: a password, code or token is never written here.\n  ` : ''}await page.goto(${quote(address)})`)
+        if (byAction) {
+          const reached = withoutAccounts(address, accountValues)
+          const any = [...withheld, ...reached.left]
+          body.push(`await expect(page).toHaveURL(${any.length ? addressPattern(reached.address, any) : quote(address)})`)
+        } else body.push(`${withheld.length ? `// Recorded without ${withheldValues(withheld)}: a password, code or token is never written here.\n  ` : ''}await page.goto(${quote(address)})`)
         if (!byAction) action = lines.at(-1)
         break
       }
@@ -270,6 +276,7 @@ export function buildJourneyTest(input: BuildJourneyTestInput): JourneyTest {
         const identity = named.get(i)
         if (identity) {
           lastAccount = identity.account
+          accountValues.add(step.value.trim().toLowerCase())
           const variable = `E2E_${identity.account}_${identity.field}`
           noteVariable(variable)
           body.push(`await ${locatorOf(step.target)}.fill(process.env.${variable}!)`)

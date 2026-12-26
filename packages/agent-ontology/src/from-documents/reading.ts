@@ -89,6 +89,14 @@ const isCurrency = (unit: string | null): unit is string => unit !== null && /^[
 /** The words of a role without the article in front: "the team lead". */
 export const roleName = (words: string): string => words.replace(/^(?:the|an?|der|die|das|den|dem|des|eine?[mnrs]?)\s+(?=\S)/iu, '').replace(/\s+/g, ' ')
 
+/** Whether a document names a role, also two together that it names in two places: "the manager and the system owner". */
+export function namesRole(documentSigns: string, words: string): boolean {
+  const isNamed = (one: string): boolean => { const signs = signsOf(roleName(one)); return signs.length > 2 && documentSigns.includes(signs) }
+  if (isNamed(words)) return true
+  const each = words.split(/\s*[,;&/+]\s*(?:and|und)?\s*|\s+(?:and|und|sowie)\s+/iu).filter((one) => one.trim() !== '')
+  return each.length > 1 && each.every(isNamed)
+}
+
 /** The words that count for a statement: for a row of a table with the words of its head, "Manager approves up to: 5,000". */
 export function wordsOf({ document, found }: Statement): string {
   const head = found.block.head === undefined ? undefined : document.blocks[found.block.head - 1]
@@ -114,6 +122,8 @@ class Reader {
   /** The signs of the whole documents: a role can be named in another sentence. */
   readonly #documents: string[]
   readonly #asks = new Map<string, Known>()
+  /** The currencies of an amount for which the model names none. They are only one, or each row of a table has its own. */
+  readonly #currencies = new Map<Known, Set<string>>()
   constructor(readonly said: SaidReading, readonly statements: readonly Statement[]) {
     this.#words = statements.map((statement) => { const text = wordsOf(statement); return { text, amounts: amountsIn(text, statement.document.language), days: daysIn(text), signs: signsOf(text) } })
     this.#documents = [...new Set(statements.map(({ document }) => document))].map(signsOfDocument)
@@ -141,6 +151,7 @@ class Reader {
     // Nothing has to be known, so there is nothing to compute
     if (cases.every(({ when }) => when.length === 0)) return null
     const otherwise = said.otherwise === null ? null : this.#given(gives, said.otherwise, null)
+    for (const [known, units] of this.#currencies) if (units.size === 1) known.unit = [...units][0]!
     const asks = [...byName.entries()].filter(([name]) => this.#asks.has(name)).map(([, known]) => known)
     return { reading: { asks, gives, cases, otherwise }, points: this.#points }
   }
@@ -175,7 +186,11 @@ class Reader {
     if (fitting.every(({ amount }) => amount.unsure)) throw new Wrong({ code: 'two_ways', text: `“${fitting[0]!.amount.text}” can be read in two ways: ${sayTwoWays(fitting[0]!.amount)}. Which one is meant?` })
     // The text knows the unit better than the model
     const unit = fitting.find(({ amount }) => amount.unit !== null)?.amount.unit
-    if (known.unit === null && unit) known.unit = known.kind === 'amount' && !isCurrency(unit) ? null : unit
+    if (known.unit === null && known.kind === 'amount') {
+      const units = this.#currencies.get(known) ?? new Set()
+      for (const one of unit === undefined ? currenciesIn(fitting[0]!.words.text) : [unit]) if (isCurrency(one)) units.add(one)
+      this.#currencies.set(known, units)
+    } else if (known.unit === null && unit) known.unit = unit
     if (wanted.includes('.') || known.unit === 'percent') known.parts = true
     if (is !== null) this.#side(known, wanted, is, fitting)
     return wanted
@@ -209,7 +224,7 @@ class Reader {
     if (known.kind === 'date') return this.#day(value, says ?? 0)
     const words = inOneLine(value).slice(0, 200)
     if (words === '') throw new Wrong({ code: 'no_form', text: `A case has no value for “${known.title}”.` })
-    if (known.kind === 'role' && !this.#documents.some((document) => document.includes(signsOf(words)))) throw new Wrong({ code: 'not_in_text', text: `It was read as decided by “${words}”, and the document does not name this role.` })
+    if (known.kind === 'role' && !this.#documents.some((document) => namesRole(document, words))) throw new Wrong({ code: 'not_in_text', text: `It was read as decided by “${words}”, and the document does not name this role.` })
     this.#numbersOf(words, known.title)
     return known.kind === 'role' ? roleName(words) : words
   }

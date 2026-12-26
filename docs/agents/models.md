@@ -66,6 +66,10 @@ models:
 
 More fields of a model: `thinking` (`off`, `low`, `medium`, `high`), `maxOutputTokens`, and `knownAs`, the vendor's usual name when `model` is a name of the customer's own. More fields of a connection: `firstAnswerWithin` and `nextPieceWithin`, in seconds, 120 each.
 
+A model that thinks does so before it answers. The limit of tokens of an agent (`max_answer_tokens`) is for the answer alone: the Runtime adds 2,048 tokens for `thinking: low`, 8,192 for `medium` and 16,384 for `high` to what it asks the vendor for, up to the most that the model can write. Thinking is paid like an answer, so a call can cost more than the answer looks like, and the budget counts it.
+
+Another vendor can have an API in the form of Anthropic's, as DeepSeek does. Take the kind `anthropic` with the `address` of that vendor. When the program knows the vendor by its address, it knows the prices and sizes of its models too.
+
 When `AWS_BEARER_TOKEN_BEDROCK` is set in the environment of the program, the AWS client takes it before any access key of the settings. Leave it out if you do not want that.
 
 ## Try the models
@@ -75,6 +79,12 @@ bun run apps/agent-runtime/src/main.ts try-models --settings runtime.yaml
 ```
 
 It asks each model on each connection one short question, with the keys, the proxy and the certificates of the settings, and says for each whether it answers, whether it calls a tool when it is asked to, the exact version, the time, the tokens and the cost. A reserve is asked like every other model. It needs no database, writes nothing, and ends with 1 when one of them does not answer. Each question costs what a few hundred tokens cost.
+
+## How much a model should think
+
+`thinking` is `off` when nobody sets it, because thinking costs time and tokens. Some models need it when they work with tools. `deepseek-v4-pro` went round in circles without it: it had paid the refund, and then wrote the same note up to 25 times. In 28 of 100 runs of [the attack tests](../security/agents-threat-model.md#attack-tests), only the [limits of the agent](agent-step.md#limits) ended that. With `low` it was none of 100, and all 100 together cost half as much. `deepseek-flash` did not need it (measured on 26 December 2026).
+
+So let the [tests of your package](test-report.md) run with `off` and with `low` before you choose, and look at how many calls a run has. Runs that end with `too_many_calls` are the sign.
 
 ## Prices and costs
 
@@ -137,7 +147,7 @@ A test plays thousands of runs with a model that answers at random, once with ea
 
 ## Keys stay inside
 
-Messages of vendors sometimes repeat the key. The Runtime takes the keys of the connection, the login of the proxy and the parts of a Google key out of each message, also in the forms that they have in an address, in JSON and in Base64. A test sends every kind of failure with the keys in it and searches all outputs.
+Messages of vendors sometimes repeat the key. The Runtime takes the keys of the connection, the login of the proxy and the parts of a Google key out of each message, also in the forms that they have in an address, in JSON and in Base64. Some vendors show the first or the last signs of a key between stars or dots (`****1f2e`), and these go too. A test sends every kind of failure with the keys in it and searches all outputs.
 
 ## A vendor that repeats the question
 

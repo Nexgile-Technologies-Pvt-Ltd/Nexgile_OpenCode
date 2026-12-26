@@ -39,6 +39,7 @@ import { PageFrame } from '@/components/pages/PageFrame'
 import { declaredCapabilities, injectCapabilityShim } from '@nexgile/shared/artifacts/capabilities'
 import { withArtifactFramePolicy } from '@nexgile/shared/artifacts/frame-policy'
 import { themedFrameKey } from '@nexgile/shared/artifacts/frame-theme'
+import { useArtifactViewActions } from '../artifact-view-context'
 import { ArtifactCapabilityQuestion, useArtifactCapabilityHost } from './artifact-capability-host'
 
 /**
@@ -192,6 +193,7 @@ export interface HtmlArtifactRendererProps extends ArtifactRendererProps {
 
 export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, theme, surface, isLatest, pageRecord = true }: HtmlArtifactRendererProps) {
   const { t } = useTranslation()
+  const pointing = useArtifactViewActions()?.pointing
   React.useEffect(() => {
     ensureArtifactTheme()
     ensureArtifactFonts()
@@ -268,6 +270,7 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, 
         className={FRAME_CLASS}
         frameName={name}
         onFrameLoad={() => liveFrame.onLoad(name)}
+        pointing={pointing}
       />,
       'live',
     )

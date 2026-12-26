@@ -160,6 +160,15 @@ describe('schedules and events', () => {
 })
 
 describe('people, roles and keys', () => {
+  test('somebody with a fixed id who comes from several transactions at the same moment is one person, and none of them is refused', async () => {
+    for (let round = 0; round < 25; round++) {
+      const rows = await Promise.all(Array.from({ length: 6 }, (_, i) => asAdmin((tx) => store.putPerson(tx, { id: `fixed-${round}`, issuer: 'nexgile', subject: `fixed-${round}`, email: null, name: `Tester ${i}`, at: at(i) }))))
+      expect(new Set(rows.map(({ id }) => id))).toEqual(new Set([`fixed-${round}`]))
+    }
+    // an id that belongs to somebody else is no reason to change them
+    await expect(asAdmin((tx) => store.putPerson(tx, { id: 'fixed-0', issuer: 'nexgile', subject: 'another', email: null, name: 'Another', at: at(9) }))).rejects.toMatchObject({ code: 'refused' })
+  })
+
   test('two administrators take the role from each other at the same moment: one of them stays', async () => {
     for (let round = 0; round < 10; round++) {
       const [ada, bo] = [await addPerson(`ada-${round}`), await addPerson(`bo-${round}`)]

@@ -260,7 +260,9 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **When**: the MCP endpoint (HND-01) is abused or broken. Runbook: [specs-mcp.md](specs-mcp.md).
 - **What people see**: the MCP endpoint answers 503 `mcp_disabled` with `Retry-After: 60`; the desktop app shows it as
   turned off for now. **Keeps working**: Specs in the web app.
-- **Command and back on**: `kill specs.mcp`, then `set specs.mcp --enabled true`.
+- **Command and back on**: `kill specs.mcp`, then `set specs.mcp --enabled true`. The endpoint asks before it reads the
+  token, so it knows no organisation and no person: a rule for one of them (`--deny-org`) leaves the endpoint on for
+  that organisation's programs and turns off only the tools of Nexgile's own agent there.
 
 ### specs.oauth_registration
 
@@ -289,11 +291,12 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
   keep running (they are people's work) and their changes still move the items; a person stops them with Stop on the
   run ([handoff-cloud-runs.md](handoff-cloud-runs.md#mitigations)). **Keeps working**: reading runs, Stop, and work
   items by hand.
-  For `specs.automations`: create, turn on, Run now and Test answer 403 `feature_disabled`; every new run is skipped
-  `feature_disabled`, and queued and running runs are canceled with their agent jobs canceled and cloud runs stopped
-  within a minute; nothing missed is replayed when it is back on. `AUTOMATIONS_DISABLED=true` in platform-api's
-  environment does the same without the database. **Keeps working**: reading automations and their runs, editing,
-  turning off and deleting them ([specs-automations.md](specs-automations.md#the-switch)).
+  For `specs.automations`: create, Add of a recommended automation, turn on, Run now and Test answer 403
+  `feature_disabled`; every new run is skipped `feature_disabled`, and queued and running runs are canceled with
+  their agent jobs canceled and cloud runs stopped within a minute; nothing missed is replayed when it is back on.
+  `AUTOMATIONS_DISABLED=true` in platform-api's environment does the same without the database. **Keeps working**:
+  reading automations and their runs, editing, turning off and deleting them
+  ([specs-automations.md](specs-automations.md#the-switch)).
 - **Command and back on**: `kill <key>`, then `set <key> --enabled true`.
 
 ### specs.agent_chat

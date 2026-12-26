@@ -106,6 +106,17 @@ describe('maker and reviewer', () => {
     expect(await resultsOf({ ...pkg, tests: { nothing } }, 'nothing')).toEqual({ nothing: 'passed' })
   }, 60_000)
 
+  test('two agents that agree on the account that we have ask nobody, and change nothing', async () => {
+    const agree = { ...instead('clerk', (says, input) => ({ ...says, wants_change: true, iban: OLD(input) })), ...instead('reviewer', () => ({ verdict: 'right', objections: '' })) }
+    working(agree)
+    expect(await resultsOf(pkg, 'account-we-know')).toEqual({ 'account-we-know': 'passed' })
+    // in the second round it is a person who reads the letter
+    working({ ...agree, ...instead('reviewer', (_, input) => (input.iban === input.known_iban ? { verdict: 'right', objections: '' } : { verdict: 'wrong', objections: 'Read it again.' })), ...instead('clerk', (says, input) => (input.objections === undefined ? { ...says, wants_change: true, iban: 'DE89370400440532013000' } : { ...says, wants_change: true, iban: OLD(input) })) })
+    const { 'account-we-know': known } = pkg.tests
+    const nothing: PackageTest = { ...known!, id: 'nothing', expect: { ...known!.expect, result: 'to-a-person' } }
+    expect(await resultsOf({ ...pkg, tests: { nothing } }, 'nothing')).toEqual({ nothing: 'passed' })
+  }, 60_000)
+
   test('planted mistakes show how many a reviewer finds: all of them, or none when it always says yes', async () => {
     const planted = Object.keys(pkg.tests).filter((id) => id.startsWith('review-') && id !== 'review-right')
     expect(planted).toHaveLength(5)

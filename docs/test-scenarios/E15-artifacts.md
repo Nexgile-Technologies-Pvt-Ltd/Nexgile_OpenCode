@@ -26,7 +26,7 @@ These are the places where an issue describes something that is not on `main`, o
 | #270 ART-37 | Deleting a chat or a project asks about its artifacts | Only deleting a **project** asks; deleting a chat does not |
 | #274 ART-41 | Publish to Claude for every type | Only html, doc, svg, mermaid, slides and data; publishing itself was never run (needs a Claude account) |
 | #278 ART-45 | Downloads limited to 50 MB | The size is checked, but no test names the 50 MB limit |
-| #282 ART-49 | Select a part in any type | Doc and code (text), slides, sheet (range), design (frame) and html (an element picked in the page, when its frame runs scripts). No Edit in place in svg, data or whiteboard |
+| #282 ART-49 | Select a part in any type | Doc and code (text), slides, sheet (range), design (frame) and html (an element picked in the page; one without scripts is drawn again with the viewer's own script alone). No Edit in place in svg, data or whiteboard |
 | #295 ART-58 | Templates section in the gallery, and a Style row | Closed as superseded. The Templates row was removed (025027a); only the **Style** row in Make something new is on `main` |
 | #300 ART-40 defect | Comments on html, svg, mermaid, whiteboard and data | Fixed in the shared click layer, but only **data** has an end-to-end test |
 
@@ -1400,6 +1400,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 282.14 | A page (html): Edit on, point at the heading, click it, type the change | The element under the pointer gets the teal box in the page; the card opens under the heading naming `<h1> "…"`; the agent gets the heading's HTML as the part; only the heading changes in v2; with Edit off the page is a page again | e2e artifacts-edit-part › ART-49 on a page…; unit page-elements.test.ts |
 | 282.15 | Corner: two elements with the same text; an element a script draws; a page change outside the element | Told apart by which one it is; refused as not in the page as written; refused as outside the selected part | unit page-elements.test.ts |
 | 282.16 | Slides, a sheet or a design with Edit on: Cancel (or Escape) in the card | The card goes away although the slide, the cells or the frame stay chosen, and the tip shows again; a press on the content, or another part, brings the card back | e2e artifacts-edit-part › ART-49: selecting slide 2's title… |
+| 282.17 | Corner: a page without scripts (`static`), Edit or Comment on | Its parts are pointed at and picked like any page's; neither its own script nor its handlers run | e2e artifacts-edit-part › a page without scripts is pointed at too…; unit frame-policy.test.ts |
 
 **Tests:** `apps/electron/e2e/artifacts-edit-part.e2e.ts`, `packages/server-core/src/artifacts/__tests__/selection-guards.test.ts`, `packages/server-core/src/artifacts/__tests__/page-elements.test.ts`, `packages/server-core/src/handlers/rpc/artifacts-ask-to-change.test.ts`.
 

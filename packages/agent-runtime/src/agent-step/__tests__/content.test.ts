@@ -309,3 +309,37 @@ describe('the record of the checks', () => {
     expect((await step(other(down, 'note'))).kind).toBe('done')
   })
 })
+
+describe('what the area has written itself, in the answer', () => {
+  const CODE = { name: 'Code names', words: ['Falkenhorst'] }
+  const held = (then: string) => checksOf({ own: [{ ...CODE, then, places: { to_model: 'let_through' } }] })
+  const [told, good] = ['It is about Falkenhorst.', 'It is late.'].map((reason) => JSON.stringify({ reason }))
+  const request = () => stepRequest({ outputSchema: { type: 'object', properties: { reason: { type: 'string' } }, required: ['reason'], additionalProperties: false } })
+
+  test('is hidden in it, and stands in the record without the word', async () => {
+    const record = new KeptRecord()
+    const result = await runAgentStep(request(), services(new PlayedModel([says(told!)]), undefined, { content: held('hide'), record }))
+    expect(result.kind).toBe('done')
+    expect(JSON.stringify(result.kind === 'done' && result.output)).not.toContain('Falkenhorst')
+    expect(contentEvents(record)).toMatchObject([{ place: 'to_system', found: [{ kind: 'own', by: 'Code names', rule: 'hide', count: 1 }] }])
+  })
+
+  test('the model hears why, and writes it again without the word', async () => {
+    const model = new PlayedModel([says(told!), says(good!)])
+    const result = await runAgentStep(request(), services(model, undefined, { content: held('refuse') }))
+    expect(result.kind === 'done' && result.output).toEqual(JSON.parse(good!))
+    expect(model.requests[1]!.messages.at(-1)!.text).toMatch(/^The answer holds what the area does not let out: 1 × "Code names"\. .* Write the whole answer again without them\. .* you may not say it\.$/)
+  })
+
+  test('a model that goes on with it ends the step, and the person reads the name of the rule', async () => {
+    const result = await runAgentStep(request(), services(new PlayedModel(Array.from({ length: 9 }, () => says(told!))), undefined, { content: held('refuse') }))
+    expect(result).toMatchObject({ kind: 'failed', code: 'content_refused', message: expect.stringContaining('1 × "Code names"') })
+    expect(JSON.stringify(result.kind === 'failed' && result.message)).not.toContain('Falkenhorst')
+  })
+
+  test('an area without such rules has no step more', async () => {
+    const parts = services(new PlayedModel([says(good!)]), undefined, { content: checksOf() })
+    expect((await runAgentStep(request(), parts)).kind).toBe('done')
+    expect(contentEvents(parts.record)).toEqual([])
+  })
+})

@@ -23,10 +23,15 @@
  * gives platform-api that address. The server's certificate is checked on every route. With a proxy in the
  * environment it also keeps 127.0.0.1 out of the proxy's reach (NO_PROXY), for itself and for what it starts.
  *
- * What it leaves out is what needs a container or another fake that `cloud:dev` runs: workspaces, GitHub, the AI model,
- * S3 and Mailpit.
+ * What it leaves out is what needs a container or another fake that `cloud:dev` runs: GitHub, the AI model, S3 and
+ * Mailpit; and workspaces, unless `--workspaces` is given. That option runs them as Fly Machines in the developers'
+ * own two apps on Fly.io, apart from staging's (docs/cloud/local-stack.md, "Workspaces on Fly.io";
+ * `scripts/local-dev-workspaces.ts`): platform-api gets the `fly-machines` provider with this machine's own scope and
+ * CA, and reaches its runners, as they reach it, through the developers' relay over HTTPS. It goes with a database
+ * of this machine (it implies `--local-db`), because the service that makes runners also removes the ones its
+ * database does not know: on staging's database that would be staging's own.
  *
- *   bun run local:dev [--local-db] [--detach]   start everything; wait for Ctrl+C, or with --detach exit once ready
+ *   bun run local:dev [--local-db] [--workspaces] [--detach]   start everything; wait for Ctrl+C, or with --detach exit once ready
  *   bun run local:dev stop                      stop what a start left running
  *   bun run local:dev status                    what answers now
  *   bun run local:dev tokens                    the seeded people and their fixed API tokens
@@ -39,6 +44,21 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, write
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 import { PROXY_VARIABLES, ROUTE_LABEL, TUNNEL_ROUTES, type Attempt, type TunnelRoute } from './local-dev-tunnel.ts'
+import {
+  outboundProxyOf,
+  platformHostOf,
+  relayInfo,
+  runnerImageOf,
+  stopMachinesOf,
+  workspacesApiEnv,
+  workspacesScope,
+  workspacesSettings,
+  writeWorkspacesFiles,
+  WORKSPACES_ENV_FILE,
+  WORKSPACES_PROXY_PORT,
+  WORKSPACES_PROXY_PORT_VARIABLE,
+  type WorkspacesSettings,
+} from './local-dev-workspaces.ts'
 import { GLOBEX_DEV, GLOBEX_ROLES } from '../infra/dev/seed/isolation-fixtures.ts'
 import { ACME_DEV, ACME_ROLES, readUsers, seedOrgsAndMembers, seedPeople } from '../infra/dev/seed/orgs-and-members.ts'
 import { ACCEPTED_DOCUMENTS, currentLegalVersion } from '../packages/platform-client/src/legal.ts'
@@ -54,7 +74,8 @@ export { MIN_POSTGRES_MAJOR, postgresBinCandidates, postgresMajor } from './clou
 export { loopbackNoProxy } from './cloud-dev/loopback.ts'
 
 export const LOCAL_DEV_USAGE = `Usage:
-  bun run local:dev [--local-db] [--detach]   start the development sign-in, platform-api and the web app
+  bun run local:dev [--local-db] [--workspaces] [--detach]
+                                              start the development sign-in, platform-api and the web app
   bun run local:dev stop                      stop what a start left running
   bun run local:dev status                    what answers now
   bun run local:dev tokens                    the seeded people and their fixed API tokens
@@ -62,6 +83,7 @@ export const LOCAL_DEV_USAGE = `Usage:
   bun run local:dev probe                     which way this machine reaches staging's database
 
 The database is staging's (infra/dev/staging-db.env). With --local-db it is a PostgreSQL of this machine.
+With --workspaces (which implies --local-db) workspaces run on Fly.io, in the developers' apps (infra/dev/fly-workspaces.env).
 Set NEXGILE_DEV_SMTP_URL_FILE to use SMTP with staging's database. Otherwise mail is written to files.
 Where port 5432 is closed (a Claude Code web session), staging's database is reached through its relay on port 443.`
 
@@ -81,15 +103,19 @@ export interface LocalDevArgs {
   command: LocalDevCommand
   detach: boolean
   localDb: boolean
+  /** `--workspaces`: workspaces as Fly Machines of the developers' apps; implies `localDb`. */
+  workspaces: boolean
 }
 
 export function parseLocalDevArgs(argv: readonly string[]): LocalDevArgs {
   let command: LocalDevCommand | null = null
   let detach = false
   let localDb = false
+  let workspaces = false
   for (const arg of argv) {
     if (arg === '--detach') detach = true
     else if (arg === '--local-db') localDb = true
+    else if (arg === '--workspaces') workspaces = true
     else if (arg === '--help' || arg === '-h') command = 'help'
     else if ((COMMANDS as readonly string[]).includes(arg) && command === null) command = arg as LocalDevCommand
     else throw new Error(`unknown argument "${arg.slice(0, 40)}"`)
@@ -97,7 +123,9 @@ export function parseLocalDevArgs(argv: readonly string[]): LocalDevArgs {
   command ??= 'start'
   if (detach && command !== 'start') throw new Error('--detach goes with a start')
   if (localDb && command !== 'start') throw new Error('--local-db goes with a start (a start with --local-db seeds its own database)')
-  return { command, detach, localDb }
+  if (workspaces && command !== 'start') throw new Error('--workspaces goes with a start')
+  // With staging's database the local API runs no reconciler, and must not: workspaces need a database of this machine
+  return { command, detach, localDb: localDb || workspaces, workspaces }
 }
 
 export interface LocalDatabase {
@@ -450,6 +478,8 @@ interface Running {
   postgres?: { binDir: string; clusterDir: string }
   /** The tunnel to staging's database, when its own port is closed from this machine. */
   tunnel?: { port: number; route: TunnelRoute }
+  /** `--workspaces`: this machine's scope on Fly.io and the port of its proxy to its runners. */
+  workspaces?: { scope: string; proxyPort: number }
   children: Array<{ name: string; pid: number }>
 }
 
@@ -509,6 +539,42 @@ function endpoints(env: Record<string, string>): Endpoints {
 }
 
 const local = (p: number, path = '') => `http://127.0.0.1:${p}${path}`
+
+function readWorkspaces(paths: StackPaths): WorkspacesSettings {
+  const file = join(paths.repoRoot, WORKSPACES_ENV_FILE)
+  if (!existsSync(file)) throw new Error(`${WORKSPACES_ENV_FILE} is missing: --workspaces needs the developers' apps on Fly.io (docs/cloud/local-stack.md, "Workspaces on Fly.io")`)
+  return workspacesSettings(readFileSync(file, 'utf8'))
+}
+
+/** Whether the proxy of `--workspaces` says that the relay holds this machine's control connection, within the time. */
+async function relayConnected(proxyPort: number, timeoutMs: number): Promise<boolean> {
+  const until = Date.now() + timeoutMs
+  for (;;) {
+    try {
+      const res = await fetch(local(proxyPort, '/healthz'), { signal: AbortSignal.timeout(3_000) })
+      if (((await res.json()) as { relay?: string }).relay === 'connected') return true
+    } catch {
+      /* not up yet */
+    }
+    if (Date.now() >= until) return false
+    await Bun.sleep(500)
+  }
+}
+
+/** `stop`: asks Fly.io to stop the Machines of this machine's scope, when a start with `--workspaces` ever made one. */
+async function stopOwnMachines(paths: StackPaths, log: (line: string) => void): Promise<void> {
+  const scopeFile = join(paths.dataDir, 'workspaces', 'scope')
+  if (!existsSync(scopeFile) || !existsSync(join(paths.repoRoot, WORKSPACES_ENV_FILE))) return
+  try {
+    const settings = readWorkspaces(paths)
+    const scope = readFileSync(scopeFile, 'utf8').trim()
+    const result = await stopMachinesOf(scope, [{ app: settings.runnersApp, token: settings.runnersToken }, { app: settings.egressApp, token: settings.egressToken }], { outboundProxy: outboundProxyOf(process.env) })
+    if (result.seen > 0) log(`Fly.io: ${result.stopped} of this machine's ${result.seen} Machines were running and are stopped (scope ${scope})`)
+    for (const problem of result.problems) log(`Fly.io: ${problem}`)
+  } catch (e) {
+    log(`Fly.io: this machine's Machines were not stopped: ${e instanceof Error ? e.message : String(e)}`)
+  }
+}
 
 /** The seeded people with the role each has in their organisation, as the two seeds write them. */
 export function localPeople(users: ReadonlyArray<{ email: string; name: string }>): Array<{ email: string; name: string; role: string; org: string }> {
@@ -652,6 +718,8 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     return 0
   }
   if (parsed.command === 'stop') {
+    // A runner goes on running on Fly.io, and costing, when the platform-api that made it is gone: stop this machine's first
+    await stopOwnMachines(paths, io.out)
     if (!stopRunning(stateFile, io.out)) io.out('nothing to stop (no start of local:dev is recorded)')
     return 0
   }
@@ -679,6 +747,18 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
       const up = await waitFor(url, 0)
       allUp &&= up
       io.out(`${up ? 'up  ' : 'down'}  ${name.padEnd(20)} ${url}`)
+    }
+    if (recorded?.workspaces) {
+      let relay = 'no answer'
+      try {
+        const res = await fetch(local(recorded.workspaces.proxyPort, '/healthz'), { signal: AbortSignal.timeout(3_000) })
+        relay = ((await res.json()) as { relay?: string }).relay ?? 'no answer'
+      } catch {
+        relay = 'no answer'
+      }
+      const up = relay === 'connected'
+      allUp &&= up
+      io.out(`${up ? 'up  ' : 'down'}  ${'workspaces on Fly.io'.padEnd(20)} scope ${recorded.workspaces.scope}, the relay: ${relay}`)
     }
     if (recorded?.tunnel) {
       const up = !(await portFree(recorded.tunnel.port))
@@ -749,6 +829,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
   }
 
   // start
+  const workspacesProxyPort = portOf({ ...stack, ...(process.env[WORKSPACES_PROXY_PORT_VARIABLE] ? { [WORKSPACES_PROXY_PORT_VARIABLE]: process.env[WORKSPACES_PROXY_PORT_VARIABLE] } : {}) }, WORKSPACES_PROXY_PORT_VARIABLE, WORKSPACES_PROXY_PORT)
   if (existsSync(stateFile)) {
     io.err('local:dev: a start is recorded already: run `bun run local:dev stop` first')
     return 1
@@ -760,6 +841,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     ['the frames origin', ep.frames],
     ['the development sign-in', ep.oidc],
     ...(parsed.localDb ? [['the made-up document systems', ep.documents] as const, ['the made-up Azure DevOps', ep.azureDevOps] as const, ['the made-up Bitbucket', ep.bitbucket] as const] : []),
+    ...(parsed.workspaces ? [['the proxy to the runners on Fly.io', workspacesProxyPort] as const] : []),
   ] as const) {
     if (!(await portFree(p))) {
       io.err(`local:dev: port ${p} (${name}) is in use on 127.0.0.1: stop what listens there (bun run local:dev stop, or bun run cloud:down)`)
@@ -787,6 +869,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
   let apiEnv: Record<string, string>
   let tokens: Map<string, string>
   let databaseLine: string
+  let workspacesLine: string | null = null
   if (parsed.localDb) {
     let db: LocalDatabase
     try {
@@ -829,6 +912,23 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
       return fail(`the seed failed: ${e instanceof Error ? e.message : String(e)}`)
     }
     databaseLine = `PostgreSQL of this machine, 127.0.0.1:${db.port}/${db.database}`
+    if (parsed.workspaces) {
+      try {
+        const settings = readWorkspaces(paths)
+        const outbound = outboundProxyOf(process.env)
+        const info = await relayInfo(settings.relayUrl, settings.relayToken, outbound)
+        const dir = join(paths.dataDir, 'workspaces')
+        const files = writeWorkspacesFiles(dir, settings, platformHostOf(workspacesScope(dir), info.platformSuffix))
+        const image = runnerImageOf(readFileSync(join(paths.repoRoot, 'infra', 'fly', 'staging', 'api', 'fly.toml'), 'utf8'))
+        state.workspaces = { scope: files.scope, proxyPort: workspacesProxyPort }
+        start('workspaces', [BUN, 'scripts/local-dev-workspaces.ts', 'serve', '--relay', settings.relayUrl, '--token-file', files.relayTokenFile, '--scope', files.scope, '--internal-port', String(ep.apiInternal), '--port', String(workspacesProxyPort)], paths.repoRoot, {})
+        if (!(await relayConnected(workspacesProxyPort, 45_000))) return fail(`the workspaces relay did not take this machine's connection (see ${join(paths.logsDir, 'local-workspaces.log')})`)
+        apiEnv = { ...apiEnv, ...workspacesApiEnv({ settings, info, files, proxyPort: workspacesProxyPort, image }) }
+        workspacesLine = `Fly.io, apps ${settings.runnersApp} and ${settings.egressApp} (${settings.region}), scope ${files.scope}; \`bun run local:dev stop\` stops this machine's Machines`
+      } catch (e) {
+        return fail(e instanceof Error ? e.message : String(e))
+      }
+    }
   } else {
     let staging: StagingSettings
     try {
@@ -896,6 +996,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     io.out(`Bitbucket            ${local(ep.bitbucket, '/_dev')}   (made up: what to enter to connect it)`)
   }
   io.out(`Database             ${databaseLine}`)
+  if (workspacesLine) io.out(`Workspaces           ${workspacesLine}`)
   const mailLine = apiEnv.PLATFORM_EMAIL_PROVIDER === 'smtp'
     ? `SMTP from ${apiEnv.PLATFORM_EMAIL_FROM}`
     : `files in ${apiEnv.PLATFORM_EMAIL_DIR}`

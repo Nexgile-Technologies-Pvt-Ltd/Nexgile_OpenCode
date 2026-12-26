@@ -40,6 +40,7 @@ import { HeldVersion } from '../hooks/held-version'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designDocPath, odditiesPath, openPointsPath, questionSetPath } from '../paths'
+import { seesLess } from '../permissions'
 import { QUESTION_SETS_FLAG } from '../question-sets/model'
 import { startSearch } from '../question-sets/start'
 import { Submitter } from '../submission'
@@ -481,7 +482,7 @@ function Point({ org, project, number, client }: { org: CurrentOrg; project: Spe
           commentProblem={commentProblem}
           said={said}
           agentOn={agentOn}
-          askHref={peopleOn ? questionSetPath(org.slug, project.key, null, startSearch({ from: 'point', number })) : null}
+          askHref={peopleOn && !seesLess(project) ? questionSetPath(org.slug, project.key, null, startSearch({ from: 'point', number })) : null}
           rulesOn={rulesOn}
           odditiesOn={odditiesOn}
           resting={point.kind === 'assumption' && <RestsOnIt client={client} at={at} projectId={project.id} point={point} mayEdit={rights.edit} mayMakeItems={mayMakeItems} />}

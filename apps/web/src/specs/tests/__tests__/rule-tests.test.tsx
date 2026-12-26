@@ -19,7 +19,7 @@ import {
 import { en, render, textOf } from '../../__tests__/fixtures'
 import { RuleTestsState, testedCounts } from '../../feature-rules/RuleTests'
 import { TestsOfPoint } from '../../open-points/TestsOfPoint'
-import { agentRunSentence, checkAgentRun, productionOf, startAgentRunBody, type AgentRunValues } from '../agent-run'
+import { agentRunSentence, checkAgentRun, closedEnvironmentKey, productionOf, startAgentRunBody, type AgentRunValues } from '../agent-run'
 import { CaseRulesView, type CaseRulesViewProps } from '../CaseRules'
 import { CaseRunsView } from '../CaseRuns'
 import { draftFeatureActionShown } from '../draft-with-agent'
@@ -219,6 +219,16 @@ describe('Run with agent on a test system only', () => {
     expect(productionOf(values({ environmentUrl: 'https://shop.test' }), null)).toBeNull()
     // the file was not read: the platform still looks before the agent opens a page
     expect(faults(values({ testSystem: true, environmentUrl: 'https://shop.test' }), { environments: [] })).toEqual([])
+  })
+
+  test('lists production and a developer\'s computer with the reason why neither can be chosen', () => {
+    const says = (kind: TestEnvironment['kind']) => {
+      const key = closedEnvironmentKey({ kind })
+      return key && en(key, { name: 'laptop' })
+    }
+    expect([says('dev'), says('staging'), says('preview')]).toEqual([null, null, null])
+    expect(says('production')).toBe('laptop (production, never tested)')
+    expect(says('local')).toBe("laptop (a developer's computer, not reachable from the cloud)")
   })
 
   test('says when the platform stopped it there', () => {

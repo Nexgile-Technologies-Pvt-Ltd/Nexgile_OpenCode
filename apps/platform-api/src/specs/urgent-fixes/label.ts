@@ -6,6 +6,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { UrgentFixSettings } from '@nexgile/platform-client'
+import { readOnlyRow } from '../authz.ts'
 import { mentionedItems } from '../github/apply.ts'
 import { mentionedKeys } from '../github/mentions.ts'
 import { hasLabel, urgentFixSettingsOf } from './store.ts'
@@ -16,11 +17,14 @@ export interface LabelledProject {
   settings: UrgentFixSettings
 }
 
-/** The live projects connected to the repository, in key order, with their settings for urgent fixes. */
+/**
+ * The live projects connected to the repository, in key order, with their settings for urgent fixes. Not the project of
+ * a system that was switched off (RPL-9): nobody could write its spec, and the fix would be lost for the others.
+ */
 export async function projectsOfRepository(tx: OrgTx, repositoryId: string): Promise<LabelledProject[]> {
   const rows = await tx.named('specs.urgent_fixes.projects_of_repository')<{ projectId: string; key: string; settings: unknown }>`
     select p.id as "projectId", p.key, p.settings from spec_project_repositories c join spec_projects p on p.org_id = c.org_id and p.id = c.project_id
-    where c.org_id = ${tx.orgId} and c.git_repository_id = ${repositoryId} and p.archived_at is null order by p.key`
+    where c.org_id = ${tx.orgId} and c.git_repository_id = ${repositoryId} and p.archived_at is null and not ${readOnlyRow(tx)} order by p.key`
   return rows.map((r) => ({ projectId: r.projectId, key: r.key, settings: urgentFixSettingsOf(r.settings) }))
 }
 

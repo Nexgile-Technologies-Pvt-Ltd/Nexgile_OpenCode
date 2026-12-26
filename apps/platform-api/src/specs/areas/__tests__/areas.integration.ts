@@ -13,6 +13,7 @@
  * document: area-live.integration.ts. The policy on every table: tables.integration.ts.
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
+import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { SPECS_AREA_LIMITS, SpecAreaMembersList, SpecAreaReaders, SpecPersonSees, SpecProjectDetail, SpecProjectsPage, type SpecsAreaRole } from '@nexgile/platform-client'
 import type { Person, WorldApp } from '../../../../test/helpers/two-orgs.ts'
@@ -248,6 +249,60 @@ describe('what each kind of right sees and may do', () => {
     expect(parent.status).toBeGreaterThanOrEqual(400)
     const wait = await s.w.call(s.P.sue, 'POST', s.org(`/work-items/${s.shipping.itemKey}/dependencies`), { waitsFor: s.pricing.itemKey })
     expect(wait.status).toBeGreaterThanOrEqual(400)
+  })
+
+  test('#1112: their work items at once, by hand on the board, and with what explains them; what is outside is not there', async () => {
+    const version = async (id: string) => ((await s.w.t.admin`select version from work_items where id = ${id}`) as Array<{ version: number }>)[0]!.version
+    const bulk = async (who: Person, p: AreaWorld['shipping']) => s.w.call(who, 'PATCH', s.of('/work-items/bulk'), { items: [{ key: p.itemKey, version: await version(p.itemId) }], set: { labelsAdd: [`at-once-${crypto.randomUUID().slice(0, 6)}`] } })
+    const move = async (who: Person, p: AreaWorld['shipping'], body: object) => s.w.call(who, 'POST', s.org(`/work-items/${p.itemKey}/move`), { version: await version(p.itemId), ...body })
+    const { sue, com, vic } = s.P
+    expect([(await bulk(sue, s.shipping)).status, (await bulk(com, s.shipping)).status, (await bulk(vic, s.shipping)).status]).toEqual([200, 403, 403])
+    // an item outside is one that is not there
+    const outside = await bulk(sue, s.pricing)
+    const nowhere = await s.w.call(sue, 'PATCH', s.of('/work-items/bulk'), { items: [{ key: 'SHOP-99999', version: 1 }], set: { priority: 'low' } })
+    expect([said(outside), (outside.body as { error: { details: unknown } }).error.details]).toEqual([said(nowhere), (nowhere.body as { error: { details: unknown } }).error.details])
+    expect(said(outside)).toEqual([400, 'validation_failed'])
+
+    expect([(await move(sue, s.shipping, { status: 'ready' })).status, (await move(com, s.shipping, { status: 'ready' })).status, (await move(sue, s.pricing, { status: 'ready' })).status]).toEqual([200, 403, 404])
+    expect((await move(sue, s.shipping, { after: s.pricing.itemKey })).status).toBe(400)
+
+    // the order is one for the whole project: a place given by somebody who sees a part leaves everybody else's where it was
+    const order = async () => ((await s.w.t.admin`select id from work_items where org_id = ${s.A} and project_id = ${s.project.id} order by order_key collate "C" nulls last, number`) as Array<{ id: string }>).map((r) => r.id)
+    await s.w.t.admin`update work_items set order_key = null where org_id = ${s.A} and project_id = ${s.project.id}`
+    const before = await order()
+    expect((await move(sue, s.shipping, { after: s.both.itemKey })).status).toBe(200)
+    const after = await order()
+    expect(after.filter((id) => id !== s.shipping.itemId)).toEqual(before.filter((id) => id !== s.shipping.itemId))
+    expect(after.indexOf(s.shipping.itemId)).toBe(after.indexOf(s.both.itemId) + 1)
+
+    const targets = async (who: Person, kind: string) => ((await get(who, s.of(`/context-targets?kind=${kind}`))).body as { items: Array<{ title: string }> }).items
+    for (const kind of ['document', 'spec', 'knowledge_file', 'feedback_item', 'theme']) {
+      const items = await targets(sue, kind)
+      expect({ kind, some: items.length > 0, secret: JSON.stringify(items).includes(SECRET.toLowerCase()) || JSON.stringify(items).includes(SECRET) }).toEqual({ kind, some: !['feedback_item', 'theme'].includes(kind), secret: false })
+    }
+    expect((await get(sue, s.of(`/context-targets?id=${s.pricing.docs.requirements}`))).body).toEqual({ items: [] })
+    const link = (who: Person, kind: string, targetId: string) => s.w.call(who, 'POST', s.org(`/work-items/${s.shipping.itemKey}/context`), { kind, targetId })
+    const made = await link(sue, 'document', s.shipping.docs.design!)
+    expect([made.status, (await link(com, 'document', s.shipping.docs.design!)).status]).toEqual([201, 403])
+    expect([said(await link(sue, 'document', s.pricing.docs.design!)), said(await link(sue, 'knowledge_file', s.pricing.fileId)), said(await link(sue, 'document', crypto.randomUUID()))]).toEqual([[404, 'not_found'], [404, 'not_found'], [404, 'not_found']])
+    // what somebody with a role on the whole project linked from outside is not taken away by them; it stays for the tests of
+    // "no trace of the other part" below, whose activity once named its id
+    const theirs = await link(s.P.whole, 'document', s.pricing.docs.design!)
+    expect(theirs.status).toBe(201)
+    const listed = async (who: Person) => ((await get(who, s.org(`/work-items/${s.shipping.itemKey}/context`))).body as { links: Array<{ id: string }> }).links.map((l) => l.id)
+    const [mine, hidden] = [(made.body as { id: string }).id, (theirs.body as { id: string }).id]
+    expect([await listed(sue), await listed(s.P.whole)]).toEqual([[mine], [mine, hidden]])
+    const unlink = (id: string) => s.w.call(sue, 'DELETE', s.org(`/work-items/${s.shipping.itemKey}/context/${id}`))
+    expect([(await unlink(hidden)).status, (await unlink(mine)).status, await listed(s.P.whole)]).toEqual([404, 204, [hidden]])
+  })
+
+  test('#1112: comments of a Word file that came back go to a document of the part, and to no other', async () => {
+    const add = (who: Person, documentId: string) =>
+      s.w.call(who, 'POST', s.org(`/documents/${documentId}/returned-items`), {
+        items: [{ key: createHash('sha256').update(crypto.randomUUID()).digest('hex').slice(0, 32), kind: 'comment', author: 'Nina from outside', at: null, text: 'Please say which parcel', words: '', answers: [], paragraph: null, threadId: null, as: 'comment', anchor: null }],
+      })
+    const { sue, com, vic } = s.P
+    expect([(await add(com, s.shipping.docs.requirements!)).status, (await add(vic, s.shipping.docs.requirements!)).status, (await add(sue, s.pricing.docs.requirements!)).status]).toEqual([200, 403, 404])
   })
 
   test('what only a role on the whole project does is not there for a part', async () => {

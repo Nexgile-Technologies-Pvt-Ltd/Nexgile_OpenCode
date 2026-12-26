@@ -1,0 +1,43 @@
+/** Studio's API for the scenarios: projects that are made for one scenario and deleted after it. */
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, relative, resolve, sep } from 'node:path'
+import { owner, type Ask, type Person } from './people.ts'
+
+export const ROOT = resolve(import.meta.dir, '../..')
+export const ORG = process.env.NEXGILE_SCENARIO_ORG ?? 'acme-dev'
+
+export interface TextFile { path: string; content: string }
+export function filesIn(...place: string[]): TextFile[] {
+  const folder = join(ROOT, ...place)
+  return readdirSync(folder, { recursive: true, withFileTypes: true }).filter(entry => entry.isFile()).map((entry) => {
+    const path = join(entry.parentPath, entry.name)
+    return { path: relative(folder, path).split(sep).join('/'), content: readFileSync(path, 'utf8') }
+  })
+}
+export const fixture = (name: 'refund' | 'everything' | 'smallest' | 'complaints' | 'credit') => filesIn('packages/agent-spec/fixtures/v1', name)
+export const runnable = () => filesIn('packages/agent-runtime/examples', 'refund')
+
+export const studio = async (who: Person | Promise<Person> = owner()): Promise<string> => `/api/v1/orgs/${(await who).org(ORG).orgId}/studio`
+
+export interface Project { id: string; title: string; description: string; version: number; files: number }
+
+const made: string[] = []
+let count = 0
+export async function project(files: TextFile[] = [], title = `Scenario ${process.pid}-${++count}`, who: Person | Promise<Person> = owner()): Promise<Project> {
+  const by = await who
+  const body = await by.take(`${await studio(by)}/projects`, { method: 'POST', body: { title, files } })
+  const found = (body.project ?? body) as Project
+  made.push(found.id)
+  return found
+}
+export const cleanLater = (id: string) => void made.push(id)
+
+export async function cleanUp(): Promise<void> {
+  const by = await owner()
+  const base = await studio(by)
+  await Promise.all(made.splice(0).map(id => by.ask(`${base}/projects/${id}`, { method: 'DELETE' }).catch(() => {})))
+}
+
+export const at = async (id: string, rest = '') => `${await studio()}/projects/${id}${rest}`
+export const save = async (who: Person, id: string, base: number, files: TextFile[], more: Record<string, unknown> = {}, ask: Ask = {}) =>
+  who.ask(await at(id, '/versions'), { method: 'POST', body: { base, files, ...more }, ...ask })

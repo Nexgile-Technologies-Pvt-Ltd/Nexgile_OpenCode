@@ -40,6 +40,14 @@
  * can move a Machine to another host, which changes its address: `getSandbox` then answers `failed`
  * (`egress-gateway.moved`, `network.platform-moved`) instead of a runner that looks healthy and reaches nothing.
  *
+ * Scopes, for developers' machines (docs/cloud/local-stack.md, "Workspaces on Fly.io"). Several platform-api, each
+ * with a database of its own, may share the two apps: one with a `scope` writes it on its Machines
+ * (`nexgile_scope`) and lists the runners that carry it and no other, so its clean-up of runners it does not know
+ * never reaches another one's. Without a scope a host lists the runners that carry none, as staging's does. Such a
+ * platform-api is outside Fly.io's network, so its host name has no address there: `addresses` gives the addresses
+ * to write into a runner's host entry and firewall in place of a lookup (the developers' relay, which passes the
+ * runner's connection on).
+ *
  * Volumes. A Fly volume has a name of 30 characters and no labels, and two volumes may share a name. The binding
  * takes volumes named `nexgile-ws-<workspace id>` only (hosted.ts `volumeNameOf`), keeps the id in the Fly name
  * (`ws_<base32 of the id>`), answers the labels `nexgile.managed` and `nexgile.workspace` from it and stores no
@@ -96,7 +104,7 @@ export const FLY_RESOLVER = 'fdaa::3'
 export const PIDS_LIMIT_ENV = 'NEXGILE_PIDS_LIMIT'
 /** Variables the binding sets on a runner; a request that brings one is refused. */
 const BINDING_ENV = ['NODE_EXTRA_CA_CERTS', 'HTTPS_PROXY', 'HTTP_PROXY', 'NO_PROXY', 'https_proxy', 'http_proxy', 'no_proxy', PIDS_LIMIT_ENV, 'NEXGILE_RPC_HOST', 'NEXGILE_HEALTH_HOST', 'TINI_SUBREAPER']
-const META = Object.freeze({ sandbox: SANDBOX_KEY, role: 'nexgile_role', labels: 'nexgile_labels', secrets: 'nexgile_secrets', peers: 'nexgile_peers', runner: 'nexgile_runner_ip', exit: 'nexgile_exit' })
+const META = Object.freeze({ sandbox: SANDBOX_KEY, role: 'nexgile_role', labels: 'nexgile_labels', secrets: 'nexgile_secrets', peers: 'nexgile_peers', runner: 'nexgile_runner_ip', exit: 'nexgile_exit', scope: 'nexgile_scope' })
 const ENVIRONMENTS = ['development', 'test', 'staging', 'production']
 const RESOLVE_TIMEOUT_MS = 5_000
 const POLICY_TTL_MS = 60_000
@@ -106,6 +114,7 @@ const UNREAD_RETRIES = 2
 const UNREAD_PAUSE_MS = 500
 
 const NAME = /^[a-z][a-z0-9-]{0,62}$/
+const SCOPE = /^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/
 const APP = /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/
 const REGION = /^[a-z]{3}$/
 const IMAGE = /^([a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(\/[a-z0-9]+([._-][a-z0-9]+)*)+)@(sha256:[0-9a-f]{64})$/
@@ -481,6 +490,8 @@ export interface MachineParts {
   egress: FlyEgress
   /** The repository gateways are pulled from; the digest is the runner's. */
   egressImageRepository: string | null
+  /** `FlyMachinesRunnerHostOptions.scope`: written on both Machines; absent or null writes nothing. */
+  scope?: string | null
 }
 
 export function gatewayImageOf(image: string, repository: string | null): string {
@@ -497,7 +508,7 @@ export function gatewayMachineConfig(r: HostSandboxRequest, parts: MachineParts,
     image: gatewayImageOf(r.image, parts.egressImageRepository),
     guest: { ...GATEWAY_GUEST },
     env: { ...gatewayEnvOf(r, parts.egress) },
-    metadata: { [META.sandbox]: r.name, [META.role]: 'gateway', [META.runner]: runner ?? '' },
+    metadata: { [META.sandbox]: r.name, [META.role]: 'gateway', [META.runner]: runner ?? '', ...(parts.scope ? { [META.scope]: parts.scope } : {}) },
     files: [
       file(`${FLY_DIR}/init.sh`, parts.init),
       file(`${FLY_DIR}/tmpfs`, tmpfsFile(GATEWAY_TMPFS)),
@@ -554,7 +565,7 @@ export function runnerMachineConfig(r: HostSandboxRequest, parts: MachineParts, 
     image: r.image,
     guest: { cpu_kind: 'shared', cpus: r.resources.cpus, memory_mb: r.resources.memoryMiB },
     env,
-    metadata: { [META.sandbox]: r.name, [META.role]: 'runner', [META.labels]: JSON.stringify(r.labels), [META.secrets]: JSON.stringify(listed), [META.peers]: JSON.stringify(peers) },
+    metadata: { [META.sandbox]: r.name, [META.role]: 'runner', [META.labels]: JSON.stringify(r.labels), [META.secrets]: JSON.stringify(listed), [META.peers]: JSON.stringify(peers), ...(parts.scope ? { [META.scope]: parts.scope } : {}) },
     files: [file(`${FLY_DIR}/init.sh`, parts.init), file(`${FLY_DIR}/tmpfs`, tmpfsFile(r.security.tmpfs)), ...networkFiles(r.name, r.env, peers, m), ...secretFiles],
     mounts: [{ volume: o.volumeId, path: r.volume.mountPath }],
     processes: [{ exec: initLine('runner', uid, gid, RUNNER_WORKDIR, r.secrets.mountPath, RUNNER_COMMAND), user: 'root' }],
@@ -771,6 +782,18 @@ export interface FlyMachinesRunnerHostOptions {
   stopMarginMs?: number
   /** The pause before a Machine that Fly.io could not ask is read again, in ms. */
   unreadPauseMs?: number
+  /**
+   * Whose Machines these are, where several platform-api share the two apps (developers' machines, RUNNER_FLY_SCOPE):
+   * every Machine this host makes carries it, and the host sees the runners that carry it and no other. Without one
+   * (staging, production) it sees the runners that carry none. So one service's clean-up of runners it does not know
+   * (`sweepOrphans`) never removes another's.
+   */
+  scope?: string | null
+  /**
+   * Direct hosts whose addresses are given, not looked up (RUNNER_FLY_PLATFORM_ADDRESSES): for a platform-api that
+   * runs outside Fly.io's private network and cannot ask its DNS.
+   */
+  addresses?: Readonly<Record<string, readonly string[]>>
   /** The addresses of a direct host (default: `dns.lookup`, every address); the tests give their own. */
   resolve?: (host: string, signal: AbortSignal) => Promise<string[]>
   fetch?: typeof fetch
@@ -822,8 +845,15 @@ export class FlyMachinesRunnerHost implements RunnerHost {
     const url = o.apiUrl ?? FLY_API_URL
     this.runners = new FlyApi({ url, tokenFile: o.tokenFile, ...(o.fetch ? { fetch: o.fetch } : {}) })
     this.gateways = new FlyApi({ url, tokenFile: o.egressTokenFile ?? o.tokenFile, ...(o.fetch ? { fetch: o.fetch } : {}) })
-    this.parts = { init, egress: o.egress, egressImageRepository: o.egressImageRepository ?? null }
-    this.resolve = o.resolve ?? lookupAll
+    if (o.scope && !SCOPE.test(o.scope)) throw new Error('fly: the scope must be 2 to 40 lower-case letters, digits and -')
+    this.parts = { init, egress: o.egress, egressImageRepository: o.egressImageRepository ?? null, scope: o.scope || null }
+    const lookup = o.resolve ?? lookupAll
+    const given = new Map(Object.entries(o.addresses ?? {}).map(([host, list]) => [host.toLowerCase(), [...list]] as const))
+    for (const [host, list] of given) if (list.length === 0 || !list.every((a) => isIP(a))) throw new Error(`fly: the addresses given for ${host} must be IP addresses`)
+    this.resolve = (host, signal) => {
+      const known = given.get(host.toLowerCase())
+      return known ? Promise.resolve([...known]) : lookup(host, signal)
+    }
     this.now = o.now ?? Date.now
     this.gatewayWaitMs = o.gatewayWaitMs ?? 30_000
     this.stopMarginMs = o.stopMarginMs ?? 10_000
@@ -1002,7 +1032,18 @@ export class FlyMachinesRunnerHost implements RunnerHost {
   private async runnerMachines(what: string, c: HostCall): Promise<FlyMachine[]> {
     const all = (await this.runners.send<FlyMachine[]>(what, 'GET', this.runnersPath(`/machines?metadata.${META.role}=runner`), c)) ?? []
     // One that Fly.io could not ask is listed too (`unread`); Fly.io's own filter chose it when it shows no metadata.
-    return all.filter((m) => live(m) && (metaOf(m)[META.role] ?? (unread(m) ? 'runner' : '')) === 'runner')
+    return all.filter((m) => live(m) && (metaOf(m)[META.role] ?? (unread(m) ? 'runner' : '')) === 'runner' && this.mine(m))
+  }
+
+  /**
+   * Whether a runner's Machine is this host's: it carries this host's scope, or none when the host has none. One that
+   * Fly.io could not ask and that shows no metadata at all is kept, as above: its files and its sandbox are not
+   * forgotten because a host was slow to answer.
+   */
+  private mine(m: FlyMachine): boolean {
+    const meta = metaOf(m)
+    if (unread(m) && meta[META.role] === undefined) return true
+    return (meta[META.scope] ?? '') === (this.parts.scope ?? '')
   }
 
   /**

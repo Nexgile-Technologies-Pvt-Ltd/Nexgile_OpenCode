@@ -161,3 +161,17 @@ export function* valueCleaned(value: Json, clean: (text: string) => string): Gen
 export const cleanedValue = (value: Json, clean: (text: string) => string): Json => atOnce(valueCleaned(value, clean))
 
 export const withoutSecrets = (text: string, secrets: readonly string[]): string => secretCleaner(secrets)(text)
+
+/** Stars, dots or an ellipsis between the signs of a name: `sk-ab***1f2e`, `****1f2e`, `sk-…1f2e`. */
+const MASKED = /[\w-]{0,64}(?:[*•]{3,}|\.{3}|…)[\w-]{0,64}/g
+
+/**
+ * Vendors show a key that they do not know with its first or last signs: "Your api key: ****1f2e is invalid". Those are parts of the key
+ * too. Only for the messages of vendors: in the text of a customer, three stars and a word are three stars and a word.
+ */
+export function withoutMasked(text: string, secrets: readonly string[]): string {
+  return text.replace(MASKED, (masked) => {
+    const [head = '', tail = ''] = [/^[\w-]*/.exec(masked)![0], /[\w-]*$/.exec(masked)![0]]
+    return secrets.some((secret) => (tail.length > 1 && secret.endsWith(tail)) || (head.length > 1 && secret.startsWith(head))) ? INSTEAD : masked
+  })
+}

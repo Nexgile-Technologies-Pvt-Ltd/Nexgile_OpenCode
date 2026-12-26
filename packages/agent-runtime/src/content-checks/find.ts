@@ -12,7 +12,7 @@
  */
 
 import { findSecrets } from '@nexgile/agent-spec/secrets'
-import type { ContentKind } from '../contracts/index.ts'
+import type { ContentKind, ContentShape } from '../contracts/index.ts'
 import { cardValid, IBAN_LENGTHS, ibanValid, socialSecurityNumberValid } from './check-digits.ts'
 import type { ContentHit } from './kinds.ts'
 import { atOnce } from '../clock/index.ts'
@@ -27,7 +27,7 @@ function before(text: string, start: number, chars = CONTEXT_CHARS): string {
   return part.slice(part.lastIndexOf('\n') + 1)
 }
 
-type Found = (kind: ContentKind, start: number, end: number, value: string) => void
+type Found = (kind: ContentShape, start: number, end: number, value: string) => void
 
 // ── cards ───────────────────────────────────────────────────────────────────
 
@@ -274,7 +274,7 @@ const findNationalPhones = (text: string, out: Found): Rest =>
 const digitsOf = (value: string) => value.replace(/\D/g, '')
 
 /** The surer kind wins where two overlap: a key that holds the digits of a card, a card that also looks like a phone number. */
-const RANK: Readonly<Record<ContentKind, number>> = { secret: 0, iban: 1, card: 2, us_ssn: 3, email: 4, phone: 5 }
+const RANK: Readonly<Record<ContentShape, number>> = { secret: 0, iban: 1, card: 2, us_ssn: 3, email: 4, phone: 5 }
 
 const WITH_DIGITS = [findCards, findIbans, findSocialSecurityNumbers, findPhonesWithCountry, findAmericanPhones, findChinesePhones, findNationalPhones]
 
@@ -318,7 +318,7 @@ export function cardInNumber(value: number): string | null {
 }
 
 /** The same value, whatever its spelling: `DE59 6474 …` and `de596474…`, `Anna@…` and `anna@…`, `0049 30 …` and `+49 30 …`. */
-export function sameValueKey({ kind, value }: Pick<ContentHit, 'kind' | 'value'>): string {
+export function sameValueKey({ kind, value }: { kind: ContentKind; value: string }): string {
   if (kind === 'email') return value.toLowerCase()
   if (kind === 'phone') return digitsOf(value.replace(/^\s*\+/, '00').replace(/^(00\d{1,3})\s*\(0\)/, '$1'))
   return value

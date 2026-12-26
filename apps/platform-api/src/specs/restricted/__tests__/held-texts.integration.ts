@@ -12,8 +12,12 @@ import { createRemovalHandler } from '../../../knowledge/removal/job.ts'
 import { removeFile } from '../../../knowledge/removal/remove.ts'
 import { A, log, now, P, project, w } from '../../../knowledge/__tests__/sync-world.ts'
 import { RESTRICTED_TOOL_RULES } from '../../../mcp/restricted.ts'
+import { writeAreaMember } from '../../areas/store.ts'
+import { createProjectDoc } from '../../project-docs.ts'
+import { DEFAULT_SPECS_LIMITS, putMember } from '../../store.ts'
+import { putVariants } from '../../variants/store.ts'
 import { createWorkItem } from '../../work-items/service.ts'
-import { forgetTexts } from '../held.ts'
+import { forgetTexts, heldTextsJson, keepText, readTexts } from '../held.ts'
 import { aSpec, app, audits, closeRestrictedWorld, colleague, decide, decideRaw, endTurn, filesFor, freshRestrictedWorld, held, label, markOf, openRestrictedWorld, path, program, reads, setFlag, shown, suggests, tool, turnOf } from './world.ts'
 
 setDefaultTimeout(60_000)
@@ -263,6 +267,77 @@ describe('an answer of Ask the agent', () => {
       expect((await held(P.editor))[0]).toMatchObject({ names: [] })
     } finally {
       await w.t.admin`delete from cutover_plans where id = ${plan}`
+    }
+  })
+
+  test('#1112: the documents, specs and rules that a call names are said by name, and only those of the project', async () => {
+    const { ids } = await filesFor({ contract: ['editor'], handbook: 'open' })
+    const spec = await aSpec()
+    const turn = await turnOf(P.editor)
+    await reads(turn, ids.contract!)
+    const question = { kind: 'choice', text: 'When is an invoice paid?', options: ['Within 30 days', 'Within 60 days'], becomes: 'THE shop SHALL be paid {answer}.', documentId: spec.documentId }
+    expect((await tool(turn, 'propose_question_sets', { sets: [{ title: 'Paying', role: 'Accounting', questions: [question] }] })).code).toBe('needs_person')
+    const [{ title }] = (await w.t.admin`select title from spec_documents where id = ${spec.documentId}`) as [{ title: string }]
+    expect((await held(P.editor))[0]).toMatchObject({ names: [{ id: spec.documentId, name: title }] })
+
+    // who has a role on a part only is told of the documents of that part (SGN-7)
+    const by = { userId: P.owner.userId, source: 'person' as const }
+    const ctx = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+    const feature = (name: string) => w.t.db.withOrg(A, (tx) => createProjectDoc(tx, ctx, by, project, { kind: 'feature', name, title: name }), { userId: by.userId })
+    const [mine, theirs] = [await feature('gift-cards'), await feature('old-prices')]
+    const [role] = (await w.t.admin`delete from spec_project_members where project_id = ${project} and user_id = ${P.viewer.userId} returning role`) as Array<{ role: string }>
+    try {
+      const named = await w.t.db.withOrg(
+        A,
+        async (tx) => {
+          await writeAreaMember(tx, { projectId: project, userId: P.viewer.userId, role: 'viewer', documentIds: [mine.id], by: P.owner.userId, at: new Date(w.clock.now) })
+          await keepText(tx, { projectId: project, personId: P.viewer.userId, origin: 'program', caller: 'test', tool: 'propose_test_links', content: { arguments: { links: [{ document: mine.id }, { document: theirs.id }, { document: spec.documentId }] } }, files: [{ id: ids.handbook!, readers: null, labelId: null }] }, new Date(w.clock.now))
+          return (await heldTextsJson(tx, P.viewer.userId, await readTexts(tx, P.viewer.userId, project, {}, new Date(w.clock.now)), new Date(w.clock.now)))[0]!.names
+        },
+        { userId: P.viewer.userId },
+      )
+      expect(named).toEqual([{ id: mine.id, name: 'gift-cards' }])
+    } finally {
+      await w.t.admin`delete from spec_project_area_members where project_id = ${project} and user_id = ${P.viewer.userId}`
+      if (role) await w.t.db.withOrg(A, (tx) => putMember(tx, ctx, by, project, P.viewer.userId, role.role as 'viewer'), { userId: by.userId })
+    }
+
+    // a deleted document is not named any more
+    await w.t.admin`update spec_documents set deleted_at = now() where id = ${spec.documentId}`
+    expect((await held(P.editor))[0]).toMatchObject({ names: [] })
+  })
+
+  test("#1112: what a copy says otherwise is shown in its words, not as the comparison's ids, and can be sent", async () => {
+    const { ids } = await filesFor({ contract: ['editor'] })
+    const list = '1. WHEN a customer pays by card, THE shop SHALL confirm the order within 14 days\n'
+    const text = (rules: string) => `# Requirements Document: Paying\n\n## Requirements\n\n### Requirement 1: Paying\n\n**User Story:** As a customer, I want to pay, so that I get my order.\n\n#### Acceptance Criteria\n\n${rules}`
+    const [common, copy] = [await aSpec(text(`${list}2. THE shop SHALL send an invoice by email\n`)), await aSpec(text(`${list.replace('14', '30')}2. THE shop SHALL print the article number\n`))]
+    const dimensions = [{ name: 'Customer', variants: [{ code: 'NORD', name: 'Studio Nord' }] }]
+    await w.t.db.withOrg(A, (tx) => putVariants(tx, { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }, { userId: P.owner.userId, source: 'person' }, project, dimensions, 0), { userId: P.owner.userId })
+    try {
+      const turn = await turnOf(P.editor)
+      await reads(turn, ids.contract!)
+      const args = { document: common.documentId, copy: copy.documentId, variant: 'NORD' }
+      // looking writes nothing and waits for nobody
+      const found = await tool(turn, 'suggest_from_copy', args)
+      expect(found.code).toBeNull()
+      const differences = found.result.differences as Array<{ id: string; kind: string }>
+      expect(differences.map((d) => d.kind).sort()).toEqual(['added', 'missing', 'value'])
+      const of = (kind: string) => differences.find((d) => d.kind === kind)!.id
+      expect((await tool(turn, 'suggest_from_copy', { ...args, suggest: [{ id: of('value'), names: ['Days to confirm'] }, { id: of('added') }, { id: of('missing') }] })).code).toBe('needs_person')
+      const [waiting] = await held(P.editor)
+      const names = new Map(waiting!.names.map((n) => [n.id, n.name]))
+      expect(names.get(copy.documentId)).toMatch(/^Paying \d+$/)
+      expect(names.get(of('added'))).toBe('+ THE shop SHALL print the article number')
+      expect(names.get(of('missing'))).toBe('− THE shop SHALL send an invoice by email')
+      expect(names.get(of('value'))).toMatch(/^WHEN .* within 14 days → WHEN .* within 30 days$/)
+      // a copy that is not there is the call's to refuse: nothing is kept
+      expect((await tool(turn, 'suggest_from_copy', { ...args, copy: Bun.randomUUIDv7(), suggest: [{ id: of('added') }] })).code).toBe('not_found')
+      expect(await held(P.editor)).toHaveLength(1)
+      expect((await decide(P.editor, 'send', [waiting!.id])).texts[0]).toMatchObject({ state: 'sent', names: [], result: { code: 'ok' } })
+      expect((await suggestionTexts(common.documentId)).length).toBeGreaterThan(0)
+    } finally {
+      await w.t.admin`delete from spec_project_variants where project_id = ${project}`
     }
   })
 

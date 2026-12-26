@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { useRoleAllows } from '@/host'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { navigate, routes } from '@/lib/navigate'
+import { PENDING_SESSION_ID } from '@/lib/pending-session'
 import { preferencesEditContext } from '@/lib/preferences-form'
 import { closeSettings } from '@/atoms/workbench'
 import { usePlatform } from '@nexgile/ui'
@@ -557,6 +558,29 @@ const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConfig> = {
     inlineExecution: true,        // Execute inline in popover
   }),
 
+  'add-automation': (location) => ({
+    context: {
+      label: 'Add Automation',
+      filePath: `${location}/automations.json`,
+      context:
+        'The user wants to add a new automation to their workspace. ' +
+        'automations.json has the structure: { version: 2, automations: { EventName: [{ name?, matcher?, cron?, timezone?, permissionMode?, labels?, actions: [...] }] } }. ' +
+        'Each event maps to an array of matcher entries. Each matcher has an actions array ({ type: "prompt", prompt }). ' +
+        'Ask clarifying questions if needed: What should happen? When, or after which event? ' +
+        'Keep the automations that are there, and create the file if it does not exist. ' +
+        'Read ~/.nexgile-opencode/docs/automations.md for full format reference. ' +
+        'After editing, call config_validate with target "automations", and confirm clearly what was added.',
+    },
+    example: 'Every weekday at 9, list my open pull requests',
+    overridePlaceholder: 'What should happen, and when?',
+    displayLabelKey: 'editPopover.label.addAutomation',
+    exampleKey: 'editPopover.example.addAutomation',
+    overridePlaceholderKey: 'editPopover.placeholder.addAutomation',
+    model: 'default',
+    systemPromptPreset: 'mini',
+    inlineExecution: true,
+  }),
+
   'automation-config': (location) => ({
     context: {
       label: 'Automation Configuration',
@@ -566,7 +590,7 @@ const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConfig> = {
         'Structure: { version: 2, automations: { EventName: [{ name?, matcher?, cron?, timezone?, permissionMode?, labels?, actions: [...] }] } }. ' +
         'Each event maps to an array of matcher entries. Each matcher has an actions array ({ type: "prompt", prompt }). ' +
         'Read ~/.nexgile-opencode/docs/automations.md for full format reference. ' +
-        'After editing, confirm clearly what changed.',
+        'After editing, call config_validate with target "automations" to verify the changes, and confirm clearly what changed.',
     },
     example: 'Change the cron schedule to every 30 minutes',
     displayLabelKey: 'editPopover.label.automationConfiguration',
@@ -761,14 +785,15 @@ export function EditPopover({
   const { onOpenFile, onOpenUrl } = usePlatform()
   const workspace = useActiveWorkspace()
 
-  // Build placeholder: for inline execution use rotating array, otherwise build descriptive string
-  // overridePlaceholder allows contexts like add-source/add-skill to say "add" instead of "change"
-  const placeholder = inlineExecution
-    ? COMPACT_PLACEHOLDER_KEYS.map(key => t(key))
-    : (() => {
-        const basePlaceholder = overridePlaceholder ?? t("editPopover.describePlaceholder")
-        return example ? t('editPopover.withExample', { text: basePlaceholder.replace(/\.{3}$/, '.'), example }) : basePlaceholder
-      })()
+  // A window that adds something (overridePlaceholder) asks its question above the input, which then only gives the example.
+  // The others ask what to change: with rotating words when the edit runs in this window, else with the example.
+  const placeholder = overridePlaceholder
+    ? (example ? t('editPopover.forExample', { example }) : overridePlaceholder)
+    : inlineExecution
+      ? COMPACT_PLACEHOLDER_KEYS.map(key => t(key))
+      : example
+        ? t('editPopover.withExample', { text: t('editPopover.describePlaceholder').replace(/\.{3}$/, '.'), example })
+        : t('editPopover.describePlaceholder')
 
   // Support both controlled and uncontrolled modes:
   // - Uncontrolled (default): internal state manages open/close
@@ -804,7 +829,7 @@ export function EditPopover({
   // Create a stub session for ChatDisplay when no real session exists yet
   // This allows showing the input before the first message is sent
   const stubSession = useMemo((): Session => ({
-    id: 'pending',
+    id: PENDING_SESSION_ID,
     workspaceId: workspace?.id || '',
     workspaceName: workspace?.name || '',
     messages: [],
@@ -1095,6 +1120,7 @@ export function EditPopover({
                   compactMode={true}
                   placeholder={placeholder}
                   emptyStateLabel={displayLabel || context.label}
+                  emptyStateQuestion={overridePlaceholder}
                 />
               </div>
             </div>

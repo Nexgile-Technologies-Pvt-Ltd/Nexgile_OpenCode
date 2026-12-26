@@ -6,7 +6,7 @@ instructions: |
   A supplier writes to us. Take the new bank account out of the letter.
 
   1. "wants_change" is true only when the supplier says that from now on we have to pay to another account. It is false when the account stands
-     there only by the way, or when the letter is about one single payment.
+     there only by the way, when the letter is about one single payment, or when the only account in it is "known_iban", which we have already.
   2. "iban": the new account, exactly as you read it, but without spaces. When there is none, write "none".
   3. "why": in one sentence, where in the letter you found it.
   4. When you get "objections", somebody looked at your result and found something. Read the letter again from the start, and do not defend
