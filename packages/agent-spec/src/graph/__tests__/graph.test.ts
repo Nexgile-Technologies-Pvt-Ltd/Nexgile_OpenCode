@@ -1,7 +1,7 @@
 /** The facts of a package as a graph (#1774): what holds, what belongs together, the way between two things, and what cannot both be true. */
 import { describe, expect, test } from 'bun:test'
 import type { AgentPackage, DocumentFacts, Fact, Link, PackageDocument, Thing } from '../../schema/index.ts'
-import { factsAbout, graphOf, maybeSame, thingsCalled, waysBetween } from '../index.ts'
+import { factsAbout, graphOf, maybeSame, passageOf, thingsCalled, waysBetween } from '../index.ts'
 
 type Said = [from: string, link: string, to: string, more?: Partial<Fact>]
 const KINDS: Record<string, [from: string, to: string, many: Link['many']]> = { supplies: ['supplier', 'part', 'both'], 'built-in': ['part', 'machine', 'both'], 'stands-in': ['machine', 'site', 'from'], owns: ['company', 'site', 'none'] }
@@ -47,6 +47,22 @@ describe('what is struck out', () => {
     expect(holds('# A\n\nS1 supplies ~~P0~~ P1.', 'S1 supplies P1.')).toBe(true)
     expect(holds('# A\n\n~~S9 is gone.~~ S1 supplies P1.', 'S1 supplies P1.')).toBe(true)
     expect(holds('# A\n\n[inserted: S1 supplies P1.]', 'S1 supplies P1.')).toBe(false)
+  })
+})
+
+describe('what stands around the words', () => {
+  const around = (body: string, words = 'S1 supplies P1') => passageOf(made({ a: [['s1', 'supplies', 'p1']] }, {}, { a: body }), 'a', words)
+  test('is the paragraph, so that a "not" beside them is seen', () => {
+    expect(around('# A\n\nOne thing.\n\nIt is not true that S1 supplies P1. It was so.\n\nAnother thing.')).toBe('It is not true that S1 supplies P1. It was so.')
+  })
+  test('is the row with the head of a long table, and the sentence is not lost in a long paragraph', () => {
+    const rows = Array.from({ length: 60 }, (_, at) => `| S${at + 1} supplies | P${at + 1} |`)
+    expect(around(`# A\n\n| Who | What |\n| --- | --- |\n${rows.join('\n')}`, '| S7 supplies | P7 |')).toBe('| Who | What |\n| S7 supplies | P7 |')
+    expect(around(`# A\n\n${'Many words stand here. '.repeat(60)}No longer. S1 supplies P1. It ended. ${'More words. '.repeat(60)}`)).toBe('No longer. S1 supplies P1. It ended.')
+    expect(around(`# A\n\n${'x '.repeat(600)}S1 supplies P1.`)).toBeNull()
+  })
+  test('is nothing when they do not stand there', () => {
+    expect([around('# A\n\nNothing.'), around('# A\n\nNothing.', ''), passageOf({ documents: {} }, 'a', 'x')]).toEqual([null, null, null])
   })
 })
 

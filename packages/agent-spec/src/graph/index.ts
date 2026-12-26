@@ -6,6 +6,7 @@
  * both be true are all given, and each says so. Two things with one name stay two.
  */
 import { partsOfDocument, withoutStruck } from '../documents/index.ts'
+import type { PackageDocument } from '../schema/files.ts'
 import type { AgentPackage } from '../schema/package.ts'
 import type { Fact, Thing } from '../schema/facts.ts'
 
@@ -44,29 +45,52 @@ const plain = (text: string): string => text.normalize('NFKC').replace(/[*_~`|#>
 const valid = (text: string): string => plain(withoutStruck(text).replace(/\[(?:deleted|inserted): [^\]\n]*\]/g, ' \u0001 '))
 export const nameOf = (name: string): string => plain(name).replace(/[.,;:]+$/, '')
 
-/** Where the words stand in each document. The parts of a document are made once. */
-class Places {
-  private readonly parts = new Map<string, Array<{ place: string; text: string }>>()
-  private readonly whole = new Map<string, string>()
-  private readonly documents: Source['documents']
-  constructor(documents: Source['documents']) {
-    this.documents = documents
+interface ReadText {
+  parts: Array<{ place: string; written: string; text: string }>
+  /** All of it, for words that go over the edge of two parts. */
+  whole: string
+}
+/** The parts of a document are made once. */
+const texts = new WeakMap<PackageDocument, ReadText>()
+function textOf(document: PackageDocument): ReadText {
+  let known = texts.get(document)
+  if (!known) {
+    const parts = partsOfDocument({ body: document.body }).parts.map(({ place, text }) => ({ place, written: text, text: valid(text) }))
+    texts.set(document, (known = { parts, whole: parts.map(({ text }) => text).join(' ') }))
   }
+  return known
+}
 
-  of(document: string, words: string): string | null {
-    if (!Object.hasOwn(this.documents, document)) return null
-    const { body } = this.documents[document]!
-    let parts = this.parts.get(document)
-    if (!parts) this.parts.set(document, (parts = partsOfDocument({ body }).parts.map(({ place, text }) => ({ place, text: valid(text) }))))
-    const wanted = plain(words)
-    if (wanted === '') return null
-    const part = parts.find(({ text }) => text.includes(wanted))
-    if (part) return part.place
-    // words that go over the edge of two parts
-    let whole = this.whole.get(document)
-    if (whole === undefined) this.whole.set(document, (whole = parts.map(({ text }) => text).join(' ')))
-    return whole.includes(wanted) ? '' : null
+/** The headings above the words. Null: they do not stand in the document. */
+function placeOf(documents: Source['documents'], document: string, words: string): string | null {
+  const wanted = plain(words)
+  if (wanted === '' || !Object.hasOwn(documents, document)) return null
+  const { parts, whole } = textOf(documents[document]!)
+  return parts.find(({ text }) => text.includes(wanted))?.place ?? (whole.includes(wanted) ? '' : null)
+}
+
+/** At most so much of a paragraph: a person compares a sentence, and the document is one press away. */
+const PASSAGE = 800
+/** What stands around the words, because "may", "not" and "until 2025" stand beside them: the paragraph, or of a table its first line and the row. Null: they go over more than that. */
+export function passageOf({ documents }: Pick<Source, 'documents'>, document: string, words: string): string | null {
+  const wanted = plain(words)
+  if (wanted === '' || !Object.hasOwn(documents, document)) return null
+  const has = (text: string) => valid(text).includes(wanted)
+  const part = textOf(documents[document]!).parts.find(({ text }) => text.includes(wanted))
+  const lines = part?.written.split('\n') ?? []
+  const at = lines.findIndex(has)
+  if (at === -1) return null
+  const line = lines[at]!.trim()
+  if (line.startsWith('|')) {
+    let head = at
+    while (lines[head - 1]?.trim().startsWith('|')) head--
+    return `${head < at ? `${lines[head]!.trim()}\n` : ''}${line}`.slice(0, 2 * PASSAGE)
   }
+  if (line.length <= PASSAGE) return line
+  const sentences = line.split(/(?<=[.!?])\s+/)
+  const one = sentences.findIndex(has)
+  const around = sentences.slice(Math.max(0, one - 1), one + 2).join(' ')
+  return one === -1 || sentences[one]!.length > PASSAGE ? null : around.length > PASSAGE ? sentences[one]! : around
 }
 
 /** The side of a link on which one thing can be joined to only one on the other side. */
@@ -78,12 +102,11 @@ const kept = new WeakMap<object, { source: Source; graph: FactGraph }>()
 export function graphOf({ facts: files, documents, links, objects }: Source): FactGraph {
   const known = kept.get(files)
   if (known && known.source.documents === documents && known.source.links === links && known.source.objects === objects) return known.graph
-  const places = new Places(documents)
   const facts: PlacedFact[] = []
   const left: Array<FactGraph['left'][number]> = []
   for (const [document, file] of Object.entries(files)) {
     for (const fact of file.facts) {
-      const place = places.of(document, fact.words)
+      const place = placeOf(documents, document, fact.words)
       const why: WhyNot | null = !Object.hasOwn(documents, document) ? 'no_document' : place === null ? 'gone' : fact.state !== 'approved' ? 'draft' : null
       if (why !== null) left.push({ document, fact, why })
       else facts.push({ ...fact, document, place: place!, contradicts: false })

@@ -8,7 +8,6 @@ import { BookOpen } from 'lucide-react'
 import { PACKAGE_LIMITS, type PackageDocument } from '@nexgile/agent-spec/schema'
 import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
 import { formatNumber } from '../../format'
-import { SettingsSwitch } from '../../settings/components/SettingsSwitch'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
@@ -16,7 +15,6 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK, SCROLLS } from '../changes/parts'
 import type { DraftKeeper } from '../code/kept-drafts'
 import { EditNotes, EditTools } from '../edit/EditNotes'
-import { today } from '../edit/new-things'
 import { useEditing, type Editing } from '../edit/use-editing'
 import { EmptyState } from '../EmptyState'
 import type { StudioClient } from '../home-store'
@@ -27,7 +25,11 @@ import type { ProjectViewProps } from '../project/views'
 import { AddDocuments } from './AddDocuments'
 import { AskThem } from './AskThem'
 import { DocumentPage } from './DocumentPage'
-import { documentsOf, letSearch, searchersOf, searchesOf, stopSearch } from './shelf'
+import { stateOf } from './facts'
+import { FactsPage } from './FactsPage'
+import type { FactsPlace } from './LookUp'
+import { documentsOf } from './shelf'
+import { WhoAsks } from './WhoAsks'
 
 type Props = ProjectViewProps & { client?: StudioClient; keeper?: DraftKeeper }
 
@@ -43,13 +45,25 @@ function ForEditors({ project, version, files, findings, onReload, history, clie
 function Shown({ projectId, files, model, editing, client }: { projectId: string; files: PackageFiles; model: PackageModel; editing: Editing | null; client: StudioClient }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const open = new URLSearchParams(useShellSearch()).get('document')
+  const query = new URLSearchParams(useShellSearch())
+  const open = query.get('document')
+  const facts = query.get('facts')
   const documents = useMemo(() => documentsOf(model), [model])
   const shown = open === null ? undefined : documents.find(({ id }) => id === open)
   const hrefOf = (document: string | null) => studioProjectPath(org.slug, projectId, 'documents', { document })
   useNameInTitle(shown?.title ?? null)
   const notes = editing && <EditNotes editing={editing} projectId={projectId} onOpenStep={(step) => navigateShell(studioProjectPath(org.slug, projectId, 'picture', { step }))} />
-  if (shown) return <DocumentPage key={shown.id} document={shown} editing={editing} notes={notes} listHref={hrefOf(null)} codeHref={(file) => studioProjectPath(org.slug, projectId, 'code', { file })} onGone={() => navigateShell(hrefOf(null))} />
+  /** `facts=all`, or only what waits of one document. */
+  const factsHref = (place: FactsPlace, of: string | null = facts) => studioProjectPath(org.slug, projectId, 'documents', { facts: of ?? 'all', ...place })
+  if (facts !== null && documents.length > 0) {
+    return (
+      <FactsPage
+        projectId={projectId} files={files} model={model} editing={editing} notes={notes} only={documents.some(({ id }) => id === facts) ? facts : null} place={{ thing: query.get('thing') ?? '', to: query.get('to') ?? '' }}
+        listHref={hrefOf(null)} hrefOf={(place) => factsHref(place)} documentHref={hrefOf}
+      />
+    )
+  }
+  if (shown) return <DocumentPage key={shown.id} document={shown} editing={editing} notes={notes} factsHref={factsHref({}, shown.id)} factsCount={model.facts[shown.id]?.facts.length ?? 0} listHref={hrefOf(null)} codeHref={(file) => studioProjectPath(org.slug, projectId, 'code', { file })} onGone={() => navigateShell(hrefOf(null))} />
   return (
     <div className={SCROLLS} data-keeps-place="page" data-documents={documents.length} data-ready="">
       <div className={PAGE_STACK}>
@@ -67,7 +81,8 @@ function Shown({ projectId, files, model, editing, client }: { projectId: string
         {documents.length > 0 && (
           <>
             <AskThem documents={documents} hrefOf={hrefOf} />
-            <WhoSearches projectId={projectId} files={files} model={model} editing={editing} />
+            <FactsCard model={model} href={factsHref({})} mayEdit={editing !== null} />
+            <WhoAsks asking="search" projectId={projectId} files={files} model={model} editing={editing} />
             <DocumentList documents={documents} hrefOf={hrefOf} />
           </>
         )}
@@ -100,43 +115,21 @@ export function Facts({ document: { source, body } }: { document: PackageDocumen
   return source === undefined ? long : <><bdi>{source}</bdi> · {long}</>
 }
 
-/** Which agents search in the documents. Without one, nobody uses them. */
-function WhoSearches({ projectId, files, model, editing }: { projectId: string; files: PackageFiles; model: PackageModel; editing: Editing | null }) {
+/** What the documents say about the things of the company, and what of it waits for a person. */
+function FactsCard({ model, href, mayEdit }: { model: PackageModel; href: string; mayEdit: boolean }) {
   const { t } = useTranslation()
-  const searchers = useMemo(() => searchersOf(files, model), [files, model])
-  const org = useCurrentOrg()
-  const reads = searchesOf(model)
-  const turn = (id: string, searches: boolean) => {
-    const { agent } = searchers.find((one) => one.agent.id === id)!
-    if (searches) editing!.run(letSearch(t, files, model, agent, today()), t('studio.documents.did.searches', { agent: agent.title }))
-    else editing!.run(stopSearch(model, agent), t('studio.documents.did.stopped', { agent: agent.title }))
-  }
+  const { graph, waiting, gone, same } = useMemo(() => stateOf(model), [model])
+  const open = waiting.reduce((sum, { drafts, wrong }) => sum + drafts.length + wrong.length, 0) + gone.length + graph.contradictions.length + same.length
+  if (graph.facts.length + open === 0 && !mayEdit) return null
   return (
-    <section aria-labelledby="studio-documents-who" className={CARD} data-who-searches={searchers.filter(({ searches }) => searches === 'yes').length}>
+    <section aria-labelledby="studio-documents-facts" className={CARD} data-facts-card={graph.facts.length} data-facts-open={open}>
       <div className="flex min-w-0 flex-col gap-1">
-        <h3 id="studio-documents-who" className={SECTION_TITLE}>{t('studio.documents.who.title')}</h3>
-        <p className="text-label-sm text-secondary">{t(searchers.length === 0 ? 'studio.documents.who.noAgents' : searchers.every(({ searches }) => searches !== 'yes') ? 'studio.documents.who.nobody' : 'studio.documents.who.about')}</p>
+        <h3 id="studio-documents-facts" className={SECTION_TITLE}>{t('studio.facts.title')}</h3>
+        <p className="text-label-sm text-secondary">{t('studio.facts.card')}</p>
       </div>
-      {searchers.length > 0 && (
-        <ul role="list" className="flex min-w-0 flex-col divide-y divide-border">
-          {searchers.map(({ agent, searches }) => (
-            <li key={agent.id} className="flex min-w-0 items-center gap-3 py-2" data-searcher={agent.id} data-searches={searches}>
-              <label htmlFor={`searches-${agent.id}`} className="flex min-w-0 flex-1 flex-col">
-                <span dir="auto" className="font-medium wrap-anywhere">{agent.title}</span>
-                {searches === 'not_allowed' && <span className="text-label-sm text-destructive">{t('studio.documents.who.notAllowed')}</span>}
-              </label>
-              {editing
-                ? <SettingsSwitch id={`searches-${agent.id}`} checked={searches === 'yes'} disabled={editing.isLocked} onChange={({ target }) => turn(agent.id, target.checked)} />
-                : <span className="text-label-sm text-secondary">{t(searches === 'yes' ? 'studio.documents.who.yes' : 'studio.documents.who.no')}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {searchers.some(({ searches }) => searches !== 'no') && reads.every(({ state }) => state !== 'approved') && (
-        <p className="text-label-sm text-secondary" data-search-draft="">
-          {t('studio.documents.who.draft')} <ShellLink href={studioProjectPath(org.slug, projectId, 'map', { entry: `read/${reads[0]!.id}` })} className={LINK}>{t('studio.documents.who.toMap')}</ShellLink>
-        </p>
-      )}
+      {graph.facts.length > 0 && <p className="text-label-sm">{t('studio.facts.known', { count: graph.facts.length, number: formatNumber(graph.facts.length) })}</p>}
+      {open > 0 && <p className="text-label-sm font-medium">{t('studio.facts.open', { count: open, number: formatNumber(open) })}</p>}
+      <ShellLink href={href} className={`${LINK} w-fit`} data-to-facts="">{t(graph.facts.length + open === 0 ? 'studio.facts.begin' : 'studio.facts.show')}</ShellLink>
     </section>
   )
 }

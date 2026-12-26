@@ -7,7 +7,7 @@ import { edit, type Command } from '@nexgile/agent-spec/edit'
 import { readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { marked, Shelf } from '../asking'
-import { addCommands, cameFrom, documentsOf, letSearch, searchersOf, searchesOf, stopSearch, type NewDocument } from '../shelf'
+import { addCommands, cameFrom, askersOf, documentsOf, letAsk, readsOf, stopAsking, type NewDocument } from '../shelf'
 
 setupI18n()
 const { t } = i18n
@@ -72,29 +72,29 @@ describe('an agent that searches', () => {
   const agent = Object.values(model.agents)[0]!
 
   test('gets the connection, the read and a policy, and the package is still right', () => {
-    expect(searchersOf(files, model).map(({ searches }) => searches)).toEqual(Object.values(model.agents).map(() => 'no'))
-    const searching = after(files, letSearch(t, files, model, agent, DAY))
-    expect(searchersOf(searching, modelOf(searching)).find((one) => one.agent.id === agent.id)!.searches).toBe('yes')
+    expect(askersOf(files, model, 'search').map(({ asks }) => asks)).toEqual(Object.values(model.agents).map(() => 'no'))
+    const searching = after(files, letAsk(t, files, model, 'search', agent, DAY))
+    expect(askersOf(searching, modelOf(searching), 'search').find((one) => one.agent.id === agent.id)!.asks).toBe('yes')
     // a person has to look at the search once; nothing else is left to do
     expect(errorsOf(searching)).toEqual([expect.stringContaining('READ_NOT_APPROVED ontology/reads/search-documents.yaml')])
-    expect(searchesOf(modelOf(searching))).toEqual([expect.objectContaining({ id: 'search-documents', connection: 'documents', use: 'explain', state: 'draft' })])
+    expect(readsOf(modelOf(searching), 'search')).toEqual([expect.objectContaining({ id: 'search-documents', connection: 'documents', use: 'explain', state: 'draft' })])
     // a second press makes nothing twice
-    expect(after(searching, letSearch(t, searching, modelOf(searching), modelOf(searching).agents[agent.id]!, DAY))).toEqual(searching)
+    expect(after(searching, letAsk(t, searching, modelOf(searching), 'search', modelOf(searching).agents[agent.id]!, DAY))).toEqual(searching)
 
-    const stopped = after(searching, stopSearch(modelOf(searching), modelOf(searching).agents[agent.id]!))
-    expect(searchersOf(stopped, modelOf(stopped)).find((one) => one.agent.id === agent.id)!.searches).toBe('no')
+    const stopped = after(searching, stopAsking(modelOf(searching), 'search', modelOf(searching).agents[agent.id]!))
+    expect(askersOf(stopped, modelOf(stopped), 'search').find((one) => one.agent.id === agent.id)!.asks).toBe('no')
     expect(errorsOf(stopped)).toEqual([])
   })
   test('whose policy is missing is shown as such, and the press repairs it', () => {
-    const searching = after(files, letSearch(t, files, model, agent, DAY).filter((command) => command.do !== 'allow'))
-    expect(searchersOf(searching, modelOf(searching))[0]!.searches).toBe('not_allowed')
-    const repaired = after(searching, letSearch(t, searching, modelOf(searching), modelOf(searching).agents[agent.id]!, DAY))
-    expect(searchersOf(repaired, modelOf(repaired))[0]!.searches).toBe('yes')
+    const searching = after(files, letAsk(t, files, model, 'search', agent, DAY).filter((command) => command.do !== 'allow'))
+    expect(askersOf(searching, modelOf(searching), 'search')[0]!.asks).toBe('not_allowed')
+    const repaired = after(searching, letAsk(t, searching, modelOf(searching), 'search', modelOf(searching).agents[agent.id]!, DAY))
+    expect(askersOf(repaired, modelOf(repaired), 'search')[0]!.asks).toBe('yes')
   })
   test('names that are taken already stay as they are', () => {
     const taken = after(files, [{ do: 'addThing', part: 'connections', id: 'documents', value: { kind: 'sharepoint', access: 'person' } }])
-    const searching = after(taken, letSearch(t, taken, modelOf(taken), agent, DAY))
-    expect(searchesOf(modelOf(searching))[0]!.connection).toBe('documents-2')
+    const searching = after(taken, letAsk(t, taken, modelOf(taken), 'search', agent, DAY))
+    expect(readsOf(modelOf(searching), 'search')[0]!.connection).toBe('documents-2')
     expect(errorsOf(searching)).toHaveLength(1)
   })
 })

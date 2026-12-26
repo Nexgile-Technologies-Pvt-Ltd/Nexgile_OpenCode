@@ -15,7 +15,7 @@ import { CARD, PAGE_STACK, SECTION_TITLE } from '../layout'
 /** So much is on the page at once. A document has up to 900,000 characters. */
 const STEP = 50_000
 
-export function DocumentPage({ document, editing, notes, listHref, codeHref, onGone }: { document: PackageDocument; editing: Editing | null; notes: ReactNode; listHref: string; codeHref(file: string): string; onGone(): void }) {
+export function DocumentPage({ document, editing, notes, factsHref, factsCount, listHref, codeHref, onGone }: { document: PackageDocument; editing: Editing | null; notes: ReactNode; factsHref: string; factsCount: number; listHref: string; codeHref(file: string): string; onGone(): void }) {
   const { t } = useTranslation()
   const { id, title, source, date, body } = document
   const file = filePath('documents', id)
@@ -48,6 +48,7 @@ export function DocumentPage({ document, editing, notes, listHref, codeHref, onG
           <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
             <h3 id="document-text" className={`${SECTION_TITLE} flex-1`}>{t('studio.documents.one.text')}</h3>
             <p className="text-label-sm text-secondary" data-document-parts={parts.length}>{t('studio.documents.one.parts', { count: parts.length, number: formatNumber(parts.length) })}</p>
+            {(editing || factsCount > 0) && <ShellLink href={factsHref} className={LINK} data-document-facts="">{t('studio.facts.of', { count: factsCount, number: formatNumber(factsCount) })}</ShellLink>}
             <ShellLink href={codeHref(file)} className={LINK} data-document-code="">{t(editing ? 'studio.documents.one.edit' : 'studio.documents.one.code')}</ShellLink>
           </div>
           {parts.length === 0 && <p role="alert" className="text-label-sm text-destructive">{t('studio.documents.one.empty')}</p>}

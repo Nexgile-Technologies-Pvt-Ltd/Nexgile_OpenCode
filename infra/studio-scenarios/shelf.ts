@@ -3,7 +3,7 @@ import { edit, type Command } from '@nexgile/agent-spec/edit'
 import { readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import type { StudioReadDocument } from '@nexgile/platform-client'
-import { addCommands, letSearch, type NewDocument } from '../../apps/web/src/studio/documents/shelf.ts'
+import { addCommands, letAsk, type NewDocument } from '../../apps/web/src/studio/documents/shelf.ts'
 import { owner, type Answer, type Person } from './people.ts'
 import { at, type TextFile } from './studio.ts'
 
@@ -27,7 +27,7 @@ export function withDocuments(files: readonly TextFile[], documents: readonly Te
   if (searching) {
     for (const id of Object.keys(readPackage(now).package.model.agents)) {
       const { model } = readPackage(now).package
-      now = run(now, letSearch(t, now, model, model.agents[id]!, '2026-01-01'))
+      now = run(now, letAsk(t, now, model, 'search', model.agents[id]!, '2026-01-01'))
     }
   }
   // the yes that a person gives in the business map

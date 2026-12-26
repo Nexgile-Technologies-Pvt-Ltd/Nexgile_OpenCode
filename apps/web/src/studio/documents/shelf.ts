@@ -19,23 +19,25 @@ const isOwn = (model: PackageModel, connection: string): boolean => {
   const all = model.connections?.connections ?? {}
   return Object.hasOwn(all, connection) && all[connection]!.kind === 'documents'
 }
-/** The reads that search in the documents of this package. */
-export const searchesOf = (model: PackageModel): Read[] => Object.values(model.reads).filter((read) => isOwn(model, read.connection) && 'search' in read.call)
+/** What an agent can ask the documents for: parts that fit a question, or the facts out of them. */
+export type Asking = 'search' | 'facts'
+/** The reads that ask the documents of this package for it. */
+export const readsOf = (model: PackageModel, asking: Asking): Read[] => Object.values(model.reads).filter((read) => isOwn(model, read.connection) && asking in read.call)
 
 const refOf = (read: string) => `read:${read}`
 export const toolsOf = (agent: Agent): readonly string[] => agent.tools ?? []
 
-export interface Searcher {
+export interface Asker {
   agent: Agent
   /** `not_allowed`: it has the read, and no policy allows it. */
-  searches: 'yes' | 'no' | 'not_allowed'
+  asks: 'yes' | 'no' | 'not_allowed'
 }
-export function searchersOf(files: PackageFiles, model: PackageModel): Searcher[] {
-  const reads = searchesOf(model).map(({ id }) => id)
+export function askersOf(files: PackageFiles, model: PackageModel, asking: Asking): Asker[] {
+  const reads = readsOf(model, asking).map(({ id }) => id)
   return Object.values(model.agents).sort((one, other) => one.title.localeCompare(other.title) || (one.id < other.id ? -1 : 1)).map((agent) => {
     const own = reads.filter((id) => toolsOf(agent).includes(refOf(id)))
-    if (own.length === 0) return { agent, searches: 'no' }
-    return { agent, searches: own.some((id) => rightOf(files, { part: 'agents', id: agent.id }, id) !== 'nobody') ? 'yes' : 'not_allowed' }
+    if (own.length === 0) return { agent, asks: 'no' }
+    return { agent, asks: own.some((id) => rightOf(files, { part: 'agents', id: agent.id }, id) !== 'nobody') ? 'yes' : 'not_allowed' }
   })
 }
 
@@ -47,9 +49,42 @@ const PART = {
 /** So many parts an agent gets for one question. A search gives the best ones first. */
 export const PARTS = 5
 
+const FACT = {
+  type: 'object',
+  properties: {
+    ...Object.fromEntries(['from', 'from_id', 'from_kind', 'relation', 'to', 'to_id', 'to_kind', 'words', 'title', 'address', 'version', 'place'].map((name): [string, Json] => [name, { type: 'string' }])),
+    from_about: { type: 'string', nullable: true }, to_about: { type: 'string', nullable: true }, changed_at: { type: 'string', nullable: true }, contradicts: { type: 'boolean' }, step: { type: 'integer' },
+  },
+  required: ['from', 'from_id', 'relation', 'to', 'to_id', 'words', 'title', 'contradicts'],
+}
+/** So many facts an agent gets at most, the nearest first. */
+const FACTS = 50
+
+/** The read as the page makes it. Its title and its description are what a model decides by. */
+function readFor(t: TFunction, asking: Asking): { id: string; value: Fields } {
+  if (asking === 'search') {
+    return {
+      id: 'search-documents',
+      value: {
+        title: t('studio.documents.made.read'), description: t('studio.documents.made.about'), call: { search: '${input.question}', limit: PARTS }, use: 'explain',
+        input: { type: 'object', properties: { question: { type: 'string', description: t('studio.documents.made.question') } }, required: ['question'] },
+        output: { type: 'array', maxItems: PARTS, items: PART },
+      },
+    }
+  }
+  return {
+    id: 'look-up-facts',
+    value: {
+      title: t('studio.facts.made.read'), description: t('studio.facts.made.about'), call: { facts: '${input.thing}', to: '${input.other}', steps: PACKAGE_LIMITS.factSteps, limit: FACTS },
+      input: { type: 'object', properties: { thing: { type: 'string', description: t('studio.facts.made.thing') }, other: { type: 'string', description: t('studio.facts.made.other') } }, required: ['thing'] },
+      output: { type: 'array', maxItems: FACTS, items: FACT },
+    },
+  }
+}
+
 /** The connection and the read, when the package has none. `day`: as the year, the month and the day. */
-export function searchCommands(t: TFunction, files: PackageFiles, model: PackageModel, day: string): { commands: Command[]; read: string } {
-  const [known] = searchesOf(model).filter(({ use }) => use !== 'decide')
+export function readCommands(t: TFunction, files: PackageFiles, model: PackageModel, asking: Asking, day: string): { commands: Command[]; read: string } {
+  const [known] = readsOf(model, asking).filter(({ use }) => use !== 'decide')
   if (known) return { commands: [], read: known.id }
   const connections = model.connections?.connections ?? {}
   const commands: Command[] = []
@@ -58,31 +93,30 @@ export function searchCommands(t: TFunction, files: PackageFiles, model: Package
     connection = idFrom('documents', 'documents', new Set(Object.keys(connections)))
     commands.push({ do: 'addThing', part: 'connections', id: connection, value: { kind: 'documents', title: t('studio.documents.made.connection'), access: 'itself' } })
   }
-  const read = idFrom('search-documents', 'search-documents', new Set(Object.keys(model.reads)))
+  const { id, value: made } = readFor(t, asking)
+  const read = idFrom(id, id, new Set(Object.keys(model.reads)))
   const owner = ownerOf(files)
+  const { title, description, ...call } = made
   const value: Fields = {
-    title: t('studio.documents.made.read'), description: t('studio.documents.made.about'), connection,
-    call: { search: '${input.question}', limit: PARTS }, use: 'explain',
-    input: { type: 'object', properties: { question: { type: 'string', description: t('studio.documents.made.question') } }, required: ['question'] },
-    output: { type: 'array', maxItems: PARTS, items: PART },
+    title: title!, description: description!, connection, ...call,
     state: 'draft', source: { kind: 'document', ref: 'documents/' }, ...(owner !== undefined && { owner }), valid: { from: day, until: null },
   }
   commands.push({ do: 'addThing', part: 'reads', id: read, value })
   return { commands, read }
 }
 
-/** One agent more that searches. */
-export function letSearch(t: TFunction, files: PackageFiles, model: PackageModel, agent: Agent, day: string): Command[] {
-  const has = searchesOf(model).find(({ id }) => toolsOf(agent).includes(refOf(id)))
-  const { commands, read } = has ? { commands: [], read: has.id } : searchCommands(t, files, model, day)
+/** One agent more that asks. */
+export function letAsk(t: TFunction, files: PackageFiles, model: PackageModel, asking: Asking, agent: Agent, day: string): Command[] {
+  const has = readsOf(model, asking).find(({ id }) => toolsOf(agent).includes(refOf(id)))
+  const { commands, read } = has ? { commands: [], read: has.id } : readCommands(t, files, model, asking, day)
   if (!has) commands.push({ do: 'setField', file: filePath('agents', agent.id), path: ['tools'], value: [...toolsOf(agent), refOf(read)] })
   commands.push({ do: 'allow', who: { part: 'agents', id: agent.id }, id: read })
   return commands
 }
 
 /** The policy stays: it allows only what an agent has. */
-export function stopSearch(model: PackageModel, agent: Agent): Command[] {
-  const reads = new Set(searchesOf(model).map(({ id }) => refOf(id)))
+export function stopAsking(model: PackageModel, asking: Asking, agent: Agent): Command[] {
+  const reads = new Set(readsOf(model, asking).map(({ id }) => refOf(id)))
   return [{ do: 'setField', file: filePath('agents', agent.id), path: ['tools'], value: toolsOf(agent).filter((tool) => !reads.has(tool)) }]
 }
 
