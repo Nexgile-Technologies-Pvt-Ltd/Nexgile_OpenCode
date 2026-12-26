@@ -22,9 +22,9 @@ import { projectsStore, type SpecsClient } from '../hooks/useSpecsProject'
 import { keyAfterKeyInput, keyAfterNameChange, KEY_MAX, type KeyField } from '../key-suggest'
 import { VisibilityField } from '../pages/NewProjectPage'
 import { projectPath } from '../paths'
-import { checkCopy, copyBody, copyDefaults, copyOutcome, COPY_PART_KEYS, PROJECT_COPY_PARTS, toggledParts, type CopyFault, type CopyValues } from '../project-copy'
+import { checkCopy, copyBody, copyDefaults, copyOutcome, copyProblem, COPY_PART_KEYS, PROJECT_COPY_PARTS, toggledParts, type CopyFault, type CopyValues } from '../project-copy'
 import { PROJECT_DESCRIPTION_MAX, PROJECT_NAME_MAX } from '../project-form'
-import { specsProblem, type SpecsProblem } from '../specs-errors'
+import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
 import { SpecsProblemNotice } from './parts'
 
@@ -251,7 +251,7 @@ export function CopyProjectDialog({ org, project, client, onClose }: CopyProject
       if (told.status === 'done' && told.skipped === 0) openNew(outcome.value.project.key)
       else setResult(outcome.value)
     } else if (outcome.kind === 'failed') {
-      const found = specsProblem(outcome.error)
+      const found = copyProblem(outcome.error)
       setProblem(found)
       if (found.field) setRefocus(found.field)
     }

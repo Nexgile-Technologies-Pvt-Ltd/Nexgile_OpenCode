@@ -59,6 +59,10 @@ Then tick what to copy; everything is ticked at first:
 | Settings | The pull request and drift check settings, and the work item statuses |
 | Automations | Each automation, **turned off**; once you turn one on it runs as you. One that names something of the old project, such as one of its specs, or that your role can't set up, is left out, and the dialog says how many were |
 
+A copied document gets files of its own: the pictures, prototypes and videos it shows are stored once more, so the copy
+needs nothing of the old project. They count toward the organisation's [storage](../cloud/usage-and-quotas.md). When too
+little is left for them, the dialog says so and nothing is made.
+
 Never copied: specs, work items, feedback, members, repository connections, comments and document history (each copied
 document starts with one version, "Copied from NC"), and knowledge files. You are the copy's only member, as its owner;
 add people as for any project. The copy isn't kept in step with the project it came from.

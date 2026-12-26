@@ -77,7 +77,7 @@ export function projectHandlers(deps: AppDeps): Pick<Handlers<R>, ProjectRoutes>
         if (!ctx.org || !mayCreateProjects(ctx.org.role)) throw new ApiError('forbidden', 'Only people who may create projects can copy one.')
         const actor = actorOf(ctx)
         const automations = { ...automationsEnvOf(deps, { requestId: ctx.requestId, ip: ctx.clientIp, userAgent: ctx.headers.get('user-agent')?.slice(0, 512) ?? null }), log: ctx.log }
-        const made = await copyProject({ db: deps.db, specs: specsContext(deps, ctx), automations, log: ctx.log }, actor, params.orgId, params.projectId, body)
+        const made = await copyProject({ db: deps.db, objects: deps.objects, specs: specsContext(deps, ctx), automations, log: ctx.log }, actor, params.orgId, params.projectId, body)
         traceProject(ctx, made.projectId)
         const copy = await copyRecord(deps.db, params.orgId, actor.userId, made.copyId)
         const project = await deps.db.withOrg(

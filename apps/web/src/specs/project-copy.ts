@@ -7,7 +7,8 @@
 import { PROJECT_COPY_PARTS, SPEC_PROJECT_KEY_PATTERN, type CopySpecProjectRequest, type ProjectCopy, type ProjectCopyPart, type SpecProject } from '@nexgile/platform-client'
 import { KEY_MAX, type KeyField } from './key-suggest'
 import { checkProject, PROJECT_NAME_MAX, type ProjectFault, type ProjectValues, type Visibility } from './project-form'
-import { SPECS_CODE_KEYS } from './specs-errors'
+import { codeOf } from '../shell/errors'
+import { SPECS_CODE_KEYS, specsProblem, type SpecsProblem } from './specs-errors'
 
 export { PROJECT_COPY_PARTS, type ProjectCopyPart }
 
@@ -111,11 +112,16 @@ export interface CopyOutcome {
   skipped: number
 }
 
+const NO_ROOM = 'specs.project.copy.noRoom'
+
+/** Why the copy was refused before anything was made (#1287: the organisation's storage has no room for the documents' files). */
+export const copyProblem = (error: unknown): SpecsProblem => (codeOf(error) === 'quota_exceeded' ? { key: NO_ROOM } : specsProblem(error))
+
 /** What the dialog says once the copy answered. */
 export function copyOutcome(copy: Pick<ProjectCopy, 'status' | 'failedPart' | 'error' | 'counts'>): CopyOutcome {
   const skipped = copy.counts.reduce((sum, c) => sum + c.skipped, 0)
   if (copy.status !== 'failed') return { status: 'done', part: null, reasonKey: null, skipped }
   const code = copy.error ?? ''
-  const reasonKey = Object.hasOwn(SPECS_CODE_KEYS, code) ? SPECS_CODE_KEYS[code]! : 'specs.project.errors.unexpected'
+  const reasonKey = code === 'quota_exceeded' ? NO_ROOM : Object.hasOwn(SPECS_CODE_KEYS, code) ? SPECS_CODE_KEYS[code]! : 'specs.project.errors.unexpected'
   return { status: 'failed', part: copy.failedPart, reasonKey, skipped }
 }

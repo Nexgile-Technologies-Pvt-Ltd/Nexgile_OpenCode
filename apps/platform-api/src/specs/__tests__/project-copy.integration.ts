@@ -11,12 +11,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ProjectCopy, PROJECT_COPY_PARTS } from '@nexgile/platform-client'
 import { BUILTIN_SKILLS } from '@nexgile/spec-model/skills/builtin'
+import { ApiError } from '../../http/errors.ts'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { automationsEnvOf } from '../../automations/routes.ts'
+import { addImportedImage } from '../attachments.ts'
 import { createCategory } from '../design-docs/categories.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { copyProject } from '../project-copy.ts'
 import { DEFAULT_SPECS_LIMITS, type SpecsContext } from '../store.ts'
+import { png } from './attachment-fixtures.ts'
 
 setDefaultTimeout(60_000)
 
@@ -297,6 +300,109 @@ describe('Copy project', () => {
     expect(await mentions(alone.body.project.id)).toEqual([])
   })
 
+  describe('#1287: the files a copied document shows', () => {
+    interface FileRow {
+      id: string
+      name: string
+      documentId: string
+      objectId: string
+      width: number
+      wireframeId: string | null
+      wireframeVersion: number | null
+    }
+    const filesOf = async (projectId: string) =>
+      ((await w.t.admin`
+        select a.id, a.name, a.document_id as "documentId", a.object_id as "objectId", a.width, a.wireframe_id as "wireframeId", a.wireframe_version as "wireframeVersion"
+        from spec_attachments a where a.project_id = ${projectId} order by a.name, a.document_id`) as FileRow[]).map((r) => ({ ...r }))
+    const storedObjects = async () => (await one<{ n: number }>(w.t.admin`select count(*)::int as n from objects where org_id = ${A} and class = 'spec_attachment' and state = 'ready'`)).n
+    const addressOf = (id: string) => `/api/v1/orgs/${A}/attachments/${id}`
+    const documentOf = async (projectId: string, name: string) => (await one<{ id: string }>(w.t.admin`select id from spec_documents where project_id = ${projectId} and name = ${name} and deleted_at is null`)).id
+
+    /** A picture of the document `name`, as an upload leaves it. */
+    async function picture(source: Source, name: string, file: string, width: number): Promise<string> {
+      const id = Bun.randomUUIDv7()
+      const documentId = await documentOf(source.projectId, name)
+      const body = png(width, 40)
+      await w.deps.objects.putFromServer({ orgId: A, class: 'spec_attachment', fileName: file, contentType: 'image/png', body, createdBy: P.owner.userId, ownerRef: `spec_attachment:${id}` }, (tx, object) =>
+        addImportedImage(tx, w.deps.auditSink, { id, projectId: source.projectId, documentId, name: file, contentType: 'image/png', sizeBytes: body.byteLength, sha256: object.sha256!, objectId: object.id, width, height: 40 }, { userId: P.owner.userId, source: 'person' }),
+      )
+      return id
+    }
+    const write = async (projectId: string, name: string, text: string) =>
+      void (await w.t.admin`update spec_documents set markdown = ${text}, markdown_sha256 = encode(sha256(convert_to(${text}, 'UTF8')), 'hex'), size_bytes = octet_length(${text}) where project_id = ${projectId} and name = ${name}`)
+
+    test('the copy has files of its own: whoever is in it reads them, also once the old project is gone; a file it does not show stays behind', async () => {
+      const source = await aSource()
+      const flow = await picture(source, 'payments', 'flow.png', 320)
+      const map = await picture(source, 'checkout', 'map.png', 200)
+      await picture(source, 'checkout', 'unused.png', 100)
+      await w.t.admin`update spec_attachments set wireframe_id = ${Bun.randomUUIDv7()}, wireframe_version = 4 where id = ${map}`
+      const gone = Bun.randomUUIDv7()
+      // one picture twice in a text, and shown by a second document of another part; an address that names no file stays as it is
+      await write(source.projectId, 'payments', `# Payments\n\n![Flow](${addressOf(flow)})\n\nAgain: ![Flow](${addressOf(flow)}) ![Gone](${addressOf(gone)})\n`)
+      await write(source.projectId, 'checkout', `# Checkout\n\n![Map](${addressOf(map)}) ![Flow](${addressOf(flow)})\n`)
+      const before = await storedObjects()
+
+      const made = await copy(source, P.editor, ['design', 'features'], { visibility: 'private' })
+      expect([made.status, made.body.copy?.status]).toEqual([201, 'done'])
+      const copied = made.body.project.id as string
+      const files = await filesOf(copied)
+      const [payments, checkout] = [await documentOf(copied, 'payments'), await documentOf(copied, 'checkout')]
+      expect(files.map((f) => [f.name, f.documentId, f.width]).sort()).toEqual([['flow.png', checkout, 320], ['flow.png', payments, 320], ['map.png', checkout, 200]].sort())
+      const id = (name: string, documentId: string) => files.find((f) => f.name === name && f.documentId === documentId)!
+      const docs = await docsOf(copied)
+      expect(docs.find((d) => d.name === 'payments')!.markdown).toBe(`# Payments\n\n![Flow](${addressOf(id('flow.png', payments).id)})\n\nAgain: ![Flow](${addressOf(id('flow.png', payments).id)}) ![Gone](${addressOf(gone)})\n`)
+      expect(docs.find((d) => d.name === 'checkout')!.markdown).toBe(`# Checkout\n\n![Map](${addressOf(id('map.png', checkout).id)}) ![Flow](${addressOf(id('flow.png', checkout).id)})\n`)
+      // the version "Copied from" has the copy's addresses too
+      expect(await one<{ same: boolean }>(w.t.admin`select (v.markdown = d.markdown) as same from spec_document_versions v join spec_documents d on d.id = v.document_id where v.document_id = ${payments}`)).toMatchObject({ same: true })
+      // a wireframe is one of its own, with one version
+      expect([id('map.png', checkout).wireframeId, id('map.png', checkout).wireframeVersion, id('flow.png', checkout).wireframeId]).toEqual([id('map.png', checkout).id, 1, null])
+      // bytes of its own, not the old project's
+      expect(await storedObjects()).toBe(before + 3)
+      expect(new Set([...files, ...(await filesOf(source.projectId))].map((f) => f.objectId)).size).toBe(6)
+
+      // the stranger never was in the old project: added to the copy, they read its picture and not the old one
+      expect((await call(P.editor, 'PUT', `${org()}/spec-projects/${copied}/members/${P.stranger.userId}`, { role: 'viewer' })).status).toBe(200)
+      const reads = async (file: string) => (await call(P.stranger, 'GET', `${org()}/attachments/${file}/info`)).status
+      expect([await reads(id('flow.png', payments).id), await reads(flow)]).toEqual([200, 404])
+      await w.t.admin`delete from spec_projects where id = ${source.projectId}`
+      expect(await reads(id('flow.png', payments).id)).toBe(200)
+      const stream = await w.deps.objects.read(A, id('flow.png', payments).objectId)
+      expect(new Uint8Array(await new Response(stream).arrayBuffer()) as Uint8Array).toEqual(png(320, 40))
+    })
+
+    test('no room for the files: 402 before anything is made; without the part that has them the copy works', async () => {
+      const source = await aSource()
+      const flow = await picture(source, 'payments', 'flow.png', 320)
+      await write(source.projectId, 'payments', `# Payments\n\n![Flow](${addressOf(flow)})\n`)
+      const projects = async () => (await one<{ n: number }>(w.t.admin`select count(*)::int as n from spec_projects where org_id = ${A}`)).n
+      const [before, stored] = [await projects(), await storedObjects()]
+      const full = { ...w.deps.objects, assertRoom: async () => Promise.reject(new ApiError('quota_exceeded')) }
+      const specs: SpecsContext = { audit: w.deps.auditSink, limits: DEFAULT_SPECS_LIMITS, now: () => w.clock.now }
+      const env = { db: w.t.db, objects: full, specs, automations: { ...automationsEnvOf(w.deps), log: w.deps.logger }, log: w.deps.logger }
+      const actor = { userId: P.owner.userId, source: 'person' as const }
+      const refused = copyProject(env, actor, A, source.projectId, { name: 'No room', key: nextKey(), visibility: 'private', parts: ['design', 'labels'] })
+      await expect(refused).rejects.toMatchObject({ code: 'quota_exceeded' })
+      expect([await projects(), await storedObjects()]).toEqual([before, stored])
+      const made = await copyProject(env, actor, A, source.projectId, { name: 'Labels alone', key: nextKey(), visibility: 'private', parts: ['labels'] })
+      expect(await count('work_item_labels', made.projectId)).toBe(8)
+    })
+
+    test('a part that fails leaves none of its files stored', async () => {
+      const source = await aSource()
+      const flow = await picture(source, 'payments', 'flow.png', 320)
+      await write(source.projectId, 'payments', `# Payments\n\n![Flow](${addressOf(flow)})\n`)
+      const stored = await storedObjects()
+      // no document fits beside the built-in skills
+      const specs: SpecsContext = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxDocumentsPerProject: BUILTIN_SKILLS.length }, now: () => w.clock.now }
+      const env = { db: w.t.db, objects: w.deps.objects, specs, automations: { ...automationsEnvOf(w.deps), log: w.deps.logger }, log: w.deps.logger }
+      const made = await copyProject(env, { userId: P.owner.userId, source: 'person' as const }, A, source.projectId, { name: 'Too small again', key: nextKey(), visibility: 'private', parts: ['design'] })
+      expect((await call(P.owner, 'GET', `${org()}/spec-projects/${made.projectId}/copy`)).body).toMatchObject({ status: 'failed', failedPart: 'design', error: 'limit_reached' })
+      expect(await storedObjects()).toBe(stored)
+      expect(await filesOf(made.projectId)).toEqual([])
+    })
+  })
+
   test('DOC-2.1: the features part keeps the feature tree: each copy under the copy of its parent, in the same order', async () => {
     const source = await aSource()
     const featureOf = async (projectId: string, name: string) => one<{ id: string }>(w.t.admin`select id from spec_documents where project_id = ${projectId} and kind = 'feature' and name = ${name} and deleted_at is null`)
@@ -388,7 +494,7 @@ describe('Copy project', () => {
     const specs: SpecsContext = { audit: w.deps.auditSink, limits: { ...DEFAULT_SPECS_LIMITS, maxDocumentsPerProject: BUILTIN_SKILLS.length + 3 }, now: () => w.clock.now }
     const automations = { ...automationsEnvOf(w.deps), log: w.deps.logger }
     const actor = { userId: P.owner.userId, source: 'person' as const }
-    const made = await copyProject({ db: w.t.db, specs, automations, log: w.deps.logger }, actor, A, source.projectId, { name: 'Too small', key: nextKey(), visibility: 'private', parts: ['labels', 'product', 'phases'] })
+    const made = await copyProject({ db: w.t.db, objects: w.deps.objects, specs, automations, log: w.deps.logger }, actor, A, source.projectId, { name: 'Too small', key: nextKey(), visibility: 'private', parts: ['labels', 'product', 'phases'] })
     const res = await call(P.owner, 'GET', `${org()}/spec-projects/${made.projectId}/copy`)
     expect(res.status).toBe(200)
     // the parts go in the list's order: product first, which fails; labels and phases are not reached

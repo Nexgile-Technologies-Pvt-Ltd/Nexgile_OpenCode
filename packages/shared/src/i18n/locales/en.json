@@ -21513,6 +21513,7 @@
   "specs.project.copy.defaultName": "{{name}} (copy)",
   "specs.project.copy.description": "Make a new project that starts with what you choose here. You'll be its only member, as its owner.",
   "specs.project.copy.neverCopied": "Never copied: specs, work items, feedback, members, repository connections, comments and document history.",
+  "specs.project.copy.noRoom": "Too little storage is left for the pictures and files that these documents show. Remove files you no longer need, or copy without these documents.",
   "specs.project.copy.nothingCopied": "Nothing was copied.",
   "specs.project.copy.open": "Copy project",
   "specs.project.copy.openNew": "Open {{key}}",

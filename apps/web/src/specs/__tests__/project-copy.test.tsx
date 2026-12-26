@@ -7,7 +7,7 @@ import { describe, expect, test } from 'bun:test'
 import { PROJECT_COPY_PARTS, type ProjectCopy } from '@nexgile/platform-client'
 import { activityWords } from '../components/ActivityList'
 import { CopyProjectFields, CopyResult } from '../components/CopyProjectDialog'
-import { checkCopy, copyBody, copyDefaults, copyKey, copyName, copyOutcome, COPY_PART_KEYS, toggledParts, type CopyValues } from '../project-copy'
+import { checkCopy, copyBody, copyDefaults, copyKey, copyName, copyOutcome, copyProblem, COPY_PART_KEYS, toggledParts, type CopyValues } from '../project-copy'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { en, render, textOf } from './fixtures'
 
@@ -138,6 +138,9 @@ describe('copyOutcome', () => {
     expect(copyOutcome(record({ status: 'failed', failedPart: 'product', error: 'limit_reached', done: [] }))).toEqual({ status: 'failed', part: 'product', reasonKey: 'specs.project.errors.limitReached', skipped: 0 })
     expect(copyOutcome(record({ status: 'failed', failedPart: 'design', error: 'internal' })).reasonKey).toBe('specs.project.errors.unexpected')
     expect(copyOutcome(record({ status: 'failed', failedPart: 'design', error: null })).reasonKey).toBe('specs.project.errors.unexpected')
+    // #1287: no room for the files of the documents, before the copy or while it ran
+    expect(copyOutcome(record({ status: 'failed', failedPart: 'design', error: 'quota_exceeded' })).reasonKey).toBe('specs.project.copy.noRoom')
+    expect([copyProblem({ status: 402, code: 'quota_exceeded' }), copyProblem({ status: 422, code: 'limit_reached' })].map((p) => p.key)).toEqual(['specs.project.copy.noRoom', 'specs.project.errors.limitReached'])
     // a code that is an Object property name is not a sentence
     expect(copyOutcome(record({ status: 'failed', failedPart: 'design', error: 'constructor' })).reasonKey).toBe('specs.project.errors.unexpected')
   })

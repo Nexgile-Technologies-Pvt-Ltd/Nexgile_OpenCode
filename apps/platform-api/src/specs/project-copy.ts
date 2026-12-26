@@ -29,6 +29,8 @@
  *   new one, in a transaction of its own), still the entry's when it was added from the Recommended catalogue
  *   (AUTO-2.1): one whose trigger or action names something of the old project, or that the person may not set, is
  *   left out and counted as skipped.
+ * - The **files** that a copied document shows (#1287): stored once more for the copy (project-copy-files.ts). A copy that has no
+ *   room for them in the organisation's storage is refused before anything is made (402 `quota_exceeded`).
  * - Never copied: specs (with their documents and the features they name), work items, feedback, members, repository
  *   connections, comments and versions, knowledge files.
  *
@@ -47,13 +49,13 @@ import { followGoalsInTx } from './goals/follow.ts'
 import { addBuiltinSkills, missingBuiltinSkills } from './builtin-skills.ts'
 import { rewriteLinks } from './design-docs/moved-links.ts'
 import { documentAtPath, rebuildDocumentLinks } from './design-docs/store.ts'
+import { addCopiedFiles, dropFiles, filesInCopy, roomForFiles, storeFilesAgain, type CopiedFiles, type CopyFilesEnv } from './project-copy-files.ts'
 import { checkRoom, designPlace, documentCounts, lockProject } from './project-docs.ts'
 import { copyMarks } from './restricted/marks.ts'
 import { indexDocument } from './search/indexer.ts'
 import { createProject, getProject, touchProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
 
-export interface CopyEnv {
-  db: Db
+export interface CopyEnv extends CopyFilesEnv {
   specs: SpecsContext
   automations: AutomationsEnv
   log: Logger
@@ -160,6 +162,10 @@ export async function copyProject(env: CopyEnv, actor: SpecsChangeActor, orgId: 
     async (tx) => {
       const source = await getProject(tx, sourceId)
       if (!source) throw new ApiError('not_found')
+      const kinds = parts.flatMap((part) => KIND_OF_PART[part] ?? [])
+      const texts: SourceDoc[] = []
+      for (const kind of kinds) texts.push(...(await sourceDocs(tx, sourceId, kind)))
+      await roomForFiles(tx, env.objects, sourceId, texts)
       const project = await createProject(tx, env.specs, actor, { kind: source.kind === 'programme' ? 'programme' : 'project', name: input.name, key: input.key, description: input.description ?? null, visibility: input.visibility }, { builtinSkills: !parts.includes('skills') })
       const copyId = Bun.randomUUIDv7()
       const at = new Date(env.specs.now())
@@ -225,6 +231,19 @@ async function inPart(c: Copying, part: ProjectCopyPart, copy: (tx: OrgTx) => Pr
   await c.env.db.withOrg(c.orgId, async (tx) => markDone(tx, c, part, await copy(tx)), { userId: c.actor.userId, name: `specs.project_copy.${part}` })
 }
 
+/** A part that copies documents of `kind`: their files are stored before its transaction, and deleted again when it fails. */
+async function inDocumentPart(c: Copying, part: ProjectCopyPart, kind: SourceDoc['kind'], copy: (tx: OrgTx, files: CopiedFiles) => Promise<Count>): Promise<void> {
+  const by = { orgId: c.orgId, userId: c.actor.userId }
+  const docs = await c.env.db.withOrg(c.orgId, (tx) => sourceDocs(tx, c.sourceId, kind), { userId: c.actor.userId, name: 'specs.project_copy.texts' })
+  const files = await storeFilesAgain(c.env, by, c.sourceId, docs)
+  try {
+    await inPart(c, part, (tx) => copy(tx, files))
+  } catch (err) {
+    await dropFiles(c.env, by, files)
+    throw err
+  }
+}
+
 async function markDone(tx: OrgTx, c: Copying, part: ProjectCopyPart, count: Count): Promise<void> {
   const counts: Record<string, Count> = { [part]: count }
   await tx.named('specs.project_copy.part_done')`
@@ -250,6 +269,8 @@ interface SourceDoc {
   parentId: string | null
   position: string | null
 }
+
+const KIND_OF_PART: Partial<Record<ProjectCopyPart, SourceDoc['kind']>> = { product: 'product', steering: 'steering', design: 'system_design', features: 'feature', skills: 'skill' }
 
 async function sourceDocs(tx: OrgTx, projectId: string, kind: SourceDoc['kind']): Promise<SourceDoc[]> {
   return tx.named('specs.project_copy.documents')<SourceDoc>`
@@ -280,9 +301,10 @@ export function mentionsInCopy(markdown: string, kind: SourceDoc['kind'], compon
 }
 
 /** A copy of `doc` in the new project, with one version "Copied from <KEY>"; its id. */
-async function insertDoc(tx: OrgTx, c: Copying, doc: SourceDoc, at: Date, place: { categoryId: string | null; exportPath: string | null; repositoryId: string | null }): Promise<string> {
+async function insertDoc(tx: OrgTx, c: Copying, doc: SourceDoc, files: CopiedFiles, at: Date, place: { categoryId: string | null; exportPath: string | null; repositoryId: string | null }): Promise<string> {
   const id = Bun.randomUUIDv7()
-  const markdown = c.components ? mentionsInCopy(doc.markdown, doc.kind, c.components) : doc.markdown
+  const named = filesInCopy(c.orgId, doc.markdown, files.get(doc.id))
+  const markdown = c.components ? mentionsInCopy(named, doc.kind, c.components) : named
   const sha = sha256Hex(markdown)
   const size = utf8.encode(markdown).byteLength
   await tx.named('specs.project_copy.document_insert')`
@@ -293,6 +315,7 @@ async function insertDoc(tx: OrgTx, c: Copying, doc: SourceDoc, at: Date, place:
   await tx.named('specs.project_copy.version_insert')`
     insert into spec_document_versions (id, org_id, document_id, project_id, kind, name, markdown, markdown_sha256, created_by, created_at)
     values (${Bun.randomUUIDv7()}, ${tx.orgId}, ${id}, ${c.projectId}, 'import', ${`Copied from ${c.sourceKey}`}, ${markdown}, ${sha}, ${c.actor.userId}, ${at})`
+  await addCopiedFiles(tx, { projectId: c.projectId, documentId: id, userId: c.actor.userId, at }, files.get(doc.id))
   return id
 }
 
@@ -316,14 +339,14 @@ async function settle(tx: OrgTx, copies: ReadonlyMap<string, string>, at: Date, 
 function documentsCopier(part: 'product' | 'steering' | 'features') {
   const kind = part === 'features' ? 'feature' : part
   return (c: Copying) =>
-    inPart(c, part, async (tx) => {
+    inDocumentPart(c, part, kind, async (tx, files) => {
       await lockProject(tx, c.projectId)
       const docs = await sourceDocs(tx, c.sourceId, kind)
       checkRoom(c.env.specs, await documentCounts(tx, c.projectId), docs.length, kind === 'feature' ? 'feature' : 'project')
       const at = new Date(c.env.specs.now())
       if (docs.length > 0) await copyVariants(tx, c, at)
       const copies = new Map<string, string>()
-      for (const doc of docs) copies.set(doc.id, await insertDoc(tx, c, doc, at, { categoryId: null, exportPath: null, repositoryId: null }))
+      for (const doc of docs) copies.set(doc.id, await insertDoc(tx, c, doc, files, at, { categoryId: null, exportPath: null, repositoryId: null }))
       // DOC-2.1: the feature tree as it is, each copy under the copy of its parent (all of them are copied)
       for (const doc of docs) {
         const parent = doc.parentId ? copies.get(doc.parentId) : undefined
@@ -337,7 +360,7 @@ function documentsCopier(part: 'product' | 'steering' | 'features') {
 }
 
 async function copyDesign(c: Copying): Promise<void> {
-  await inPart(c, 'design', async (tx) => {
+  await inDocumentPart(c, 'design', 'system_design', async (tx, files) => {
     await lockProject(tx, c.projectId)
     const at = new Date(c.env.specs.now())
     // the categories first: the documents of a category scope name theirs
@@ -362,7 +385,7 @@ async function copyDesign(c: Copying): Promise<void> {
         throw err
       })
       const categoryId = doc.designCategoryId === null ? null : (categoryIds.get(doc.designCategoryId) ?? null)
-      const id = await insertDoc(tx, c, { ...doc, designScope: doc.designScope === 'category' && categoryId === null ? 'overview' : doc.designScope }, at, {
+      const id = await insertDoc(tx, c, { ...doc, designScope: doc.designScope === 'category' && categoryId === null ? 'overview' : doc.designScope }, files, at, {
         categoryId,
         exportPath: place.exportPath,
         repositoryId: place.roots.repositoryId,
@@ -376,13 +399,13 @@ async function copyDesign(c: Copying): Promise<void> {
 }
 
 async function copySkills(c: Copying): Promise<void> {
-  await inPart(c, 'skills', async (tx) => {
+  await inDocumentPart(c, 'skills', 'skill', async (tx, files) => {
     await lockProject(tx, c.projectId)
     const docs = await sourceDocs(tx, c.sourceId, 'skill')
     checkRoom(c.env.specs, await documentCounts(tx, c.projectId), docs.length, 'skill')
     const at = new Date(c.env.specs.now())
     const copies = new Map<string, string>()
-    for (const doc of docs) copies.set(doc.id, await insertDoc(tx, c, doc, at, { categoryId: null, exportPath: null, repositoryId: null }))
+    for (const doc of docs) copies.set(doc.id, await insertDoc(tx, c, doc, files, at, { categoryId: null, exportPath: null, repositoryId: null }))
     await settle(tx, copies, at, false)
     // every project has the writing rules: one the old project lacks is added as for a new project
     const missing = (await missingBuiltinSkills(tx, c.projectId)).filter((skill) => skill.protected)

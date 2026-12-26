@@ -161,6 +161,8 @@ export interface ObjectsService {
   delete(tx: OrgTx, orgId: string, objectId: string): Promise<void>
   /** `storage.delete`: removes every version of a `deleting` object, then its row. Safe to run twice. */
   purge(orgId: string, objectId: string): Promise<{ deletedVersions: number }>
+  /** 402 `quota_exceeded` when `bytes` more would pass the organisation's limit: for work that stores several files, before it starts. Holds the organisation's lock until the transaction ends. */
+  assertRoom(tx: OrgTx, bytes: number): Promise<void>
   /** The organisation's `storage.bytes.max` (null: none), for the usage route. */
   quotaLimit(tx: OrgTx): Promise<number | null>
 }
@@ -633,6 +635,11 @@ export function createObjectsService(options: ObjectsServiceOptions): ObjectsSer
         outcome: 'success',
         details: { class: object.class },
       })
+    },
+
+    async assertRoom(tx, bytes) {
+      const check = await quota.check(tx, tx.orgId, bytes)
+      if (!check.allowed) throw quotaExceeded(check)
     },
 
     quotaLimit(tx) {
