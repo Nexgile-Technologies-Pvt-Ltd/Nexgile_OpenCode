@@ -23,8 +23,8 @@ test.beforeEach(async () => { llm = await startFakeLlmServer({ reply: REPLY }) }
 test.afterEach(async () => { await llm.close() })
 
 /** Opens a file of the chat's folder with Quick Open's address and puts the cursor at a place. */
-async function openAt(window: Page, path: string, line: number, column: number): Promise<void> {
-  await window.evaluate(([file, at]) => {
+async function openAt(page: Page, path: string, line: number, column: number): Promise<void> {
+  await page.evaluate(([file, at]) => {
     window.dispatchEvent(new CustomEvent('nexgile:editor-reveal', { detail: { path: file, ...(at as { line: number; column: number }) } }))
   }, [path, { line, column }] as const)
 }
