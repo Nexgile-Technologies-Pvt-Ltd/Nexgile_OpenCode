@@ -44,7 +44,7 @@ import type {
  * the status badge is independent from the column.
  */
 export function KanbanBoardContainer() {
-  const { activeWorkspaceId, llmConnections, workspaceDefaultLlmConnection, sessionStatuses, onCreateSession, onSendMessage, onJumpToTaskSessions } =
+  const { activeWorkspaceId, llmConnections, workspaceDefaultLlmConnection, sessionStatuses, onCreateSession, onSendMessage, onJumpToTaskSessions, leadingAction } =
     useAppShellContext()
   const { t } = useTranslation()
   const metaMap = useAtomValue(sessionMetaMapAtom)
@@ -529,6 +529,8 @@ export function KanbanBoardContainer() {
           turns icon-only, and the List/Board switch moves into the ⋯ menu. */}
       <PanelHeaderRow className="px-gutter" contentClassName="justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
+          {/* On a phone: back to the list of chats */}
+          {leadingAction}
           <span className="min-w-0 truncate text-label-lg font-semibold">{t('kanban.allTasks')}</span>
           {projectOptions.length > 0 && (
             <KanbanProjectFilter
