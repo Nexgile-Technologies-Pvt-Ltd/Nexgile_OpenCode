@@ -13,6 +13,7 @@ import { KIND_WORDS } from '../canvas/facts'
 import { iconOf } from '../canvas/shapes'
 import { FOCUS, LINK } from '../changes/parts'
 import { dollars } from '../runtimes/runtime-words'
+import { OFF } from '../not-now'
 import { SUMMARY } from '../tests/parts'
 import { keepUnsent, unsentOf } from '../unsent'
 import { Ask } from './Asks'
@@ -164,6 +165,7 @@ function Wait({ unsent, step, waits, said, onSay }: { /** Where what the event b
   const [draft, setDraft] = useState<InputDraft>(() => unsentOf(unsent, isKeptInput) ?? draftOf(fields, undefined, ''))
   const [read, setRead] = useState<ReadInput | null>(null)
   const goOn = () => {
+    if (isWaiting) return
     if (waits.for === 'time') return void saying.say({ do: 'go_on', step: step.key })
     const given = readInput(schema, fields, draft)
     setRead(given)
@@ -175,7 +177,7 @@ function Wait({ unsent, step, waits, said, onSay }: { /** Where what the event b
       {onSay && (
         <>
           {waits.for === 'event' && fields.length > 0 && <InputForm schema={schema} fields={fields} draft={draft} onChange={(next) => { setDraft(next); keepUnsent(unsent, isToKeep(next) ? next : null); setRead(null) }} read={read} disabled={isWaiting} />}
-          <SecondaryButton type="submit" disabled={isWaiting} className="w-fit" data-go-on="">{t('studio.try.wait.goOn')}</SecondaryButton>
+          <SecondaryButton type="submit" aria-disabled={isWaiting || undefined} className={`w-fit ${OFF}`} data-go-on="">{t('studio.try.wait.goOn')}</SecondaryButton>
           <p role="status" className="text-secondary empty:sr-only">{isWaiting && t('studio.try.ask.sent')}</p>
           {!isWaiting && saying.last?.problem != null && <p role="alert" dir="auto" className="text-destructive wrap-anywhere" data-said-problem="">{saying.last.problem}</p>}
           <Refused error={saying.error} />

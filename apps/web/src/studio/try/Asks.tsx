@@ -10,6 +10,7 @@ import type { PackageModel } from '@nexgile/agent-spec/files'
 import type { TryAsk } from '@nexgile/agent-spec/studio-link'
 import { formatDateTime } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { notNow, OFF } from '../not-now'
 import { FIELD, LABEL } from '../tests/parts'
 import { isGroup, isText, keepUnsent, unsentOf, useUnsentText } from '../unsent'
 import { amountWords, conditionWords, roleWords } from '../words'
@@ -89,6 +90,7 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
   const isWaiting = saying.isWaiting || mine.filter(({ what, problem }) => what.do === 'decide' && what.answer === 'yes' && problem === null).length > given || mine.some(({ what, problem }) => what.do === 'decide' && what.answer === 'no' && problem === null)
   const refuse = (event: FormEvent) => {
     event.preventDefault()
+    if (isWaiting) return
     if (reason.trim() === '') {
       setMissing(true)
       field.current?.focus()
@@ -109,8 +111,8 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
         <>
           {!isRefusing && (
             <div className="flex flex-wrap gap-2">
-              <PrimaryButton disabled={isWaiting} onClick={() => void saying.say({ do: 'decide', ask: ask.id, answer: 'yes', reason: null })} data-say-yes="">{t('studio.try.ask.yes')}</PrimaryButton>
-              <SecondaryButton disabled={isWaiting} onClick={() => { setRefusing(true); setTimeout(() => field.current?.focus()) }} data-say-no="">{t('studio.try.ask.no')}</SecondaryButton>
+              <PrimaryButton {...notNow(isWaiting, () => void saying.say({ do: 'decide', ask: ask.id, answer: 'yes', reason: null }))} className={OFF} data-say-yes="">{t('studio.try.ask.yes')}</PrimaryButton>
+              <SecondaryButton {...notNow(isWaiting, () => { setRefusing(true); setTimeout(() => field.current?.focus()) })} className={OFF} data-say-no="">{t('studio.try.ask.no')}</SecondaryButton>
             </div>
           )}
           {isRefusing && (
@@ -122,8 +124,8 @@ function Approval({ ask, about: { action, input, amount, effect, askedBy, becaus
               />
               {isMissing && <p id={`${id}-missing`} className="text-label-sm text-destructive">{t('studio.try.ask.reasonMissing')}</p>}
               <div className="flex flex-wrap gap-2">
-                <PrimaryButton type="submit" disabled={isWaiting} data-send-no="">{t('studio.try.ask.sendNo')}</PrimaryButton>
-                <SecondaryButton disabled={isWaiting} onClick={() => setRefusing(false)}>{t('studio.try.ask.back')}</SecondaryButton>
+                <PrimaryButton type="submit" aria-disabled={isWaiting || undefined} className={OFF} data-send-no="">{t('studio.try.ask.sendNo')}</PrimaryButton>
+                <SecondaryButton {...notNow(isWaiting, () => setRefusing(false))} className={OFF}>{t('studio.try.ask.back')}</SecondaryButton>
               </div>
             </form>
           )}
@@ -148,6 +150,7 @@ function Question({ ask, about: { text, form, details }, said, onSay }: AskProps
   const fields = fieldsOf(form, details as Record<string, FieldDetails>)
   const answer = (event: FormEvent) => {
     event.preventDefault()
+    if (isWaiting) return
     const read = answerOf(fields, written)
     setUnclear(read.unclear)
     if (read.unclear.length === 0) void saying.say({ do: 'answer', ask: ask.id, answer: read.answer }).then((isSent) => { if (isSent) keepUnsent(unsentAbout(ask), null) })
@@ -160,7 +163,7 @@ function Question({ ask, about: { text, form, details }, said, onSay }: AskProps
           {fields.map((field) => (
             <AnswerField key={field.name} field={field} value={written[field.name] ?? (field.kind === 'many' ? [] : '')} isUnclear={unclear.includes(field.name)} disabled={isWaiting} onWrite={(value) => { write({ ...written, [field.name]: value }); setUnclear([]) }} />
           ))}
-          <PrimaryButton type="submit" disabled={isWaiting} className="w-fit" data-send-answer="">{t('studio.try.ask.answer')}</PrimaryButton>
+          <PrimaryButton type="submit" aria-disabled={isWaiting || undefined} className={`w-fit ${OFF}`} data-send-answer="">{t('studio.try.ask.answer')}</PrimaryButton>
           <Told saying={{ ...saying, isWaiting }} />
         </form>
       )}

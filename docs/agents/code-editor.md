@@ -139,6 +139,34 @@ All of it is in `apps/web/src/studio/meanwhile.ts`: a page or a form calls `useP
 `useStillAt` says whether the person is still where they pressed. A new view goes to another page or moves the focus after an answer only
 through these. `e2e/studio/slow-answers.e2e.ts` holds the answers back.
 
+### What a person hears who does not see the page
+
+| What happens | What the screen reader says |
+| --- | --- |
+| A press changes something | the place where the focus is now, and then one sentence about what became of the press |
+| The button does nothing any more, such as **Take it back** after the last change | the focus stays on it, and it is said to be locked (`notNow`, `apps/web/src/studio/not-now.ts`) |
+| **Show more** | the first entry that came (`MoreButton`, `useFirstNew`) |
+| A form is not sent, because something in it is missing or wrong | the first field that is wrong, with what is wrong about it (`first-wrong.ts`, for every form of Studio) |
+
+A sentence for it stands in a place with `role="status"`: `SaidHere`, which is on the page before its first sentence. The browser does not read
+these places out itself. One voice does (`apps/web/src/shell/voice.ts`): it waits until the focus has rested for a third of a second, because what
+is read out with the focus cuts off what was said before it, and it leaves out what the focus has read out. A place with `data-aside` is left out
+beside other sentences, such as the number of entries after "You approved the rule". In a dialog the browser reads out what its places say.
+
+What went wrong stands in a place with `role="alert"`, which the browser reads out at once.
+
+`e2e/studio/heard.e2e.ts` tests what a page gives to a screen reader. Whether a person hears it, this command answers with
+[Orca](https://orca.gnome.org), the screen reader of Linux, in the container of the [Console's tests](console.md#listening-to-it). It needs Docker
+and the local stack (`bun run cloud:dev`), and takes about three minutes:
+
+```sh
+cd apps/web
+bun run test:by-ear --project=firefox      # or chromium
+```
+
+For each press it prints everything that Orca said. Run it when you change `voice.ts` or the way in which a page moves the focus. It does not run in
+CI.
+
 ### Links, tabs and the way back
 
 What is open in a view stands in its address, so a link leads somebody else to the same place, and the title of the tab names it: what is open,

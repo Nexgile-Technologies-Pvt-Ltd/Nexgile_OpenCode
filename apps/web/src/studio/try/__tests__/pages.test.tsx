@@ -183,9 +183,9 @@ describe('a step', () => {
     expect(page).toContain('data-input-field="paid"')
     // already said: the button waits with the person
     const sent = card(event, { model: EVERYTHING, said: [said(1, { do: 'go_on', step: 'news', brings: { paid: true } }, { heardAt: null })] })
-    expect(sent).toMatch(/<button[^>]*disabled=""[^>]*data-go-on/)
+    expect(sent).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-go-on/)
     const refused = card(event, { model: EVERYTHING, said: [said(1, { do: 'go_on', step: 'news' }, { problem: 'paid is missing.' })] })
-    expect(refused).not.toMatch(/<button[^>]*disabled=""[^>]*data-go-on/)
+    expect(refused).not.toMatch(/<button[^>]*aria-disabled="true"[^>]*data-go-on/)
     expect(words(refused)).toContain('paid is missing.')
     expect(card(event, { model: EVERYTHING, onSay: null })).not.toContain('data-go-on')
   })
@@ -222,7 +222,7 @@ describe('a question of a try', () => {
   })
   test('two people: the first yes is counted, and the buttons come back for the second', () => {
     const yes = said(1, { do: 'decide', ask: 'ask-1', answer: 'yes', reason: null })
-    const isOff = (page: string) => /<button[^>]*disabled=""[^>]*data-say-yes/.test(page)
+    const isOff = (page: string) => /<button[^>]*aria-disabled="true"[^>]*data-say-yes/.test(page)
     expect(isOff(show({ ask: approval({ needed: 2 }), said: [{ ...yes, heardAt: null }] }))).toBe(true)
     expect(isOff(show({ ask: approval({ needed: 2 }), said: [yes] }))).toBe(true)
     const second = show({ ask: approval({ needed: 2, given: 1 }), said: [yes] })
@@ -242,7 +242,7 @@ describe('a question of a try', () => {
     expect(show({ ask: question(form), onSay: null })).not.toContain('data-send-answer')
     const wrong = show({ ask: question(form), said: [said(1, { do: 'answer', ask: 'ask-1', answer: {} }, { problem: 'note is missing.' })] })
     expect(words(wrong)).toContain('note is missing.')
-    expect(wrong).not.toMatch(/<button[^>]*disabled=""[^>]*data-send-answer/)
+    expect(wrong).not.toMatch(/<button[^>]*aria-disabled="true"[^>]*data-send-answer/)
   })
 })
 

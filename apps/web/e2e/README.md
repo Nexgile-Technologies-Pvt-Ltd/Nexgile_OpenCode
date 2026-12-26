@@ -1,13 +1,14 @@
 # Web end-to-end tests
 
-Two Playwright suites test the web app in a real browser, in Chromium, Firefox and WebKit:
+Three Playwright suites test the web app in a real browser, in Chromium, Firefox and WebKit:
 
 | Suite | Config | What it runs against | Command |
 |---|---|---|---|
 | The stack suite (WEB-11) | `playwright.config.ts` | OPS-01's local stack (`bun run cloud:dev`): platform-api, the development sign-in, the fake GitHub, the fake model, the runner | `bun run test:e2e:web` |
 | The development-runner suite (WEB-01) | `dev-runner/playwright.config.ts` | The headless server and the web dev server, which it starts itself | `bun run test:e2e:web:dev-runner` |
+| Listening with a screen reader (#1693) | `by-ear/playwright.config.ts` | The local stack, with Orca and the browsers in a container | `bun run test:by-ear` in `apps/web` ([more](../../../docs/agents/code-editor.md#what-a-person-hears-who-does-not-see-the-page)) |
 
-The two use the same ports (9100, 9101, 5180), so they never run at the same time: stop the stack
+The first two use the same ports (9100, 9101, 5180), so they never run at the same time: stop the stack
 (`bun run cloud:down`) before the development-runner suite.
 
 Every WEB, SPC, SAG and HND journey goes in the stack suite. This page is how.

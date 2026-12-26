@@ -1,0 +1,155 @@
+/**
+ * What a person hears who does not see the page: the sentence that says what became of something they did, read out by the screen reader.
+ *
+ * These sentences stand all over the page, each in a place with `role="status"`. A browser has a screen reader read them where they stand, and
+ * that is often not heard. Most buttons also move the focus, to the next entry or to the heading of what came, and what is read out there cuts
+ * the sentence off. Firefox says nothing of a place that comes together with its sentence. So one voice reads all of them out: it waits until
+ * the focus rests, and leaves out what the person has just heard with the focus.
+ *
+ * A place needs nothing for it but its role. With `data-aside` it is left out beside other sentences: how many entries a list has now, after
+ * "You approved the rule". Places in a dialog are read out where they stand: nothing outside of an open dialog can be heard.
+ */
+
+/** So long the focus has to rest. What the screen reader says of the new place comes first then. */
+const REST_MS = 350
+/** Nobody waits longer than that for a sentence, not even somebody who goes on and on with the keyboard. */
+const LONGEST_MS = 2_000
+/** After that, whoever goes through the page finds the sentence only in its own place. */
+const GONE_MS = 10_000
+
+const PLACE = '[role="status"]'
+/** What is part of the line that it stands in. Everything else is a sentence of its own, such as a link after the message. */
+const IN_LINE = new Set(['b', 'bdi', 'code', 'em', 'i', 'mark', 'small', 'span', 'strong', 'time'])
+
+/** What is read out of it, each line as a sentence: a title without a full stop would run into what follows. */
+export function wordsOf(place: Element): string {
+  let text = ''
+  const read = (node: Node) => {
+    if (node instanceof Text) text += node.data.replace(/\s+/g, ' ')
+    if (!(node instanceof Element) || node.getAttribute('aria-hidden') === 'true') return
+    const apart = IN_LINE.has(node.localName) ? '' : '\n'
+    text += apart
+    node.childNodes.forEach(read)
+    text += apart
+  }
+  place.childNodes.forEach(read)
+  const lines = text.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+  return lines.length < 2 ? lines.join('') : lines.map((line) => (/[.!?:…؟。]["”“»«]?$/.test(line) ? line : `${line}.`)).join(' ')
+}
+
+/** The box that is read out. Its words are in no other place of the page, neither for a search in it nor for whoever goes through it. */
+function makeBox(): { host: HTMLElement; show(words: string): void } {
+  const host = document.createElement('div')
+  host.dataset.voice = ''
+  host.style.cssText = 'position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)'
+  const box = document.createElement('div')
+  box.setAttribute('role', 'status')
+  host.attachShadow({ mode: 'closed' }).append(box)
+  let isSecond = false
+  return {
+    host,
+    show(words) {
+      // For whoever tests what is read out
+      host.dataset.voice = words
+      if (words === '') return box.replaceChildren()
+      // A new element, so that the same words are read out again. Orca leaves out a sentence that it has just been given, and it was: by its
+      // place, or by this box. A space at the end makes it another one
+      isSecond = !isSecond
+      const line = document.createElement('p')
+      line.textContent = `${words}${isSecond ? '\u00a0\u00a0' : '\u00a0'}`
+      box.replaceChildren(line)
+    },
+  }
+}
+
+/** Reads out what the places in `area` say from now on. What stands there already is no news. Returns its end. */
+export function speakFor(area: HTMLElement): () => void {
+  const { host, show } = makeBox()
+  document.body.append(host)
+  /** What each place said last. */
+  const last = new WeakMap<Element, string>()
+  /** What was not read out yet, and since when. A newer sentence of the same place takes the place of the one before. */
+  const waiting = new Map<Element, number>()
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const isOurs = (place: Element) => area.contains(place) && !place.closest('dialog') && ['off', null].includes(place.getAttribute('aria-live'))
+  const inside = (node: Element) => [...(node.matches(PLACE) ? [node] : []), ...node.querySelectorAll(PLACE)].filter(isOurs)
+  const know = (place: Element) => {
+    // The browser is silent about it from now on
+    place.setAttribute('aria-live', 'off')
+    if (!last.has(place)) last.set(place, wordsOf(place))
+  }
+
+  const read = () => {
+    if (document.querySelector('dialog:modal')) {
+      for (const place of waiting.keys()) waiting.set(place, performance.now())
+      return wait()
+    }
+    const { activeElement } = document
+    const news = [...waiting.keys()].filter((place) => {
+      const words = last.get(place)
+      if (!place.isConnected || !place.checkVisibility() || !words) return false
+      // The focus is on it, and has read it out
+      return !(activeElement && (place.contains(activeElement) || activeElement.contains(place)) && activeElement !== document.body && wordsOf(activeElement) === words)
+    })
+    waiting.clear()
+    const own = news.filter((place) => !place.hasAttribute('data-aside'))
+    show([...new Set((own.length > 0 ? own : news).map((place) => last.get(place)!))].join(' '))
+    timer = setTimeout(() => show(''), GONE_MS)
+  }
+  const wait = () => {
+    clearTimeout(timer)
+    const [first] = waiting.values()
+    if (first !== undefined) timer = setTimeout(read, Math.max(0, Math.min(REST_MS, first + LONGEST_MS - performance.now())))
+  }
+
+  const observer = new MutationObserver((records) => {
+    const changed = new Set<Element>()
+    /** What came in one place of the page. */
+    const came = new Map<Node, Element[]>()
+    for (const { target, addedNodes } of records) {
+      const place = (target instanceof Element ? target : target.parentElement)?.closest(PLACE)
+      if (place && isOurs(place)) changed.add(place)
+      const there = came.get(target) ?? []
+      came.set(target, there)
+      for (const node of addedNodes) if (node instanceof Element) there.push(node)
+    }
+    for (const nodes of came.values()) {
+      const places = nodes.flatMap(inside)
+      if (places.length === 0) continue
+      const all = nodes.map(wordsOf).join('')
+      for (const place of places) {
+        // It came for its sentence alone, and not as a part of a page that has come
+        if (!last.has(place) && wordsOf(place) === all) last.set(place, '')
+        know(place)
+        changed.add(place)
+      }
+    }
+    let isNew = false
+    for (const place of changed) {
+      know(place)
+      const words = wordsOf(place)
+      if (words === last.get(place)) continue
+      last.set(place, words)
+      waiting.delete(place)
+      if (words !== '') waiting.set(place, performance.now())
+      isNew = true
+    }
+    if (isNew) wait()
+  })
+  const onFocus = () => {
+    if (waiting.size > 0) wait()
+    // A browser takes away everything behind a dialog, and has it read out as new when the dialog closes
+    if (host.dataset.voice !== '' && document.querySelector('dialog:modal')) show('')
+  }
+  inside(area).forEach(know)
+  observer.observe(area, { childList: true, subtree: true, characterData: true })
+  document.addEventListener('focusin', onFocus)
+  return () => {
+    clearTimeout(timer)
+    observer.disconnect()
+    document.removeEventListener('focusin', onFocus)
+    for (const place of inside(area)) place.removeAttribute('aria-live')
+    host.remove()
+  }
+}

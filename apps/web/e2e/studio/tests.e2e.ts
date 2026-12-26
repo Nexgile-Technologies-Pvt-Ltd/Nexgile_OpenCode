@@ -149,7 +149,7 @@ test('a file of old cases becomes tests, and somebody says who was right', async
   await expect(large.locator('[data-case-because="rule_differs"]')).toBeVisible()
   await large.locator('[data-save-decision]').click()
   await expect(large.getByText('Choose who was right.')).toBeVisible()
-  await expect(large.getByRole('radiogroup')).toHaveAccessibleDescription('Choose who was right.')
+  await expect(large.locator('[data-who]').first()).toHaveAccessibleDescription('Choose who was right.')
   await expect(large.locator('[data-who]').first()).toBeFocused()
   await large.locator('[data-who="rule"]').check()
   await large.locator('[data-decide-note]').fill('Finance decides above the limit.')

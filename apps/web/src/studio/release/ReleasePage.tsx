@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { studioReleaseFilePath, type StudioRelease, type StudioReleaseDetails, type StudioReleaseState, type StudioReviewRefusal, type StudioTestRule } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatList, formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -215,13 +216,21 @@ export function OneRelease({ client, params, orgSlug, isPersonal, heading, hrefO
   const [isTakingBack, setTakingBack] = useState(false)
   const { busy, error: refused, run } = useStep(onChanged)
   const once = useOnce()
+  /** What this person has just done with it. */
+  const goes = useRef<StudioReleaseState>()
   const done = (words: string, holds?: StudioReleaseState) => {
+    goes.current = holds
     onSay(words, holds)
     onChanged()
   }
   const { release, needs, editors, report, may } = details
   const { asked, reviewed, published, takenBack, state, isOutdated, forTests } = release
   const isLive = (state === 'asked' || state === 'approved') && !isOutdated
+  // Signed, or taken back: its button is gone, and the page says something else from its top. Whoever had the focus on it goes on there
+  useEffect(() => {
+    if (goes.current === state && (state === 'published' || state === 'taken_back') && isFocusLost()) heading.current?.focus()
+    goes.current = undefined
+  }, [state, heading])
   const allow = report && isLive && details.mayNotReview === null
     ? async (rule: StudioTestRule, words: string, until: string, idempotencyKey: string) => {
         await client.call('studio.releases.allow', { params: { ...params, reportId: report.id }, body: { rule, words, until } }, { idempotencyKey })

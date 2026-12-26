@@ -22,7 +22,11 @@ function firstWrong(form: Element): HTMLElement | null {
 export function toFirstWrong(form: Element | null): void {
   const had = document.activeElement
   requestAnimationFrame(() => {
-    if (form && (isFocusLost() || document.activeElement === had)) firstWrong(form)?.focus()
+    if (!form || !(isFocusLost() || document.activeElement === had)) return
+    const field = firstWrong(form)
+    // The focus is on it already, after Enter: it goes and comes back, and with it what is wrong now is read out
+    if (field && field === document.activeElement) field.blur()
+    field?.focus()
   })
 }
 

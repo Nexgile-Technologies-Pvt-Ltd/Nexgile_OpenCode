@@ -6,14 +6,17 @@
  * - The new size of the picture is said.
  * - What is saved, copied, pasted: the place of the message was there before it.
  * - "Show more": the first line that came has the focus. A form that is not sent: the first field that is wrong has it.
+ * - One voice reads out what became of a press, after the focus has gone where it goes (#1693).
  *
- * What a screen reader says then is not tested here. A person with one checks that (#1445).
+ * What a screen reader says then, `e2e/by-ear/studio.e2e.ts` listens to.
  */
 import type { Locator, Page } from '@playwright/test'
 import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { en } from '../support/session-checks.ts'
+import { holds } from '../support/waits.ts'
 import { bar, codePath, cursorBehind, REFUND, saved } from './support/code.ts'
+import { mapPath, objectDraft, sendDrafts } from './support/map.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
 import { save } from './support/releases.ts'
 import { leaveStudio, openStudio } from './support/studio.ts'
@@ -116,4 +119,44 @@ test('"Show more" goes to the first thing that came: a long file and a long list
   await page.locator('[data-more-findings]').press('Enter')
   await expect(found).toHaveCount(25)
   await expect(found.nth(20)).toBeFocused()
+})
+
+/** What is read out from now on, one sentence after the other (src/shell/voice.ts). */
+const readOut = async (page: Page): Promise<() => Promise<string[]>> => {
+  await page.evaluate(() => {
+    const said: string[] = ((window as unknown as { said: string[] }).said = [])
+    const voice = document.querySelector<HTMLElement>('[data-voice]')!
+    new MutationObserver(() => void (voice.dataset.voice && said.push(voice.dataset.voice))).observe(voice, { attributes: true })
+  })
+  return () => page.evaluate(() => (window as unknown as { said: string[] }).said)
+}
+
+test('one voice: what became of a press comes once, after the heading of what is there now', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  await sendDrafts(page.request, org, project, [objectDraft('order', 'Order'), objectDraft('parcel', 'Parcel')])
+  await page.goto(mapPath(org, project, { entry: { kind: 'object', id: 'order' } }))
+  await expect(page.locator('[data-decide="approve"]')).toBeVisible()
+  const heard = await readOut(page)
+  await page.locator('[data-decide="approve"]').press('Enter')
+  await expect(page.getByRole('heading', { name: 'Parcel' })).toBeFocused()
+  // without how many entries the list has now
+  await expect.poll(heard).toEqual([`${en('studio.map.done.approve', { title: 'Order' })} ${en('studio.map.done.again')}.`])
+  // the same places are not read out by the browser too
+  await expect(page.locator('[data-studio-area] [role="status"]:not([aria-live="off"])')).toHaveCount(0)
+
+  // A search says how many it has found, because nothing else happened
+  await page.getByRole('searchbox').first().pressSequentially('parcel')
+  await expect(page.locator('[data-map-total="1"]')).toBeVisible()
+  await expect.poll(async () => (await heard()).at(-1)).toBe('1 entry')
+
+  // What gets the focus is read out with it, and not a second time
+  await page.goto(codePath(org, project, REFUND))
+  await cursorBehind(page, REFUND, 'id: refund')
+  await page.keyboard.type(' # new')
+  const then = await readOut(page)
+  await bar(page).getByRole('button', { name: en('studio.code.save') }).press('Enter')
+  const words = page.locator('[data-code-saved]')
+  await expect(words).toBeFocused()
+  const told = await words.innerText()
+  await holds(async () => (await then()).filter((sentence) => sentence.includes(told)), [], 1_500, 'what is read out a second time')
 })

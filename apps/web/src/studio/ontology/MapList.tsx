@@ -101,7 +101,7 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
       {!about && error === null && <LoadingRows label={t('studio.map.loading')} className="p-4" />}
       {about && (
         <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0">
-          <p role="status" className="px-3 pt-3 text-label-sm text-secondary sm:px-4" data-map-total={about.total}>{t('studio.map.total', { count: about.total, number: formatNumber(about.total) })}</p>
+          <p role="status" data-aside="" className="px-3 pt-3 text-label-sm text-secondary sm:px-4" data-map-total={about.total}>{t('studio.map.total', { count: about.total, number: formatNumber(about.total) })}</p>
           <div className="min-w-0 flex-1 px-3 py-2 sm:px-4 min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto" aria-busy={reading} data-keeps-place="list">
             {entries.length === 0 && !reading && (
               <p className="py-6 text-label" data-map-empty="">{t(isWhole ? 'studio.map.empty.map' : filters.state === 'open' && filterCount(filters) === 0 && filters.search === '' ? 'studio.map.empty.open' : 'studio.map.empty.filter')}</p>

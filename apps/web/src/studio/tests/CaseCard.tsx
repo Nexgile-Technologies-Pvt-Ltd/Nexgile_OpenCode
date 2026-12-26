@@ -199,11 +199,11 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
   return (
     <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-3 border-t border-border pt-3" data-decide-case="">
       {one.state !== 'open' && unsent.revision !== one.revision && <Notice tone="info"><span data-written-before="">{t('studio.tests.decide.older')}</span></Notice>}
-      <fieldset role="radiogroup" aria-required="true" aria-invalid={isMissing || undefined} aria-describedby={isMissing ? `${id}-none` : undefined} className="flex min-w-0 flex-col gap-1.5">
+      <fieldset role="radiogroup" aria-required="true" aria-invalid={isMissing || undefined} className="flex min-w-0 flex-col gap-1.5">
         <legend className="mb-1 font-medium">{t('studio.tests.decide.title')}</legend>
         {choices.map(({ value, words }) => (
           <label key={value} className="flex min-w-0 items-start gap-2">
-            <input type="radio" name={`${id}-who`} value={value} checked={chosen === value} disabled={busy} onChange={() => write({ chosen: value })} className="mt-1 shrink-0 accent-[var(--color-accent-solid)]" data-who={value} />
+            <input type="radio" name={`${id}-who`} value={value} checked={chosen === value} disabled={busy} onChange={() => write({ chosen: value })} aria-describedby={isMissing ? `${id}-none` : undefined} className="mt-1 shrink-0 accent-[var(--color-accent-solid)]" data-who={value} />
             <span dir="auto" className="min-w-0 wrap-anywhere">{words}</span>
           </label>
         ))}

@@ -1,0 +1,166 @@
+/**
+ * What is read out to a person who does not see the page, and when (voice.ts), in Chromium. What a screen reader makes of it, a test with
+ * Orca listens to (e2e/by-ear).
+ *
+ * Needs Chromium (`npx playwright install chromium`); without it the tests are skipped with that reason.
+ */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Browser } from '@playwright/test'
+
+const CODE = new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(join(import.meta.dir, '../voice.ts'), 'utf8')).replace(/^export \{[^}]*\};?$/gm, '').replace(/^export /gm, '')
+
+const PAGE = `<!doctype html><html><body>
+<main id="main"><h2 id="heading" tabindex="-1">Refund allowed</h2>
+  <p id="done" role="status"></p><p id="total" role="status" data-aside>7 entries</p><p id="other" role="status"></p>
+  <button id="one">Approve</button><button id="two">Reject</button><section id="slot"></section>
+</main><p id="outside" role="status"></p><dialog id="dialog"><p id="in-dialog" role="status"></p><button>Close</button></dialog>
+<script>${CODE}
+  // The box is closed for the page. This is what the browser gives to a screen reader
+  const attach = Element.prototype.attachShadow
+  let box
+  Element.prototype.attachShadow = function (options) { return (box = attach.call(this, options)) }
+  const by = (id) => document.getElementById(id)
+  const said = []
+  new MutationObserver((records) => { for (const { target, attributeName } of records) if (attributeName === 'data-voice' && target.dataset.voice) said.push(target.dataset.voice) }).observe(document.body, { attributes: true, subtree: true })
+  const end = speakFor(by('main'))
+</script></body></html>`
+
+async function launch(): Promise<Browser | string> {
+  if (process.platform === 'win32') return "Playwright's Chromium launch never connects under Bun on Windows"
+  try {
+    const { chromium } = await import('@playwright/test')
+    return await chromium.launch()
+  } catch (error) {
+    return error instanceof Error ? error.message.split('\n')[0]! : String(error)
+  }
+}
+
+const browser = await launch()
+if (typeof browser === 'string') console.warn(`[voice.browser.test] skipped: Chromium is not installed (${browser})`)
+
+afterAll(async () => {
+  if (typeof browser !== 'string') await Promise.race([browser.close().catch(() => {}), Bun.sleep(15_000)])
+})
+
+describe.skipIf(typeof browser === 'string')('what is read out', () => {
+  /** Runs pieces of code in the page, and lets the milliseconds go by that stand between them. What was read out by then. */
+  async function heard(...steps: (string | number)[]): Promise<string[]> {
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.clock.install()
+      await page.setContent(PAGE)
+      for (const step of steps) await (typeof step === 'number' ? page.clock.runFor(step) : page.evaluate(step))
+      return await page.evaluate('said')
+    } finally {
+      await page.close()
+    }
+  }
+  const say = (place: string, words: string) => `by('${place}').textContent = '${words}'`
+
+  test('a sentence comes when the focus has rested, and after two seconds in any case', async () => {
+    expect(await heard(say('done', 'Approved.'), 340)).toEqual([])
+    expect(await heard(say('done', 'Approved.'), 360)).toEqual(['Approved.'])
+    expect(await heard(say('done', 'Approved.'), 200, `by('heading').focus()`, 200)).toEqual([])
+    expect(await heard(say('done', 'Approved.'), 200, `by('heading').focus()`, 360)).toEqual(['Approved.'])
+    const onAndOn = Array.from({ length: 10 }, (_, index) => [`by('${index % 2 ? 'one' : 'two'}').focus()`, 200]).flat()
+    expect(await heard(say('done', 'Approved.'), ...onAndOn.slice(0, 18))).toEqual([])
+    expect(await heard(say('done', 'Approved.'), ...onAndOn, 10)).toEqual(['Approved.'])
+  }, 30_000)
+
+  test('what is no news any more is not read out: a newer sentence, none at all, and a page that is gone', async () => {
+    expect(await heard(say('done', 'Saving…'), 100, say('done', 'Saved.'), 400)).toEqual(['Saved.'])
+    expect(await heard(say('done', 'Saving…'), 100, say('done', ''), 400)).toEqual([])
+    expect(await heard(say('done', 'Saving…'), 100, `by('done').remove()`, 400)).toEqual([])
+    expect(await heard(say('done', 'Saving…'), 100, `by('main').style.display = 'none'`, 400)).toEqual([])
+    expect(await heard(say('total', '7 entries'), 400)).toEqual([])
+    // the same words for the second time are news
+    expect(await heard(say('done', 'Saved.'), 400, say('done', ''), 400, say('done', 'Saved.'), 400)).toEqual(['Saved.', 'Saved.'])
+  }, 30_000)
+
+  test('a place that comes with its sentence is read out, and a page that comes with one in it is not', async () => {
+    expect(await heard(`by('slot').innerHTML = '<div><p role="status">Loading…</p></div>'`, 400)).toEqual(['Loading…'])
+    const page = `by('slot').innerHTML = '<h3>Tests</h3><div><p id="count" role="status">3 cases</p><input></div>'`
+    expect(await heard(page, 400)).toEqual([])
+    expect(await heard(page, 400, say('count', '2 cases'), 400)).toEqual(['2 cases'])
+    expect(await heard(`by('slot').innerHTML = '<h3>Tests</h3><p id="late" role="status"></p>'`, 400, say('late', 'Added.'), 400)).toEqual(['Added.'])
+    expect(await heard(`by('done').append('Appr', 'oved.')`, 10, `by('done').firstChild.data = 'Not appr'`, 400)).toEqual(['Not approved.'])
+  }, 30_000)
+
+  test('what the focus has read out is not said again, but a message whose button has the focus is', async () => {
+    expect(await heard(`by('done').innerHTML = '<span id="saved" tabindex="-1">Saved as version 2.</span>'; by('saved').focus()`, 400)).toEqual([])
+    expect(await heard(`by('done').innerHTML = 'Deleted. <button id="undo">Undo</button>'; by('undo').focus()`, 400)).toEqual(['Deleted. Undo.'])
+    expect(await heard(`by('main').tabIndex = -1; by('main').focus()`, say('done', 'Saved.'), 400)).toEqual(['Saved.'])
+  }, 30_000)
+
+  test('several sentences are one, each once, and a count is left out beside what the person did', async () => {
+    expect(await heard(say('done', 'Approved'), say('other', 'It is new.'), 400)).toEqual(['Approved It is new.'])
+    expect(await heard(say('done', 'Saved.'), say('other', 'Saved.'), 400)).toEqual(['Saved.'])
+    expect(await heard(say('total', '6 entries'), 100, say('done', 'You approved “Order”.'), 400)).toEqual(['You approved “Order”.'])
+    expect(await heard(say('total', '6 entries'), 400)).toEqual(['6 entries'])
+  }, 30_000)
+
+  test('a dialog reads out its own places, and what is behind it comes after it', async () => {
+    expect(await heard(`by('dialog').showModal()`, say('in-dialog', 'Checked.'), say('done', 'Saved.'), 5_000)).toEqual([])
+    expect(await heard(`by('dialog').showModal()`, say('done', 'Saved.'), 5_000, `by('dialog').close()`, 400)).toEqual(['Saved.'])
+    // what was said before it opens does not come again when it closes
+    const wordsLeft = `said.push('left: ' + box.textContent.trim())`
+    expect(await heard(say('done', 'Saved.'), 400, wordsLeft)).toEqual(['Saved.', 'left: Saved.'])
+    expect(await heard(say('done', 'Saved.'), 400, `by('dialog').showModal()`, wordsLeft)).toEqual(['Saved.', 'left: '])
+    // outside of the area nothing is ours
+    expect(await heard(say('outside', 'You are offline.'), 400)).toEqual([])
+  }, 30_000)
+
+  test('the browser is silent about our places, and nobody finds the sentence twice on the page', async () => {
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent(PAGE)
+      const live = () => page.evaluate(`['done', 'total', 'outside', 'in-dialog'].map((id) => by(id).getAttribute('aria-live'))`)
+      expect(await live()).toEqual(['off', 'off', null, null])
+      await page.evaluate(say('done', 'Approved.'))
+      await page.waitForFunction(`said.length === 1`)
+      expect(await page.getByText('Approved.').count()).toBe(1)
+      expect(await page.getByRole('status').filter({ hasText: 'Approved.' }).count()).toBe(1)
+      expect(await page.locator('[data-voice]').count()).toBe(1)
+      await page.evaluate('end()')
+      expect(await live()).toEqual([null, null, null, null])
+      expect(await page.locator('[data-voice]').count()).toBe(0)
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
+  test('a screen reader that was just given a sentence is given another one, which sounds the same', async () => {
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent(PAGE)
+      const given: string[] = []
+      for (const count of [1, 2, 3]) {
+        await page.evaluate(say('done', ''))
+        await page.evaluate(say('done', 'Sent.'))
+        await page.waitForFunction(`said.length === ${count}`)
+        given.push(await page.evaluate('box.textContent'))
+      }
+      expect(given.map((words) => words.trim())).toEqual(['Sent.', 'Sent.', 'Sent.'])
+      expect(given.every((words, index) => words !== 'Sent.' && words !== given[index - 1])).toBe(true)
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+
+  test('the words: each line is a sentence, what nobody sees is not read, and what is in line stays in line', async () => {
+    const page = await (browser as Browser).newPage()
+    try {
+      await page.setContent(PAGE)
+      const words = (html: string) => page.evaluate(`{ const box = document.createElement('div'); box.innerHTML = ${JSON.stringify(html)}; wordsOf(box) }`)
+      expect(await words('You approved <b>“Order”</b>.<a href="#">Open it again</a>')).toBe('You approved “Order”. Open it again.')
+      expect(await words('<p>Berlin\n  takes it</p><p>Is it paid?</p><svg aria-hidden="true"><title>x</title></svg>')).toBe('Berlin takes it. Is it paid?')
+      expect(await words('<span>7</span> entries')).toBe('7 entries')
+      expect(await words('<p>هل هو مدفوع؟</p><p>نعم</p>')).toBe('هل هو مدفوع؟ نعم.')
+      expect(await words(' ')).toBe('')
+    } finally {
+      await page.close()
+    }
+  }, 30_000)
+})

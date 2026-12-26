@@ -20,7 +20,7 @@
  *   `mobile-chromium` (Pixel 7 at 390 × 844) and `mobile-webkit` (iPhone 13) run `accessibility.e2e.ts` and
  *   `touch.e2e.ts` (WEB-12); `edge` (Microsoft Edge) only with `NEXGILE_E2E_EDGE=1`, in the nightly run.
  * - WEB-01's development-runner suite (`dev-runner/`) has its own config; the two never run at once
- *   (the same ports).
+ *   (the same ports). The tests that listen with a screen reader (`by-ear/`) have their own too.
  * - Against staging (`E2E_STORAGE_STATE_DIR`, OPS-03) no stack is started.
  *
  * apps/web/e2e/README.md has the fixtures, the conventions for new journeys and the flake policy.
@@ -47,12 +47,12 @@ process.env.NEXGILE_E2E_RUN_ID ||= randomUUID()
 
 /** The files the phone projects run (WEB-12 step 11); touch gestures run only there. */
 const MOBILE_ONLY = ['**/accessibility.e2e.ts', '**/touch.e2e.ts']
-const DESKTOP_IGNORE = ['dev-runner/**', '**/touch.e2e.ts']
+const DESKTOP_IGNORE = ['dev-runner/**', 'by-ear/**', '**/touch.e2e.ts']
 
 export default defineConfig({
   testDir: here,
   testMatch: '**/*.e2e.ts',
-  testIgnore: ['dev-runner/**'],
+  testIgnore: ['dev-runner/**', 'by-ear/**'],
   outputDir: results,
   globalSetup: join(here, 'support', 'global-setup.ts'),
   globalTeardown: join(here, 'support', 'global-teardown.ts'),
