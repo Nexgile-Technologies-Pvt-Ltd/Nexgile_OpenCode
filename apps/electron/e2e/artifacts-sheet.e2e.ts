@@ -299,6 +299,26 @@ test('a version saved while cells are typed keeps both, and cells typed last are
   await expect.poll(async () => (await stored()).cells.G4?.v, { timeout: 60_000 }).toBe('last words')
 })
 
+test('a comment on a cell names the cell and its tab, not a <div>', async ({ launch }) => {
+  test.setTimeout(240_000)
+  const { window } = await launch()
+  await enterWithoutConnection(window)
+  const ws = await workspaceId(window)
+  const id = await seed(window, ws, 'Monthly budget', budget())
+  await openArtifact(window, id)
+  await expect(window.getByRole('grid', { name: 'Monthly budget' })).toBeVisible()
+  await window.getByTestId('artifact-comments-toggle').click()
+  await clickCell(window, 'B5')
+  await expect(window.getByTestId('artifact-comment-on')).toHaveText('B5')
+  await window.getByTestId('artifact-comment-input').fill('This is too much')
+  await window.getByTestId('artifact-comment-hold').click()
+  const targets = () => window.evaluate(async ({ ws, id }) => {
+    const found = await (globalThis as unknown as { electronAPI: Api }).electronAPI.getArtifact(ws, id) as { comments?: Array<{ target: unknown }> } | null
+    return (found?.comments ?? []).map(comment => comment.target)
+  }, { ws, id })
+  await expect.poll(targets).toEqual([{ kind: 'part', selection: { kind: 'cells', range: 'B5', sheet: 'Budget' } }])
+})
+
 test('ART-43: 5,000 rows × 20 columns scroll without long tasks over 50 ms', async ({ launch }) => {
   test.setTimeout(180_000)
   const { window, pageErrors } = await launch()

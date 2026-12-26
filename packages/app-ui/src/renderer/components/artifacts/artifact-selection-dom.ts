@@ -86,6 +86,14 @@ export function readPartSelection(type: string, container: HTMLElement | null, f
   return null
 }
 
+/** The sheet's cell a click fell on ("B10" of its tab), so a comment names the cell and not a `<div>`. */
+export function sheetCellAt(element: Element): Extract<ArtifactSelection, { kind: 'cells' }> | null {
+  const range = element.closest<HTMLElement>('[data-cell]')?.dataset.cell
+  const grid = range ? element.closest<HTMLElement>('[data-sheet-range]') : null
+  if (!range || !grid) return null
+  return { kind: 'cells', range, ...(grid.dataset.sheetTab ? { sheet: grid.dataset.sheetTab } : {}) }
+}
+
 /** The attributes `readPartSelection` reads (to watch for the person moving to another part). */
 export const PART_SELECTION_ATTRIBUTES = ['data-current-slide-id', 'data-sheet-range', 'data-sheet-tab', 'data-design-selected']
 

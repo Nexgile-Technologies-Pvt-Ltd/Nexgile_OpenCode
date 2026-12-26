@@ -212,7 +212,11 @@ export function cellFromInput(text: string, previous?: SheetCell): SheetCell | u
   const keep = (cell: SheetCell): SheetCell => ({ ...cell, ...format })
   if (text === '') return format
   if (fmt === 'text') return { v: text, fmt }
-  if (text.startsWith('=') && text.length > 1) return keep({ f: text.slice(1) })
+  if (text.startsWith('=') && text.length > 1) {
+    // A day, or some days from it, shows as a date, as in Excel; any other formula as its number
+    const day = /^\s*TODAY\(\s*\)\s*([+-]\s*\d+\s*)?$/i.test(text.slice(1))
+    return keep({ f: text.slice(1), ...(day ? { fmt: 'date' as const } : {}) })
+  }
   const trimmed = text.trim()
   const upper = trimmed.toUpperCase()
   if (upper === 'TRUE' || upper === 'FALSE') return keep({ v: upper === 'TRUE' })

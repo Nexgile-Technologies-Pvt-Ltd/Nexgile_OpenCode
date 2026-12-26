@@ -7,6 +7,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import { basename, extname } from 'node:path'
 import type { ArtifactType } from '@nexgile/core/types'
+import { personFileName } from '@nexgile/core/utils'
 import { docxToMarkdown, pptxToSlides, OfficeImportError } from '@nexgile/shared/artifact-types/office'
 import { xlsxToSheetContent, XlsxImportError } from '@nexgile/shared/artifact-types/sheet'
 
@@ -29,7 +30,8 @@ const NOUN: Record<OfficeKind, string> = { docx: 'document', pptx: 'deck', xlsx:
  * a one-word name gets the kind's noun ("Budget workbook"); a long one keeps its first four words.
  */
 export function artifactNameFromFile(path: string, kind: OfficeKind): string {
-  const stem = basename(path, extname(path))
+  const file = personFileName(path)
+  const stem = basename(file, extname(file))
     .replace(/[_\-.]+/g, ' ')
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .replace(/[^\p{L}\p{N} ]+/gu, ' ')
@@ -68,14 +70,14 @@ export async function officeFileToArtifactInput(path: string): Promise<OfficeArt
   let bytes: Uint8Array
   try {
     const info = await stat(path)
-    if (info.size > OFFICE_IMPORT_MAX_BYTES) throw new OfficeFileError('too_large', `${basename(path)} is larger than 50 MB.`)
+    if (info.size > OFFICE_IMPORT_MAX_BYTES) throw new OfficeFileError('too_large', `${personFileName(path)} is larger than 50 MB.`)
     bytes = new Uint8Array(await readFile(path))
   } catch (error) {
     if (error instanceof OfficeFileError) throw error
-    throw new OfficeFileError('unreadable', `${basename(path)} cannot be read.`)
+    throw new OfficeFileError('unreadable', `${personFileName(path)} cannot be read.`)
   }
   try {
-    const file = basename(path)
+    const file = personFileName(path)
     if (kind === 'xlsx') {
       const { content, dropped } = xlsxToSheetContent(bytes)
       return { type: 'sheet', name: artifactNameFromFile(path, kind), description: `Made from ${file}.`, icon: ICON[kind], content: JSON.stringify(content), importedFrom: path, dropped }

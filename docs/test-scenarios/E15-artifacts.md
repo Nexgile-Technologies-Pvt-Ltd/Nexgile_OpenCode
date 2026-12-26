@@ -1225,6 +1225,8 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 276.17 | Corner: content not in the sheet format, a formula that does not parse, bad keys, duplicate sheet names | Refused | unit sheet.test.ts › refuses bad keys, duplicate names and junk; › the sheet content check |
 | 276.18 | 5,000 rows × 20 columns | Scroll without long tasks over 50 ms; computes quickly | e2e artifacts-sheet › 5,000 rows × 20 columns…; unit formula.test.ts › scale |
 | 276.19 | Accessibility and themes | The grid is an ARIA grid; light and dark screenshots | e2e artifacts-sheet |
+| 276.20 | A comment on a cell | Says "B5", not `<div>`, and the agent is told the cell and its tab | e2e artifacts-sheet › a comment on a cell names the cell and its tab… |
+| 276.21 | Typing `=TODAY()` or `=TODAY()+14` | Shows a date, as in Excel | unit sheet.test.ts |
 
 **Known flake:** the 5,000-row scroll check has been seen to fail in long full runs and pass alone (project notes, 19 Nov). Not filed as an issue.
 
@@ -1248,6 +1250,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 277.8 | Corner: a damaged file | The designed error with Open in system app | e2e artifacts-office |
 | 277.9 | Corner: a file that is not a Word document / presentation / workbook | Refused by the importer | unit office-import.test.ts; xlsx-import.test.ts |
 | 277.10 | The prompt | A named format means that file, not an artifact | unit artifacts-section.test.ts › a named format is that file, not an artifact (ART-44) |
+| 277.11 | Corner: an Office file sent with a message (stored under an id) | Preview, download and Save as creation use the name it was sent with, without the id | unit office-import.test.ts; core paths.test.ts |
 
 **Tests:** `apps/electron/e2e/artifacts-office.e2e.ts`, `packages/server-core/src/services/office-preview.test.ts`, `packages/shared/src/artifact-types/office/__tests__/office-import.test.ts`, `packages/shared/src/artifact-types/sheet/__tests__/xlsx-import.test.ts`, `packages/shared/src/prompts/__tests__/artifacts-section.test.ts`.
 

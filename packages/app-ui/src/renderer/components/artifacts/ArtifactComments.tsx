@@ -35,6 +35,7 @@ import { routes } from '@/lib/navigate'
 import { PAGE_PICK_MESSAGE, parsePagePick, parsePageRect, type PageRect } from '@nexgile/shared/artifacts/page-pick'
 import { getDismissibleLayerBridge } from '@/lib/dismissible-layer-bridge'
 import { useMemberId } from '@/host'
+import { sheetCellAt } from './artifact-selection-dom'
 import { otherAuthor } from '@/lib/message-author'
 import {
   DRAG_THRESHOLD,
@@ -510,6 +511,11 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
       const element = started.element
       if (!element) return
       setHover(null)
+      const cell = sheetCellAt(element)
+      if (cell) {
+        setPick({ target: { kind: 'part', selection: cell }, at: contentBox(root, element.getBoundingClientRect()) })
+        return
+      }
       setPick({
         target: { kind: 'element', selector: cssPath(element, root), text: (element instanceof HTMLImageElement ? element.alt : element.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) },
         tag: element.tagName.toLowerCase(),

@@ -16,6 +16,7 @@
  *
  * Failures note a breadcrumb with the error code (`area: 'files'`), never a path or a name.
  */
+import { personFileName } from '@nexgile/core/utils'
 import { i18n } from '@nexgile/shared/i18n'
 import { formatAttachmentBytes } from '@nexgile/shared/protocol'
 import type { FileStat } from '@nexgile/shared/protocol'
@@ -47,10 +48,12 @@ export interface FileOpener {
   runnerShowInFolder(path: string): void
 }
 
-/** A path's last part, for Windows and POSIX paths alike (a runner's paths are POSIX). */
+/**
+ * A path's last part, for Windows and POSIX paths alike (a runner's paths are POSIX). A file sent
+ * with a message has the name it was sent with, without the id it is stored under.
+ */
 export function fileNameOf(path: string): string {
-  const parts = String(path).split(/[\\/]/).filter(Boolean)
-  return parts[parts.length - 1] ?? 'download'
+  return personFileName(String(path).replace(/[\\/]+$/, '')) || 'download'
 }
 
 export function createFileOpener(deps: FileOpenerDeps): FileOpener {

@@ -12,6 +12,8 @@ describe('Save as artifact on an Office file (ART-44)', () => {
     expect(artifactNameFromFile('/x/LaunchPlanDraft.docx', 'docx')).toBe('Launch Plan Draft')
     expect(artifactNameFromFile('/x/a b c d e f.pptx', 'pptx')).toBe('A b c d')
     expect(artifactNameFromFile('/x/_.pptx', 'pptx')).toBe('Imported deck')
+    // A file sent with a message is stored with an id in front of its name
+    expect(artifactNameFromFile('/s/attachments/68a5eb8f-8cfb-40ff-8f53-5b776252f9af_Lending rules.docx', 'docx')).toBe('Lending rules')
   })
 
   it('makes a doc of a .docx with its headings', async () => {

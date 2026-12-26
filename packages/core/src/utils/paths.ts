@@ -48,3 +48,24 @@ export function stripPathPrefix(filePath: string, prefix: string): string {
   }
   return filePath;
 }
+
+/** How a file sent with a message is stored: `…/attachments/<uuid>_<its name>` */
+const STORED_ATTACHMENT = /(?:^|\/)attachments\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}_([^/]+)$/i;
+
+/**
+ * A file's name as the person knows it. A file sent with a message is stored with an id in front of
+ * its name; the id is left out. Any other file keeps its name as it is.
+ *
+ * @example
+ * personFileName('/s/attachments/0b0e…-…_Stock.xlsx') // 'Stock.xlsx'
+ * personFileName('C:\\work\\Stock.xlsx')             // 'Stock.xlsx'
+ */
+export function personFileName(path: string): string {
+  const normalized = normalizePath(path);
+  return STORED_ATTACHMENT.exec(normalized)?.[1] ?? normalized.slice(normalized.lastIndexOf('/') + 1);
+}
+
+/** Whether the path is one of a file sent with a message, as the app stores it. */
+export function isStoredAttachment(path: string): boolean {
+  return STORED_ATTACHMENT.test(normalizePath(path));
+}

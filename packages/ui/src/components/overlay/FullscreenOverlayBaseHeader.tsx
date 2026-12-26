@@ -15,6 +15,7 @@ import { useState, useCallback, type CSSProperties, type ReactNode } from 'react
 import { useTranslation } from 'react-i18next'
 import * as ContextMenu from '@radix-ui/react-context-menu'
 import { Check, ChevronDown, Copy, ExternalLink, FolderOpen, X, type LucideIcon } from 'lucide-react'
+import { isStoredAttachment, personFileName } from '@nexgile/core/utils'
 import type { PreviewBadgeVariant } from '../ui/PreviewHeader'
 import {
   DropdownMenu,
@@ -56,6 +57,8 @@ export interface FullscreenOverlayBaseHeaderProps {
  * Full path is available via tooltip.
  */
 function displayPath(filePath: string): string {
+  // A file sent with a message has only its name: the folder and the id in front are the app's own
+  if (isStoredAttachment(filePath)) return personFileName(filePath)
   const parts = filePath.split('/')
   const name = parts.pop() || filePath
   // Show parent dir + filename if available (e.g. "src/App.tsx")
