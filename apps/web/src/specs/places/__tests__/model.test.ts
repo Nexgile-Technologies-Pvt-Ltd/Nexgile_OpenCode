@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PLACE_LIMITS, PLACE_STATES, PlatformApiError } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
-import { cellAt, cellWords, chosenIn, clampAt, columnsIn, everything, EXPLAIN_KEYS, filtered, groupsOf, hasFilters, inside, isLater, matrixOf, moved, namesToAdd, NO_FILTERS, PAGE_ROWS, placeName, placesProblem, rowsIn, shownFor, STATE_KEYS, todayOf, wheresOf, wholeColumns, wholeRow, type At, type Filters } from '../model'
+import { cellAt, cellWords, chosenIn, clampAt, columnsIn, everything, EXPLAIN_KEYS, filtered, groupsOf, hasFilters, inside, isLater, matrixOf, moved, namesToAdd, NO_FILTERS, PAGE_ROWS, placeName, placesProblem, rowsIn, shownFor, sinceFault, STATE_KEYS, todayOf, wheresOf, wholeColumns, wholeRow, type At, type Filters } from '../model'
 import { F, ofFeature, P, places, PLACES } from './fixtures'
 
 const words = en as Record<string, string>
@@ -129,6 +129,10 @@ describe('names to add', () => {
   test('today is the day on the clock of the reader', () => {
     expect(todayOf(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')
     expect([isLater('2026-01-06', '2026-01-05'), isLater('2026-01-05', '2026-01-05')]).toEqual([true, false])
+    // a year that was not typed to its end is no day to come
+    expect([['needed', ''], ['possible', ''], ['none', ''], ['needed', '0202-01-05'], ['possible', '1999-12-31'], ['needed', '2000-01-01'], ['needed', '2026-01-05'], ['needed', '2026-01-06']].map(([needs, day]) => sinceFault(needs as 'needed', day!, '2026-01-05'))).toEqual([
+      'specs.places.set.sinceMissing', null, null, 'specs.places.set.sinceEarly', 'specs.places.set.sinceEarly', null, null, 'specs.places.set.sinceFuture',
+    ])
   })
 })
 

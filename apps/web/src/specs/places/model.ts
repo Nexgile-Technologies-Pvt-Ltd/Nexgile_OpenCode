@@ -4,7 +4,7 @@
  * React.
  */
 import { PLACE_LIMITS, type FeaturePlaces, type Place, type PlaceFeature, type PlaceOldFeature, type PlaceRefusal, type Places, type PlaceState } from '@nexgile/platform-client'
-import { NOT_YET, usedIn, type PlaceCell } from '@nexgile/spec-model/places'
+import { NOT_YET, usedIn, type PLACE_DAY, type PlaceCell } from '@nexgile/spec-model/places'
 import { codeOf, detailsOf, invalidFields, reasonOf } from '../../shell/errors'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 
@@ -228,6 +228,15 @@ export function namesToAdd(text: string, there: readonly Pick<Place, 'name'>[]):
 
 /** A day that has not come yet on the reader's clock. */
 export const isLater = (day: string, today: string): boolean => day > today
+/** The first day a state can have: a year that somebody has not typed to its end (`0202`) is before it. */
+export const FIRST_DAY = '2000-01-01'
+/** What is wrong with the day of a state, as the key of its sentence. */
+export function sinceFault(needs: (typeof PLACE_DAY)[PlaceState], day: string, today: string): string | null {
+  if (needs === 'none') return null
+  if (day === '') return needs === 'needed' ? 'specs.places.set.sinceMissing' : null
+  if (day < FIRST_DAY) return 'specs.places.set.sinceEarly'
+  return isLater(day, today) ? 'specs.places.set.sinceFuture' : null
+}
 export const todayOf = (now: Date): string => `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 
 // ---- one feature ----

@@ -15,7 +15,7 @@ import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { describedBy, Field } from '../parity/parts'
 import { stateLook, StateSign } from './Matrix'
-import { EXPLAIN_KEYS, isLater, namesToAdd, placeName, placesProblem, todayOf, wheresOf, type Chosen, type Column, type PlaceProblem, type Where } from './model'
+import { EXPLAIN_KEYS, FIRST_DAY, namesToAdd, placeName, placesProblem, sinceFault, todayOf, wheresOf, type Chosen, type Column, type PlaceProblem, type Where } from './model'
 
 export interface ProjectParams {
   orgId: string
@@ -102,7 +102,8 @@ export function StateDialog({ client, params, chosen, columns, state: now, since
   const places = (wheres.find((w) => w.value === where) ?? wheres[0]!).places
   const cells = chosen.features.length * places.length
   const needs = PLACE_DAY[state]
-  const fault = needs === 'none' ? null : day === '' ? (needs === 'needed' ? t('specs.places.set.sinceMissing') : null) : isLater(day, today) ? t('specs.places.set.sinceFuture') : null
+  const wrong = sinceFault(needs, day, today)
+  const fault = wrong && t(wrong)
 
   const save = () =>
     send(async () => {
@@ -139,7 +140,7 @@ export function StateDialog({ client, params, chosen, columns, state: now, since
       </fieldset>
       {needs !== 'none' && (
         <Field id={`${id}-since`} label={t(needs === 'needed' ? 'specs.places.set.since' : 'specs.places.set.sinceOptional')} fault={touched || day !== '' ? fault : null}>
-          <input id={`${id}-since`} type="date" min="2000-01-01" max={today} className={SPECS_FIELD} value={day} disabled={busy} onChange={(event) => { typed.current = true; setDay(event.target.value) }} aria-invalid={fault && (touched || day !== '') ? true : undefined} aria-describedby={describedBy(`${id}-since`, false, fault !== null && (touched || day !== ''))} data-places-since="" />
+          <input id={`${id}-since`} type="date" min={FIRST_DAY} max={today} className={SPECS_FIELD} value={day} disabled={busy} onChange={(event) => { typed.current = true; setDay(event.target.value) }} aria-invalid={fault && (touched || day !== '') ? true : undefined} aria-describedby={describedBy(`${id}-since`, false, fault !== null && (touched || day !== ''))} data-places-since="" />
         </Field>
       )}
       {wheres.length > 1 && (

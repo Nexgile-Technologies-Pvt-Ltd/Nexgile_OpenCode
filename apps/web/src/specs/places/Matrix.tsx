@@ -22,6 +22,8 @@ import { cellAt, cellWords, clampAt, everything, inside, moved, STATE_KEYS, whol
 const ROW = 44
 const COLUMN = 116
 const GROUPS = 28
+/** The name of a group may take the width of its places; more than that of three would hide where it is when the table moves. */
+const label = (places: number) => Math.min(places, 3) * COLUMN - 4
 const NAMES = 60
 
 const LOOK = {
@@ -247,11 +249,11 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
                 return (
                   <div key={g.from} role="columnheader" aria-colindex={g.from + 2} aria-colspan={g.count} className="h-full border-l border-border" style={{ ...left(g.from), width: g.count * COLUMN }}>
                     {mayEdit ? (
-                      <button type="button" {...cell(to)} tabIndex={here ? 0 : -1} className={`sticky max-w-28 truncate rounded-sm px-2 py-1 text-left text-label-sm font-semibold hover:bg-foreground/5 ${FOCUS}`} style={{ left: HEAD }} aria-label={t('specs.places.matrix.chooseGroup', { group: name })} onClick={() => chooseHead(to)} data-places-group={g.count}>
+                      <button type="button" {...cell(to)} tabIndex={here ? 0 : -1} className={`sticky truncate rounded-sm px-2 py-1 text-left text-label-sm font-semibold hover:bg-foreground/5 ${FOCUS}`} style={{ left: HEAD, maxWidth: label(g.count) }} aria-label={t('specs.places.matrix.chooseGroup', { group: name })} onClick={() => chooseHead(to)} data-places-group={g.count}>
                         <span {...nameProps(name, 100)} />
                       </button>
                     ) : (
-                      <span {...cell(to)} tabIndex={here ? 0 : -1} className={`sticky inline-block max-w-28 truncate px-2 py-1 text-label-sm font-semibold ${FOCUS}`} style={{ left: HEAD }} data-places-group={g.count}><span {...nameProps(name, 100)} /></span>
+                      <span {...cell(to)} tabIndex={here ? 0 : -1} className={`sticky inline-block truncate px-2 py-1 text-label-sm font-semibold ${FOCUS}`} style={{ left: HEAD, maxWidth: label(g.count) }} data-places-group={g.count}><span {...nameProps(name, 100)} /></span>
                     )}
                   </div>
                 )

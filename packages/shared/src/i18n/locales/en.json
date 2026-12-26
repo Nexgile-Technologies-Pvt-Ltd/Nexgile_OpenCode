@@ -20394,6 +20394,7 @@
   "specs.places.set.save_one": "Set {{formatted}} cell",
   "specs.places.set.save_other": "Set {{formatted}} cells",
   "specs.places.set.since": "Since",
+  "specs.places.set.sinceEarly": "Enter a day in or after the year 2000.",
   "specs.places.set.sinceFuture": "This day has not come yet. Use a transition step for what is planned.",
   "specs.places.set.sinceMissing": "Choose the day it began.",
   "specs.places.set.sinceOptional": "Since (not needed)",
