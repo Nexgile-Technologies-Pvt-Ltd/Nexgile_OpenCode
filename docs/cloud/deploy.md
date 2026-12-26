@@ -26,8 +26,9 @@ OPS-10 reads the last 10 runs there, and Main health opens "main is failing" whe
 | `migrations` | on a PostgreSQL 16 service with pgvector (`pgvector/pgvector`, by digest): every migration on an empty database; on a second one the base commit's migrations (with the base commit's runner) and then only this change's new files; then `bun run --cwd packages/db migrate:check` with `--base-dir` and `--production-releases` | a migration fails on either database, or the check finds a problem |
 | `web` | `bun scripts/deploy/web-env.ts staging` (the values of `infra/deploy/web-env/staging.json` and `NEXGILE_WEB_PUBLIC_RELEASE` = the commit), then `bun run web:build` | the values break a rule, or the build fails |
 
-The base commit of the `migrations` job is the pull request's base branch as it is now (`origin/<base>`), the commit
-before the push for a push to `main`, and the parent commit for a run by hand. A new migration that works on an
+The base commit of the `migrations` job is the one the pull request's merge commit was made with (`HEAD^1`; not the base
+branch as it is now, whose newer migrations would count as deleted here), the commit before the push for a push to
+`main`, and the parent commit for a run by hand. A new migration that works on an
 empty database but not on the schema production has (one that adds a column the base already has, say) fails there.
 
 Run the jobs locally:

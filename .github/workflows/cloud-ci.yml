@@ -431,16 +431,17 @@ jobs:
       - name: Every migration on an empty database
         run: DATABASE_URL="$SERVER_URL/ci_all" bun packages/db/src/migrate.ts up --text
 
-      # A pull request: its base branch as it is now. A push to main: the commit before the push. By hand: the parent.
+      # A pull request: the base commit its merge commit was made with. Not the base branch as it is now: main moves on
+      # while a run waits for a machine, and each migration it gained would count as deleted here. A push to main: the
+      # commit before the push. By hand: the parent.
       - name: The base commit
         id: base
         env:
           EVENT: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref }}
           BEFORE: ${{ github.event.before }}
         run: |
           case "$EVENT" in
-            pull_request) base="origin/$BASE_REF" ;;
+            pull_request) base="HEAD^1" ;;
             push) base="$BEFORE" ;;
             *) base="HEAD^" ;;
           esac
