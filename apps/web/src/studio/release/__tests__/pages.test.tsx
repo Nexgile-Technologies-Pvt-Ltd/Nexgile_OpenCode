@@ -325,6 +325,10 @@ describe('words, addresses and problems', () => {
     expect([...seen].join(' ')).toContain('Somebody was faster. Olivia Owner refused it on')
     expect(JSON.stringify([...seen])).not.toMatch(/English|studio\./)
   })
+  test('a package that is too large for the check: the page says so, and what to do', () => {
+    const problem = releaseProblem(i18n.t, Object.assign(new Error('English of the server'), { name: 'ApiError', status: 400, code: 'validation_failed', details: { reason: 'too_long' } }))
+    expect(problem).toEqual({ text: expect.stringMatching(/^This package is too large .* smaller/) })
+  })
   test('what a person did is said until somebody else takes the release further', () => {
     const waits = { words: 'It waits for a second person now.', holds: 'asked' } as const
     expect(isOver(waits, 'asked')).toBe(false)

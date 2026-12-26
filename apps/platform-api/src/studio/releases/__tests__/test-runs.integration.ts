@@ -9,7 +9,7 @@ import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { MadeUpRuntime, REAL_AREA, TEST_AREA } from '../../runtimes/__tests__/made-up-runtime.ts'
 import { watchRuntimes } from '../../runtimes/jobs.ts'
 import { TRIES, WAITS_MS } from '../../runtimes/orders.ts'
-import { closeReleaseThreads } from '../threads.ts'
+import { closePackageReading } from '../../reading/index.ts'
 import { HEAD, releasesWorld, reportOf, textOf, type ReleasesWorld, type ReportOptions } from './releases-world.ts'
 
 setDefaultTimeout(60_000)
@@ -29,7 +29,7 @@ beforeEach(async () => {
   await runtime.news()
 })
 afterAll(async () => {
-  closeReleaseThreads()
+  closePackageReading()
   await r?.m.w.deps.studioLink.close()
   await r?.m.w.close()
 })

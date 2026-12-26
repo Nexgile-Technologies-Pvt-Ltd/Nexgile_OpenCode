@@ -39,7 +39,7 @@ import {
 } from './store.ts'
 import type { Looked, ShownReport, Texts } from './tasks.ts'
 import { lastRun, placesOf } from './test-runs-view.ts'
-import { releaseThreads } from './threads.ts'
+import { runRelease } from './run.ts'
 
 /** Somebody who is signed in, with their role in the organisation. */
 export type ReleaseActor = StudioActor & { userId: string; role: OrgRole }
@@ -119,7 +119,7 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
   }
   const locked = newest ? (await casesAsTests(tx, project)).locked : []
   const days = await reportDays(tx)
-  const look = (report: Uint8Array | null) => releaseThreads().run({ task: 'look', files, digest, report, locked, now: env.now() })
+  const look = (report: Uint8Array | null) => runRelease({ task: 'look', files, digest, report, locked, now: env.now() })
   const looks = rows.length === 0 ? [await look(null)] : await Promise.all(rows.map(({ report }) => look(report)))
   const looked = looks.at(-1)!
   // the first report is the one that somebody approved: new tests alone change nothing about it
@@ -208,7 +208,7 @@ async function comparedWith(tx: OrgTx, projectId: string, row: ReleaseRow, edito
 
 async function shownReport(env: ReleaseEnv, tx: OrgTx, projectId: string, id: string): Promise<StudioTestReport | null> {
   const row = await findReport(tx, projectId, id)
-  const shown = row && (await releaseThreads().run({ task: 'show', report: row.report, now: env.now() }))
+  const shown = row && (await runRelease({ task: 'show', report: row.report, now: env.now() }))
   return row && shown && reportJson(row, shown, [], null)
 }
 
@@ -247,7 +247,7 @@ export async function askFor(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pr
   const [id, now] = [Bun.randomUUIDv7(), env.now()]
   let statement: Uint8Array | null = null
   if (body.forTests) {
-    const made = await releaseThreads().run({ task: 'prepare', files: at.files, report: null, releasedBy: nameInPackage(await callerOf(tx, actor.userId, actor.role)), now })
+    const made = await runRelease({ task: 'prepare', files: at.files, report: null, releasedBy: nameInPackage(await callerOf(tx, actor.userId, actor.role)), now })
     if (!made.ok) throw cannot(made.message)
     statement = made.envelope
   }
@@ -300,7 +300,7 @@ export async function approve(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, p
   const report = at.report!.row
   if (report.id !== body.report) throw refuseStep('report_changed', 'There is a newer test report than the one that you saw. Look at it first.')
   const now = env.now()
-  const made = await releaseThreads().run({ task: 'prepare', files: at.files, report: report.report, releasedBy: nameInPackage(await callerOf(tx, actor.userId, actor.role)), now })
+  const made = await runRelease({ task: 'prepare', files: at.files, report: report.report, releasedBy: nameInPackage(await callerOf(tx, actor.userId, actor.role)), now })
   if (!made.ok) throw cannot(made.message)
   await setReviewed(tx, id, { state: 'approved', userId: actor.userId, at: new Date(now), words: body.words, reportId: report.id, statement: made.envelope })
   await record(env, tx, actor, 'studio.release.approved', projectId, { releaseId: id, version: row.version, digest, reportId: report.id, unknownWriters: at.editors.json.unknown.length })
@@ -358,7 +358,7 @@ export async function sign(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, proj
   const signed = await withSignature(envelope, { public_key: key.publicKey, signature })
   if (!signed.ok) throw refuseStep('signature', signed.message)
   const report = row.forTests ? null : (await findReport(tx, projectId, row.reportId!))!.report
-  const packed = await releaseThreads().run({ task: 'pack', files: at.files, report, envelope: signed.envelope, key: { name: key.name, publicKey: key.publicKey } })
+  const packed = await runRelease({ task: 'pack', files: at.files, report, envelope: signed.envelope, key: { name: key.name, publicKey: key.publicKey } })
   if (!packed.ok) throw cannot(packed.message)
   await setPublished(tx, id, { userId: actor.userId, at: new Date(env.now()), keyId: key.id, statement: signed.envelope, archive: packed.archive, digest: packed.digest })
   await record(env, tx, actor, 'studio.release.published', projectId, { releaseId: id, version: row.version, digest, fileDigest: packed.digest, fingerprint: key.keyId, forTests: row.forTests })
@@ -396,7 +396,7 @@ const minute = (time: number): string => `${new Date(time).toISOString().slice(0
 /** When the tests of the report that counts now ran. One from a machine whose clock is ahead is not newer than the moment at which it was added. */
 async function countsSince(env: StudioEnv, tx: OrgTx, projectId: string, digest: string): Promise<number> {
   const counts = await newestReport(tx, projectId, digest)
-  const shown = counts && (await releaseThreads().run({ task: 'show', report: counts.report, now: env.now() }))
+  const shown = counts && (await runRelease({ task: 'show', report: counts.report, now: env.now() }))
   return shown ? Math.min(Date.parse(shown.testedAt), counts.addedAt.getTime()) : Number.NEGATIVE_INFINITY
 }
 
@@ -411,7 +411,7 @@ export async function keepReport(
   const project = order ? { ...newest, version: order.version } : newest
   if (bytes.length > L.reportBytes) throw refuseReport('too_large', `A test report has at most ${L.reportBytes / 1024 / 1024} MB.`)
   const digest = await digestOf(tx, project)
-  const looked = await releaseThreads().run({ task: 'look', files: await textsOf(tx, project), digest, report: bytes, locked: (await casesAsTests(tx, project)).locked, now: env.now() })
+  const looked = await runRelease({ task: 'look', files: await textsOf(tx, project), digest, report: bytes, locked: (await casesAsTests(tx, project)).locked, now: env.now() })
   const against = looked.reasons.find(({ code }) => !KEPT.has(code))
   if (against) throw refuseReport(against.code, against.message)
   const shown = looked.report!
@@ -438,7 +438,7 @@ export async function allow(env: ReleaseEnv, tx: OrgTx, actor: ReleaseActor, pro
   const today = new Date(env.now()).toISOString().slice(0, 10)
   const last = new Date(env.now() + L.exceptionDays * DAY_MS).toISOString().slice(0, 10)
   if (body.until < today || body.until > last) throw new ApiError('validation_failed', `An exception ends on a day from ${today} to ${last}.`, { details: { field: 'until' } })
-  const made = await releaseThreads().run({ task: 'allow', report: found.report, rule: body.rule, person: nameInPackage(await callerOf(tx, actor.userId, actor.role)), reason: body.words, until: body.until })
+  const made = await runRelease({ task: 'allow', report: found.report, rule: body.rule, person: nameInPackage(await callerOf(tx, actor.userId, actor.role)), reason: body.words, until: body.until })
   if (!made.ok) throw new ApiError('validation_failed', made.message, { details: { field: 'rule' } })
   const id = await nextReportId(tx, projectId)
   await insertReport(tx, projectId, { ...found, id, report: made.report })

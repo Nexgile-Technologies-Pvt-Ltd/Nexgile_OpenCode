@@ -1,4 +1,4 @@
-/** What a package is read for (STU-2, STU-3, STU-7, STU-12). Pure: it runs on a thread of its own (`worker.ts`), or at once for a small text (`index.ts`). */
+/** What a package is read for (STU-2, STU-3, STU-7, STU-12). Pure: it runs on a thread (`worker.ts`), in a process (`child.ts`), or at once for a small text (`index.ts`). */
 import { unreadableBecause, valueOfFile, type FileProblem } from '@nexgile/agent-spec/files'
 import { joinPackages, type JoinedPackage } from '@nexgile/agent-spec/merge'
 import { packPackage } from '@nexgile/agent-spec/release'

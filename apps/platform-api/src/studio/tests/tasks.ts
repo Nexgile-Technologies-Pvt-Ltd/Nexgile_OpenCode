@@ -1,7 +1,6 @@
 /**
  * What the tests of a project need a package for (EVL-4): reading a file of settled cases, running the cases of a rule, finding what no test
- * touches, and making the tests of the rules. Pure, and never on the thread that answers requests: a package can have 20 MB and a file
- * 10,000 rows (`threads.ts`).
+ * touches, and making the tests of the rules. Pure, and in a process of its own (`run.ts`): a package can have 20 MB and a file 10,000 rows.
  *
  * A draft can have files that nobody can read. They count as not there.
  */

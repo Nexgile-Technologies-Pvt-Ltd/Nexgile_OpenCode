@@ -50,3 +50,44 @@ test('thirty looks at a large package: another organisation notices nothing, and
   // on a busy machine the looks that got no place are answered before anybody's page is ready: only pages count
   expect(looks.filter((look) => look.answer.status === 200 && look.at < at).length).toBeLessThan(6)
 })
+
+/** Workflows in which each step waits for all earlier ones: 12 MB, and a gigabyte to check them. */
+function heavy(count: number) {
+  const steps = Array.from({ length: 200 }, (_, i) => ({ id: `s${i}`, title: 'Wait', kind: 'wait', for: '1m', ...(i > 0 && { after: Array.from({ length: i }, (_, k) => `s${k}`) }) }))
+  return [
+    ...REFUND,
+    ...Array.from({ length: count }, (_, n) => ({
+      path: `workflows/w${n}.yaml`,
+      content: JSON.stringify({ id: `w${n}`, title: 'Large', time_zone: 'Europe/Berlin', case: { key: '${run.id}' }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { type: 'object', properties: {} }, deadline: '30d', steps }),
+    })),
+  ]
+}
+
+test('a project that needs more memory than the service has: its people read what to do, the service does not grow, and another organisation notices nothing (#1661)', async () => {
+  const { m } = r
+  const { A, B } = m.c.members
+  const files = heavy(90)
+  const id = await m.project(files)
+  Bun.gc(true)
+  const before = process.memoryUsage.rss()
+  let most = before
+  const clock = setInterval(() => (most = Math.max(most, process.memoryUsage.rss())), 20)
+  let isOver = false
+  const pages = Promise.all([r.call(A.admin, 'GET', id, '/release'), r.call(A.admin, 'GET', id, '/tests'), r.call(A.editor, 'GET', id, '/release')]).finally(() => (isOver = true))
+  const waited: number[] = []
+  while (!isOver) {
+    const from = performance.now()
+    expect((await m.w.call(B.owner, 'GET', `/api/v1/orgs/${m.c.orgB.id}/studio/projects`)).status).toBe(200)
+    waited.push(performance.now() - from)
+    await Bun.sleep(20)
+  }
+  clearInterval(clock)
+  const [release, , again] = await pages
+  const grown = Math.round((most - before) / 1024 / 1024)
+  console.log(`a project of ${Math.round(files.reduce((sum, { content }) => sum + content.length, 0) / 1024 / 1024)} MB: the service grew by ${grown} MB, ${waited.length} answers for another organisation, the slowest after ${Math.max(...waited).toFixed()} ms`)
+  expect(Math.max(...waited)).toBeLessThan(1_000)
+  if (process.platform !== 'linux') return
+  // only Linux tells how much a process has: elsewhere a check goes on until its time is over
+  for (const answer of [release, again]) expect(answer).toMatchObject({ status: 400, body: { error: { details: { reason: 'too_long' }, message: expect.stringContaining('too much time or memory') } } })
+  expect(grown).toBeLessThan(300)
+})

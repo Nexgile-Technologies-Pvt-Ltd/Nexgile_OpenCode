@@ -21,7 +21,7 @@ import { EXPORT_JOB } from '../../privacy/exports.ts'
 import { privacyMetricsFor } from '../../privacy/metrics.ts'
 import { REFUND } from '../ontology/__tests__/map-world.ts'
 import { releasesWorld, type ReleasesWorld } from '../releases/__tests__/releases-world.ts'
-import { closeReleaseThreads } from '../releases/threads.ts'
+import { closePackageReading } from '../reading/index.ts'
 
 setDefaultTimeout(60_000)
 
@@ -39,7 +39,7 @@ beforeAll(async () => {
   tmp = mkdtempSync(join(tmpdir(), 'leaving-'))
 })
 afterAll(async () => {
-  closeReleaseThreads()
+  closePackageReading()
   await r?.m.w.close()
   if (tmp) rmSync(tmp, { recursive: true, force: true })
 })

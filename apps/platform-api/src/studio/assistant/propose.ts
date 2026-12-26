@@ -1,6 +1,6 @@
 /**
  * What becomes of the files that a model proposes (STU-3): they are laid over the newest version of the project, and the whole package is
- * checked (PKG-4). Nothing here saves. Pure: it runs on a thread of its own (`../reading`).
+ * checked (PKG-4). Nothing here saves. Pure: it runs in a process of its own (`../reading`).
  *
  * Two things stay with a person, whatever a model writes or was told in a document:
  *

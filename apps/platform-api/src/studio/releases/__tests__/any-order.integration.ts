@@ -23,7 +23,7 @@ import { randomOf, type Random } from '../../../../test/helpers/random.ts'
 import { addMember, type Answer, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { keyOf as keyInMap, REFUND } from '../../ontology/__tests__/map-world.ts'
 import { packageReading } from '../../reading/index.ts'
-import { closeReleaseThreads } from '../threads.ts'
+import { closePackageReading } from '../../reading/index.ts'
 import {
   APPROVERS, beforeOf, entryOf, fileOf, follows, HEAD, isOpen, keyOf, linesOf, look, missing, NEEDED, newest, newestReport, PARCEL, type Op, type Project, type Release, type Said, type Seen, type Who, withTitle, type World, writersOf, written,
 } from './any-order-model.ts'
@@ -52,7 +52,7 @@ beforeAll(async () => {
   key = (await r.haveKey()).key!
 }, 120_000)
 afterAll(async () => {
-  closeReleaseThreads()
+  closePackageReading()
   await r?.m.w.close()
 })
 

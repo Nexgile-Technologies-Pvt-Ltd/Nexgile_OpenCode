@@ -1,5 +1,5 @@
 import { describeChanges, RISKS, type Change, type Standing, type Thing } from '@nexgile/agent-spec/changes'
-import { placeFinder } from '@nexgile/agent-spec/files'
+import { placesOfAll } from '@nexgile/agent-spec/files'
 import type { Command } from '../command.ts'
 import { EXIT, wrongUse } from '../exit.ts'
 import { readSide } from '../side.ts'
@@ -39,11 +39,17 @@ export const diff: Command = {
     if (!before.open || !after.open) return { exit: EXIT.problem, json: {}, findings: [...before.findings, ...after.findings].filter(({ severity }) => severity === 'error') }
 
     const { changes, total, form } = describeChanges(before.open, after.open)
-    const placesIn = new Map([before, after].map((side) => [side, placeFinder(side.files)]))
-    const placed = changes.map((change) => {
+    const spots = changes.map((change) => {
       const [side, path] = change.path.after ? [after, change.path.after] : [after.files.has(change.file) ? after : before, change.path.before ?? []]
-      if (side.project) return { change, ...side.project.lineOf(change.file, path) }
-      return { change, file: side.show(change.file), ...placesIn.get(side)!({ file: change.file, path, code: 'wrong_value' }) }
+      return { change, side, file: change.file, path, code: 'wrong_value' as const }
+    })
+    const lines = new Map([before, after].flatMap((side) => {
+      const mine = side.project ? [] : spots.filter((spot) => spot.side === side)
+      return placesOfAll(side.files, mine).map((line, index) => [mine[index]!, line] as const)
+    }))
+    const placed = spots.map((spot) => {
+      const { change, side, file, path } = spot
+      return side.project ? { change, ...side.project.lineOf(file, path) } : { change, file: side.show(file), ...lines.get(spot) }
     })
     placed.sort((a, b) => RISKS.indexOf(a.change.risk) - RISKS.indexOf(b.change.risk))
     const refused = switches.has('refuse-riskier') && total.riskier + total.unclear > 0

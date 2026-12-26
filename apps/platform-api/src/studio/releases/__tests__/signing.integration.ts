@@ -11,7 +11,7 @@ import { purgeDeletedProjects } from '../../projects/jobs.ts'
 import { MadeUpRuntime } from '../../runtimes/__tests__/made-up-runtime.ts'
 import { STUDIO_LINK_CHANNEL } from '../../runtimes/orders.ts'
 import { RELEASES } from '../list.ts'
-import { closeReleaseThreads } from '../threads.ts'
+import { closePackageReading } from '../../reading/index.ts'
 import { DAY, HEAD, releasesWorld, textOf, type ReleasesWorld } from './releases-world.ts'
 
 setDefaultTimeout(60_000)
@@ -23,7 +23,7 @@ beforeAll(async () => {
   ;({ A } = r.m.c.members)
 })
 afterAll(async () => {
-  closeReleaseThreads()
+  closePackageReading()
   await r?.m.w.close()
 })
 

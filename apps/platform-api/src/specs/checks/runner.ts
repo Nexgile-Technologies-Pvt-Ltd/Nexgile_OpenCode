@@ -21,7 +21,7 @@ export const CHECKS_MAX_QUEUED = 32
 /** Results kept (each a few KB of findings). */
 export const CHECKS_CACHE_ENTRIES = 256
 
-/** The run took longer than its time and was stopped. */
+/** The run took more time or memory than it may and was stopped. */
 export class ChecksStopped extends Error {
   constructor(readonly durationMs: number) {
     super('The checks took too long and were stopped.')
@@ -42,6 +42,16 @@ export interface ChecksRunner {
   close(): void
 }
 
+/** What does the work of a slot: a worker thread, or something that looks like one (`studio/reading/process.ts`). */
+export interface RunnerWorker {
+  postMessage(request: unknown): void
+  terminate(): void
+  onmessage: ((event: MessageEvent) => void) | null
+  /** With the message `TOO_MUCH`: this request needs more than it may have, so asking again does not help. */
+  onerror: ((event: ErrorEvent) => void) | null
+}
+export const TOO_MUCH = 'too much'
+
 /** Runs requests on worker threads: the request's `id` comes back with `{ ok: true, result }` or `{ ok: false }`. */
 export interface ThreadRunner<Request extends { id: number }, Result> {
   run(request: Omit<Request, 'id'>): Promise<Result>
@@ -55,7 +65,7 @@ interface Job<Request, Result> {
 }
 
 interface Slot<Request, Result> {
-  worker: Worker | null
+  worker: RunnerWorker | null
   job: Job<Request, Result> | null
   timer: ReturnType<typeof setTimeout> | null
   startedAt: number
@@ -69,7 +79,8 @@ export interface ChecksRunnerOptions {
   createWorker?: () => Worker
 }
 
-interface ThreadRunnerOptions extends Required<ChecksRunnerOptions> {
+interface ThreadRunnerOptions extends Required<Omit<ChecksRunnerOptions, 'createWorker'>> {
+  createWorker: () => RunnerWorker
   /**
    * Whether the caller may wait for a thread although its transaction is open. By default nobody may: the wait holds one of the connections
    * that all organisations share, and a few dozen people at once leave none for anybody else (#1554). Read, close, then wait.
@@ -97,6 +108,7 @@ export function createThreadRunner<Request extends { id: number }, Result>(optio
   let nextId = 1
   let closed = false
 
+  const stopped = (slot: Slot<Request, Result>) => new ChecksStopped(Math.round(performance.now() - slot.startedAt))
   const finish = (slot: Slot<Request, Result>) => {
     if (slot.timer) clearTimeout(slot.timer)
     slot.timer = null
@@ -109,10 +121,10 @@ export function createThreadRunner<Request extends { id: number }, Result>(optio
     slot.worker = null
   }
 
-  const start = (slot: Slot<Request, Result>): Worker => {
+  const start = (slot: Slot<Request, Result>): RunnerWorker => {
     const worker = createWorker()
     // the threads never keep the process running on their own (shutdown, tests)
-    ;(worker as Worker & { unref?: () => void }).unref?.()
+    ;(worker as RunnerWorker & { unref?: () => void }).unref?.()
     worker.onmessage = (event: MessageEvent) => {
       const message = event.data as { id: number; ok: boolean; result?: Result; error?: string }
       const job = slot.job
@@ -121,11 +133,11 @@ export function createThreadRunner<Request extends { id: number }, Result>(optio
       else job.reject(new ChecksUnavailable('failed'))
       finish(slot)
     }
-    worker.onerror = () => {
+    worker.onerror = ({ message }) => {
       const job = slot.job
       end(slot)
       if (job) {
-        job.reject(new ChecksUnavailable('failed'))
+        job.reject(message === TOO_MUCH ? stopped(slot) : new ChecksUnavailable('failed'))
         finish(slot)
       }
     }
@@ -142,7 +154,7 @@ export function createThreadRunner<Request extends { id: number }, Result>(optio
       slot.timer = setTimeout(() => {
         // a thread busy in a run cannot be interrupted: end it and start another for the next run
         end(slot)
-        job.reject(new ChecksStopped(Math.round(performance.now() - slot.startedAt)))
+        job.reject(stopped(slot))
         finish(slot)
       }, timeoutMs)
       try {

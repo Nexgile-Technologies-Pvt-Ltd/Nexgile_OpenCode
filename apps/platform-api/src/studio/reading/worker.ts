@@ -1,5 +1,5 @@
 /**
- * Reads packages of Studio on a thread of its own, so that a file of 1 MB, for which YAML takes a second, never keeps other requests
+ * Reads what people save in Studio on a thread of its own, so that a file of 1 MB, for which YAML takes a second, never keeps other requests
  * waiting, and a crafted one can be stopped (`index.ts`).
  *
  * Messages in: `{ id, task, … }`; out: `{ id, ok: true, result }` or `{ id, ok: false, error }` (the name of the error only: its text could

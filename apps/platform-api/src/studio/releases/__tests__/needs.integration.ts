@@ -5,7 +5,7 @@ import type { PackageTest } from '@nexgile/agent-spec/schema'
 import { withDecisions, writeReport } from '@nexgile/agent-spec/test-report'
 import type { Person } from '../../../../test/helpers/two-orgs.ts'
 import { DRAFTS, REFUND } from '../../ontology/__tests__/map-world.ts'
-import { closeReleaseThreads } from '../threads.ts'
+import { closePackageReading } from '../../reading/index.ts'
 import { DAY, ENTRIES, HEAD, reportOf, releasesWorld, teamOf, textOf, type ReleasesWorld, type ReportOptions } from './releases-world.ts'
 
 setDefaultTimeout(60_000)
@@ -17,7 +17,7 @@ beforeAll(async () => {
   ;({ A } = r.m.c.members)
 })
 afterAll(async () => {
-  closeReleaseThreads()
+  closePackageReading()
   await r?.m.w.close()
 })
 

@@ -5,6 +5,7 @@ import { checkPackage } from '@nexgile/agent-spec/check'
 import { valueOfFile } from '@nexgile/agent-spec/files'
 import { STUDIO_ASSISTANT_LIMITS as L, StudioFinding } from '@nexgile/platform-client'
 import { createPackageReading, READ_AT_ONCE } from '../../reading/index.ts'
+import { createPackageProcesses } from '../../reading/pool.ts'
 import type { Texts } from '../../reading/tasks.ts'
 import { layOver, propose, type Changes } from '../propose.ts'
 
@@ -135,10 +136,11 @@ describe('what stays with a person', () => {
 })
 
 describe('in the service', () => {
-  const reading = createPackageReading()
-  afterAll(() => reading.close())
+  const processes = createPackageProcesses()
+  const reading = createPackageReading({ processes: () => processes })
+  afterAll(() => processes.close())
 
-  test('a large package is checked on a thread, with the same answer', async () => {
+  test('a large package is checked in a process of its own, with the same answer', async () => {
     const files: Texts = [...REFUND, ...Array.from({ length: 40 }, (_, i): [string, string] => [`skills/more-${i}/SKILL.md`, `---\nname: more-${i}\ndescription: Words\n---\n\n${'word '.repeat(500)}\n`])]
     expect(files.reduce((sum, [, content]) => sum + content.length, 0)).toBeGreaterThan(READ_AT_ONCE)
     const task = { package: files, draft: [], changes: change(WORKFLOW, 'agent: letter-reader', 'agent: letter-writer') }

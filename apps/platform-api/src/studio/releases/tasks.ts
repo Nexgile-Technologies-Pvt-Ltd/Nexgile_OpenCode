@@ -1,6 +1,6 @@
 /**
  * What a release needs a whole package for (STU-8): the check, the test report against the files, the statement that is signed, and the
- * file. Pure, and never on the thread that answers requests: a package can have 20 MB and a report 10 MB (`threads.ts`).
+ * file. Pure, and in a process of its own (`run.ts`): a package can have 20 MB and a report 10 MB.
  */
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { checkPackage, type Finding } from '@nexgile/agent-spec/check'
@@ -81,7 +81,7 @@ const findingJson = ({ code, severity, file, line, path, message, fix }: Finding
 async function look({ files, digest, report: bytes, locked, now }: Extract<ReleaseTask, { task: 'look' }>): Promise<Looked> {
   const all = bytesOf(files)
   const read = readPackage(all)
-  const { findings, rest } = checkPackage(all, { cedar })
+  const { findings, rest } = checkPackage(read, { cedar })
   const errors = findings.filter(({ severity }) => severity === 'error')
   const own = errors.filter(({ code }) => !WAITS_FOR_AN_APPROVAL.has(code))
   const manifest = (read.package.model as PackageModel).manifest

@@ -108,4 +108,15 @@ case "$vector" in
   *) fail "the embedding model gave no vector: $(printf '%s' "$vector" | cut -c1-200)" ;;
 esac
 
+echo "== a package of Studio, in a process of its own"
+package="$(docker run --rm --network none "$IMAGE" bun -e '
+  const child = Bun.spawn(["bun", "src/studio/reading/child.ts"], { env: { PATH: process.env.PATH }, serialization: "advanced", ipc(answer) { console.log(JSON.stringify(answer)); child.kill() } })
+  child.send({ id: 1, of: "releases", task: "look", files: [["agent-package.yaml", "name: a\n"]], digest: "0", report: null, locked: [], now: 0 })
+  await child.exited' | tail -n 1)" \
+  || fail "the process for packages did not answer"
+case "$package" in
+  '{"id":1,"ok":true,'*'"errors":'*) echo "the process checks a package" ;;
+  *) fail "the process for packages answered: $(printf '%s' "$package" | cut -c1-200)" ;;
+esac
+
 echo "platform-api image smoke test passed"

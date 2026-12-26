@@ -83,23 +83,29 @@ export function placeIn(files: PackageFiles, { file, path, code }: Pick<PackageP
 }
 /** The same for many places of one file, which is read once. */
 export function placesIn(files: PackageFiles, file: string): ((of: Pick<Problem, 'path' | 'code'>) => { line: number; column: number }) | undefined {
+  const source = sourceOf(files, file)
+  return source && ((of) => place(source.at, source.content, of))
+}
+function sourceOf(files: PackageFiles, file: string): { at: ReturnType<typeof placesOf>; content: Content } | undefined {
   const bytes = files.get(file)
   const part = partOfPath(file)
   if (!bytes || !part) return undefined
   const decoded = decode(bytes)
   if (!decoded.ok) return undefined
   const content = contentOf(PACKAGE_PARTS[part.part].format, decoded.file.text)
-  if ('message' in content) return undefined
-  const at = placesOf(decoded.file.text)
-  return (of) => place(at, content, of)
+  return 'message' in content ? undefined : { at: placesOf(decoded.file.text), content }
 }
-/** The same for places in any file of a package. It reads each file once. */
-export function placeFinder(files: PackageFiles): (spot: Pick<PackageProblem, 'file' | 'path' | 'code'>) => { line: number; column: number } | undefined {
-  const read = new Map<string, ReturnType<typeof placesIn>>()
-  return ({ file, path, code }) => {
-    if (!read.has(file)) read.set(file, placesIn(files, file))
-    return read.get(file)?.({ path, code })
+/**
+ * The same for places in any file of a package, in the order in which they came. It reads each file once, and has one of them in memory at a
+ * time: what it takes to find a place in a file needs fifty times the size of the file.
+ */
+export function placesOfAll(files: PackageFiles, spots: ReadonlyArray<Pick<PackageProblem, 'file' | 'path' | 'code'>>): Array<{ line: number; column: number } | undefined> {
+  const places = new Map<object, { line: number; column: number } | undefined>()
+  for (const [file, some] of Map.groupBy(spots, (spot) => spot.file)) {
+    const of = placesIn(files, file)
+    for (const spot of some) places.set(spot, of?.(spot))
   }
+  return spots.map((spot) => places.get(spot))
 }
 function place(at: ReturnType<typeof placesOf>, content: Content, problem: Pick<Problem, 'path' | 'code'>): { line: number; column: number } {
   if (content.bodyStart !== undefined && problem.path[0] === 'body' && problem.code !== 'unknown_field') return at(content.bodyStart)
@@ -140,7 +146,8 @@ export function readPackage(files: PackageFiles, memory?: PackageMemory): ReadRe
   const paths = [...files.keys()].sort()
   for (const { path, other } of samePaths(paths.filter((path) => pathProblem(path) === null))) refuse(path, 'wrong_value', `"${other}" is there as well. The two differ only in capital letters, and are one file on Windows and macOS.`)
 
-  const contents = new Map<string, { at: ReturnType<typeof placesOf>; content: Content }>()
+  /** What each file says that can be read. Not how: that takes fifty times the memory, and only a file with a problem needs it again. */
+  const contents = new Map<string, unknown>()
   const value = emptyPackage(undefined as unknown as Manifest) as unknown as Record<string, unknown>
   const put = ({ part, id }: { part: PartName; id?: string }, content: unknown) => {
     if (id === undefined) value[part] = content
@@ -175,37 +182,45 @@ export function readPackage(files: PackageFiles, memory?: PackageMemory): ReadRe
     const at = placesOf(text)
     for (const { offset, ...problem } of content.yaml?.problems ?? []) refuse(path, problem.code, problem.message, { ...problem, ...at(content.yamlStart + offset) })
     if (content.yaml?.unreadable) continue
-    contents.set(path, { at, content })
+    contents.set(path, content.value)
     put(place, content.value)
   }
 
   // A newer format has fields that this program does not know. One sentence about it is better than one for each field.
-  const manifest = contents.get(filePath('manifest'))
-  const format = (manifest?.content.value as { format?: unknown } | undefined)?.format
+  const format = (contents.get(filePath('manifest')) as { format?: unknown } | undefined)?.format
   if (typeof format === 'string' && format !== PACKAGE_FORMAT && /^nexgile\.agents\/v\d+$/.test(format)) {
     problems.length = 0
     const newer = Number(format.split('/v')[1]) > Number(PACKAGE_FORMAT.split('/v')[1])
     const problem = { path: ['format'], code: 'wrong_value' as const }
-    problems.push({ file: filePath('manifest'), ...problem, ...place(manifest!.at, manifest!.content, problem), message: newer ? `This package has the format "${format}", and this program knows "${PACKAGE_FORMAT}". Use a newer version of the program.` : `This package has the old format "${format}". Raise it to "${PACKAGE_FORMAT}" first (migratePackage).` })
+    problems.push({ file: filePath('manifest'), ...problem, ...placeIn(files, { file: filePath('manifest'), ...problem }), message: newer ? `This package has the format "${format}", and this program knows "${PACKAGE_FORMAT}". Use a newer version of the program.` : `This package has the old format "${format}". Raise it to "${PACKAGE_FORMAT}" first (migratePackage).` })
     return failed()
   }
 
   const spot = ({ file, path }: PackageProblem) => JSON.stringify([file, path])
   const said = new Set(problems.map(spot))
   const checked = readPackageParts(value as unknown as AgentPackage, known)
+  const found: Array<{ problem: FileProblem; hasSource: boolean }> = []
   for (const problem of checked.ok ? [] : checked.problems) {
     const whole = problem.path.length === 0 && problem.code === 'missing' && problem.file === filePath('manifest')
     // The head or the only agent may be a file that cannot be read. That was said already.
-    if (whole && problems.length > 0 && (value.manifest !== undefined || files.has(problem.file))) continue
+    if (whole && problems.length + found.length > 0 && (value.manifest !== undefined || files.has(problem.file))) continue
     // `version: 1.10` was said already, in better words.
     if (said.has(spot(problem)) && problem.path.length > 0) continue
-    const source = contents.get(problem.file)
-    if (source && !whole) broken.add(problem.file)
-    const hint = source?.content.yaml && problem.code === 'wrong_type' && problem.path[0] !== 'body' ? quotesHint(source.content.yaml.document, problem.path) : ''
-    problems.push({ ...problem, message: problem.message + hint, ...(source && !whole ? place(source.at, source.content, problem) : {}) })
+    found.push({ problem, hasSource: contents.has(problem.file) && !whole })
   }
+  // each file is read again once, however the problems follow each other
+  for (const [file, some] of Map.groupBy(found, ({ problem }) => problem.file)) {
+    const source = contents.has(file) ? sourceOf(files, file) : undefined
+    for (const one of some) {
+      const { problem, hasSource } = one
+      const hint = source?.content.yaml && problem.code === 'wrong_type' && problem.path[0] !== 'body' ? quotesHint(source.content.yaml.document, problem.path) : ''
+      if (hasSource) broken.add(file)
+      one.problem = { ...problem, message: problem.message + hint, ...(source && hasSource ? place(source.at, source.content, problem) : {}) }
+    }
+  }
+  for (const { problem } of found) problems.push(problem)
   const done = <Model extends PackageModel>(model: Model): Model => {
-    for (const [path, { content }] of contents) if (!broken.has(path)) memory?.right.set(files.get(path)!, { path, value: content.value })
+    for (const [path, value] of contents) if (!broken.has(path)) memory?.right.set(files.get(path)!, { path, value })
     return freeze(model)
   }
   if (problems.length === 0) return { ok: true, package: { model: done(value as unknown as AgentPackage), files, broken }, problems: [] }

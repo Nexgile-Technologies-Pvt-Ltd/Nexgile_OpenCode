@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { StudioProject, StudioSaved } from '@nexgile/platform-client'
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { DRAFTS, REFUND } from '../../ontology/__tests__/map-world.ts'
-import { closeReleaseThreads } from '../threads.ts'
+import { closePackageReading } from '../../reading/index.ts'
 import { DAY, HEAD, releasesWorld, textOf, type ReleasesWorld } from './releases-world.ts'
 
 setDefaultTimeout(60_000)
@@ -15,7 +15,7 @@ beforeAll(async () => {
   ;({ A } = r.m.c.members)
 })
 afterAll(async () => {
-  closeReleaseThreads()
+  closePackageReading()
   await r?.m.w.close()
 })
 

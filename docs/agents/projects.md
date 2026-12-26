@@ -71,8 +71,27 @@ The names and the texts are read as [the format](package-format.md) says, by `un
 page can say the same while a person types. Up to 64 KB are read at once; more is read on threads of its own
 (`apps/platform-api/src/studio/reading`), so a large package never keeps other people waiting.
 
+What needs whole packages runs in processes of their own (`studio/reading/pool.ts`, #1661): the check of a release, what is different
+between two versions, what the assistant proposes, the tests, and joining two changes of more than 1 MB. How much memory that takes depends on what is in the package, and the
+service that all organisations share has 2 GB.
+
+- **One task may take 768 MB and 25 seconds,** a comparison or two joined changes 1.5 GB. A [Runtime](releases.md) gives the same work as much. Then only this
+  process ends, and the person reads that the package is too large: 400 `validation_failed` with the reason `too_long`, or `limit_reached`
+  for a comparison.
+- **Together they never take what the service needs.** When the machine has less than 200 MB left, the ones that only wait for the next task
+  end first, then the largest one. Its page is answered 503 with `Retry-After`, and asks again.
+- **A process stays for a minute** after its task, two of them at most, so that the next page is as fast as the last one. It knows no
+  password and no address of the service.
+
+| Package | The release page needs | Before #1661 |
+| --- | --- | --- |
+| The example `refund` | 0.2 GB | 0.2 GB |
+| 99 workflows of 200 steps, 1.1 MB | 0.4 GB | 0.6 GB |
+| 90 decision tables of 1,000 rows, 4.3 MB | 0.6 GB | 1.9 GB |
+| 90 workflows in which each step waits for all earlier ones, 12 MB | 1.1 GB, so it is ended | 3.4 GB |
+
 A request that reads a whole package keeps its transaction open meanwhile, and with it one of the connections to the database that all
-organisations share. A check of the largest package takes three seconds. So such a request first waits for a place, while it holds no
+organisations share. A check of the largest package takes seconds. So such a request first waits for a place, while it holds no
 connection (`studio/reading/places.ts`, #1544). There is a place for 40% of the connections of `DATABASE_POOL_MAX`: 8 of 20. An
 organisation has at most half of them, and a person at most half of those. Who gets none within 10 seconds is answered 503 `unavailable`
 with `Retry-After`, and a page that only reads asks twice more by itself. The routes are named in `READS_PACKAGES`. One that is forgotten

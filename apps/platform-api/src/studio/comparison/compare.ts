@@ -1,10 +1,10 @@
 /**
  * Compares two versions of a package for people (STU-7): what is different, how much more it lets the agents do, which versions made it, and
- * which tests and agents it touches. Pure: it runs on a thread of its own (`../reading`), because a large package takes seconds to read.
+ * which tests and agents it touches. Pure: it runs in a process of its own (`../reading`), because a large package takes seconds to read.
  */
 import { RISKS, describeChanges, namedBy, shorten, usesIn, wordsBetween, type Change, type Named } from '@nexgile/agent-spec/changes'
-import { migratePackage, placesIn, readPackage, type Migration, type OpenPackage, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import type { Json, PartName } from '@nexgile/agent-spec/schema'
+import { migratePackage, placesOfAll, readPackage, type Migration, type OpenPackage, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
+import type { Json, PartName, ProblemPath } from '@nexgile/agent-spec/schema'
 import { STUDIO_COMPARISON_LIMITS as L, type StudioChange, type StudioComparison, type StudioSideFormat, type StudioTouched } from '@nexgile/platform-client'
 import { oldFiles, whoChanged, type FileHistory } from './who.ts'
 
@@ -39,17 +39,18 @@ export function compareVersions({ before, after, histories, backwards }: Compari
   const { changes, total, form, unreadable } = describeChanges(was && was.package, is.package)
   const oldFile = oldFiles(changes)
   const touched = touchedBy(was?.package ?? null, is.package)
-  const lines = { before: linesIn(was?.package.files), after: linesIn(is.package.files) }
 
   const risk = ({ risk }: Change) => RISKS.indexOf(risk)
   const inOrder = changes.map((change, index) => ({ change, index })).sort((a, b) => risk(a.change) - risk(b.change) || PARTS.indexOf(a.change.part) - PARTS.indexOf(b.change.part) || a.index - b.index).map(({ change }) => change)
   const shown = inOrder.slice(0, L.changes)
   const makers = whoChanged(changes, shown, histories, oldFile, backwards)
+  const linesBefore = linesOf(was?.package.files, shown.map(({ file, path }) => ({ file: oldFile.get(file) ?? file, path: path.before })))
+  const linesAfter = linesOf(is.package.files, shown.map(({ file, path }) => ({ file, path: path.after })))
   return {
     total,
-    changes: shown.map((change): StudioChange => {
+    changes: shown.map((change, index): StudioChange => {
       const { path, before, after, ...what } = change
-      const line = { ...(path.before && { before: lines.before(oldFile.get(change.file) ?? change.file, path.before) }), ...(path.after && { after: lines.after(change.file, path.after) }) }
+      const line = { ...(path.before && { before: linesBefore[index] }), ...(path.after && { after: linesAfter[index] }) }
       return { ...what, ...valuesOf(change), line, ...makers.get(change)!, touches: touched.of(change) }
     }),
     form,
@@ -76,13 +77,12 @@ function open(texts: Texts, migrations: readonly Migration[] | undefined): Side 
   return { package: read.package, format: unknown ? 'unknown' : raised.ok && raised.steps.length > 0 ? 'raised' : 'current' }
 }
 
-function linesIn(files: PackageFiles | undefined): (file: string, path: (string | number)[]) => number | undefined {
-  const places = new Map<string, ReturnType<typeof placesIn>>()
-  return (file, path) => {
-    if (!files) return undefined
-    if (!places.has(file)) places.set(file, placesIn(files, file))
-    return places.get(file)?.({ path, code: 'wrong_value' }).line
-  }
+/** The line of each change that has a place in these files. */
+function linesOf(files: PackageFiles | undefined, spots: ReadonlyArray<{ file: string; path: ProblemPath | undefined }>): Array<number | undefined> {
+  const placed = spots.map(({ file, path }) => ({ file, path: path ?? [], code: 'wrong_value' as const, isThere: path !== undefined }))
+  const there = placed.filter(({ isThere }) => isThere)
+  const lines = new Map(placesOfAll(files ?? new Map(), there).map((place, index) => [there[index]!, place?.line]))
+  return placed.map((spot) => lines.get(spot))
 }
 
 /** The values as the page needs them: the words of a long text, no more than a few thousand characters, and the quotes of a source by themselves. */

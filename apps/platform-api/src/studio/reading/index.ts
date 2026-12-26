@@ -1,29 +1,33 @@
 /**
  * Reads the files of packages for Studio's services (STU-2). A person's save is a few kilobytes and is read at once. More goes to worker
- * threads in parts, and a part that takes too long is stopped: 1 MB of YAML takes about a second, a whole package of 20 MB up to 20.
+ * threads in parts, and a part that takes too long is stopped: 1 MB of YAML takes about a second. What needs whole packages, such as a
+ * comparison, runs in a process of its own (`pool.ts`), so a save never waits for it.
  */
 import type { FileProblem } from '@nexgile/agent-spec/files'
 import type { Conflict, JoinedPackage, TextFiles } from '@nexgile/agent-spec/merge'
 import { ApiError } from '../../http/errors.ts'
-import { ChecksStopped, ChecksUnavailable, createThreadRunner, type ThreadRunner } from '../../specs/checks/runner.ts'
+import { ChecksStopped, ChecksUnavailable, createThreadRunner, type RunnerWorker } from '../../specs/checks/runner.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
 import { hasPlace, needPlace } from './places.ts'
+import { closePackageProcesses, packageProcesses, type PackageProcesses } from './pool.ts'
 import { runReading, type ReadingResult, type ReadingTask, type Texts } from './tasks.ts'
 
 /** So many characters are read at once, in under 30 ms. */
 export const READ_AT_ONCE = 64 * 1024
 /** Characters of one part, and the longest time for it: ten times what 1 MB of the densest YAML needs. */
 const PART = 1024 * 1024
+/** Three versions of files are joined as a whole. With more characters than this together they are not joined on a thread of the service. */
+const JOINED_HERE = 3 * PART
 const TIMEOUT_MS = 10_000
-/** A comparison reads whole packages. It has threads of its own, so that a save never waits for one. */
-const COMPARISON_TIMEOUT_MS = 20_000
 const WORKERS = 2
 const MAX_QUEUED = 64
 
 export interface ReadingOptions {
   timeoutMs?: number
-  createWorker?: () => Worker
+  createWorker?: () => RunnerWorker
+  /** For what needs whole packages. */
+  processes?: () => PackageProcesses
 }
 
 export interface PackageReading {
@@ -56,22 +60,13 @@ function* partsOf(files: ReadonlyArray<{ path: string; content: string }>): Gene
   }
 }
 
-export function createPackageReading(options: ReadingOptions = {}): PackageReading {
-  const runner = (timeoutMs: number): ThreadRunner<ReadingTask & { id: number }, unknown> =>
-    createThreadRunner({
-      timeoutMs: options.timeoutMs ?? timeoutMs,
-      maxQueued: MAX_QUEUED,
-      workers: WORKERS,
-      createWorker: options.createWorker ?? (() => new Worker(new URL('./worker.ts', import.meta.url).href)),
-      mayHoldConnection: hasPlace,
-    })
-  const saves = runner(TIMEOUT_MS)
-  const comparisons = runner(COMPARISON_TIMEOUT_MS)
+export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = () => new Worker(new URL('./worker.ts', import.meta.url).href), processes = packageProcesses }: ReadingOptions = {}): PackageReading {
+  const threads = createThreadRunner<ReadingTask & { id: number }, unknown>({ timeoutMs, maxQueued: MAX_QUEUED, workers: WORKERS, createWorker, mayHoldConnection: hasPlace })
   /** The result, or null when it took too long. */
-  async function run<T extends ReadingTask>(task: T, characters: number, threads = saves): Promise<ReadingResult<T> | null> {
+  async function run<T extends ReadingTask>(task: T, characters: number, where: 'thread' | 'process' = 'thread'): Promise<ReadingResult<T> | null> {
     if (characters <= READ_AT_ONCE) return runReading(task)
     try {
-      return (await threads.run(task)) as ReadingResult<T>
+      return (await (where === 'thread' ? threads.run(task) : processes().run({ of: 'reading', ...task }))) as ReadingResult<T>
     } catch (error) {
       if (error instanceof ChecksStopped) return null
       if (error instanceof ChecksUnavailable) throw new ApiError('unavailable', 'The files could not be read just now. Try again in a moment.', { details: { reason: 'reading_unavailable', retryAfterSeconds: 2 }, headers: { 'Retry-After': '2' } })
@@ -95,27 +90,25 @@ export function createPackageReading(options: ReadingOptions = {}): PackageReadi
     },
     async join(base, theirs, mine, prefer) {
       const task = { task: 'join' as const, base: [...base], theirs: [...theirs], mine: [...mine], ...(prefer && { prefer }) }
-      const joined = await run(task, size(task.base) + size(task.theirs) + size(task.mine))
+      const characters = size(task.base) + size(task.theirs) + size(task.mine)
+      const joined = await run(task, characters, characters <= JOINED_HERE ? 'thread' : 'process')
       return joined ?? { kind: 'conflict', conflicts: [...new Set([...theirs.keys(), ...mine.keys()])].sort().map((file): Conflict => ({ file, path: [], what: 'file' })) }
     },
     compare(task) {
       const past = task.histories.reduce((sum, { start, steps }) => sum + (start?.length ?? 0) + steps.reduce((sum, { content }) => sum + (content?.length ?? 0), 0), 0)
-      return run({ task: 'compare', ...task }, size(task.before ?? []) + size(task.after) + past, comparisons)
+      return run({ task: 'compare', ...task }, size(task.before ?? []) + size(task.after) + past, 'process')
     },
     async pack(files) {
       const texts = files.map(({ path, content }): [string, string] => [path, content])
-      const packed = await run({ task: 'pack', files: texts }, size(texts), comparisons)
+      const packed = await run({ task: 'pack', files: texts }, size(texts), 'process')
       if (!packed) throw new ApiError('unavailable', 'This package could not be packed. Try again in a moment.', { details: { reason: 'packing_unavailable' } })
       return packed
     },
     propose(task) {
       const changed = [...task.draft, ...task.changes].reduce((sum, [, content]) => sum + (content?.length ?? 0), 0)
-      return run({ task: 'propose', ...task }, size(task.package) + changed, comparisons)
+      return run({ task: 'propose', ...task }, size(task.package) + changed, 'process')
     },
-    close() {
-      saves.close()
-      comparisons.close()
-    },
+    close: () => threads.close(),
   }
 }
 
@@ -128,8 +121,9 @@ export function packageReading(): PackageReading {
   return shared
 }
 
-/** Stops the threads (shutdown and tests). */
+/** Stops the threads, and the processes of all that Studio does with packages (shutdown and tests). */
 export function closePackageReading(): void {
   shared?.close()
   shared = null
+  closePackageProcesses()
 }

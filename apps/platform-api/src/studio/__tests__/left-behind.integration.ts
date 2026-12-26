@@ -7,7 +7,7 @@ import { STUDIO_TRIES_ROUTES, type StudioFileInput } from '@nexgile/platform-cli
 import { addMember, type Person } from '../../../test/helpers/two-orgs.ts'
 import { gitWorld, type GitWorld } from '../git/__tests__/git-world.ts'
 import { ENTRIES, releasesWorld, reportOf, type ReleasesWorld } from '../releases/__tests__/releases-world.ts'
-import { closeReleaseThreads } from '../releases/threads.ts'
+import { closePackageReading } from '../reading/index.ts'
 import { MadeUpRuntime, TEST_AREA } from '../runtimes/__tests__/made-up-runtime.ts'
 
 setDefaultTimeout(60_000)
@@ -20,7 +20,7 @@ describe('releases, tests, tries and a Runtime', () => {
     ;({ A } = r.m.c.members)
   })
   afterAll(async () => {
-    closeReleaseThreads()
+    closePackageReading()
     await r?.m.w.deps.studioLink.close()
     await r?.m.w.close()
   })

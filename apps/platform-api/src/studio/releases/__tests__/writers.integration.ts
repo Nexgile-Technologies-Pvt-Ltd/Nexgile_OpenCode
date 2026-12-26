@@ -9,7 +9,7 @@ import { StudioMapDrafted, type StudioMapDrafts, type StudioMapKey } from '@nexg
 import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { keyOf, REFUND } from '../../ontology/__tests__/map-world.ts'
 import { forgetWriter } from '../../privacy.ts'
-import { closeReleaseThreads } from '../threads.ts'
+import { closePackageReading } from '../../reading/index.ts'
 import { HEAD, releasesWorld, type ReleasesWorld } from './releases-world.ts'
 
 setDefaultTimeout(120_000)
@@ -28,7 +28,7 @@ beforeEach(() => {
   r.m.w.clock.now += 30_000
 })
 afterAll(async () => {
-  closeReleaseThreads()
+  closePackageReading()
   await r?.m.w.close()
 })
 

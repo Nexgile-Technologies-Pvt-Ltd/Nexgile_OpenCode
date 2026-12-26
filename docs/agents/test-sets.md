@@ -67,7 +67,7 @@ works with the files of the package, and they are in none.
 ## What runs where
 
 **The cases of a rule run here,** in every look at the page, against the newest version: a rule is a table or an expression, and needs no
-Runtime. 1,000 cases take less than a second. They work on threads of their own, so that nobody else waits.
+Runtime. 1,000 cases take less than a second. They work in [processes of their own](projects.md), so that nobody else waits.
 
 **The cases of a workflow or an agent run in a Runtime.** `casesAsTests` in `service.ts` gives the cases that are ready in the form of
 `tests/<id>.yaml`, the open and the locked ones apart. `testRelease` of [the test report](test-report.md) takes both, and its report has only

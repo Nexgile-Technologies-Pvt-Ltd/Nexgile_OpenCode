@@ -2,6 +2,7 @@ import { unpackPackage } from '@nexgile/agent-spec/release'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { ApiError } from '../../../http/errors.ts'
 import { createPackageReading, READ_AT_ONCE, type PackageReading } from '../index.ts'
+import { createPackageProcesses, type PackageProcesses, type PoolOptions } from '../pool.ts'
 
 const made: PackageReading[] = []
 const reading = (...args: Parameters<typeof createPackageReading>) => {
@@ -9,7 +10,13 @@ const reading = (...args: Parameters<typeof createPackageReading>) => {
   made.push(one)
   return one
 }
-afterAll(() => made.forEach((one) => one.close()))
+const pools: PackageProcesses[] = []
+const processes = (options?: PoolOptions) => {
+  const one = createPackageProcesses(options)
+  pools.push(one)
+  return () => one
+}
+afterAll(() => [...made, ...pools].forEach((one) => one.close()))
 
 /** A workflow of about `size` characters. */
 function workflow(size: number, title = 'before'): string {
@@ -51,14 +58,20 @@ describe('reading the files of a package', () => {
     expect(longest).toBeLessThan(100)
   }, 30_000)
 
-  test('the files of a version become the archive that a Runtime takes, at once or on a thread, and never one that a Runtime cannot open', async () => {
+  test('the files of a version become the archive that a Runtime takes, at once or in a process, and never one that a Runtime cannot open', async () => {
     const files = (size: number) => [{ path: 'agent-package.yaml', content: 'id: refunds\ntitle: Refunds\nversion: 0.1.0\n' }, { path: 'workflows/pay.yaml', content: workflow(size) }]
-    for (const [size, one] of [[100, reading({ createWorker: never })], [250_000, reading()]] as const) {
+    for (const [size, one] of [[100, reading({ createWorker: never })], [250_000, reading({ processes: processes() })]] as const) {
       const read = unpackPackage(await one.pack(files(size)))
       expect(read.ok && [...read.files].map(([path, bytes]) => ({ path, content: new TextDecoder().decode(bytes) }))).toEqual(files(size))
     }
     await expect(reading({ createWorker: never }).pack([{ path: '../outside.yaml', content: 'id: a\n' }])).rejects.toMatchObject({ code: 'unavailable', details: { reason: 'packing_unavailable' } })
   })
+
+  test('two changes of very many files are joined in a process, with the same answer', async () => {
+    const files = (more: string) => new Map(Array.from({ length: 12 }, (_, i) => [`workflows/w${i}.yaml`, `${workflow(100_000)}${more}`]))
+    const joined = await reading({ createWorker: never, processes: processes() }).join(files(''), files('theirs: 1\n'), files('mine: 1\n'))
+    expect(joined.kind === 'joined' ? [...joined.files.values()].map((text) => /theirs: 1/.test(text) && /mine: 1/.test(text)) : joined.conflicts.slice(0, 2)).toEqual(Array.from({ length: 12 }, () => true))
+  }, 30_000)
 
   test('what takes too long is stopped: the file is refused, and a join is left to the person', async () => {
     const one = reading({ timeoutMs: 50, createWorker: worker('self.onmessage = () => { for (;;); }') })
@@ -82,23 +95,19 @@ describe('reading the files of a package', () => {
     expect(started).toBe(2)
   })
 
-  test('two versions are compared on threads of their own: a save goes on, and what takes too long has no answer', async () => {
+  test('two versions are compared in a process of their own: a save goes on, and what takes too long has no answer', async () => {
     const files = (title: string): Array<[string, string]> => [['workflows/a.yaml', workflow(100_000, title)]]
     const task = { before: files('before'), after: files('after'), histories: [], backwards: false }
-    const one = reading()
     // a workflow that is no complete one cannot be compared, and the answer says so
-    expect(await one.compare(task)).toMatchObject({ changes: [], unreadable: [{ file: 'workflows/a.yaml', before: true, after: true }] })
-    expect(await reading({ timeoutMs: 50, createWorker: worker('self.onmessage = () => { for (;;); }') }).compare(task)).toBeNull()
+    expect(await reading({ createWorker: never, processes: processes() }).compare(task)).toMatchObject({ changes: [], unreadable: [{ file: 'workflows/a.yaml', before: true, after: true }] })
+    const endless = worker('self.onmessage = () => { for (;;); }')
+    expect(await reading({ processes: processes({ timeoutMs: 50, createWorker: endless }) }).compare(task)).toBeNull()
 
-    let threads = 0
-    const slow = reading({ createWorker: () => {
-      threads++
-      return worker('self.onmessage = (event) => { if (event.data.task !== "compare") self.postMessage({ id: event.data.id, ok: true, result: [] }) }')()
-    } })
-    const waiting = [slow.compare(task), slow.compare(task), slow.compare(task)]
-    expect(await slow.problems([{ path: 'workflows/a.yaml', content: workflow(100_000) }])).toEqual([])
-    expect(threads).toBe(3)
-    slow.close()
-    expect((await Promise.allSettled(waiting)).map(({ status }) => status)).toEqual(['rejected', 'rejected', 'rejected'])
+    const waits = processes({ createWorker: worker('self.onmessage = () => {}') })
+    const one = reading({ createWorker: worker('self.onmessage = (event) => self.postMessage({ id: event.data.id, ok: true, result: [] })'), processes: waits })
+    const waiting = Array.from({ length: 8 }, () => one.compare(task))
+    expect(await one.problems([{ path: 'workflows/a.yaml', content: workflow(100_000) }])).toEqual([])
+    waits().close()
+    expect((await Promise.allSettled(waiting)).map(({ status }) => status)).toEqual(waiting.map(() => 'rejected'))
   })
 })

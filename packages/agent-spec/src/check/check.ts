@@ -1,6 +1,7 @@
-import { placeFinder, readPackage, type PackageFiles, type PackageMemory, type ReadResult } from '../files/index.ts'
+import { placesOfAll, readPackage, type PackageFiles, type PackageMemory, type ReadResult } from '../files/index.ts'
 import { checkExpressions } from '../places/index.ts'
 import type { CedarEngine } from '../policy/index.ts'
+import type { Problem } from '../schema/index.ts'
 import { CODES } from './codes.ts'
 import { Conditions } from './conditions.ts'
 import { checkDocuments } from './documents.ts'
@@ -48,15 +49,21 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const read = 'problems' in source ? source : readPackage(source, memory)
   const { files } = read.package
   const { findings, pkg, broken } = readingOf(read.package, read.problems)
-  const at = placeFinder(files)
+  /** Those whose line is not known yet. */
+  const unplaced: Array<{ finding: Finding; file: string; path: Finding['path']; code: Problem['code'] }> = []
+  const addUnplaced = (finding: Finding, code: Problem['code'] = 'wrong_value') => {
+    findings.push(finding)
+    unplaced.push({ finding, file: finding.file, path: finding.path, code })
+  }
+  const place = (finding: Finding, spot: { line: number; column: number } | undefined) =>
+    Object.assign(finding, { fix: finding.fix.replaceAll(HERE, spot ? `in line ${spot.line} of ${finding.file}` : `in ${finding.file}`) }, spot)
   const left = { error: 0, warning: 0 }
   const isLeftOut = (severity: Finding['severity']): boolean => findings.length >= MOST_KEPT && ++left[severity] > 0
   const add = ({ spot, ...found }: Found) => {
     const { severity } = CODES[found.code]
     if (isLeftOut(severity)) return
-    const place = spot ?? at({ ...found, code: 'wrong_value' })
-    const here = place ? `in line ${place.line} of ${found.file}` : `in ${found.file}`
-    findings.push({ severity, ...found, fix: found.fix.replaceAll(HERE, here), ...place })
+    if (spot) findings.push(place({ severity, ...found }, spot))
+    else addUnplaced({ severity, ...found })
   }
 
   const known = new Known(pkg, broken)
@@ -70,7 +77,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     unsent.see(place, check)
     unfilled.see(place)
   })
-  for (const problem of documentProblems(pkg)) findings.push({ severity: 'error', ...problem, fix: repairOf(problem), ...at(problem) })
+  for (const problem of documentProblems(pkg)) addUnplaced({ severity: 'error', ...problem, fix: repairOf(problem) }, problem.code)
   checkNames(known, add)
   const brokenOrders = checkOrder(known, conditions, add)
   conditions.report(add)
@@ -79,7 +86,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     if (consequences.follows(problem)) continue
     const { code, severity, file, path, message } = problem
     if (isLeftOut(severity)) continue
-    findings.push({ code, severity, file, path, message, fix: fixOf(problem), ...at({ file, path, code: 'wrong_value' }) })
+    addUnplaced({ code, severity, file, path, message, fix: fixOf(problem) })
   }
   writes.check()
   writes.checkKeys()
@@ -94,6 +101,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   checkSecrets(files, known, add, memory)
   checkSigns(files, add, memory)
 
+  placesOfAll(files, unplaced).forEach((spot, index) => place(unplaced[index]!.finding, spot))
   const sorted = inOrder(findings)
   const errors = sorted.filter(({ severity }) => severity === 'error').length
   const shown = sorted.slice(0, most)
