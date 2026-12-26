@@ -169,7 +169,7 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
       <PanelHeaderRow className="px-gutter" contentClassName="justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <h1 className="min-w-0 truncate text-label-lg font-semibold">{t('specs.workItems.list.title')}</h1>
-          {!signIn && loadedOnce && <span className="text-label-sm tabular-nums text-tertiary" data-testid="work-items-count">{items.length}</span>}
+          {!signIn && loadedOnce && <span className="text-label-sm tabular-nums text-tertiary" data-testid="work-items-count">{items.length}{nextCursor !== null && '+'}</span>}
           {loading && <Spinner className="size-3" />}
         </div>
         {!signIn && (
@@ -186,7 +186,7 @@ export function WorkItemsPage({ selected }: { selected: { organisation: string; 
           <ProblemNote problem={problem!} onSignIn={openSettings} />
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 gap-4 px-gutter pb-4">
+        <div className="flex min-h-0 flex-1 gap-4 px-gutter py-4">
           <div className="flex w-[26rem] shrink-0 flex-col gap-2" role="region" aria-label={t('specs.workItems.list.title')}>
             {problem && <ProblemNote problem={problem} onRetry={reload} onSignIn={openSettings} compact />}
             {!loadedOnce ? (

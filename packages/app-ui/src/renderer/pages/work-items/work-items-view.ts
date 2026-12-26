@@ -124,6 +124,17 @@ export function problemView(problem: WorkItemsProblem): ProblemView {
   }
 }
 
+/**
+ * A brief as a person reads it. The agent gets other people's words inside `<untrusted_…>` with a line before them that
+ * says how to treat them; on the page both only stand in the way of the words.
+ */
+export function briefForReading(brief: string): string {
+  return brief.replace(/^([^\n]+)\n\n<untrusted_(\w+)>\n([\s\S]*?)\n?<\/untrusted_\2>$/gm, (_all, note: string, _name, words: string) => {
+    const older = /\d+ older \w+ \w+ not here/.exec(note)
+    return older ? `${older[0]}.\n\n${words}` : words
+  })
+}
+
 /** True when the problem means the cloud has no sign-in for this workspace (the view shows its empty state). */
 export function isSignInProblem(problem: WorkItemsProblem): boolean {
   return problem.code === 'not_signed_in' || problem.code === 'needs_sign_in'

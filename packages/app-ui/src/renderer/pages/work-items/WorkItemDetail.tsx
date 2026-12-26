@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button'
 import type { DesktopSetStatus, WorkItemGetResult, WorkItemsProblem } from '@nexgile/shared/cloud/work-items'
 import { DESKTOP_SET_STATUSES } from '@nexgile/shared/cloud/work-items'
 import { StatusPill } from './WorkItemList'
-import { isOpenableUrl, PRIORITY_LABEL_KEYS, STATUS_LABEL_KEYS, TYPE_LABEL_KEYS } from './work-items-view'
+import { briefForReading, isOpenableUrl, PRIORITY_LABEL_KEYS, STATUS_LABEL_KEYS, TYPE_LABEL_KEYS } from './work-items-view'
 import { ProblemNote } from './ProblemNote'
 import { WorkItemRun } from './WorkItemRun'
 
@@ -200,7 +200,7 @@ export function WorkItemDetail({
         <p className="text-label-sm text-tertiary">{t('specs.workItems.desktop.briefUntrusted')}</p>
         <div className="rounded-md border border-subtle px-3 py-2" data-testid="work-item-brief">
           <Markdown mode="minimal" rawHtml={false} disablePreviewBlocks={UNTRUSTED_PREVIEW_BLOCKS} onUrlClick={url => openInBrowser(url)}>
-            {item.brief || t('specs.workItems.page.empty')}
+            {briefForReading(item.brief) || t('specs.workItems.page.empty')}
           </Markdown>
         </div>
       </Section>
