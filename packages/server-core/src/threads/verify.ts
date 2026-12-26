@@ -34,18 +34,18 @@ export type ThreadCheckAsk = (request: { systemPrompt: string; prompt: string; s
 
 /** Turns a check may take; on the last it may only answer. */
 export const CHECK_MAX_TURNS = 6
-/** How long one check of a small change may take in all. */
-export const CHECK_TIMEOUT_MS = 180_000
+/** How long one check of a small change may take in all: a model that thinks needs minutes for its last answer. */
+export const CHECK_TIMEOUT_MS = 300_000
 /** The longest a check or a review of a large change may take. */
-export const CHECK_TIMEOUT_MAX_MS = 600_000
+export const CHECK_TIMEOUT_MAX_MS = 900_000
 
 /**
- * How long the review of a change may take: a second more for every ten changed lines. A model that thinks needs minutes
- * for the findings on a change of a few thousand lines, which is where a second opinion is worth most.
+ * How long the review of a change may take: a second more for every two changed lines. A model that thinks took 277 s
+ * for the two findings on a change of 600 lines, all but 40 s of it for its last answer.
  */
 export function reviewTimeoutMs(files: readonly Pick<ChangedFile, 'added' | 'removed'>[]): number {
   const lines = files.reduce((sum, file) => sum + file.added + file.removed, 0)
-  return Math.min(CHECK_TIMEOUT_MAX_MS, CHECK_TIMEOUT_MS + Math.floor(lines / 10) * 1000)
+  return Math.min(CHECK_TIMEOUT_MAX_MS, CHECK_TIMEOUT_MS + Math.floor(lines / 2) * 1000)
 }
 
 /**
@@ -62,18 +62,35 @@ type Step =
   | { tool: 'read'; path: string; start?: number; end?: number }
   | { tool: 'verdict'; value: Record<string, unknown> }
 
-/** The step in a reply: a tool call or the verdict. */
-export function parseCheckReply(reply: string): Step | undefined {
+/**
+ * The tool call of a reply that is written in tags, as some models write their own calls (DeepSeek among them) whatever
+ * form is asked for: `<read><path>a.ts</path></read>` or `<invoke name="read"><parameter name="path">a.ts</parameter>`.
+ */
+function taggedCall(reply: string): Record<string, unknown> | undefined {
+  const named = /<(?:\w+\s[^>]*?\bname="(read|grep|glob)"|(read|grep|glob)>)/.exec(reply)
+  const tool = named?.[1] ?? named?.[2]
+  if (!tool) return undefined
+  const value = (key: string) => new RegExp(`<(?:\\w+\\s[^>]*?\\bname="${key}"[^>]*|${key})>([^<]*)</`).exec(reply)?.[1]?.trim()
+  const line = (key: string) => (/^\d+$/.test(value(key) ?? '') ? Number(value(key)) : undefined)
+  return { tool, pattern: value('pattern'), path: value('path'), start: line('start'), end: line('end') }
+}
+
+function parsedObject(reply: string): Record<string, unknown> | undefined {
   const start = reply.indexOf('{')
   const end = reply.lastIndexOf('}')
   if (start === -1 || end <= start) return undefined
-  let value: Record<string, unknown>
   try {
-    value = JSON.parse(reply.slice(start, end + 1)) as Record<string, unknown>
+    const value = JSON.parse(reply.slice(start, end + 1)) as Record<string, unknown>
+    return value && typeof value === 'object' ? value : undefined
   } catch {
     return undefined
   }
-  if (!value || typeof value !== 'object') return undefined
+}
+
+/** The step in a reply: a tool call or the verdict. */
+export function parseCheckReply(reply: string): Step | undefined {
+  const value = parsedObject(reply) ?? taggedCall(reply)
+  if (!value) return undefined
   const str = (key: string) => (typeof value[key] === 'string' && (value[key] as string) ? (value[key] as string) : undefined)
   const num = (key: string) => (typeof value[key] === 'number' && Number.isFinite(value[key]) ? (value[key] as number) : undefined)
   switch (value.tool) {

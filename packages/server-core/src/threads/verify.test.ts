@@ -32,6 +32,14 @@ describe('parseCheckReply', () => {
     expect(parseCheckReply('{"tool": "glob"}')).toBeUndefined()
     expect(parseCheckReply('no json')).toBeUndefined()
   })
+
+  it('reads a call that the model wrote in tags, its own form', () => {
+    expect(parseCheckReply('<tool_call>\n<tool_calls>\n<invoke name="grep">\n<parameter name="pattern" string="true">object Freeze|fun markReleased</parameter>\n<parameter name="path" string="true">orca</parameter>\n</invoke>\n</tool_calls>'))
+      .toEqual({ tool: 'grep', pattern: 'object Freeze|fun markReleased', path: 'orca' })
+    expect(parseCheckReply('<tool_call>\n<read>\n<path>orca/Guard.kt</path>\n<start>1</start>\n<end>260</end>\n</read>')).toEqual({ tool: 'read', path: 'orca/Guard.kt', start: 1, end: 260 })
+    expect(parseCheckReply('<invoke name="bash"><parameter name="command">ls</parameter></invoke>')).toBeUndefined()
+    expect(parseCheckReply('<read>everything</read>')).toBeUndefined()
+  })
 })
 
 describe('lookThenAnswer', () => {
@@ -96,21 +104,21 @@ describe('lookThenAnswer', () => {
 
   it('gives the review of a large change more time, and asks the model with it', async () => {
     const of = (added: number, removed = 0) => reviewTimeoutMs([{ added, removed }])
-    expect([of(0), of(100, 100), of(2_400, 50), of(1_000_000)]).toEqual([CHECK_TIMEOUT_MS, CHECK_TIMEOUT_MS + 20_000, CHECK_TIMEOUT_MS + 245_000, CHECK_TIMEOUT_MAX_MS])
+    expect([of(0), of(100, 100), of(560, 40), of(1_000_000)]).toEqual([CHECK_TIMEOUT_MS, CHECK_TIMEOUT_MS + 100_000, CHECK_TIMEOUT_MS + 300_000, CHECK_TIMEOUT_MAX_MS])
     const limits: number[] = []
     const ask: ThreadCheckAsk = async ({ timeoutMs }) => {
       limits.push(timeoutMs)
       return '{"tool": "verdict", "ok": true, "findings": []}'
     }
-    await runSecondOpinion(ask, { asked: 'a', doneWhen: [], files: [{ path: 'a.ts', added: 2_400, removed: 50 }], diff: '+x' }, folder)
+    await runSecondOpinion(ask, { asked: 'a', doneWhen: [], files: [{ path: 'a.ts', added: 560, removed: 40 }], diff: '+x' }, folder)
     await runVerifyCheck(ask, { asked: 'a', doneWhen: ['b'], lastMessage: '' }, folder)
-    expect(limits).toEqual([CHECK_TIMEOUT_MS + 245_000, CHECK_TIMEOUT_MS])
+    expect(limits).toEqual([CHECK_TIMEOUT_MS + 300_000, CHECK_TIMEOUT_MS])
   })
 
   // The check of a work item with 17 criteria and 1,100 changed lines read for 30 s, then ran out of time in its last answer.
   it('gives the check of a large change, or of many "Done when" lines, more time', async () => {
     const lines = (count: number) => Array.from({ length: count }, (_, i) => `line ${i + 1}`)
-    const files = [{ path: 'a.kt', added: 1_000, removed: 100 }]
+    const files = [{ path: 'a.kt', added: 200, removed: 20 }]
     expect(verifyTimeoutMs({ doneWhen: lines(1) })).toBe(CHECK_TIMEOUT_MS)
     expect(verifyTimeoutMs({ doneWhen: lines(17), files })).toBe(CHECK_TIMEOUT_MS + 110_000 + 160_000)
     expect(verifyTimeoutMs({ doneWhen: lines(200), files })).toBe(CHECK_TIMEOUT_MAX_MS)
