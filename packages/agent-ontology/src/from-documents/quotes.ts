@@ -136,9 +136,9 @@ export class QuoteBook {
   }
 
   #sentenceAround(from: number, to: number, first: Block): { sentence: string; from: number; to: number } {
-    const { text } = this.document
+    const { text, language } = this.document
     const last = blockAt(this.document, to - 1) ?? first
-    const whole = first.kind === 'row' || first.kind === 'heading' ? { from: first.from, to: last.to } : { from: sentenceStart(text, first.from, from), to: sentenceEnd(text, to, last.to) }
+    const whole = first.kind === 'row' || first.kind === 'heading' ? { from: first.from, to: last.to } : { from: sentenceStart(text, first.from, from, language), to: sentenceEnd(text, to, last.to, language) }
     const place = whole.to - whole.from <= LONGEST_SENTENCE ? whole : { from, to }
     return { sentence: inOneLine(text.slice(place.from, place.to)), ...place }
   }
@@ -158,31 +158,61 @@ export function inOneLine(text: string): string {
 }
 
 /** Short forms before whose next word no sentence begins. */
-const SHORT = /(?:^|[\s(])(?:\p{L}|e\.g|i\.e|z\.\s?B|d\.\s?h|u\.\s?a|o\.\s?ä|bzw|ggf|inkl|exkl|ca|max|min|mind|etc|usw|nr|no|art|abs|vgl|evtl|dr|mr|mrs|ms|prof|st|str|approx|incl|tel|\d{1,3})\.$/iu
+const SHORT = /(?:^|[\s(])(?:\p{L}|e\.g|i\.e|z\.\s?B|d\.\s?h|u\.\s?a|o\.\s?ä|bzw|ggf|inkl|exkl|ca|mind|nr|art|abs|vgl|evtl|dr|mr|mrs|ms|prof|st|str|approx|incl|tel)\.$/iu
+/** Short forms, and one word, that a sentence often ends with: "fees, taxes etc." */
+const OFTEN_LAST = /(?:^|[\s(])(?:etc|usw|usf|min|max|no)\.$/iu
+/** "14." can be the 14th of something, the number of an item of a list, or the end of "up to EUR 14." */
+const NUMBER = /(?:^|[\s(])(\d{1,3})\.$/u
+const OF_A_LIST = /(?:^|\n|[.!?:;]["'”“’»)\]]*)\s*$/u
+const COUNTED = /(?:€|\$|£|§|(?<!\p{L})(?:eur|euro|usd|gbp|chf|nr\.|no\.|abs\.|absatz|ziffer|section|abschnitt))\s*$/iu
+const MONTH = /^(?:jan(?:uar|uary)?|feb(?:ruar|ruary)?|märz|mar(?:ch)?|apr(?:il)?|mai|may|june?|juni|july?|juli|aug(?:ust)?|sept?(?:ember)?|o[ck]t(?:ober)?|nov(?:ember)?|de[cz](?:ember)?)$/iu
+/** Words with a capital letter that begin a sentence, and that no number counts: "14. Januar" and "3. Mahnung", but "14. Der". */
+const BEGINS = new Set(
+  ('the a an if when where in on at for from to by with without all any each every it this these those they there then after before otherwise above below only no nobody one what who until unless as and but or ' +
+    'der die das dem den des ein eine einen einem einer wenn falls bei beim im in für alle jede jeder jedes es sie er wir ab bis über unter nach vor danach dann darüber darunter sonst andernfalls dies diese dieser dieses nur kein keine wer was wo ist sind wird werden kann muss müssen zum zur mit ohne auch hier und oder aber erst liegt').split(' '),
+)
+/** There is no 32nd of a month: a larger number with a point ends a sentence. */
+const LARGEST_DAY = 31
 
-function isEnd(text: string, at: number): boolean {
+function isEnd(text: string, at: number, language: ReadDocument['language']): boolean {
   if (!/[.!?。！？]/.test(text[at]!)) return false
   if (/[。！？]/.test(text[at]!)) return true
   const after = /^["'”“’»)\]]*(\s+)(\S)?/.exec(text.slice(at + 1, at + 12))
   if (!after) return at + 1 >= text.length
   if (text[at] !== '.') return true
-  return !SHORT.test(text.slice(Math.max(0, at - 8), at + 1)) && !/\p{Ll}/u.test(after[2] ?? '')
+  const words = text.slice(Math.max(0, at - 40), at + 1)
+  if (SHORT.test(words) || /\p{Ll}/u.test(after[2] ?? '')) return false
+  const number = NUMBER.exec(words)
+  if (!number && !OFTEN_LAST.test(words)) return true
+  const next = /^[^\p{L}\p{N}]*(\p{N}|\p{L}+)/u.exec(text.slice(at + 1, at + 40))?.[1] ?? ''
+  if (number) {
+    const before = words.slice(0, number.index + number[0].length - number[1]!.length - 1)
+    if (COUNTED.test(before)) return true
+    // no list goes on to its 100th item, but a line of a PDF can begin with the "500." of "up to EUR 500."
+    if (number[1]!.length < 3 && /\s/.test(text[at + 1]!) && OF_A_LIST.test(before) && !SHORT.test(before.trimEnd())) return false
+    if (Number(number[1]) > LARGEST_DAY) return true
+    if (MONTH.test(next)) return false
+  }
+  return !DIGIT.test(next) && (language === 'en' || BEGINS.has(next.toLowerCase()))
 }
 
 /** A new line that begins with a mark or is set in is a line of a list. */
 const newItem = (text: string, at: number) => text[at] === '\n' && /^\n(?:[ \t]{2,}\S|\s*[-*•–]\s)/.test(text.slice(at, at + 12))
 
-function sentenceStart(text: string, least: number, from: number): number {
-  for (let at = from - 1; at >= least; at--) if (newItem(text, at) || (isEnd(text, at) && at < from - 1)) return skipSpace(text, at + 1, from)
+function sentenceStart(text: string, least: number, from: number, language: ReadDocument['language']): number {
+  for (let at = from - 1; at >= least; at--) if (newItem(text, at) || (isEnd(text, at, language) && at < from - 1)) return skipSpace(text, at + 1, from)
   return skipSpace(text, least, from)
 }
 
 const skipSpace = (text: string, at: number, most: number): number => { while (at < most && /["'”’»)\]\s]/.test(text[at]!) && !(/["']/.test(text[at]!) && /\S/.test(text[at + 1] ?? '') && /\s/.test(text[at - 1] ?? ' '))) at++; return at }
 
-function sentenceEnd(text: string, to: number, most: number): number {
-  for (let at = Math.max(0, to - 1); at < most; at++) {
+function sentenceEnd(text: string, to: number, most: number, language: ReadDocument['language']): number {
+  // a sentence in quotation marks or brackets ends before them
+  let from = Math.max(0, to - 1)
+  while (from > 0 && /["'”“’»)\]]/.test(text[from]!)) from--
+  for (let at = from; at < most; at++) {
     if (at >= to && newItem(text, at)) return at
-    if (isEnd(text, at)) { let end = at + 1; while (end < most && /["'”“’»)\]]/.test(text[end]!)) end++; return Math.max(end, to) }
+    if (isEnd(text, at, language)) { let end = at + 1; while (end < most && /["'”“’»)\]]/.test(text[end]!)) end++; return Math.max(end, to) }
   }
   return most
 }
