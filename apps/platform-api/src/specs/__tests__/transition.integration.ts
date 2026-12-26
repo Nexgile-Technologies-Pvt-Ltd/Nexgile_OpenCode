@@ -500,7 +500,7 @@ describe('list_parity with steps', () => {
       ['Account', [{ step: 0, use: 'old', groups: null }, { step: 2, use: 'new', groups: null }]],
     ])
     expect(read.text).toContain('Today: step 1 "Catalogue".')
-    expect(read.text).toContain('- Rechnungsadresse (changed by Account, Checkout): before step 1: the old system owns it; the new system has nothing of it. from step 2 "Orders" (planned for 2027-02-01): the new system owns it; the old system gets copies (delay: one minute).')
+    expect(read.text).toContain('- Rechnungsadresse (changed by Account, Checkout): from the start (holds today): the old system owns it; the new system has nothing of it. from step 2 "Orders" (planned for 2027-02-01): the new system owns it; the old system gets copies (delay: one minute).')
     expect(read.text).toContain(`/parity?plan=${p.planId}&view=steps`)
     // only what the words name
     const one = await tool(P.viewer, { project: p.projectId, steps: true, query: 'rechnungsADRESSE' })

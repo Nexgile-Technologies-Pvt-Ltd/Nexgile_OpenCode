@@ -8755,6 +8755,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   ],
                                 },
                                 "step": {
+                                  "description": "The step it begins with; 0 is before step 1. It holds until the next entry; the last one holds in all later steps",
                                   "maximum": 30,
                                   "minimum": 0,
                                   "type": "integer",
@@ -8815,6 +8816,16 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                               "out_of_order",
                             ],
                             "type": "string",
+                          },
+                          "missing": {
+                            "items": {
+                              "enum": [
+                                "delay",
+                                "conflict",
+                              ],
+                              "type": "string",
+                            },
+                            "type": "array",
                           },
                           "record": {
                             "type": [
@@ -8885,6 +8896,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                                   "type": "string",
                                 },
                                 "step": {
+                                  "description": "The step it begins with; 0 is before step 1. It holds until the next entry; the last one holds in all later steps",
                                   "maximum": 30,
                                   "minimum": 0,
                                   "type": "integer",

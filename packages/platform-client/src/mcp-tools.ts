@@ -3779,8 +3779,8 @@ const ListTermsOutput = z.strictObject({
   words: SpecTermMeanings.optional(),
 })
 
-/** RPL-3: `step` 0 is the time before the first step; a rule holds until the next one of the list. */
-const FromStep = { step: z.number().int().min(0).max(TRANSITION_LIMITS.steps) }
+/** RPL-3: a rule of `holds` with the step it begins with. */
+const FromStep = { step: z.number().int().min(0).max(TRANSITION_LIMITS.steps).describe('The step it begins with; 0 is before step 1. It holds until the next entry; the last one holds in all later steps') }
 const ParityTransition = z.strictObject({
   steps: z
     .array(
@@ -3806,9 +3806,9 @@ const ParityTransition = z.strictObject({
       holds: z.array(z.strictObject({ ...FromStep, owner: z.enum(TRANSITION_OWNERS), share: z.enum(TRANSITION_SHARES), delay: z.string().nullable(), conflict: z.string().nullable() })),
     }),
   ),
-  /** The features a step names; every other one stays in the old system. */
+  /** The features a step names, or with `query` those with its words; every other one stays in the old system. */
   features: z.array(z.strictObject({ id: Id, name: z.string().max(300), holds: z.array(z.strictObject({ ...FromStep, use: z.enum(TRANSITION_USES), groups: z.string().nullable() })) })),
-  problems: z.array(z.strictObject({ step: z.number().int().min(1), kind: z.enum(TRANSITION_PROBLEMS), record: z.string().nullable(), feature: z.string().nullable() })).max(SPECS_MCP_LIMITS.transitionProblems),
+  problems: z.array(z.strictObject({ step: z.number().int().min(1), kind: z.enum(TRANSITION_PROBLEMS), record: z.string().nullable(), feature: z.string().nullable(), missing: z.array(z.enum(['delay', 'conflict'])).optional() })).max(SPECS_MCP_LIMITS.transitionProblems),
 })
 
 const ParityWords = z.strictObject({ name: z.string().max(300), ref: z.string().max(80).nullable(), text: z.string().max(4_000).nullable(), gone: z.boolean() })

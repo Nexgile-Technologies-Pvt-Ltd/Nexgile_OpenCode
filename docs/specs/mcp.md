@@ -494,7 +494,10 @@ one, or with `level` `rule` all rules. `show` keeps a state (`open`, `kept`, `ch
 With `steps: true` the answer has the plan's [transition steps](transition.md) in `transition` instead of items (RPL-3): `steps`
 (numbered from 1, with `plannedOn`, `doneOn`, `today`, the conditions and the way back), and for each kind of record (`records`) and
 each feature a step names (`features`) what `holds` from which `step` on (0: before the first), so "Who owns the address after step 2?" is
-one line with the step's name and day. `problems` is what does not fit together, at most 50. `plan`, `query` (words of a name) and
+one line with the step's name and day. Each entry holds until the next one: a record with the entry of step 0 alone is as it was, today and
+in all later steps, and the text says so. A feature that no step names is still used in the old system: `query` finds it too, and without a
+`query` the text says how many there are. `problems` is what does not fit together, at most 50; `missing` says what nobody wrote about the
+copies of a record (`delay`, `conflict`). `plan`, `query` (words of a name) and
 `cursor` go with it, 50 records and features a page; `feature`, `level` and `show` do not (`invalid_input`). A step that is for some of
 the project's [places](places.md) only has `places`: their `count`, and up to 20 `names` for a person who may see them (RPL-7).
 
@@ -2495,6 +2498,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1121):** `list_parity` with `steps` finds a feature that no step names by `query`, says of what no step changes that it
+  holds in every step, and `problems` has `missing` for copies without a delay or a rule for conflicts.
 - **2026-12 (#1123):** `get_test_case` answers of each criterion `changed`: it has other words than when the case was linked to it.
 - **2026-12 (#1123):** `get_work_item`'s `brief` has a **Comments** section: the newest 20 comments of people and agents on the
   item, as data ([work-items.md](work-items.md#comments)).

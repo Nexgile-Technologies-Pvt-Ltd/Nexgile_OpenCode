@@ -67,7 +67,7 @@ export const listParityTool = defineSpecsTool('list_parity', async (deps, input,
   if (plans.length === 0) text.push('The project has no parity plan yet: a person starts one on the page below.')
   else if (!chosen) text.push(`Name one of the plans to see its ${input.steps ? 'steps' : 'features'}.`)
   else if (steps) {
-    text.push('', ...transitionLines(steps.transition, steps.search))
+    text.push('', ...transitionLines(steps.transition, steps.search, steps.unnamed))
     if (steps.next !== null) text.push(`Kinds of record and features ${steps.total} in all: call again with cursor = nextCursor for more.`)
   }
   else {

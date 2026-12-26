@@ -3,7 +3,9 @@
  * dates, and for each kind of record and each feature that some step names, what holds from which step on. So "Who owns
  * the address after step 2?" is answered from one line, which names the step and its date.
  *
- * Steps count from 1, in the order of the table; 0 is the time before the first one.
+ * Steps count from 1, in the order of the table; 0 is the time before the first one. What no step names stays in the old
+ * system, and the lines say so: an agent that reads "before step 1: the old system owns it" and nothing more concludes that
+ * nobody wrote who owns it today.
  */
 import type { Transition, TransitionStep } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
@@ -17,7 +19,8 @@ export interface AgentTransition {
   steps: Array<{ step: number; name: string; plannedOn: string | null; doneOn: string | null; today: boolean; entry: string | null; exit: string | null; wayBack: string | null; places: { count: number; names: string[] } | null }>
   records: Array<{ name: string; changedBy: string[]; holds: Array<From<TransitionRecordRule>> }>
   features: Array<{ id: string; name: string; holds: Array<From<TransitionFeatureRule>> }>
-  problems: Array<{ step: number; kind: TransitionFinding['kind']; record: string | null; feature: string | null }>
+  /** `missing`: what nobody wrote about the copies (`copy_unclear` only). */
+  problems: Array<{ step: number; kind: TransitionFinding['kind']; record: string | null; feature: string | null; missing?: Array<'delay' | 'conflict'> }>
 }
 
 export const asSteps = (steps: readonly TransitionStep[]): TransitionStepLike[] =>
@@ -44,9 +47,10 @@ export interface TransitionSearch {
 
 /**
  * The steps, and one page of the kinds of record and the features (records first): those with the words of `query` in their
- * name, or with one of them when no name has all.
+ * name, or with one of them when no name has all. A feature that no step names is there for its words only; without a
+ * query `unnamed` counts them.
  */
-export function agentTransition(table: Transition, { query, offset, limit }: { query?: string; offset: number; limit: number }): { transition: AgentTransition; total: number; next: number | null; search: TransitionSearch | null } {
+export function agentTransition(table: Transition, { query, offset, limit }: { query?: string; offset: number; limit: number }): { transition: AgentTransition; total: number; next: number | null; search: TransitionSearch | null; unnamed: number } {
   const steps = asSteps(table.steps)
   const number = new Map(steps.map((s, n) => [s.id, n + 1]))
   const featureName = new Map(table.features.map((f) => [f.itemId, f.name]))
@@ -58,7 +62,7 @@ export function agentTransition(table: Transition, { query, offset, limit }: { q
   const said = table.features.filter((f) => named.has(f.itemId))
   const having = (fits: (test: (word: string) => boolean) => boolean) => {
     const wanted = ({ name }: { name: string }) => fits((w) => name.normalize('NFC').toLowerCase().includes(w))
-    return { records: table.records.filter(wanted), features: said.filter(wanted) }
+    return { records: table.records.filter(wanted), features: (words.length > 0 ? table.features : said).filter(wanted) }
   }
   const every = having((test) => words.every(test))
   const none = every.records.length + every.features.length === 0
@@ -75,19 +79,21 @@ export function agentTransition(table: Transition, { query, offset, limit }: { q
       features: features.slice(Math.max(0, offset - records.length), Math.max(0, offset + limit - records.length)).map((f) => ({ id: f.itemId, name: f.name, holds: changes(BEFORE_FEATURE, featureThrough(steps, f.itemId)) })),
       problems: transitionFindings(steps, table.records, new Set(featureName.keys()))
         .slice(0, SPECS_MCP_LIMITS.transitionProblems)
-        .map((f) => ({ step: number.get(f.step)!, kind: f.kind, record: 'record' in f ? recordName.get(f.record)! : null, feature: 'feature' in f ? featureName.get(f.feature)! : null })),
+        .map((f) => ({ step: number.get(f.step)!, kind: f.kind, record: 'record' in f ? recordName.get(f.record)! : null, feature: 'feature' in f ? featureName.get(f.feature)! : null, ...('missing' in f ? { missing: [...f.missing] } : {}) })),
     },
     total,
     next: offset + limit < total ? offset + limit : null,
     search: words.length === 0 ? null : { words: words.join(' '), found: !none ? 'every' : total > 0 ? 'some' : 'none', records: table.records.map((r) => r.name), features: said.length },
+    unnamed: words.length === 0 ? table.features.length - said.length + table.featuresLeftOut : 0,
   }
 }
 
 const USE = { old: 'used in the old system', new: 'used in the new system', both: 'used in both systems', off: 'used in neither system' } as const
+const MISSING = { delay: 'how late a copy may be', conflict: 'what holds after a conflict' } as const
 const PROBLEM: Record<TransitionFinding['kind'], (p: AgentTransition['problems'][number]) => string> = {
   two_owners: (p) => `both systems own ${oneLine(p.record!)}`,
   no_copy_back: (p) => `people change ${oneLine(p.record!)} with ${oneLine(p.feature!)} in a system that does not own it, and nothing copies the change to the owner`,
-  copy_unclear: (p) => `the copies of ${oneLine(p.record!)} have no delay, or no rule for conflicts`,
+  copy_unclear: (p) => `${oneLine(p.record!)} is copied, and nobody wrote ${(p.missing ?? ['delay', 'conflict']).map((m) => MISSING[m]).join(' or ')}`,
   no_way_back: () => 'it has no way back',
   out_of_order: () => 'it is planned before a step in front of it',
 }
@@ -114,15 +120,20 @@ function otherNames({ words, records, features }: TransitionSearch): string {
 }
 
 /** The same as lines, for a client that reads only text. */
-export function transitionLines(t: AgentTransition, search: TransitionSearch | null = null): string[] {
+export function transitionLines(t: AgentTransition, search: TransitionSearch | null = null, unnamed = 0): string[] {
   if (t.steps.length === 0) return ['The plan has no transition steps yet: a person writes them on the page below. Until then the old system has everything.']
   const date = (s: AgentTransition['steps'][number]) => (s.doneOn ? `done ${s.doneOn}` : s.plannedOn ? `planned for ${s.plannedOn}` : 'no date yet')
-  const at = (step: number) => {
-    if (step === 0) return 'before step 1'
+  const at = (step: number, now: boolean) => {
+    if (step === 0) return `from the start${now ? ' (holds today)' : ''}`
     const s = t.steps[step - 1]!
-    return `from step ${step} "${oneLine(s.name)}" (${date(s)})`
+    return `from step ${step} "${oneLine(s.name)}" (${date(s)}${now ? ', holds today' : ''})`
   }
   const today = t.steps.find((s) => s.today)
+  const holding = <H extends { step: number }>(holds: readonly H[], say: (h: H) => string) => {
+    if (holds.length === 1) return `in every step, so today too: ${say(holds[0]!)}`
+    const now = holds.findLast((h) => h.step <= (today?.step ?? 0))
+    return holds.map((h) => `${at(h.step, h === now)}: ${say(h)}`).join('. ')
+  }
   const lines = [
     today ? `Today: step ${today.step} "${oneLine(today.name)}".` : 'Today: before step 1.',
     '',
@@ -130,8 +141,9 @@ export function transitionLines(t: AgentTransition, search: TransitionSearch | n
     ...t.steps.map((s) => `${s.step}. ${oneLine(s.name)}, ${date(s)}${s.entry ? `. Begins when: ${oneLine(s.entry)}` : ''}${s.exit ? `. Is over when: ${oneLine(s.exit)}` : ''}${s.wayBack ? `. Way back: ${oneLine(s.wayBack)}` : ''}${s.places ? `. For ${s.places.names.length > 0 ? `${s.places.names.map(oneLine).join(', ')}${s.places.count > s.places.names.length ? ` and ${s.places.count - s.places.names.length} more` : ''}` : `${s.places.count} places`} only` : ''}`),
   ]
   if (search?.found === 'some') lines.push('', `No name has all of the words “${oneLine(search.words)}”: these have one of them.`)
-  if (t.records.length > 0) lines.push('', '**Kinds of record**', ...t.records.map((r) => `- ${oneLine(r.name)}${r.changedBy.length > 0 ? ` (changed by ${r.changedBy.map(oneLine).join(', ')})` : ''}: ${r.holds.map((h) => `${at(h.step)}: ${ruleLine(h)}`).join('. ')}.`))
-  if (t.features.length > 0) lines.push('', '**Features**', ...t.features.map((f) => `- ${oneLine(f.name)}: ${f.holds.map((h) => `${at(h.step)}: ${USE[h.use]}${h.groups ? ` (${oneLine(h.groups)})` : ''}`).join('. ')}.`))
+  if (t.records.length > 0) lines.push('', '**Kinds of record**', ...t.records.map((r) => `- ${oneLine(r.name)}${r.changedBy.length > 0 ? ` (changed by ${r.changedBy.map(oneLine).join(', ')})` : ''}: ${holding(r.holds, ruleLine)}.`))
+  if (t.features.length > 0) lines.push('', '**Features**', ...t.features.map((f) => `- ${oneLine(f.name)}: ${holding(f.holds, (h) => `${USE[h.use]}${h.groups ? ` (${oneLine(h.groups)})` : ''}`)}.`))
+  if (unnamed > 0) lines.push('', `${unnamed} ${unnamed === 1 ? 'feature' : 'features'} of the plan ${unnamed === 1 ? 'is' : 'are'} named by no step: used in the old system in every step.`)
   if (t.records.length + t.features.length === 0) lines.push('', search?.found === 'none' && search.records.length + search.features > 0 ? otherNames(search) : 'No step says anything about a kind of record or a feature yet.')
   if (t.problems.length > 0) lines.push('', '**What does not fit together**', ...t.problems.map((p) => `- Step ${p.step}: ${PROBLEM[p.kind](p)}.`))
   return lines

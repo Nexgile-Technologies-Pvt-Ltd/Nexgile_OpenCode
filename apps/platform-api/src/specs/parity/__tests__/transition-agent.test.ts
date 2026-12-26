@@ -17,8 +17,8 @@ const table = (over: Partial<Transition> = {}): Transition => ({
   ...over,
 }) as unknown as Transition
 const read = (query?: string, of = table()) => {
-  const { transition, total, search } = agentTransition(of, { query, offset: 0, limit: 50 })
-  return { names: [...transition.records, ...transition.features].map((x) => x.name), total, found: search?.found, text: transitionLines(transition, search).join('\n') }
+  const { transition, total, search, unnamed } = agentTransition(of, { query, offset: 0, limit: 50 })
+  return { names: [...transition.records, ...transition.features].map((x) => x.name), total, found: search?.found, text: transitionLines(transition, search, unnamed).join('\n') }
 }
 
 describe('the words of a query', () => {
@@ -45,6 +45,39 @@ describe('the words of a query', () => {
 
   test('a plan whose steps name nothing says that', () => {
     const empty = table({ steps: [step({})], records: [] })
-    for (const q of [undefined, 'address']) expect(read(q, empty).text).toContain('No step says anything about a kind of record or a feature yet.')
+    expect(read(undefined, empty).text).toContain('No step says anything about a kind of record or a feature yet.')
+    expect(read('address', empty).text).toContain('- Member addresses: in every step, so today too: used in the old system.')
+  })
+})
+
+describe('what no step says', () => {
+  const later = step({ id: 's2', name: 'Billing moves', plannedOn: '2027-04-01', records: [{ recordId: 'r2', owner: 'new', share: 'both_ways', delay: 'ten minutes', conflict: null }] })
+  const two = table({ steps: [{ ...table().steps[0]!, doneOn: '2026-12-20' }, later] })
+
+  test('a kind of record that no step names stays with the old system, today and in all later steps, and the line says so', () => {
+    expect(read('订单').text).toContain('- 订单 Order: in every step, so today too: the old system owns it; the new system has nothing of it.')
+    expect(read().text).not.toContain('订单 Order: from the start')
+  })
+
+  test('of what changes with a step, the entry of today is marked; before the first real day that is the one from the start', () => {
+    const { text } = read(undefined, two)
+    expect(text).toContain('收货地址 Address (changed by Member addresses): from the start: the old system owns it; the new system has nothing of it. from step 1 "会员与地址" (done 2026-12-20, holds today): the new system owns it')
+    expect(text).toContain('订单 Order: from the start (holds today): the old system owns it; the new system has nothing of it. from step 2 "Billing moves" (planned for 2027-04-01): the new system owns it')
+    expect(read().text).toContain('收货地址 Address (changed by Member addresses): from the start (holds today): the old system owns it')
+  })
+
+  test('a feature that no step names is found by its words, and counted without them', () => {
+    const { names, text } = read('nobody')
+    expect(names).toEqual(['Nobody named it'])
+    expect(text).toContain('- Nobody named it: in every step, so today too: used in the old system.')
+    expect(read().text).toContain('1 feature of the plan is named by no step: used in the old system in every step.')
+    expect(read(undefined, table({ featuresLeftOut: 7 })).text).toContain('8 features of the plan are named by no step')
+    expect(read('nobody').text).not.toContain('named by no step')
+  })
+
+  test('a problem of the copies names what is missing, not what may be missing', () => {
+    expect(read(undefined, two).text).toContain('- Step 2: 订单 Order is copied, and nobody wrote what holds after a conflict.')
+    const { transition } = agentTransition(two, { offset: 0, limit: 50 })
+    expect(transition.problems).toContainEqual({ step: 2, kind: 'copy_unclear', record: '订单 Order', feature: null, missing: ['conflict'] })
   })
 })
