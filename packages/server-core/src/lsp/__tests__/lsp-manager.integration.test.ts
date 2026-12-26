@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import type { LspFileDiagnostics, LspServerStatus } from '@nexgile/shared/protocol'
 import { findOnPath } from '../../debug/runtimes'
 import { LspManager } from '../lsp-manager'
@@ -227,6 +227,48 @@ describe.skipIf(!hasTypeScriptServer)('what the editor asks (typescript-language
     expect(await manager.ask({ ...asked, column: 27, feature: 'rename', newName: 'x' })).toEqual({ files: [] })
     expect(await manager.ask({ root: dir, path: page, line: 1, column: 10, feature: 'definition' })).toEqual({})
   }, 120_000)
+
+  // Playwright's tests beside a .NET solution, a plain JavaScript project
+  for (const kind of ['in a repository', 'in a folder without Git']) {
+    it(`finds the uses in files that no tsconfig.json lists, and renames in all of them, ${kind}`, async () => {
+      dir = realpathSync(mkdtempSync(join(tmpdir(), 'nexgile-lsp-loose-')))
+      const put = (name: string, text: string): string => {
+        const path = join(dir, name)
+        mkdirSync(dirname(path), { recursive: true })
+        writeFileSync(path, text)
+        return path
+      }
+      const helpersText = 'export function emptyCart(page: string): string {\n  return page\n}\nexport default emptyCart\n'
+      const helpers = put('e2e/cart-helpers.ts', helpersText)
+      const cartText = "import { emptyCart } from './cart-helpers'\nemptyCart('a')\n"
+      const cart = put('e2e/cart.spec.ts', cartText)
+      // One with a mistake of its own: nobody opened it, so its problem belongs in no list
+      const checkout = put('e2e/checkout 🎁.spec.ts', "import { emptyCart } from './cart-helpers'\nconst count: number = 'three'\nemptyCart('b')\n")
+      put('e2e/deep/staff.spec.js', "import { emptyCart } from '../cart-helpers'\nemptyCart('c')\n")
+      put('e2e/other.spec.ts', "import clear from './cart-helpers'\nclear('d')\n")
+      put('e2e/unrelated.spec.ts', 'const emptyCart = 1\nexport { emptyCart }\n')
+      put('node_modules/shop/index.ts', "import { emptyCart } from '../../e2e/cart-helpers'\nemptyCart('e')\n")
+      if (kind === 'in a repository') execFileSync('git', ['init', '-q', dir])
+      recorder = new Recorder()
+      const { manager } = recorder
+      const show = (path: string) => path.slice(dir.length + 1).replaceAll('\\', '/')
+      manager.didOpen('client-1', { root: dir, path: helpers, languageId: 'typescript', version: 1, text: helpersText })
+      manager.didOpen('client-1', { root: dir, path: cart, languageId: 'typescript', version: 1, text: cartText })
+
+      const asked = { root: dir, path: helpers, line: 1, column: 20 }
+      const uses = (await manager.ask({ ...asked, feature: 'references' })).places!
+      expect([...new Set(uses.map(use => show(use.path)))].sort()).toEqual(['e2e/cart-helpers.ts', 'e2e/cart.spec.ts', 'e2e/checkout 🎁.spec.ts', 'e2e/deep/staff.spec.js', 'e2e/other.spec.ts'])
+
+      const renamed = (await manager.ask({ ...asked, feature: 'rename', newName: 'clearCart' })).files!
+      expect(renamed.map(file => [show(file.path), file.edits.length]).sort()).toEqual([['e2e/cart-helpers.ts', 2], ['e2e/cart.spec.ts', 2], ['e2e/checkout 🎁.spec.ts', 2], ['e2e/deep/staff.spec.js', 2]])
+
+      // The editor opens one of them: its text counts now, not the one on disk, and its problems are shown
+      expect(recorder.diagnostics.filter(d => d.path === checkout)).toEqual([])
+      manager.didOpen('client-1', { root: dir, path: checkout, languageId: 'typescript', version: 1, text: "import { emptyCart } from './cart-helpers'\nconst count: number = 'three'\n" })
+      await recorder.waitFor(() => recorder!.latest(checkout, 'typescript')?.diagnostics.length, 'the problem of the open file')
+      expect((await manager.ask({ ...asked, feature: 'rename', newName: 'clearCart' })).files!.find(file => file.path === checkout)!.edits).toHaveLength(1)
+    }, 120_000)
+  }
 
   it('formats the text the editor holds, not the one on disk', async () => {
     dir = mkdtempSync(join(tmpdir(), 'nexgile-lsp-format-'))

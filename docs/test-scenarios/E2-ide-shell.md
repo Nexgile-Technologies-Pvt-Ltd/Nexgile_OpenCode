@@ -343,6 +343,7 @@ Test scenarios for issues #18 to #28. See [README.md](README.md) for how to run 
 | 28.11 | Corner: a repository with thousands of problems in hundreds of files, reported one file after the other | The window keeps answering; the counts follow in steps; the list draws its first 200 rows and more as it is scrolled | unit editor-status, problems-view |
 | 28.12 | Corner: a file in a language without a server, such as C# | The Problems view says that no language server checks it; "Add a language server" opens Settings, Editor, which shows how | unit language-unserved, by hand with csharp-ls |
 | 28.13 | Corner: packages restored while a server runs that reads them only at its start; "Restart" in the Problems view | The server ends and starts again, what it had reported goes, and the new errors come | unit lsp-manager.integration, language-unserved |
+| 28.14 | Corner: Shift+F12 and F2 in TypeScript or JavaScript that no `tsconfig.json` or `jsconfig.json` speaks for (Playwright tests beside a .NET solution) | The uses in closed files are listed and renamed too; problems of files that nobody opened are not shown | unit loose-files, lsp-manager.integration |
 
 **End-to-end tests (real app)**
 

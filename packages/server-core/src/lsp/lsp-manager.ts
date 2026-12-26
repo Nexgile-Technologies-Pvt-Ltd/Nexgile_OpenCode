@@ -21,8 +21,9 @@ import type {
 import { DiskChanges, FILE_CHANGED } from './disk-changes'
 import { joinAnswers } from './features'
 import { LanguageServer, type LanguageServerOptions } from './language-server'
+import { looseFilesWith, nameAt } from './loose-files'
 import { serverHandles, type LanguageServerSpec } from './servers'
-import { applyContentChanges, type OpenDocument } from './text-document'
+import { applyContentChanges, offsetAt, type OpenDocument } from './text-document'
 import { fileUri } from './uri'
 
 /** What a document larger than `maxDocumentBytes` is refused with (RUN-13). */
@@ -247,12 +248,21 @@ export class LspManager {
     const servers = [...document.servers].flatMap(serverKey => this.servers.get(serverKey)?.server ?? [])
     if (request.feature === 'rename' || request.feature === 'format') {
       for (const server of servers) {
-        const answer = await server.ask(document, request)
+        const answer = await server.ask(document, request, await this.looseFiles(server.spec, document, request))
         if (answer) return answer
       }
       return {}
     }
-    return joinAnswers((await Promise.all(servers.map(server => server.ask(document, request)))).filter(answer => answer !== null))
+    return joinAnswers((await Promise.all(servers.map(async server =>
+      server.ask(document, request, await this.looseFiles(server.spec, document, request))))).filter(answer => answer !== null))
+  }
+
+  /** For a question about uses in other files: the files that the server would not know of (loose-files.ts). */
+  private async looseFiles(spec: LanguageServerSpec, document: OpenDocument, request: LspAskRequest): Promise<OpenDocument[]> {
+    if (!spec.projectFiles || (request.feature !== 'references' && request.feature !== 'rename') || !request.line || !request.column) return []
+    const name = nameAt(document.text, offsetAt(document.text, request.line, request.column))
+    const files = await looseFilesWith({ root: document.root, path: document.path, name, extensions: spec.extensions, projectFiles: spec.projectFiles })
+    return files.map(({ path, text }) => ({ root: document.root, path, uri: fileUri(path), languageId: '', version: 0, text, owners: new Set(), servers: new Set() }))
   }
 
   didClose(clientId: string, root: string, path: string): void {

@@ -34,6 +34,11 @@ export interface LanguageServerSpec {
   /** It notices by itself what changes on disk; the others are told (disk-changes.ts) */
   watchesFiles?: boolean
   /**
+   * The files that tell it which files belong together. It knows a file with none of them in its folder or above only
+   * when it is open, so such files are opened for a question about uses in other files (loose-files.ts)
+   */
+  projectFiles?: string[]
+  /**
    * What it logs when the program behind it was killed, with the signal as the first group: it stays up then, and
    * answers every question with nothing and every file with no problems
    */
@@ -68,11 +73,12 @@ export const PYTHON_SERVER_ID = 'python'
 
 const TS_LANGUAGES = ['typescript', 'javascript', 'typescriptreact', 'javascriptreact']
 const TS_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']
+const TS_PROJECT_FILES = ['tsconfig.json', 'jsconfig.json']
 /** typescript-language-server ends with tsserver when that ends with a code, and not when it is killed (out of memory) */
 const TSSERVER_KILLED = /\[tsserver\] Exited\. Code: null\. Signal: (SIG[A-Z0-9]+)$/
 
 function typescriptServer(ctx: ServerResolveContext): LanguageServerSpec {
-  const base = { id: TYPESCRIPT_SERVER_ID, name: 'TypeScript', args: [] as string[], languages: TS_LANGUAGES, extensions: TS_EXTENSIONS, watchesFiles: true, killedInside: TSSERVER_KILLED }
+  const base = { id: TYPESCRIPT_SERVER_ID, name: 'TypeScript', args: [] as string[], languages: TS_LANGUAGES, extensions: TS_EXTENSIONS, watchesFiles: true, projectFiles: TS_PROJECT_FILES, killedInside: TSSERVER_KILLED }
   const serverDir = ctx.findPackage('typescript-language-server')
   const cli = serverDir ? join(serverDir, 'lib', 'cli.mjs') : null
   if (!cli || !existsSync(cli)) return { ...base, command: null, unavailable: 'typescript-language-server is missing from this installation' }

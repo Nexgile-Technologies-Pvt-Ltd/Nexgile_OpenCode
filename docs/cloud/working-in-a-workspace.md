@@ -38,9 +38,10 @@ it find the repositories by themselves:
   Python, F12 goes to a definition in another file, Shift+F12 lists the uses in the repository, and F2 renames in all
   of its files: open files keep the change unsaved, the others are saved. In TypeScript, press F2 where the name is
   defined (F12 goes there): on a name that the file imports, F2 changes it in that file only and writes `as` into the
-  import. A file that the `tsconfig.json` excludes, such as a test, is not renamed unless it is open. No server checks
-  files in other languages, such as C# or Go: **Problems** says so when one is open. Build them in the terminal, or let
-  the agent do it.
+  import. A file that the `tsconfig.json` excludes, such as a test, is not renamed unless it is open. Files with no
+  `tsconfig.json` or `jsconfig.json` in their folder or above count too, open or not: up to 300 that mention the name,
+  those that import the file first. No server checks files in other languages, such as C# or Go: **Problems** says so
+  when one is open. Build them in the terminal, or let the agent do it.
 - **Run and Debug** lists the configurations of every repository's `.vscode/launch.json`, with the repository's name when
   more than one has some. It debugs JavaScript, TypeScript and Python without anything to install: a Python program
   runs with the virtual environment (`.venv` or `venv`) of its folder or one above, which needs no `debugpy`. It names
