@@ -15,6 +15,9 @@
  *   sibling; either gives it the next free id at its new level and moves the lines it owns (meta and detail lines)
  *   with it. A task with sub-tasks, or one that is not the last sub-task, keeps its place (nothing would be
  *   renumbered silently).
+ * - Backspace or Delete in an emptied task line takes the line away together with its meta lines, and a selection that ends
+ *   in another task's line is deleted so that each task keeps its own (`deleteInTasks`): left where they are, the work item
+ *   and the requirements of the line that goes would belong to the task above.
  * - The box cycles pending → in progress → done → pending; queued (`[~]`, written by the Conductor) is shown as
  *   "Queued" and is never offered: a click on it starts it (in progress).
  * - Two people pressing Enter at the end of the same task at once each write the same next id; after sync the later
@@ -24,8 +27,8 @@
  * Pure functions on ProseMirror state, so they are tested without a browser.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
-import { N, insertTask, leaveList, readSpecTasks, removeTask, setTaskMeta, setTaskState, splitListLine, type SpecTaskNode, type TaskStateChar } from '@nexgile/spec-editor'
+import { Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { deleteAcrossTasks, N, insertTask, leaveList, readSpecTasks, removeTask, removeTaskLine, setTaskMeta, setTaskState, splitListLine, type SpecTaskNode, type TaskStateChar } from '@nexgile/spec-editor'
 import { taskLineIndent } from '@nexgile/spec-editor/serialize'
 
 type Dispatch = ((tr: Transaction) => void) | undefined
@@ -114,6 +117,28 @@ export function enterInListLine(state: EditorState, dispatch: Dispatch): boolean
   if (place === null) return false
   tr.setSelection(TextSelection.create(tr.doc, place + 1))
   dispatch(tr.scrollIntoView())
+  return true
+}
+
+/**
+ * Backspace (`direction` -1) and Delete (1) where a task line goes: an empty one, or one that a selection across lines of
+ * the plan ends in. Everything else stays with the editor's own keys. A cut is the same with a selection.
+ */
+export function deleteInTasks(state: EditorState, dispatch: Dispatch, direction: 1 | -1): boolean {
+  const { from, to, empty } = state.selection
+  const tr = state.tr
+  if (empty) {
+    const line = taskLineAtSelection(state)
+    if (!line || line.node.content.size > 0 || !removeTaskLine(tr, line.pos)) return false
+    const near = tr.doc.resolve(Math.min(line.pos, tr.doc.content.size))
+    tr.setSelection(Selection.findFrom(near, direction, true) ?? Selection.near(near, direction))
+  } else {
+    if (!(state.selection instanceof TextSelection)) return false
+    const cursor = deleteAcrossTasks(tr, from, to)
+    if (cursor === null) return false
+    tr.setSelection(TextSelection.create(tr.doc, cursor))
+  }
+  dispatch?.(tr.scrollIntoView())
   return true
 }
 

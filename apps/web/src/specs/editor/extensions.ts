@@ -57,7 +57,7 @@ import { createSourceBlockView } from './nodes/SourceBlockView'
 import { frontMatterGuardPlugin } from '../product-docs/front-matter-guard'
 import { coalescedAwareness, type CaretAwareness } from './presence'
 import { caretLabelColours, pasteByteLimit, pasteRefusal } from './status'
-import { addTypedDetail, cycleTaskState, dropTypedTaskStart, duplicateTasks, enterInListLine, enterInTask, indentTask, startTaskAt, taskLineAtSelection, useNextFreeId } from './task-ids'
+import { addTypedDetail, cycleTaskState, deleteInTasks, dropTypedTaskStart, duplicateTasks, enterInListLine, enterInTask, indentTask, startTaskAt, taskLineAtSelection, useNextFreeId } from './task-ids'
 import { checkDecorationsPlugin } from '../checks/CheckDecorations'
 import { criterionNumbersPlugin } from '../checks/criterion-numbers'
 import { insertEarsSlashPlugin } from '../checks/InsertEarsMenu'
@@ -196,13 +196,30 @@ const SpecTaskKeys = Extension.create({
         key: new PluginKey('specTaskStart'),
         props: {
           handleTextInput: (view, from, to, text) => editor.isEditable && !view.composing && [startTaskAt, dropTypedTaskStart, addTypedDetail].some(rule => rule(view.state, view.dispatch, from, to, text)),
+          handleDOMEvents: {
+            // a cut across task lines: the text goes to the clipboard as with the editor's own cut, then the lines go as with Backspace
+            cut: (view, event) => {
+              if (!editor.isEditable || isSuggesting(view.state) || !event.clipboardData || !deleteInTasks(view.state, undefined, -1)) return false
+              const { dom, text } = view.serializeForClipboard(view.state.selection.content())
+              event.preventDefault()
+              event.clipboardData.clearData()
+              event.clipboardData.setData('text/html', dom.innerHTML)
+              event.clipboardData.setData('text/plain', text)
+              return deleteInTasks(view.state, view.dispatch, -1)
+            },
+          },
         },
       }),
     ]
   },
   addKeyboardShortcuts() {
     const editable = () => this.editor.isEditable
+    const deleteKey = (direction: 1 | -1) => () => editable() && deleteInTasks(this.editor.state, this.editor.view.dispatch, direction)
     return {
+      Backspace: deleteKey(-1),
+      'Mod-Backspace': deleteKey(-1),
+      Delete: deleteKey(1),
+      'Mod-Delete': deleteKey(1),
       Enter: ({ editor }) => editable() && (startMetaEdit(editor.view) || enterInTask(editor.state, editor.view.dispatch) || enterInListLine(editor.state, editor.view.dispatch)),
       Tab: ({ editor }) => editable() && indentTask(editor.state, editor.view.dispatch, 1),
       'Shift-Tab': ({ editor }) => editable() && indentTask(editor.state, editor.view.dispatch, -1),

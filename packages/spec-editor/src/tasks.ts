@@ -527,6 +527,61 @@ export function removeTask(tr: Transaction, taskId: string): boolean {
   return true
 }
 
+/**
+ * Remove the task line at `pos` and the meta lines that say something about it (its work item, its requirements, what it
+ * waits for): left behind, they would speak of the task above. Its detail lines and sub-tasks stay. False when no task line
+ * stands there.
+ */
+export function removeTaskLine(tr: Transaction, pos: number): boolean {
+  const task = walkTasks(tr.doc).byPos.get(pos)
+  if (!task) return false
+  removeLines(tr, task.listPos, [pos, ...task.meta.filter((meta) => meta.listPos === task.listPos).map((meta) => meta.pos)].sort((a, b) => a - b))
+  return true
+}
+
+/**
+ * Delete a selection that starts in one line of a task list and ends in a later task line of the same list, as a person
+ * means it: the text goes, one of the two lines stays with the text that is left, and the line that goes takes its meta
+ * lines along, so that a task never gets the work item or the requirements of another. The first line stays, with its meta
+ * lines, unless the selection starts before its text and text of the last line is left: then the last one does.
+ * Returns where the cursor belongs, or null when the selection is another one.
+ */
+export function deleteAcrossTasks(tr: Transaction, from: number, to: number): number | null {
+  const $from = tr.doc.resolve(from)
+  const $to = tr.doc.resolve(to)
+  const list = $from.node(-1)
+  if (!list || list.type.name !== N.specTaskList || $from.parent === $to.parent) return null
+  if ($to.depth !== $from.depth || $to.node(-1) !== list || $to.before(-1) !== $from.before(-1) || $to.parent.type.name !== N.specTaskItem) return null
+  if ($from.parent.type.name !== N.specTaskItem && $from.parent.type.name !== N.specListLine) return null
+  const listPos = $from.before(-1)
+  const walk = walkTasks(tr.doc)
+  const last = walk.byPos.get($to.before())
+  if (!last) return null
+  const rest = $to.parent.content.cut($to.parentOffset)
+  const lastStays = $from.parentOffset === 0 && rest.size > 0
+  const first = walk.byPos.get($from.before()) ?? walk.tasks.filter((task) => task.listPos === listPos && task.index < $from.index(-1)).at(-1)
+  const kept = new Set((lastStays ? last : first)?.meta.map((meta) => meta.pos))
+  const gone = (lastStays ? walk.byPos.get($from.before()) : last)?.meta.filter((meta) => meta.listPos === listPos).map((meta) => meta.pos) ?? []
+  const lines: number[] = []
+  list.forEach((_line, offset, index) => {
+    const pos = listPos + 1 + offset
+    if ((index >= $from.index(-1) && index <= $to.index(-1) && !kept.has(pos)) || gone.includes(pos)) lines.push(pos)
+  })
+  const stays = lastStays ? $to.before() : $from.before()
+  const remove = lines.filter((pos) => pos !== stays)
+  const start = tr.steps.length
+  if (lastStays) tr.delete($to.start(), to)
+  else {
+    tr.delete(from, $from.end())
+    if (rest.size > 0) tr.insert(from, rest)
+  }
+  const mapped = remove.map((pos) => tr.mapping.slice(start).map(pos, 1))
+  const cursor = lastStays ? $to.start() : from
+  const text = tr.steps.length
+  removeLines(tr, listPos, mapped)
+  return tr.mapping.slice(text).map(cursor)
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Lines in a task list, with the text between them
 

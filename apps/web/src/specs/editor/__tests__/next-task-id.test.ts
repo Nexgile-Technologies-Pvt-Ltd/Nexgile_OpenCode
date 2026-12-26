@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { EditorState, TextSelection, type Transaction } from '@tiptap/pm/state'
 import { parseSpecMarkdown, readSpecTasks, serializeSpecDoc, specSchema } from '@nexgile/spec-editor'
 import { markdownSlice, pasteTransaction } from '../smart-paste'
-import { addTypedDetail, cycleTaskState, dropTypedTaskStart, duplicateTasks, enterInListLine, enterInTask, indentTask, nextTaskState, startTaskAt, useNextFreeId } from '../task-ids'
+import { addTypedDetail, cycleTaskState, deleteInTasks, dropTypedTaskStart, duplicateTasks, enterInListLine, enterInTask, indentTask, nextTaskState, startTaskAt, useNextFreeId } from '../task-ids'
 
 const PLAN = [
   '# Implementation Plan',
@@ -373,5 +373,92 @@ describe('tasks pasted into a task list', () => {
     const own = paste(at(stateOf('- [ ] 1. A\n- [ ] 2.\n  - _Requirements: 1.2_\n'), '2'), TWO)
     expect(readSpecTasks(own.doc).filter(t => t.requirements.includes('1.2'))).toHaveLength(1)
     expect(readSpecTasks(paste(at(stateOf(PLAN), '3'), TWO).doc).map(t => t.title)).toContain('Write the docs')
+  })
+})
+
+describe('Backspace, Delete and a cut where a task line goes', () => {
+  const ITEMS = [
+    '# Plan',
+    '',
+    '- [x] 1. Copy the old data',
+    '  - _Requirements: 1.1_',
+    '  - _Item: SCR-1_',
+    '- [ ] 2. Rehearse on a copy ☎',
+    '  - Keep the old copy',
+    '  - _Requirements: 2.1_',
+    '  - _Item: SCR-2_',
+    '  - [ ] 2.1 Count the rows',
+    '    - _Item: SCR-3_',
+    '- [ ] 3. Prepare the way back',
+    '  - _Item: SCR-4_',
+    '',
+  ].join('\n')
+  const without = (...lines: string[]): string => ITEMS.split('\n').filter(line => !lines.includes(line)).join('\n')
+  /** From `offset` in the title of `id` to `toOffset` in the title of `toId` (undefined: its end). */
+  const between = (id: string, offset: number | undefined, toId: string, toOffset?: number, markdown = ITEMS): EditorState => {
+    const state = stateOf(markdown)
+    const place = (which: string, o?: number) => at(state, which, o).selection.from
+    return state.apply(state.tr.setSelection(TextSelection.create(state.doc, place(id, offset), place(toId, toOffset))))
+  }
+  const deleted = (state: EditorState, direction: 1 | -1 = -1) => {
+    const result = run(state, (s, d) => deleteInTasks(s, d, direction))
+    result.state.doc.check()
+    return { ...result, markdown: markdownOf(result.state), before: result.state.selection.$from.parent.textContent.slice(0, result.state.selection.$from.parentOffset) }
+  }
+  const emptied = (id: string) => {
+    const state = between(id, 0, id)
+    return state.apply(state.tr.deleteSelection())
+  }
+
+  test('an emptied line goes with its work item and its requirements; its details and sub-tasks stay', () => {
+    const { markdown, taken, before, state } = deleted(emptied('2'))
+    expect(taken).toBe(true)
+    expect(markdown).toBe(without('- [ ] 2. Rehearse on a copy ☎', '  - _Requirements: 2.1_', '  - _Item: SCR-2_'))
+    // the cursor stands at the end of the text above
+    expect(before).toBe('Copy the old data')
+    // nothing of the line that went belongs to the task above
+    expect(readSpecTasks(state.doc).map(task => [task.id, task.meta])).toEqual([['1', { requirements: ['1.1'], item: ['SCR-1'] }], ['2.1', { item: ['SCR-3'] }], ['3', { item: ['SCR-4'] }]])
+  })
+
+  test('Delete in an emptied line goes on with the line below, and the last line of a list can go', () => {
+    expect(deleted(emptied('2'), 1).state.selection.$from.parent.textContent).toBe('Keep the old copy')
+    const last = deleted(emptied('3'), 1)
+    expect(last.markdown).toBe(without('- [ ] 3. Prepare the way back', '  - _Item: SCR-4_'))
+    const only = stateOf('- [ ] 1. \n  - _Item: SCR-9_\n')
+    expect(deleted(at(only, '1')).markdown.trim()).toBe('')
+  })
+
+  test('a line with text, or a cursor outside the plan, stays with the editor', () => {
+    expect(deleted(at(stateOf(ITEMS), '2', 0)).taken).toBe(false)
+    expect(deleted(at(stateOf(ITEMS), '2')).taken).toBe(false)
+    expect(deleted(between('2', 1, '2', 5)).taken).toBe(false)
+    const heading = stateOf(ITEMS)
+    expect(deleted(heading.apply(heading.tr.setSelection(TextSelection.create(heading.doc, 1)))).taken).toBe(false)
+  })
+
+  test('from the end of one task to the end of the next: the next goes, the first keeps its own item', () => {
+    const { markdown, before } = deleted(between('2.1', undefined, '3'))
+    expect(markdown).toBe(without('- [ ] 3. Prepare the way back', '  - _Item: SCR-4_'))
+    expect(before).toBe('Count the rows')
+  })
+
+  test('from the start of one task to the start of a later one: the later one stays, with its own item', () => {
+    const { markdown, before, state } = deleted(between('2', 0, '3', 0))
+    expect(markdown).toBe(without(...ITEMS.split('\n').slice(5, 11)))
+    expect([before, state.selection.$from.parent.textContent]).toEqual(['', 'Prepare the way back'])
+  })
+
+  test('from the middle of one task to the middle of another: one line with the item of the first', () => {
+    const { markdown, before } = deleted(between('1', 9, '3', 8))
+    expect(markdown).toBe(['# Plan', '', '- [x] 1. Copy the the way back', '  - _Requirements: 1.1_', '  - _Item: SCR-1_', ''].join('\n'))
+    expect(before).toBe('Copy the ')
+  })
+
+  test('from a detail line into the next task: the task that goes takes its item along', () => {
+    const state = stateOf(ITEMS)
+    let detail = 0
+    state.doc.descendants((node, pos) => { if (node.textContent === 'Keep the old copy' && node.isTextblock) detail = pos + 1 + 'Keep the old'.length })
+    const { markdown } = deleted(state.apply(state.tr.setSelection(TextSelection.create(state.doc, detail, at(state, '2.1').selection.from))))
+    expect(markdown).toBe(without('  - [ ] 2.1 Count the rows', '    - _Item: SCR-3_').replace('Keep the old copy', 'Keep the old'))
   })
 })

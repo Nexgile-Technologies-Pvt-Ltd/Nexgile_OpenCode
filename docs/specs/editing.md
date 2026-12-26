@@ -71,6 +71,12 @@ a block of code (`mermaid` draws a diagram). Within a line, `**bold**`, `*slante
 `：` or `“` (`**注意：**每人限一张`); GitHub shows the stars of such a passage. Ctrl+Z right after takes it back to what you
 typed. To leave a block of code, press ArrowDown on its last line or Ctrl+Enter.
 
+### Task lines
+
+In a `tasks.md`, Backspace or Delete in an emptied task line takes the line away together with its `_Requirements:`,
+`_Depends:` and `_Item:` lines; its detail lines and sub-tasks stay. A selection that goes on into another task is deleted
+(also with a cut) so that the task that is left keeps its own requirements and its own work item.
+
 ### Numbered lists
 
 Backspace in an empty item takes it out of its list, and Backspace once more takes the line away: the items above and
