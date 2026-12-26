@@ -183,6 +183,8 @@ describe('the headings of a table that is of none of the three tools', () => {
   test('everyday names are proposed, and none of the tools is guessed from them', async () => {
     const byHand = await importOf(bytesOf(csv([['Key', 'Title', 'Step', 'Expected'], ['A-1', 'Pay', 'Press Pay', 'Paid']], ',')))
     expect([byHand.tool, byHand.mapping?.columns, byHand.mapping?.steps]).toEqual(['', { key: 'Key', title: 'Title', action: 'Step', expected: 'Expected' }, 'row'])
+    // A column called as the field is here is that field, also in a file of a tool that says it otherwise
+    expect(proposeMapping(['Id', 'Name', 'Folder', 'Test Step Description'], 'qTest').columns).toMatchObject({ key: 'Id', title: 'Name', folder: 'Folder' })
     // docs of TestRail, "Exporting test cases": one cell with all steps, or a row for each
     expect(proposeMapping(['ID', 'Title', 'Preconditions', 'References', 'Section', 'Steps', 'Expected Result'], null)).toMatchObject({
       columns: { key: 'ID', title: 'Title', preconditions: 'Preconditions', refs: 'References', folder: 'Section', action: 'Steps', expected: 'Expected Result' }, steps: 'cell',

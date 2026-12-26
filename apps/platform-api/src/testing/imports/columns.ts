@@ -54,7 +54,7 @@ const PRESETS: Readonly<Record<TestImportTool, Names>> = {
  */
 const EVERYDAY: Names = {
   title: ['title', 'testcasetitle', 'testtitle'],
-  folder: ['section', 'suite', 'testsuite'],
+  folder: ['folder', 'folderpath', 'section', 'suite', 'testsuite'],
   preconditions: ['prerequisites'],
   action: ['stepsstep', 'steps', 'step', 'action'],
   expected: ['stepsexpectedresult', 'expectedresult', 'expectedresults', 'expected'],
