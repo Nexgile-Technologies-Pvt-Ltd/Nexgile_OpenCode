@@ -107,6 +107,16 @@ export const helper: Phrase = (value, say) => {
   const { agent, hands_over: objects } = fieldsOf(value)
   return itemsOf(objects).length > 0 ? say.t('studio.changes.value.helperWrites', { name: raw(agent), objects: formatList(itemsOf(objects).map(raw)) }) : raw(agent)
 }
+/** What an agent keeps, for whom and for how long. */
+export const memory: Phrase = (value, say) => {
+  const { about, what, keep } = fieldsOf(value)
+  return say.t(has(about) ? 'studio.changes.value.memoryAbout' : 'studio.changes.value.memory', { what: raw(what), about: raw(about), keep: duration(keep, say) })
+}
+/** What an agent remembers when a test begins. */
+export const remembered: Phrase = (value, say) => {
+  const { agent, about, text } = fieldsOf(value)
+  return say.t(has(about) ? 'studio.changes.value.rememberedAbout' : 'studio.changes.value.remembered', { agent: raw(agent), about: raw(about), text: raw(text) })
+}
 export const team: Phrase = (value, say) => formatList(itemsOf(fieldsOf(value).helpers).map((one) => helper(one, say))) || MISSING
 
 // --- The shape of data ------------------------------------------------------------------------------------------------------------------

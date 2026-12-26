@@ -436,6 +436,10 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
 `, '')],
   },
   {
+    code: 'MEMORY_WITHOUT_SUBJECT', name: 'nobody-knows-whose-memory-it-is', base: 'credit', at: { file: 'agents/orders.yaml', path: 'memory.about' },
+    changes: [swap('agents/orders.yaml', 'input:\n', 'memory: { about: customerNumber, what: How the customer wants to get the goods., keep: 180d }\ninput:\n')],
+  },
+  {
     code: 'TEAM_GIVES_TOO_MUCH', name: 'a-reader-gets-the-right-to-write', base: 'credit', at: { file: LEAD, path: 'team.helpers[0].hands_over[0]' },
     changes: [swap(LEAD, '{ agent: payments }', '{ agent: payments, hands_over: [customer] }')],
   },

@@ -28,6 +28,8 @@ import type { ToRepair } from './model-step.ts'
 import type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './prompt.ts'
 import type { SameQuestions } from './same-questions.ts'
 import type { SourceAnswers } from '../knowledge/answers.ts'
+import type { AgentMemory } from '../agent-memory/index.ts'
+import type { StepMemory } from './memory-step.ts'
 
 /** A read or an action that the agent's file names. */
 export interface StepTool {
@@ -58,6 +60,8 @@ export interface AgentStepRequest {
     /** Exactly the rules that it names as tools. */
     rules: readonly StepRule[]
     skills: readonly StepSkill[]
+    /** What it remembers from one case for the next one. */
+    memory?: StepMemory
     /** The agents that it may ask, and how many of them work side by side. */
     team?: { helpers: readonly StepHelper[]; atOnce: number }
     /** The names of tools as the instructions write them, where the model knows them by another one. */
@@ -126,6 +130,8 @@ export interface AgentStepServices {
   sources: SourceAnswers
   /** The files that people gave with an answer in this case. */
   files: CaseFiles
+  /** What agents remember from one case for the next one. */
+  memory: AgentMemory
 }
 
 export type AgentStepFailure =

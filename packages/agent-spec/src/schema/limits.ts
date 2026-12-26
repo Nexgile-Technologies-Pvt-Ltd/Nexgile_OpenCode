@@ -102,6 +102,9 @@ export const PACKAGE_LIMITS = {
   expectations: 100,
   /** Characters of one text that a test brings along: a document with which it begins, a file that a person gives, a text of its input. */
   documentText: 100_000,
+  /** The longest text that an agent remembers as one entry, and the most entries about one subject. */
+  memoryText: 2_000,
+  memoryEntries: 200,
   /** The longest duration, in days. */
   days: 3_650,
   /** The longest time for the answer of a person, in days. The shortest is a minute. */

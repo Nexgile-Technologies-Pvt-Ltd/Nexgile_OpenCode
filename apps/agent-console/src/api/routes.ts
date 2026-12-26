@@ -1720,6 +1720,113 @@ export interface ApiRoutes {
       }>
     }
   }
+  /** What agents remember, the memory that changed last first, 50 at a time. Without those of tries. */
+  'memory.list': {
+    params: {
+      area: string
+    }
+    query: {
+      search?: string
+      package?: string
+      agent?: string
+      after?: string
+    }
+    body: undefined
+    answer: {
+      memories: Array<{
+        id: string
+        package: string
+        agent: string
+        about: {
+          field: string
+          is: "plain" | "hidden" | "long"
+          value: string | null
+        } | null
+        entries: number
+        changedAt: string
+      }>
+      next: string | null
+      agents: Array<{
+        package: string
+        agent: string
+      }>
+    }
+  }
+  /** What an agent remembers about one subject: each entry, the newest first, with what stood there before. */
+  'memory.get': {
+    params: {
+      area: string
+      memory: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      package: string
+      agent: string
+      about: {
+        field: string
+        is: "plain" | "hidden" | "long"
+        value: string | null
+      } | null
+      entries: Array<{
+        number: number
+        versions: Array<{
+          version: number
+          text: string
+          at: string
+          until: string
+          run: string | null
+          by: {
+            id: string
+            name: string | null
+          } | null
+          reason: string | null
+        }>
+      }>
+    }
+  }
+  /** Puts an entry right. What stood there before stays in its history. Refused (`conflict`): `changed`, when it is another version by now, and `hidden`, when the text holds a value that the area hides. */
+  'memory.correct': {
+    params: {
+      area: string
+      memory: string
+      number: string
+    }
+    query: undefined
+    body: {
+      version: number
+      text: string
+      reason: string
+    }
+    answer: null
+  }
+  /** Deletes an entry with everything that stood in it before. */
+  'memory.delete_entry': {
+    params: {
+      area: string
+      memory: string
+      number: string
+    }
+    query: undefined
+    body: {
+      version: number
+      reason: string
+    }
+    answer: null
+  }
+  /** Deletes everything that this agent remembers about this subject. */
+  'memory.delete': {
+    params: {
+      area: string
+      memory: string
+    }
+    query: undefined
+    body: {
+      reason: string
+    }
+    answer: null
+  }
   /** The reads and actions whose tool is not the approved one any more, the newest first, 100 at most. None of them is used until its owner confirms the new tool. */
   'tools.list_changes': {
     params: {
@@ -4009,6 +4116,11 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'pages.find': { method: 'POST', path: '/api/v1/areas/{area}/pages/find', roles: ['*'] },
   'pages.read': { method: 'GET', path: '/api/v1/areas/{area}/pages/text', roles: ['*'] },
   'pages.answers': { method: 'GET', path: '/api/v1/areas/{area}/pages/answers', roles: ['*'] },
+  'memory.list': { method: 'GET', path: '/api/v1/areas/{area}/memory', roles: ['operator', 'auditor'] },
+  'memory.get': { method: 'GET', path: '/api/v1/areas/{area}/memory/{memory}', roles: ['operator', 'auditor'] },
+  'memory.correct': { method: 'PUT', path: '/api/v1/areas/{area}/memory/{memory}/entries/{number}', roles: ['operator'] },
+  'memory.delete_entry': { method: 'POST', path: '/api/v1/areas/{area}/memory/{memory}/entries/{number}/delete', roles: ['operator'] },
+  'memory.delete': { method: 'POST', path: '/api/v1/areas/{area}/memory/{memory}/delete', roles: ['operator'] },
   'tools.list_changes': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes', roles: ['*'] },
   'tools.get_change': { method: 'GET', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}', roles: ['*'] },
   'tools.confirm_change': { method: 'POST', path: '/api/v1/areas/{area}/tool-changes/{package}/{kind}/{entry}/confirm', roles: ['*'] },

@@ -156,6 +156,8 @@ wrong and may repair it twice, then the step fails. `budget` and `max_model_call
 without tools takes one call, and each use of a tool about one more. What the model reads, what each limit does and what
 each failure means stands in [agent-step.md](agent-step.md).
 
+With `memory`, an agent keeps something from one case for the next one. Whose memory it is, and what is never kept, stands in [memory.md](memory.md).
+
 With `team`, an agent can ask other agents of the package. How that is written and what it allows stands in [teams.md](teams.md).
 
 <!-- example: refund/agents/letter-reader.yaml -->
@@ -215,6 +217,10 @@ timeout: 5m
 | `tools` | yes | list: text | Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible. |
 | `knows` |  | list: text | Objects and rules that the agent is told about: "object:invoice". |
 | `skills` |  | list: text | Names of folders in skills/. |
+| `memory` |  | fields | What the agent remembers from one case for the next one. It gets the tools "recall" and "remember" for it. |
+| `memory.about` |  | text | The field of the input that says whom or what the memory is about, such as "customer_id". Each customer then has a memory of their own, and the model cannot ask for that of another one. Without it, all cases of the area share one memory. |
+| `memory.what` | yes | text | What the agent keeps, and what it does not: "How the customer wants to get invoices. No amounts and no complaints." |
+| `memory.keep` | yes | text | For how long, such as "180d". The time begins again when it is written anew. After it, the entry is deleted with its history. |
 | `input` |  | [shape](#shapes-of-data) of the type `object` | What a step gives to the agent. Without it, the agent gets only its instructions. |
 | `output` | yes | [shape](#shapes-of-data) of the type `object` | The shape of the answer. An answer of another shape is refused. |
 | `team` |  | fields | Only for an agent that asks others: its helpers, and what they may do. |
@@ -1488,6 +1494,10 @@ the step has to refuse it. The tests of rules and limits can be [made by a progr
 | `person.account` | yes | text | The name of their account at the business systems where each person has an account of their own. |
 | `person.roles` |  | list: text | Their roles, when a policy asks for them. |
 | `start` |  | by name: any value | What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them. |
+| `memory` |  | list: fields | What agents remember when the test begins. Without it, they remember nothing. |
+| `memory[].agent` | yes | text | A file in agents/ with "memory". |
+| `memory[].about` |  | text | Whom or what it is about: the value of the field that "about" names there, such as the number of the customer. |
+| `memory[].text` | yes | text | What the agent remembers. |
 | `input` | yes | by name: any value | The input of what is tested. For a file that a person gave, its name and its text, as in an answer. |
 | `answers` |  | list: fields | What people answer. |
 | `answers[].step` | yes | text | The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts. |

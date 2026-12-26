@@ -32,6 +32,7 @@ export interface StepPlace {
 /** What the events say about one step. */
 interface Told {
   rules: TryStep['rules']
+  memory: NonNullable<TryStep['memory']>
   models: TryStep['models']
   tools: Map<string, TryTool>
   asks: Map<string, TryAsk>
@@ -39,7 +40,7 @@ interface Told {
   /** Whether it has begun here, or only stands in the record as done. */
   hasBegun: boolean
 }
-const nothingTold = (): Told => ({ rules: [], models: [], tools: new Map(), asks: new Map(), leftOut: 0, hasBegun: false })
+const nothingTold = (): Told => ({ rules: [], memory: [], models: [], tools: new Map(), asks: new Map(), leftOut: 0, hasBegun: false })
 
 /** An agent that another one asked. */
 type Helper = Pick<TryStep, 'id' | 'input' | 'startedAt' | 'costUsd'> & { end: Pick<TryStep, 'state' | 'endedAt' | 'output' | 'problem'> | null }
@@ -171,6 +172,8 @@ export class TrySteps {
       }
       case 'rule.decided':
         return add(about(event.step), 'rules', { rule: event.rule, by: event.by, row: event.row?.slice(0, 300) ?? null, output: shown(event.output, L.toolValueBytes) })
+      case 'memory.used':
+        return add(about(event.step), 'memory', { does: event.does, entries: event.entries.slice(0, L.perStep), refused: event.refused, input: shown(event.input, L.toolValueBytes), output: shown(event.output, L.toolValueBytes) })
       case 'model.called': {
         const helper = helperAt(event.step)
         if (helper && event.costUsd !== null) helper.costUsd = sum([helper.costUsd, event.costUsd])
@@ -260,8 +263,8 @@ export class TrySteps {
 
 const NOTHING: ObjectData = { type: 'object', properties: {} }
 
-const toldOf = ({ rules, models, tools, asks, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'models' | 'tools' | 'asks' | 'leftOut'> =>
-  ({ rules: [...rules], models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], leftOut })
+const toldOf = ({ rules, memory, models, tools, asks, leftOut }: Told = nothingTold()): Pick<TryStep, 'rules' | 'memory' | 'models' | 'tools' | 'asks' | 'leftOut'> =>
+  ({ rules: [...rules], memory: [...memory], models: [...models], tools: [...tools.values()].map((one) => ({ ...one })), asks: [...asks.values()], leftOut })
 
 /** A value to look at: whole, or its beginning. */
 export function shown(value: Json, most: number): TryValue {
@@ -273,7 +276,7 @@ export function shown(value: Json, most: number): TryValue {
 
 const said = ({ code, message }: { code: string; message: string }) => ({ code: code.slice(0, 100), message: message.slice(0, L.text) })
 
-function add<K extends 'rules' | 'models'>(told: Told, what: K, entry: Told[K][number]): void {
+function add<K extends 'rules' | 'memory' | 'models'>(told: Told, what: K, entry: Told[K][number]): void {
   const all = told[what] as Array<Told[K][number]>
   all.push(entry)
   if (all.length > L.perStep) {

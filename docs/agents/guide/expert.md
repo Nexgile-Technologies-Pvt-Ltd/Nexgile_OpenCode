@@ -39,6 +39,8 @@ Do customers ask what stands in a manual, a price list or a policy? Open **Docum
 
 Does an answer go over several documents, such as "Which sites are touched when this supplier stops?" Open **Documents** and go on to **Facts out of the documents**. The assistant drafts what a document says, one fact at a time, and you approve each one beside its words. Studio also asks you when two documents cannot both be right and when two names could be the same thing. More: [Facts out of documents](../knowledge.md#facts-out-of-documents).
 
+Does an agent need to know something from an earlier case, such as what a customer calls "the usual one"? Give it a memory. You say what it keeps, about whom and for how long, and a memory never allows anything. More: [What agents remember](../memory.md).
+
 A document explains, it never decides: what an agent may do stands in the business map. More: [Documents of a package](../knowledge.md#documents-of-a-package).
 
 ## 4. Try it

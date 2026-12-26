@@ -1,0 +1,206 @@
+/**
+ * What agents remember from one case for the next one (#1773). docs/agents/memory.md says what holds for it.
+ *
+ * - The step says whose memory it is, from the input of the workflow, and never the model.
+ * - Nothing is written over. Who has read version 2 of an entry and wants to replace it hears when there is a version 3 by now.
+ * - What the area hides is never kept, and nothing out of a case that holds what looks like a hidden order.
+ */
+import { sameValueKey } from '../content-checks/find.ts'
+import { signsIn } from '../content-checks/signs.ts'
+import { createSealer, type Sealer } from '../content-checks/seal.ts'
+import type { Clock, ContentChecks, RunScope } from '../contracts/index.ts'
+import { spelled } from '../ledger/key.ts'
+import type { RuntimeKeys } from '../record/case-keys.ts'
+import {
+  addMemoryEntry, type AreaTx, findMemoryEntryOfCall, forgetHiddenValues, holdMemory, isRunMarked, isSaveable, isTryCase, listMemoryEntries, type MemoryEntryRow, type MemoryOwner, restsOnPerson, sha256, type Store,
+} from '../store/index.ts'
+import { chosenEntries } from './choose.ts'
+
+/** The most that one look gives. */
+export const MOST_RECALLED = 20
+export const MOST_ENTRIES = 200
+export const MOST_TEXT = 2_000
+/** A longer subject stands as its digest. */
+const MOST_SUBJECT = 300
+
+/** With these begins what stands in place of a subject. A subject that begins so itself stands as its digest: nobody gets into another memory by its name. */
+export const HIDDEN = 'hidden:'
+export const LONG = 'sha256:'
+
+/** Whose memory it is, as the step knows it. */
+export interface MemoryPlace {
+  scope: RunScope
+  package: string
+  agent: string
+  /** The field of the input, and its value with signs in place of what the area hides. Null: one memory for all cases of the area. */
+  about: { field: string; value: string } | null
+}
+
+export interface MemoryEntry {
+  number: number
+  version: number
+  text: string
+  at: string
+}
+
+export interface Recalled {
+  /** The number of the memory, or null as long as it is empty. */
+  memory: string | null
+  entries: MemoryEntry[]
+  /** How many there are. */
+  all: number
+}
+
+export interface Remember {
+  text: string
+  replaces: { number: number; version: number } | null
+  keepMs: number
+  requestKey: string
+  /** What the model has seen, and the reads of the package that use the own access of a person. */
+  observationIds: readonly string[]
+  personalReads: readonly string[]
+}
+
+export type Remembered =
+  | { kind: 'kept'; memory: string; number: number; version: number }
+  /** The same text stands there already. */
+  | { kind: 'known'; memory: string; number: number; version: number }
+  /** Somebody else was faster. */
+  | { kind: 'changed'; memory: string; now: MemoryEntry }
+  | { kind: 'refused'; why: 'not_there' | 'full' | 'hidden' | 'marked' | 'of_a_person' }
+
+/** What an agent step needs. */
+export interface AgentMemory {
+  /** Reads. Without words, the newest entries. */
+  recall(place: MemoryPlace, words: string | null): Promise<Recalled>
+  /** The same call writes once, however often it comes. */
+  remember(place: MemoryPlace, what: Remember): Promise<Remembered>
+}
+
+export interface AgentMemoryOptions {
+  store: Store
+  clock: Pick<Clock, 'now'>
+  content: Pick<ContentChecks, 'check' | 'reveal'>
+  keys: RuntimeKeys
+}
+
+/** Whom a memory is about. A hidden value has one spelling here, however the case has written it. */
+export interface Subject {
+  value: string
+  isHidden: boolean
+}
+
+/** The value itself, or what stands in its place; the current key of the Runtime first. */
+export function subjectsOf(sealer: Sealer, areaId: string, field: string, { value, isHidden }: Subject): string[] {
+  const subject = spelled(value)
+  if (isHidden) return sealer.digests(subject, ['memory', areaId, field]).map((digest) => `${HIDDEN}${digest}`)
+  const isItself = subject.length <= MOST_SUBJECT && isSaveable(subject) && !subject.startsWith(HIDDEN) && !subject.startsWith(LONG)
+  return [isItself ? subject : `${LONG}${sha256(subject)}`]
+}
+
+export const entryOf = ({ number, version, text, at }: MemoryEntryRow): MemoryEntry => ({ number, version, text, at: at.toISOString() })
+
+export class StoredAgentMemory implements AgentMemory {
+  private readonly sealer: Sealer
+
+  constructor(private readonly options: AgentMemoryOptions) {
+    this.sealer = createSealer(options.keys)
+  }
+
+  private async ownerOf(tx: AreaTx, { scope, package: name, agent, about }: MemoryPlace, subject: Subject | null): Promise<MemoryOwner> {
+    return {
+      package: name,
+      agent,
+      field: about?.field ?? null,
+      subjects: about === null ? [''] : subjectsOf(this.sealer, scope.areaId, about.field, subject!),
+      tryCase: (await isTryCase(tx, scope.caseId)) ? scope.caseId : null,
+    }
+  }
+
+  private async subjectOf({ scope, about }: MemoryPlace): Promise<Subject | null> {
+    if (about === null) return null
+    const subject = await trueSubject(this.options.content, { areaId: scope.areaId, caseId: scope.caseId, value: about.value })
+    if (subject === null) throw new TypeError(`The field "${about.field}" holds a sign whose value is not known, so nobody can say whose memory it is.`)
+    return subject
+  }
+
+  async recall(place: MemoryPlace, words: string | null): Promise<Recalled> {
+    const { store, clock } = this.options
+    const subject = await this.subjectOf(place)
+    const found = await store.inArea(place.scope.areaId, async (tx) => {
+      const memory = await holdMemory(tx, await this.ownerOf(tx, place, subject), null)
+      return memory && { id: memory.id, rows: await listMemoryEntries(tx, memory.id, clock.now()) }
+    }, 'memory.recall')
+    if (!found) return { memory: null, entries: [], all: 0 }
+    return { memory: found.id, entries: chosenEntries(found.rows, words, MOST_RECALLED).map(entryOf), all: found.rows.length }
+  }
+
+  async remember(place: MemoryPlace, { text, replaces, keepMs, requestKey, observationIds, personalReads }: Remember): Promise<Remembered> {
+    const { store, clock, content } = this.options
+    const { scope } = place
+    const { areaId, runId, caseId } = scope
+    if (signsIn(text).length > 0) return { kind: 'refused', why: 'hidden' }
+    // a value that nobody has seen yet, such as one that the model has put together: its sign would hold only in this case
+    const checked = await content.check({ areaId, caseId, place: 'input', value: text })
+    if (checked.raisesApproval) return { kind: 'refused', why: 'marked' }
+    if (checked.verdict !== 'pass' || checked.value !== text) return { kind: 'refused', why: 'hidden' }
+    const subject = await this.subjectOf(place)
+    return store.inArea(areaId, async (tx): Promise<Remembered> => {
+      const before = await findMemoryEntryOfCall(tx, runId, requestKey)
+      if (before) return { kind: 'kept', memory: before.memoryId, number: before.number, version: before.version }
+      if (await isRunMarked(tx, runId)) return { kind: 'refused', why: 'marked' }
+      if (await restsOnPerson(tx, scope, personalReads, observationIds)) return { kind: 'refused', why: 'of_a_person' }
+      const { id } = (await holdMemory(tx, await this.ownerOf(tx, place, subject), newMemoryId()))!
+      const now = clock.now()
+      const rows = await listMemoryEntries(tx, id, now)
+      const entry = { text, by: { runId, requestKey }, at: now, until: new Date(now.getTime() + keepMs) }
+      if (replaces === null) {
+        const same = rows.find((row) => spelled(row.text) === spelled(text))
+        if (same) return { kind: 'known', memory: id, number: same.number, version: same.version }
+        if (rows.length >= MOST_ENTRIES) return { kind: 'refused', why: 'full' }
+        return { kind: 'kept', memory: id, ...(await addMemoryEntry(tx, id, entry, null)) }
+      }
+      const old = rows.find(({ number }) => number === replaces.number)
+      if (!old) return { kind: 'refused', why: 'not_there' }
+      if (old.version !== replaces.version) return { kind: 'changed', memory: id, now: entryOf(old) }
+      return { kind: 'kept', memory: id, ...(await addMemoryEntry(tx, id, entry, old)) }
+    }, 'memory.remember')
+  }
+}
+
+/** Puts entries into the memory of an area for a test, as runs before would have done it. */
+export async function fillMemory({ store, clock, content, keys }: AgentMemoryOptions, areaId: string, entries: ReadonlyArray<{ package: string; agent: string; about: { field: string; value: string } | null; text: string; keepMs: number }>): Promise<void> {
+  const sealer = createSealer(keys)
+  const at = clock.now()
+  for (const { package: name, agent, about, text, keepMs } of entries) {
+    const subjects = about === null ? [''] : subjectsOf(sealer, areaId, about.field, await subjectOutside({ store, content }, areaId, about.value))
+    await store.inArea(areaId, async (tx) => {
+      const { id } = (await holdMemory(tx, { package: name, agent, field: about?.field ?? null, subjects, tryCase: null }, newMemoryId()))!
+      await addMemoryEntry(tx, id, { text, by: { person: 'test', reason: 'It stands in the test.' }, at, until: new Date(at.getTime() + keepMs) }, null)
+    }, 'memory.fill')
+  }
+}
+
+/** What stands behind the value of a case: a sign holds only there, and the memory is there for the next one. Null: the sign stands for nothing. */
+async function trueSubject(content: Pick<ContentChecks, 'reveal'>, { areaId, caseId, value: written }: { areaId: string; caseId: string; value: string }): Promise<Subject | null> {
+  const [sign] = signsIn(written)
+  if (!sign) return { value: written, isHidden: false }
+  const { value, unknown } = await content.reveal({ areaId, caseId, value: written })
+  if (unknown.length > 0 || typeof value !== 'string') return null
+  return { value: sign.start === 0 && sign.end === written.length ? sameValueKey({ kind: sign.kind, value }) : value, isHidden: true }
+}
+
+/** A text that a person or a test gives, who belong to no case, without signs that nobody can see. `isHidden`: the area hides something in it. */
+export async function subjectOutside({ store, content }: Pick<AgentMemoryOptions, 'store' | 'content'>, areaId: string, text: string): Promise<Subject> {
+  const caseId = `memory-${Bun.randomUUIDv7()}`
+  const { verdict, value } = await content.check({ areaId, caseId, place: 'input', value: text })
+  if (verdict === 'pass' && typeof value === 'string' && signsIn(value).length === 0) return { value, isHidden: false }
+  try {
+    return (typeof value === 'string' && (await trueSubject(content, { areaId, caseId, value }))) || { value: text, isHidden: true }
+  } finally {
+    // the check has kept the value for a case that is none
+    await store.inArea(areaId, (tx) => forgetHiddenValues(tx, caseId), 'memory.forget')
+  }
+}
+
+const newMemoryId = (): string => `memory-${Bun.randomUUIDv7()}`

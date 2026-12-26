@@ -121,6 +121,40 @@
           "additionalProperties": {},
           "description": "What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them."
         },
+        "memory": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "agent": {
+                "type": "string",
+                "pattern": "^[a-z0-9][a-z0-9-]*$",
+                "maxLength": 64,
+                "description": "A file in agents/ with \"memory\"."
+              },
+              "about": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Whom or what it is about: the value of the field that \"about\" names there, such as the number of the customer."
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000,
+                "description": "What the agent remembers."
+              }
+            },
+            "required": [
+              "agent",
+              "text"
+            ],
+            "additionalProperties": false
+          },
+          "description": "What agents remember when the test begins. Without it, they remember nothing."
+        },
         "input": {
           "type": "object",
           "propertyNames": {

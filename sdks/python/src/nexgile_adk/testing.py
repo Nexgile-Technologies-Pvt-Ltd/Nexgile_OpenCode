@@ -42,7 +42,20 @@ from nexgile_adk.part import (
 from nexgile_adk.resources import Connection
 from nexgile_adk.workflows import Workflow
 
-__all__ = ["PackageTest", "answer", "expect", "fault", "filled", "happened", "made_from", "other_change", "package_test", "person", "shows"]
+__all__ = [
+    "PackageTest",
+    "answer",
+    "expect",
+    "fault",
+    "filled",
+    "happened",
+    "made_from",
+    "other_change",
+    "package_test",
+    "person",
+    "remembered",
+    "shows",
+]
 
 Values: TypeAlias = Mapping[str, Value]
 
@@ -199,6 +212,21 @@ def person(account: str, *, roles: Sequence[Role] | None = None) -> Person:
     return Person(written(account=account, roles=roles))
 
 
+@dataclass(frozen=True, slots=True)
+class Remembered:
+    value: Mapping[str, Json]
+    uses: tuple[Part, ...]
+
+
+def remembered(agent: Agent | str, text: str, *, about: str | None = None) -> Remembered:
+    """What an agent remembers when the test begins: ``testing.remembered(reader, "Wants letters on paper.", about="C-1")``.
+
+    ``about`` is the value of the field that the memory of the agent is about.
+    """
+    used = Used()
+    return Remembered(written(agent=used.id(agent), about=about, text=text), tuple(used.parts))
+
+
 class PackageTest(Part):
     __slots__ = ()
     kind: ClassVar[str] = "test"
@@ -216,6 +244,7 @@ def package_test(
     at: str | datetime | None = None,
     person: Person | None = None,
     start: Mapping[str, Value] | None = None,
+    memory: Sequence[Remembered] | None = None,
     input: Values,
     answers: Sequence[Answer] | None = None,
     faults: Sequence[Fault] | None = None,
@@ -226,14 +255,15 @@ def package_test(
     ``must=False``.
 
     ``start`` says what each business system holds at the start, by the name of its connection, ``at`` what time it is, and ``person``
-    for whom the run works. Without one, the agents work as themselves.
+    for whom the run works. Without one, the agents work as themselves. ``memory`` is what agents remember at the start.
     """
     value = written(
         id=checked_id(id, "a test"), title=title_from(id, title), description=description, **{of.kind: of.id},
         made_from=None if made_from is None else {"entry": f"{of.kind}:{of.id}", "digest": made_from.digest, "test": made_from.test}, must=must,
-        at=None if at is None else moment_text(at), person=None if person is None else person.value, start=start, input=input,
+        at=None if at is None else moment_text(at), person=None if person is None else person.value, start=start,
+        memory=None if memory is None else [one.value for one in memory], input=input,
         answers=None if answers is None else [one.value for one in answers],
         faults=None if faults is None else [one.value for one in faults], expect=expect.value,
     )  # fmt: skip
-    uses = (of, *(part for one in faults or () for part in one.uses), *expect.uses)
+    uses = (of, *(part for one in faults or () for part in one.uses), *(part for one in memory or () for part in one.uses), *expect.uses)
     return PackageTest(id, value, place_of_caller(), uses)

@@ -5,7 +5,7 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { sizeOf } from '@nexgile/agent-spec/expr'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
-import { type AgentStepResult, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
+import { type AgentStepResult, memoryProblem, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { type ActionRequest, approvalSignal, busyPauseMs, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
@@ -234,6 +234,8 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
   const input = run.input(work, takes)
   const begun = await run.first(work, input, async () => {
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
+    const problem = memoryProblem(run.checked.pkg, step.agent, (input as Extract<typeof input, { value: unknown }>).value)
+    if (problem) throw new StepProblem('input', problem)
     return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR] }
   })
   if (begun === null) return OVERDUE

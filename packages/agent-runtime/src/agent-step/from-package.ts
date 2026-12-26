@@ -11,6 +11,7 @@ import {
   durationMs,
   filePath,
   jsonSchemaOf,
+  type Memory,
   type ObjectField,
   type Rule,
   toolOf,
@@ -19,12 +20,14 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { checkRule } from '@nexgile/agent-spec/tables'
 import type { Decimal, Json, JsonObject, RunScope, SeenBy, Time } from '../contracts/index.ts'
+import { spelled } from '../ledger/key.ts'
 import { dayOf } from '../ledger/window.ts'
 import { formProblem } from '../people/form.ts'
 import { whoOf } from '../people/who.ts'
 import type { StepHelper } from './helper-step.ts'
 import { filesOf } from './input-files.ts'
 import { asMoney, type LimitHit, moneyToBillionths, type StepLimits } from './limits.ts'
+import type { StepMemory } from './memory-step.ts'
 import type { RuleStanding, RunTime, StepRule } from './own-tools.ts'
 import type { KnowledgeEntry, WithheldEntry } from './prompt.ts'
 import type { AgentStepRequest, StepTool } from './types.ts'
@@ -106,6 +109,7 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       model: input.model ?? agent.model,
       ...toolsOf(pkg, agent, names, day),
       skills,
+      ...(agent.memory && { memory: memoryOf(pkg, agent.id, agent.memory, about) }),
       ...(agent.team && {
         team: {
           helpers: helpers.map(({ agent: id, hands_over, ref }) => helperOf(pkg.agents[id]!, names.get(ref)!, hands_over ?? [], (call) => requestFor({ ...input, about, ...call, agentId: id }, dollarsFor))),
@@ -118,6 +122,34 @@ function requestFor(input: AgentRequestInput, dollarsFor: AgentRequestOptions['d
       maxOutputTokens: agent.max_answer_tokens ?? DEFAULTS.answerTokens,
       limits: limitsOf(agent, dollarsFor),
     },
+  }
+}
+
+/** Whose memory it is says the input of the agent of the workflow, also for a helper: the helper's own input comes from a model. Null: it says nothing. */
+function subjectIn(about: JsonObject, field: string): string | null {
+  const value = Object.hasOwn(about, field) ? about[field] : null
+  return (typeof value === 'string' || typeof value === 'number') && spelled(String(value)) !== '' ? String(value) : null
+}
+
+/** Why this input does not say whose memory the agent and its helpers have, or null. An empty number of a customer would else be a memory that many share. */
+export function memoryProblem(pkg: AgentPackage, agentId: string, about: JsonObject): string | null {
+  const agent = pkg.agents[agentId]!
+  for (const id of [agentId, ...(agent.team?.helpers ?? []).map((helper) => helper.agent)]) {
+    const field = pkg.agents[id]!.memory?.about
+    if (field !== undefined && subjectIn(about, field) === null) return `The input of the agent "${agentId}" has nothing in "${field}", so nobody can say whose memory ${id === agentId ? 'it is' : `its helper "${id}" would have`}.`
+  }
+  return null
+}
+
+function memoryOf(pkg: AgentPackage, agentId: string, { about: field, what, keep }: Memory, about: JsonObject): StepMemory {
+  const value = field === undefined ? null : subjectIn(about, field)
+  if (field !== undefined && value === null) throw new Error(`${filePath('agents', agentId)}: the input has no "${field}", so nobody can say whose memory it is.`)
+  const connections = pkg.connections?.connections ?? {}
+  return {
+    about: field === undefined ? null : { field, value: value! },
+    what,
+    keepMs: durationMs(keep)!,
+    personalReads: Object.values(pkg.reads).filter(({ connection }) => Object.hasOwn(connections, connection) && connections[connection]!.access === 'person').map(({ id }) => id),
   }
 }
 

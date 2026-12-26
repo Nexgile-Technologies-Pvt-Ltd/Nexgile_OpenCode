@@ -78,6 +78,34 @@
           },
           "description": "Names of folders in skills/."
         },
+        "memory": {
+          "type": "object",
+          "properties": {
+            "about": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "maxLength": 64,
+              "description": "The field of the input that says whom or what the memory is about, such as \"customer_id\". Each customer then has a memory of their own, and the model cannot ask for that of another one. Without it, all cases of the area share one memory."
+            },
+            "what": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "What the agent keeps, and what it does not: \"How the customer wants to get invoices. No amounts and no complaints.\""
+            },
+            "keep": {
+              "type": "string",
+              "pattern": "^([1-9][0-9]{0,6})([smhd])$",
+              "description": "For how long, such as \"180d\". The time begins again when it is written anew. After it, the entry is deleted with its history."
+            }
+          },
+          "required": [
+            "what",
+            "keep"
+          ],
+          "additionalProperties": false,
+          "description": "What the agent remembers from one case for the next one. It gets the tools \"recall\" and \"remember\" for it."
+        },
         "input": {
           "description": "What a step gives to the agent. Without it, the agent gets only its instructions.",
           "$ref": "#/$defs/ObjectData"

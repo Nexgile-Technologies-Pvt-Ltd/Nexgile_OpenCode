@@ -11,7 +11,7 @@ import { NAMES, views, wordsFor } from './made-up.ts'
 type EventName = { [T in RunEventType]: `${T} v${Extract<RunEvent, { type: T }>['v']}` }[RunEventType]
 const all = <K extends string>(names: Record<K, true>): K[] => Object.keys(names) as K[]
 const EVENT_NAMES = all<EventName>({
-  'run.started v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.finished v2': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'sources.compared v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.refused v1': true, 'action.refused v2': true,
+  'run.started v1': true, 'step.started v1': true, 'step.finished v1': true, 'step.finished v2': true, 'step.retried v1': true, 'helper.asked v1': true, 'rule.decided v1': true, 'memory.used v1': true, 'sources.compared v1': true, 'model.called v1': true, 'action.asked v1': true, 'action.done v1': true, 'action.done v2': true, 'action.done v3': true, 'action.refused v1': true, 'action.refused v2': true,
   'action.failed v1': true, 'action.failed v2': true, 'action.unknown v1': true, 'action.unknown v2': true, 'action.looked_for v1': true, 'approval.asked v1': true, 'approval.asked v2': true, 'approval.asked v3': true, 'approval.said v1': true, 'approval.decided v1': true, 'approval.decided v2': true, 'question.asked v1': true, 'question.answered v1': true, 'content.checked v1': true, 'run.stopped v1': true, 'run.continued v1': true, 'run.finished v1': true, 'run.finished v2': true,
 })
 const REFUSALS = all<Refusal>({ stopped: true, cannot_undo: true, not_valid: true, not_named: true, no_access: true, not_approved: true, outdated: true, bad_input: true, content: true, not_allowed: true, not_the_writer: true, key_reused: true, approval_refused: true, data_changed: true, over_limit: true, unavailable: true })
@@ -39,6 +39,7 @@ const decided = (result: 'given' | 'refused' | 'over' | 'withdrawn', people: str
 const checked = (more: object): RunEvent => ({ type: 'content.checked', v: 1, step: 'read-letter', requestKey: null, place: 'from_outside', verdict: 'pass', found: [], marks: [], gaps: [], raisesApproval: false, ...more }) as RunEvent
 const found = (rule: string, kinds: readonly string[] = CONTENT_KINDS) => kinds.map((kind, index) => ({ kind, ...(kind === 'own' && { by: 'Customer number' }), rule, count: index + 1, paths: ['/a'] }))
 const rule = (more: object): RunEvent => ({ type: 'rule.decided', v: 1, step: 'decide', rule: 'refund-allowed', by: 'table', row: 'over-250', person: null, input: { customer: 'Ada Example', amount: '300.00' }, output: { allowed: true }, ...more }) as RunEvent
+const memory = (more: object): RunEvent => ({ type: 'memory.used', v: 1, step: 'read-letter', does: 'remember', memory: 'memory-1', entries: ['3.1'], refused: null, input: { text: 'Ada Example wants letters on paper.' }, output: {}, ...more }) as RunEvent
 const compared = (result: string, person: string | null = null): RunEvent => ({
   type: 'sources.compared', v: 1, step: 'decide', result, person,
   sources: [
@@ -68,6 +69,8 @@ const WAYS: ReadonlyArray<RunEvent | [Actor, RunEvent]> = [
   ...[[], ['invoice', 'refund']].map((handsOver): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, { type: 'helper.asked', v: 1, step: 'read-letter/credit/1', helper: 'credit', input: { customer: 'Ada Example' }, handsOver }]),
   { type: 'step.retried', v: 1, step: 'read-letter', person: 'person-2', reason: 'Ada Example has called.' },
   rule({}), rule({ row: 'small' }), rule({ row: 'otherwise' }), rule({ by: 'expressions', row: null }), rule({ by: 'person', row: null, person: 'person-3' }),
+  ...[[], ['3.1'], ['3.1', '4.2']].map((entries): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory({ does: 'recall', memory: entries.length > 0 ? 'memory-1' : null, entries, input: { words: 'letters' }, output: { texts: entries.map((entry) => `Ada Example ${entry}`) } })]),
+  ...[{}, { refused: 'known' }, ...(['not_there', 'full', 'hidden', 'marked', 'of_a_person'] as const).map((refused) => ({ refused, memory: null, entries: [] })), { refused: 'changed' }].map((more): [Actor, RunEvent] => [{ kind: 'agent', id: 'letter-reader' }, memory(more)]),
   compared('decided'), compared('decided', 'person-3'), compared('conflict'), compared('not_known'), compared('not_compared'),
   called({}), called({ failure: 'rate_limited', costUsd: null }), called({ model: null, failure: 'no_model' }),
   asked('pay'), asked('pay', { agentId: 'letter-reader', forPerson: 'person-1' }), asked('pay', read), asked('pay', { ...read, agentId: 'letter-reader' }),

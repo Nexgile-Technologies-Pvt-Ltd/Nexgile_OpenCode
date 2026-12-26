@@ -4,6 +4,7 @@
  *
  * What a customer has and a test has not: schedules and events of the package, emails, and the watch over the business systems.
  */
+import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AroundCalls } from '@nexgile/agent-runtime/gateway'
 import { settingsAt } from '@nexgile/agent-runtime/connectors'
@@ -11,7 +12,7 @@ import { type Bench, CannotTest, type GivenFiles, type Judge, modelJudge, type R
 import { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { giveRole, putApprovedPage, putConnection, putPerson, usedBy } from '@nexgile/agent-runtime/store'
 import { functionsOf, withSystem } from '@nexgile/agent-runtime/workers'
-import { type AgentPackage, type PackageTest, pathText, readPart, TestDocumentsSchema } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, durationMs, type PackageTest, pathText, readPart, TestDocumentsSchema } from '@nexgile/agent-spec/schema'
 import type { ConnectionSettings } from '../connectors-part.ts'
 import { enginePart } from '../engine-part.ts'
 import { startProgram, type PartsBase, type Program, type ProgramOptions } from '../program.ts'
@@ -84,6 +85,13 @@ function rolesFor(pkg: AgentPackage, start: unknown): string[] {
 const isNamed = (pkg: AgentPackage, name: string): boolean => Object.hasOwn(pkg.connections?.connections ?? {}, name) || [...Object.values(pkg.reads), ...Object.values(pkg.actions)].some(({ connection }) => connection === name)
 /** Whether it has an action of a connection. */
 const actsIn = (pkg: AgentPackage) => (name: string): boolean => Object.values(pkg.actions).some(({ connection }) => connection === name)
+
+/** What the test says that agents remember, as runs before it would have left it. */
+const memoryOf = (pkg: AgentPackage, { memory = [] }: PackageTest) =>
+  memory.map(({ agent, about, text }) => {
+    const { about: field, keep } = pkg.agents[agent]!.memory!
+    return { package: pkg.manifest.name, agent, about: field === undefined ? null : { field, value: about! }, text, keepMs: durationMs(keep)! }
+  })
 
 /** What a test leaves open: the program would go on with it. */
 async function endRuns({ store, workflows }: Runtime, areaId: string): Promise<void> {
@@ -200,6 +208,7 @@ export class ProgramBench implements Bench {
         this.writes.set(areaId, writes)
         const { person } = test
         await this.furnish(runtime, areaId, { roles: rolesFor(pkg, test.start), person, people, urls: systems.urls, shelves })
+        await fillMemory({ ...runtime, keys: runtime.settings.encryptionKeys }, areaId, memoryOf(pkg, test))
         if (person) for (const [name, given] of await systems.accountsOf(person.account)) await runtime.personAccess.give(areaId, name, person.account, given)
         const actor = { kind: 'person' as const, id: STARTER }
         this.started.set(areaId, inTest)

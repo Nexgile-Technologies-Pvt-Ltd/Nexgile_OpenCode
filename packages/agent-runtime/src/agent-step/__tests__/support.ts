@@ -25,6 +25,7 @@ import {
 } from '../../contracts/index.ts'
 import { createContentChecks, DEFAULT_CONTENT_POLICY, MemoryHiddenValues } from '../../content-checks/index.ts'
 import { MemoryRules } from '../../testing/memory-rules.ts'
+import { MadeUpAgentMemory } from '../../testing/made-up-agent-memory.ts'
 import { MemorySourceAnswers } from '../../testing/memory-sources.ts'
 import { MemoryBudgets, MemoryRights } from '../../testing/memory-teams.ts'
 import { mustBeTaken } from '../../testing/vendor-rules.ts'
@@ -370,7 +371,7 @@ export function services(
     rules: new MemoryRules({ now: () => ctx.now() }),
     rights: new MemoryRights(),
     budgets: new MemoryBudgets({ now: () => new Date(0) }),
-    sources: new MemorySourceAnswers(),
+    sources: new MemorySourceAnswers(), memory: new MadeUpAgentMemory(),
     files: new MemoryCaseFiles(),
     ...more,
   } as AgentStepServices & { ctx: TestContext; record: KeptRecord }

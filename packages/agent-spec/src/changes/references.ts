@@ -70,6 +70,7 @@ const FINDERS: { [Part in PartName]?: (value: never, add: (part: PartName, id: s
     add('rules', test.rule, ['rule'])
     add('actions', test.action, ['action'])
     if (test.made_from) add(test.made_from.entry.startsWith('rule:') ? 'rules' : 'actions', test.made_from.entry.slice(test.made_from.entry.indexOf(':') + 1), ['made_from', 'entry'])
+    test.memory?.forEach(({ agent }, index) => add('agents', agent, ['memory', index, 'agent']))
     for (const connection of Object.keys(test.start ?? {})) add('connections', connection, ['start', connection])
     test.faults?.forEach((fault, index) => {
       add('connections', fault.connection, ['faults', index, 'connection'])

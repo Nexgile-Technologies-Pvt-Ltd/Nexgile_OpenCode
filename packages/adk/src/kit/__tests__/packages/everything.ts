@@ -255,7 +255,8 @@ export const helper = agent('helper', {
   tools: [oneOrder, closeOrder, mayClose],
   knows: [order, mayClose],
   skills: [tidyDesk],
-  input: fields({ orderId: optional(text({ title: 'Number', description: 'The number of the order.', minLength: 1, maxLength: 20 })) }, { title: 'What it gets', description: 'One order.' }),
+  memory: { about: 'orderId', what: 'How the order is packed.', keep: '90d' },
+  input: fields({ orderId: text({ title: 'Number', description: 'The number of the order.', minLength: 1, maxLength: 20 }) }, { title: 'What it gets', description: 'One order.' }),
   output: fields(
     {
       text: text({ nullable: true }),
@@ -381,7 +382,7 @@ export const all = testCase('all', {
 
 // the YAML leaves out the number of the order, which the action needs: the types say so
 export const oneAction = testCase('one-action', { title: 'The action alone', action: closeOrder, input: { amount: '1.00' } as never, expect: { state: 'failed', actions: [{ action: closeOrder, times: 0 }] } })
-export const oneAgent = testCase('one-agent', { title: 'The agent alone', agent: helper, input: {}, expect: { state: 'done' } })
+export const oneAgent = testCase('one-agent', { title: 'The agent alone', agent: helper, memory: [{ agent: helper, about: 'o-1', text: 'Pack it in one box.' }], input: { orderId: 'o-1' }, expect: { state: 'done' } })
 export const oneRule = testCase('one-rule', { title: 'The rule alone', rule: mayClose, madeFrom: { digest: DIGEST, test: DIGEST }, input: { country: 'DE', amount: '9.99', days: 3 }, expect: { output: [({ output }) => output.yes.is(true)] } })
 
 export default agentPackage({

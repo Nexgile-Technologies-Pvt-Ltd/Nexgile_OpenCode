@@ -64,6 +64,7 @@ output: { type: object, properties: { text: { type: string } }, required: [text]
 }, 30_000)
 afterAll(() => t?.drop())
 
+const LETTER_OF_OTHERS = 'MARKER what another customer said'
 const started: RunEvent = { type: 'run.started', v: 1, workflow: 'refund', startedBy: { kind: 'person', id: 'mia' }, input: { invoiceId: 'INV-1', letter: LETTER } }
 const step = (key: string, kind: string, output: JsonObject, observationIds: string[]): RunEvent[] => [
   { type: 'step.started', v: 1, step: key, kind }, { type: 'step.finished', v: 1, step: key, result: 'done', output, problem: null, observationIds },
@@ -221,6 +222,17 @@ describe('a run in the name of Mia, who has no role for values', () => {
     expect(await shown(run, who.mia)).toEqual(['run.started'])
     await add(run, step('decide', 'rule', { why: MAIL }, [await mail(run)]))
     expect(await shown(run, who.mia)).toEqual(['run.started', 'rule.decided decide', 'action.done mail', 'step.finished decide'])
+  })
+
+  test('after an agent has read what it remembers from other cases, only her own reads are certain', async () => {
+    const looks = (entries: string[]): RunEvent => ({ type: 'memory.used', v: 1, step: 'read-letter', does: 'recall', memory: entries.length > 0 ? 'memory-1' : null, entries, refused: null, input: { words: 'x' }, output: { texts: entries.map(() => LETTER_OF_OTHERS) } })
+    for (const [entries, steps] of [[[], ['step.finished read-letter']], [['1.1'], []]] as const) {
+      const run = await runFor(who.mia)
+      const read = await mail(run)
+      await add(run, [looks([...entries]), ...step('read-letter', 'agent', { text: MAIL }, [read])])
+      expect(await shown(run, who.mia)).toEqual(['run.started', 'action.done mail', ...steps])
+      expect(await wholeOf(run, who.mia)).not.toContain(LETTER_OF_OTHERS)
+    }
   })
 
   test('page by page it is the same', async () => {

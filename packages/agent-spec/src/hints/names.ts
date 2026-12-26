@@ -85,6 +85,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'model') return models(here)
       if (/^(?:tools|knows|team\.tools)\.\*$/.test(where)) return tools(here)
       if (where === 'skills.*') return things(here, 'skills')
+      if (where === 'memory.about') return fieldsOf(at(file, ['input']))
       if (where === 'team.helpers.*.agent') return things(here, 'agents').filter(({ name }) => name !== here.id)
       return where === 'team.helpers.*.hands_over.*' ? things(here, 'objects') : null
     case 'workflows': {
@@ -124,6 +125,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       return where === 'when.field' ? fieldsOfObject(here, textAt(file, ['from', 'object'])) : null
     case 'tests': {
       if (path.length === 1 && ['workflow', 'agent', 'rule', 'action'].includes(String(last))) return things(here, PART_OF[last!]!)
+      if (where === 'memory.*.agent') return things(here, 'agents').filter(({ name }) => isFields(at(here.value('agents', name), ['memory'])))
       if (where === 'expect.systems.*.read') return things(here, 'reads')
       if (where === 'expect.actions.*.action') return things(here, 'actions')
       if (where === 'faults.*.connection' || where === 'expect.other_changes.*.connection') return connections(here)

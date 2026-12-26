@@ -48,12 +48,14 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('document facts thing manifest model skill test test.made_from data.required', {}),
   // texts for people and for models
   ...all('agent.description agent.instructions agent.role connection.description data.description entry.description form_field.help manifest.description', TEXT),
+  ...all('agent.memory.what', TEXT),
   ...all('model.description policy policy.statement row.note document.body fact.words skill.body skill.description step.description step.message step.question test.description', TEXT),
   ...all('action.limit.reason approval.reason workflow.description', TEXT),
   ...all('call.body test.start', DATA),
   // numbers, times and money
   ...all('agent.budget.money workflow.budget.money', { as: v.money }),
   ...all('agent.budget.tokens agent.max_answer_tokens workflow.budget.tokens', { as: v.count('tokens') }),
+  ...all('agent.memory.about', PLAIN),
   ...all('agent.max_model_calls agent.max_tool_calls step.max step.retry.attempts', { as: v.count('times') }),
   ...all('data.maxItems data.minItems', { as: v.count('items') }),
   ...all('data.maxLength data.minLength form_field.max_length', { as: v.count('characters') }),
@@ -63,7 +65,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('agent.team.at_once call.steps step.at_once', { as: v.number }),
   ...all('data.maximum data.minimum form_field.max form_field.min', { as: v.bound }),
   ...all('form_field.max_bytes', { as: v.bytes }),
-  ...all('agent.timeout approval.deadline approval.give_up call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline', { as: v.duration }),
+  ...all('agent.memory.keep agent.timeout approval.deadline approval.give_up call.behind check.late step.deadline step.for step.give_up step.retry.wait step.timeout workflow.case.keep workflow.deadline', { as: v.duration }),
   ...all('document.date entry.valid.from', { as: v.day }),
   ...all('entry.valid.until', { as: v.lastDay }),
   ...all('test.at', { as: v.moment }),
@@ -115,6 +117,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   // agents, connections and the business map
   ['agent', { facts: { mode: inside('mode', v.word('mode')), tools: v.toolsOfTeam, money: (value, say) => v.money(of(of(value, 'budget'), 'money'), say) } }],
   ['agent.input', { as: v.fieldNames }],
+  ['agent.memory', { as: v.memory }],
   ['agent.team', { as: v.team }],
   ['agent.team.helpers', { as: v.helper }],
   ['connection', { facts: { kind: inside('kind', v.word('connection')), access: inside('access', v.word('access')) } }],
@@ -153,6 +156,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ['test.expect.other_changes', { as: v.otherChange, reason: true }],
   ['test.expect.systems', { as: v.system }],
   ['test.faults', { as: v.fault }],
+  ['test.memory', { as: v.remembered }],
   ['test.person', { as: v.testPerson }],
 ])
 /** What they say of a value is not all of it, so there is a sentence for the rest of it too. */

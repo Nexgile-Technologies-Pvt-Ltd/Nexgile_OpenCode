@@ -270,6 +270,11 @@ export class Runs {
         return `${event.helper} is asked with ${valueText(event.input)}`
       case 'rule.decided':
         return `the rule ${event.rule} says${event.row === null ? '' : ` with the row ${event.row}`}${output()}`
+      case 'memory.used': {
+        const { does, entries, refused, input } = event as unknown as { does: string; entries: string[]; refused: string | null; input: { text?: string } }
+        if (does === 'recall') return entries.length === 0 ? 'looks into its memory, which is empty' : `remembers ${entries.length === 1 ? '1 entry' : `${entries.length} entries`} from earlier cases`
+        return refused === null ? `keeps for later cases, as entry ${entries[0]}: ${input.text}` : `wanted to keep something for later cases, and nothing was kept (${refused})`
+      }
       case 'action.asked':
         return `${event.tool.kind} ${event.tool.id} with ${valueText(event.input)}`
       case 'action.done': {

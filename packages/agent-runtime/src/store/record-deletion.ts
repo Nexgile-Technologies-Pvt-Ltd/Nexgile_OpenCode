@@ -5,6 +5,7 @@
  */
 import { all, one, pageSize, sqlOf, type AreaTx } from './internal.ts'
 import type { RecordListRun } from './record-lists.ts'
+import { forgetMemoryOf } from './agent-memory.ts'
 import { forgetNotes } from './source-answers.ts'
 import { endTeams } from './teams.ts'
 
@@ -69,8 +70,11 @@ export async function forgetCase(tx: AreaTx, caseId: string): Promise<{ runs: st
   const [row] = await sql<{ runs: string | null }>`select to_json(forget_case(${caseId}))::text as runs`
   // what went to a worker and came back from it stays there for an hour
   if (row!.runs !== null) await sql`delete from worker_calls where area_id = ${tx.area} and run_id in (select jsonb_array_elements_text(${row!.runs}::text::jsonb))`
-  if (row!.runs !== null) await forgetNotes(tx, JSON.parse(row!.runs) as string[])
-  return row!.runs === null ? 'open' : { runs: JSON.parse(row!.runs) as string[], wasForgotten: before.was }
+  if (row!.runs === null) return 'open'
+  const runs = JSON.parse(row!.runs) as string[]
+  await forgetNotes(tx, runs)
+  await forgetMemoryOf(tx, caseId, runs)
+  return { runs, wasForgotten: before.was }
 }
 
 /** Whether the record of this run or the personal data of its case was deleted. Then it never goes on: what it would write, nobody deletes. */

@@ -11,12 +11,14 @@ mode: act
 tools: [read:one-order, action:close-order, rule:may-close]
 knows: [object:order, rule:may-close]
 skills: [tidy-desk]
+memory: { about: orderId, what: How the order is packed., keep: 90d }
 input:
   type: object
   title: What it gets
   description: One order.
   properties:
     orderId: { type: string, title: Number, description: The number of the order., minLength: 1, maxLength: 20 }
+  required: [orderId]
 output:
   type: object
   nullable: false

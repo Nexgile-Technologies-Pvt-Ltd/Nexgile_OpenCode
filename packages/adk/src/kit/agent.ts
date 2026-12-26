@@ -5,7 +5,7 @@ import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'team', 'budget', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'team', 'budget', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
@@ -20,6 +20,16 @@ export interface TeamSpec {
   tools?: readonly Ref<ReadEntry | RuleEntry | ActionEntry>[]
   /** How many helpers work side by side. 4 when nothing is written. */
   atOnce?: number
+}
+
+/** What an agent keeps from one case for the next one: it gets the tools "recall" and "remember" for it. */
+export interface MemorySpec<Field extends string = string> {
+  /** The needed field of `input` that says whom or what the memory is about, such as `customerId`. Without it, all cases of the area share one memory. */
+  about?: Field
+  /** What the agent keeps, and what it does not. */
+  what: string
+  /** For how long. The time begins again when it is written anew. */
+  keep: Duration
 }
 
 interface AgentBase<I extends Shape, O extends Shape> {
@@ -38,6 +48,8 @@ interface AgentBase<I extends Shape, O extends Shape> {
   skills?: readonly Ref<SkillEntry>[]
   /** What a step gives to the agent. Without it, the agent gets only its instructions. */
   input?: Described<I>
+  /** What the agent remembers from one case for the next one: `{ about: 'customerId', what: 'How the customer wants letters.', keep: '180d' }`. */
+  memory?: MemorySpec<NoInfer<keyof I & string>>
   /** The shape of the answer. An answer of another shape is refused. */
   output: Described<O>
   /** Only for an agent that asks others. */
@@ -96,6 +108,10 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
     const team = spec.team && teamOf(spec.team, compiler, named)
     const given = team?.tools?.find((tool) => tool.startsWith('action:'))
     if (spec.mode === 'read' && given) throw new DescriptionError(`This agent can only look ("mode: 'read'"), and it lets its helpers do "${given.slice('action:'.length)}". Write "mode: 'act'", or take the action out.`)
+    if (spec.memory !== undefined) {
+      if (!isGroup(spec.memory)) throw new DescriptionError(`"memory" says what the agent keeps for the next case: { about: 'customerId', what: 'How the customer wants letters.', keep: '180d' }.`)
+      only(spec.memory, '"memory"', ['about', 'what', 'keep'])
+    }
     if (!isGroup(spec.budget)) throw new DescriptionError(`"budget" says what one step may cost: { money: money('0.20', 'EUR') }.`)
     only(spec.budget, '"budget"', ['money', 'tokens'])
     return {
@@ -108,6 +124,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       ...said({
         knows: spec.knows && named(spec.knows, 'knows', 'objects', 'rules'),
         skills: spec.skills && spec.skills.map((ref, index) => compiler.use(ref, `skills[${index}]`, 'skills').id),
+        memory: spec.memory && said({ about: spec.memory.about, what: spec.memory.what, keep: spec.memory.keep }),
         input: spec.input && objectOf(spec.input),
       }),
       output: objectOf(spec.output),

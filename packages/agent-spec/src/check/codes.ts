@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'documents' | 'given'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'documents' | 'given'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -27,6 +27,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   texts: { title: 'Texts with values', about: 'A reference is filled in only where [the guide of the expressions](expressions.md#texts-with-values) says it. Everywhere else it stays in the text.' },
   tables: { title: 'Decision tables', about: 'What the rows of a rule forget together. A rule with several inputs is seldom complete at the first try, and a run finds out only when such a case comes.' },
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
+  memory: { title: 'What agents remember', about: 'What an agent knows of one customer never stands in the case of another one.' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
 }
@@ -277,6 +278,12 @@ export const CODES = codes({
     group: 'teams', severity: 'warning',
     says: 'An agent hands an object over, or holds a tool for its helpers, and no helper uses it.',
     why: 'Who reads the file takes the team for more dangerous than it is, and the next helper gets the right without a decision.',
+  },
+
+  MEMORY_WITHOUT_SUBJECT: {
+    group: 'memory', severity: 'error',
+    says: 'The memory of an agent is about a field that is not in every input as a text or a whole number.',
+    why: 'Nobody could say whose memory it is. What the agent knows of one customer could stand in the case of another one.',
   },
 
   NO_DOCUMENTS: {

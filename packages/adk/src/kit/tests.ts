@@ -6,9 +6,10 @@ import { conditionText, describing, passedOn, root, touch, type Condition, type 
 import type { ActionEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { Step, WorkflowEntry } from './workflow.ts'
 
-export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'input', 'answers', 'faults', 'expect'] as const
+export const TEST_FIELDS = ['title', 'description', 'workflow', 'agent', 'rule', 'action', 'madeFrom', 'must', 'at', 'person', 'start', 'memory', 'input', 'answers', 'faults', 'expect'] as const
 export const TEST_PARTS = {
   person: ['account', 'roles'],
+  memory: ['agent', 'about', 'text'],
   answer: ['step', 'by', 'answer', 'value', 'reason', 'after'],
   fault: ['connection', 'fault', 'tool', 'times', 'delay'],
   expect: ['result', 'state', 'systems', 'actions', 'output', 'judge', 'otherChanges'],
@@ -56,6 +57,8 @@ interface TestBase<I extends Shape> {
   }
   /** What each business system holds at the start, by the name of its connection. */
   start?: { readonly [connection: string]: Fixed }
+  /** What agents remember when the test begins. Without it, they remember nothing. `about` is the value of the field that the memory of the agent is about. */
+  memory?: readonly { agent: Ref<AgentEntry>; about?: string; text: string }[]
   /** The input of the workflow or the agent. For a file, its name and its text: `{ name: 'letter.pdf', text: 'I send the lamp back.' }`. */
   input: FixedInput<I>
   /** What people answer. */
@@ -161,6 +164,10 @@ export function testCase<const I extends Shape>(id: string, spec: TestSpec<I>): 
       at: spec.at,
       person: spec.person && said({ account: spec.person.account, roles: spec.person.roles && [...spec.person.roles] }),
       start: spec.start === undefined ? undefined : passedOn(spec.start, 'start'),
+      memory: spec.memory?.map((one, index) => {
+        only(one, `memory[${index}]`, TEST_PARTS.memory)
+        return said({ agent: compiler.use(one.agent, `memory[${index}].agent`, 'agents').id, about: one.about, text: one.text })
+      }),
       input: passedOn(spec.input, 'input'),
       answers: spec.answers?.map((answer, index) => {
         only(answer, `answers[${index}]`, TEST_PARTS.answer)

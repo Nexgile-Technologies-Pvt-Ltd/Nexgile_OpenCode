@@ -25,6 +25,12 @@ export const TOOL_STATES: Readonly<Record<TryTool['state'], string>> = {
 export const ASK_STATES: Readonly<Record<TryAsk['state'], string>> = {
   open: 'studio.try.ask.state.open', given: 'studio.try.ask.state.given', refused: 'studio.try.ask.state.refused', answered: 'studio.try.ask.state.answered', over: 'studio.try.ask.state.over', withdrawn: 'studio.try.ask.state.withdrawn',
 }
+/** Why an agent could not keep something. A Runtime that is newer than Studio may say something else. */
+const MEMORY_WHY: Readonly<Record<string, string>> = {
+  not_there: 'studio.try.step.memory.why.not_there', full: 'studio.try.step.memory.why.full', hidden: 'studio.try.step.memory.why.hidden', marked: 'studio.try.step.memory.why.marked',
+  of_a_person: 'studio.try.step.memory.why.of_a_person', changed: 'studio.try.step.memory.why.changed',
+}
+export const memoryWhy = (t: TFunction, code: string): string => (Object.hasOwn(MEMORY_WHY, code) ? t(MEMORY_WHY[code]!) : t('studio.try.step.memory.why.other', { code }))
 /** What stands in the way of a Runtime, and what to do about it. */
 export const NOT_READY: Readonly<Record<NotReady, string>> = {
   waiting: 'studio.try.where.notReady.waiting', silent: 'studio.try.where.notReady.silent', taken_back: 'studio.try.where.notReady.takenBack',

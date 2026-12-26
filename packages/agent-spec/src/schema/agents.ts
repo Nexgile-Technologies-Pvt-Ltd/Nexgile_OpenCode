@@ -2,7 +2,7 @@
 import { z } from 'zod'
 import { ObjectDataSchema } from './data.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { DescriptionSchema, IdSchema, TitleSchema, reference, text } from './text.ts'
+import { DescriptionSchema, FieldNameSchema, IdSchema, TitleSchema, reference, text } from './text.ts'
 import { DurationSchema, MoneySchema } from './values.ts'
 
 /** The kinds of tools an agent can be given: a read, an action or a rule of the business map. */
@@ -67,6 +67,14 @@ export const TeamSchema = z.strictObject({
 })
 export type Team = z.infer<typeof TeamSchema>
 
+/** What an agent keeps from one case for the next one. The Runtime keeps it, and the model never says about whom it asks. */
+export const MemorySchema = z.strictObject({
+  about: FieldNameSchema.describe('The field of the input that says whom or what the memory is about, such as "customer_id". Each customer then has a memory of their own, and the model cannot ask for that of another one. Without it, all cases of the area share one memory.').optional(),
+  what: text({ max: PACKAGE_LIMITS.description }).describe('What the agent keeps, and what it does not: "How the customer wants to get invoices. No amounts and no complaints."'),
+  keep: DurationSchema.describe('For how long, such as "180d". The time begins again when it is written anew. After it, the entry is deleted with its history.'),
+})
+export type Memory = z.infer<typeof MemorySchema>
+
 export const AgentSchema = z
   .strictObject({
     id: IdSchema.describe('The same as the name of the file.'),
@@ -83,6 +91,7 @@ export const AgentSchema = z
       .describe('Each tool by its name: "read:get-invoice", "action:book-refund" or "rule:refund-limit". An empty list is possible.'),
     knows: z.array(KnowledgeRefSchema).max(PACKAGE_LIMITS.tools).superRefine(noneTwice).describe('Objects and rules that the agent is told about: "object:invoice".').optional(),
     skills: z.array(IdSchema).max(PACKAGE_LIMITS.skills).superRefine(noneTwice).describe('Names of folders in skills/.').optional(),
+    memory: MemorySchema.describe('What the agent remembers from one case for the next one. It gets the tools "recall" and "remember" for it.').optional(),
     input: ObjectDataSchema.describe('What a step gives to the agent. Without it, the agent gets only its instructions.').optional(),
     output: ObjectDataSchema.describe('The shape of the answer. An answer of another shape is refused.'),
     team: TeamSchema.describe('Only for an agent that asks others: its helpers, and what they may do.').optional(),

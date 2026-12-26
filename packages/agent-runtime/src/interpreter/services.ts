@@ -2,6 +2,7 @@
 import type { StepResult } from '@nexgile/agent-spec/expr'
 import type { Agent, AgentPackage, DataSchema } from '@nexgile/agent-spec/schema'
 import type { AgentRequestInput, AgentStepRequest, BudgetLimits, Budgets, CaseFiles, RulesInUse } from '../agent-step/index.ts'
+import type { AgentMemory } from '../agent-memory/index.ts'
 import type { SourceAnswers } from '../knowledge/index.ts'
 import type { ContentNote } from '../content-checks/note.ts'
 import type {
@@ -240,6 +241,8 @@ export interface InterpreterServices {
   budgets: Budgets
   /** What people have said about approved sources that disagree. */
   sources: SourceAnswers
+  /** What agents remember from one case for the next one. */
+  memory: AgentMemory
   /** The files that people gave with an answer in this case, for an agent whose input names one. */
   files: CaseFiles
   record: RunRecord

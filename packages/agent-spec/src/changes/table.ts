@@ -355,6 +355,7 @@ const AGENT: Shape = {
     tools: { as: 'set', one: more(writes) },
     knows: { as: 'set', one: neutral, optional: true },
     skills: { as: 'set', one: neutral, optional: true },
+    memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)) } } },
     input: { as: 'data', in: 'input', optional: true },
     output: { as: 'data', in: 'output' },
     team: {
@@ -582,6 +583,7 @@ const TEST: Shape = {
     at: value(neutral, optional),
     person: value(neutral, { ...optional, covers: ['account', 'roles'] }),
     start: { as: 'values', one: neutral, optional: true },
+    memory: value(neutral, { ...optional, covers: ['agent', 'about', 'text'] }),
     input: { as: 'values', one: neutral },
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },

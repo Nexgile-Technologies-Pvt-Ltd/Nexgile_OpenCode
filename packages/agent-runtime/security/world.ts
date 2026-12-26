@@ -33,6 +33,7 @@ import { StopSwitches, StoredStops } from '../src/stops/index.ts'
 import { addRun, getRun, putArea, putConnection, putSecret, takeCase, type AreaTx } from '../src/store/index.ts'
 import { createTestStore, openConnections, type TestStore } from '../src/store/testing/index.ts'
 import { known } from '../src/testing/memory-record.ts'
+import { StoredAgentMemory } from '../src/agent-memory/index.ts'
 import { StoredSourceAnswers } from '../src/knowledge/index.ts'
 import { StoredBudgets, StoredRights } from '../src/teams/index.ts'
 import { DESK_SECRET, Ledger, LEDGER_SECRET, Notes, NOTES_SECRET, TOOLS } from './company.ts'
@@ -133,7 +134,7 @@ export class World {
     const journal = new StoredJournal({ store, record, clock })
     this.services = {
       releases, record, journal, engine, clock, questions, approvals, stops, content, models, gateway,
-      rules: new StoredRulesInUse({ facts, releases, clock }), rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store }),
+      rules: new StoredRulesInUse({ facts, releases, clock }), rights, budgets: new StoredBudgets({ store, clock }), sources: new StoredSourceAnswers({ store, clock }), files: new StoredCaseFiles({ store }), memory: new StoredAgentMemory({ store, clock, content, keys: KEYS }),
       agents: {
         requestFor: (input) => agentRequests({ dollarsFor: dollarsFor(this.models) }).requestFor(input),
         budgetOf: (budget) => agentRequests({ dollarsFor: dollarsFor(this.models) }).budgetOf(budget),

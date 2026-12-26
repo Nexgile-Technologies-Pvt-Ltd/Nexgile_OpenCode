@@ -29,6 +29,7 @@ from nexgile_adk import (
     found_by,
     limit,
     link,
+    memory,
     model,
     money,
     person,
@@ -275,8 +276,9 @@ helper = agent(
     tools=[one_order, close_order, may_close],
     knows=[order, may_close],
     skills=[skill("tidy-desk", "How to keep a desk tidy.", "Put things back.\n")],
+    memory=memory("How the order is packed.", about="orderId", keep="90d"),
     input=data.object(
-        {"orderId": data.text(title="Number", description="The number of the order.", min=1, max=20, optional=True)},
+        {"orderId": data.text(title="Number", description="The number of the order.", min=1, max=20)},
         title="What it gets",
         description="One order.",
     ),
@@ -452,7 +454,7 @@ package = agent_package(
                 other_changes=[testing.other_change(finance, "orders.last_seen", "The system sets it at each read.")],
             ),
         ),
-        testing.package_test("one-agent", helper, title="The agent alone", input={}, expect=testing.expect(state="done")),
+        testing.package_test("one-agent", helper, title="The agent alone", memory=[testing.remembered(helper, "Pack it in one box.", about="o-1")], input={"orderId": "o-1"}, expect=testing.expect(state="done")),
         testing.package_test(
             "one-rule", may_close, title="The rule alone", input={"country": "DE", "amount": "9.99", "days": 3}, made_from=testing.made_from(DIGEST, DIGEST),
             expect=testing.expect(output=[lambda c: c.output.yes == True]),  # noqa: E712

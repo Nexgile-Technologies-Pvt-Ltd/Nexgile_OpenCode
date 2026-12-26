@@ -89,6 +89,7 @@ A release that is activated in an area for tests is something else. It was signe
 | Approvals and questions | Nobody of the area is asked, and nothing stands in an inbox. The person who tries the draft answers for everybody. When two people have to say yes, they say it twice |
 | Waits | They wait as in a real run. The person can say "go on now": then a wait for time ends, and a wait for an event goes on with what the person says the event brings. That has to fit what the step expects |
 | An agent alone | A draft can be tried with one agent and no workflow. It is then the only step, `agent` |
+| What an agent remembers | Its memory is empty at the start and goes with the try. The step shows what it looked for and what it kept: [What agents remember](memory.md) |
 | A helper of an agent | It stands below the step of the agent that asked it, once for each call, with what it was given, what it did and what it cost. When it needs an approval, you are asked there. The cost of the step holds that of its helpers |
 | Its version | The run stays on the draft with which it began. Two people can try two versions at the same time |
 | Its end | The person stops it, or it ends by itself. When nobody has ended it after a day, it is canceled. So is a try that was stopped while the Runtime was off, five minutes after its next start |

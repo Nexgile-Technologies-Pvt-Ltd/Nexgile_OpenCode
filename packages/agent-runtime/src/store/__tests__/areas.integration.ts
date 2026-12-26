@@ -212,6 +212,21 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   putEventWait: { call: (tx, ids) => store.putEventWait(tx, { runId: ids.runId, step: 'wait', event: 'paid', key: 'R-1', until: at, takes: null, at }), answer: 'refused' },
   listEventWaits: { call: (tx) => store.listEventWaits(tx, 'paid', ['R-1']), answer: [] },
   deleteEventWaits: { call: (tx, ids) => store.deleteEventWaits(tx, ids.runId), answer: undefined },
+  // agent-memory.ts
+  holdMemory: { call: (tx) => store.holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['C-1'], tryCase: null }, null), answer: null },
+  listMemoryEntries: { call: (tx) => store.listMemoryEntries(tx, 'memory-of-sales', at), answer: [] },
+  listMemoryVersions: { call: (tx) => store.listMemoryVersions(tx, 'memory-of-sales'), answer: [] },
+  findMemoryEntryOfCall: { call: (tx, ids) => store.findMemoryEntryOfCall(tx, ids.runId, 'remember/1'), answer: null },
+  addMemoryEntry: { call: (tx) => store.addMemoryEntry(tx, 'memory-of-sales', { text: 'x', by: { person: 'p', reason: 'r' }, at, until: new Date('2030-01-01') }, { number: 1, version: 1 }), answer: 'refused' },
+  getMemory: { call: (tx) => store.getMemory(tx, 'memory-of-sales'), answer: null },
+  listMemories: { call: (tx) => store.listMemories(tx, at), answer: [] },
+  listMemoryFields: { call: (tx) => store.listMemoryFields(tx), answer: [] },
+  listAgentsWithMemory: { call: (tx) => store.listAgentsWithMemory(tx), answer: [] },
+  deleteMemoryEntry: { call: (tx) => store.deleteMemoryEntry(tx, 'memory-of-sales', 1), answer: false },
+  deleteMemory: { call: (tx) => store.deleteMemory(tx, 'memory-of-sales'), answer: 0 },
+  deleteOldMemory: { call: (tx) => store.deleteOldMemory(tx, new Date('2031-01-01')), answer: 0 },
+  forgetMemoryOf: { call: (tx, ids) => store.forgetMemoryOf(tx, ids.caseId, [ids.runId]), answer: undefined },
+  restsOnPerson: { call: (tx, ids) => store.restsOnPerson(tx, ids, ['get-invoice'], ['seen']), answer: false },
   // events.ts
   holdRunRecord: { call: (tx, ids) => store.holdRunRecord(tx, ids.runId), answer: false },
   appendRunEvent: { call: (tx, ids) => store.appendRunEvent(tx, ids.runId, 'another', () => NEW_EVENT), answer: null },
@@ -693,6 +708,8 @@ beforeAll(async () => {
     await store.putFinding(tx, FINDING)
     await store.putApprovedPage(tx, PAGE)
     await store.putSourceAnswer(tx, ANSWER)
+    await store.holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['C-1'], tryCase: null }, 'memory-of-sales')
+    await store.addMemoryEntry(tx, 'memory-of-sales', { text: 'Wants paper.', by: { runId, requestKey: 'remember/1' }, at, until: new Date('2030-01-01') }, null)
     await store.addStop(tx, { id: 'stop-of-sales', covers: 'tool', target: 'book-refund', form: 'pause', reason: 'r', by: 'p', at })
     await store.addStop(tx, { id: 'over', covers: 'area', form: 'pause', reason: 'r', by: 'p', at })
     await store.putStoppedRun(tx, { runId, step: 'book', stopId: 'over', at })

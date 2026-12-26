@@ -884,6 +884,29 @@ A helper does not say what it needs to know. The agent that asks it could not gi
 
 <!-- end -->
 
+## What agents remember
+
+What an agent knows of one customer never stands in the case of another one. The rules are in [What agents remember](memory.md).
+
+<!-- codes: memory -->
+
+### MEMORY_WITHOUT_SUBJECT
+
+The memory of an agent is about a field that is not in every input as a text or a whole number. Nobody could say whose memory it is. What the agent knows of one customer could stand in the case of another one.
+
+`agents/orders.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+ tools: [read:find-orders]
+-memory: { about: customerNumber, what: How the customer wants to get the goods., keep: 180d }
+ input:
+```
+
+- **The check says:** The input of the agent "orders" has no field "customerNumber", and its memory is about it.
+- **Repair:** Name a text or a whole number of "input" in line 10 of agents/orders.yaml, and write it into "required" of the input. Or take "about" out: then all cases share one memory.
+
+<!-- end -->
+
 ## Documents
 
 What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first. The rules are in
