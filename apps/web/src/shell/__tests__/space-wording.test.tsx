@@ -110,6 +110,14 @@ describe('the words of a cloud workspace', () => {
     expect(Object.keys(keeps).filter(key => !speaks.includes(key))).toEqual([])
     expect(Object.keys(strings).filter(key => key.endsWith('_cloudWorkspace') && /\b(?:all|every|any|each|other) workspaces?\b/i.test(strings[key]!))).toEqual([])
   })
+
+  test('no sentence promises a Save dialog there: a browser saves what a page offers as a download', () => {
+    const strings = en as Record<string, string>
+    const promise = /\bsave dialog\b|\bpick where each\b/i
+    const speaks = Object.keys(strings).filter(key => !/^(?:web|specs)\./.test(key) && promise.test(strings[key]!))
+    expect(speaks).toContain('artifacts.capabilities.ask.downloads')
+    expect(speaks.filter(key => key.endsWith('_cloudWorkspace') || !(`${key}_cloudWorkspace` in strings))).toEqual([])
+  })
 })
 
 describe('SpaceWording', () => {

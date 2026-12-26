@@ -554,7 +554,7 @@ An `app` reaches the same rows, downloads, project files and AI model through th
 
 - **Nothing is asked when a page opens.** The first time the page saves itself or offers a file, a bar above it names the page and what it wants: **Allow** or **Don't allow**.
 - **Allow** for saving: each save writes the next version, written by you, and the view shows it. The usual checks apply (the page contract, nothing that looks like a credential, no form that sends a password away, at most 5 MB).
-- **Allow** for files: each file still opens a Save dialog. Nothing is written unless you pick a place; Cancel writes nothing. A file is at most 50 MB.
+- **Allow** for files: each file still opens a Save dialog. Nothing is written unless you pick a place; Cancel writes nothing. In a cloud workspace, which is open in a browser, each file goes to the browser's downloads instead. A file is at most 50 MB.
 - **Don't allow**: the page keeps working, read-only, and is not asked again.
 - **Permissions** (a tab in the viewer, the shield in the side panel) lists what the page declared and your answer for each: Allowed, Not allowed, or Asks the first time. **Allow**, **Don't allow** or **Reset** (asks again at the next use) change it.
 - Answers belong to the artifact. A copy (Duplicate) or an imported artifact starts with none. A page that calls something it did not declare gets an error and nothing is asked.
