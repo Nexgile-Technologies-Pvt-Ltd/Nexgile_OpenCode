@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { ActionRequest } from '../../contracts/index.ts'
 import { createPolicyDecider } from '../../policy/index.ts'
 import { StoredStops } from '../../stops/index.ts'
-import { getPersonInArea } from '../../store/index.ts'
+import { holdRun } from '../../store/index.ts'
 import { book, type GatewayWorld, gatewayWorld } from './world.ts'
 
 let w: GatewayWorld
@@ -26,12 +26,12 @@ const CALLS = 1000
 /** The target, on a normal laptop. */
 const MOST_MS = 20
 /**
- * The same target in the smallest transactions of the store, for a machine that is slower than a laptop. An action takes 30 to 40 of them,
- * and 60 when the processor is busy with other tests.
+ * The same target in the smallest transactions of the store that wait for their end, for a machine that is slower than a laptop. An action takes
+ * about 25 of them, and up to 60 when the processor is busy with other tests.
  */
 const MOST_TRANSACTIONS = 60
 
-/** Milliseconds of each call, one after the other. `small`: of a transaction that asks for nothing, beside them. */
+/** Milliseconds of each call, one after the other. `small`: of a transaction that holds a row and does nothing else, beside them. */
 async function timesOf(requests: ActionRequest[]): Promise<{ median: number; p95: number; most: number; small: number; receipts: string[] }> {
   const times: number[] = []
   const small: number[] = []
@@ -43,7 +43,7 @@ async function timesOf(requests: ActionRequest[]): Promise<{ median: number; p95
     if (result.kind !== 'done') throw new Error(JSON.stringify(result))
     receipts.push(result.receipt)
     const next = performance.now()
-    await w.people.t.store.inArea('finance', async (tx) => void (await getPersonInArea(tx, 'nobody')), 'speed')
+    await w.people.t.store.inArea('finance', (tx) => holdRun(tx, request.scope.runId), 'speed')
     small.push(performance.now() - next)
   }
   small.sort((a, b) => a - b)

@@ -81,7 +81,7 @@ export class StoredJournal implements Journal {
 
   /** How a run ended, or null while it is open and when there is none. */
   async resultOf(areaId: string, runId: string): ReturnType<InnerRuns['resultOf']> {
-    const [run, observationIds] = await this.inArea(areaId, 'result', async tx => [await getRun(tx, runId), await restsOfRun(tx, runId)] as const)
+    const [run, observationIds] = await this.inArea(areaId, 'result', tx => Promise.all([getRun(tx, runId), restsOfRun(tx, runId)]))
     if (!run || !isOver(run.state)) return null
     const { error } = run
     return {
@@ -96,16 +96,17 @@ export class StoredJournal implements Journal {
     const kept = input === null ? undefined : await this.keep(scope, input)
     await this.write(scope, 'step-begin', async (tx, run) => {
       const { runId } = scope
-      await startStep(tx, { runId, key, attempt: attemptOf(retries), step: id, kind, ...(kept && { input: kept }), at: this.now() })
-      if (run.state !== 'running') await settleRunState(tx, runId)
-      await this.tell(tx, scope, `step.started:${key}:${retries}`, workflowOf(run), { type: 'step.started', v: 1, step: key, kind })
+      await Promise.all([
+        startStep(tx, { runId, key, attempt: attemptOf(retries), step: id, kind, ...(kept && { input: kept }), at: this.now() }),
+        run.state !== 'running' && settleRunState(tx, runId),
+        this.tell(tx, scope, `step.started:${key}:${retries}`, workflowOf(run), { type: 'step.started', v: 1, step: key, kind }),
+      ])
     })
   }
 
   async stepWaits(scope: RunScope, { key, retries }: StepName, until?: Date): Promise<void> {
     await this.write(scope, 'step-waits', async tx => {
-      await moveStep(tx, { runId: scope.runId, key, attempt: attemptOf(retries), to: 'waiting', ...(until && { until }) })
-      await settleRunState(tx, scope.runId)
+      await Promise.all([moveStep(tx, { runId: scope.runId, key, attempt: attemptOf(retries), to: 'waiting', ...(until && { until }) }), settleRunState(tx, scope.runId)])
     })
   }
 
@@ -114,19 +115,21 @@ export class StoredJournal implements Journal {
     const attempt = attemptOf(retries)
     const kept = await this.keep(scope, output)
     const there = await this.inArea(areaId, 'step-end', async tx => {
-      const run = await this.hold(tx, runId)
-      const [before] = (await listSteps(tx, runId, [key])).filter(row => row.attempt === attempt)
+      const [run, steps] = await Promise.all([this.hold(tx, runId), listSteps(tx, runId, [key])])
+      const before = steps.find(row => row.attempt === attempt)
       // It was written before a stop of the process, or the run was canceled in the middle of the step
       if (before?.endedAt) return { output: before.output, details: (await getRunEvent(tx, runId, `step.finished:${key}:${retries}`))?.details }
       if (isOver(run.state)) throw new RunIsOver(`The run is ${run.state}`)
       const at = this.now()
-      // Without a start when it is skipped, and when a person let the run go on in the middle of the step
-      if (!before) await startStep(tx, { runId, key, attempt, step: id, kind, at })
-      // The time of the run was over while a stop held the step
-      if (result === 'canceled' || result === 'failed') await deleteStoppedRuns(tx, runId, key)
-      await endStep(tx, { runId, key, attempt, state: result, output: kept, ...(problem && { error: errorOf(problem) }), at })
-      await settleRunState(tx, runId)
-      await this.tell(tx, scope, `step.finished:${key}:${retries}`, workflowOf(run), { type: 'step.finished', v: 2, step: key, result, output, problem: recordedProblem(problem), observationIds: [...observationIds] })
+      await Promise.all([
+        // Without a start when it is skipped, and when a person let the run go on in the middle of the step
+        !before && startStep(tx, { runId, key, attempt, step: id, kind, at }),
+        // The time of the run was over while a stop held the step
+        (result === 'canceled' || result === 'failed') && deleteStoppedRuns(tx, runId, key),
+        endStep(tx, { runId, key, attempt, state: result, output: kept, ...(problem && { error: errorOf(problem) }), at }),
+        settleRunState(tx, runId),
+        this.tell(tx, scope, `step.finished:${key}:${retries}`, workflowOf(run), { type: 'step.finished', v: 2, step: key, result, output, problem: recordedProblem(problem), observationIds: [...observationIds] }),
+      ])
       return null
     })
     if (there === null) return { output, observationIds }

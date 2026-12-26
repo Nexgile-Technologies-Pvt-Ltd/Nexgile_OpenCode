@@ -12,10 +12,10 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { resolve } from 'node:path'
 import { sqlState } from '@nexgile/db/src/errors.ts'
 import { ensureDatabase, pad, planMigrations, readMigrationFiles, runMigrations, type AppliedMigration, type MigrationEvent } from '@nexgile/db/src/migrate.ts'
-import { tellToLetGo } from '@nexgile/db/src/let-go.ts'
+import { letGoPart } from '@nexgile/db/src/let-go.ts'
 import { ANSWER_GRACE_MS, orSilent, ReplaceablePool, type SilenceWatch } from '@nexgile/db/src/pool.ts'
 import { PoolGate } from '@nexgile/db/src/pool-gate.ts'
-import { createFragmentTag, createSqlTag, type QueryObserver } from '@nexgile/db/src/sql-tag.ts'
+import { createFragmentTag, createSqlTag, type FragmentTag, isTemplateStrings, type QueryObserver, type SqlTag } from '@nexgile/db/src/sql-tag.ts'
 import type { Json } from '../contracts/json.ts'
 import { encryptionProblem, openingError, StoreError, storeError } from './errors.ts'
 import type { SetConnections } from './connections.ts'
@@ -30,6 +30,23 @@ export const PROGRAM_ROLE = 'nexgile_agents'
 export const ACQUIRE_TIMEOUT_MS = 5000
 /** The health check gives up before. */
 const PING_SILENCE_MS = 3000
+
+const WRITES =
+  /\b(?:insert|update|delete|merge|truncate|share|lock|call|do|nextval|setval|set_config|pg_notify|pg_(?:try_)?advisory\w*|delete_run_records|forget_case|empty_run_values)\b/i
+const isRead = new WeakMap<TemplateStringsArray, boolean>()
+
+/**
+ * Whether a statement only reads: it changes no row, locks none and tells nobody anything. A word that could mean more counts as more, also as
+ * a part of a text, because then a transaction only waits for its end. A test looks for functions of the server that are missing here.
+ */
+export function onlyReads(statement: TemplateStringsArray): boolean {
+  let answer = isRead.get(statement)
+  if (answer === undefined) {
+    const text = statement.join(' ? ')
+    isRead.set(statement, (answer = /^\s*(?:select|with)\b/i.test(text) && !WRITES.test(text)))
+  }
+  return answer
+}
 
 const AREA_ID = /^[a-z][a-z0-9-]{0,62}$/
 
@@ -273,19 +290,52 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     }
   }
 
-  /** Before the first statement of a transaction. */
-  async function makeReady(raw: SQL, area: string, watch: SilenceWatch): Promise<void> {
-    const [here] = (await watch.ask(raw`select set_config('agent_runtime.area_id', ${area}, true), current_setting('agent_runtime.made_ready', true) as "madeReady"`)) as [{ madeReady: string | null }]
-    // Once for each connection: the rights of the program, and what the server, the database or the login may have set in another way, such as
-    // the old form for bytes, which Bun does not read. Where a server confirms before it writes to its disk, a crash would take the claim of
-    // an action that has left. When this transaction fails, all of it is undone together with the word that it was done
-    if (here.madeReady !== storeId) {
-      await watch.ask(raw`
-        select set_config('role', ${PROGRAM_ROLE}, false), set_config('statement_timeout', ${String(statementTimeoutMs)}, false), set_config('jit', 'off', false),
-          set_config('bytea_output', 'hex', false), set_config('TimeZone', 'UTC', false), set_config('DateStyle', 'ISO, YMD', false), set_config('IntervalStyle', 'postgres', false), set_config('extra_float_digits', '1', false),
-          set_config('standard_conforming_strings', 'on', false), set_config('synchronous_commit', case current_setting('synchronous_commit') when 'off' then 'on' else current_setting('synchronous_commit') end, false),
-          set_config('agent_runtime.made_ready', ${storeId}, false)`)
-      await watch.ask(tellToLetGo(raw, options.letGoMs))
+  /**
+   * The first question of a transaction. Nobody waits for its answer before the next one is sent, so all of it has to happen at the server.
+   *
+   * Once for each connection it sets the rights of the program, and what the server, the database or the login may have set in another way, such
+   * as the old form for bytes, which Bun does not read. Where a server confirms before it writes to its disk, a crash would take the claim of an
+   * action that has left. When this transaction fails, all of it is undone together with the word that it was done.
+   */
+  const makeReady = (raw: SQL, area: string): PromiseLike<unknown> => raw`
+    select set_config('agent_runtime.area_id', ${area}, true), case when current_setting('agent_runtime.made_ready', true) is distinct from ${storeId} then concat(
+      set_config('role', ${PROGRAM_ROLE}, false), set_config('statement_timeout', ${String(statementTimeoutMs)}, false), set_config('jit', 'off', false),
+      set_config('bytea_output', 'hex', false), set_config('TimeZone', 'UTC', false), set_config('DateStyle', 'ISO, YMD', false), set_config('IntervalStyle', 'postgres', false), set_config('extra_float_digits', '1', false),
+      set_config('standard_conforming_strings', 'on', false), set_config('synchronous_commit', case current_setting('synchronous_commit') when 'off' then 'on' else current_setting('synchronous_commit') end, false),
+      ${letGoPart(raw, options.letGoMs)}, set_config('agent_runtime.made_ready', ${storeId}, false)) end`
+
+  /**
+   * One transaction on a connection of its own. `done` gets the answer: before the end of the transaction when it only read, because then its
+   * end can change nothing any more.
+   */
+  async function transact<T>(raw: SQL, area: string, watch: SilenceWatch, work: (sql: SqlTag, part: FragmentTag) => Promise<T>, name: string, done: (value: T) => void): Promise<void> {
+    let hasWritten = false
+    const begun = Promise.all([watch.ask(raw`begin isolation level read committed`), watch.ask(makeReady(raw, area))])
+    // it is looked at below
+    begun.catch(() => {})
+    try {
+      const tag = createSqlTag(raw, name, options.observer, watch) as (...args: unknown[]) => unknown
+      const sql = (first: unknown, ...rest: unknown[]): unknown => {
+        if (isTemplateStrings(first) && !onlyReads(first)) hasWritten = true
+        return tag(first, ...rest)
+      }
+      const fragment = createFragmentTag(raw)
+      const part: FragmentTag = (strings, ...values) => {
+        if (WRITES.test(strings.join(' ? '))) hasWritten = true
+        return fragment(strings, ...values)
+      }
+      const value = await work(sql as SqlTag, part)
+      await begun
+      if (!hasWritten) done(value)
+      const end = (await watch.ask(raw`commit`)) as { command?: string }
+      // a statement had failed, and `work` went on as if it had not. PostgreSQL takes all of it back and calls that no error
+      if (hasWritten && end.command !== 'COMMIT') throw new StoreError('refused', `A statement had failed, so nothing was written (${name}).`)
+      done(value)
+    } catch (err) {
+      // the first thing that went wrong is the reason. After it PostgreSQL refuses every other statement of the transaction
+      const first = await begun.then(() => err, (reason: unknown) => reason)
+      await watch.ask(raw`rollback`).catch(() => {})
+      throw first
     }
   }
 
@@ -299,31 +349,31 @@ export async function openStore(options: OpenStoreOptions): Promise<Store> {
     }
     const mine = { name, isOpen: true }
     let release: (() => void) | undefined
-    try {
+    const answer = Promise.withResolvers<T>()
+    const whole = (async () => {
       release = await gate.acquire(name)
-      const box = await orSilent(pool, silenceMs, name, async (connections, watch) => {
-        // to begin and to commit are questions too
-        watch.asked()
-        // boxed: Bun's begin() takes an array that its function returns for queries to wait for
-        return (await connections.begin('isolation level read committed', async (raw) => {
-          watch.answered()
+      await orSilent(pool, silenceMs, name, async (connections, watch) => {
+        // a new connection is a question too
+        const raw = await watch.ask(connections.reserve())
+        const inTransaction = async (sql: SqlTag, part: FragmentTag): Promise<T> => {
+          bindSql(tx, { sql, part, setBy: options.setConnections ?? null })
           try {
-            await makeReady(raw, tx.area, watch)
-            bindSql(tx, { sql: createSqlTag(raw, name, options.observer, watch), part: createFragmentTag(raw), setBy: options.setConnections ?? null })
-            return { value: await holding.run(mine, () => work(tx)) }
+            return await holding.run(mine, () => work(tx))
           } finally {
             mine.isOpen = false
             unbindSql(tx)
-            watch.asked()
           }
-        })) as { value: T }
+        }
+        try {
+          await transact(raw, tx.area, watch, inTransaction, name, answer.resolve)
+        } finally {
+          raw.release()
+        }
       })
-      return box.value
-    } catch (err) {
-      throw storeError(err, name)
-    } finally {
-      release?.()
-    }
+    })()
+    // when the answer is there already, this only means that the connection has ended
+    whole.catch((err: unknown) => answer.reject(storeError(err, name))).finally(() => release?.())
+    return answer.promise
   }
 
   return {

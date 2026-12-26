@@ -9,7 +9,7 @@ import type { SQL } from 'bun'
 export const LET_GO_MS = 30_000
 
 /**
- * The statement that says it, once for each connection. What is stricter in the settings of the server stays.
+ * What says it, as a part of a statement that runs once for each connection. What is stricter in the settings of the server stays.
  *
  * A session that waits for a row has to end sooner than the one that holds it. Otherwise it gets the row, for a program that is gone as well,
  * and holds it for the same time again.
@@ -24,6 +24,8 @@ export const letGoSql = (ms = LET_GO_MS): string => `
   ), looser as materialized (
     select ours.name, ours.most from ours join pg_settings s on s.name = ours.name where s.setting::bigint not between 1 and ours.most
   )
-  select set_config(name, most::text, false) from looser`
+  select count(set_config(name, most::text, false)) from looser`
 
 export const tellToLetGo = (connection: SQL, ms?: number): PromiseLike<unknown> => connection.unsafe(letGoSql(ms))
+/** The same as a part of another statement. */
+export const letGoPart = (connection: SQL, ms?: number): SQL.Query<unknown> => connection.unsafe(`(${letGoSql(ms)})`)

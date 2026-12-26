@@ -9,7 +9,7 @@
 
 import { inTurns, Turns } from '../clock/index.ts'
 import type { Actor, Clock, JsonObject, KeptEvent, RunEvent, RunRecord, RunScope } from '../contracts/index.ts'
-import { addCost, appendRunEvent, type AreaTx, getCaseKey, getRun, holdRunRecord, type Kept, listRunEvents, listRunEventsOf, listRunEventsWithin, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
+import { addCost, appendRunEvent, type AreaTx, getCaseKey, getRun, type Kept, listRunEvents, listRunEventsOf, listRunEventsWithin, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
 import { KeyNotHere, newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from './case-keys.ts'
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
 import { checkEvent, isKnownForm, joinPersonal, newerEvent, personalFieldsOf, splitPersonal } from './event-schemas.ts'
@@ -69,7 +69,10 @@ export class StoredRunRecord implements RunRecord {
     const prepared = await this.prepare(input)
     const { row, caseKey } = await this.options.store.inArea(
       input.scope.areaId,
-      async (tx) => ({ row: await this.add(tx, prepared), caseKey: await readCaseKey(this.options.keys, tx, input.scope) }),
+      async (tx) => {
+        const [row, caseKey] = await Promise.all([this.add(tx, prepared), readCaseKey(this.options.keys, tx, input.scope)])
+        return { row, caseKey }
+      },
       'record.append',
     )
     const { areaId, runId, caseId } = input.scope
@@ -87,13 +90,20 @@ export class StoredRunRecord implements RunRecord {
    * there already comes back as it is.
    */
   async add(tx: AreaTx, prepared: PreparedEvent): Promise<RunEventRow> {
-    const { scope, eventKey, actor, event } = prepared.input
+    return this.write(tx, prepared.input, async () => prepared)
+  }
+
+  /** `prepare` begins when the row of the run was asked for, and may ask in the same transaction. */
+  private async write(tx: AreaTx, { scope, eventKey, actor }: EventInput, prepare: () => Promise<PreparedEvent>): Promise<RunEventRow> {
     if (tx.area !== scope.areaId) throw new NotRecorded('The event belongs to another area than the transaction')
+    let prepared!: PreparedEvent
+    const meanwhile = async () => void (prepared = await prepare())
     const added = await appendRunEvent(tx, scope.runId, eventKey, (place) => {
       if (place.caseId !== scope.caseId || place.releaseDigest !== scope.releaseDigest) {
         throw new NotRecorded(`The run ${JSON.stringify(scope.runId)} belongs to another case or another release than the event says`)
       }
       const at = this.options.clock.now()
+      const { details, private: hidden, input: { event } } = prepared
       const digest = runEventDigest({
         ...scope,
         ...place,
@@ -103,21 +113,20 @@ export class StoredRunRecord implements RunRecord {
         type: event.type,
         v: event.v,
         detailsDigest: prepared.detailsDigest,
-        privateDigest: prepared.private && digestOf(prepared.private),
+        privateDigest: hidden && digestOf(hidden),
       })
-      const { details, private: hidden } = prepared
       return { at, type: event.type, v: event.v, actor, releaseDigest: scope.releaseDigest, details, ...(hidden ? { private: hidden } : {}), digest }
-    })
+    }, meanwhile)
     if (!added) throw new NotRecorded(`There is no run ${JSON.stringify(scope.runId)} in the area ${JSON.stringify(scope.areaId)}`)
+    const { event } = prepared.input
     if (added.isNew && event.type === 'model.called' && event.costUsd !== null) await addCost(tx, { runId: scope.runId, step: event.step, usd: event.costUsd })
     return added.event
   }
 
   /** Both parts in the transaction of the caller, for one that has the content of the event only then. Call it last: only a counter that other runs wait for too comes after it. */
   async appendIn(tx: AreaTx, input: EventInput): Promise<RunEventRow> {
-    // Always the run before its case, so that two transactions cannot wait for each other.
-    await holdRunRecord(tx, input.scope.runId)
-    return this.add(tx, await this.prepareWith(input, () => openCaseKey(this.options.keys, tx, input.scope)))
+    // It asks for the row of the run first, and then for the key: always the run before its case, so that two transactions cannot wait for each other.
+    return this.write(tx, input, () => this.prepareWith(input, () => openCaseKey(this.options.keys, tx, input.scope)))
   }
 
   /** The events of a run after a number, in their order, all of them in memory at the same time. `each` and `page` are for whoever does not know how large they are. */

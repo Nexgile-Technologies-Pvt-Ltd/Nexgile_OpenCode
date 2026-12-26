@@ -85,8 +85,8 @@ export class RunsWorld {
   }
 
   /** `putAsideAfterMs`: a run that has waited for so long leaves the memory. Without it none does in the time of a test. */
-  static async open({ putAsideAfterMs }: { putAsideAfterMs?: number } = {}): Promise<RunsWorld> {
-    const t = await createTestStore({ connections: 10, acquireTimeoutMs: 60_000 })
+  static async open({ putAsideAfterMs, countsTrips }: { putAsideAfterMs?: number; countsTrips?: boolean } = {}): Promise<RunsWorld> {
+    const t = await createTestStore({ connections: 10, acquireTimeoutMs: 60_000, countsTrips })
     await migrateEngine({ databaseUrl: t.ownerUrl })
     const sql = new SQL(t.ownerUrl, { max: 2 })
     for (const [id, role] of [['lea', 'finance-lead'], ['hugo', 'finance-head']]) {

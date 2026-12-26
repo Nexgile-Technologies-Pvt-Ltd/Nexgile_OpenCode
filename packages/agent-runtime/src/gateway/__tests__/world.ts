@@ -132,8 +132,8 @@ export interface GatewayWorld {
 export const STOP: Stop = { stopId: 'stop-1', covers: 'area', id: 'finance', form: 'pause', allowsReserve: false, reason: 'Something is wrong with the refunds.', by: 'otto', at: '2027-01-04T08:00:00.000Z' }
 const YES: PolicyAnswer = { allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }
 
-export async function gatewayWorld(): Promise<GatewayWorld> {
-  const people = await peopleWorld()
+export async function gatewayWorld(options: { countsTrips?: boolean } = {}): Promise<GatewayWorld> {
+  const people = await peopleWorld(options)
   const { t, sql, deps } = people
   // the days and minutes that people take are moved by a test; the seconds of the ledger pass at once
   const clock = {

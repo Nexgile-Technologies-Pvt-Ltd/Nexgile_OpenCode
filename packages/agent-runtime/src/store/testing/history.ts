@@ -99,9 +99,11 @@ export async function readsMoreThan(most: number, { owner, store, connections, c
     const { promise: allThere, resolve } = Promise.withResolvers<void>()
     let there = 0
     const one = () =>
-      store.inArea('finance', async () => {
+      store.inArea('finance', async (tx) => {
         if (++there === connections) resolve()
         await allThere
+        // the store does not wait for the end of a transaction that only read
+        await sqlOf(tx)`select set_config('agent_runtime.numbers', '', true)`
       }, 'test.numbers')
     await Promise.all(Array.from({ length: connections }, one))
   }

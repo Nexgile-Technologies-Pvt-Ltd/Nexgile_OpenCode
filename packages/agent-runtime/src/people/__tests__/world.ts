@@ -44,8 +44,8 @@ export interface PeopleWorld {
   drop(): Promise<void>
 }
 
-export async function peopleWorld(options: { connections?: number } = {}): Promise<PeopleWorld> {
-  const t = await createTestStore({ connections: options.connections ?? 20, acquireTimeoutMs: 60_000 })
+export async function peopleWorld(options: { connections?: number; countsTrips?: boolean } = {}): Promise<PeopleWorld> {
+  const t = await createTestStore({ connections: 20, ...options, acquireTimeoutMs: 60_000 })
   const sql = new SQL(t.ownerUrl, { max: 2 })
   const releases: Record<string, string> = {}
   for (const area of ['finance', 'sales']) releases[area] = await addTestRelease(t.store, area)

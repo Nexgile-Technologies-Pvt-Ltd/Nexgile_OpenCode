@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
-import { createTestDatabase } from '@nexgile/db/src/testing.ts'
+import { createTestDatabase, startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { addRelease, addRun, FolderObjects, migrateStore, openStore, putArea, putIdentity, putPerson, sha256, takeCase, type OpenStoreOptions, type Store } from '../index.ts'
 
 export interface TestStore {
@@ -12,6 +12,8 @@ export interface TestStore {
   /** The address with every right: for looking at what the program did, or for harming it on purpose. Never print it. */
   ownerUrl: string
   folder: string
+  /** With `countsTrips`: how often the store has waited for the database so far. */
+  trips(): number
   drop(): Promise<void>
 }
 
@@ -46,15 +48,18 @@ export async function deadlockProblem(ownerUrl: string): Promise<string | null> 
  * too: the code around it may have taken the failure for another one. It fails for the same reason when two transactions waited for each
  * other, unless the test `mayDeadlock`.
  */
-export async function createTestStore({ mayDeadlock = false, ...options }: Partial<Omit<OpenStoreOptions, 'url'>> & { mayDeadlock?: boolean } = {}): Promise<TestStore> {
+export async function createTestStore({ mayDeadlock = false, countsTrips = false, ...options }: Partial<Omit<OpenStoreOptions, 'url'>> & { mayDeadlock?: boolean; countsTrips?: boolean } = {}): Promise<TestStore> {
   // an empty database: the migrations of @nexgile/db are platform-api's
   const database = await createTestDatabase({ migrate: false, report: false })
   const folder = await mkdtemp(join(tmpdir(), 'nexgile-agents-'))
+  const { hostname, port } = new URL(database.url)
+  const proxy = countsTrips ? startTcpProxy({ host: hostname, port: Number(port || 5432) }) : null
+  const url = proxy ? Object.assign(new URL(database.url), { hostname: '127.0.0.1', port: String(proxy.port) }).href : database.url
   try {
     await migrateStore({ url: database.url, version: '0.0.0-test' })
     const inside = new Set<string>()
     const onInside: OpenStoreOptions['onInside'] = ({ outer, inner }) => inside.add(`"${inner}" asked for a connection to the database while "${outer}" held one.`)
-    const store = await openStore({ url: database.url, objects: new FolderObjects(folder), allowOwner: true, onInside, ...options })
+    const store = await openStore({ url, objects: new FolderObjects(folder), allowOwner: true, onInside, ...options })
     const at = new Date('2026-12-01T08:00:00Z')
     await store.asAdministrator(async (tx) => {
       await putArea(tx, { id: 'finance', name: 'Finance', timeZone: 'Europe/Berlin', at })
@@ -64,8 +69,13 @@ export async function createTestStore({ mayDeadlock = false, ...options }: Parti
       store,
       ownerUrl: database.url,
       folder,
+      trips() {
+        if (!proxy) throw new Error('This store does not count its trips.')
+        return proxy.trips
+      },
       async drop() {
         await store.close()
+        proxy?.stop()
         const deadlock = mayDeadlock ? null : await deadlockProblem(database.url)
         await database.drop()
         await rm(folder, { recursive: true, force: true })
@@ -74,6 +84,7 @@ export async function createTestStore({ mayDeadlock = false, ...options }: Parti
       },
     }
   } catch (err) {
+    proxy?.stop()
     await database.drop()
     await rm(folder, { recursive: true, force: true })
     throw err

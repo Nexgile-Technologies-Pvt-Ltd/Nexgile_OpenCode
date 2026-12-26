@@ -82,31 +82,34 @@ export async function holdRunRecord(tx: AreaTx, runId: string): Promise<boolean>
 
 /**
  * Adds an event to a run. `key` names it in the run: the event of this name that is there already is answered instead. Null: there is
- * no such run. `make` gets the place and answers the event; it does not wait for anything outside, because the run is held.
+ * no such run. `make` gets the place and answers the event; it does not wait for anything outside, because the run is held. What it needs from
+ * this transaction, `meanwhile` asks in the same trip, after the row of the run.
  */
-export async function appendRunEvent(tx: AreaTx, runId: string, key: string, make: (place: RunEventPlace) => NewRunEvent): Promise<{ event: RunEventRow; isNew: boolean } | null> {
+export async function appendRunEvent(tx: AreaTx, runId: string, key: string, make: (place: RunEventPlace) => NewRunEvent, meanwhile?: () => Promise<void>): Promise<{ event: RunEventRow; isNew: boolean } | null> {
   const sql = sqlOf(tx)
-  const run = one(
-    await sql<{ event_count: number; event_digest: string | null; case_id: string; release_digest: string }>`
+  // Both go in one trip. The server answers the second one after it has the lock for the first: whoever wrote this key before us is done
+  const [runs, events] = await Promise.all([
+    sql<{ event_count: number; event_digest: string | null; case_id: string; release_digest: string }>`
       select r.event_count, r.event_digest, r.case_id, l.digest as release_digest from runs r join releases l on l.area_id = r.area_id and l.id = r.release_id
       where r.area_id = ${tx.area} and r.id = ${runId} for no key update of r`,
-  )
-  if (!run) return null
-  // after the lock: whoever wrote this key before us is done
-  const there = one(
-    await sql<RawRunEvent>`
+    sql<RawRunEvent>`
       select number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details::text as details, details_digest, details_size, private, previous_digest, digest
       from run_events where area_id = ${tx.area} and run_id = ${runId} and key = ${key}`,
-  )
+    meanwhile?.(),
+  ])
+  const [run, there] = [one(runs), one(events)]
+  if (!run) return null
   if (there) return { event: toEvent(runId, there), isNew: false }
   const place: EventPlace = { number: run.event_count + 1, previousDigest: run.event_digest }
   const event = make({ ...place, caseId: run.case_id, releaseDigest: run.release_digest })
   const details = toColumns(event.details, `records/${runId}`)
-  await sql`
+  await Promise.all([
+    sql`
     insert into run_events (area_id, run_id, number, key, at, type, v, actor_kind, actor_id, actor_called_by, actor_key, release_digest, details, details_digest, details_size, private, previous_digest, digest)
     values (${tx.area}, ${runId}, ${place.number}, ${key}, ${event.at}, ${event.type}, ${event.v}, ${event.actor.kind}, ${'id' in event.actor ? event.actor.id : null}, ${event.actor.kind === 'agent' ? (event.actor.calledBy ?? null) : null}, ${event.actor.kind === 'agent' ? (event.actor.key ?? null) : null}, ${event.releaseDigest},
-      ${details.json}::text::jsonb, ${details.digest}, ${details.size}, ${event.private ?? null}, ${place.previousDigest}, ${event.digest})`
-  await sql`update runs set event_count = ${place.number}, event_digest = ${event.digest} where area_id = ${tx.area} and id = ${runId}`
+      ${details.json}::text::jsonb, ${details.digest}, ${details.size}, ${event.private ?? null}, ${place.previousDigest}, ${event.digest})`,
+    sql`update runs set event_count = ${place.number}, event_digest = ${event.digest} where area_id = ${tx.area} and id = ${runId}`,
+  ])
   return { event: { ...event, ...place, key }, isNew: true }
 }
 

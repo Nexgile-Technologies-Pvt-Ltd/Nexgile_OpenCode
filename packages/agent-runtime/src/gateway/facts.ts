@@ -17,18 +17,18 @@ export class StoredFacts implements GatewayFacts {
     return this.store.inArea(areaId, async (tx) => {
       const run = await getRun(tx, runId)
       if (!run) return null
-      const [area, release] = [await getArea(tx), await getRelease(tx, run.releaseId)]
+      const [area, release, startedBy, isMarked, afterRestore] = await Promise.all([getArea(tx), getRelease(tx, run.releaseId), startersOf(tx, run), isRunMarked(tx, runId), getRecovery(tx)])
       if (!area || !release) return null
       return {
         workflowId: run.workflow,
         startedAt: (run.startedAt ?? run.createdAt).toISOString(),
         timeZone: area.timeZone,
-        startedBy: await startersOf(tx, run),
+        startedBy,
         release: { digest: release.digest },
         isTry: run.isTry,
-        isMarked: await isRunMarked(tx, runId),
+        isMarked,
         isOver: (FINAL_RUN_STATES as readonly RunState[]).includes(run.state),
-        afterRestore: await getRecovery(tx),
+        afterRestore,
       }
     }, 'gateway.run')
   }
@@ -41,17 +41,17 @@ export class StoredFacts implements GatewayFacts {
   async accounts(areaId: string, packageName: string, who: { kind: 'agent' | 'workflow'; id: string }): Promise<{ own: Accounts; others: Accounts }> {
     const [own, others] = [new Map<string, string>(), new Map<string, string>()]
     const isForTests = this.settings.isForTests(areaId)
-    const { accounts, open, isKnown } = await this.store.inArea(areaId, async (tx) => ({
-      accounts: await listAccounts(tx, packageName),
-      open: isForTests ? (await listConnections(tx)).map(({ name }) => name) : [],
-      isKnown: isForTests && (await hasIdentity(tx, { ...who, package: packageName })),
-    }), 'gateway.accounts')
+    const [accounts, open, isKnown] = await this.store.inArea(areaId, (tx) => Promise.all([
+      listAccounts(tx, packageName),
+      isForTests ? listConnections(tx) : [],
+      isForTests && hasIdentity(tx, { ...who, package: packageName }),
+    ]), 'gateway.accounts')
     for (const { kind, id, connection, account } of accounts) {
       if (kind === who.kind && id === who.id) own.set(connection, account)
       else if (!others.has(connection)) others.set(connection, account)
     }
     // where things are tried, nobody has to give an agent its identity first. One that has an identity has nothing beside it
-    for (const name of open) {
+    for (const { name } of open) {
       if (!isKnown) own.set(name, name)
       if (!others.has(name)) others.set(name, name)
     }
