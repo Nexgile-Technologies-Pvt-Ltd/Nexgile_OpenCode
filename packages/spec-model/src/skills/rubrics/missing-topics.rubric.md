@@ -1,6 +1,6 @@
 ---
 skill: builtin/missing-topics
-version: 2
+version: 3
 points: 20
 pass: 16
 ---
@@ -12,7 +12,8 @@ and names the missing ones. It fills none in, and it does not come back to one t
 `missingTopics` in `packages/spec-model/src/skills/rubric-checks.ts`.
 
 Version 2 (#1111) has 24 topics in the list: "How figures are counted" is new. Neither fixture speaks of it, so it is one of the
-missing ones there.
+missing ones there. Version 3 (#1111) takes a question apart: a topic is covered only when each part of its question has words that decide it.
+The list has 25 topics since: whether a total counts what runs at the same time once or twice is a question of its own.
 
 ## Scenario
 

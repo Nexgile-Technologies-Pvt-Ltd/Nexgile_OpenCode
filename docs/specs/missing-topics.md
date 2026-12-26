@@ -65,11 +65,12 @@ knows its own, and can add them.
 
 ## The topics
 
-24 topics come with the product: accounts and rights, admin screens, accessibility, wrong input, empty and first use,
+25 topics come with the product: accounts and rights, admin screens, accessibility, wrong input, empty and first use,
 undo and cancel, deletion and keeping, export, search, notifications, times and time zones, money and rounding,
 languages, printing, limits, several at once, outages of others, support, reports and figures, how figures are
-counted, audit record, moving old data, switching off, and the quality targets. Each has a question, two examples of
-an answer and the kinds of system it matters for: nobody asks an API about printing. They are data in
+counted, totals of things at the same time, audit record, moving old data, switching off, and the quality targets.
+Each has a question, two examples of an answer and the kinds of system it matters for: nobody asks an API about
+printing. They are data in
 [`topic-catalogue.ts`](../../packages/spec-model/src/topic-catalogue.ts).
 
 ### Your own

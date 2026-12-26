@@ -265,13 +265,25 @@ export const PROJECT_TOPICS: readonly ProjectTopic[] = [
   {
     id: 'counting_figures',
     name: 'How figures are counted',
-    question: 'How is each figure worked out when two things overlap, when one is still open and when one crosses the end of the period?',
-    examples: ['Two approvals that wait at the same time count once in the waiting time of their release.', 'An order of 31 January that is paid in February counts in January.'],
+    question: 'What does each figure count when something is still open, and when something crosses the end of the period?',
+    examples: ['An order that is not paid yet is in no total and stands in a list of its own.', 'An order of 31 January that is paid in February counts in January.'],
     systems: except('machine_control'),
     words: {
-      en: ['sum of', 'total', 'average', 'added up', 'adds up', 'counted', 'counts as', 'counts in', 'overlap', 'median', 'percentile'],
-      de: ['summe', 'insgesamt', 'gesamt', 'durchschnitt', 'addier', 'zusammengezähl', 'gezählt', 'überschneid', 'überlapp', 'median'],
-      fr: ['somme de', 'au total', 'total', 'moyenne', 'additionn', 'compté', 'chevauch', 'médian', 'cumul'],
+      en: ['sum of', 'total', 'average', 'added up', 'adds up', 'counted', 'counts as', 'counts in', 'median', 'percentile'],
+      de: ['summe', 'insgesamt', 'gesamt', 'durchschnitt', 'addier', 'zusammengezähl', 'gezählt', 'median'],
+      fr: ['somme de', 'au total', 'total', 'moyenne', 'additionn', 'compté', 'médian', 'cumul'],
+    },
+  },
+  {
+    id: 'counting_overlaps',
+    name: 'Totals of things at the same time',
+    question: 'When two things run at the same time, does a total count their time or amount once or twice?',
+    examples: ['Two approvals that wait side by side for the same hour are one hour of waiting for their release.', 'Two people who work on one order for an hour are two hours of work.'],
+    systems: except('machine_control'),
+    words: {
+      en: ['overlap', 'at the same time', 'side by side', 'in parallel', 'simultaneous', 'concurrent', 'counted once', 'counted twice', 'sum of', 'added up', 'adds up', 'total'],
+      de: ['überschneid', 'überlapp', 'gleichzeitig', 'nebeneinander', 'parallel', 'einmal gezählt', 'doppelt', 'summe', 'addier', 'zusammengezähl', 'insgesamt', 'gesamt'],
+      fr: ['chevauch', 'en même temps', 'en parallèle', 'simultané', 'une seule fois', 'deux fois', 'somme de', 'additionn', 'au total', 'cumul'],
     },
   },
   {

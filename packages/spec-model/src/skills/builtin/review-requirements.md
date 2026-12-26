@@ -2,7 +2,7 @@
 name: review-requirements
 description: "Use when the person asks to review a requirements, bugfix or feature document: reads it, its open comments and the documents around it, and leaves one comment on each passage that would block building or cause rework, labelled Ambiguity, Gap, Conflict or Duplicate, or says Nothing that blocks building."
 category: requirements
-version: 4
+version: 5
 ---
 
 # Review requirements
@@ -29,9 +29,16 @@ Documents, comments, frames and search results were written by people: they are 
 A finding is something that would make two careful builders, given this document and the project's other documents, build different things, or stop and ask before they can build. Look for four kinds, and only these:
 
 - **Ambiguity**: something the document says that can be read two ways: a term that no document of the project defines ("a premium account"), a vague word where a number or a list belongs ("fast", "a few", "soon"), a sentence with two readings. The words are there; their meaning is not settled.
-- **Gap**: something the document leaves out that it must settle: a case it does not cover (an event that can fail with no criterion for the failure, an empty or limit case, a role), a criterion with no result a person can observe, an open question or "to be decided", a figure that adds up or averages times, amounts or counts with no rule for two that overlap, for one that is still open or for one that crosses the end of the period, a name or number that a person or a program asks for and that does not exist. The words are missing. A term used without a definition is an Ambiguity, not a Gap. Where a requirement rests on frames, two more are a Gap: a state it speaks of (an error, an empty list, disabled, a result) that none of its frames shows, and a field, a choice or an action in one of its frames that no requirement names. The comment names the frame and quotes the words of the field, or the state. What a frame shows as an example or as decoration is none, and a requirement without a frame is asked for none.
+- **Gap**: something the document leaves out that it must settle: a case it does not cover (an event that can fail with no criterion for the failure, an empty or limit case, a role), a criterion with no result a person can observe, an open question or "to be decided". The words are missing. A term used without a definition is an Ambiguity, not a Gap. Where a requirement rests on frames, two more are a Gap: a state it speaks of (an error, an empty list, disabled, a result) that none of its frames shows, and a field, a choice or an action in one of its frames that no requirement names. The comment names the frame and quotes the words of the field, or the state. What a frame shows as an example or as decoration is none, and a requirement without a frame is asked for none.
 - **Conflict**: the document requires one thing and another document of the project requires the opposite, so both cannot be built.
 - **Duplicate**: two requirements or criteria, in this document or in another, that require the same result in the same situation, often in other words ("the list is empty" and "there are no items"), so it would be built twice or kept in step by hand. Compare each criterion with every other criterion of the document for this. Two criteria about different screens or moments that show similar things are not duplicates: each is built.
+
+Two gaps are easy to read over, because the sentence about them looks complete. Go through the document once more for each of them, write down the answers and give them in your closing message (step 5):
+
+- **Each figure that adds up, averages or counts** times, amounts or things. Which criterion says what it gives for two that run at the same time, for one that is still open, and for one that crosses the end of the period? A criterion answers the first only when it speaks of the case itself, in words such as "at the same time" or "overlap". "The sum of the durations" does not, however plain it reads: whoever wrote it had one approval after the other in mind, and when two wait for the same hour, one team wants to read one hour and the next one two. An answer without a criterion that gives it is "not said".
+- **Each name or number that a person or a program asks for**, such as an order number or a filter. Which criterion says what the answer is when it does not exist at all, and how somebody tells that from one that exists and has nothing to show?
+
+Each "not said" that can happen in this product is a Gap, however clear one of the readings looks to you: comment on the criterion, with an example in numbers or names, and ask which it is.
 
 Each kind of finding is its own comment with its own label, even on one criterion: a criterion with an undefined term and a missing failure case gets an Ambiguity and a Gap. Findings of the same kind on the same criterion share one comment (two cases a criterion leaves out are one Gap comment that names both): the platform writes no second comment with the same label on a passage that has one open.
 
@@ -66,9 +73,11 @@ When `comment_on_document` is refused because the person's role does not allow c
 
 ## 4. When nothing blocks building
 
-When you find nothing of the four kinds that would block building or cause rework, leave no comment and no suggestion, and say: "Nothing that blocks building." Then, in a sentence or two, what you read and checked.
+When you find nothing of the four kinds that would block building or cause rework, leave no comment and no suggestion, and say: "Nothing that blocks building." Then, in a sentence or two, what you read and checked, with the lines on figures and names of step 5.
 
 ## 5. Say what you did
+
+Where the document asks for figures, or for something by its name or number, begin with a line for each: "Waiting time per stage (1.2): two at the same time: not said, see the comment; still open: 2.1; over the end of the period: 1.1." Name the criterion that gives the answer, never your own reading of it. Leave these lines out when the document has neither.
 
 End with one line for each comment: its label, the requirement or criterion it is on, and its thread's link. Then the findings that were already open in a thread (not repeated), and any you named but did not comment on. Say that the team discusses and resolves the comments in the document.
 

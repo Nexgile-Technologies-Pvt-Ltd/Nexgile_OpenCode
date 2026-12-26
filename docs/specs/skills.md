@@ -149,7 +149,7 @@ The built-in skills and the stories that write them (SSK-3 ships the framework; 
 | Get started | GRN-1.2 (#672), in GRN-1 (#670) | Yes, version 8 (#1111: starts from the project's description, and a proposed document has a row for each measure; version 4, RPL-4, #1040: a product partly built, partly new; before it GRN-1.3, #673: work items in phases, with assignees, and GRN-1, #670: the answer's text before each card) |
 | Quick requirements Q&A | GRN-3.1 (#678), in GRN-3 (#677) | Yes, version 2 |
 | Quick design Q&A | GRN-3.2 (#679), in GRN-3 (#677) | Yes, version 2 |
-| Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 3 (TRC-7, #934: names the requirements without a source; DSI-5, #1099: compares with the frames in Figma) |
+| Review requirements | GRN-4.1 (#681), in GRN-4 (#680) | Yes, version 3 (TRC-7, #934: names the requirements without a source; DSI-5, #1099: compares with the frames in Figma); version 5 (#1111: figures and names) has no score yet |
 | Review design | GRN-4.2 (#682), in GRN-4 (#680) | Yes, version 1 |
 | Organise features | GRN-5.1 (#685), in GRN-5 (#684) | Yes, version 1 |
 | Are the requirements done? | GRN-8 (#691) | Yes, version 1 |
@@ -380,7 +380,10 @@ reads it from the project's list. **Review with agent** in the document's toolba
    that require the same result in the same situation). A finding is what would make two careful builders build
    different things or stop and ask; wording and style, details the design settles, the introduction's background,
    cases out of the document's scope or that cannot happen, and unlikely edge cases cheap to settle later are left
-   out; at most 10 findings, the blocking ones first;
+   out; at most 10 findings, the blocking ones first. It goes through the document once more for two gaps that are easy
+   to read over: what each figure gives for two things at the same time, for one that is still open and for one over the
+   end of the period, and what the answer is to a name or number that does not exist. Its closing message names the
+   criterion that says it, or "not said", which is a Gap;
 3. leaves one comment per kind of finding and passage with `comment_on_document` (two Gaps of one criterion share a
    comment, an Ambiguity and a Gap do not), on the shortest passage that shows it, its body starting with the label and
    a colon (`Conflict: …`). A Conflict links the other document with the page address `list_spec_documents` gives
@@ -1174,13 +1177,13 @@ chooses it. The agent:
 
 1. reads the topics for the project's kind of system (`list_topics`), each with the passages that have its words; when
    nobody chose the kind, it takes it from the documents and says which it took;
-2. judges each: covered, partly covered, missing, or not relevant for a reason the documents give. Before it calls a topic
+2. judges each: covered (every part of its question), partly covered, missing, or not relevant for a reason the documents give. Before it calls a topic
    without a passage missing, it searches with other words;
 3. records them all (`record_topics`), the covered ones with the words that answer the question: the server refuses words
    that are not in the document;
 4. says how many are missing, which ones and with which question, and leaves out what a person called not relevant.
 
-It answers no question and writes no text before a person did. An empty project is not missing 24 topics: it says so and
+It answers no question and writes no text before a person did. An empty project is not missing 25 topics: it says so and
 offers to begin with the vision. An answer that runs it has the higher limits of a guided workflow.
 
 - Its rubric is [`missing-topics.rubric.md`](../../packages/spec-model/src/skills/rubrics/missing-topics.rubric.md); the checks
