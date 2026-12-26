@@ -131,7 +131,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
             <span className="font-medium text-foreground">{t('chat.permissionTool')}</span>{' '}
             <span className="font-mono text-mono-ui text-foreground" title={request.toolName}>{permissionToolName(request.toolName)}</span>
             {/* The tool stands above and the command in the well: only what the description says beyond them */}
-            {reason && <><br />{reason}</>}
+            {reason && <span className="block">{reason}</span>}
           </p>
           {risks.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1" title={t('chat.permissionRiskHint')}>
