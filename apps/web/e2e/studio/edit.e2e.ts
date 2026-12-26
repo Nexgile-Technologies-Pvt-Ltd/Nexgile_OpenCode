@@ -7,6 +7,7 @@
  * - Undo goes back over changes that the list of versions shows as one line (#1505), also after a look at that list.
  * - Undo and redo, a double click on "Add", what others use, and what cannot be done: a clear sentence and no broken file.
  * - A new action asks its four questions, a value of an earlier step is chosen from a list, and a step goes to another project.
+ * - The heading of a panel, which stays at the top, never covers what the keyboard is on.
  * - Two people in the same workflow, and a network that is gone for a minute.
  * - The forms of a step, of an action and of the workflow in the light and in the dark theme, and on a phone (320 px).
  * - A viewer sees the picture as before.
@@ -313,6 +314,36 @@ test('what a step uses opens beside it, a new name goes everywhere, and what oth
   await expect(step(page, 'ask-finance')).toBeVisible()
   await isSaved(page)
   expect((await filesOf(page, org, project)).files).toEqual(renamed.files)
+})
+
+test('the heading of a panel stays at the top while the panel scrolls, and never covers what the keyboard is on', async ({ page, org }) => {
+  const long = 'Reads the letters of the customers in the north and in the south, and says what each of them asks for'
+  const files = example('everything').map((file) => file.path === 'agents/helper.yaml' ? { ...file, content: file.content.replace('title: Helper', `title: ${long}`) } : file)
+  const project = await makeProject(page.request, org, 'Everything', files)
+  await page.setViewportSize({ width: 1280, height: 800 })
+  const panel = page.locator('[data-canvas-aside]')
+  const heading = panel.locator('section > header')
+  const focused = panel.locator(':focus')
+
+  for (const thing of [null, 'agents/helper']) {
+    await page.goto(projectPath(org, project, { workflow: 'everything', ...(thing && { thing }) }))
+    if (!thing) await page.locator('[data-parts-open]').click()
+    await expect(panel.getByRole('heading', { level: 3 }).first()).toContainText(thing ? long : en('studio.edit.parts.title'))
+    // From the last control of the panel up to its heading, as somebody goes who missed one
+    const controls = panel.locator('button, a[href], input, select, textarea, summary').filter({ visible: true })
+    await controls.last().focus()
+    const top = await panel.evaluate((element) => element.scrollTop)
+    expect(top, 'the panel is longer than the window').toBeGreaterThan(300)
+    let stops = 0
+    for (; stops < 200; stops += 1) {
+      if (await heading.locator(':focus').count()) break
+      const [bar, box] = [await heading.boundingBox(), await focused.boundingBox()]
+      expect(box!.y, `${await focused.evaluate((element) => element.outerHTML.slice(0, 200))} stands below the heading`).toBeGreaterThanOrEqual(bar!.y + bar!.height - 1)
+      await page.keyboard.press('Shift+Tab')
+    }
+    expect(stops).toBeGreaterThan(15)
+    await expect(heading).toBeInViewport()
+  }
 })
 
 test('an empty project gets its first workflow, and the last step can go again', async ({ page, org }) => {
