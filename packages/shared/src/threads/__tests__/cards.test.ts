@@ -93,7 +93,8 @@ describe('cards (THR-08)', () => {
       chat: [suggested, decision('c1', { itemKey: 'a' })],
       events: [],
     })
-    expect(wake).toContain('Start policy: propose first')
+    // it names both tools: the one that plans is for threads that wait for each other
+    expect(wake).toContain('Start policy: propose first (propose_threads; plan_threads when one of them waits for another)')
     expect(wake).toContain('your Suggested threads card (id=c1)')
     // A decision is no line of its own.
     expect(wake.match(/Suggested threads card/g)).toHaveLength(1)
