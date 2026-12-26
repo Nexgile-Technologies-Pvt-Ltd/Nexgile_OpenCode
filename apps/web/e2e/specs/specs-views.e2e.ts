@@ -659,6 +659,11 @@ test('AC5, AC6, AC7, AC9 on the board: Ready to In review for everyone within 2 
   await expect(column(editor, 'ready').locator('[data-board-card="BD-1"]')).toBeVisible()
   await expectNoSeriousViolations(page)
 
+  // every open column takes a card as far down as the longest one goes, also under the last card of a short one
+  const heights = await page.locator('[data-column-cards]').evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().height)))
+  expect(heights.length).toBeGreaterThan(2)
+  expect(new Set(heights).size).toBe(1)
+
   // AC5: drag Ready → In review; the editor's board shows it within 2 s; one history event; [-] on task 1's line
   const moved = page.waitForResponse((r) => isMove('BD-1')(r) && r.ok())
   await drag(page, card(page, 'BD-1'), column(page, 'in_review'))

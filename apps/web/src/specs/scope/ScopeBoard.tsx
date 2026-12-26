@@ -140,7 +140,7 @@ function Column({ column, props }: { column: ScopeColumnView; props: ScopeColumn
         </h3>
         <p className="text-caption text-foreground/70" data-scope-days={column.days}>{t('specs.scope.days', { count: column.days, days: daysText(column.days, formatNumber) })}</p>
       </header>
-      <div ref={drop.setNodeRef} className={`flex min-h-24 min-w-0 flex-col gap-2 rounded-md p-1.5 ${drop.isOver ? 'bg-accent-tint' : 'bg-foreground/[0.03]'}`}>
+      <div ref={drop.setNodeRef} className={`flex min-h-24 min-w-0 flex-1 flex-col gap-2 rounded-md p-1.5 ${drop.isOver ? 'bg-accent-tint' : 'bg-foreground/[0.03]'}`}>
         {count === 0 && <p className="px-1 py-2 text-caption text-foreground/70">{t('specs.scope.column.empty')}</p>}
         {list(above, name, 'cards')}
         {column.above < column.cards.length && <Line name={column.id}>{t('specs.scope.line')}</Line>}
@@ -183,7 +183,8 @@ export function ScopeColumns(props: ScopeColumnsProps) {
     >
       {/* the region scrolls sideways, so the keyboard has to reach it */}
       <div ref={region} role="region" tabIndex={0} aria-label={t('specs.scope.columns')} className="overflow-x-auto rounded-md pb-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-scope-columns="">
-        <div className="flex w-max items-start gap-3">
+        {/* every column is as high as the highest: a card is let go anywhere in it, also under the last card of a short one */}
+        <div className="flex w-max items-stretch gap-3">
           {props.columns.map((column) => <Column key={column.id} column={column} props={props} />)}
         </div>
       </div>

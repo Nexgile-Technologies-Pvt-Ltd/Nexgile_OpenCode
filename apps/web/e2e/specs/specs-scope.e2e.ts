@@ -109,6 +109,20 @@ test('with the pointer: cards are dragged, the days draw the line, and a cut is 
     expect(await importances(team, target)).toMatchObject({ 1: 'must', 2: null })
   })
 
+  await test.step('a card is let go under the last card of a short column, too', async () => {
+    await card(eddie, '5').scrollIntoViewIfNeeded()
+    const from = (await card(eddie, '5').boundingBox())!
+    const must = (await column(eddie, 'must').boundingBox())!
+    const last = (await card(eddie, '1').boundingBox())!
+    expect(from.y).toBeGreaterThan(last.y + last.height + 40)
+    await eddie.mouse.move(from.x + from.width - 14, from.y + 14)
+    await eddie.mouse.down()
+    await eddie.mouse.move(must.x + must.width / 2, from.y + 30, { steps: 12 })
+    await eddie.mouse.up()
+    await expect(column(eddie, 'must').locator('[data-scope-card="5"]')).toBeVisible()
+    await expect.poll(() => importances(team, target)).toMatchObject({ 5: 'must' })
+  })
+
   // 1 needs 4, and both are taken first; then 2 (8 days for 5) before 3 (3 days for 1)
   await decide(team, target, { 1: { effort: { size: 'M' }, value: 5 }, 2: { importance: 'should', effort: { size: 'L' }, value: 5 }, 3: { importance: 'should', effort: { days: 3 }, value: 1 }, 4: { importance: 'could', effort: { size: 'S' } }, 5: { importance: 'could', value: 5 } })
   const { requirements } = await readBoard(team, target)

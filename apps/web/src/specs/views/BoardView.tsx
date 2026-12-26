@@ -251,7 +251,8 @@ export function BoardView(props: BoardViewProps) {
                   {laneName(lane)} <span className="font-normal text-foreground/70">{t('specs.views.board.laneCount', { count: columns.reduce((n, c) => n + inLane(c.section?.items ?? [], lane).length, 0) })}</span>
                 </h3>
               )}
-              <div className="flex items-start gap-3">
+              {/* every column is as high as the highest: a card is let go anywhere in it, also under the last card of a short one */}
+              <div className="flex items-stretch gap-3">
                 {columns.map((column) => (
                   <BoardColumnBox
                     key={column.id}

@@ -39,7 +39,7 @@ export function BoardColumnBox(props: BoardColumnBoxProps) {
   const { column, name, head } = props
   if (props.folded) {
     return (
-      <section className="flex w-12 shrink-0 flex-col items-center gap-2 rounded-md border border-border py-2" data-board-column={column.id} data-folded="" aria-label={name}>
+      <section className="flex w-12 shrink-0 flex-col items-center gap-2 self-start rounded-md border border-border py-2" data-board-column={column.id} data-folded="" aria-label={name}>
         {head && (
           <button type="button" onClick={() => props.onToggle(column.id)} aria-expanded={false} aria-label={t('specs.views.board.openColumn', { name })} className="rounded-sm px-1 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-column-toggle={column.id}>
             ▸
@@ -76,7 +76,7 @@ function LaneCell(props: BoardColumnBoxProps & { scroll: boolean; label: string 
   return (
     <div
       ref={drop.setNodeRef}
-      className={`flex min-h-16 flex-col gap-2 rounded-md p-1.5 ${drop.isOver ? 'bg-accent-tint' : 'bg-foreground/[0.03]'} ${props.scroll ? 'max-h-[65vh] overflow-y-auto' : ''}`}
+      className={`flex min-h-16 flex-1 flex-col gap-2 rounded-md p-1.5 ${drop.isOver ? 'bg-accent-tint' : 'bg-foreground/[0.03]'} ${props.scroll ? 'max-h-[65vh] overflow-y-auto' : ''}`}
       data-column-cards={column.id}
       data-lane-cards={lane.id}
     >
