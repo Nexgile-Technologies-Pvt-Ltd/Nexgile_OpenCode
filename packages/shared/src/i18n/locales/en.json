@@ -19364,6 +19364,7 @@
   "specs.parity.done.kept_other": "{{formatted}} are kept.",
   "specs.parity.done.lookAgain_one": "The agent's next run looks at {{formatted}} feature again.",
   "specs.parity.done.lookAgain_other": "The agent's next run looks at {{formatted}} features again.",
+  "specs.parity.done.nothingDecided": "Nothing was decided: the agent compared no rule that is still open. Decide on the open rules yourself.",
   "specs.parity.done.paired": "The pairs are saved.",
   "specs.parity.done.proof": "The proof is saved.",
   "specs.parity.done.refused_one": "Refused {{formatted}} proposal.",

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { PARITY_EVENTS, PARITY_GONE, PARITY_LOOK_AGAIN, PARITY_RESULTS, PARITY_SHOWS, PARITY_STATES, type FeatureTreeNode } from '@nexgile/platform-client'
 import locale from '@nexgile/shared/i18n/locales/en.json'
-import { actionsFor, entityLabel, EVENT_KEYS, GONE_KEYS, LOOK_AGAIN_KEYS, markNumbers, mayTick, nodesInside, parityProblem, paritySearch, readParityQuery, RESULT_KEYS, SHOW_GROUPS, SHOW_KEYS, STATE_KEYS, suggestedReason, type ParityActions } from '../model'
+import { actionsFor, decidedNothing, entityLabel, EVENT_KEYS, GONE_KEYS, LOOK_AGAIN_KEYS, markNumbers, mayTick, nodesInside, parityProblem, paritySearch, readParityQuery, RESULT_KEYS, SHOW_GROUPS, SHOW_KEYS, STATE_KEYS, suggestedReason, type ParityActions } from '../model'
 import { compared, decided, entity, item, proposal, rule, ruleOf, uid } from './fixtures'
 
 const en = locale as Record<string, string>
@@ -79,6 +79,11 @@ describe('what fits what is ticked', () => {
     const accepted = { ...paired, proposal: proposal({ state: 'accepted' }) }
     expect(names([item(accepted)])).toEqual(['acceptAndDecide', 'keep', 'change', 'drop'])
     expect(names([item({ ...accepted, rules: { ...item().rules!, open: 0 } })])).toEqual(['keep', 'change', 'drop'])
+  })
+  test('accepting again what has no other compared rule says that nothing was decided', () => {
+    expect(decidedNothing({ what: 'acceptAndDecide', batchId: null })).toBe(true)
+    expect(decidedNothing({ what: 'acceptAndDecide', batchId: uid(1) })).toBe(false)
+    expect(decidedNothing({ what: 'accept', batchId: null })).toBe(false)
   })
   test('decisions need a pair, but for a drop; what is decided can be opened again', () => {
     expect(names([item()])).toEqual(['drop'])

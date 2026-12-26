@@ -184,6 +184,9 @@ export function actionsFor(items: readonly ParityItem[], plan: Pick<ParityPlan, 
   }
 }
 
+/** Whether accepting and deciding changed nothing, which has nothing to undo: the agent compared no rule that is still open. */
+export const decidedNothing = (done: { what: string; batchId: string | null }): boolean => done.what === 'acceptAndDecide' && done.batchId === null
+
 /** Whether a row can be ticked: something could be done with it. */
 export const mayTick = (item: ParityItem, plan: Pick<ParityPlan, 'mayDecide'>): boolean => item.mayAgree || (plan.mayDecide && item.old !== null)
 /** The reason to begin with when one rule is decided as changed: the agent's sentence, else the numbers that differ. */

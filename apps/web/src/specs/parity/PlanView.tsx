@@ -26,7 +26,7 @@ import { askToPair, PARITY_AGENT_FLAGS } from './ask-agent'
 import { DeletePlanDialog, PairDialog, PlanDialog, ProofDialog, ReasonDialog, type DecideKind } from './dialogs'
 import { ItemDetailView } from './ItemDetail'
 import { ItemsTable, useTicked, type ParityAct } from './ItemsTable'
-import { entityLabel, parityProblem, paritySearch, refOf, SEARCH_CHARS, SHOW_GROUPS, SHOW_KEYS, suggestedReason, type ParityProblem, type ParityQuery } from './model'
+import { decidedNothing, entityLabel, parityProblem, paritySearch, refOf, SEARCH_CHARS, SHOW_GROUPS, SHOW_KEYS, suggestedReason, type ParityProblem, type ParityQuery } from './model'
 import { Numbers, useAction } from './parts'
 
 const PAGE = 50
@@ -317,7 +317,7 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
       <div role="status" className="empty:hidden">
         {done && (
           <p ref={statusLine} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-accent-tint px-3 py-2 text-label-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-parity-done={done.what}>
-            <span>{t(DONE_KEYS[done.what], { count: done.count, formatted: formatNumber(done.count) })}</span>
+            <span>{decidedNothing(done) ? t('specs.parity.done.nothingDecided') : t(DONE_KEYS[done.what], { count: done.count, formatted: formatNumber(done.count) })}</span>
             {done.batchId && done.what !== 'undo' && <SecondaryButton className="h-7 gap-1.5 px-2" onClick={() => undo(done.batchId!)} disabled={busy} aria-disabled={busy} data-parity-undo=""><Undo2 aria-hidden="true" className="size-3.5 shrink-0" />{t('specs.parity.undo')}</SecondaryButton>}
           </p>
         )}
