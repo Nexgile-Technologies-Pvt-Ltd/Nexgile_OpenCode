@@ -31,6 +31,7 @@ import { DESIGN_STYLE_IDS } from '@nexgile/shared/artifacts/design-styles'
 import { getDesignTemplate } from '@nexgile/shared/artifacts/design-templates'
 import { getAppStarter } from '@nexgile/shared/artifacts/app-starters'
 import { currentWorkspace, listArtifactsViaRpc, openArtifactPage, readVersionFromDisk } from './support/artifacts'
+import { turnEnds } from './support/live-model'
 import { AGENT_RESOURCES_ROOT } from '@nexgile/agent-resources'
 
 const TEMPLATES = join(AGENT_RESOURCES_ROOT, 'resources', 'docs', 'artifact-templates')
@@ -376,7 +377,7 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
 
       // One artifact, and the turn ends
       await expect.poll(async () => (await listArtifactsViaRpc(window, ws)).length, { timeout: 600_000, intervals: [3000] }).toBeGreaterThan(0)
-      await expect(window.getByRole('button', { name: /^Stop/ })).toHaveCount(0, { timeout: 300_000 }).catch(() => {})
+      await turnEnds(window, 300_000).catch(() => {})
       done = true
       const allowed = await allowing
       const artifacts = await listArtifactsViaRpc(window, ws)
@@ -441,7 +442,7 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
   })
 }
 
-/** A diagram asked for in chat is a diagram artifact, not a Mermaid block in the reply. */
+/** A diagram asked for in chat is a diagram artifact, not a Mermaid block in the reply. (Left to look for the app's code, the model asks where it is.) */
 test('a diagram request makes a diagram artifact', async ({ launch }) => {
   const apiKey = process.env.DEEPSEEK_API_KEY
   test.skip(!apiKey, 'needs DEEPSEEK_API_KEY')
@@ -453,9 +454,9 @@ test('a diagram request makes a diagram artifact', async ({ launch }) => {
     const { window, pageErrors } = await launch()
     await setUpFakeModel(window, proxy, DEEPSEEK_MODEL)
     const ws = await currentWorkspace(window)
-    await sendPrompt(window, 'Draw how a chat message flows through our app: the composer sends it to the main process, the session manager queues it, the agent calls the model, tool calls go through the permission check, and the reply streams back to the chat view.')
+    await sendPrompt(window, 'Draw how a chat message flows through our app: the composer sends it to the main process, the session manager queues it, the agent calls the model, tool calls go through the permission check, and the reply streams back to the chat view. Go by this description, there is no code to read here.')
     const allowing = allowPrompts(window, () => done)
-    await expect(window.getByRole('button', { name: /^Stop/ })).toHaveCount(0, { timeout: 540_000 })
+    await turnEnds(window)
     done = true
     await allowing
     const artifacts = await listArtifactsViaRpc(window, ws)
