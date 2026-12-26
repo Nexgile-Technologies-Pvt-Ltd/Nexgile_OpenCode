@@ -21,7 +21,7 @@ import { projectWritingStandard } from '../templates.ts'
 import { wordsOf } from './carry.ts'
 import type { ExpertInterviewsEnv } from './env.ts'
 import { interviewIdOf } from './questions-kind.ts'
-import { changeInterview, EXPERT_ANSWERS_KIND, insertQuestions, insertStatements, lockInterview, personNamed, questionsOf, readInterview, statementsOf, uuids, writeRead, type InterviewRow, type NewStatement, type QuestionRow } from './store.ts'
+import { changeInterview, EXPERT_ANSWERS_KIND, insertQuestions, insertStatements, lockInterview, personNamed, questionsOf, readInterview, statementsOf, uuids, writeRead, type InterviewRow, type NewStatement, type StatementRow, type QuestionRow } from './store.ts'
 
 /** Features a prompt names; the rules of the first ones, up to `EXPERT_INTERVIEW.rules`. */
 const FEATURES = 200
@@ -38,7 +38,10 @@ interface ReadContext {
 export const isUnread = (q: Pick<QuestionRow, 'state' | 'readAt'>): boolean => q.state === 'answered' && q.readAt === null
 const mayAsk = (q: QuestionRow, all: readonly QuestionRow[]) => q.followsId === null && !all.some((o) => o.followsId === q.id)
 
-/** The project's features, those that were asked about first, with their rules. */
+/**
+ * The project's features, those that were asked about first, with their rules. A rule that the person said something else
+ * about in an earlier answer has their words: a later answer is not a yes to the old ones.
+ */
 async function featuresFor(tx: OrgTx, interview: InterviewRow, asked: readonly QuestionRow[]): Promise<{ features: ReadContext['features']; markdown: string }> {
   const about = [...new Set([...asked.flatMap((q) => q.documentId ?? []), ...interview.featureIds])]
   const rows = await tx.named('specs.expert_interviews.all_features')<{ id: string; title: string; markdown: string }>`
@@ -47,11 +50,14 @@ async function featuresFor(tx: OrgTx, interview: InterviewRow, asked: readonly Q
   const place = new Map(about.map((id, i) => [id, i]))
   const ordered = [...rows].sort((a, b) => (place.get(a.id) ?? about.length) - (place.get(b.id) ?? about.length))
   const rules = await checkableRules(tx, interview.projectId, ordered.map((f) => f.id))
+  // what became a suggestion that somebody decided is in the document, or is not to be
+  const open = (s: StatementRow) => (s.what === 'change' || s.what === 'same') && s.state !== 'refused' && s.suggestionStatus !== 'accepted' && s.suggestionStatus !== 'rejected'
+  const said = new Map((await statementsOf(tx, [interview.id])).filter(open).map((s) => [s.ruleId, s.text]))
   let room: number = EXPERT_INTERVIEW.rules
   const features = ordered.map((f) => {
     const own = rules.filter((r) => r.documentId === f.id).slice(0, room)
     room -= own.length
-    return { id: f.id, title: f.title, rules: own.map((r) => ({ ref: r.ref, text: r.text })), ruleIds: own.map((r) => r.id) }
+    return { id: f.id, title: f.title, rules: own.map((r) => ({ ref: r.ref, text: said.get(r.id) ?? r.text, said: (said.get(r.id) ?? r.text) !== r.text })), ruleIds: own.map((r) => r.id) }
   })
   return { features, markdown: rows[0]?.markdown ?? '' }
 }

@@ -141,6 +141,21 @@ describe('what is kept of an answer', () => {
     expect([refused, knows]).toEqual([0, true]);
   });
 
+  test('a rule that the person changed before has their words, and is not called right as it was', () => {
+    const features: FeatureOfExpert[] = [{ title: 'Orders', rules: [{ ref: 'REQ-ORD-001', text: 'A customer orders up to 60 cakes a day.', said: true }, { ref: null, text: 'An order is confirmed by phone.' }] }];
+    const answers = [said('That is for every customer.'), said('Yes, and up to 80 on Fridays. The phone is right.')];
+    expect(buildExpertAnswersPrompt({ answers, features, language: 'English' })).toContain('\nR1 [said before]: (REQ-ORD-001) A customer orders up to 60 cakes a day.\nR2: An order');
+    const answered = (first: object[], second: object[] = []) =>
+      parseExpertAnswers(block({ answers: [{ id: 'A1', knows: true, who: null, sentences: first, further: null }, { id: 'A2', knows: true, who: null, sentences: second, further: null }] }), { answers, features })!.map((r) => [r.statements.map((s) => [s.what, s.text]), r.refused, r.knows]);
+    // a yes to it, and the same words again, say nothing new; that is no sentence that was left out
+    expect(answered([{ what: 'same', rule: 'R1', words: 'every customer' }, { what: 'change', rule: 'R1', text: 'A customer orders up to 60 cakes a day.', words: 'every customer' }])).toEqual([[[], 0, true], [[], 0, true]]);
+    // what is more counts, and a yes of another answer to the same rule does not stand beside it
+    const plain = [{ ...features[0]!, rules: features[0]!.rules.map(({ said: _, ...r }) => r) }];
+    const more = { what: 'change', rule: 'R1', text: 'A customer orders up to 60 cakes a day, and up to 80 on Fridays.', words: 'up to 80 on Fridays' };
+    const both = parseExpertAnswers(block({ answers: [{ id: 'A1', knows: true, sentences: [{ what: 'same', rule: 'R1', words: 'every customer' }] }, { id: 'A2', knows: true, sentences: [more, { what: 'same', rule: 'R2', words: 'The phone is right' }] }] }), { answers, features: plain })!;
+    expect(both.map((r) => r.statements.map((s) => [s.what, s.rule]))).toEqual([[], [['change', 0], ['same', 1]]]);
+  });
+
   test('nothing that was not said: no words of the answer, words that are not in it, a number nobody said', () => {
     const { statements, refused } = read('We only have two bakers.', [
       { what: 'new', text: 'There are two bakers.' },

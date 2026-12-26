@@ -634,6 +634,22 @@ describe('an answer', () => {
     expect((await read(s, i.id)).statements[0]).toMatchObject({ state: 'refused', outcome: null })
   })
 
+  test('counts when the next one is read: the rule has the words that the person said, and is not called right as it was', async () => {
+    const s = await scene()
+    const i = await asked(s)
+    const first = `The ${SECRET} is told by post, not by email.`
+    script = () => understood({ sentences: [{ what: 'change', rule: 'R3', text: first, words: 'by post, not by email' }] })
+    await say(s, i.q[0]!, { answer: 'said', text: 'They are told by post, not by email.' })
+    await settle()
+    let prompt = ''
+    script = (p) => ((prompt = p), understood({ sentences: [{ what: 'same', rule: 'R3', words: 'every one of them' }] }))
+    await say(s, i.q[1]!, { answer: 'said', text: 'It holds for every one of them.' })
+    await settle()
+    expect(prompt).toContain(`R3 [said before]: (REQ-BIL-003) ${first}`)
+    expect(prompt).not.toContain('is told by email.')
+    expect((await mine(s)).statements.map((x) => [x.what, x.text])).toEqual([['change', first]])
+  })
+
   test('is corrected by the person: their own words are the rule, also in place of a yes', async () => {
     const s = await scene()
     const i = await asked(s)
