@@ -1,0 +1,96 @@
+/** The settings and connection files in docs/agents are copied by administrators: the program has to read each of them as it stands there. */
+import { generateKeyPairSync } from 'node:crypto'
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { parse, stringify } from 'yaml'
+import { openConnectionFile } from '../connection-file.ts'
+import { parseSettings, SettingsError } from '../settings.ts'
+import { DEVELOPMENT, ENV, SOUND } from './sound-settings.ts'
+
+type Group = Record<string, unknown>
+const isGroup = (value: unknown): value is Group => typeof value === 'object' && value !== null && !Array.isArray(value)
+const PAGES = join(import.meta.dir, '../../../../docs/agents')
+const SETTINGS = ['address', 'listen', 'database', 'objects', 'encryptionKeys', 'signIn', 'mail', 'studio', 'areas', 'network', 'models', 'releases', 'telemetry', 'record', 'secrets', 'development']
+
+/** Each YAML block of the pages with its place. "..." stands for what a page leaves out. */
+const blocks = readdirSync(PAGES)
+  .filter((name) => name.endsWith('.md') && name !== 'package-format.md')
+  .flatMap((name) => {
+    const page = readFileSync(join(PAGES, name), 'utf8')
+    return [...page.matchAll(/^( *)```yaml\n([\s\S]*?)^ *```/gm)].map((found) => ({ at: `${name}:${page.slice(0, found.index).split('\n').length}`, text: found[2]!.replace(/^ *\.\.\.$/m, '') }))
+  })
+const read = (text: string): unknown => {
+  try {
+    return parse(text)
+  } catch {
+    // a block that shows two files
+    return null
+  }
+}
+const groups = blocks.map(({ at, text }) => ({ at, value: read(text) })).filter((one): one is { at: string; value: Group } => isGroup(one.value))
+
+let folder = ''
+beforeAll(() => {
+  folder = mkdtempSync(join(tmpdir(), 'settings-in-pages-'))
+})
+afterAll(() => rmSync(folder, { recursive: true, force: true }))
+
+const merged = (whole: unknown, part: unknown): unknown =>
+  isGroup(whole) && isGroup(part) ? { ...whole, ...Object.fromEntries(Object.entries(part).map(([name, value]) => [name, name in whole ? merged(whole[name], value) : value])) } : part
+
+const releaseKey = (): string => generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'pem' }) as string
+let files = 0
+/** The same with files that are there, and with a word where a page says what to put in. */
+function filled(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(filled)
+  if (typeof value === 'string') return value.replace(/<tenant id>|<id of the application>|^…$/, 'made-up')
+  if (!isGroup(value)) return value
+  return Object.fromEntries(Object.entries(value).map(([name, one]) => {
+    const isFile = name === 'file' || name === 'tokenFile'
+    if (!isFile && name !== 'certificates') return [name, filled(one)]
+    const path = join(folder, String(++files))
+    writeFileSync(path, !isFile ? '-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n' : String(one).endsWith('.pub') ? releaseKey() : 'hidden-word')
+    return [name, isFile ? path : [path]]
+  }))
+}
+
+/** What stands in the variable of a page, by its name. */
+function valueOf(name: string): string {
+  if (ENV[name]) return ENV[name]
+  if (name.includes('ENCRYPTION')) return new Bun.CryptoHasher('sha256').update(name).digest('base64')
+  if (name.includes('DATABASE')) return ENV.DB_URL!.replace(/agents$/, name.includes('TEST') ? 'tests' : 'agents')
+  if (name.includes('MAIL')) return 'smtps://user:hidden-word@mail.example.com'
+  return name === 'WORKER_KEY' ? `nxr_${'a'.repeat(43)}` : 'hidden-word'
+}
+const env = Object.fromEntries([...new Set(blocks.flatMap(({ text }) => [...text.matchAll(/env: ([A-Z0-9_]+)/g)].map(([, name]) => name!))), ...Object.keys(ENV)].map((name) => [name, valueOf(name)]))
+
+/** Only some areas have a name and an administrator in the pages. */
+const areaOf = (area: unknown): unknown => merged({ name: 'An area', timeZone: 'Europe/Berlin', roles: { administrator: { people: ['owner@acme.test'] } } }, area)
+
+describe('docs/agents', () => {
+  const settings = groups.filter(({ value }) => Object.keys(value).every((name) => SETTINGS.includes(name)))
+  test('has settings on many pages', () => expect(settings.length).toBeGreaterThan(20))
+  test.each(settings.map(({ at, value }) => [at, value] as const))('%s: the program takes these settings', (_, value) => {
+    // one of several kinds takes the place of the one in the sound settings
+    const sound = Object.entries(parse(value.development ? DEVELOPMENT : SOUND) as Group).filter(([name]) => !(name in value && ['objects', 'mail', 'development'].includes(name)))
+    const whole = filled(merged(Object.fromEntries(sound), isGroup(value.areas) ? { ...value, areas: Object.fromEntries(Object.entries(value.areas).map(([id, area]) => [id, areaOf(area)])) } : value))
+    let problems: unknown = []
+    try {
+      parseSettings(stringify(whole), { folder, env, file: join(folder, 'runtime.yaml') })
+    } catch (err) {
+      if (!(err instanceof SettingsError)) throw err
+      problems = err.problems.map(({ field, message }) => `${field} ${message}`)
+    }
+    expect(problems).toEqual([])
+  })
+
+  const connections = groups.filter(({ value }) => 'settings' in value && ('secret' in value || 'password' in value))
+  test('has the file of a connection for each kind of system', () => expect(connections.map(({ value }) => value.kind ?? 'sql').sort()).toEqual(['http', 'mcp', 'servicenow', 'sharepoint', 'sql']))
+  test.each(connections.map(({ at, value }) => [at, value] as const))('%s: "check-map" and "try-read" take this file', (_, value) => {
+    const path = join(folder, 'connection.yaml')
+    writeFileSync(path, stringify(filled(value)))
+    expect(openConnectionFile(path, env).kind).toBe((value.kind ?? 'sql') as never)
+  })
+})
