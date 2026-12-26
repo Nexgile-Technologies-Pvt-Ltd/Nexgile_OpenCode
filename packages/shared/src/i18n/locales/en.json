@@ -15307,6 +15307,7 @@
   "specs.forks.off": "Comparing forks is turned off for now. You can still read the last result.",
   "specs.forks.reason.noCode": "The feature has no code in the product.",
   "specs.forks.reason.tooManyFiles": "More than {{max}} files are different: too many to compare.",
+  "specs.forks.reason.tooManyInAll": "The two repositories differ in more files than are compared at once ({{max}}).",
   "specs.forks.refused.active": "This fork is being compared already. The page shows where it stands.",
   "specs.forks.refused.noForks": "Say first which repository is the product and which ones are its forks.",
   "specs.forks.refused.state": "Something changed meanwhile. The page shows how it is now.",

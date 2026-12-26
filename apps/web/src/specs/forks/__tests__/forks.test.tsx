@@ -93,7 +93,7 @@ describe('the table', () => {
           row('Refunds', [cell({ verdict: 'different', cause: 'fork', state: 'done', findings: 5, titles: ['Lower limit', 'No mail', 'Other text'] }), cell()]),
           row('Card payments', [cell(), cell({ verdict: 'missing', cause: 'base' })]),
           { feature: null, area: 'src/session', cells: [cell({ verdict: 'only', cause: 'fork', state: 'waiting' }), null] },
-          { feature: null, area: '', cells: [cell({ verdict: 'unknown', reason: 'too_many_files' }), cell()] },
+          { feature: null, area: '', cells: [cell({ verdict: 'unknown', reason: 'too_many_files', files: { same: 0, changed: 301, missing: 0, only: 0 } }), cell()] },
         ],
         withoutCode: 2,
       }),
@@ -122,6 +122,11 @@ describe('the table', () => {
     expect([says({ missing: 1 }), says({ missing: 2 }, 'fork'), says({ only: 1 }, 'fork')]).toEqual([['missingBase'], ['missingFork'], ['onlyFork']])
     // one file of several: the code is there, and changed
     expect([says({ same: 3, missing: 1 }), says({ missing: 1, only: 1 }), says({ changed: 1 })]).toEqual([['differentBase'], ['differentBase'], ['differentBase']])
+  })
+  test('"too many files" says whether the feature has them, or the two repositories', () => {
+    const says = (changed: number) => notesOf(cell({ verdict: 'unknown', reason: 'too_many_files', files: { same: 0, changed, missing: 0, only: 0 } }))
+    expect(says(301)).toEqual([{ key: 'specs.forks.reason.tooManyFiles', values: { max: 300 } }])
+    expect(says(12)).toEqual([{ key: 'specs.forks.reason.tooManyInAll', values: { max: 2000 } }])
   })
   test('every verdict and cause has words', () => {
     for (const verdict of FORK_VERDICTS) for (const cause of [...FORK_CAUSES, null]) for (const state of ['waiting', 'reading', 'done', 'failed', null] as const) for (const n of notesOf(cell({ verdict, cause, state }))) expect(en(n.key, n.values)).not.toMatch(/\{\{|^specs\./)

@@ -118,8 +118,31 @@ export function digestOf(sides: Pick<Sides, 'base' | 'fork'>, pairs: readonly St
   return new Bun.CryptoHasher('sha256').update(lines.join('\n')).digest('hex')
 }
 
-export async function compareItem(item: Item, sides: Sides, differing: readonly ForkFile[], room: Room, read: ReadPairs): Promise<Seen> {
-  const own = item.files.filter((f) => !f.isSame)
+const ownOf = (item: Item) => item.files.filter((f) => !f.isSame)
+
+/**
+ * Compares the features and folders, one after another: the files of all of them are not in memory together. When they have more
+ * files than may be read, those that the fork changed itself come first: that is what somebody compares for. Files of others are
+ * only looked at with what the rest leaves.
+ */
+export async function compareItems(items: readonly Item[], sides: Sides, differing: readonly ForkFile[], room: Room, read: ReadPairs): Promise<Seen[]> {
+  const needs = (item: Item) => {
+    const { length } = ownOf(item)
+    return length > FORK_LIMITS.filesPerItem ? 0 : length
+  }
+  const isOfFork = (item: Item) => ownOf(item).some((f) => f.cause !== 'base')
+  const seen = new Map<Item, Seen>()
+  let later = items.reduce((n, item) => n + needs(item), 0)
+  for (const item of [...items.filter(isOfFork), ...items.filter((i) => !isOfFork(i))]) {
+    later -= needs(item)
+    seen.set(item, await compareItem(item, sides, differing, room, read, later))
+  }
+  return items.map((item) => seen.get(item)!)
+}
+
+/** `later`: the files that those after it need. */
+export async function compareItem(item: Item, sides: Sides, differing: readonly ForkFile[], room: Room, read: ReadPairs, later = 0): Promise<Seen> {
+  const own = ownOf(item)
   const files: ForkFiles = { same: item.files.length - own.length, changed: 0, missing: 0, only: 0 }
   const seen = (verdict: ForkVerdict, more: Partial<Seen> = {}): Seen => ({ verdict, cause: null, reason: null, files, pairs: [], places: [], morePlaces: 0, readable: false, digest: null, rewritten: [], ...more })
   const placed = (places: StoredPlace[], all = places.length) => ({ places: places.slice(0, FORK_LIMITS.places), morePlaces: Math.max(0, all - FORK_LIMITS.places) })
@@ -150,7 +173,7 @@ export async function compareItem(item: Item, sides: Sides, differing: readonly 
   let found = differencesWith(readable)
   if (mayHaveMoved({ changed: found.changed.map((c) => c.difference) })) {
     const mine = new Set(own)
-    const others = mostAlike(readable, differing.filter((f) => !mine.has(f)).map((f) => ({ path: f.fork, previousPath: f.base, file: pairOf(f) })), Math.min(OTHERS, room.files))
+    const others = mostAlike(readable, differing.filter((f) => !mine.has(f)).map((f) => ({ path: f.fork, previousPath: f.base, file: pairOf(f) })), Math.max(0, Math.min(OTHERS, room.files - later)))
     room.files -= others.length
     if (others.length > 0) found = differencesWith(readable, (await read(others.map((o) => ({ ...o.file, other: true as const })))).filter((p) => !p.unread))
   }

@@ -29,7 +29,7 @@ import { errorOrWait } from '../recovery/jobs.ts'
 import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { atMost, CODE_FILE_MAX_BYTES, READS_AT_ONCE } from '../rule-evidence/check.ts'
 import { codeFileText } from '../rule-evidence/file-text.ts'
-import { compareItem, type ReadPair, type ReadPairs, type Room, type Seen, type Sides, type StoredPair } from './cells.ts'
+import { compareItems, type ReadPair, type ReadPairs, type Room, type Seen, type Sides, type StoredPair } from './cells.ts'
 import { said, type ForkEvents } from './events.ts'
 import { counterpartsOf, itemsOf, joined, likeness, namesakes, pairFiles, type CodeRules, type FeaturePlaces, type ForkFile, type TwoSides } from './files.ts'
 import { commonHistory, type CommonHistory } from './history.ts'
@@ -232,9 +232,8 @@ export async function compareCode(env: ForkLookEnv, orgId: string, { project, ba
   const where = counterpartsOf(files)
   const { items, differing } = itemsOf(files, trees, features, isCode, areas, FORK_LIMITS.areas, where)
   const sides: Sides = { base: { files: trees.base, folders: b.tree.folders }, fork: { files: trees.fork, folders: f.tree.folders }, where }
-  const cells: Array<{ item: (typeof items)[number]; seen: Seen }> = []
-  // one after another: the files of all features are not in memory together
-  for (const item of items) cells.push({ item, seen: await compareItem(item, sides, differing, room, readPairs) })
+  const seen = await compareItems(items, sides, differing, room, readPairs)
+  const cells = items.map((item, i) => ({ item, seen: seen[i]! }))
   return { history, commits: { base: b.tree.commitSha, fork: f.tree.commitSha }, cells, files: countsOf(cells) }
 }
 

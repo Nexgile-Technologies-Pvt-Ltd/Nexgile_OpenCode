@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { FORK_LIMITS } from '@nexgile/platform-client'
 import type { TreeFile } from '../../design-docs/tree-cache.ts'
-import { compareItem, type ReadPair, type Seen, type Sides, type StoredPair } from '../cells.ts'
+import { compareItem, compareItems, type ReadPair, type Seen, type Sides, type StoredPair } from '../cells.ts'
 import { counterpartsOf, itemsOf, pairFiles, type Files } from '../files.ts'
 
 type Repo = Record<string, string | null>
@@ -11,23 +11,30 @@ const tree = (files: Repo): Files => new Map(Object.entries(files).map(([path, t
 const foldersOf = (files: Repo) => new Set(Object.keys(files).flatMap((p) => p.split('/').slice(0, -1).map((_, i, all) => all.slice(0, i + 1).join('/'))))
 const OLD = { 'src/refund.ts': 'old' }
 
-/** Compares the folder `src/refunds` of two repositories; a file with the text null cannot be read. */
-async function compare(base: Repo, fork: Repo, opts: { before?: Repo; room?: number } = {}): Promise<Seen & { reads: number }> {
+/** What is compared of two repositories, with these folders as features; a file with the text null cannot be read. */
+function prepared(base: Repo, fork: Repo, folders: string[], before?: Repo) {
   const [b, f] = [tree(base), tree(fork)]
-  const files = pairFiles({ base: b, fork: f, ancestor: opts.before ? { files: tree(opts.before), toBase: new Map(), toFork: new Map() } : null })
+  const files = pairFiles({ base: b, fork: f, ancestor: before ? { files: tree(before), toBase: new Map(), toFork: new Map() } : null })
   const where = counterpartsOf(files)
   const code = { base: () => true, fork: () => true }
-  const { items, differing } = itemsOf(files, { base: b, fork: f }, [{ documentId: 'refunds', targets: new Set(['src/refunds']), evidence: new Set() }], code, [], 60, where)
+  const { items, differing } = itemsOf(files, { base: b, fork: f }, folders.map((path) => ({ documentId: path.split('/').at(-1)!, targets: new Set([path]), evidence: new Set() })), code, [], 60, where)
   const sides: Sides = { base: { files: b, folders: foldersOf(base) }, fork: { files: f, folders: foldersOf(fork) }, where }
-  let reads = 0
+  const reads: string[] = []
   const read = async (pairs: readonly StoredPair[]) =>
     pairs.map((file): ReadPair => {
-      reads++
+      reads.push(file.base ?? file.fork!)
       const [before, after] = [file.base === null ? null : base[file.base]!, file.fork === null ? null : fork[file.fork]!]
       const unread = (file.base !== null && before === null) || (file.fork !== null && after === null)
       return { file, unread, path: file.fork, previousPath: file.base, before: before?.split('\n') ?? null, after: after?.split('\n') ?? null }
     })
-  return { ...(await compareItem(items[0]!, sides, differing, { files: opts.room ?? 2_000 }, read)), reads }
+  return { items, sides, differing, read, reads }
+}
+
+/** Compares the folder `src/refunds` of two repositories. */
+async function compare(base: Repo, fork: Repo, opts: { before?: Repo; room?: number } = {}): Promise<Seen & { reads: number }> {
+  const { items, sides, differing, read, reads } = prepared(base, fork, ['src/refunds'], opts.before)
+  const seen = await compareItem(items[0]!, sides, differing, { files: opts.room ?? 2_000 }, read)
+  return { ...seen, reads: reads.length }
 }
 
 const REFUND = `import { db } from './db'
@@ -110,5 +117,29 @@ describe('compareItem', () => {
     expect((await compare({ ...base, 'src/z.ts': '1' }, { ...fork, 'src/z.ts': '2' })).digest).toBe(digest)
     expect((await compare(base, { 'src/refunds/refund.ts': REFUND.replace('> 500', '> 300') })).digest).not.toBe(digest)
     expect((await compare(base, fork, { before: base })).digest).not.toBe(digest)
+  })
+})
+
+describe('compareItems', () => {
+  const folders = ['src/a', 'src/b', 'src/c']
+  const all = (texts: Partial<Record<string, string>>): Repo => Object.fromEntries(folders.map((f) => [`${f}/main.ts`, texts[f] ?? 'export const same = 1']))
+
+  test('what looks for lines of a file that went away leaves the room that the features after it need', async () => {
+    // the first two lost a file each, so any file that differs may hold its lines now
+    const base: Repo = { 'src/a/refund.ts': REFUND, 'src/b/report.ts': REPORT, ...all({ 'src/c': 'export const days = 14' }) }
+    const fork: Repo = { ...all({ 'src/c': 'export const days = 30' }) }
+    const { items, sides, differing, read, reads } = prepared(base, fork, folders)
+    const seen = await compareItems(items, sides, differing, { files: 3 }, read)
+    expect(seen.slice(0, 3).map((s) => [s.verdict, s.reason])).toEqual([['different', null], ['different', null], ['different', null]])
+    expect(reads).toEqual(['src/a/refund.ts', 'src/b/report.ts', 'src/c/main.ts'])
+  })
+
+  test('without room for all, what the fork changed itself comes first', async () => {
+    const before = all({})
+    const [base, fork] = [all({ 'src/a': 'export const newer = 2', 'src/b': 'export const newer = 3' }), all({ 'src/c': 'export const own = 4' })]
+    const { items, sides, differing, read, reads } = prepared(base, fork, folders, before)
+    const seen = await compareItems(items, sides, differing, { files: 2 }, read)
+    expect(seen.slice(0, 3).map((s) => [s.verdict, s.reason])).toEqual([['different', null], ['unknown', 'too_many_files'], ['different', null]])
+    expect(reads).toEqual(['src/c/main.ts', 'src/a/main.ts'])
   })
 })

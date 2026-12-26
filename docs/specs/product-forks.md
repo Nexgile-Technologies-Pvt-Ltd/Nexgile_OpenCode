@@ -102,7 +102,8 @@ result can be read and nothing else is possible.
 ## Limits
 
 20 forks in a project. The last common commit is looked for in the newest 20,000 commits of each side. Of one fork 2,000
-files that are different are compared, and the agent reads at most 300 of one feature or folder. It reads three features at a
+files that are different are compared, first those of the features and folders in which the fork changed something itself; a
+row without room says **Not known**. The agent reads at most 300 files of one feature or folder, and three features at a
 time. All numbers: [limits.md](../cloud/limits.md).
 
 - Bitbucket Data Center, Azure DevOps, GitLab and GitHub tell a history. An import of code has its own versions as history, so

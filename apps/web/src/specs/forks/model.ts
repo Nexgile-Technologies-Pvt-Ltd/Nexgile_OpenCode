@@ -34,13 +34,17 @@ function kindOf({ verdict, files }: Pick<ForkCell, 'verdict' | 'files'>): ForkVe
 }
 const STATES = { waiting: 'specs.forks.state.waiting', reading: 'specs.forks.state.reading', failed: 'specs.forks.state.failed' } as const
 
+/** The feature or folder has too many itself, or the others before it took all that a comparison reads. */
+const tooMany = ({ files }: Pick<ForkCell, 'files'>): Words =>
+  files.changed + files.missing + files.only > FORK_LIMITS.filesPerItem ? { key: 'specs.forks.reason.tooManyFiles', values: { max: FORK_LIMITS.filesPerItem } } : { key: 'specs.forks.reason.tooManyInAll', values: { max: FORK_LIMITS.filesPerComparison } }
+
 /** What stands below the word of a cell: who changed it, why nothing can be said, and whether the agent has read it. */
 export function notesOf(c: ForkCell): Words[] {
   if (c.rewritten) return [{ key: 'specs.forks.rewritten' }]
   const cause = c.cause === null ? undefined : CAUSES[kindOf(c)]?.[c.cause]
   return [
     ...(cause ? [{ key: cause }] : []),
-    ...(c.reason === 'too_many_files' ? [{ key: 'specs.forks.reason.tooManyFiles', values: { max: FORK_LIMITS.filesPerItem } }] : c.reason === 'no_code' ? [{ key: 'specs.forks.reason.noCode' }] : []),
+    ...(c.reason === 'too_many_files' ? [tooMany(c)] : c.reason === 'no_code' ? [{ key: 'specs.forks.reason.noCode' }] : []),
     ...(c.state === null || c.state === 'done' ? [] : [{ key: STATES[c.state] }]),
   ]
 }
