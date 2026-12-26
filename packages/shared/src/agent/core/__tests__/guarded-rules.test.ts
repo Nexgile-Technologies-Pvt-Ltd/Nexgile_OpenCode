@@ -124,7 +124,7 @@ describe('screenShellCommand', () => {
     for (const command of ['npm test', 'bun run build', 'make', 'git commit -m "x"', 'git add -A', 'mkdir -p src/new', 'touch src/a.ts',
       'npm install lodash', 'python script.py', 'cargo build --release', 'git checkout -b feature', 'git restore --staged a.ts',
       'curl -s https://api.example.com/data', 'echo hi > out.txt', 'cp a.txt b.txt', 'mv a.ts src/a.ts', 'docker build -t app .',
-      'kubectl get pods', 'aws s3 ls', 'gh pr view 12', 'gh pr list', 'git clean -n', 'sed -i s/a/b/ src/x.ts']) {
+      'kubectl get pods', 'aws s3 ls', 'gh pr view 12', 'gh pr list', 'git clean -n', 'sed -i s/a/b/ src/x.ts', "sed -i '/OLD/d' src/x.ts"]) {
       expect({ command, risks: risks(command) }).toEqual({ command, risks: [] });
     }
   });

@@ -164,37 +164,45 @@ function getUnsafeSedScriptReason(script: string): string | null {
   return null;
 }
 
-/**
- * sed is read-only only when it prints: -i/--in-place edits files, `w`/`W` and
- * s///w write files, `e` and s///e (GNU) run programs, and -f/--file load a
- * script that cannot be inspected. Exported for folder-scope.ts: a sed that only prints reads its files.
- */
-export function getDangerousSedReason(commandParts: string[]): string | null {
-  const args = commandParts.slice(1);
-  const scripts: string[] = [];
+/** What a sed command's arguments hold: its scripts with their place in `args`, and what makes the command more than a print. */
+interface SedArguments {
+  scripts: Array<{ index: number; text: string }>;
+  /** Why it is not read-only whatever its scripts say (`-i`, `-f`): the first such option */
+  reason: string | null;
+}
+
+function readSedArguments(args: string[]): SedArguments {
+  const scripts: SedArguments['scripts'] = [];
+  let reason: string | null = null;
   let scriptFromOption = false;
   let operands = 0;
-  const addOperand = (operand: string) => {
-    // The first operand is the script unless -e/--expression supplied one; the rest are input files.
-    if (!scriptFromOption && operands === 0) scripts.push(operand);
+  const addOperand = (index: number) => {
+    // The first operand is the script unless -e/--expression or -f/--file supplied one; the rest are input files.
+    if (!scriptFromOption && operands === 0) scripts.push({ index, text: args[index]! });
     operands++;
   };
+  // BSD's `-i ''` gives the suffix as a word of its own
+  const emptySuffix = (index: number) => args[index + 1] === '' && index + 1;
 
   for (let i = 0; i < args.length; i++) {
     const arg = args[i]!;
     if (arg === '--') {
-      args.slice(i + 1).forEach(addOperand);
+      for (let j = i + 1; j < args.length; j++) addOperand(j);
       break;
     }
     if (arg.startsWith('--')) {
       const eq = arg.indexOf('=');
       const name = eq === -1 ? arg : arg.slice(0, eq);
       const inlineValue = eq === -1 ? undefined : arg.slice(eq + 1);
-      if (isLongOption(arg, 'in-place')) return 'sed --in-place edits files';
-      if (isLongOption(arg, 'file')) return 'sed --file runs a script that cannot be inspected';
-      if (isLongOption(arg, 'expression')) {
+      if (isLongOption(arg, 'in-place')) reason ??= 'sed --in-place edits files';
+      else if (isLongOption(arg, 'file')) {
+        reason ??= 'sed --file runs a script that cannot be inspected';
         scriptFromOption = true;
-        scripts.push(inlineValue ?? args[++i] ?? '');
+        if (inlineValue === undefined) i++;
+      } else if (isLongOption(arg, 'expression')) {
+        scriptFromOption = true;
+        const index = inlineValue === undefined ? ++i : i;
+        scripts.push({ index, text: inlineValue ?? args[index] ?? '' });
       } else if (name === '--line-length' && inlineValue === undefined && /^\d+$/.test(args[i + 1] ?? '')) {
         i++;
       }
@@ -203,11 +211,23 @@ export function getDangerousSedReason(commandParts: string[]): string | null {
     if (arg.startsWith('-') && arg.length > 1) {
       for (let j = 1; j < arg.length; j++) {
         const flag = arg[j];
-        if (flag === 'i') return 'sed -i edits files in place';
-        if (flag === 'f') return 'sed -f runs a script that cannot be inspected';
+        if (flag === 'i') {
+          // The rest of the word is the suffix of the backup
+          reason ??= 'sed -i edits files in place';
+          if (j === arg.length - 1) i = emptySuffix(i) || i;
+          break;
+        }
+        if (flag === 'f') {
+          reason ??= 'sed -f runs a script that cannot be inspected';
+          scriptFromOption = true;
+          if (j === arg.length - 1) i++;
+          break;
+        }
         if (flag === 'e') {
           scriptFromOption = true;
-          scripts.push(arg.slice(j + 1) || args[++i] || '');
+          const inline = arg.slice(j + 1);
+          const index = inline ? i : ++i;
+          scripts.push({ index, text: inline || args[index] || '' });
           break;
         }
         if (flag === 'l') {
@@ -218,14 +238,33 @@ export function getDangerousSedReason(commandParts: string[]): string | null {
       }
       continue;
     }
-    addOperand(arg);
+    addOperand(i);
   }
+  return { scripts, reason };
+}
 
+/**
+ * sed is read-only only when it prints: -i/--in-place edits files, `w`/`W` and
+ * s///w write files, `e` and s///e (GNU) run programs, and -f/--file load a
+ * script that cannot be inspected. Exported for folder-scope.ts: a sed that only prints reads its files.
+ */
+export function getDangerousSedReason(commandParts: string[]): string | null {
+  const { scripts, reason } = readSedArguments(commandParts.slice(1));
+  if (reason) return reason;
   for (const script of scripts) {
-    const reason = getUnsafeSedScriptReason(script);
-    if (reason) return reason;
+    const unsafe = getUnsafeSedScriptReason(script.text);
+    if (unsafe) return unsafe;
   }
   return null;
+}
+
+/**
+ * Which of sed's arguments (counted from 0, without the command's name) are scripts that name no file: `/OLD/d` in
+ * `sed -i '/OLD/d' src/a.ts` looks like the path of one. A script with a command that writes or runs something is
+ * left out, since it can name a file (`s/a/b/w/etc/x`).
+ */
+export function sedScriptArguments(args: string[]): Set<number> {
+  return new Set(readSedArguments(args).scripts.filter(script => getUnsafeSedScriptReason(script.text) === null).map(script => script.index));
 }
 
 /** sort writes files with -o/--output and runs a program with --compress-program. */
@@ -395,6 +434,24 @@ const ARGUMENT_INSPECTORS: Record<string, ArgumentInspector> = {
   gh: getDangerousGhReason,
   git: getDangerousGitReason,
 };
+
+/** git's subcommands that only read, whatever words follow them, unless an option its inspector knows says otherwise. */
+const GIT_READERS = new Set(['grep', 'log', 'show', 'diff', 'blame', 'annotate', 'shortlog', 'status', 'describe', 'rev-list', 'rev-parse',
+  'cat-file', 'ls-files', 'ls-tree', 'merge-base', 'for-each-ref', 'diff-tree', 'diff-index', 'diff-files', 'check-ignore']);
+
+/**
+ * Whether a `sort` or a `git` command only reads the files its arguments name: `git grep '/api/v1'` and `sort -t '/'`
+ * write nothing. False for every other command: folder-scope.ts knows those by name.
+ */
+export function onlyReadsByItsArguments(commandParts: string[]): boolean {
+  const name = commandParts[0] ?? '';
+  if (name === 'sort' || name === 'gsort') return getDangerousSortReason(commandParts) === null;
+  if (name !== 'git') return false;
+  const args = commandParts.slice(1);
+  let at = 0;
+  while (args[at]?.startsWith('-')) at += GIT_GLOBAL_VALUE_OPTIONS.has(args[at]!) || args[at] === '-c' ? 2 : 1;
+  return GIT_READERS.has(args[at]?.toLowerCase() ?? '') && getDangerousGitReason(commandParts) === null;
+}
 
 // ============================================================
 // Validation Logic

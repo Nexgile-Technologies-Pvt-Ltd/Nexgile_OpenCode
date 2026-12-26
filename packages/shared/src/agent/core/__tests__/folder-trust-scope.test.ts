@@ -187,6 +187,28 @@ describe('folder confinement (CW-41)', () => {
     expect(getFolderScopeViolation('Read', { file_path: join(homedir(), '.nexgile-opencode', 'credentials.enc') }, ctx)).not.toBeNull();
   });
 
+  // Found in a cloud run: `sed -i '/OLD_LIMIT/d' src/constants.ts` in the thread's own checkout asked
+  // "Writes outside the connected folders (/OLD_LIMIT/d)", and nobody was there to answer.
+  it('takes no pattern for a file: a sed script, what git searches for, the sign sort separates by', () => {
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    const command = (line: string) => getFolderScopeViolation('Bash', { command: line }, ctx);
+    for (const line of [
+      "sed -i '/OLD_LIMIT/d' src/constants.ts",
+      "sed -i.bak -E '/^old$/,/^new$/d' src/constants.ts",
+      "sed -i '' '/OLD_LIMIT/d' src/constants.ts",
+      "sed --in-place --expression=/OLD/d -e '/NEW/d' src/constants.ts",
+      "git grep -n '/api/v1/users'",
+      "git -C . log -S '/api/v1' --oneline",
+      "sort -t '/' -k2 paths.txt",
+      '[[ $folder == /srv/* ]] && expr 6 / 2',
+    ]) expect(`${line}: ${JSON.stringify(command(line))}`).toBe(`${line}: null`);
+    // the files such a command changes or writes still ask
+    const outside = `${systemOutside}/x.txt`;
+    for (const line of [`sed -i '/OLD/d' ${outside}`, `sed -i -f fix.sed ${outside}`, `git diff --output ${outside}`, `git clone . ${outside}`, `sort -o ${outside} a.txt`]) {
+      expect(`${line}: ${command(line)?.access}`).toBe(`${line}: write`);
+    }
+  });
+
   // The cloud runner: its home folder is no person's. A build that read ~/.gradle asked, and with nobody
   // watching it stopped there.
   it("a host's own home folder is read without asking, and written where its commands may write", async () => {

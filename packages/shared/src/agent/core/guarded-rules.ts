@@ -21,6 +21,7 @@
 
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { sedScriptArguments } from '../bash-validator.ts';
 import type { GuardedModeCall, GuardedModeRisk } from './guarded-mode.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, optionLength, plainCommand, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
 
@@ -141,7 +142,8 @@ function writesOutside(cmd: ShellCommand, argv: string[], workingDirectory: stri
     return argv.slice(1).some(word => outside(pathArgument(word, workingDirectory)));
   }
   if ((name === 'sed' || name === 'gsed' || name === 'perl') && argv.some(word => /^-[a-zA-Z]*i/.test(word))) {
-    return argv.slice(1).some(word => outside(pathArgument(word, workingDirectory)));
+    const scripts = name === 'perl' ? undefined : sedScriptArguments(argv.slice(1));
+    return argv.slice(1).some((word, index) => !scripts?.has(index) && outside(pathArgument(word, workingDirectory)));
   }
   if (name === 'dd') {
     const of = argv.find(word => word.startsWith('of='));

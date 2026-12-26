@@ -67,7 +67,7 @@ const MCP_FILE_DELETE = /(?:^|[_.-])(?:delete|remove|rm|unlink|trash|erase|destr
 export const READ_ONLY_COMMANDS = new Set([
   'cat', 'less', 'more', 'head', 'tail', 'ls', 'dir', 'tree', 'stat', 'file', 'wc', 'grep', 'egrep', 'fgrep', 'rg', 'ag',
   'diff', 'cmp', 'md5sum', 'sha1sum', 'sha256sum', 'shasum', 'du', 'find', 'fd', 'jq', 'yq', 'bat', 'realpath', 'readlink',
-  'basename', 'dirname', 'echo', 'printf', 'test', '[', 'get-content', 'gc', 'type', 'get-childitem', 'gci', 'code', 'open',
+  'basename', 'dirname', 'echo', 'printf', 'test', '[', '[[', 'expr', 'get-content', 'gc', 'type', 'get-childitem', 'gci', 'code', 'open',
   // Filters that read files or stdin and print the result
   'tr', 'cut', 'nl', 'tac', 'rev', 'column', 'fold', 'paste', 'comm', 'od', 'hexdump', 'strings', 'base64',
   'sha512sum', 'b2sum', 'cksum',

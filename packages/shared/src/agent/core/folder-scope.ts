@@ -37,7 +37,7 @@ import { matchesAllowedWritePath } from '../mode-manager.ts';
 import { shippedModeFiles } from '../../modes/prompt-placeholders.ts';
 import { builtinSkillsDir } from '../../skills/builtin-skills.ts';
 import { READ_ONLY_COMMANDS } from './always-ask.ts';
-import { getDangerousSedReason } from '../bash-validator.ts';
+import { getDangerousSedReason, onlyReadsByItsArguments, sedScriptArguments } from '../bash-validator.ts';
 import { READ_ONLY_ARGUMENT_INSPECTORS } from '../read-only-arguments.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, shellPathToNative, unwrapCommand } from './shell-commands.ts';
 
@@ -231,7 +231,10 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     // awk (`awk 'NR>1' /proc/net/tcp`). A reader that writes through an option (`yq -i`, `find -fprint`) writes
     const words = [name, ...argv.slice(1)];
     const readOnly = ((READ_ONLY_COMMANDS.has(name) || /^[gmn]?awk$/.test(name)) && !READ_ONLY_ARGUMENT_INSPECTORS[name]?.(words))
-      || ((name === 'sed' || name === 'gsed') && getDangerousSedReason(argv) === null);
+      || ((name === 'sed' || name === 'gsed') && getDangerousSedReason(argv) === null)
+      || onlyReadsByItsArguments(words);
+    // `/OLD/d` in `sed -i '/OLD/d' src/a.ts` is no file: Auto asked "Writes outside the connected folders (/OLD/d)"
+    const scripts = name === 'sed' || name === 'gsed' ? sedScriptArguments(argv.slice(1)) : undefined;
     if ((name === 'gh' || name === 'glab') && argv[1] === 'api') {
       for (const file of filesApiCallReads(argv.slice(2))) {
         const abs = shellWordToPath(file, base, platform);
@@ -242,6 +245,7 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     const copyTarget = name === 'cp' ? copyDestination(argv.slice(1)) : undefined;
     const readByOption = name === 'curl' || name === 'wget' ? filesDownloaderReads(name, argv.slice(1)) : undefined;
     for (const [index, word] of argv.slice(1).entries()) {
+      if (scripts?.has(index)) continue;
       // Only words that look like paths: `src/a.ts`, `~/x`, `/etc/hosts`, `../y`
       const candidate = word.startsWith('of=') || word.startsWith('if=') ? word.slice(3)
         : word.startsWith('--target-directory=') ? word.slice('--target-directory='.length) : word;
