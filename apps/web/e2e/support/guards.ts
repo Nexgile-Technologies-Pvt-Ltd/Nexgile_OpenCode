@@ -38,7 +38,8 @@ export function defaultAllowedOrigins(stack: StackUrls, env: Record<string, stri
 }
 
 /** A browser message that is not the app's: allowed in every test, with the reason. */
-export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: RegExp; reason: string }> = [
+/** `where`: only about this address; `null`: only where the browser names no address, as no code of the page asked. */
+export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: RegExp | null; reason: string }> = [
   {
     // apps/web/index.html asks for `interactive-widget=resizes-content` (the on-screen keyboard in
     // Chromium and Firefox); WebKit does not know the key and says so as an error, three times
@@ -151,6 +152,16 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'WebKit fails a request of the app whose connection closed before it was answered',
   },
   {
+    // Playwright's own recorder: with a trace on (as in CI) it asks Chromium for each picture again whose bytes it did
+    // not get, also for one the page shows from a file somebody chose (`blob:`, allowed by img-src). That second
+    // request counts as a connection of the page, so connect-src refuses it. Chromium names no address for it. A
+    // request of the app's own is reported with the page's address, and a second time as "Fetch API cannot load":
+    // both stay caught.
+    pattern: /^Connecting to 'blob:https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/[0-9a-f-]+' violates the following Content Security Policy directive: "connect-src [^"]*"\. The request has been blocked\.\s*$/,
+    where: null,
+    reason: 'Playwright\'s trace asks again for a picture the page shows from a chosen file, which connect-src refuses',
+  },
+  {
     // A signed-out visitor: the tab asks `GET /api/v1/me` once (WEB-03's session) and platform-api
     // answers 401, the normal signed-out answer. Chromium and WebKit report every 4xx response of a
     // page's request as an error of their own; the app logs nothing. Only this address and status.
@@ -231,9 +242,9 @@ export interface ConsoleProblem {
 }
 
 export class ConsoleGuard {
-  private readonly allowed: Pattern[] = DEFAULT_CONSOLE_ALLOW.filter(a => !a.where).map(a => a.pattern)
-  /** Default notes that are allowed only about one address: text and address must both match. */
-  private readonly allowedAt = DEFAULT_CONSOLE_ALLOW.filter(a => a.where)
+  private readonly allowed: Pattern[] = DEFAULT_CONSOLE_ALLOW.filter(a => a.where === undefined).map(a => a.pattern)
+  /** Default notes that are allowed only about one address, or about none: text and address must both match. */
+  private readonly allowedAt = DEFAULT_CONSOLE_ALLOW.filter(a => a.where !== undefined)
   /** Every problem seen, allowed or not, for the test's own checks. */
   readonly seen: ConsoleProblem[] = []
 
@@ -261,7 +272,7 @@ export class ConsoleGuard {
   problems(): ConsoleProblem[] {
     const isAllowed = (p: ConsoleProblem) =>
       [p.text, ...(p.where === undefined ? [] : [p.where]), ...inOtherWords(p.text)].some(text => this.allowed.some(a => matches(a, text)))
-      || this.allowedAt.some(a => a.pattern.test(p.text) && p.where !== undefined && a.where!.test(p.where))
+      || this.allowedAt.some(a => a.pattern.test(p.text) && (a.where ? p.where !== undefined && a.where.test(p.where) : p.where === undefined))
     const isNote = (p: ConsoleProblem) => p.kind === 'console.error' && REACT_BOUNDARY_NOTE.test(p.text)
     // React's note goes with the error next to it: WebKit reports that error first, Firefox after the note
     const errorAllowed = (i: number | undefined) => i !== undefined && i >= 0 && i < this.seen.length && isAllowed(this.seen[i]!)

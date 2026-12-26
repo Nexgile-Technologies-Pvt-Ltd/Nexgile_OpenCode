@@ -264,6 +264,22 @@ describe('ConsoleGuard', () => {
     expect(guard.problems()).toHaveLength(1)
   })
 
+  it('allows the trace\'s own second request for a picture from a chosen file, not one of the app', () => {
+    const p = page()
+    const guard = new ConsoleGuard().attach(p)
+    const blob = 'blob:http://localhost:5180/118e277e-4cf7-4bae-8ade-e6b1566defaf'
+    const refused = (address: string, directive = 'connect-src') => `Connecting to '${address}' violates the following Content Security Policy directive: "${directive} 'self' ws:". The request has been blocked.\n`
+    // Chromium's words for the recorder's request, which has no address: from a real run with a trace
+    p.emit('console', message('error', refused(blob), ''))
+    expect(guard.problems()).toEqual([])
+    // the app's own request for the same address, with both of its messages
+    p.emit('console', message('error', refused(blob), 'http://localhost:5180/orgs/acme-dev'))
+    p.emit('console', message('error', `Fetch API cannot load ${blob}. Refused to connect because it violates the document's Content Security Policy.`, 'http://localhost:5180/orgs/acme-dev'))
+    // and another address without a place
+    p.emit('console', message('error', refused('https://elsewhere.test/picture.png'), ''))
+    expect(guard.problems()).toHaveLength(3)
+  })
+
   it('allows the browser\'s ResizeObserver loop report, and only that one', () => {
     const p = page()
     const guard = new ConsoleGuard().attach(p)
