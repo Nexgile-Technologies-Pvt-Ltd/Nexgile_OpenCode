@@ -71,6 +71,10 @@ In every department.
     expect(words('- GOAL-1: 病院 🏥 can _order_ `by phone`')).toEqual([[1, '病院 🏥 can order by phone']])
     const [long] = goalsOf(`- GOAL-1: ${'🏥'.repeat(GOAL_LIMITS.wordsChars + 5)}`)
     expect(Array.from(long!.words)).toHaveLength(GOAL_LIMITS.wordsChars)
+    // Cut, and it says so
+    expect(long!.words.endsWith('🏥…')).toBe(true)
+    const [whole] = goalsOf(`- GOAL-1: ${'🏥'.repeat(GOAL_LIMITS.wordsChars)}`)
+    expect(whole!.words).toBe('🏥'.repeat(GOAL_LIMITS.wordsChars))
     expect(words('- GOAL-1: a\r\n- GOAL-2: b\r\n')).toEqual([[1, 'a'], [2, 'b']])
   })
 

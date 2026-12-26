@@ -557,6 +557,29 @@ const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConfig> = {
     inlineExecution: true,        // Execute inline in popover
   }),
 
+  'add-automation': (location) => ({
+    context: {
+      label: 'Add Automation',
+      filePath: `${location}/automations.json`,
+      context:
+        'The user wants to add a new automation to their workspace. ' +
+        'automations.json has the structure: { version: 2, automations: { EventName: [{ name?, matcher?, cron?, timezone?, permissionMode?, labels?, actions: [...] }] } }. ' +
+        'Each event maps to an array of matcher entries. Each matcher has an actions array ({ type: "prompt", prompt }). ' +
+        'Ask clarifying questions if needed: What should happen? When, or after which event? ' +
+        'Keep the automations that are there, and create the file if it does not exist. ' +
+        'Read ~/.nexgile-opencode/docs/automations.md for full format reference. ' +
+        'After editing, call config_validate with target "automations", and confirm clearly what was added.',
+    },
+    example: 'Every weekday at 9, list the pull requests that wait for me',
+    overridePlaceholder: 'What should happen, and when?',
+    displayLabelKey: 'editPopover.label.addAutomation',
+    exampleKey: 'editPopover.example.addAutomation',
+    overridePlaceholderKey: 'editPopover.placeholder.addAutomation',
+    model: 'default',
+    systemPromptPreset: 'mini',
+    inlineExecution: true,
+  }),
+
   'automation-config': (location) => ({
     context: {
       label: 'Automation Configuration',
@@ -566,7 +589,7 @@ const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConfig> = {
         'Structure: { version: 2, automations: { EventName: [{ name?, matcher?, cron?, timezone?, permissionMode?, labels?, actions: [...] }] } }. ' +
         'Each event maps to an array of matcher entries. Each matcher has an actions array ({ type: "prompt", prompt }). ' +
         'Read ~/.nexgile-opencode/docs/automations.md for full format reference. ' +
-        'After editing, confirm clearly what changed.',
+        'After editing, call config_validate with target "automations" to verify the changes, and confirm clearly what changed.',
     },
     example: 'Change the cron schedule to every 30 minutes',
     displayLabelKey: 'editPopover.label.automationConfiguration',

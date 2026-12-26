@@ -2138,7 +2138,7 @@ function AppShellContent({
   // We use controlled popovers instead of deep links so the user can type
   // their request in the popover UI before opening a new chat window.
   // add-source variants: add-source (generic), add-source-api, add-source-mcp, add-source-local
-  const [editPopoverOpen, setEditPopoverOpen] = useState<'statuses' | 'labels' | 'views' | 'add-source' | 'add-source-api' | 'add-source-mcp' | 'add-source-local' | 'add-skill' | 'add-label' | 'automation-config' | 'add-project' | null>(null)
+  const [editPopoverOpen, setEditPopoverOpen] = useState<'statuses' | 'labels' | 'views' | 'add-source' | 'add-source-api' | 'add-source-mcp' | 'add-source-local' | 'add-skill' | 'add-label' | 'add-automation' | 'add-project' | null>(null)
 
   // Stores the Y position of the last right-clicked sidebar item so the EditPopover
   // appears near it rather than at a fixed location. Updated synchronously before
@@ -2254,7 +2254,7 @@ function AppShellContent({
   // Opens the EditPopover for adding a new automation
   const openAddAutomation = useCallback(() => {
     captureContextMenuPosition()
-    setTimeout(() => setEditPopoverOpen('automation-config'), 50)
+    setTimeout(() => setEditPopoverOpen('add-automation'), 50)
   }, [captureContextMenuPosition])
 
   // Handler for "Add Project" context menu action — creates a project directly
@@ -3069,7 +3069,7 @@ function AppShellContent({
                           tooltip={t("sidebarMenu.addAutomation")}
                         />
                       }
-                      {...getEditConfig('automation-config', activeWorkspace.rootPath)}
+                      {...getEditConfig('add-automation', activeWorkspace.rootPath)}
                     />
                   )}
                   {/* New Hook button (only for hooks mode) */}
@@ -3487,8 +3487,8 @@ function AppShellContent({
           />
           {/* Add Automation EditPopover - triggered from "Add Automation" context menu in automations */}
           <EditPopover
-            open={editPopoverOpen === 'automation-config'}
-            onOpenChange={(isOpen) => setEditPopoverOpen(isOpen ? 'automation-config' : null)}
+            open={editPopoverOpen === 'add-automation'}
+            onOpenChange={(isOpen) => setEditPopoverOpen(isOpen ? 'add-automation' : null)}
             modal={true}
             trigger={
               <div
@@ -3499,7 +3499,7 @@ function AppShellContent({
             }
             side="bottom"
             align="start"
-            {...getEditConfig('automation-config', activeWorkspace.rootPath)}
+            {...getEditConfig('add-automation', activeWorkspace.rootPath)}
           />
           {/* Add Label EditPopover - triggered from "Add New Label" context menu on labels */}
           <EditPopover
