@@ -24,6 +24,7 @@ import { ItemActions } from '../components/ItemActions'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
+import { useOpenAtText } from '../editor/open-at-text'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -104,6 +105,9 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
 
   useProjectEvents(org.orgId, project.id, () => void load(true))
 
+  const page = useRef<HTMLDivElement>(null)
+  useOpenAtText(page, doc.status === 'ready' ? doc.value.id : null)
+
   if (doc.status === 'notFound') return <NotFoundPage />
   const ready = doc.status === 'ready' ? doc.value : null
   const title = ready ? <span {...nameProps(ready.title, 200)} /> : t('specs.productDocs.document.loading')
@@ -113,7 +117,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
       {doc.status === 'loading' && <SkeletonRows rows={8} label={t('specs.productDocs.document.loading')} />}
       {doc.status === 'error' && <SpecsProblemNotice problem={specsProblem(doc.error)} onRetry={() => void load(false)} />}
       {ready && (
-        <div className={`flex min-w-0 flex-col gap-4 ${tab === 'product' ? 'product-document' : ''}`} data-project-doc={ready.name} data-project-doc-kind={ready.kind}>
+        <div ref={page} className={`flex min-w-0 flex-col gap-4 ${tab === 'product' ? 'product-document' : ''}`} data-project-doc={ready.name} data-project-doc-kind={ready.kind}>
           <div className={collection ? `${SPECS_PANEL} flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 sm:px-4 ${collection === 'design' ? 'design-document-header' : 'justify-between'}` : undefined}>
             {collection && (
               <ShellLink href={(collection === 'design' ? designPath : productPath)(org.slug, project.key)} className="inline-flex min-h-8 items-center gap-1.5 px-1 text-label-sm font-medium text-muted-foreground hover:text-accent">

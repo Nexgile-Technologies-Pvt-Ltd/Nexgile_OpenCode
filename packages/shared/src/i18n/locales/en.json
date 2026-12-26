@@ -21774,6 +21774,7 @@
   "specs.project.spec.loadingDocument": "Loading the document…",
   "specs.project.spec.more": "More",
   "specs.project.spec.noDocuments": "This spec has no documents yet.",
+  "specs.project.spec.toTop": "Up to the phases and details of this spec",
   "specs.project.specs.caption": "Specs of this project",
   "specs.project.specs.columnFlow": "Flow",
   "specs.project.specs.columnPhase": "Phase",

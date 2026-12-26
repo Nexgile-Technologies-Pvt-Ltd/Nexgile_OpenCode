@@ -476,3 +476,35 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+.spec-to-top {
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
+/* on a phone the documents are one line that moves sideways, and the way up stays at its end: the text begins higher (#1324) */
+@container spec (width < 42rem) {
+  [data-spec-documents] > ul {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  [data-spec-documents] > ul > li {
+    flex: none;
+  }
+
+  [data-spec-documents] > ul > .spec-to-top {
+    position: sticky;
+    inset-inline-end: 0;
+    background: var(--surface-raised);
+  }
+
+  .spec-to-top button > :nth-child(2) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

@@ -36,7 +36,7 @@ export function revealRange(editor: RevealEditor, range: { from: number; to: num
 export const OPENING_MS = 5_000
 const LOOK_MS = 100
 /** What a person does with the page: from then on it stays where they put it. */
-const ACTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
+export const ACTS = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const
 
 /**
  * Keeps the caret in sight while the page is still being opened: what comes above the text later (the approvals, the

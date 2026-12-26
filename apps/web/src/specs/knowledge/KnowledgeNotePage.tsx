@@ -25,6 +25,7 @@ import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { KeyBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { useOpenAtText } from '../editor/open-at-text'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { knowledgePath } from '../paths'
@@ -94,6 +95,9 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
     return () => clearInterval(timer)
   }, [isOnItsWay, load])
 
+  const page = useRef<HTMLDivElement>(null)
+  useOpenAtText(page, note.status === 'ready' ? documentId : null)
+
   if (note.status === 'notFound') return <NotFoundPage />
   const ready = note.status === 'ready' ? note.value : null
   const name = ready ? ready.file.name : note.status === 'ended' ? note.name : null
@@ -101,7 +105,7 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
   const back = ready && project ? knowledgePath(org.slug, project.key) : settingsPath(org.slug, 'knowledge')
   const reason = ready ? reasonWords(ready.file) : null
   return (
-    <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-knowledge-note-page={documentId}>
+    <div ref={page} className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-knowledge-note-page={documentId}>
       <nav aria-label={t('specs.knowledge.notePage.back')} className="text-label-sm">
         <ShellLink href={back} className="hover:text-accent" data-knowledge-note-back="">
           {ready && project ? t('specs.knowledge.notePage.backProject', { project: project.name }) : t('specs.knowledge.org.title')}

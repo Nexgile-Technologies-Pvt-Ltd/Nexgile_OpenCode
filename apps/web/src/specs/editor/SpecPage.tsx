@@ -26,7 +26,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { FileText, Flag, GitFork, Tag } from 'lucide-react'
+import { ArrowUp, FileText, Flag, GitFork, Tag } from 'lucide-react'
 import type { Spec, SpecContract, SpecContractList, SpecDocument, SpecProjectDetail } from '@nexgile/platform-client'
 import { flowPhases } from '@nexgile/spec-model/flows'
 import { SPEC_DOC_FILE_NAMES, type SpecDocKind } from '@nexgile/spec-model/types'
@@ -64,6 +64,7 @@ import { isDocumentKind, projectPath, scopePath, sourcesToCheckPath, specContrac
 import { specWorkItemsPath } from '../views/model/query-url'
 import { flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
+import { toTop, useCurrentTabInSight, useOpenAtText } from './open-at-text'
 import { SpecDocumentEditor } from './SpecDocumentEditor'
 // every tab, button and bar of a document
 import './document-parts'
@@ -245,6 +246,12 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
     if (gone && userId && typeof window !== 'undefined') forgetRecentHref({ userId, orgId: org.orgId, projectId: project.id }, window.location.pathname)
   }, [gone, userId, org.orgId, project.id])
 
+  const tabs = useRef<HTMLElement>(null)
+  const page = useRef<HTMLDivElement>(null)
+  const shown = !ready ? null : contractId ?? (impact ? 'impact' : documentKind ?? 'spec')
+  useOpenAtText(page, shown)
+  useCurrentTabInSight(tabs, shown, listed.length)
+
   if (spec.status === 'notFound') return <NotFoundPage />
   if (ready && documentKind && !summary) return <NotFoundPage />
   if (contractGone && !deletedHere) return <NotFoundPage />
@@ -258,7 +265,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
       {/* DOC-2.2: the feature tree in the left rail, this spec marked under the features it changes */}
       <WithFeatureNavigator client={client} orgId={org.orgId} orgSlug={org.slug} project={project} currentSpecId={ready?.id ?? null}>
         {ready && (
-          <div className="flex flex-col gap-4" data-spec-page={ready.slug}>
+          <div ref={page} className="flex flex-col gap-4" data-spec-page={ready.slug}>
             {/* IMP-6: other open specs that change the same rule, feature or file */}
             {!part && <SpecOverlaps client={client} orgId={org.orgId} specId={ready.id} place={{ orgSlug: org.slug, projectKey: project.key }} mayEdit={projectAllows(project, 'document.edit')} refreshKey={`${eventsSeen}:${acted}`} />}
             <div className="spec-summary">
@@ -337,7 +344,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
               ? <p className="text-label-sm text-foreground/70" data-specs-empty="documents">{t('specs.project.spec.noDocuments')}</p>
               : (
                   <>
-                    <nav aria-label={t('specs.project.spec.documents')} data-specs-segments="spacious" className="border border-border bg-raised shadow-lift-1" data-spec-documents="">
+                    <nav ref={tabs} aria-label={t('specs.project.spec.documents')} data-specs-segments="spacious" className="border border-border bg-raised shadow-lift-1" data-spec-documents="">
                       <ul className="flex flex-wrap items-center gap-1">
                         {specDocumentKinds(ready).map(item => (
                           <li key={item}>
@@ -377,6 +384,15 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                           <li>
                             <button type="button" onClick={() => { setSayLocked(addLocked); setAdding(!addLocked) }} data-add-contract="" className="min-h-9 px-3 text-label-sm font-medium text-accent hover:bg-accent-tint focus-visible:ring-2 focus-visible:ring-accent">
                               {t('specs.contracts.add.action')}
+                            </button>
+                          </li>
+                        )}
+                        {phase && (
+                          <li className="spec-to-top">
+                            <button type="button" onClick={() => tabs.current && toTop(tabs.current)} data-spec-to-top="" title={t('specs.project.spec.toTop')} className={tabClass(false).replace('font-mono ', '')}>
+                              <ArrowUp aria-hidden className="size-4 flex-none" />
+                              <span className="min-w-0 truncate">{t(phase.key, phase.values)}</span>
+                              <span className="sr-only">{t('specs.project.spec.toTop')}</span>
                             </button>
                           </li>
                         )}
