@@ -621,7 +621,7 @@ export const CLOUD_CHANNELS: Readonly<Record<string, CloudChannelEntry>> = {
   // customAgents (3): Agent profiles.
   'customAgents:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },
   'customAgents:create': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'An agent profile for every member. Paths only inside the workspace\'s folders (runner override).' },
-  'customAgents:setDefault': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace.' },
+  'customAgents:setDefault': { host: 'runner', status: 'available', minRole: 'owner', kind: 'invoke', note: 'A setting for every member of the workspace. Paths only inside the workspace\'s folders (runner override).' },
 
   // modes (14): Custom modes for every member.
   'modes:list': { host: 'runner', status: 'available', minRole: 'viewer', kind: 'invoke', note: 'As on the desktop. Paths only inside the workspace\'s folders (runner override).' },

@@ -914,7 +914,7 @@ Works in the cloud:
 | --- | --- | --- | --- |
 | `customAgents:list` | Served by runner | viewer and up | As on the desktop. Paths only inside the workspace's folders (runner override). |
 | `customAgents:create` | Served by runner | owner and up | An agent profile for every member. Paths only inside the workspace's folders (runner override). |
-| `customAgents:setDefault` | Served by runner | owner and up | A setting for every member of the workspace. |
+| `customAgents:setDefault` | Served by runner | owner and up | A setting for every member of the workspace. Paths only inside the workspace's folders (runner override). |
 
 ### modes
 
