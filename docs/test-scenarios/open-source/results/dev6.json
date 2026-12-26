@@ -660,6 +660,40 @@
       "checked": "Project QUEUE with 2,000 work items as Priya, Emil and Vera: table, board, roadmap and My work with filters, own and shared views, bulk changes of 200 items, phases, own statuses and the removal of a status that 354 items had, by mouse, by keyboard alone and on a phone of 390 px; repaired: My work shows a status by the name its project gave it",
       "commit": "a5a6d30f4",
       "at": "2026-12-26T01:44:16.002Z"
+    },
+    "specs/azure-boards": {
+      "outcome": "fixed",
+      "checked": "Project COACH with the made-up Azure DevOps project Depot tools (Scrum, 240 then 242 tickets) as Priya and Rolf: imported with the ready mapping, kept in step both ways, new tickets became COACH-1 and COACH-2 within seconds, a rule that refused a change was shown with its words, five changes back within an hour were let be, sign-in deleted, paused, removed with its 242 copies; repaired: the comment on a ticket named a status that the ticket did not get",
+      "commit": "4694a50ac",
+      "at": "2026-12-26T02:25:08.634Z"
+    },
+    "specs/connect-azure-boards": {
+      "outcome": "fixed",
+      "checked": "The guide followed step by step against the made-up Azure DevOps: address of a machine, another host, wrong secret, unknown tenant, unknown organisation, a token without a scope, a project without access, a reader given as the writer, service hooks made by hand; each was named at its field; repaired: the comment on a ticket whose status was put right",
+      "commit": "4694a50ac",
+      "at": "2026-12-26T02:25:09.715Z"
+    },
+    "specs/drift-checks": {
+      "outcome": "fixed",
+      "checked": "Projects RAIL, PLAT and COACH, 21 pull requests on the made-up GitHub and one merge request on GitLab as Priya, Rolf, Emil and Vera: code that breaks the spec, code that fits, 204 changed files, a rebase while the check ran, a check run again, a host that refused the result and Retry; all verdicts were compared with the code by hand: 1 false alarm, no drift missed; repaired: the age and the duration of a check that was run again",
+      "commit": "ad5c7abe6",
+      "at": "2026-12-26T02:25:37.692Z"
+    },
+    "specs/connect-jira": {
+      "outcome": "pass",
+      "checked": "The guide followed step by step against a made-up Jira Cloud and a made-up Jira Data Center as Priya: private address, no https, wrong and ended token, a token without read:jira-user, one that could write, a project without access, a reader given as the writer (named EDIT_ISSUES and three more), webhook with its secret, revoked and removed; each was named at its field and the guide has the step",
+      "at": "2026-12-26T02:25:38.748Z"
+    },
+    "specs/jira": {
+      "outcome": "fixed",
+      "checked": "Projects RAIL and COACH with Jira Cloud (3,000 and 15 tickets) and Jira Data Center (121 tickets) as Priya, Rolf and Emil: copied in 9 seconds, mapping, comments with limited ones left out, a moved ticket, two of one name, kept in step both ways, a changed field put right with a comment, five changes back in an hour let be, paused and removed; repaired: that comment named another status than the ticket got",
+      "commit": "4694a50ac",
+      "at": "2026-12-26T02:25:39.891Z"
+    },
+    "specs/pull-requests": {
+      "outcome": "pass",
+      "checked": "Project COACH with ticket-shop on the made-up GitHub, items COACH-4 to COACH-17 and 14 pull requests as Priya, settings hidden from Vera: draft, open, closed, merged, two on one item, key in lower case, in a branch, in a code block, a task that stays separate, 23 keys of which 20 were linked, blocked and canceled items, unlinked and named again, linked by hand, refused addresses, Done when merged off, the comment, Re-scan; GitLab is not linked, as the page says",
+      "at": "2026-12-26T02:25:40.816Z"
     }
   },
   "unreachable": {
@@ -1146,6 +1180,7 @@
       "specs.documentMarks.remove",
       "specs.downloads.combined",
       "specs.drift.checks",
+      "specs.drift.retry",
       "specs.drift.settings",
       "specs.drift.updateSettings",
       "specs.events.stream",
@@ -1408,6 +1443,7 @@
       "specs.projects.listArchived",
       "specs.projects.settings",
       "specs.projects.update",
+      "specs.projects.updateSettings",
       "specs.publication.get",
       "specs.publication.publish",
       "specs.publication.stop",
@@ -1630,10 +1666,12 @@
       "specs.topics.setPoint",
       "specs.topics.setSystems",
       "specs.trackerSending.changes",
+      "specs.trackerSending.retry",
       "specs.trackerSending.start",
       "specs.trackerSending.stop",
       "specs.trackerSync.get",
       "specs.trackerSync.makeWebhook",
+      "specs.trackerSync.removeWebhook",
       "specs.trackerSync.update",
       "specs.trackers.add",
       "specs.trackers.choices",
@@ -1641,6 +1679,8 @@
       "specs.trackers.list",
       "specs.trackers.mapping",
       "specs.trackers.read",
+      "specs.trackers.remove",
+      "specs.trackers.removeMappingSet",
       "specs.trackers.saveMapping",
       "specs.trackers.update",
       "specs.unusedCode.checkList",
