@@ -16,6 +16,14 @@ import { visible } from './support/custom-endpoint'
 
 const SERVER = join(REPO_ROOT, 'packages', 'shared', 'src', 'mcp', '__tests__', 'fixtures', 'mcp-server-elicit.mjs')
 const TOOL = 'mcp__elicit__ask'
+/** Twelve fields: more than the card has room for. */
+const LONG_FORM = {
+  message: 'Tell us about the order.',
+  requestedSchema: {
+    type: 'object',
+    properties: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`field${i + 1}`, { type: 'string', title: `Field ${i + 1}`, description: `What the order says in line ${i + 1}` }])),
+  },
+}
 
 let llm: FakeLlmServer
 let anthropic: FakeAnthropicServer
@@ -23,7 +31,11 @@ let anthropic: FakeAnthropicServer
 test.beforeEach(async () => {
   llm = await startFakeLlmServer({
     reply: 'OK',
-    respond: toolCallsOnPrompt({ ASK_ONE: [{ name: TOOL, arguments: {} }], ASK_TWO: [{ name: TOOL, arguments: {} }] }),
+    respond: toolCallsOnPrompt({
+      ASK_ONE: [{ name: TOOL, arguments: {} }],
+      ASK_TWO: [{ name: TOOL, arguments: {} }],
+      ASK_LONG: [{ name: TOOL, arguments: { params: LONG_FORM } }],
+    }),
   })
   anthropic = await startFakeAnthropicServer('echo unused', {
     toolUse: body => {
@@ -106,6 +118,15 @@ test('MCP-07: a server asks for a string and a boolean; Accept returns the value
   await form(window).getByRole('button', { name: 'Decline' }).click()
   await expect(anyForm(window)).toHaveCount(0)
   await expect.poll(piResults, { timeout: 60_000 }).toContain('{"result":{"action":"decline"}}')
+
+  // A form longer than its card opens at the top: who asks, and the label of the field that has the focus
+  await sendPrompt(window, 'please ASK_LONG')
+  await expect(form(window).getByLabel(/^Field 1(?!\d)/)).toBeFocused({ timeout: 60_000 })
+  const title = form(window).getByText('The MCP server "Survey server" asks for input')
+  await expect(title).toBeInViewport({ ratio: 1 })
+  await window.screenshot({ path: test.info().outputPath('mcp-elicitation-long-form.png') })
+  await form(window).getByRole('button', { name: 'Cancel' }).click()
+  await expect(anyForm(window)).toHaveCount(0)
   await first.app.close()
 
   // Claude Agent SDK backend: the same server through the same session pool

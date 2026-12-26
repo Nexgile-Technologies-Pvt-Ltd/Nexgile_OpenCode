@@ -58,10 +58,16 @@ export const DecisionCard = React.forwardRef<HTMLDivElement, DecisionCardProps>(
   )
 })
 
-/** Scroll region: grows to the available height and scrolls before the actions disappear. */
+/**
+ * Scroll region: grows to the available height and scrolls before the actions disappear. It opens at its top: the card
+ * is still low when its first field takes the focus, and the browser scrolled that field into view, past the title that
+ * says who asks and the field's own label.
+ */
 export function DecisionBody({ className, children }: { className?: string; children: React.ReactNode }) {
+  const bodyRef = React.useRef<HTMLDivElement>(null)
+  React.useLayoutEffect(() => { if (bodyRef.current) bodyRef.current.scrollTop = 0 }, [])
   return (
-    <div className={cn('min-h-0 flex-1 overflow-y-auto px-3.5 pt-3.5', className)}>
+    <div ref={bodyRef} className={cn('min-h-0 flex-1 overflow-y-auto px-3.5 pt-3.5', className)}>
       {children}
     </div>
   )
