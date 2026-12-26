@@ -698,6 +698,8 @@ test('a run that failed, was stopped or left a rule out: each feature goes on fr
   expect(prompts.slice(before).map((p) => features.findIndex((f) => isAbout(p.prompt, f))).sort()).toEqual([1, 3, 4])
   expect(done).toMatchObject({ state: 'done', startedBy: { id: P.second.userId }, estimate: null })
   expect(await Promise.all([silent, late, later].map((f) => commits(f.id)))).toEqual([[to], [to], [to]])
+  // the one that was read twice cost twice
+  expect(done.items.map((i) => i.costUsd)).toEqual([0.25, 0.5, 0.25, 0.25, 0.25])
   // of the rule that the agent could not judge a person says that it is right
   expect((await act(s, done.id, `features/${unsure.id}/settle`)).body.items[2].settled).toBe(true)
   expect(await commits(unsure.id)).toEqual([to])
@@ -839,6 +841,37 @@ test('a rule that gets other words keeps its evidence when the agent names lines
   const taken = await act(s, r.id, `features/${f.id}/take-lines`)
   expect([taken.status, TakenRecheckLines.parse(taken.body)]).toEqual([200, { taken: 1, left: 0 }])
   expect([...(await states(f.id)).values()].sort()).toEqual(['checked fee.ts:11', 'checked fee.ts:3'])
+})
+
+test('lines that changed before the feature was right last: the next prompt has the lines of now, and asks only of what changed since', async () => {
+  const s = await scene()
+  const [fee, note] = [`${s.dir}/fee.ts`, `${s.dir}/note.ts`]
+  await commit('github', { [fee]: code('fee'), [note]: code('note') })
+  const f = await aFeature(s, { rules: [...RULES] })
+  await evidence(f.id, f.ref(1), fee, 3)
+  await evidence(f.id, f.ref(2), note, 3)
+  await push('github', { [fee]: code('fee', 700) })
+  // the rule gets other words, and the agent names no lines for them
+  script = () => answer({ rules: [{ rule: 1, verdict: 'changed', text: changedText, why: 'The limit is 700.' }, { rule: 2, verdict: 'right' }] })
+  await start(s, await look(s))
+  await decide((await suggestionsOf(f.id))[0]!.id, 'accept')
+  expect([...(await states(f.id)).values()].sort()).toEqual(['changed fee.ts:3', 'checked note.ts:3'])
+
+  const promptAfter = async (files: Record<string, string>) => {
+    await push('github', files)
+    const before = prompts.length
+    script = allRight
+    await start(s, await look(s))
+    expect(prompts).toHaveLength(before + 1)
+    return prompts[before]!.prompt
+  }
+  // nothing of the first rule changed since
+  expect(askedOf(await promptAfter({ [note]: code('note', 900) })).map(nth)).toEqual([2])
+  // something else in its file did: the agent does not hear of the change that the rule's words are from
+  const other = await promptAfter({ [fee]: code('fee', 700, 30) })
+  expect(askedOf(other).map(nth)).toEqual([1])
+  expect(other).toContain(`read from line 3 of ${fee}, which are as they were`)
+  expect(other).not.toContain('const limit = 500')
 })
 
 test('rules that are right although their lines changed: the new lines are taken over with one press', async () => {

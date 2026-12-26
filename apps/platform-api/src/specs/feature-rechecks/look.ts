@@ -264,7 +264,8 @@ async function lookAtRepository(env: RecheckLookEnv, orgId: string, project: Pro
       keptIn: here.flatMap((e) => (since && e.state !== 'gone' && e.keptAt !== null && e.keptAt > since && e.namedAt <= since ? [e.nowPath ?? e.path] : [])),
     }
   }
-  const linesOf = (id: string) => (path: string) => (evidence.get(id) ?? []).flatMap((e) => (e.state !== 'gone' && (e.nowPath ?? e.path) === path ? [e.lines] : []))
+  // of lines that changed: also those of now, which are the ones in the file of before when they changed before that
+  const linesOf = (id: string) => (path: string) => (evidence.get(id) ?? []).flatMap((e) => (e.state !== 'gone' && (e.nowPath ?? e.path) === path ? [e.lines, ...(e.nowLines ? [e.nowLines] : [])] : []))
   const byBase = new Map<string, string[]>()
   for (const id of features) {
     if (!targets.has(id) && !evidence.has(id) && !commits.has(id)) continue

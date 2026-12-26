@@ -181,6 +181,17 @@ interface RecheckContext {
   partly: 'cut' | 'hidden' | null
 }
 
+/**
+ * The evidence as it was at the commit the feature is compared from. A rule that got its words of now after its lines had
+ * changed says what the lines of now do: with the lines of then beside it, the agent would turn it round once more. Lines
+ * that were gone by then say nothing of this change.
+ */
+export const sinceLastRight = (pieces: readonly RulePiece[]): RulePiece[] =>
+  pieces.flatMap((p) => {
+    if (!p.lostBefore) return [p]
+    return p.state === 'changed' ? [{ ...p, state: 'checked' as const, path: p.nowPath!, lineFrom: p.nowFrom!, lineTo: p.nowTo!, lines: p.nowLines ?? '' }] : []
+  })
+
 const evidenceOf = (p: RulePiece): RecheckEvidence => ({
   path: p.path,
   from: p.lineFrom,
@@ -269,7 +280,7 @@ export function featureRecheckKind(envOf: () => RecheckReadEnv | null): AgentJob
           const { files, hidden } = await differencesIn(env, { orgId: job.orgId, userId: requestedBy }, repositories, item)
           context.files = files
           context.rules = rules.map((rule) => {
-            const { pieces } = known.get(rule.line)!
+            const pieces = sinceLastRight(known.get(rule.line)!.pieces)
             return { rule, touched: isTouched(pieces, context.files), evidence: pieces.map(evidenceOf) }
           })
           const built = buildRecheckPrompt({ feature: { name: doc.name, title: doc.title }, rules: context.rules, files: context.files, others })
@@ -338,10 +349,12 @@ export async function onRecheckJobFinished(env: RecheckReadEnv, entry: SpecsActi
       if (!found) return
       await readRecheck(tx, found.recheckId, { lock: true })
       const item = (await itemOfJob(tx, jobId))!
-      const [job] = await tx.named('specs.feature_rechecks.job_end')<{ costUsd: number }>`select coalesce(cost_usd, 0)::float8 as "costUsd" from agent_jobs where org_id = ${tx.orgId} and id = ${jobId}`
+      // of all its jobs since the look: one that failed and was started again cost something too; delivered twice, each is counted once
+      const [jobs] = await tx.named('specs.feature_rechecks.job_end')<{ costUsd: number }>`
+        select coalesce(sum(j.cost_usd), 0)::float8 as "costUsd" from agent_jobs j join feature_recheck_items i on i.org_id = j.org_id and i.id = ${item.id}
+        where j.org_id = ${tx.orgId} and j.project_id = i.project_id and j.document_id = i.document_id and j.kind = ${FEATURE_RECHECK_KIND} and j.created_at >= i.created_at`
       const failed = item.state === 'reading'
-      // delivered twice: what it cost is counted once, because the job is its feature's
-      await writeItem(tx, { ...item, costUsd: job?.costUsd ?? 0, ...(failed ? { state: 'failed' as const, error: data.error_code ?? 'no_verdict' } : {}) }, new Date(env.now()))
+      await writeItem(tx, { ...item, costUsd: jobs?.costUsd ?? 0, ...(failed ? { state: 'failed' as const, error: data.error_code ?? 'no_verdict' } : {}) }, new Date(env.now()))
       await queueReading(tx, found.recheckId)
     },
     { name: 'specs.feature_rechecks.job_finished' },

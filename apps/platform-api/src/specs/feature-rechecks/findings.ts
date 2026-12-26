@@ -47,6 +47,8 @@ export interface RulePiece {
   nowTo: number | null
   nowLines: string | null
   changedAt: Date | null
+  /** Its lines went or changed before the commit that the feature's rules are right at (`feature_code_commits`). */
+  lostBefore: boolean
 }
 
 /** A rule as the prompt listed it, with its row. */
@@ -251,10 +253,12 @@ interface PieceRow extends RulePiece {
 /** The evidence of the rules in a feature's text, as RUL-2 counts it. */
 const piecesOf = (tx: OrgTx, documentId: string) => tx.named('specs.feature_rechecks.pieces')<PieceRow>`
   select r.id as "ruleId", s.id as "sourceId", x.state, x.path, x.line_from as "lineFrom", x.line_to as "lineTo", coalesce(x.lines, '') as lines,
-         x.now_path as "nowPath", x.now_line_from as "nowFrom", x.now_line_to as "nowTo", x.now_lines as "nowLines", x.changed_at as "changedAt"
+         x.now_path as "nowPath", x.now_line_from as "nowFrom", x.now_line_to as "nowTo", x.now_lines as "nowLines", x.changed_at as "changedAt",
+         x.state <> 'checked' and x.changed_at <= c.found_at as "lostBefore"
   from (${RULES(tx, tx.fragment`f.document_id = ${documentId}`)}) r
     join requirement_sources s on s.org_id = ${tx.orgId} and s.document_id = r.document_id and s.anchor = r.anchor and s.kind = 'code' and s.removed_at is null and s.activated_at is not null and s.anchor_gone_at is null
     join requirement_source_code x on x.org_id = s.org_id and x.source_id = s.id and x.state in ('checked', 'changed', 'gone')
+    left join feature_code_commits c on c.org_id = s.org_id and c.document_id = s.document_id and c.repository_id = x.repository_id
   order by r.position, s.created_at, s.id`
 
 /** The first rules of a feature's text (`parseFeatureRules`, its rows read up to the text by the caller), by their line. */

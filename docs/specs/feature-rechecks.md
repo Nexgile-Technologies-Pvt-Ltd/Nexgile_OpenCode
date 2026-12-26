@@ -60,7 +60,9 @@ Above the features that may do something else stands what reading them costs, be
 features again would. **Let the agent read them** starts the agent, for up to three features at a time, on the account of the person who pressed it.
 
 For each feature the agent gets the feature's rules, the lines each was read from and the lines there now, and what is
-different without what only moved. It reads nothing else. It says of each rule that the change can have touched:
+different without what only moved. Lines that had changed before the commit the feature is compared from are no part of
+it: of them the agent gets the lines of now, which the rule's words of now were written or kept for. It reads nothing
+else. It says of each rule that the change can have touched:
 
 | | What becomes of it |
 | --- | --- |
@@ -78,7 +80,7 @@ A weakness in the changed code goes to the project's [security contacts](securit
 Each is a [suggestion](suggestions.md) of its own that a person accepts or rejects. An approved document takes no
 suggestions: what was found is listed beside it.
 
-The page shows each feature with what was found, what it cost, and why one could not be read. **Stop** ends the reading
+The page shows each feature with what was found, what it cost (all readings of it together), and why one could not be read. **Stop** ends the reading
 after the features it works on, and the page says how many of them it still finishes; what waits goes on with another press.
 
 ### Rules that people confirmed
