@@ -92,7 +92,7 @@ Test scenarios for issues #18 to #28. See [README.md](README.md) for how to run 
 | 20.1 | Find text across the session folder and replace in files | Results grouped by file; replace writes the files | e2e search-view |
 | 20.2 | Select a result | Opens the file at that line | e2e search-view |
 | 20.3 | Corner: match case, whole word, regex, invalid regex | Options honoured; invalid regex reported, not "no results" | unit text-search.test.ts |
-| 20.4 | Corner: regex replace with capture groups and newlines; CRLF and multi-byte text | Expanded and byte-exact | unit text-search.test.ts |
+| 20.4 | Corner: regex replace with capture groups and newlines; CRLF and multi-byte text; files that start with a byte order mark (UTF-8 from Visual Studio, UTF-16) | Expanded and byte-exact, the mark stays | unit text-search.test.ts |
 | 20.5 | Corner: file changed since the search, or has unsaved edits in the editor | That match is not touched | unit text-search.test.ts |
 | 20.6 | Corner: ignored files (.gitignore), git's own and sensitive files, paths outside the folder or through a symlink | Skipped / refused; other files that start with a dot (`.github`, `.nexgile/specs`) are searched | unit text-search.test.ts |
 | 20.7 | Corner: result caps and cancel | Stops and says so | unit text-search.test.ts |

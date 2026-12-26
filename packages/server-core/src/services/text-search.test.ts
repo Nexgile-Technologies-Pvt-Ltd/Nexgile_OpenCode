@@ -174,6 +174,30 @@ describe('replaceText', () => {
     expect(readFileSync(join(root, 'none.txt'), 'utf8')).toBe('tea\n')
   })
 
+  it('replaces in files that start with a byte order mark, as Visual Studio writes them, and keeps the mark', async () => {
+    const mark = Buffer.from([0xef, 0xbb, 0xbf])
+    const utf16 = (text: string) => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')])
+    const root = folder({
+      'Options.cs': Buffer.concat([mark, Buffer.from('int GraceTime;\r\n// 望 GraceTime')]),
+      'strings.rc': utf16('GraceTime 望\r\nThe GraceTime\r\n'),
+      'strings-be.rc': utf16('GraceTime\n').swap16(),
+    })
+    const found = await search(root, 'GraceTime')
+    const matches = found.files.flatMap(file => file.matches.map(match => ({ path: file.path, line: match.line, column: match.column, text: match.text })))
+    expect(matches).toHaveLength(5)
+    const result = await replaceText(rgPath, { root, query: 'Grace(Time)', isRegex: true, replacement: 'Wait$1望', matches })
+    expect(result).toMatchObject({ totalReplacements: 5, skipped: [], staleMatches: 0 })
+    expect(readFileSync(join(root, 'Options.cs'))).toEqual(Buffer.concat([mark, Buffer.from('int WaitTime望;\r\n// 望 WaitTime望')]))
+    expect(readFileSync(join(root, 'strings.rc'))).toEqual(utf16('WaitTime望 望\r\nThe WaitTime望\r\n'))
+    expect(readFileSync(join(root, 'strings-be.rc'))).toEqual(utf16('WaitTime望\n').swap16())
+
+    // A byte that is not UTF-8 stays as it is
+    const mixed = (word: string) => Buffer.concat([mark, Buffer.from('// caf'), Buffer.from([0xe9]), Buffer.from(`\n${word}\n`)])
+    const other = folder({ 'Mixed.cs': mixed('GraceTime') })
+    expect(await replaceText(rgPath, { root: other, query: 'GraceTime', replacement: 'WaitTime' })).toMatchObject({ totalReplacements: 1, skipped: [] })
+    expect(readFileSync(join(other, 'Mixed.cs'))).toEqual(mixed('WaitTime'))
+  })
+
   it('expands capture groups in regex mode, case-insensitively, and can insert newlines', async () => {
     const root = folder({ 'a.ts': 'const A = getName()\r\nconst b = GETvalue()\r\n' })
     await replaceText(rgPath, { root, query: 'get(\\w+)\\(\\)', isRegex: true, replacement: 'read$1()' })
