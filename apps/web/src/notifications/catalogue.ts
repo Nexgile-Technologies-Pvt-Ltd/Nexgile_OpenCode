@@ -187,9 +187,10 @@ const exceptionDetail = (key: string) => (payload: Record<string, unknown>, { lo
   return ruleNumber ? { key, values: { ruleNumber, projectKey: textOf(payload, 'projectKey') ?? '', until: day(payload.until, locale) } } : null
 }
 
-const QUOTA_KEYS: Readonly<Record<string, string>> = {
-  'ai.cost_estimate_microusd.monthly': 'web.notifications.inbox.quota.ai',
-  'runner.seconds.monthly': 'web.notifications.inbox.quota.runner',
+/** What an item about a limit says, and what it says when it also names the time at which workspaces stop. */
+const QUOTA_KEYS: Readonly<Record<string, { plain: string; stops: string }>> = {
+  'ai.cost_estimate_microusd.monthly': { plain: 'web.notifications.inbox.quota.ai', stops: 'web.notifications.inbox.quota.aiStops' },
+  'runner.seconds.monthly': { plain: 'web.notifications.inbox.quota.runner', stops: 'web.notifications.inbox.quota.runnerStops' },
 }
 
 const HANDOVER_KEYS: ReadonlyMap<unknown, string> = new Map([
@@ -231,7 +232,7 @@ const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words:
     if (typeof percent !== 'number' || typeof limitKey !== 'string' || !Object.hasOwn(QUOTA_KEYS, limitKey)) return null
     const when = typeof stopsAt === 'string' ? formatDateTime(stopsAt, { locale }) : null
     const values: NotificationDetail['values'] = when ? { percent, when } : { percent }
-    return { key: `${QUOTA_KEYS[limitKey]!}${when ? 'Stops' : ''}`, values }
+    return { key: QUOTA_KEYS[limitKey]![when ? 'stops' : 'plain'], values }
   },
   'git.token_expiring': ({ expiresAt }, { locale }) => {
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
