@@ -4,8 +4,8 @@
  * of the fixtures in ./fixtures, as `bun run web:build` would.
  */
 import { describe, expect, test } from 'bun:test'
-import { readFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { build, type Rollup } from 'vite'
 import { ERROR_CODES, ROUTES } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json'
@@ -96,6 +96,14 @@ describe('studioAtStart (STU-1)', () => {
     const texts = Object.keys(en).filter(key => key.startsWith('studio.'))
     expect(texts.length).toBeGreaterThan(500)
     expect(Object.keys(ROUTES).filter(id => texts.some(text => text === id || text.startsWith(`${id}_`)))).toEqual([])
+  })
+  test('no file outside of the area names a text of Studio: it would load with the app, and the build stops only then', () => {
+    const texts = Object.keys(en).filter(key => key.startsWith('studio.'))
+    const source = join(import.meta.dir, '..', '..', 'src')
+    const outside = readdirSync(source, { recursive: true, encoding: 'utf8' }).map(name => name.replaceAll('\\', '/')).filter(name => /\.tsx?$/.test(name) && !name.startsWith('studio/') && !name.includes('__tests__/'))
+    expect(outside.length).toBeGreaterThan(500)
+    const named = outside.flatMap(name => [...readFileSync(join(source, name), 'utf8').matchAll(/(["'`])(studio\.[\w.]+)\1/g)].filter(([, , key]) => texts.some(text => text === key || text.startsWith(`${key}_`))).map(([, , key]) => `${name}: ${key}`))
+    expect(named).toEqual([])
   })
   test('no refusal of platform-api is said with a text of Studio, because the start knows all refusals', () => {
     expect(Object.values(ERROR_CODES).map(({ i18nKey }) => i18nKey).filter(key => key.startsWith('studio.'))).toEqual([])
