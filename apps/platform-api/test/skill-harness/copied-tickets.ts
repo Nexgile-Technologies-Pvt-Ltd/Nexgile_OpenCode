@@ -14,7 +14,7 @@ import type { QuotePassage } from '@nexgile/spec-model'
 import type { TrackerMapping } from '@nexgile/platform-client'
 import type { z } from 'zod'
 import { McpToolFailure } from '../../src/mcp/errors.ts'
-import { groupsInside, groupsPage, trackerItemsAnswer, type CopiedProject } from '../../src/mcp/tools/list-tracker-items.ts'
+import { groupsInside, groupsPage, groupWord, trackerItemsAnswer, type CopiedProject } from '../../src/mcp/tools/list-tracker-items.ts'
 import { trackerItemAnswer } from '../../src/mcp/tools/read-tracker-item.ts'
 import { asideOf, commentRuleOf } from '../../src/trackers/comments.ts'
 import { passagesOf, ticketPassages } from '../../src/trackers/quotes.ts'
@@ -112,11 +112,12 @@ export function copiedTicketAnswer(
   const aside = keptOf(ticket)
   const before = Number(input.cursor ?? Number.POSITIVE_INFINITY)
   const resolutions = [...new Set(tracker.tickets.flatMap((t) => (t.resolution ? [t.resolution] : [])))]
-  const { fields } = resolveMapping({ types: tracker.types, statuses: tracker.statuses, resolutions, copied: tracker.fields }, kept)
+  const mapping = resolveMapping({ types: tracker.types, statuses: tracker.statuses, resolutions, copied: tracker.fields }, kept)
   return trackerItemAnswer({
     project: listed.project,
     tracker: { id: tracker.id, kind: 'jira_cloud', key: tracker.key, name: tracker.name, state: 'active', tickets: tracker.tickets.length, readAt: tracker.readAt, reading: false, address: tracker.address },
-    fields,
+    fields: mapping.fields,
+    word: groupWord(mapping),
     ticket: {
       key: said.key, title: said.title, type: said.type, status: said.status, resolution: said.resolution, parentKey: said.parent, body: ticket.text, leftOut: said.hidden, labels: said.labels, components: said.components, fields: ticket.fields ?? {}, comments: aside.comments_total, changedOn: new Date(said.changedAt),
       outcome: said.propose ? { is: 'propose', type: said.propose.type, startIn: said.propose.status } : said.is === 'left_out' ? { is: 'left_out', why: said.why! } : { is: said.is as 'done' },

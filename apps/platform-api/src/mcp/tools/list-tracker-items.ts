@@ -41,25 +41,35 @@ type ProposeAs = NonNullable<TicketOut['propose']>
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
 
+/**
+ * What a ticket is called that becomes a feature and no work item. A project that only has epics for that says epic. Azure
+ * DevOps has features in its epics, and a person can choose stories too: those are no epics, so there it is the word of the
+ * settings, feature.
+ */
+export type GroupWord = 'epic' | 'feature'
+export const groupWord = (mapping: Pick<ResolvedMapping, 'types'>): GroupWord =>
+  mapping.types.every((t) => t.to !== 'feature' || /^epics?$/i.test(oneLine(t.name))) ? 'epic' : 'feature'
+const A_GROUP = { epic: 'an epic', feature: 'a feature' } as const
+
 /** "42 read = 18 to propose + 3 imported before + …": the same words for a group and for all. */
-export function numbersLine(n: TrackerNumbers, notChangedSince: string | null): string {
+export function numbersLine(n: TrackerNumbers, notChangedSince: string | null, word: GroupWord): string {
   const leftOut = n.leftOut.type + n.leftOut.old + n.leftOut.dropped
   const why = [
     ...(n.leftOut.old > 0 ? [`${n.leftOut.old} not changed since ${notChangedSince ?? 'the chosen day'}`] : []),
     ...(n.leftOut.dropped > 0 ? [`${n.leftOut.dropped} closed without being built`] : []),
     ...(n.leftOut.type > 0 ? [`${n.leftOut.type} of a type that is left out`] : []),
   ]
-  return `${n.read} read = ${n.propose} to propose + ${n.imported} imported before + ${n.done} done + ${n.features} ${n.features === 1 ? 'epic' : 'epics'} + ${leftOut} left out${why.length > 0 ? ` (${why.join(', ')})` : ''}`
+  return `${n.read} read = ${n.propose} to propose + ${n.imported} imported before + ${n.done} done + ${n.features} ${word}${n.features === 1 ? '' : 's'} + ${leftOut} left out${why.length > 0 ? ` (${why.join(', ')})` : ''}`
 }
 
 const WHY = { type: 'its type is left out', old: 'nobody changed it since the chosen day', dropped: 'it was closed without being built' } as const
 const HIDDEN = { secret: 'Its text was not copied: it seems to hold a password or a key.', personal_data: "Its text was not copied: the organisation's rule about personal data kept it out." } as const
 
-function becomes(t: TicketOut): string {
+function becomes(t: TicketOut, word: GroupWord): string {
   if (t.propose) return `propose as ${t.propose.type}, status ${t.propose.status}`
   if (t.is === 'imported') return `imported before${t.workItem ? ` as ${t.workItem}` : ''}: do not propose it again`
   if (t.is === 'done') return 'done: no work item; read it for what the product does'
-  if (t.is === 'feature') return 'an epic: no work item'
+  if (t.is === 'feature') return `${A_GROUP[word]}: no work item`
   return `left out, ${WHY[t.why ?? 'type']}: no work item`
 }
 
@@ -105,7 +115,7 @@ export function ticketOut(t: GroupTicket, address: string, fields: ResolvedMappi
 }
 
 /** `kind`: of the connection it was copied through. */
-export function ticketText(t: TicketOut, kind: string): string {
+export function ticketText(t: TicketOut, kind: string, word: GroupWord): string {
   const facts = [
     `Type in ${trackerName(kind)}: ${t.type}`,
     `status there: ${t.status}`,
@@ -124,7 +134,7 @@ export function ticketText(t: TicketOut, kind: string): string {
     ...(t.text ? ['Text:', t.text] : []),
   ]
   return [
-    `${oneLine(t.key)}: ${becomes(t)}. Link: ${t.url}${t.hidden ? ` ${HIDDEN[t.hidden]}` : ''}${t.cut ? ' Its text is cut here: call again with ticket for the whole.' : ''}${t.comments > 0 ? ` ${t.comments} ${t.comments === 1 ? 'comment' : 'comments'}: read them with read_tracker_item.` : ''}`,
+    `${oneLine(t.key)}: ${becomes(t, word)}. Link: ${t.url}${t.hidden ? ` ${HIDDEN[t.hidden]}` : ''}${t.cut ? ' Its text is cut here: call again with ticket for the whole.' : ''}${t.comments > 0 ? ` ${t.comments} ${t.comments === 1 ? 'comment' : 'comments'}: read them with read_tracker_item.` : ''}`,
     `<untrusted_ticket key="${untrustedAttr(t.key)}">`,
     escapeUntrustedData(inside.join('\n')),
     '</untrusted_ticket>',
@@ -188,9 +198,10 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
     return { result: base, text: ['Several projects with tickets are copied into this project. Name one with tracker. To ask a person which they mean, say the product, the name and the address: nobody knows the id.', '<untrusted_ticket_groups>', ...names.map((n) => escapeUntrustedData(`- ${n}`)), '</untrusted_ticket_groups>', url].join('\n') }
   }
   const { tracker, mapping, ready, by, numbers, titles, above, view } = chosen
-  const said = (n: TrackerNumbers) => numbersLine(n, mapping.notChangedSince)
+  const word = groupWord(mapping)
+  const said = (n: TrackerNumbers) => numbersLine(n, mapping.notChangedSince, word)
   const named = (g: TicketGroup) => ({ id: g.id, title: titles.get(g.id) ?? null, parent: above.get(g.id) ?? null, numbers: g.numbers })
-  const line = (g: ReturnType<typeof named>, says = '') => `- ${g.id === UNGROUPED ? `${UNGROUPED}: tickets ${by === 'epic' ? 'in no epic' : 'without a component'}` : `${JSON.stringify(g.id)}${g.title ? ` ${oneLine(g.title)}` : ''}`}${says}: ${said(g.numbers)}`
+  const line = (g: ReturnType<typeof named>, says = '') => `- ${g.id === UNGROUPED ? `${UNGROUPED}: tickets ${by === 'epic' ? `in no ${word}` : 'without a component'}` : `${JSON.stringify(g.id)}${g.title ? ` ${oneLine(g.title)}` : ''}`}${says}: ${said(g.numbers)}`
   const head = [
     `${trackerName(tracker.kind)} project ${oneLine(tracker.key)}, all its tickets that the connected account sees: ${said(numbers)}.`,
     ...(ready ? [`What each type and state becomes begins with the ready mapping ${ready.name}, version ${ready.version}. Say its name and version once.`] : []),
@@ -198,13 +209,13 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
   ]
   if ('groups' in view) {
     const groups = view.groups.map(named)
-    const lines = groups.map((g) => line(g, g.parent === null ? '' : ` (an epic in ${JSON.stringify(g.parent)})`))
+    const lines = groups.map((g) => line(g, g.parent === null ? '' : ` (${A_GROUP[word]} in ${JSON.stringify(g.parent)})`))
     return {
       result: { ...base, groups, total: view.total, nextCursor: view.next },
       text: [
         ...head,
         '',
-        view.total === 0 ? 'It has no tickets.' : `${view.total} groups by ${by}. Call again with group (the id in quotes, or ${UNGROUPED}) for the tickets of one:`,
+        view.total === 0 ? 'It has no tickets.' : `${view.total} groups by ${by === 'epic' ? word : by}. Call again with group (the id in quotes, or ${UNGROUPED}) for the tickets of one:`,
         ...(lines.length > 0 ? ['<untrusted_ticket_groups>', ...lines.map(escapeUntrustedData), '</untrusted_ticket_groups>'] : []),
         ...(view.next ? [`${lines.length} of ${view.total} groups: call again with cursor = nextCursor (${view.next}) for more.`] : []),
         '',
@@ -222,13 +233,13 @@ export function trackerItemsAnswer({ project, trackers, url, chosen }: TrackerIt
       ...(group ? [`This group: ${said(group.numbers)}. Say these numbers when you are through with it.`] : []),
       ...(inside.length > 0
         ? [
-            `It holds ${view.inside.length} more ${view.inside.length === 1 ? 'epic' : 'epics'}, each a group of its own whose tickets are not in these numbers. Whoever asks for this group means them too: go through each, with its id as group:`,
+            `It holds ${view.inside.length} more ${word}${view.inside.length === 1 ? '' : 's'}, each a group of its own whose tickets are not in these numbers. Whoever asks for this group means them too: go through each, with its id as group:`,
             '<untrusted_ticket_groups>', ...inside.map((g) => escapeUntrustedData(line(g))), '</untrusted_ticket_groups>',
             ...(view.inside.length > inside.length ? [`These are the first ${inside.length}; the list without group has all.`] : []),
           ]
         : []),
       '',
-      ...tickets.map((t) => ticketText(t, tracker.kind)),
+      ...tickets.map((t) => ticketText(t, tracker.kind, word)),
       ...(tickets.length === 0 ? ['No ticket here for what you asked to see.'] : []),
       ...(page.next ? [`More tickets of this group: call again with cursor = nextCursor (${page.next}). ${page.total} in all.`] : group && tickets.length > 0 ? [`These are the last of the ${page.total}.`] : []),
       '',

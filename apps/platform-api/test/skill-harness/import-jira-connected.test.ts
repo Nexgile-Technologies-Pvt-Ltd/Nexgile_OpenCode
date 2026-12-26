@@ -51,7 +51,7 @@ interface Found {
 }
 
 /** The line the skill ends a group with, from the tool's numbers. */
-const said = (title: string, n: NonNullable<Listed['numbers']>, since: string | null) => `${title}: ${numbersLine(n, since).replace('to propose', 'proposed')}.`
+const said = (title: string, n: NonNullable<Listed['numbers']>, since: string | null) => `${title}: ${numbersLine(n, since, 'epic').replace('to propose', 'proposed')}.`
 
 /**
  * The skill, played by its steps. `only`: the person asked for one group. It keeps what it read across the answers, as a
@@ -188,7 +188,7 @@ function skillImport(chat: () => SkillChat, only?: string): SkillModel {
                 at += 1
                 if (at < groups.length) steps.push(...group())
                 else if (only) return { text }
-                else steps.push(() => call('list_tracker_items', { project: garden.key }), (end) => ({ text: `\nAll: ${numbersLine(last(end).numbers!, since)}. What is still to propose is in the proposals above: press Create under them.` }))
+                else steps.push(() => call('list_tracker_items', { project: garden.key }), (end) => ({ text: `\nAll: ${numbersLine(last(end).numbers!, since, 'epic')}. What is still to propose is in the proposals above: press Create under them.` }))
                 return { text: `${text}\n`, ...steps.shift()!(now) }
               },
             ]

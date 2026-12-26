@@ -24,7 +24,7 @@ import { trackersWith } from '../../trackers/items.ts'
 import { findTracker } from '../../trackers/store.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
-import { copiedProjects, namedTracker, SEVERAL_TRACKERS, ticketKeyIn, ticketOut, ticketText, trackerItemsOn, type CopiedProject } from './list-tracker-items.ts'
+import { copiedProjects, groupWord, namedTracker, SEVERAL_TRACKERS, ticketKeyIn, ticketOut, ticketText, trackerItemsOn, type CopiedProject, type GroupWord } from './list-tracker-items.ts'
 import { authorizeAction, findOne, findVisibleProject, inOrg, organisationsOf, projectUrl, requireScope } from './lookup.ts'
 
 /** What a call of this tool or of `read_ticket_file` answers while a kill switch is off. */
@@ -40,6 +40,8 @@ export interface TrackerItem {
   project: Output['project']
   tracker: CopiedProject
   fields: ResolvedMapping['fields']
+  /** What the project calls a ticket that becomes a feature. */
+  word: GroupWord
   ticket: GroupTicket
   reading: TrackerCommentReading
   /** Every ticket was read with its comments. */
@@ -86,7 +88,7 @@ function fileSaid(f: Output['files'][number]): string {
 }
 
 export function trackerItemAnswer(item: TrackerItem): { result: Output; text: string } {
-  const { tracker, aside, reading, first } = item
+  const { tracker, aside, reading, first, word } = item
   const there = trackerName(tracker.kind)
   const page = pageOf(item.comments)
   const whole = ticketOut(item.ticket, tracker.address, item.fields, true)
@@ -116,7 +118,7 @@ export function trackerItemAnswer(item: TrackerItem): { result: Output; text: st
         ? 'It has no comments.'
         : `${aside.total} ${aside.total === 1 ? 'comment' : 'comments'}, ${read} read${comments.length > 0 ? '; the newest first' : ''}.${left.length > 0 ? ` Not read: ${left.join('; ')}.` : ''}`
   const text = [
-    ...(first ? [ticketText(whole, tracker.kind)] : [`${ticket.key}, older comments.`]),
+    ...(first ? [ticketText(whole, tracker.kind, word)] : [`${ticket.key}, older comments.`]),
     '',
     about,
     ...(item.complete || reading === 'none' ? [] : [`The comments of this ${there} project are being read for the first time, so some may be missing. Say so.`]),
@@ -157,6 +159,7 @@ export const readTrackerItemTool = defineSpecsTool('read_tracker_item', async (d
       project,
       tracker,
       fields: query.mapping.fields,
+      word: groupWord(query.mapping),
       ticket: page.tickets[0],
       reading: readingOf(row.config),
       complete: row.commentsRead,

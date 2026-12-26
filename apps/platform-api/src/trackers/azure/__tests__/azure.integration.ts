@@ -172,11 +172,13 @@ describe('the copy', () => {
     expect(over.groups).toMatchObject([
       { id: `#${epic}`, parent: null, numbers: { read: 1, features: 1 } }, { id: `#${trial}`, parent: `#${epic}`, numbers: { read: 3, propose: 2, features: 1 } }, { id: `#${calls}`, parent: `#${epic}`, numbers: { read: 2, done: 1, features: 1 } },
     ])
-    expect(over.said).toContain(`"#${calls}" Fewer calls (an epic in "#${epic}"): 2 read`)
+    expect(over.said).toContain(`"#${calls}" Fewer calls (a feature in "#${epic}"): 2 read`)
+    // Epics and features both become features here, so neither is called an epic
+    expect(over.said).not.toMatch(/\bepics?\b/)
 
     const group = await list({ group: `#${epic}` })
     expect([group.group!.id, group.total, group.groups]).toEqual([`#${epic}`, 1, over.groups.slice(1)])
-    expect(group.said).toContain('It holds 2 more epics, each a group of its own')
+    expect(group.said).toContain('It holds 2 more features, each a group of its own')
     expect(group.said).toContain(`"#${calls}" Fewer calls: 2 read`)
     expect(group.said.match(/<\/untrusted_ticket_groups>/g)).toHaveLength(1)
     // one that holds tickets only, one ticket alone, and components: nothing is inside

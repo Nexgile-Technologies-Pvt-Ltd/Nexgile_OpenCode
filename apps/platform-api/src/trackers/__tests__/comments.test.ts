@@ -111,6 +111,7 @@ describe('what the agent is told', () => {
     project: { id: '01900000-0000-7000-8000-000000000001', key: 'NEX', name: 'Nexgile' },
     tracker: { id: '01900000-0000-7000-8000-000000000002', key: 'SHOP', name: 'Web shop', state: 'active', tickets: 1, readAt: null, reading: false, address: 'https://acme.atlassian.net', kind: 'jira_cloud' },
     fields: { acceptance: null, estimate: null, requirement: null },
+    word: 'epic',
     ticket: { key: 'SHOP-14', title: 'Refunds', type: 'Story', status: 'To Do', resolution: null, parentKey: null, body: 'Refunds need an approval.', leftOut: null, labels: [], components: [], fields: {}, comments: 3, changedOn: new Date(T0), outcome: { is: 'propose', type: 'feature', startIn: 'ready' }, workItem: null },
     reading: 'open', complete: true, aside: { total: 3, leftOut: {}, files: [] }, comments: [copied(3), copied(2), copied(1)], first: true, url: 'https://app.example/o/acme/specs/NEX/settings/tickets', ...over,
   })
