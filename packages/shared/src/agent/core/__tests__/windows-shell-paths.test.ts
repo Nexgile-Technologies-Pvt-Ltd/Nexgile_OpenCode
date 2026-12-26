@@ -7,6 +7,7 @@
  * The Windows path logic takes the platform as a parameter, so it runs here on any OS.
  */
 import { describe, expect, it } from 'bun:test';
+import { resolve } from 'node:path';
 import { bashQuoteRemoval, parseBash } from '../../bash-parse.ts';
 import { getAlwaysAskMatch } from '../always-ask.ts';
 import { getFolderScopeViolation, shellPaths, shellWordToPath } from '../folder-scope.ts';
@@ -31,6 +32,17 @@ describe('shell words keep their backslashes (item 8)', () => {
       ['rm', String.raw`C:\tmp\x`],
       ['rm', String.raw`D:\n.txt`],
     ]);
+  });
+
+  it('an emoji before a word does not move the word (#1110)', () => {
+    expect(argvOf(`rm 'a-💳.md' '../other/keep.txt' b`)).toEqual([['rm', 'a-💳.md', '../other/keep.txt', 'b']]);
+    expect(argvOf(`echo "💳👩‍💻" > log; rm -rf ../x`)).toEqual([['echo', '💳👩‍💻'], ['rm', '-rf', '../x']]);
+    expect(argvOf('echo "💳 $(rm \'../y\') z" 💳`rm "D:\\n.txt"`').slice(1)).toEqual([['rm', '../y'], ['rm', String.raw`D:\n.txt`]]);
+    // What a line deletes is asked for, and what it reads outside the folders is seen, also after an emoji
+    expect(getAlwaysAskMatch('Bash', { command: `echo '💳 done' && rm -rf docs` }, { workingDirectory: '/work/shop' })).toMatchObject({
+      kind: 'deletion', targets: [resolve('/work/shop', 'docs')],
+    });
+    expect(shellPaths(`echo 💳; cat ../../secret`, '/work/shop').map(p => p.path)).toContain(resolve('/secret'));
   });
 
   it('the fallback tokenizer (input bash-parser rejects) removes quotes like bash', () => {

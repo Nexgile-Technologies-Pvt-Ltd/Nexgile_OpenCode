@@ -9,6 +9,10 @@
  * from the original text with bash's own quote removal, and parses `$(...)` and
  * backticks from their own text the same way.
  *
+ * bash-parser counts whole characters, not UTF-16 units: an emoji before a word moves the word's
+ * place in the text by one. Places are looked up in a list of the characters, or `echo 💳; rm -r x`
+ * would read as the command ` r`, which no rule knows.
+ *
  * The returned AST has the same shape as `bashParser(command)` (no `loc`).
  * Throws like bash-parser on input it cannot parse.
  */
@@ -87,7 +91,8 @@ export function bashQuoteRemoval(raw: string): string {
   return out;
 }
 
-function fixWords(node: unknown, source: string, depth: number): void {
+/** `source` is the command's text as a list of characters: bash-parser's places count these. */
+function fixWords(node: unknown, source: string[], depth: number): void {
   if (!node || typeof node !== 'object') return;
   if (Array.isArray(node)) {
     for (const child of node) fixWords(child, source, depth);
@@ -97,10 +102,11 @@ function fixWords(node: unknown, source: string, depth: number): void {
   // A word's `$(...)`/backticks: take the inner script from the word's own text,
   // because bash-parser drops backslashes from backtick scripts.
   if (n.type === 'Word' && typeof n.text === 'string' && Array.isArray(n.expansion)) {
+    const text = Array.from(n.text);
     for (const exp of n.expansion as AstNode[]) {
       const loc = exp?.loc as unknown as { start?: unknown; end?: unknown } | undefined;
       if (exp?.type !== 'CommandExpansion' || typeof loc?.start !== 'number' || typeof loc.end !== 'number') continue;
-      const raw = n.text.slice(loc.start, loc.end + 1);
+      const raw = text.slice(loc.start, loc.end + 1).join('');
       if (raw.startsWith('$(') && raw.endsWith(')')) exp.command = raw.slice(2, -1);
       // Inside backticks a backslash quotes only `$`, a backtick or a backslash
       else if (raw.startsWith('`') && raw.endsWith('`') && raw.length >= 2) exp.command = raw.slice(1, -1).replace(/\\([$`\\])/g, '$1');
@@ -121,7 +127,7 @@ function fixWords(node: unknown, source: string, depth: number): void {
     n.type === 'Word' && typeof n.text === 'string' && !n.expansion
     && typeof start === 'number' && typeof end === 'number' && start >= 0 && end >= start && end < source.length
   ) {
-    n.text = bashQuoteRemoval(source.slice(start, end + 1));
+    n.text = bashQuoteRemoval(source.slice(start, end + 1).join(''));
   }
   delete n.loc;
   for (const [key, value] of Object.entries(n)) {
@@ -139,7 +145,7 @@ function parseAt(command: string, depth: number): unknown {
     ? command.replace('"^=======$"', () => "'^=======$'")
     : command;
   const ast = bashParser(parserInput, { insertLOC: true });
-  fixWords(ast, command, depth);
+  fixWords(ast, Array.from(command), depth);
   return ast;
 }
 
