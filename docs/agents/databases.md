@@ -53,6 +53,8 @@ The settings are the same, with `system: sqlserver`. Without `port` it is 1433.
 
 - An account with `INSERT`, `UPDATE`, `DELETE`, `ALTER` or `CONTROL` on anything, one in `db_owner` or `db_datawriter`, and an administrator are refused with the right that is too much.
 - A value for a table with columns finds only what is written with the same signs. With its usual settings SQL Server also takes "Ａ" (a wide letter) for "A". Whether capital letters matter is left to the database.
+- With its usual settings SQL Server takes "Open", "open" and "open " for one value, so a check for `status in ('open', 'paid')` lets all three in. When a field of the output has choices, such a value is given as the choice writes it, and the answer says in how many rows. A rule for `open` holds for all of them then. The collation of the column decides: with `CS` or `BIN` in its name capital letters count, and "Open" is another value, so the read is refused. With `AI`, "fermé" is "ferme" too. A letter of another width is never taken for the plain one here.
+- An account sees the checks of a table only with `grant view definition on object::sales.orders to agent_reader`. Without it a draft of the business map has no choices for its columns. It gives no right to change anything.
 - In a query that a person wrote, the comparison is the server's own. For a `varchar` column write `where code = cast(:code as varchar(20))`, or its index is not used.
 - A list is JSON in a query: `where order_no in (select value from openjson(:orderNos))`. On PostgreSQL it is `where order_no = any(:orderNos)`.
 

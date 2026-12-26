@@ -20,12 +20,13 @@ export function shapeOf(column: ColumnDescription): DataSchema | null {
   const text = (more: object = {}): DataSchema => ({ type: 'string', ...more, ...nullable })
   switch (column.kind) {
     case 'text': {
-      const choices = column.choices?.filter((choice) => choice.trim() !== '' && textProblem(choice, 'many') === null && [...choice].length <= PACKAGE_LIMITS.value)
-      if (choices && choices.length > 0 && choices.length === column.choices!.length && choices.length <= PACKAGE_LIMITS.choices) return text({ enum: choices })
+      const all = column.choices && [...new Set(column.choices)]
+      const choices = all?.filter((choice) => choice.trim() !== '' && textProblem(choice, 'many') === null && [...choice].length <= PACKAGE_LIMITS.value)
+      if (choices && choices.length > 0 && choices.length === all!.length && choices.length <= PACKAGE_LIMITS.choices) return text({ enum: choices })
       return text(column.maxLength !== undefined && column.maxLength <= PACKAGE_LIMITS.fileBytes ? { maxLength: column.maxLength } : {})
     }
     case 'integer': {
-      const choices = column.choices?.map(Number)
+      const choices = column.choices && [...new Set(column.choices.map(Number))]
       return { type: 'integer', ...(choices && choices.length > 0 && choices.length <= PACKAGE_LIMITS.choices && choices.every(Number.isSafeInteger) ? { enum: choices } : {}), ...nullable }
     }
     // with more digits than an amount can have it is a text, so that a read loses none of them

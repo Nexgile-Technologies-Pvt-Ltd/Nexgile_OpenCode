@@ -26,6 +26,8 @@ export interface ReadRequest {
 export interface Column {
   name: string
   kind: ColumnKind
+  /** The form in which the database compares a text of this column. Two texts with the same one are one value for it. Without it each letter counts. */
+  compared?: (text: string) => string
 }
 
 export interface RawAnswer {

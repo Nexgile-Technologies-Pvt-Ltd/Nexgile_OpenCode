@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { readQuery } from '@nexgile/agent-spec/schema'
 import type { Condition, Question, Scalar } from '../driver.ts'
-import { changingWord, describeText, namesInQuery, queryText, tableText, type Described } from '../sqlserver.ts'
+import { changingWord, comparedBy, describeText, namesInQuery, queryText, tableText, type Described } from '../sqlserver.ts'
 import { ATTACKS } from './attacks.ts'
 
 type Table = Extract<Question, { kind: 'table' }>
@@ -79,5 +79,14 @@ describe('a query', () => {
     expect(names("select ' from x ' as a -- from y\nfrom z cross apply g(1)")).toEqual(['z', 'g'])
     expect(names('select 1 as a')).toEqual([])
     expect(names('select * from Größen')).toEqual(['Größen'])
+  })
+})
+
+test('two texts are one value for a collation by its name', () => {
+  const same = (collation: string, a: string, b: string): boolean => comparedBy(collation)(a) === comparedBy(collation)(b)
+  const said = (collation: string) => [['open', 'Open '], ['open', 'open  '], ['Straße', 'STRASSE'], ['fermé', 'Ferme'], ['fermé', 'ferme'], ['iptal', 'IPTAL'], ['ıslak', 'ISLAK'], [' open', 'open']].map(([a, b]) => Number(same(collation, a!, b!))).join('')
+  expect(Object.fromEntries(['SQL_Latin1_General_CP1_CI_AS', 'Latin1_General_100_CI_AS_SC_UTF8', 'Latin1_General_CI_AI', 'Latin1_General_CS_AS', 'French_CS_AI', 'Latin1_General_BIN2', 'Turkish_CI_AS', 'Azeri_Latin_100_CI_AS'].map((collation) => [collation, said(collation)]))).toEqual({
+    SQL_Latin1_General_CP1_CI_AS: '11100100', Latin1_General_100_CI_AS_SC_UTF8: '11100100', Latin1_General_CI_AI: '11111100', Latin1_General_CS_AS: '01000000', French_CS_AI: '01001000', Latin1_General_BIN2: '01000000',
+    Turkish_CI_AS: '11100010', Azeri_Latin_100_CI_AS: '11100010',
   })
 })

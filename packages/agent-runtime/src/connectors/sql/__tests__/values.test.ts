@@ -119,6 +119,20 @@ describe('rows', () => {
     expect(shape(answer([['id', 'text']]), { type: 'array', items: text }).output).toEqual([])
   })
 
+  test('a value that is a choice for the database, and is written in another way', () => {
+    const state = { type: 'string', enum: ['open', 'paid'] }
+    const raw = answer([['state', 'text'], ['note', 'text']], ['OPEN', 'Paid'], ['open', 'x'], ['Paid', 'x'])
+    const note = (rows: string) => `In ${rows} "state" is written in another way than in the choices of the output. For the database it is the same value, and it is given as the choice.`
+    // each letter counts as long as the database does not say otherwise
+    expect(codeOf(() => shape(raw, list({ state })))).toContain('bad_answer')
+    for (const column of raw.columns) column.compared = (one) => one.toLowerCase()
+    expect(shape(raw, list({ state, note: text }))).toEqual({ output: [{ state: 'open', note: 'Paid' }, { state: 'open', note: 'x' }, { state: 'paid', note: 'x' }], notes: [note('2 rows')] })
+    expect(shape(raw, { type: 'array', items: state })).toEqual({ output: ['open', 'open', 'paid'], notes: [note('2 rows')] })
+    // a choice with the same letters is the one that is meant, and what is none for the database either stays refused
+    expect(shape(raw, list({ state: { ...state, enum: ['open', 'OPEN', 'Paid'] } }))).toEqual({ output: [{ state: 'OPEN' }, { state: 'open' }, { state: 'Paid' }], notes: [] })
+    expect(codeOf(() => shape(raw, list({ state: { ...state, enum: ['open'] } })))).toContain('at [2].state')
+  })
+
   test('a field that nothing gives, and names in other letters', () => {
     const raw = answer([['orderid', 'text']], ['a'])
     expect(shape(raw, list({ orderId: text }, ['orderId'])).output).toEqual([{ orderId: 'a' }])

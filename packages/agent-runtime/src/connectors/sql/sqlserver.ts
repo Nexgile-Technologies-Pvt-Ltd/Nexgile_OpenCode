@@ -329,7 +329,7 @@ class SqlServerSession implements Session {
     const described = new Map(names.map((name, index) => [name, found[index]!]))
     return {
       made: tableText(question, limit, described, this.settings.time_zone ?? 'UTC'),
-      columns: question.columns.map(([field, column]) => columnOf(field, described.get(column)!.type)),
+      columns: question.columns.map(([field, column]) => columnOf(field, described.get(column)!)),
       keys: question.columns.map((_, index) => `c${index}`),
     }
   }
@@ -344,7 +344,7 @@ class SqlServerSession implements Session {
     // the server would make an object of it
     const withPoint = names.find((name) => name.includes('.'))
     if (withPoint !== undefined) throw refused('bad_query', `The column "${withPoint}" has a point in its name. Give it the name of a field of the output with "as".`)
-    return { made, columns: found.map(({ name, type }) => columnOf(name, type)), keys: names }
+    return { made, columns: found.map((column) => columnOf(column.name, column)), keys: names }
   }
 
   /** What the server says about the columns of a text, without running it. */
@@ -452,7 +452,29 @@ interface ReadColumn extends Column {
   isPadded: boolean
 }
 
-const columnOf = (name: string, type: string): ReadColumn => ({ name, kind: kindOf(type), isPadded: PADDED.has(baseOf(type)) })
+/**
+ * How a collation such as `Latin1_General_CI_AS` compares two texts: the spaces at the end count for none, capital letters not for one with
+ * "CI" in its name, and accents not for one with "AI". Only what is surely the same: a letter of another width, which most take for the plain
+ * one, stays another one here.
+ */
+export function comparedBy(collation: string): (text: string) => string {
+  const has = (mark: string): boolean => `_${collation}_`.toUpperCase().includes(`_${mark}_`)
+  // "i" and "I" are two letters there. Everywhere else "ı" is no "i"
+  const isTurkish = /^(?:SQL_)?(?:Turkish|Azeri_Latin)/i.test(collation)
+  const upper = (text: string): string => (isTurkish ? text.toLocaleUpperCase('tr') : text.split('ı').map((part) => part.toUpperCase()).join('ı'))
+  return (text) => {
+    // "й" and "أ" are letters of their own
+    const plain = has('AI') ? text.normalize('NFD').replace(/(\p{Script=Latin})\p{M}+/gu, '$1').normalize('NFC') : text
+    return (has('CI') ? upper(plain) : plain).replace(/ +$/, '')
+  }
+}
+
+const columnOf = (name: string, { type, collation }: Described): ReadColumn => ({
+  name,
+  kind: kindOf(type),
+  isPadded: PADDED.has(baseOf(type)),
+  ...(collation !== null && { compared: comparedBy(collation) }),
+})
 
 const { rawJSON: rawJson, isRawJSON: isRawJson } = JSON as unknown as { rawJSON(text: string): { rawJSON: string }; isRawJSON(value: unknown): value is { rawJSON: string } }
 

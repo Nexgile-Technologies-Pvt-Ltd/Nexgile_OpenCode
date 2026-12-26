@@ -6,8 +6,11 @@ import type { JsonObject, ToolCall, ToolOutcome } from '../../../contracts/index
 import { openDatabase } from '../../../sql-reader/index.ts'
 import { connectorTests } from '../../../testing/index.ts'
 import { startSqlServer, type TestSqlServer } from '../../../testing/sqlserver.ts'
+import { randomFrom } from '../../../testing/random.ts'
 import { createSqlConnector, type DatabaseLook } from '../index.ts'
+import { comparedBy } from '../sqlserver.ts'
 import { ATTACKS } from './attacks.ts'
+import { tryMadeChecks } from './made-checks.ts'
 import { startProxy } from './proxy.ts'
 import { openSqlServerShop, type SqlServerShop } from './sqlserver-world.ts'
 import { BY_ID, callOf, rows } from './world.ts'
@@ -304,6 +307,86 @@ describe('SQL Server', () => {
       expect(shapes).toEqual({
         bigint: 'integer', 'decimal(10,2)': 'decimal', 'decimal(12,0)': 'integer', 'decimal(12,8)': 'string', money: 'decimal', float: 'decimal', real: 'decimal', bit: 'boolean', 'char(5)': 'string', 'nvarchar(max)': 'string', xml: 'string', date: 'date', time: 'time', datetimeoffset: 'date-time', uniqueidentifier: 'string',
       })
+    }, 30_000)
+
+    test('the values of a check, drafted into the map, are given as the draft writes them', async () => {
+      const opened = openDatabase({ url: server.urlOf(shop.settings.database!, { user: shop.reader, password: shop.secret }), name: 'checks' })!
+      try {
+        await shop.run(`create table shop.states (id int primary key,
+            state varchar(9) check (state in ('open', 'paid')), short char(6) check (short in ('new', 'old')), exact varchar(9) collate Latin1_General_BIN2 check (exact in ('open', 'paid')),
+            word nvarchar(9) check (word in (N'größe', N'x ')), old varchar(9), lowered varchar(9) check (lower(lowered) = 'open'), other varchar(9) check (not (other in ('x', 'y'))))
+          insert into shop.states values (1, 'open', 'new', 'open', N'größe', 'open', 'open', 'a'), (2, 'OPEN', 'NEW', 'paid ', N'Größe', 'gone', 'Open', 'b'), (3, 'Paid  ', 'Old', 'open', N'GRÖßE', null, null, null), (4, null, null, null, N'X', null, null, null)`)
+        await shop.run(`alter table shop.states with nocheck add constraint old_states check (old in ('open', 'paid')); grant select, view definition on shop.states to ${shop.reader}`)
+        const { tables: [states] } = await opened.reader.describe([{ schema: 'shop', name: 'states' }])
+        const shapes = Object.fromEntries(states!.columns.map((column) => [column.name, shapeOf(column) as unknown as JsonObject]))
+        // rows that were there before a check can hold anything, and so can those of a check that compares something else
+        expect(Object.fromEntries(Object.entries(shapes).map(([name, shape]) => [name, shape.enum ?? null]))).toEqual({ id: null, state: ['open', 'paid'], short: ['new', 'old'], exact: ['open', 'paid'], word: ['größe', 'x'], old: null, lowered: null, other: null })
+        const all = { table: 'shop.states', columns: Object.fromEntries(Object.keys(shapes).map((name) => [name, name])), order: [{ column: 'id', direction: 'up' }], limit: 10 }
+        const outcome = await read(all, {}, { outputSchema: rows(shapes) })
+        expect(outcome).toMatchObject({ kind: 'done', output: [
+          { id: 1, state: 'open', short: 'new', exact: 'open', word: 'größe', old: 'open', lowered: 'open', other: 'a' },
+          { id: 2, state: 'open', short: 'new', exact: 'paid', word: 'größe', old: 'gone', lowered: 'Open', other: 'b' },
+          { id: 3, state: 'paid', short: 'old', exact: 'open', word: 'größe', old: null, lowered: null, other: null },
+          { id: 4, state: null, short: null, exact: null, word: 'x', old: null, lowered: null, other: null },
+        ] })
+        expect(outcome.kind === 'done' && outcome.notes).toEqual([
+          'In 2 rows "state" is written in another way than in the choices of the output. For the database it is the same value, and it is given as the choice.',
+          'In 2 rows "short" is written in another way than in the choices of the output. For the database it is the same value, and it is given as the choice.',
+          'In one row "exact" is written in another way than in the choices of the output. For the database it is the same value, and it is given as the choice.',
+          'In 3 rows "word" is written in another way than in the choices of the output. For the database it is the same value, and it is given as the choice.',
+        ])
+        // the same in a query that a person wrote, and for a column that takes capital letters for others it is another value
+        expect(await only("cast('OPEN' as varchar(9)) as a", { a: { type: 'string', enum: ['open'] } })).toMatchObject({ a: 'open' })
+        expect(await only("cast('OPEN' as varchar(9)) collate Latin1_General_CS_AS as a", { a: { type: 'string', enum: ['open'] } })).toContain('bad_answer')
+        // a choice that is written like that in the database wins
+        expect(await only("'OPEN' as a, 'Open' as b", { a: { type: 'string', enum: ['open', 'OPEN'] }, b: { type: 'string', enum: ['open', 'OPEN'] } })).toMatchObject({ a: 'OPEN', b: 'open' })
+      } finally {
+        await opened.close()
+      }
+    }, 30_000)
+
+    test('the choices of a draft hold for every row that a check lets in', async () => {
+      await shop.run(`grant select, view definition on schema::shop to ${shop.reader}`)
+      const opened = openDatabase({ url: server.urlOf(shop.settings.database!, { user: shop.reader, password: shop.secret }), name: 'made' })!
+      const numberOf = (error: unknown): number => Number((error as { number?: number }).number)
+      try {
+        await tryMadeChecks({
+          textTypes: ['nvarchar(5)', 'varchar(5)', 'char(5)', 'nchar(5)', 'varchar(5) collate Latin1_General_CS_AS', 'varchar(5) collate Latin1_General_CI_AI', 'nvarchar(5) collate Latin1_General_BIN2', 'varchar(5) collate Turkish_CI_AS'],
+          numberTypes: ['int', 'smallint', 'bigint', 'decimal(5,0)', 'decimal(5,1)', 'money'],
+          name: (column) => `[${column.replaceAll(']', ']]')}]`,
+          madeOfText: (column) => [`lower(${column})`, `upper(${column})`, `trim(${column})`, `cast(${column} as char(1))`, `cast(${column} as nvarchar(9))`, `${column} + ''`, `isnull(${column}, 'a')`, `${column} collate Latin1_General_BIN2`],
+          madeOfNumber: (column) => [`abs(${column})`, `-${column}`, `cast(${column} as decimal(9, 1))`, `cast(cast(${column} as varchar(9)) as int)`, `${column} + 1`, `${column} % 2`, `cast(${column} as bigint)`],
+          createTable: (table, column) => shop.run(`create table ${table} (id int identity primary key, ${column})`),
+          insert: (table, column, value) => shop.run(`insert into ${table} (${column}) values (@p1)`, [value]),
+          isNoCheck: () => false,
+          // the check, a text that is no number, and one that is too long
+          isNoValue: (error) => [547, 245, 8114, 8115, 8152, 2628].includes(numberOf(error)),
+        }, opened.reader, shop.connector)
+      } finally {
+        await opened.close()
+        await shop.run(`revoke select, view definition on schema::shop from ${shop.reader}`)
+      }
+    }, 60_000)
+
+    test('what is one value for a collation here is one for the server too', async () => {
+      const LETTERS = ['a', 'A', 'b', 'B', 'e', 'E', 'é', 'É', 'ß', 'ss', 'SS', 'ü', 'Ü', 'i', 'I', 'ı', 'İ', 'ø', 'Ø', 'æ', 'Æ', 'ç', 'c', 'ñ', 'n', 'σ', 'ς', 'Σ', 'ж', 'Ж', 'й', 'и', '1', '2', '-', '_', "'", ' ', ' ', '你', 'か']
+      const { below, pick } = randomFrom(11)
+      const word = () => Array.from({ length: 1 + below(3) }, () => pick(LETTERS))
+      const pairs = Array.from({ length: 2_000 }, (): [string, string] => {
+        const a = word()
+        const b = below(4) === 0 ? word() : [...a.map((one) => [one, one.toUpperCase(), one.toLowerCase(), one.normalize('NFD')[0]!][below(4)]!), ...(below(4) === 0 ? [' '] : [])]
+        return [a.join(''), b.join('')]
+      })
+      for (const collation of ['SQL_Latin1_General_CP1_CI_AS', 'Latin1_General_100_CI_AS_SC_UTF8', 'Latin1_General_CI_AI', 'French_CS_AI', 'Turkish_CI_AS', 'Cyrillic_General_CI_AS', 'Latin1_General_CS_AS', 'Latin1_General_BIN2']) {
+        const form = comparedBy(collation)
+        const [row] = await shop.run(`select (select b as b, case when a = b collate ${collation} then 1 else 0 end as same from openjson(@p1) with (n int '$.n', a nvarchar(20) '$.a', b nvarchar(20) '$.b') order by n for json path) as said`, [JSON.stringify(pairs.map(([a, b], n) => ({ n, a, b })))])
+        const said = (JSON.parse(String(row!.said)) as { same: number }[]).map(({ same }) => same === 1)
+        expect(said).toHaveLength(pairs.length)
+        const wrong = pairs.filter(([a, b], n) => form(a) === form(b) && !said[n])
+        const missed = pairs.filter(([a, b], n) => form(a) !== form(b) && said[n] && !/[ıİ]/.test(a + b))
+        expect({ collation, wrong, missed }).toEqual({ collation, wrong: [], missed: [] })
+        expect(said.filter((same) => same).length).toBeGreaterThan(400)
+      }
     }, 30_000)
 
     test('times have a zone, and days have none', async () => {

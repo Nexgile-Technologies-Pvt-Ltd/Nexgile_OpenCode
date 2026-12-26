@@ -27,9 +27,9 @@ afterAll(async () => {
 })
 
 /** The shape of the draft, and the value and the notes of the read for each written value. */
-async function drafted(type: string, written: string[]): Promise<{ shape: JsonObject | null; read: Json[]; notes: string[] }> {
+async function drafted(type: string, written: string[], check = ''): Promise<{ shape: JsonObject | null; read: Json[]; notes: string[] }> {
   const name = `types_${++tables}`
-  await shop.admin.query(`create table shop.${name} (id int primary key, v ${type}); grant select on shop.${name} to ${shop.reader}`)
+  await shop.admin.query(`create table shop.${name} (id int primary key, v ${type} ${check}); grant select on shop.${name} to ${shop.reader}`)
   for (const [index, value] of written.entries()) await shop.admin.query(`insert into shop.${name} values ($1, $2)`, [index, value])
   const { tables: [table] } = await opened.reader.describe([{ schema: 'shop', name }])
   const shape = shapeOf(table!.columns.find((column) => column.name === 'v')!) as JsonObject | null
@@ -112,6 +112,36 @@ describe('a table of a type, drafted and then read with the shape of the draft',
     // nobody knows it before when the column has no limit. The message says what helps
     await expect(drafted('numeric', ['1', '3.3333333333'])).rejects.toThrow('at [1].v: This number has more digits than an amount can have, which are at most 18 before the point and 6 behind it. Round it in a query, or leave "format: decimal" out')
     await expect(drafted('bigint', ['9007199254740993'])).rejects.toThrow('at [0].v: This whole number has more digits than JSON can hold. Make the field a text')
+  })
+
+  test('the values of a check are choices, and only when the rows cannot hold another one', async () => {
+    await shop.admin.query(`create collation shop.any_letters (provider = icu, locale = 'und-u-ks-level2', deterministic = false)`)
+    const open = { ...text, enum: ['open', 'paid'] }
+    const checks: Array<[type: string, check: string, shape: JsonObject, written: string[], read?: Json[]]> = [
+      ['text', "v in ('open', 'paid')", open, ['open', 'paid']],
+      ['varchar(9)', "v is null or v in ('open', 'paid')", open, ['paid']],
+      ['varchar(9)', "v in ('open', 'paid') and v is not null", open, ['paid']],
+      ['char(9)', "v = 'open  ' or v = 'paid'", open, ['open'], ['open']],
+      ['int', 'v in (1, -2)', { ...whole, enum: [1, -2] }, ['1', '-2'], [1, -2]],
+      ['int', 'v::text in (\'1\', \'2\')', { ...whole, enum: [1, 2] }, ['1'], [1]],
+      // the check compares something that is made of the column
+      ['text', "lower(v) in ('open', 'paid')", text, ['open', 'PAID']],
+      ['text', "lower(v) = 'open' or lower(v) = 'paid'", text, ['open', 'PAID']],
+      ['text', "trim(v) = 'open'", text, [' open ']],
+      ['text', 'v::numeric in (1, 2)', text, ['1.0', '2']],
+      ['varchar(9)', "v::char(1) in ('o', 'p')", { ...text, maxLength: 9 }, ['open']],
+      ['int', 'abs(v) in (1, 2)', whole, ['-1'], [-1]],
+      // and here it names what may not be there
+      ['text', "not (v in ('open', 'paid'))", text, ['sent']],
+      ['int', 'not v = 1', whole, ['2'], [2]],
+      // for the database "OPEN" is "open"
+      ['citext', "v in ('open', 'paid')", text, ['OPEN']],
+      ['text collate shop.any_letters', "v in ('open', 'paid')", text, ['OPEN']],
+    ]
+    for (const [type, check, shape, written, read = written] of checks) {
+      const result = await drafted(type, written, `check (${check})`)
+      expect({ type, check, shape: JSON.parse(JSON.stringify(result.shape)) as Json, read: result.read }).toEqual({ type, check, shape, read })
+    }
   })
 
   test('24:00, a day that is none and a number that is none are left out with a note', async () => {

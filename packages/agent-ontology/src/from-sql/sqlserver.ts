@@ -124,7 +124,8 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
       from sys.foreign_keys f join sys.foreign_key_columns k on k.constraint_object_id = f.object_id where f.is_disabled = 0 and f.parent_object_id in ${ids} order by f.parent_object_id, f.name, k.constraint_column_id`,
       chosen,
     )
-    const checks = await connection.query(`select k.parent_object_id as id, k.definition as text from sys.check_constraints k where k.is_disabled = 0 and k.parent_object_id in ${ids}`, chosen)
+    // One that is not trusted was made, or switched on again, without a look at the rows that were there
+    const checks = await connection.query(`select k.parent_object_id as id, k.definition as text from sys.check_constraints k where k.is_disabled = 0 and k.is_not_trusted = 0 and k.parent_object_id in ${ids}`, chosen)
 
     const tables = heads.map((head): TableDescription => {
       const own = <T extends Record<string, unknown>>(rows: readonly T[]): T[] => rows.filter((row) => row.id === head.id)
@@ -284,11 +285,11 @@ function columnFrom(row: Record<string, unknown>, choices: string[] | undefined)
   }
 }
 
-/** The values of `([channel]='phone' OR [channel]='web')`, as SQL Server writes `channel in ('web', 'phone')`: turned around. Null for every other check. */
+/** The values of `([channel]='phone' OR [channel]='web')`, as SQL Server writes `channel in ('web', 'phone')`: turned around, and without the spaces at their ends, which count for nothing here. Null for every other check. */
 export function choicesInSqlServerCheck(text: string): { column: string; values: string[] } | null {
   // Texts first, so that a bracket or a word inside of one changes nothing
   const texts: string[] = []
-  const bare = text.replace(/N?'((?:[^']|'')*)'/g, (_, one: string) => { texts.push(one.replaceAll("''", "'")); return `'${texts.length - 1}'` }).replace(/\[((?:[^\]]|\]\])+)\]|[()\s]/g, (all, column: string | undefined) => (column === undefined ? '' : all))
+  const bare = text.replace(/N?'((?:[^']|'')*)'/g, (_, one: string) => { texts.push(one.replaceAll("''", "'").replace(/ +$/, '')); return `'${texts.length - 1}'` }).replace(/\[((?:[^\]]|\]\])+)\]|[()\s]/g, (all, column: string | undefined) => (column === undefined ? '' : all))
   const one = /^(\[(?:[^\]]|\]\])+\])=('\d+'|-?\d+)(?:OR|$)/i
   const values: string[] = []
   let column: string | null = null

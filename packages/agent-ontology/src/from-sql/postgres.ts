@@ -134,6 +134,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
           b.typname::text as base, b.typtype::text as sort, e.typname::text as item, e.typtype::text as item_sort, b.typcategory::text as category,
           case when b.typname in ('varchar', 'bpchar') and m.mod > 4 then m.mod - 4 end as max_length,
           case when b.typname = 'numeric' and m.mod > 4 then (((m.mod - 4) & 2047) # 1024) - 1024 end as scale,
+          b.typname = 'citext' or exists (select from pg_collation l where l.oid = a.attcollation and not l.collisdeterministic) as loose,
           case when 'e' in (b.typtype, e.typtype) then (select json_agg(l.enumlabel order by l.enumsortorder) from pg_enum l where l.enumtypid = coalesce(e.oid, b.oid)) end as labels
         ${WANTED}
         join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
@@ -167,7 +168,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
         const one = { schema: String(head.schema), name: String(head.name) }
         remember(one, head.rows, head.kind)
         const own = constraintsOf.get(id) ?? []
-        const choices = new Map(own.filter((row) => row.kind === 'c').flatMap((row) => { const list = asList(row.columns); const found = list.length === 1 ? choicesInCheck(String(row.text)) : null; return found ? [[list[0]!, found] as const] : [] }))
+        const checksOf = (column: string) => own.filter((row) => row.kind === 'c' && asList(row.columns).join() === column).map((row) => String(row.text))
         const comment = asText(head.comment)
         return {
           ...one,
@@ -176,7 +177,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
           rows: head.kind === 'v' ? { count: null, how: 'unknown' } : rowCount(head.rows),
           readable: head.readable === true,
           ...(head.some_rows === true ? { someRowsOnly: true as const } : {}),
-          columns: (columnsOf.get(id) ?? []).map((row) => columnFrom(row, choices.get(String(row.name)))),
+          columns: (columnsOf.get(id) ?? []).map((row) => columnFrom(row, checksOf(String(row.name)))),
           primaryKey: (keysOf.get(id) ?? []).filter((row) => row.is_primary === true).map((row) => asList(row.columns))[0] ?? null,
           uniqueKeys: (keysOf.get(id) ?? []).filter((row) => row.is_primary !== true).map((row) => asList(row.columns)),
           foreignKeys: own.filter((row) => row.kind === 'f').map((row) => ({ name: String(row.name), columns: asList(row.columns), to: { schema: String(row.to_schema), name: String(row.to_name) }, toColumns: asList(row.to_columns) })),
@@ -258,11 +259,14 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
   }
 }
 
-function columnFrom(row: Record<string, unknown>, inCheck: string[] | undefined): ColumnDescription {
+function columnFrom(row: Record<string, unknown>, checks: readonly string[]): ColumnDescription {
   const list = row.category === 'A'
   const scale = row.scale === null ? null : asNumber(row.scale)
   const kind: ColumnKind = list ? 'list' : row.sort === 'e' ? 'text' : kindOfType(String(row.base), scale)
   const comment = asText(row.comment)
+  // Where "Open" is "open" for the database, a check for "open" lets "Open" in, so it does not say what the rows hold
+  const allowed = row.loose === true ? undefined : checks.map((text) => choicesInCheck(text, String(row.name), kind)).findLast((found) => found !== null)
+  const inCheck = row.base === 'bpchar' ? allowed?.map((choice) => choice.replace(/ +$/, '')) : allowed
   const choices = row.sort === 'e' || row.item_sort === 'e' ? asList(row.labels) : inCheck
   return {
     name: String(row.name),
@@ -279,18 +283,31 @@ function columnFrom(row: Record<string, unknown>, inCheck: string[] | undefined)
   }
 }
 
-/** The values of `CHECK (status = ANY (ARRAY['open'::text, 'paid'::text]))`, as PostgreSQL writes `status in ('open', 'paid')`. Null for every other check. */
-export function choicesInCheck(text: string): string[] | null {
+/** What a column may become before it is compared and still says the same. A text that becomes a number does not: "1.0" is 1 then. */
+const SAME_AS_TEXT = 'text|character varying|bpchar'
+const SAME_AS_NUMBER = `${SAME_AS_TEXT}|numeric|bigint|integer|smallint`
+
+/**
+ * The values of `CHECK (status = ANY (ARRAY['open'::text, 'paid'::text]))`, as PostgreSQL writes `status in ('open', 'paid')`. Null for every
+ * other check, also for one that compares something made of the column: with `lower(status) in ('open')` the rows can hold "Open".
+ */
+export function choicesInCheck(text: string, column: string, kind: ColumnKind): string[] | null {
   // Texts first, so that a bracket or a word inside of one changes nothing
   const texts: string[] = []
-  const bare = text
+  const name = [column, quoted(column)].map((one) => one.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|')
+  const own = text
     .replace(/'((?:[^']|'')*)'/g, (_, value: string) => { texts.push(value.replaceAll("''", "'")); return `'${texts.length - 1}'` })
+    .replace(new RegExp(`(?<![\\p{L}\\p{N}_$":])(?:${name})(?![\\p{L}\\p{N}_$"])`, 'gu'), '@')
+    .replace(new RegExp(`@\\)?::(?:${kind === 'integer' ? SAME_AS_NUMBER : SAME_AS_TEXT})(?![\\w(])`, 'g'), '@')
+  if (/@\)?::/.test(own)) return null
+  const compared = own
     .replace(/::(?:character varying|timestamp without time zone|"[^"]+"|[a-z_][\w.]*)(?:\(\d+(?:,\s*\d+)?\))?(?:\[\])?/gi, '')
     .replace(/[()\s]/g, '')
-  const column = '(?:"(?:[^"]|"")+"|[\\p{L}_][\\p{L}\\p{N}_$]*)'
+  // That a value may be missing, or has to be there, is said by the column itself
+  const bare = compared.replace(/^CHECK(?:@ISNULLOR|@ISNOTNULLAND)/i, 'CHECK').replace(/(?:OR@ISNULL|AND@ISNOTNULL)$/i, '')
   const value = "(?:'\\d+'|-?\\d+)"
-  const list = new RegExp(`^CHECK${column}=ANYARRAY\\[(${value}(?:,${value})*)\\]$`, 'iu').exec(bare)?.[1]
-  const chain = new RegExp(`^CHECK(${column}=${value}(?:OR${column}=${value})*)$`, 'iu').exec(bare)?.[1]
+  const list = new RegExp(`^CHECK@=ANYARRAY\\[(${value}(?:,${value})*)\\]$`, 'i').exec(bare)?.[1]
+  const chain = new RegExp(`^CHECK(@=${value}(?:OR@=${value})*)$`, 'i').exec(bare)?.[1]
   const found = list?.split(',') ?? chain?.match(new RegExp(`=${value}`, 'g'))?.map((one) => one.slice(1))
   return found ? found.map((one) => (one.startsWith("'") ? texts[Number(one.slice(1, -1))]! : one)) : null
 }
