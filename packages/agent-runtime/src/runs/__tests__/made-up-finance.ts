@@ -72,7 +72,7 @@ export class MadeUpFinance implements ToolConnector {
       await this.inTheLastMoment()
       return used
     }
-    const packages = { load: async (_area: string, digest: string) => this.w.packages.get(digest)?.pkg ?? null }
+    const packages = this.w.packageSource
     return new Gateway({
       packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} },
       ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }),

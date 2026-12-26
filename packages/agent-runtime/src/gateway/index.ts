@@ -2,6 +2,7 @@
 export { attemptEvents, type AttemptNote, changedData, mayQuoteSystem } from './events.ts'
 export { StoredFacts } from './facts.ts'
 export { Gateway, type GatewayOptions, type LookedAgain, type NoUndo, type UndoLook, type UndoRequest, type UndoResult } from './gateway.ts'
+export { type ActivePackages, holdsByActive } from './later-days.ts'
 export { limitNames } from './limit-names.ts'
 export type { Accounts, AroundCalls, ConnectorSource, GatewayFacts, GatewayLog, GatewayParts, NamedEntry, PackageSource, PeopleAccess, PersonFacts, RefusedSignIns, RunFacts, TrySystems } from './parts.ts'
 export { type RulesInUseParts, StoredRulesInUse } from './rules.ts'

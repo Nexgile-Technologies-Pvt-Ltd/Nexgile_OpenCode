@@ -519,6 +519,21 @@ describe('open', () => {
     expect(unused!.version).toBe('1.2.0')
   })
 
+  test('knows what new runs of a package take: the release that is active at that moment, and none when it cannot be read', async () => {
+    await connect()
+    const active = async (name = 'refund', at = area) => (await releases.active(at, name))?.manifest.version ?? null
+    expect(await active()).toBeNull()
+    const [first, second] = [(await installed(await testRelease(key))).release, (await installed(await testRelease(key, { version: '1.1.0' }))).release]
+    expect(await active()).toBeNull()
+    await releases.activate({ areaId: area, releaseId: second.id, ...by })
+    expect([await active(), await active('another-package'), await active('refund', 'another-area')]).toEqual(['1.1.0', null, null])
+    // back to the one from before
+    await releases.activate({ areaId: area, releaseId: first.id, ...by })
+    expect(await active()).toBe('1.0.0')
+    await Bun.file(`${t.folder}/${area}/releases/${first.id}/${first.archive.digest}`).delete()
+    expect(await releasesWith([key.trust]).active(area, 'refund')).toBeNull()
+  })
+
   test('checks what lies in the object store and in the database each time that a process opens it', async () => {
     const { release } = await installed(await testRelease(key))
     const fresh = () => releasesWith([key.trust])

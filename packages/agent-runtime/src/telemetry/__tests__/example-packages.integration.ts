@@ -95,7 +95,7 @@ function connect(pkgOf: (digest: string) => AgentPackage): void {
   const finance = systems()
   const log = { warn: (event: string, fields: Record<string, unknown> = {}) => logs.add({ at: w.clock.now(), level: 'warn', event, fields: fields as Record<string, string> }) }
   const gateway = new Gateway({
-    packages: { load: async (_area, digest) => pkgOf(digest) },
+    packages: { load: async (_area, digest) => pkgOf(digest), active: async () => null },
     facts: new StoredFacts(store),
     policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'all', file: 'policies/all.cedar' }], errors: [] }) },
     ledger: new PostgresLedger({ store, now: () => w.clock.now(), onChange: attemptEvents(w.record, store) }),

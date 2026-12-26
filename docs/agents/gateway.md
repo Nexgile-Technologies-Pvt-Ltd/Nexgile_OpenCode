@@ -12,7 +12,7 @@ The code is `packages/agent-runtime/src/gateway`, and the ledger is `packages/ag
 | 2. Who | The release is not here any more, the agent is not in it, or the person for whom it happens has no role in the area any more | `not_valid` |
 | 3. Tool | The file of the agent does not name the tool, or the agent only reads. A workflow may use the actions of its own steps | `not_named` |
 | 3. Access | The area does not let the agent or the workflow use the [connection](identities.md) of the tool | `no_access` |
-| 4. State | The action, its object, the read of its check or a rule that the agent decides with is not approved, is outdated, or does not hold today (in the time zone of the area) | `not_approved`, `outdated` |
+| 4. State | The action, its object, the read of its check or a rule that the agent decides with is not approved, is outdated, or does not hold today (in the time zone of the area). A last day of the run's own release does not count when the active one has [the same with a later day](map-watch.md#a-run-that-is-open-longer-than-an-entry-holds) | `not_approved`, `outdated` |
 | 5. Input | It does not fit the schema, has a field too many, or a [check of the content](content-checks.md) refuses it | `bad_input`, `content` |
 | 6. [Policy](policies.md) | No policy allows it, or one of them has an error. For an agent that works for a person both are asked, so it can never do more than that person | `not_allowed` |
 | 6. Person | For a connection with the [account of the person](person-access.md): they have taken back their access. When they have not connected it, the result is `needs_access`, and nothing is refused | `no_access` |

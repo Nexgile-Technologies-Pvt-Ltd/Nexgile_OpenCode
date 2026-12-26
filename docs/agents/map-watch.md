@@ -83,6 +83,20 @@ An entry that is stopped makes the gateway refuse the action or the read with `o
 
 A run that waits for an approval at that moment is no exception. The person can still say yes, and the action is refused all the same.
 
+### A run that is open longer than an entry holds
+
+A run keeps the release with which it began, and in that release the last day of an entry stays as it is. So when a last day is over, the Runtime looks into the release that is **active** now:
+
+| The active release has the entry | A run that began before |
+| --- | --- |
+| with a later day, approved, and nothing else about it is different | goes on with it, as if its own release had that day |
+| with a later day, but another title, description, field, limit or condition | is refused: what it would do is not what was approved for so long. The refusal says that a new run takes the new version |
+| with the same day, or not at all | is refused. The refusal says that the owner has to name a later day |
+
+Who the owner is, who approved it and which source it names may be different: that does not change what the entry does.
+
+So an owner who wants an entry to hold for another year changes only its last day, and an operator installs and activates that version. A run that waits needs nothing more. A run that failed already goes on when an operator lets its step [try again](console.md#trying-a-failed-step-again). To change what the entry does as well, make a version with the later day first, and one with the change after that.
+
 ## The folder for documents
 
 A rule names its document, such as `refund-policy.pdf`, and quotes a sentence. The Runtime reads only text. So the folder, `documentsFolder` of the area, holds the text beside or instead of the document:

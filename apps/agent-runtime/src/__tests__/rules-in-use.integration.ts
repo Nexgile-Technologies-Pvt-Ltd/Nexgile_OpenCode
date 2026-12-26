@@ -123,5 +123,5 @@ test('a case that begins on the last day of the rule and goes on in the new year
   await waits(runId)
   await threeDays()
   await question('c-new-year')
-  expect(await decided(runId)).toEqual(['now: paid', 'again: rule_not_in_use: The rule "refund-allowed" cannot be used. It held until 2027-12-31, and it is 2028-01-03.'])
+  expect(await decided(runId)).toEqual(['now: paid', 'again: rule_not_in_use: The rule "refund-allowed" cannot be used. It held until 2027-12-31, and it is 2028-01-03. Its owner has to name a later day in a new version. When that one is active, this step can be tried again.'])
 }, 60_000)

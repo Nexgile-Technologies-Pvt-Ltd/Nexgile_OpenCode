@@ -6,7 +6,7 @@ import { Policies } from './policies.ts'
 /** Releases whose policies stay read. */
 const MOST_KEPT = 50
 
-export function createPolicyDecider({ packages }: { packages: PackageSource }): PolicyDecider {
+export function createPolicyDecider({ packages }: { packages: Pick<PackageSource, 'load'> }): PolicyDecider {
   const kept = new Map<string, Policies>()
 
   const policiesOf = (digest: string, pkg: AgentPackage): Policies => {

@@ -132,11 +132,11 @@ describe('undo', () => {
     expect(await why(second)).toBe('missing_field')
     change((pkg) => delete pkg.actions['cancel-refund'])
     expect(await why(second)).toBe('not_in_release')
-    w.parts.packages = { load: async () => null }
+    w.parts.packages = { load: async () => null, active: async () => null }
     w.restart()
     expect(await why(second)).toBe('no_release')
     // what cannot be asked is an error, and no "it cannot be taken back"
-    w.parts.packages = { load: async () => w.package }
+    w.parts.packages = { load: async () => w.package, active: async () => w.package }
     w.broken.add('facts')
     w.restart()
     await expect(look(second)).rejects.toThrow('facts does not answer')

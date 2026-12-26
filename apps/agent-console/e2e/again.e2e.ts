@@ -153,6 +153,26 @@ test('a run inside a run: the page says which one comes first, and offers its ow
   await expect(state(around)).toHaveText('Done', { timeout: 20_000 })
 })
 
+test('the last day of what a step needs was over: the page says what helps, and a run goes on with the later day of a new version (#1680)', async ({ context, bench }) => {
+  const yesterday = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10)
+  await bench.tell('bookings', { area: 'creek', sponsor: 'Paula Sponsor', looksOnce: true, until: yesterday })
+  const { runId } = await bench.tell('book', { area: 'creek', workflow: 'peek', invoiceId: 'INV-creek' })
+  const page = await open(bench, context, 'creek', runId)
+  await expect(state(page)).toHaveText('Failed')
+  await expect(main(page)).toContainText(`It held until ${yesterday}, and it is `)
+  await again(page).click()
+  await expect(dialog(page)).toContainText('It goes on when the owner has confirmed it, or when the active version names a later day for the same. Until then it fails again.')
+  await expectAccessible(page)
+  await page.keyboard.press('Escape')
+  await tryAgain(page, 'Perhaps it holds again')
+  await expect(main(page).getByText('Otto Meyer let “Read it once” try again.')).toHaveCount(1)
+  await expect(state(page)).toHaveText('Failed')
+
+  await bench.tell('bookings', { area: 'creek', looksOnce: true })
+  await tryAgain(page, 'The owner has named a later day')
+  await expect(state(page)).toHaveText('Done', { timeout: 20_000 })
+})
+
 test('in German on a small screen with the keyboard alone, while the area is stopped; and where trying again does not help', async ({ browser, bench }) => {
   await bench.tell('bookings', { area: 'reef', sponsor: 'Paula Sponsor', looksOnce: true })
   for (const invoiceId of ['INV-reef', 'INV-late']) await bench.tell('refuses', { invoiceId, status: 404 })

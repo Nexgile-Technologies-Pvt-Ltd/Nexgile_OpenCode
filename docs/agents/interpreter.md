@@ -71,10 +71,10 @@ A run at the second limit takes about 250 MB of memory. The limits are for one r
 
 A run can wait for weeks before it comes to a rule. So a step `rule` asks at the moment of the decision, and not when the run began, whether the rule may decide:
 
-- today, in the time zone of the area, is not before `valid.from` and not after `valid.until`. The last day counts to its end;
+- today, in the time zone of the area, is not before `valid.from` and not after `valid.until`. The last day counts to its end. When it is over in the release of the run, a later day that the active release gives [the same rule](map-watch.md#a-run-that-is-open-longer-than-an-entry-holds) counts;
 - the release has it as `approved`, and the [map watch](map-watch.md) has not made it `outdated` since then.
 
-Otherwise the step fails with `rule_not_in_use` and a sentence that says why, such as "It held until 2027-12-31, and it is 2028-01-15.". The rule decides nothing, `rule.decided` is not written, and a rule with `decided_by` asks nobody. `on_failure` can give the case to a person. What was decided before stays decided, also after a restart. The [gateway](gateway.md) looks once more at the rules an action rests on, and an [agent](agent-step.md) that asks a rule gets the same sentence.
+Otherwise the step fails with `rule_not_in_use` and a sentence that says why, such as "It held until 2027-12-31, and it is 2028-01-15." and what helps. The rule decides nothing, `rule.decided` is not written, and a rule with `decided_by` asks nobody. `on_failure` can give the case to a person. What was decided before stays decided, also after a restart. The [gateway](gateway.md) looks once more at the rules an action rests on, and an [agent](agent-step.md) that asks a rule gets the same sentence.
 
 In a test, the day is the one of its field `at`.
 

@@ -13,6 +13,7 @@ import { jsonSchemaOf, whyNotInUse, type Action, type AgentPackage, type Read } 
 import { toolNames } from '../agent-step/index.ts'
 import type { HidesInName } from '../content-checks/index.ts'
 import type { ActionGateway, ActionResult, ApprovalState, Clock, Json, JsonObject, RunScope, ToolRef } from '../contracts/index.ts'
+import { holdsByActive } from '../gateway/index.ts'
 import { inputDigest, spelled } from '../ledger/key.ts'
 
 /** An agent of another kit, as its area knows it. */
@@ -294,8 +295,8 @@ export function requestKeysOf(tool: ToolRef, input: JsonObject, keyed: DoorParts
 
 /** The tools of the release of a case (`own`). What the active release does not name for the agent any more stays closed, also in a case that began before. */
 function toolsOf(agent: OutsideAgent, { active, own }: { active: DoorRelease; own: DoorRelease }): DoorTool[] {
-  const tools = toolsIn(agent, own)
-  if (own === active) return tools
+  if (own === active) return toolsIn(agent, own)
+  const tools = toolsIn(agent, own, active)
   const still = new Set(toolsIn(agent, active).map(({ ref }) => `${ref.kind}:${ref.id}`))
   return tools.filter(({ ref }) => still.has(`${ref.kind}:${ref.id}`))
 }
@@ -324,8 +325,10 @@ function namedFor(pkg: AgentPackage, agentId: string): Array<{ ref: ToolRef; ent
 export const toolsForPerson = (pkg: AgentPackage, agentId: string): Array<{ kind: ToolRef['kind']; id: string; title: string }> =>
   namedFor(pkg, agentId).filter(({ ref }) => toolNeedsPerson(pkg, ref)).map(({ ref, entry }) => ({ ...ref, title: entry.title }))
 
-function toolsIn(agent: OutsideAgent, { pkg, today }: DoorRelease): DoorTool[] {
-  const named = namedFor(pkg, agent.agentId).filter(({ entry }) => whyNotInUse(entry, today) === null)
+/** `active`: when a tool of `pkg` has no more days, the release that is active now can have given it some. */
+function toolsIn(agent: OutsideAgent, { pkg, today }: DoorRelease, active?: DoorRelease): DoorTool[] {
+  const holds = (ref: ToolRef, entry: Read | Action) => whyNotInUse(entry, today) === null || (active !== undefined && holdsByActive(pkg, active.pkg, `${ref.kind}/${ref.id}`, today))
+  const named = namedFor(pkg, agent.agentId).filter(({ ref, entry }) => holds(ref, entry))
   // the same names as for an agent of the Runtime: the vendors of models take them
   const names = toolNames(named.map(({ ref }) => `${ref.kind}:${ref.id}`))
   // a tool that is left out keeps its name, so no other one is called by it

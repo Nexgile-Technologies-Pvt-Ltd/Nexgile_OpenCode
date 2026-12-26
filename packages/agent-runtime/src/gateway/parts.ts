@@ -7,6 +7,7 @@ import type { ActionRequest, Approvals, Clock, ContentChecks, JsonObject, Observ
 import type { ApprovedPages } from '../knowledge/index.ts'
 import type { PostgresLedger } from '../ledger/index.ts'
 import type { WriteRights } from '../teams/rights.ts'
+import type { ActivePackages } from './later-days.ts'
 
 export interface RunFacts {
   workflowId: string
@@ -70,7 +71,7 @@ export interface DocumentRead {
   later: string[]
 }
 
-export interface PackageSource {
+export interface PackageSource extends ActivePackages {
   /** The checked package with this digest, also when it may not start anything any more: a call that left is still looked after. */
   load(areaId: string, releaseDigest: string): Promise<AgentPackage | null>
 }

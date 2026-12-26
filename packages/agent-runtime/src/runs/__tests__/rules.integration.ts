@@ -11,6 +11,8 @@ const ASKS = '- { id: may, title: May it be paid back, kind: rule, rule: goodwil
 const AGENT = '- { id: may, title: May it be paid back, kind: agent, agent: letter-reader, with: { invoiceId: R-1, letter: Please. } }'
 const APPROVED = sha256('the rule as it was approved')
 const LAST_DAY = { from: '2027-01-01', until: '2027-12-31' }
+const OVER = 'It held until 2027-12-31, and it is 2028-01-01.'
+const NEXT = `${OVER} Its owner has to name a later day in a new version. When that one is active, this step can be tried again.`
 let w: RunsWorld
 /** The clock goes forwards only, as for the engine. */
 const isNow = (day: string) => w.clock.forward(Math.max(0, new Date(day).getTime() - w.clock.now().getTime()))
@@ -84,10 +86,39 @@ test('the day of the area decides, and not the one of the workflow', async () =>
   expect((await run(DECIDES)).end).toMatchObject({ result: 'done' })
   isNow('2027-12-31T23:30:00Z')
   const { runId, end } = await run(DECIDES)
-  expect(end).toMatchObject(says('It held until 2027-12-31, and it is 2028-01-01.'))
+  expect(end).toMatchObject(says(NEXT))
   expect((await w.events(runId)).map(({ type }) => type)).toEqual(['run.started', 'step.started', 'step.finished', 'run.finished'])
-  expect((await w.events(runId, 'step.finished'))[0]).toMatchObject({ result: 'failed', problem: says('It held until 2027-12-31, and it is 2028-01-01.').problem })
-  await agentAsks('It held until 2027-12-31, and it is 2028-01-01.')
+  expect((await w.events(runId, 'step.finished'))[0]).toMatchObject({ result: 'failed', problem: says(NEXT).problem })
+  await agentAsks(NEXT)
+})
+
+test('a run that began with an older release decides on when the active one gives the same rule a later day', async () => {
+  isNow('2028-01-01T08:00:00Z')
+  const next = (edit: (rule: AgentPackage['rules'][string]) => void) => {
+    const pkg = made(DECIDES)
+    for (const rule of Object.values(pkg.rules)) edit(Object.assign(rule, { valid: { from: LAST_DAY.from, until: '2028-12-31' } }))
+    w.active.set('refund', pkg)
+  }
+  const OTHER = `${OVER} The version that is active now has it with a later day, but it says something else there too, so it does not count for a run that began before. A new run takes it.`
+  try {
+    next((rule) => (rule.state = 'draft'))
+    expect((await run(DECIDES)).end).toMatchObject(says(NEXT))
+    next((rule) => (rule.description = 'Only for customers that have been with us for two years.'))
+    expect((await run(DECIDES)).end).toMatchObject(says(OTHER))
+    // a question to a person is not asked either, and an agent hears the same
+    const { runId, end } = await run(ASKS)
+    expect([end, await w.openQuestion(runId)]).toMatchObject([says(OTHER, 'goodwill'), null])
+    await agentAsks(OTHER)
+    next(() => {})
+    expect((await run(DECIDES)).end).toMatchObject({ result: 'done' })
+    await agentAsks(null)
+    // its source has changed as well: more time does not help there
+    await state('rule/refund-allowed', APPROVED, 'outdated')
+    expect((await run(DECIDES)).end).toMatchObject(says('Its source has changed since it was approved.'))
+  } finally {
+    await state('rule/refund-allowed', APPROVED, 'approved')
+    w.active.clear()
+  }
 })
 
 test('about a run that is not known, nobody is told that the rule may decide', async () => {

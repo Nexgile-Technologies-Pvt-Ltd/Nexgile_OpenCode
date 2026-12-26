@@ -3,11 +3,12 @@ import { type AgentPackage, type EntryState, whyNotInUse } from '@nexgile/agent-
 import type { RulesInUse, RuleStanding } from '../agent-step/index.ts'
 import type { Clock, RunScope } from '../contracts/index.ts'
 import { dayOf } from '../ledger/window.ts'
+import { type ActivePackages, whyNotToday } from './later-days.ts'
 import type { GatewayFacts } from './parts.ts'
 
 export interface RulesInUseParts {
   facts: Pick<GatewayFacts, 'run' | 'notUsable'>
-  releases: { open(areaId: string, releaseDigest: string): Promise<Pick<AgentPackage, 'manifest'>> }
+  releases: ActivePackages & { open(areaId: string, releaseDigest: string): Promise<AgentPackage> }
   clock: Clock
 }
 
@@ -19,11 +20,13 @@ export class StoredRulesInUse implements RulesInUse {
     const run = await facts.run(areaId, runId)
     if (!run) throw new Error(`The run ${runId} is not known here.`)
     const day = dayOf(clock.now(), run.timeZone)
-    const why = whyNotInUse(rule, day)
+    if (rule.state !== 'approved') return whyNotInUse(rule, day)
+    // the release says how the rule was on the day of the release. Since then its owner may have given it more time, and its source may have changed
+    const own = await releases.open(areaId, releaseDigest)
+    const entry = `rule/${rule.id}`
+    const why = await whyNotToday(own, entry, rule.valid, day, () => releases.active(areaId, own.manifest.name))
     if (why !== null) return why
-    // the release says how the rule was on the day of the release. Its source may have changed since then
-    const { manifest } = await releases.open(areaId, releaseDigest)
-    const [now] = await facts.notUsable(areaId, manifest.name, [{ entry: `rule/${rule.id}`, digest: rule.approved?.digest ?? null }])
+    const [now] = await facts.notUsable(areaId, own.manifest.name, [{ entry, digest: rule.approved?.digest ?? null }])
     return now ? whyNotInUse({ state: now.state as EntryState, valid: rule.valid }, day) : null
   }
 }

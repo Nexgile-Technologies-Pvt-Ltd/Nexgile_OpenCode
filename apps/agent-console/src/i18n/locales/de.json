@@ -1343,6 +1343,7 @@
   "runs.again.no_answer": "Die Frage wird noch einmal gestellt.",
   "runs.again.no_event": "Der Lauf wartet noch einmal auf das Ereignis. Eines, das inzwischen kam, zählt nicht.",
   "runs.again.now": "Jetzt noch einmal versuchen",
+  "runs.again.outdated": "Was der Schritt aus der Geschäftskarte braucht, galt nicht mehr. Er geht weiter, wenn der Eigentümer es bestätigt hat oder wenn die aktive Version für dasselbe einen späteren Tag nennt. Bis dahin schlägt er wieder fehl.",
   "runs.again.overdue": "Die Zeit, die der Ablauf einem Lauf gibt, ist um. Darum kann dieser nicht weitergehen. Starten Sie einen neuen.",
   "runs.again.parent": "Ein anderer Lauf hat diesen gestartet. Ist jener auch fehlgeschlagen, lassen Sie ihn weitergehen, wenn dieser fertig ist. Ist er ohne diesen weitergegangen, erfährt er das Ergebnis nicht mehr.",
   "runs.again.reason": "Warum? Das steht im Protokoll des Laufs.",

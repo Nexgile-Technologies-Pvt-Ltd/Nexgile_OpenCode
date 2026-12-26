@@ -1,6 +1,12 @@
 /** The state of each entry of the business map (ONT-7). It is no part of a release: `outdated` holds at once, also for open runs. */
 import { all, sqlOf, type AreaTx } from './internal.ts'
 
+/**
+ * Who writes that the last day of an entry is over. The state is one for all versions of the entry, and each version has its own last day: so
+ * whoever uses an entry looks at the days of its version, and not at a state that this one wrote.
+ */
+export const BY_ITS_DAYS = 'watch:dates'
+
 export type EntryState = 'draft' | 'tested' | 'approved' | 'outdated'
 
 export interface EntryStateRow {

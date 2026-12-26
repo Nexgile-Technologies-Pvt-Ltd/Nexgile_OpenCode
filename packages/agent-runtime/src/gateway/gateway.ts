@@ -557,7 +557,8 @@ export class Gateway implements ActionGateway {
     const day = this.today(p)
     for (const entry of entries) {
       if (!entry.isApproved) throw new Refused('not_approved', `Nobody approved "${entry.entry}", so it cannot be used.`)
-      if (!holdsOn(entry, day)) throw new Refused('outdated', `"${entry.entry}" does not hold today.`, { from: entry.valid.from, until: entry.valid.until, day })
+      const why = await p.release.whyNotToday(entry, day, () => this.parts.packages.active(areaId, p.release.name))
+      if (why !== null) throw new Refused('outdated', `"${entry.entry}" does not hold today. ${why}`, { from: entry.valid.from, until: entry.valid.until, day })
     }
     const [bad] = await this.parts.facts.notUsable(areaId, p.release.name, entries)
     if (bad?.state === 'outdated') throw new Refused('outdated', `"${bad.entry}" is outdated. Its owner has to confirm it first.`, { reason: bad.reason })

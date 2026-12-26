@@ -669,6 +669,8 @@ describe('several reasons for one entry', () => {
     w.packages = [withEntries(financePackage(), { objects: { invoice: { valid: { from: '2026-01-01', until: '2027-01-03' } } } })]
     await drop()
     expect((await w.findings()).map(({ kind }) => kind).toSorted()).toEqual(['database', 'dates'])
+    // the gateway looks at the days of each version by itself, so what holds up every version has to stand here (#1680)
+    expect(await w.states()).toMatchObject([{ state: 'outdated', changedBy: 'watch:database' }])
     expect(w.mails).toHaveLength(1)
     expect(await restore()).toMatchObject({ freed: 0 })
     expect(await w.states()).toMatchObject([{ state: 'outdated', changedBy: 'watch:dates' }])

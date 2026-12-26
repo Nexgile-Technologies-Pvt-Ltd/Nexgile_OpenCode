@@ -12,7 +12,7 @@ import type { JsonObject } from '../contracts/index.ts'
 import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
-  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listReleases,
+  activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listReleases,
   listReleasesInUse, lockReleases, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired,
 } from '../store/index.ts'
 import { readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
@@ -455,6 +455,12 @@ export class StoredReleases implements Releases {
       if (error instanceof CannotRun) return null
       throw error
     }
+  }
+
+  /** What new runs of this package take. Null when it has no active release, or that one cannot be read any more. */
+  async active(areaId: string, packageName: string): Promise<AgentPackage | null> {
+    const digest = await this.options.store.inArea(areaId, (tx) => findActiveDigest(tx, packageName), 'releases.active')
+    return digest === null ? null : this.load(areaId, digest)
   }
 
   /** The packages that runs use now: the active ones first, then those of runs that are still open. One that cannot be read is left out. */

@@ -109,9 +109,9 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   const finance = madeUpFinance(sql, now)
   const rights = new StoredRights({ store, clock })
   const facts = new StoredFacts(store)
-  const rules = new StoredRulesInUse({ facts, releases: { open: async () => pkg }, clock })
+  const rules = new StoredRulesInUse({ facts, releases: { open: async () => pkg, active: async () => pkg }, clock })
   const gateway = new Gateway({
-    packages: { load: async () => pkg },
+    packages: { load: async () => pkg, active: async () => pkg },
     facts,
     policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'refunds-may', file: 'policies/refund.cedar' }], errors: [] }) },
     ledger: new PostgresLedger({ store, now, onChange: attemptEvents(record, store) }),

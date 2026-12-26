@@ -59,7 +59,7 @@ function gatewayWith(store: Store, record: StoredRunRecord, stops: Stops): Gatew
   const { clock } = w
   const notHere = () => Promise.reject(new Error('This test reads nothing that a decision rests on.'))
   return new Gateway({
-    packages: { load: async (_, digest) => w.packages.get(digest)?.pkg ?? null }, facts: new StoredFacts(store), stops: noting(stops), connectors, content: w.services.content, approvals: w.approvals, record, clock,
+    packages: w.packageSource, facts: new StoredFacts(store), stops: noting(stops), connectors, content: w.services.content, approvals: w.approvals, record, clock,
     policy: { decide: async () => ({ allowed: true, decidedBy: [{ id: 'may', file: 'policies/may.cedar' }], errors: [] }) }, observations: { keep: notHere, compare: notHere }, rights: new StoredRights({ store, clock }),
     ledger: new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) }), log: { warn: (event, details) => void w.warnings.push(`${event} ${JSON.stringify(details)}`) },
   })

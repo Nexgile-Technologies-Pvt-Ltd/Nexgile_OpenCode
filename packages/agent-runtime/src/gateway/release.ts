@@ -10,6 +10,7 @@ import {
   type ToolKind, toolOf, useOf, walkSteps,
 } from '@nexgile/agent-spec/schema'
 import type { Counts, JsonObject, ToolRef } from '../contracts/index.ts'
+import { whyNotToday } from './later-days.ts'
 import { limitNames } from './limit-names.ts'
 import type { NamedEntry } from './parts.ts'
 
@@ -85,6 +86,11 @@ export class PreparedRelease {
 
   constructor(private readonly pkg: AgentPackage) {
     this.name = pkg.manifest.name
+  }
+
+  /** Why this entry cannot be used today. Null: it can, by its own days or by those that the release of new runs gives it. */
+  whyNotToday({ entry, valid }: Entry, day: string, active: () => Promise<AgentPackage | null>): Promise<string | null> {
+    return whyNotToday(this.pkg, entry, valid, day, active)
   }
 
   agent(id: string): Holder | null {

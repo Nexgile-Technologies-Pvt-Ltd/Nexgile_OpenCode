@@ -10,7 +10,7 @@ import { migrateEngine, PostgresEngine } from '../../engine/index.ts'
 import {
   cancelRun, CannotRun, checkedWorkflow, type Functions, type InterpreterServices, PROGRAM, registerInterpreter, type RunResult, type RunStart,
 } from '../../interpreter/index.ts'
-import { StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
+import { type PackageSource, StoredFacts, StoredRulesInUse } from '../../gateway/index.ts'
 import { InboxClockwork, PostgresApprovals, PostgresQuestions, StoredCaseFiles } from '../../people/index.ts'
 import { recordRetry, type RuntimeKeys, StoredRunRecord } from '../../record/index.ts'
 import { StopKeeper, StopSwitches, StoredStops } from '../../stops/index.ts'
@@ -58,6 +58,12 @@ export class RunsWorld {
   readonly record: StoredRunRecord
   readonly journal: StoredJournal
   readonly packages = new Map<string, { pkg: AgentPackage; releaseId: string }>()
+  /** What new runs of a package take now, by its name. Empty: there is no active release, as the clock of most tests needs none. */
+  readonly active = new Map<string, AgentPackage>()
+  readonly packageSource: PackageSource = {
+    load: async (_area, digest) => this.packages.get(digest)?.pkg ?? null,
+    active: async (_area, name) => this.active.get(name) ?? null,
+  }
   private readonly added = new Map<AgentPackage, Promise<string>>()
   outside: Outside = { gateway: new MemoryGateway({}), models: new ScriptedModel([]), functions: async () => ({ kind: 'done', output: 1 }), content: nothingFound, reveal: nothingHidden }
   engine!: PostgresEngine
@@ -112,7 +118,8 @@ export class RunsWorld {
     this.questions = new PostgresQuestions(people)
     this.clockwork = new InboxClockwork(people, { mail: null })
     this.waits = new StoredEventWaits({ store, engine, clock, content, keys: KEYS })
-    const releases: InterpreterServices['releases'] = {
+    const releases: InterpreterServices['releases'] & Pick<PackageSource, 'active'> = {
+      active: this.packageSource.active,
       open: async (_areaId, digest) => {
         const found = this.packages.get(digest)
         if (!found) throw new CannotRun('There is no such release.')

@@ -66,7 +66,7 @@ beforeAll(async () => {
   await openConnections(store, 'finance', packages[0]!)
   const clientFor = (digest: string): ModelClient => clients.get(w.packages.get(digest)!.pkg.manifest.title)!
   w.outside.models = { highestCost: (request) => clientFor(request.releaseDigest).highestCost(request), call: (request, signal) => clientFor(request.releaseDigest).call(request, signal) }
-  const loader = { load: async (_area: string, digest: string) => w.packages.get(digest)?.pkg ?? null }
+  const loader = w.packageSource
   const done = (output: JsonObject): ToolOutcome => ({ kind: 'done', output, at: clock.now().toISOString(), version: null, more: false, notes: [] })
   const finance: ToolConnector = {
     kind: 'http',

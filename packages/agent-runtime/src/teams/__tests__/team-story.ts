@@ -96,7 +96,7 @@ export class TeamStory {
     const { w } = this
     const { store } = w.t
     const { clock, record, approvals } = w
-    const packages = { load: async (_area: string, digest: string) => w.packages.get(digest)?.pkg ?? null }
+    const packages = w.packageSource
     const { content, stops } = w.services
     this.ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store) })
     this.gateway = new Gateway({

@@ -33,7 +33,7 @@ export class CreditWorld {
   connect(): void {
     const { store } = this.w.t
     const { clock, record, approvals } = this.w
-    const packages = { load: async (_area: string, digest: string) => this.w.packages.get(digest)?.pkg ?? null }
+    const packages = this.w.packageSource
     const { content, stops } = this.w.services
     const gateway = new Gateway({
       packages, facts: new StoredFacts(store), policy: createPolicyDecider({ packages }), content, stops, approvals, record, clock, log: { warn: () => {} },

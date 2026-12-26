@@ -357,6 +357,26 @@ describe('a new release while a case is open (#1473)', () => {
     expect(w.runs.runs.length).toBe(1)
   })
 
+  test('a tool whose last day in the release of the open case is over stays there when the new release has the same with a later day (#1680)', async () => {
+    const OVER = { from: '2026-01-01', until: '2027-01-03' }
+    const refundsOf = async (now: (pkg: AgentPackage) => void, own = {}): Promise<[string[], string]> => {
+      const w = world()
+      Object.assign(w.pkg.actions['book-refund']!, { valid: OVER }, own)
+      await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'open case' })
+      const pkg = examplePackage()
+      now(pkg)
+      w.activate(pkg, NEWER)
+      const { state } = await w.door.call(CLERK, { tool: 'book-refund', input: refund('inv-1', '10.00'), caseId: 'open case' })
+      return [(await w.door.tools(CLERK, 'open case')).map(({ name }) => name), state]
+    }
+    expect(await refundsOf(() => {})).toEqual([['get-invoice', 'book-refund'], 'done'])
+    // it is over there too, nobody has approved it, or it is another refund by now
+    const changes = [{ valid: OVER }, { state: 'draft' }, { title: 'Book a refund twice' }]
+    for (const change of changes) expect([change, ...(await refundsOf((pkg) => void Object.assign(pkg.actions['book-refund']!, change)))]).toEqual([change, ['get-invoice'], 'refused'])
+    // nobody had approved it when the case began
+    expect(await refundsOf(() => {}, { state: 'draft' })).toEqual([['get-invoice'], 'refused'])
+  })
+
   test('what the new release does not name for the agent any more stays closed in the open case too', async () => {
     const w = world()
     await w.door.call(CLERK, { tool: 'get-invoice', input: { invoiceId: 'inv-1' }, caseId: 'open case' })

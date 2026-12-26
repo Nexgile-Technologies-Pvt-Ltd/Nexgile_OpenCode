@@ -1343,6 +1343,7 @@
   "runs.again.no_answer": "The question is asked once more.",
   "runs.again.no_event": "The run waits for the event once more. One that came in the meantime does not count.",
   "runs.again.now": "Try again now",
+  "runs.again.outdated": "What the step needs from the business map did not hold any more. It goes on when the owner has confirmed it, or when the active version names a later day for the same. Until then it fails again.",
   "runs.again.overdue": "The time that the workflow gives a run is over, so this one cannot go on. Start a new one.",
   "runs.again.parent": "Another run has started this one. If that one has failed too, let it go on when this one is done. If it has gone on without this one, it does not hear of the result any more.",
   "runs.again.reason": "Why? It stands in the record of the run.",

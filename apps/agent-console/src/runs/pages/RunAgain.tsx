@@ -27,6 +27,8 @@ const EFFECTS: Record<string, TextKey> = {
   data_changed: 'runs.again.data_changed',
   no_answer: 'runs.again.no_answer',
   no_event: 'runs.again.no_event',
+  outdated: 'runs.again.outdated',
+  rule_not_in_use: 'runs.again.outdated',
 }
 
 export interface RunAgainProps {

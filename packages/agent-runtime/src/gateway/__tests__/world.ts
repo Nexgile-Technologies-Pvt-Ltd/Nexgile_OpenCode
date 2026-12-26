@@ -114,6 +114,8 @@ export interface GatewayWorld {
   keys: RuntimeKeys
   finance: MadeUpFinance
   package: AgentPackage
+  /** What new runs take now. */
+  active: () => AgentPackage | null
   content: ContentPolicy
   /** What was asked, in its order: `policy.decide`. */
   trace: string[]
@@ -180,6 +182,7 @@ export async function gatewayWorld(options: { countsTrips?: boolean } = {}): Pro
     broken,
     whyBroken: (name) => new Error(`${name} does not answer`),
     package: refundsPackage(),
+    active: () => world.package,
     content: DEFAULT_CONTENT_POLICY,
     stop: () => null,
     policy: () => YES,
@@ -204,7 +207,7 @@ export async function gatewayWorld(options: { countsTrips?: boolean } = {}): Pro
     drop: () => people.drop(),
   }
   world.parts = {
-    packages: watched('packages', { load: async () => world.package }),
+    packages: watched('packages', { load: async () => world.package, active: async () => world.active() }),
     facts: watched('facts', {
       run: (area: string, run: string) => stored.run(area, run),
       person: (area: string, person: string) => stored.person(area, person),

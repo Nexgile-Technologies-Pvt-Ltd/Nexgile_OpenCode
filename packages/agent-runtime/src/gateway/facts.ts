@@ -1,7 +1,7 @@
 /** The facts of `GatewayFacts`, from the database of the Runtime. Each is read again for every request: an answer of a second ago is no permission. */
 import type { ActionRequest, RunScope } from '../contracts/index.ts'
 import { takesPlaceBy } from '../observations/index.ts'
-import { type AreaTx, FINAL_RUN_STATES, getArea, getConnection, getObservations, getPersonInArea, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
+import { type AreaTx, BY_ITS_DAYS, FINAL_RUN_STATES, getArea, getConnection, getObservations, getPersonInArea, getRecovery, getRelease, getRun, hasIdentity, isRunMarked, listAccounts, listConnections, listEntryStates, makersOfDoorRun, makerOfStart, ownChanges, type RunRow, type RunState, type Store } from '../store/index.ts'
 import type { Accounts, DocumentRead, GatewayFacts, NamedEntry, PersonFacts, RunFacts } from './parts.ts'
 
 /** A workflow starts another one, which starts another one, five levels deep (RTM-3). */
@@ -70,7 +70,7 @@ export class StoredFacts implements GatewayFacts {
     const rows = await this.store.inArea(areaId, (tx) => listEntryStates(tx, packageName, entries.flatMap(({ entry }) => [entry, idOf(entry)])), 'gateway.entries')
     return entries.flatMap(({ entry, digest }) =>
       rows
-        .filter((row) => (row.entry === entry || row.entry === idOf(entry)) && row.state !== 'approved' && (row.state === 'outdated' || row.digest === digest))
+        .filter((row) => (row.entry === entry || row.entry === idOf(entry)) && row.state !== 'approved' && row.changedBy !== BY_ITS_DAYS && (row.state === 'outdated' || row.digest === digest))
         .map(({ state, reason }) => ({ entry, state, reason })),
     )
   }

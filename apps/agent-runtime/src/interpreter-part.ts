@@ -28,7 +28,7 @@ export interface InterpreterBase {
   content: ContentChecks
   models: ModelClient
   stops: Stops
-  releases: Releases
+  releases: Releases & RulesInUseParts['releases']
   /** For the functions of the customer, and for the rules that decide. */
   facts: WorkerFunctionsDeps['facts'] & RulesInUseParts['facts']
   workers: WorkerFunctionsDeps['exchange']

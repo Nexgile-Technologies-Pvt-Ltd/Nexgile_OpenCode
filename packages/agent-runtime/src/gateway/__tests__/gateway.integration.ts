@@ -1,5 +1,6 @@
 /** The corner cases of the gateway, with the real ledger, approvals, record and checks of the content on PostgreSQL. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { ActionRequest, ActionResult, RunEvent, RunScope } from '../../contracts/index.ts'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import { InboxClockwork } from '../../people/index.ts'
@@ -19,7 +20,7 @@ beforeAll(async () => {
 })
 afterAll(() => w.drop())
 beforeEach(async () => {
-  Object.assign(w, { stop: () => null, policy: () => ({ allowed: true, decidedBy: [{ id: 'refunds-may', file: 'refund.cedar' }], errors: [] }), package: refundsPackage(), content: DEFAULT_CONTENT_POLICY })
+  Object.assign(w, { stop: () => null, policy: () => ({ allowed: true, decidedBy: [{ id: 'refunds-may', file: 'refund.cedar' }], errors: [] }), package: refundsPackage(), active: () => w.package, content: DEFAULT_CONTENT_POLICY })
   Object.assign(w.finance, { next: [], readsFail: null, words: {}, version: null, onWrite: () => {} })
   w.broken.clear()
   await w.people.sql`delete from entry_states`
@@ -264,6 +265,106 @@ describe('the state of the map', () => {
     w.people.clock.at = at
     change((pkg) => (pkg.objects.invoice!.valid = { from: '2030-01-01', until: null }))
     expect(await left('1.00')).toBe('refused outdated')
+  })
+
+  describe('a run is open longer than an entry of its release holds', () => {
+    const today = () => new Date(w.people.clock.at).toISOString().slice(0, 10)
+    const OVER = { from: '2026-01-01', until: '2026-12-31' }
+    const LATER = { from: '2026-01-01', until: '2099-12-31' }
+    const ENTRIES = [
+      ['the action', 'action/book-refund', (pkg: AgentPackage) => pkg.actions['book-refund']!],
+      ['what the action changes', 'object/invoice', (pkg: AgentPackage) => pkg.objects.invoice!],
+      ['the read that looks whether it happened', 'read/get-refund', (pkg: AgentPackage) => pkg.reads['get-refund']!],
+      ['a rule by which the agent decides', 'rule/refund-allowed', (pkg: AgentPackage) => pkg.rules['refund-allowed']!],
+    ] as const
+
+    for (const [what, entry, of] of ENTRIES) {
+      test(`${what}: it goes on when the release of new runs has the same with a later day, and only then`, async () => {
+        change((pkg) => (of(pkg).valid = OVER))
+        const says = async () => {
+          const result = await act(book(scope, { amount: '1.00' }))
+          return result.kind === 'refused' ? `${result.code}: ${result.message}` : result.kind
+        }
+        const over = `outdated: "${entry}" does not hold today. It held until 2026-12-31, and it is ${today()}.`
+        const NEXT = `${over} Its owner has to name a later day in a new version. When that one is active, this step can be tried again.`
+        const OTHER = `${over} The version that is active now has it with a later day, but it says something else there too, so it does not count for a run that began before. A new run takes it.`
+        const active = (edit: (one: ReturnType<typeof of>, pkg: AgentPackage) => void) => {
+          const pkg = refundsPackage()
+          of(pkg).valid = LATER
+          edit(of(pkg), pkg)
+          w.active = () => pkg
+        }
+        // it is the one of the run itself, there is none, and it does not have the entry any more
+        for (const none of [w.package, null, { ...refundsPackage(), actions: {}, objects: {}, reads: {}, rules: {} }]) {
+          w.active = () => none
+          expect(await says()).toBe(NEXT)
+        }
+        // a later day of something that nobody has approved, that is outdated, that begins tomorrow, or that is not the same any more
+        active((one) => (one.state = 'draft'))
+        expect(await says()).toBe(NEXT)
+        active((one) => (one.state = 'outdated'))
+        expect(await says()).toBe(NEXT)
+        active((one) => (one.valid = { from: '2099-01-01', until: null }))
+        expect(await says()).toBe(NEXT)
+        for (const edit of [{ title: 'Another title' }, { description: 'Other words, by which a person or a model decides.' }]) {
+          active((one) => Object.assign(one, edit))
+          expect(await says()).toBe(OTHER)
+        }
+        expect(w.finance.writes).toEqual([])
+        // whose it is, who said yes to it and where it was read does not change what it does
+        active((one) => Object.assign(one, { owner: 'role:somebody-else', approved: { by: 'person:lea', at: '2027-01-01T08:00:00Z', digest: `sha256:${'7'.repeat(64)}` }, source: { kind: 'document', ref: 'the-new-one.pdf' } }))
+        expect(await says()).toBe('done')
+        expect(w.finance.writes).toHaveLength(1)
+      })
+    }
+
+    test('an entry that begins later than today holds when the active release lets it begin earlier', async () => {
+      change((pkg) => (pkg.actions['book-refund']!.valid = { from: '2099-01-01', until: null }))
+      const refused = await act(book(scope, { amount: '1.00' }))
+      expect(refused).toMatchObject({ kind: 'refused', code: 'outdated', message: `"action/book-refund" does not hold today. It holds from 2099-01-01 on, and it is ${today()}.` })
+      w.active = refundsPackage
+      expect(await left('1.00')).toBe('done')
+    })
+
+    test('its owner has to have said yes to it in the release of the run too', async () => {
+      change((pkg) => Object.assign(pkg.actions['book-refund']!, { state: 'draft', valid: OVER }))
+      w.active = refundsPackage
+      expect(await left('1.00')).toBe('refused not_approved')
+    })
+
+    test('the active release is not looked at as long as the days of the run hold', async () => {
+      w.active = refundsPackage
+      expect(await left('1.00')).toBe('done')
+      expect(w.trace).toContain('packages.load')
+      expect(w.trace).not.toContain('packages.active')
+    })
+
+    test('when it cannot be asked which release is active, nothing is allowed', async () => {
+      change((pkg) => (pkg.actions['book-refund']!.valid = OVER))
+      w.active = refundsPackage
+      w.broken.add('packages.active')
+      expect(await left('1.00')).toBe('refused unavailable')
+      w.broken.clear()
+      expect(await left('1.00')).toBe('done')
+    })
+
+    test('a watch that wrote that the last day of one version is over holds up no other version, and any other reason holds up all', async () => {
+      const writes = (by: string) => w.people.sql`
+        insert into entry_states (area_id, package, entry, digest, state, reason, changed_by, changed_at) values ('finance', 'refunds', 'action/book-refund', 'another', 'outdated', 'So it is.', ${by}, now())
+        on conflict (area_id, package, entry) do update set changed_by = ${by}`
+      await writes('watch:dates')
+      expect(await left('1.00')).toBe('done')
+      for (const by of ['watch:tools', 'watch:database', 'person:lea']) {
+        await writes(by)
+        expect([by, await left('2.00')]).toEqual([by, 'refused outdated'])
+      }
+      await writes('watch:dates')
+      change((pkg) => (pkg.actions['book-refund']!.valid = OVER))
+      w.active = () => w.package
+      expect(await left('3.00')).toBe('refused outdated')
+      w.active = refundsPackage
+      expect(await left('3.00')).toBe('done')
+    })
   })
 })
 
