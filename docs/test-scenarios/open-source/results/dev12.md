@@ -5,7 +5,7 @@
 The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/mall-swarm) at `04c442fe3183` (Java, with Chinese comments and documents), which replaces
 [macrozheng/mall](https://github.com/macrozheng/mall) (Java). How it is done: [README](../README.md).
 
-91 pages pass, 58 were repaired, 0 are blocked, 25 are not checked yet.
+99 pages pass, 59 were repaired, 0 are blocked, 16 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -20,7 +20,7 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 110 of 110 | 9 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over (in depth) | 12 of 12 | 110 of 110 | 0 of 0 |
-| Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 8 of 86 | 0 of 0 |
+| Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 47 of 122 |
 
@@ -221,6 +221,20 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | [cloud/database-export](../../../../docs/cloud/database-export.md) | pass | MySQL 8.4 export with 76 tables by the documented rights and command, import, version 2, triggers, damaged files refused, agent cites the trigger with file and line |
 | [cloud/platform-exports](../../../../docs/cloud/platform-exports.md) | fixed (#1328, `20a546e02`) | Made-up exports of ServiceNow, Power Platform and SAP with Chinese names in a repository: the agent named all rules, the inactive one and the damaged file in 36 s, all right; it wrote 9 numbered rules with 19 pieces of evidence that show the object, its id and the day of the export; the second version of the files marked exactly the changed limit and the job that is gone, the others went to the new file; no e-mail address or person in the words; password in a script masked (#1328), links to ServiceNow files without a wrong line |
 
+## Several projects and products: programmes, requests, forks, variants, places, goals
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/programmes](../../../../docs/specs/programmes.md) | pass | Programme D11 with three projects: members, releases, weeks, frozen release, weekly state automation, viewer reads only, foreign organisation gets not found, Chinese names and emoji kept |
+| [specs/project-requests](../../../../docs/specs/project-requests.md) | pass | Zhang and Chen sent, changed, withdrew, accepted later than needed, refused with reason, moved the date; circle and closed item refused; viewer reads only; mails right |
+| [specs/merge-products](../../../../docs/specs/merge-products.md) | pass | Two malls of 40 and 30 features brought together: rows joined, split, renamed, taken, built new, dropped with a reason and a second person, the agent proposed 36 of 37 rows, checked against the code, accepted and refused, second merge made and deleted, same product twice refused, new product and lists of old and new filled |
+| [specs/product-forks](../../../../docs/specs/product-forks.md) | pass | Old mall and a customer's fork compared, agent found all planted differences with lines, suggested in features, compare again and stop seen |
+| [specs/variants](../../../../docs/specs/variants.md) | fixed (`cbc1462bf`) | Variants of customers and plans, values, copies brought together, words marked in Chinese rules; numbers and words inside Chinese sentences were not found and are now |
+| [specs/places](../../../../docs/specs/places.md) | pass | Three cities with duplicate names refused, future day refused, undo, export with and without names, rename, delete, a transition step proposes states, search per place, agent names the right system per city with code lines |
+| [specs/areas](../../../../docs/specs/areas.md) | pass | Gave Sun Li two features, list of what they see right, lists and pages outside not found, change, move warned who loses, remove closes at once |
+| [specs/shared-requirements](../../../../docs/specs/shared-requirements.md) | pass | Shared two requirements, searched in Chinese, inserted in two projects and suggested in a third, new version suggested word by word, accepted, different on purpose with reason, withdrawn, kept, taking out suggested, viewer has no buttons, foreign organisation sees nothing |
+| [specs/goals](../../../../docs/specs/goals.md) | pass | Five goals in Chinese and English, agent proposed eight links with right reasons and named what serves no goal, accept, decline, by hand, from the document, changed and removed goal, reason, keep, to be changed, drop, take back, second person live, work item cancelled, viewer without buttons, part member and foreigner see nothing |
+
 ## Test cases, test runs and bugs; plans, limits, operation of the cloud
 
 | Page | Result | What was checked |
@@ -281,6 +295,8 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | `shell:showInFolder` | There is no file manager in a browser; the menu entry is not shown in the web app |
 | `skills.library.bundle` | The workspace's runner calls this route, not a browser; a skill published and synced from Zhang Min's workspace went through it |
 | `skills.library.publish` | The workspace's runner calls this route, not a browser; a skill published and synced from Zhang Min's workspace went through it |
+| `specs.collab.socket` | A WebSocket, which the recorder of HTTP calls does not see: two people wrote in one document at the same time in parts 2, 4 and 5 |
+| `specs.expertInterviews.read` | Read again shows only after a reading failed for good: with both models away for two minutes the reading waited and finished by itself when they were back, so the button never came |
 | `threads:recordingPreview` | Only for a browser recording that a thread's app delivers; no thread of this workspace delivered one |
 | `window:getMode` | The web app answers it in the browser itself and never sends it to the workspace |
 | `window:getWorkspace` | The web app answers it in the browser itself and never sends it to the workspace |
