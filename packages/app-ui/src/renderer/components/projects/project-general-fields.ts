@@ -66,3 +66,8 @@ export function savedFields(patch: GeneralPatch): GeneralFields {
     icon: patch.icon ?? '',
   }
 }
+
+/** The form once Save is pressed: an emptied name keeps the one it had, and the field says so instead of staying blank under "saved". */
+export function fieldsAfterSave(edit: GeneralFields, saved: GeneralFields): GeneralFields {
+  return edit.name.trim() ? edit : { ...edit, name: saved.name }
+}

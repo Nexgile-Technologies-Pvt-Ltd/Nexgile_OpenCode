@@ -174,6 +174,8 @@ describe('headings the picker offers', () => {
       { text: 'Sécurité', slug: 'sécurité' },
     ])
     expect(headingsOfMarkdown('No headings here.\n')).toEqual([])
+    // the marks of a name of code go, its underscores stay
+    expect(headingsOfMarkdown('## Chain 1: `TENANT_USAGE_EXPORT` to max_series\n').map((h) => h.text)).toEqual(['Chain 1: TENANT_USAGE_EXPORT to max_series'])
   })
 })
 

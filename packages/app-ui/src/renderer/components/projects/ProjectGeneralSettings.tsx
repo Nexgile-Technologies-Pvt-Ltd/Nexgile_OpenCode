@@ -21,7 +21,7 @@ import { PROJECT_ICONS, ProjectIcon } from '@/components/projects/ProjectIcon'
 import { PROJECT_ICON_IDS } from '@nexgile/shared/projects/icons'
 import { PROJECT_NAME_MAX } from '@nexgile/shared/projects/instructions'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
-import { fieldsOf, reloadedFields, savedFields, savePatch, type FieldKey } from './project-general-fields'
+import { fieldsAfterSave, fieldsOf, reloadedFields, savedFields, savePatch, type FieldKey } from './project-general-fields'
 
 export function ProjectGeneralSettings({ workspaceId, project }: { workspaceId: string; project: LoadedProject }) {
   const { t } = useTranslation()
@@ -55,8 +55,7 @@ export function ProjectGeneralSettings({ workspaceId, project }: { workspaceId: 
     const before = shown.current
     const saved = savedFields(patch)
     shown.current = saved
-    // An emptied name keeps the one it had: the field says so, instead of staying blank under "saved"
-    setEdit(prev => prev.name.trim() ? prev : { ...prev, name: saved.name })
+    setEdit(prev => fieldsAfterSave(prev, saved))
     setSaving(true)
     try {
       await window.electronAPI.updateProject(workspaceId, project.config.slug, patch)

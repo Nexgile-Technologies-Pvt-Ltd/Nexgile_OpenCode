@@ -5,7 +5,7 @@
  * emptied Folder stayed empty).
  */
 import { describe, expect, test } from 'bun:test'
-import { reloadedFields, savedFields, savePatch, type GeneralFields } from '../project-general-fields'
+import { fieldsAfterSave, reloadedFields, savedFields, savePatch, type GeneralFields } from '../project-general-fields'
 
 const loaded: GeneralFields = { name: 'Shop', description: '', workingDirectory: '~/Shop', goal: '', color: '', icon: '' }
 
@@ -33,6 +33,13 @@ describe('the General settings fields', () => {
     const reload = { ...loaded, name: 'Shop 2', description: 'Store front', workingDirectory: '~/Shop' }
     expect(reloadedFields(edit, shown, reload)).toEqual(reload)
     expect(reloadedFields({ ...edit, goal: 'June' }, shown, reload)).toEqual({ ...reload, goal: 'June' })
+  })
+
+  test('an emptied name shows the name that was kept as soon as Save is pressed; a typed one stays as typed', () => {
+    const emptied = { ...loaded, name: '  ', goal: 'June' }
+    expect(fieldsAfterSave(emptied, savedFields(savePatch(emptied, 'Shop')))).toEqual({ ...loaded, name: 'Shop', goal: 'June' })
+    const renamed = { ...loaded, name: ' Shop 2 ' }
+    expect(fieldsAfterSave(renamed, savedFields(savePatch(renamed, 'Shop')))).toBe(renamed)
   })
 
   test('Save sends null for an emptied field, and the current name for an emptied name', () => {
