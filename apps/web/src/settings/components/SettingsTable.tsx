@@ -14,6 +14,7 @@
  */
 import { memo, useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { hasGoneOn } from '@nexgile/ui/focus-soon'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ListSearch } from './SettingsList'
 import { SettingsTableSkeleton } from './SettingsLoading'
@@ -102,8 +103,9 @@ export function SettingsTable<T>({ caption, columns, snapshot, rowKey, rowLabel,
     const from = focusFrom.current
     if (from === null || snapshot.loadingMore) return
     focusFrom.current = null
-    // While there is more (or the page failed), the button is still there and keeps the focus
-    if (snapshot.hasMore || snapshot.status !== 'ready') return
+    // While there is more (or the page failed), the button is still there and keeps the focus. So does what somebody
+    // went on to meanwhile, such as the search
+    if (snapshot.hasMore || snapshot.status !== 'ready' || hasGoneOn()) return
     const added = new Set(snapshot.items.slice(from).map(rowKey))
     const index = rows.findIndex(row => added.has(rowKey(row)))
     const target = index < 0 ? null : body.current?.children[index] as HTMLElement | undefined

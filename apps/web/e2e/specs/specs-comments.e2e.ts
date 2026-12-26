@@ -237,12 +237,20 @@ test('AC3, AC4: Resolve hides the highlight and Reopen brings it back; deleting 
   await editor.locator('[data-comments-filter="resolved"]').click()
   await editor.locator(`[data-comment-thread-item="${made.id}"] button`).click()
   await expect(view).toContainText(en('specs.comments.thread.resolvedBy', { name: '' }).trim())
+  // the answer takes its time, and the Editor goes on in the text: Resolve does not take the focus from there
+  await editor.route(/\/comment-threads\/[^/]+\/reopen$/, async (route) => {
+    const answer = await route.fetch()
+    await new Promise((resolve) => setTimeout(resolve, 2_000))
+    await route.fulfill({ response: answer })
+  })
   await view.locator('[data-comment-reopen]').click()
   await expect(view).toHaveAttribute('data-comment-status', 'open')
   await expect.poll(() => highlightText(editor), soon()).toBe(WORDS)
+  await selectText(editor, WORDS)
+  await expect(view.locator('[data-comment-resolve]')).toBeEnabled()
+  await holds(() => editorContent(editor).evaluate((text) => text === document.activeElement), true, 500, 'the focus in the text')
 
   // The Editor deletes the commented words: once the document is stored, the thread is orphaned with its quote
-  await selectText(editor, WORDS)
   await editor.keyboard.press('Backspace')
   await expect(highlighted(editor)).toHaveCount(0)
   await expect.poll(async () => (await threads(team, documentId))[0]!.orphanedAt !== null, { timeout: 40_000, intervals: [500] }).toBe(true)

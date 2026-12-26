@@ -14,6 +14,7 @@ import { LoadingRows } from '../shell/LoadingState'
 import { memo, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bell, Bot, Building2, CheckCheck, CreditCard, FileText, Inbox, Shield, UserRound, type LucideIcon } from 'lucide-react'
+import { hasGoneOn } from '@nexgile/ui/focus-soon'
 import { useGuestOrgs } from '../guest/orgs'
 import { PrimaryButton, SecondaryButton } from '../pages/page-parts'
 import { usePageHeadingFocus } from '../shell/page-heading'
@@ -67,8 +68,8 @@ export default function InboxPage() {
     const from = focusFrom.current
     if (from === null || inbox.loadingMore) return
     focusFrom.current = null
-    // While there is more, the button is still there and keeps the focus
-    if (inbox.hasMore) return
+    // While there is more, the button is still there and keeps the focus. So does what somebody went on to meanwhile
+    if (inbox.hasMore || hasGoneOn()) return
     const target = list.current?.querySelectorAll<HTMLElement>('[data-inbox-item]')[from]?.querySelector<HTMLElement>('a[href], button')
     if (!target) return
     // It is where the button was, so usually in view: then the page does not scroll

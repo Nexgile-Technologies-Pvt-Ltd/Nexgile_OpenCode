@@ -222,7 +222,8 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
     void reload()
     refresh()
     // the buttons that were pressed may be gone with what they were about
-    focusSoon(() => (isFocusLost() ? status.current : null))
+    // once Undo can be pressed: it is what the next Tab goes to
+    focusSoon(() => (isFocusLost() && !status.current?.querySelector(':disabled') ? status.current : null))
   }
 
   /** Sends the changes one after another; what was changed can be taken back, also when a later one failed. */

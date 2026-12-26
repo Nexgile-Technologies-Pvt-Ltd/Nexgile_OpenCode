@@ -16,6 +16,7 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { COMMENT_LIMITS, type CommentAgentRating, type CommentThreadStatus, type SpecComment, type SpecCommentThread, type ThreadQuestion } from '@nexgile/platform-client'
+import { hasGoneOn } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDate } from '../../format'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
@@ -297,7 +298,8 @@ export function ThreadView(props: ThreadViewProps) {
     if (from === null || props.busy) return
     focusFrom.current = null
     const row = statusRow.current
-    if (from !== thread.status && row && !row.contains(document.activeElement)) row.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    // whoever went on into the document while the server answered stays there
+    if (from !== thread.status && !hasGoneOn()) row?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
   }, [thread.status, props.busy])
   const resolve = (rating?: CommentAgentRating) => {
     focusFrom.current = thread.status

@@ -15,6 +15,7 @@ import { expect, test, type TestOrg } from './support/fixtures.ts'
 import { platformClient } from './support/platform.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
+import { holds } from './support/waits.ts'
 
 const membersPath = (org: { slug: string }) => `/o/${org.slug}/settings/members`
 const newEmail = () => `new-${randomBytes(4).toString('hex')}@example.test`
@@ -391,6 +392,26 @@ test('a long list pages with Load more, names that look like markup stay text, a
   await page.keyboard.press('Home')
   await expect(rows.first()).toBeFocused()
   await expect(rows.nth(1)).toHaveAttribute('tabindex', '-1')
+
+  // the last page is slow, and the person goes on to the search meanwhile: the new rows do not take the focus from there
+  await page.reload()
+  await expect(rows).toHaveCount(50)
+  await more.click()
+  await expect(rows).toHaveCount(100)
+  let answer = () => {}
+  const held = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  await page.route(`**/api/v1/orgs/${org.id}/members?*cursor=100*`, async (route) => {
+    await held
+    await route.fallback()
+  })
+  await more.click()
+  await search.click()
+  answer()
+  await expect(rows).toHaveCount(110)
+  await expect(more).toHaveCount(0)
+  await holds(() => search.evaluate((field) => field === document.activeElement), true, 500, 'the focus in the search')
   expect(dialogs).toEqual([])
 })
 

@@ -213,7 +213,8 @@ export function OutsideView({ org, project, client, view, type }: OutsideProps) 
       const words = [t(undo === null ? 'specs.demands.outside.undone' : bodies[0]!.mark === null ? 'specs.demands.outside.cleared' : 'specs.demands.outside.marked', { count: marked }), skipped > 0 ? t('specs.demands.outside.skipped', { count: skipped }) : null]
       setSaid({ words: words.filter(Boolean).join(' '), undo: marked > 0 ? undo : null })
       await rowsList.refresh()
-      focusSoon(() => (isFocusLost() ? status.current : null))
+      // once Undo can be pressed: it is what the next Tab goes to
+      focusSoon(() => (isFocusLost() && !status.current?.querySelector(':disabled') ? status.current : null))
     })
   const mark = (next: Marking) => send(batches(refsOf(chosen)).map((items) => ({ items, ...next })), undoOf(chosen))
   const listProblem = rows.error === null || rows.error === undefined ? null : demandsProblem(rows.error)

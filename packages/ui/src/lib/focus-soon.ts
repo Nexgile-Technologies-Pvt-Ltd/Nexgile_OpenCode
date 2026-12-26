@@ -18,6 +18,9 @@ export const isFocusLost = (): boolean => document.activeElement === null || doc
 /** What got the focus back by itself (`installFocusAfterLock`), until something else has it. */
 let givenBack: HTMLElement | null = null
 
+/** The person is somewhere else by now: an answer of the server does not take the focus from there. */
+export const hasGoneOn = (): boolean => !isFocusLost() && document.activeElement !== givenBack
+
 /**
  * Gives the focus to what `find` names, as soon as that is there and takes it. It gives up when the person goes on
  * (a key, a press) or when something else moved the focus.
@@ -32,7 +35,7 @@ export function focusSoon(find: () => HTMLElement | null | undefined, options?: 
     document.removeEventListener('pointerdown', stop, true)
   }
   const look = () => {
-    if (!isFocusLost() && document.activeElement !== had && document.activeElement !== givenBack) return stop()
+    if (hasGoneOn() && document.activeElement !== had) return stop()
     const target = find()
     target?.focus(options)
     if ((target && document.activeElement === target) || performance.now() > until) return stop()

@@ -16,7 +16,7 @@ import { DEFAULT_APPROVAL_POLICY, type ApprovalStep, type NotificationItem, type
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { clientOf, createSpec, expect, guardOf, openShown, specsPaths, test, userIdOf, type SpecsTeam } from './support/specs-fixtures.ts'
-import { caretAtEndOf, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
+import { caretAtEndOf, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 const LEGAL = 'member@acme.test'
@@ -244,6 +244,9 @@ test('SGN-1.2: Legal, Security and Business set up with the keyboard; each appro
   await settingsDialog(owner, 'approve-phase').locator('[data-approve-confirm]').click()
   await expect(phase(owner, 'requirements')).toHaveAttribute('data-state', 'approved')
   await expect(editor.locator('[data-approved-banner]')).toBeVisible({ timeout: 5_000 })
+  // who was writing goes on in the text, now with suggestions
+  await expect(editor.locator('[data-spec-editor]')).toHaveAttribute('data-editor-mode', 'suggesting')
+  await expect(editorContent(editor)).toBeFocused()
   expect((await approvalsOf(team, target.spec.id)).phases[0]!.approvals.map((a) => a.step?.name).sort()).toEqual(['Business', 'Legal', 'Security'])
   // Security's turn came twice (the text changed in between), and each time they were told once
   await expect.poll(async () => (await notices(team, ADMIN, 'specs.phase.step_opened')).length, { timeout: 15_000 }).toBe(2)

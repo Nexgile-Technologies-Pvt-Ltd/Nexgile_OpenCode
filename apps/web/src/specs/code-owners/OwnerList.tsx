@@ -7,6 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { X } from 'lucide-react'
 import { CODE_OWNER_LIMITS, type CodeOwner } from '@nexgile/platform-client'
+import { hasGoneOn } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -40,7 +41,7 @@ function OwnerRow({ owner, inRun, repositories, people, onChoose, onStale }: Row
   useEffect(() => {
     if (busy || !back.current) return
     back.current = false
-    field.current?.focus()
+    if (!hasGoneOn()) field.current?.focus()
   }, [busy])
   const nameOf = (p: { name: string | null }) => p.name ?? t('specs.members.unnamed')
   const known = new Set(owner.people.map((p) => p.id))

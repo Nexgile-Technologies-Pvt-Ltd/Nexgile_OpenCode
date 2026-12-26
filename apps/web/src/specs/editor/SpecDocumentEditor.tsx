@@ -196,8 +196,11 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   }
   const factsKey = `${allowed.join(',')}|${facts.locked}|${facts.readOnlyReason}|${facts.canWrite}|${facts.featureOff}|${facts.suggestReady}`
   const remembered = useMemo(() => rememberedMode(user.id, documentInfo.id), [user.id, documentInfo.id])
-  const [mode, setModeState] = useState<SpecEditorMode>(() => defaultMode(facts, remembered))
+  const [lastMode, setModeState] = useState<SpecEditorMode>(() => defaultMode(facts, remembered))
   const [chosen, setChosen] = useState<SpecEditorMode | null>(null)
+  // in the drawing that shows the change too: an approval moves whoever writes from Editing to Suggesting. A drawing
+  // between the two, in which nobody can write, takes the focus from the text, and the next words are lost
+  const mode = nextMode(lastMode, facts, chosen ?? remembered)
   const options = availableModes(facts)
   const usable = usableModes(facts)
 
