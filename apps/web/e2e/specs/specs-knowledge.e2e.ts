@@ -202,7 +202,7 @@ test('KB-1: a PNG screenshot is Ready, its description is written, found by sear
   await expect(png.locator('[data-knowledge-describe-form]')).toHaveCount(0)
   await png.locator('[data-knowledge-describe]').click()
   await png.locator('[data-knowledge-describe-text]').fill('x'.repeat(2001))
-  await expect(png.locator('[data-knowledge-describe-error]')).toHaveText('A description can be at most 2000 characters.')
+  await expect(png.locator('[data-knowledge-describe-error]')).toHaveText('A description can be at most 2,000 characters.')
   await expect(png.locator('[data-knowledge-describe-save]')).toBeDisabled()
   await expectNoSeriousViolations(page)
   const description = 'The checkout screen: the card number field, and the green Pay now button 🛒 under the total.'

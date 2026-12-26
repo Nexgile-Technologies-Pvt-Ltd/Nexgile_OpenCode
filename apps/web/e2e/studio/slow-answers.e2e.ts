@@ -33,7 +33,8 @@ test.beforeEach(async ({ page, org, consoleGuard }) => {
 test.afterEach(async ({ page, org }) => closeStudio(page.request, org))
 
 const INVOICE = { kind: 'object', id: 'invoice' } as const, REFUND = { kind: 'rule', id: 'refund-allowed' } as const
-const toast = (page: Page) => page.locator('[data-sonner-toast]')
+/** What failed is told in one of these. The person's other news (a member of another test's organisation joined) come beside it. */
+const toast = (page: Page) => page.locator('[data-sonner-toast][data-type="error"]')
 const entry = (page: Page, name: string) => page.locator(`[data-map-entry="${name}"]`)
 const row = (page: Page, name: string) => page.locator(`[data-map-row="${name}"]`)
 /** Another view of the project, by its tab. */
