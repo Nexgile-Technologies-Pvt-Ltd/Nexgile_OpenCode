@@ -1,12 +1,12 @@
 /** One case from its start to its result. */
-import { type AgentPackage, byPlace, durationMs, type PackageTest } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, byPlace, durationMs, type PackageTest, readPart, testedBy, type TestFile, TestFileSchema, withFilesAs } from '@nexgile/agent-spec/schema'
 import type { AgentStepFailure } from '../agent-step/index.ts'
 import type { Json, Problem } from '../contracts/index.ts'
 import { sum } from '../models/decimal.ts'
 import { isAway, storeError } from '../store/errors.ts'
 import { changesBetween, type Change } from './changes.ts'
 import { CannotTest, changedBy, CheckedTest, checkEnd, checkSystems, notesOn } from './check.ts'
-import type { Bench, Failure, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
+import type { Bench, Failure, GivenFiles, Judge, OpenAsk, Room, RunFacts, TestResult } from './types.ts'
 
 export interface RunTestOptions {
   judge?: Judge
@@ -21,8 +21,9 @@ const LOOK_MS = [2, 5, 10, 20, 50] as const
 
 type Answer = NonNullable<PackageTest['answers']>[number]
 
-export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest, { judge, longestMs = LONGEST_MS, signal }: RunTestOptions = {}): Promise<TestResult> {
+export async function runTest(bench: Bench, pkg: AgentPackage, written: PackageTest, { judge, longestMs = LONGEST_MS, signal }: RunTestOptions = {}): Promise<TestResult> {
   const began = performance.now()
+  const { test, files } = withNumbers(pkg, written)
   const result: TestResult = { test: test.id, title: test.title, must: test.must ?? true, result: 'could_not_run', failures: [], problem: null, step: null, notes: notesOn(test), changed: [], runId: null, areaId: null, costUsd: '0', ms: 0 }
   const over = AbortSignal.any([AbortSignal.timeout(longestMs), ...(signal ? [signal] : [])])
   let room: Room | null = null
@@ -32,7 +33,7 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
       const isForTests = bench.isForTests(connection, pkg)
       if (isForTests !== true) throw new CannotTest('not_for_tests', `The connection "${connection}" is ${isForTests === null ? 'not set up here' : 'not marked as test'}. A test never touches it.`)
     }
-    room = await bench.open(pkg, test)
+    room = await bench.open(pkg, test, files)
     result.areaId = room.areaId
     const before = await statesOf(room)
     await orderFaults(pkg, test, room)
@@ -64,6 +65,22 @@ export async function runTest(bench: Bench, pkg: AgentPackage, test: PackageTest
   }
   result.ms = Math.round(performance.now() - began)
   return result
+}
+
+/** The test as it runs: in its input, a file is a number, as in a real case. What the test expects goes by the same number. */
+function withNumbers(pkg: AgentPackage, test: PackageTest): { test: PackageTest; files: GivenFiles } {
+  const files = new Map<string, TestFile>()
+  const { kind, id } = testedBy(test)
+  const shape = { workflow: pkg.workflows, agent: pkg.agents, rule: pkg.rules, action: pkg.actions }[kind][id]?.input
+  if (!shape) return { test, files }
+  const input = withFilesAs(shape, test.input, (given) => {
+    const file = readPart(TestFileSchema, given)
+    if (!file.ok) return given
+    const number = `file-${Bun.randomUUIDv7()}`
+    files.set(number, file.value)
+    return number
+  })
+  return { test: { ...test, input: input as PackageTest['input'] }, files }
 }
 
 /** Failures of an agent that come from the vendor or the settings, and never from the package. */

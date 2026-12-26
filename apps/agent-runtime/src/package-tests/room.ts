@@ -5,9 +5,10 @@ import { sum } from '@nexgile/agent-runtime/models'
 import type { InboxClockwork } from '@nexgile/agent-runtime/people'
 import { innerRunId } from '@nexgile/agent-runtime/runs'
 import { type ApprovalRow, type AreaTx, FINAL_RUN_STATES, getApproval, getQuestion, getRun, type Kept, listAttempts, listLiveApprovals, listOpenCalls, listOpenQuestions, listRuns, listSteps, NO_WORKER, nextOfInbox, type QuestionRow, type RunSummary } from '@nexgile/agent-runtime/store'
-import type { AgentPackage } from '@nexgile/agent-spec/schema'
+import { type AgentPackage, mediaTypeOf, readPart, TestFileSchema } from '@nexgile/agent-spec/schema'
 import type { Runtime } from '../runtime.ts'
 import type { SharedTime } from './clock.ts'
+import { bytesOf, type TestFiles } from './files.ts'
 import type { OpenSystems } from './systems.ts'
 import type { RoomWorkers } from './workers.ts'
 import type { Writes } from './writes.ts'
@@ -40,6 +41,8 @@ export interface RoomParts {
   outputOf(output: Json): Json
   systems: OpenSystems
   writes: Writes
+  /** Where the agents of this test read the files that somebody gives in it. */
+  files: TestFiles
   /** Null: the package uses no functions of a worker. */
   workers: RoomWorkers | null
   /** Who starts the run, and nobody else. */
@@ -166,12 +169,31 @@ export class ProgramRoom implements Room {
         if (result.kind === 'taken') return { kind: 'taken' }
         last = result.kind === 'late' ? 'It was decided already.' : result.problem.message
       } else {
-        const result = await questions.answer({ areaId, questionId: id, person, answer: value })
+        const filled = await this.withFiles(id, person, value)
+        const result = filled.kind === 'taken' ? await questions.answer({ areaId, questionId: id, person, answer: filled.value }) : filled
         if (result.kind === 'taken') return { kind: 'taken' }
         last = result.kind === 'late' ? 'It was answered already.' : result.problem.message
       }
     }
     return { kind: 'refused', message: last }
+  }
+
+  /** Gives the files of the answer first, as the page of the question does. In a filled form, only a file has fields of its own. */
+  private async withFiles(questionId: string, person: string, value: JsonObject | null): Promise<{ kind: 'taken'; value: JsonObject | null } | Exclude<Awaited<ReturnType<Runtime['questions']['addFile']>>, { kind: 'taken' }>> {
+    const { runtime: { questions }, areaId, files } = this.parts
+    const filled: JsonObject = {}
+    for (const [field, given] of Object.entries(value ?? {})) {
+      const file = typeof given === 'object' ? readPart(TestFileSchema, given) : null
+      if (!file?.ok) {
+        filled[field] = given
+        continue
+      }
+      const added = await questions.addFile({ areaId, questionId, person, field, name: file.value.name, type: mediaTypeOf(file.value.name), bytes: bytesOf(file.value) })
+      if (added.kind !== 'taken') return added
+      files.give(areaId, added.file.id, file.value)
+      filled[field] = added.file.id
+    }
+    return { kind: 'taken', value: value && filled }
   }
 
   async forwardTo(time: Date): Promise<void> {

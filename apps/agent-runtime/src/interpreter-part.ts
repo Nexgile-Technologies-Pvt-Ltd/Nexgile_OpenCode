@@ -2,7 +2,7 @@
  * Connects the interpreter of workflows with the other parts of the program. It has to happen before the engine opens, because that lets
  * open runs go on at once.
  */
-import { agentRequests } from '@nexgile/agent-runtime/agent-step'
+import { agentRequests, type CaseFiles } from '@nexgile/agent-runtime/agent-step'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { type RulesInUseParts, StoredRulesInUse } from '@nexgile/agent-runtime/gateway'
@@ -35,6 +35,8 @@ export interface InterpreterBase {
   clock: Clock
   /** What stands around the calls of functions and the runs that a step starts, such as a recording. */
   around?: { functions(functions: Functions): Functions; runs(runs: InnerRuns): InnerRuns }
+  /** The same for the files that people gave: in the tests of a package, they stand in the test. */
+  aroundFiles?: (files: CaseFiles) => CaseFiles
 }
 
 /** What the rest of the program needs from the runs of workflows. */
@@ -51,6 +53,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const events = new StoredEventWaits({ store, engine, clock, content: base.content, keys: base.settings.encryptionKeys })
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
   const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops })
+  const files = new StoredCaseFiles({ store })
   const services: InterpreterServices = {
     ...base,
     functions: base.around?.functions(functions) ?? functions,
@@ -59,7 +62,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     rights: new StoredRights({ store, clock }),
     budgets: new StoredBudgets({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
-    files: new StoredCaseFiles({ store }),
+    files: base.aroundFiles?.(files) ?? files,
     journal, events, runs: base.around?.runs(runs) ?? runs,
     tries: new StoredTrySupport({ store, releases, content: base.content }),
   }

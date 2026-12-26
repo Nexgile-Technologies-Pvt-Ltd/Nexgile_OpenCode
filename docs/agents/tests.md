@@ -209,6 +209,37 @@ expect:
 
 All fields are in [the format](package-format.md#the-documents-of-a-test).
 
+## Files
+
+A person can give a file with an answer ([files that people give](checks.md#files-that-people-give)), and an agent reads its text. A package holds only texts, so **the test says the name of the file and its text**, and nobody makes a PDF for it:
+
+```yaml
+id: letter-in-time
+title: The device goes back when the letter names a day
+workflow: take-back
+input: { order: A-1 }
+answers:
+  - step: ask-letter
+    value:
+      letter:                               # the field of the kind "file" in the form
+        name: letter.pdf
+        text: |
+          Dear shop,
+          I send the lamp back within 14 days.
+expect:
+  result: read
+  output: ["${output.days} == 14"]
+```
+
+- **The file is given as on the page of the question.** The form holds its ending against `types` and its size against `max_bytes`, and what it refuses is a failed test. The size is that of the text here, because there is nothing else.
+- **For a photo or a scan, leave `text` out**: `{ name: damage.jpg }`. The agent then hears that the file has no text, as in production.
+- **An agent alone** gets the file in its input: `input: { letter: { name: letter.pdf, text: … } }`. So does a workflow whose input has a field with `format: file`.
+- **The text is what an agent reads.** For Markdown, HTML and tables write the file as it is. For PDF and Word write what stands in it, in a Word file with `#` before a heading: a test does not show whether our reader finds the text of your PDF. [Try that](dev.md) with the file itself.
+- **The number of a file is another one each time.** An action that gets it is compared without this field: leave it out of `with`.
+- **Everybody who may read the package sees the text**, and it goes into the release with the test. It has at most 100,000 characters, and the file of the test 1 MB. Write a made-up letter, and never a real one.
+
+All fields are in [the format](package-format.md#a-file-in-a-test).
+
 ## Your own functions
 
 A package can use [functions of your own](workers.md): for a step that calculates, a read or an action. In a test they run in the same worker as in production, and it asks the program of the tests for work in place of a Runtime. In `.nexgile-dev.yaml`:

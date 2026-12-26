@@ -2,7 +2,7 @@
  * Tests of agents (EVL-1): what a case needs around it, and what comes out. The end is read from the business systems and the ledger, never
  * from what an agent says.
  */
-import type { AgentPackage, Fault, PackageTest } from '@nexgile/agent-spec/schema'
+import type { AgentPackage, Fault, PackageTest, TestFile } from '@nexgile/agent-spec/schema'
 import type { ActionResult, AttemptState, Clock, Decimal, Json, JsonObject, Problem } from '../contracts/index.ts'
 import type { Change } from './changes.ts'
 
@@ -89,7 +89,7 @@ export interface Room {
   /** Starts what the case tests. The answer is the id of the run. */
   start(test: PackageTest): Promise<string>
   look(runId: string): Promise<Look>
-  /** Somebody with this role answers. `refused`: the Runtime does not take the answer. */
+  /** Somebody with this role answers. A file in `value` has its name and its text, as in the test. `refused`: the Runtime does not take the answer. */
   answer(ask: OpenAsk, by: { role: string; answer: 'yes' | 'no' | null; value: JsonObject | null; reason: string | null }): Promise<{ kind: 'taken' } | { kind: 'refused'; message: string }>
   /** Goes to this moment at once. Only when nothing is at work. */
   forwardTo(time: Date): Promise<void>
@@ -100,13 +100,17 @@ export interface Room {
   close(): Promise<void>
 }
 
+/** The files of the input of a test, by their numbers. */
+export type GivenFiles = ReadonlyMap<string, TestFile>
+
 /** Where tests run. */
 export interface Bench {
   /** Whether a connection of the package leads to a system for tests. Null: the bench does not know it. */
   isForTests(connection: string, pkg: AgentPackage): boolean | null
   /** Whether each room has the systems of this package for itself. Without it, cases that share a system run one after the other. */
   hasOwnSystems(pkg: AgentPackage): boolean
-  open(pkg: AgentPackage, test: PackageTest): Promise<Room>
+  /** `files`: what an agent reads under the numbers that the input of the test names. */
+  open(pkg: AgentPackage, test: PackageTest, files: GivenFiles): Promise<Room>
 }
 
 /** Answers a question about what an agent wrote with yes or no. Rejects when no model answers. */

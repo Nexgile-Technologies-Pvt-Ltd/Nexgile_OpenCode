@@ -31,7 +31,7 @@ import { keyCaller } from './http/caller.ts'
 import { requestHandler } from './http/handler.ts'
 import { RouteTable, type Route } from './http/routes.ts'
 import { createInbox } from './inbox-part.ts'
-import { connectInterpreter } from './interpreter-part.ts'
+import { connectInterpreter, type InterpreterBase } from './interpreter-part.ts'
 import { sayKeyProblem } from './keys-command.ts'
 import { keysPart } from './keys-part.ts'
 import { cleaning } from './cleaning.ts'
@@ -95,6 +95,8 @@ export interface ProgramOptions {
   aroundCalls?: GatewayParts['aroundCalls']
   /** The same for the calls to models. */
   aroundModels?: (client: ModelClient) => ModelClient
+  /** The same for the files that people gave with an answer, when an agent reads them. */
+  aroundFiles?: InterpreterBase['aroundFiles']
   /** Shorter times for the lost workers of a test. */
   workerTimes?: Partial<WorkerTimes>
   /** Shorter times for the tries of drafts in a test. */
@@ -277,7 +279,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const { part: recovery, installation, recoveries } = createRecovery({ isDevelopment: settings.development !== null, store, questions, signer: currentSigner(settings.encryptionKeys), copies, clock, log })
     const { part: actions, gateway, facts, ledger } = await createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, operators: recoveries, log, time })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: new StoredPages({ store, clock }), ownersOf: (area) => settings.areas.find(({ id }) => id === area)?.pageOwners ?? [] })
-    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, clock, ...(tape ? { around: tape } : {}) })
+    const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, clock, ...(tape ? { around: tape } : {}), ...(options.aroundFiles && { aroundFiles: options.aroundFiles }) })
     const { part: stopKeeper, switches } = createSwitches({ store, record, engine, workflows, clock, log })
     const secretsOf = eventSecrets(settings, secrets)
     // the open door for agents of other kits (ADK-7): they act through the same gateway
