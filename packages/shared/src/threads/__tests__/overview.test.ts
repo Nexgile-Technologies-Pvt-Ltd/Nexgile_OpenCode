@@ -7,6 +7,7 @@ import type { ThreadRecord, ThreadReport } from '../types.ts'
 import {
   filterCounts,
   isSnoozed,
+  isWaiting,
   matchesFilter,
   needsYouKeys,
   nestChatMarkdown,
@@ -50,11 +51,29 @@ describe('filters', () => {
   })
 
   it('shows a resolved thread only under All, and a snoozed one only under Snoozed', () => {
-    expect(matchesFilter(resolved, 'all', NOW)).toBe(true)
-    expect(matchesFilter(resolved, 'unread', NOW)).toBe(false)
-    expect(matchesFilter(snoozed, 'all', NOW)).toBe(false)
-    expect(matchesFilter(snoozed, 'needs_you', NOW)).toBe(false)
-    expect(matchesFilter(snoozed, 'snoozed', NOW)).toBe(true)
+    expect(matchesFilter(resolved, 'all', all, NOW)).toBe(true)
+    expect(matchesFilter(resolved, 'unread', all, NOW)).toBe(false)
+    expect(matchesFilter(snoozed, 'all', all, NOW)).toBe(false)
+    expect(matchesFilter(snoozed, 'needs_you', all, NOW)).toBe(false)
+    expect(matchesFilter(snoozed, 'snoozed', all, NOW)).toBe(true)
+  })
+
+  // #1721: a run on a wrong branch stayed under "Waiting on you" after its work item was run again and merged
+  it('a failed or stopped run whose work item runs again in a newer thread waits on nobody', () => {
+    const item = (id: string) => ({ id, key: id, title: id, spec: null }) as unknown as ThreadRecord['workItem']
+    const at = (hour: number) => `2026-11-10T0${hour}:00:00.000Z`
+    const first = th({ createdAt: at(1), lastReport: report('failed'), workItem: item('ALP-29'), unread: true })
+    const stopped = th({ createdAt: at(2), stopped: { reason: 'person', at: at(2) } as ThreadRecord['stopped'], workItem: item('ALP-29') })
+    const again = th({ createdAt: at(3), lastReport: report('finished'), workItem: item('ALP-29') })
+    const other = th({ createdAt: at(4), lastReport: report('failed'), workItem: item('ALP-30') })
+    const asks = th({ createdAt: at(1), running: true, needsYou: true, workItem: item('ALP-29') })
+    const threads = [first, stopped, again, other, asks]
+    expect(threads.filter(thread => isWaiting(thread, threads))).toEqual([other, asks])
+    // before the second run they do
+    expect([first, stopped].map(thread => isWaiting(thread, [thread]))).toEqual([true, true])
+    expect(filterCounts(threads, NOW)).toMatchObject({ all: 5, needs_you: 2, errors: 2, unread: 1 })
+    expect(unreadIds(threads, 'needs_you', NOW)).toEqual([])
+    expect(unreadIds(threads, 'errors', NOW)).toEqual([first.id])
   })
 
   it('Mark all as read marks the unread threads the filter shows', () => {

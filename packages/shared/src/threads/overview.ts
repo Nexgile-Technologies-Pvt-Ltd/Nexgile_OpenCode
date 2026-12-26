@@ -34,7 +34,7 @@ export type OverviewThread = Pick<
   | 'unread'
   | 'pinned'
   | 'snoozed'
-> & Partial<Pick<ThreadRecord, 'budget' | 'waitFailed' | 'asks' | 'folderRequest'>>
+> & Partial<Pick<ThreadRecord, 'budget' | 'waitFailed' | 'asks' | 'folderRequest' | 'workItem'>>
 
 export const THREAD_FILTERS = ['all', 'unread', 'needs_you', 'errors', 'snoozed'] as const
 export type ThreadFilter = (typeof THREAD_FILTERS)[number]
@@ -76,11 +76,16 @@ export function waitsOnPerson(thread: OverviewThread): boolean {
  * Whether the same work item runs in a newer thread: nobody has to answer an earlier one that failed or stopped, because
  * somebody ran its item again.
  */
-export function isRunAgain<T extends OverviewThread & Partial<Pick<ThreadRecord, 'workItem'>>>(thread: T, threads: readonly T[]): boolean {
+export function isRunAgain(thread: OverviewThread, threads: readonly OverviewThread[]): boolean {
   const item = thread.workItem?.id
   const state = threadState(thread)
   if (!item || (state !== 'failed' && state !== 'stopped')) return false
   return threads.some(other => other.id !== thread.id && other.workItem?.id === item && other.createdAt > thread.createdAt)
+}
+
+/** Whether the person has to look at the thread, among all threads of its project: the line's number, **Waiting on you** and **Needs you** all go by this. */
+export function isWaiting(thread: OverviewThread, threads: readonly OverviewThread[]): boolean {
+  return !thread.resolvedAt && waitsOnPerson(thread) && !isRunAgain(thread, threads)
 }
 
 /** An error: its latest report says it failed, or it stopped on an error. */
@@ -142,8 +147,8 @@ export function tomorrowAtNine(now: Date = new Date()): Date {
   return at
 }
 
-/** Whether a row shows under a filter. A resolved thread shows only under All; a snoozed one only under Snoozed. */
-export function matchesFilter(thread: OverviewThread, filter: ThreadFilter, now: number = Date.now()): boolean {
+/** Whether a row shows under a filter, among all threads of its project. A resolved thread shows only under All; a snoozed one only under Snoozed. */
+export function matchesFilter(thread: OverviewThread, filter: ThreadFilter, threads: readonly OverviewThread[], now: number = Date.now()): boolean {
   const snoozed = isSnoozed(thread, now)
   if (filter === 'snoozed') return snoozed
   if (snoozed) return false
@@ -153,7 +158,7 @@ export function matchesFilter(thread: OverviewThread, filter: ThreadFilter, now:
     case 'unread':
       return !!thread.unread
     case 'needs_you':
-      return waitsOnPerson(thread)
+      return isWaiting(thread, threads)
     case 'errors':
       return isThreadError(thread)
   }
@@ -163,7 +168,7 @@ export function matchesFilter(thread: OverviewThread, filter: ThreadFilter, now:
 export function filterCounts(threads: readonly OverviewThread[], now: number = Date.now()): Record<ThreadFilter, number> {
   const counts = { all: 0, unread: 0, needs_you: 0, errors: 0, snoozed: 0 }
   for (const thread of threads) {
-    for (const filter of THREAD_FILTERS) if (matchesFilter(thread, filter, now)) counts[filter]++
+    for (const filter of THREAD_FILTERS) if (matchesFilter(thread, filter, threads, now)) counts[filter]++
   }
   return counts
 }
@@ -189,7 +194,7 @@ export function overviewGroups<T extends OverviewThread>(
   filter: ThreadFilter,
   now: number = Date.now(),
 ): OverviewGroup<T>[] {
-  const shown = threads.filter(thread => matchesFilter(thread, filter, now))
+  const shown = threads.filter(thread => matchesFilter(thread, filter, threads, now))
   const byRecent = (a: T, b: T) => lastChangedAt(b).localeCompare(lastChangedAt(a))
   const groups: OverviewGroup<T>[] = []
   const pinned = shown.filter(thread => thread.pinned && !thread.resolvedAt).sort(byRecent)
@@ -208,7 +213,7 @@ export function overviewGroups<T extends OverviewThread>(
  * lands after the click stays unread.
  */
 export function unreadIds(threads: readonly OverviewThread[], filter: ThreadFilter = 'all', now: number = Date.now()): string[] {
-  return threads.filter(thread => !!thread.unread && !thread.resolvedAt && matchesFilter(thread, filter, now)).map(thread => thread.id)
+  return threads.filter(thread => !!thread.unread && !thread.resolvedAt && matchesFilter(thread, filter, threads, now)).map(thread => thread.id)
 }
 
 /** A title as **Rename…** saves it (one line, spaces collapsed), or null when it is not 1 to 80 characters. */

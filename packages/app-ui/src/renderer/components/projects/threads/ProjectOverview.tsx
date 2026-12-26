@@ -97,6 +97,7 @@ import { threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import {
   THREAD_FILTERS,
   isSnoozed,
+  isWaiting,
   lastChangedAt,
   matchesFilter,
   threadExportFileName,
@@ -104,7 +105,6 @@ import {
   tomorrowAtNine,
   unreadIds,
   validThreadTitle,
-  waitsOnPerson,
   type ThreadFilter,
 } from '@nexgile/shared/threads/overview'
 
@@ -250,11 +250,11 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
       : sort === 'created' ? (a, b) => b.createdAt.localeCompare(a.createdAt)
         : (a, b) => lastChangedAt(b).localeCompare(lastChangedAt(a)),
   )
-  const shown = threads.filter(thread => matchesFilter(thread, filter, now) && (!q || thread.title.toLowerCase().includes(q)))
+  const shown = threads.filter(thread => matchesFilter(thread, filter, threads, now) && (!q || thread.title.toLowerCase().includes(q)))
   const open = shown.filter(thread => !thread.resolvedAt)
-  const waiting = order(open.filter(waitsOnPerson))
-  const pinned = order(open.filter(thread => thread.pinned && !waitsOnPerson(thread)))
-  const rest = open.filter(thread => !thread.pinned && !waitsOnPerson(thread))
+  const waiting = order(open.filter(thread => isWaiting(thread, threads)))
+  const pinned = order(open.filter(thread => thread.pinned && !isWaiting(thread, threads)))
+  const rest = open.filter(thread => !thread.pinned && !isWaiting(thread, threads))
   const working = order(rest.filter(thread => threadState(thread) === 'working'))
   const queued = order(rest.filter(thread => threadState(thread) === 'queued'))
   const idle = order(rest.filter(thread => threadState(thread) !== 'working' && threadState(thread) !== 'queued'))
@@ -405,7 +405,7 @@ export function ProjectThreadsPanel({ workspaceId, projectSlug, projectName, sta
       {filter !== 'all' && !nothing && (
         <div className="flex min-h-9 shrink-0 items-center gap-2 border-b border-separator py-1 pr-2 pl-4 text-label-sm text-secondary" data-testid="threads-panel-filter">
           <span className="min-w-0 flex-1 truncate" role="status">
-            {threads.some(thread => matchesFilter(thread, filter, now))
+            {threads.some(thread => matchesFilter(thread, filter, threads, now))
               ? t('threads.overview.filters.showing', { filter: t(FILTER_LABEL_KEYS[filter]) })
               : t(FILTER_EMPTY_KEYS[filter])}
           </span>

@@ -89,7 +89,7 @@ import {
 } from '@/atoms/project-page'
 import { useShowSideBySide } from '@/components/projects/threads/useShowSideBySide'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
-import { isSnoozed, waitsOnPerson } from '@nexgile/shared/threads/overview'
+import { isSnoozed, isWaiting } from '@nexgile/shared/threads/overview'
 import { ProjectIcon } from '@/components/projects/ProjectIcon'
 import { useProjectActions } from '@/components/projects/ProjectActions'
 import { canDeleteProject, isProjectArchived } from '@/components/projects/project-archive'
@@ -334,7 +334,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     }
   }, [openSettings, showPanel, requestPicker, slug, name, requestFeedback, showContext, state?.pausedAt, workspaceId, t, clearGoals, goalThreads, goal])
 
-  const waiting = state ? state.threads.filter(th => !th.resolvedAt && waitsOnPerson(th) && !isSnoozed(th)).length : 0
+  const waiting = state ? state.threads.filter(th => isWaiting(th, state.threads) && !isSnoozed(th)).length : 0
 
   const newChat = useCallback(async () => {
     try {
