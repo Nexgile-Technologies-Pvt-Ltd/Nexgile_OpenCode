@@ -206,6 +206,41 @@ describe('invite and accept', () => {
       expect(await w.t.admin`select 1 from audit_events where action = 'invitation.accepted' and target_id = ${inv.invitation.id}`).toHaveLength(1)
     }
   })
+
+  test('an organisation is deleted at the same moment: whoever changes an invitation is through first, and none of the two fails', async () => {
+    const waiting = async (count: number) => {
+      const ends = Date.now() + 10_000
+      const now = async () => ((await w.t.admin`select count(*)::int as n from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`) as [{ n: number }])[0].n
+      while ((await now()) < count) {
+        if (Date.now() > ends) throw new Error(`nobody waits as the ${count}. one`)
+        await Bun.sleep(20)
+      }
+    }
+    const changes = {
+      accept: { status: 200, change: ({ bob, token }) => w.call(bob, 'POST', '/api/v1/invitations/accept', { token }) },
+      'invite again': { status: 201, change: ({ admin, orgId, email }) => w.call(admin, 'POST', `/api/v1/orgs/${orgId}/invitations`, { email, role: 'viewer' }) },
+      resend: { status: 200, change: ({ admin, orgId, id }) => w.call(admin, 'POST', `/api/v1/orgs/${orgId}/invitations/${id}/resend`) },
+      revoke: { status: 204, change: ({ admin, orgId, id }) => w.call(admin, 'DELETE', `/api/v1/orgs/${orgId}/invitations/${id}`) },
+    } satisfies Record<string, { status: number; change(on: { bob: Person; admin: Person; orgId: string; id: string; email: string; token: string }): Promise<{ status: number }> }>
+    for (const [what, { status, change }] of Object.entries(changes)) {
+      const { owner, admin, org: o } = await org()
+      const email = uniqueEmail('late')
+      const { token, invitation: { id } } = await invite(w, admin, o.id, email)
+      const bob = await w.signIn(email)
+      let answers: Array<Promise<{ status: number }>> = []
+      // Both are on their way before one of them can go on
+      await w.t.admin.begin(async (tx) => {
+        await tx`select 1 from invitations where id = ${id} for update`
+        answers = [change({ bob, admin, orgId: o.id, id, email, token })]
+        await waiting(1)
+        answers.push(w.call(owner, 'DELETE', `/api/v1/orgs/${o.id}`, { confirmSlug: o.slug }))
+        await waiting(2)
+      })
+      expect([what, ...(await Promise.all(answers)).map((answer) => answer.status)]).toEqual([what, status, 202])
+      // Afterwards there is nothing to accept any more
+      expect((await w.call(await w.signIn(email), 'POST', '/api/v1/invitations/accept', { token })).status).toBe(404)
+    }
+  }, 60_000)
 })
 
 describe('rules and limits', () => {

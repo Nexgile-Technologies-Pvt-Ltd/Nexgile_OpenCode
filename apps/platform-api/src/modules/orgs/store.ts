@@ -580,6 +580,15 @@ export class OrgStore {
     if (confirmSlug !== rows[0].slug) throw new ApiError('confirm_mismatch', "The slug you typed is not this organisation's slug.")
   }
 
+  /**
+   * The organisation stays as it is until this change of an invitation has committed; 404 when it is deleted. A deletion takes the
+   * organisation first and its invitations then, so whoever changes an invitation does the same: otherwise each waits for the other.
+   */
+  private async holdOrg(tx: OrgTx): Promise<void> {
+    const rows = await tx.named('orgs.hold')`select 1 from organizations where id = ${tx.orgId} and deleted_at is null for share`
+    if (rows.length === 0) throw new ApiError('not_found')
+  }
+
   // ---- members ----
 
   /** Locks the owner rows of the organisation (the last-owner rule): a second change of an owner waits here. */
@@ -743,6 +752,7 @@ export class OrgStore {
   async createInvitation(tx: OrgTx, actor: Actor, input: { email: string; role: InvitableRole }): Promise<{ invitation: InvitationRow; token: string }> {
     // Seats are counted one change at a time per organisation.
     await lock(tx, `orgs.seats:${tx.orgId}`)
+    await this.holdOrg(tx)
     const member = await tx.named('orgs.invite_member_check')`
       select 1 from memberships m join users u on u.id = m.user_id
       where m.org_id = ${tx.orgId} and u.primary_email = ${input.email}::citext and u.deleted_at is null`
@@ -788,6 +798,7 @@ export class OrgStore {
 
   /** Revoke an open invitation (`invitation.revoked`); 404 for one that is closed or not this organisation's. */
   async revokeInvitation(tx: OrgTx, actor: Actor, invitationId: string): Promise<void> {
+    await this.holdOrg(tx)
     const now = this.clock()
     const rows = await tx.named('orgs.invite_revoke')`
       update invitations set revoked_at = ${now} where org_id = ${tx.orgId} and id = ${invitationId} and accepted_at is null and revoked_at is null returning id`
@@ -798,6 +809,7 @@ export class OrgStore {
   /** A new token and 7 more days for an open invitation (`invitation.resent`); the old token stops working. */
   async resendInvitation(tx: OrgTx, actor: Actor, invitationId: string): Promise<{ invitation: InvitationRow; token: string }> {
     await lock(tx, `orgs.seats:${tx.orgId}`)
+    await this.holdOrg(tx)
     const rows = await tx.named('orgs.invite_lock')<{ id: string; email: string; role: InvitableRole; invited_by: string; created_at: Date; expires_at: Date }>`
       select id, email::text as email, role, invited_by, created_at, expires_at from invitations
       where org_id = ${tx.orgId} and id = ${invitationId} and accepted_at is null and revoked_at is null for update`
@@ -871,13 +883,12 @@ export class OrgStore {
       invitation.orgId,
       async (tx) => {
         await lock(tx, `orgs.seats:${tx.orgId}`)
+        await this.holdOrg(tx)
         const rows = await tx.named('orgs.accept_lock')<{ email: string; role: InvitableRole; invited_by: string; expires_at: Date; accepted_at: Date | null; revoked_at: Date | null }>`
           select email::text as email, role, invited_by, expires_at, accepted_at, revoked_at from invitations where org_id = ${tx.orgId} and id = ${invitation.id} for update`
         const inv = rows[0]
         const now = this.clock()
         if (!inv || inv.accepted_at || inv.revoked_at || inv.expires_at.getTime() <= now.getTime()) throw new ApiError('not_found')
-        const org = await tx.named('orgs.accept_org')`select 1 from organizations where id = ${tx.orgId} and deleted_at is null`
-        if (org.length === 0) throw new ApiError('not_found')
         const me = await tx.named('orgs.accept_me')<{ primary_email: string | null; email_verified: boolean }>`
           select primary_email::text as primary_email, email_verified from users where id = ${actor.userId} and deleted_at is null`
         const target = { org_id: tx.orgId, invitation_id: invitation.id }
