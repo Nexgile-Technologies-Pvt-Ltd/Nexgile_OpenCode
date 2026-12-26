@@ -19,6 +19,7 @@
  * NEXGILE_SMITHERY_REGISTRY_URL (tests point them at a local server).
  */
 
+import { networkRefusalText, refusedByNetworkRules } from '../../utils/network-refusal.ts';
 import { matchesSearchQuery, normalizeSearchText, searchItems } from '../../search/text.ts';
 import { withSearchTerms } from '../../search/term-pages.ts';
 import { withBrowseFallback } from '../../search/browse-fallback.ts';
@@ -134,6 +135,7 @@ async function fetchText(url: string, headers: Record<string, string> = {}): Pro
   } catch (e) {
     clearTimeout(timer);
     const error = e as Error & { cause?: { code?: string; message?: string } };
+    if (refusedByNetworkRules(error.message)) throw new SkillsCatalogError(networkRefusalText(url), 'network');
     const detail = error.name === 'AbortError' ? 'no answer in time' : error.cause?.code ?? error.cause?.message ?? error.message;
     throw new SkillsCatalogError(`Could not reach ${new URL(url).host} (${detail})`, 'network');
   }

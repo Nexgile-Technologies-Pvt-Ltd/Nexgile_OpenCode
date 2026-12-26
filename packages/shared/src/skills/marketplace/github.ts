@@ -13,6 +13,7 @@
  */
 
 import { createHash } from 'crypto';
+import { networkRefusalText, refusedByNetworkRules } from '../../utils/network-refusal.ts';
 import { githubApiUrl, githubRawUrl, rateLimitReset } from './catalogs.ts';
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -136,6 +137,7 @@ async function request(url: string, accept: string, opts: GitHubRequestOptions &
     response = await fetch(url, { headers, signal: withTimeout(opts.signal) });
   } catch (error) {
     if (opts.signal?.aborted) throw error;
+    if (error instanceof Error && refusedByNetworkRules(error.message)) throw new GitHubError('network', networkRefusalText(url));
     const reason = error instanceof Error ? (error as Error & { cause?: { code?: string } }).cause?.code ?? error.message : String(error);
     throw new GitHubError('network', `Could not reach GitHub: ${reason}`);
   }

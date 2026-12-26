@@ -11,6 +11,7 @@ import { dirname, isAbsolute, join } from 'path';
 import { fileURLToPath } from 'url';
 import { CONFIG_DIR } from '../config/paths.ts';
 import type { ApiSourceConfig } from '../sources/types.ts';
+import { networkRefusalText, refusedByNetworkRules } from '../utils/network-refusal.ts';
 import { BUILTIN_REGISTRY_ID, BUILTIN_REGISTRY_NAME, getBuiltinRegistry } from './builtin.ts';
 import { ID_PATTERN, isRegistryConfig, readManagedCatalogSettings } from './managed.ts';
 import { loadMarketplaceRegistries, marketplaceStateKey } from '../marketplaces/catalog.ts';
@@ -342,6 +343,7 @@ export async function fetchRegistryDocument(url: string): Promise<unknown> {
       return JSON.parse(text);
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw new Error('The registry did not answer in time');
+      if (refusedByNetworkRules((e as Error).message)) throw new Error(networkRefusalText(url));
       throw e;
     } finally {
       clearTimeout(timer);

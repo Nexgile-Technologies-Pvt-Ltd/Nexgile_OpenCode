@@ -17,7 +17,7 @@
 import { z } from 'zod';
 import { createHash } from 'node:crypto';
 import { buildSystemOneEndpoint } from './providers.ts';
-import { refusedByNetworkRules } from '../utils/network-refusal.ts';
+import { networkRefusalText, refusedByNetworkRules } from '../utils/network-refusal.ts';
 import {
   DecisionError,
   DECISION_CHOICE_MAX_OPTIONS,
@@ -386,7 +386,7 @@ export class SystemOneClient {
 
   /** The request never left: no key is wrong and the provider was not asked. */
   private networkRefusal(options: ConstructorParameters<typeof DecisionError>[2]): DecisionError {
-    return new DecisionError('unavailable', `The network rules do not let Nexgile reach ${new URL(this.endpoint).host}. Ask an admin to allow this address.`, options);
+    return new DecisionError('unavailable', networkRefusalText(this.endpoint), options);
   }
 
   private async httpError(response: Response, state: DecisionStateDigest): Promise<DecisionError> {

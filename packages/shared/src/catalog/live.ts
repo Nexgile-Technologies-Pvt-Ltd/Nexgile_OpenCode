@@ -17,6 +17,7 @@
 import { matchesSearchQuery, normalizeSearchText, searchItems } from '../search/text.ts';
 import { withSearchTerms } from '../search/term-pages.ts';
 import { withBrowseFallback } from '../search/browse-fallback.ts';
+import { networkRefusalText, refusedByNetworkRules } from '../utils/network-refusal.ts';
 import { createHash } from 'crypto';
 import { mkdirSync, readFileSync, readdirSync, renameSync, statSync, unlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
@@ -97,6 +98,7 @@ async function fetchJson(url: string, headers: Record<string, string> = {}): Pro
     response = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json', ...headers } });
   } catch (e) {
     const error = e as Error & { cause?: { code?: string; message?: string } };
+    if (refusedByNetworkRules(error.message)) throw new LiveRegistryError(networkRefusalText(url), 'network');
     const detail = error.name === 'AbortError' ? 'no answer in time' : error.cause?.code ?? error.cause?.message ?? error.message;
     throw new LiveRegistryError(`Could not reach ${new URL(url).host} (${detail})`, 'network');
   } finally {
