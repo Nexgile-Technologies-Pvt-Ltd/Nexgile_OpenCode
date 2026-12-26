@@ -133,7 +133,7 @@ import { getResizeGradientStyle } from "@/hooks/useResizeGradient"
 import { useAction, useActionLabel } from "@/actions"
 import { useFocusZone } from "@/hooks/keyboard"
 import { useFocusContext } from "@/context/FocusContext"
-import { getSessionTitle } from "@/utils/session"
+import { getSessionTitle, isListedChat } from "@/utils/session"
 import { useSetAtom } from "jotai"
 import { artifactsAtom } from "@/atoms/artifacts"
 import { latestArtifact, useOpenArtifactBeside } from "@/components/artifacts/artifact-navigation"
@@ -1606,8 +1606,8 @@ function AppShellContent({
   // Also exclude hidden sessions (mini-agent sessions) from all counts and lists
   const workspaceSessionMetas = useMemo(() => {
     const metas = Array.from(sessionMetaMap.values())
-    if (!activeWorkspaceId) return metas.filter(s => !s.hidden)
-    return metas.filter(s => !s.hidden && s.workspaceId === activeWorkspaceId)
+    if (!activeWorkspaceId) return metas.filter(isListedChat)
+    return metas.filter(s => isListedChat(s) && s.workspaceId === activeWorkspaceId)
   }, [sessionMetaMap, activeWorkspaceId])
 
   // Active sessions exclude archived - use this for all counts and filters except archived view

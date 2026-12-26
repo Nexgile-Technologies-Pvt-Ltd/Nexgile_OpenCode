@@ -90,6 +90,7 @@ import { MCP_INSTALL_ACTION, requestMcpInstall } from '@/lib/mcp-install-request
 import { OPEN_SHARED_ARTIFACT_ACTION, requestOpenSharedArtifact } from '@/components/artifacts/artifact-share'
 import { skillsAtom } from '@/atoms/skills'
 import { routeAfterSkillDelete, routeAfterSourceDelete } from './after-delete'
+import { isListedChat } from '@/utils/session'
 import {
   panelStackAtom,
   pushPanelAtom,
@@ -578,7 +579,7 @@ export function NavigationProvider({
     (filter: SessionFilter): SessionMeta[] => {
       // First filter out hidden sessions - they should never appear in any view
       const visibleSessions = sessionMetas.filter(
-        s => !s.hidden && (!workspaceId || s.workspaceId === workspaceId)
+        s => isListedChat(s) && (!workspaceId || s.workspaceId === workspaceId)
       )
 
       return visibleSessions.filter((session) => {

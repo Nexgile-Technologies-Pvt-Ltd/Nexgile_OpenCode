@@ -5,11 +5,11 @@
  */
 
 import type { SessionMeta } from '@/atoms/sessions'
-import { getSessionTitle } from '@/utils/session'
+import { getSessionTitle, isListedChat } from '@/utils/session'
 
 export function projectPageSessions(metas: Iterable<SessionMeta>, projectId: string): Array<{ id: string; name: string }> {
   return [...metas]
-    .filter(meta => meta.projectId === projectId && !meta.hidden && !meta.isArchived && !meta.parentSessionId)
+    .filter(meta => meta.projectId === projectId && isListedChat(meta) && !meta.isArchived && !meta.parentSessionId)
     .sort((a, b) => (b.lastMessageAt ?? b.createdAt ?? 0) - (a.lastMessageAt ?? a.createdAt ?? 0))
     .map(meta => ({ id: meta.id, name: getSessionTitle(meta) }))
 }

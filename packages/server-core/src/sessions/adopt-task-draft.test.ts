@@ -161,3 +161,17 @@ describe('adopt/bind route changed fields through canonical live-update mutators
     expect(calls.mode).toEqual([])
   })
 })
+
+// The plan's chat is in no list until its task is created: its answer must not light the dot of unread chats either.
+describe('getUnreadSummary', () => {
+  it('does not count the chat in which the plan of a task is still written (dev172, #1120)', () => {
+    const sm = new SessionManager()
+    const seed = (id: string, fields: object) =>
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (sm as any).sessions.set(id, { id, workspace: { id: 'ws-plan-draft' }, hasUnread: true, ...fields })
+    seed('plan', { taskDraft: true })
+    expect(sm.getUnreadSummary().byWorkspace['ws-plan-draft'] ?? 0).toBe(0)
+    seed('task', { taskDraft: false })
+    expect(sm.getUnreadSummary().byWorkspace['ws-plan-draft']).toBe(1)
+  })
+})

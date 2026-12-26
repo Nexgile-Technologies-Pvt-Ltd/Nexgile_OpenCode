@@ -84,7 +84,7 @@ import { OPEN_SPEC_PREVIEW } from '@/components/specs/SpecPreviewPanel'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { withoutRequest } from '@/lib/pending-requests'
 import { changedQueues, draftWithQueued, queuedMessagesAtom, takeAllQueuedText, takeQueuedMessage, type QueuedMessage } from '@/atoms/queued-messages'
-import { getSessionTitle } from '@/utils/session'
+import { getSessionTitle, isListedChat } from '@/utils/session'
 import { extractBadges } from '@/lib/mentions'
 import { SPEC_AGENT_ID } from '@nexgile/shared/agents'
 import { specTypeBySessionAtom } from '@/atoms/specs'
@@ -1504,7 +1504,7 @@ export default function App() {
     if (!windowWorkspaceId) return
     // The server leaves out the same ones: an archived chat keeps its state, a working one gets a new answer anyway
     const unread = [...store.get(sessionMetaMapAtom).values()]
-      .filter(meta => meta.workspaceId === windowWorkspaceId && meta.hasUnread && !meta.hidden && !meta.isArchived && !meta.isProcessing)
+      .filter(meta => meta.workspaceId === windowWorkspaceId && meta.hasUnread && isListedChat(meta) && !meta.isArchived && !meta.isProcessing)
       .map(meta => meta.id)
     const show = (hasUnread: boolean) => unread.forEach(id => updateSessionById(id, { hasUnread }))
     show(false)

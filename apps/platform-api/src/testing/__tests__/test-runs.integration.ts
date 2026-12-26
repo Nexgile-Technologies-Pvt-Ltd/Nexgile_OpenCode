@@ -733,7 +733,7 @@ describe('the CSV export', () => {
     expect(res.headers.get('content-disposition')).toBe(`attachment; filename*=UTF-8''${encodeURIComponent('Release-2.4-smoke.csv')}`)
     expect(res.headers.get('cache-control')).toBe('private, no-store')
     const lines = res.text.replace(/^\uFEFF/, '').split('\r\n')
-    expect(lines[0]).toBe('Case,Title,Steps,Result,Tester,Comment,Started,Finished,Duration (seconds)')
+    expect(lines[0]).toBe('Case,Title,Steps,Result,Tester,Comment,Started,Finished,Duration (seconds),Recorded by')
     expect(lines[1]).toContain(`${cs[0]!.key},Case 1,`)
     expect(lines[1]).toContain(`,Fail,Eddie Editor,"'=HYPERLINK(""https://evil.test"",""click"")",`)
     expect(res.text).toContain('"Line one\nLine ""two"", with a comma"')

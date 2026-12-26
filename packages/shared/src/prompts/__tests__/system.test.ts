@@ -18,6 +18,7 @@ import {
   SMALL_WINDOW_LEFT_OUT,
   APP_NAMES_LINE,
   FIGURES_LINE,
+  SETTING_PATH_LINE,
   getDateTimeContext,
   getMiniAgentSystemPrompt,
   getPermissionModesSection,
@@ -81,7 +82,8 @@ describe('system prompt guidance', () => {
     // ~360 more for the config folder's new name, ~/.nexgile-opencode (6533d119: 8 characters in each of
     // its 45 paths, most in the docs table); ~95 more for Plan asking for other commands (75a5eb07)
     // ~135 more for the figures of an answer (DeepSeek ended a chat with a table whose figures were in no output)
-    expect(lengthAsOnLinux(prompt)).toBeLessThan(25_860)
+    // ~155 more for the path of a nested setting (DeepSeek made up five of five in ten answers about a Java service)
+    expect(lengthAsOnLinux(prompt)).toBeLessThan(26_015)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {
@@ -518,7 +520,8 @@ describe('coding agent profile', () => {
     // ~40 for Plan asking for other commands (see the default prompt's budget); ~100 more for spawn_session's
     // codingMode and worktreePath (upstream v0.16.2, FND-07)
     // ~120 more for the figures of an answer (see the default prompt's budget)
-    expect(lengthAsOnLinux(coding())).toBeLessThan(16_020)
+    // ~145 more for the path of a nested setting (same)
+    expect(lengthAsOnLinux(coding())).toBeLessThan(16_165)
   })
 
   it('keeps the coding essentials', () => {
@@ -544,6 +547,11 @@ describe('coding agent profile', () => {
   it('tells both prompts to take the figures of an answer from output, not from memory', () => {
     expect(getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')).toContain(FIGURES_LINE)
     expect(coding()).toContain(FIGURES_LINE)
+  })
+
+  it('tells both prompts to read the enclosing blocks before writing the path of a nested setting', () => {
+    expect(getSystemPrompt(undefined, undefined, '/tmp/workspace', '/tmp/workspace')).toContain(SETTING_PATH_LINE)
+    expect(coding()).toContain(SETTING_PATH_LINE)
   })
 
   it('teaches the app features a coding session uses', () => {

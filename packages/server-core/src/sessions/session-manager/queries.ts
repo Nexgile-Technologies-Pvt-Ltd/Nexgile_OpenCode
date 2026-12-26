@@ -71,7 +71,8 @@ export function getSessions(this: SessionManager, workspaceId?: string): Session
 
 /**
  * Aggregate unread state across all workspaces.
- * Excludes hidden and archived sessions from counts/indicators.
+ * Excludes hidden and archived sessions from counts/indicators, and the chat in which a task's plan is still written,
+ * which no list shows either (`isListedChat` of the app).
  */
 export function getUnreadSummary(this: SessionManager): UnreadSummary {
   const byWorkspace: Record<string, number> = {}
@@ -83,7 +84,7 @@ export function getUnreadSummary(this: SessionManager): UnreadSummary {
   }
 
   for (const session of this.sessions.values()) {
-    if (session.hidden || session.isArchived) continue
+    if (session.hidden || session.taskDraft || session.isArchived) continue
     if (!session.hasUnread) continue
 
     const workspaceId = session.workspace.id

@@ -16,6 +16,9 @@ const base: ExportedExecution = {
   comment: 'Step 2 shows an error',
   startedAt: new Date('2026-12-19T10:00:00.000Z'),
   finishedAt: new Date('2026-12-19T10:03:25.400Z'),
+  recordedBy: '01a2273d-97a2-7000-9e62-918f72541c98',
+  recordedByName: 'Mia Member',
+  recordedSource: 'person',
 }
 
 /** The rows of a CSV without its byte order mark, split on CRLF outside quotes (enough for these tests). */
@@ -29,16 +32,16 @@ describe('testRunCsv', () => {
   test('a header row of the English words, then one row per execution in the order given', () => {
     const csv = testRunCsv([base, { ...base, caseNumber: 8, result: 'pass', comment: '' }])
     const [header, first, second] = rows(csv)
-    expect(header).toBe('Case,Title,Steps,Result,Tester,Comment,Started,Finished,Duration (seconds)')
-    expect(first).toBe('TC-7,Checkout keeps the cart,"1. Add two items → The cart shows 2\n2. Pay → The order is placed",Fail,Eddie Editor,Step 2 shows an error,2026-12-19T10:00:00.000Z,2026-12-19T10:03:25.400Z,205')
+    expect(header).toBe('Case,Title,Steps,Result,Tester,Comment,Started,Finished,Duration (seconds),Recorded by')
+    expect(first).toBe('TC-7,Checkout keeps the cart,"1. Add two items → The cart shows 2\n2. Pay → The order is placed",Fail,Eddie Editor,Step 2 shows an error,2026-12-19T10:00:00.000Z,2026-12-19T10:03:25.400Z,205,Mia Member')
     expect(second?.startsWith('TC-8,')).toBe(true)
     expect(second).toContain(',Pass,Eddie Editor,,')
-    expect(RUN_EXPORT_COLUMNS).toHaveLength(9)
+    expect(RUN_EXPORT_COLUMNS).toHaveLength(10)
   })
 
   test('an Untested execution of nobody: empty tester, comment, times and duration', () => {
-    const csv = testRunCsv([{ ...base, result: 'untested', testerId: null, testerName: null, comment: '', startedAt: null, finishedAt: null }])
-    expect(rows(csv)[1]).toBe('TC-7,Checkout keeps the cart,"1. Add two items → The cart shows 2\n2. Pay → The order is placed",Untested,,,,,')
+    const csv = testRunCsv([{ ...base, result: 'untested', testerId: null, testerName: null, comment: '', startedAt: null, finishedAt: null, recordedBy: null, recordedByName: null, recordedSource: null }])
+    expect(rows(csv)[1]).toBe('TC-7,Checkout keeps the cart,"1. Add two items → The cart shows 2\n2. Pay → The order is placed",Untested,,,,,,')
   })
 
   test('a comment or title that starts like a formula arrives as text, quotes and commas are quoted', () => {
@@ -61,6 +64,14 @@ describe('testRunCsv', () => {
 
   test('a tester whose name is gone is a former member', () => {
     expect(runExportValue('tester', { ...base, testerName: null })).toBe('Former member')
+  })
+
+  test('who recorded a result stands in the file, also when the case has no tester (dev172, #1120)', () => {
+    const nobody = { ...base, testerId: null, testerName: null }
+    expect(rows(testRunCsv([nobody]))[1]?.endsWith(',Mia Member')).toBe(true)
+    expect(runExportValue('recordedBy', { ...nobody, recordedSource: 'agent' })).toBe('The agent, for Mia Member')
+    expect(runExportValue('recordedBy', { ...nobody, recordedByName: null })).toBe('Former member')
+    expect(runExportValue('recordedBy', { ...nobody, result: 'untested' })).toBeNull()
   })
 
   test('the duration is whole seconds between the first and last result, never negative', () => {

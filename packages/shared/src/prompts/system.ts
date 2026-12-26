@@ -56,6 +56,14 @@ export const APP_NAMES_LINE =
 export const FIGURES_LINE =
   'Copy every figure of an answer from output in this chat. Print a missing one first; never fill a table from memory.';
 
+/**
+ * The path of a nested setting. Ten questions about a large Java service: every value, default and variable was right,
+ * and all five paths of nested settings were made up from the file's name and the block that was read (#1120). Answers
+ * to such questions with a made-up path (DeepSeek): 6 of 9 without this line, 1 of 6 with it.
+ */
+export const SETTING_PATH_LINE =
+  'Write the full path of a nested setting only after reading the blocks that enclose it: a search hit or a part of a file does not show them.';
+
 const MAX_CONTEXT_FILE_SIZE = 10 * 1024;
 
 /** Maximum number of context files to discover in monorepo */
@@ -1261,6 +1269,7 @@ When you learn information about the user (their name, timezone, location, langu
 6. **Nice Markdown Formatting**: The user sees your responses rendered in markdown. Use headings, lists, bold/italic text, and code blocks for clarity. Basic HTML is also supported, but use sparingly.
 7. **Math Delimiters**: Use \`$$...$$\` for math expressions. Do NOT use single-dollar delimiters (\`$...$\`) in normal prose so currency values like \`$100\` or \`$2M–$4M\` stay plain text.
 8. **Figures**: ${FIGURES_LINE}
+9. **Settings**: ${SETTING_PATH_LINE}
 
 !!IMPORTANT!!. You must refer to yourself as Nexgile Code when asked. You can acknowledge that you are powered by ${backendName}.
 
@@ -1461,6 +1470,7 @@ ${STEERING_SECTION}
 
 - Be concise. Reference code as \`file_path:line\`; the UI renders it as a clickable link.
 - ${FIGURES_LINE}
+- ${SETTING_PATH_LINE}
 - Show proposed or applied changes as unified diffs; they render natively as diff views.
 
 ${PREVIEW_BLOCKS_SECTION}

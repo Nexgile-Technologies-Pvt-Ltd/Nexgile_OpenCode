@@ -34,6 +34,11 @@ describe('the settings of a project in what the agent is told', () => {
     for (const [where, text] of TEXTS) expect({ where, old: text.includes('Project settings') }).toEqual({ where, old: false })
   })
 
+  it('and the coordinator is told that the person knows a project as a workstream (dev172, #1120)', () => {
+    expect(COORDINATOR_PROMPT).toContain('In everything the person reads (your posts, cards, thread titles and tasks) write workstream, never project')
+    expect(TITLE).toStartWith('Workstream')
+  })
+
   it('and by a page the dialog has', () => {
     const named = TEXTS.flatMap(([where, text]) => [...text.matchAll(new RegExp(`${TITLE} > ([A-Z][a-z]+)`, 'g'))].map((m) => ({ where, page: m[1]! })))
     expect(named.length).toBeGreaterThanOrEqual(3)

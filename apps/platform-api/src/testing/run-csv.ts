@@ -1,7 +1,8 @@
 /**
  * A test run as CSV (TST-3, `GET …/test-runs/:runId/export.csv`): every execution of the run by case number, whatever
  * the run page's filters, with the columns case, title, steps (as text, one line each: `1. action → expected`), result
- * (its English name), tester, comment, started, finished (ISO 8601, UTC) and the duration in seconds between them.
+ * (its English name), tester, comment, started, finished (ISO 8601, UTC), the duration in seconds between them and who
+ * recorded the result, which is the only name of a result whose case had no tester ("The agent, for …" for the agent's).
  *
  * The file is UTF-8 with a byte order mark, a header row and CRLF line ends, as WI-6's work item export
  * (`specs/work-items/export-csv.ts`). Each cell goes through `csvCell` (`@nexgile/shared/audit/csv`): a value starting
@@ -14,7 +15,7 @@ import { csvCell } from '@nexgile/shared/audit/csv'
 import { englishWords, type Words } from '../specs/work-items/export-csv.ts'
 import type { ExecutionRow } from './run-store.ts'
 
-export const RUN_EXPORT_COLUMNS = ['case', 'title', 'steps', 'result', 'tester', 'comment', 'started', 'finished', 'duration'] as const
+export const RUN_EXPORT_COLUMNS = ['case', 'title', 'steps', 'result', 'tester', 'comment', 'started', 'finished', 'duration', 'recordedBy'] as const
 export type RunExportColumn = (typeof RUN_EXPORT_COLUMNS)[number]
 
 const HEADER_KEYS: Readonly<Record<RunExportColumn, string>> = {
@@ -27,6 +28,7 @@ const HEADER_KEYS: Readonly<Record<RunExportColumn, string>> = {
   started: 'specs.tests.runs.export.columns.started',
   finished: 'specs.tests.runs.export.columns.finished',
   duration: 'specs.tests.runs.export.columns.duration',
+  recordedBy: 'specs.tests.runs.export.columns.recordedBy',
 }
 
 export const RESULT_KEYS: Readonly<Record<TestResult, string>> = {
@@ -38,7 +40,10 @@ export const RESULT_KEYS: Readonly<Record<TestResult, string>> = {
   invalid: 'specs.tests.runs.results.invalid',
 }
 
-export type ExportedExecution = Pick<ExecutionRow, 'caseNumber' | 'caseTitle' | 'caseSteps' | 'result' | 'testerName' | 'testerId' | 'comment' | 'startedAt' | 'finishedAt'>
+export type ExportedExecution = Pick<
+  ExecutionRow,
+  'caseNumber' | 'caseTitle' | 'caseSteps' | 'result' | 'testerName' | 'testerId' | 'comment' | 'startedAt' | 'finishedAt' | 'recordedBy' | 'recordedByName' | 'recordedSource'
+>
 
 const iso = (d: Date | string | null): string | null => (d ? new Date(d).toISOString() : null)
 
@@ -64,6 +69,11 @@ export function runExportValue(column: RunExportColumn, e: ExportedExecution, wo
     case 'duration': {
       if (!e.startedAt || !e.finishedAt) return null
       return String(Math.max(0, Math.round((new Date(e.finishedAt).getTime() - new Date(e.startedAt).getTime()) / 1000)))
+    }
+    case 'recordedBy': {
+      if (e.result === 'untested' || !e.recordedBy) return null
+      const name = e.recordedByName ?? words('specs.workItems.formerMember')
+      return e.recordedSource === 'agent' ? words('specs.tests.runs.export.agentFor').replace('{{name}}', () => name) : name
     }
   }
 }

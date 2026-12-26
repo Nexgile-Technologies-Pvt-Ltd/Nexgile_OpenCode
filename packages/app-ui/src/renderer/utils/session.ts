@@ -9,6 +9,15 @@ import type { SessionStatusId } from "../config/session-status-config"
 type SessionLike = Pick<Session, 'name' | 'preview'> & { messages?: Session['messages'] }
 
 /**
+ * Whether the lists of chats show a chat. Not the app's own ones (`hidden`), nor the chat in which the agent still
+ * writes the plan of a task (`taskDraft`): it becomes the task's chat when the task is created, and is thrown away
+ * when its window is closed. A page that was closed meanwhile left it in every list, as a second chat of that name.
+ */
+export function isListedChat(meta: Pick<SessionMeta, 'hidden' | 'taskDraft'>): boolean {
+  return !meta.hidden && !meta.taskDraft
+}
+
+/**
  * Sanitize content for display as session title.
  * Strips XML blocks (e.g. <edit_request>) and normalizes whitespace.
  */

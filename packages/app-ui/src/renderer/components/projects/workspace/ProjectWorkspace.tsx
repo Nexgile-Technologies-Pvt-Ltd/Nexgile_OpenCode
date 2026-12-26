@@ -114,6 +114,7 @@ import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
 import { goalConditionOf } from '@nexgile/shared/slash-commands/goal'
 import { notifyGoalChanged } from '@/components/editor-commands/GoalChip'
 import { getContextDisplay, getContextDisplayLabels } from '@/components/app-shell/input/context-display'
+import { isListedChat } from '@/utils/session'
 import {
   BROWSER_PANEL_WIDTH_KEY,
   PROJECT_CHAT_MIN_WIDTH,
@@ -256,7 +257,7 @@ export function ProjectWorkspace({ workspaceId, project }: { workspaceId: string
     const threadSessions = new Set((state?.threads ?? []).flatMap(th => (th.sessionId ? [th.sessionId] : [])))
     const rows: ProjectChatRow[] = []
     for (const meta of sessionMetaMap.values()) {
-      if (meta.projectId !== project.config.id || meta.hidden || meta.isArchived || meta.parentSessionId) continue
+      if (meta.projectId !== project.config.id || !isListedChat(meta) || meta.isArchived || meta.parentSessionId) continue
       if (threadSessions.has(meta.id)) continue
       rows.push({
         id: meta.id,

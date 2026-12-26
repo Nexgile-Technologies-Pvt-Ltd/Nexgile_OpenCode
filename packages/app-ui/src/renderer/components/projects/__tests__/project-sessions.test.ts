@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'bun:test'
 import { setupI18n } from '@nexgile/shared/i18n'
 import type { SessionMeta } from '@/atoms/sessions'
+import { isListedChat } from '@/utils/session'
 import { projectPageSessions } from '../project-sessions'
 
 setupI18n()
@@ -17,6 +18,14 @@ describe('projectPageSessions', () => {
       meta('helper', { parentSessionId: 'old' }), meta('elsewhere', { projectId: 'p2' }), meta('new', { lastMessageAt: 5 }),
     ]
     expect(projectPageSessions(metas, 'p1').map(s => s.id)).toEqual(['new', 'old'])
+  })
+
+  it('leaves out the chat in which the plan of a task is still written, until the task is created (dev172, #1120)', () => {
+    const plan = (taskDraft: boolean) => projectPageSessions([meta('task'), meta('plan', { taskDraft, lastMessageAt: 5 })], 'p1').map(s => s.id)
+    expect(plan(true)).toEqual(['task'])
+    expect(plan(false)).toEqual(['plan', 'task'])
+    // every other list of chats asks the same (`isListedChat`)
+    expect([{}, { hidden: true }, { taskDraft: true }].map(isListedChat)).toEqual([true, false, false])
   })
 
   it('names a chat without a name by its first words, never by its id', () => {

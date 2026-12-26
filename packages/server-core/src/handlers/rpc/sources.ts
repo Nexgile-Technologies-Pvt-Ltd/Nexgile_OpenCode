@@ -10,6 +10,7 @@ import { getCredentialManager } from '@nexgile/shared/credentials'
 import { pushTyped, type RpcServer } from '@nexgile/server-core/transport'
 import type { HandlerDeps } from '../handler-deps'
 import { testSource } from '../../sources/test-source'
+import { getMcpServersService } from './mcp-servers'
 
 /** What the source's page looks for: it then offers the sign-in instead of an error. */
 const SOURCE_NEEDS_SIGN_IN = 'Source requires authentication'
@@ -69,6 +70,8 @@ export function registerSourcesHandlers(server: RpcServer, deps: HandlerDeps): v
     const workspace = getWorkspaceByNameOrId(workspaceId)
     if (!workspace) throw new Error(`Workspace not found: ${workspaceId}`)
     const { deleteSource } = await import('@nexgile/shared/sources')
+    // The MCP Servers page's own connection and last error go with it: a new server of that name showed the old one's error
+    await getMcpServersService()?.stop(workspace.rootPath, sourceSlug)
     deleteSource(workspace.rootPath, sourceSlug)
 
     // Clean up stale slug from workspace default sources

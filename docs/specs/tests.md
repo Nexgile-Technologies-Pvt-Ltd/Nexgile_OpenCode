@@ -333,7 +333,8 @@ at most 500. A run is **Draft** when made, **In progress** once started (**Start
   `run_not_in_progress` (`details.status`).
 - **Export**: the CSV of every execution of the run, whatever the page's filters (UTF-8 with a byte order mark,
   CRLF): case, title, steps (one line each, `1. action → expected`), result, tester, comment, started, finished (ISO
-  8601, UTC) and the duration in seconds. A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return
+  8601, UTC), the duration in seconds and who recorded the result, which is the only name of a result whose case has no
+  tester ("The agent, for …" for one that the agent recorded). A cell that starts with `=`, `+`, `-`, `@`, a tab or a carriage return
   gets a leading `'`, so a spreadsheet shows it as text and never runs it as a formula. The file is named after the
   run (characters a file system refuses removed). Each download is in the audit log (`specs.test_run.exported`).
 - **Deleting** a run (a project admin, in the web app) removes it from every list with its executions; its evidence
