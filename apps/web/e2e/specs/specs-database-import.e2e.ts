@@ -94,9 +94,13 @@ test('an export becomes code of the project: what differs, what is only in the d
   // it is no repository to export to or to disconnect, and the list of those does not have it
   await expect(page.locator('[data-connected-repositories], [data-repository-picker]').getByText('database/shop')).toHaveCount(0)
 
+  // two databases of one name differ only in this
+  await expect(row(page).locator('[data-database-full-name]')).toHaveText('database/shop')
+
   // ── the Design page ──
   await openShown(page, team, designPage(team, 'DBI'), panel(page))
   await expect(panel(page).locator('[data-database-compare-state="ready"]')).toBeVisible(READ)
+  await expect(panel(page).locator('[data-database-full-name]')).toHaveText('database/shop')
   await expect(panel(page).locator('[data-database-comparison]')).toHaveAttribute('data-database-comparison', '1/1/2/1')
   const different = list(page, 'different').locator('[data-database-routine="sales.close_day"]')
   await expect(different.locator('[data-database-other]')).toHaveText('db/day.sql:2')

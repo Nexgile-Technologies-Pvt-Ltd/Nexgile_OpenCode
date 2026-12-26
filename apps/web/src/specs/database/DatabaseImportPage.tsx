@@ -33,7 +33,7 @@ import { ImportComparison, OpenList } from './DatabaseComparison'
 import { Again } from './DatabaseImports'
 import { ImportedFile } from './ImportedFile'
 import { databaseWithVersion, exportTime, importIsWorking, importProblem } from './model'
-import { DeleteImportDialog, OffNotice, PendingUpload, UploadExport } from './parts'
+import { DeleteImportDialog, ImportFullName, OffNotice, PendingUpload, UploadExport } from './parts'
 
 interface PageProps {
   org: CurrentOrg
@@ -87,7 +87,7 @@ function ImportView({ org, project, item, asked, client, onChanged }: { org: Cur
       <section aria-labelledby={`${id}-about`} className={`${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4 sm:p-5`}>
         <h2 id={`${id}-about`} className="text-label-lg font-semibold">{t('specs.database.about')}</h2>
         <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.database.readOnly')}</p>
-        {item.fullName && <p className="text-label-sm wrap-anywhere">{t('specs.database.namedAs')} <code className="font-mono" data-database-full-name="">{item.fullName}</code></p>}
+        <ImportFullName item={item} />
         {!on && <OffNotice>{t('specs.database.off')}</OffNotice>}
         <PendingUpload item={item} />
         {mayManage && (

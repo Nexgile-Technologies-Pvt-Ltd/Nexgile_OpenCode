@@ -24,7 +24,7 @@ import { databaseFilePath, databaseImportPath } from '../paths'
 import type { SpecsProblem } from '../specs-errors'
 import { Again } from './DatabaseImports'
 import { comparisonIsWorking, databasesOf, importIsWorking, importProblem, LIST_FIRST, REPOSITORY_NOTE_KEYS, routineName } from './model'
-import { PendingUpload, VersionFacts, type ImportsClient } from './parts'
+import { ImportFullName, PendingUpload, VersionFacts, type ImportsClient } from './parts'
 
 const LINK = 'font-medium text-accent underline underline-offset-4'
 
@@ -201,6 +201,7 @@ export function DatabasePanel({ orgId, orgSlug, projectId, projectKey, client }:
                 <ShellLink href={databaseImportPath(orgSlug, projectKey, item.id)} className="underline-offset-4 hover:underline"><span {...nameProps(item.name, 200)} /></ShellLink>
               </h3>
               <VersionFacts version={item.current!} />
+              <ImportFullName item={item} />
             </div>
             <PendingUpload item={item} />
             <ImportComparison key={item.current!.number} orgId={orgId} orgSlug={orgSlug} projectId={projectId} projectKey={projectKey} item={item} client={client} />

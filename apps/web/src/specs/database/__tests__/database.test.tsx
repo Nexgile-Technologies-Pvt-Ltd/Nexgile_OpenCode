@@ -37,7 +37,7 @@ import {
   REPOSITORY_NOTE_KEYS,
   routineName,
 } from '../model'
-import { PendingUpload, VersionFacts } from '../parts'
+import { ImportFullName, PendingUpload, VersionFacts } from '../parts'
 import { ImportPickError, uploadDatabaseExport, type ImportUploadProgress } from '../upload'
 
 const words = enWords as Record<string, string>
@@ -178,6 +178,11 @@ describe('words', () => {
     expect(render(<PendingUpload item={IMPORT} />)).toBe('')
     expect(render(<VersionFacts version={VERSION} />)).toContain('Version 2, PostgreSQL, 1,240 objects.')
     expect(render(<VersionFacts version={{ ...VERSION, ready: { ...VERSION.ready!, objects: 1, exportedAt: 'yesterday' } }} />)).toMatch(/1 object\.<\/p>$/)
+  })
+
+  test('#1120: two databases of one name are told apart by what documents name them', () => {
+    expect(render(<ImportFullName item={{ fullName: 'database/shop-2' }} />)).toContain('Documents and answers name it <code class="font-mono" data-database-full-name="">database/shop-2</code>')
+    expect(render(<ImportFullName item={{ fullName: null }} />)).toBe('')
   })
 
   test('when the script ran, as it wrote it; another text is no time', () => {

@@ -19,7 +19,7 @@ import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import { databaseImportPath } from '../paths'
 import { DATABASE_EXPORT_GUIDE_URL, databasesOf, IMPORT_POLL_MS, importIsWorking, importProblem } from './model'
-import { DeleteImportDialog, OffNotice, PendingUpload, UploadExport, VersionFacts, type ImportsClient } from './parts'
+import { DeleteImportDialog, ImportFullName, OffNotice, PendingUpload, UploadExport, VersionFacts, type ImportsClient } from './parts'
 
 export function DatabaseImports({ orgId, orgSlug, projectId, projectKey, client, onChanged }: {
   orgId: string
@@ -74,6 +74,7 @@ export function DatabaseImports({ orgId, orgSlug, projectId, projectKey, client,
                   <span {...nameProps(item.name, 200)} />
                 </ShellLink>
                 {item.current && <VersionFacts version={item.current} />}
+                <ImportFullName item={item} />
               </div>
               <PendingUpload item={item} />
               <div className="flex min-w-0 flex-wrap items-start gap-2">

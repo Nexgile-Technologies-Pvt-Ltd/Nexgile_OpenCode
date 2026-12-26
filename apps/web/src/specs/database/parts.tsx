@@ -27,6 +27,17 @@ export function VersionFacts({ version }: { version: CodeImportVersion }) {
   )
 }
 
+/** What documents, answers and lists of repositories call an import: two databases of the same name (`shop` and `shop-2` there) differ only in it. */
+export function ImportFullName({ item }: { item: Pick<CodeImport, 'fullName'> }) {
+  const { t } = useTranslation()
+  if (!item.fullName) return null
+  return (
+    <p className="text-label-sm wrap-anywhere text-foreground/70">
+      {t('specs.database.namedAs')} <code className="font-mono" data-database-full-name="">{item.fullName}</code>
+    </p>
+  )
+}
+
 /** The newest upload while it is no version: on its way, being read, or why it was not taken. */
 export function PendingUpload({ item }: { item: Pick<CodeImport, 'latest' | 'current'> }) {
   const { t } = useTranslation()
