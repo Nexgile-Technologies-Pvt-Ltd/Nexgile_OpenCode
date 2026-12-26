@@ -6,16 +6,20 @@
  * - The new project has the same files, says where it is from, and asks for the approvals again. An answer that got lost makes no second one.
  * - Who deleted a project finds it again on the start page, and brings it back.
  * - Refusals say what to do: a published release, and an organisation that has all its projects.
+ * - Answers that get lost: the same press once more finishes the new name, the deleting and the way back.
+ * - A release that is really published keeps the project until it is taken back.
  * - Two people at once: each keeps what they changed, and a project that somebody else deleted meanwhile is deleted.
  * - A viewer has neither the menu nor the list of deleted projects.
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { expect, test } from '../support/fixtures.ts'
+import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
+import { loseAnswers } from './support/lost-answers.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
+import { askedRelease, releasesPath } from './support/releases.ts'
 import { expectNoSidewaysScroll, leaveStudio, openStudio, studioPaths } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
@@ -179,6 +183,70 @@ test('deleted, found again on the start page, and brought back; a published rele
   await page.getByRole('button', { name: en('studio.project.deleted.bringBack') }).click()
   await expect(heading(page, 'Refund a customer')).toBeVisible()
   await expect(menu(page)).toBeVisible()
+})
+
+test('answers that get lost: the same press once more finishes what it began', async ({ page, org, consoleGuard }) => {
+  consoleGuard.allow(/ERR_FAILED|Failed to load resource/)
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
+  const itself = new RegExp(`/projects/${project.id}$`)
+  const offline = page.getByText(en('cloud.common.offline'))
+  // This view does not look by itself whether the project is still there
+  await page.goto(releasesPath(org, project))
+
+  const renamed = await loseAnswers(page, itself, 1)
+  await choose(page, 'studio.project.about.heading')
+  const about = page.getByRole('dialog', { name: en('studio.project.about.heading') })
+  // Signs out of a document that nobody sees, and that the service refuses
+  await about.getByLabel(en('studio.projects.title')).fill('\u202Bاسترداد\u202C 🧾')
+  await about.getByRole('button', { name: en('studio.project.about.save') }).click()
+  await expect(offline).toBeVisible()
+  await expect(about).toBeVisible()
+  await about.getByRole('button', { name: en('studio.project.about.save') }).click()
+  await expect(heading(page, 'استرداد 🧾')).toBeVisible()
+  expect(renamed.lost()).toBe(1)
+  await renamed.arrive()
+  // The version is as old as before
+  expect(await platformClient(page.request).call('studio.projects.get', { params: { orgId: org.id, projectId: project.id } })).toMatchObject({ version: 1, updatedAt: project.updatedAt })
+
+  const deleted = await loseAnswers(page, itself, 1)
+  await choose(page, 'studio.project.delete.menu')
+  const yes = page.getByRole('dialog').getByRole('button', { name: en('studio.project.delete.button') })
+  await yes.click()
+  await expect(offline).toBeVisible()
+  await yes.click()
+  await expect(heading(page, en('studio.project.deleted.title'))).toBeFocused()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await deleted.arrive()
+
+  const back = await loseAnswers(page, /\/bring-back$/, 1)
+  const bringBack = page.getByRole('button', { name: en('studio.project.deleted.bringBack') })
+  await bringBack.click()
+  await expect(offline).toBeVisible()
+  await bringBack.click()
+  await expect(heading(page, 'استرداد 🧾')).toBeVisible()
+  expect(back.lost()).toBe(1)
+})
+
+test('a release that is really published keeps the project until it is taken back', async ({ page, org, addMember, consoleGuard }) => {
+  test.slow()
+  consoleGuard.allow(/status of (404|409)/)
+  await signInAs(page, org.owner.email, studioPaths.home(org.slug), { fresh: true })
+  const { project, asked } = await askedRelease(page, org, addMember)
+  const client = platformClient(page.request)
+  const release = { params: { orgId: org.id, projectId: project.id, releaseId: asked.id } }
+  const { report } = await client.call('studio.releases.get', release)
+  await client.call('studio.releases.approve', { ...release, body: { words: 'I looked at the rule.', report: report!.id } })
+  const { key } = await client.call('studio.signing.get', { params: { orgId: org.id } })
+  await client.call('studio.releases.sign', { ...release, body: { keyId: key!.id } })
+
+  await page.goto(projectPath(org, project))
+  await choose(page, 'studio.project.delete.menu')
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: en('studio.project.delete.button') }).click()
+  await expect(dialog.getByText(en('studio.errors.hasReleases'))).toBeVisible()
+  await client.call('studio.releases.takeBack', { ...release, body: { words: 'Nobody needs it.' } })
+  await dialog.getByRole('button', { name: en('studio.project.delete.button') }).click()
+  await expect(heading(page, en('studio.project.deleted.title'))).toBeVisible()
 })
 
 test('on a phone and at 320 px everything has its place, and a viewer has no menu', async ({ page, org, addMember, signInAs, browser }) => {

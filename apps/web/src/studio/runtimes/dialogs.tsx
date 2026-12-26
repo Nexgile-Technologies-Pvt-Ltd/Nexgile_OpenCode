@@ -14,6 +14,7 @@ import { useSession } from '../../shell/session'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
+import { nameOf } from '../project/name'
 import { isPassing, studioProblem, untilGone } from '../studio-errors'
 
 export type RuntimeAction = 'code' | 'rename' | 'takeBack' | 'remove'
@@ -102,7 +103,7 @@ function useNameForm(first: string, send: (name: string) => Promise<void>) {
   const [error, setError] = useState<unknown>(null)
   const press = usePress()
   const submit = async () => {
-    const wanted = name.trim()
+    const wanted = nameOf(name)
     if (busy) return
     setIsMissing(wanted === '')
     if (wanted === '') return

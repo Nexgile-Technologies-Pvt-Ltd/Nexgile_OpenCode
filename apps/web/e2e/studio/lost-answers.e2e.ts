@@ -6,16 +6,15 @@
  * - Answers get lost for longer: the same press once more finishes what it began. A Runtime, a release that is taken back, a signing key, the
  *   decision about a case and a deleted set are there once, and no page blames somebody else.
  */
-import type { APIRequestContext, Page } from '@playwright/test'
-import type { StudioRelease } from '@nexgile/platform-client'
-import { expect, signInAs, signedInRequestContext, test, type TestOrg } from '../support/fixtures.ts'
+import type { Page } from '@playwright/test'
+import { expect, signInAs, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { loseAnswers, serverAway } from './support/lost-answers.ts'
 import { mapPath } from './support/map.ts'
 import { example, makeProject, projectPath } from './support/projects.ts'
-import { addReport, approveMap, filesOf, numbered, releasesPath } from './support/releases.ts'
+import { ADMIN, as, askedRelease, EDITOR, filesOf, makeKey, releasesPath } from './support/releases.ts'
 import { leaveStudio, openStudio, studioPaths } from './support/studio.ts'
 import { openCases, testsPath } from './support/tests.ts'
 import { BOOK, INVOICE, stepOf, triesPath, TryRuntime } from './support/tries.ts'
@@ -30,7 +29,6 @@ test.beforeEach(async ({ page, org, consoleGuard }) => {
 })
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
-const ADMIN = 'admin@acme.test', EDITOR = 'editor@acme.test'
 /** Not the ones of the inbox: the tests beside this one write to the same person. */
 const toasts = (page: Page) => page.locator('[data-sonner-toast][data-type="error"]')
 const dialog = (page: Page, name: string) => page.locator(`[data-settings-dialog="${name}"]`)
@@ -39,31 +37,6 @@ const release = (page: Page) => page.locator('article[data-release]')
 const said = (page: Page) => page.locator('[data-tests-done]')
 const list = (page: Page, name: string) => page.locator(`[data-case-list="${name}"]`)
 const offline = (page: Page) => expect(page.getByText(en('cloud.common.offline')).first()).toBeVisible()
-
-async function as<T>(email: string, use: (request: APIRequestContext) => Promise<T>): Promise<T> {
-  const { request } = await signedInRequestContext(email)
-  try {
-    return await use(request)
-  } finally {
-    await request.dispose()
-  }
-}
-const makeKey = (request: APIRequestContext, org: TestOrg, name: string, instead: string | null = null) =>
-  platformClient(request).call('studio.signing.setKey', { params: { orgId: org.id }, body: { heldBy: 'studio', name, instead } })
-
-/** A release of the editor that waits for the second person, in an organisation with a key. */
-async function askedRelease(page: Page, org: TestOrg, addMember: (org: TestOrg, email: string, role: 'admin' | 'editor') => Promise<unknown>): Promise<{ project: { id: string }; asked: StudioRelease }> {
-  await addMember(org, EDITOR, 'editor')
-  await addMember(org, ADMIN, 'admin')
-  await makeKey(page.request, org, 'Key of 2027')
-  return as(EDITOR, async (editor) => {
-    const project = await makeProject(editor, org, 'Refund a customer', numbered(example('refund'), '1.0.0'))
-    await as(ADMIN, (admin) => approveMap(org, project, [admin, page.request]))
-    await addReport(editor, org, project)
-    const { version } = await filesOf(editor, org, project)
-    return { project, asked: await platformClient(editor).call('studio.releases.ask', { params: { orgId: org.id, projectId: project.id }, body: { version, words: 'Refunds up to 5,000.' } }) }
-  })
-}
 
 test('while the service starts again, each page says so until it can be read', async ({ page, org }) => {
   test.slow()

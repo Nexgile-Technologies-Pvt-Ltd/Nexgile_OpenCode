@@ -161,6 +161,20 @@ describe('a page that looks for newer versions by itself', () => {
     expect(asked()).toEqual(['GET ', 'GET /versions/2/package'])
     expect([text(), store.getSnapshot().reading]).toEqual(['saved by me', false])
   })
+  test('after a change of the project the answer is a new one, also when the page was asking already', async () => {
+    const { server, store, asked } = await watched()
+    const [isAsked, answer] = [Promise.withResolvers<void>(), Promise.withResolvers<Answer>()]
+    server.project = () => (isAsked.resolve(), answer.promise)
+    const before = store.read()
+    await isAsked.promise
+    server.project = { status: 200, body: project(1, 'Renamed') }
+    const after = store.readAfter()
+    answer.resolve({ status: 200, body: project(1, 'Refund') })
+    await before
+    expect(store.getSnapshot().open?.project.title).toBe('Refund')
+    await after
+    expect([asked(), store.getSnapshot().open?.project.title, store.getSnapshot().reading]).toEqual([['GET ', 'GET '], 'Renamed', false])
+  })
 })
 
 test('a deleted project: by whom, until when it can be brought back, and the button for who may', () => {

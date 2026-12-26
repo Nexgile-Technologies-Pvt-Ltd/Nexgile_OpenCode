@@ -300,8 +300,10 @@ describe('what is refused', () => {
 
 describe('a project', () => {
   test('is described, deleted, brought back, and gone after 30 days', async () => {
-    const { id } = await project([{ path: 'policies/a.cedar', content: 'x' }])
-    expect(await inA((tx) => updateProject(env, tx, as(c.members.A.editor), id, { title: 'Refunds' }))).toMatchObject({ title: 'Refunds', description: '' })
+    const { id, updatedAt } = await project([{ path: 'policies/a.cedar', content: 'x' }])
+    // Another name is no change of the newest version, which says when and by whom the project changed last
+    w.clock.now += 60_000
+    expect(await inA((tx) => updateProject(env, tx, as(c.members.A.editor), id, { title: 'Refunds' }))).toMatchObject({ title: 'Refunds', description: '', updatedAt })
     await inA((tx) => updateProject(env, tx, as(c.members.A.editor), id, { title: 'Refunds' }))
     expect((await auditRows(w.t.admin, A, 'studio.project.described')).filter((row) => row.target_id === id).map((row) => row.details)).toEqual([{ changed: ['title'] }])
 

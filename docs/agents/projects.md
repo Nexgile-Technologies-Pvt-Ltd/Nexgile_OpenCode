@@ -11,7 +11,8 @@ with all of the words in the name or the description, and the words stand in the
 
 **Project**, beside the name, holds what a person does with the project as a whole: its name and description, [a new project from this
 one](#a-new-project-from-this-one), and [deleting it](#deleting). A Viewer does not have this menu. **Deleted projects**, below the list on the
-start page, shows those that can still be brought back.
+start page, shows those that can still be brought back. Another name is no new version: the page goes on saying when the newest version was saved,
+and by whom.
 
 The code is in `apps/platform-api/src/studio/projects`, the schemas are in `packages/platform-client/src/schemas/studio-projects.ts`, and
 the names come from [ADR 0033](../adr/0033-studio-runtime-and-adk.md).

@@ -111,7 +111,7 @@ export async function updateProject(env: StudioEnv, tx: OrgTx, actor: StudioActo
   const next = { title: to.title ?? project.title, description: to.description ?? project.description }
   const changed = (['title', 'description'] as const).filter((field) => next[field] !== project[field])
   if (changed.length > 0) {
-    await describeProject(tx, projectId, next, new Date(env.now()))
+    await describeProject(tx, projectId, next)
     await record(env, tx, actor, 'studio.project.described', projectId, { changed })
   }
   return projectJson((await findProject(tx, projectId))!)

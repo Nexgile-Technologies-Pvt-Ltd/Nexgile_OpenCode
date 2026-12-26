@@ -56,6 +56,12 @@ export class ProjectStore {
     return this.reading
   }
 
+  /** After a change of the project itself: a read that is on its way may have been answered before it. */
+  async readAfter(): Promise<void> {
+    await this.reading
+    await this.read()
+  }
+
   /** Asks without a word whether there is something newer. Nothing is drawn again when there is not. */
   look(): Promise<void> {
     if (this.reading) return this.reading

@@ -1,11 +1,13 @@
 /** A project that can be released, for the browser tests of its releases (STU-8). The test reports are made up: no model ran. */
-import type { APIRequestContext } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 import { readPackage } from '@nexgile/agent-spec/files'
 import { digestPackage } from '@nexgile/agent-spec/release'
 import { makeReport, writeReport, type TestedRun } from '@nexgile/agent-spec/test-report'
-import type { StudioMapKey, StudioProject } from '@nexgile/platform-client'
+import type { StudioMapKey, StudioProject, StudioRelease } from '@nexgile/platform-client'
+import type { TestOrg } from '../../support/fixtures.ts'
+import { signedInRequestContext } from '../../support/people.ts'
 import { platformClient } from '../../support/platform.ts'
-import { projectPath, type TextFile } from './projects.ts'
+import { example, makeProject, projectPath, type TextFile } from './projects.ts'
 import type { StudioOrg } from './studio.ts'
 
 export const HEAD = 'agent-package.yaml'
@@ -98,4 +100,32 @@ export const testsOf = (files: readonly TextFile[]): string[] => Object.keys(rea
 export async function addReport(request: APIRequestContext, org: StudioOrg, project: Project, options: Parameters<typeof reportOf>[1] = {}): Promise<void> {
   const report = await reportOf((await filesOf(request, org, project)).files, options)
   await platformClient(request).call('studio.releases.addReport', { params: { orgId: org.id, projectId: project.id }, body: { content: report.toString('base64') } })
+}
+
+export const ADMIN = 'admin@acme.test', EDITOR = 'editor@acme.test'
+
+/** Somebody else works with the service, without a page. */
+export async function as<T>(email: string, use: (request: APIRequestContext) => Promise<T>): Promise<T> {
+  const { request } = await signedInRequestContext(email)
+  try {
+    return await use(request)
+  } finally {
+    await request.dispose()
+  }
+}
+export const makeKey = (request: APIRequestContext, org: TestOrg, name: string, instead: string | null = null) =>
+  platformClient(request).call('studio.signing.setKey', { params: { orgId: org.id }, body: { heldBy: 'studio', name, instead } })
+
+/** A release of the editor that waits for the second person, in an organisation with a key. */
+export async function askedRelease(page: Page, org: TestOrg, addMember: (org: TestOrg, email: string, role: 'admin' | 'editor') => Promise<unknown>): Promise<{ project: { id: string }; asked: StudioRelease }> {
+  await addMember(org, EDITOR, 'editor')
+  await addMember(org, ADMIN, 'admin')
+  await makeKey(page.request, org, 'Key of 2027')
+  return as(EDITOR, async (editor) => {
+    const project = await makeProject(editor, org, 'Refund a customer', numbered(example('refund'), '1.0.0'))
+    await as(ADMIN, (admin) => approveMap(org, project, [admin, page.request]))
+    await addReport(editor, org, project)
+    const { version } = await filesOf(editor, org, project)
+    return { project, asked: await platformClient(editor).call('studio.releases.ask', { params: { orgId: org.id, projectId: project.id }, body: { version, words: 'Refunds up to 5,000.' } }) }
+  })
 }

@@ -160,7 +160,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   const isDeleted = reasonOf(error) === 'project_deleted'
   const bringBack = async () => {
     await client.call('studio.projects.bringBack', { params: { orgId: org.orgId, projectId } })
-    await store.read()
+    await store.readAfter()
   }
   return (
     <div className="flex min-h-full min-w-0 flex-col font-sans text-foreground min-[50rem]:h-full" data-studio-project={projectId} data-ready={open && !isDeleted ? '' : undefined}>
@@ -178,7 +178,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
       {open && !isDeleted && (
         <OpenProjectView
           open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onReload={() => store.read()} history={history}
-          menu={mayEdit && <ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} project={open.project} version={open.version} onChanged={() => store.read()} />}
+          menu={mayEdit && <ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} project={open.project} version={open.version} onChanged={() => store.readAfter()} />}
         />
       )}
     </div>

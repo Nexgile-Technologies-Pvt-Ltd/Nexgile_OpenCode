@@ -93,9 +93,10 @@ export async function insertProject(tx: OrgTx, p: { id: string; title: string; d
     values (${p.id}, ${tx.orgId}, ${p.title}, ${p.description}, 1, ${size.count}, ${size.sizeBytes}, ${size.sizeBytes}, ${p.userId}, ${p.at}, ${p.at})`
 }
 
-export async function describeProject(tx: OrgTx, id: string, to: { title: string; description: string }, at: Date): Promise<void> {
+/** Another name is no new version: when the project changed last, and by whom, stays what the newest version says. */
+export async function describeProject(tx: OrgTx, id: string, to: { title: string; description: string }): Promise<void> {
   await tx.named('studio.projects.describe')`
-    update studio_projects set title = ${to.title}, description = ${to.description}, updated_at = ${at} where org_id = ${tx.orgId} and id = ${id}`
+    update studio_projects set title = ${to.title}, description = ${to.description} where org_id = ${tx.orgId} and id = ${id}`
 }
 
 /** Deletes the project (`by` set) or brings it back. */

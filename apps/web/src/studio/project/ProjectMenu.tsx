@@ -19,6 +19,7 @@ import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { WordsField } from '../release/parts'
 import { studioProblem, untilGone } from '../studio-errors'
+import { nameOf, textOf } from './name'
 
 export type ProjectAction = 'describe' | 'copy' | 'delete'
 
@@ -46,7 +47,7 @@ function AboutDialog({ name, heading, text, button, title: first, description: b
   const field = useRef<HTMLInputElement>(null)
   const press = usePress()
   const submit = async () => {
-    const wanted = title.trim()
+    const wanted = nameOf(title)
     if (busy) return
     setIsMissing(wanted === '')
     if (wanted === '') return field.current?.focus()
@@ -54,7 +55,7 @@ function AboutDialog({ name, heading, text, button, title: first, description: b
     setBusy(true)
     setError(null)
     try {
-      await send({ title: wanted, description: description.trim() })
+      await send({ title: wanted, description: textOf(description) })
     } catch (caught) {
       setError(caught)
       setBusy(false)
@@ -69,7 +70,7 @@ function AboutDialog({ name, heading, text, button, title: first, description: b
     >
       {text && <p className="text-label-sm text-secondary">{text}</p>}
       <TextField
-        ref={field} id="studio-project-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={L.title} autoFocus autoComplete="off"
+        ref={field} id="studio-project-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={L.title} dir="auto" autoFocus autoComplete="off"
         error={isMissing ? t('studio.projects.titleMissing') : null} onChange={(event) => { setTitle(event.target.value); setIsMissing(false) }}
       />
       <WordsField name="project-description" label={t('studio.project.about.description')} hint={t('studio.project.about.descriptionHint')} value={description} maxLength={L.description} onChange={setDescription} disabled={busy} />

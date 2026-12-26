@@ -12,6 +12,7 @@ import { useOnce } from '../once'
 import { studioProjectPath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import { BEGINNINGS, filesOf, type Beginning } from './beginning'
+import { nameOf } from './name'
 
 export function BeginningChoice({ chosen, disabled, onChoose }: { chosen: Beginning; disabled: boolean; onChoose(beginning: Beginning): void }) {
   const { t } = useTranslation()
@@ -52,7 +53,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
   const once = useOnce()
   const press = usePress()
   const make = async () => {
-    const wanted = title.trim()
+    const wanted = nameOf(title)
     if (busy) return
     setIsMissing(wanted === '')
     if (wanted === '') return field.current?.focus()
@@ -84,7 +85,7 @@ export function NewProjectDialog({ client, orgId, orgSlug, onClose }: { client: 
       actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy}>{t('studio.projects.make')}</PrimaryButton></>}
     >
       <TextField
-        ref={field} id="studio-project-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={STUDIO_PROJECT_LIMITS.title} autoFocus autoComplete="off"
+        ref={field} id="studio-project-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={STUDIO_PROJECT_LIMITS.title} dir="auto" autoFocus autoComplete="off"
         error={isMissing ? t('studio.projects.titleMissing') : null} onChange={(event) => { setTitle(event.target.value); setIsMissing(false) }}
       />
       <BeginningChoice chosen={beginning} disabled={busy} onChoose={setBeginning} />
