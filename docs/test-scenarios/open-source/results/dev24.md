@@ -5,23 +5,23 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-49 pages pass, 49 were repaired, 0 are blocked, 76 are not checked yet.
+60 pages pass, 51 were repaired, 0 are blocked, 63 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 143 of 149 | 8 of 16 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 146 of 149 | 8 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 14 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 253 of 313 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 253 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 138 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 4 of 10 | 77 of 124 | 46 of 152 |
-| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 20 of 96 | 0 of 0 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 6 of 10 | 112 of 124 | 82 of 152 |
+| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 96 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 26 of 110 | 0 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 32 of 110 | 0 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 6 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 29 of 72 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 32 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 44 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -121,6 +121,24 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | [specs/ai-features](../../../../docs/specs/ai-features.md) | fixed (`470367c67`) | Test sets for an AI's answers: import and versions, runs, comparisons, thresholds, the questions on AI behaviour and its draft by the agent, roles, a Viewer's downloads; the download gave the cases of an old version and is repaired |
 | [specs/mcp](../../../../docs/specs/mcp.md) | fixed (`9a5eb52ee`) | All 52 tools called, 50 calls at once, OAuth, viewer token refused five changes; an inserted sentence now keeps its space |
 | [specs/connect-coding-agents](../../../../docs/specs/connect-coding-agents.md) | fixed (`f319488ea`) | All ten clients in both forms, the skill download, a viewer's page; Claude Code took OPS-21 from item to pull request in 57 s; the link tool now answers the item's version |
+| [specs/question-sets](../../../../docs/specs/question-sets.md) | fixed (`1b60f5364`) | Set of four kinds of questions sent to a member, the viewer, two outsiders and passed on: odd addresses, the same answer twice, empty, negative and huge numbers, half answered on a second device, answers against each other (open point made by itself), an answer while a requirement is suggested, remind, close, reopen, person taken out; outsiders and strangers get 404, viewer and commenter 403. An address the server refuses is now said at its field and a person who cannot be asked is named. |
+| [specs/expert-interviews](../../../../docs/specs/expert-interviews.md) | pass | Interview about zOS-Tools-and-Toys/editmacs with the expert who retires on a phone: six questions of the agent, one removed, one of ours; choice, own words, later, I do not know, a German answer and a trap; one follow-up; nine sentences, one refused, the rest suggested in documents; the question passed on; all eight claims about the code right; other people get 404. |
+
+## Approval and rules: signatures, publishing, labels, personal data, controls, audit
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/approvals](../../../../docs/specs/approvals.md) | pass | three steps side by side and in turn with roles and people, text changed while approving, sent back, templates with odd names and meanings, live in other people's pages, as admin, editor, commenter, viewer, guest and another organisation |
+| [specs/signatures](../../../../docs/specs/signatures.md) | pass | a member and a guest sign after signing in again, text changed in the middle signs nothing, withdrawn on reopening, the check and the exports as Markdown, PDF and zip agree with sha256sum |
+| [specs/publishing](../../../../docs/specs/publishing.md) | pass | Confluence and SharePoint: accounts with too many or too few rights refused, every and only chosen specs, a page edited or deleted there, tried again, stopped, set to nowhere; the PDF there read; editor sees no buttons |
+| [specs/change-requests](../../../../docs/specs/change-requests.md) | pass | written, sent, taken back, accepted and refused at the same moment, postponed by a guest, reopened for a request and done by itself or by hand, odd numbers and days refused, list by quarter and CSV |
+| [specs/confidentiality-labels](../../../../docs/specs/confidentiality-labels.md) | pass | all four rules on uploaded files and one label inside a Word file; a chat whose file got a stricter rule; what is not copied is gone from list, search and store; the order; a viewer reads the rules; the runner test that no model request has the text |
+| [specs/personal-data](../../../../docs/specs/personal-data.md) | pass | a workbook with a hidden sheet and a cell comment cleaned kind by kind, a reason with an address refused; two people change the rules at once; hidden or refused in comments, edits, questions, notes, items, cases and open points; a typed note leaves the search |
+| [specs/restricted-sources](../../../../docs/specs/restricted-sources.md) | pass | a contract only two of six people may read: the agent's suggestion waits, left out and written without it, sent anyway with the mark; pull request and Word file ask before they leave; only an Admin takes the mark away with a reason |
+| [specs/controls](../../../../docs/specs/controls.md) | pass | a list of the organisation used by two projects and one of the project from a file; proofs as link, file and document, ended, renewed and deleted; every state, gaps, changed words that still hold, the auditor's Word and CSV the same byte for byte |
+| [specs/demands](../../../../docs/specs/demands.md) | fixed (`6d474dd24`) | a contract with a trap sentence, German and Arabic clauses and an Excel tender read by the agent and by hand; answers, two people at once, many at once with undo, both exports with formulas and hidden rows, named people, a new version, outside the contract |
+| [cloud/audit-log](../../../../docs/cloud/audit-log.md) | pass | search by person, action, target and outcome, odd dates refused; 8,791 events exported as JSON Lines and CSV, verified, three forged copies found out; no address or name in it; editor, viewer and another organisation refused |
+| [cloud/security](../../../../docs/cloud/security.md) | pass | headers, cookie, storage and the refusal of cross-site calls by hand; the browser's security, audit and activity tests, where the one that reads test-only reports needs a development build |
 
 ## Knowledge: files, document systems, sources, feedback, designs in Figma, old specs
 
