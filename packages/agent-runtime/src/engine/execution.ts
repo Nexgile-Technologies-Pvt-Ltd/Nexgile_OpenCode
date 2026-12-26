@@ -8,11 +8,12 @@ import { isKeyAway } from '../keys/not-here.ts'
 import { isDown } from '../store/index.ts'
 import type { AtWork } from './at-work.ts'
 import type { History, Kept } from './history.ts'
+import { NoRoom, waitForRoom } from './large.ts'
 import { refusedCode, type Patiently } from './outage.ts'
 import { LONGEST_TIMER_MS, type CompleteSettings } from './settings.ts'
-import { asStep } from './step-at-work.ts'
+import { asStep, Attempt } from './step-at-work.ts'
 import type { EngineTables } from './tables.ts'
-import type { KeptValue, Values } from './values.ts'
+import { type KeptValue, sizeOf, type Values } from './values.ts'
 import type { Waits } from './waits.ts'
 
 /** The part of a program that runs one after the other: the program itself, or one branch of `all`. */
@@ -37,6 +38,8 @@ export interface ExecutionTools {
   atWork: AtWork
   /** The reason for which a run was canceled, or null when it is not. */
   canceled(runId: string): Promise<string | null>
+  /** A run holds so many bytes more. */
+  onGrown(runId: string, bytes: number): void
   /** A step answered after its time, or after its run was canceled. */
   onLetGo(runId: string, code: string): void
   onLate(late: { runId: string; step: string; attempt: number; lateByMs: number; ended: 'with_a_result' | 'with_an_error' }): void
@@ -50,15 +53,20 @@ interface Wanted {
 
 const branches = new AsyncLocalStorage<Branch>()
 const LONGEST_BACKOFF_MS = 3_600_000
+/** A run that has done nothing for so long only waits. */
+const RESTS_AFTER_MS = 1_000
 const never = <T>(): Promise<T> => new Promise<T>(() => {})
 
 /** `isAway`: what it needs is away for now. With `nothingHappened`, that is no failure. */
-type Tried = { ok: true; value: Json } | { ok: false; code: StepFailure; message: string; nothingHappened: boolean; isAway?: boolean }
+type Tried = { ok: true; value: Json } | { ok: false; code: StepFailure; message: string; nothingHappened: boolean; isAway?: boolean; hasNoRoom?: boolean }
 
 /** The run only waits, or the database did not take what it did, and no program holds it any more: this execution is over without an end of the run. */
 export class LeftTheMemory extends Error {
   override readonly name = 'LeftTheMemory'
 }
+
+/** The memory is too full for the run (`room.ts`). It is still a run of this program, which goes on with it when there is room. */
+export class MadeRoom extends LeftTheMemory {}
 
 /** What an execution does now. */
 export interface Activity {
@@ -84,6 +92,12 @@ export class Execution implements DurableContext {
   private canceled: RunCanceled | undefined
   /** Another worker has the run, or nobody for now. */
   private handedOver = false
+  /** Aborts when the run leaves the memory. */
+  private readonly left = new AbortController()
+  /** No new step begins, and the run leaves when nothing of it is at work. */
+  private makesRoom = false
+  /** Attempts of steps, each from its begin until the library has its result. */
+  private busy = 0
   private readonly local = new AbortController()
   private readonly steps = new Map<string, Promise<Kept>>()
   private readonly waiting = new Set<string>()
@@ -125,9 +139,37 @@ export class Execution implements DurableContext {
   }
 
   /** The run has left the memory: whatever the program holds of it can go. */
-  leave(): void {
+  leave(why = new LeftTheMemory()): void {
     this.handedOver = true
-    this.end(new LeftTheMemory())
+    this.left.abort()
+    this.end(why)
+  }
+
+  makeRoom(): void {
+    this.makesRoom = true
+    this.leaveWhenDone()
+  }
+
+  rests(): boolean {
+    return this.busy === 0 && performance.now() - this.movedAt >= RESTS_AFTER_MS
+  }
+
+  private leaveWhenDone(): void {
+    if (!this.makesRoom || this.busy > 0 || this.isOver) return
+    this.leave(new MadeRoom())
+    this.tools.waits.leave(this.runId)
+  }
+
+  /** An attempt of a step is at work until its end is called. */
+  private works(): Attempt {
+    const attempt = new Attempt()
+    this.busy++
+    attempt.whenOver(this.tools.atWork.begin())
+    attempt.whenOver(() => {
+      this.busy--
+      this.leaveWhenDone()
+    })
+    return attempt
   }
 
   isUndone(key: string): boolean {
@@ -183,14 +225,15 @@ export class Execution implements DurableContext {
     const { branch } = this
     let step = this.steps.get(key)
     if (!step) {
-      let end = () => {}
-      const attempts = () => this.attempts(key, work, options, () => (end = this.tools.atWork.begin()))
-      step = this.record(stepName(key), attempts, () => end())
+      let atWork: Attempt | undefined
+      const attempts = () => this.attempts(key, work, options, () => (atWork = this.works()))
+      step = this.record(stepName(key), attempts, () => atWork?.end())
       this.steps.set(key, step)
     }
     const kept = await step
     branch.time = Math.max(branch.time, kept.t)
     if ('error' in kept) throw new StepFailed(key, kept.error.code, kept.error.reason, kept.error.attempts)
+    if (this.handedOver) return never()
     return (await this.tools.values.load(this.runId, kept)) as T
   }
 
@@ -240,7 +283,7 @@ export class Execution implements DurableContext {
   private async record(name: string, body: () => Promise<Kept>, written: () => void = () => {}): Promise<Kept> {
     if (this.canceled) throw this.canceled
     // The process ends, or another one has the run: whoever goes on with it does this step
-    if (this.handedOver) return never()
+    if (this.handedOver || this.makesRoom) return never()
     const found = this.history.find(name)
     if (found) return found
     if (this.tools.closing.aborted) return never()
@@ -260,11 +303,13 @@ export class Execution implements DurableContext {
     try {
       // The library waits by itself while the database is away. It gives up when a database is there and does not let it write: then once more,
       // with the result that there is already
-      return await this.tools.patiently(() => DBOS.runStep(make, { name }))
+      const kept = await this.tools.patiently(() => DBOS.runStep(make, { name }))
+      if (!('error' in kept)) this.tools.onGrown(this.runId, sizeOf(kept))
+      return kept
     } catch (err) {
       // Only the library throws here, or our own tables: what a step throws is a kept result. The library stops an execution that
       // may not write any more. The run was canceled, or another worker has it: only the database knows which
-      if (this.tools.closing.aborted || this.handedOver) return never()
+      if (this.tools.closing.aborted || this.handedOver || this.makesRoom) return never()
       let reason: string | null
       try {
         reason = await this.tools.canceled(this.runId)
@@ -365,16 +410,23 @@ export class Execution implements DurableContext {
     return watched ? AbortSignal.any([watched, this.local.signal]) : this.local.signal
   }
 
-  private async attempts(key: string, work: StepWork<Json>, options: StepOptions, begin: () => () => void): Promise<Kept> {
+  private async attempts(key: string, work: StepWork<Json>, options: StepOptions, begin: () => Attempt): Promise<Kept> {
     const { tables, settings } = this.tools
     const canceled = this.cancelSignal()
     const holder = requireOwnerXid(this.runId)
     let awayInARow = 0
+    let next: Attempt | undefined
     for (;;) {
       canceled.throwIfAborted()
       // Between two attempts, the next worker can go on as well
-      if (this.tools.closing.aborted) return never()
-      const end = begin()
+      if (this.tools.closing.aborted) {
+        next?.end()
+        return never()
+      }
+      // The library writes nothing for this error, and lets go of the step
+      if (this.handedOver || this.makesRoom) throw new DBOSWorkflowConflictError(this.runId)
+      const now = next ?? begin()
+      next = undefined
       const asked = performance.now()
       const begun = await tables.beginStep(this.runId, key, settings.workerId, holder)
       // A worker that stood still for so long that the others took its runs must not begin what they have done. It can stand still here too.
@@ -388,7 +440,7 @@ export class Execution implements DurableContext {
         await tables.endStep(this.runId, key, attempt, { error: reason, final: true })
         return this.failure('error', reason, attempt)
       }
-      let tried = await this.attempt(key, work, attempt, interruptions, options.timeoutMs, canceled)
+      let tried = await this.attempt(key, work, { attempt, interruptions, now }, options.timeoutMs, canceled)
       if (tried.ok) {
         try {
           const kept = await this.tools.values.keep(this.runId, tried.value)
@@ -405,16 +457,25 @@ export class Execution implements DurableContext {
       await tables.endStep(this.runId, key, attempt, { error: tried.message, final, isAway })
       if (final) return this.failure(tried.code, tried.message, failures + 1)
       // A close does not wait for the pause: whoever goes on with the run makes the next attempt
-      end()
+      now.end()
+      if (isAway && tried.hasNoRoom) {
+        // it is at work again while it stands in the line, and has its room when it begins
+        next = begin()
+        await waitForRoom(next)
+        // the run may be canceled since, or the program ends: the next round gives the place back then
+        continue
+      }
       awayInARow = isAway ? awayInARow + 1 : 0
       // many runs wait for the same: they do not all come back at the same moment
       const wait = isAway ? notNowPauseMs(awayInARow) * (0.5 + Math.random() / 2) : Math.min(options.backoffMs * 2 ** failures, LONGEST_BACKOFF_MS)
-      await asStep({ runId: this.runId, key }, () => pause(settings.clock, wait, canceled))
+      await asStep({ runId: this.runId, key }, () => pause(settings.clock, wait, AbortSignal.any([canceled, this.left.signal]))).catch((err: unknown) => {
+        if (!this.handedOver) throw err
+      })
     }
   }
 
   /** One attempt, for as long as its time allows. A result that comes later is dropped and noted. */
-  private async attempt(key: string, work: StepWork<Json>, attempt: number, interruptions: number, timeoutMs: number, canceled: AbortSignal): Promise<Tried> {
+  private async attempt(key: string, work: StepWork<Json>, { attempt, interruptions, now }: { attempt: number; interruptions: number; now: Attempt }, timeoutMs: number, canceled: AbortSignal): Promise<Tried> {
     const time = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     let stop = () => {}
@@ -430,14 +491,16 @@ export class Execution implements DurableContext {
       )
     })
     const working = Promise.resolve()
-      .then(() => asStep({ runId: this.runId, key }, () => work(attempt, AbortSignal.any([canceled, time.signal]), interruptions)))
+      .then(() => asStep({ runId: this.runId, key }, () => work(attempt, AbortSignal.any([canceled, time.signal]), interruptions), now))
       .then(
         (value): Tried => {
           const problem = notJson(value)
           return problem === null ? { ok: true, value } : { ok: false, code: 'not_json', message: `Its result cannot be kept: ${problem}`, nothingHappened: false }
         },
         // an error of the store proves nothing by itself: work that may have changed something throws `NotNow` when it knows
-        (err: unknown): Tried => ({ ok: false, code: 'error', message: errorText(err), nothingHappened: NothingHappened.is(err) || NotNow.is(err), isAway: NotNow.is(err) || isDown(err) || isKeyAway(err) }),
+        (err: unknown): Tried => ({
+          ok: false, code: 'error', message: errorText(err), nothingHappened: NothingHappened.is(err) || NotNow.is(err), isAway: NotNow.is(err) || isDown(err) || isKeyAway(err), hasNoRoom: err instanceof NoRoom,
+        }),
       )
     const first = await Promise.race([working, over])
     clearTimeout(timer)

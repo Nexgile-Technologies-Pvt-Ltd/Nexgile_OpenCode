@@ -96,7 +96,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | What can still happen | What you can do |
 | --- | --- |
 | A business system stands still, and the work that needs it waits (D2) | Nothing is lost, it goes on afterwards. Decide who does urgent cases by hand |
-| Many very large answers at the same moment fill the memory (D1) | Give the program a limit of memory, and let it start anew by itself. Its runs go on where they were |
+| Many very large answers at the same moment make all runs slow, and could still fill the memory (D1) | Only a few of them [are in the memory at the same time](engine.md#runs-that-hold-much), and the others wait. Give the program a limit of memory all the same, and let it start anew by itself. Its runs go on where they were |
 | You press stop, and one action is at the business system already. It comes to its end there (D4) | Look into the record of the run: it says what was done. [Take it back](gateway.md#taking-an-action-back) there if you must |
 | An old backup is brought back. Then an access key that you took back opens again, a stop is gone, and somebody has a role that they lost. When the object store came back with it, the Runtime does not notice by itself (D5) | Go through [what else is older](restore.md#what-else-is-older-now) before you open an area. Let two people bring a backup back |
 

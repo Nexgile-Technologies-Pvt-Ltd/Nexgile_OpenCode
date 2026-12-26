@@ -58,6 +58,19 @@ Kubernetes ends all processes of a container together when they have more than `
 
 A container with 1 GiB, whose Runtime has 350 MB, leaves about 580 MB for them. If people hear that a document is too large which they have to use, give the container more memory. This works on Linux, where the system tells how much memory a container has.
 
+## Reads that bring very much
+
+A read may bring up to 10 MB, and a run holds what it has read until it ends. So the runs of one program [hold 150 MB together](engine.md#runs-that-hold-much), only three large answers are looked at, at the same time, and what does not fit waits.
+
+Measured with the real program in a container with 1 GiB (1,074 MB), all runs of a line begun at the same moment:
+
+| Runs | Each of them reads | All were done after | Most memory | Slowest answer to somebody else |
+| --- | --- | ---: | ---: | ---: |
+| 20, and we ended the program hard twice in the middle | 3 lists of 50,000 rows, 7.8 MB each | 6.7 minutes | 961 MB | 3.0 seconds |
+| 10 | 3 lists of 130,000 short rows, 9 MB each | 4.4 minutes | 955 MB | 3.9 seconds |
+
+No run failed, and the system never had to end the program. So such runs do not need more memory. They need time: one such list takes five to nine seconds of a processor, and everything else is slower meanwhile. A read that asks the system only for the rows and fields that the case needs helps more than a larger machine.
+
 ## What takes the time
 
 - **The model.** The Runtime waits for it without using a processor. That is why one processor can have hundreds of cases at work at once.

@@ -5,6 +5,7 @@
  */
 import type { z } from 'zod'
 import type { JsonObject, ToolCall, ToolOutcome } from '../../contracts/index.ts'
+import { NoRoom } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
 import { checkWay, cleaned, readable, usableSecret } from '../access.ts'
 import { Deadline, paused, within } from '../deadline.ts'
@@ -242,7 +243,7 @@ export class HttpWay<S extends WaySettings> {
         if (response.status !== 401 || !access?.isRenewable || refused !== null) throw failure
         refused = access.secret
       } catch (error) {
-        if (error instanceof CallFailure) throw error
+        if (error instanceof CallFailure || error instanceof NoRoom) throw error
         signal.throwIfAborted()
         throw networkFailure(error, system)
       } finally {

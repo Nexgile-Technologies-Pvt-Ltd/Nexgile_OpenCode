@@ -38,6 +38,8 @@ function write(log: Log, notice: EngineNotice): void {
       return log.warn('engine_waits_for_the_object_store', { objectStore: notice.why })
     case 'run_let_go':
       return log.warn('run_goes_on_later', { run: notice.runId, code: notice.code })
+    case 'runs_wait_for_room':
+      return log.warn('runs_wait_for_room', { runs: notice.runs })
     case 'worker_gone':
       return log.info('runs_taken_over', { from: notice.workerId, runs: notice.runs })
     case 'late_result':

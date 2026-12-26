@@ -15,6 +15,8 @@ export type EngineNotice =
   | { kind: 'object_store_away'; why: string }
   /** The database refused what the engine writes down for this run, with this SQLSTATE. The run left the memory, and goes on a moment later. */
   | { kind: 'run_let_go'; runId: string; code: string }
+  /** Large runs that wait until there is room for them in the memory. They go on by themselves. */
+  | { kind: 'runs_wait_for_room'; runs: number }
   | { kind: 'engine_log'; level: 'warn' | 'error'; message: string }
 
 export interface EngineSettings {
@@ -46,6 +48,8 @@ export interface EngineSettings {
   putAsideAfterMs?: number
   /** A step whose process was stopped this often in the middle of it fails: it may be the step that stops the process. */
   maxInterruptions?: number
+  /** How much all runs in the memory hold together, in bytes of the JSON that they keep. With more, some of them wait outside (`room.ts`). */
+  mostHeldBytes?: number
   onNotice?: (notice: EngineNotice) => void
   /**
    * Writes into the record of the run that a person let a step run again. The run goes on only after that. It can be called twice for the
@@ -78,13 +82,14 @@ export function completeSettings(settings: EngineSettings): CompleteSettings {
     silentAfterMs: settings.silentAfterMs ?? 10_000,
     putAsideAfterMs: settings.putAsideAfterMs ?? 60_000,
     maxInterruptions: settings.maxInterruptions ?? 50,
+    mostHeldBytes: settings.mostHeldBytes ?? 150_000_000,
     onNotice: settings.onNotice ?? (() => {}),
     onRetry: settings.onRetry ?? (async () => {}),
   }
   const problems: string[] = []
   if (!ROLE.test(complete.role)) problems.push('role: only a-z, 0-9 and _, at most 63 characters')
   if (complete.workerId.length === 0) problems.push('workerId: is empty')
-  for (const name of ['poolSize', 'inlineBytes', 'lookEveryMs', 'beatEveryMs', 'deadAfterMs', 'silentAfterMs', 'putAsideAfterMs', 'maxInterruptions'] as const) {
+  for (const name of ['poolSize', 'inlineBytes', 'lookEveryMs', 'beatEveryMs', 'deadAfterMs', 'silentAfterMs', 'putAsideAfterMs', 'maxInterruptions', 'mostHeldBytes'] as const) {
     if (!Number.isInteger(complete[name]) || complete[name] < 1) problems.push(`${name}: must be a whole number of at least 1`)
   }
   if (complete.poolSize < 3) problems.push('poolSize: must be at least 3')

@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto'
 import { ConnectionLost, SqlFailed } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { whyNoSettings } from '../failure.ts'
 import { outputSchemaOf } from '../output.ts'
@@ -121,6 +122,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
             return session.read({ question, person, limit, timeoutMs: Math.max(1, Math.min(MAX_READ_MS, end - Date.now())) }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
           }, Math.max(0, end - Date.now() - call.timeoutMs / 2))
+          if (sizeOf(answer.rows) >= LARGE_BYTES) roomForLarge()
           const { output, notes } = shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
           return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation, answer), ...notes] }
         } catch (error) {
@@ -232,3 +234,5 @@ const pause = (ms: number, signal: AbortSignal): Promise<void> => {
   let timer: ReturnType<typeof setTimeout>
   return untilOver(new Promise<void>((resolve) => { timer = setTimeout(resolve, ms) }), signal).finally(() => clearTimeout(timer))
 }
+
+const sizeOf = (rows: ReadonlyArray<ReadonlyArray<string | null>>): number => rows.reduce((sum, row) => row.reduce((all, cell) => all + (cell?.length ?? 0), sum), 0)

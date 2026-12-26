@@ -43,6 +43,19 @@ A run that did nothing but wait for a minute leaves the memory, unless its deadl
 - A program must do everything that takes time in steps. Work outside of them, beside a branch that waits, would be cut off after a minute.
 - An older version of the Runtime, from before this was there, takes such runs into its memory, as it does with all others. So the way back to it is open.
 
+## Runs that hold much
+
+A run holds the results of its steps until it ends, and all runs of a program share one memory. So together they may hold 150 MB, counted as the JSON that is kept. In the memory that is two to three times as much. With more, some runs wait outside of the memory and come in when there is room:
+
+- They come in the order in which they began. The oldest one always has its room, whatever it holds, so there is always one that comes to its end.
+- A run leaves between two steps: what is at work is finished and kept first. It goes on from its history, as after a restart, and does nothing twice.
+- Runs that do nothing but wait for a person, for a time or for a system that is away leave first.
+- A run that holds less than 250 KB never leaves and never waits for this.
+- After a restart they come in by the same rule, so a program that was ended because its memory was full does not fill it again at once.
+- The time of a run goes on while it waits, as in every other wait. A run that waits here belongs to this worker, and `openRuns()` shows it without trouble. The log says `runs_wait_for_room`.
+
+An answer takes many times its size while it is read, checked and kept. So three answers of 1 MB or more are in the memory at the same time. A step that only reads and finds that its answer is the fourth one lets go of it, and **asks the system once more** when there is room. That is no failure and takes nothing from its attempts, and its time begins anew. An action is never done twice for this: it takes its answer as it comes.
+
 ## Versions
 
 A run keeps the name of its program, such as `workflow@2`. The part after `@` is the version of the program's steps:
@@ -88,6 +101,7 @@ The Runtime as a program ([runtime.md](runtime.md)) opens the engine after the d
 | `engine_waits_for_the_database` | It is away or refuses. `why` says it in words, such as "its disk is full", and `code` is what the database said. At most one line in ten seconds. The runs go on by themselves when it is back |
 | `engine_waits_for_the_object_store` | The same for the [object store](runtime.md#the-object-store). `objectStore` says why |
 | `run_goes_on_later` | The database refused what the engine writes down for this run, for a reason that is none of the run, such as an error inside the database (`code`). The run goes on by itself after some seconds, with what is written. Does the line come again and again, then look at the log of the database |
+| `runs_wait_for_room` | So many large `runs` wait until there is room for them in the memory ([above](#runs-that-hold-much)). They go on by themselves. At most one line in ten minutes. Does it come every day, then look at [what your runs hold](interpreter.md#how-much-a-run-may-hold) |
 | `late_result_dropped` | A step answered after its time limit, `lateByMs` too late |
 | `engine_says` | The library wrote a line. Only texts that cannot quote a value are shown |
 

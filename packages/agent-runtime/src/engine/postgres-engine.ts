@@ -15,14 +15,15 @@ import { notJson, StepFailed, UnknownProgram, UnknownRun, type DurableContext, t
 import { Aside } from './aside.ts'
 import { AtWork } from './at-work.ts'
 import { Connections } from './connections.ts'
-import { type Activity, Execution, LeftTheMemory, stepKeyOf, stepName, type ExecutionTools } from './execution.ts'
+import { type Activity, Execution, LeftTheMemory, MadeRoom, stepKeyOf, stepName, type ExecutionTools } from './execution.ts'
 import { History, undoneBy, type HistoryRecord, type Kept } from './history.ts'
 import { readOpenRuns, type FailedRun, type OpenRun } from './operator.ts'
 import { awayCode, awayCodeIn, NOT_KNOWN, patience, refusedCode, type Patiently } from './outage.ts'
+import { type Place, Room } from './room.ts'
 import { completeSettings, type CompleteSettings, type EngineNotice, type EngineSettings } from './settings.ts'
 import { PROGRAM_ROLE, StoreError } from '../store/index.ts'
 import { EngineTables, HOLDERS_INDEX, LIBRARY_SCHEMA, PUT_ASIDE, type Retry } from './tables.ts'
-import { Values, type KeptValue } from './values.ts'
+import { type KeptValue, sizeOf, Values } from './values.ts'
 import { Waits } from './waits.ts'
 import { Workers } from './workers.ts'
 
@@ -101,8 +102,8 @@ export class PostgresEngine implements DurableEngine {
   private readonly programs = new Map<string, Program>()
   /** Runs that wait for a program this process does not know. */
   private readonly executions = new Map<string, Execution>()
-  /** Runs that are at work here, from the first line to the last, each with the one time that it is. */
-  private readonly atHome = new Map<string, object>()
+  /** Runs that are at work here, from the first line to the last, each with its place in the memory. */
+  private readonly atHome = new Map<string, Place>()
   private readonly starting = new Map<string, Promise<unknown>>()
   private readonly closing = new AbortController()
   private readonly connections: Connections
@@ -110,6 +111,7 @@ export class PostgresEngine implements DurableEngine {
   private readonly beatPool: Pool
   /** Tells that the database or the object store is away, once in ten seconds. */
   private readonly onAway: (err: unknown, code: string) => void
+  private toldWaitingAt = -Infinity
   /** When each line of the library went on for the last time. */
   private readonly saidAt = new Map<string, number>()
   private readonly patiently: Patiently
@@ -118,6 +120,7 @@ export class PostgresEngine implements DurableEngine {
   private readonly values: Values
   private readonly workers: Workers
   private readonly aside: Aside
+  private readonly room: Room
   private readonly tools: ExecutionTools
   private workflow: ((input: RunInput) => Promise<KeptValue>) | undefined
   /** Runs work outside of any run, also when a step of a run calls the engine. */
@@ -145,6 +148,7 @@ export class PostgresEngine implements DurableEngine {
     })
     this.patiently = patience(onAway, this.closing.signal)
     this.tables = new EngineTables(this.pool, this.patiently)
+    this.room = new Room(this.settings.mostHeldBytes, (runs) => this.tellWaiting(runs))
     this.values = new Values(this.settings.objects, this.settings.inlineBytes, this.patiently)
     this.waits = new Waits(this.tables, clock, databaseUrl, lookEveryMs, workerId)
     const onError = (part: string) => (err: unknown) => {
@@ -184,6 +188,10 @@ export class PostgresEngine implements DurableEngine {
       onLetGo: (runId, code) => {
         this.notice({ kind: 'run_let_go', runId, code })
         this.waits.leave(runId)
+      },
+      onGrown: (runId, bytes) => {
+        const place = this.atHome.get(runId)
+        if (place) this.room.grow(place, bytes)
       },
       onLate: (late) => {
         this.notice({ kind: 'late_result', ...late })
@@ -266,6 +274,7 @@ export class PostgresEngine implements DurableEngine {
     }
     this.state = 'closed'
     this.closing.abort(new Error('The engine closes'))
+    this.room.close()
     await this.tools.atWork.idle(options.graceMs)
     await Promise.all([this.workers.stop(), this.aside.stop()])
     try {
@@ -331,6 +340,9 @@ export class PostgresEngine implements DurableEngine {
     await this.tables.keepCancel(runId, reason)
     await this.outside(() => DBOS.cancelWorkflow(runId))
     this.executions.get(runId)?.cancel()
+    // it waits for room, and has nothing to do any more when there is some
+    const place = this.atHome.get(runId)
+    if (place?.state === 'waits') this.room.end(place, new LeftTheMemory())
   }
 
   async status(runId: string): Promise<RunState | null> {
@@ -463,6 +475,12 @@ export class PostgresEngine implements DurableEngine {
     return this.outside(() => DBOS.getWorkflowStatus(runId))
   }
 
+  private tellWaiting(runs: number): void {
+    if (performance.now() - this.toldWaitingAt < WAITING_NOTICE_MS) return
+    this.toldWaitingAt = performance.now()
+    this.notice({ kind: 'runs_wait_for_room', runs })
+  }
+
   private notice(notice: EngineNotice): void {
     try {
       this.settings.onNotice(notice)
@@ -511,13 +529,22 @@ export class PostgresEngine implements DurableEngine {
   /** The one workflow of the library: finds the program and what it did already, and lets it go on. */
   private async run(input: RunInput): Promise<KeptValue> {
     const runId = DBOS.workflowID!
-    const here = {}
+    const here = this.room.place(input.startedAt)
     this.atHome.set(runId, here)
     const isGone = () => {
+      this.room.end(here)
       if (this.atHome.get(runId) === here) this.atHome.delete(runId)
     }
     try {
-      return await this.goOn(runId, input)
+      for (let isFirst = true; ; isFirst = false) {
+        const over = await this.goOn(runId, input, { here, isFirst }).catch((err: unknown) => {
+          if (!(err instanceof MadeRoom)) throw err
+        })
+        if (over) return over
+        await this.room.turn(here)
+        // somebody else may have done it meanwhile
+        if ((await this.tools.canceled(runId)) !== null) throw new LeftTheMemory()
+      }
     } catch (err) {
       // The engine closes while the database is away: the run did not fail, and whoever goes on with it does this once more
       if (this.closes(err)) return await new Promise<never>(() => {})
@@ -572,16 +599,18 @@ export class PostgresEngine implements DurableEngine {
     await this.tables.retryRecorded(runId, last)
   }
 
-  private async goOn(runId: string, input: RunInput): Promise<KeptValue> {
+  private async goOn(runId: string, input: RunInput, { here, isFirst }: { here: Place; isFirst: boolean }): Promise<KeptValue> {
     // Somebody canceled it, and the process stopped before the library knew
     if (await this.patiently(() => this.tables.isCanceled(runId))) await this.outside(() => DBOS.cancelWorkflow(runId))
     const program = await this.program(runId, input.program)
     const [records, retries] = await Promise.all([this.patiently(() => this.records(runId)), this.tables.retries(runId)])
     await this.recordRetry(runId, retries, records)
     const history = new History(records, retries)
-    // New steps get the numbers after the last one that is written down
-    for (let id = 0; id < history.nextId; id++) DBOS.reserveStep()
+    // New steps get the numbers after the last one that is written down. When the run was here before, the library has counted them
+    if (isFirst) for (let id = 0; id < history.nextId; id++) DBOS.reserveStep()
     const execution = new Execution(runId, retries.length, input.startedAt, history, this.tools)
+    const bytes = records.reduce((sum, { kept }) => sum + ('error' in kept ? 0 : sizeOf(kept)), sizeOf(input.input))
+    if (!this.room.enter(here, bytes, execution)) throw new MadeRoom()
     this.executions.set(runId, execution)
     try {
       // An execution that ended from outside is over at once, whatever the program still does
@@ -615,6 +644,8 @@ const USUAL = /is no longer owned by this execution|was cancelled during executi
 const NO_DATABASE = 'Database connection failed'
 /** One notice of the same is enough for so long. */
 const SAME_NOTICE_MS = 10_000
+/** On a busy day some wait and come back all the time. */
+const WAITING_NOTICE_MS = 600_000
 /** What an operator should hear, as far as it is always the same text. */
 const KNOWN = /^(?:Database connection failed|Error in notifications (?:client|listener)|LISTEN\/NOTIFY self-test failed|Exception (?:from|finding work|in background job|taking the)|Unexpected error (?:in|on|polling)|Error (?:polling|getting|listing|fetching|releasing)|Could not execute workflow|Failed to (?:find|deserialize|grant)|The system database lost a prepared statement|Notifier|Increasing polling interval)/
 

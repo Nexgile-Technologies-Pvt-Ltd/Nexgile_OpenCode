@@ -65,7 +65,7 @@ What to do in the package:
 - Work on a long list with `each`, and let it give only what is needed of each item. What the steps inside gave does not count after it.
 - Do a part of the work in a `workflow` of its own. Only its output counts in the run that started it.
 
-A run at the second limit takes about 250 MB of memory. The limits are for one run: when many runs hold very much at the same time, the container [needs more memory](sizing.md).
+A run at the second limit takes about 250 MB of memory. The limits are for one run. When many runs hold much at the same time, some of them [wait outside of the memory](engine.md#runs-that-hold-much) until there is room.
 
 ## When a rule must not decide
 

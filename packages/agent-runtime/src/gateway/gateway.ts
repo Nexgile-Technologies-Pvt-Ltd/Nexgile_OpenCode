@@ -28,6 +28,7 @@ import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
   type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
 } from '../contracts/index.ts'
+import { NoRoom, onlyReads } from '../engine/large.ts'
 import { NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { isStillApproved, notesFor, pagesOf, sourcesOf, usableOf, versionsOf } from '../knowledge/index.ts'
@@ -175,8 +176,11 @@ export class Gateway implements ActionGateway {
       const by: Passage['by'] | null = agentOf(request)
       const { run, release } = await this.begin(asked.request.scope)
       const passage: Passage = Object.assign(asked, { run, release, signal, first: null, accounts: new Map<string, string>(), by: by ?? { kind: 'workflow' as const, id: run.workflowId } })
+      if (request.tool.kind === 'read') onlyReads()
       return await this.withAccess(passage, () => (request.tool.kind === 'read' ? this.read(passage) : this.change(passage)))
     } catch (err) {
+      // the engine does it once more when there is room
+      if (err instanceof NoRoom) throw err
       return await this.no(asked, err, signal)
     }
   }

@@ -6,10 +6,12 @@
  */
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import { sizeOf } from '@nexgile/agent-spec/expr'
 import type { ReadTool } from '@nexgile/agent-spec/mcp'
 import { KeySentAsSchema, ToolCallSchema } from '@nexgile/agent-spec/schema'
 import { Turns } from '../../clock/index.ts'
 import type { JsonObject, ToolCall, ToolConnector, ToolOutcome } from '../../contracts/index.ts'
+import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import type { Fetch } from '../../http/index.ts'
 import { cleanedValue, secretCleaner, withoutSecrets } from '../../secrets/without.ts'
 import { checkWay, cleaned, readable } from '../access.ts'
@@ -173,6 +175,7 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
           const result = await server.client.call(tool, input, { signal, extra: headers, hasLeft: () => { hasLeft = true } })
           if (result.isError === true) throw new CallFailure('unusable', 'tool_error', `The tool "${operation.tool}" answered that it could not do this.`)
           const given = valueOf(result)
+          if (sizeOf(given.value, LARGE_BYTES) >= LARGE_BYTES) roomForLarge()
           const turns = new Turns()
           const { value, notes } = numbersFor(schema, given.value)
           await turns.rest()

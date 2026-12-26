@@ -1,6 +1,7 @@
 /** From what a system answered over HTTP to what is known about the call. */
 import { Turns } from '../../clock/index.ts'
 import { type Json, SYSTEM_AWAY, TOO_MANY_CALLS } from '../../contracts/index.ts'
+import { LARGE_BYTES, roomForLarge } from '../../engine/large.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { CallFailure, proxyRefused, VERSION_CHANGED } from '../failure.ts'
@@ -55,7 +56,10 @@ export async function valueIn(response: Response, system: string): Promise<Answe
   const type = headers.get('content-type') ?? ''
   const charset = /;\s*charset\s*=\s*"?([^\s";]+)/i.exec(type)?.[1]
   let text = ''
-  for await (const part of textOf(body, { maxBytes: MOST_BYTES, system, charset })) text += part
+  for await (const part of textOf(body, { maxBytes: MOST_BYTES, system, charset })) {
+    text += part
+    if (text.length >= LARGE_BYTES) roomForLarge()
+  }
   if (text.trim() === '') return { value: undefined, notes: [] }
   const value = await readLargeJson(text, new Turns())
   if (value === undefined) throw new CallFailure('unusable', 'bad_answer', `${system} gave an answer that is no JSON${/html/i.test(type) ? ', but a page. Often this is a page to sign in' : ''}.`)
