@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { useRegisterModal } from "@/context/ModalContext"
+import { storedSessionId } from "@/lib/pending-session"
 import { cn } from "@/lib/utils"
 
 /**
@@ -36,7 +37,8 @@ interface LoadedCheckpoints {
 }
 
 /** Loads the session's checkpoints and reloads them when the transcript or processing state changes. */
-export function useSessionCheckpoints(sessionId: string | undefined, reloadKey: string): LoadedCheckpoints {
+export function useSessionCheckpoints(chatId: string | undefined, reloadKey: string): LoadedCheckpoints {
+  const sessionId = storedSessionId(chatId)
   const loadKey = `${sessionId ?? ''}:${reloadKey}`
   const [loaded, setLoaded] = React.useState<{ key: string; checkpoints: Map<string, SessionCheckpoint> }>(() => ({ key: '', checkpoints: new Map() }))
 

@@ -15,6 +15,7 @@ import { isLiveGoal } from '@nexgile/shared/slash-commands/goal'
 import { hostNow } from '@nexgile/ui/host-clock'
 import { dispatchEditorCommandAtom } from '@/atoms/editor-commands'
 import { formatElapsed } from '@/components/app-shell/BackgroundTaskChip'
+import { storedSessionId } from '@/lib/pending-session'
 import { cn } from '@/lib/utils'
 
 /** Window event: the session's goal may have changed (a /goal line arrived, or the card cleared it). */
@@ -25,7 +26,8 @@ export function notifyGoalChanged(sessionId: string): void {
 }
 
 /** The session's goal as `/goal` reports it; read again when a turn starts or ends and when it may have changed. */
-export function useSessionGoal(sessionId: string | undefined, isProcessing: boolean): SessionGoalReport | null {
+export function useSessionGoal(chatId: string | undefined, isProcessing: boolean): SessionGoalReport | null {
+  const sessionId = storedSessionId(chatId)
   const [goal, setGoal] = React.useState<SessionGoalReport | null>(null)
   const [nonce, setNonce] = React.useState(0)
   React.useEffect(() => {

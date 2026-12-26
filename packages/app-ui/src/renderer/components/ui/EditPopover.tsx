@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { useRoleAllows } from '@/host'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { navigate, routes } from '@/lib/navigate'
+import { PENDING_SESSION_ID } from '@/lib/pending-session'
 import { preferencesEditContext } from '@/lib/preferences-form'
 import { closeSettings } from '@/atoms/workbench'
 import { usePlatform } from '@nexgile/ui'
@@ -828,7 +829,7 @@ export function EditPopover({
   // Create a stub session for ChatDisplay when no real session exists yet
   // This allows showing the input before the first message is sent
   const stubSession = useMemo((): Session => ({
-    id: 'pending',
+    id: PENDING_SESSION_ID,
     workspaceId: workspace?.id || '',
     workspaceName: workspace?.name || '',
     messages: [],
