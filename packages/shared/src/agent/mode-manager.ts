@@ -1490,7 +1490,7 @@ export function formatBashRejectionMessage(reason: BashRejectionReason, config: 
     }
 
     case 'dangerous_operator':
-      return `Bash command blocked: contains "${reason.operator}" operator. This ${reason.explanation}. Run commands separately or switch to Ask mode.`;
+      return `Bash command blocked: contains "${reason.operator}" operator. This ${reason.explanation}. Run commands separately or switch to Manual.`;
 
     case 'dangerous_substitution': {
       // A blocked `echo "SHELL=$SHELL"` was retried as `echo "$0"`; `printenv` is on the read-only list

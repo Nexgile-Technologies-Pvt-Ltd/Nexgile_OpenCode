@@ -96,7 +96,7 @@ export const DOCS: Record<DocFeature, DocInfo> = {
     path: '/permissions',
     title: 'Permissions',
     summary:
-      'Control how much autonomy your agent has. Explore is read-only, Ask to Edit prompts before changes, Guarded screens risky actions, and Execute runs without prompts.',
+      'Control how much autonomy your agent has. Plan is read-only, Manual asks before changes, Edit automatically accepts file edits in your folders, Auto has a reviewer model check each action, and Bypass permissions runs without asking.',
   },
   labels: {
     path: '/labels',

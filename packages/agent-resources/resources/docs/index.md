@@ -15,9 +15,13 @@ Nexgile Code is a desktop app for working with an AI agent across your files, to
 | [Sources](./sources.md) | Connect MCP servers, REST APIs and local folders |
 | [Source setup guides](./source-guides.md) | Service-specific steps for GitHub, Linear, Slack, Google, Microsoft and more |
 | [Skills](./skills.md) | Reusable instruction sets the agent can use |
-| [Slash commands](./slash-commands.md) | The `/` menu: modes, agents, sub-agents, skills, plugin commands, steering files and built-in commands |
+| [Slash commands](./slash-commands.md) | The `/` menu: permission levels, agents, sub-agents, skills, plugin commands, steering files and built-in commands |
 | [Custom agents](./custom-agents.md) | Agent profiles with their own instructions, tools, permissions and hooks, and `/agent-name` commands |
-| [Permissions](./permissions.md) | Explore, Ask to Edit and Execute modes, and permission rules |
+| [Project rules and ignore files](./project-rules.md) | `AGENTS.md`, steering files and when each reaches the agent, and `.nexgileignore` for files the agent must not see |
+| [Hooks](./hooks.md) | Commands and checks that run when something happens: a prompt, a tool call, a saved file, the end of a task |
+| [Plugins](./plugins.md) | Skills, sources, slash commands and sub-agents bundled in one folder, switched on by keyword |
+| [Workflows](./workflows.md) | Steps the app runs as chats of their own, with approvals, pause and resume |
+| [Permissions](./permissions.md) | The levels Manual, Edit automatically, Plan, Auto and Bypass permissions, and permission rules |
 | [Statuses](./statuses.md) | Workflow states for sessions |
 | [Labels](./labels.md) | Tag and filter sessions, auto-apply rules |
 | [Automations](./automations.md) | Scheduled and event-driven prompts and commands |
@@ -28,6 +32,7 @@ Nexgile Code is a desktop app for working with an AI agent across your files, to
 | [Get help](./get-help.md) | Reporting a problem with Export Logs, the support and security contacts, privacy |
 | [Managed settings](./managed-settings.md) | MDM, Group Policy and policy-file settings for organizations: models, MCP servers, permission mode, team steering, update channel |
 | [App settings and preferences](./app-settings.md) | `config.json`, `preferences.json`, `editor-settings.json` with its language servers, and the Settings screens |
+| [Office add-ins](./office-addins.md) | Working with the agent inside Excel and PowerPoint |
 | [Sharing](./sharing.md) | Sharing sessions and pages |
 
 ## Cloud and Specs
@@ -62,6 +67,9 @@ their work items. These pages are for Cloud and Specs, not for the desktop app.
 
 | Page | What it covers |
 |---|---|
+| [Artifacts](./artifacts.md) | Making and changing pages, docs, decks, designs, sheets, dashboards and whiteboards |
+| [Slides and designs](./slides-and-designs.md) | The `slides` and `design` blocks in chat |
+| [Spreadsheets](./spreadsheets.md) | Excel workbooks with `xlsx-tool` |
 | [Pages](./pages.md) | Authoring HTML pages and their data bridge |
 | [Browser tools](./browser-tools.md) | The built-in browser tool |
 | [Data tables](./data-tables.md) | Rendering tabular data |

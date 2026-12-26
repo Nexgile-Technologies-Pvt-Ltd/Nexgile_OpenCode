@@ -1,5 +1,5 @@
 {
-  "version": "2026-11-15",
+  "version": "2026-12-26",
   "allowedBashPatterns": [
     {
       "pattern": "^ls\\b",
@@ -793,23 +793,23 @@
   "blockedCommandHints": [
     {
       "command": "printf",
-      "reason": "printf is not in the default Explore-mode read-only allowlist.",
-      "context": "Explore mode keeps a narrow command surface so harmless-looking shell forms do not accidentally expand capability.",
+      "reason": "printf is not in the default read-only allowlist of Plan.",
+      "context": "Plan keeps a narrow command surface so harmless-looking shell forms do not accidentally expand capability.",
       "tryInstead": [
         "Use `echo` for simple separators and labels.",
-        "Switch to Ask mode for this command.",
-        "Allowlist printf in permissions.json if your workspace wants it in Explore mode."
+        "Switch to Manual for this command.",
+        "Allowlist printf in permissions.json if your workspace wants it in Plan."
       ],
       "example": "echo '--- files ---'"
     },
     {
       "command": "sed",
-      "reason": "Only print-only sed is allowed in Explore mode by default.",
+      "reason": "Only print-only sed is allowed in Plan by default.",
       "context": "Default safe pattern is `^sed\\s+-n\\b` (inspection, not in-place transformation).",
       "whenNotMatching": "^sed\\s+-n\\b",
       "tryInstead": [
         "Use `sed -n ...` for read-only inspection.",
-        "Switch to Ask mode for transform commands."
+        "Switch to Manual for transform commands."
       ],
       "example": "sed -n '1,80p' file.txt"
     },
@@ -819,7 +819,7 @@
       "context": "Forms like `system(...)`, command-pipe `getline`, or `print | \"cmd\"` can run arbitrary processes.",
       "tryInstead": [
         "Use awk without execution primitives for read-only text extraction.",
-        "Switch to Ask mode for advanced scripts."
+        "Switch to Manual for advanced scripts."
       ]
     },
     {
@@ -839,10 +839,10 @@
     },
     {
       "command": "xargs",
-      "reason": "xargs is not allowlisted in Explore mode because it can execute arbitrary commands from input.",
+      "reason": "xargs is not allowlisted in Plan because it can execute arbitrary commands from input.",
       "tryInstead": [
         "Use dedicated read-only commands directly.",
-        "Switch to Ask mode when command execution from piped input is necessary."
+        "Switch to Manual when command execution from piped input is necessary."
       ]
     }
   ],

@@ -83,7 +83,9 @@ describe('system prompt guidance', () => {
     // its 45 paths, most in the docs table); ~95 more for Plan asking for other commands (75a5eb07)
     // ~135 more for the figures of an answer (DeepSeek ended a chat with a table whose figures were in no output)
     // ~155 more for the path of a nested setting (DeepSeek made up five of five in ten answers about a Java service)
-    expect(lengthAsOnLinux(prompt)).toBeLessThan(26_015)
+    // ~145 more for the guide on project rules and ignore files (#1786: an agent asked how to keep a file from it searched
+    // the disk with 31 commands, because nothing named the guide)
+    expect(lengthAsOnLinux(prompt)).toBeLessThan(26_160)
   })
 
   it('includes the inline visuals section in both backends (ART-48)', () => {

@@ -80,8 +80,8 @@ accepted too: `allowedTools` for `permissions.allow` and `permissionMode` for
 | instructions (body or `prompt`) | Added to the agent's context on every message. |
 | `model` | The chat switches to this model when the agent is selected. |
 | `tools` | Only these tools can run; other tool calls are blocked with a reason. Without `tools`, every tool can. The app's own tools (plans, tasks, sub-sessions) stay available. |
-| `permissions.mode` | The chat switches to this permission mode: `explore`, `ask`, `guarded` or `execute`. |
-| `permissions.allow` | These tools run without an approval prompt in Ask mode (an admin prompt still asks). |
+| `permissions.mode` | The chat switches to this permission level: `ask` (Manual), `accept-edits` (Edit automatically), `safe` (Plan), `guarded` (Auto) or `allow-all` (Bypass permissions). |
+| `permissions.allow` | These tools run without an approval prompt in Manual and Edit automatically (an admin prompt still asks). |
 | `permissions.deny` | These tools are always blocked. Deny wins over `tools` and `allow`. |
 | `resources` | Files added to the agent's context: `file://path`, a path, or a glob, relative to the project root (or absolute, or `~/…`). Up to 25 files and 200 KB in all. |
 | `mcpServers` | Source slugs turned on for the chat when the agent is selected. |

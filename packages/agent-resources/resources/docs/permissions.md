@@ -1,32 +1,37 @@
 # Permissions Configuration Guide
 
-This guide explains how to configure custom permission rules for Explore.
+This guide explains the permission levels and how to configure custom permission rules.
 
-> **Wording (NAM-01):** in the app, **Mode** means the agent's role (Code, Plan, Chat, …; see the composer's Mode picker). How much the agent may do without asking is its **Permissions** level: Explore, Ask to Edit, Guarded or Execute. The composer chip, the `/` menu section and the settings are labelled "Permissions"; Shift+Tab still cycles through the levels.
+> **Wording:** in the app, **Mode** means the agent's role (Code, Plan, Chat, …; see the composer's Mode picker). How much the agent may do without asking is its **Permissions** level: Manual, Edit automatically, Plan, Auto or Bypass permissions. The composer chip, the `/` menu section and the settings are labelled "Permissions"; Shift+Tab cycles through the levels.
 
 ## Permission levels
 
-| Level | What happens |
-|------|--------------|
-| **Explore** | Read-only. File edits wait for an approved plan (writes go only to the plans and data folders). A command that is not read-only, a connector change or a read outside the folders asks first, as in Claude Code's plan mode; in a session nobody is watching (automations, task runs) it is blocked instead. |
-| **Ask to Edit** | Prompts before every edit, command or mutation that is not read-only. |
-| **Guarded** (default for new sessions) | Runs automatically, but screens each action that is not read-only first. Built-in rules flag actions that are hard to undo (deleting files, `git reset --hard`, `git push --force`, `DROP TABLE`, an MCP `delete_*` tool), that reach other people or services (`git push`, `npm publish`, `curl -X POST`, `ssh`, deploy CLIs, an MCP `send_*` tool) or that change the machine outside the project (`sudo`, global installs, shell profiles, writes outside the working folder). A flagged action asks first; in an unattended session (automations, task runs) it is blocked. When the AI decision model's "AI screening in Guarded" feature is on (Settings → AI), the model also checks the actions the rules let through. |
-| **Execute** | Runs everything without prompts. |
+| Level | Stored as | What happens |
+|------|------|--------------|
+| **Manual** | `ask` | Reads and read-only commands in the chat's folders run. Edits, other commands, web fetches and searches, and connector changes ask first. |
+| **Edit automatically** | `accept-edits` | As Manual, and file edits and the file commands `mkdir`, `touch`, `mv`, `cp` and `sed` inside the chat's folders run without asking. |
+| **Plan** | `safe` | Read-only: the agent explores and proposes a plan. File edits wait for an approved plan (writes go only to the plans and data folders). A command that is not read-only, a connector change or a read outside the folders asks first; in a session nobody is watching (automations, task runs) it is blocked instead. |
+| **Auto** (default for new chats) | `guarded` | Reads and edits inside the chat's folders run. Every other action is checked by a reviewer model first, which blocks what it judges unsafe or outside your request, and the agent is told why. After 3 blocks in a row or 20 in a chat, Auto goes back to asking until you approve an action. With no answer from the reviewer the action asks; in a session nobody is watching it is refused. |
+| **Bypass permissions** | `allow-all` | Everything runs without asking, except permanently deleting files, which always asks. |
+
+The names in the second column are what configuration files, automations and `spawn_session` use. Earlier versions of the app called the levels Ask to Edit (`ask`), Explore (`safe`), Guarded (`guarded`) and Execute (`allow-all`); chats and files from then load unchanged.
+
+The reviewer of Auto is set under **Settings → Permissions → Auto mode**: its connection and model, and notes on the hosts and repositories you trust. It sees your messages and the agent's tool calls, never what a tool returned.
 
 ### Always ask: permanent deletion and protected paths
 
-Two kinds of action need an explicit **Allow** every time, at every permission level (Explore blocks them, since it never prompts):
+Two kinds of action are never remembered:
 
-- **Permanent deletion of files**: `rm`, `rmdir`, `unlink`, `shred`, `find -delete`, `git clean`, `git rm`, `rsync --delete`, Windows `del` / `rd` / `Remove-Item`, `rimraf`, inline code such as `python -c "shutil.rmtree(...)"`, and MCP tools that delete files or folders (`delete_file`, `remove_directory`, ...). Every command in a line counts, so `true && rm -rf x` and `sh -c 'rm x'` ask too.
-- **Writes to protected paths**: any `.git` folder; agent configuration (`.nexgile/agents`, `.claude/agents`, `.claude/settings.json`, `.mcp.json`, the app's `config.json`, `agents/` and `permissions/` folders, a workspace's own `config.json` (it sets the permission mode new chats start in), a workspace's or source's `permissions.json`); hook configuration (`.nexgile/hooks`, `.claude/hooks`, the app's `hooks/` folder, a workspace's `automations.json`). Reading these paths is not affected.
+- **Permanent deletion of files** asks every time, at every permission level: `rm`, `rmdir`, `unlink`, `shred`, `find -delete`, `git clean`, `git rm`, `rsync --delete`, Windows `del` / `rd` / `Remove-Item`, `rimraf`, inline code such as `python -c "shutil.rmtree(...)"`, and MCP tools that delete files or folders (`delete_file`, `remove_directory`, ...). Every command in a line counts, so `true && rm -rf x` and `sh -c 'rm x'` ask too.
+- **Writes to protected paths** ask every time in Manual, Edit automatically and Plan; in Auto the reviewer decides them, and Bypass permissions does not ask. Protected are: any `.git` folder; agent configuration (`.nexgile/agents`, `.claude/agents`, `.claude/settings.json`, `.mcp.json`, the app's `config.json`, `agents/` and `permissions/` folders, a workspace's own `config.json` (it sets the permission mode new chats start in), a workspace's or source's `permissions.json`); hook configuration (`.nexgile/hooks`, `.claude/hooks`, the app's `hooks/` folder, a workspace's `automations.json`). Reading these paths is not affected.
 
-These prompts never offer "Always Allow", and earlier "Always Allow" answers do not skip them.
+These prompts offer only **Yes** and **No**, and an earlier "don't ask again" does not skip them. In a session nobody is watching, Plan blocks both kinds.
 
 ### Mode switches and sub-tasks
 
-As in the Coding Agent, the agent asks before it switches the chat to another mode (`switch_mode`) and before it starts sub-tasks (`new_task`, `new_parallel_tasks`), in Explore, Ask to Edit and Guarded. **Allow** approves that one call; **Always Allow** approves every later one of the same kind in the session. Execute never asks. Two settings in **Settings → Permissions → Mode switches and sub-tasks** approve them in every level, app-wide: **Always allow mode switch** and **Always allow sub-tasks** (the Coding Agent's "Mode" and "Subtasks" auto-approve settings). Both are off by default. A project thread in Guarded keeps its own approvals and delegates without asking.
+As in the Coding Agent, the agent asks before it switches the chat to another mode (`switch_mode`) and before it starts sub-tasks (`new_task`, `new_parallel_tasks`), at every level but Bypass permissions, which never asks. **Yes** approves that one call; **Yes, and don't ask again this session** approves every later one of the same kind in the session. Two settings in **Settings → Permissions → Mode switches and sub-tasks** approve them in every level, app-wide: **Always allow mode switch** and **Always allow sub-tasks** (the Coding Agent's "Mode" and "Subtasks" auto-approve settings). Both are off by default. A project thread in Auto keeps its own approvals and delegates without asking.
 
-Change the default permission level and the SHIFT+TAB cycle in Workspace settings. Existing workspaces whose default was Explore or Ask to Edit switched to Guarded once, when Guarded became the default; pick another level there to change it back.
+Change the default permission level and the Shift+Tab cycle under **Settings → Permissions**.
 
 ## Permission rules: deny, ask, allow
 
@@ -54,13 +59,13 @@ Rules say, per tool and per connector, what happens regardless of the permission
 | `api` | An API connector call as `METHOD /path` (`DELETE /v1/customers/*`). |
 | `tool` | Any tool by name (`WebFetch`, `mcp__github__*`). |
 
-**Match syntax:** a glob (`*` any characters, `?` one character, `\*` a literal star; a trailing ` *` also matches nothing, so `git push *` matches `git push`), a regular expression with a `re:` prefix (`re:^npm (publish|unpublish)\b`), or a risk class judged by the Guarded screen: `@irreversible`, `@external`, `@outside_workspace`, `@risky` (any of the three).
+**Match syntax:** a glob (`*` any characters, `?` one character, `\*` a literal star; a trailing ` *` also matches nothing, so `git push *` matches `git push`), a regular expression with a `re:` prefix (`re:^npm (publish|unpublish)\b`), or a risk class judged by the app's built-in rules: `@irreversible`, `@external`, `@outside_workspace`, `@risky` (any of the three).
 
 | Effect | What happens |
 |--------|--------------|
-| `deny` | Blocked at every permission level, including Execute. The agent is told which rule blocked it. |
-| `ask` | Asks every time, in Explore, Ask, Guarded and Execute. "Always Allow" is not offered and earlier ones do not apply. Explore blocks it only in a session nobody is watching. |
-| `allow` | Runs without a prompt in Ask to Edit and without Guarded screening. In Explore it lets a connector (`mcp`/`api`) tool run, like `allowedMcpPatterns`; other shell commands still ask in Explore, and file edits still wait for an approved plan. |
+| `deny` | Blocked at every permission level, including Bypass permissions. The agent is told which rule blocked it. |
+| `ask` | Asks every time, at every permission level. "Don't ask again" is not offered and earlier ones do not apply. Plan blocks it in a session nobody is watching. |
+| `allow` | Runs without a prompt in Manual and Edit automatically, and without the reviewer in Auto (a shell rule broad enough to run anything, such as `*` or `python *`, is still reviewed there). In Plan it lets a connector (`mcp`/`api`) tool run, like `allowedMcpPatterns`; other shell commands still ask in Plan, and file edits still wait for an approved plan. |
 
 **Precedence:** deny beats ask beats allow. Your own rules (app, workspace and active sources together) are checked first; the preset's only when none of yours match, so an explicit `allow` for `git push origin *` overrides a preset that asks before `git push`. For a line with several commands (`npm test && git push`), deny and ask apply when any command matches, allow only when every command does. The always-ask class above (deletion, protected paths) still asks even when an allow rule matches.
 
@@ -73,8 +78,8 @@ Rules in a source's `permissions.json` that are `mcp` or `api` rules are scoped 
 | Preset | Rules |
 |--------|-------|
 | `strict` | Never force-push (`git push --force` / `-f` is denied). Asks before anything `@risky` (irreversible, external or outside the project) for shell, connector tools and API calls, and before file writes outside the project, at every permission level. |
-| `balanced` | Asks before `@irreversible` and `@external` actions (shell, connector tools, API calls), even in Execute. |
-| `trusted` | Allows shell commands, file writes inside the project and connector tools without asking (in Ask to Edit and Guarded too); still asks before `@irreversible` actions. |
+| `balanced` | Asks before `@irreversible` and `@external` actions (shell, connector tools, API calls), even in Bypass permissions. |
+| `trusted` | Allows shell commands, file writes inside the project and connector tools without asking (in Manual, Edit automatically and Auto too); still asks before `@irreversible` actions. |
 
 ### Per-tool connector permissions
 
@@ -101,7 +106,7 @@ Remove the rule from `permissions.json` (or the Permissions settings) to undo it
 
 A folder you open is **untrusted** until you trust it. In an untrusted folder:
 
-- shell commands that change something ask first at every permission level, including Guarded and Execute (read-only commands such as `ls` or `git status` still run);
+- shell commands that change something ask first at every permission level, including Auto and Bypass permissions (read-only commands such as `ls` or `git status` still run);
 - project skills (`.agents/skills`), project context files (`AGENTS.md`, `CLAUDE.md`) and the project's `.nexgile/` steering, hooks and agents are not loaded;
 - the chat shows a banner with **Trust folder**.
 
@@ -114,12 +119,12 @@ The agent works in the folders connected to the session: its working directory, 
 - **Writes** outside them (file tools, shell redirects, and path arguments of commands that change something) ask first. `allowedWritePaths` widens this.
 - **Reads** outside them ask first when the path is inside your home folder (for example `~/Documents`). System folders such as `/usr` and `/etc` stay readable, and so does `~/.agents/skills`.
 
-Explore asks too, and blocks these calls only in a session nobody is watching. **Always Allow** on the prompt covers that folder for the rest of the session; an allow rule in `permissions.json` covers it for good.
+Plan asks too, and blocks these calls only in a session nobody is watching. **Yes, and don't ask again this session** on the prompt covers that folder for the rest of the session; an allow rule in `permissions.json` covers it for good.
 
 ## Overview
 
-Explore is a read-only permission level that blocks potentially destructive operations.
-Custom permission rules let you allow specific operations that would otherwise be blocked.
+Plan is a read-only permission level that holds back operations that change something.
+Custom permission rules let you allow specific operations that would otherwise ask or be blocked.
 
 Permission files are located at:
 - Workspace: `{workspace folder}/permissions.json`
@@ -167,11 +172,11 @@ The system converts it to `mcp__<sourceSlug>__.*list` internally. This means:
   "blockedCommandHints": [
     {
       "command": "printf",
-      "reason": "printf is not in the default Explore-mode allowlist.",
-      "context": "Explore mode keeps a narrow read-only command set.",
+      "reason": "printf is not in the default allowlist of Plan.",
+      "context": "Plan keeps a narrow read-only command set.",
       "tryInstead": [
         "Use echo for simple output",
-        "Switch to Ask mode for this command"
+        "Switch to Manual for this command"
       ],
       "example": "echo '--- separator ---'"
     },
@@ -188,7 +193,7 @@ The system converts it to `mcp__<sourceSlug>__.*list` internally. This means:
 
 ### allowedMcpPatterns
 
-Regex patterns for MCP tool names to allow in Explore.
+Regex patterns for MCP tool names to allow in Plan.
 
 For **source-level** permissions.json, use simple patterns (auto-scoped):
 ```json
@@ -252,7 +257,7 @@ Tools to block at every permission level (each entry is a `deny` rule; see "Perm
 
 ### allowedWritePaths
 
-Glob patterns for directories where writes are allowed. Applies in **Explore** and **Ask to Edit**: writes to a matching path run without a prompt, writes elsewhere are blocked in Explore and prompt in Ask to Edit. Use it to let automations run in Ask to Edit instead of Execute.
+Glob patterns for directories where writes are allowed. Applies in **Plan** and **Manual**: writes to a matching path run without a prompt, writes elsewhere are blocked in Plan and prompt in Manual. Use it to let automations run in Manual instead of Bypass permissions.
 
 ```json
 {
@@ -266,7 +271,7 @@ Glob patterns for directories where writes are allowed. Applies in **Explore** a
 
 ### blockedCommandHints
 
-Command-specific guidance shown when a Bash command is not on Explore's read-only list (it then asks first, or is blocked in a session nobody is watching).
+Command-specific guidance shown when a Bash command is not on Plan's read-only list (it then asks first, or is blocked in a session nobody is watching).
 This provides deterministic explanations for known commands instead of relying only on closest-pattern heuristics.
 
 ```json
@@ -274,11 +279,11 @@ This provides deterministic explanations for known commands instead of relying o
   "blockedCommandHints": [
     {
       "command": "printf",
-      "reason": "printf is not in the default Explore-mode allowlist.",
-      "context": "Explore mode keeps a narrow read-only command set.",
+      "reason": "printf is not in the default allowlist of Plan.",
+      "context": "Plan keeps a narrow read-only command set.",
       "tryInstead": [
         "Use echo for simple output",
-        "Switch to Ask mode for this command"
+        "Switch to Manual for this command"
       ],
       "example": "echo '--- separator ---'"
     },
@@ -299,7 +304,7 @@ Fields:
 - `example` (optional): Example command
 - `whenNotMatching` (optional): Regex condition; hint applies only when command does **not** match this pattern
 
-## Default Behavior in Explore
+## Default Behavior in Plan
 
 **Blocked by default:**
 - Bash commands (except read-only commands listed below), and Monitor running such a command
@@ -321,7 +326,7 @@ Fields:
 
 ### Read-Only Bash Commands
 
-These commands are allowed in Explore without custom configuration:
+These commands are allowed in Plan without custom configuration:
 
 | Category | Commands |
 |----------|----------|
@@ -360,20 +365,27 @@ Each command is validated independently. If any command is not in the allowlist,
 
 ### Blocked Shell Constructs
 
-These constructs always make a command ask first in Explore (blocked in a session nobody is watching), even if the base command is allowed:
+These constructs always make a command ask first in Plan (blocked in a session nobody is watching), even if the base command is allowed:
 
 | Construct | Examples | Why Blocked |
 |-----------|----------|-------------|
 | **Background execution** | `&` | Runs asynchronously, could hide activity |
 | **Redirects** | `>`, `>>` | Could overwrite files |
-| **Command substitution** | `$()`, backticks, `<()`, `>()` | Execute embedded commands |
+| **Command substitution** | `$()`, backticks, `<()`, `>()` | Run embedded commands |
 | **Control characters** | newlines, carriage returns | Act as command separators |
 
 Example: `git status > file.txt` asks first because `>` could overwrite files.
 
-## Ask to Edit: "Always Allow"
+## "Yes, and don't ask again"
 
-"Always Allow" remembers, for the rest of the session, exactly the key the permission check computed for that prompt:
+What a prompt offers besides **Yes** and **No** goes by what it asks about:
+
+- **Yes, and don't ask again for: `<rule>`** saves an allow rule in this workspace's `permissions.json`, so it holds for later chats too: a command's first words (`npm test *`), a web fetch's domain, or a connector's tool. The saved rules stand under **Settings → Permissions**, where they can be removed.
+- **Yes, and don't ask again this session** remembers the answer for this chat only, where no such rule can be saved.
+- **Yes, allow all edits during this session** (a file edit in Manual) switches the chat to Edit automatically.
+- **Yes, and switch to auto mode** (a command in Manual or Edit automatically) switches the chat to Auto.
+
+What is remembered is exactly the key the permission check computed for that prompt:
 
 | Prompt | Remembered |
 |--------|------------|
@@ -395,7 +407,7 @@ Rules cascade from workspace → source → agent:
 2. Source rules extend workspace rules for that source
 3. Agent rules extend both for that agent's session
 
-The Explore lists (`allowed*`) are additive: they can only allow more operations. To restrict, use `rules` with `ask` or `deny`, or `blockedTools`.
+The Plan lists (`allowed*`) are additive: they can only allow more operations. To restrict, use `rules` with `ask` or `deny`, or `blockedTools`.
 
 ## Best Practices
 
@@ -434,9 +446,9 @@ The Explore lists (`allowed*`) are additive: they can only allow more operations
 }
 ```
 
-## Planning in Explore
+## Planning in Plan
 
-In Explore, you can create implementation plans that the user can accept to transition to execution.
+In Plan, you can create implementation plans that the user can accept to transition to execution.
 
 ### When to Create Plans
 
@@ -450,7 +462,7 @@ Create a plan when:
 1. Write your plan to a markdown file in the session's plans folder
 2. Call `SubmitPlan` with the file path
 3. The user sees a formatted plan with an "Accept Plan" button
-4. Clicking "Accept Plan" leaves Explore and begins implementation
+4. Clicking "Accept Plan" leaves Plan and begins implementation
 
 ### Plan Format
 
@@ -466,13 +478,13 @@ Brief description of what this plan accomplishes.
 3. ...
 ```
 
-### Explore → Implementation Workflow
+### From Plan to Implementation
 
 The recommended workflow:
-1. **Explore** - Read files, search code, understand the codebase
+1. **Look around** - Read files, search code, understand the codebase
 2. **Plan** - Write a structured plan to the plans folder
 3. **Submit** - Call `SubmitPlan` to present to user
-4. **Accept** - User clicks "Accept Plan" to leave Explore
-5. **Execute** - Implement the plan with full permissions
+4. **Accept** - User clicks "Accept Plan" to leave Plan
+5. **Implement** - Carry out the plan at the level the user chose
 
 This provides a smooth transition from exploration to implementation with user oversight.

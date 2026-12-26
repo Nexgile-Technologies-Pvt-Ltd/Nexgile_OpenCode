@@ -74,7 +74,7 @@ export function computerUseSetupBlock(setup: ComputerUseSetup): string {
     computerUseLaunchHint(setup.platform),
   ];
   if (setup.readOnly) {
-    lines.push('The chat is in Explore, which lets you take screenshots and list apps but blocks clicking and typing. To do the task, the user has to switch the permission mode to Ask to Edit, Guarded or Execute: tell them.');
+    lines.push('The chat is in Plan, which lets you take screenshots and list apps but blocks clicking and typing. To do the task, the user has to switch the permission level to Manual, Edit automatically, Auto or Bypass permissions: tell them.');
   }
   lines.push('</computer_use_setup>');
   return lines.join('\n');

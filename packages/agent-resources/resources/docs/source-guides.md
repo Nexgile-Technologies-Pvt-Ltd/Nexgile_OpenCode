@@ -8,7 +8,7 @@ Each guide has **Setup hints**: follow them before creating the source.
 
 - Type `mcp`, provider `github`, URL `https://api.githubcopilot.com/mcp/`, `authType: "bearer"`.
 - **Setup hints:** first check whether the GitHub CLI is installed and signed in (`gh auth status`). If it is, the agent can often use `gh` directly and no source is needed. Otherwise ask the user for a fine-grained personal access token. OAuth does not work with this server.
-- Explore mode: allow read tools (`get_*`, `list_*`, `search_*`).
+- Plan (the read-only permission level): allow read tools (`get_*`, `list_*`, `search_*`).
 
 ## Linear
 

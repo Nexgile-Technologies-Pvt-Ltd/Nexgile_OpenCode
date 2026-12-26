@@ -541,7 +541,7 @@ export const actions = {
   'chat.cyclePermissionMode': {
     id: 'chat.cyclePermissionMode',
     label: 'Cycle Permissions',
-    description: 'Switch between the permission levels: Explore, Ask to Edit, Guarded and Execute',
+    description: 'Switch between the permission levels: Manual, Edit automatically, Plan and Auto',
     defaultHotkey: 'shift+tab',
     category: 'Chat',
   },

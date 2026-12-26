@@ -137,6 +137,7 @@ export const DOC_REFS = {
   hookFiles: `${APP_ROOT}/docs/hooks.md`,
   tasks: `${APP_ROOT}/docs/automations.md`,
   workflows: `${APP_ROOT}/docs/workflows.md`,
+  projectRules: `${APP_ROOT}/docs/project-rules.md`,
   pages: `${APP_ROOT}/docs/pages.md`,
   artifacts: `${APP_ROOT}/docs/artifacts.md`,
   artifactTypes: `${APP_ROOT}/docs/artifact-types/`,

@@ -3,7 +3,7 @@
 Hooks run a command, or ask the agent, when something happens: a prompt is
 submitted, a tool is about to run, the agent edits a file, the agent stops, and
 so on. They live in one `hooks.json` file per scope, in the Nexgile Coding
-Agent's format, and are listed in the app under **Customize → Hooks**, whose
+Agent's format, and are listed in the app under **Toolkit → Hooks**, whose
 form creates and edits command and agent hooks in that file.
 
 OpenCode's older hook files (one `<id>.json` per hook in a `hooks/` folder) are
@@ -89,8 +89,8 @@ One file per scope:
     `{"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{"command":"pnpm test"}}}`
     runs `pnpm test` instead of `npm test`. When two hooks rewrite a call, the
     first one wins.
-  - **`ask`** shows the approval card for the call in every permission mode,
-    Execute included. The card shows the hook's `reason` (or
+  - **`ask`** shows the approval card for the call at every permission level,
+    Bypass permissions included. The card shows the hook's `reason` (or
     `permissionDecisionReason`) next to its id.
   - A **PermissionRequest** hook that refuses answers the card with Deny, and
     the agent is told the hook's id and reason ("Permission denied by the

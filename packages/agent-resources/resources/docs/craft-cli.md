@@ -124,7 +124,7 @@ craft-agent source auth-help linear
 ### Notes
 - Use flat flags for simple values or `--json` for type-specific nested config fields (`mcp`, `api`, `local`).
 - `init-guide` scaffolds a practical `guide.md` based on source type.
-- `init-permissions` scaffolds read-only `permissions.json` patterns for Explore mode.
+- `init-permissions` scaffolds read-only `permissions.json` patterns for the Plan permission level.
 - `auth-help` returns the recommended in-session auth tool and mode.
 - `test` is lightweight CLI validation; for full in-session auth/connection probing use `source_test` MCP tool.
 <!-- cli:source:end -->
@@ -253,7 +253,7 @@ craft-agent automation delete abc123
 <!-- cli:permission:start -->
 ## Permission
 
-Manage Explore mode permissions stored in `permissions.json` (workspace-level and per-source).
+Manage the permission rules (mostly for Plan) stored in `permissions.json` (workspace-level and per-source).
 
 ### Commands
 - `craft-agent permission list`
