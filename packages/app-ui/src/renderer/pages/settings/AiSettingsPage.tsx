@@ -75,7 +75,7 @@ import { TerminalCommandTimeoutSection } from './TerminalCommandTimeoutSection'
 import { ProviderUsageLine } from './ProviderUsageLine'
 import { useAllowedModels } from '@/hooks/useManagedSettings'
 import { getDuplicateAnthropicConnectionSlugs } from './anthropic-connection-identity'
-import { hostRoleAllows, peekAppHost, useDevEndpointHosts, useProviderHost, useWorkspaceAccess } from '@/host'
+import { hostRoleAllows, peekAppHost, useDevEndpointHosts, useHostCapabilities, useProviderHost, useWorkspaceAccess } from '@/host'
 import { connectionCloudProblem, connectionNameTooLong, isOrgManagedConnection, TOO_LONG_KEY, useCloudProviderPolicy } from '@/components/apisetup/cloud-setup'
 import { aiSettingsControls, connectionRowActions, hasAnyAction, type ConnectionRowActions } from './ai-settings-roles'
 import { compatibleLabel, connectionKindLabel, shownWorkspaceOverrides } from './compatible-label'
@@ -1733,6 +1733,8 @@ export default function AiSettingsPage() {
   const decisionKeySourceValue = decisionStatus?.settings.connectionSlug
     ? `connection:${decisionStatus.settings.connectionSlug}`
     : `provider:${decisionStatus?.settings.provider ?? 'typesafe'}`
+  // In a cloud workspace "this machine" is not the person's computer
+  const inCloud = useHostCapabilities().kind === 'web'
   const decisionKeySourceOptions = useMemo(() => {
     if (!decisionStatus) return []
     return [
@@ -1740,7 +1742,7 @@ export default function AiSettingsPage() {
         value: `provider:${p.id}`,
         label: p.label,
         description: p.local
-          ? (p.id === 'custom' ? t("settings.ai.decisions.customProviderDesc") : t("settings.ai.decisions.localProviderDesc"))
+          ? (p.id === 'custom' ? t("settings.ai.decisions.customProviderDesc") : t(inCloud ? "settings.ai.decisions.localProviderDescCloud" : "settings.ai.decisions.localProviderDesc"))
           : p.baseUrl,
       })),
       ...decisionStatus.reusableConnections.map(c => ({
@@ -1749,7 +1751,7 @@ export default function AiSettingsPage() {
         description: decisionStatus.presets.find(p => p.id === c.provider)?.label ?? c.provider,
       })),
     ]
-  }, [decisionStatus, t])
+  }, [decisionStatus, inCloud, t])
   const decisionHasStoredKey = !!decisionStatus && decisionStatus.providersWithKey.includes(decisionStatus.settings.provider)
   const decisionKeyHelpUrl = decisionPreset?.dashboardUrl ?? decisionPreset?.docsUrl
   const decisionUsesConnection = !!decisionStatus?.settings.connectionSlug
