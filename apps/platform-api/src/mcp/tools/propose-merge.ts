@@ -10,6 +10,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
+import { recordLongTool } from '../../specs/agent-chat/workflow-caps.ts'
 import { proposeForRows, readForAgent } from '../../specs/product-merges/agent.ts'
 import type { ShownFeature } from '../../specs/product-merges/compare.ts'
 import { readMerges, type MergeRow } from '../../specs/product-merges/store.ts'
@@ -44,6 +45,7 @@ export const proposeMergeTool = defineSpecsTool('propose_merge', async (deps, in
   if (!mergeToolOn(deps, ctx, place.org.id)) throw new McpToolFailure('feature_disabled', MERGE_OFF, { flag: PRODUCT_MERGE_FLAG })
   if (input.rows && input.after) throw new McpToolFailure('invalid_input', 'after goes with reading: leave it out when you propose.')
   const { key, l, page, left } = await inOrg(deps, ctx, place.org, 'propose_merge', async (tx) => {
+    await recordLongTool(tx, place.turn, 'propose_merge')
     const { id } = await mergeOf(tx, place.projectId, input.merge)
     const actor = changeActorOf(ctx)
     const [found] = await tx.named('mcp.merge.project')<{ key: string }>`select key from spec_projects where id = ${place.projectId} and org_id = ${tx.orgId}`

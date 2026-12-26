@@ -11,6 +11,7 @@ import type { OrgTx } from '@nexgile/db'
 import type { CutoverProposedStep, CutoverStepToPropose } from '@nexgile/platform-client'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import { circleOf, clockChanges, localAt, MINUTE, scheduleOf, zonedAt, type CutoverPlanLike } from '@nexgile/spec-model/cutover'
+import { recordLongTool } from '../../specs/agent-chat/workflow-caps.ts'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import { CUTOVER_FLAG, planJson, propose } from '../../specs/cutover/plans.ts'
 import { modelOf } from '../../specs/cutover/record.ts'
@@ -89,6 +90,7 @@ export const proposeCutoverTool = defineSpecsTool('propose_cutover', async (deps
   if (issues.length > 0) throw new McpToolFailure('invalid_input', `Nothing was proposed. ${issues.slice(0, 10).join(' ')}`)
 
   const { key, plan, proposed } = await inOrg(deps, ctx, place.org, 'propose_cutover', async (tx) => {
+    await recordLongTool(tx, place.turn, 'propose_cutover')
     const project = await findLiveProject(tx, place.projectId)
     if (!project) throw new McpToolFailure('not_found', 'The project of this chat is gone.')
     const { allowed } = await allowedSpecsActions(tx, { userId: ctx.principal.userId }, project)

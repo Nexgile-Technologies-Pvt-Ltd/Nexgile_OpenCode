@@ -8,6 +8,7 @@
  * No name or word of a point goes into a log line or an audit entry. What people wrote stands in an `<untrusted_…>` tag.
  */
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
+import { recordLongTool } from '../../specs/agent-chat/workflow-caps.ts'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import { checkProposed } from '../../specs/parity/closing/agent.ts'
 import { propose } from '../../specs/parity/closing/service.ts'
@@ -41,6 +42,7 @@ export const proposeClosingTool = defineSpecsTool('propose_closing', async (deps
   const place = await turnPlace(deps, ctx, 'propose_closing')
   if (!closingToolOn(deps, ctx, place.org.id)) throw new McpToolFailure('feature_disabled', CLOSING_OFF, { flag: CLOSING_FLAG })
   const { key, plan, points, waiting } = await inOrg(deps, ctx, place.org, 'propose_closing', async (tx) => {
+    await recordLongTool(tx, place.turn, 'propose_closing')
     const project = await findLiveProject(tx, place.projectId)
     if (!project) throw new McpToolFailure('not_found', 'The project of this chat is gone.')
     const { allowed } = await allowedSpecsActions(tx, { userId: ctx.principal.userId }, project)

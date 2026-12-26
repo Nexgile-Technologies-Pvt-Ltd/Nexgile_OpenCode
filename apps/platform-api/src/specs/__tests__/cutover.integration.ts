@@ -19,6 +19,7 @@ import { switchOff } from '../../../test/helpers/switched-off.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { longRunOfAnswer } from '../agent-chat/__tests__/long-run.ts'
 import { propose } from '../cutover/plans.ts'
 import { modelOf } from '../cutover/record.ts'
 import { createProjectDoc } from '../project-docs.ts'
@@ -701,6 +702,7 @@ async function asAgent(projectId: string, who: Person, args: Record<string, unkn
   try {
     const r = (await client.callTool({ name: 'propose_cutover', arguments: args })) as ToolResult
     if (!r.isError) SPECS_MCP_TOOLS.propose_cutover.output.parse(r.structuredContent)
+    if (!r.isError) expect(await longRunOfAnswer(w.t.db, { orgId: A, userId: who.userId, projectId, messageId })).toBe('switch_over')
     // after the call: a client that knows the tool's output would hold a refusal against it
     return { ...r, listed: (await client.listTools()).tools.some((t) => t.name === 'propose_cutover') }
   } finally {

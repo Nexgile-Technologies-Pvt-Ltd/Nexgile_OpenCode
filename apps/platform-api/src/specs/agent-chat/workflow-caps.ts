@@ -33,6 +33,10 @@
  *   changes the requirements, the design and the work items of that option in one turn: in a turn's own time a slower
  *   model was stopped while it still read the writing rules, with nothing written. The answer that makes the plan reads
  *   the same documents and the code before it offers its options at the end: the same model was stopped before the first.
+ * - **The tools that go through a whole project** (`LONG_TOOLS`) neither: they have no skill, their request comes from a
+ *   button ("Have the agent fill the list"), and the agent reads both systems' documents before it hands in its one
+ *   proposal. A turn that calls one has the caps from then on, as one that takes a skill: the agent used to be stopped
+ *   after 3 minutes, its list was cut to what it had, and the chat said only that the answer took too long (#1113).
  * - A turn that passes its cap ends as every turn does, `failed` / `cost_limit` or `timeout`; the workflow's progress
  *   is what its last `set_workflow_state` saved (each save commits at once), so the run resumes from the last finished
  *   step.
@@ -42,6 +46,7 @@ import type { SpecAgentWorkflow } from '@nexgile/platform-client/schemas/specs-w
 import type { SpecsAgentConfig } from '../../config.ts'
 import { dailyCostDecision, type CostDecision } from '../agent-jobs/limits.ts'
 import { allowedSpecsActions, findLiveProject } from '../authz.ts'
+import type { TurnAnswerRef } from './skill-rules.ts'
 import { readableSkill } from './skills.ts'
 
 /**
@@ -68,8 +73,25 @@ export const WORKFLOW_SKILL_SOURCES: Readonly<Record<string, LongRun>> = Object.
   'builtin/link-design-to-code': 'review',
 })
 
-/** What a turn with the raised caps runs: a guided workflow, SCP-1's reading of a tender, RPL-1.2's run through a parity plan, SCP-12's check for missing topics, RPO-10's comparison of two releases, SCP-6's questions for each role, a review of a whole document, or the changes of a picked plan. */
-export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity' | 'missing_topics' | 'compare_releases' | 'questions_for_roles' | 'review' | 'plan'
+/** What a turn with the raised caps runs: a guided workflow, SCP-1's reading of a tender, RPL-1.2's run through a parity plan, SCP-12's check for missing topics, RPO-10's comparison of two releases, SCP-6's questions for each role, a review of a whole document, or the changes of a picked plan, or a tool that goes through a whole project (`LONG_TOOLS`). */
+export type LongRun = SpecAgentWorkflow | 'demand_list' | 'parity' | 'missing_topics' | 'compare_releases' | 'questions_for_roles' | 'review' | 'plan' | 'closing' | 'switch_over' | 'platform_upgrade' | 'merge'
+
+/**
+ * The tools whose turn takes long although no skill says so: each is called first to read what it is about, then the agent
+ * goes through the documents of the project (of the old and the new system), then it is called again with what was found.
+ */
+export const LONG_TOOLS = Object.freeze({
+  propose_closing: 'closing',
+  propose_cutover: 'switch_over',
+  propose_difference_reasons: 'parity',
+  check_platform_upgrade: 'platform_upgrade',
+  propose_merge: 'merge',
+} as const satisfies Record<string, LongRun>)
+export type LongTool = keyof typeof LONG_TOOLS
+
+/** How a called long tool stands in the answer's `skill_reads`, beside the ids of the skills it read. */
+const longToolKey = (tool: LongTool) => `tool:${tool}`
+const LONG_TOOL_KEYS = JSON.stringify((Object.keys(LONG_TOOLS) as LongTool[]).map(longToolKey))
 
 /** A turn's cost cap and wall time, and the workflow whose raised caps it has (null: a turn's own caps). */
 export interface TurnCaps {
@@ -125,7 +147,23 @@ export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId
   return last ? workflowOfSkill(tx, who, last.skillId) : null
 }
 
-/** #1346: the workflow whose skill the agent of a streaming answer has read, or null. */
+/** Notes that the turn's answer called a tool that takes long, so that the turn gets its time (`longRunRead`). */
+export async function recordLongTool(tx: OrgTx, turn: TurnAnswerRef, tool: LongTool): Promise<void> {
+  await tx.named('specs.agent_chat.long_tool')`
+    update spec_agent_chat_messages
+    set skill_reads = coalesce(skill_reads, '{}'::jsonb) || ${JSON.stringify({ [longToolKey(tool)]: 1 })}::text::jsonb
+    where id = ${turn.messageId} and org_id = ${tx.orgId} and chat_id = ${turn.chatId} and role = 'agent' and status = 'streaming'`
+}
+
+/** How many skills a streaming answer has read and long tools it has called, or null once it ended: more of them may give the turn more time. */
+export async function readsOfStreaming(tx: OrgTx, messageId: string): Promise<number | null> {
+  const [row] = await tx.named('specs.agent_chat.status')<{ status: string; reads: number }>`
+    select status, cardinality(skill_ids) + (select count(*)::int from jsonb_array_elements_text(${LONG_TOOL_KEYS}::text::jsonb) k where jsonb_exists(coalesce(skill_reads, '{}'::jsonb), k)) as reads
+    from spec_agent_chat_messages where id = ${messageId} and org_id = ${tx.orgId}`
+  return row?.status === 'streaming' ? row.reads : null
+}
+
+/** #1346: the workflow whose skill the agent of a streaming answer has read, or that of a long tool it called, or null. */
 export async function longRunRead(tx: OrgTx, who: { userId: string; projectId: string; messageId: string }): Promise<LongRun | null> {
   if (!(await mayRunWorkflow(tx, who))) return null
   const read = await tx.named('specs.agent_chat.long_skill_read')<{ skillId: string }>`
@@ -137,7 +175,13 @@ export async function longRunRead(tx: OrgTx, who: { userId: string; projectId: s
     const workflow = await workflowOfSkill(tx, who, skillId)
     if (workflow !== null) return workflow
   }
-  return null
+  const [called] = await tx.named('specs.agent_chat.long_tool_called')<{ key: string }>`
+    select k as key from spec_agent_chat_messages m
+    cross join lateral jsonb_array_elements_text(${LONG_TOOL_KEYS}::text::jsonb) k
+    where m.org_id = ${tx.orgId} and m.id = ${who.messageId} and m.status = 'streaming' and jsonb_exists(coalesce(m.skill_reads, '{}'::jsonb), k)
+    limit 1`
+  const tool = (Object.keys(LONG_TOOLS) as LongTool[]).find((t) => longToolKey(t) === called?.key)
+  return tool ? LONG_TOOLS[tool] : null
 }
 
 /**

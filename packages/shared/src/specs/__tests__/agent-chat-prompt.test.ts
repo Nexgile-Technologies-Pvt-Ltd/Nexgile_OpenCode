@@ -783,6 +783,8 @@ describe('buildAgentChatInstructions', () => {
     }
     // RPL-6: the same with differences that wait for a decision
     expect(buildAgentChatInstructions(input({ writesAvailable: true, runDifferencesAvailable: true }))).toContain(AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE);
+    // a rule that points the other way was once given as the reason for a value that grew
+    expect(AGENT_CHAT_RUN_DIFFERENCES_TOOL_LINE).toContain('it explains the direction and the size of the difference, tried with a number');
     for (const without of [input({ writesAvailable: true }), input({ runDifferencesAvailable: true }), input({ writesAvailable: true, runDifferencesAvailable: true, toolsAvailable: false })]) {
       expect(buildAgentChatInstructions(without)).not.toContain('propose_difference_reasons');
     }

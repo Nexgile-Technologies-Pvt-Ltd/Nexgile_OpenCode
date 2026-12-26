@@ -26,6 +26,7 @@ import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type 
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { createCapturingLogger, createLogger } from '../../observability/logger.ts'
+import { longRunOfAnswer } from '../agent-chat/__tests__/long-run.ts'
 import { createAttachmentMetrics, inspectAttachmentJob } from '../attachments.ts'
 import { materializeInTx, runMaterializedHandlers } from '../collab/materialize.ts'
 import { startDesignDocs } from '../design-docs/index.ts'
@@ -715,6 +716,7 @@ async function asAgent(p: Plan, who: Person, args: Record<string, unknown>, opts
   try {
     const r = (await client.callTool({ name: 'propose_closing', arguments: args })) as ToolResult
     if (!r.isError) SPECS_MCP_TOOLS.propose_closing.output.parse(r.structuredContent)
+    if (!r.isError) expect(await longRunOfAnswer(w.t.db, { orgId: A, userId: who.userId, projectId: p.projectId, messageId })).toBe('closing')
     return { ...r, listed: (await client.listTools()).tools.some((t) => t.name === 'propose_closing') }
   } finally {
     await client.close()

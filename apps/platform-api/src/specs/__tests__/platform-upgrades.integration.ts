@@ -31,6 +31,7 @@ import { insertToken } from '../../modules/api-tokens/store.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
 import { GitHubRateLimitError, GitHubRequestError } from '../../modules/git/github/client.ts'
 import { WebSocketRouteRegistry } from '../../server.ts'
+import { longRunOfAnswer } from '../agent-chat/__tests__/long-run.ts'
 import { applyServerChange, startCollab, type CollabService } from '../collab/index.ts'
 import { sharedTrees } from '../design-docs/link-check.ts'
 import { syncProjectRules } from '../feature-rules.ts'
@@ -761,6 +762,7 @@ async function asAgent(projectId: string, who: Person, args: Record<string, unkn
   try {
     const r = (await client.callTool({ name: TOOL, arguments: args })) as ToolResult
     if (!r.isError) SPECS_MCP_TOOLS[TOOL].output.parse(r.structuredContent)
+    if (!r.isError) expect(await longRunOfAnswer(w.t.db, { orgId: A, userId: who.userId, projectId, messageId })).toBe('platform_upgrade')
     return { ...r, listed: (await client.listTools()).tools.some((t) => t.name === TOOL) }
   } finally {
     await client.close()

@@ -78,6 +78,7 @@ import { agentChatEnvOf, configureAgentChat } from '../env.ts'
 import { agentSpendToday } from '../../agent-jobs/limits.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, type AgentChatEnv } from '../service.ts'
 import { agentChatTurns, agentChatTurnsIdle, heldAgentChatTurns, registerAgentChatTurnJobs, type AgentChatTurnsDeps } from '../turns.ts'
+import { recordLongTool } from '../workflow-caps.ts'
 
 setDefaultTimeout(60_000)
 
@@ -3713,6 +3714,23 @@ describe("BRN-1.1: a turn that runs a workflow skill has the workflow's caps", (
     expect(capsOf(await asked(P.editor, chatId, 'Go on with the next area.'))).toEqual([5, 20_000])
     // choosing another skill ends it, as it ends a run that was chosen
     expect(capsOf(await asked(P.editor, chatId, 'Summarise it', { skillId: R.otherId }))).toEqual([0.5, 1000])
+    expect(capsOf(await asked(P.editor, chatId, 'And now?'))).toEqual([0.5, 1000])
+  })
+
+  test("#1113: so has a question whose agent calls a tool that goes through the whole project, which a button asks for without a skill", async () => {
+    cfg.chatTimeoutMs = 1000
+    cfg.chatWorkflowTimeoutMs = 20_000
+    turnDeps.graceMs = 200
+    const chatId = await newChat(P.editor)
+    script = (t) => {
+      if (t.req.chatId !== chatId) return defaultScript(t)
+      void env.db.withOrg(A, (tx) => recordLongTool(tx, { chatId, messageId: t.req.messageId }, 'propose_closing')).then(() => setTimeout(() => done(t), 2500))
+    }
+    const s = await sent(P.editor, chatId, 'Fill the list for closing the old system.')
+    expect(await ended(s.messageId)).toMatchObject({ status: 'done', text: 'The first area is written.' })
+    expect(limitsOf(s.messageId)).toEqual([{ chatId, messageId: s.messageId, maxCostUsd: 5, timeoutMs: 20_000 }])
+    // the tool was called for that question: the next one starts as any other
+    script = defaultScript
     expect(capsOf(await asked(P.editor, chatId, 'And now?'))).toEqual([0.5, 1000])
   })
 

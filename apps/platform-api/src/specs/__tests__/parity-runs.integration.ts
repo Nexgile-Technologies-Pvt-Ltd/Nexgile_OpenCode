@@ -25,6 +25,7 @@ import { authHeaders } from '../../../test/helpers/sign-in.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { insertToken, type ServiceRole } from '../../modules/api-tokens/store.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { longRunOfAnswer } from '../agent-chat/__tests__/long-run.ts'
 import { sweepRunRows } from '../parity/runs/keep.ts'
 import { createProjectDoc } from '../project-docs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, removeMember, type SpecsContext } from '../store.ts'
@@ -531,6 +532,7 @@ describe('what the agent suggests', () => {
       return await fn(async (args = {}) => {
         const r = (await client.callTool({ name: 'propose_difference_reasons', arguments: args })) as Result
         if (!r.isError) SPECS_MCP_TOOLS.propose_difference_reasons.output.parse(r.structuredContent)
+        if (!r.isError) expect(await longRunOfAnswer(w.t.db, { orgId: A, userId: who.userId, projectId: p.projectId, messageId })).toBe('parity')
         return r
       }, client)
     } finally {

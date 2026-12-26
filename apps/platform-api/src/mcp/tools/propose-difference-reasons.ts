@@ -9,6 +9,7 @@
  */
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
+import { recordLongTool } from '../../specs/agent-chat/workflow-caps.ts'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import { openDifferences, patternWords, suggestReasons, whenWords } from '../../specs/parity/runs/agent.ts'
 import { PARITY_RUNS_FLAG } from '../../specs/parity/runs/service.ts'
@@ -32,6 +33,7 @@ export const proposeDifferenceReasonsTool = defineSpecsTool('propose_difference_
   const place = await turnPlace(deps, ctx, 'propose_difference_reasons')
   if (!parityRunsToolOn(deps, ctx, place.org.id)) throw new McpToolFailure('feature_disabled', PARITY_RUNS_OFF, { flag: PARITY_RUNS_FLAG })
   const { key, plan, done, open } = await inOrg(deps, ctx, place.org, 'propose_difference_reasons', async (tx) => {
+    await recordLongTool(tx, place.turn, 'propose_difference_reasons')
     const project = await findLiveProject(tx, place.projectId)
     if (!project) throw new McpToolFailure('not_found', 'The project of this chat is gone.')
     const { allowed } = await allowedSpecsActions(tx, { userId: ctx.principal.userId }, project)

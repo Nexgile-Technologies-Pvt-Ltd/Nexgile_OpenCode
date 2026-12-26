@@ -96,6 +96,7 @@ import { recordSkillReads, ruleSkillsOf, turnSkillReads } from './skill-rules.ts
 import { promptChosenSkill, promptSkillsOf, readablePlanSkill, readableSkill, recordChosenSkill, skillFactsOf, type SkillWithText } from './skills.ts'
 import { configuredAgentChatEnv } from './env.ts'
 import { choiceOfChat, connectionOfTurn, type TurnConnection } from './models.ts'
+import { readsOfStreaming } from './workflow-caps.ts'
 import { AGENT_CHAT_WATCHDOG_JOB, finishTurn, finishTurnIn, lowerTurnCaps, mayRaiseTurnCaps, raiseTurnCaps, roundUsd, startNext, watchdogOf, type AgentChatEnv, type AgentChatTurnStart, type FinishTurnInput, type Misquoted, type TurnUsage } from './service.ts'
 import { lockMessageAndChat, notifyAnswer, readChat, readMessage, readMessages, steersBeforeTheirAnswers, type AgentChatMessageRow } from './store.ts'
 import { afterRunLines } from '../recovery/prompt.ts'
@@ -911,8 +912,8 @@ const turnTimeoutMs = (env: AgentChatEnv, turn: Pick<AgentChatTurnStart, 'timeou
 const longestTimeoutMs = (env: AgentChatEnv, turn: AgentChatTurnStart): number => (mayRaiseTurnCaps(turn) ? Math.max(turnTimeoutMs(env, turn), env.config.chatWorkflowTimeoutMs) : turnTimeoutMs(env, turn))
 
 /**
- * #1346: the agent took skills by itself: when one runs a workflow, the turn gets its time and cost, on its answer and on
- * its runner. How much more time that is; 0 when it stays as it is.
+ * #1346: the agent took skills by itself, or called a tool that takes long: when one runs a workflow, the turn gets its
+ * time and cost, on its answer and on its runner. How much more time that is; 0 when it stays as it is.
  */
 async function extendTurn(env: AgentChatEnv, deps: AgentChatTurnsDeps, target: RunnerCallTarget, runnerWsId: string, turn: AgentChatTurnStart): Promise<number> {
   const caps = await raiseTurnCaps(env, turn)
@@ -1230,14 +1231,7 @@ async function keepCost(env: AgentChatEnv, turn: AgentChatTurnStart, costUsd: nu
 
 /** How many skills the answer has recorded so far, or null when it is no longer streaming. */
 async function stillStreaming(env: AgentChatEnv, turn: AgentChatTurnStart): Promise<number | null> {
-  return env.db.withOrg(
-    turn.orgId,
-    async (tx) => {
-      const rows = await tx.named('specs.agent_chat.status')<{ status: string; skills: number }>`select status, cardinality(skill_ids) as skills from spec_agent_chat_messages where id = ${turn.messageId} and org_id = ${tx.orgId}`
-      return rows[0]?.status === 'streaming' ? rows[0].skills : null
-    },
-    { name: 'specs.agent_chat.status' },
-  )
+  return env.db.withOrg(turn.orgId, (tx) => readsOfStreaming(tx, turn.messageId), { name: 'specs.agent_chat.status' })
 }
 
 function usageOf(e: Pick<SpecAgentChatEvent, 'usage'>): FinishTurnInput['usage'] {
@@ -1312,7 +1306,7 @@ async function hold(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentChat
   let lastFlag = Date.now()
   let lastSeq = 0
   let firstText = false
-  // #1346: the skills looked at, while the turn may still get a workflow's time
+  // #1346: the skills and long tools looked at, while the turn may still get a workflow's time
   let mayExtend = mayRaiseTurnCaps(turn)
   let skillsSeen = 0
   let next = sub.first

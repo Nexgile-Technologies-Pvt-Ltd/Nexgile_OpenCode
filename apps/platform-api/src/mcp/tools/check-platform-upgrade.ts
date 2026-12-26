@@ -16,6 +16,7 @@ import { SPECS_MCP_LIMITS, type SpecsMcpToolInput } from '@nexgile/platform-clie
 import type { OrgTx } from '@nexgile/db'
 import { ApiError } from '../../http/errors.ts'
 import { readableKnowledgeFiles } from '../../knowledge/authz.ts'
+import { recordLongTool } from '../../specs/agent-chat/workflow-caps.ts'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import { objectsOf, PLATFORM_UPGRADES_FLAG, sayOf, upgradeOf, type Viewer } from '../../specs/platform-upgrades/service.ts'
 import { notesOf, passagesOf, upgradesOf, usesOfObjects, type Passage } from '../../specs/platform-upgrades/store.ts'
@@ -112,6 +113,7 @@ export const checkPlatformUpgradeTool = defineSpecsTool('check_platform_upgrade'
   if (!platformUpgradeToolOn(deps, ctx, place.org.id)) throw new McpToolFailure('feature_disabled', PLATFORM_UPGRADES_OFF, { flag: PLATFORM_UPGRADES_FLAG })
   const { findings } = input
   const read = await inOrg(deps, ctx, place.org, 'check_platform_upgrade', async (tx) => {
+    await recordLongTool(tx, place.turn, 'check_platform_upgrade')
     const { projectId } = place
     const project = await findLiveProject(tx, projectId)
     if (!project) throw new McpToolFailure('not_found', 'The project of this chat is gone.')

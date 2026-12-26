@@ -11,6 +11,7 @@ import { writeMarkdown } from '../../../test/helpers/feature-rules.ts'
 import { addMember, BASE, orgsWorld, twoOrgs, type Answer, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { longRunOfAnswer } from '../agent-chat/__tests__/long-run.ts'
 import { moveFeature } from '../feature-tree.ts'
 import { createProjectDoc, deleteProjectDoc } from '../project-docs.ts'
 import { archiveProject, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../store.ts'
@@ -281,6 +282,7 @@ export async function productMergeWorld(prefix: string) {
     try {
       const r = (await client.callTool({ name: 'propose_merge', arguments: args })) as ToolResult
       if (!r.isError) SPECS_MCP_TOOLS.propose_merge.output.parse(r.structuredContent)
+      if (!r.isError) expect(await longRunOfAnswer(w.t.db, { orgId: A, userId: P[who].userId, projectId, messageId })).toBe('merge')
       return { ...r, listed: (await client.listTools()).tools.some((t) => t.name === 'propose_merge') }
     } finally {
       await client.close()
