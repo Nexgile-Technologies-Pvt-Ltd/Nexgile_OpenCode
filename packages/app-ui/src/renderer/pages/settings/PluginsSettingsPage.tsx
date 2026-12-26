@@ -681,7 +681,7 @@ export default function PluginsSettingsPage() {
       const available = results.filter(r => r.status === 'available').length
       const failed = results.filter(r => r.status === 'error')
       if (available > 0) toast.success(t('settings.plugins.updatesAvailable', { count: available }))
-      else toast.success(t('settings.plugins.allUpToDate'))
+      else if (failed.length === 0) toast.success(t('settings.plugins.allUpToDate'))
       if (failed.length > 0) {
         toast.error(t('settings.plugins.updateCheckFailed', { count: failed.length }), {
           description: failed.map(f => `${f.name}: ${f.error ?? ''}`).join('\n'),

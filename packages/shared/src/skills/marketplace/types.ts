@@ -213,6 +213,8 @@ export interface MarketplaceInstallState {
   installedAt: string
   /** The source now has a different version; absent = not checked */
   updateAvailable?: boolean
+  /** Why the check for updates could not read the source (GitHub's limit, no network, a folder that is gone) */
+  updateError?: SkillsMarketplaceError
   /** Files on disk differ from what was installed */
   modifiedLocally: boolean
   /** The scan the installed version got, kept in its marker (SKL-04) */

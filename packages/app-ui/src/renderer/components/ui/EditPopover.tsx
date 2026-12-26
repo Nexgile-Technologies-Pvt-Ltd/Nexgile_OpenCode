@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { useRoleAllows } from '@/host'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { navigate, routes } from '@/lib/navigate'
+import { closeSettings } from '@/atoms/workbench'
 import { usePlatform } from '@nexgile/ui'
 import type { ContentBadge, Session, CreateSessionOptions } from '../../../shared/types'
 import { useActiveWorkspace, useAppShellContext, useSession, usePendingPermission, usePendingCredential } from '@/context/AppShellContext'
@@ -1011,6 +1012,8 @@ export function EditPopover({
   // not send a message or pick the chat's mode, and a browser tab has no app to hand one to.
   const handleLegacySendMessage = useCallback((message: string) => {
     const { prompt, badges } = buildEditPrompt(context, message, displayLabel)
+    // From a settings page (Plugins) the new chat would open behind the Settings window
+    closeSettings()
     navigate(routes.action.newSession({
       input: prompt,
       send: true,

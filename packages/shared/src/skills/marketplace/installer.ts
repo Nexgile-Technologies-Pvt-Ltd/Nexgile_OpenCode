@@ -60,6 +60,7 @@ import type {
   MarketplaceInstallState,
   MarketplaceSkill,
   SkillInstallRequest,
+  SkillsMarketplaceError,
   SkillInstallResult,
   SkillResolveUrlResult,
   SkillsCatalogSourceId,
@@ -273,20 +274,20 @@ function splitRepo(repo: string): { owner: string; repo: string } | undefined {
 
 /** Every marketplace-installed skill, Global and (with a trusted folder) Project */
 export async function listMarketplaceInstalls(ctx: InstallerContext & { checkRemote?: boolean } = {}): Promise<MarketplaceInstallState[]> {
-  const remote = new Map<string, Promise<string | undefined>>();
+  const remote = new Map<string, Promise<{ treeSha: string } | { error: SkillsMarketplaceError }>>();
   const remoteTreeSha = (marker: SkillMarker) => {
     const id = `${marker.repo}|${marker.path}|${marker.ref ?? ''}`;
     let pending = remote.get(id);
     if (!pending) {
       pending = (async () => {
         const location = splitRepo(marker.repo);
-        if (!location) return undefined;
+        if (!location) return { error: { code: 'not_found', message: `"${marker.repo}" is not a GitHub repository.` } };
         try {
           const gh: GitHubRequestOptions = { token: ctx.token, signal: ctx.signal };
           const commit = await resolveCommitSha(location.owner, location.repo, marker.ref, gh);
-          return await getFolderTreeSha(location.owner, location.repo, commit, marker.path, gh);
-        } catch {
-          return undefined;
+          return { treeSha: await getFolderTreeSha(location.owner, location.repo, commit, marker.path, gh) };
+        } catch (error) {
+          return { error: toMarketplaceError(error, 'network', ctx.signal) };
         }
       })();
       remote.set(id, pending);
@@ -313,7 +314,9 @@ export async function listMarketplaceInstalls(ctx: InstallerContext & { checkRem
       };
       if (ctx.checkRemote) {
         const latest = await remoteTreeSha(marker);
-        if (latest !== undefined) state.updateAvailable = latest !== marker.treeSha;
+        // A check that failed is said as such: "nothing new" and "could not ask" are two answers
+        if ('error' in latest) state.updateError = latest.error;
+        else state.updateAvailable = latest.treeSha !== marker.treeSha;
       }
       states.push(state);
     }

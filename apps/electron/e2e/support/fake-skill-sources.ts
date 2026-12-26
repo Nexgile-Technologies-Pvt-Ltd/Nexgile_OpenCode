@@ -18,6 +18,8 @@ export interface FakeSkillSources {
   repos: Record<string, RepoFiles>
   smithery: unknown[]
   requests: string[]
+  /** GitHub's API answers that its hourly limit is reached, until it is set back */
+  rateLimited: boolean
   env(): Record<string, string>
   close(): Promise<void>
 }
@@ -35,6 +37,7 @@ export async function startFakeSkillSources(repos: Record<string, RepoFiles>, sm
     repos,
     smithery,
     requests: [],
+    rateLimited: false,
     env: () => ({
       NEXGILE_GITHUB_API_URL: `${state.url}/api`,
       NEXGILE_GITHUB_RAW_URL: `${state.url}/raw`,
@@ -45,9 +48,12 @@ export async function startFakeSkillSources(repos: Record<string, RepoFiles>, sm
   const server: Server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost')
     state.requests.push(url.pathname + url.search)
-    const json = (status: number, body: unknown) => {
-      res.writeHead(status, { 'Content-Type': 'application/json', Connection: 'close' })
+    const json = (status: number, body: unknown, headers: Record<string, string> = {}) => {
+      res.writeHead(status, { 'Content-Type': 'application/json', Connection: 'close', ...headers })
       res.end(JSON.stringify(body))
+    }
+    if (state.rateLimited && url.pathname.startsWith('/api/')) {
+      return json(403, { message: 'API rate limit exceeded' }, { 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1900000000' })
     }
     const files = (m: RegExpMatchArray) => state.repos[`${m[1]}/${m[2]}`]
     let m = url.pathname.match(/^\/api\/repos\/([^/]+)\/([^/]+)\/commits\/([^/]+)$/)

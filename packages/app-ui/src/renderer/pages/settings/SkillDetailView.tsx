@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { Spinner } from '@nexgile/ui'
 import { SettingsCard } from '@/components/settings'
 import { cn } from '@/lib/utils'
+import { rateLimitResetTime } from './skills-update-check'
 import type {
   MarketplaceSkill,
   MarketplaceSkillInstallScope,
@@ -47,11 +48,7 @@ export function SkillsErrorNotice({ error, headline, onDismiss, children }: {
   children?: React.ReactNode
 }) {
   const { t } = useTranslation()
-  const resetAt = error.code === 'rate_limited' ? error.details?.resetAt : undefined
-  const resetDate = resetAt ? new Date(resetAt) : undefined
-  const resetTime = resetDate && !Number.isNaN(resetDate.getTime())
-    ? resetDate.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
-    : undefined
+  const resetTime = rateLimitResetTime(error)
   return (
     <div
       role="alert"
@@ -118,11 +115,13 @@ export interface SkillDetailViewProps {
   onRetry: () => void
   /** Install, update and uninstall (SKL-03), placed above the long content so they stay in reach */
   actions?: (loaded: Extract<SkillDetailResult, { ok: true }>['detail']) => React.ReactNode
+  /** Shown when the preview could not be loaded: what an installed skill still allows */
+  failedActions?: React.ReactNode
   /** Extra badges (installed scopes, update available, modified locally) */
   badges?: React.ReactNode
 }
 
-export function SkillDetailView({ skill: catalogSkill, detail, loading, onBack, onRetry, actions, badges }: SkillDetailViewProps) {
+export function SkillDetailView({ skill: catalogSkill, detail, loading, onBack, onRetry, actions, failedActions, badges }: SkillDetailViewProps) {
   const { t } = useTranslation()
   const loaded = detail?.ok ? detail.detail : undefined
   const skill = loaded?.skill ?? catalogSkill
@@ -190,6 +189,7 @@ export function SkillDetailView({ skill: catalogSkill, detail, loading, onBack, 
               {t('skillsMarketplace.retry')}
             </Button>
           </SkillsErrorNotice>
+          {failedActions}
         </div>
       )}
 

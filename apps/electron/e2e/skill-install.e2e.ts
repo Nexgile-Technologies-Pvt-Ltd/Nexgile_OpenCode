@@ -131,6 +131,15 @@ test('Skills Marketplace install: Folder scope, Modified locally + Update, confl
     await expect(pdfInstall.getByTestId('skills-marketplace-modified')).toHaveText('Modified locally')
     await installs.getByRole('button', { name: 'Check for updates' }).click()
     await expect(pdfInstall.getByTestId('skills-marketplace-update-available')).toHaveText('Update available')
+    await expect(window.getByText('Updates available: 1', { exact: true })).toBeVisible()
+    // A check that GitHub's limit stops says so, and what the last one found stays
+    sources.rateLimited = true
+    await installs.getByRole('button', { name: 'Check for updates' }).click()
+    await expect(window.getByText('Could not check some skills: 1', { exact: true })).toBeVisible()
+    await expect(window.getByText(/^Pdf: GitHub's hourly request limit .* The limit resets at /)).toBeVisible()
+    await expect(pdfInstall.getByTestId('skills-marketplace-update-available')).toHaveText('Update available')
+    await expect(window.getByText('All skills from the marketplace are up to date')).toHaveCount(0)
+    sources.rateLimited = false
     await expect(pdfInstall.getByTestId('skills-marketplace-installed-scope')).toHaveText('Installed (Folder)')
     // …and the session's skill list has it as a project skill
     await expect(window.getByTestId('skills-marketplace-installed-entry').filter({ hasText: 'Read, merge and fill PDF files' })).toHaveAttribute('data-scope', 'project')
@@ -182,6 +191,27 @@ test('Skills Marketplace install: Folder scope, Modified locally + Update, confl
     // The staging folder beside the skills folders is gone
     expect(existsSync(join(profile.configDir, '.skills-marketplace-tmp'))).toBe(false)
     expect(listDir(join(project, '.nexgile'))).toEqual(['skills'])
+
+    // The repository is gone: the check says so, and the installed skill has no preview but can still be uninstalled
+    delete sources.repos['anthropics/skills']
+    writeFileSync(join(projectSkills, 'pdf', 'SKILL.md'), `${PDF_MD}\nMy own note.\n`)
+    await detail.getByRole('button', { name: 'Back to marketplace' }).click()
+    await tab(window, /^Installed/).click()
+    await installs.getByRole('button', { name: 'Check for updates' }).click()
+    await expect(window.getByText('Pdf: This skill could not be found. It may have been moved or removed.')).toBeVisible()
+    await pdfInstall.click()
+    await expect(detail.getByText('The preview could not be loaded.')).toBeVisible()
+    await expect(actions.getByTestId('skill-installed-in')).toHaveText('Installed in Folder')
+    await expect(actions.getByRole('button', { name: /^(Install|Update|Up to date)$/ })).toHaveCount(0)
+    if (shots) await window.screenshot({ path: join(shots, 'skl03-repository-gone.png') })
+    await actions.getByRole('button', { name: 'Uninstall' }).click()
+    await expect(confirm).toContainText('Remove "Pdf" from your Folder skills? Its folder will be deleted.')
+    await confirm.getByRole('button', { name: 'Uninstall' }).click()
+    await expect(discard).toBeVisible()
+    expect(existsSync(join(projectSkills, 'pdf', 'SKILL.md'))).toBe(true)
+    await discard.getByRole('button', { name: 'Discard and continue' }).click()
+    await expect(actions).toHaveCount(0)
+    expect(existsSync(join(projectSkills, 'pdf'))).toBe(false)
   } finally {
     await sources.close()
   }

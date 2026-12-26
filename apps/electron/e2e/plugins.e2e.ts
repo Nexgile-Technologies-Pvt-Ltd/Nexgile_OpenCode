@@ -194,6 +194,9 @@ test('creates a plugin with the agent from Settings and uninstalls a plugin', as
   expect(request).toContain('<label>Create Plugin</label>')
   expect(request).toContain('plugins.md')
   expect(request).toContain('plugin_validate')
+  // The chat that builds it is what the person sees next, not the Settings window over it
+  await expect(window.getByRole('navigation', { name: 'Settings' })).toBeHidden()
+  await expect(window.getByText('Summarize Jira tickets every morning').filter({ visible: true }).first()).toBeVisible()
 
   // Uninstalling removes the plugin and the sources it created.
   await openPluginsSettings(window)

@@ -13,6 +13,7 @@ import { EditPopover, getEditConfig } from '@/components/ui/EditPopover'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { getFileManagerName } from '@/lib/platform'
 import { navigate, routes } from '@/lib/navigate'
+import { sortedByName } from '@/lib/sorted-by-name'
 import type { LoadedSkill } from '../../../shared/types'
 
 export interface SkillsListPanelProps {
@@ -37,6 +38,7 @@ export function SkillsListPanel({
   const { t } = useTranslation()
   const { workspaces, activeWorkspaceId } = useAppShellContext()
   const hasOtherWorkspaces = workspaces.length > 1
+  const sortedSkills = React.useMemo(() => sortedByName(skills, s => s.metadata.name), [skills])
 
   // Send to Workspace dialog state
   const [sendDialogOpen, setSendDialogOpen] = React.useState(false)
@@ -46,7 +48,7 @@ export function SkillsListPanel({
   return (
     <>
     <EntityPanel<LoadedSkill>
-      items={skills}
+      items={sortedSkills}
       getId={(s) => s.slug}
       selection={skillSelection}
       selectedId={selectedSkillSlug}

@@ -231,6 +231,22 @@ describe('Modified locally, Update and Uninstall', () => {
     expect((await listMarketplaceInstalls(ctx))[0]!.modifiedLocally).toBe(true);
   });
 
+  it('Check for updates says why it could not ask GitHub, not that nothing is new', async () => {
+    await installMarketplaceSkill({ key: PDF.key, scope: 'global' }, ctx);
+    gh.rateLimited = true;
+    const [limited] = await listMarketplaceInstalls({ ...ctx, checkRemote: true });
+    expect(limited!.updateAvailable).toBeUndefined();
+    expect(limited!.updateError).toMatchObject({ code: 'rate_limited', details: { resetAt: new Date(1_900_000_000 * 1000).toISOString() } });
+    // Listing them without a check asks nobody
+    expect((await listMarketplaceInstalls(ctx))[0]!.updateError).toBeUndefined();
+
+    gh.rateLimited = false;
+    delete gh.repos['anthropics/skills'];
+    const [gone] = await listMarketplaceInstalls({ ...ctx, checkRemote: true });
+    expect(gone!.updateAvailable).toBeUndefined();
+    expect(gone!.updateError!.code).toBe('not_found');
+  });
+
   it('Check for updates finds a new upstream version and Update installs it', async () => {
     await installMarketplaceSkill({ key: PDF.key, scope: 'global' }, ctx);
     expect((await listMarketplaceInstalls({ ...ctx, checkRemote: true }))[0]!.updateAvailable).toBe(false);

@@ -6,6 +6,7 @@ import { SourceAvatar } from '@/components/ui/source-avatar'
 import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { EntityPanel } from '@/components/ui/entity-panel'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
+import { sortedByName } from '@/lib/sorted-by-name'
 import { cn } from '@/lib/utils'
 import { EntityListEmptyScreen } from '@/components/ui/entity-list-empty'
 import { sourceSelection } from '@/hooks/useEntitySelection'
@@ -78,8 +79,8 @@ export function SourcesListPanel({
   const [sendResourceLabel, setSendResourceLabel] = React.useState('')
 
   const filteredSources = React.useMemo(() => {
-    if (!sourceFilter) return sources
-    return sources.filter(s => s.config.type === sourceFilter.sourceType)
+    const shown = sourceFilter ? sources.filter(s => s.config.type === sourceFilter.sourceType) : sources
+    return sortedByName(shown, s => s.config.name)
   }, [sources, sourceFilter])
 
   const emptyMessage = React.useMemo(() => {

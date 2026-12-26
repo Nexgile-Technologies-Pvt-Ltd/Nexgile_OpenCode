@@ -249,6 +249,8 @@ test('adds a marketplace from a Git repository; its plugins install, update and 
   await expect(pluginCard(window, 'beta').getByRole('status')).toContainText('Its marketplace team-tools was removed.')
   await window.getByRole('button', { name: 'Check for updates' }).click()
   await expect(window.getByText(/The marketplace "team-tools" was removed/).first()).toBeVisible()
+  // Neither could be asked about, so neither is said to be up to date
+  await expect(window.getByText('All plugins are up to date')).toHaveCount(0)
 
   // Uninstall goes through the existing path
   const card = pluginCard(window, 'alpha')

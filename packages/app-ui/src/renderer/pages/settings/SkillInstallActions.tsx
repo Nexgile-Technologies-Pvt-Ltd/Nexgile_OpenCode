@@ -139,7 +139,10 @@ export function InstallBadges({ states, detail }: { states: MarketplaceInstallSt
 }
 
 export interface SkillInstallActionsProps {
-  detail: SkillDetail
+  /** Absent when the preview could not be loaded: an installed skill can still be uninstalled */
+  detail?: SkillDetail
+  /** The skill's shown name */
+  name: string
   /** Install states of this skill, one per scope it is installed in */
   installed: MarketplaceInstallState[]
   /** A Project install needs the session's folder */
@@ -151,7 +154,7 @@ export interface SkillInstallActionsProps {
   onDismissError: () => void
 }
 
-export function SkillInstallActions({ detail, installed, hasProject, status, onInstall, onUpdate, onUninstall, onDismissError }: SkillInstallActionsProps) {
+export function SkillInstallActions({ detail, name, installed, hasProject, status, onInstall, onUpdate, onUninstall, onDismissError }: SkillInstallActionsProps) {
   const { t } = useTranslation()
   const scopeId = React.useId()
   const [scope, setScope] = React.useState<MarketplaceInstallScope>(() =>
@@ -161,13 +164,15 @@ export function SkillInstallActions({ detail, installed, hasProject, status, onI
   const busy = status?.state === 'running'
   const failed = status?.state === 'failed' ? status : undefined
   const needsForce = failed?.error.code === 'modified_locally' ? failed : undefined
-  const upToDate = installedHere ? (installedHere.updateAvailable === undefined ? detail.treeSha === installedHere.treeSha : !installedHere.updateAvailable) : false
+  const upToDate = installedHere ? (installedHere.updateAvailable === undefined ? detail?.treeSha === installedHere.treeSha : !installedHere.updateAvailable) : false
   const scopeLabel = (s: MarketplaceInstallScope) => t(INSTALL_SCOPE_LABEL_KEYS[s])
   const scanGate = failed && SCAN_GATE_CODES.has(failed.error.code) ? failed : undefined
   // The tick on the preview's scan card belongs to this preview (SKL-04)
   const [acceptedFor, setAcceptedFor] = React.useState<SkillDetail | undefined>()
   const accepted = acceptedFor === detail
-  const notAllowed = detail.skill.notAllowed === true
+  const notAllowed = detail?.skill.notAllowed === true
+  // Without a preview there is nothing to install: only the places that hold the skill can be chosen
+  const scopeOffered = (s: MarketplaceInstallScope) => detail !== undefined || installed.some(state => state.scope === s)
 
   return (
     <div className="flex flex-col gap-2 rounded-[8px] border border-border/60 p-3" data-testid="skill-install-actions">
@@ -180,14 +185,14 @@ export function SkillInstallActions({ detail, installed, hasProject, status, onI
           onChange={(event) => setScope(event.target.value as MarketplaceInstallScope)}
           className="h-7 rounded-[6px] border border-border bg-background px-1.5 text-label-sm"
         >
-          <option value="global">{scopeLabel('global')}</option>
-          <option value="project" disabled={!hasProject}>{scopeLabel('project')}</option>
+          <option value="global" disabled={!scopeOffered('global')}>{scopeLabel('global')}</option>
+          <option value="project" disabled={!hasProject || !scopeOffered('project')}>{scopeLabel('project')}</option>
         </select>
       </div>
       {!hasProject && <p className="m-0 text-caption text-tertiary">{t('skillsMarketplace.detail.projectUnavailable')}</p>}
 
       {/* The install scan of what Install writes (SKL-04) */}
-      {!installedHere && detail.scan && (
+      {!installedHere && detail?.scan && (
         <SkillScanCard
           scan={detail.scan}
           level={detail.scanPolicy}
@@ -197,13 +202,13 @@ export function SkillInstallActions({ detail, installed, hasProject, status, onI
           data-testid="skill-scan-preview"
         />
       )}
-      {!installedHere && !detail.scan && detail.scanPolicy === 'off' && <SkillScanOffNote />}
+      {!installedHere && detail && !detail.scan && detail.scanPolicy === 'off' && <SkillScanOffNote />}
 
       <div className="flex flex-wrap items-center gap-2">
         {!installedHere && notAllowed && (
           <span className="text-label-sm text-secondary" data-testid="skill-not-allowed">{t('skillsMarketplace.notAllowed')}</span>
         )}
-        {!installedHere && !notAllowed && (
+        {!installedHere && detail && !notAllowed && (
           <Button
             size="sm"
             disabled={busy || !skillScanAllows(detail.scan, detail.scanPolicy, accepted)}
@@ -216,11 +221,13 @@ export function SkillInstallActions({ detail, installed, hasProject, status, onI
         {installedHere && (
           <>
             <span className="text-label-sm text-secondary" data-testid="skill-installed-in">{t('skillsMarketplace.detail.installedIn', { scope: scopeLabel(scope) })}</span>
-            <Button size="sm" disabled={busy || upToDate} aria-busy={busy && status?.op === 'update'} onClick={() => onUpdate(installedHere)}>
-              {busy && status?.op === 'update'
-                ? t('skillsMarketplace.detail.updating')
-                : upToDate ? t('skillsMarketplace.detail.upToDate') : t('skillsMarketplace.detail.update')}
-            </Button>
+            {detail && (
+              <Button size="sm" disabled={busy || upToDate} aria-busy={busy && status?.op === 'update'} onClick={() => onUpdate(installedHere)}>
+                {busy && status?.op === 'update'
+                  ? t('skillsMarketplace.detail.updating')
+                  : upToDate ? t('skillsMarketplace.detail.upToDate') : t('skillsMarketplace.detail.update')}
+              </Button>
+            )}
             <Button size="sm" variant="secondary" disabled={busy} aria-busy={busy && status?.op === 'uninstall'} onClick={() => setConfirmUninstall(true)}>
               {busy && status?.op === 'uninstall' ? t('skillsMarketplace.detail.uninstalling') : t('skillsMarketplace.detail.uninstall')}
             </Button>
@@ -264,7 +271,7 @@ export function SkillInstallActions({ detail, installed, hasProject, status, onI
           <DialogHeader>
             <DialogTitle>{t('skillsMarketplace.uninstallDialog.title')}</DialogTitle>
             <DialogDescription>
-              {t('skillsMarketplace.uninstallDialog.description', { name: detail.skill.displayName || detail.skill.name, scope: scopeLabel(scope) })}
+              {t('skillsMarketplace.uninstallDialog.description', { name, scope: scopeLabel(scope) })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

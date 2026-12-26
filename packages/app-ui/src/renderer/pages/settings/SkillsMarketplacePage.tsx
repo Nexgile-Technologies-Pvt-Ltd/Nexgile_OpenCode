@@ -45,11 +45,13 @@ import { INSTALL_SCOPE_LABEL_KEYS, InstallBadges, SkillInstallActions, type Skil
 import { SkillScanProgressLine, newScanRequestId } from './SkillScanCard'
 import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
 import { skillsSourceProblemText } from './skills-source-problem-text'
+import { skillsUpdateCheckProblems } from './skills-update-check'
 import { SOURCE_NAMES, type MarketplaceSkillInstallScope } from '@nexgile/shared/skills/marketplace/types'
 import type {
   MarketplaceInstallScope,
   MarketplaceInstallState,
   MarketplaceSkill,
+  SkillDetail,
   SkillDetailResult,
   SkillInstallRequest,
   SkillsMarketplaceError,
@@ -523,18 +525,20 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
   const [checkingUpdates, setCheckingUpdates] = React.useState(false)
   const [opStatus, setOpStatus] = React.useState<Record<string, SkillOpStatus>>({})
 
-  const loadInstalls = React.useCallback(async (checkRemote = false) => {
-    if (!activeWorkspaceId) return
+  const loadInstalls = React.useCallback(async (checkRemote = false): Promise<MarketplaceInstallState[] | undefined> => {
+    if (!activeWorkspaceId) return undefined
     try {
       const next = await window.electronAPI.getMarketplaceSkillInstalls(activeWorkspaceId, { ...(workingDirectory ? { workingDirectory } : {}), checkRemote })
-      // A local reread keeps what the last check found, while the install is unchanged
-      setInstalls(current => checkRemote ? next : next.map(state => {
+      // A local reread, or a check that could not ask, keeps what the last check found while the install is unchanged
+      setInstalls(current => next.map(state => {
         if (state.updateAvailable !== undefined) return state
         const before = current.find(c => c.installKey === state.installKey && c.scope === state.scope && c.treeSha === state.treeSha)
         return before?.updateAvailable !== undefined ? { ...state, updateAvailable: before.updateAvailable } : state
       }))
+      return next
     } catch (error) {
       if (checkRemote) toast.error(t('skillsMarketplace.loadFailed'), { description: error instanceof Error ? error.message : String(error) })
+      return undefined
     }
   }, [activeWorkspaceId, workingDirectory, t])
 
@@ -544,8 +548,16 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
 
   const checkForUpdates = async () => {
     setCheckingUpdates(true)
-    await loadInstalls(true)
+    const checked = await loadInstalls(true)
     setCheckingUpdates(false)
+    if (!checked) return
+    const updates = checked.filter(state => state.updateAvailable).length
+    const failed = checked.filter(state => state.updateError)
+    if (updates > 0) toast.success(t('skillsMarketplace.installed.updatesAvailable', { count: updates }))
+    else if (failed.length === 0) toast.success(t('skillsMarketplace.installed.allUpToDate'))
+    if (failed.length > 0) {
+      toast.error(t('skillsMarketplace.installed.checkFailed', { count: failed.length }), { description: skillsUpdateCheckProblems(failed, t) })
+    }
   }
 
   const load = React.useCallback(async (options: { refresh?: boolean } = {}) => {
@@ -660,6 +672,24 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
     return searchItems(list, q, s => [s.displayName || s.name, s.name])
   }, [installs, query])
 
+  const installActions = (loaded?: SkillDetail) => openSkill && (
+    <SkillInstallActions
+      key={loaded?.installKey ?? 'not-loaded'}
+      detail={loaded}
+      name={loaded ? loaded.skill.displayName || loaded.skill.name : openSkill.displayName || openSkill.name}
+      installed={openSkillInstalls}
+      hasProject={!!workingDirectory}
+      status={opStatus[openSkill.key]}
+      onInstall={(scope: MarketplaceInstallScope, options?: SkillOpOptions) => void runOp('install', openSkill.key, { key: openSkill.key, scope, ...options })}
+      onUpdate={(state, force, options?: SkillOpOptions) => void runOp('update', openSkill.key, { installKey: state.installKey, scope: state.scope, ...(force ? { force } : {}), ...options })}
+      onUninstall={(state, force) => void runOp('uninstall', openSkill.key, { installKey: state.installKey, scope: state.scope, ...(force ? { force } : {}) })}
+      onDismissError={() => setOpStatus(current => {
+        const { [openSkill.key]: _dismissed, ...rest } = current
+        return rest
+      })}
+    />
+  )
+
   const refreshButton = tab === 'installed' ? undefined : (
     <Button variant="secondary" size="sm" onClick={() => void refresh()} disabled={refreshing}>
       {refreshing ? <Spinner className="text-sm" /> : <RefreshCw aria-hidden />}
@@ -683,22 +713,9 @@ export default function SkillsMarketplacePage({ onBack }: { onBack?: () => void 
           onBack={closeDetail}
           onRetry={() => void loadDetail(openSkill)}
           badges={openSkillInstalls.length > 0 ? <InstallBadges states={openSkillInstalls} detail={detail?.ok ? detail.detail : undefined} /> : undefined}
-          actions={(loaded) => (
-            <SkillInstallActions
-              key={loaded.installKey}
-              detail={loaded}
-              installed={openSkillInstalls}
-              hasProject={!!workingDirectory}
-              status={opStatus[openSkill.key]}
-              onInstall={(scope: MarketplaceInstallScope, options?: SkillOpOptions) => void runOp('install', openSkill.key, { key: openSkill.key, scope, ...options })}
-              onUpdate={(state, force, options?: SkillOpOptions) => void runOp('update', openSkill.key, { installKey: state.installKey, scope: state.scope, ...(force ? { force } : {}), ...options })}
-              onUninstall={(state, force) => void runOp('uninstall', openSkill.key, { installKey: state.installKey, scope: state.scope, ...(force ? { force } : {}) })}
-              onDismissError={() => setOpStatus(current => {
-                const { [openSkill.key]: _dismissed, ...rest } = current
-                return rest
-              })}
-            />
-          )}
+          actions={installActions}
+          // Its repository can be gone, or GitHub not answer: what is installed can still be taken out
+          failedActions={openSkillInstalls.length > 0 ? installActions() : undefined}
         />
       ) : (<>
       <div className="-mt-3 flex flex-wrap items-center justify-between gap-2">
