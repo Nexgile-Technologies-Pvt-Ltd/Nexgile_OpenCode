@@ -5,7 +5,7 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-40 pages pass, 41 were repaired, 0 are blocked, 93 are not checked yet.
+46 pages pass, 41 were repaired, 0 are blocked, 87 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -13,8 +13,8 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 14 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 253 of 313 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 1 of 14 | 81 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 0 of 10 | 33 of 124 | 46 of 152 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 7 of 14 | 114 of 140 | 1 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 0 of 10 | 34 of 209 | 46 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 20 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 24 of 110 | 0 of 10 |
@@ -98,7 +98,13 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 
 | Page | Result | What was checked |
 | --- | --- | --- |
+| [specs/attachments](../../../../docs/specs/attachments.md) | pass | Pictures, descriptions, video, prototype, replaced and refused files, a picture pasted as data, an upload without a connection and its Retry, files at comments, a work item and a test case with a key, an empty file and a program refused; delete by two people, Viewer reads only |
 | [specs/versions](../../../../docs/specs/versions.md) | fixed (`63b48cd0e`) | Named, renamed, compared, downloaded and restored versions as Owner, Commenter, Viewer, guest and a person of another organisation, two people at once, offline and to a point in time incl. year 2020; words typed offline in a paragraph that a restore removed were lost without a word, repaired |
+| [specs/templates](../../../../docs/specs/templates.md) | pass | Changed, saved, reset and left templates unsaved as Owner, Admin, Commenter and Viewer; two people saved one at the same time; placeholders with odd titles; a German writing standard with stable IDs and a draft of the agent in it; organisation templates copied into a new project and reset |
+| [specs/terms](../../../../docs/specs/terms.md) | pass | Terms of project and organisation with odd values, taken twice, proposed by the agent; hints, Replace as Commenter, cards in Viewing as Viewer, words the documents define; the agent used the agreed meaning word for word in a German draft |
+| [specs/word-and-pdf](../../../../docs/specs/word-and-pdf.md) | pass | Word and PDF files with comments, suggestions, approvals and sources as Viewer; a supplier's file with a comment, tracked changes, an untracked change and a password brought back by a Commenter; a German PDF read back; Word template with a broken file, macros and a filled header |
+| [specs/product-documents](../../../../docs/specs/product-documents.md) | pass | Starter set by a double click and again, new documents with taken, odd and long names, front matter with every inclusion and wrong values, rename and delete as Owner, Editor, Commenter, Viewer and a person of another organisation, the notices about 16,000 characters |
+| [specs/api-contracts](../../../../docs/specs/api-contracts.md) | pass | Contract by text and by the agent, wrong names, Swagger 2.0, five breaking changes, rename, JSON, delete, approval with a reason, comment and suggestion; the agent's contract compared with the requirements |
 
 ## Knowledge: files, document systems, sources, feedback, designs in Figma, old specs
 
