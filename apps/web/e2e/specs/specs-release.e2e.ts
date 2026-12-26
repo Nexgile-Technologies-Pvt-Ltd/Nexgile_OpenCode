@@ -160,7 +160,8 @@ test('SCP-4: freeze, read, compare, download and delete a baseline by keyboard; 
   expect(new TextDecoder().decode(files['.nexgile/specs/checkout/requirements.md'])).toContain('charge the card once.')
 
   // a download that is refused says why under the buttons, and the row keeps its form
-  await viewer.route('**/export.zip', (route) => route.fulfill({ status: 422, json: { error: { code: 'secret_in_export', message: 'x', details: { path: '.nexgile/specs/checkout/requirements.md', line: 17 } } } }))
+  team.people[VIEWER]!.consoleGuard.allow(/export\.zip/)
+  await viewer.route('**/export.zip', (route) => route.fulfill({ status: 422, json: { error: { code: 'secret_in_export', message: 'Forced by the test.', requestId: 'req_e2e_secret', details: { path: '.nexgile/specs/checkout/requirements.md', line: 17 } } } }))
   const nameWidth = async () => (await row(viewer, NAME).locator('[data-release-link]').boundingBox())!.width
   const wide = await nameWidth()
   await press(viewer, '[data-release-download]')
