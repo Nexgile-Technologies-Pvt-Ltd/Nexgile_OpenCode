@@ -291,8 +291,12 @@ describe('turn lifecycle scenarios', () => {
       resetCounters()
       turnIdCounter++
       const cutOff: Message = { id: 'cut', role: 'info', content: 'This answer is not finished.', timestamp: Date.now() + 60_000, infoLevel: 'warning' }
-      const turn = getLastAssistantTurn(groupMessagesByTurn([createUserMessage('Build it'), createToolMessage('running', 'Bash'), cutOff]))!
+      const ask = createUserMessage('Build it')
+      const running: Message = { ...createToolMessage('running', 'Bash'), toolStatus: 'executing', content: 'Running Bash...' }
+      const turn = getLastAssistantTurn(groupMessagesByTurn([ask, running, cutOff]))!
       expect(turn.activities.map(stepWasStopped)).toEqual([true])
+      // Its details no longer say that it runs
+      expect(turn.activities.map(a => a.content)).toEqual(['Interrupted'])
       expect(turnDidSomething(turn.activities)).toBe(true)
       // Nothing done and nothing written: only the line about the stop is shown
       expect(turnDidSomething([{ id: 't', type: 'intermediate', status: 'completed', content: ' ', timestamp: 1 }])).toBe(false)

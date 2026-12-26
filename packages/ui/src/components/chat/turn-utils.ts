@@ -548,7 +548,8 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
       if (interrupted) {
         currentTurn.activities = currentTurn.activities.map(activity =>
           activity.status === 'running'
-            ? { ...activity, status: 'error' as ActivityStatus, error: INTERRUPTED_RESULT }
+            // its content still says "Running Bash...", which stood in for a result
+            ? { ...activity, status: 'error' as ActivityStatus, content: INTERRUPTED_RESULT, error: INTERRUPTED_RESULT }
             : activity
         )
         if (currentTurn.todos) {
