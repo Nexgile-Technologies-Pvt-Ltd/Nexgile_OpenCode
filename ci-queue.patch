@@ -1,0 +1,89 @@
+From 543343c5a3ec08303b3e61b5407c94f5739fe882 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 16:32:42 +0000
+Subject: [PATCH] CI: Cloud CI on main has one running and one waiting run, so
+ the queue no longer grows with every push (dev39)
+
+Each commit had a group of its own, so none replaced another. On 26 December about 1,000 runs waited, GitHub dropped their jobs after 24 hours, and the last run on main that passed was of 21 December. The newest push waits for the running one now, and a run by hand is never replaced. The migrations job still compares with the commit before the push it runs for: what a replaced push added is migrated with the base, not after it.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GaMeKdNdbUPpsG8QC3isU4
+---
+ .github/workflows/cloud-ci.yml              | 9 +++++----
+ docs/ci.md                                  | 5 +++--
+ docs/cloud/deploy.md                        | 6 +++---
+ scripts/__tests__/cloud-ci-workflow.test.ts | 4 ++--
+ 4 files changed, 13 insertions(+), 11 deletions(-)
+
+diff --git a/.github/workflows/cloud-ci.yml b/.github/workflows/cloud-ci.yml
+index 61cacf0937..c0aae04954 100644
+--- a/.github/workflows/cloud-ci.yml
++++ b/.github/workflows/cloud-ci.yml
+@@ -66,11 +66,12 @@ on:
+ permissions:
+   contents: read
+ 
+-# One group per pull request, where a new push cancels the run before it. A push to main gets a group of its own
+-# commit: GitHub keeps one pending run per group and cancels the older one, so a shared group would cancel queued
+-# main runs.
++# One group per pull request, where a new push cancels the run before it, and one for main, where the running run
++# finishes and the newest push waits for it (GitHub keeps one waiting run per group). With a group for each commit, a
++# thousand runs waited on 26 December 2026 and GitHub dropped their jobs after 24 hours, so no commit had a result.
++# A run by hand is never replaced.
+ concurrency:
+-  group: ${{ github.event_name == 'pull_request' && format('cloud-ci-{0}', github.ref) || format('cloud-ci-{0}', github.sha) }}
++  group: cloud-ci-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+ 
+ env:
+diff --git a/docs/ci.md b/docs/ci.md
+index c8dd201e3a..4b0f8ea759 100644
+--- a/docs/ci.md
++++ b/docs/ci.md
+@@ -61,8 +61,9 @@ Cloud runner image, Web end-to-end and Security cancel only on pull requests: on
+ finishes and the newest push waits for it (Web end-to-end takes up to an hour and Tests
+ longer, so with several people pushing a cancelling run never finished, and the trend
+ report had no `main` baseline). GitHub keeps only one
+-waiting run per concurrency group and cancels the older one, so Cloud CI gives each push
+-to `main` a group of its own commit and runs every one of them.
++waiting run per concurrency group and cancels the older one, so not every push to `main` has a
++Cloud CI run of its own; the next one that runs holds its code. A Cloud CI run by hand
++has a group of its own and is never replaced.
+ 
+ ## Validate (`validate.yml`)
+ 
+diff --git a/docs/cloud/deploy.md b/docs/cloud/deploy.md
+index e16c43fa5a..0a81368d69 100644
+--- a/docs/cloud/deploy.md
++++ b/docs/cloud/deploy.md
+@@ -13,9 +13,9 @@ How a change to platform-api, the cloud runner or the web app gets from a pull r
+ ## Cloud CI (`cloud-ci.yml`)
+ 
+ Runs on pull requests that touch the cloud services, the web app, a workspace package any of them loads, `infra/`,
+-the stack and deploy scripts, the lockfile or the workflow itself, on every push to `main` (pushes to `main` are never
+-cancelled, and each has a concurrency group of its own commit, so none waits behind another and is dropped: gate G02 of
+-OPS-10 reads the last 10 runs there, and Main health opens "main is failing" when one fails), and by hand. Every job runs with `contents: read`; only `migrations` adds `deployments: read`.
++the stack and deploy scripts, the lockfile or the workflow itself, on every push to `main` (a running run on
++`main` is never cancelled, and the newest push waits for it in place of the ones before it: gate G02 of
++OPS-10 reads the last 10 runs there that were not replaced, and Main health opens "main is failing" when one fails), and by hand. Every job runs with `contents: read`; only `migrations` adds `deployments: read`.
+ 
+ | Job | What it runs | Fails when |
+ |---|---|---|
+diff --git a/scripts/__tests__/cloud-ci-workflow.test.ts b/scripts/__tests__/cloud-ci-workflow.test.ts
+index 84f95059b5..83cac01c3f 100644
+--- a/scripts/__tests__/cloud-ci-workflow.test.ts
++++ b/scripts/__tests__/cloud-ci-workflow.test.ts
+@@ -71,8 +71,8 @@ describe('cloud-ci.yml', () => {
+     expect(workflow.on.push.branches).toEqual(['main'])
+     expect(workflow.on).toHaveProperty('workflow_dispatch')
+     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
+-    // GitHub keeps one waiting run per group and cancels the older one: a push to main gets the group of its commit.
+-    expect(workflow.concurrency.group).toBe("${{ github.event_name == 'pull_request' && format('cloud-ci-{0}', github.ref) || format('cloud-ci-{0}', github.sha) }}")
++    // One waiting run on main, so that the queue does not grow with every push; a run by hand is never replaced
++    expect(workflow.concurrency.group).toBe("cloud-ci-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}")
+     expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'stack', 'unit', 'web', 'web-e2e'])
+   })
+ 
+-- 
+2.43.0
+
