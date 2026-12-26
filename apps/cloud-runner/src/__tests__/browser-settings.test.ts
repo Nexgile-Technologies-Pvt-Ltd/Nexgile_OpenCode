@@ -182,7 +182,7 @@ describe('the audit events', () => {
     })
     await handler(ch.APPROVE_PROJECT_FILE, { digest: DIGEST })(member('owner-1'), 'w1', DIGEST, 'acme/site')
     await handler(ch.REVOKE_PROJECT_FILE, { state: 'untrusted' })(member('owner-1'), 'w1', 'acme/site')
-    expect(events.map(e => e.data.repository)).toEqual(['acme/site', 'acme/site'])
+    expect(events.map(e => (e.data as { repository?: string }).repository)).toEqual(['acme/site', 'acme/site'])
     expect(asked).toEqual([join(WORKSPACE, 'acme', 'site')])
     expect(coreCalls).toEqual([[ch.APPROVE_PROJECT_FILE, ['w1', DIGEST, 'acme/site']], [ch.REVOKE_PROJECT_FILE, ['w1', 'acme/site']]])
   })
