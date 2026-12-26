@@ -337,9 +337,12 @@ describe('the dialog', () => {
     expect(createProblem({ status: 403, code: 'forbidden' })).toEqual({ key: 'specs.cloudRun.errors.workspaceForbidden', notAllowed: true })
     expect(createProblem({ status: 404, code: 'not_found' })).toEqual({ key: 'specs.cloudRun.errors.workspaceNotFound', gone: true })
     expect(createProblem({ status: 400, code: 'validation_failed' }).key).toBe('specs.cloudRun.errors.repositoryNotInWorkspace')
+    expect(createProblem({ status: 400, code: 'validation_failed', details: [{ path: 'body.repositoryId', message: 'x' }] }).key).toBe('specs.cloudRun.errors.repositoryNotInWorkspace')
+    // a branch name Git would refuse is said to be that, not blamed on the workspace
+    expect(createProblem({ status: 400, code: 'validation_failed', details: [{ path: 'body.baseBranch', message: 'is not a branch name Git accepts' }] }).key).toBe('specs.cloudRun.errors.branchInvalid')
     // a signed-out answer is the session's: nothing is shown
     expect(createProblem({ status: 401, code: 'unauthenticated' }).silent).toBe(true)
-    for (const key of ['runActive', 'assignedToOther', 'assignedToSomeone', 'waitsForOpen', 'itemClosed', 'budgetInvalid', 'featureDisabled', 'dailyBudget', 'activeRuns', 'quotaExceeded', 'rateLimited', 'workspaceForbidden', 'workspaceNotFound', 'repositoryNotInWorkspace']) {
+    for (const key of ['runActive', 'assignedToOther', 'assignedToSomeone', 'waitsForOpen', 'itemClosed', 'budgetInvalid', 'featureDisabled', 'dailyBudget', 'activeRuns', 'quotaExceeded', 'rateLimited', 'workspaceForbidden', 'workspaceNotFound', 'repositoryNotInWorkspace', 'branchInvalid']) {
       expect(en(`specs.cloudRun.errors.${key}`)).not.toBe(`specs.cloudRun.errors.${key}`)
     }
   })

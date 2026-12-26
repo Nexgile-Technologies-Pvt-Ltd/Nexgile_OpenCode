@@ -4,7 +4,7 @@
  * `CloudRunPanel` draw it; `cloud-run-model.test.ts` checks it.
  */
 import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, isActiveCloudRunStatus, type CloudRun, type CloudRunOptions, type CloudRunStatus, type WorkItemStatus } from '@nexgile/platform-client'
-import { codeOf, statusOf } from '../../shell/errors'
+import { codeOf, invalidFields, statusOf } from '../../shell/errors'
 import { newWorkspacePath, withReturnTo, workspacePath } from '../../cloud/agents/agents-model'
 import { workItemPath } from '../paths'
 import { typedNumber } from '../../format'
@@ -151,7 +151,7 @@ export function createProblem(error: unknown): CreateProblem {
     case 'not_found':
       return { key: 'specs.cloudRun.errors.workspaceNotFound', gone: true }
     case 'validation_failed':
-      return { key: 'specs.cloudRun.errors.repositoryNotInWorkspace' }
+      return { key: invalidFields(error).includes('baseBranch') ? 'specs.cloudRun.errors.branchInvalid' : 'specs.cloudRun.errors.repositoryNotInWorkspace' }
   }
   if (statusOf(error) === 429) return { key: 'specs.cloudRun.errors.rateLimited' }
   return specsProblem(error)

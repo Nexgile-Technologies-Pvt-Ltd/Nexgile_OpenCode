@@ -11017,6 +11017,7 @@
   "specs.cloudRun.errors.activeRuns_personalSpace": "Your personal space already has {{limit}} cloud runs going. Try again when one ends.",
   "specs.cloudRun.errors.assignedToOther": "This item is assigned to {{name}}. Take it over to run it: it moves to you and {{name}} is told.",
   "specs.cloudRun.errors.assignedToSomeone": "This item is assigned to someone else. Take it over to run it: it moves to you and they are told.",
+  "specs.cloudRun.errors.branchInvalid": "Git does not take this name for a branch. Write the branch's name as the repository has it, or leave it empty.",
   "specs.cloudRun.errors.budgetInvalid": "The budget must be above 0 and at most {{max}} USD.",
   "specs.cloudRun.errors.budgetReached": "Stopped at its budget.",
   "specs.cloudRun.errors.costLimit": "The workspace reached the cost limit set for threads on this repository.",
