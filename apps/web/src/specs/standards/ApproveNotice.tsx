@@ -1,7 +1,7 @@
 /**
  * What the Approve dialog says about the standards when a Design phase is approved (DSI-2): how many rules the design
- * breaks, or that it was not checked since it or a rule changed, with **Check now**. It never keeps anyone from
- * approving: a check may take minutes, and an approver may know better.
+ * breaks, that it was not checked since it or a rule changed, or why the last check gave no answer, with **Check
+ * now**. It never keeps anyone from approving: a check may take minutes, and an approver may know better.
  */
 import { useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -9,7 +9,7 @@ import type { DesignStandards, PlatformClient } from '@nexgile/platform-client'
 import { SecondaryButton } from '../../pages/page-parts'
 import { SpecsProblemNotice } from '../components/parts'
 import { designStandardsStore, type DesignStandardsState } from './design-store'
-import { standardsShown } from './model'
+import { failureKey, standardsShown } from './model'
 
 /** The notice's sentences: the counts of what was checked, then whether that is still so. */
 export function approveWords(value: DesignStandards, t: (key: string, values?: Record<string, unknown>) => string): string[] {
@@ -19,7 +19,8 @@ export function approveWords(value: DesignStandards, t: (key: string, values?: R
   if (breaksShould > 0) words.push(t('specs.standards.approve.should', { count: breaksShould }))
   if (value.state === 'running') words.push(t('specs.standards.approve.running'))
   else if (value.state === 'unchecked') words.push(t('specs.standards.approve.unchecked'))
-  else if (value.state === 'outdated' || value.state === 'failed') words.push(t('specs.standards.approve.outdated'))
+  else if (value.state === 'outdated') words.push(t('specs.standards.approve.outdated'))
+  else if (value.state === 'failed') words.push(t('specs.standards.panel.failed'), t(failureKey(value.reason)))
   else if (words.length === 0) words.push(t('specs.standards.approve.clean'))
   return words
 }

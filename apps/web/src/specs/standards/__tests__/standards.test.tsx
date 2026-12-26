@@ -165,6 +165,8 @@ describe('the Approve dialog', () => {
     expect(textOf(show(design('checked')))).toBe('This design breaks none of your standards.')
     expect(textOf(show(design('outdated', [], { breaksMust: 1 })))).toBe('This design breaks 1 rule it must keep. It was not checked against your standards since the design or a rule changed. Check now')
     expect(textOf(show(design('unchecked')))).toBe('It was not checked against your standards yet. Check now')
+    // a check that broke off says so, or pressing Check now would seem to do nothing
+    expect(textOf(show(design('failed', [], {}, { reason: 'turn_failed' })))).toBe(`The last check gave no answer. ${en(failureKey('turn_failed'))} Check now`)
     expect(show(design('running'))).not.toContain('data-approve-standards-check')
     expect(show(design('unchecked', [], {}, { mayCheck: false }))).not.toContain('data-approve-standards-check')
   })
