@@ -32,6 +32,7 @@ export const GUARD_TESTS: ReadonlyArray<{ path: string; keeps: string }> = [
   { path: 'packages/shared/src/i18n/__tests__', keeps: 'names, key prefixes and the size of the English strings' },
   { path: 'apps/web/src/shell/__tests__/platform-calls.test.ts', keeps: 'the shell calls the API only through the platform client' },
   { path: 'apps/web/src/specs/__tests__/platform-calls.test.ts', keeps: 'Specs calls the API only through the platform client' },
+  { path: 'apps/web/src/studio/__tests__/start.test.ts', keeps: 'the start of the web app names no text of Studio, which its build refuses' },
   { path: 'apps/web/src/specs/agent/__tests__/action-ids.test.ts', keeps: 'the ids of the agent\'s actions' },
   { path: 'apps/web/src/__tests__/format.test.ts', keeps: 'dates and numbers go through the one formatter' },
   { path: 'apps/web/src/privacy/__tests__/privacy-pages.test.ts', keeps: 'the privacy pages' },

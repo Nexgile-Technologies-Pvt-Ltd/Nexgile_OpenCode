@@ -150,11 +150,15 @@ const STUDIO_SOURCE = '/apps/web/src/studio/'
 /** A name that begins with `studio.`, as a string in a chunk (the locale chunks hold their JSON inside a string literal). */
 const STUDIO_NAME = /["'`](studio\.[\w.]+)/g
 /** The keys of Studio's own texts. A right (`studio.project.view`) or the switch (`studio.enabled`) is not one: the shell knows both. */
-const studioTexts = (): string[] => Object.keys(JSON.parse(readFileSync(LOCALE_FILE, 'utf8')) as Record<string, string>).filter(key => key.startsWith('studio.'))
+export const studioTexts = (): string[] => Object.keys(JSON.parse(readFileSync(LOCALE_FILE, 'utf8')) as Record<string, string>).filter(key => key.startsWith('studio.'))
+
+/** The first text of Studio that `code` names, whole or by the beginning of its key. */
+export const studioTextIn = (code: string, texts: readonly string[] = studioTexts()): string | undefined =>
+  [...code.matchAll(STUDIO_NAME)].map(match => match[1]!).find(name => texts.some(text => text === name || text.startsWith(name.endsWith('.') ? name : `${name}_`)))
 
 /**
  * What of the Studio area (STU-1) the page loads before anybody opens it: its modules in the start's chunks, and a chunk of
- * the start (its strings included) that names one of its texts, whole or by the beginning of its key. Empty in a good build.
+ * the start (its strings included) that names one of its texts. Empty in a good build. `src/studio/__tests__/start.test.ts` says it before a build.
  */
 export function studioAtStart(bundle: OutputBundle, texts: readonly string[] = studioTexts()): string[] {
   const chunks = Object.values(bundle).filter((item): item is OutputChunk => item.type === 'chunk')
@@ -167,8 +171,7 @@ export function studioAtStart(bundle: OutputBundle, texts: readonly string[] = s
   }
   return chunks.filter(chunk => start.has(chunk.fileName)).flatMap((chunk) => {
     const modules = chunk.moduleIds.map(normalise).filter(id => id.includes(STUDIO_SOURCE)).map(id => `${id} (in ${chunk.fileName})`)
-    const key = [...chunk.code.matchAll(STUDIO_NAME)].map(match => match[1]!)
-      .find(name => texts.some(text => text === name || text.startsWith(name.endsWith('.') ? name : `${name}_`)))
+    const key = studioTextIn(chunk.code, texts)
     return key ? [...modules, `the text ${key} (in ${chunk.fileName})`] : modules
   })
 }

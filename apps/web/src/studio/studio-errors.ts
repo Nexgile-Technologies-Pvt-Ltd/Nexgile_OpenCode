@@ -49,7 +49,7 @@ export function studioProblem(error: unknown): StudioProblem {
   if (limit) return { key: limit, values: { max: detailNumber(error, 'max') ?? '' } }
   if (code === 'network' || code === 'timeout') return { key: 'cloud.common.offline' }
   // the service said so itself, or what stands before it while it starts again
-  if (code === 'unavailable' || status === 502 || status === 503 || status === 504) return { key: 'studio.errors.unavailable' }
+  if (code === 'unavailable' || status === 502 || status === 503 || status === 504) return { key: 'cloud.errors.unavailable' }
   const requestId = requestIdOf(error)
   return requestId ? { key: 'web.common.unexpectedWithId', values: { requestId } } : { key: 'web.common.unexpected' }
 }

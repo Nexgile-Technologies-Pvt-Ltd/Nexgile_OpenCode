@@ -261,7 +261,7 @@ describe('one try', () => {
 
   test('that could not be read yet says why, beside a button', async () => {
     const page = await show({}, {}, true)
-    expect(page).toMatch(/role="alert"[^>]*>The service is busy or starting again/)
+    expect(page).toMatch(/role="alert"[^>]*>The service is busy or restarting/)
     expect(words(page)).toContain('Retry')
   })
   test('that waits for the Runtime, and one that runs, can be stopped', async () => {

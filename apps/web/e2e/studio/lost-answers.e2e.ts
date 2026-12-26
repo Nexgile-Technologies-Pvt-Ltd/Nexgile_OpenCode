@@ -67,7 +67,7 @@ async function askedRelease(page: Page, org: TestOrg, addMember: (org: TestOrg, 
 test('while the service starts again, each page says so until it can be read', async ({ page, org }) => {
   test.slow()
   const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
-  const why = page.locator('main').getByRole('alert').filter({ hasText: en('studio.errors.unavailable') })
+  const why = page.locator('main').getByRole('alert').filter({ hasText: en('cloud.errors.unavailable') })
   const at = projectPath(org, project)
   const PAGES: Array<[path: string, reads: RegExp, there: string]> = [
     [studioPaths.home(org.slug), /\/studio$/, '[data-studio-home][data-ready]'],
@@ -138,7 +138,7 @@ test('one lost answer: the person notices nothing, and each thing happened once'
   // This page looks for itself every two seconds: without the service it says why there is nothing, and it needs no press when that is back
   const service = await serverAway(page, new RegExp(`/tries/${one!.id}$`))
   await page.reload()
-  await expect(page.locator('main').getByRole('alert')).toHaveText(en('studio.errors.unavailable'))
+  await expect(page.locator('main').getByRole('alert')).toHaveText(en('cloud.errors.unavailable'))
   await expect(page.locator('main').getByRole('button', { name: en('common.retry') })).toBeVisible()
   await service.back()
   await expect(stepOf(page, 'book').locator('[data-said]')).toHaveText(en('studio.try.ask.sent'))

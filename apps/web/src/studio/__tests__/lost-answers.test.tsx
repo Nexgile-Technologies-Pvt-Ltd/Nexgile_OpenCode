@@ -50,7 +50,7 @@ describe('the same press again', () => {
 test('a service that is away, starts again or has too much to do is named as that', () => {
   const key = (error: object) => studioProblem(error).key
   // from the service, and from what stands before it, which sends a page of HTML
-  for (const error of [{ code: 'unavailable', status: 503 }, { code: 'internal', status: 502 }, { code: 'internal', status: 503 }, { code: 'internal', status: 504 }]) expect(key(error)).toBe('studio.errors.unavailable')
+  for (const error of [{ code: 'unavailable', status: 503 }, { code: 'internal', status: 502 }, { code: 'internal', status: 503 }, { code: 'internal', status: 504 }]) expect(key(error)).toBe('cloud.errors.unavailable')
   for (const code of ['network', 'timeout']) expect(key({ code })).toBe('cloud.common.offline')
   // a defect stays a defect, with the number under which it can be found
   expect(studioProblem({ code: 'internal', status: 500, requestId: 'req-1' })).toEqual({ key: 'web.common.unexpectedWithId', values: { requestId: 'req-1' } })
@@ -63,7 +63,7 @@ test('why something cannot be read stands in the page beside the button', () => 
     const html = (error: unknown, reading = false) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><One error={error} onRetry={() => {}} reading={reading} /></I18nextProvider>)
     const away = html({ code: 'internal', status: 502 })
     expect(away).toContain('role="alert"')
-    expect(away).toContain('The service is busy or starting again. Try again in a moment.')
+    expect(away).toContain('The service is busy or restarting. Try again shortly.')
     expect(away).toContain('Retry')
     expect(away).not.toContain('disabled=""')
     // and it stays there while it is read once more
