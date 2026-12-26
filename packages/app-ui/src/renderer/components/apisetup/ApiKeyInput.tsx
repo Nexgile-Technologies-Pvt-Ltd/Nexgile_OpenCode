@@ -105,6 +105,8 @@ export type { CustomEndpointApi }
 
 export interface ApiKeySubmitData {
   apiKey: string
+  /** Editing: another provider than the connection had. An empty key does not mean "keep the saved one" then. */
+  providerChanged?: boolean
   baseUrl?: string
   connectionDefaultModel?: string
   models?: string[]
@@ -590,7 +592,11 @@ export function ApiKeyInput({
       refreshRequestRef.current++
       setRefreshState({ status: 'idle' })
       hydratedTierProviderRef.current = null
-      setApiKey(typed => keyForNextPreset(typed, preset.key))
+      // The saved key belongs to the connection's own provider: another one asks for its own key
+      const savedKey = connectionSlug ? initialValues?.apiKey : undefined
+      const nextKey = keyForNextPreset(apiKey, preset.key, savedKey ? { preset: initialPreset, key: savedKey } : undefined)
+      setApiKey(nextKey)
+      setReplacingKey(!(cloud && savedKey && nextKey === savedKey))
     }
     setActivePreset(preset.key)
     if (preset.key !== 'custom') {
@@ -698,6 +704,9 @@ export function ApiKeyInput({
     }
   }
 
+  const providerChanged = !!connectionSlug && activePreset !== initialPreset
+  const submit = (data: ApiKeySubmitData) => onSubmit(providerChanged ? { ...data, providerChanged } : data)
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     setOptionsError(null)
@@ -725,7 +734,7 @@ export function ApiKeyInput({
         return
       }
       const models: string[] = [bestModel, defaultModel, cheapModel]
-      onSubmit({
+      submit({
         apiKey: apiKey.trim(),
         baseUrl: baseUrl.trim() || undefined,
         connectionDefaultModel: bestModel,
@@ -773,7 +782,7 @@ export function ApiKeyInput({
         return
       }
       const parsedModels = parseModelList(connectionDefaultModel)
-      onSubmit({
+      submit({
         apiKey: bedrockAuthMethod === 'api_key' ? bedrockApiKey.trim() : '',
         piAuthProvider: effectivePiAuthProvider,
         bedrockAuthMethod,
@@ -833,7 +842,7 @@ export function ApiKeyInput({
     const endpointWithOptions = withEndpointOptions(customEndpoint)
     if (endpointWithOptions === null) return
 
-    onSubmit({
+    submit({
       apiKey: apiKey.trim(),
       baseUrl: isUsingDefaultEndpoint ? undefined : effectiveBaseUrl,
       connectionDefaultModel: parsedModels[0],
@@ -892,7 +901,7 @@ export function ApiKeyInput({
     }
 
     const isOpenAiCompat = provider.route === 'openai-compat' || provider.route === 'qwen-code'
-    onSubmit({
+    submit({
       apiKey: provider.apiKey === 'none' ? '' : apiKey.trim(),
       baseUrl: provider.route === 'openai-compat'
         ? catalogBaseUrl(provider, showsBaseUrlField ? baseUrl : undefined)
@@ -932,7 +941,7 @@ export function ApiKeyInput({
       return
     }
     const key = foundryValues.auth === 'api_key' ? apiKey.trim() : ''
-    if (foundryValues.auth === 'api_key' && !key && !connectionSlug) {
+    if (foundryValues.auth === 'api_key' && !key && (!connectionSlug || providerChanged)) {
       setModelError(t('apiSetup.provider.foundryApiKeyRequired'))
       return
     }
@@ -950,7 +959,7 @@ export function ApiKeyInput({
         return
       }
     }
-    onSubmit({
+    submit({
       apiKey: key,
       connectionDefaultModel: deployments[0],
       models: deployments,
@@ -1305,7 +1314,7 @@ export function ApiKeyInput({
       {catalog?.models.kind === 'fetch' && (
         <RefreshModelsControl
           state={refreshState}
-          onRefresh={() => void refreshCatalogModels(catalog, showsBaseUrlField ? baseUrl : '', keyMasked ? '' : apiKey)}
+          onRefresh={() => void refreshCatalogModels(catalog, showsBaseUrlField ? baseUrl : '', apiKey)}
           // In the cloud, not before an address the runner can use is entered
           disabled={isDisabled || addressMissing || !!urlProblem}
         />

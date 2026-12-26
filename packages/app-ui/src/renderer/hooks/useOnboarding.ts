@@ -470,8 +470,9 @@ export function useOnboarding({
         return
       }
 
-      // When editing an existing connection, API key is optional (empty = keep existing credential)
-      if (!data.apiKey.trim() && editingSlug) {
+      // When editing an existing connection, API key is optional (empty = keep existing credential), unless
+      // it is another provider now: the saved key belongs to the one before
+      if (!data.apiKey.trim() && editingSlug && !data.providerChanged) {
         const saved = await handleSaveConfig(undefined, {
           baseUrl: data.baseUrl,
           connectionDefaultModel: data.connectionDefaultModel,

@@ -44,9 +44,13 @@ export function getPresetForUrl(url: string, presets: ReadonlyArray<{ key: Prese
 /**
  * What stands in the key field after another provider was chosen. A key belongs to one provider, so it is not sent to
  * the next one. A custom endpoint keeps it, because it is often that provider under an address of its own.
+ *
+ * `saved` is what the edited connection has: its provider, and its key as the form got it (masked). Going back to that
+ * provider brings that key back.
  */
-export function keyForNextPreset(typed: string, next: PresetKey): string {
-  return next === 'custom' ? typed : ''
+export function keyForNextPreset(typed: string, next: PresetKey, saved?: { preset: PresetKey; key: string }): string {
+  if (next === 'custom') return typed
+  return saved && saved.preset === next ? saved.key : ''
 }
 
 export function resolvePresetStateForBaseUrlChange(params: {

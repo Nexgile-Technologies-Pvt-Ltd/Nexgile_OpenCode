@@ -12,6 +12,7 @@ import {
   storeSetupOAuthToken,
   deleteConnectionCredentials,
   releaseLegacyClaudeSlot,
+  isOtherProvider,
 } from './connection-setup-logic'
 
 describe('validateSetupTestInput', () => {
@@ -319,5 +320,27 @@ describe('releaseLegacyClaudeSlot', () => {
       expect(s.legacy).toEqual(slot)
       expect(s.own).toEqual({})
     }
+  })
+})
+
+describe('isOtherProvider', () => {
+  const connection = (fields: object) => ({ slug: 'pi-api-key', name: 'A', createdAt: 1, authType: 'api_key', providerType: 'pi', ...fields }) as Parameters<typeof isOtherProvider>[0]
+  const custom = (api: string) => connection({ providerType: 'pi_compat', customEndpoint: { api }, piAuthProvider: api === 'anthropic-messages' ? 'anthropic' : 'openai' })
+
+  it('tells another provider, catalog or not', () => {
+    expect(isOtherProvider(connection({ piAuthProvider: 'groq' }), connection({ piAuthProvider: 'cerebras' }))).toBe(true)
+    expect(isOtherProvider(connection({ providerPreset: 'requesty', piAuthProvider: 'openai' }), connection({ providerPreset: 'poe', piAuthProvider: 'openai' }))).toBe(true)
+    expect(isOtherProvider(connection({ providerPreset: 'requesty', piAuthProvider: 'openai' }), connection({ piAuthProvider: 'openai' }))).toBe(true)
+    expect(isOtherProvider(custom('openai-completions'), connection({ piAuthProvider: 'groq' }))).toBe(true)
+  })
+
+  it('keeps the provider when only its address, protocol or models change', () => {
+    expect(isOtherProvider(connection({ piAuthProvider: 'groq' }), connection({ piAuthProvider: 'groq', baseUrl: 'https://proxy.example.com' }))).toBe(false)
+    expect(isOtherProvider(custom('openai-completions'), custom('anthropic-messages'))).toBe(false)
+    // Stored before the provider was written down beside the endpoint
+    expect(isOtherProvider(connection({ providerType: 'pi_compat', customEndpoint: { api: 'openai-completions' } }), custom('openai-completions'))).toBe(false)
+    // A provider that moved into the catalog under its own name
+    expect(isOtherProvider(connection({ piAuthProvider: 'fireworks' }), connection({ providerPreset: 'fireworks', piAuthProvider: 'openai' }))).toBe(false)
+    expect(isOtherProvider(connection({ providerType: 'anthropic' }), connection({ piAuthProvider: 'anthropic' }))).toBe(false)
   })
 })

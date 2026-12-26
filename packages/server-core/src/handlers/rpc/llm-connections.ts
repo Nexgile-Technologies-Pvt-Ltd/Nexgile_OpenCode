@@ -9,7 +9,7 @@ import {
   validateStoredBackendConnection,
 } from '@nexgile/shared/agent/backend'
 import { getModelRefreshService } from '@nexgile/server-core/model-fetchers'
-import { parseTestConnectionError, createBuiltInConnection, customEndpointName, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, resolveCatalogProviderSetup, catalogStaticPickerModels, editionSetupError, connectionForEdition, getConnectionUsage, storeSetupOAuthToken, deleteConnectionCredentials, releaseLegacyClaudeSlot } from '@nexgile/server-core/domain'
+import { parseTestConnectionError, createBuiltInConnection, customEndpointName, validateModelList, piAuthProviderDisplayName, validateSetupTestInput, setupTestRequiresApiKey, resolveCustomEndpointSetup, resolveSetupTestApiKey, maskApiKey, isMaskedApiKey, isOtherProvider, resolveCatalogProviderSetup, catalogStaticPickerModels, editionSetupError, connectionForEdition, getConnectionUsage, storeSetupOAuthToken, deleteConnectionCredentials, releaseLegacyClaudeSlot } from '@nexgile/server-core/domain'
 import { homedir } from 'node:os'
 import { fetchCatalogProviderModels, getCatalogProvider, parseFoundryServicePrincipal, type FoundryServicePrincipal } from '@nexgile/shared/config/provider-catalog'
 import { qwenCodeBaseUrl, readQwenCodeCredentials, validateVertexCredentialsJson } from '@nexgile/shared/config/provider-credentials'
@@ -411,6 +411,12 @@ export function registerLlmConnectionsHandlers(server: RpcServer, deps: HandlerD
       if (!isNewConnection && connection.credentialsFrom && pendingConnection.authType !== 'oauth'
         && ((setup.credential && !isMasked) || setup.iamCredentials || setup.vertexCredentialsJson?.trim() || servicePrincipal)) {
         await detachLlmProfileCredentials(setup.slug)
+      }
+      // Another provider than before, and no key sent (a masked one means "the saved key"): the saved key belongs to the
+      // provider before, so it goes, or the next chat would send it to the new one
+      if (!isNewConnection && !setup.credential && isOtherProvider(connection, pendingConnection)) {
+        if (connection.credentialsFrom) updateLlmConnection(setup.slug, { credentialsFrom: undefined })
+        await manager.deleteLlmApiKey(setup.slug)
       }
       if (setup.credential && !isMasked) {
         const authType = pendingConnection.authType

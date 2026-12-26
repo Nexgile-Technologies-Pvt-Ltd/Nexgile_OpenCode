@@ -575,6 +575,56 @@ test.describe('AI connections in the cloud (WEB-06)', () => {
     await expectKeysNowhere(page, [firstKey, secondKey], { logFrom, workspaceIds: [workspace.id], label: 'two connections saved, a chat answered' })
   })
 
+  test('editing a connection: Refresh Models asks with the saved key; another provider asks for a key of its own, and the connection\'s own provider has the saved one again', async ({ page, org, scriptedModel }) => {
+    test.setTimeout(300_000)
+    const model = await scriptedModel(() => undefined, { reply: 'Connected.' })
+    const workspace = await createWorkspace(org, installed)
+    await page.goto(workspaceAddress(org, workspace))
+    await trustAndMount(page)
+    await expect(providerStep(page)).toBeVisible({ timeout: 60_000 })
+
+    // Requesty, whose models are fetched from its address: here the fake model's
+    await page.getByTestId('api-provider').click()
+    await page.getByRole('menu').locator('[data-provider="key:requesty"]').click()
+    await page.locator('#api-key').fill(newKey())
+    await page.getByTestId('use-custom-base-url').check()
+    await baseUrl(page).fill(model.baseUrl)
+    await page.locator('#connection-default-model').fill(model.model)
+    await finish(page).click()
+    const started = page.getByRole('button', { name: en('onboarding.welcome.getStarted') })
+    await expect(started).toBeVisible({ timeout: 90_000 })
+    await started.click()
+    const settings = await openAiSettings(page)
+    const [saved] = await connections(page)
+    await fromRowMenu(page, connectionRow(settings, saved!.name), en('common.edit'))
+    const setup = settings.getByTestId('connection-setup')
+    const masked = setup.getByTestId('masked-api-key')
+    await expect(masked).toBeVisible({ timeout: 30_000 })
+
+    // The saved key never comes to the browser; the runner lists the models with it
+    const refresh = setup.getByTestId('refresh-models')
+    await refresh.getByRole('button').click()
+    await expect(refresh).toContainText(en('apiSetup.provider.refreshModelsSuccess'), { timeout: 60_000 })
+
+    // Another provider: the saved key is not its key
+    const chooseProvider = async (from: string, to: string) => {
+      await setup.getByRole('button', { name: from, exact: true }).click()
+      await page.getByRole('menuitem', { name: to, exact: true }).click()
+    }
+    const save = setup.getByRole('button', { name: en('common.continue'), exact: true })
+    await expect(save).toBeEnabled()
+    await chooseProvider('Requesty', 'SambaNova')
+    await expect(setup.locator('#api-key')).toHaveValue('')
+    await expect(masked).toHaveCount(0)
+    await expect(save).toBeDisabled()
+
+    // Back to its own provider: the saved key stands there again
+    await chooseProvider('SambaNova', 'Requesty')
+    await expect(masked).toBeVisible()
+    await expect(setup.locator('#api-key')).toHaveCount(0)
+    await expect(save).toBeEnabled()
+  })
+
   test('Skip for now: the composer leads to Settings > AI; Add connection: the list within 100 ms, empty and oversized input, the runner\'s refusals and its test limit; the runner down with the form filled in, then Finish adds the connection', async ({ page, org, scriptedModel, consoleGuard }) => {
     test.setTimeout(480_000)
     // The page's own runner sockets go through the test, which takes the runner away later

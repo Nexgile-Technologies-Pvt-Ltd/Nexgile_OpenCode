@@ -283,6 +283,16 @@ export function resolveCustomEndpointSetup(input: {
   }
 }
 
+/**
+ * Whether an edit gives a connection another provider: then its saved key is a key of the provider before. A custom
+ * endpoint stays one whatever its address and protocol are (its key is what the person typed for it).
+ */
+export function isOtherProvider(before: LlmConnection, after: LlmConnection): boolean {
+  const providerOf = (connection: LlmConnection) => connection.providerPreset
+    ?? (connection.customEndpoint ? 'custom' : connection.piAuthProvider ?? connection.providerType)
+  return providerOf(before) !== providerOf(after)
+}
+
 // ============================================================
 // Built-in Connection Templates
 // ============================================================

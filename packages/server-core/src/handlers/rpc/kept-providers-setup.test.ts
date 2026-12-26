@@ -151,3 +151,45 @@ describe('no retirement list (PRV-05)', () => {
     expect(Object.entries(en).filter(([key, value]) => (/retired/i.test(key) && !/(^|\.)specs\./.test(key)) || /provider.*(retired|no longer supported)/i.test(value))).toEqual([])
   })
 })
+
+describe('a connection that gets another provider', () => {
+  const keyOf = (slug: string) => getCredentialManager().getLlmApiKey(slug)
+  const setup = (slug: string, fields: object) => call(RPC_CHANNELS.settings.SETUP_LLM_CONNECTION, { slug, modelSelectionMode: 'userDefined3Tier', ...fields })
+  const groq = { piAuthProvider: 'groq', baseUrl: 'https://api.groq.com/openai/v1', defaultModel: 'llama-3.3-70b-versatile', models: ['llama-3.3-70b-versatile'] }
+  const requesty = { providerPreset: 'requesty', defaultModel: 'bank/one', models: ['bank/one'] }
+  const own = { piAuthProvider: 'openai', baseUrl: 'https://llm.example.com/v1', customEndpoint: { api: 'openai-completions' }, defaultModel: 'own-1', models: ['own-1'] }
+
+  it('does not keep the key of the one before', async () => {
+    expect(await setup('pi-api-key-70', { ...groq, credential: 'key of Groq' })).toEqual({ success: true })
+    expect(await setup('pi-api-key-70', requesty)).toEqual({ success: true })
+    expect(getLlmConnection('pi-api-key-70')!.providerPreset).toBe('requesty')
+    expect(await keyOf('pi-api-key-70')).toBeNull()
+  })
+
+  it('has the key that came with it', async () => {
+    await setup('pi-api-key-71', { ...groq, credential: 'key of Groq' })
+    expect(await setup('pi-api-key-71', { ...requesty, credential: 'key of Requesty' })).toEqual({ success: true })
+    expect(await keyOf('pi-api-key-71')).toBe('key of Requesty')
+  })
+
+  it('keeps the key when the provider stays, and when the form sends the saved key back masked', async () => {
+    await setup('pi-api-key-72', { ...groq, credential: 'gsk_a long key of Groq 1234' })
+    expect(await setup('pi-api-key-72', { ...groq, baseUrl: 'https://proxy.example.com/v1' })).toEqual({ success: true })
+    expect(await keyOf('pi-api-key-72')).toBe('gsk_a long key of Groq 1234')
+    const masked = await call(RPC_CHANNELS.llmConnections.GET_API_KEY, 'pi-api-key-72')
+    expect(await setup('pi-api-key-72', { ...own, credential: masked })).toEqual({ success: true })
+    expect(getLlmConnection('pi-api-key-72')!.customEndpoint).toEqual({ api: 'openai-completions' })
+    expect(await keyOf('pi-api-key-72')).toBe('gsk_a long key of Groq 1234')
+  })
+
+  it('leaves the key of the profile it was copied from', async () => {
+    await setup('pi-api-key-73', { ...groq, credential: 'shared key' })
+    const copy = await call(RPC_CHANNELS.llmConnections.DUPLICATE, 'pi-api-key-73', 'A copy')
+    expect(getLlmConnection(copy.slug)!.credentialsFrom).toBe('pi-api-key-73')
+    expect(await keyOf(copy.slug)).toBe('shared key')
+    expect(await setup(copy.slug, requesty)).toEqual({ success: true })
+    expect(getLlmConnection(copy.slug)!.credentialsFrom).toBeUndefined()
+    expect(await keyOf(copy.slug)).toBeNull()
+    expect(await keyOf('pi-api-key-73')).toBe('shared key')
+  })
+})

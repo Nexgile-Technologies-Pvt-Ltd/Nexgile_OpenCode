@@ -65,10 +65,11 @@ function formatUsd(value: number, language: string): string {
   }
 }
 
-function errorText(t: TFunction, result: Extract<ProviderUsageResult, { ok: false }>): string {
+/** Why the usage is not there. Codex has a sign-in; a balance is asked for with the connection's API key. */
+export function usageErrorText(t: TFunction, result: Extract<ProviderUsageResult, { ok: false }>, isCodex: boolean): string {
   switch (result.code) {
-    case 'not_signed_in': return t('settings.ai.usage.errorNotSignedIn')
-    case 'auth': return t('settings.ai.usage.errorAuth')
+    case 'not_signed_in': return isCodex ? t('settings.ai.usage.errorNotSignedIn') : t('settings.ai.usage.errorNoKey')
+    case 'auth': return isCodex ? t('settings.ai.usage.errorAuth') : t('settings.ai.usage.errorKey')
     case 'http': return t('settings.ai.usage.errorHttp', { status: result.status ?? '?' })
     case 'network': return result.message ? t('settings.ai.usage.errorNetworkDetail', { message: result.message }) : t('settings.ai.usage.errorNetwork')
     case 'invalid_response': return t('settings.ai.usage.errorInvalid')
@@ -166,7 +167,7 @@ export function ProviderUsageLine({ slug, connection }: ProviderUsageLineProps) 
     body = (
       <span className="flex items-center gap-1.5 min-w-0" role="alert">
         <span className="truncate">
-          {isCodex ? t('settings.ai.usage.codexError') : t('settings.ai.usage.balanceError')}: {errorText(t, result)}
+          {isCodex ? t('settings.ai.usage.codexError') : t('settings.ai.usage.balanceError')}: {usageErrorText(t, result, isCodex)}
         </span>
         <button
           type="button"

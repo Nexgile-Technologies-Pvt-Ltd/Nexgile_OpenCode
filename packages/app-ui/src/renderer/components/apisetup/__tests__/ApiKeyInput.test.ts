@@ -210,4 +210,11 @@ describe('the key when another provider is chosen', () => {
     expect(keyForNextPreset('a key of DeepSeek', 'openai')).toBe('')
     expect(keyForNextPreset('a key of DeepSeek', 'custom')).toBe('a key of DeepSeek')
   })
+
+  it('is the saved one again when the edited connection goes back to its own provider', () => {
+    const saved = { preset: 'requesty' as const, key: 'rq-live••••••••1234' }
+    expect(keyForNextPreset(saved.key, 'sambanova', saved)).toBe('')
+    expect(keyForNextPreset('typed for SambaNova', 'requesty', saved)).toBe(saved.key)
+    expect(keyForNextPreset(saved.key, 'custom', saved)).toBe(saved.key)
+  })
 })
