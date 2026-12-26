@@ -64,6 +64,16 @@ describe('the cases of a rule are tried out', () => {
 })
 
 describe('what everybody means and nobody says', () => {
+  test('who has to do it stays in the title of what is computed', () => {
+    const [reads, title] = [reading([amount], allowed, [one(true, when('amount', 'at_most', '50'))]), (role: string | null, read: Reading) => completed(read, role).reading.gives.title]
+    expect(title('complaint desk', reads)).toBe('complaint desk: Allowed')
+    expect(title(null, reads)).toBe('Allowed')
+    expect(title('complaint desk', { ...reads, gives: { ...allowed, title: 'The Complaint desk may offer it' } })).toBe('The Complaint desk may offer it')
+    expect(title('complaint desk', { ...reads, otherwise: false })).toBe('complaint desk: Allowed')
+    expect(title('x'.repeat(119), reads)).toHaveLength(120)
+    expect(title('clerk', reading([amount], by, [one('team lead', when('amount', 'more', '500')), one('clerk', when('amount', 'at_most', '500'))]))).toBe('Who approves')
+    expect(reads.gives.title).toBe('Allowed')
+  })
   test('one case with a role says when that role is needed', () => {
     expect(completed(reading([amount], by, [one('team lead', when('amount', 'more', '500'))]), null)).toEqual({ reading: reading([amount], { name: 'needed', title: 'team lead: Who approves', kind: 'yes_no', unit: null }, [one(true, when('amount', 'more', '500'))], false), points: [] })
   })

@@ -117,6 +117,27 @@ describe('an answer in another form', () => {
     expect(read([cases[0]])).not.toBeNull()
     for (const odd of [{ ...cases[0], gives: null }, { when: [{ ask: 'amount', is: 'about', values: ['500'] }], gives: 'team lead', quote: 0 }, { when: [{ is: 'more', values: ['500'] }], gives: 'team lead', quote: 0 }]) expect(read([cases[0], odd])).toBeNull()
   })
+  test('a comparison that is written in another way, and "yes" in its place', () => {
+    const when = (ask: string, is: unknown, ...values: unknown[]) =>
+      check({ rules: [{ ...rule('Who approves', 'Orders of more than 500 euros are approved by the team lead.'), asks: [value('amount', 'Amount', 'amount:EUR'), value('abroad', 'Abroad', 'yes_no')], gives: value('by', 'By', 'role'), rows: [{ when: [{ ask, is, values }], gives: 'team lead', quote: 0 }] }] })
+        .rules[0]!.reading?.cases[0]!.when
+    for (const [is, values] of [['yes', ['yes']], ['YES', ['yes']], [true, [true]], ['is', ['yes']], ['=', ['yes']], ['==', [true]]] as const) expect(when('abroad', is, ...values)).toEqual([{ ask: 'abroad', is: 'is', values: [true] }])
+    expect(when('abroad', 'no', 'no')).toEqual([{ ask: 'abroad', is: 'is', values: [false] }])
+    for (const [is, said] of [['>', 'more'], ['<=', 'at_most']] as const) expect(when('amount', is, '500')).toEqual([{ ask: 'amount', is: said, values: ['500'] }])
+    // "not no" could be meant, and nobody knows it
+    for (const [is, values] of [['yes', ['no']], ['no', ['yes']], ['yes', []], ['yes', ['yes', 'no']], ['about', ['yes']], [null, ['yes']]] as const) expect(when('abroad', is, ...values)).toBeUndefined()
+  })
+  test('the sentence with the day from which the document holds is no rule, and one that says more is', () => {
+    const dates = [{ block: 2, quote: 'Valid from 1 May 2026.', from: '2026-05-01', until: null }]
+    const day = rule('Valid from May', 'Valid from 1 May 2026.')
+    const titles = (rules: unknown[], more: object = { dates }) => check({ ...answer([]), rules, ...more }).rules.map(({ title }) => title)
+    expect(titles([day])).toEqual([])
+    expect(titles([day], {})).toEqual(['Valid from May'])
+    expect(titles([{ ...day, decides: 'the team lead' }, { ...day, quotes: [...day.quotes, { block: 4, quote: 'Nobody orders for a private purpose.' }] }])).toHaveLength(2)
+    expect(titles([{ ...day, asks: [value('ordered', 'Day of the order', 'date')], gives: value('holds', 'It holds', 'yes_no'), rows: [row(['ordered at_least 2026-05-01'], 'yes')] }])).toHaveLength(1)
+    // a day that the sentence does not name is no day of the document
+    expect(titles([day], { dates: [{ ...dates[0], from: '2026-06-01' }] })).toHaveLength(1)
+  })
   test('two quotes of one sentence are one, and the cases still know their sentence', () => {
     const { rules } = only(rule('Who approves', ['Orders of more than 500 euros', 'are approved by the team lead.', 'the head of sales approves them.'], { asks: [value('away', 'The team lead is away', 'yes_no')], gives: value('by', 'By', 'role'), rows: [row(['away is no'], 'team lead', 1), row(['away is yes'], 'head of sales', 2)] }))
     expect(rules[0]!.statements).toHaveLength(2)

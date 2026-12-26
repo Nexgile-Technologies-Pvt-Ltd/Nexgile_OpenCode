@@ -78,6 +78,20 @@ describe('a number is only used when the sentence has it', () => {
     const result = checkReading(said([amount], approves, [row(['amount at_least 500'], 'manager')]), statements('The limit for the manager is 500 euros.'))
     expect(result).toMatchObject({ points: [{ kind: 'guess', code: 'at_the_limit', risk: 'middle', value: { amount: { at_least: '500' } } }] })
   })
+  test('a table with a currency in each row has no currency of its own, and one currency in all of them is the one', () => {
+    const table = (...rows: string[]) => ['The limits are for orders of the company, and they are without tax.', '', '| Country | Manager approves up to | Currency |', '| --- | --- | --- |', ...rows].join('\n')
+    const open = value('amount', 'Amount', 'amount')
+    const [country, germany, poland] = [value('country', 'Country', 'choice'), '| Germany | 5,000 | EUR |', '| Poland | 15,000 | PLN |']
+    const rows = [row(['country is Germany', 'amount at_most 5000'], 'manager', 0), row(['country is Poland', 'amount at_most 15000'], 'manager', 1)]
+    expect(reading(said([country, open], approves, rows), statements(table(germany, poland), germany, poland)).asks.map(({ unit }) => unit)).toEqual([null, null])
+    const euros = '| Austria | 15,000 | EUR |'
+    expect(reading(said([country, open], approves, [rows[0]!, row(['country is Austria', 'amount at_most 15000'], 'manager', 1)]), statements(table(germany, euros), germany, euros)).asks[1]!.unit).toBe('EUR')
+    // a currency that the model names has to be the one of every row
+    expect(misread(said([country, amount], approves, rows), statements(table(germany, poland), germany, poland)).code).toBe('other_limit')
+    // days and weeks are never the same number
+    const both = statements('A return is possible within 14 days. Shoes come back within 6 weeks.', 'A return is possible within 14 days.', 'Shoes come back within 6 weeks.')
+    expect(misread(said([value('time', 'Time', 'number')], allowed, [row(['time at_most 14'], 'yes', 0), row(['time at_most 6'], 'yes', 1)]), both).code).toBe('other_limit')
+  })
   test('the number may stand in another sentence of the same rule', () => {
     const two = statements('The manager approves orders.\n\nThe limit is up to 700 euros.', 'The manager approves orders.', 'The limit is up to 700 euros.')
     expect(reading(said([amount], approves, [row(['amount at_most 700'], 'manager')]), two).cases[0]!.when[0]!.values).toEqual(['700'])
@@ -93,6 +107,13 @@ describe('what is no reading', () => {
   })
   test('a role that the document does not name', () => {
     expect(misread(said([amount], approves, [row(['amount more 100'], 'the CEO')]), sentence)).toEqual({ code: 'not_in_text', text: 'It was read as decided by “the CEO”, and the document does not name this role.' })
+  })
+  test('several roles together, when the document names each of them', () => {
+    const two = statements('Special rights are approved by the manager and by the system owner of the department.')
+    const by = (who: string) => said([value('kind', 'Kind', 'choice')], approves, [row(['kind is special'], who)])
+    for (const who of ['manager and system owner', 'The manager, the system owner', 'manager / system owner', 'manager; and the system owner', 'manager und system owner']) expect(reading(by(who), two).cases[0]!.gives).toBe(who.replace(/^The /, ''))
+    for (const who of ['manager and CEO', 'manager and a', ' and ; ', 'manager with system owner']) expect(misread(by(who), two).code).toBe('not_in_text')
+    expect(reading(by('by the manager and by the system owner'), two).cases[0]!.gives).toBe('by the manager and by the system owner')
   })
   test('a role that another sentence of the document names', () => {
     const both = statements('Orders are approved by a manager. Orders of more than 100 euros need two signatures.', 'Orders of more than 100 euros need two signatures.')

@@ -99,7 +99,9 @@ export function gapsOfCases(reading: Reading, form: RuleForm): OpenPoint[] {
 }
 
 /** The reading with what nobody said and everybody means, and with what the draft assumes for it. */
-export function completed(reading: Reading, role: string | null): { reading: Reading; points: OpenPoint[] } {
+export function completed(read: Reading, role: string | null): { reading: Reading; points: OpenPoint[] } {
+  // What is computed has no `decided_by`, and the person who does it would be lost: "warehouse manager: largest deduction"
+  const reading = role === null || read.gives.kind === 'role' || signsOf(read.gives.title).includes(signsOf(role)) ? read : { ...read, gives: { ...read.gives, title: `${role}: ${read.gives.title}`.slice(0, 120) } }
   const { cases, gives, otherwise } = reading
   if (otherwise !== null) return { reading, points: [] }
   const [only] = cases

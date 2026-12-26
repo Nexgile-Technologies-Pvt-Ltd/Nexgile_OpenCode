@@ -32,7 +32,7 @@ function checkAll(drafts: DocumentDrafts, documents: WrittenDocument[]): void {
     const sources = [content.source ?? []].flat()
     expect(sources.length).toBeGreaterThan(0)
     for (const source of sources) {
-      expect(source).toMatchObject({ kind: 'document', read_at: AT, found_by: { method: 'model', model: 'test-model-1', prompt: 'from-documents/1' } })
+      expect(source).toMatchObject({ kind: 'document', read_at: AT, found_by: { method: 'model', model: 'test-model-1', prompt: 'from-documents/2' } })
       const { ref, quote, place } = source as { ref: string; quote: string; place: string }
       expect(place).not.toBe('')
       const plain = letters(documents.find(({ name }) => name === ref)!.text.replace(/\[deleted: [^\]]*\]|\[inserted: ([^\]]*)\]/g, '$1').replace(/~~[^~]*~~ \(removed\)/g, '').replace(/\n[^\n]*\n?\f[^\n]*\n[^\n]*/g, '\n'))
