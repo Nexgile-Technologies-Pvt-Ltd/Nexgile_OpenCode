@@ -51,7 +51,7 @@ test('thirty looks at a large package: another organisation notices nothing, and
   expect(looks.filter((look) => look.answer.status === 200 && look.at < at).length).toBeLessThan(6)
 })
 
-/** Workflows in which each step waits for all earlier ones: 12 MB, and a gigabyte to check them. */
+/** Workflows in which each step waits for all earlier ones. 145 of them are 19 MB, and a check has too little time or memory for them; 90 pass it since #1705. */
 function heavy(count: number) {
   const steps = Array.from({ length: 200 }, (_, i) => ({ id: `s${i}`, title: 'Wait', kind: 'wait', for: '1m', ...(i > 0 && { after: Array.from({ length: i }, (_, k) => `s${k}`) }) }))
   return [
@@ -66,7 +66,7 @@ function heavy(count: number) {
 test('a project that needs more memory than the service has: its people read what to do, the service does not grow, and another organisation notices nothing (#1661)', async () => {
   const { m } = r
   const { A, B } = m.c.members
-  const files = heavy(90)
+  const files = heavy(145)
   const id = await m.project(files)
   Bun.gc(true)
   const before = process.memoryUsage.rss()
