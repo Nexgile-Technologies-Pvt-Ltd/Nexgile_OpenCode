@@ -293,12 +293,22 @@ export function identityHandlers(deps: AppDeps, storeOverride?: IdentityStore): 
         const me = await store.me(s.userId)
         if (!me) throw new ApiError('unauthenticated', undefined, { headers: { 'Set-Cookie': clearSessionCookie(names) } })
         const { memberships, currentOrgId } = await meOrganisations(orgs, ctx)
+        // Use the same in-memory rules and user context as flags.org. The shell
+        // can draw its product links before the full set of flags arrives.
+        const productFlags = Object.fromEntries(memberships.filter(m => !m.suspended).map(({ orgId }) => {
+          const subject = { orgId, userId: s.userId }
+          return [orgId, {
+            'specs.enabled': deps.flags.isEnabled('specs.enabled', subject),
+            'studio.enabled': deps.flags.isEnabled('studio.enabled', subject),
+          }]
+        }))
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return {
           user: { id: me.id, email: me.email, emailVerified: me.emailVerified, displayName: me.displayName },
           csrfToken: csrfTokenFor(s.token),
           session: { id: s.sessionId, createdAt: s.createdAt.toISOString(), expiresAt: effectiveExpiry(s).toISOString() },
           memberships,
+          productFlags,
           currentOrgId,
         }
       },

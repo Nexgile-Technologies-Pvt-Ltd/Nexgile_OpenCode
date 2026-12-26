@@ -17,7 +17,7 @@ import { useTranslation } from 'react-i18next'
 import { keepFocusIn, STAND_IN } from '@nexgile/ui/focus-when-gone'
 import { UpdatedBanner } from '../legal/UpdatedBanner'
 import { BetaBadge } from './BetaBadge'
-import { HelpMenu } from './HelpMenu'
+import './shell-header.css'
 import { ProductNav } from './ProductNav'
 import { dismissSelectOnScroll } from './menu-scroll'
 import { speakFor } from './voice'
@@ -59,27 +59,24 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
       >
         {t('web.a11y.skipToMain')}
       </a>
-      <header className="shrink-0 border-b border-border bg-background">
-        {/* A second line for the controls on the right when they do not fit beside the rest (a phone with large
-            letters): their basis is what they need at least, so the long name of an organisation never makes one */}
-        <div className="group/header flex min-h-12 w-full flex-wrap items-center gap-1.5 px-2 sm:min-h-14 sm:gap-4 sm:px-8">
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+      <header className="shell-header shrink-0 border-b border-border bg-background">
+        <div className="shell-bar">
+          <div className="shell-brand">
             <a
               href="/"
               aria-label={productName}
               className="inline-flex h-9 items-center gap-2 rounded-lg text-label font-semibold tracking-tight text-foreground no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
-              <span className="grid size-7 shrink-0 place-items-center rounded-lg border border-border bg-sunken sm:size-8">
-                <img src="/favicon.svg" alt="" width="22" height="22" />
+              <span className="grid size-7 shrink-0 place-items-center">
+                <img src="/favicon.svg" alt="" width="27" height="27" />
               </span>
-              <span className="max-w-32 truncate max-[30rem]:group-has-[.product-nav]/header:hidden sm:max-w-52">{productName}</span>
+              <span className="shell-name">{productName}</span>
             </a>
             <BetaBadge />
           </div>
           <ProductNav />
-          <div className="flex min-w-0 grow basis-28 items-center justify-end gap-0.5 sm:gap-2" data-shell-header-end="">
+          <div className="shell-tools" data-shell-header-end="">
             {headerEnd}
-            <HelpMenu />
           </div>
         </div>
       </header>

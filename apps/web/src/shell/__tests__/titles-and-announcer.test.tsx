@@ -50,7 +50,7 @@ describe('ROUTE_TITLE_KEYS', () => {
   })
 
   test('the title reads page, organisation, product; without an organisation, page and product', () => {
-    expect(shellTitle('Coworker', PRODUCT, 'Acme Dev')).toBe(`Coworker · Acme Dev · ${PRODUCT}`)
+    expect(shellTitle('All workspaces', PRODUCT, 'Acme Dev')).toBe(`All workspaces · Acme Dev · ${PRODUCT}`)
     expect(shellTitle('Sign in', PRODUCT, null)).toBe(`Sign in · ${PRODUCT}`)
     expect(shellTitle('Sign in', PRODUCT)).toBe(`Sign in · ${PRODUCT}`)
   })
@@ -128,11 +128,11 @@ describe.skipIf(launchProblem !== null)('titles, the announcer and the skip link
     page.on('pageerror', error => pageErrors.push(error.message))
     try {
       await page.goto(`${origin}/o/acme-dev/agents`)
-      await page.getByRole('heading', { name: 'Coworker' }).waitFor({ timeout: 30_000 })
-      await page.waitForFunction(title => document.title === title, `Coworker · Acme Dev · ${PRODUCT}`)
+      await page.getByRole('heading', { name: 'All workspaces' }).waitFor({ timeout: 30_000 })
+      await page.waitForFunction(title => document.title === title, `All workspaces · Acme Dev · ${PRODUCT}`)
       expect(await announced(page)).toBe('')
       expect(await page.locator('[data-route-announcer]').getAttribute('aria-live')).toBe('polite')
-      expect(await focusedHeading(page)).toBe('Coworker')
+      expect(await focusedHeading(page)).toBe('All workspaces')
 
       await go(page, '/o/acme-dev/agents/new')
       await page.getByRole('heading', { name: 'New workspace' }).waitFor({ timeout: 30_000 })
@@ -162,7 +162,7 @@ describe.skipIf(launchProblem !== null)('titles, the announcer and the skip link
   test('a workspace names the tab and is read; back on the page before it, the title is that page\'s again', async () => {
     const page = await browser!.newPage()
     try {
-      const agents = `Coworker · Acme Dev · ${PRODUCT}`
+      const agents = `All workspaces · Acme Dev · ${PRODUCT}`
       const workspace = '/o/acme-dev/agents/w/00000000-0000-4000-8000-0000000000b1'
       await page.goto(`${origin}/o/acme-dev/agents`)
       await page.waitForFunction(title => document.title === title, agents)
@@ -189,7 +189,7 @@ describe.skipIf(launchProblem !== null)('titles, the announcer and the skip link
     const page = await browser!.newPage()
     try {
       await page.goto(`${origin}/o/acme-dev/agents#token=kept`)
-      await page.getByRole('heading', { name: 'Coworker' }).waitFor({ timeout: 30_000 })
+      await page.getByRole('heading', { name: 'All workspaces' }).waitFor({ timeout: 30_000 })
       // WEB-01 gave the page's heading the focus; the first Tab still reaches the link, before the header
       await page.waitForFunction(() => document.activeElement?.tagName === 'H1')
       const skip = page.getByRole('link', { name: words['web.a11y.skipToMain'] })

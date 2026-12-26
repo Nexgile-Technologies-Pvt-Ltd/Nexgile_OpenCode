@@ -1444,7 +1444,7 @@ test('ACC-1: the header leads from Agents to Specs in one click and back, marks 
   await expect(projectRow(page, 'HDR')).toBeVisible()
   await expectSamePage(page)
 
-  // Every Specs page marks Specs; Agents leads back to the Agents home
+  // Every Specs page marks Specs. Cowork opens the shared app in its own document.
   for (const path of [specsPaths.home(team.orgSlug), specsPaths.project(team.orgSlug, 'HDR'), specsPaths.settings(team.orgSlug, 'HDR', 'members'), specsPaths.newProject(team.orgSlug)]) {
     if (page.url() !== `${stack.web}${path}`) await page.goto(path)
     await expect(productLink(page, 'specs'), path).toHaveAttribute('aria-current', 'page')
@@ -1454,11 +1454,15 @@ test('ACC-1: the header leads from Agents to Specs in one click and back, marks 
   await expect(projectRow(page, 'HDR')).toBeVisible()
   await expectNoSeriousViolations(page)
   await shot(page, 'acc1-specs-home')
-  await markPage(page)
+  const reservations: unknown[] = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/workspaces')) reservations.push(request.postDataJSON())
+  })
   await productLink(page, 'agents').click()
-  await expect(page).toHaveURL(`${stack.web}/o/${team.orgSlug}/agents`)
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
-  await expectSamePage(page)
+  await expect(page).toHaveURL(url => url.pathname === `/o/${team.orgSlug}/agents/open`)
+  await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible()
+  expect(reservations.length).toBeLessThanOrEqual(1)
+  for (const body of reservations) expect(body).toMatchObject({ personal: true, repositoryIds: [] })
 
   // The organisation's settings: both links, neither current
   await page.goto(`/o/${team.orgSlug}/settings/general`)
@@ -1498,7 +1502,7 @@ test('ACC-1: the header leads from Agents to Specs in one click and back, marks 
   await page.keyboard.press('Shift+Tab')
   await expect(productLink(page, 'agents')).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(`${stack.web}/o/${team.orgSlug}/agents`)
+  await expect(page).toHaveURL(url => url.pathname === `/o/${team.orgSlug}/agents/open`)
 
   // A phone: both links in the window, nothing scrolls sideways
   for (const width of [360, 320]) {
@@ -1546,13 +1550,14 @@ test('ACC-1: / opens the product a person last used in their organisation', asyn
     await expect(page.locator('[data-specs-empty="projects"]')).toBeVisible()
 
     await productLink(page, 'agents').click()
-    await expect(page).toHaveURL(`${stack.web}/o/${slug}/agents`)
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(url => url.pathname === `/o/${slug}/agents/open`)
+    await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible()
     await page.goto('/')
-    await expect(page).toHaveURL(`${stack.web}/o/${slug}/agents`)
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(url => url.pathname === `/o/${slug}/agents/open`)
+    await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible()
 
     // Specs again, then Specs turned off for the organisation: / opens Agents
+    await page.goto(`/o/${slug}/agents`)
     await productLink(page, 'specs').click()
     await expect(page).toHaveURL(`${stack.web}${specsPaths.home(slug)}`)
     await expect(page.locator('[data-specs-empty="projects"]')).toBeVisible()
@@ -1560,12 +1565,12 @@ test('ACC-1: / opens the product a person last used in their organisation', asyn
     try {
       await expect(async () => {
         await page.goto('/')
-        await expect(page).toHaveURL(`${stack.web}/o/${slug}/agents`, { timeout: 5_000 })
+        await expect(page).toHaveURL(url => url.pathname === `/o/${slug}/agents/open`, { timeout: 5_000 })
       }).toPass({ timeout: 90_000 })
     } finally {
       await setFlag('specs.enabled', '--remove-deny-org', slug)
     }
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible()
   } finally {
     await page.goto('about:blank').catch(() => {})
     const { request } = await signedInRequestContext(email)

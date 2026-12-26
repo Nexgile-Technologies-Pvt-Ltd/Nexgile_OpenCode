@@ -3,8 +3,20 @@
  * anything else is the not-found page, and a change of the query alone is not a change of route.
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath } from '../router'
+import { currentPath, guardLeaving, keepPlaces, leaving, matchPattern, matchShellRoute, navigateShell, normalisePath, sharesWorkspaceDocument, trackWorkspaceEntry, whenWorkspaceActive, workspaceReturnUrl, workspaceVisibility } from '../router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from '../routes'
+
+test('only sibling products of the mounted workspace can share its document', () => {
+  for (const host of ['/o/acme/agents/open', '/o/acme/agents/w/123']) {
+    for (const target of ['/o/acme/specs', '/o/acme/studio/', '/o/acme/specs/SEC/issues', '/o/acme/studio/abc/edit']) {
+      expect(sharesWorkspaceDocument(host, target)).toBe(true)
+    }
+    for (const target of ['/o/beta/specs', '/o/acme2/studio', '/o/acme/specsheet', '/o/acme/agents/w/456', '/sign-in', '/account', '/o/acme/settings']) {
+      expect(sharesWorkspaceDocument(host, target)).toBe(false)
+    }
+  }
+  expect(sharesWorkspaceDocument('/o/acme/agents/w/123/creation', '/o/acme/studio')).toBe(false)
+})
 
 const RESERVED: Array<[path: string, name: string, params: Record<string, string>]> = [
   ['/', 'root', {}],
@@ -26,6 +38,7 @@ const RESERVED: Array<[path: string, name: string, params: Record<string, string
   ['/unsubscribe', 'unsubscribe', {}],
   ['/o/acme/agents', 'agents', { orgSlug: 'acme' }],
   ['/o/acme/agents/new', 'agentsNew', { orgSlug: 'acme' }],
+  ['/o/acme/agents/open', 'cowork', { orgSlug: 'acme' }],
   ['/o/acme/agents/w/123', 'workspace', { orgSlug: 'acme', workspaceId: '123' }],
   ['/o/acme/agents/w/123/creation', 'workspaceCreation', { orgSlug: 'acme', workspaceId: '123' }],
   ['/o/acme', 'orgHome', { orgSlug: 'acme' }],
@@ -120,11 +133,11 @@ describe('matchShellRoute', () => {
     expect(row('account').page).toBe(row('accountTab').page)
   })
 
-  test("WEB-05's workspace page and a creation's tab are built and take the whole screen", () => {
+  test('Cowork keeps product navigation and standalone creations take the full screen', () => {
     const row = (name: string) => SHELL_ROUTES.find(route => route.name === name)!
-    for (const name of ['workspace', 'workspaceCreation']) {
+    for (const name of ['cowork', 'workspace', 'workspaceCreation']) {
       expect(row(name).owner).toBeUndefined()
-      expect(row(name).fullScreen).toBe(true)
+      expect(Boolean(row(name).fullScreen)).toBe(name === 'workspaceCreation')
       expect(row(name).signIn).toBe(true)
     }
     expect(row('workspaceCreation').area).toBe('frames')
@@ -181,6 +194,33 @@ describe('navigateShell', () => {
   })
   afterEach(() => {
     ;(globalThis as { window?: unknown }).window = original
+  })
+
+  test('an opening workspace retains its query and waits for the user to return', async () => {
+    const chat = '/o/acme/agents/w/123?route=allSessions/session/42'
+    navigateShell(chat)
+    const stop = trackWorkspaceEntry(currentPath())
+    try {
+      navigateShell('/o/acme/specs')
+      const controller = new AbortController()
+      let resumed = false
+      const ready = whenWorkspaceActive(controller.signal).then(() => { resumed = true })
+      navigateShell('/o/acme/studio?tab=projects')
+      await Promise.resolve()
+      expect(resumed).toBe(false)
+      expect(workspaceVisibility.isActive()).toBe(false)
+      expect(workspaceReturnUrl()).toBe(chat)
+      navigateShell(chat)
+      await ready
+      expect(resumed).toBe(true)
+      expect(workspaceVisibility.isActive()).toBe(true)
+      navigateShell('/o/elsewhere/studio')
+      expect(workspaceReturnUrl()).toBeUndefined()
+    } finally {
+      stop()
+    }
+    navigateShell('/o/acme/specs')
+    expect(workspaceReturnUrl()).toBeUndefined()
   })
 
   test('pushes a new entry and tells the router', () => {

@@ -1415,6 +1415,7 @@ function AppShellContent({
   // Fires when Cmd+V is pressed anywhere in the app (not just textarea)
   React.useEffect(() => {
     const handleGlobalPaste = (e: ClipboardEvent) => {
+      if (peekAppHost()?.workspaceMenu?.visibility?.isActive() === false) return
       // Skip if a dialog or menu is open
       if (document.querySelector('[role="dialog"], [role="menu"]')) {
         return
@@ -2327,13 +2328,14 @@ function AppShellContent({
 
   // Create a new chat and select it
   const handleNewChat = useCallback((newPanel: boolean = false) => {
-    if (!activeWorkspace) return
+    if (!activeWorkspace && !peekAppHost()?.workspaceMenu) return
 
     // Exit search mode and switch to All Sessions
     setSearchActive(false)
     setSearchQuery('')
 
     // Inherit sole-active filter into the new session when unambiguous.
+    if (!activeWorkspace) return void navigate(routes.action.newSession())
     const inherited = resolveInheritedNewSessionParams()
     if (newChatLabelFilter !== labelFilter) setLabelFilter(newChatLabelFilter)
 

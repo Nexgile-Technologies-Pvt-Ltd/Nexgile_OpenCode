@@ -41,6 +41,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   inbox: 'web.titles.inbox',
   unsubscribe: 'web.titles.unsubscribe',
   agents: 'web.titles.agents',
+  cowork: 'web.titles.cowork',
   agentsNew: 'web.titles.newWorkspace',
   // WEB-05's own title
   workspace: null,

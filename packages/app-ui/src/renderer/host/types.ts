@@ -118,6 +118,15 @@ export interface HostWorkspaceMenuItems {
 }
 
 export interface HostWorkspaceMenu {
+  /** When another product owns the tab, leave its URL and shortcuts alone. */
+  visibility?: {
+    isActive(): boolean
+    subscribe(notify: () => void): () => void
+    rememberLocation(): void
+  }
+  /** A first prompt while the web host's personal workspace is asleep. */
+  Composer?: ComponentType
+  focusComposer?(): void
   /** A React hook: the items now, kept current while the switcher shows. */
   useItems(): HostWorkspaceMenuItems
 }

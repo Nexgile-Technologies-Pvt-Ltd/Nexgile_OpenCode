@@ -21,7 +21,7 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
-import { canCreateWorkspace, groupWorkspaces, newWorkspacePath, takeGoneNotice, workspaceActions, workspacePath, type WorkspaceAction } from './agents-model'
+import { canCreateWorkspace, groupWorkspaces, newWorkspacePath, openWorkspacePath, takeGoneNotice, workspaceActions, type WorkspaceAction } from './agents-model'
 import { DeleteWorkspaceDialog } from './DeleteWorkspaceDialog'
 import { ProblemNotice } from './ProblemNotice'
 import { relativeTime } from './relative-time'
@@ -146,7 +146,7 @@ function WorkspaceRow({ ws, orgSlug, orgRole, now, busy, onAction }: RowProps) {
                 className="min-h-10 px-3 max-md:min-h-11"
                 disabled={busy}
                 aria-describedby={nameId}
-                onClick={() => (action === 'open' ? navigateShell(workspacePath(orgSlug, ws.id)) : onAction(ws, action))}
+                onClick={() => (action === 'open' ? navigateShell(openWorkspacePath(orgSlug, ws)) : onAction(ws, action))}
               >
                 {t(ACTION_KEYS[action])}
               </Button>

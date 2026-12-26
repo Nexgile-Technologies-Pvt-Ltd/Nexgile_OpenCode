@@ -43,11 +43,11 @@ interface Lookup {
 
 type LookupState = { status: 'loading' } | { status: 'done'; invitation: Lookup } | { status: 'failed'; problem: InviteProblem }
 
-/** The organisation's Agents home after joining it: its slug from the refreshed session, else `/`. */
+/** A team invitation opens the team's product entry. Document invitations keep their own routes. */
 async function goToOrg(orgId: string | undefined): Promise<void> {
   await sessionStore.refresh()
   const org = orgId ? sessionStore.snapshot().session?.memberships.find(m => m.orgId === orgId) : undefined
-  navigateShell(org ? `/o/${encodeURIComponent(org.slug)}/agents` : '/', { replace: true })
+  navigateShell(org ? `/o/${encodeURIComponent(org.slug)}` : '/', { replace: true })
 }
 
 export default function InvitePage() {

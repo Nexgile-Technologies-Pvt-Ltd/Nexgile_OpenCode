@@ -64,6 +64,19 @@ describe('createWorkspaceMenu', () => {
     return seen!
   }
 
+  test('Cowork starts without a selection and can still open an accessible workspace', () => {
+    const store = new WorkspacesStore({ client: neverCalled, orgId: IDS.acme })
+    const menu = createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role: 'viewer', currentId: null, store, translate })
+    expect(itemsOf(menu)).toMatchObject({ items: [], rename: null, newHref: null })
+    const shared = workspace({ myAccess: 'viewer' })
+    store.upsert(shared)
+    store.upsert(workspace({ myAccess: 'manage' }))
+    const result = itemsOf(menu)
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0]).toMatchObject({ id: shared.id, current: false, href: '/o/acme-dev/agents/w/' + shared.id })
+    expect(result.rename).toBeNull()
+  })
+
   test("reads the tab's workspace cache; All workspaces is the Agents home; New workspace only for roles that may create", () => {
     const store = new WorkspacesStore({ client: neverCalled, orgId: IDS.acme })
     const ws = workspace({ name: 'cached' })

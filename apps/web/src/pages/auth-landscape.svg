@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 112" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="1" x2="1" y2="0">
+      <stop stop-color="#346dbe" stop-opacity="0"/>
+      <stop offset=".62" stop-color="#4386db" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#9b87ff" stop-opacity=".64"/>
+    </linearGradient>
+    <linearGradient id="sea" x2=".88" y2=".3">
+      <stop stop-color="#48e8c7" stop-opacity=".8"/>
+      <stop offset=".47" stop-color="#0ba5b4" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#2f7fe0" stop-opacity=".18"/>
+    </linearGradient>
+    <linearGradient id="crest" x2=".4" y2="1">
+      <stop stop-color="#42ecd4" stop-opacity=".9"/>
+      <stop offset=".6" stop-color="#0ba49e" stop-opacity=".47"/>
+      <stop offset="1" stop-color="#093847" stop-opacity=".65"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#sky)" d="M114 112C268 0 350 142 540 2V112Z"/>
+  <path fill="url(#sea)" d="M0 27C149 19 182 137 387 73Q488 41 540 56V112H0Z"/>
+  <path fill="url(#crest)" d="M0 81C86 112 157 23 310 65S466 88 540 65V112H0Z"/>
+  <path fill="#071f35" fill-opacity=".45" d="M0 49C132 130 245 118 365 86S487 72 540 92V112H0Z"/>
+</svg>

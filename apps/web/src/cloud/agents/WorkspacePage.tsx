@@ -54,7 +54,7 @@ import NotFoundPage from '../../shell/NotFoundPage'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { currentReturnTo, returnToFromQuery, signInPathFor } from '../../shell/return-to'
-import { navigateShell } from '../../shell/router'
+import { navigateShell, workspaceVisibility } from '../../shell/router'
 import type { ShellPageProps } from '../../shell/routes'
 import { sessionStore } from '../../shell/session'
 import { ShellFrame } from '../../shell/ShellFrame'
@@ -62,7 +62,7 @@ import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
 import { useWholeTitle } from '../../shell/titles'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { agentsGonePath, agentsPath } from './agents-model'
-import { firstScreenRoute, hrefWithRoute, projectsOf } from './first-screen'
+import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
 import { DiskFullNotice } from './DiskFullNotice'
 import { TimeZoneNotice } from './TimeZoneNotice'
@@ -153,10 +153,6 @@ function ViewOnlyBanner() {
 }
 
 /**
- * The box the shared app fills, below the page's banners. The app's top bar is position: fixed at the top (a desktop
- * window's own top), so this box tells it where it starts (--host-top-inset), kept current as a banner comes, goes or
- * wraps. Only the bar moves: the menus and drag clones the app places by viewport coordinates stay where they are.
- *
  * While the page's own words cover the app (`covered`), the app is inert: no key and no screen reader reaches what cannot
  * be seen. Whoever wrote in it writes on where they were once it is back. `isolate` keeps its top bar under the words.
  */
@@ -175,16 +171,6 @@ function AppBox({ children, covered }: { children: ReactNode; covered: boolean }
       if (focused instanceof HTMLElement && focused.isConnected) focused.focus()
     }
   }, [covered])
-  useLayoutEffect(() => {
-    const element = box.current
-    if (!element) return
-    const place = () => element.style.setProperty('--host-top-inset', `${Math.max(0, element.getBoundingClientRect().top)}px`)
-    place()
-    // The box fills the page below the banners, so a banner's height change is a change of this box's height
-    const observer = new ResizeObserver(place)
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
   return <div ref={box} className="relative isolate min-h-0 flex-1">{children}</div>
 }
 
@@ -205,6 +191,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const [watch, setWatch] = useState<ConnectionWatch | null>(null)
   const [connected, setConnected] = useState(false)
   const creation = view === 'creation'
+  const visible = useSyncExternalStore(workspaceVisibility.subscribe, workspaceVisibility.isActive)
   const [wantApp, setWantApp] = useState(creation)
   // HND-02: Run in cloud sent the person here to trust the repositories, and has them back then
   const [backTo] = useState(() => (creation || returnToFromQuery() === '/' ? null : returnToFromQuery()))
@@ -277,28 +264,33 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   const watchSnap = useSyncExternalStore(watch?.subscribe ?? noWatch, watch?.getSnapshot ?? (() => IDLE_WATCH), watch?.getSnapshot ?? (() => IDLE_WATCH))
   const screen = watchSnap.screen
 
+  useEffect(() => {
+    if (!visible && watch && connected) return watch.pauseForProductSwitch()
+  }, [visible, watch, connected])
+
   // The watch's screens that leave the page. Not found once the shared app has run: a page load, so the not-found
   // page draws without the shared app's styles (and the connector checks the workspace again)
   const appRan = phase === 'app'
   // (as the app's own page loads, so the terminal does not ask "Leave site?" for them: page-leave.ts)
   useEffect(() => {
+    if (!visible) return
     if (screen === 'signIn') leavePageOnPurpose(() => window.location.assign(signInPathFor(currentReturnTo())))
     else if (screen === 'gone') leavePageOnPurpose(() => window.location.assign(agentsGonePath(org.slug)))
     else if (screen === 'notFound' && appRan) leavePageOnPurpose(() => window.location.reload())
-  }, [screen, org.slug, appRan])
+  }, [visible, screen, org.slug, appRan])
 
   // A creation's tab is named by the creation once it shows
   const namedByCreation = creation && phase === 'app'
   const name = workspace?.name ?? watchSnap.workspace?.name
-  useWholeTitle(name && !namedByCreation ? `${name} · ${org.name}` : null)
+  useWholeTitle(visible && name && !namedByCreation ? `${name} · ${org.name}` : null)
 
   // 3: the first screen, then the shared app (once the runner answered)
   useEffect(() => {
-    if (!wantApp || !connected || !host || phase === 'app') return
+    if (!visible || !wantApp || !connected || !host || phase === 'app') return
     let cancelled = false
     const open = async () => {
-      // A creation's tab keeps its address: the creation and the runner's workspace are in its query
-      if (creation) {
+      // A creation or a link to a particular screen already has its destination.
+      if (creation || hasAppRoute(window.location.search)) {
         setPhase('app')
         return
       }
@@ -307,10 +299,11 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
           host.client.invoke(RPC_CHANNELS.cloudWorkspace.GET_STATUS),
           host.api.getWorkspaces(),
         ])
+        if (cancelled || !workspaceVisibility.isActive()) return
         const runnerWorkspaceId = pickRunnerWorkspace(runnerWorkspaces, window.location.search)
         const projects = runnerWorkspaceId ? projectsOf(await host.api.getProjects(runnerWorkspaceId)) : []
         const route = firstScreenRoute({ search: window.location.search, workspace, repositories: isWorkspaceStatus(status) ? status.repositories : null, projects })
-        if (route && !cancelled) window.history.replaceState(window.history.state, '', hrefWithRoute(window.location.href, route))
+        if (route && !cancelled && workspaceVisibility.isActive()) window.history.replaceState(window.history.state, '', hrefWithRoute(window.location.href, route))
       } catch (error) {
         // Without the runner's answers the shared app opens on its own first screen
         log('[cloud-connect] first screen not found', error instanceof Error ? error.message : error)
@@ -321,7 +314,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     return () => {
       cancelled = true
     }
-  }, [wantApp, connected, host, phase, workspace, creation])
+  }, [visible, wantApp, connected, host, phase, workspace, creation])
 
   // 5: the role, as the platform last answered it here; a change after the shared app ran loads the page again
   const knownWorkspace = workspace ?? watchSnap.workspace
@@ -350,9 +343,13 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     if (backTo) window.history.replaceState(window.history.state, '', window.location.pathname)
     setWantApp(true)
   }, [backTo])
-  const goBack = useCallback(() => {
+  const onReady = useCallback((personalReady: boolean) => {
+    if (!visible || !workspaceVisibility.isActive()) return
     if (backTo) navigateShell(backTo)
-  }, [backTo])
+    // Both the platform and the runner confirmed there is no checkout to resolve.
+    else if (personalReady) setPhase('app')
+    else setWantApp(true)
+  }, [backTo, visible])
   const retry = useCallback(() => watch?.retry(), [watch])
 
   const workspaceMenu = useMemo(() => createWorkspaceMenu({
@@ -411,6 +408,8 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     }
   })()
 
+  const current = workspace ?? store.find(workspaceId)
+  const openingCowork = !creation && !!current?.cowork && current.repositories.length === 0 && current.state === 'running' && current.desiredState === 'running'
   if (phase === 'app' && host) {
     return (
       <div className="relative flex h-full w-full flex-col">
@@ -421,6 +420,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
           <WorkspaceAppPage
             connection={() => { throw new Error('the workspace page passes its host') }}
             host={host}
+            cowork={openingCowork}
             view={view}
             workspaceMenu={workspaceMenu}
             workspaceAccess={access}
@@ -434,22 +434,21 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
     )
   }
 
+  const startup = phase === 'loading' ? (
+    <LoadingScreen label={t(openingCowork ? 'cloud.cowork.opening' : 'cloud.workspace.startup.loading')} />
+  ) : (
+    <div className={openingCowork ? 'h-full w-full' : 'flex w-full flex-col gap-4 px-4 py-5 font-sans text-foreground sm:px-8 sm:py-9'}>
+      {!openingCowork && <a href={agentsPath(org.slug)} className="inline-flex min-h-9 items-center gap-2 self-start rounded-md text-label-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
+        <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
+        {t('cloud.workspace.startup.allWorkspaces')}
+      </a>}
+      {disabled && <Notice>{t('web.flags.disabled')}</Notice>}
+      <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} orgRole={org.role} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={onReady} goesBack={backTo !== null} startProblem={refusedStartProblem(status?.kind === 'failed' ? status.refusedStart : null)} seen={workspace} />
+    </div>
+  )
   return (
     <div className="relative h-full w-full">
-      <ShellFrame headerEnd={<ShellHeaderEnd />}>
-        {phase === 'loading' ? (
-          <LoadingScreen label={t('cloud.workspace.startup.loading')} />
-        ) : (
-          <div className="flex w-full flex-col gap-4 px-4 py-5 font-sans text-foreground sm:px-8 sm:py-9">
-            <a href={agentsPath(org.slug)} className="inline-flex min-h-9 items-center gap-2 self-start rounded-md text-label-sm font-medium text-accent underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus">
-              <ArrowLeft aria-hidden="true" className="size-4 rtl:rotate-180" />
-              {t('cloud.workspace.startup.allWorkspaces')}
-            </a>
-            {disabled && <Notice>{t('web.flags.disabled')}</Notice>}
-            <WorkspaceStartup orgId={org.orgId} orgSlug={org.slug} orgRole={org.role} workspaceId={workspaceId} runner={startupRunner} onOpen={openApp} onReady={backTo ? goBack : openApp} goesBack={backTo !== null} startProblem={refusedStartProblem(status?.kind === 'failed' ? status.refusedStart : null)} seen={workspace} />
-          </div>
-        )}
-      </ShellFrame>
+      {creation ? <ShellFrame headerEnd={<ShellHeaderEnd />}>{startup}</ShellFrame> : startup}
       {overlay}
     </div>
   )

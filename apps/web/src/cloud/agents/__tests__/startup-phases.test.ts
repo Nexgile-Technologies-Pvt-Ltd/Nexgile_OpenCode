@@ -141,6 +141,17 @@ const gone = () => new PlatformApiError({ status: 404, code: 'not_found', messag
 const unavailable = () => new PlatformApiError({ status: 503, code: 'unavailable', message: 'x', routeId: 'workspaces.get', requestId: 'req_7' })
 
 describe('platform phase', () => {
+  test('the connector supplies platform state without a second polling loop', async () => {
+    const { model, timers, p } = startup([])
+    model.seen(inState('starting'))
+    expect(model.getSnapshot().platform).toBe('starting')
+    await timers.advance(STARTUP_POLL_MS * 2)
+    model.seen(inState('running'))
+    expect(model.getSnapshot().platform).toBe('running')
+    expect(p.calls).toEqual([])
+    expect(timers.planned()).toEqual([])
+  })
+
   test('polls workspaces.get every 2 s through pending, provisioning and starting, and stops once running', async () => {
     const { model, timers, p, seen } = startup([inState('pending'), inState('provisioning'), inState('starting'), inState('running')])
     await model.start()

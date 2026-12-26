@@ -9,6 +9,7 @@
  * they go back then, and does not offer to open the workspace. Everything the runner or other people wrote (names, paths, Git's message, hook commands) is React text.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
+import { LoadingScreen } from '../../shell/LoadingScreen'
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, FolderGit2, GitFork, LoaderCircle, Power, ShieldCheck } from 'lucide-react'
@@ -41,7 +42,7 @@ export interface WorkspaceStartupProps {
   /** Opens the workspace (WEB-05); shown once it is running. */
   onOpen?: () => void
   /** Every repository is ready and trusted. */
-  onReady?: () => void
+  onReady?: (personalReady: boolean) => void
   /** The workspace runs (a page that waits behind this view connects again). */
   onRunning?: () => void
   /** The person came from another page and goes back to it then: the view says so. */
@@ -261,13 +262,11 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
   }
   const actionProblem = snap.actionProblem ?? (startPressed ? null : startProblem)
 
-  useEffect(() => {
-    void model.start()
-    return () => model.dispose()
-  }, [model])
+  useEffect(() => () => model.dispose(), [model])
 
   useEffect(() => {
     if (seen) model.seen(seen)
+    else void model.start()
   }, [model, seen])
 
   useEffect(() => {
@@ -280,10 +279,13 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
   }, [running, onRunning])
 
   // With `returnTo` the view waits for the trust the person came for
-  const ready = allReady(snap.repositories) || (!goesBack && openedAsItIs(tabStorage(), workspaceId, snap.repositories))
+  // Only a marked personal workspace with no checkouts on either side can skip trust.
+  const personal = !!snap.workspace?.cowork && snap.workspace.repositories.length === 0 && !snap.repositories?.length
+  const personalReady = running && personal && snap.repositories?.length === 0
+  const ready = personalReady || allReady(snap.repositories) || (!goesBack && openedAsItIs(tabStorage(), workspaceId, snap.repositories))
   useEffect(() => {
-    if (ready) onReady?.()
-  }, [ready, onReady])
+    if (ready) onReady?.(personalReady)
+  }, [ready, personalReady, onReady])
 
   const openAsItIs = () => {
     rememberOpened(tabStorage(), workspaceId, snap.repositories)
@@ -300,6 +302,14 @@ export function WorkspaceStartup({ orgId, orgSlug, orgRole, workspaceId, runner 
     { label: t('cloud.workspace.startup.step.trust'), icon: ShieldCheck },
   ]
   const waitingTrust = (snap.repositories ?? []).filter(needsTrust)
+
+  if (seen && snap.platform === 'loading') return null
+  if (personal && !snap.runnerProblem && !actionProblem && !snap.platformProblem) {
+    if (running) return <LoadingScreen label={t('cloud.cowork.opening')} />
+    if (snap.platform === 'starting' && ws?.desiredState === 'running' && ws.state !== 'stopping') {
+      return <ProgressStatus label={t('cloud.cowork.starting')} />
+    }
+  }
 
   if (snap.platform === 'gone') {
     return (

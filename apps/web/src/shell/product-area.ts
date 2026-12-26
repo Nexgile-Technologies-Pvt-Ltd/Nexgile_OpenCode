@@ -1,5 +1,5 @@
 /**
- * The products of an organisation, Agents, Specs (ACC-1) and Studio (STU-1): which one a page belongs to, the last one
+ * The products of an organisation, Cowork, Specs (ACC-1) and Studio (STU-1): which one a page belongs to, the last one
  * a person used in each organisation, and where `/` sends them because of it.
  *
  * - `productAreaOf(path)`: `agents` for `/o/<slug>/agents` and everything under it (a workspace and its creation tab
@@ -7,9 +7,9 @@
  *   account, sign-in).
  * - The last product is kept per person and organisation in this browser's `localStorage`
  *   (`nexgile.lastArea.<userId>.<orgId>`: `agents`, `specs` or `studio`, no other data). Two people who share a browser each keep
- *   their own. Storage that is missing or refuses only loses the convenience: `/` then opens the Agents home.
+ *   their own. Storage that is missing or refuses only loses the convenience: `/` then opens Cowork.
  * - `rootPathFor(session)`: `/` opens the home organisation's Specs or Studio home when the person last used it there and
- *   its flag (`AREA_FLAGS`) is on for that organisation, else its Agents home (`homePathFor`). With one of them stored
+ *   its flag (`AREA_FLAGS`) is on for that organisation, else Cowork (`homePathFor`). With one of them stored
  *   and the organisation's flags not read yet, it reads them first (one `GET /api/v1/orgs/:orgId/flags`); a read that fails
  *   counts as on, as every flag of the web app does (`flags.ts`), and Studio, which is off by default, is off as well
  *   when the answer does not name it. Someone who belongs to no organisation and is a
@@ -113,7 +113,7 @@ export interface RootPathDeps {
   guests?: Pick<GuestOrgsStore, 'load'>
 }
 
-/** Where `/o/<slug>` sends a member: the product they last used in that organisation, else its Agents home. */
+/** Where `/o/<slug>` sends a member: the product they last used in that organisation, else Cowork. */
 export async function orgHomePathFor(userId: string, org: { orgId: string; slug: string }, deps: RootPathDeps = {}): Promise<string> {
   const flags = deps.flags ?? flagsStore
   let area = (deps.lastArea ?? lastAreaOf)(userId, org.orgId) ?? 'agents'
@@ -121,7 +121,7 @@ export async function orgHomePathFor(userId: string, org: { orgId: string; slug:
     if (!flags.hasAnswer(org.orgId)) await flags.load(org.orgId)
     if (!areaIsOn(flags, org.orgId, area)) area = 'agents'
   }
-  return `/o/${encodeURIComponent(org.slug)}/${area}`
+  return `/o/${encodeURIComponent(org.slug)}/${area === 'agents' ? 'agents/open' : area}`
 }
 
 /** Where `/` sends a signed-in person: `homePathFor`, with the last product used in the home organisation. */

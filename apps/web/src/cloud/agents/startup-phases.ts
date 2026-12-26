@@ -178,6 +178,7 @@ export class WorkspaceStartup {
   private snapshot: StartupSnapshot
   private readonly listeners = new Set<() => void>()
   private timer: unknown = null
+  private polling = false
   private slowReported = false
   private runner: StartupRunner | null = null
   private stopRunner: (() => void) | null = null
@@ -213,6 +214,7 @@ export class WorkspaceStartup {
 
   /** Reads the workspace now, then every 2 s until it runs or is gone, every 5 s while it is stopped or failed. */
   start(): Promise<void> {
+    this.polling = true
     return this.poll()
   }
 
@@ -346,7 +348,9 @@ export class WorkspaceStartup {
   /** The next read: every 2 s while the workspace is on its way (or the last read failed), every 5 s while it waits for somebody to start it. */
   private plan(): void {
     this.cancelTimer()
-    if (this.disposed) return
+    // The page's connector already polls and pushes its results through seen().
+    // Only a standalone startup view starts its own polling loop.
+    if (this.disposed || !this.polling) return
     const { platform, platformProblem } = this.snapshot
     if (platform === 'gone' || (platform === 'running' && !platformProblem)) return
     const waits = (platform === 'stopped' || platform === 'failed') && !platformProblem

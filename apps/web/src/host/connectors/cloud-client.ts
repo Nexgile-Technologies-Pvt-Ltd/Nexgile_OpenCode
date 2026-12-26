@@ -72,6 +72,16 @@ export class CloudRpcClient extends WsRpcClient {
     this.holds += 1
   }
 
+  /** Detach a held socket synchronously. A slow close handshake must not
+   * strand the editor if the person comes back before the gateway replies. */
+  pauseSocket(): void {
+    if (!this.held || !this.isConnected || this.dead) return
+    this.loseConnection('product switch')
+    // Save replay state and replace the normal backoff with an attempt
+    // waiting for release(), without opening a socket while held.
+    this.reconnectNow()
+  }
+
   /** Ends one hold; the last one lets an attempt that waited go now. */
   release(): void {
     if (this.holds === 0) return

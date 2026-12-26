@@ -134,7 +134,7 @@ test.describe('signed out, and before an organisation', () => {
     }
 
     // Someone new: welcome, then the new organisation form
-    await signInNew(page, `web12-a11y-${randomBytes(4).toString('hex')}@example.test`)
+    await signInNew(page, `web12-a11y-${randomBytes(4).toString('hex')}@example.test`, '/welcome')
     await expect(page).toHaveURL(/\/welcome$/)
     await settled(page)
     await report.scan('Welcome')

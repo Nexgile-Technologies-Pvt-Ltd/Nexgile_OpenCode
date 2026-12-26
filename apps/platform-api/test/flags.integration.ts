@@ -79,6 +79,12 @@ describe('the flag routes', () => {
     expect(Object.keys(own.body.flags)).toEqual([...FLAG_KEYS])
     expect(Object.values(own.body.flags).every((v) => typeof v === 'boolean')).toBe(true)
     expect(own.body.flags['cloud.terminal']).toBe(true)
+    const session = await app.call(ctx.members.A.viewer, 'GET', '/api/v1/me')
+    expect(session.body.productFlags[ctx.orgA.id]).toEqual({
+      'specs.enabled': own.body.flags['specs.enabled'],
+      'studio.enabled': own.body.flags['studio.enabled'],
+    })
+    expect(session.body.productFlags[ctx.orgB.id]).toBeUndefined()
     // Neither rules nor another organisation's id are in the answer
     expect(own.text).not.toContain(ctx.orgB.id)
     expect(own.text).not.toContain('denyOrgs')

@@ -35,9 +35,11 @@ import {
   useRef,
   useState,
   useMemo,
+  useSyncExternalStore,
   type ReactNode,
 } from 'react'
 import { useTranslation } from 'react-i18next'
+import { peekAppHost } from '@/host'
 import { toast } from 'sonner'
 import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useSession } from '@/hooks/useSession'
@@ -107,6 +109,9 @@ export { routes }
 export type { Route }
 
 // Re-export navigation state types for consumers
+const alwaysActive = () => true
+const noSubscription = () => () => {}
+
 export type { NavigationState, SessionFilter }
 export { isSessionsNavigation, isSourcesNavigation, isSettingsNavigation, isSkillsNavigation, isSpecsNavigation, isSteeringNavigation, isAutomationsNavigation, isHooksNavigation, isProjectsNavigation, isPagesNavigation, isArtifactsNavigation, isWorkflowsNavigation, isWorkItemsNavigation }
 
@@ -223,6 +228,8 @@ export function NavigationProvider({
   // BROWSER HISTORY TRACKING
   // =========================================================================
 
+  const visibility = peekAppHost()?.workspaceMenu?.visibility
+  const active = useSyncExternalStore(visibility?.subscribe ?? noSubscription, visibility?.isActive ?? alwaysActive, alwaysActive)
   const [canGoBack, setCanGoBack] = useState(false)
   const [canGoForward, setCanGoForward] = useState(false)
   const [isRestored, setIsRestored] = useState(false)
@@ -289,6 +296,9 @@ export function NavigationProvider({
    * Also persists the URL per-workspace in localStorage for workspace switch restoration.
    */
   const syncUrl = useCallback((push: boolean = false) => {
+    // The pathname changes before React commits a product switch. Check it
+    // synchronously even for a late panel update or a queued microtask.
+    if (visibility && !visibility.isActive()) return
     // On a switch the panels are the workspace's before until the effect below has loaded the new one's: writing them
     // now would store that page as the new workspace's, and each workspace would open where the last one was left
     if (previousWorkspaceIdRef.current !== null && previousWorkspaceIdRef.current !== workspaceId) return
@@ -343,12 +353,13 @@ export function NavigationProvider({
       history.replaceState({ ...history.state, seq: historySeqRef.current }, '', urlStr)
     }
 
+    visibility?.rememberLocation()
     // Persist per-workspace URL for workspace switch restoration
     // A creation's browser view never becomes the URL an app window restores for the workspace
     if (workspaceSlug && !ARTIFACT_WINDOW) {
       storage.set(storage.KEYS.workspaceUrl, url.search, workspaceSlug)
     }
-  }, [store, workspaceId, workspaceSlug, updateCanGoBackForward])
+  }, [store, workspaceId, workspaceSlug, updateCanGoBackForward, visibility])
 
   const syncUrlRef = useRef(syncUrl)
   useEffect(() => { syncUrlRef.current = syncUrl }, [syncUrl])
@@ -724,7 +735,10 @@ export function NavigationProvider({
 
   const handleActionNavigation = useCallback(
     async (parsed: ParsedRoute, options?: { newPanel?: boolean; targetLaneId?: 'main' }) => {
-      if (!workspaceId) return
+      if (!workspaceId) {
+        if (parsed.name === 'new-session' && peekAppHost()?.workspaceMenu) toast.info(t('cloud.cowork.chooseWorkspace'))
+        return
+      }
 
       switch (parsed.name) {
         case 'new-session': {
@@ -923,7 +937,15 @@ export function NavigationProvider({
         suppressAutoSelectRef.current = false
       }
 
-      const parsed = parseRoute(route)
+      let parsed = parseRoute(route)
+      if (!workspaceId && parsed?.type === 'action' && parsed.name === 'new-session') {
+        const menu = peekAppHost()?.workspaceMenu
+        if (menu?.Composer) {
+          route = routes.view.allSessions()
+          parsed = parseRoute(route)
+          requestAnimationFrame(() => menu.focusComposer?.())
+        }
+      }
       if (!parsed) {
         console.warn('[Navigation] Invalid route:', route)
         return
@@ -1019,6 +1041,7 @@ export function NavigationProvider({
 
   useEffect(() => {
     const handlePopState = (event: PopStateEvent) => {
+      if (visibility && !visibility.isActive()) return
       // Update sequence tracking
       const eventSeq = event.state?.seq ?? 0
       historySeqRef.current = eventSeq
@@ -1061,7 +1084,7 @@ export function NavigationProvider({
   // =========================================================================
 
   useEffect(() => {
-    if (!workspaceId || !workspaceSlug || !isSessionsReady) return
+    if (!active || !workspaceId || !workspaceSlug || !isSessionsReady) return
 
     if (previousWorkspaceIdRef.current === null) {
       // First mount — initial route restoration handles it
@@ -1118,13 +1141,22 @@ export function NavigationProvider({
       suppressPushRef.current = false
       lastSemanticHistoryKeyRef.current = getSemanticHistoryKey()
     })
-  }, [workspaceId, workspaceSlug, store, updateCanGoBackForward, getSemanticHistoryKey, isSessionsReady])
+  }, [active, workspaceId, workspaceSlug, store, updateCanGoBackForward, getSemanticHistoryKey, isSessionsReady])
 
   // =========================================================================
   // INITIAL ROUTE RESTORATION (CMD+R reload)
   // =========================================================================
 
   useEffect(() => {
+    if (!active || (visibility && !visibility.isActive())) return
+    // A signed-in browser can show the app before it has a workspace. Open its
+    // normal sessions pane without restoring routes from a previous workspace.
+    if (!workspaceId && isReady && isSessionsReady && !initialRouteRestoredRef.current && peekAppHost()?.workspaceMenu) {
+      initialRouteRestoredRef.current = true
+      if (!navigatedBeforeRestoreRef.current) void navigate(routes.view.allSessions(), { replace: true })
+      setIsRestored(true)
+      return
+    }
     if (!canRunInitialRestore({
       isReady,
       isSessionsReady,
@@ -1160,7 +1192,7 @@ export function NavigationProvider({
       suppressPushRef.current = false
       lastSemanticHistoryKeyRef.current = getSemanticHistoryKey()
     })
-  }, [isReady, isSessionsReady, workspaceId, navigate, store, getSemanticHistoryKey])
+  }, [active, visibility, isReady, isSessionsReady, workspaceId, navigate, store, getSemanticHistoryKey])
 
   // =========================================================================
   // PENDING NAVIGATION

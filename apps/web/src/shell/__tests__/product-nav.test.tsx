@@ -41,7 +41,7 @@ function render(props: Parameters<typeof ProductLinks>[0]): string {
 
 /** The links of the markup: product, address, whether current, text. */
 function links(html: string): { area: string; href: string; current: boolean; text: string }[] {
-  return [...html.matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)].map(([, attrs, text]) => ({
+  return [...html.matchAll(/<a ([^>]*)>.*?<span>([^<]*)<\/span><\/a>/g)].map(([, attrs, text]) => ({
     area: /data-product-link="([^"]*)"/.exec(attrs!)?.[1] ?? '',
     href: /href="([^"]*)"/.exec(attrs!)?.[1] ?? '',
     current: /aria-current="page"/.test(attrs!),
@@ -109,7 +109,7 @@ describe('productNavTarget: where the switch shows', () => {
 describe('ProductLinks', () => {
   test('Agents current on an Agents page; Specs current on a Specs page; neither on settings', () => {
     expect(links(render({ slug: 'acme-dev', current: 'agents', specsOn: true }))).toEqual([
-      { area: 'agents', href: '/o/acme-dev/agents', current: true, text: words['web.shell.products.agents']! },
+      { area: 'agents', href: '/o/acme-dev/agents/open', current: true, text: words['web.shell.products.agents']! },
       { area: 'specs', href: '/o/acme-dev/specs', current: false, text: words['web.shell.products.specs']! },
     ])
     expect(links(render({ slug: 'acme-dev', current: 'specs', specsOn: true })).map(l => [l.area, l.current])).toEqual([['agents', false], ['specs', true]])
@@ -123,7 +123,7 @@ describe('ProductLinks', () => {
   })
   test('Studio third, only when its flag is on', () => {
     expect(links(render({ slug: 'studio', current: 'studio', specsOn: true, studioOn: true }))).toEqual([
-      { area: 'agents', href: '/o/studio/agents', current: false, text: words['web.shell.products.agents']! },
+      { area: 'agents', href: '/o/studio/agents/open', current: false, text: words['web.shell.products.agents']! },
       { area: 'specs', href: '/o/studio/specs', current: false, text: words['web.shell.products.specs']! },
       { area: 'studio', href: '/o/studio/studio', current: true, text: 'Studio' },
     ])
@@ -131,7 +131,7 @@ describe('ProductLinks', () => {
     for (const studioOn of [false, undefined]) expect(links(render({ slug: 'acme-dev', current: 'studio', specsOn: true, ...(studioOn === undefined ? {} : { studioOn }) })).map(l => l.area)).toEqual(['agents', 'specs'])
   })
   test('the slug is encoded in the links', () => {
-    expect(links(render({ slug: 'a b', current: null, specsOn: true })).map(l => l.href)).toEqual(['/o/a%20b/agents', '/o/a%20b/specs'])
+    expect(links(render({ slug: 'a b', current: null, specsOn: true })).map(l => l.href)).toEqual(['/o/a%20b/agents/open', '/o/a%20b/specs'])
   })
   test('the flag reads on while the organisation\'s flags load, and off only once the platform says so', async () => {
     let answer: Record<string, boolean> = {}
@@ -190,10 +190,10 @@ describe('orgHomePathFor: where /o/<slug> goes', () => {
   test('the product last used in that organisation, whichever organisation the session is in; Agents when none is known or Specs is off', async () => {
     const area = (of: 'agents' | 'specs' | 'studio' | null, isOn = true) => orgHomePathFor(USER.id, BETA, { lastArea: (_user, orgId) => (orgId === BETA.orgId ? of : 'specs'), flags: flags(isOn) })
     expect(await area('specs')).toBe('/o/beta/specs')
-    expect(await area('agents')).toBe('/o/beta/agents')
-    expect(await area(null)).toBe('/o/beta/agents')
-    expect(await area('specs', false)).toBe('/o/beta/agents')
-    expect([await area('studio'), await area('studio', false)]).toEqual(['/o/beta/studio', '/o/beta/agents'])
+    expect(await area('agents')).toBe('/o/beta/agents/open')
+    expect(await area(null)).toBe('/o/beta/agents/open')
+    expect(await area('specs', false)).toBe('/o/beta/agents/open')
+    expect([await area('studio'), await area('studio', false)]).toEqual(['/o/beta/studio', '/o/beta/agents/open'])
   })
 })
 
@@ -218,7 +218,7 @@ describe('rootPathFor: where / goes', () => {
     expect(await rootPathFor(SESSION, { lastArea: () => 'specs', flags: on })).toBe('/o/acme-dev/specs')
     expect(on.loads).toEqual([ACME.orgId])
     const off = fakeFlags({}, { [ACME.orgId]: { 'specs.enabled': false } })
-    expect(await rootPathFor(SESSION, { lastArea: () => 'specs', flags: off })).toBe('/o/acme-dev/agents')
+    expect(await rootPathFor(SESSION, { lastArea: () => 'specs', flags: off })).toBe('/o/acme-dev/agents/open')
   })
   test('Studio stored (STU-1): back to it while its flag is on; Agents when it is off now or the answer does not name it; Studio when the flags cannot be read', async () => {
     const to = async (answer: Record<string, boolean> | null) => {
@@ -228,11 +228,11 @@ describe('rootPathFor: where / goes', () => {
       return path
     }
     expect(await to({ 'studio.enabled': true })).toBe('/o/acme-dev/studio')
-    expect(await to({ 'studio.enabled': false, 'specs.enabled': true })).toBe('/o/acme-dev/agents')
-    expect(await to({ 'specs.enabled': true })).toBe('/o/acme-dev/agents')
+    expect(await to({ 'studio.enabled': false, 'specs.enabled': true })).toBe('/o/acme-dev/agents/open')
+    expect(await to({ 'specs.enabled': true })).toBe('/o/acme-dev/agents/open')
     expect(await to(null)).toBe('/o/acme-dev/studio')
     // on for another organisation only
-    expect(await rootPathFor(SESSION, { lastArea: () => 'studio', flags: fakeFlags({ [ACME.orgId]: {}, [BETA.orgId]: { 'studio.enabled': true } }) })).toBe('/o/acme-dev/agents')
+    expect(await rootPathFor(SESSION, { lastArea: () => 'studio', flags: fakeFlags({ [ACME.orgId]: {}, [BETA.orgId]: { 'studio.enabled': true } }) })).toBe('/o/acme-dev/agents/open')
   })
   test('somebody without an organisation who is a guest of one (SGN-2.2) goes to what it shared with them; a member never asks; no answer goes on to /welcome', async () => {
     const nobody: ShellSession = { user: USER, memberships: [], currentOrgId: null }
@@ -247,7 +247,7 @@ describe('rootPathFor: where / goes', () => {
     expect(await rootPathFor(nobody, { guests: guests([]) })).toBe('/welcome')
     expect(await rootPathFor(nobody, { guests: guests([], 'error') })).toBe('/welcome')
     expect(asked).toBe(3)
-    expect(await rootPathFor(SESSION, { lastArea: () => null, flags: fakeFlags(), guests: guests([BETA]) })).toBe('/o/acme-dev/agents')
+    expect(await rootPathFor(SESSION, { lastArea: () => null, flags: fakeFlags(), guests: guests([BETA]) })).toBe('/o/acme-dev/agents/open')
     expect(asked).toBe(3)
   })
   test('a failed read of the flags counts as on', async () => {
@@ -258,8 +258,8 @@ describe('rootPathFor: where / goes', () => {
     const known = fakeFlags({ [ACME.orgId]: { 'specs.enabled': true } })
     expect(await rootPathFor(SESSION, { lastArea: () => 'specs', flags: known })).toBe('/o/acme-dev/specs')
     const none = fakeFlags()
-    expect(await rootPathFor(SESSION, { lastArea: () => 'agents', flags: none })).toBe('/o/acme-dev/agents')
-    expect(await rootPathFor(SESSION, { lastArea: () => null, flags: none })).toBe('/o/acme-dev/agents')
+    expect(await rootPathFor(SESSION, { lastArea: () => 'agents', flags: none })).toBe('/o/acme-dev/agents/open')
+    expect(await rootPathFor(SESSION, { lastArea: () => null, flags: none })).toBe('/o/acme-dev/agents/open')
     expect([...known.loads, ...none.loads]).toEqual([])
   })
   test('the stored product is read for the person and the home organisation; none: /welcome', async () => {

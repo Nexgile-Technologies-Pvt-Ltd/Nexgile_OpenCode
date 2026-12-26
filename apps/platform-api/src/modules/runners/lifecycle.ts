@@ -10,7 +10,8 @@
  *      └──▶ stopped                 │
  *   (any but deleted) ──▶ deleting ──▶ deleted        failed ──▶ starting (Start pressed) | stopped
  *
- * The API only sets `desired_state`. A workspace that ends `failed` gets `desired_state = stopped`, so it stays failed
+ * The API sets `desired_state` and queues a never-provisioned Cowork reservation as pending on first start.
+ * A workspace that ends `failed` gets `desired_state = stopped`, so it stays failed
  * until the owner presses Start (which resets `restart_count`); a connection does not wake it.
  */
 import { isAgentWorkspace, type WorkspaceDesiredState, type WorkspaceKind, type WorkspaceState } from '@nexgile/platform-client'
@@ -21,7 +22,7 @@ export const TRANSITIONS: Readonly<Record<WorkspaceState, readonly WorkspaceStat
   starting: ['running', 'stopping', 'failed', 'deleting'],
   running: ['stopping', 'starting', 'failed', 'deleting'],
   stopping: ['stopped', 'deleting'],
-  stopped: ['starting', 'deleting'],
+  stopped: ['pending', 'starting', 'deleting'],
   failed: ['starting', 'stopped', 'deleting'],
   deleting: ['deleted'],
   deleted: [],

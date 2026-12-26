@@ -33,13 +33,15 @@ export async function signUp(page: Page, signInNew: (page: Page, email: string) 
   const email = `golden-${hex}@example.test`
   const slug = `golden-${hex}`
   await signInNew(page, email)
-  await expect(page).toHaveURL(`${stack.web}/welcome`)
-  await page.getByRole('button', { name: en('web.welcome.createOrg') }).click()
+  await expect(page).toHaveURL(/\/o\/personal-[^/]+\/agents\/open$/)
+  await expect(page.locator('[data-workspace-app]')).toBeVisible()
+  await page.locator('[data-org-switcher]').click()
+  await page.getByRole('menuitem', { name: en('web.orgs.switcher.create') }).click()
   await page.getByLabel(en('web.orgs.create.name'), { exact: true }).fill(`Golden ${hex}`)
   await expect(page.getByLabel(en('web.orgs.create.slug'), { exact: true })).toHaveValue(slug)
   await page.getByRole('button', { name: en('web.orgs.create.submit') }).click()
-  await expect(page).toHaveURL(`${stack.web}/o/${slug}/agents`)
-  await expect(page.getByRole('heading', { level: 2, name: en('cloud.agents.empty.title') })).toBeVisible()
+  await expect(page).toHaveURL(`${stack.web}/o/${slug}/agents/open`)
+  await expect(page.locator('[data-workspace-app]')).toBeVisible()
   const me = (await (await page.request.get('/api/v1/me')).json()) as { id: string; memberships: Array<{ orgId: string; slug: string }> }
   const org: TestOrg = { id: me.memberships.find(m => m.slug === slug)!.orgId, slug, name: `Golden ${hex}`, owner: { email, userId: me.id } }
   recordOrg(org)
@@ -50,7 +52,7 @@ export async function signUp(page: Page, signInNew: (page: Page, email: string) 
 export async function createWorkspace(page: Page, org: TestOrg, hex: string): Promise<Golden> {
   const account = `golden-${hex}`
   const repo = `${account}/hello-world`
-  await page.getByRole('button', { name: en('cloud.agents.newWorkspace') }).click()
+  await page.getByRole('link', { name: en('cloud.cowork.repository') }).click()
   await page.getByRole('button', { name: en('cloud.github.install') }).click()
   await expect(page).toHaveURL(url => url.origin === new URL(stack.fakeGithub).origin && url.pathname.endsWith('/installations/new'))
   // the field by its exact name: a repository's description on the page may say "accounts" (shop-demo's does)

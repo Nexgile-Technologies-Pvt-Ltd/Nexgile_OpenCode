@@ -1,6 +1,6 @@
 /**
  * Browser fixture of ../titles-and-announcer.test.tsx (WEB-12): the shell with three still pages in place of pages
- * that call the platform: Coworker and New workspace (each with its heading, focused as WEB-01's pages do, and a
+ * that call the platform: All workspaces and New workspace (each with its heading, focused as WEB-01's pages do, and a
  * button; their titles come from the route), a settings page that sets its own title, as OrgSettingsPage does, and a
  * workspace: its name in the title, or, at `?creation=`, a title that the page writes to the tab itself.
  */
@@ -40,7 +40,7 @@ function WorkspaceStub() {
 }
 
 const routes: ShellRouteDefinition[] = SHELL_ROUTES.map(route => {
-  if (route.name === 'agents') return { ...route, page: () => <StillPage heading="Coworker" /> }
+  if (route.name === 'agents') return { ...route, page: () => <StillPage heading="All workspaces" /> }
   if (route.name === 'agentsNew') return { ...route, page: () => <StillPage heading="New workspace" />, flag: undefined }
   if (route.name === 'workspace') return { ...route, page: WorkspaceStub }
   if (route.name === 'orgSettings') return { ...route, page: SettingsStub }

@@ -26,8 +26,9 @@ import { OrgRoute } from './OrgRoute'
 import { ReauthNotice } from './ReauthNotice'
 import { RestrictedAskHost } from './RestrictedAskHost'
 import { RouteAnnouncer } from './RouteAnnouncer'
-import { useShellRoute } from './router'
+import { matchShellRoute, retainedWorkspacePath, trackWorkspaceEntry, useShellPath, useShellRoute, type ShellRoute } from './router'
 import { SHELL_ROUTES, type ShellRouteDefinition } from './routes'
+import { useKnownSession } from './session'
 import { ShellFrame } from './ShellFrame'
 import { ShellHeaderEnd } from './ShellHeaderEnd'
 import { SignedInRoute } from './SignedInRoute'
@@ -42,12 +43,12 @@ function reportShellCrash(routes: readonly ShellRouteDefinition[], error: unknow
 }
 
 /** The page inside the guards its row asks for. */
-export function guardPage(definition: ShellRouteDefinition, params: Record<string, string>, page: ReactNode): ReactNode {
+export function guardPage(definition: ShellRouteDefinition, params: Record<string, string>, page: ReactNode, visible = true): ReactNode {
   let content = page
   // Inside `OrgRoute`, so an organisation page's flag is read for that organisation
   if (definition.flag) content = <FlagGate flag={definition.flag} offByDefault={definition.flagOffByDefault ?? false}>{content}</FlagGate>
   // WEB-12: the route's title, inside OrgRoute for the organisation's name; a page's own title wins (titles.ts)
-  content = <><ShellTitle titleKey={ROUTE_TITLE_KEYS[definition.name]} />{content}</>
+  content = <><ShellTitle titleKey={visible ? ROUTE_TITLE_KEYS[definition.name] : null} />{content}</>
   const orgPage = definition.pattern === ORG_PATTERN_PREFIX || definition.pattern.startsWith(`${ORG_PATTERN_PREFIX}/`)
   if (orgPage) content = <OrgRoute slug={params.orgSlug ?? ''}>{content}</OrgRoute>
   if (definition.signIn || orgPage) content = <SignedInRoute>{content}</SignedInRoute>
@@ -67,20 +68,45 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
   }, [isAuthEntry])
 
   const definition = route.name === 'notFound' ? undefined : routes.find(item => item.name === route.name)
-  const Page = definition?.page
-  const page = Page && definition ? guardPage(definition, route.params, <Page params={route.params} />) : <NotFoundPage />
-  const content = (
-    <ShellErrorBoundary key={route.pattern ?? route.path} onError={(error, stack) => reportShellCrash(routes, error, stack)}>
-      <Suspense fallback={<LoadingScreen />}>{page}</Suspense>
-    </ShellErrorBoundary>
-  )
+  function renderPage(target: ShellRoute, visible = true) {
+    const row = routes.find(item => item.name === target.name)
+    const Page = row?.page
+    const page = Page && row ? guardPage(row, target.params, <Page params={target.params} />, visible) : <NotFoundPage />
+    return (
+      <ShellErrorBoundary key={target.pattern ?? target.path} onError={(error, stack) => reportShellCrash(routes, error, stack)}>
+        <Suspense fallback={<LoadingScreen />}>{page}</Suspense>
+      </ShellErrorBoundary>
+    )
+  }
+  // A mounted Cowork has a second React root and a single host. Keep its
+  // position stable while the other products own the visible page.
+  const inWorkspace = route.name === 'cowork' || route.name === 'workspace'
+  const { session } = useKnownSession()
+  const path = useShellPath()
+  const retained = retainedWorkspacePath(path)
+  const workspace = inWorkspace ? route : retained ? matchShellRoute(retained, routes) : null
+  const membership = session?.memberships.find(item => item.slug === workspace?.params.orgSlug)
+  const entryPath = membership && !membership.suspended ? (inWorkspace ? path : retained) : undefined
+  useLayoutEffect(() => {
+    if (entryPath) return trackWorkspaceEntry(entryPath)
+  }, [entryPath])
   return (
     <>
-      {definition?.fullScreen ? <div className="h-full">{content}</div> : <ShellFrame headerEnd={<ShellHeaderEnd />}>{content}</ShellFrame>}
+      {definition?.fullScreen ? <div className="h-full">{renderPage(route)}</div> : (
+        <ShellFrame headerEnd={<ShellHeaderEnd />}>
+          {workspace && (inWorkspace || (membership && !membership.suspended)) && (
+            <div key={`${session?.user.id}/${membership?.orgId}/${membership?.role}/${inWorkspace ? path : retained}`}
+              className="h-full" hidden={!inWorkspace} data-app-covered={inWorkspace ? undefined : ''}>
+              {renderPage(workspace, inWorkspace)}
+            </div>
+          )}
+          {!inWorkspace && renderPage(route)}
+        </ShellFrame>
+      )}
       <ReauthNotice />
       <RestrictedAskHost />
       <RouteAnnouncer />
-      <NotificationsRuntime toaster={!definition?.fullScreen} />
+      <NotificationsRuntime toaster={!definition?.fullScreen && definition?.area !== 'workspace'} />
     </>
   )
 }

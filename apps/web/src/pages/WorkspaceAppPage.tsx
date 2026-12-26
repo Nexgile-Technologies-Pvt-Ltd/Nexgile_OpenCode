@@ -25,7 +25,7 @@
  * workspace is the query's `workspaceId` (the runner's workspace id), and the page mounts only the
  * creation's view (`mountArtifactWebView`) instead of the whole app.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { HostFeatureFlags, HostOrganisation, HostWorkspaceMenu, WorkspaceAccess } from '@/host/types'
 import { mountApp } from '@/mount'
@@ -33,7 +33,9 @@ import { i18n } from '@nexgile/shared/i18n'
 import { loadAppStrings } from '../app-strings'
 import { connectRunner, RunnerConnectionError } from '../host/connection'
 import { createWebHost, type RunnerConnection, type WebHost } from '../host/create-web-host'
+import { createUnboundWebHost } from '../host/unbound'
 import { installWebFrames } from '../host/frames'
+import { bindAppDocument, currentPath, whenWorkspaceActive, workspaceVisibility } from '../shell/router'
 import { sharedAppHost } from '../host/shared-app-host'
 import { TopBarNotificationBell } from '../notifications/shell-parts'
 import { webCrashReporter, webLogger } from '../host/shell-host'
@@ -63,8 +65,10 @@ type PageState =
   | { phase: 'mounted' }
 
 export interface WorkspaceAppPageProps {
+  /** Keep one loading message while the personal app connects and mounts. */
+  cowork?: boolean
   /** The connection to use; asked again on each Retry. Unused with `host`. */
-  connection: () => RunnerConnection
+  connection: (() => RunnerConnection) | null
   /** A host whose client is already connected (WEB-05's workspace page): used as it is, never disposed on Retry. */
   host?: WebHost
   /** Shown on the error screen above Retry (the development page's token field). */
@@ -87,7 +91,7 @@ export interface WorkspaceAppPageProps {
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, memberId, featureFlags, libraryOrganisation }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, memberId, featureFlags, libraryOrganisation, cowork }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   // What this page reads its words from: under a personal space's route it asks for the personal wording
   const wording = usePageWording()
@@ -95,14 +99,32 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
   const [attempt, setAttempt] = useState(0)
   const [crash, setCrash] = useState<unknown>(null)
   const appElement = useRef<HTMLDivElement>(null)
+  const container = useRef<HTMLDivElement>(null)
+  // Keep the fixed desktop toolbar below the product header and banners,
+  // including when the navigation wraps on a narrow screen.
+  useLayoutEffect(() => {
+    const element = container.current
+    if (!element) return
+    const place = () => element.style.setProperty('--host-top-inset', Math.max(0, element.getBoundingClientRect().top) + 'px')
+    place()
+    const observer = new ResizeObserver(place)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
   // Read at each attempt, so a new callback from the parent never reconnects by itself
   const props = useRef({ connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation, wording })
   props.current = { connection, onMounted, workspaceMenu, givenHost, view, workspaceAccess, memberId, featureFlags, libraryOrganisation, wording }
 
   useEffect(() => {
     // The shared app mounts once per page load (FND-03's host is installed once)
-    if (mountedOnce) return
-    let cancelled = false
+    if (mountedOnce) {
+      // A session or access guard removed the old host. Never attach another
+      // member to that host or leave the next workspace on a permanent spinner.
+      window.location.reload()
+      return
+    }
+    const controller = new AbortController()
+    const { signal } = controller
     let host: WebHost | null = null
     const dispose = () => host?.dispose()
     // `pagehide`, not `beforeunload`: it comes only once the page really goes (a "leave this
@@ -116,8 +138,14 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
     window.addEventListener('beforeunload', onBeforeUnload)
 
     const run = async () => {
+      await whenWorkspaceActive(signal)
+      if (signal.aborted) return
+      const entryPath = currentPath()
+      const search = window.location.search
       if (props.current.givenHost) {
         host = props.current.givenHost
+      } else if (!props.current.connection) {
+        host = createUnboundWebHost()
       } else {
         const conn = props.current.connection()
         host = createWebHost(conn)
@@ -125,25 +153,37 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
           await connectRunner(host.client)
         } catch (error) {
           host.dispose()
-          if (cancelled) return
+          if (signal.aborted) return
           const reason = error instanceof RunnerConnectionError ? error.message : String(error)
           webLogger.warn(`[web-host] The ${conn.label} connection failed:`, reason)
           setState({ phase: 'failed', message: reason })
           return
         }
       }
-      if (cancelled) return
+      if (signal.aborted) return
       const creation = props.current.view === 'creation'
       const workspaces = await host.api.getWorkspaces()
-      const workspaceId = (creation ? pickCreationWorkspace : pickRunnerWorkspace)(workspaces, window.location.search)
+      if (signal.aborted) return
+      const workspaceId = (creation ? pickCreationWorkspace : pickRunnerWorkspace)(workspaces, search)
       if (workspaceId) await host.api.switchWorkspace(workspaceId)
-      if (cancelled || !appElement.current) return
-      const appHost = sharedAppHost(host, { workspaceMenu: props.current.workspaceMenu, workspaceAccess: props.current.workspaceAccess, memberId: props.current.memberId, featureFlags: props.current.featureFlags, libraryOrganisation: props.current.libraryOrganisation, topBarEnd: TopBarNotificationBell })
-      mountedOnce = true
-      installWebFrames({ crash: webCrashReporter })
+      await whenWorkspaceActive(signal)
+      if (signal.aborted || !appElement.current || entryPath !== currentPath()) return
+      const appHost = sharedAppHost(host, {
+        workspaceMenu: props.current.workspaceMenu && { ...props.current.workspaceMenu, visibility: workspaceVisibility },
+        workspaceAccess: props.current.workspaceAccess,
+        memberId: props.current.memberId,
+        featureFlags: props.current.featureFlags,
+        libraryOrganisation: props.current.libraryOrganisation,
+        // Cowork and the connected workspace already have the shell's bell.
+        ...(!props.current.workspaceMenu || creation ? { topBarEnd: TopBarNotificationBell } : {}),
+      })
       // The shared app's words: the shell's locale chunk leaves them out (WEB-12, app-strings.ts)
       await loadAppStrings(i18n)
-      if (cancelled || !appElement.current) return
+      await whenWorkspaceActive(signal)
+      if (signal.aborted || !appElement.current || entryPath !== currentPath()) return
+      bindAppDocument()
+      mountedOnce = true
+      installWebFrames({ crash: webCrashReporter })
       const wrap = wordingOf(cloudWorkspaceI18n(props.current.wording ?? i18n))
       if (creation) {
         const { mountArtifactWebView } = await import('@/artifact-web-mount')
@@ -155,13 +195,13 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
       props.current.onMounted?.(host)
     }
     run().catch(error => {
-      if (!cancelled) setCrash(error instanceof Error ? error : new Error(String(error)))
+      if (!signal.aborted) setCrash(error instanceof Error ? error : new Error(String(error)))
     })
     return () => {
       window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener('beforeunload', onBeforeUnload)
       if (mountedOnce) return
-      cancelled = true
+      controller.abort()
       dispose()
     }
   }, [attempt])
@@ -175,9 +215,9 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
   if (crash) throw crash
 
   return (
-    <div className="relative h-full w-full">
+    <div ref={container} className="relative isolate h-full w-full">
       <div ref={appElement} className="h-full w-full" data-workspace-app="" hidden={state.phase !== 'mounted'} />
-      {state.phase === 'connecting' && <LoadingScreen label={t('web.shell.connecting')} />}
+      {state.phase === 'connecting' && <LoadingScreen label={t(cowork ? 'cloud.cowork.opening' : 'web.shell.connecting')} />}
       {state.phase === 'failed' && (
         <ErrorScreen message={state.message} onRetry={retry}>
           {retryControls}

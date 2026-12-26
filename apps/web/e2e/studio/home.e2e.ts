@@ -127,7 +127,7 @@ test('on for one organisation: the start page, the second approver, the last pro
     await expect(startPage(page)).toBeVisible()
 
     // Turned off while the tab is open: the tab does not know yet, the next page of Studio says it and the link goes
-    await productLink(page, 'agents').click()
+    await page.goto(`/o/${org.slug}/agents`)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
     await closeStudio(page.request, org)
     await expect(productLink(page, 'studio')).toBeVisible()
@@ -137,8 +137,8 @@ test('on for one organisation: the start page, the second approver, the last pro
     await expect(productLink(page, 'studio')).toHaveCount(0)
     // Studio is still the product used last, and it is off: the organisation opens on Agents
     await page.goto(`/o/${org.slug}`)
-    await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/agents`)
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(url => url.pathname === `/o/${org.slug}/agents/open`)
+    await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible()
   } finally {
     await closeStudio(page.request, org)
   }
@@ -168,8 +168,8 @@ test('/ comes back to Studio, and to Agents once it is off; a personal space say
     await expect(startPage(page)).toBeVisible()
     await closeStudio(page.request, org)
     await page.goto('/')
-    await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/agents`)
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page).toHaveURL(url => url.pathname === `/o/${org.slug}/agents/open`)
+    await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible()
   } finally {
     await closeStudio(page.request, org)
   }

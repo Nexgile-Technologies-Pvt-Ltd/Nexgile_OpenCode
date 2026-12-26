@@ -43,6 +43,8 @@ const paths = { repoRoot: ROOT, dataDir: join(ROOT, 'infra', '.data') }
 describe('arguments', () => {
   test('a start by default; --detach and --local-db go with a start only; one command at most', () => {
     expect(parseLocalDevArgs([])).toEqual({ command: 'start', detach: false, localDb: false, workspaces: false })
+    expect(parseLocalDevArgs(['--shared-fly', '--detach'])).toMatchObject({ command: 'start', sharedFly: true, localDb: false, workspaces: false })
+    for (const other of ['--local-db', '--workspaces', 'stop']) expect(() => parseLocalDevArgs(['--shared-fly', other])).toThrow('--shared-fly')
     expect(parseLocalDevArgs(['--local-db', '--detach'])).toEqual({ command: 'start', detach: true, localDb: true, workspaces: false })
     expect(parseLocalDevArgs(['start', '--detach'])).toEqual({ command: 'start', detach: true, localDb: false, workspaces: false })
     for (const command of ['stop', 'status', 'tokens', 'seed', 'probe', 'help'] as const) expect(parseLocalDevArgs([command]).command).toBe(command)

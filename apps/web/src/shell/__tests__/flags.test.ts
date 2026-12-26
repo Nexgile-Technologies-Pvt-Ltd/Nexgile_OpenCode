@@ -10,7 +10,8 @@ import { FLAG_KEYS } from '@nexgile/platform-client'
 import { FLAGS_REFRESH_MS, FlagsStore } from '../flags'
 import { createWebPlatformClient } from '../platform'
 import { SHELL_ROUTES } from '../routes'
-import { errorAnswer, fakeFetch, IDS, type Answer } from './fake-fetch'
+import { ACME, BETA, errorAnswer, fakeFetch, IDS, meBody, type Answer } from './fake-fetch'
+import { SessionStore } from '../session'
 
 function allOn(): Record<string, boolean> {
   return Object.fromEntries(FLAG_KEYS.map(k => [k, true]))
@@ -43,6 +44,54 @@ function setup(answer: (path: string, index: number) => Answer | Promise<Answer>
 const settle = () => new Promise(r => setTimeout(r, 0))
 
 describe('FlagsStore', () => {
+  test('the first signed-in render knows both products per organisation, then live flags take over', async () => {
+    const { store, requests } = setup(() => ({ status: 200, body: { flags: { 'studio.enabled': false, 'cloud.terminal': false } } }))
+    const productFlags = {
+      [IDS.acme]: { 'specs.enabled': true, 'studio.enabled': true },
+      [IDS.beta]: { 'specs.enabled': false, 'studio.enabled': false },
+    }
+    const { fetch } = fakeFetch(() => ({ status: 200, body: meBody({ productFlags }) }))
+    const session = new SessionStore({
+      client: createWebPlatformClient({ onUnauthorized: () => {}, fetch }),
+      flags: store,
+    })
+    const rendered: boolean[] = []
+    session.subscribe(() => {
+      if (session.snapshot().state === 'signed-in') rendered.push(store.isSetOn(IDS.acme, 'studio.enabled'))
+    })
+    await session.ensureLoaded()
+    expect(rendered).toEqual([true])
+    expect(store.readOffByDefault(IDS.beta, 'studio.enabled')).toBe('off')
+    expect(store.isOn(IDS.beta, 'specs.enabled')).toBe(false)
+    expect(requests).toHaveLength(0)
+    const stop = store.watch(IDS.acme)
+    await settle()
+    expect(store.isSetOn(IDS.acme, 'studio.enabled')).toBe(false)
+    expect(store.isOn(IDS.acme, 'cloud.terminal')).toBe(false)
+    stop()
+    session.unauthorized(null)
+    expect(store.hasAnswer(IDS.acme)).toBe(false)
+    expect(store.hasAnswer(IDS.beta)).toBe(false)
+  })
+
+  test('a late refresh from a previous session cannot enable Studio in the next one', async () => {
+    let release!: (answer: Answer) => void
+    const { store } = setup(() => new Promise<Answer>(resolve => { release = resolve }))
+    const enabled = { 'specs.enabled': true, 'studio.enabled': true }
+    store.setSession({
+      ...meBody(), memberships: [ACME, { ...BETA, suspended: true }],
+      productFlags: { [IDS.acme]: enabled, [IDS.beta]: enabled, [IDS.created]: enabled },
+    })
+    expect(store.hasAnswer(IDS.beta)).toBe(false)
+    expect(store.hasAnswer(IDS.created)).toBe(false)
+    const previous = store.load(IDS.acme)
+    await settle()
+    store.setSession({ ...meBody(), session: { ...meBody().session, id: IDS.otherSession } })
+    release({ status: 200, body: { flags: enabled } })
+    await previous
+    expect(store.readOffByDefault(IDS.acme, 'studio.enabled')).toBe('wait')
+  })
+
   test('inside an organisation it reads flags.org for that organisation; outside one flags.me', async () => {
     const { store, requests } = setup(path => ({ status: 200, body: { flags: { ...allOn(), 'specs.enabled': !path.includes('/orgs/') } } }))
     const stopOrg = store.watch(IDS.acme)

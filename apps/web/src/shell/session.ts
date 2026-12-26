@@ -32,6 +32,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import type { Me, PlatformClient } from '@nexgile/platform-client'
 import { leavePageOnPurpose } from '@nexgile/app-ui/shared/page-leave'
 import { navigateShell } from './router'
+import { flagsStore, type FlagsStore } from './flags'
 import { platform, setLegalNotAcceptedHandler, setOrgSuspendedHandler, setSsoRequiredHandler, setUnauthorizedHandler } from './platform'
 import { rememberReauth } from './reauth-back'
 import { currentReturnTo, reauthBackTo, signInPathFor, ssoBackTo } from './return-to'
@@ -80,6 +81,7 @@ interface ChannelLike {
 
 export interface SessionStoreDeps {
   client: Pick<PlatformClient, 'call' | 'setCsrfToken'>
+  flags?: Pick<FlagsStore, 'setSession'>
   channel?: ChannelLike | null
   now?: () => number
   /** `location.assign` (tests record it). */
@@ -154,6 +156,7 @@ export class SessionStore {
       const me = await this.deps.client.call('me.get', {})
       if (mine !== this.sequence) return
       this.deps.client.setCsrfToken(me.csrfToken)
+      this.deps.flags?.setSession(me)
       this.loadedAt = this.now()
       this.failures = 0
       this.set({ state: 'signed-in', session: { user: me.user, memberships: me.memberships, currentOrgId: me.currentOrgId }, ...(this.snap.reauth ? { reauth: this.snap.reauth } : {}) })
@@ -242,6 +245,7 @@ export class SessionStore {
     if (wasSignedIn || browserData) this.clearing = this.clearBrowserData(signsOut)
     this.sequence += 1
     this.deps.client.setCsrfToken(null)
+    this.deps.flags?.setSession(null)
     if (this.snap.state !== 'signed-out' || this.snap.session) this.set({ state: 'signed-out' })
     // The first load is over: a page that asks again sees signed-out without a request
     this.first = Promise.resolve()
@@ -318,6 +322,7 @@ function openChannel(): ChannelLike | null {
 /** The tab's session. */
 export const sessionStore = new SessionStore({
   client: platform,
+  flags: flagsStore,
   channel: typeof window === 'undefined' ? null : openChannel(),
   warn: (message, error) => console.warn(message, error),
   hidden: () => document.visibilityState === 'hidden',
@@ -380,17 +385,16 @@ export interface HomeChoice {
 }
 
 /**
- * Where `/` sends a signed-in person (step 3): `/welcome` without an organisation or without a name (an identity
- * provider that sends none), which asks for it, else the home organisation's
- * (`homeOrgFor`) Agents home, or its Specs or Studio home when the person last used it there and its flag is on
- * (ACC-1, STU-1).
+ * Choose an available product within the home organisation. RootRedirect
+ * handles initial personal setup when there are no memberships or shares.
  */
 export function homePathFor(session: ShellSession, home: HomeChoice = {}): string {
   const org = homeOrgFor(session)
-  if (!org || !session.user.displayName?.trim()) return '/welcome'
+  // A personal account can supply its display name later from Account.
+  if (!org || (!org.personal && !session.user.displayName?.trim())) return '/welcome'
   const last = home.lastArea?.(org.orgId) ?? 'agents'
   const area = last !== 'agents' && (home.areaOn?.(org.orgId, last) ?? true) ? last : 'agents'
-  return `/o/${encodeURIComponent(org.slug)}/${area}`
+  return `/o/${encodeURIComponent(org.slug)}/${area === 'agents' ? 'agents/open' : area}`
 }
 
 /** Sends the tab to `/sign-in?returnTo=<path>` when it is signed out (WEB-04 and later pages). */

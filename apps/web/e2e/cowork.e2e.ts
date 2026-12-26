@@ -1,0 +1,432 @@
+/** The first visit reserves a private workspace without a Git connection or running machine. */
+import { expect, test, type Page } from '@playwright/test'
+import { ACME, errorAnswer, meBody } from '../src/shell/__tests__/fake-fetch'
+import { workspace } from '../src/cloud/agents/__tests__/fixtures'
+
+test('email sign-up, verification and required terms lead straight to a personal Cowork composer', async ({ page }) => {
+  const required = [{ document: 'terms', version: '2026-12-02', url: '/legal/terms' }]
+  const personal = { ...ACME, personal: true, slug: 'personal-abcdefghijkl', name: 'Personal' }
+  const ws = workspace({ name: 'Personal Workspace', repositories: [], lastActiveAt: null, cowork: { canRun: true } })
+  const writes: string[] = []
+  const errors: string[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  let verified = false
+  let accepted = false
+  let created = false
+  await page.route('**/api/**', async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname.slice('/api/v1'.length)
+    if (request.method() !== 'GET') writes.push(path)
+    const send = (json: unknown, status = 200) => route.fulfill({ json, status })
+    if (path === '/me') {
+      if (!verified) return send(errorAnswer(401, 'unauthenticated').body, 401)
+      if (!accepted) return send(errorAnswer(403, 'legal_not_accepted', { required }).body, 403)
+      return send(meBody({
+        user: { ...meBody().user, displayName: null },
+        currentOrgId: created ? ACME.orgId : null, memberships: created ? [personal] : [],
+      }))
+    }
+    if (path === '/auth/methods') return send({ email: true, account: true })
+    if (path === '/auth/sso/discover') return send({ method: 'default' })
+    if (path === '/auth/email/start') return send({ expiresInSeconds: 300 })
+    if (path === '/auth/email/verify') {
+      verified = true
+      return send({ returnTo: '/' })
+    }
+    if (path === '/legal/required') return send({ required: accepted ? [] : required, updated: [], csrfToken: 'test-csrf' })
+    if (path === '/legal/accept') {
+      accepted = true
+      return send({ accepted: [{ document: 'terms', version: '2026-12-02', acceptedAt: '2026-12-03T12:00:00Z' }], required: [] })
+    }
+    if (path === '/me/guest-orgs') return send({ items: [] })
+    if (path === '/me/personal-space') {
+      created = true
+      return send({ org: { id: ACME.orgId, slug: personal.slug, name: personal.name, createdAt: '2026-12-03T12:00:00Z', personal: true } })
+    }
+    if (path === '/me/current-org') return send({ currentOrgId: ACME.orgId })
+    if (path.endsWith('/flags')) return send({ flags: { 'cloud.workspace.create': true, 'studio.enabled': true, 'specs.enabled': true } })
+    if (path.endsWith('/workspaces')) return request.method() === 'POST' ? send({ workspace: ws }, 201) : send({ items: writes.includes(path) ? [ws] : [], nextCursor: null })
+    return send({ items: [], nextCursor: null })
+  })
+
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Sign in to Nexgile Code' })).toBeVisible()
+  await expect(page.locator('.auth-intro strong')).toHaveText(['Cowork', 'Specs', 'Studio'])
+  await expect(page.locator('input[type=email]')).toBeVisible()
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole('link', { name: 'Create your account' }).click()
+  await page.locator('input[type=email]').fill('new-member@acme.test')
+  await page.getByRole('button', { name: 'Continue with email' }).click()
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible()
+  await page.locator('input[autocomplete=one-time-code]').fill('12345678')
+  await page.locator('form button[type=submit]').click()
+  await expect(page.getByRole('checkbox')).toBeVisible()
+  expect(created).toBe(false)
+  await page.getByRole('checkbox').check()
+  await page.locator('form button[type=submit]').click()
+  await expect(page).toHaveURL('/o/' + personal.slug + '/agents/open')
+  await expect(page.getByRole('textbox', { name: /Describe what/ })).toBeVisible()
+  await expect(page.locator('[data-product-nav] a')).toHaveText(['Cowork', 'Specs', 'Studio'])
+  for (const width of [320, 390, 720, 1024, 1536]) {
+    await page.setViewportSize({ width, height: 860 })
+    const boxes = await page.locator('.shell-bar a, .shell-bar button').evaluateAll(items =>
+      items.map(item => item.getBoundingClientRect().toJSON()).filter(box => box.width > 0))
+    for (const [index, box] of boxes.entries()) {
+      expect(box.left).toBeGreaterThanOrEqual(0)
+      expect(box.right).toBeLessThanOrEqual(width)
+      for (const other of boxes.slice(index + 1)) {
+        expect(box.right <= other.left || box.left >= other.right || box.bottom <= other.top || box.top >= other.bottom).toBe(true)
+      }
+    }
+  }
+  expect(writes.filter(path => path === '/me/personal-space')).toHaveLength(1)
+  expect(writes.filter(path => path.endsWith('/workspaces'))).toHaveLength(1)
+  expect(writes.some(path => /\/start$|\/git\//.test(path) && !path.startsWith('/auth/'))).toBe(false)
+  expect(errors).toEqual([])
+})
+
+test('the first product bar uses session flags while the full flags request is pending', async ({ page }) => {
+  const productFlags = {
+    [ACME.orgId]: { 'specs.enabled': true, 'studio.enabled': true },
+  }
+  let finishRefresh!: () => void
+  const refresh = new Promise<void>(resolve => { finishRefresh = resolve })
+  const requested = page.waitForRequest(req => req.url().endsWith('/orgs/' + ACME.orgId + '/flags'))
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname
+    if (path === '/api/v1/me') return route.fulfill({ json: meBody({ productFlags }) })
+    if (path.endsWith('/orgs/' + ACME.orgId + '/flags')) {
+      await refresh
+      return route.fulfill({ json: { flags: { 'specs.enabled': true, 'studio.enabled': false } } })
+    }
+    if (path.endsWith('/flags')) return route.fulfill({ json: { flags: {} } })
+    return route.fulfill({ json: { items: [], nextCursor: null } })
+  })
+  const links = page.locator('[data-product-link]')
+  try {
+    await page.goto('/o/acme-dev/specs')
+    await requested
+    await expect(links).toHaveText(['Cowork', 'Specs', 'Studio'])
+  } finally {
+    finishRefresh()
+  }
+  await expect(links).toHaveText(['Cowork', 'Specs'])
+})
+
+test('a sign-in return link takes priority over the saved product', async ({ page }) => {
+  const reservations: string[] = []
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/workspaces') || path.endsWith('/personal-space')) reservations.push(path)
+    if (path === '/api/v1/me') return route.fulfill({ json: meBody() })
+    if (path.endsWith('/flags')) return route.fulfill({ json: { flags: { 'studio.enabled': true, 'specs.enabled': true } } })
+    return route.fulfill({ json: { items: [], nextCursor: null } })
+  })
+  await page.goto('/o/acme-dev/studio')
+  await expect(page.locator('[data-product-nav] [aria-current="page"]')).toHaveText('Studio')
+  const target = '/o/acme-dev/specs?from=share'
+  await page.goto('/sign-in?returnTo=' + encodeURIComponent(target))
+  await expect(page).toHaveURL(target)
+  await expect(page.locator('[data-product-nav] [aria-current="page"]')).toHaveText('Specs')
+  expect(reservations).toEqual([])
+})
+
+test('Cowork reserves one personal workspace, focuses New and reuses it after reload', async ({ page }) => {
+  const errors: string[] = []
+  const workspaceCalls: string[] = []
+  const sockets: string[] = []
+  const personal = workspace({ name: 'Personal Workspace', repositories: [], lastActiveAt: null, cowork: { canRun: false } })
+  const created: unknown[] = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('websocket', ws => sockets.push(new URL(ws.url()).pathname))
+
+  await page.route('**/api/**', async route => {
+    const request = route.request()
+    const path = new URL(request.url()).pathname
+    if (/\/(workspaces|git|installations|repositories)(\/|$)/.test(path)) workspaceCalls.push(request.method() + ' ' + path)
+    if (path === '/api/v1/me') return route.fulfill({ json: meBody({ memberships: [{ ...ACME, personal: true }] }) })
+    if (path.endsWith('/flags')) return route.fulfill({ json: { flags: { 'cloud.workspace.create': true, 'specs.enabled': true, 'studio.enabled': true } } })
+    if (path.endsWith('/studio')) return route.fulfill({ json: { actions: ['studio.project.create'], releaseApproval: 'personal_space' } })
+    if (path.endsWith('/studio/projects')) return route.fulfill({ json: { projects: [], limit: 100 } })
+    if (path.endsWith('/workspaces')) {
+      if (request.method() === 'POST') {
+        created.push(request.postDataJSON())
+        return route.fulfill({ status: 201, json: { workspace: personal } })
+      }
+      return route.fulfill({ json: { items: created.length ? [personal] : [], nextCursor: null } })
+    }
+    return route.fulfill({ json: { items: [], nextCursor: null } })
+  })
+
+  await page.goto('/o/acme-dev/specs')
+  const documentStart = await page.evaluate(() => performance.timeOrigin)
+  await page.getByRole('link', { name: 'Cowork', exact: true }).click()
+  const app = page.locator('[data-workspace-app]')
+  await expect(app).toBeVisible()
+  await expect(app.getByRole('heading', { name: 'What should we work on?' })).toBeVisible()
+  const composer = app.getByRole('textbox', { name: 'Describe what you’d like to work on' })
+  await expect(composer).toBeVisible()
+  await expect(page.locator('[data-product-nav] a')).toHaveText(['Cowork', 'Specs', 'Studio'])
+  await expect(page.locator('[data-product-nav] [aria-current="page"]')).toHaveText('Cowork')
+  await expect(app.getByRole('link', { name: 'Work with a repository' })).toHaveAttribute('href', '/o/acme-dev/agents/new')
+  const starters = app.getByRole('region', { name: 'Get started' })
+  await expect(starters.getByRole('link', { name: /Write a specification/ })).toHaveAttribute('href', '/o/acme-dev/specs')
+  await expect(starters.getByRole('link', { name: /Build an agent/ })).toHaveAttribute('href', '/o/acme-dev/studio')
+  await starters.getByRole('button', { name: /Plan a task/ }).click()
+  await expect(composer).toHaveValue(/Help me plan/)
+  await expect(composer).toBeFocused()
+  await composer.fill('My unsent request')
+  const activeLink = page.locator('[data-product-nav] [aria-current="page"]')
+  const here = page.url()
+  await activeLink.click()
+  await expect(page).toHaveURL(here)
+  await expect(composer).toHaveValue('My unsent request')
+  await starters.getByRole('link', { name: /Build an agent/ }).click()
+  await expect(activeLink).toHaveText('Studio')
+  await expect(app).toBeHidden()
+  const studioHeader = page.locator('[data-studio-home] header').first()
+  await expect(studioHeader).toBeVisible()
+  await expect(studioHeader).toHaveCSS('flex-direction', 'row')
+  await page.goBack()
+  await expect(activeLink).toHaveText('Cowork')
+  await expect(composer).toHaveValue('My unsent request')
+  await page.goForward()
+  await expect(activeLink).toHaveText('Studio')
+  await expect(page).toHaveURL('/o/acme-dev/studio')
+  await page.goBack()
+  await expect(composer).toBeVisible()
+  await expect(composer).toHaveValue('My unsent request')
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentStart)
+  // Cowork's lazy stylesheet must leave the shell's responsive breakpoints intact.
+  await page.locator('[data-product-link=specs]').click()
+  const specsHeader = page.locator('[data-specs-home] h1').locator('../..')
+  await expect(specsHeader).toHaveCSS('flex-direction', 'row')
+  await expect(specsHeader.locator(':scope > div').last()).toHaveCSS('flex-direction', 'row')
+  const desktop = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(specsHeader).toHaveCSS('flex-direction', 'column')
+  await expect(specsHeader.locator(':scope > div').last()).toHaveCSS('flex-direction', 'column')
+  await page.setViewportSize(desktop)
+  await page.goBack()
+  await expect(composer).toHaveValue('My unsent request')
+  await starters.getByText('Dismiss').click()
+  await app.getByText('New', { exact: true }).first().click()
+  await expect(composer).toBeFocused()
+  await expect(composer).toHaveValue('My unsent request')
+  await expect(app.getByRole('button', { name: 'Send message', exact: true })).toBeDisabled()
+  await expect(app.getByText('Select a connected workspace to start a chat.')).toHaveCount(0)
+  await page.reload()
+  await expect(composer).toBeVisible()
+  await expect(starters).toHaveCount(0)
+  await expect(app.locator('[data-host-menu]').first()).toContainText('Personal Workspace')
+  await expect(page.getByRole('button', { name: 'New workspace' })).toHaveCount(0)
+  await app.locator('[data-host-menu]').first().click()
+  await expect(page.getByRole('menuitem', { name: 'All workspaces' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'New workspace' })).toBeVisible()
+  expect(workspaceCalls).toContain('GET /api/v1/orgs/' + ACME.orgId + '/workspaces')
+  expect(created).toHaveLength(1)
+  expect(created[0]).toMatchObject({ name: 'Personal Workspace', personal: true, repositoryIds: [] })
+  expect(workspaceCalls.every(call => call.endsWith(' /api/v1/orgs/' + ACME.orgId + '/workspaces'))).toBe(true)
+  expect(sockets.some(path => /runner|workspaces/.test(path))).toBe(false)
+  expect(errors).toEqual([])
+  await page.goBack()
+  await expect(page).toHaveURL(url => url.pathname === '/o/acme-dev/specs')
+  await expect(page.locator('[data-product-nav] [aria-current="page"]')).toHaveText('Specs')
+  await page.goto('/')
+  await expect(page).toHaveURL(url => url.pathname === '/o/acme-dev/specs')
+  await page.locator('[data-product-link="agents"]').click()
+  await expect(composer).toBeVisible()
+  await page.locator('[data-product-link="studio"]').click()
+  await expect(page.locator('[data-product-nav] [aria-current="page"]')).toHaveText('Studio')
+  await page.goto('/')
+  await expect(page).toHaveURL(url => url.pathname === '/o/acme-dev/studio')
+  expect(created).toHaveLength(1)
+  expect(errors).toEqual([])
+})
+
+function runnerAnswers(name: string, configured: boolean) {
+  const session = { id: 'chat-42', workspaceId: 'engine', name: 'First chat', messages: [], lastMessageAt: Date.now() }
+  const answers: Record<string, unknown> = {
+    'workspaces:get': [{ id: 'engine', name, slug: 'personal', rootPath: '/data/workspace' }],
+    'window:switchWorkspace': null, 'onboarding:getAuthState': { setupNeeds: { isFullyConfigured: configured } },
+    'drafts:set': null,
+    'sessions:create': session, 'sessions:sendMessage': null, 'sessions:get': [session], 'sessions:getMessages': session,
+    'sessions:getMetadata': session, 'LLM_Connection:listWithStatus': [], 'drafts:getAll': {},
+    'sessions:getUnreadSummary': { totalUnreadSessions: 0, byWorkspace: {}, hasUnreadByWorkspace: {} },
+    'cloud-workspace:get-status': { repositories: [] }, 'projects:get': [],
+    'preferences:read': { content: '{}', path: '' },
+    'managedSettings:get': { active: false, settings: {} }, 'steering:list': { files: [] },
+    'customAgents:list': { agents: [] },
+    'artifacts:getPolicy': { policy: { enabled: true, allowedTypes: [] } },
+  }
+  return { answers, session }
+}
+
+test('switching products while a running Cowork connects does not start or reconnect it', async ({ page }) => {
+  const ws = workspace({ state: 'running', repositories: [], cowork: { canRun: true } })
+  const errors: string[] = []
+  const writes: string[] = []
+  let lists = 0
+  let reads = 0
+  let handshakes = 0
+  let finishList: (() => void) | undefined
+  let finishHandshake: (() => void) | undefined
+  let gotStatus = false
+  page.on('pageerror', error => errors.push(error.message))
+  await page.route('**/api/**', async route => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    if (path.includes('/workspaces') && req.method() !== 'GET') writes.push(path)
+    if (path === '/api/v1/me') return route.fulfill({ json: meBody() })
+    if (path.endsWith('/flags')) return route.fulfill({ json: { flags: { 'cloud.workspace.create': true, 'specs.enabled': true } } })
+    if (path.endsWith('/workspaces')) {
+      if (++lists === 1) await new Promise<void>(resolve => { finishList = resolve })
+      return route.fulfill({ json: { items: [ws], nextCursor: null } })
+    }
+    if (path.endsWith('/workspaces/' + ws.id)) {
+      reads++
+      return route.fulfill({ json: { workspace: ws } })
+    }
+    return route.fulfill({ json: { items: [], nextCursor: null } })
+  })
+  const { answers } = runnerAnswers(ws.name, true)
+  await page.routeWebSocket(/\/workspaces\/[^/]+\/rpc/, socket => {
+    socket.onMessage(data => {
+      const { id, type, channel } = JSON.parse(String(data))
+      if (type === 'handshake') {
+        handshakes++
+        finishHandshake = () => socket.send(JSON.stringify({ id, type: 'handshake_ack', clientId: 'cowork', registeredChannels: Object.keys(answers) }))
+      } else if (type === 'request') {
+        if (channel === 'cloud-workspace:get-status') gotStatus = true
+        socket.send(JSON.stringify({ id, type: 'response', channel, result: Object.hasOwn(answers, channel) ? answers[channel] : [] }))
+      }
+    })
+  })
+  await page.goto('/o/acme-dev/specs')
+  const start = await page.evaluate(() => performance.timeOrigin)
+  const cowork = page.locator('[data-product-link=agents]')
+  const specs = page.locator('[data-product-link=specs]')
+  await cowork.click()
+  await expect.poll(() => !!finishList).toBe(true)
+  await specs.click()
+  finishList!()
+  await expect(page.locator('[data-specs-home]')).toBeVisible()
+  await cowork.click()
+  await expect.poll(() => !!finishHandshake).toBe(true)
+  await expect(page.getByText('Opening Cowork…')).toBeVisible()
+  await expect(page.getByText('Starting your workspace…')).toHaveCount(0)
+  await expect(page.getByText('All workspaces', { exact: true })).toHaveCount(0)
+  await specs.click()
+  await expect(page.locator('[data-specs-home]')).toBeVisible()
+  expect([lists, reads, handshakes]).toEqual([1, 1, 1])
+  finishHandshake!()
+  await expect.poll(() => gotStatus).toBe(true)
+  await expect(page).toHaveURL('/o/acme-dev/specs')
+  await cowork.click()
+  const app = page.locator('[data-workspace-app]')
+  await expect(app).toBeVisible()
+  await specs.click()
+  await expect(app).toBeHidden()
+  await cowork.click()
+  await expect(app).toBeVisible()
+  expect([reads, handshakes]).toEqual([1, 1])
+  expect(writes).toEqual([])
+  expect(errors).toEqual([])
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(start)
+})
+
+test('a configured deployment wakes on send and opens the new session without Git', async ({ page }) => {
+  await firstMessage(page, true)
+})
+
+test('an unconfigured workspace saves the first draft and shows provider setup only on send', async ({ page }) => {
+  await firstMessage(page, false)
+})
+
+async function firstMessage(page: Page, configured: boolean) {
+  const ws = workspace({ name: 'Renamed', repositories: [], lastActiveAt: null, cowork: { canRun: true } })
+  const path = '/api/v1/orgs/' + ACME.orgId + '/workspaces'
+  const writes: string[] = []
+  const messages: unknown[] = []
+  const drafts: unknown[] = []
+  let handshakes = 0
+  let closedSockets = 0
+  const errors: string[] = []
+  const paths: string[] = []
+  page.on('framenavigated', frame => {
+    if (frame === page.mainFrame()) paths.push(new URL(frame.url()).pathname)
+  })
+  page.on('pageerror', error => errors.push(error.stack ?? error.message))
+  await page.route('**/api/**', async route => {
+    const req = route.request()
+    const url = new URL(req.url()).pathname
+    if (req.method() === 'POST' && url.startsWith(path)) writes.push(url)
+    if (url === '/api/v1/me') return route.fulfill({ json: meBody() })
+    if (url.endsWith('/flags')) return route.fulfill({ json: { flags: { 'cloud.workspace.create': true } } })
+    if (url === path) return route.fulfill({ json: { items: [ws], nextCursor: null } })
+    if (url === path + '/' + ws.id + '/start') {
+      if (writes.length === 1) return route.fulfill({ status: 403, json: { error: { code: 'feature_disabled', message: 'off', requestId: 'request_1' } } })
+      ws.state = ws.desiredState = 'running'
+    }
+    if (url.startsWith(path + '/')) return route.fulfill({ json: { workspace: ws } })
+    return route.fulfill({ json: { items: [], nextCursor: null } })
+  })
+  const { answers, session } = runnerAnswers(ws.name, configured)
+  await page.routeWebSocket(/\/workspaces\/[^/]+\/rpc(\?|$)/, socket => {
+    socket.onClose(() => { closedSockets++ })
+    socket.onMessage(data => {
+      const { id, type, channel, args } = JSON.parse(String(data))
+      if (type === 'handshake') {
+        handshakes++
+        socket.send(JSON.stringify({ id, type: 'handshake_ack', clientId: 'cowork', registeredChannels: Object.keys(answers) }))
+      }
+      if (type !== 'request') return
+      if (channel === 'sessions:sendMessage') messages.push(args)
+      if (channel === 'drafts:set') drafts.push(args)
+      socket.send(JSON.stringify({ id, type: 'response', channel, result: Object.hasOwn(answers, channel) ? answers[channel] : [] }))
+    })
+  })
+  await page.goto('/o/acme-dev/agents/open')
+  const input = page.getByRole('textbox', { name: 'Describe what you’d like to work on' })
+  await input.fill('First private prompt')
+  await expect(page.getByText('Choose your provider', { exact: true })).toHaveCount(0)
+  expect(writes).toEqual([])
+  await input.press('Enter')
+  await expect(page.locator('form [role=alert]')).toBeVisible({ timeout: 12000 })
+  await expect(input).toHaveValue('First private prompt')
+  await page.getByRole('button', { name: 'Send message', exact: true }).click()
+  await expect.poll(() => messages.length + drafts.length ? 'saved' : JSON.stringify({ paths, writes, errors }), { timeout: 30000 }).toBe('saved')
+  if (configured) expect(messages[0]).toEqual(expect.arrayContaining([session.id, 'First private prompt']))
+  else expect(drafts[0]).toEqual(expect.arrayContaining([session.id, { text: 'First private prompt' }]))
+  expect(writes).toEqual([path + '/' + ws.id + '/start', path + '/' + ws.id + '/start'])
+  await expect(page).toHaveURL(url => url.pathname.endsWith('/w/' + ws.id) && url.searchParams.get('route') === 'allSessions/session/' + session.id)
+  await expect(page.locator('[data-workspace-app]')).toBeVisible()
+  await expect(page.locator('[data-product-nav] [aria-current="page"]')).toHaveText('Cowork')
+  await expect(page.locator('[data-product-link="studio"]')).toHaveCount(0)
+  if (!configured) await expect(page.getByText('Choose your provider', { exact: true })).toBeVisible()
+  expect(page.url()).not.toContain('First')
+  expect(messages).toHaveLength(configured ? 1 : 0)
+  if (configured) {
+    // The mounted editor normalises the address after restoring the session.
+    await expect(page).toHaveURL(url => url.searchParams.get('ws') === 'personal' &&
+      url.searchParams.get('route') === 'allSessions/session/' + session.id)
+    const loadedAt = await page.evaluate(() => performance.timeOrigin)
+    const sessionUrl = page.url()
+    const socketsBefore = handshakes
+    const closedBefore = closedSockets
+    await page.locator('[data-product-link=specs]').click()
+    await expect(page.locator('[data-specs-home]')).toBeVisible()
+    await expect(page).toHaveURL('/o/acme-dev/specs')
+    // Allow the hidden workspace's socket to be released for idle shutdown.
+    await expect(page.locator('[data-workspace-app]')).toBeHidden()
+    await expect.poll(() => closedSockets, { timeout: 15000 }).toBe(closedBefore + 1)
+    expect(handshakes).toBe(socketsBefore)
+    await page.locator('[data-product-link=agents]').click()
+    await expect(page).toHaveURL(sessionUrl)
+    await expect(page.locator('[data-workspace-app]')).toBeVisible()
+    await expect.poll(() => handshakes, { timeout: 15000 }).toBe(socketsBefore + 1)
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(loadedAt)
+    expect(messages).toHaveLength(1)
+  }
+  expect(errors).toEqual([])
+}

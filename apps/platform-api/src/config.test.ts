@@ -97,6 +97,14 @@ describe('loadConfig defaults', () => {
     expect(c.publicOrigin).toBe('http://localhost:5180')
   })
 
+  test('the shared Fly gateway requires an API-only loopback service with no provider', () => {
+    const shared = { NEXGILE_DEV_SHARED_FLY: '1', NEXGILE_ENV: 'development', PLATFORM_ROLE: 'api', PLATFORM_HOST: '127.0.0.1', RUNNER_PROVIDER: 'none', PLATFORM_MAX_RUNNING_RUNNERS: '4' }
+    expect(loadConfig(shared).runners).toMatchObject({ sharedFly: true, provider: null, maxRunningRunners: 4 })
+    for (const change of [{ PLATFORM_ROLE: 'api,worker' }, { PLATFORM_HOST: '0.0.0.0' }, { RUNNER_PROVIDER: 'docker' }, { NEXGILE_ENV: 'test' }]) {
+      expect(problems({ ...shared, ...change }).join('\n')).toContain('NEXGILE_DEV_SHARED_FLY')
+    }
+  })
+
   test('roles can be one or both; validate responses is off in production unless asked', () => {
     expect([...loadConfig({ PLATFORM_ROLE: 'worker' }).roles]).toEqual(['worker'])
     expect([...loadConfig({ PLATFORM_ROLE: ' api ' }).roles]).toEqual(['api'])

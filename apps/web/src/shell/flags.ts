@@ -7,13 +7,14 @@
  * - Inside an organisation (`/o/:orgSlug/…`) the answer of `GET /api/v1/orgs/:orgId/flags`
  *   (`flags.org`), evaluated for that organisation and the person; elsewhere (sign-up, the
  *   organisation picker) `GET /api/v1/me/flags` (`flags.me`), evaluated without an organisation.
- * - Loaded when the first page that needs a scope shows, then every 60 s while one does.
+ * - Product availability arrives with me.get. The first page that needs a scope still loads
+ *   the full set of flags and refreshes it every 60 s while visible.
  * - A key the answer does not have, an answer not received yet and a failed load all count as on:
  *   the web app never hides a feature because it could not ask (a failed refresh keeps the last
  *   answer). A 401 is the session's (`platform.ts`).
  */
 import { useEffect, useSyncExternalStore } from 'react'
-import type { FlagKey, PlatformClient } from '@nexgile/platform-client'
+import type { FlagKey, Me, PlatformClient } from '@nexgile/platform-client'
 import { platform } from './platform'
 
 /** How often a shown scope is read again. */
@@ -38,6 +39,8 @@ export class FlagsStore {
   private readonly unanswered = new Set<FlagScope>()
   private readonly listeners = new Set<() => void>()
   private version = 0
+  private sessionId: string | undefined
+  private generation = 0
   private readonly every: (fn: () => void, ms: number) => unknown
   private readonly stopEvery: (handle: unknown) => void
 
@@ -53,6 +56,32 @@ export class FlagsStore {
 
   /** Changes whenever an answer changes what a flag reads. */
   readonly snapshot = (): number => this.version
+
+  /** Apply the two product flags before the shell sees a new session. Full flag reads
+   * still run in the background, and a previous sign-in cannot update the next one. */
+  setSession(me: Me | null): void {
+    const id = me?.session.id
+    let changed = false
+    if (!me || (this.sessionId && this.sessionId !== id)) {
+      this.generation++
+      this.loading.clear()
+      changed = this.values.size > 0 || this.unanswered.size > 0
+      this.values.clear()
+      this.unanswered.clear()
+    }
+    this.sessionId = id
+    if (me?.productFlags) {
+      for (const { orgId, suspended } of me.memberships) {
+        const products = me.productFlags[orgId]
+        if (suspended || !products) continue
+        const previous = this.values.get(orgId)
+        if (previous?.['specs.enabled'] === products['specs.enabled'] && previous?.['studio.enabled'] === products['studio.enabled']) continue
+        this.values.set(orgId, { ...previous, ...products })
+        changed = true
+      }
+    }
+    if (changed) this.changed()
+  }
 
   /** Whether `key` is on in `scope`: off only when the platform said so. */
   isOn(scope: FlagScope, key: FlagKey): boolean {
@@ -86,21 +115,24 @@ export class FlagsStore {
   load(scope: FlagScope): Promise<void> {
     const running = this.loading.get(scope)
     if (running) return running
+    const generation = this.generation
     const run = (async () => {
       try {
         const answer = scope === 'me' ? await this.deps.client.call('flags.me', {}) : await this.deps.client.call('flags.org', { params: { orgId: scope } })
+        if (generation !== this.generation) return
         const before = this.values.get(scope)
         const next = { ...answer.flags } as Partial<Record<FlagKey, boolean>>
         this.values.set(scope, next)
         if (!before || JSON.stringify(before) !== JSON.stringify(next)) this.changed()
       } catch (error) {
+        if (generation !== this.generation) return
         this.deps.warn?.(`[flags] ${scope === 'me' ? 'GET /api/v1/me/flags' : 'GET /api/v1/orgs/:orgId/flags'} failed; keeping the last answer`, error)
         if (!this.values.has(scope) && !this.unanswered.has(scope)) {
           this.unanswered.add(scope)
           this.changed()
         }
       } finally {
-        this.loading.delete(scope)
+        if (generation === this.generation) this.loading.delete(scope)
       }
     })()
     this.loading.set(scope, run)
@@ -136,6 +168,18 @@ export class FlagsStore {
 
 /** The tab's flags. */
 export const flagsStore = new FlagsStore({ client: platform, warn: (message, error) => console.warn(message, error) })
+
+/** Older servers omit the initial flags. Reveal the links together once the
+ * first read settles, keeping Studio hidden if it wasn't explicitly enabled. */
+export function useProductFlags(orgId: string) {
+  useSyncExternalStore(flagsStore.subscribe, flagsStore.snapshot, flagsStore.snapshot)
+  useEffect(() => flagsStore.watch(orgId), [orgId])
+  return {
+    pending: flagsStore.readOffByDefault(orgId, 'studio.enabled') === 'wait',
+    specsOn: flagsStore.isOn(orgId, 'specs.enabled'),
+    studioOn: flagsStore.isSetOn(orgId, 'studio.enabled'),
+  }
+}
 
 /**
  * Whether `key` is on for the person: in the organisation `orgId`, or without one (`null`). Loads

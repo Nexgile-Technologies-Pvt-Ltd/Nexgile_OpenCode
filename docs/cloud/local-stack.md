@@ -75,6 +75,28 @@ the service loads) and with `infra/dev/local-api.bunfig.toml` as Bun's settings,
 `bunfig.toml` preloads the AI fetch interceptor, which the service refuses to start with. It reads
 the `.env` and `.env.local` of `apps/platform-api` as before, and never the root's.
 
+### Personal Cowork with the shared Fly.io service
+
+Use `bun run local:dev --shared-fly --detach` to test Cowork on localhost with the shared database.
+If another local stack is already running, stop it with `bun run local:dev stop` first.
+This option is incompatible with `--workspaces` and `--local-db`.
+
+1. Open [localhost](http://localhost:5180) and sign in with your own account.
+2. Select **Cowork**, then **New**. The app reserves one private workspace per member in the
+   current organisation. You can write a draft before starting a runner. No repository is required.
+3. Send a short prompt. The first start provisions storage and a runner through staging's worker.
+   This uses paid Fly.io resources. Allow up to five minutes for a cold start.
+4. If prompted, choose an AI provider and add your key in its credential field. Send the saved
+   draft if it has not been sent. Check the reply and reload to verify session history.
+5. To stop compute, open the workspace menu, choose **All workspaces**, then stop your personal
+   workspace. Stopping the local development server leaves the remote workspace under staging's
+   idle policy. Stopped workspaces retain their volume and storage charges.
+
+The local API stays in API-only mode with `RUNNER_PROVIDER=none`. It checks permissions, quota and
+capacity and queues the normal reconciliation job. Staging alone provisions and manages the machines.
+The loopback server proxies the running owner's Cowork WebSocket to the fixed TLS staging gateway.
+Both APIs authenticate the same session. Never put staging Fly.io credentials on this machine.
+
 ### Workspaces on Fly.io
 
 `bun run local:dev --workspaces` runs workspaces too. Each one is what it is on staging: a Fly Machine with the

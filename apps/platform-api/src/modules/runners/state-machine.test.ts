@@ -9,7 +9,7 @@ const ALLOWED: Record<WorkspaceState, WorkspaceState[]> = {
   starting: ['running', 'stopping', 'failed', 'deleting'],
   running: ['stopping', 'starting', 'failed', 'deleting'],
   stopping: ['stopped', 'deleting'],
-  stopped: ['starting', 'deleting'],
+  stopped: ['pending', 'starting', 'deleting'],
   failed: ['starting', 'stopped', 'deleting'],
   deleting: ['deleted'],
   deleted: [],

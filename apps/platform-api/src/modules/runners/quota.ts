@@ -11,8 +11,8 @@ import { quotaExceeded } from './errors.ts'
 import { countRunning, countWorkspaces, type WorkspaceRow } from './store.ts'
 
 export interface RunnerQuota {
-  /** One more workspace, which starts right away. */
-  beforeCreate(tx: OrgTx, resourceClass: string): Promise<void>
+  /** A stopped reservation counts toward workspace and size limits, but uses no runner. */
+  beforeCreate(tx: OrgTx, resourceClass: string, start?: boolean): Promise<void>
   /** This workspace starts (or wakes). */
   beforeRun(tx: OrgTx, ws: WorkspaceRow): Promise<void>
   /** Whether one more may run beside those that run now; `except` is the workspace to start. */
@@ -23,9 +23,9 @@ export interface RunnerQuota {
 
 export function settingsRunnerQuota(config: Pick<RunnersConfig, 'maxWorkspaces' | 'maxRunning'>): RunnerQuota {
   return {
-    async beforeCreate(tx) {
+    async beforeCreate(tx, _resourceClass, start = true) {
       if ((await countWorkspaces(tx)) >= config.maxWorkspaces) throw quotaExceeded('workspaces', config.maxWorkspaces)
-      if ((await countRunning(tx, null)) >= config.maxRunning) throw quotaExceeded('running', config.maxRunning)
+      if (start && (await countRunning(tx, null)) >= config.maxRunning) throw quotaExceeded('running', config.maxRunning)
     },
     async beforeRun(tx, ws) {
       if ((await countRunning(tx, ws.id)) >= config.maxRunning) throw quotaExceeded('running', config.maxRunning)
