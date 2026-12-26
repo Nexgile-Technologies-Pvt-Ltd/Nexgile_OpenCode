@@ -157,3 +157,6 @@ export function usagePath(orgSlug: string): string {
 export function deleteConfirmed(typed: string, name: string): boolean {
   return typed === name
 }
+
+/** What tells a workspace from the others: every agent's workspace has the same name, so its project stands beside it, with its key because two projects may share a name. */
+export const workspaceTitle = (ws: Pick<Workspace, 'name' | 'project'>): string => (ws.project ? `${ws.name} (${ws.project.key}, ${ws.project.name})` : ws.name)

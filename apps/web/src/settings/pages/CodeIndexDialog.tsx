@@ -17,6 +17,7 @@ import { reasonOf } from '../../shell/errors'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
+import { workspaceTitle } from '../../cloud/agents/agents-model'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { mayRebuild, nextReadMs } from './code-index-model'
@@ -103,7 +104,7 @@ export function CodeIndexDialog({ ws, onClose, onGone }: { ws: Workspace; onClos
     <SettingsDialog
       name="code-index"
       wide
-      title={t('specs.codeIndex.title', { name: ws.name })}
+      title={t('specs.codeIndex.title', { name: workspaceTitle(ws) })}
       description={<p>{t('specs.codeIndex.help')}</p>}
       busy={rebuilding !== null}
       onClose={onClose}

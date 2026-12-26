@@ -161,7 +161,7 @@ describe('refusals', () => {
 })
 
 test("an agent's workspace is told by its project: they all have the same name", () => {
-  expect(workspaceTitle({ name: 'Project agent', project: { id: 'p', key: 'SHOP', name: 'The shop' } })).toBe('Project agent (The shop)')
+  expect(workspaceTitle({ name: 'Project agent', project: { id: 'p', key: 'SHOP', name: 'The shop' } })).toBe('Project agent (SHOP, The shop)')
   expect(workspaceTitle({ name: 'Project agent', project: null })).toBe('Project agent')
   expect(workspaceTitle({ name: 'Night bench' })).toBe('Night bench')
 })

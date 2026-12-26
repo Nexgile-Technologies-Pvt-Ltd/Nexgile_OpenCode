@@ -3,12 +3,13 @@
  * stops by itself and its time zone (`workspaces.update`, for its owner and the organisation's owners and admins). Save
  * sends only what changed. The rules are in `workspace-settings.ts`.
  */
-import { useId, useMemo, useState, type ReactNode } from 'react'
+import { useId, useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ResourceClassName, Workspace } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
-import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { SettingsDialog, type SettingsDialogProps } from '../../settings/components/SettingsDialog'
 import { platform } from '../../shell/platform'
+import { workspaceTitle } from './agents-model'
 import { ProblemNotice } from './ProblemNotice'
 import { checkWorkspaceName, NAME_FAULT_KEYS, timeZoneChoices } from './new-workspace'
 import { idleOptions, needsRestart, settingsChanges, settingsOf, sizeOptions, updateProblem, type SettingsFieldProblem } from './workspace-settings'
@@ -23,6 +24,7 @@ export interface WorkspaceSettingsDialogProps {
   onGone(): void
   onClose(): void
   client?: AgentsClient
+  Frame?: ComponentType<SettingsDialogProps>
 }
 
 interface ChoiceProps<V extends string | number> {
@@ -59,7 +61,7 @@ export function Choice<V extends string | number>({ id, label, hint, error, valu
   )
 }
 
-export function WorkspaceSettingsDialog({ workspace, orgId, orgSlug, onSaved, onGone, onClose, client = platform }: WorkspaceSettingsDialogProps) {
+export function WorkspaceSettingsDialog({ workspace, orgId, orgSlug, onSaved, onGone, onClose, client = platform, Frame = SettingsDialog }: WorkspaceSettingsDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [before] = useState(() => settingsOf(workspace))
@@ -95,11 +97,11 @@ export function WorkspaceSettingsDialog({ workspace, orgId, orgSlug, onSaved, on
   }
 
   return (
-    <SettingsDialog
+    <Frame
       name="workspace-settings"
       wide
       scrollBody
-      title={t('cloud.workspace.settings.title', { name: workspace.name })}
+      title={t('cloud.workspace.settings.title', { name: workspaceTitle(workspace) })}
       busy={busy}
       onClose={onClose}
       onSubmit={() => void save()}
@@ -145,7 +147,7 @@ export function WorkspaceSettingsDialog({ workspace, orgId, orgSlug, onSaved, on
         onChange={timeZone => set({ timeZone })}
       />
       {problem && !problem.field && <ProblemNotice problem={problem} orgSlug={orgSlug} inline />}
-    </SettingsDialog>
+    </Frame>
   )
 }
 

@@ -188,7 +188,7 @@ export default function WorkspacesPage() {
           onClose={() => setDialog(null)}
           onTransferred={(ws, to) => {
             dialog.changes.put(ws)
-            setNotice(t('web.settings.workspaces.transferred', { name: ws.name, to }))
+            setNotice(t('web.settings.workspaces.transferred', { name: workspaceTitle(ws), to }))
             setDialog(null)
           }}
         />
@@ -213,7 +213,7 @@ export default function WorkspacesPage() {
           onSaved={(ws, restart) => {
             dialog.changes.put(ws)
             setDialog(null)
-            setNotice(restart ? t('cloud.workspace.settings.savedRestart', { name: ws.name }) : t('cloud.workspace.settings.saved', { name: ws.name }))
+            setNotice(restart ? t('cloud.workspace.settings.savedRestart', { name: workspaceTitle(ws) }) : t('cloud.workspace.settings.saved', { name: workspaceTitle(ws) }))
           }}
           onGone={() => {
             dialog.changes.drop(dialog.open.ws.id)
@@ -232,7 +232,7 @@ export default function WorkspacesPage() {
             dialog.changes.drop(ws.id)
             setDialog(null)
             if (gone) setProblem({ key: 'cloud.workspace.gone' })
-            else setNotice(t('web.settings.workspaces.deleted', { name: ws.name }))
+            else setNotice(t('web.settings.workspaces.deleted', { name: workspaceTitle(ws) }))
           }}
         />
       )}
@@ -400,7 +400,12 @@ function WorkspacesTable({ name, caption, snapshot, emptyText, changes, onRetry,
               <span className="ml-2 rounded-full bg-foreground/5 px-2 py-0.5 font-normal">{t(MEMBER_ROLE_KEYS[ws.myAccess])}</span>
             )}
           </span>
-          {ws.project && <span className="[overflow-wrap:anywhere] text-caption text-secondary" data-workspace-project={ws.project.key} {...nameProps(ws.project.name)} />}
+          {ws.project && (
+            <span className="[overflow-wrap:anywhere] text-caption text-secondary" data-workspace-project={ws.project.key}>
+              <span className="mr-1.5 font-mono">{ws.project.key}</span>
+              <span {...nameProps(ws.project.name)} />
+            </span>
+          )}
         </div>
       ),
     },

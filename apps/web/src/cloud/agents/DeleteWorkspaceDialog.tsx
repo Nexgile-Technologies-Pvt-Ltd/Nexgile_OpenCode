@@ -8,26 +8,27 @@
  * A native `<dialog>` opened with `showModal()`: the browser keeps the focus inside, Escape closes it and the page
  * behind is inert.
  */
-import { useId, useState } from 'react'
+import { useId, useState, type ComponentType } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Workspace } from '@nexgile/platform-client'
 import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
-import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { SettingsDialog, type SettingsDialogProps } from '../../settings/components/SettingsDialog'
 import { platform } from '../../shell/platform'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { deleteConfirmed } from './agents-model'
 import type { AgentsClient } from './workspaces-store'
 
 export interface DeleteWorkspaceDialogProps {
-  workspace: Pick<Workspace, 'id' | 'name'>
+  workspace: Pick<Workspace, 'id' | 'name' | 'project'>
   orgId: string
   /** The workspace was deleted, or was already gone (`gone`). */
   onDeleted(answer: Workspace | null, gone: boolean): void
   onClose(): void
   client?: AgentsClient
+  Frame?: ComponentType<SettingsDialogProps>
 }
 
-export function DeleteWorkspaceDialog({ workspace, orgId, onDeleted, onClose, client = platform }: DeleteWorkspaceDialogProps) {
+export function DeleteWorkspaceDialog({ workspace, orgId, onDeleted, onClose, client = platform, Frame = SettingsDialog }: DeleteWorkspaceDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const [typed, setTyped] = useState('')
@@ -55,11 +56,12 @@ export function DeleteWorkspaceDialog({ workspace, orgId, onDeleted, onClose, cl
   }
 
   return (
-    <SettingsDialog
+    <Frame
       name="delete-workspace"
       title={t('cloud.workspace.delete.title')}
       description={
         <>
+          {workspace.project && <p data-delete-workspace-project={workspace.project.key}>{t('cloud.workspace.delete.ofProject', { key: workspace.project.key, name: workspace.project.name })}</p>}
           <p>{t('cloud.workspace.delete.deletes')}</p>
           <p className="text-foreground/70">{t('cloud.workspace.delete.keeps')}</p>
         </>
@@ -95,7 +97,7 @@ export function DeleteWorkspaceDialog({ workspace, orgId, onDeleted, onClose, cl
         />
       </div>
       {problem && <Notice>{t(problem.key, problem.values)}</Notice>}
-    </SettingsDialog>
+    </Frame>
   )
 }
 
