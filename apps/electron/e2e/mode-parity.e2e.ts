@@ -1549,7 +1549,8 @@ test('DeepSeek: with the Design first setting, Spec mode writes the design first
   await openProjectChat(window, profile, project)
   await setPermission(window, 'Bypass permissions')
   await pickMode(window, 'spec')
-  await sendPrompt(window, 'A tiny command line counter that counts words in a text file. Keep the spec very small.')
+  // The language is named, so that there is nothing left to ask about before the design
+  await sendPrompt(window, 'A tiny command line counter in Python 3, standard library only, that counts words in a text file. Keep the spec very small.')
   const designCard = window.locator('[data-spec-checkpoint="design"]').filter({ visible: true })
   await expect(designCard).toBeVisible({ timeout: 300_000 })
   const name = await designCard.getAttribute('data-spec-checkpoint-name')
