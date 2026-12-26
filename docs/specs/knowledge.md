@@ -1151,7 +1151,8 @@ files that are here stay. After it was turned off, **Retry** on a refused file r
 (`org.refuse_secret_files_changed`), and so is each file with hidden lines (`specs.knowledge.lines_hidden`: the kind of secret and the
 line, never the value).
 
-The check looks for known shapes. It does not find a password that stands in a sentence like any other word, one that has no
+The check looks for known shapes. A password with its name in the middle of a sentence is found when it looks made up, such as
+letters and digits that take turns ("the password: … and then"). It does not find one that stands in a sentence like any other word, one that has no
 digit, no letter or fewer than eight characters, nor the middle page of a private key that covers three scanned pages, and it
 can hide a made-up example.
 

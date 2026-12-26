@@ -61,28 +61,52 @@ export const URL_CREDENTIAL = { id: 'secret.url-credentials', label: 'a password
  * (`maskSecretLines`): in what people write themselves it would refuse every example.
  */
 export const NAMED_PASSWORD = { id: 'secret.named-password', label: 'a password or a key next to its name' } as const;
+/** The name, which one of several it is, whose it is, and the sign or word before the value. */
+const PASSWORD_NAME = [
+  /(?:pass(?:word|wort|wd|phrase)|pwd|kennwort|mot de passe|contraseña|(?:client|api|secret|access)[ _-]?(?:key|secret)|(?:api|access|auth|authentication|refresh|session|bot|deploy|personal|service|registry|zugangs|zugriffs)[ _-]?token|密码|密碼|口令|(?:密|秘)[钥鑰]|令牌)/u,
+  // which one of several, such as `password_1`, `DB_PASSWORD_PROD` and "Password 2"; not what is said about passwords (`password_policy`)
+  /(?:[ _.-]?\d{1,3}(?![\p{L}\d])|[_.-](?!(?:policy|rules?|length|min|max|age|days|ttl|lifetime|expiry|expires|expiration|algorithm|hash|pattern|file|path|url|uri|id|type|version|label|hint)(?![\p{L}\d]))[\p{L}\d]{1,30}){0,4}/u,
+  /(?:\s*[(（][^)）]{1,60}[)）]|\s(?:of|for|to|für|von|vom|der|des|du|de|pour|para)\s[^:=|]{1,60})?/u, // whose it is
+  /["'`*_]{0,3}(?:\s{1,3}(?:is|now|ist|lautet|est|es|è))?\s*(?:[:=|：＝]|(?<=[密码碼令牌钥鑰]\s{0,3})[是为為])["'`*_\s“”]*/u,
+];
+/** One run of at least 8 characters with a letter and a digit. */
+const PASSWORD_VALUE = /(?=[^\s|]*\p{L})(?=[^\s|]*\d)([^\s|"'`“”（，。；\p{Script=Han}]{8,128})/u; // a rule about passwords goes on in Chinese
+const sourceOf = (...parts: RegExp[]) => parts.map((part) => part.source).join('');
 const NAMED_PASSWORD_LINE = new RegExp(
-  [
+  sourceOf(
     /^.{0,200}?/u, // what stands before the name: a bullet, a user, the first words or letters of the name (`dbPassword`, `Adminpasswort`, 数据库密码)
-    /(?:pass(?:word|wort|wd|phrase)|pwd|kennwort|mot de passe|contraseña|(?:client|api|secret|access)[ _-]?(?:key|secret)|(?:api|access|auth|authentication|refresh|session|bot|deploy|personal|service|registry|zugangs|zugriffs)[ _-]?token|密码|密碼|口令|(?:密|秘)[钥鑰]|令牌)/u,
-    // which one of several, such as `password_1`, `DB_PASSWORD_PROD` and "Password 2"; not what is said about passwords (`password_policy`)
-    /(?:[ _.-]?\d{1,3}(?![\p{L}\d])|[_.-](?!(?:policy|rules?|length|min|max|age|days|ttl|lifetime|expiry|expires|expiration|algorithm|hash|pattern|file|path|url|uri|id|type|version|label|hint)(?![\p{L}\d]))[\p{L}\d]{1,30}){0,4}/u,
-    /(?:\s*[(（][^)）]{1,60}[)）]|\s(?:of|for|to|für|von|vom|der|des|du|de|pour|para)\s[^:=|]{1,60})?/u, // whose it is
-    /["'`*_]{0,3}(?:\s{1,3}(?:is|now|ist|lautet|est|es|è))?\s*(?:[:=|：＝]|(?<=[密码碼令牌钥鑰]\s{0,3})[是为為])["'`*_\s“”]*/u,
-    /(?=[^\s|]*\p{L})(?=[^\s|]*\d)([^\s|"'`“”（，。；\p{Script=Han}]{8,128})/u, // a rule about passwords goes on in Chinese
+    ...PASSWORD_NAME,
+    PASSWORD_VALUE,
     /["'`*_“”]{0,3}[.,;。，；]?(?:\s*[(（][^)）]{0,80}[)）])?[\s|]*$/u,
-  ].map((part) => part.source).join(''),
+  ),
   'iu',
 );
+/** The same with words after it: "signs in with the password: … and calls". */
+const NAMED_PASSWORD_WITHIN = new RegExp(sourceOf(...PASSWORD_NAME, PASSWORD_VALUE), 'giu');
+/**
+ * Before more words a value must look made up: letters and digits that take turns three times, or a sign that no word has
+ * ("!" is one inside it, and at its end when the sentence goes on). "SHA256-hashed" and "8-character" are words, and so may
+ * "Winter2026" be.
+ */
+const looksMadeUp = (value: string, after: string) => {
+  if (/^[^@\s]+@[\w-]+(?:\.[\w-]+)+$/.test(value)) return false; // an address
+  const inside = /^["'`*_”]{0,3}\s+\p{Ll}/u.test(after) ? value : value.replace(/[.,;:!?)]+$/, '');
+  return /[!#$%&?+~^@]/.test(inside) || (value.match(/\p{L}(?=[^\p{L}\d]*\d)|\d(?=[^\p{L}\d]*\p{L})/gu)?.length ?? 0) >= 3;
+};
 /** Not a secret: an example, a place to fill in, a variable, a call or an address. */
 const NO_VALUE = /^(?:[<{[$%]|https?:|change-?me|example|your[-_]|xxx)|[>}\])]$|\$\{|\benv\b/i;
+
+const isValue = (value: string) => !NO_VALUE.test(value) && !PLACEHOLDER_PASSWORD.test(value);
 
 /** The lines (from 1) that say a password or a key next to its name. */
 export function namedPasswordLines(lines: readonly string[]): number[] {
   return lines.flatMap((written, i) => {
     const line = withoutEscapes(written);
-    const value = line.length > 300 ? undefined : NAMED_PASSWORD_LINE.exec(line)?.[1];
-    return value !== undefined && !NO_VALUE.test(value) && !PLACEHOLDER_PASSWORD.test(value) ? [i + 1] : [];
+    const whole = line.length > 300 ? undefined : NAMED_PASSWORD_LINE.exec(line)?.[1];
+    const said = whole !== undefined && isValue(whole);
+    const within = () =>
+      [...line.matchAll(NAMED_PASSWORD_WITHIN)].some((m) => isValue(m[1]!) && looksMadeUp(m[1]!, line.slice(m.index + m[0].length, m.index + m[0].length + 8)));
+    return said || within() ? [i + 1] : [];
   });
 }
 

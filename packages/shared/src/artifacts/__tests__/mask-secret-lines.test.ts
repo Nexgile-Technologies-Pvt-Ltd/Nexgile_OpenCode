@@ -175,6 +175,11 @@ describe('maskSecretLines', () => {
       j('管理员密码是 ', 'Winter-2026-bench!', '（五月已更换）'),
       j('| 接口密钥 | ', 'k3y0fTh3B0iler', ' |'),
       j('資料庫密碼：', 'Winter2026bench'),
+      // Found in #1123: a ticket says it in the middle of a sentence, and a paragraph is one long line
+      j('The counter program signs in as counter-app, password: ', 'Harbour-2027-secret!', ' and calls the activate address.'),
+      j('Use the password: ', '`hunter2-Boiler-998`', ', then restart the pump.'),
+      j('Access token: ', 'zz9QwErTyUiOp7919', ' (of the test system), valid until May.'),
+      j(`${'The night shift restarts the pump. '.repeat(12)}Password: `, 'Winter-2026-bench!', ' and nothing else.'),
     ])('hides "%s"', (line) => {
       const masked = named(line);
       expect(hiddenLines(masked.text)).toEqual([2]);
@@ -215,6 +220,13 @@ describe('maskSecretLines', () => {
       '密钥：<your-password-1>',
       '密码是8位以上的字母和数字组合',
       '令牌有效期：30min_or_60min',
+      'API key: SHA256-hashed before it is stored',
+      'Password: OAuth2-based sign-in needs none',
+      'Password: Windows11 asks for it once',
+      'Access token: RS256-signed, 15 minutes',
+      'Password: 8-character minimum for everybody',
+      'Password reset: write to desk2@hotel.example.com and wait',
+      'Password: ${DB_PASSWORD_1!} is filled in by the pipeline',
     ])('leaves "%s"', (line) => {
       expect(named(line).hidden).toBe(0);
     });
