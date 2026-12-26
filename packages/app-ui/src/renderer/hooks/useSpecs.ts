@@ -29,6 +29,7 @@ function useSpecsLoader(
       isWorkspaceFolder: result?.isWorkspaceFolder ?? false,
       specs: result?.specs ?? [],
       loaded: true,
+      ...(result?.folderMissing && workingDirectory ? { missingFolder: workingDirectory } : {}),
     })
   }, [workingDirectory, setState])
   const showFailure = useCallback((err: unknown, willRetry: boolean) => {

@@ -143,12 +143,12 @@ export async function createProjectViaRpc(window: Page, ws: WorkspaceRef, name: 
 }
 
 /** A session made through RPC (`projectId` binds it; `coordinator` makes it the project's coordinator). */
-export async function createSessionViaRpc(window: Page, ws: WorkspaceRef, options: { projectId?: string; coordinator?: boolean; name?: string } = {}): Promise<string> {
+export async function createSessionViaRpc(window: Page, ws: WorkspaceRef, options: { projectId?: string; coordinator?: boolean; name?: string; workingDirectory?: string } = {}): Promise<string> {
   return window.evaluate(async ({ ws, options }) => {
     const api = (globalThis as unknown as { electronAPI: Api }).electronAPI
     const session = await api.createSession(ws, {
       name: options.name ?? 'Seeded chat',
-      workingDirectory: 'none',
+      workingDirectory: options.workingDirectory ?? 'none',
       ...(options.projectId ? { projectId: options.projectId } : {}),
       ...(options.coordinator ? { modeSlug: 'coordinator', modeLocked: true, hidden: true } : {}),
     })

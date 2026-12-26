@@ -41,6 +41,7 @@ import { startFakeAnthropicServer, type FakeAnthropicServer } from './support/fa
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 import { pickMode } from './support/modes'
 import { closeSettings, openSettingsPage } from './support/settings-dialog'
+import { createSessionViaRpc, currentWorkspace, navigateTo } from './support/artifacts'
 
 const SCREENSHOTS = process.env.MCP04_SCREENSHOTS
 const TOOL = 'mcp__team-db__query'
@@ -275,6 +276,30 @@ test('Enable MCP Servers off removes MCP tools from the Claude backend', async (
   } finally {
     await anthropic.close()
   }
+})
+
+test('the page shows the servers of the folder of the chat in view, not only those of the default folder (#1115)', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  await enterWithoutConnection(window)
+  await expect(window.getByText('No sessions yet')).toBeVisible()
+  const folder = join(profile.home, 'metrics-backend')
+  mkdirSync(join(folder, '.nexgile'), { recursive: true })
+  writeFileSync(join(folder, '.nexgile', 'mcp.json'), JSON.stringify({ mcpServers: { 'folder-db': { command: process.execPath, args: ['--version'] } } }))
+  const ws = await currentWorkspace(window)
+  const inFolder = await createSessionViaRpc(window, ws, { name: 'In the folder', workingDirectory: folder })
+  const elsewhere = await createSessionViaRpc(window, ws, { name: 'Elsewhere' })
+  await window.reload()
+
+  await navigateTo(window, `allSessions/session/${elsewhere}`)
+  await openSettingsPage(window, 'MCP Servers')
+  await expect(window.getByTestId('mcp-edit-project')).toBeVisible()
+  await expect(row(window, 'folder-db')).toHaveCount(0)
+  await closeSettings(window)
+
+  await navigateTo(window, `allSessions/session/${inFolder}`)
+  await openSettingsPage(window, 'MCP Servers')
+  await expect(row(window, 'folder-db')).toBeVisible()
+  expect(pageErrors).toEqual([])
 })
 
 test('MCP-04: Too many tools enabled over 60 tools, gone when a tool is left out or tools are called as code', async ({ launch, profile }) => {

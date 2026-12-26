@@ -184,8 +184,8 @@ export const loadedSessionsAtom = atom<Set<string>>(new Set<string>())
 const sessionLoadingPromises = new Map<string, Promise<Session | null>>()
 
 /**
- * Currently active session ID - the session displayed in the main content area
- * This replaces the tab-based session selection
+ * The chat selected in this window, for what stands outside the main content area (the settings' pages);
+ * AppShell keeps it in step. Null without one: the server then takes the workspace's default folder.
  */
 export const activeSessionIdAtom = atom<string | null>(null)
 

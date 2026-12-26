@@ -21,6 +21,8 @@ export interface SpecsState {
   isWorkspaceFolder?: boolean
   specs: SpecSummary[]
   loaded: boolean
+  /** The folder asked for, when it is no longer there: the specs are those of the server's default folder */
+  missingFolder?: string
 }
 
 export const specsAtom = atom<SpecsState>({ projectRoot: null, specs: [], loaded: false })

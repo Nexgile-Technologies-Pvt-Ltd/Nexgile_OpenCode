@@ -138,7 +138,7 @@ import { useSetAtom } from "jotai"
 import { artifactsAtom } from "@/atoms/artifacts"
 import { latestArtifact, useOpenArtifactBeside } from "@/components/artifacts/artifact-navigation"
 import type { Session, Workspace, FileAttachment, PermissionRequest, LoadedSource, LoadedSkill, PermissionMode, SourceFilter, AutomationFilter } from "../../../shared/types"
-import { sessionMetaMapAtom, sendToWorkspaceAtom, type SessionMeta } from "@/atoms/sessions"
+import { activeSessionIdAtom, sessionMetaMapAtom, sendToWorkspaceAtom, type SessionMeta } from "@/atoms/sessions"
 import { sourcesAtom } from "@/atoms/sources"
 import { workflowsEnabledAtom } from "@/atoms/workflows"
 import { DEFAULT_PERMISSION_MODES, permissionModeCycle } from "@nexgile/shared/agent/modes"
@@ -189,6 +189,7 @@ import { NewSpecDialog } from "../specs/NewSpecDialog"
 import { useSpecActions } from "../specs/useSpecActions"
 import { useSpecs, useSpecsList } from "@/hooks/useSpecs"
 import { useSpecsFolder } from "@/hooks/useSpecsFolder"
+import { folderName } from "@/lib/specs-folder"
 import { resolveToolkitFolder } from "@/lib/toolkit-folder"
 import { getRecentWorkingDirs, normalizeRecentWorkingDirs } from "./input/working-directory-history"
 import { SteeringListPanel, NewSteeringFileButton, GenerateSteeringDocsButton } from "./SteeringListPanel"
@@ -1532,6 +1533,9 @@ function AppShellContent({
   // Without a chat (after a reload, or an address opened directly) the Toolkit and the settings show the folder that
   // new chats start in; the Specs navigator below has its own rule for that
   const activeSessionWorkingDirectory = resolveToolkitFolder({ chat: selectedChat, startFolder })
+  // The settings' pages (MCP servers, the marketplaces) ask the server about the folder of this chat
+  const setActiveSessionId = useSetAtom(activeSessionIdAtom)
+  useEffect(() => { setActiveSessionId(session.selected) }, [session.selected, setActiveSessionId])
   const readSkills = React.useCallback(async (workspaceId: string, isCurrent: () => boolean) => {
     const loaded = await window.electronAPI.getSkills(workspaceId, activeSessionWorkingDirectory)
     if (isCurrent()) setSkills(loaded || [])
@@ -1565,6 +1569,15 @@ function AppShellContent({
   const specsFolder = useSpecsFolder(activeWorkspaceId, selectedChat?.workingDirectory)
   const specsWorkingDirectory = specsFolder.folder
   const specsState = useSpecsList(isSpecsNavigation(navState) ? activeWorkspaceId : null, specsWorkingDirectory)
+  // A folder picked in the panel that is gone (a finished thread's): say so and follow the chat again, instead of
+  // showing the default folder's specs under its name
+  const chosenFolderGone = specsFolder.source === 'chosen' && specsState.missingFolder === specsFolder.folder ? specsFolder.folder : undefined
+  const chooseSpecsFolder = specsFolder.choose
+  useEffect(() => {
+    if (!chosenFolderGone) return
+    toast.error(t('specs.folder.gone', { folder: folderName(chosenFolderGone) }))
+    chooseSpecsFolder(null)
+  }, [chosenFolderGone, chooseSpecsFolder, t])
   const specActions = useSpecActions(activeWorkspaceId, specsWorkingDirectory)
   const specsRecentFolders = React.useMemo(() => {
     if (!isSpecsNavigation(navState) || !activeWorkspaceId) return []

@@ -203,6 +203,7 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
       specsDir: getProjectSpecsDir(projectRoot),
       isWorkspaceFolder: resolve(projectRoot) === resolve(workspace.rootPath),
       specs: listSpecs(projectRoot),
+      ...(workingDirectory && !existsSync(workingDirectory) ? { folderMissing: true } : {}),
     }
   })
 

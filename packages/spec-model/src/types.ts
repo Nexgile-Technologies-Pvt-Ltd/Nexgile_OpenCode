@@ -194,6 +194,8 @@ export interface SpecsListResult {
   /** No project folder was found: the specs live in the workspace's own folder */
   isWorkspaceFolder?: boolean;
   specs: SpecSummary[];
+  /** The folder asked for is no longer there: these are the default folder's specs */
+  folderMissing?: boolean;
 }
 
 /** `specs:create` input. */
