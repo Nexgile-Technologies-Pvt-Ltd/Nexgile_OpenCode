@@ -291,8 +291,15 @@ test('what is copied is changed only after its numbers were confirmed', async ({
     await expect(dialog(page).locator('[data-choose-connection], [data-place-another]')).toHaveCount(0)
     await dialog(page).locator('[data-place-folders-toggle]').click()
     await dialog(page).getByRole('checkbox', { name: 'Old' }).check()
-    await dialog(page).locator('[data-choose-count]').click()
-    await expect(dialog(page).locator('[data-counted-gone="1"]')).toBeVisible({ timeout: JOBS_MS })
+    const count = dialog(page).locator('[data-choose-count]')
+    await count.click()
+    // Numbers given up are followed by a sync: while it runs the page says so, and the person counts again
+    await expect
+      .poll(async () => {
+        if (await dialog(page).getByText(c('errors.syncOpen')).isVisible()) await count.click()
+        return dialog(page).locator('[data-counted-gone="1"]').isVisible()
+      }, { timeout: JOBS_MS })
+      .toBe(true)
     await expect(dialog(page).locator('[data-choose-name]')).toHaveCount(0)
     // who reads the copies was said when it started, and is changed in its row
     await expect(dialog(page).locator('[data-choice^="readers:"]')).toHaveCount(0)
