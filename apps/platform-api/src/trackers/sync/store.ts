@@ -166,6 +166,11 @@ export async function dropUnlinked(tx: OrgTx, trackerId: string): Promise<number
   return rows.length
 }
 
+/** The same for one link that was just taken away: at once, and also where the project of its ticket is off or not connected any more, for an item can follow another ticket only then. */
+export async function unpair(tx: OrgTx, linkId: string): Promise<boolean> {
+  return (await tx.named('trackers.pairs.drop_one')`delete from tracker_links where org_id = ${tx.orgId} and link_id = ${linkId} returning 1`).length > 0
+}
+
 /** Makes a pair for each of these links whose ticket is copied and in no pair; the ticket is found by its key, or one it had before. */
 export async function addPairs(tx: OrgTx, tracker: Pick<TrackerRow, 'id' | 'projectId'>, links: ReadonlyArray<{ id: string; itemId: string; key: string }>, now: Date): Promise<number> {
   if (links.length === 0) return 0

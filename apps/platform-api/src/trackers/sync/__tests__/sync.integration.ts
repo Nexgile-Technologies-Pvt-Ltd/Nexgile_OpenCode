@@ -79,9 +79,34 @@ describe('pairs', () => {
     const gone = (await read(a)).links.find((l) => l.kind === 'external' && l.ref.url === at(keys[0]!))
     expect((await call(P.owner, 'DELETE', `${itemPath(a)}/links/${gone!.id}`)).status).toBeLessThan(300)
     expect((await read(a)).ticket).toBeUndefined()
-    await untilRead(id)
+    await settleAll()
     expect([(await read(a)).ticket?.key, (await read(b)).ticket?.key]).toEqual([keys[1], keys[0]])
     expect((await read(b)).title).toBe('Ticket 1')
+  })
+
+  test('from one Jira to another: once the ticket of the old one is unlinked, the item follows the new one, also when the old one is off or disconnected', async () => {
+    const { id, keys } = await shop(2)
+    const p = own.project('NEW', 'New shop')
+    const now = [p.addTicket({ title: 'Now here 1' }), p.addTicket({ title: 'Now here 2' })]
+    const next = await add(await connect('own'), p.id)
+    await drain(next.id)
+    const made = [await item({}, at(keys[0]!)), await item({}, at(keys[1]!))]
+    await on(id)
+    await on(next.id)
+    for (const [i, key] of made.entries()) await link(key, `https://jira.fabrikam.test/tracker/browse/${now[i]}`)
+    await settleAll()
+    expect(await Promise.all(made.map(async (key) => (await read(key)).ticket?.key))).toEqual(keys)
+    const unlink = async (key: string, url: string) => {
+      const old = (await read(key)).links.find((l) => l.kind === 'external' && l.ref.url === url)
+      expect((await call(P.owner, 'DELETE', `${itemPath(key)}/links/${old!.id}`)).status).toBeLessThan(300)
+      await settleAll()
+    }
+    await set(id, { on: false })
+    await unlink(made[0]!, at(keys[0]!))
+    expect(await read(made[0]!)).toMatchObject({ title: 'Now here 1', ticket: { key: now[0], there: true } })
+    expect((await call(P.owner, 'DELETE', `${one(id)}?copy=keep`)).status).toBeLessThan(300)
+    await unlink(made[1]!, at(keys[1]!))
+    expect(await read(made[1]!)).toMatchObject({ title: 'Now here 2', ticket: { key: now[1], there: true } })
   })
 
   test('a ticket that is deleted or moved: the pair says so, nothing changes by itself, the fields are free; it can come back', async () => {

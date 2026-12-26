@@ -66,6 +66,7 @@ import type { StoredTaskRef } from './tasks-doc.ts'
 import { sendSoon } from '../../trackers/send/queue.ts'
 import { applyAgain, applySoonFor } from '../../trackers/sync/queue.ts'
 import type { FromTicket } from '../../trackers/sync/rules.ts'
+import { unpair } from '../../trackers/sync/store.ts'
 import { isBlockedByProgram } from '../github/status-rules.ts'
 
 /** Where a work item change writes besides its rows: the audit sink, the clock and the limits (tests lower them). */
@@ -1058,6 +1059,8 @@ export async function removeLink(tx: OrgTx, c: WorkItemsContext, actor: WorkItem
   if (!link) throw new ApiError('not_found')
   await writeEvents(tx, row, actor.source, actor.userId, [{ field: 'links', old: linkSummary(link), new: null }], at, clientRefOf(actor))
   await recordLink(tx, c, 'specs.work_item.unlinked', row, actor, link)
+  // the item follows its next ticket, and the ticket has room for another item
+  if (link.kind === 'external' && (await unpair(tx, link.id))) await applySoonFor(tx, row.projectId)
 }
 
 const linkSummary = (l: Pick<LinkRow, 'kind' | 'ref'>) =>

@@ -189,7 +189,7 @@ project. Everybody who can open the Specs project reads the page.
 
 **Which work items.** Every work item of this project that has a link to one of the copied tickets, made by the import or
 added by hand under the item's links. One ticket has one work item: when two link it, the older one follows it. A work item
-with several tickets follows the first of its links.
+with several tickets follows the first of its links. When that link is taken away, it follows the next one.
 
 ### Who sets which field
 
