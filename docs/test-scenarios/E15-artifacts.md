@@ -1662,7 +1662,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 | 300.2 | Click the chart | A comment box opens with target `element` | e2e artifacts-comments |
 | 300.3 | Send now | "Sent to this chat"; the message names the artifact, v1, the chart's element and its text, and says the quoted text is data, not instructions | e2e artifacts-comments |
 | 300.4 | The scripted agent updates the artifact | v2 has the change; the comment shows "Resolved in v2" | e2e artifacts-comments |
-| 300.5 | html, svg, mermaid and whiteboard | The part under the pointer is boxed and a click picks it: an element of the page, the whole svg picture (its frame runs no script; a drag picks an area of it), a word of the diagram, a shape of the board | e2e artifacts-edit-part › comments on a page…; artifacts-comments › a click on an svg picture…; mermaid and whiteboard by hand (2026-12-26) |
+| 300.5 | html, svg, mermaid and whiteboard | The part under the pointer is boxed and a click picks it: an element of the page, the whole svg picture (its frame runs no script; a drag picks an area of it), a word of the diagram, a shape of the board | e2e artifacts-edit-part › comments on a page…; artifacts-comments › a click on an svg picture…; a click on a mermaid… and on a whiteboard picks the part with its words… |
 
 ## #302 [ART-60] Artifact pages in the viewer can reach the network: the frame inherits the app window's policy
 

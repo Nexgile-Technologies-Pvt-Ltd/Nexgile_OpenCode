@@ -519,3 +519,55 @@ test('ART-40: a click on an svg picture picks the picture, a drag an area of it'
     await llm.close()
   }
 })
+
+// The two types the comment layer draws itself (300.5): a word of a diagram and a shape of a board are picked by a click
+for (const { type, name, content, word } of [
+  { type: 'mermaid', name: 'Release steps', content: 'flowchart LR\n  Freeze --> Check --> Ship', word: 'Check' },
+  {
+    type: 'whiteboard', name: 'Retro board', word: 'Do better',
+    content: JSON.stringify({ nodes: [{ id: 'a', kind: 'sticky', x: 0, y: 0, text: 'Went well' }, { id: 'b', kind: 'sticky', x: 260, y: 0, text: 'Do better' }], edges: [{ id: 'e', from: 'a', to: 'b' }] }),
+  },
+]) {
+  test(`ART-40: a click on a ${type} picks the part with its words, and the comment names it to the agent`, async ({ launch }) => {
+    test.setTimeout(180_000)
+    llm = await startFakeLlmServer({
+      reply: 'Noted.',
+      respond: (body: any): FakeTurn | undefined => {
+        if (lastMessageRole(body) === 'user' && lastUserText(body).includes('MAKE_PICTURE')) {
+          return { toolCalls: [{ name: T('create_artifact'), arguments: { type, name, description: 'A picture of the shop.', icon: 'workflow', content } }] }
+        }
+        return undefined
+      },
+    })
+    try {
+      const { app, window, pageErrors } = await launch()
+      await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
+      await setUpFakeModel(window, llm)
+      await composer(window).click()
+      await window.keyboard.type('Draw it MAKE_PICTURE')
+      await window.keyboard.press('Enter')
+      const panel = window.getByTestId('artifact-side-panel')
+      await expect(panel).toBeVisible({ timeout: 90_000 })
+      const part = panel.getByText(word, { exact: true }).first()
+      await expect(part).toBeVisible({ timeout: 30_000 })
+
+      await panel.getByTestId('artifact-comments-toggle').click()
+      const at = (await part.boundingBox())!
+      const middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 }
+      await window.mouse.move(middle.x, middle.y)
+      await expect(panel.getByTestId('artifact-comment-box')).toBeVisible()
+      await window.mouse.click(middle.x, middle.y)
+      const box = panel.getByTestId('artifact-comment-composer')
+      await expect(box).toHaveAttribute('data-target-kind', 'element')
+      await expect(box).toContainText(word)
+      await box.getByTestId('artifact-comment-input').fill('Say who does this')
+      const before = llm.requests.length
+      await box.getByTestId('artifact-comment-send').click()
+      const sent = () => llm.requests.slice(before).map(r => lastUserText(r.body)).find(text => text.includes('Say who does this')) ?? ''
+      await expect.poll(sent, { timeout: 60_000 }).toContain(word)
+      expect(pageErrors).toEqual([])
+    } finally {
+      await llm.close()
+    }
+  })
+}
