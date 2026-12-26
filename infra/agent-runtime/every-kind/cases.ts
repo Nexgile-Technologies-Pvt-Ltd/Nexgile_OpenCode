@@ -34,6 +34,8 @@ export interface Around {
   oldAnswersWithErrors?: boolean
   /** Programs are killed, and the database goes away (./bad-day.ts): whoever gets no answer asks once more, and an operator lets go again what failed. */
   isBadDay?: boolean
+  /** What people and other systems add to their words about a case, such as a name. */
+  words?: (place: Place) => string
 }
 
 export class OpenCases {
@@ -234,7 +236,8 @@ export class OpenCases {
 
   private wayOf(one: Case): Pick<Case, 'moves' | 'expected'> {
     const { id, place } = one
-    const came = { amount: '11.00', note: 'It came.' }
+    const say = (words: string) => (this.around.words ? `${words} ${this.around.words(place)}` : words)
+    const came = { amount: '11.00', note: say('It came.') }
     switch (place) {
       case 'time':
         return { moves: [], expected: { output: { refundId: `rf-${id}/time` }, paid: { time: ['10.00'] } } }
@@ -245,7 +248,7 @@ export class OpenCases {
           const { file } = await this.post('lead', `/questions/${question}/files?field=paper&name=paper.pdf&type=application/pdf`, PDF, ({ outcome }) => outcome === 'taken')
           return { paper: file.id }
         }
-        return { moves: [this.answer(one, { way: 'part', number: '7', day: '2026-12-24', words: 'Because.' }, paper)], expected: { output: { way: 'part', number: '7', day: '2026-12-24', words: 'Because.' }, paid: { form: ['15.00'] } } }
+        return { moves: [this.answer(one, { way: 'part', number: '7', day: '2026-12-24', words: say('Because.') }, paper)], expected: { output: { way: 'part', number: '7', day: '2026-12-24', words: say('Because.') }, paid: { form: ['15.00'] } } }
       }
       case 'rule':
         return { moves: [this.answer(one, { amount: '13.00' })], expected: { output: { amount: '13.00' }, paid: { rule: ['13.00'] } } }
@@ -260,15 +263,15 @@ export class OpenCases {
         return { moves: parts.map(({ key, amount }) => this.event(key, { amount })), expected: { output: { all: parts.map(({ key, amount }) => ({ amount, refundId: `rf-${id}/${key}` })) }, paid: Object.fromEntries(parts.map(({ key, amount }) => [key, [amount]])) } }
       }
       case 'rounds':
-        return { moves: [this.answer(one, { way: 'no', words: 'First.' }), this.answer(one, { way: 'no', words: 'Second.' }), this.answer(one, { way: 'yes', words: 'Third.' })], expected: { output: { words: 'Third.' }, paid: { rounds: ['12.00'] } } }
+        return { moves: [this.answer(one, { way: 'no', words: say('First.') }), this.answer(one, { way: 'no', words: say('Second.') }), this.answer(one, { way: 'yes', words: say('Third.') })], expected: { output: { words: say('Third.') }, paid: { rounds: ['12.00'] } } }
       case 'beside':
-        return { moves: [this.event(id, came), this.answer(one, { words: 'Yes.' })], expected: { output: { words: 'Yes.', amount: '11.00' }, paid: { a: ['1.00'], b: ['2.00'], c: ['3.00'], beside: ['11.00'] } } }
+        return { moves: [this.event(id, came), this.answer(one, { words: say('Yes.') })], expected: { output: { words: say('Yes.'), amount: '11.00' }, paid: { a: ['1.00'], b: ['2.00'], c: ['3.00'], beside: ['11.00'] } } }
       case 'changed': {
         const change = async () => {
           this.company.setAmount(id, '45.00')
           return {}
         }
-        return { moves: [this.answer(one, { words: 'Pay it.' }, change)], expected: { output: { amount: '45.00', words: 'Pay it.' }, paid: { changed: ['45.00'] } } }
+        return { moves: [this.answer(one, { words: say('Pay it.') }, change)], expected: { output: { amount: '45.00', words: say('Pay it.') }, paid: { changed: ['45.00'] } } }
       }
       case 'failed':
         return {

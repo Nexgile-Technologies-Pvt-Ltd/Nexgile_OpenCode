@@ -44,4 +44,4 @@ A record holds names. The file is outside of the Runtime then, and yours to prot
 | Why was nobody asked? | Because no rule asked for it. The rule stands at the decision with its version. Too few people are asked? Tell the [expert](expert.md): that is a new version |
 | What did the agent know? | The data with its time. When it was read again before the action, both stand there |
 | How long is this kept? | For ever, unless the settings of the area say a number of days. A shorter time holds a week after it was set, and the record of the area says when it was changed ([How long it stays](../record.md#how-long-it-stays)) |
-| Somebody wants their data deleted | Whoever may use the server can delete the personal data of one case with a command. What was done and which employee decided stays: [how](../record.md#delete-the-personal-data-of-one-case) |
+| A customer asks what is stored about them, or wants it deleted | Whoever may use the server finds the cases by a name, an address or a number, copies them and deletes their personal data, each with a command. What was done and which employee decided stays: [how](../record.md#when-a-person-asks-for-their-data) |

@@ -18,7 +18,7 @@ docker run --rm -v /etc/nexgile-agents:/etc/nexgile-agents:ro nexgile/agent-runt
 | `run` | Starts the Runtime. It ends at SIGTERM or Ctrl+C |
 | `check` | Reads the settings and says everything that is wrong with them. Changes nothing |
 | `migrate` | Brings the tables up to date, with the login of the database's owner |
-| `record` | Checks and exports the record of the runs, and deletes the personal data of a case: [record.md](record.md) |
+| `record` | Checks and exports the record of the runs, finds the cases of a person, and deletes the personal data of a case: [record.md](record.md) |
 | `stops` | Stops a run, an agent, a tool or everything, lists what is stopped, and lets it go on, also when the sign-in service or the Runtime is down: [stops.md](stops.md#how-to-stop-something) |
 | `recovery` | After the database came back from a backup: says what waits, and opens an area again, also without the Console: [restore.md](restore.md#what-an-operator-does) |
 | `studio` | Connects this Runtime with Nexgile Studio, says how the connection is, and ends it ([connect-studio.md](connect-studio.md#pair-a-runtime)) |

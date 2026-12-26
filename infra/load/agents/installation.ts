@@ -391,12 +391,12 @@ export class Installation {
     }
   }
 
-  /** Runs one command of the program with the settings of the installation, such as `record check`. */
-  command(args: string[], from = this.options.from): { status: number | null; said: string } {
+  /** Runs one command of the program with the settings of the installation, such as `record check`. `input`: what stands on its standard input. */
+  command(args: string[], from = this.options.from, input = ''): { status: number | null; said: string } {
     const place = [...this.places.values()].at(-1)!
     const env = this.environment(place)
     const [first, ...rest] = [...(from ? inContainer({ ...place, port: 0, from }, env, ...args) : ['bun', '--no-env-file', join(REPO, 'apps/agent-runtime/src/main.ts'), ...args]), '--settings', place.settings]
-    const { status, stdout, stderr } = spawnSync(first!, rest, { cwd: place.folder, encoding: 'utf8', env })
+    const { status, stdout, stderr } = spawnSync(first!, rest, { cwd: place.folder, encoding: 'utf8', env, input })
     return { status, said: stdout + stderr }
   }
 

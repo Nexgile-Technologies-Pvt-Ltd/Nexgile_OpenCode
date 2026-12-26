@@ -1,38 +1,50 @@
-/** `record check`, `record export`, `record forget` and `record key`: what auditors and administrators do with the record. */
-import { open, rm } from 'node:fs/promises'
+/** `record check`, `record export`, `record find`, `record forget` and `record key`: what auditors and administrators do with the record. */
+import { mkdir, open, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
-import { CaseIsOpen, createRecordVerifier, deletePersonalData, exportRecords, type RecordProblem, SIGNING_KEY_BYTES, signersOf, verifyArea, verifyRecord } from '@nexgile/agent-runtime/record'
+import {
+  CannotDecrypt, type CaseCopy, CaseIsOpen, createRecordVerifier, deletePersonalData, exportCase, exportRecords, type ExportCount, fileNameFor, findCases, type FoundCase, type FoundPlace, type PersonText, personText, type RecordProblem,
+  SIGNING_KEY_BYTES, signersOf, TextTooShort, verifyArea, verifyRecord,
+} from '@nexgile/agent-runtime/record'
 import { listAreas, openStore, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
+import { written } from '@nexgile/agent-spec/signs'
 import type { Output } from './main.ts'
 import type { Environment } from './models-part.ts'
 import { objectsForCommand } from './objects-part.ts'
 import type { Settings } from './settings.ts'
 
 export const RECORD_USAGE = `Usage: record check --area <area> [--run <run>] [--public-key <key>]…
-       record export --area <area> [--run <run>] [--with-personal-data] --out <file>
-       record forget --area <area> --case <case> --reason <why>
+       record export --area <area> [--run <run> | --case <case>] [--with-personal-data] --out <file>
+       record export --area <area> --case <case> --with-personal-data --files <new folder> --out <file>
+       record find [--area <area>]… [--text <name, address or number>]…
+       record forget --area <area> --case <case>… --reason <why>
        record key
-Each takes --settings <file> too.`
+Each takes --settings <file> too. Without --text, find reads the texts from the standard input, one on each line.`
 
 const text = { type: 'string' } as const
+const texts = { type: 'string', multiple: true } as const
 const OPTIONS = {
-  check: { area: text, run: text, 'public-key': { type: 'string', multiple: true } },
-  export: { area: text, run: text, out: text, 'with-personal-data': { type: 'boolean' } },
-  forget: { area: text, case: text, reason: text },
+  check: { area: text, run: text, 'public-key': texts },
+  export: { area: text, run: text, case: text, out: text, files: text, 'with-personal-data': { type: 'boolean' } },
+  find: { area: texts, text: texts },
+  forget: { area: text, case: texts, reason: text },
   key: {},
 } as const
-const NEEDED: Record<What, readonly string[]> = { check: ['area'], export: ['area', 'out'], forget: ['area', 'case', 'reason'], key: [] }
+const NEEDED: Record<What, readonly string[]> = { check: ['area'], export: ['area', 'out'], find: [], forget: ['area', 'case', 'reason'], key: [] }
 type What = keyof typeof OPTIONS
 
 export interface RecordCommand {
   what: What
   settings?: string
-  area: string
+  /** Of `find` none: all of them. */
+  areas: string[]
   run?: string
-  case?: string
+  cases: string[]
+  texts: string[]
   reason?: string
   out?: string
+  files?: string
   withPersonalData: boolean
   publicKeys: string[]
 }
@@ -47,13 +59,18 @@ export function readRecordCommand(args: string[]): RecordCommand | null {
   } catch {
     return null
   }
-  if (NEEDED[what as What].some((name) => typeof values[name] !== 'string' || values[name] === '')) return null
-  const { 'public-key': publicKeys = [], 'with-personal-data': withPersonalData = false, ...others } = values
-  return { what: what as What, area: '', publicKeys, withPersonalData, ...others } as RecordCommand
+  if (Object.values(values).flat().includes('') || NEEDED[what as What].some((name) => values[name] === undefined)) return null
+  const { 'public-key': publicKeys = [], 'with-personal-data': withPersonalData = false, area = [], case: cases = [], text: given = [], ...others } = values
+  const isCase = [cases].flat().length > 0
+  // the files belong to one case, and their names are personal data
+  if (what === 'export' && ((others.run !== undefined && isCase) || (others.files !== undefined && !(isCase && withPersonalData)))) return null
+  return { what: what as What, areas: [area].flat(), cases: [cases].flat(), texts: given, publicKeys, withPersonalData, ...others } as RecordCommand
 }
 
 const number = (value: number): string => value.toLocaleString('en')
 const count = (value: number, one: string): string => `${number(value)} ${one}${value === 1 ? '' : 's'}`
+/** A name that somebody outside gave: in one line, and with the signs that nobody sees written out. */
+const shown = (text: string): string => written(JSON.stringify(text))
 
 /** Runs the command; the answer is the exit code. 1: the record is wrong, or there is nothing of that name. */
 export async function recordCommand(command: RecordCommand, settings: Settings, output: Output, env: Environment): Promise<number> {
@@ -70,8 +87,10 @@ export async function recordCommand(command: RecordCommand, settings: Settings, 
   const { values, copies } = await objectsForCommand(settings, env)
   const store = await openStore({ url: settings.database.url, objects: values, connections: Math.min(settings.database.connections, 6) })
   try {
-    if (!(await store.asAdministrator(listAreas, 'record.areas')).some(({ id }) => id === command.area)) {
-      output.err(`There is no area ${JSON.stringify(command.area)}`)
+    const areas = (await store.asAdministrator(listAreas, 'record.areas')).map(({ id }) => id)
+    const unknown = command.areas.find((area) => !areas.includes(area))
+    if (unknown !== undefined) {
+      output.err(`There is no area ${JSON.stringify(unknown)}`)
       return 1
     }
     switch (command.what) {
@@ -79,6 +98,8 @@ export async function recordCommand(command: RecordCommand, settings: Settings, 
         return await check(store, copies, command, publicKeys.length > 0 ? publicKeys : signers.map((signer) => signer.publicKey), output)
       case 'export':
         return await exportTo(store, command, settings, output)
+      case 'find':
+        return await find(store, { ...command, areas: command.areas.length > 0 ? command.areas : areas }, settings, output)
       case 'forget':
         return await forget(store, command, settings, output)
     }
@@ -87,7 +108,7 @@ export async function recordCommand(command: RecordCommand, settings: Settings, 
   }
 }
 
-async function check(store: Store, copies: ObjectStore | null, { area: areaId, run: runId }: RecordCommand, publicKeys: Uint8Array[], output: Output): Promise<number> {
+async function check(store: Store, copies: ObjectStore | null, { areas: [areaId = ''], run: runId }: RecordCommand, publicKeys: Uint8Array[], output: Output): Promise<number> {
   const options = { store, verifier: createRecordVerifier(publicKeys), ...(copies ? { copies } : {}) }
   const say = (problems: RecordProblem[]): number => {
     for (const { message } of problems) output.err(message)
@@ -108,27 +129,54 @@ async function check(store: Store, copies: ObjectStore | null, { area: areaId, r
   return say(found.problems)
 }
 
-async function exportTo(store: Store, { area: areaId, run: runId, out, withPersonalData }: RecordCommand, { encryptionKeys }: Settings, output: Output): Promise<number> {
-  // a file that is there stays as it is, and only its owner can read the new one
-  const file = await open(out!, 'wx', 0o600).catch((err: NodeJS.ErrnoException) => err)
-  if (file instanceof Error) {
-    output.err(`${out}: ${file.code === 'EEXIST' ? 'is there already' : `cannot be written (${file.code ?? 'unknown error'})`}`)
+async function exportTo(store: Store, { areas: [areaId = ''], run: runId, cases: [caseId], out, files, withPersonalData }: RecordCommand, { encryptionKeys: keys }: Settings, output: Output): Promise<number> {
+  const cannot = (path: string, { code }: NodeJS.ErrnoException): number => {
+    output.err(`${path}: ${code === 'EEXIST' ? 'is there already' : `cannot be written (${code ?? 'unknown error'})`}`)
     return 1
   }
+  // what is there stays as it is, and only its owner can read the new one
+  const file = await open(out!, 'wx', 0o600).catch((err: NodeJS.ErrnoException) => err)
+  if (file instanceof Error) return cannot(out!, file)
+  /** Half an export looks like a whole one. */
+  const takeBack = async () => {
+    await file.close().catch(() => {})
+    await rm(out!, { force: true })
+  }
+  if (files !== undefined) {
+    const folder = await mkdir(files, { mode: 0o700 }).catch((err: NodeJS.ErrnoException) => err)
+    if (folder instanceof Error) {
+      await takeBack()
+      return cannot(files, folder)
+    }
+  }
+  const undo = async () => {
+    await takeBack()
+    if (files !== undefined) await rm(files, { recursive: true, force: true })
+  }
+  const saveFile = files === undefined ? undefined : async (one: Parameters<typeof fileNameFor>[0], bytes: Uint8Array) => {
+    const name = fileNameFor(one)
+    await writeFile(join(files, name), bytes, { flag: 'wx', mode: 0o600 })
+    return name
+  }
+  const write = async (line: string) => void (await file.write(line))
   try {
-    const done = await exportRecords({ store, ...(withPersonalData ? { keys: encryptionKeys } : {}) }, { areaId, ...(runId === undefined ? {} : { runId }) }, async (line) => void (await file.write(line)))
+    const scope = { areaId, ...(runId === undefined ? {} : { runId }), ...(caseId === undefined ? {} : { caseId }) }
+    const copy = caseId !== undefined && withPersonalData ? await exportCase({ store, keys }, { areaId, caseId }, write, saveFile) : null
+    const done: ExportCount = copy ?? (caseId !== undefined && withPersonalData ? { runs: 0, events: 0, areaEvents: 0, lists: 0 } : await exportRecords({ store, ...(withPersonalData ? { keys } : {}) }, scope, write))
     await file.close()
-    if (runId !== undefined && done.runs === 0) {
-      await rm(out!)
-      output.err(`There is no run ${JSON.stringify(runId)} in the area ${JSON.stringify(areaId)}`)
+    if ((runId ?? caseId) !== undefined && done.runs === 0) {
+      await undo()
+      output.err(`There is no ${runId === undefined ? 'case' : 'run'} ${JSON.stringify(runId ?? caseId)} in the area ${JSON.stringify(areaId)}`)
       return 1
     }
     output.out(`${out}: ${count(done.runs, 'run')} with ${count(done.events, 'event')}, ${count(done.areaEvents, 'event')} of the area, ${count(done.lists, 'signed list')}. ${withPersonalData ? 'It has personal data in it.' : 'It has no personal data in it.'}`)
-    return 0
+    return copy ? sayFiles(copy, files, output) : 0
   } catch (err) {
-    // half an export looks like a whole one
-    await file.close().catch(() => {})
-    await rm(out!, { force: true })
+    await undo()
+    if (err instanceof CannotDecrypt) {
+      output.err(`${out}: the export did not come to its end, and the file is deleted again. ${err.message}`)
+      return 1
+    }
     const code = (err as NodeJS.ErrnoException).code
     if (code !== 'ENOSPC' && code !== 'EIO' && code !== 'EFBIG') throw err
     output.err(`${out}: the export did not come to its end (${code}), and the file is deleted again`)
@@ -136,18 +184,114 @@ async function exportTo(store: Store, { area: areaId, run: runId, out, withPerso
   }
 }
 
-async function forget(store: Store, { area: areaId, case: caseId, reason }: RecordCommand, settings: Settings, output: Output): Promise<number> {
-  try {
-    const runs = await deletePersonalData({ store, clock: systemClock, keys: settings.encryptionKeys }, areaId, caseId!, { actor: { kind: 'system' }, reason: reason! })
-    if (runs === null) {
-      output.err(`There is no case ${JSON.stringify(caseId)} in the area ${JSON.stringify(areaId)}`)
-      return 1
+function sayFiles({ files, hiddenValues, lostFiles }: CaseCopy, folder: string | undefined, output: Output): number {
+  if (hiddenValues > 0) output.out(`It says what ${count(hiddenValues, 'sign')} of hidden values stand for. Keys and passwords are named and not given out.`)
+  if (files > 0) output.out(folder === undefined ? `People gave ${count(files, 'file')} with their answers. For their contents, give the command once more with --files <new folder>.` : `${folder}: ${count(files - lostFiles.length, 'file')} that people gave with their answers.`)
+  for (const name of lostFiles) output.err(`The object store does not have the file ${shown(name)} any more, or it was changed there.`)
+  return lostFiles.length === 0 ? 0 : 1
+}
+
+async function find(store: Store, { areas, texts: given }: RecordCommand, { encryptionKeys: keys }: Settings, output: Output): Promise<number> {
+  if (given.length === 0 && process.stdin.isTTY) output.err('Write what you look for, one text on each line, and end with Ctrl+D.')
+  const wanted = given.length > 0 ? given : (await Bun.stdin.text()).split(/\r?\n/).filter((line) => line.trim() !== '')
+  const looked: PersonText[] = []
+  for (const [i, one] of wanted.entries()) {
+    try {
+      looked.push(personText(one))
+    } catch (err) {
+      if (!(err instanceof TextTooShort)) throw err
+      output.err(`Text ${i + 1}: ${err.message}.`)
+      return 2
     }
-    output.out(`The personal data of the case is deleted, in ${count(runs.length, 'run')}. Files and what the engine kept go within a minute, by the running program.`)
-    return 0
-  } catch (err) {
-    if (!(err instanceof CaseIsOpen)) throw err
-    output.err(err.message)
-    return 1
   }
+  if (looked.length === 0) {
+    output.err('There is nothing to look for: give a name, an address or a number with --text, or on the standard input.')
+    return 2
+  }
+
+  const found: FoundCase[] = []
+  let [runs, notRead, said] = [0, 0, performance.now()]
+  for (const area of areas) {
+    const seen = await findCases({ store, keys }, area, looked, {
+      found: (one) => {
+        found.push({ ...one, places: [] })
+        for (const line of linesOf(one, looked.length > 1)) output.out(line)
+      },
+      notRead: ({ caseId, runId, what, message }) => {
+        // each of a thousand says the same
+        if (++notRead <= 20) output.err(`Not read: ${what} of the run ${runId}, case ${caseId}. ${message}`)
+      },
+      progress: ({ runs: read, ofRuns }) => {
+        if (performance.now() - said < 10_000) return
+        said = performance.now()
+        output.err(`${area}: ${number(read)} of ${number(ofRuns)} runs`)
+      },
+    })
+    runs += seen.runs
+    if (seen.areaEvents.length > 0) output.out(`The record of the area ${area} has it too, in ${named('event', seen.areaEvents)}. Nobody can take it from there.`)
+  }
+  const [open, gone] = [found.filter(({ openRuns }) => openRuns > 0).length, found.filter(({ isForgotten }) => isForgotten).length]
+  output.out(`${count(found.length, 'case')} in ${count(areas.length, 'area')}, out of ${count(runs, 'run')}.${open > 0 ? ` Not over yet: ${number(open)}.` : ''}${gone > 0 ? ` Deleted already: ${number(gone)}.` : ''}`)
+  if (notRead > 0) output.err(`${count(notRead, 'place')} could not be read, so nobody knows whether there is more.`)
+  return notRead === 0 ? 0 : 1
+}
+
+const MOST_NUMBERS = 10
+const named = (one: string, numbers: readonly number[]): string => `${one}${numbers.length === 1 ? '' : 's'} ${numbers.slice(0, MOST_NUMBERS).map(number).join(', ')}${numbers.length > MOST_NUMBERS ? ' and more' : ''}`
+const dayOf = (time: Date): string => time.toISOString().slice(0, 10)
+
+/** The case first, so that a script can take the ids, and then where it stands. */
+function linesOf(one: FoundCase, isOneOfSeveral: boolean): string[] {
+  const { areaId, caseId, key, package: name, workflow, runs, openRuns, from, to } = one
+  const state = one.isForgotten ? 'its personal data was deleted' : openRuns > 0 ? `${number(openRuns)} not over yet` : 'over'
+  const days = dayOf(from) === dayOf(to) ? dayOf(from) : `${dayOf(from)} to ${dayOf(to)}`
+  return [
+    `${caseId}  ${areaId}  ${name}/${workflow}${one.isTry ? ' (a try)' : ''}  ${shown(key)}`,
+    `    ${count(runs, 'run')}, ${days}, ${state}${isOneOfSeveral ? `. Has ${named('text', one.texts.map((at) => at + 1))}` : ''}`,
+    ...placesOf(one.places).map((place) => `    ${place}`),
+    ...(one.morePlaces > 0 ? [`    and ${count(one.morePlaces, 'more place')}`] : []),
+  ]
+}
+
+const ROWS: Record<Extract<FoundPlace, { in: 'row' }>['what'], string> = {
+  run: 'what the run was given or gave', step: 'the step', action: 'the action', approval: 'the approval', question: 'the question', answer: 'the answer of a person', file: 'the name of the file', read: 'the question of the read', wait: 'what this step waits for',
+  sender: 'the event or request that a sender named so', note: 'a note about two sources, for',
+}
+
+function placesOf(places: readonly FoundPlace[]): string[] {
+  const events = new Map<string, number[]>()
+  const lines: string[] = []
+  for (const place of places) {
+    if (place.in === 'event') {
+      const numbers = events.get(place.runId)
+      if (numbers) numbers.push(place.number)
+      else {
+        events.set(place.runId, [place.number])
+        lines.push(place.runId)
+      }
+    } else if (place.in === 'key') lines.push('the key of the case')
+    else if (place.in === 'hidden') lines.push(`the hidden value ${place.sign}`)
+    else if (place.in === 'name') lines.push(`the name of the run ${place.runId}`)
+    else lines.push(`${ROWS[place.what]}${place.what === 'run' ? '' : ` ${place.name}`}, run ${place.runId}`)
+  }
+  return lines.map((line) => (events.has(line) ? `${named('event', events.get(line)!)} of the run ${line}` : line))
+}
+
+async function forget(store: Store, { areas: [areaId = ''], cases, reason }: RecordCommand, settings: Settings, output: Output): Promise<number> {
+  let failed = 0
+  for (const caseId of new Set(cases)) {
+    try {
+      const runs = await deletePersonalData({ store, clock: systemClock, keys: settings.encryptionKeys }, areaId, caseId, { actor: { kind: 'system' }, reason: reason! })
+      if (runs !== null) {
+        output.out(`${caseId}: the personal data of the case is deleted, in ${count(runs.length, 'run')}. Files and what the engine kept go within a minute, by the running program.`)
+        continue
+      }
+      output.err(`There is no case ${JSON.stringify(caseId)} in the area ${JSON.stringify(areaId)}`)
+    } catch (err) {
+      if (!(err instanceof CaseIsOpen)) throw err
+      output.err(err.message)
+    }
+    failed++
+  }
+  return failed === 0 ? 0 : 1
 }

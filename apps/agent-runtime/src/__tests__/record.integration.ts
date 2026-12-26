@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { Claim, Clock, RunScope } from '@nexgile/agent-runtime/contracts'
 import { PostgresLedger } from '@nexgile/agent-runtime/ledger'
-import { FolderObjects, getRun, listTroubles, moveRun, sha256 } from '@nexgile/agent-runtime/store'
+import { addQuestion, addQuestionFile, FolderObjects, getRun, listTroubles, moveRun, putPerson, sha256 } from '@nexgile/agent-runtime/store'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
 import { enginePart } from '../engine-part.ts'
 import { main } from '../main.ts'
@@ -117,7 +117,7 @@ test('it signs, copies and deletes what is too old at its start; the commands ch
 
   // the command forgets, and the running program deletes what only it can reach
   expect(await inEngine(young.runId)).toBe(1)
-  expect((await command('forget', '--area', 'finance', '--case', young.caseId, '--reason', 'Request 17')).out).toEqual(['The personal data of the case is deleted, in 1 run. Files and what the engine kept go within a minute, by the running program.'])
+  expect((await command('forget', '--area', 'finance', '--case', young.caseId, '--reason', 'Request 17')).out).toEqual([`${young.caseId}: the personal data of the case is deleted, in 1 run. Files and what the engine kept go within a minute, by the running program.`])
   const next = await t.start({ parts: partsWith(({ settings, store, engine, log }) => recordPart({ settings, store, engine, log, clock: quick }, new FolderObjects(join(t.folder, 'lists')))) })
   const open = await addTestRun(next.runtime.store, 'finance', { releaseId: release })
   await until('the engine forgets it', async () => (await inEngine(young.runId)) === 0 && !existsSync(join(t.folder, 'objects/finance/runs', young.runId)))
@@ -127,7 +127,57 @@ test('it signs, copies and deletes what is too old at its start; the commands ch
   expect(await command('forget', '--area', 'finance', '--case', 'nowhere', '--reason', 'x')).toMatchObject({ code: 1, err: ['There is no case "nowhere" in the area "finance"'] })
   await next.stop()
   expect(await command('check', '--area', 'finance')).toMatchObject({ code: 0 })
-  for (const what of [['check'], ['export', '--out', file], ['forget', '--case', 'c', '--reason', 'r']]) expect(await command(what[0]!, '--area', 'nowhere', ...what.slice(1))).toEqual({ code: 1, out: [], err: ['There is no area "nowhere"'] })
+  for (const what of [['check'], ['export', '--out', file], ['find', '--text', ADA], ['forget', '--case', 'c', '--reason', 'r']]) expect(await command(what[0]!, '--area', 'nowhere', ...what.slice(1))).toEqual({ code: 1, out: [], err: ['There is no area "nowhere"'] })
+}, 60_000)
+
+test('the commands for a person who asks: find names the cases, export copies one with its files, forget takes several', async () => {
+  const program = await t.start({ parts: partsWith(() => ({ name: 'nothing', start: async () => {}, stop: async () => {} })) })
+  const { store } = program.runtime
+  const scope = await endedRun(program, 1)
+  const { caseId, runId } = scope
+  await t.owner`update cases set key = ${'Mail of Eva\u202e Sample\nnobody'} where id = ${caseId}`
+  const bytes = new TextEncoder().encode('a paper')
+  await store.objects.put(`finance/runs/${runId}/${sha256(bytes)}`, bytes)
+  const at = new Date()
+  await store.asAdministrator((tx) => putPerson(tx, { id: 'sam', issuer: 'https://id.example.com', subject: 's-1', email: 'sam@acme.test', name: 'Sam', at }))
+  await store.inArea('finance', async (tx) => {
+    await addQuestion(tx, { askedAt: at, remindAt: at, deadlineAt: at, remindStandInAt: null, endsAt: at, lastStep: null, standInAskedAt: null, id: `question-${runId}`, runId, requestKey: 'ask', title: 'Which paper?', request: { inline: {} }, role: 'operator', toPeople: null, standIn: null, about: null })
+    await addQuestionFile(tx, { id: 'file-1', questionId: `question-${runId}`, personId: 'sam', field: 'paper', name: '../Eva.pdf', type: 'application/pdf', digest: sha256(bytes), size: bytes.length, addedAt: at })
+  })
+  const days = [at.getTime() - DAY_MS, Date.now()].map((time) => new Date(time).toISOString().slice(0, 10))
+
+  const one = await command('find', '--area', 'finance', '--text', 'eva sample')
+  expect({ ...one, out: one.out.slice(0, -1) }).toEqual({ code: 0, err: [], out: [`${caseId}  finance  refunds/refund  "Mail of Eva[U+202E] Sample\\nnobody"`, `    1 run, ${days[0]}, over`, '    the key of the case'] })
+  expect(one.out.at(-1)).toMatch(/^1 case in 1 area, out of \d+ runs?\.$/)
+  const two = await command('find', '--text', 'nobody has this', '--text', ADA, '--text', 'Eva.pdf')
+  expect(two.out.slice(two.out.findIndex((line) => line.startsWith(caseId))).slice(1, 5)).toEqual([`    1 run, ${days[0]}, over. Has texts 2, 3`, `    events 1, 2 of the run ${runId}`, `    the name of the file file-1, run ${runId}`, expect.stringContaining('in 2 areas')])
+  expect(await command('find', '--text', ADA, '--text', '.*')).toEqual({ code: 2, out: [], err: ['Text 2: It needs at least 3 letters or digits, or 2 signs of a Chinese, Japanese or Korean name.'] })
+
+  const [file, files] = [join(t.folder, 'copy.jsonl'), join(t.folder, 'copy-files')]
+  const copy = (...more: string[]) => command('export', '--area', 'finance', '--out', file, ...more)
+  expect(await copy('--case', caseId, '--with-personal-data')).toEqual({ code: 0, err: [], out: [`${file}: 1 run with 2 events, 0 events of the area, 0 signed lists. It has personal data in it.`, 'People gave 1 file with their answers. For their contents, give the command once more with --files <new folder>.'] })
+  await rm(file)
+  expect(await copy('--case', caseId, '--with-personal-data', '--files', files)).toMatchObject({ code: 0, out: [expect.any(String), `${files}: 1 file that people gave with their answers.`] })
+  expect([await readdir(files), await readFile(join(files, 'file-1-Eva.pdf'), 'utf8'), statSync(files).mode & 0o777, statSync(join(files, 'file-1-Eva.pdf')).mode & 0o777]).toEqual([['file-1-Eva.pdf'], 'a paper', 0o700, 0o600])
+  await rm(file)
+  // what is there stays, and nothing is left of a copy that did not come to its end
+  expect(await copy('--case', caseId, '--with-personal-data', '--files', files)).toEqual({ code: 1, out: [], err: [`${files}: is there already`] })
+  expect([existsSync(file), await readdir(files)]).toEqual([false, ['file-1-Eva.pdf']])
+  await rm(files, { recursive: true })
+  expect(await copy('--case', 'nowhere', '--with-personal-data', '--files', files)).toEqual({ code: 1, out: [], err: ['There is no case "nowhere" in the area "finance"'] })
+  expect(await copy('--case', 'nowhere')).toEqual({ code: 1, out: [], err: ['There is no case "nowhere" in the area "finance"'] })
+  expect([existsSync(file), existsSync(files)]).toEqual([false, false])
+  expect((await copy('--case', caseId)).code).toBe(0)
+  expect(await readFile(file, 'utf8')).not.toMatch(/\bAda\b|Eva/)
+  await rm(file)
+  await rm(join(t.folder, 'objects/finance/runs', runId, sha256(bytes)))
+  expect(await copy('--case', caseId, '--with-personal-data', '--files', files)).toMatchObject({ code: 1, err: ['The object store does not have the file "../Eva.pdf" any more, or it was changed there.'] })
+
+  const other = await endedRun(program, 1)
+  const gone = await command('forget', '--area', 'finance', '--case', caseId, '--case', 'nowhere', '--case', other.caseId, '--case', caseId, '--reason', 'Request 17')
+  expect(gone).toEqual({ code: 1, out: [caseId, other.caseId].map((id) => expect.stringContaining(`${id}: the personal data of the case is deleted, in 1 run.`)), err: ['There is no case "nowhere" in the area "finance"'] })
+  expect((await command('find', '--text', 'eva sample', '--text', 'eva.pdf')).out).toEqual([expect.stringMatching(/^0 cases in 2 areas/)])
+  await program.stop()
 }, 60_000)
 
 test('a record that somebody changed is in the log and a trouble, once for each start, and the check names it', async () => {

@@ -36,17 +36,17 @@ export interface ExportCount {
 const EVENTS_AT_ONCE = 100
 
 /**
- * Writes the signed lists, the record of the area and the record of every run, or only that of one run. Each line has a
+ * Writes the signed lists, the record of the area and the record of every run, or only that of one run or of one case. Each line has a
  * `kind`: `list`, `area-event`, `run`, `run-event` or `record-deleted`. The line of a run whose record was deleted says so. When it is deleted while
  * its events are written, `record-deleted` comes after those that were still there. It waits for `write`, so a slow reader is not flooded.
  */
-export async function exportRecords(options: ExportOptions, scope: { areaId: string; runId?: string }, write: (line: string) => Promise<void> | void): Promise<ExportCount> {
+export async function exportRecords(options: ExportOptions, scope: { areaId: string; runId?: string; caseId?: string }, write: (line: string) => Promise<void> | void): Promise<ExportCount> {
   const { store } = options
-  const { areaId, runId } = scope
+  const { areaId, runId, caseId } = scope
   const count: ExportCount = { runs: 0, events: 0, areaEvents: 0, lists: 0 }
   const writeLine = (value: Json): Promise<void> | void => write(`${canonicalJson(value)}\n`)
 
-  if (runId === undefined) {
+  if (runId === undefined && caseId === undefined) {
     for (let after = 0; ; ) {
       const page = await store.inArea(areaId, (tx) => listRecordLists(tx, { after, limit: 100 }), 'record.export')
       if (page.length === 0) break
@@ -69,7 +69,7 @@ export async function exportRecords(options: ExportOptions, scope: { areaId: str
   }
 
   for (let after = ''; ; ) {
-    const runs = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { after, limit: 500, ...(runId === undefined ? {} : { runId }) }), 'record.export')
+    const runs = await store.inArea(areaId, (tx) => listRunRecordEnds(tx, { after, limit: 500, ...(runId === undefined ? {} : { runId }), ...(caseId === undefined ? {} : { caseId }) }), 'record.export')
     if (runs.length === 0) return count
     for (const run of runs) {
       after = run.runId

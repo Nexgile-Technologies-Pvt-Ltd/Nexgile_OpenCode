@@ -36,7 +36,10 @@ describe('the program', () => {
   })
 
   test('record: refuses what it does not know or what lacks something, and says how it is used', async () => {
-    const wrong = [[], ['fly'], ['toString'], ['check'], ['check', '--area', ''], ['check', '--area'], ['check', '--area', 'finance', '--out', 'x'], ['check', 'finance'], ['export', '--area', 'finance'], ['forget', '--area', 'finance', '--case', 'c'], ['key', '--area', 'finance']]
+    const wrong = [[], ['fly'], ['toString'], ['check'], ['check', '--area', ''], ['check', '--area'], ['check', '--area', 'finance', '--out', 'x'], ['check', 'finance'], ['export', '--area', 'finance'], ['forget', '--area', 'finance', '--case', 'c'], ['forget', '--area', 'finance', '--case', 'c', '--case', '', '--reason', 'r'], ['key', '--area', 'finance'],
+      ['find', 'Ada Example'], ['find', '--text', ''], ['find', '--case', 'c'], ['export', '--area', 'finance', '--out', 'x', '--run', 'r', '--case', 'c'],
+      // the files belong to one case, and their names are personal data
+      ['export', '--area', 'finance', '--out', 'x', '--with-personal-data', '--files', 'f'], ['export', '--area', 'finance', '--out', 'x', '--case', 'c', '--files', 'f']]
     for (const args of wrong) expect([args, await run(['record', ...args])]).toEqual([args, { code: 2, out: [], err: [RECORD_USAGE] }])
   })
 

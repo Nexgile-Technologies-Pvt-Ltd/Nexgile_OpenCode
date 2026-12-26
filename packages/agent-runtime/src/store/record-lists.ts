@@ -15,11 +15,13 @@ export interface RunRecordEnd {
   deletedBy: number | null
 }
 
-/** The ends of the records of all runs of the area, or of those with events that are on no list yet, by their ids. */
-export async function listRunRecordEnds(tx: AreaTx, page: { after?: string; limit?: number; runId?: string; onlyUnlisted?: boolean } = {}): Promise<RunRecordEnd[]> {
+/** The ends of the records of all runs of the area, of one run, of one case, or of those with events that are on no list yet, by their ids. */
+export async function listRunRecordEnds(tx: AreaTx, page: { after?: string; limit?: number; runId?: string; caseId?: string; onlyUnlisted?: boolean } = {}): Promise<RunRecordEnd[]> {
   const part = partOf(tx)
   const which = page.runId !== undefined
     ? part`and r.id = ${page.runId}`
+    : page.caseId !== undefined
+    ? part`and r.case_id = ${page.caseId}`
     : page.onlyUnlisted
       // Only their ids first, out of the small index that has no others. PostgreSQL does not always know how few they are, and asked for the
       // rows at once it goes through all runs that ever were. A record that was deleted was on a list to its end

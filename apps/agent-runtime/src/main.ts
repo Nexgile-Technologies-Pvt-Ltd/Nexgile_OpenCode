@@ -5,7 +5,7 @@
  *     bun run src/main.ts run        starts the Runtime, until it is told to stop (SIGTERM, Ctrl+C)
  *     bun run src/main.ts check      reads the settings and says everything that is wrong with them
  *     bun run src/main.ts migrate    brings the tables of the database up to date, with the login of its owner
- *     bun run src/main.ts record     checks and exports the record, and deletes the personal data of a case (record-command.ts)
+ *     bun run src/main.ts record     checks and exports the record, finds the cases of a person, and deletes the personal data of a case (record-command.ts)
  *     bun run src/main.ts stops      stops runs, agents or everything, and lets them go on, also when the sign-in service or the Runtime is down (stops-command.ts)
  *     bun run src/main.ts recovery   after the database came back from a backup: what waits, and the areas that are opened again (recovery-command.ts)
  *     bun run src/main.ts studio     connects this Runtime with Nexgile Studio, says how that is, and ends it (studio-command.ts)

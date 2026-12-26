@@ -41,8 +41,10 @@ import {
 } from '../../store/index.ts'
 import { CaseIsOpen, cleanUp, type DeletionOptions, deleteOldRecords, deletePersonalData, type ForgettingEngine, setRecordDays } from '../deletion.ts'
 import { exportRecords } from '../export.ts'
+import { findCases, type FoundCase } from '../find.ts'
 import { keepRecords } from '../keeper.ts'
 import { RecordLists } from '../lists.ts'
+import { personText } from '../person-text.ts'
 import { createRecordSigner, createRecordVerifier } from '../signing.ts'
 import { type CheckOptions, verifyArea, verifyRecord } from '../verify.ts'
 import { finished, type RecordWorld, recordWorld, step } from './db.ts'
@@ -291,6 +293,8 @@ const NOT_PERSONAL: Record<string, string> = {
   'budgets.*': 'how much of a budget was used',
   'budget_calls.*': 'as budgets',
 }
+/** What a search for a person does not read: it stands in another column of the same row, or is the address of a system for tests. */
+const NOT_LOOKED_AT = ['action_attempts.input_canonical', 'runs.search_subject', 'try_worlds.place', 'try_worlds.urls']
 /** A digest beside its value goes with it. Any other needs a line: whoever has it can try values until one fits. */
 const isKept = (table: string, column: string): boolean => /(^|_)(id|undoes|about_approval)$/.test(column) || `${table}.*` in NOT_PERSONAL || `${table}.${column}` in NOT_PERSONAL
 
@@ -340,29 +344,42 @@ describe('the personal data of a case', () => {
     const linked = new Set((await w.sql`select distinct table_name as name from information_schema.columns where table_schema = 'public' and column_name in ('run_id', 'case_id', 'approval_id', 'question_id', 'attempt_id')`).map((row: { name: string }) => row.name))
     expect([...linked].filter((name) => !(name as string in TABLES))).toEqual([])
 
-    const marked: string[] = []
-    // no trigger and no foreign key: only the checks of the values
-    await w.sql.begin(async (sql) => {
-      await sql`set local session_replication_role = replica`
-      for (const { table, column, type } of columns) {
-        // the rows of these three go as a whole
-        if (!(table in TABLES) || isKept(table, column) || ['hidden_values', 'question_files', 'worker_calls'].includes(table)) continue
-        const value = type === 'text' ? `'MARK'` : type === 'ARRAY' ? `array['MARK']` : type === 'bytea' ? `'MARK'::bytea` : `'{"code":"c","message":"MARK","saw":"MARK"}'`
-        const mark = (where: RunScope, rest = '') => sql.unsafe(`update ${table} x set "${column}" = ${where === scope ? value : value.replaceAll('MARK', 'MARK 2')}${rest} where ${whereOf(table, where)}`)
-        // a value lies in the row, or its digest and size do, as in the second case
-        const digest = columns.find((other) => other.table === table && other.column === `${column}_digest` && other.isNullable)
-        const whole = columns.find((other) => other.table === table && `${other.column}_digest` === column && other.isNullable)
-        if (!whole) await mark(scope, digest && `, ${digest.column} = null, ${column}_size = null`)
-        if (!digest) await mark(second, whole && `, "${whole.column}" = null, ${whole.column}_size = 1`)
-        marked.push(`${table}.${column}`)
-      }
-    })
-    for (const digest of ['approvals.digest', 'approvals.request_digest', 'decisions.seen_digest', 'observations.digest', 'runs.input_digest']) expect(marked).toContain(digest)
+    /** What a search for a person looks for (../find.ts): a word that only this column has. */
+    const words = new Map<string, string>()
+    // the rows of these three go as a whole
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'worker_calls'].includes(table))
+    for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
+    /** A value lies in the row, or its digest and size do. */
+    const markAll = (where: RunScope, asDigests: boolean) =>
+      // no trigger and no foreign key: only the checks of the values
+      w.sql.begin(async (sql) => {
+        await sql`set local session_replication_role = replica`
+        for (const { table, column, type } of marked) {
+          const mark = `MARK ${asDigests ? 'of another ' : ''}${words.get(`${table}.${column}`)}`
+          const value = type === 'text' ? `'${mark}'` : type === 'ARRAY' ? `array['${mark}']` : type === 'bytea' ? `'${mark}'::bytea` : `'{"code":"c","message":"${mark}","saw":"${mark}"}'`
+          const digest = columns.find((other) => other.table === table && other.column === `${column}_digest` && other.isNullable)
+          const whole = columns.find((other) => other.table === table && `${other.column}_digest` === column && other.isNullable)
+          if (asDigests ? digest : whole) continue
+          const rest = asDigests ? whole && `, "${whole.column}" = null, ${whole.column}_size = 1` : digest && `, ${digest.column} = null, ${column}_size = null`
+          await sql.unsafe(`update ${table} x set "${column}" = ${value}${rest ?? ''} where ${whereOf(table, where)}`)
+        }
+      })
+    await markAll(scope, false)
+
+    // whoever looks for a person finds the case by each of them, else nobody would know that it has to be deleted
+    const sought = [...words].filter(([name]) => !/digest$/.test(name))
+    const found: FoundCase[] = []
+    await findCases(options, 'finance', sought.map(([, word]) => personText(word)), { found: (one) => void found.push(one), notRead: () => {} })
+    const seen = new Set(found.find(({ caseId }) => caseId === scope.caseId)?.texts)
+    expect(sought.filter((_, i) => !seen.has(i)).map(([name]) => name)).toEqual(NOT_LOOKED_AT)
+
+    await markAll(second, true)
+    for (const digest of ['approvals.digest', 'approvals.request_digest', 'decisions.seen_digest', 'observations.digest', 'runs.input_digest']) expect([...words.keys()]).toContain(digest)
     for (const place of [scope, second]) {
       expect(JSON.stringify(await rowsOf(place)).split('MARK').length).toBeGreaterThan(25)
       await deletePersonalData(options, 'finance', place.caseId, by)
       const rows = await rowsOf(place)
-      const left = marked.filter((name) => {
+      const left = [...words.keys()].filter((name) => {
         const [table, column] = name.split('.') as [string, string]
         return rows[table]!.some((row) => JSON.stringify((JSON.parse(row) as Record<string, unknown>)[column] ?? null).includes('MARK'))
       })

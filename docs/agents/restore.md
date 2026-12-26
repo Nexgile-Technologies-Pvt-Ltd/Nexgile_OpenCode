@@ -140,7 +140,7 @@ The Runtime cannot know what people changed after the copy was made. Look at eac
 | [Releases](releases.md) | An older version may be active again. Install and activate the newer one |
 | Actions that [a person took back](gateway.md#asked-again-after-it-was-taken-back) | One that was done before the copy counts as done again, although somebody took it back since. Take it back once more in the Console: the Runtime finds that it is taken back, calls nothing, and from then on a person is asked before it is done again. One that was done **and** taken back after the copy is unknown: answer *Do not do it at all* for it before you open the area |
 | [Accounts of people](person-access.md) | Their tokens may be used up. The gateway then asks them to connect again |
-| Deleted personal data | A case that was deleted since is back. The Runtime does not know that any more: take the list from where the requests came in, and do [`record forget`](record.md#delete-the-personal-data-of-one-case) again for each |
+| Deleted personal data | A case that was deleted since is back. The Runtime does not know that any more: take the list from where the requests came in, and do [`record find` and `record forget`](record.md#when-a-person-asks-for-their-data) again for each |
 | [Studio](connect-studio.md) | The key of the connection may be older than the one that Studio knows. The log says `studio_refused`; pair again |
 
 The [record](record.md) keeps its proof. Lists signed after the copy are still in `record.copies`. The new ones take the numbers after them, and `record check` names the gap with the day of the restore instead of calling it a loss.

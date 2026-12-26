@@ -65,7 +65,7 @@ An auditor who may not see the settings takes the public key once from an admini
 bun run apps/agent-runtime/src/main.ts record export --area finance --out finance.jsonl
 ```
 
-It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file. The file is written as it is read, so its size does not matter to the memory. When the record of a run is deleted after its time while its events are being written, the line `record-deleted` comes after them and says how many are in the file, and which event of the area says that it was deleted. A file that is there is never replaced.
+It writes one JSON object a line: the signed lists, the events of the area, and each run with its events. `--run` takes one run alone, and `--case` all runs of one case. Personal data is left out, and the line says so; with `--with-personal-data` it is in the file. The file is written as it is read, so its size does not matter to the memory. When the record of a run is deleted after its time while its events are being written, the line `record-deleted` comes after them and says how many are in the file, and which event of the area says that it was deleted. A file that is there is never replaced.
 
 A line with `"formNotKnown": true` is an event that a newer version of the Runtime wrote. It has everything that the event has, as that version wrote it. In the file that the console gives, its personal data is always left out, because this version cannot say whose it is.
 
@@ -79,15 +79,54 @@ Without a setting, for ever. With `recordDays` in the settings of an area, the r
 - One event of the area says how many records were deleted and holds a digest over them. So the check tells a deletion after its time from one that somebody did by hand.
 - What stays of the run: when it was, on which release, how it ended, what it cost, and the keys of its actions, in the same form as [after a case was forgotten](#delete-the-personal-data-of-one-case). With them, no action is ever done a second time.
 
-## Delete the personal data of one case
+## When a person asks for their data
 
-When a person asks for it:
+"Which data about me do you have? Send me a copy. Then delete it." Whoever may use the server answers this with three commands. In Kubernetes they begin with `kubectl exec -i deployment/agents -- nexgile-agent-runtime record …`.
+
+**1. Find the cases.** Take what you know of the person: the name, email addresses, phone numbers, the number of the customer, an IBAN.
+
+```sh
+bun run apps/agent-runtime/src/main.ts record find --text "Ada Example" --text ada@example.test --text "DE89 3704 0044 0532 0130 00"
+```
+
+```
+0193…  finance  refunds/refund  "INV-1042"
+    2 runs, 2026-11-03 to 2026-12-01, over. Has texts 1, 3
+    the hidden value [iban 1 fmztj]
+    events 1, 4, 9 of the run 0193…
+1 case in 2 areas, out of 48,210 runs.
+```
+
+It opens every run of every area with `encryptionKeys` and reads what came in, what was read, asked, answered and done, the name of the case and of its files, and [what the signs of hidden values stand for](content-checks.md#signs). `--area` takes some areas alone. It needs about a millisecond for each run, and changes nothing.
+
+- **Spelling:** capitals, accents, spaces and dashes do not count, `ß` is `ss`, and a first and a last name can stand in two fields. Another spelling is another text: give `Mueller` beside `Müller`, and `0170…` beside `+49 170…`.
+- **Look at each case before you go on.** Two people can have the same name. A case that has only text 1 may be about somebody else. Better one case too many here than one that you never hear of.
+- **It does not read** the inside of files that people sent, such as a scan. The cases with files that belong to the person are mostly found by something else. A case in which nothing but a scan names her is not.
+- **It ends with 1** when something could not be read, such as a value that the object store lost, and names it. Then nobody knows whether there is more.
+- **Who reads along:** a list of the processes and the log of a cluster can show the texts. Without `--text` they come from the standard input, one on each line: `record find < texts.txt`.
+- **What is running** can bring a new case in the meantime. Ask once more at the end.
+
+**2. Copy each case.**
+
+```sh
+bun run apps/agent-runtime/src/main.ts record export --area finance --case 0193… --with-personal-data --files ./0193-files --out 0193.jsonl
+```
+
+The file has all runs of the case, and for each sign the value behind it. The papers that people sent lie in the new folder. A password or a key is named and not given out. The copy also names your employees and says how your rules work: go through it before you send something on. In Kubernetes, write into `/tmp` of one pod and fetch the file with `kubectl exec <pod> -- cat /tmp/0193.jsonl > 0193.jsonl`.
+
+**3. Delete them**, as the next section says, and give step 1 once more: it finds nothing.
+
+**Elsewhere** can be more, and no command of the Runtime reaches it: your business systems, and in Studio the [tests](make-tests.md#tests-from-past-cases) that somebody made from a real case, the [tries](try-a-draft.md) of the last 30 days and the chats with the [assistant](assistant.md).
+
+## Delete the personal data of one case
 
 ```sh
 bun run apps/agent-runtime/src/main.ts record forget --area finance --case 0193… --reason "Request 17"
 ```
 
-It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first. A run that had failed never goes on after it, also not when an operator lets its step try again before the clean-up of the engine.
+`--case` can stand there several times. Each case is deleted by itself: one that cannot go holds up no other, is named, and the command ends with 1.
+
+It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first, in the Console or with a [stop](stops.md). A run that had failed never goes on after it, also not when an operator lets its step try again before the clean-up of the engine.
 
 The events stay, and the check still passes: who decided, when, by which rule, how it ended and with which code. Do not write a name into `--reason`; it stays in the record of the area.
 
@@ -112,4 +151,4 @@ The names of employees who approved or started something stay in the record, bec
 - For the area, call `addAreaEvent(tx, clock, …)` and not the function of the store, which wants a digest.
 - A new type of event, or a new version of one, needs its form in `event-schemas.ts`, which also says which of its fields are personal, and an example: `bun src/record/__tests__/store-examples.ts` adds it. The examples that are there never change: they are what customers have in their databases.
 - A version from before does not know the new form, and somebody can go back to it. There the event is a `NewerEvent`, which has nothing of its own type, so that no code takes it for one that it knows. What a new version adds to the digest of an event, it writes into **a new column** of `run_events` or `area_events` that is empty without it. By that column the version before knows that it cannot check the event; without it, it would say that somebody changed the record.
-- A new table or column with a value of a case has to be emptied when the case is forgotten. `deletion.integration.ts` finds one that is not.
+- A new table or column with a value of a case has to be emptied when the case is forgotten, and `record find` has to read it (`src/store/held.ts`). `deletion.integration.ts` finds one that is not.

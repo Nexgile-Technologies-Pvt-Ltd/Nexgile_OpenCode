@@ -4,9 +4,9 @@
  */
 import type { ContentKind } from '../contracts/index.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
-import { forgetHiddenValues, getHiddenValues, hideValues, type NewHiddenValue, type Store } from '../store/index.ts'
+import { forgetHiddenValues, getHiddenValues, type HiddenValueRow, hideValues, type NewHiddenValue, type Store } from '../store/index.ts'
 import type { CaseRef, HiddenValues, ValueToHide } from './hidden-values.ts'
-import { createSealer } from './seal.ts'
+import { createSealer, type Sealer } from './seal.ts'
 import { newTag, signOf, signsIn } from './signs.ts'
 
 export interface StoredHiddenValuesOptions {
@@ -16,9 +16,13 @@ export interface StoredHiddenValuesOptions {
   now?: () => Date
 }
 
+const about = (ref: CaseRef, kind: ContentKind) => ['hidden value', ref.areaId, ref.caseId, kind]
+
+/** What a sign stands for. Fails with `CannotDecrypt` when the settings lack the key, or the bytes were changed. */
+export const openHiddenValue = (sealer: Sealer, ref: CaseRef, { kind, ciphertext, keyId }: Pick<HiddenValueRow, 'kind' | 'ciphertext' | 'keyId'>): string => sealer.open({ bytes: ciphertext, keyId }, about(ref, kind))
+
 export function storedHiddenValues({ store, keys, now = () => new Date() }: StoredHiddenValuesOptions): HiddenValues {
   const sealer = createSealer(keys)
-  const about = (ref: CaseRef, kind: ContentKind) => ['hidden value', ref.areaId, ref.caseId, kind]
   return {
     async signsFor(ref, values) {
       if (values.length === 0) return []
@@ -40,10 +44,10 @@ export function storedHiddenValues({ store, keys, now = () => new Date() }: Stor
       if (refs.length === 0) return new Map()
       const rows = await store.inArea(ref.areaId, (tx) => getHiddenValues(tx, ref.caseId, refs), 'hidden_values.read')
       const values = new Map<string, string>()
-      for (const { kind, number, tag, ciphertext, keyId } of rows) {
-        const sign = signOf(kind, number, tag)
+      for (const row of rows) {
+        const sign = signOf(row.kind, row.number, row.tag)
         // the number alone is no sign: the letters of the case have to fit too
-        if (wanted.has(sign)) values.set(sign, sealer.open({ bytes: ciphertext, keyId }, about(ref, kind)))
+        if (wanted.has(sign)) values.set(sign, openHiddenValue(sealer, ref, row))
       }
       return values
     },
