@@ -371,6 +371,7 @@ export const AGENT_PROMPT_READ_TOOL_NAMES = [
   'list_repository_templates',
   'get_spec_impact',
   'list_open_points',
+  'list_change_requests',
   'read_programme_state',
   'read_shared_chats',
   'list_feedback_themes',

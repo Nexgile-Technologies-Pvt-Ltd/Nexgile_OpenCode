@@ -3850,6 +3850,7 @@ with its effect, its cost and a decision. Routes `SPECS_CHANGE_REQUEST_ROUTES`; 
 - `outside.ts` is the guest's side: the documents they were given by name, the others as a number. `places.ts` finds
   requirements and documents by their words; `export.ts` writes the CSV; `notify.ts` tells the people whose turn it is and the
   writer.
+- Agents read them with `list_change_requests` (`src/mcp/tools/list-change-requests.ts`); no tool writes or decides one.
 
 Audit and activity: `specs.change_request.*` (keys, counts, field names; never a title, a reason or a name). Tests: `change-requests.integration.ts`, `effect.test.ts` and the web app's `specs-change-request.e2e.ts`.
 

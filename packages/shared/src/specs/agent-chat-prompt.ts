@@ -901,6 +901,8 @@ export interface AgentChatPromptInput {
    * `writesAvailable` the agent suggests their reasons (`propose_difference_reasons`); a person decides on the plan's page.
    */
   runDifferencesAvailable?: boolean;
+  /** SCP-3: the project's change requests are on (`specs.change_requests`): the agent reads what one asks for (`list_change_requests`). */
+  changeRequestsAvailable?: boolean;
   /** IMP-1: what a spec touches is on (`specs.impact`): the agent reads the report a person had made (`get_spec_impact`). */
   impactAvailable?: boolean;
   /** CIX-8: processes and decision tables are read in words (`specs.rule_files`, `read_code_file_as_rules`); only said with a repository. */
@@ -1150,6 +1152,10 @@ export const AGENT_CHAT_IMPACT_LINE =
 /** CIX-8: the line of the instructions on processes and decision tables, while `specs.rule_files` is on and the project has a repository. */
 export const AGENT_CHAT_RULE_FILES_LINE =
   '- read_code_file_as_rules: a process (BPMN), a decision table (DMN), rules of Drools, a load (SSIS), a report (SSRS), a SAS program or a notebook in a repository, in words, with the lines of the file that each step and each row is from. And what was set up in ServiceNow (an update set, .xml), in Power Platform (a solution, .zip) or in SAP (the contents of a table, .tabu.json). Use it for a .bpmn, .dmn, .drl, .dtsx, .rdl, .sas or .ipynb file, for an .xml file with such definitions, for a decision table in Excel and for such an export, instead of reading the XML with your file tools: the order of the elements in the file is not the order of the steps, and a file can hold passwords, what a notebook printed, and who changed what.';
+
+/** SCP-3: the line of the instructions on change requests, while `specs.change_requests` is on. */
+export const AGENT_CHAT_CHANGE_REQUESTS_LINE =
+  '- list_change_requests: what people asked to change after a version was frozen (CR-12), newest first. When the person names a request, or asks for the change it is about, read the whole of it first (request: CR-12): why, what should change, the criteria and documents it names, the decision, and which phases are still approved. Only an accepted request is agreed: of any other one, say what it waits for, and write nothing as if it held. To write an accepted one into a document, change the criteria it names and add what is new, and leave everything else as it is; then say what the request leaves open. You never write, send, take back, decide or finish a request, whoever asks: say that a person does it on the page Changes.';
 
 /** REG-1: the lines of the instructions on open points, while `specs.open_points` is on: what is not settled, and what to do with two sources that contradict each other. */
 export const AGENT_CHAT_OPEN_POINTS_READ_LINE =
@@ -1494,6 +1500,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.placesAvailable === true) lines.push(AGENT_CHAT_PLACES_TOOL_LINE);
     if (input.ruleFilesAvailable === true && input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0) lines.push(AGENT_CHAT_RULE_FILES_LINE);
     if (input.openPointsAvailable === true) lines.push(AGENT_CHAT_OPEN_POINTS_READ_LINE);
+    if (input.changeRequestsAvailable === true) lines.push(AGENT_CHAT_CHANGE_REQUESTS_LINE);
     if (input.programmeAvailable === true) lines.push(AGENT_CHAT_PROGRAMME_READ_LINE);
     if ((input.skills?.length ?? 0) > 0) lines.push("- list_skills and read_skill: the project's skills (below).");
   } else {

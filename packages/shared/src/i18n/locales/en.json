@@ -10288,6 +10288,7 @@
   "specs.automations.tool.getWorkItem": "Read a work item",
   "specs.automations.tool.knowledgeOutline": "Outline of a knowledge file",
   "specs.automations.tool.listBacklinks": "List the documents that link to a document",
+  "specs.automations.tool.listChangeRequests": "List the project's change requests",
   "specs.automations.tool.listDocumentComments": "Read a document's comments",
   "specs.automations.tool.listDoneWorkItems": "List the work items done between two dates",
   "specs.automations.tool.listFeedbackThemes": "List feedback themes",

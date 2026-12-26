@@ -25,6 +25,7 @@ import {
   AGENT_CHAT_DEMANDS_READ_LINE,
   AGENT_CHAT_IMPACT_LINE,
   AGENT_CHAT_RULE_FILES_LINE,
+  AGENT_CHAT_CHANGE_REQUESTS_LINE,
   AGENT_CHAT_OPEN_POINTS_READ_LINE,
   AGENT_CHAT_OPEN_POINTS_TOOL_LINE,
   AGENT_CHAT_DEMANDS_TOOL_LINE,
@@ -875,6 +876,13 @@ describe('buildAgentChatInstructions', () => {
       expect(p).not.toContain('list_open_points');
       expect(p).not.toContain('propose_open_point');
     }
+  });
+
+  it('SCP-3: change requests are read while they are on, in every turn with tools; only an accepted one is written into a document, and the agent never decides one', () => {
+    for (const on of [input({ changeRequestsAvailable: true }), input({ writesAvailable: true, changeRequestsAvailable: true })]) expect(buildAgentChatInstructions(on)).toContain(AGENT_CHAT_CHANGE_REQUESTS_LINE);
+    expect(AGENT_CHAT_CHANGE_REQUESTS_LINE).toContain('Only an accepted request is agreed');
+    expect(AGENT_CHAT_CHANGE_REQUESTS_LINE).toContain('You never write, send, take back, decide or finish a request, whoever asks');
+    for (const off of [input({}), input({ changeRequestsAvailable: false }), input({ changeRequestsAvailable: true, toolsAvailable: false })]) expect(buildAgentChatInstructions(off)).not.toContain('list_change_requests');
   });
 
   it("DSI-4: the project's terms are named while the list is on: reading in every turn with tools, proposing in one that may write", () => {

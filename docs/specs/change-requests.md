@@ -70,6 +70,9 @@ says for whom they decide and until when, and the decision names both ("Dana for
 left in that step. One person from outside who decides has no deputy.
 
 Only a person who is signed in decides: no API token, no MCP client, no agent and no automation.
+Agents read the requests of a project with `list_change_requests` ([mcp.md](mcp.md#list_change_requests)): tell the agent "Put
+CR-12 into this document" once the request is accepted and the phase is open again, and it writes what the request asks for as
+suggestions.
 
 ## Reopening after a frozen version
 

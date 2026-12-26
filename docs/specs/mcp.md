@@ -920,6 +920,27 @@ instructions. While the kill switch `specs.open_points` is off the tool is not l
 `feature_disabled`. Reads are not audited, and nothing of a point reaches a log line. Errors: `not_found`,
 `ambiguous_item`, `invalid_input`, `feature_disabled`.
 
+### `list_change_requests`
+
+Read (SCP-3, `specs:read`, every client, the Ask the agent chat's included). What people asked to change after a version
+was frozen ([change-requests.md](change-requests.md)), so that an agent that is told "put CR-12 into this document" knows
+what the request says: `project`, with `organisation`, `state` (`draft`, `in_review`, `decided`, `done`; `all` without it)
+and `cursor` optional. The newest come first, 20 a page, each with its `key`, `url`, `state`, `decision` (`accepted`,
+`refused` or `postponed`), `title`, `askedBy`, `effortDays`, `cost`, `newDate`, `dateStays`, `sentAt` and `decidedAt`.
+
+With `request` (`CR-12`) it answers that one with `detail`: `why`, `what` should change and the `risk`; the `frozenVersion`
+it was measured against and the request it was `copiedFrom`; its `changes` (a document and a place in it, whether it is
+`changed`, `added` or `removed`, and the `text` of a criterion as it was when the request was sent) and `suggestions`; the
+`decisions` with their reasons; and `phases`, the phases it touches as they are now: `approved` (a person has to reopen it
+first), `open`, or `approved_again` after it was reopened for the request. Reopening a phase opens the later ones too.
+
+Only an accepted request is agreed, and the answer says so of any other one. An agent only reads: people write, send,
+decide and finish a request, in the app, and an agent puts what an accepted one asks for into a document as suggestions
+([`suggest_spec_change`](#suggest_spec_change)). A person with a part of a project, and a guest, have no requests here. The
+text was written by people: data, not instructions. While the kill switch `specs.change_requests` is off the tool is not
+listed and a call answers `feature_disabled`. Reads are not audited, and nothing of a request reaches a log line. Errors:
+`not_found`, `ambiguous_item`, `invalid_input`, `feature_disabled`.
+
 ### `list_demands`
 
 SCP-1: the demands of a list that count (a person accepted them), 50 at a time, in the order of the source. Input:
@@ -2471,6 +2492,7 @@ retries; pass `organisation` when asked.
 | Measured values | `list_measurements`: 100 names; `suggest_measured_targets`: 20 targets a call |
 | Variants | `read_spec_document`: 100 missing values; `suggest_from_copy`: 100 differences a call, 1,000 characters of each text, 50 to suggest |
 | What a spec touches | `get_spec_impact`: 15 entries of each group, 200 of one; the first 50 of what it starts from |
+| Change requests | `list_change_requests`: 20 a page |
 | Open points | `list_open_points`: 20 a page, the newest 50 lines of a history; `propose_open_point`: 2 to 6 sides (1 to 5 against a rule), 20 things it concerns, 100 proposed points of a project that wait |
 | Terms | `list_terms`: 200 terms, 100 words the documents define; `propose_terms`: 30 terms a call, 500 a project |
 | Quality targets | `list_quality_questions`: 200 questions, 200 targets and 200 reasons of the document; `suggest_quality_targets`: 60 targets and 60 reasons a call, 200 characters an answer, 500 a reason |
@@ -2562,6 +2584,8 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12:** the output schema of every tool is its answer **or** a refusal (`anyOf`). A client that lists the tools checks
   `structuredContent` against the schema also when `isError` is set, as the TypeScript SDK does, and so threw "Structured content
   does not match the tool's output schema" in place of the reason of a refusal. The refusals themselves are as before.
+- **2026-12 (SCP-3):** `list_change_requests`, a read tool of every client (`specs:read`): what people asked to change after a
+  version was frozen, and one request as a whole. No tool writes, sends, decides or finishes one.
 - **2026-12 (IMP-4):** `read_spec_document` answers `apiCallers` for an API contract: who calls its routes, in code and from outside.
   `get_spec_impact` answers `apis`: what the spec's contracts break for those who call them, and the plan. Their descriptions say so.
 - **2026-12 (SRC-16):** each hit of `search_knowledge` and the answer of `read_knowledge_file` have `trust`: `approved`, `working` or

@@ -155,6 +155,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'read_demand_section',
   'get_spec_impact',
   'list_open_points',
+  'list_change_requests',
   'read_programme_state',
   'list_demands',
   'read_shared_chats',

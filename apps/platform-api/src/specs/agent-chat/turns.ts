@@ -424,6 +424,8 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
   const questionSetsOn = tools && deps.toolFlag('specs.question_sets', { orgId: turn.orgId, userId: turn.userId })
   // REG-1: the project's open points, the same way
   const openPointsOn = tools && deps.toolFlag('specs.open_points', { orgId: turn.orgId, userId: turn.userId })
+  // SCP-3: the project's change requests, the same way
+  const changeRequestsOn = tools && deps.toolFlag('specs.change_requests', { orgId: turn.orgId, userId: turn.userId })
   // IMP-1: what a spec touches, the same way
   const impactOn = tools && deps.toolFlag('specs.impact', { orgId: turn.orgId, userId: turn.userId })
   // CIX-8: processes and decision tables in words, the same way
@@ -688,6 +690,7 @@ async function prepare(env: AgentChatEnv, deps: AgentChatTurnsDeps, turn: AgentC
         topics: topicsOn && !narrow,
         questionSets: questionSetsOn && !narrow,
         openPoints: openPointsOn && !narrow,
+        changeRequests: changeRequestsOn && !narrow,
         impact: impactOn && !narrow,
         ruleFiles: ruleFilesOn && !narrow,
         messages,

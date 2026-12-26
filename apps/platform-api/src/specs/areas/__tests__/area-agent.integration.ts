@@ -176,6 +176,7 @@ const closed: Record<string, Record<string, unknown>> = {
   list_tracker_items: { project: KEY },
   list_repository_templates: { project: KEY },
   list_open_points: { project: KEY },
+  list_change_requests: { project: KEY },
   list_feedback_themes: { project: KEY },
   get_code_coverage: { project: KEY },
   get_code_index_status: { project: KEY },

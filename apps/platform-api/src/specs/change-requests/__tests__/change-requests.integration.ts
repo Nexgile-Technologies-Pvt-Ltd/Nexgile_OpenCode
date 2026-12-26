@@ -5,10 +5,13 @@
  * the database itself), two people at once; reopening an approved phase of a spec in a frozen version with the setting
  * on, by hand and by accepting a suggestion, with a request, with an urgent fix and without either; a request that
  * becomes done; one decided by a person from outside and what they see; the sums of the quarters, the export, places,
- * settings, the kill switch, another organisation, and what reaches logs, audit and notices. Run by
+ * settings, the kill switch, another organisation, what an agent reads of them (`list_change_requests`, the MCP client),
+ * and what reaches logs, audit and notices. Run by
  * `bun run test:platform change-requests` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { OrgTx } from '@nexgile/db'
 import {
   CHANGE_REQUEST_LIMITS,
@@ -24,9 +27,10 @@ import {
   type SpecPhase,
 } from '@nexgile/platform-client'
 import { guestRows } from '../../../../test/helpers/guests.ts'
-import { addMember, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../../test/helpers/two-orgs.ts'
 import { anUrgentFix } from '../../../../test/helpers/urgent-fixes.ts'
 import { changeFlag } from '../../../flags/store.ts'
+import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../modules/oauth/internal-agent.ts'
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { createTestCase } from '../../../testing/service.ts'
 import { approvalsEnv, startApprovals } from '../../approvals.ts'
@@ -77,6 +81,7 @@ beforeAll(async () => {
     flags: w.deps.flags,
   })
   stopApprovals = startApprovals(approvalsEnv(app.deps))
+  await ensureInternalAgentClient(w.t.db)
 }, 120_000)
 // the world's clock does not move by itself: two minutes on, so that each test's rate limits start again
 beforeEach(() => {
@@ -973,6 +978,106 @@ describe('the whole list', () => {
     expect(changes.map((x) => x.data)).toEqual([{ project_id: projectId, fields: ['required'], required: true, template_id: null }])
     // the other settings of the project are as they were
     expect(await row<Record<string, unknown>>(w.t.admin`select settings -> 'changeRequests' as mine from spec_projects where id = ${projectId}`)).toEqual({ mine: { required: true, templateId: null } })
+  })
+})
+
+describe('list_change_requests: what an agent reads', () => {
+  interface ToolResult {
+    isError?: boolean
+    // biome-ignore lint/suspicious/noExplicitAny: each test reads the fields it is about
+    structuredContent?: any
+    content: Array<{ type: string; text?: string }>
+  }
+  /** What the tool answers in a chat of `who` in the project, and whether the chat lists it at all. */
+  async function read(who: Person, projectId: string, args: Record<string, unknown> = {}) {
+    const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
+    await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${projectId}, ${who.userId})`
+    await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
+    const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId, scopes: ['specs:read'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
+    const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))
+    try {
+      const listed = (await client.listTools()).tools.some((t) => t.name === 'list_change_requests')
+      const res = (await client.callTool({ name: 'list_change_requests', arguments: { project: projectId, ...args } })) as ToolResult
+      return { listed, answer: res.structuredContent, code: res.isError ? (res.structuredContent.code as string) : null, text: res.content.map((x) => x.text ?? '').join('\n') }
+    } finally {
+      await client.close()
+    }
+  }
+
+  test('the newest first with their states, one state alone, in pages; a project without any says so', async () => {
+    const projectId = await aProject()
+    expect(await read(P.viewer, projectId)).toMatchObject({ listed: true, code: null, answer: { requests: [], total: 0, nextCursor: null }, text: expect.stringContaining('has no change request') })
+    const spec = await aSpec(projectId)
+    const draft = (await create(projectId, { title: 'Later perhaps' })).request
+    const waits = await send((await create(projectId, full(spec))).request)
+    const no = await ok(decide(P.owner, await send((await create(projectId, full(spec))).request), 'refused', 'Too dear'))
+    const { answer, text } = await read(P.viewer, projectId)
+    expect(answer.requests.map((r: Record<string, unknown>) => [r.key, r.state, r.decision])).toEqual([[no.key, 'decided', 'refused'], [waits.key, 'in_review', null], [draft.key, 'draft', null]])
+    expect([answer.total, answer.nextCursor, answer.detail]).toEqual([3, null, undefined])
+    expect(answer.requests[1]).toMatchObject({ askedBy: 'Zarquon Ltd', effortDays: 4.5, cost: { amount: 3600, currency: 'EUR' }, dateStays: true, url: expect.stringMatching(new RegExp(`/changes/${waits.key}$`)) })
+    expect(text).toContain('waits for a decision')
+    expect((await read(P.viewer, projectId, { state: 'in_review' })).answer).toMatchObject({ total: 1, requests: [{ key: waits.key }] })
+    expect((await read(P.viewer, projectId, { state: 'done' })).text).toContain('no change request in the state done')
+    for (let i = 0; i < 18; i++) await create(projectId, { title: `One more ${i}` })
+    const first = (await read(P.viewer, projectId)).answer
+    expect([first.requests.length, first.total]).toEqual([20, 21])
+    const second = (await read(P.viewer, projectId, { cursor: first.nextCursor })).answer
+    expect([second.requests.map((r: { key: string }) => r.key), second.nextCursor]).toEqual([[draft.key], null])
+    expect((await read(P.viewer, projectId, { cursor: 'not one' })).code).toBe('invalid_input')
+  })
+
+  test('one request as a whole: the words, the criterion as it was when it was sent, the decision with its reason, and what a person has to open first', async () => {
+    const spec = await aSpec(await aProject())
+    for (const phase of ['requirements', 'design'] as const) await approve(spec, phase)
+    const release = await freeze(spec.projectId)
+    const waits = await send((await create(spec.projectId, full(spec, { risk: 'Weekends are not in there.' }))).request)
+    const open = await read(P.viewer, spec.projectId, { request: waits.key })
+    expect(open.answer.detail).toMatchObject({
+      why: 'Their law changed.',
+      what: 'Pay back within two days.',
+      risk: 'Weekends are not in there.',
+      frozenVersion: release.name,
+      changes: [{ change: 'changed', documentId: spec.docs.requirements!, spec: spec.slug, place: '1.1', text: PAY }],
+      decisions: [],
+      phases: [{ spec: spec.slug, phase: 'requirements', state: 'approved' }, { spec: spec.slug, phase: 'design', state: 'approved' }],
+    })
+    for (const words of ['Nobody has accepted this request', PAY, 'a person has to reopen it first']) expect(open.text).toContain(words)
+
+    const yes = await ok(decide(P.owner, waits, 'accepted', 'Agreed on the phone'))
+    const agreed = await read(P.viewer, spec.projectId, { request: yes.key })
+    expect(agreed.answer.detail.decisions).toMatchObject([{ decision: 'accepted', reason: 'Agreed on the phone' }])
+    expect(agreed.text).not.toContain('Nobody has accepted')
+
+    // reopening the requirements for it opens the design with them; each is said to be approved again on its own
+    const phases = async () => (await read(P.viewer, spec.projectId, { request: yes.key })).answer.detail.phases.map((p: { state: string }) => p.state)
+    expect((await reopen(spec, { changeRequest: yes.number })).status).toBe(200)
+    expect(await phases()).toEqual(['open', 'open'])
+    await approve(spec)
+    expect(await phases()).toEqual(['approved_again', 'open'])
+    await approve(spec, 'design')
+    expect(await phases()).toEqual(['approved_again', 'approved_again'])
+    expect((await read(P.viewer, spec.projectId, { request: yes.key })).answer.requests).toMatchObject([{ state: 'done', decision: 'accepted' }])
+  })
+
+  test('refused: a number nobody gave, a person without a role in the project, and the kill switch, which also takes it off the list', async () => {
+    const spec = await aSpec(await aProject())
+    const { request } = await create(spec.projectId, full(spec))
+    expect((await read(P.viewer, spec.projectId, { request: 'CR-999' })).code).toBe('not_found')
+    expect((await read(P.viewer, spec.projectId, { request: '12' })).code).toBe('invalid_input')
+    const stranger = await read(c.members.A.viewer, spec.projectId, { request: request.key })
+    expect([stranger.code, stranger.text.includes('refunds')]).toEqual(['not_found', false])
+    const turn = async (on: boolean) => {
+      await changeFlag(w.t.db, 'specs.change_requests', () => ({ enabled: true, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SCP-3 test' })
+      await app.deps.flags.refresh()
+    }
+    await turn(false)
+    try {
+      expect(await read(P.viewer, spec.projectId)).toMatchObject({ listed: false, code: 'feature_disabled' })
+    } finally {
+      await turn(true)
+    }
+    expect(await read(P.viewer, spec.projectId)).toMatchObject({ listed: true, code: null })
   })
 })
 

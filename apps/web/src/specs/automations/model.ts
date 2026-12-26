@@ -207,6 +207,7 @@ const TOOL_KEYS: Readonly<Record<string, string>> = {
   list_repository_templates: 'specs.automations.tool.listRepositoryTemplates',
   get_spec_impact: 'specs.automations.tool.getSpecImpact',
   list_open_points: 'specs.automations.tool.listOpenPoints',
+  list_change_requests: 'specs.automations.tool.listChangeRequests',
   read_programme_state: 'specs.automations.tool.readProgrammeState',
   read_shared_chats: 'specs.automations.tool.readSharedChats',
   list_feedback_themes: 'specs.automations.tool.listFeedbackThemes',

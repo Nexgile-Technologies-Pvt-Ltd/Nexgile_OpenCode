@@ -304,6 +304,7 @@ const TOOLS: Record<string, Entry<Args>> = {
   list_repository_templates: { none: NO_KNOWLEDGE },
   read_demand_section: { none: MADE_HERE },
   list_demands: { none: MADE_HERE },
+  list_change_requests: { none: MADE_HERE },
   read_shared_chats: { none: MADE_HERE },
   search_web: { none: NO_KNOWLEDGE },
   read_web_page: { none: NO_KNOWLEDGE },
