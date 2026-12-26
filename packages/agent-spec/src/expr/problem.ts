@@ -34,6 +34,7 @@ export type ExprCode =
   | 'division_by_zero'
   | 'endless_number'
   | 'too_large'
+  | 'value_too_large'
   | 'too_much_work'
   | 'bad_time_zone'
 

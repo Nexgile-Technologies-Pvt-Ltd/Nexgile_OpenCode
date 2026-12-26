@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { Json } from '../../expr/index.ts'
 import { fixture } from '../../schema/__tests__/fixtures.ts'
-import { PACKAGE_LIMITS } from '../../schema/limits.ts'
+import { PACKAGE_LIMITS, VALUE_LIMIT } from '../../schema/limits.ts'
 import { RuleSchema } from '../../schema/rules.ts'
 import type { Row, Rule } from '../../schema/rules.ts'
 import { checkRule, evaluateRule } from '../index.ts'
@@ -161,4 +161,19 @@ test('a table with the most rows is checked and decided quickly', () => {
   const after = performance.now()
   expect(between - before).toBeLessThan(500)
   expect(after - between).toBeLessThan(100)
+})
+
+describe('an answer that is too large', () => {
+  const texts: Pick<Rule, 'input' | 'output'> = { input: { type: 'object', properties: { note: { type: 'string' } }, required: ['note'] }, output: { type: 'object', properties: { a: { type: 'string' }, b: { type: 'string' } }, required: ['a', 'b'] } }
+  const input = { note: 'x'.repeat(VALUE_LIMIT / 2) }
+  const both = { a: '${input.note}', b: '${input.note}' }
+
+  test.each([
+    ['of expressions', { expressions: both }],
+    ['of a row', { table: { rows: [{ id: 'all', when: {}, then: both }] } }],
+    ['of all other cases', { table: { rows: [{ id: 'short', when: { note: 'x' }, then: { a: 'x', b: 'x' } }], otherwise: both } }],
+  ] as Array<[string, Partial<Rule>]>)('%s has a code of its own', (_, parts) => {
+    expect(decide(rule({ ...texts, ...parts }), input)).toMatchObject({ ok: false, code: 'value_too_large', message: expect.stringContaining('This would hold more than 20 million characters') })
+    expect(decide(rule({ ...texts, ...parts }), { note: 'short' })).toMatchObject({ ok: true, output: { a: 'short', b: 'short' } })
+  })
 })

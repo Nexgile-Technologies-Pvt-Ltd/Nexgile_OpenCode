@@ -152,6 +152,8 @@ An expression has at most 2,000 characters and brackets nested 50 deep.
 
 A step can hand on what the step before it gave. When it does so twice, `{ last: "${steps.a.output}", all: "${steps.a.output}" }`, its own result is twice as large, and after 17 such steps it can be larger than a whole file can be. The check refuses this (`too_many_values`). Hand on the fields that a later step uses.
 
+The check cannot know how long the texts and lists of a real case are. So a value of a run may have [at most 20 million characters](interpreter.md#how-much-a-run-may-hold), written as JSON. A longer one is not made: the expression fails with `value_too_large`.
+
 ## For developers
 
 ```ts

@@ -4,7 +4,7 @@
  */
 import type { DataSchema } from '../schema/data.ts'
 import { checkData } from '../schema/data-check.ts'
-import { PACKAGE_LIMITS } from '../schema/limits.ts'
+import { PACKAGE_LIMITS, VALUE_LIMIT } from '../schema/limits.ts'
 import { checkExpression } from './check.ts'
 import type { CheckedExpression, ExprReference } from './check.ts'
 import { evaluate } from './evaluate.ts'
@@ -13,6 +13,7 @@ import { notationWarnings } from './notation.ts'
 import { shown } from './problem.ts'
 import type { ExprProblem } from './problem.ts'
 import { commonType, valuesIn, whatMayLack, whyNotInto, whyTooLong } from './schema-types.ts'
+import { sizeOf, TOO_LARGE } from './size.ts'
 import { writeReference } from './tree.ts'
 import type { Reference } from './tree.ts'
 import { BOOLEAN, WHOLE, sayType } from './types.ts'
@@ -38,6 +39,8 @@ export interface TemplateCheck {
 
 /** The most texts that are written out to see whether they fit. Beyond, only the fixed parts of a text are looked at. */
 const MOST_TEXTS = 200
+/** Characters of all of them. A text that holds the one of an earlier step twice doubles with each step. */
+const MOST_WRITTEN = 100_000
 const UNKNOWN: ExprType = { kind: 'unknown' }
 /**
  * The most values that one written value can hold, with everything inside the results that it hands on: as many as a whole file. A step that
@@ -98,6 +101,7 @@ function textsOf(parts: Parts): string[] | null {
     if (type.kind !== 'text' || !type.oneOf || texts.length * type.oneOf.length > MOST_TEXTS) return null
     const { oneOf } = type
     texts = texts.flatMap((text) => oneOf.map((one) => text + one))
+    if (texts.reduce((sum, { length }) => sum + length, 0) > MOST_WRITTEN) return null
   }
   return texts
 }
@@ -140,6 +144,7 @@ export function evaluateTemplate(template: CheckedTemplate, values: ExprValues):
     const result = evaluate(part, values)
     if (!result.ok) return { ok: false, problem: moved(at, [result.problem])[0]! }
     text += String(result.value)
+    if (text.length > VALUE_LIMIT) return { ok: false, problem: TOO_LARGE }
     at += part.text.length
   }
   return { ok: true, value: text, type: template.type }
@@ -266,27 +271,41 @@ export type ValueResult = { ok: true; value: Json } | { ok: false; problem: Valu
  * decided by the schema of the one who receives it, and `writeInto` writes null where that is what it wants. Inside a longer text and in a list a missing value is an error.
  */
 export function evaluateValue(value: CheckedValue, values: ExprValues): ValueResult {
+  return filled(value, values, { left: VALUE_LIMIT })
+}
+
+/** `room`: the characters that are left for the whole value. It is counted while the value grows, because a list is copied. */
+function filled(value: CheckedValue, values: ExprValues, room: { left: number }): ValueResult {
+  const fits = (json: Json): ValueResult => {
+    room.left -= sizeOf(json, room.left)
+    return room.left < 0 ? { ok: false, problem: { ...TOO_LARGE, path: [] } } : { ok: true, value: json }
+  }
   switch (value.kind) {
-    case 'fixed': return { ok: true, value: value.json }
+    case 'fixed': return fits(value.json)
     case 'template': {
       const result = evaluateTemplate(value.template, values)
-      return result.ok ? { ok: true, value: result.value } : { ok: false, problem: { ...result.problem, path: [] } }
+      return result.ok ? fits(result.value) : { ok: false, problem: { ...result.problem, path: [] } }
     }
     case 'list': {
       const items: Json[] = []
       for (const [index, item] of value.items.entries()) {
-        const result = evaluateValue(item, values)
+        const result = filled(item, values, room)
         if (!result.ok) return below(index, result.problem)
         items.push(result.value)
+        room.left--
       }
       return { ok: true, value: items.map((item) => asWritten(item, value.of)) }
     }
     case 'object': {
       const fields: Array<[string, Json]> = []
       for (const [name, item] of value.fields) {
-        const result = evaluateValue(item, values)
-        if (result.ok) fields.push([name, result.value])
-        else if (!(result.problem.code === 'missing' && item.kind === 'template' && isAlone(item.template))) return below(name, result.problem)
+        const result = filled(item, values, room)
+        if (!result.ok) {
+          if (result.problem.code === 'missing' && item.kind === 'template' && isAlone(item.template)) continue
+          return below(name, result.problem)
+        }
+        fields.push([name, result.value])
+        room.left -= name.length + 4
       }
       return { ok: true, value: Object.fromEntries(fields) }
     }

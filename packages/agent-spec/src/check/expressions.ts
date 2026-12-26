@@ -38,12 +38,13 @@ const FIXES: Record<ExprCode, string> = {
   division_by_zero: 'divide by something else than zero',
   endless_number: 'say how many digits are wanted, as in "round(…, 2)"',
   too_large: 'make the number smaller, or round it',
+  value_too_large: 'hand on only the fields that are needed',
   too_much_work: 'ask less in one expression, or move a part into a rule',
   bad_time_zone: 'write a time zone such as "Europe/Berlin"',
 }
 
 /** What the check of a package never says: `evaluate` finds it while a run goes on, or the reader of the file has refused it before. */
-export const NEVER_IN_A_CHECK: readonly ExprCode[] = ['endless_number', 'too_large', 'too_much_work', 'bad_time_zone', 'empty', 'too_long']
+export const NEVER_IN_A_CHECK: readonly ExprCode[] = ['endless_number', 'too_large', 'value_too_large', 'too_much_work', 'bad_time_zone', 'empty', 'too_long']
 
 /**
  * Finds the mistakes in expressions that only follow from another one: `${steps.invoice.output.status}` cannot be right while the read of

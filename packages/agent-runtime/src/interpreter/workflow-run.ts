@@ -10,8 +10,8 @@
  * goes back and does a step once more, that is a step of its own: `book/back-1`. So is one that was done because of a failure, when a person
  * lets the failed step go again and it fails once more.
  */
-import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprValues, writeInto } from '@nexgile/agent-spec/expr'
-import type { DataSchema, Step } from '@nexgile/agent-spec/schema'
+import { evaluate, evaluateCondition, evaluateTemplate, evaluateValue, type ExprCode, type ExprValues, writeInto } from '@nexgile/agent-spec/expr'
+import { type DataSchema, type Step, VALUE_LIMIT } from '@nexgile/agent-spec/schema'
 import { type ContentNote, noteEvent, saysSomething } from '../content-checks/note.ts'
 import { pause } from '../clock/index.ts'
 import {
@@ -25,6 +25,7 @@ import { holdsSigns, knownValues } from './hidden.ts'
 import { doStep } from './kinds.ts'
 import { nextSteps, type Standing, stopThatCounts } from './next.ts'
 import { StepProblem } from './problems.ts'
+import { HELD_LIMIT, heldBy, mustNotBeTooLarge, whyFull } from './size.ts'
 import { type DoneBefore, type InterpreterServices, type RunEnding, runSignal, type RunResult, type RunStart, type StepName, type Trial } from './services.ts'
 import {
   asFailed, type Back, broughtBy, DATA_CHANGED, type Done, type Failed, forget, type Frame, hasActed, InsideFailed, isLoop, ITEM, layAside, leftOut, type ListEnd, newStretch, OVERDUE, type Overdue, type Read, readBefore, readersOf, type StepEnd,
@@ -99,7 +100,7 @@ export class WorkflowRun {
     let last = end.kind === 'ended' ? end : null
     if ((end.kind === 'overdue' || end.kind === 'failed') && !notBegun && workflow.on_failure) {
       // How these steps go stands in the record. The run stays what it was: failed, or overdue
-      const after = await this.stretch({ ...frame, deadline: null, stretch: newStretch(workflow.on_failure.steps, { stretch: frame.stretch, holder: '' }) })
+      const after = await this.stretch({ ...frame, room: this.roomAfter(frame), deadline: null, stretch: newStretch(workflow.on_failure.steps, { stretch: frame.stretch, holder: '' }) })
       if (after.kind === 'ended') last = after
     }
     const result = end.kind === 'overdue' ? 'overdue' : end.kind === 'failed' || (end.kind === 'ended' && end.state === 'failed') ? 'failed' : 'done'
@@ -361,6 +362,11 @@ export class WorkflowRun {
     return { kind: 'skipped' }
   }
 
+  /** What answers a failure can use as much as one value more, also when the run has failed because it holds too much. */
+  private roomAfter(frame: Frame): number {
+    return Math.max(HELD_LIMIT, heldBy(frame, this.start.input)) + VALUE_LIMIT
+  }
+
   private async afterFailure({ step }: Work, frame: Frame, failed: Failed): Promise<StepEnd> {
     const how = step.kind === 'end' ? 'stop' : (step.on_failure ?? 'stop')
     if (how === 'stop') return failed
@@ -379,7 +385,7 @@ export class WorkflowRun {
     }
     if (how === 'continue') return goesOn()
     const own = newStretch(how.steps, { stretch, holder: step.id })
-    const end = await this.stretch({ ...frame, because: rests, stretch: own })
+    const end = await this.stretch({ ...frame, room: this.roomAfter(frame), because: rests, stretch: own })
     // for the steps that come after, what these ones read came from here
     broughtBy(step.id, [...own.readBy.keys()], stretch)
     // When these steps fail too, the first failure is the one that a person has to know
@@ -444,6 +450,9 @@ export class WorkflowRun {
       async signal => {
         await this.services.journal.stepBegins(this.scope, { ...work.name, input: 'value' in input ? input.value : null })
         if ('problem' in input) throw input.problem
+        // the case is decided at an `end`, whatever the run holds
+        const full = work.step.kind === 'end' ? null : whyFull(work.frame, this.start.input)
+        if (full) throw full
         return act(signal)
       },
       tries,
@@ -477,6 +486,8 @@ export class WorkflowRun {
 
   /** Writes that the step is done. What the record keeps is the output, also when the step was done twice because of a stop. */
   async writeDone(work: Work, output: Json, rests: readonly string[]): Promise<{ output: Json; rests: string[] }> {
+    // an action has happened, and a failure would say that it has not
+    if (work.step.kind !== 'action') mustNotBeTooLarge(output)
     const kept = await this.services.journal.stepEnds(this.scope, { ...work.name, result: 'done', output, problem: null, observationIds: together(work.frame.because, rests) })
     return { output: kept.output, rests: kept.observationIds }
   }
@@ -591,7 +602,7 @@ export class WorkflowRun {
   expression(step: Step, frame: Frame, ...path: Array<string | number>): Read<Json> & { type?: string } {
     const part = this.checked.partOf('expression', step, ...path)!
     const result = evaluate(part.checked, this.values(frame))
-    return result.ok ? { value: result.value, rests: this.restsOf(part, frame), type: result.type.kind } : { problem: notReadable(path, result.problem.message) }
+    return result.ok ? { value: result.value, rests: this.restsOf(part, frame), type: result.type.kind } : { problem: notReadable(path, result.problem) }
   }
 
   /** What this part of the file takes from the run, when the area hides something of it. Null: it hides nothing. */
@@ -616,20 +627,20 @@ export class WorkflowRun {
           const { value } = await knownValues(this.services.content, this.scope, signs)
           return decide({ ...all, ...value })
         })
-    return 'is' in decided ? { value: decided.is, rests: this.restsOf(part, frame) } : { problem: notReadable(path, decided.message) }
+    return 'is' in decided ? { value: decided.is, rests: this.restsOf(part, frame) } : { problem: notReadable(path, decided) }
   }
 
   text(step: Step, frame: Frame, ...path: Array<string | number>): Read<string> {
     const part = this.checked.partOf('template', step, ...path)!
     const result = evaluateTemplate(part.checked, this.values(frame))
-    return result.ok ? { value: typeof result.value === 'string' ? result.value : JSON.stringify(result.value), rests: this.restsOf(part, frame) } : { problem: notReadable(path, result.problem.message) }
+    return result.ok ? { value: typeof result.value === 'string' ? result.value : JSON.stringify(result.value), rests: this.restsOf(part, frame) } : { problem: notReadable(path, result.problem) }
   }
 
   /** The value of `with` or `output`. Without one in the file, it is empty. */
-  value(part: Part<'value'> | null, frame: Frame, into?: DataSchema): Read<JsonObject> {
+  value(part: Part<'value'> | null, frame: Frame, into?: DataSchema, field: 'with' | 'output' = 'output'): Read<JsonObject> {
     if (part === null) return { value: {}, rests: together(frame.because) }
     const result = evaluateValue(part.checked, this.values(frame))
-    if (!result.ok) return { problem: notReadable(['with', ...result.problem.path], result.problem.message) }
+    if (!result.ok) return { problem: notReadable([field, ...result.problem.path], result.problem) }
     return { value: (into ? writeInto(result.value, into) : result.value) as JsonObject, rests: this.restsOf(part, frame) }
   }
 
@@ -637,14 +648,14 @@ export class WorkflowRun {
     // whoever tries a draft wrote another input for this step, and `../tries` has looked at it
     const { from } = this.start.trial ?? {}
     if (from?.input && from.step === work.step.id && work.frame.loops.length === 0) return { value: from.input, rests: together(work.frame.because) }
-    return this.value(this.checked.partOf('value', work.step, 'with'), work.frame, into)
+    return this.value(this.checked.partOf('value', work.step, 'with'), work.frame, into, 'with')
   }
 }
 
 /** `book/3`: a step by its id and its places in the loops around it. */
 const placeOf = ({ id }: Step, { loops }: Frame): string => [id, ...loops].join('/')
 
-const notReadable = (path: ReadonlyArray<string | number>, message: string) => new StepProblem('expression', `${path.join('.')}: ${message}`)
+const notReadable = (path: ReadonlyArray<string | number>, { code, message }: { code?: ExprCode; message: string }) => new StepProblem(code === 'value_too_large' ? code : 'expression', `${path.join('.')}: ${message}`)
 
 function problemOfRun(end: ListEnd): Problem | null {
   switch (end.kind) {

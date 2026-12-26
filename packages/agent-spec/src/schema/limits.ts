@@ -100,3 +100,9 @@ export const PACKAGE_LIMITS = {
   /** Bytes of a file that a person gives as an answer. */
   answerFileBytes: 50 * 1024 * 1024,
 } as const
+
+/**
+ * Characters of one value of a run, written as JSON: what a step takes, what it gives, one text. It is twice the largest answer of a business
+ * system (10 MB).
+ */
+export const VALUE_LIMIT = 20_000_000

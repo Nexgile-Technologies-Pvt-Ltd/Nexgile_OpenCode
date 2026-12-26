@@ -113,6 +113,7 @@ const WHY: Record<Exclude<RuleResult, { ok: true }>['code'], string> = {
   several_rows: 'more than one row of its table fits',
   expression: 'an expression cannot be worked out',
   output: 'what comes out does not fit its output',
+  value_too_large: 'what comes out is too large',
   input: 'the case does not fit its input',
   needs_person: 'a person decides',
 }

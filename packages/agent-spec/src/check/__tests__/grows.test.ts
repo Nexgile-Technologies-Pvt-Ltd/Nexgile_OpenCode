@@ -45,6 +45,11 @@ describe('a package takes time by its size, and not by its shape', () => {
     expect(errors).toBe(1)
   })
 
+  test('a fixed text that is handed on twice by each step', () => {
+    const steps = many(60, (index) => round(`s${index}`, { text: index === 0 ? 'x'.repeat(1_000) : `\${steps.s${index - 1}.output.text}\${steps.s${index - 1}.output.text}` }))
+    expect(inTime(withFiles({ 'workflows/w.yaml': workflow('w', steps) })).said).toEqual([])
+  })
+
   test('a list whose items are alike, but not the same', () => {
     const output = (index: number, more: Fields) => ({ a: [`\${steps.x${index - 1}.output}`, `\${steps.y${index - 1}.output}`], b: [`\${steps.x${index - 1}.output}`, `\${steps.y${index - 1}.output}`], ...more })
     const steps = many(21, (index) => (index === 0 ? [round('x0', { a: 'x' }), round('y0', { a: 'y' })] : [round(`x${index}`, output(index, {})), round(`y${index}`, output(index, { c: 1 }))])).flat()

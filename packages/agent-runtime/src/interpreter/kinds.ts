@@ -1,8 +1,9 @@
 /** What each kind of step does. `workflow-run.ts` has done its `when` before, and does its `on_failure` after. */
 import {
   type ActionStep, type AgentStep, type AskStep, checkData, type ChooseStep, type CodeStep, type DataSchema, type EachStep, type EndStep, fitData, formDetails, formShape, type ObjectData, type ParallelStep, type ReadStep,
-  type RepeatStep, type Retry, type RuleStep, type Step, type WaitStep, type WorkflowStep,
+  type RepeatStep, type Retry, type RuleStep, type Step, VALUE_LIMIT, type WaitStep, type WorkflowStep,
 } from '@nexgile/agent-spec/schema'
+import { sizeOf } from '@nexgile/agent-spec/expr'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
 import { notPutBack } from '../content-checks/signs.ts'
@@ -18,6 +19,7 @@ import { lengthOf } from './checked.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
 import { stopThatCounts } from './next.ts'
 import { placeOf, StepProblem } from './problems.ts'
+import { tooLarge } from './size.ts'
 import { eventSignal, goOnSignal, runSignal } from './services.ts'
 import {
   type Back, broughtBy, type Done, type Failed, type Frame, hasActed, InsideFailed, ITEM, leftOut, type ListEnd, newStretch, OVERDUE, passedIn, type Read, together, type Tries,
@@ -508,7 +510,7 @@ async function choose(run: WorkflowRun, work: Work<ChooseStep>): Promise<Done> {
   if ((await run.first(work, { value: { branch: id }, rests: [] }, async () => null)) === null) return OVERDUE
   const inside: Frame = { ...frame, because: together(frame.because, conditions) }
   for (const other of [...step.branches, ...(step.otherwise ? [step.otherwise] : [])]) if (other.steps !== steps) leftOut(other.steps, frame, inside.because)
-  const done = await withInside(run, work, await run.list(steps, inside), { branch: id }, conditions)
+  const done = await withInside(run, work, await run.list(steps, inside), () => ({ branch: id }), conditions)
   return withPassed(done, run.checked.canStop(step) ? conditions : [], passedIn(steps, frame))
 }
 
@@ -516,16 +518,16 @@ async function parallel(run: WorkflowRun, work: Work<ParallelStep>): Promise<Don
   const { step, frame } = work
   if ((await run.first(work, { value: null, rests: [] }, async () => null)) === null) return OVERDUE
   const ends = await run.ctx.all(step.branches.map(({ steps }) => () => run.list(steps, frame)), { atOnce: step.at_once ?? step.branches.length })
-  const done = await withInside(run, work, stopThatCounts(ends) ?? { kind: 'finished' }, null)
+  const done = await withInside(run, work, stopThatCounts(ends) ?? { kind: 'finished' }, () => null)
   return withPassed(done, ...step.branches.map(({ steps }) => passedIn(steps, frame)))
 }
 
 /** The end of a step whose steps inside are over. */
-async function withInside(run: WorkflowRun, work: Work, end: ListEnd | Back, output: Json, rests: readonly string[] = []): Promise<Done> {
+async function withInside(run: WorkflowRun, work: Work, end: ListEnd | Back, output: () => Json, rests: readonly string[] = []): Promise<Done> {
   if (end.kind === 'overdue') return OVERDUE
   if (end.kind === 'back') return end
   if (end.kind === 'failed') throw new InsideFailed(end, { code: 'inside_failed', message: `The step "${end.step}" inside it failed.`, details: { step: end.step, code: end.problem.code } })
-  const done = await run.last(work, async () => ({ output, rests }))
+  const done = await run.last(work, async () => ({ output: output(), rests }))
   return end.kind === 'ended' ? end : done
 }
 
@@ -542,6 +544,7 @@ async function each(run: WorkflowRun, work: Work<EachStep>): Promise<Done> {
   if ((await run.first(work, count, async () => null)) === null) return OVERDUE
   const rests = restsOf(count)
   const passed: Array<readonly string[]> = items.map(() => [])
+  let size = 0
   const ends = await run.ctx.all(
     items.map((item, index) => async (): Promise<ItemEnd> => {
       const place = index + 1
@@ -550,7 +553,10 @@ async function each(run: WorkflowRun, work: Work<EachStep>): Promise<Done> {
       passed[index] = passedIn(step.steps, inside)
       if (end.kind !== 'finished') return end
       const output = run.value(run.checked.partOf('value', step, 'output'), inside)
-      return 'problem' in output ? run.failing(`${name.key}/${place}@output`, output.problem, run.restsOfAll(step, inside)) : { kind: 'done', output: output.value, rests: output.rests }
+      if ('problem' in output) return run.failing(`${name.key}/${place}@output`, output.problem, run.restsOfAll(step, inside))
+      // whether all of them together are too large does not depend on which one was faster
+      size += sizeOf(output.value, VALUE_LIMIT)
+      return { kind: 'done', output: size > VALUE_LIMIT ? {} : output.value, rests: output.rests }
     }),
     { atOnce: step.at_once },
   )
@@ -558,7 +564,10 @@ async function each(run: WorkflowRun, work: Work<EachStep>): Promise<Done> {
   work.why = together(...passed)
   const stop = stopThatCounts(ends)
   if (stop?.kind === 'failed') throw failedItems(name.key, ends, stop)
-  const outputs = ends.map(end => (end.kind === 'done' ? end.output : null))
+  const outputs = (): Json => {
+    if (size > VALUE_LIMIT) throw tooLarge(`What the step gives for its ${items.length} items`)
+    return ends.map(end => (end.kind === 'done' ? end.output : null))
+  }
   // how many there are, and that there are none, follows from the list alone
   const done = await withInside(run, work, stop ?? { kind: 'finished' }, outputs, together(rests, ...ends.map(end => (end.kind === 'done' ? end.rests : []))))
   return withPassed(done, run.checked.canStop(step) ? rests : [], ...passed)
@@ -585,7 +594,7 @@ async function repeat(run: WorkflowRun, work: Work<RepeatStep>): Promise<Done> {
   for (let round = 1; round <= step.max; round++) {
     const inside = insideLoop(step, { ...frame, because: together(frame.because, before) }, round)
     const end = await run.stretch(inside)
-    if (end.kind !== 'finished') return withInside(run, work, end, null)
+    if (end.kind !== 'finished') return withInside(run, work, end, () => null)
     work.why = together(passedIn(step.steps, inside), run.restsOfAll(step, inside))
     const until = await run.condition(`${name.key}/${round}@is-over`, step, inside, 'until')
     if ('problem' in until) return run.fails(`${name.key}/${round}@until`, until.problem)

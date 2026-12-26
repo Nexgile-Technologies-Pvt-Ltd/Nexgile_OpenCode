@@ -47,6 +47,26 @@ A run has no such name, and is called as its case, when the key says nothing of 
 
 A person with the role operator can let the failed step of a run go again ([engine.md](engine.md#for-the-operator)). The run goes on from there, what was done stays done, and a question, a refused approval or an event is asked and waited for anew.
 
+## How much a run may hold
+
+The Runtime has what a run works with in its memory, beside all other runs. So one run cannot have as much as it wants:
+
+| | At most | What happens then |
+| --- | --- | --- |
+| One value: what a step takes, what it gives, all items of an `each` together, a text, the output of a workflow | 20 million characters, written as JSON. That is twice the largest answer of a business system | The step fails with `value_too_large`, before anything of the value is written |
+| All that a step can use: the input of the run and what the steps before it gave | 100 million characters | The next step fails with `run_too_large`, before it does anything |
+
+Such a failure is like every other one: `on_failure` can answer it, and it stands in the record. A step that is let go again fails again, because the values are the same. The steps of an `on_failure` may use one value more, so that they can still ask a person. An `end` always decides the case, and an action that has happened never fails because of its answer.
+
+What to do in the package:
+
+- Take the fields that no later step uses out of the `output` of the read or the function.
+- Hand on single fields, and not the whole result of a step.
+- Work on a long list with `each`, and let it give only what is needed of each item. What the steps inside gave does not count after it.
+- Do a part of the work in a `workflow` of its own. Only its output counts in the run that started it.
+
+A run at the second limit takes about 250 MB of memory. The limits are for one run: when many runs hold very much at the same time, the container [needs more memory](sizing.md).
+
 ## When a rule must not decide
 
 A run can wait for weeks before it comes to a rule. So a step `rule` asks at the moment of the decision, and not when the run began, whether the rule may decide:

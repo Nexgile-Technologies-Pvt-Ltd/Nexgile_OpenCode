@@ -5,7 +5,7 @@
 import { checkData } from '../schema/data-check.ts'
 import type { DataSchema } from '../schema/data.ts'
 import type { Rule } from '../schema/rules.ts'
-import { checkExpression, checkValue, decide, evaluate, evaluateValue, typeOfData, whyNotInto, writeInto } from '../expr/index.ts'
+import { checkExpression, checkValue, decide, evaluate, evaluateValue, typeOfData, whyNotInto, whyTooLarge, writeInto } from '../expr/index.ts'
 import type { CheckedExpression, CheckedValue, DecisionTable, ExprProblem, ExprTypes, ExprValues, Json } from '../expr/index.ts'
 import { checkCell } from './cells.ts'
 
@@ -82,10 +82,13 @@ export function checkRule(rule: Pick<Rule, 'id' | 'input' | 'output' | 'expressi
   return { errors, warnings, checked: way && errors.length === 0 ? { rule: { id, input, output }, way } : null }
 }
 
+/** A value that is too large has a code of its own, wherever it comes from. */
+const codeOf = (problem: ExprProblem | undefined) => (problem?.code === 'value_too_large' ? problem.code : 'expression')
+
 export type RuleResult =
   /** `row` is there for a table: the id of the row that decided, or "otherwise". */
   | { ok: true; output: { [name: string]: Json }; row?: string }
-  | { ok: false; code: 'input' | 'output' | 'expression' | 'no_row' | 'several_rows' | 'needs_person'; message: string; rows?: string[] }
+  | { ok: false; code: 'input' | 'output' | 'expression' | 'value_too_large' | 'no_row' | 'several_rows' | 'needs_person'; message: string; rows?: string[] }
 
 /** What the rule decides for this input. It never throws. */
 export function evaluateRule({ rule, way }: CheckedRule, input: Json, run: NonNullable<ExprValues['run']>): RuleResult {
@@ -108,10 +111,12 @@ export function evaluateRule({ rule, way }: CheckedRule, input: Json, run: NonNu
     if (decision.ok) ({ row, gives } = decision)
     else if (decision.code === 'no_row' && way.otherwise) {
       const result = evaluateValue(way.otherwise, values)
-      if (!result.ok) return { ok: false, code: 'expression', message: `The output for all other cases: ${result.problem.message}` }
+      if (!result.ok) return { ok: false, code: codeOf(result.problem), message: `The output for all other cases: ${result.problem.message}` }
       ;[row, gives] = [OTHERWISE, result.value]
-    } else return { ok: false, code: decision.code === 'row_failed' ? 'expression' : decision.code, message: decision.message, rows: decision.rows }
+    } else return { ok: false, code: decision.code === 'row_failed' ? codeOf(decision.problem) : decision.code, message: decision.message, rows: decision.rows }
   }
+  const problem = whyTooLarge(gives)
+  if (problem) return { ok: false, code: 'value_too_large', message: `The output of the rule "${rule.id}": ${problem.message}` }
   const output = writeInto(gives, rule.output)
   const [misfit] = checkData(rule.output, output)
   if (misfit) return { ok: false, code: 'output', message: `The rule "${rule.id}" gives something that does not fit its output${misfit.path.length > 0 ? `, at "${misfit.path.join('.')}"` : ''}. ${misfit.message}` }
