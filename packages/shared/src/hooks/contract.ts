@@ -23,6 +23,7 @@ import {
 } from './events.ts';
 import { HOOK_BLOCK_EXIT_CODE, HOOK_PAYLOAD_MAX_BYTES, type HookAnswerEffect, type HookCommandResult } from './engine.ts';
 import type { LoadedHooksJsonHook } from './hooks-file.ts';
+import { lastWords } from './last-words.ts';
 
 /** A hook's verdict, after the Claude Code spellings are read. */
 export type HookDecision = 'allow' | 'ask' | 'deny';
@@ -103,7 +104,7 @@ function brokenReason(result: HookCommandResult): string {
   if (result.timedOut) return 'timed out';
   if (result.error) return `could not run: ${result.error}`;
   const output = result.stderr.trim() || result.stdout.trim();
-  return `exited ${result.exitCode ?? 'without a code'}${output ? `: ${output.split('\n').slice(-5).join('\n')}` : ''}`;
+  return `exited ${result.exitCode ?? 'without a code'}${output ? `: ${lastWords(output)}` : ''}`;
 }
 
 /** Read a hook's stdout at exit 0. */

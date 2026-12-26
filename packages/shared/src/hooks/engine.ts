@@ -42,6 +42,7 @@ import {
 } from './events.ts';
 import { isOpenCodeRuntimeHook, type LoadedHooksJsonHook } from './hooks-file.ts';
 import { escapeHookAgentText } from './contract.ts';
+import { lastWords } from './last-words.ts';
 import { normalizeModeSlug } from '../modes/builtin.ts';
 
 /** Exit code that means "block" (Claude Code's and the Coding Agent's). */
@@ -564,7 +565,7 @@ function brokenReason(result: HookCommandResult): string {
   if (result.timedOut) return 'timed out';
   if (result.error) return `could not run: ${result.error}`;
   const stderr = result.stderr.trim();
-  return `exited ${result.exitCode ?? 'without a code'}${stderr ? `: ${stderr.split('\n').slice(-5).join('\n')}` : ''}`;
+  return `exited ${result.exitCode ?? 'without a code'}${stderr ? `: ${lastWords(stderr)}` : ''}`;
 }
 
 /** `{{filePath}}` in a command hook's arguments becomes the event's file. */
