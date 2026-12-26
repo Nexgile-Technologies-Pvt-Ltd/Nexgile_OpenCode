@@ -84,6 +84,8 @@ credentials.enc
 
 # Playwright end-to-end test output (apps/electron/e2e)
 apps/electron/e2e/test-results/
+# Pictures and results of the desktop tests with a real model (LIVE_SHOTS)
+/live-shots/
 apps/electron/e2e/playwright-report/
 apps/electron/e2e/blob-report/
 apps/web/e2e/*/test-results/
