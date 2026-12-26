@@ -25,14 +25,14 @@
  *
  * Other issues add their steps with `registerDeletionStep(name, fn)` (HND-06 `oauth.person`, SAG-09
  * `agent_chat.person`, SAG-04 `automations.run_as`, #1697 `studio.org`); they run after `credentials`, before the rows of the
- * subject go. The step `rows` of an organisation is one statement with everything that hangs on it, and a statement has 15
- * seconds: an area that can have a lot for one organisation empties it in a step of its own.
+ * subject go. The step `rows` of an organisation empties what has a lot in parts first (in-parts.ts), because a statement
+ * has 15 seconds.
  */
 import type { Db, OrgTx, Tx } from '@nexgile/db'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { PlatformConfig } from '../config.ts'
 import type { AuditSink } from '../audit/sink.ts'
-import { eraseOrgAudit } from '../audit/erase.ts'
+import { eraseOrgAudit, NOT_IN_PARTS } from '../audit/erase.ts'
 import type { JobRegistry } from '../jobs/registry.ts'
 import type { Logger } from '../observability/logger.ts'
 import type { GitServices } from '../modules/git/index.ts'
@@ -45,6 +45,7 @@ import { getWorkspace, lockWorkspace, setDesiredState } from '../modules/runners
 import type { VolumeSnapshots } from '../modules/runners/volume-snapshots.ts'
 import type { DeletionHooks } from '../modules/storage/deletion.ts'
 import { privacyClock } from './clock.ts'
+import { deleteInParts } from './in-parts.ts'
 import type { PrivacyMetrics } from './metrics.ts'
 import { createWorkspaceDeletionRequest, DAY_MS, DELETION_STATUSES, DELETION_SUBJECTS, requestOf, type DeletionRequest, type DeletionSubject, type RawRequest, type StepRecord } from './requests.ts'
 
@@ -348,21 +349,29 @@ async function secretsStep(ctx: DeletionStepContext): Promise<StepResult> {
 
 /**
  * 6 (organisation). The `organizations` row; every table with an `org_id` follows through `ON DELETE CASCADE`
- * (privacy-schema.integration.ts walks the schema). The audit log guard lets this transaction delete the
- * organisation's own rows (`eraseOrgAudit`, migration 0036), and its chain heads and anchors go too.
+ * (privacy-schema.integration.ts walks the schema), after what has a lot went in parts (in-parts.ts). The audit log
+ * guard lets the last transaction delete the organisation's own rows (`eraseOrgAudit`, migration 0036), and its chain
+ * heads and anchors go too.
  */
 async function orgRowsStep(ctx: DeletionStepContext): Promise<StepResult> {
   const { request: r, deps } = ctx
-  return system(
-    deps,
+  return deleteInParts(
+    (fn) =>
+      system(
+        deps,
+        async (tx) => {
+          const live = await tx.named('privacy.org_still_deleted')<{ deleted: boolean }>`select deleted_at is not null as deleted from organizations where id = ${r.subjectId} for no key update`
+          if (live[0] && !live[0].deleted) throw new Error('the organisation is not deleted (restored without cancelling its request)')
+          return fn(tx)
+        },
+        'privacy.org_rows',
+      ),
+    { orgId: r.subjectId, notInParts: NOT_IN_PARTS },
     async (tx) => {
-      const live = await tx.named('privacy.org_still_deleted')<{ deleted: boolean }>`select deleted_at is not null as deleted from organizations where id = ${r.subjectId}`
-      if (live[0] && !live[0].deleted) throw new Error('the organisation is not deleted (restored without cancelling its request)')
       const audit = await eraseOrgAudit(tx, r.subjectId)
       const orgs = await tx.named('privacy.org_delete')`delete from organizations where id = ${r.subjectId} returning id`
       return { organizations: orgs.length, audit_rows: audit.auditEvents, chain_heads: audit.chainHeads, anchors: audit.anchors }
     },
-    'privacy.org_rows',
   )
 }
 

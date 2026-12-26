@@ -268,7 +268,7 @@ describe('specs.purge', () => {
     expect(refused instanceof ApiError && refused.code).toBe('not_found')
     expect((await f.inA((tx) => restoreSpec(tx, ctxWith(), owner, recent.spec.id), owner.userId)).deletedAt).toBeNull()
     // a second purge finds nothing more
-    expect(await purgeSpecs(t.db, now)).toEqual({ specs: 0, projects: 0, documents: 0, kept: 0 })
+    expect(await purgeSpecs(t.db, now)).toEqual({ specs: 0, projects: 0, documents: 0, kept: 0, failed: [] })
   })
 
   test('the job runs the purge and logs the counts', async () => {

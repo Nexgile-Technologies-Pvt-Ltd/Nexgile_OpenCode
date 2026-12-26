@@ -16,8 +16,9 @@
  * them inside each organisation (`withOrg`, the request role under row-level security), checking the date again so
  * a spec restored in between stays.
  */
-import type { Db } from '@nexgile/db'
+import { isDbUnavailable, type Db, type OrgTx } from '@nexgile/db'
 import type { JobRegistry } from '../jobs/registry.ts'
+import { deleteInParts } from '../privacy/in-parts.ts'
 import { registerSpecsActivityJobs } from './activity.ts'
 import { forgetApis } from './api-callers/store.ts'
 import { forgetTrees } from './design-docs/tree-store.ts'
@@ -38,67 +39,127 @@ export interface SpecsPurged {
   documents: number
   /** Documents of the two above whose versions a frozen release holds: those stay (SCP-4). */
   kept: number
+  /** What could not be deleted. The next run tries again. */
+  failed: Array<{ orgId: string; kind: Kind; id: string; error: unknown }>
+}
+
+type Kind = 'project' | 'spec' | 'document'
+interface Due {
+  kind: Kind
+  id: string
 }
 
 const uuidArray = (ids: readonly string[]) => `{${ids.join(',')}}`
+const idsOf = (due: readonly Due[], kind: Kind) => due.filter((d) => d.kind === kind).map((d) => d.id)
 
-/** Delete what is due on `nowMs`, in batches of `batch` rows; see the file comment. */
-export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number } = {}): Promise<SpecsPurged> {
+/**
+ * Delete what is due on `nowMs`; see the file comment. Each project goes by itself, in parts when it has a lot (privacy/in-parts.ts, #1717);
+ * specs and documents go together, `batch` at once, and in halves when that fails. So one that cannot be deleted keeps no other from it.
+ */
+export async function purgeSpecs(db: Db, nowMs: number, opts: { batch?: number; rows?: number } = {}): Promise<SpecsPurged> {
   const cutoff = new Date(nowMs - SPECS_RETENTION_DAYS * 86_400_000)
   const batch = opts.batch ?? PURGE_BATCH
-  const out: SpecsPurged = { specs: 0, projects: 0, documents: 0, kept: 0 }
+  const out: SpecsPurged = { specs: 0, projects: 0, documents: 0, kept: 0, failed: [] }
+  const couldNot = (orgId: string, due: Due, error: unknown) => {
+    // Without a database the others fail as well, each after a long wait
+    if (isDbUnavailable(error) && error.reason !== 'statement_timeout') throw error
+    out.failed.push({ orgId, ...due, error })
+  }
   for (;;) {
+    const failed = uuidArray(out.failed.map((f) => f.id))
     const due = await db.system(
       'retention.sweep',
-      (tx) => tx.named('specs.purge.due')<{ org_id: string; kind: 'project' | 'spec' | 'document'; id: string }>`
-        (select p.org_id, 'project' as kind, p.id from spec_projects p where p.archived_at <= ${cutoff} and not ${signedProject(tx)} order by p.archived_at limit ${batch})
+      (tx) => tx.named('specs.purge.due')<{ org_id: string; kind: Kind; id: string }>`
+        (select p.org_id, 'project' as kind, p.id from spec_projects p where p.archived_at <= ${cutoff} and not ${signedProject(tx)} and p.id <> all(${failed}::uuid[]) order by p.archived_at limit ${batch})
         union all
         (select s.org_id, 'spec' as kind, s.id from specs s join spec_projects p on p.id = s.project_id
-         where s.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) and not ${signedSpec(tx)} order by s.deleted_at limit ${batch})
+         where s.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) and not ${signedSpec(tx)} and s.id <> all(${failed}::uuid[]) order by s.deleted_at limit ${batch})
         union all
         (select d.org_id, 'document' as kind, d.id from spec_documents d join spec_projects p on p.id = d.project_id
-         where (d.spec_id is null or d.kind = 'contract') and d.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) and not ${stillKept(tx)} and not ${signedContract(tx)} order by d.deleted_at limit ${batch})`,
+         where (d.spec_id is null or d.kind = 'contract') and d.deleted_at <= ${cutoff} and (p.archived_at is null or p.archived_at > ${cutoff}) and not ${stillKept(tx)} and not ${signedContract(tx)}
+           and d.id <> all(${failed}::uuid[]) order by d.deleted_at limit ${batch})`,
       { name: 'specs.purge.due' },
     )
     if (due.length === 0) return out
-    const byOrg = new Map<string, { projects: string[]; specs: string[]; documents: string[] }>()
-    for (const row of due) {
-      const entry = byOrg.get(row.org_id) ?? { projects: [], specs: [], documents: [] }
-      ;(row.kind === 'project' ? entry.projects : row.kind === 'spec' ? entry.specs : entry.documents).push(row.id)
-      byOrg.set(row.org_id, entry)
-    }
-    let deleted = 0
-    for (const [orgId, ids] of byOrg) {
-      const n = await db.withOrg(
-        orgId,
-        async (tx) => {
-          const projects = ids.projects.length
-            ? await tx.named('specs.purge.projects')`delete from spec_projects p where p.org_id = ${orgId} and p.id = any(${uuidArray(ids.projects)}::uuid[]) and p.archived_at <= ${cutoff} and not ${signedProject(tx)} returning p.id`
-            : []
-          // RPO-2.1: the kept lists of files of the repositories no other project is connected to
-          if (projects.length > 0) await forgetTrees(tx)
-          const kept = ids.specs.length + ids.documents.length > 0 ? await keepHeldVersions(tx, ids, cutoff) : 0
-          const specs = ids.specs.length
-            ? await tx.named('specs.purge.specs')`delete from specs s where s.org_id = ${orgId} and s.id = any(${uuidArray(ids.specs)}::uuid[]) and s.deleted_at <= ${cutoff} and not ${signedSpec(tx)} returning s.id`
-            : []
-          const documents = ids.documents.length
-            ? await tx.named('specs.purge.documents')`delete from spec_documents d where d.org_id = ${orgId} and d.id = any(${uuidArray(ids.documents)}::uuid[]) and (d.spec_id is null or d.kind = 'contract') and d.deleted_at <= ${cutoff} and not ${signedContract(tx)} returning d.id`
-            : []
-          // IMP-4: who calls an API, once no contract describes it any more
-          if (specs.length + documents.length > 0) await forgetApis(tx)
-          return { projects: projects.length, specs: specs.length, documents: documents.length, kept }
-        },
-        { name: 'specs.purge' },
-      )
-      out.projects += n.projects
-      out.specs += n.specs
-      out.documents += n.documents
-      out.kept += n.kept
-      deleted += n.projects + n.specs + n.documents
+    const before = out.projects + out.specs + out.documents + out.failed.length
+    for (const [orgId, rows] of Map.groupBy(due, (row) => row.org_id)) {
+      for (const row of rows.filter((r) => r.kind === 'project')) {
+        try {
+          if (await purgeProject(db, orgId, row.id, cutoff, opts.rows)) out.projects++
+        } catch (error) {
+          couldNot(orgId, { kind: row.kind, id: row.id }, error)
+        }
+      }
+      const together: Due[][] = [rows.filter((r) => r.kind !== 'project').map(({ kind, id }) => ({ kind, id }))]
+      for (let some = together.pop(); some; some = together.pop()) {
+        if (some.length === 0) continue
+        try {
+          const n = await purgeTogether(db, orgId, some, cutoff)
+          out.specs += n.specs
+          out.documents += n.documents
+          out.kept += n.kept
+        } catch (error) {
+          if (some.length === 1) couldNot(orgId, some[0]!, error)
+          else if (isDbUnavailable(error) && error.reason !== 'statement_timeout') throw error
+          else together.push(some.slice(some.length >> 1), some.slice(0, some.length >> 1))
+        }
+      }
     }
     // Nothing deleted although rows were due (restored in between): stop rather than find the same rows again.
-    if (deleted === 0) return out
+    if (out.projects + out.specs + out.documents + out.failed.length === before) return out
   }
+}
+
+class NoLongerDue extends Error {}
+
+/** False when the project is no longer due: somebody restored it, or it is gone. */
+async function purgeProject(db: Db, orgId: string, id: string, cutoff: Date, rows?: number): Promise<boolean> {
+  try {
+    await deleteInParts<void, OrgTx>(
+      (fn) =>
+        db.withOrg(
+          orgId,
+          async (tx) => {
+            // Held until the end of the transaction, so nobody restores it meanwhile; and after its date nobody can
+            const due = await tx.named('specs.purge.project_due')`select 1 from spec_projects p where p.org_id = ${orgId} and p.id = ${id} and p.archived_at <= ${cutoff} and not ${signedProject(tx)} for no key update`
+            if (due.length === 0) throw new NoLongerDue()
+            return fn(tx)
+          },
+          { name: 'specs.purge' },
+        ),
+      { orgId, projectId: id },
+      async (tx) => {
+        await tx.named('specs.purge.projects')`delete from spec_projects p where p.org_id = ${orgId} and p.id = ${id}`
+        // RPO-2.1: the kept lists of files of the repositories no other project is connected to
+        await forgetTrees(tx)
+      },
+      rows,
+    )
+    return true
+  } catch (err) {
+    if (err instanceof NoLongerDue) return false
+    throw err
+  }
+}
+
+function purgeTogether(db: Db, orgId: string, due: readonly Due[], cutoff: Date): Promise<Pick<SpecsPurged, 'specs' | 'documents' | 'kept'>> {
+  const ids = { specs: idsOf(due, 'spec'), documents: idsOf(due, 'document') }
+  return db.withOrg(
+    orgId,
+    async (tx) => {
+      const kept = await keepHeldVersions(tx, ids, cutoff)
+      const specs = ids.specs.length
+        ? await tx.named('specs.purge.specs')`delete from specs s where s.org_id = ${orgId} and s.id = any(${uuidArray(ids.specs)}::uuid[]) and s.deleted_at <= ${cutoff} and not ${signedSpec(tx)} returning s.id`
+        : []
+      const documents = ids.documents.length
+        ? await tx.named('specs.purge.documents')`delete from spec_documents d where d.org_id = ${orgId} and d.id = any(${uuidArray(ids.documents)}::uuid[]) and (d.spec_id is null or d.kind = 'contract') and d.deleted_at <= ${cutoff} and not ${signedContract(tx)} returning d.id`
+        : []
+      // IMP-4: who calls an API, once no contract describes it any more
+      if (specs.length + documents.length > 0) await forgetApis(tx)
+      return { specs: specs.length, documents: documents.length, kept }
+    },
+    { name: 'specs.purge' },
+  )
 }
 
 /** The specs jobs of the worker role: the subscribers' kinds and `specs.purge`. */
@@ -114,7 +175,9 @@ export function registerSpecsJobs(registry: JobRegistry): void {
         await forgetRequests(ctx.db, ctx.now().getTime())
         // TRC-9: texts from restricted files that nobody decided on, and what programs were given
         await forgetTexts(ctx.db, ctx.now().getTime())
-        ctx.log.info('Specs purge done', { event: 'specs.purge', specs_deleted: purged.specs, projects_deleted: purged.projects, documents_deleted: purged.documents, documents_kept: purged.kept })
+        ctx.log.info('Specs purge done', { event: 'specs.purge', specs_deleted: purged.specs, projects_deleted: purged.projects, documents_deleted: purged.documents, documents_kept: purged.kept, failed: purged.failed.length })
+        for (const { orgId, kind, id, error } of purged.failed) ctx.log.warn(`A deleted ${kind} could not be deleted for good`, { event: 'specs.purge.failed', org_id: orgId, kind, id, err: error })
+        if (purged.failed.length > 0) throw new Error(`${purged.failed.length} projects, specs and documents could not be deleted for good`, { cause: purged.failed[0]!.error })
       },
     })
   }

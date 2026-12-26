@@ -641,8 +641,8 @@ describe('the cleaning jobs leave held versions alone', () => {
     const due = w.clock.now + 31 * DAY
     expect(await versionsOf(p)).toBe(6)
     // 29 days on it is all there still
-    expect(await purgeSpecs(w.t.db, w.clock.now + 28 * DAY)).toEqual({ specs: 0, projects: 0, documents: 0, kept: 0 })
-    expect(await purgeSpecs(w.t.db, due)).toEqual({ specs: 1, projects: 0, documents: 1, kept: 4 })
+    expect(await purgeSpecs(w.t.db, w.clock.now + 28 * DAY)).toEqual({ specs: 0, projects: 0, documents: 0, kept: 0, failed: [] })
+    expect(await purgeSpecs(w.t.db, due)).toEqual({ specs: 1, projects: 0, documents: 1, kept: 4, failed: [] })
     expect(await heldBy(release.id)).toEqual(before)
     const left = (await w.t.admin`select id, kind, spec_id, name, title, markdown, deleted_at from spec_documents where project_id = ${p}`) as Array<{ id: string; kind: string; spec_id: null; name: string; title: string; markdown: string; deleted_at: Date }>
     expect(left).toHaveLength(4)
@@ -660,7 +660,7 @@ describe('the cleaning jobs leave held versions alone', () => {
     expect((await call(P.viewer, 'GET', `/api/v1/orgs/${A}/spec-projects/${p}/documents`)).body.items ?? []).toEqual([])
     // the names are free again, and the purge has nothing more to do
     const again = await inA((tx) => createProjectDoc(tx, sctx, actorOf(P.projectOwner), p, { kind: 'steering', name: 'house-rules', title: 'House rules' } as never))
-    expect(await purgeSpecs(w.t.db, due)).toEqual({ specs: 0, projects: 0, documents: 0, kept: 0 })
+    expect(await purgeSpecs(w.t.db, due)).toEqual({ specs: 0, projects: 0, documents: 0, kept: 0, failed: [] })
     const next = await freeze(p, { name: 'After the purge' })
     expect((await heldBy(next.id)).map((h) => h.documentId)).toEqual([again.id])
 

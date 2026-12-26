@@ -1578,6 +1578,9 @@ The base tables:
 - `0384_references_of_what_goes.sql` (#1717, no transaction) gives 23 references an index: PostgreSQL looks for them when a feedback item, a work
   item, a document, a spec or a workspace goes, and read all rows of the organisation each time. `privacy-schema.integration.ts` finds the next
   reference without one. Expand only.
+- `0385_rows_that_go.sql` (#1717) adds `tables_with_more_rows()` and `delete_rows_in_part()`: an organisation or a project that has more than one
+  statement can delete goes in parts of 1,000 rows, with the rights of the caller. The names of the tables come from the catalogue
+  (`apps/platform-api/src/privacy/in-parts.ts`), so a new table needs nothing. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

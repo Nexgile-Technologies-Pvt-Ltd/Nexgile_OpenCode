@@ -7,6 +7,9 @@
  */
 import type { Tx } from '@nexgile/db'
 
+/** The audit log goes whole, with the organisation: with a part of it gone, the check of its chain would raise an alarm. */
+export const NOT_IN_PARTS = ['audit_events'] as const
+
 export interface ErasedAudit {
   auditEvents: number
   chainHeads: number

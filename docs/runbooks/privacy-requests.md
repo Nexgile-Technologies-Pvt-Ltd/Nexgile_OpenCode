@@ -114,7 +114,9 @@ Until OPS-04 M2's dashboards exist, use Explore in Grafana (locally `http://127.
   the request; restore properly (cancel the request) or set `deleted_at` back. A foreign key error names a table that
   does not cascade from `organizations`: that is a bug in the migration that added it; fix it in a new migration (the
   schema-walk test `apps/platform-api/test/privacy-schema.integration.ts` should have caught it) and the step succeeds
-  on the next sweep.
+  on the next sweep. An organisation with a lot goes in many small transactions, so a step that was stopped goes on
+  where it was. "The database statement took too long and was cancelled" then means that a single row takes that long,
+  usually because a reference to it has no index: the same test lists those.
 - **`authors`** or **`rows`** (a person): a foreign key error names a column that still points at the person. Add it
   to the deletion job's `authors` step (or make it cascade) in a pull request; until it ships, set that column to null
   by hand for this person's id, in one transaction, and the next sweep finishes. "a spec project needs at least one
