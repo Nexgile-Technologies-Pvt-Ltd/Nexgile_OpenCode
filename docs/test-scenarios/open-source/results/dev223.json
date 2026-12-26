@@ -540,9 +540,9 @@
     },
     "specs/skills": {
       "outcome": "fixed",
-      "checked": "New, 9 kinds of upload, rename, delete, built-in update, rules tie, checks, merge; a refused publish names the lines",
-      "commit": "d0282101a",
-      "at": "2026-12-24T19:30:56.127Z"
+      "checked": "New, 9 kinds of upload, rename, delete, built-in update, rules tie, checks, merge; a refused publish names the lines. Again on 26 December with the real model: a team's house rule against the examples of our own rules, in 5 drafts of today's instructions and 20 of the new ones",
+      "commit": "49236d0ff2",
+      "at": "2026-12-26T13:31:46.657Z"
     },
     "specs/skills-library": {
       "outcome": "fixed",
