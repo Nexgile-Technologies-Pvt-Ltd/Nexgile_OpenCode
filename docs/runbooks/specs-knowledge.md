@@ -333,8 +333,8 @@ REG-2. `knowledge.compare` runs every 15 seconds in the worker, for at most a mi
 update, new texts and files that moved. For each it writes 128 numbers of the text into `knowledge_fingerprints` (the text cannot be read back
 from them) and the files that agree into `knowledge_similar_files`. Comparing one file with 10,000 others takes well under a second.
 
-- **Files are not compared**: how many wait? `select count(*) from knowledge_files where status = 'ready' and compared_version = 0`,
-  as the organisation. It must fall from minute to minute. When it stands still, look at the job: `select status, attempts, last_error,
+- **Files are not compared**: how many wait? `select count(*) from knowledge_files where status = 'ready' and compared_version <= 0`,
+  as the organisation (below 0: the numbers are written, the files that agree not yet). It must fall from minute to minute. When it stands still, look at the job: `select status, attempts, last_error,
   run_at from jobs where kind = 'knowledge.compare' order by created_at desc limit 3`.
 - **An agent does not quote a file that people see**: somebody said that another file replaces it. `select id, superseded_by,
   superseded_at from knowledge_files where superseded_by is not null`, as the organisation; the audit log has

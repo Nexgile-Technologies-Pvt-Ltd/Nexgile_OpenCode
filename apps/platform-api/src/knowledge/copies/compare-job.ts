@@ -5,7 +5,8 @@
  * - `knowledge_files.compared_version` says which files wait: 0 after `replaceChunks` and after a move, and for every file
  *   from before REG-2, the newest first. Raising FINGERPRINT_VERSION makes all of them wait again.
  * - The fingerprint is stored in a transaction of its own before the file is compared: of two files that became ready at
- *   the same moment, the later one to look sees the other.
+ *   the same moment, the later one to look sees the other. Until its pairs are stored too the file still waits (COMPARING):
+ *   a page reads the groups again meanwhile, and a run that ends there is made up for by the next one.
  * - An image is not compared (what it shows is not in its text), and neither is a text of a few words.
  * - A pair stays while the texts agree: a person's "both count" (`kept_at`) and the day it was found outlive new versions.
  * - Files of an organisation whose kill switch is off keep waiting.
@@ -22,6 +23,8 @@ export const COMPARE_JOB = 'knowledge.compare'
 export const COMPARE_EVERY_SECONDS = 15
 /** A run ends after this long; the next one goes on. */
 export const COMPARE_RUN_MS = 60_000
+/** `compared_version` of a file whose fingerprint is stored and whose pairs are not. A new text or place sets it to 0. */
+const COMPARING = -FINGERPRINT_VERSION
 /** The closest files kept for one file. */
 export const SIMILAR_PER_FILE = 50
 const PASSAGES_AT_ONCE = 200
@@ -54,7 +57,7 @@ async function storeFingerprint(tx: OrgTx, fileId: string): Promise<{ fingerprin
     where f.id = ${fileId} and f.org_id = ${tx.orgId} and f.status = 'ready' for update of f`
   if (!file) return null
   const read = isKnowledgeImageType(file.contentType) ? null : await readFingerprint(tx, fileId)
-  await tx.named('knowledge.compare.compared')`update knowledge_files set compared_version = ${FINGERPRINT_VERSION} where id = ${fileId} and org_id = ${tx.orgId}`
+  await tx.named('knowledge.compare.compared')`update knowledge_files set compared_version = ${read ? COMPARING : FINGERPRINT_VERSION} where id = ${fileId} and org_id = ${tx.orgId}`
   if (!read) {
     await forgetCopies(tx, fileId)
     return null
@@ -82,6 +85,7 @@ async function storePairs(tx: OrgTx, fileId: string, projectId: string | null, {
     order by 2, 3
     on conflict (file_id, other_id) do update set agreement = excluded.agreement
     returning 1`
+  await tx.named('knowledge.compare.done')`update knowledge_files set compared_version = ${FINGERPRINT_VERSION} where id = ${fileId} and org_id = ${tx.orgId} and compared_version = ${COMPARING}`
   return pairs.length
 }
 

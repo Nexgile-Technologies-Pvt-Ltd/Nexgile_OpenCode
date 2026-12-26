@@ -13,6 +13,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import type { Db } from '@nexgile/db'
 import { KnowledgeComparison, KnowledgeCopies, type KnowledgeHit } from '@nexgile/platform-client'
 import { addKnowledgeFile } from '../../../../test/helpers/knowledge-file.ts'
 import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
@@ -204,6 +205,44 @@ describe('the groups', () => {
     const ids = await Promise.all([add(at, 'elm rules a.txt', policy('elm', '1 euro')), add(at, 'elm rules b.txt', policy('elm', '2 euros'))])
     await Promise.all(ids.map((id) => compareFile(w.t.db, A, id)))
     expect((await list(P.viewer, at)).total).toBe(1)
+  })
+
+  test('a file waits until its pairs are stored: after a run that ended before, and with a new text meanwhile', async () => {
+    const at = await project()
+    const ids = await threeVersions('rowan', at)
+    const [oldest, , newest] = ids
+    /** The database, where something happens after the fingerprint is stored and before the pairs are. */
+    const between = (then: () => Promise<void>): Pick<Db, 'withOrg'> => ({
+      withOrg: async (orgId, fn, options) => {
+        if (options?.name === 'knowledge.compare.pairs') await then()
+        return w.t.db.withOrg(orgId, fn, options)
+      },
+    })
+    const newText = (id: string, text: string) => w.t.db.withOrg(A, (tx) => replaceChunks(tx, { fileId: id, version: 1, projectId: at, chunks: chunkMarkdown(text) }))
+    const pairless = async (id: string) => w.t.admin`delete from knowledge_similar_files where file_id = ${id} or other_id = ${id}`
+
+    // the page that asks now is told to ask again
+    await newText(newest, policy('rowan', '54 euros'))
+    await pairless(newest)
+    let meanwhile: KnowledgeCopies | undefined
+    await compareFile(between(async () => void (meanwhile = await list(P.viewer, at))), A, newest)
+    expect(meanwhile).toMatchObject({ waiting: 1, groups: [{ total: 2 }] })
+    expect(await list(P.viewer, at)).toMatchObject({ waiting: 0, groups: [{ total: 3 }] })
+
+    // the program ends
+    await newText(newest, policy('rowan', '55 euros'))
+    await pairless(newest)
+    await expect(compareFile(between(() => Promise.reject(new Error('stopped'))), A, newest)).rejects.toThrow('stopped')
+    expect((await list(P.viewer, at)).waiting).toBe(1)
+    await run()
+    expect(await list(P.viewer, at)).toMatchObject({ waiting: 0, groups: [{ total: 3 }] })
+
+    // another text comes: what was compared was the one before
+    await newText(oldest, policy('rowan', '41 euros'))
+    await compareFile(between(() => newText(oldest, policy('juniper', '9 euros'))), A, oldest)
+    expect((await list(P.viewer, at)).waiting).toBe(1)
+    await run()
+    expect(names(await list(P.viewer, at))).toEqual([['rowan policy 2026 final.docx', 'rowan policy 2025.docx']])
   })
 
   test('where two texts differ, for a person who may read both', async () => {
