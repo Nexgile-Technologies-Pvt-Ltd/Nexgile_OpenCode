@@ -18,6 +18,20 @@ afterEach(() => {
   rmSync(workspaceRoot, { recursive: true, force: true });
 });
 
+describe('createLabel', () => {
+  it('gives a name without a Latin letter or a digit an ID the validator accepts', () => {
+    expect(createLabel(workspaceRoot, { name: '退款' }).id).toBe('label');
+    expect(createLabel(workspaceRoot, { name: '💳' }).id).toBe('label-2');
+    expect(flattenLabels(loadLabelConfig(workspaceRoot).labels).map(l => l.name)).toEqual(['退款', '💳']);
+    expect(createLabel(workspaceRoot, { name: 'Refund 💳' }).id).toBe('refund');
+  });
+
+  it('refuses a name of spaces, and saves the name without the spaces around it', () => {
+    expect(() => createLabel(workspaceRoot, { name: '  ' })).toThrow('A label needs a name.');
+    expect(createLabel(workspaceRoot, { name: ' Bug ' })).toMatchObject({ id: 'bug', name: 'Bug' });
+  });
+});
+
 describe('ensureLabelsExist', () => {
   it('passes through labels that already exist', () => {
     createLabel(workspaceRoot, { name: 'Bug', color: 'foreground/50' });

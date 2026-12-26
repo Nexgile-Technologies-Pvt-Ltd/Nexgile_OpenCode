@@ -326,7 +326,7 @@ export function parseHooksJsonHook(
     if (typeof command !== 'string' || !command.trim()) errors.push('"command" is required for a command hook');
     else if (command.length > 1024) errors.push('"command" is longer than 1024 characters');
   } else if (type === 'prompt' || type === 'verifier' || type === 'agent') {
-    if (typeof raw.prompt !== 'string' || !raw.prompt.trim()) errors.push(`"prompt" is required for a ${type} hook`);
+    if (typeof raw.prompt !== 'string' || !raw.prompt.trim()) errors.push(`"prompt" is required for ${type === 'agent' ? 'an' : 'a'} ${type} hook`);
     else if (raw.prompt.length > 20_000) errors.push('"prompt" is longer than 20000 characters');
   }
 

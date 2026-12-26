@@ -37,20 +37,25 @@ export function createLabel(
   workspaceRootPath: string,
   input: CreateLabelInput
 ): LabelConfig {
+  const name = input.name.trim();
+  if (!name) throw new Error('A label needs a name.');
   const config = loadLabelConfig(workspaceRootPath);
 
-  // Generate unique ID across the entire tree
+  // Generate unique ID across the entire tree. A name without a Latin letter or a digit ("退款", "💳")
+  // leaves no slug: an empty ID, or "-2" for the next one, is refused by the label validator, and a
+  // session cannot carry it.
   const existingIds = collectAllIds(config.labels);
-  let id = generateLabelSlug(input.name);
+  const slug = generateLabelSlug(name) || 'label';
+  let id = slug;
   let suffix = 2;
   while (existingIds.has(id)) {
-    id = `${generateLabelSlug(input.name)}-${suffix}`;
+    id = `${slug}-${suffix}`;
     suffix++;
   }
 
   const label: LabelConfig = {
     id,
-    name: input.name,
+    name,
     color: input.color,
     ...(input.valueType && { valueType: input.valueType }),
   };

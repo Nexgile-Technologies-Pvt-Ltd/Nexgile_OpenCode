@@ -101,6 +101,9 @@ describe('hooks.json action types: loading (MSH-13)', () => {
     const missing = parseHooksJsonHook({ id: 'p', event: 'PreToolUse', type: 'prompt' }, 'global');
     expect(missing.ok).toBe(false);
     if (!missing.ok) expect(missing.errors).toContain('"prompt" is required for a prompt hook');
+    const agent = parseHooksJsonHook({ id: 'a', event: 'PreToolUse', type: 'agent' }, 'global');
+    expect(agent.ok).toBe(false);
+    if (!agent.ok) expect(agent.errors).toContain('"prompt" is required for an agent hook');
   });
 
   it('a model hook runs on the events that have something to check, not on TaskStart', () => {
