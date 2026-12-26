@@ -250,6 +250,10 @@ describe('the list', () => {
       ['project', 'Weekend: FIRST0, THEN0, FIRST1, …', 'FIRST0, THEN0, FIRST1, THEN1, FIRST2, TH'],
     ])
     expect(list.points).toHaveLength(CLOSING_TEMPLATE_KINDS.length - 1 + 3)
+    // the agent reads the jobs that the short name leaves out, so it does not propose them again
+    const told = said(await asAgent(p, P.editor, {}))
+    expect(told).toContain('Note: CLOSEALL, POSTING, INTEREST, BACKUP')
+    expect(told).toMatch(/Note: FIRST0, THEN0, [^\n]{500,600}…\n/)
     // who does not see the old project starts with the usual point
     const other = good(await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.projectId}/parity`, { name: 'Shop again', old: { projectId: p.oldId, folderId: null }, new: { folderId: null } }) as Answer, 201) as unknown as { id: string }
     expect(jobs(good(await call(P.newOnly, 'specs.closing.start', { ...p, planId: other.id })).list.points)).toEqual([['template', CLOSING_TEXTS.en.points.job.name, undefined]])

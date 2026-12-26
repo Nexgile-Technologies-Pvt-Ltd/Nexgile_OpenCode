@@ -29,6 +29,12 @@ const IS_CLOSED = 'The old system is closed, so its list stays as it is. Say so;
 export const closingToolOn = (deps: McpToolDeps, ctx: McpToolContext, orgId?: string): boolean => closingOn(deps.app.flags, orgId, ctx.principal.userId ?? undefined)
 
 const oneLine = (s: string) => s.replace(/\s+/g, ' ').trim()
+/** A point of several jobs has only the first names in its name; its note has them all. More than this of one note is cut. */
+const NOTE_CHARS = 600
+const noteOf = (note: string) => {
+  const line = oneLine(note)
+  return line.length > NOTE_CHARS ? `${line.slice(0, NOTE_CHARS)}…` : line
+}
 const many = (n: number) => `${n} point${n === 1 ? '' : 's'}`
 
 export const proposeClosingTool = defineSpecsTool('propose_closing', async (deps, input, ctx) => {
@@ -54,12 +60,14 @@ export const proposeClosingTool = defineSpecsTool('propose_closing', async (deps
   })
   const url = `${projectUrl(deps, place.org.slug, key)}/parity?plan=${plan.id}&view=closing`
   const listed = points.map((p) => ({ point: p.id, kind: p.kind, name: p.name, unknown: p.unknown, proved: p.proofKind !== null }))
+  const notes = new Map<string, string>()
+  for (const p of points) if (p.note?.trim()) notes.set(p.id, noteOf(p.note))
   const text = [
     input.points
       ? `Proposed ${many(input.points.length)}. Nothing is in the list until a person accepts it: ${url}`
       : `The list has ${many(points.length)}.${waiting > 0 ? ` A proposal of ${many(waiting)} waits for a person; another one takes its place.` : ''}`,
     `<untrusted_closing plan="${untrustedAttr(plan.name)}" old_system="${untrustedAttr(plan.oldProjectName)}">`,
-    ...listed.map((p) => escapeUntrustedData(`- ${oneLine(p.name)} (${p.kind}${p.proved ? ', proved' : ''}). point ${p.point}${p.unknown ? `. Unknown: ${oneLine(p.unknown)}` : ''}`)),
+    ...listed.map((p) => escapeUntrustedData(`- ${oneLine(p.name)} (${p.kind}${p.proved ? ', proved' : ''}). point ${p.point}${p.unknown ? `. Unknown: ${oneLine(p.unknown)}` : ''}${notes.has(p.point) ? `. Note: ${notes.get(p.point)}` : ''}`)),
     '</untrusted_closing>',
     ...(input.points ? [] : [url]),
   ].join('\n')
