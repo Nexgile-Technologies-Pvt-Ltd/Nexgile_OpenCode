@@ -121,15 +121,18 @@ const lookup = <T extends { id: string; name: string }>(kept: readonly T[]) => {
 /** The value of a name that came from outside: `constructor` is none. */
 const own = <T>(of: Record<string, T> | undefined, name: string): T | undefined => (of && Object.hasOwn(of, name) ? of[name] : undefined)
 
-export function resolveMapping(found: Found, kept: TrackerMapping | null): ResolvedMapping {
+/** `ofSet`: `kept` is a set, perhaps of a project with other fields. One that is not here is no choice against the one that is. */
+export function resolveMapping(found: Found, kept: TrackerMapping | null, { ofSet = false } = {}): ResolvedMapping {
   const { ready } = found
   const readyDropped = new Set(ready?.dropped.map(nameKey))
   const [type, status] = [lookup(kept?.types ?? []), lookup(kept?.statuses ?? [])]
   const [typeNames, statusNames] = [new Set(found.types.map((t) => nameKey(t.name))), new Set(found.statuses.map((s) => nameKey(s.name)))]
   const dropped = new Map(kept?.resolutions.map((r) => [nameKey(r.name), r.dropped]))
-  const field = (wanted: { id: string; name: string } | null) => {
+  const proposed = fieldsProposal(found.copied, ready)
+  const field = (use: keyof TrackerMapping['fields']) => {
+    const wanted = kept?.fields[use] ?? null
     const there = wanted && (found.copied.find((f) => f.id === wanted.id && nameKey(f.name) === nameKey(wanted.name)) ?? found.copied.find((f) => nameKey(f.name) === nameKey(wanted.name)) ?? found.copied.find((f) => f.id === wanted.id))
-    return there ? { id: there.id, name: there.name } : null
+    return there ? { id: there.id, name: there.name } : ofSet && wanted ? proposed[use] : null
   }
   return {
     types: found.types.map((t) => {
@@ -144,7 +147,7 @@ export function resolveMapping(found: Found, kept: TrackerMapping | null): Resol
       const said = dropped.get(nameKey(name))
       return { name, dropped: said ?? (readyDropped.has(nameKey(name)) || droppedProposal(name)), decided: said !== undefined }
     }),
-    fields: kept ? { acceptance: field(kept.fields.acceptance), estimate: field(kept.fields.estimate), requirement: field(kept.fields.requirement) } : fieldsProposal(found.copied, ready),
+    fields: kept ? { acceptance: field('acceptance'), estimate: field('estimate'), requirement: field('requirement') } : proposed,
     notChangedSince: kept?.notChangedSince ?? null,
     groupBy: kept?.groupBy ?? 'epic',
   }

@@ -103,6 +103,14 @@ describe('a mapping that a person kept', () => {
     // a person who chose no field gets none proposed
     expect(resolveMapping(FOUND, { ...kept, fields: NO_FIELDS }).fields.acceptance).toBeNull()
   })
+
+  test('a set names a field that this project does not have: the one that is here stays proposed', () => {
+    const size = { id: 'size', name: 'Estimate', kind: 'number' } as const
+    const set = { ...kept, fields: { ...NO_FIELDS, estimate: { id: 'points', name: 'Story Points' } } }
+    expect(resolveMapping({ ...FOUND, copied: [size] }, set, { ofSet: true }).fields).toEqual({ ...NO_FIELDS, estimate: { id: 'size', name: 'Estimate' } })
+    // what is kept for this project itself stays as it was saved
+    expect(resolveMapping({ ...FOUND, copied: [size] }, set).fields.estimate).toBeNull()
+  })
 })
 
 describe('a ticket', () => {

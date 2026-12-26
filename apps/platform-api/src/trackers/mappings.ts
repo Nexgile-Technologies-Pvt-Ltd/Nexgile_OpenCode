@@ -107,7 +107,7 @@ export async function mappingView(tx: OrgTx, trackerId: string, viewer: MappingV
   const chosen = setId === undefined ? null : sets.find((s) => s.id === setId)
   if (chosen === undefined) throw new ApiError('not_found')
   const now = resolveMapping(found, kept?.mapping ?? null)
-  const shown = chosen ? resolveMapping(found, TrackerMapping.parse(chosen.mapping)) : now
+  const shown = chosen ? resolveMapping(found, TrackerMapping.parse(chosen.mapping), { ofSet: true }) : now
   const query = { trackerId, mapping: now, linked: await linkedTickets(tx, tracker.projectId, tracker.address) }
   const { numbers } = groupsOf(await ticketCounts(tx, query, now.groupBy), now)
   return {
