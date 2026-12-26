@@ -216,6 +216,13 @@ test('the findings are those of the check that a release has to pass, with their
   withoutRule.delete('ontology/rules/refund-allowed.yaml')
   expect(checkFiles(withoutRule).read.ok).toBe(true)
   expect(checkFiles(withoutRule).findings).toContainEqual(expect.objectContaining({ code: 'UNKNOWN_NAME', file: 'workflows/refund.yaml' }))
+  // Behind hundreds of mistakes of a file before it (#1716): a step without a finding looks right in the picture
+  const before = `id: a\ntitle: A\ntime_zone: Europe/Berlin\ncase: { key: "\${run.id}" }\ntriggers: []\ninput: { type: object, properties: {} }\ndeadline: 1d\nsteps:\n  - { id: end, title: End, kind: end, result: ok }\noutput: { all: [${Array.from({ length: 300 }, () => '"${input.none}"').join(', ')}] }\n`
+  files.set('workflows/a.yaml', new TextEncoder().encode(before))
+  const behind = change('steps.read-letter.', 'steps.read-letters.').findings
+  expect(behind.filter(({ file }) => file === 'workflows/a.yaml')).toHaveLength(300)
+  expect(behind.filter(({ file }) => file === 'workflows/refund.yaml')).toEqual([wrong!])
+  files.delete('workflows/a.yaml')
   const unknown = change('kind: rule', 'kind: dream')
   expect(unknown.read.ok).toBe(false)
   expect(unknown.findings).toContainEqual(expect.objectContaining({ file: 'workflows/refund.yaml', message: unknown.read.problems[0]!.message }))
