@@ -70,9 +70,12 @@ describe('a plan', () => {
 
   test('its runs say what they were and how they ended', () => {
     const one = { id: uid(20), kind: 'rehearsal' as const, startedAt: at(0), endedAt: at(100), outcome: 'done' as const, behind: 18 }
-    const text = textOf(render(createElement(Runs, { runs: [{ ...one, kind: 'real', endedAt: null, outcome: null, behind: null }, one, { ...one, behind: -5 }, { ...one, behind: 0 }, { ...one, outcome: 'stopped' }], hrefOf: (id) => `?run=${id}` })))
+    const text = textOf(render(createElement(Runs, { runs: [{ ...one, kind: 'real', endedAt: null, outcome: null, behind: null }, one, { ...one, behind: -5 }, { ...one, behind: 0 }, { ...one, outcome: 'stopped' }], timeZone: 'Asia/Tokyo', hrefOf: (id) => `?run=${id}` })))
     for (const words of ['Real run, ', 'Going on', 'Every step is over · 18 min behind the plan', 'Every step is over · 5 min ahead of the plan', 'Every step is over · On time']) expect(text).toContain(words)
     expect(text).toMatch(/Stopped before the end$/)
+    // the times of the plan's time zone, which the run's own page says too, whatever clock the reader has
+    const inTokyo = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Tokyo', year: 'numeric', month: 'short', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(one.startedAt))
+    expect(text.split(inTokyo)).toHaveLength(6)
   })
 })
 

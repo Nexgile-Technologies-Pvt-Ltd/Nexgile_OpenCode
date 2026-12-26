@@ -172,10 +172,10 @@ export function Proposal({ plan, client, params, onSaved, onStale }: { plan: Cut
   )
 }
 
-/** The rehearsals and the runs, the newest first. */
-export function Runs({ runs, hrefOf }: { runs: readonly CutoverRunSummary[]; hrefOf(runId: string): string }) {
+/** The rehearsals and the runs, the newest first, at the times that their own pages say: those of the plan's time zone. */
+export function Runs({ runs, timeZone, hrefOf }: { runs: readonly CutoverRunSummary[]; timeZone: string; hrefOf(runId: string): string }) {
   const { t } = useTranslation()
-  const { dateTime } = useVersionTimes()
+  const clock = usePlanClock(timeZone, runs.length > 0 ? runs.map((r) => Date.parse(r.startedAt)) : [0])
   const length = useLength()
   if (runs.length === 0) return null
   return (
@@ -184,7 +184,7 @@ export function Runs({ runs, hrefOf }: { runs: readonly CutoverRunSummary[]; hre
       <ul className={SPECS_LIST}>
         {runs.map((r) => (
           <li key={r.id} className="min-w-0 px-3 py-2 text-label-sm" data-cutover-run={r.kind}>
-            <ShellLink href={hrefOf(r.id)} className="font-medium text-accent hover:underline">{t(r.kind === 'real' ? 'specs.cutover.run.real' : 'specs.cutover.run.rehearsal')}, {dateTime(r.startedAt)}</ShellLink>
+            <ShellLink href={hrefOf(r.id)} className="font-medium text-accent hover:underline">{t(r.kind === 'real' ? 'specs.cutover.run.real' : 'specs.cutover.run.rehearsal')}, {clock.full(Date.parse(r.startedAt))}</ShellLink>
             <span className="text-foreground/80">
               {' · '}
               {r.outcome === null ? t('specs.cutover.run.going') : t(OUTCOME_KEYS[r.outcome])}
@@ -314,7 +314,7 @@ export function PlanView({ org, project, client, planId, seq, parityPlans, runHr
         />
       )}
       <Findings findings={findings} steps={plan.steps} />
-      <Runs runs={plan.runs} hrefOf={runHref} />
+      <Runs runs={plan.runs} timeZone={plan.timeZone} hrefOf={runHref} />
 
       <section aria-labelledby="cutover-steps" className="flex min-w-0 flex-col gap-3">
         <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">

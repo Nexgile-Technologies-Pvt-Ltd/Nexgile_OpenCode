@@ -92,10 +92,10 @@ describe('the texts that wait', () => {
     for (const words of ['the end', 'Reason', 'As the memo says']) expect(long).toContain(words)
     expect(long).not.toContain('r-12345678')
     const text = textOf(draw([held('one', { arguments: { document: 'd1', sources: [{ quote: 'Within 30 days', fileId: 'f1' }, { quote: 'or later', fileId: 'f9' }] } })]))
-    expect(text).toContain('file: contract.pdf')
+    expect(text).toContain('File: contract.pdf')
     expect(text).not.toContain('f1')
     // one that the person may not read has no name here
-    expect(text).toContain('fileId: f9')
+    expect(text).toContain('File id: f9')
   })
 
   test('one whose file the person cannot open any more is not shown and cannot be sent, also not with all of them', () => {

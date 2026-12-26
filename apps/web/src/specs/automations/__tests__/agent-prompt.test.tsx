@@ -447,7 +447,7 @@ describe("a run's calls that waited for a person", () => {
       { name: 'targets', value: '- question: answer-time\n  answers:\n    people: 50\n- question: load' },
       { name: 'quote', value: 'ten' },
     ])
-    expect([argumentWords('quote', tr), argumentWords('takenOn', tr)]).toEqual(['Passage in the document', 'takenOn'])
+    expect([argumentWords('quote', tr), argumentWords('takenOn', tr), argumentWords('waitsForPlan', tr), argumentWords('undo', tr)]).toEqual(['Passage in the document', 'Taken on', 'Waits for plan', 'Undo'])
   })
 
   test('an assumption that the agent proposes reads as words, and what it concerns by its place, not by an id', () => {
@@ -457,7 +457,7 @@ describe("a run's calls that waited for a person", () => {
     )
     expect(lines.map((line) => argumentWords(line.name, tr))).toEqual(['Kind', 'What we assume', 'What changes if it is wrong', 'How it can be checked', 'What it concerns'])
     // one that is named by nothing else keeps its id
-    expect(lines.at(-1)!.value).toBe('- Place: Data Models\n- documentId: 00000000-0000-4000-8000-0000000000e2')
+    expect(lines.at(-1)!.value).toBe('- Place: Data Models\n- Document id: 00000000-0000-4000-8000-0000000000e2')
   })
 
   test('the code that a suggestion rests on reads as file and lines, with the lines themselves', () => {

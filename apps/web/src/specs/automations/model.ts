@@ -1447,7 +1447,12 @@ const TOOL_ARGUMENT_KEYS: Readonly<Record<string, Readonly<Record<string, string
 export function argumentWords(name: string, t: (key: string) => string, tool?: string): string {
   const own = tool !== undefined && Object.hasOwn(TOOL_ARGUMENT_KEYS, tool) ? TOOL_ARGUMENT_KEYS[tool]! : {}
   if (Object.hasOwn(own, name)) return t(own[name]!)
-  return Object.hasOwn(ARGUMENT_KEYS, name) ? t(ARGUMENT_KEYS[name]!) : name
+  return Object.hasOwn(ARGUMENT_KEYS, name) ? t(ARGUMENT_KEYS[name]!) : spelledOut(name)
+}
+/** A name without words of its own, as people read it: "waitsFor" is "Waits for". */
+function spelledOut(name: string): string {
+  const words = name.replaceAll('_', ' ').replace(/([a-z\d])([A-Z])/g, (_, end: string, start: string) => `${end} ${start.toLowerCase()}`)
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 /** Lines of code that a text rests on, as people write them: "src/late.ts:14–16 (1.3)" and the lines themselves below. */
