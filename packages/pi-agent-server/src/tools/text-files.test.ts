@@ -69,4 +69,35 @@ describe("the agent's file tools on a file that is not UTF-8", () => {
     await edit('marked.txt', 'eins', 'drei');
     expect(bytes()).toEqual(Buffer.from('\ufeffdrei\nzwei ü\n'));
   });
+
+  test('write keeps the byte order mark and the Windows line endings of the file it replaces, and says so', async () => {
+    const bytes = file('Order.cs', Buffer.from('\ufeffclass Order\r\n{\r\n}\r\n'));
+    expect(await write('Order.cs', 'class Order\n{\n    // größer\n}\n')).toEndWith('[The file kept its Windows line endings (CRLF) and its byte order mark. To change that, use a command.]');
+    expect(bytes()).toEqual(Buffer.from('\ufeffclass Order\r\n{\r\n    // größer\r\n}\r\n'));
+    // what the agent wrote with them itself is not doubled
+    expect(await write('Order.cs', '\ufeffclass Order\r\n{ }\r\n')).not.toContain('kept');
+    expect(bytes()).toEqual(Buffer.from('\ufeffclass Order\r\n{ }\r\n'));
+
+    const old = file('old.properties', latin('a=Pr\xfcfung\r\nb=1\r\n'));
+    expect(await write('old.properties', 'a=Größe\nb=2\n')).toContain('kept its Windows line endings (CRLF).');
+    expect(old()).toEqual(latin('a=Gr\xf6\xdfe\r\nb=2\r\n'));
+    const wide = file('wide.rc', Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('A\r\n', 'utf16le')]));
+    await write('wide.rc', 'B\n');
+    expect(wide()).toEqual(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('B\r\n', 'utf16le')]));
+  });
+
+  test('write gives every other file as it was written', async () => {
+    const plain = file('plain.cs', Buffer.from('a\nb\n'));
+    expect(await write('plain.cs', 'c\nd\n')).not.toContain('kept');
+    expect(plain()).toEqual(Buffer.from('c\nd\n'));
+    // one line of many with a Windows ending does not make the others so
+    const mixed = file('mixed.txt', Buffer.from('a\r\nb\nc\nd\n'));
+    await write('mixed.txt', 'e\nf\n');
+    expect(mixed()).toEqual(Buffer.from('e\nf\n'));
+    const none = file('one-line.txt', Buffer.from('a'));
+    await write('one-line.txt', 'b\nc\n');
+    expect(none()).toEqual(Buffer.from('b\nc\n'));
+    expect(await write('fresh.cs', 'a\n')).not.toContain('kept');
+    expect(readFileSync(join(root, 'fresh.cs'))).toEqual(Buffer.from('a\n'));
+  });
 });

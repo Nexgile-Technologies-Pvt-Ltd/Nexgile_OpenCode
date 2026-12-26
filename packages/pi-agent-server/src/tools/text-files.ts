@@ -6,7 +6,8 @@
  * - `read` gives the text in the file's own character set, and names the set.
  * - `edit` writes the file back in the set it was in. It refuses what would lose something: a character the set does not
  *   have, a file whose characters are broken already, and a file that is no text.
- * - `write` over such a file keeps the set too.
+ * - `write` over such a file keeps the set too. Over any file it keeps the byte order mark and the Windows line endings,
+ *   as Pi's `edit` does: without them every line of a file from an older .NET project would show as changed.
  */
 import { constants } from 'node:fs';
 import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
@@ -21,19 +22,48 @@ import { formLabel, missingCharacters, readTextBytes, writeTextBytes, type TextF
 /** `read` looks into files up to this size for their character set; larger ones are read as Pi reads them. */
 const LOOK_INTO_BYTES = 5 * 1024 * 1024;
 
+const MARK = '\ufeff';
+
 const isPlainUtf8 = (read: TextFileRead): boolean => read.form.charset === 'utf-8';
 
-async function writeKeepingCharset(path: string, content: string): Promise<void> {
+/** What a text that replaces a file has to take over from it, and how the agent is told. */
+function kept(content: string, before: TextFileRead): { content: string; kept: string[] } {
+  const kept: string[] = [];
+  const lines = before.text.split('\n').length - 1;
+  const windows = before.text.split('\r\n').length - 1;
+  if (windows * 2 > lines && content.includes('\n') && !content.includes('\r\n')) {
+    content = content.replaceAll('\n', '\r\n');
+    kept.push('its Windows line endings (CRLF)');
+  }
+  // a mark of UTF-16 is part of its form, which `writeTextBytes` keeps
+  if (isPlainUtf8(before) && before.form.mark && !content.startsWith(MARK)) {
+    content = MARK + content;
+    kept.push('its byte order mark');
+  }
+  return { content, kept };
+}
+
+/** Writes the text over what is there, and gives what it kept of that. */
+async function writeKeepingForm(path: string, text: string): Promise<string[]> {
   const before = await readFile(path).then(readTextBytes, () => null);
-  if (!before || isPlainUtf8(before)) return writeFile(path, content, 'utf-8');
-  const missing = missingCharacters(content, before.form);
+  if (!before) {
+    await writeFile(path, text, 'utf-8');
+    return [];
+  }
+  const next = kept(text, before);
+  if (isPlainUtf8(before)) {
+    await writeFile(path, next.content, 'utf-8');
+    return next.kept;
+  }
+  const missing = missingCharacters(next.content, before.form);
   if (missing.length > 0) {
     throw new Error(
       `Nothing was written: ${path} is in ${formLabel(before.form)}, which has no ${missing.join(' ')}. `
       + 'Write these characters another way (an escape of the language, or plain letters). Change the character set of the file only when the person wants that.',
     );
   }
-  await writeFile(path, writeTextBytes(content, before.form));
+  await writeFile(path, writeTextBytes(next.content, before.form));
+  return next.kept;
 }
 
 export function createTextEditTool(cwd: string): ToolDefinition<any, any> {
@@ -47,15 +77,28 @@ export function createTextEditTool(cwd: string): ToolDefinition<any, any> {
         if (!read.exact) throw new Error(`Could not edit file: ${path}. It holds bytes that are not valid ${formLabel(read.form) ?? 'UTF-8'}, and an edit would change them. Use a command that works on bytes, such as sed with LC_ALL=C.`);
         return isPlainUtf8(read) ? bytes : Buffer.from(read.text, 'utf-8');
       },
-      writeFile: writeKeepingCharset,
+      writeFile: async (path, content) => void (await writeKeepingForm(path, content)),
     },
   });
 }
 
 export function createTextWriteTool(cwd: string): ToolDefinition<any, any> {
-  return createWriteToolDefinition(cwd, {
-    operations: { writeFile: writeKeepingCharset, mkdir: folder => mkdir(folder, { recursive: true }).then(() => {}) },
-  });
+  const pi = createWriteToolDefinition(cwd) as ToolDefinition<any, any>;
+  return {
+    ...pi,
+    async execute(id: string, input: any, signal: any, onUpdate: any, ctx: any) {
+      let same: string[] = [];
+      const own = createWriteToolDefinition(cwd, {
+        operations: {
+          writeFile: async (path, content) => { same = await writeKeepingForm(path, content); },
+          mkdir: folder => mkdir(folder, { recursive: true }).then(() => {}),
+        },
+      }) as ToolDefinition<any, any>;
+      const result = await own.execute(id, input, signal, onUpdate, ctx);
+      if (same.length === 0) return result;
+      return { ...result, content: [...result.content, { type: 'text', text: `\n\n[The file kept ${same.join(' and ')}. To change that, use a command.]` }] };
+    },
+  } as ToolDefinition<any, any>;
 }
 
 export function createTextReadTool(cwd: string): ToolDefinition<any, any> {
