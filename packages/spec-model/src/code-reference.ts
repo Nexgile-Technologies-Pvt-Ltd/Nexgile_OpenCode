@@ -94,8 +94,12 @@ export function repositoryReference(kind: 'file' | 'folder', repository: string,
 
 /** The opening or closing line of a fenced code block. */
 const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})/;
-/** A code span, or a code reference. */
-const SPAN_OR_REFERENCE = new RegExp(`(\`+)([^\`\\n](?:[^\\n]*?[^\`\\n])?)\\1(?!\`)|${CODE_REFERENCE_PATTERN.source}`, 'g');
+/** Where the agent's machine keeps the project's code, one folder for each repository's name. */
+const MACHINE_CODE = '/data/workspace/';
+/** A Markdown link to a file of the agent's machine, and the space after it. */
+const MACHINE_LINK = /\[([^\]\n]{0,300})\]\((?:<(?:file:\/\/)?\/data\/workspace\/([^>\n]{1,1000})>|(?:file:\/\/)?\/data\/workspace\/([^)\s]{1,1000}))\)([ \t]*)/;
+/** A code span, a code reference, or a link to a file of the agent's machine. */
+const SPAN_OR_REFERENCE = new RegExp(`(\`+)([^\`\\n](?:[^\\n]*?[^\`\\n])?)\\1(?!\`)|${CODE_REFERENCE_PATTERN.source}|${MACHINE_LINK.source}`, 'g');
 const ONE_REFERENCE = new RegExp(`^${CODE_REFERENCE_PATTERN.source}$`);
 
 function asCitation(kind: string, target: string): string | null {
@@ -108,13 +112,29 @@ function asCitation(kind: string, target: string): string | null {
 }
 
 /**
+ * A link to a file of the agent's machine as a citation of that file. The words of the link stay before it, unless they
+ * only name the file; where a citation of the same file follows, that one stands for both. `after`: the text behind it.
+ */
+function linkAsCitation(words: string, target: string, space: string, after: string): string {
+  const { path, lineFrom } = pathAndLines(target.replace(/:(\d+)(?:-(\d+))?$/, (_, from: string, to?: string) => (to ? `#L${from}-L${to}` : `#L${from}`)));
+  const plain = path.replace(/\/+$/, '');
+  const names = words.trim().replace(/^`+|`+$/g, '');
+  const said = !names || plain.endsWith(names.replace(/(?::|#L)\d.*$/, '')) ? '' : words.trim();
+  // a folder, the machine's own folder, or a name that cannot stand in a marker
+  if (path !== plain || plain.split('/').length < 3 || /[[\]]/.test(plain)) return `${said || `\`${plain}\``}${space}`;
+  const follows = after.startsWith(`[code:${plain}]`) || after.startsWith(`[code:${plain}:`);
+  return [said, follows ? '' : `[code:${plain}${lineFrom ? `:${lineFrom}` : ''}]`].filter(Boolean).join(' ') + (follows && !said ? '' : space);
+}
+
+/**
  * An answer of the agent with the code references of a document written as an answer writes them. `#[[file:…]]` is a link
  * in a document only; in a chat it would show as it is typed. A file of a named repository becomes the citation
  * `[code:<owner>/<repo>/<path>:<line>]`, which the service checks like any other; a folder, or a file without a
- * repository, becomes its path as code. Code blocks keep their text, and so do code spans that hold more than a reference.
+ * repository, becomes its path as code. A link to a file as the agent's machine names it (`/data/workspace/…`) leads
+ * nowhere for a reader, so it becomes a citation too. Code blocks keep their text, and so do code spans that hold more than a reference.
  */
 export function codeReferencesAsCitations(text: string): string {
-  if (!text.includes('#[[')) return text;
+  if (!text.includes('#[[') && !text.includes(MACHINE_CODE)) return text;
   let fence: string | null = null;
   return text
     .split('\n')
@@ -128,7 +148,10 @@ export function codeReferencesAsCitations(text: string): string {
         fence = mark;
         return line;
       }
-      return line.replace(SPAN_OR_REFERENCE, (whole: string, _tick: string | undefined, span: string | undefined, kind: string | undefined, target: string | undefined) => {
+      return line.replace(SPAN_OR_REFERENCE, (whole: string, ...found: Array<string | number | undefined>) => {
+        const [, span, kind, target, words, wide, narrow, space, offset] = found as [string?, string?, string?, string?, string?, string?, string?, string?, number?];
+        const file = wide ?? narrow;
+        if (file) return linkAsCitation(words ?? '', file, space ?? '', line.slice((offset ?? 0) + whole.length));
         const inSpan = span === undefined ? null : ONE_REFERENCE.exec(span.trim());
         const [ofKind, at] = inSpan ? [inSpan[1], inSpan[2]] : [kind, target];
         return ofKind && at ? (asCitation(ofKind, at) ?? whole) : whole;

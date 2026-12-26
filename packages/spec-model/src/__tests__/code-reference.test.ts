@@ -128,6 +128,27 @@ describe("a document's references in an answer of the agent", () => {
     for (const [text, expected] of cases) expect(codeReferencesAsCitations(text)).toBe(expected);
   });
 
+  test("a link to a file as the agent's machine names it leads nowhere: it becomes a citation of the file", () => {
+    const cases: Array<[string, string]> = [
+      ['| [retry.yaml](/data/workspace/acme/api/meta/retry.yaml) [code:acme/api/meta/retry.yaml:2] |', '| [code:acme/api/meta/retry.yaml:2] |'],
+      ['see [policy1.yaml](/data/workspace/acme/api/policies/policy1.yaml).', 'see [code:acme/api/policies/policy1.yaml].'],
+      ['[`src/a.ts:12`](file:///data/workspace/acme/api/src/a.ts:12) and [b.ts](/data/workspace/acme/api/b.ts#L3-L9)', '[code:acme/api/src/a.ts:12] and [code:acme/api/b.ts:3]'],
+      // words of its own stay
+      ['[The lock](/data/workspace/acme/api/lock.ts) [code:acme/api/lock.ts:4] and [the rest](/data/workspace/acme/api/lock.ts:9)', 'The lock [code:acme/api/lock.ts:4] and the rest [code:acme/api/lock.ts:9]'],
+      // a file with a longer name is another one
+      ['[a.ts](/data/workspace/acme/api/a.ts) [code:acme/api/a.tsx:1]', '[code:acme/api/a.ts] [code:acme/api/a.tsx:1]'],
+      ['[night plan.md](</data/workspace/acme/api/night plan.md>)', '[code:acme/api/night plan.md]'],
+      ['[src](/data/workspace/acme/api/src/) and [the code](/data/workspace/acme/api)', '`acme/api/src` and the code'],
+      ['[page](/data/workspace/acme/web/app/[slug]/page.tsx)', 'page'],
+    ];
+    for (const [text, expected] of cases) expect(codeReferencesAsCitations(text)).toBe(expected);
+    const at = performance.now();
+    codeReferencesAsCitations(`/data/workspace/${'['.repeat(200_000)}${'[a](/data/workspace/'.repeat(20_000)}`);
+    expect(performance.now() - at).toBeLessThan(2_000);
+    for (const same of ['`[a.ts](/data/workspace/acme/api/a.ts)`', '```\n[a.ts](/data/workspace/acme/api/a.ts)\n```', '[a](https://a.test/data/workspace/acme/api/a.ts)', 'in /data/workspace/acme/api'])
+      expect(codeReferencesAsCitations(same)).toBe(same);
+  });
+
   test('code blocks, longer code spans and texts without a reference stay as they are', () => {
     const same = ['Write `see #[[file:acme/api//a.ts]] here`.', '```md\n#[[file:acme/api//a.ts]]\n```', '~~~\n#[[folder:src]]\n```\n#[[folder:src]]\n~~~', '#[[file:]] #[[other:x]] [code:acme/api/a.ts:3]', '# A title'];
     for (const text of same) expect(codeReferencesAsCitations(text)).toBe(text);
