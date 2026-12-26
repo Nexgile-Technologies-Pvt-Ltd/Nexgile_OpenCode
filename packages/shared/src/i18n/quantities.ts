@@ -3,7 +3,7 @@
  *
  * Every string whose value is a quantity by its name (`{{count}}`, `{{total}}`, `{{max}}` …) shows a number with the
  * separators of its language, and so does one that asks for it (`{{size, number}}`). Every other value stays as it was
- * given: `{{number}}` is a pull request's number, `{{year}}` a year and `{{line}}` a line of a file, and those are never
+ * given, except a time to wait that asks for it (`{{seconds, wait}}`, "27 minutes"): `{{number}}` is a pull request's number, `{{year}}` a year and `{{line}}` a line of a file, and those are never
  * written with separators. A value that is already text is never touched.
  */
 import type { FormatterModule } from "i18next";
@@ -49,6 +49,21 @@ export function writeQuantity(value: number, lng?: string): string {
   return writer.format(value);
 }
 
+const SECONDS_MOST = 90;
+const MINUTES_MOST = 90;
+
+/** How long to wait, as people say it: "30 seconds", "27 minutes", "3 hours". Never less than it is: "Try again in" has to hold. */
+export function writeWait(seconds: number, lng?: string): string {
+  const [value, unit] =
+    seconds <= SECONDS_MOST ? [Math.ceil(seconds), "second"] : seconds <= MINUTES_MOST * 60 ? [Math.ceil(seconds / 60), "minute"] : [Math.ceil(seconds / 3600), "hour"];
+  const write = (language: string) => new Intl.NumberFormat(language, { style: "unit", unit, unitDisplay: "long" }).format(value);
+  try {
+    return write(lng || "en");
+  } catch {
+    return write("en");
+  }
+}
+
 /**
  * The formatter of every i18next instance of the product. It is asked for each value because `i18nInitOptions` sets
  * `alwaysFormat`: without that, i18next asks only for the values that name a format.
@@ -60,6 +75,7 @@ export const quantityFormatter: FormatterModule = {
   addCached() {},
   format(value, format, lng, options) {
     if (typeof value !== "number" || !Number.isFinite(value)) return value;
+    if (format === "wait") return writeWait(value, lng);
     const name = (options as { interpolationkey?: string } | undefined)?.interpolationkey;
     const isQuantity = format === "number" || (!format && name !== undefined && QUANTITY_NAMES.has(name));
     return isQuantity ? writeQuantity(value, lng) : (value as unknown as string);

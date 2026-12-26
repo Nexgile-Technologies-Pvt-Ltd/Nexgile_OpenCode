@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import i18n from "i18next";
 import { i18nInitOptions } from "../setupI18n";
-import { quantityFormatter, writeQuantity } from "../quantities";
+import { quantityFormatter, writeQuantity, writeWait } from "../quantities";
 
 async function strings(translation: Record<string, string>, lng = "en") {
   const instance = i18n.createInstance().use(quantityFormatter);
@@ -29,7 +29,15 @@ describe("quantities in sentences", () => {
     expect(t("text", { count: "20000+" as never })).toBe("20000+ words");
   });
 
+  test("a time to wait is written in the unit that people use, and never as less than it is", async () => {
+    const t = await strings({ again: "Try again in {{seconds, wait}}." });
+    const said = [1, 11, 90, 91, 1569, 3600, 5400, 5401, 86400].map((seconds) => t("again", { seconds }));
+    expect(said).toEqual(["1 second", "11 seconds", "90 seconds", "2 minutes", "27 minutes", "60 minutes", "90 minutes", "2 hours", "24 hours"].map((wait) => `Try again in ${wait}.`));
+    expect((await strings({ again: "In {{seconds, wait}}" }, "de"))("again", { seconds: 1569 })).toBe("In 27 Minuten");
+  });
+
   test("a language that does not exist reads as English", () => {
     expect(writeQuantity(12000, "not a language")).toBe("12,000");
+    expect(writeWait(120, "not a language")).toBe("2 minutes");
   });
 });
