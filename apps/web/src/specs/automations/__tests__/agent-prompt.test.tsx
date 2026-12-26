@@ -460,6 +460,15 @@ describe("a run's calls that waited for a person", () => {
     expect(lines.at(-1)!.value).toBe('- Place: Data Models\n- documentId: 00000000-0000-4000-8000-0000000000e2')
   })
 
+  test('the code that a suggestion rests on reads as file and lines, with the lines themselves', () => {
+    const lines = callArgumentLines(
+      { evidence: [{ path: 'src/late.ts', rule: '1.3', quote: 'const LATE_DAYS = 365', lineFrom: 14 }, { path: 'src/flags.ts', lineFrom: 233, lineTo: 236 }] },
+      { words: (name) => argumentWords(name, tr) },
+    )
+    expect(lines.map((line) => argumentWords(line.name, tr))).toEqual(['Evidence in the code'])
+    expect(lines[0]!.value).toBe('- src/late.ts:14 (1.3)\n  const LATE_DAYS = 365\n- src/flags.ts:233–236')
+  })
+
   test("FB-3: a triage call speaks of the feedback, not of a work item and a document; the names inside a new theme are words too", () => {
     const words = (name: string) => argumentWords(name, tr, 'triage_feedback')
     expect([words('item'), words('quote'), words('coveredBy')]).toEqual(['Feedback item', 'Words of the feedback', 'Work item that covers it'])

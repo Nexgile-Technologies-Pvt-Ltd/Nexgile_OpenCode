@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import type { AgentJob, PlatformClient } from '@nexgile/platform-client'
 import { serializeSpecDocWithLines } from '@nexgile/spec-editor/codec'
 import type { SpecCheckFinding } from '@nexgile/spec-model/checks'
+import { formatNumber } from '../../format'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import { placeFindings } from '../checks/placement'
 import { revealRange } from '../editor/reveal'
@@ -51,7 +52,7 @@ export function analyzeStatusLine(job: AgentJob | null | undefined, t: T): strin
 }
 
 export function AnalyzePanelView(p: AnalyzePanelViewProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const id = useId()
   const job = p.job
   const report = job && isAnalyzeReport(job.result) ? job.result : null
@@ -102,7 +103,7 @@ export function AnalyzePanelView(p: AnalyzePanelViewProps) {
       ))}
       {summary && summary.truncated > 0 && (
         <p className="text-label-sm text-foreground/70" data-analyze-truncated={summary.truncated}>
-          {t('specs.agent.analyze.truncated', { count: summary.truncated })}
+          {t('specs.agent.analyze.truncated', { count: summary.truncated, number: formatNumber(summary.truncated, { locale: i18n.language }) })}
         </p>
       )}
     </section>

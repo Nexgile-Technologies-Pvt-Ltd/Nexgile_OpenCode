@@ -89,6 +89,22 @@ type WorkItemStatus = (typeof AUTOMATION_WORK_ITEM_STATUSES)[number]
 export const RUNS_PAGE_SIZE = 25
 /** The automation, its runs and a run are read again this often while a run is going. */
 export const AUTOMATIONS_POLL_MS = 5_000
+/** While none is going: a run that a trigger or a colleague started shows after this long, or when the person comes back to the tab. */
+export const AUTOMATIONS_REFRESH_MS = 30_000
+
+export interface RunsShown {
+  items: AutomationRun[]
+  nextCursor: string | null
+}
+
+/** The history after its first page was read again: the older pages a person opened stay under it. */
+export function runsReadAgain(shown: RunsShown, first: RunsShown): RunsShown {
+  const oldest = first.items.at(-1)
+  if (!oldest || first.nextCursor === null || shown.items.length <= RUNS_PAGE_SIZE) return first
+  const from = shown.items.findIndex((run) => run.id === oldest.id)
+  // so many new runs that the two pages no longer meet: only what was read is sure
+  return from < 0 ? first : { items: [...first.items, ...shown.items.slice(from + 1)], nextCursor: shown.nextCursor }
+}
 
 /** The kinds of agent job an automation may start (SAG-01's registry marks them automatable). */
 export const AUTOMATABLE_JOB_KINDS = ['refine', 'analyze_requirements', 'check_against_code'] as const
@@ -1401,6 +1417,7 @@ const ARGUMENT_KEYS: Readonly<Record<string, string>> = {
   spec: 'specs.automations.argument.spec',
   targets: 'specs.automations.argument.targets',
   sources: 'specs.automations.argument.sources',
+  evidence: 'specs.automations.argument.evidence',
   summary: 'specs.automations.argument.summary',
   answersThread: 'specs.automations.argument.answersThread',
   sets: 'specs.automations.argument.sets',
@@ -1433,10 +1450,21 @@ export function argumentWords(name: string, t: (key: string) => string, tool?: s
   return Object.hasOwn(ARGUMENT_KEYS, name) ? t(ARGUMENT_KEYS[name]!) : name
 }
 
+/** Lines of code that a text rests on, as people write them: "src/late.ts:14–16 (1.3)" and the lines themselves below. */
+function codeText(value: object): string | null {
+  const { path, lineFrom, lineTo, rule, quote, repository, ...others } = value as Record<string, unknown>
+  if (typeof path !== 'string' || typeof lineFrom !== 'number' || Object.keys(others).length > 0) return null
+  const lines = typeof lineTo === 'number' && lineTo !== lineFrom ? `${lineFrom}–${lineTo}` : String(lineFrom)
+  const place = `${typeof repository === 'string' ? `${repository}: ` : ''}${path}:${lines}${typeof rule === 'string' && rule ? ` (${rule})` : ''}`
+  return typeof quote === 'string' && quote ? `${place}\n${quote}` : place
+}
+
 /** A value with parts, as somebody reads it: the entries of a list each on a line of its own, and a quote as its words. */
 function valueText(value: unknown, words: (name: string) => string): string {
   if (typeof value === 'string') return value
   if (value === null || typeof value !== 'object') return String(value)
+  const code = codeText(value)
+  if (code !== null) return code
   if (Array.isArray(value)) return value.map((one) => `- ${valueText(one, words).replaceAll('\n', '\n  ')}`).join('\n')
   const parts = Object.entries(value)
   if (parts.some(([name]) => name === 'exact') && parts.every(([name]) => name === 'exact' || name === 'prefix' || name === 'suffix')) return String((value as { exact: unknown }).exact)

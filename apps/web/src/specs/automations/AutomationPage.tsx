@@ -25,6 +25,7 @@ import { AUTOMATION_RUN_STATUSES, createIdempotencyKey, type Automation, type Au
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatRelative } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -41,6 +42,7 @@ import { AutomationForm, type AutomationRepository, type FormPerson } from './Au
 import {
   automationProblem,
   AUTOMATIONS_POLL_MS,
+  AUTOMATIONS_REFRESH_MS,
   bodyOf,
   browserTimezone,
   draftOf,
@@ -55,6 +57,8 @@ import {
   runIsGoing,
   runReasonWords,
   RUNS_PAGE_SIZE,
+  runsReadAgain,
+  type RunsShown,
   loadKnowledgeFileOptions,
   triggersOf,
   timeIsPast,
@@ -281,7 +285,7 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
-  const [runs, setRuns] = useState<{ items: AutomationRun[]; nextCursor: string | null }>({ items: [], nextCursor: null })
+  const [runs, setRuns] = useState<RunsShown>({ items: [], nextCursor: null })
   const [status, setStatus] = useState<AutomationRunStatus | ''>('')
   const choices = useProjectChoices(client, org.orgId, project.id, useFlag('specs.release_fixes', org.orgId))
   const automation = loaded.status === 'ready' ? loaded.automation : null
@@ -372,10 +376,10 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   }, [draftSource, me])
 
   const loadRuns = useCallback(
-    async (more: string | null) => {
+    async (more: string | null, again = false) => {
       if (!automationId) return
       const page = await client.call('specs.automations.runs', { params: { orgId: org.orgId, automationId }, query: { limit: RUNS_PAGE_SIZE, ...(status ? { status } : {}), ...(more ? { cursor: more } : {}) } })
-      setRuns((r) => (more ? { items: [...r.items, ...page.items.filter((x) => !r.items.some((o) => o.id === x.id))], nextCursor: page.nextCursor } : { items: page.items, nextCursor: page.nextCursor }))
+      setRuns((r) => (more ? { items: [...r.items, ...page.items.filter((x) => !r.items.some((o) => o.id === x.id))], nextCursor: page.nextCursor } : again ? runsReadAgain(r, page) : { items: page.items, nextCursor: page.nextCursor }))
     },
     [automationId, client, org.orgId, status],
   )
@@ -386,11 +390,14 @@ function AutomationScreen({ org, project, automationId, client }: { org: Current
   useEffect(() => {
     if (!going) return
     const timer = setInterval(() => {
-      void loadRuns(null).catch(() => undefined)
+      void loadRuns(null, true).catch(() => undefined)
       void load()
     }, AUTOMATIONS_POLL_MS)
     return () => clearInterval(timer)
   }, [going, load, loadRuns])
+  usePeriodicRefresh(() => {
+    if (!going) void loadRuns(null, true).catch(() => undefined)
+  }, AUTOMATIONS_REFRESH_MS)
 
   const act = async (op: () => Promise<void>) => {
     setBusy(true)

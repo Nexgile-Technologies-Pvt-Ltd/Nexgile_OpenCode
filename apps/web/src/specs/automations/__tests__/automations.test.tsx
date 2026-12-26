@@ -36,6 +36,8 @@ import {
   permissionLines,
   rightsOf,
   runDuration,
+  RUNS_PAGE_SIZE,
+  runsReadAgain,
   runIsGoing,
   runReasonWords,
   stateWords,
@@ -605,6 +607,25 @@ describe('the list', () => {
     expect(textOf(html)).toContain('paused since')
     expect(list()).not.toContain('data-automations-paused')
     expect(render(<PauseBanner pause={null} orgSlug={ORG_SLUG} />)).toBe('')
+  })
+})
+
+describe('the history read again while somebody looks at it', () => {
+  const runs = (from: number, n: number) => Array.from({ length: n }, (_, i) => run({ id: `run-${from - i}` }))
+  const ids = (shown: { items: AutomationRun[] }) => shown.items.map((r) => r.id)
+
+  test('a run that somebody else started comes on top, and the older pages that were opened stay', () => {
+    const shown = { items: runs(60, 60), nextCursor: null }
+    const again = runsReadAgain(shown, { items: runs(61, RUNS_PAGE_SIZE), nextCursor: 'older' })
+    expect(ids(again)).toEqual(ids({ items: runs(61, 61) }))
+    expect(again.nextCursor).toBeNull()
+  })
+
+  test('with one page open it is the page that was read; so it is when too many came to join them', () => {
+    const first = { items: runs(61, RUNS_PAGE_SIZE), nextCursor: 'older' }
+    expect(runsReadAgain({ items: runs(60, RUNS_PAGE_SIZE), nextCursor: 'old' }, first)).toBe(first)
+    expect(runsReadAgain({ items: runs(30, 30), nextCursor: null }, first)).toBe(first)
+    expect(runsReadAgain({ items: runs(60, 60), nextCursor: null }, { items: [], nextCursor: null }).items).toEqual([])
   })
 })
 

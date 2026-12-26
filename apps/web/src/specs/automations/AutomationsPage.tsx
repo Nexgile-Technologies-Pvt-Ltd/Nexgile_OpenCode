@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type Automation, type AutomationsPause, type SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatRelative } from '../../format'
+import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -24,7 +25,7 @@ import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { automationPath, automationRunPath } from '../paths'
 import { specsProblem } from '../specs-errors'
-import { actionWords, addRecommendedProblem, entryNeedsKnowledgeFile, loadKnowledgeFileOptions, timeIsPast, triggersOf, triggersText, type KnowledgeFileOption } from './model'
+import { actionWords, addRecommendedProblem, AUTOMATIONS_REFRESH_MS, entryNeedsKnowledgeFile, loadKnowledgeFileOptions, timeIsPast, triggersOf, triggersText, type KnowledgeFileOption } from './model'
 import { LINK_BUTTON, PauseBanner, RunReason, RunStatusBadge, StateBadge } from './parts'
 import { RecommendedSection, UpdateBadge, type AddProblem, type RecommendedListState, type RecommendedSectionProps } from './RecommendedParts'
 
@@ -166,6 +167,13 @@ function ProjectAutomations({ org, project, client }: { org: CurrentOrg; project
     void load()
     void loadRecommended()
   }, [load, loadRecommended])
+  // what a colleague made, turned off or a trigger ran; a list that is shown stays when it cannot be read again
+  usePeriodicRefresh(() => {
+    void client.call('specs.automations.list', { params: { orgId: org.orgId, projectId: project.id } }).then(
+      (answer) => setState({ status: 'ready', items: answer.items, orgPause: answer.orgPause, canManage: answer.canManage }),
+      () => undefined,
+    )
+  }, AUTOMATIONS_REFRESH_MS)
   useEffect(() => {
     let live = true
     client.call('specs.repositories.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100 } }).then(
