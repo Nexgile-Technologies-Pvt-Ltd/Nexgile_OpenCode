@@ -422,6 +422,25 @@ describe('PrWatchRegistry details', () => {
     expect(t.calls.filter(c => c.query.includes('PrDetails'))).toHaveLength(1)
   })
 
+  it('reads the details again after Refresh, and once the checks changed, however fresh they are', async () => {
+    const t = setup()
+    const reads = () => t.calls.filter(c => c.query.includes('PrDetails')).length
+    await t.registry.subscribe(sub())
+    await t.flush()
+    await t.registry.getDetails('s1', PR_ID, 'c1')
+    // Another turn of the agent, nothing new on GitHub: the details stay as they are
+    await t.registry.nudge('s1')
+    await t.registry.getDetails('s1', PR_ID, 'c1')
+    expect(reads()).toBe(1)
+    await t.registry.nudge('s1', 'c1')
+    await t.registry.getDetails('s1', PR_ID, 'c1')
+    expect(reads()).toBe(2)
+    t.setPrs([{ ...PR, commits: { nodes: [{ commit: { statusCheckRollup: { state: 'FAILURE' } } }] } }])
+    await t.registry.nudge('s1')
+    await t.registry.getDetails('s1', PR_ID, 'c1')
+    expect(reads()).toBe(3)
+  })
+
   it('returns null for an unknown entry id', async () => {
     const t = setup({ prs: [] })
     await t.registry.subscribe(sub())

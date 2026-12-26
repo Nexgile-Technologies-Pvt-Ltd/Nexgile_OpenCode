@@ -288,7 +288,10 @@ export class PrWatchRegistry {
         if (refreshed.has(key)) continue
         refreshed.add(key)
         const watcher = this.watchers.get(key)
-        if (watcher) await this.refresh(watcher)
+        if (!watcher) continue
+        // The card's details may be a few seconds old: a person who pressed Refresh sees them read again
+        if (clientId) watcher.details = null
+        await this.refresh(watcher)
       }
     }
     if (clientId) this.lastPushed.delete(`${clientId}|${sessionId}`)
@@ -801,14 +804,18 @@ export class PrWatchRegistry {
     if (watcher.state.kind !== 'pr') return
     const { summary } = watcher.state
     if (summary.localAhead === local.localAhead && summary.localDirty === local.localDirty) return
-    this.setState(watcher, { ...watcher.state, summary: { ...summary, ...local } })
+    this.setState(watcher, { ...watcher.state, summary: { ...summary, ...local } }, true)
   }
 
-  /** Update a watcher's state and push the aggregate to every session subscribed to it. */
-  private setState(watcher: Watcher, state: PrWatchState): void {
+  /** Update a watcher's state and push the aggregate to every session subscribed to it. `localOnly`: only the folder's own state moved. */
+  private setState(watcher: Watcher, state: PrWatchState, localOnly = false): void {
     const changed = !sameState(watcher.state, state)
     watcher.state = state
-    if (changed) watcher.lastChangeAt = this.now()
+    if (changed) {
+      watcher.lastChangeAt = this.now()
+      // The checks or reviews moved: details read before that would contradict the card's own summary
+      if (!localOnly) watcher.details = null
+    }
     const sessions = new Set<string>()
     for (const id of watcher.subscriptions) {
       const subscription = this.subscriptions.get(id)
