@@ -291,7 +291,7 @@ export function Matrix({ matrix, groups, totals, mayEdit, at: wanted, block, nam
                 <div role="rowheader" aria-colindex={1} className={`${corner} flex h-full min-w-0 items-center gap-1 pr-2 ${mayEdit ? 'pl-1.5' : 'pl-3'}`} style={{ width: HEAD }}>
                   {chosen && <span aria-hidden="true" className="absolute inset-0 bg-accent/10" />}
                   {mayEdit && (
-                    <button type="button" tabIndex={-1} className="relative rounded-sm p-1 text-foreground/70 hover:bg-foreground/5 hover:text-accent" title={t('specs.places.matrix.chooseRow', { feature: title })} aria-label={t('specs.places.matrix.chooseRow', { feature: title })} onClick={() => { onMove({ row: v.index, column: -1 }); onChoose(wholeRow(v.index, size)) }} data-places-choose-row="">
+                    <button type="button" tabIndex={-1} className="relative grid size-6 shrink-0 place-items-center rounded-sm text-foreground/70 hover:bg-foreground/5 hover:text-accent" title={t('specs.places.matrix.chooseRow', { feature: title })} aria-label={t('specs.places.matrix.chooseRow', { feature: title })} onClick={() => { onMove({ row: v.index, column: -1 }); onChoose(wholeRow(v.index, size)) }} data-places-choose-row="">
                       <CheckCheck aria-hidden="true" className="size-3.5" />
                     </button>
                   )}

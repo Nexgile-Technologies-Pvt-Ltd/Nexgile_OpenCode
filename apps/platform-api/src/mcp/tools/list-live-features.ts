@@ -6,7 +6,8 @@
  * - Every client with `specs:read` has it, with `document.read` on the project. Somebody without a role of their own on it
  *   gets the places by number, never by name, as on the page.
  * - It goes on reading while the kill switch `specs.places` is off.
- * - Variants (SCP-10): a place called as one of them gets the rules that hold for it; else a rule comes with its marks.
+ * - Variants (SCP-10): a place called as one of them gets the rules that hold for it; else a rule comes with its marks. The
+ *   rules of an old project go by the variants of that one.
  * - No name of a place or a feature, and no rule, goes into a log line or an audit entry.
  */
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
@@ -28,7 +29,7 @@ const rulesOf = (r: AgentRules): string[] =>
 
 function lines(f: AgentFeature): string[] {
   const head = f.name === null ? `- **${oneLine(f.title)}** (only in the old system)` : `- **${oneLine(f.title)}** (\`${f.name}\`): ${stateOf(f)}, ${COUNTS[f.counts]}`
-  return [head, ...(f.now ? ['  New system:', ...rulesOf(f.now)] : []), ...f.old.flatMap((o) => [`  Old system (${oneLine(o.system)}), ${oneLine(o.name)}:`, ...rulesOf(o)])]
+  return [head, ...(f.now ? ['  New system:', ...rulesOf(f.now)] : []), ...f.old.flatMap((o) => [`  Old system (${oneLine(o.system)}), ${oneLine(o.name)}${o.variant ? `, as it holds for ${oneLine(o.variant.name)} (${o.variant.code})` : ''}:`, ...rulesOf(o)])]
 }
 const nameOf = (p: AgentPlace, n: number) => (p.name === null ? `Place ${n + 1} (id ${p.id})` : `${oneLine(p.name)}${p.group ? ` (${oneLine(p.group)})` : ''}`)
 

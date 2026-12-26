@@ -150,7 +150,7 @@ export function StateDialog({ client, params, chosen, columns, state: now, since
           </select>
         </Field>
       )}
-      <SpecsProblemNotice problem={problem} />
+      <SpecsProblemNotice problem={touched && fault ? null : problem} />
     </SettingsDialog>
   )
 }
@@ -222,7 +222,7 @@ export function AddDialog({ client, params, places, onClose, onStale, onSaved }:
         <textarea id={`${id}-names`} rows={6} className={`${SPECS_FIELD} min-h-32 py-2`} value={text} disabled={busy} onChange={(event) => setText(event.target.value)} aria-invalid={shown ? true : undefined} aria-describedby={describedBy(`${id}-names`, true, shown !== null)} data-places-names="" />
       </Field>
       <GroupField id={`${id}-group`} value={group} groups={groupNames(places.places)} busy={busy} onChange={setGroup} />
-      <SpecsProblemNotice problem={problem} />
+      <SpecsProblemNotice problem={shown ? null : problem} />
     </SettingsDialog>
   )
 }

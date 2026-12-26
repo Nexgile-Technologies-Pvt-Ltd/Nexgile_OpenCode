@@ -510,7 +510,7 @@ describe('the questions', () => {
     const ask = (place: string, who = P.editor, more: Record<string, unknown> = {}) => tool(who, 'list_live_features', { project: p.projectId, place, query: 'invoice', ...more })
     const inFrance = await ask('france')
     expect(inFrance.out.features).toEqual([
-      { name: expect.any(String), title: 'Checkout', state: 'not_yet', since: null, counts: 'old', now: null, old: [{ name: 'Till', system: 'Kärntner Kassa', rules: [{ ref: 'REQ-TILL-001', text: expect.stringContaining('5 cents') }], more: 0 }, { name: 'Invoice', system: 'Kärntner Kassa', rules: [{ ref: 'REQ-OINV-001', text: expect.stringContaining('within 30 days, by letter') }], more: 0 }] },
+      { name: expect.any(String), title: 'Checkout', state: 'not_yet', since: null, counts: 'old', now: null, old: [{ name: 'Till', system: 'Kärntner Kassa', variant: null, rules: [{ ref: 'REQ-TILL-001', text: expect.stringContaining('5 cents') }], more: 0 }, { name: 'Invoice', system: 'Kärntner Kassa', variant: null, rules: [{ ref: 'REQ-OINV-001', text: expect.stringContaining('within 30 days, by letter') }], more: 0 }] },
     ])
     expect(inFrance.text).toContain('within 30 days')
     expect(inFrance.text).not.toContain('within 14 days')
@@ -577,6 +577,26 @@ describe('the questions', () => {
     // the rules of one variant would tell which place it is to somebody who does not see the names
     const passing = await ask(placeId(t0, 'germany'), P.passer)
     expect([passing.out.named, passing.out.variant, rules(passing)]).toEqual([false, null, rules(spain)])
+  })
+
+  test('the rules of the old system go by the variants of its own project', async () => {
+    const p = await aPlan()
+    const till = (await w.t.admin`select old_feature_id as id from parity_items where id = ${p.item.Till!}`)[0] as { id: string }
+    await inOrg((tx) => writeMarkdown(tx, till.id, '# Till\n\n## Requirements\n\n- REQ-TILL-001: The till rounds to {Step} cents.\n  _Value: Step: 5; DE: 1_\n- REQ-TILL-002: The till prints the tax.\n  _Variants: not DE_\n'))
+    const dimensions = [{ name: 'Country', variants: [{ code: 'DE', name: 'Germany' }, { code: 'CH', name: 'Switzerland' }] }]
+    expect((await w.call(P.owner, 'PUT', `/api/v1/orgs/${A}/spec-projects/${p.old}/variants`, { dimensions, version: 0 })).status).toBe(200)
+    const t0 = await add(p, ['Germany', 'Spain'])
+    const ask = (place: string, who = P.editor) => tool(who, 'list_live_features', { project: p.projectId, place, feature: 'Checkout' })
+    const old = (a: { out: any }) => { const o = a.out.features[0].old.find((x: any) => x.name === 'Till'); return [o.variant, o.rules?.map((r: any) => r.text)] }
+    const germany = await ask('Germany')
+    expect(old(germany)).toEqual([{ code: 'DE', name: 'Germany' }, ['The till rounds to 1 cents.']])
+    expect(germany.text).toContain('Till, as it holds for Germany (DE):')
+    // the new project has no variants of its own
+    expect(germany.out.variant).toBeNull()
+    const marks = [null, ['The till rounds to {Step} cents. (Value: Step: 5; DE: 1)', 'The till prints the tax. (Variants: not DE)']]
+    expect(old(await ask('Spain'))).toEqual(marks)
+    // who may not read the old project learns nothing of it, and who does not see the names not which place it is
+    expect(old(await ask('Germany', P.newOnly))).toEqual([null, undefined])
   })
 
   test('a transition step names its places for who may see them; the search says the state in a place', async () => {

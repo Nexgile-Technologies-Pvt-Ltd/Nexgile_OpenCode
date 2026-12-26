@@ -2957,7 +2957,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
             return {
               name: f.name, title: f.title, ...cell, counts,
               now: counts === 'new' || counts === 'both' ? { rules: [...f.rules], more: 0 } : null,
-              old: counts === 'new' ? [] : f.old.map((o) => ({ name: o.name, system: o.system, rules: [...o.rules], more: 0 })),
+              old: counts === 'new' ? [] : f.old.map((o) => ({ name: o.name, system: o.system, variant: null, rules: [...o.rules], more: 0 })),
             }
           }),
           total: found.length,

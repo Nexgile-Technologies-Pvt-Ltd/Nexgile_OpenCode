@@ -3856,6 +3856,7 @@ const ListParityOutput = z.strictObject({
 })
 
 const PlaceRules = { rules: z.array(z.strictObject({ ref: z.string().max(80).nullable(), text: z.string().max(2 * SPECS_MCP_LIMITS.placeRuleChars) })).max(SPECS_MCP_LIMITS.placeRules).nullable(), more: z.number().int().min(0) }
+const PlaceVariant = z.strictObject({ code: z.string().max(SPEC_VARIANT_LIMITS.codeChars), name: z.string().max(SPEC_VARIANT_LIMITS.nameChars) }).nullable()
 const LivePlace = z.strictObject({
   id: Id,
   name: z.string().max(PLACE_LIMITS.nameChars).nullable(),
@@ -3887,12 +3888,13 @@ const ListLiveFeaturesOutput = z.strictObject({
         since: z.iso.date().nullable(),
         counts: z.enum(['new', 'both', 'old', 'none']),
         now: z.strictObject(PlaceRules).nullable(),
-        old: z.array(z.strictObject({ name: z.string().max(300), system: z.string().max(200), ...PlaceRules })).max(SPECS_MCP_LIMITS.placeOldFeatures),
+        /** `variant`: as below, of the old project. */
+        old: z.array(z.strictObject({ name: z.string().max(300), system: z.string().max(200), variant: PlaceVariant, ...PlaceRules })).max(SPECS_MCP_LIMITS.placeOldFeatures),
       }),
     )
     .max(SPECS_MCP_LIMITS.placeFeatures),
   /** SCP-10: the variant of the project that the place is called as: the new rules are those that hold for it. Null: a rule names its variants and values itself. */
-  variant: z.strictObject({ code: z.string().max(SPEC_VARIANT_LIMITS.codeChars), name: z.string().max(SPEC_VARIANT_LIMITS.nameChars) }).nullable(),
+  variant: PlaceVariant,
   total: z.number().int().min(0),
   nextCursor: z.string().max(20).nullable(),
   url: z.string(),

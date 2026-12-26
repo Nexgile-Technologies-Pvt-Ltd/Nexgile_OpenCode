@@ -530,7 +530,8 @@ of them; 10 features a page (`cursor` is `nextCursor`).
 
 When the project writes one text for several [variants](variants.md) and one of them has the name or the code of the place, `now` has the
 rules that hold for that one, with its values in place, and `variant` names it. Otherwise `variant` is null and each such rule says
-in brackets for whom it is and what its values are, as it does for a person who does not see the names of the places.
+in brackets for whom it is and what its values are, as it does for a person who does not see the names of the places. The rules of an old
+project go by the variants of that project in the same way, with its own `variant` in each entry of `old`.
 
 Without `place` the answer has the `places`: `name`, `group`, how many features are `live` and in `pilot` in each, and with
 `feature` its state in each of them. `word` is what the project calls its places ("countries"). For a person without a role of their own
@@ -2513,6 +2514,8 @@ Changes to the tools' names, descriptions or schemas, newest first. `tools-snaps
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
 - **2026-12 (#1723):** `list_work_items` takes `release`: the items a frozen release recorded, each with the status it had then.
+- **2026-12 (#1121):** the old rules in `list_live_features` say for whom they are too, by the variants of the old project: each entry of
+  `old` has its `variant`.
 - **2026-12 (#1114):** `list_live_features` gives the new rules as they hold for the project's variant with the name of the place,
   and names it in `variant`; otherwise a rule that is not for all, or that has values, says so in brackets.
 - **2026-12 (#1714):** each of the `trackers` of `list_tracker_items` has the `address` of its tracker, to tell two projects with the same key apart.

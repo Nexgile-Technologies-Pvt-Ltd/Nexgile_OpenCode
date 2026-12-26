@@ -10,6 +10,7 @@
  * - Names of places are only for people with a role of their own on the project; the caller resolves the place.
  * - A place that is called as one of the project's variants (SCP-10) gets the new rules as they hold for that one. For another,
  *   each rule comes with its marks. A person who does not see the names gets the marks too: the rules would tell the place.
+ *   The old rules go by the variants of the old project in the same way.
  */
 import type { OrgTx } from '@nexgile/db'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
@@ -20,7 +21,7 @@ import { syncProjectRules } from '../feature-rules.ts'
 import { likePattern } from '../../automations/test-runs.ts'
 import { viewerOf } from '../parity/reads.ts'
 import { readPlans, syncPlan } from '../parity/sync.ts'
-import { variantCalled } from '../variants/store.ts'
+import { projectVariants, variantCalled } from '../variants/store.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { cellsOf, placeFeatures } from './service.ts'
 import { readPlaces, readStates, readWord, statesInPlace, type PlaceRow } from './store.ts'
@@ -45,7 +46,7 @@ export interface AgentFeature {
   /** Its rules in the new system: with `counts` new and both. */
   now: AgentRules | null
   /** What the old system has in its place: with `counts` old and both. */
-  old: Array<{ name: string; system: string } & AgentRules>
+  old: Array<{ name: string; system: string; variant: Variant | null } & AgentRules>
 }
 
 const cut = (s: string, max: number) => ([...s].length > max ? `${[...s].slice(0, max - 1).join('')}…` : s)
@@ -57,6 +58,9 @@ interface OldItem {
   planId: string
   name: string
   system: string
+  /** The old project and the feature's document there; null once it is gone. */
+  oldProjectId: string | null
+  documentId: string | null
   /** The features of the project that stand for it. */
   features: string[]
 }
@@ -65,7 +69,7 @@ interface OldItem {
 async function oldItems(tx: OrgTx, projectId: string, planIds: readonly string[]): Promise<OldItem[]> {
   if (planIds.length === 0) return []
   return tx.named('specs.places.agent_old')<OldItem>`
-    select i.id as "itemId", i.plan_id as "planId", i.old_name as name, p.old_project_name as system,
+    select i.id as "itemId", i.plan_id as "planId", i.old_name as name, p.old_project_name as system, p.old_project_id as "oldProjectId", i.old_feature_id as "documentId",
       coalesce((select array_agg(distinct t.feature_id::text) from parity_targets t where t.org_id = i.org_id and t.item_id = i.id and t.rule_id is null and t.feature_id is not null and t.gone is null and i.state <> 'dropped'), '{}') as features
     from parity_items i join parity_plans p on p.org_id = i.org_id and p.id = i.plan_id
     where i.org_id = ${tx.orgId} and i.project_id = ${projectId} and i.plan_id = any(${uuidArray(planIds)}::uuid[]) and i.level = 'feature' and i.old_name is not null and i.old_gone is null
@@ -108,6 +112,19 @@ async function markedRules(tx: OrgTx, documentIds: readonly string[], variants: 
       return [d.id, { rules: said, more: rules.length - said.length }]
     }),
   )
+}
+
+/** The old rules that have marks, by their documents, and the variant of each old project that the place is called as. */
+async function markedOldRules(tx: OrgTx, items: readonly OldItem[], placeName: string | null): Promise<{ rules: Map<string, AgentRules>; variants: Map<string, Variant | null> }> {
+  const [rules, variants] = [new Map<string, AgentRules>(), new Map<string, Variant | null>()]
+  for (const [projectId, mine] of Map.groupBy(items, (i) => i.oldProjectId)) {
+    if (projectId === null) continue
+    const { dimensions } = await projectVariants(tx, projectId)
+    const variant = placeName === null ? null : variantCalled(dimensions, placeName)
+    variants.set(projectId, variant)
+    for (const [id, found] of await markedRules(tx, mine.flatMap((i) => i.documentId ?? []), dimensions, variant)) rules.set(id, found)
+  }
+  return { rules, variants }
 }
 
 /** Which system counts in a place where the feature has this state; `old`: whether an old one has it. */
@@ -160,7 +177,8 @@ export async function featuresInPlace(
   )
   const variant = named ? variantCalled(variants, place.name) : null
   for (const [id, rules] of await markedRules(tx, newOnes, variants, variant)) newRules.set(id, rules)
-  const oldOnes = shown.flatMap(({ partners }) => partners.filter((p) => readable.has(p.planId)).map((p) => p.itemId))
+  const oldItemsRead = shown.flatMap(({ partners }) => partners.filter((p) => readable.has(p.planId)))
+  const oldOnes = oldItemsRead.map((p) => p.itemId)
   const oldRules = collected(
     oldOnes.length === 0
       ? []
@@ -170,6 +188,11 @@ export async function featuresInPlace(
             from parity_items where org_id = ${tx.orgId} and parent_id = any(${uuidArray(oldOnes)}::uuid[]) and level = 'rule' and old_text is not null and old_gone is null) r
           where k <= ${LIMITS.placeRules} order by "of", k`,
   )
+  const oldMarked = await markedOldRules(tx, oldItemsRead, named ? place.name : null)
+  const oldOf = (p: OldItem) => {
+    if (!readable.has(p.planId)) return { variant: null, rules: null, more: 0 }
+    return { variant: (p.oldProjectId && oldMarked.variants.get(p.oldProjectId)) || null, ...((p.documentId && oldMarked.rules.get(p.documentId)) || oldRules.get(p.itemId) || NONE) }
+  }
   return {
     features: shown.map(({ f, cell, side, partners, counts }) => ({
       name: f?.name ?? null,
@@ -178,7 +201,7 @@ export async function featuresInPlace(
       since: cell.since,
       counts,
       now: f && side !== 'old' ? (newRules.get(f.id) ?? NONE) : null,
-      old: partners.map((p) => ({ name: p.name, system: p.system, ...(readable.has(p.planId) ? (oldRules.get(p.itemId) ?? NONE) : { rules: null, more: 0 }) })),
+      old: partners.map((p) => ({ name: p.name, system: p.system, ...oldOf(p) })),
     })),
     variant,
     total: list.length,
