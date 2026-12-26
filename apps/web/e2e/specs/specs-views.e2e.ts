@@ -531,12 +531,12 @@ test('AC10: "My work" lists my open items of every project I can view, project b
   await editor.setViewportSize({ width: 1536, height: viewport.height })
   const titleHeader = editor.locator('[data-column="title"]')
   const titleCell = rows(editor).first().locator('[data-cell="title"]')
-  const titleWidth = await titleHeader.evaluate(el => el.clientWidth)
-  expect(titleWidth).toBeGreaterThan(320)
-  expect(await titleCell.evaluate(el => el.clientWidth)).toBe(titleWidth)
-  expect(await editor.locator('[data-column]').last().evaluate(el =>
+  // The columns are laid out again a moment after the window changed: measured once the last one ends at the grid's edge.
+  await expect.poll(() => editor.locator('[data-column]').last().evaluate(el =>
     Math.abs(el.parentElement!.getBoundingClientRect().right - el.getBoundingClientRect().right),
   )).toBeLessThan(1)
+  expect(await titleHeader.evaluate(el => el.clientWidth)).toBeGreaterThan(320)
+  await expect.poll(async () => (await titleHeader.evaluate(el => el.clientWidth)) - (await titleCell.evaluate(el => el.clientWidth))).toBe(0)
   await editor.setViewportSize(viewport)
   await expectNoSeriousViolations(editor)
   await at360(editor, '"My work" at 360 px')
