@@ -234,13 +234,13 @@ function Section({ id, title, value, version, rights, saving, onSave, lines = fa
   )
 }
 
-/** A linked cloud thread (pull requests are `PullRequestList`'s). */
-function ThreadRow({ link }: { link: Extract<WorkItemLink, { kind: 'thread' }> }) {
+/** A linked cloud thread (pull requests are `PullRequestList`'s): since when. The way to it is in the panel of its run. */
+function ThreadRow({ link, now, locale }: { link: Extract<WorkItemLink, { kind: 'thread' }>; now: number; locale: string }) {
   const { t } = useTranslation()
   return (
     <li className="flex flex-wrap items-center gap-2 text-label-sm" data-item-link="thread">
       <span>{t('specs.workItems.page.thread')}</span>
-      <span className="font-mono text-foreground/70">{link.ref.threadId}</span>
+      <time dateTime={link.createdAt} className="text-foreground/70">{relativeTime(link.createdAt, now, locale) ?? ''}</time>
     </li>
   )
 }
@@ -540,7 +540,7 @@ export function WorkItemView(props: WorkItemViewProps) {
         {item.links.length === 0 ? <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.none')}</p> : (
           <>
             <PullRequestList links={pullRequestLinks(item.links)} status={item.status} canUnlink={edit} busy={saving} now={now} onUnlink={link => props.onUnlink(link.id)} />
-            {threads.length > 0 && <ul className="flex flex-col gap-1">{threads.map(link => <ThreadRow key={link.id} link={link} />)}</ul>}
+            {threads.length > 0 && <ul className="flex flex-col gap-1">{threads.map(link => <ThreadRow key={link.id} link={link} now={now} locale={locale} />)}</ul>}
             {externals.length > 0 && (
               <ul className="flex flex-col gap-1" data-item-external-links="">
                 {externals.map(link => <ExternalRow key={link.id} link={link} canUnlink={edit} busy={saving} onUnlink={() => props.onUnlink(link.id)} />)}

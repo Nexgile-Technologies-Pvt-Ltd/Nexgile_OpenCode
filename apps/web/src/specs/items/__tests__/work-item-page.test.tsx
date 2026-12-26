@@ -220,7 +220,10 @@ describe('the item page', () => {
     const html = page({ item, events })
     expect(html).toContain('data-pr="octo-org/alpha#7"')
     expect(html).toContain('data-pr-unlink')
+    // when it was linked, and not its id, which tells nobody anything
     expect(html).toContain('data-item-link="thread"')
+    expect(textOf(html)).toMatch(/Cloud thread (an hour|1 hour|\d+ (minutes|hours|days)) ago/)
+    expect(html).not.toContain(thread.ref.threadId)
     expect(textOf(html)).toContain(`${en('specs.prs.historySource', { pr: 'octo-org/alpha#7' })} changed Status from Ready to In review`)
     const commenter = page({ item, events, project: project({ myRole: 'commenter', allowed: ALLOWED.commenter }) })
     expect(commenter).toContain('data-pr="octo-org/alpha#7"')
@@ -515,6 +518,7 @@ describe('the model', () => {
     expect(historyWords({ field: 'putRight', old: { field: 'priority', value: null }, new: { field: 'priority', value: 'high' } }, t, () => null).values).toEqual({ field: 'Priority', from: 'empty', to: 'High' })
     expect(historyWords({ field: 'putRight', old: { field: 'purpose', value: null }, new: { field: 'purpose', value: null } }, t, () => null)).toEqual({ key: 'specs.workItems.history.putRightText', values: { field: 'Purpose' } })
     expect(historyWords({ field: 'links', old: { kind: 'pull_request', repo: 'acme/app', number: 7 }, new: null }, t, () => null).values.value).toBe('acme/app#7')
+    expect(historyWords({ field: 'links', old: null, new: { kind: 'thread', threadId: 'thr_c0e556b41645' } }, t, () => null).values.value).toBe('a cloud thread')
     expect(historyWords({ field: 'links', old: null, new: { kind: 'external', url: 'https://example.atlassian.net/browse/ABC-1' } }, t, () => null)).toEqual({ key: 'specs.workItems.history.added', values: { field: 'Links', value: 'https://example.atlassian.net/browse/ABC-1' } })
   })
 })

@@ -222,7 +222,10 @@ export function historyWords(event: Pick<WorkItemEvent, 'field' | 'old' | 'new'>
     case 'dependencies':
     case 'links': {
       const added = event.new !== null && event.new !== undefined
-      return { key: added ? 'specs.workItems.history.added' : 'specs.workItems.history.removed', values: { field, value: text(added ? event.new : event.old) } }
+      const value = added ? event.new : event.old
+      // a thread has nothing but an id, which tells nobody anything
+      const thread = (value as { kind?: unknown } | null | undefined)?.kind === 'thread'
+      return { key: added ? 'specs.workItems.history.added' : 'specs.workItems.history.removed', values: { field, value: thread ? t('specs.workItems.history.thread') : text(value) } }
     }
     default: {
       // a phase or parent whose name is not known any more is an id alone
