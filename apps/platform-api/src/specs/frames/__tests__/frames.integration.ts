@@ -693,6 +693,21 @@ describe('files and connections', () => {
     expect((await world.w.t.admin`select 1 from figma_files where id = ${empty.id}`).length).toBe(0)
   })
 
+  test('a file taken off before Figma drew a picture: the place says that there is none, and gets it when the file is chosen again', async () => {
+    const { chosen, connectionId, doc, file } = await shown()
+    const cart = payFrame('Cart')
+    file.add(cart)
+    const named = await rest(doc, file.link(cart.id), '1.2')
+    expect(named.frame).toMatchObject({ state: 'same', seen: { picture: 'waiting' } })
+    const pictureNow = async () => (await sources(doc)).find((s) => s.id === named.id)!.frame!.seen!.picture
+    expect((await call(P.owner, 'DELETE', ofProject(`/files/${chosen.id}`))).status).toBe(204)
+    expect(await pictureNow()).toBe('none')
+    await choose(connectionId, file)
+    expect(await pictureNow()).toBe('waiting')
+    await run()
+    expect(await pictureNow()).toBe('here')
+  })
+
   test('the kill switch: nothing is asked, chosen, named or marked; what was read stays', async () => {
     const { file, pay, doc, first } = await shown()
     file.change(wordsIn(pay, 'Pay now'), { characters: 'Buy now' })

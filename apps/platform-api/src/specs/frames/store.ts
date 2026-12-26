@@ -377,14 +377,14 @@ export interface ShownFrame {
   frame: RequirementSourceFrame
 }
 
-/** The frames that these sources name. With `shown` false (the kill switch) no change is said. */
+/** The frames that these sources name. With `shown` false (the kill switch) no change is said. A picture that nobody fetches any more is not awaited. */
 export async function framesOf(tx: OrgTx, sourceIds: readonly string[], shown: boolean, now: Date): Promise<Map<string, ShownFrame>> {
   if (sourceIds.length === 0) return new Map()
   const rows = await tx.named('specs.figma.of_sources')<SourceFrameRow>`
     select s.source_id as "sourceId", f.id as "frameId", f.node_id as node, f.name as "frameName", f.state as "frameState", f.ready, m.file_key as key, m.name as "fileName", m.connection_id as "connectionId", c.state as "connectionState",
       m.wait_until as "waitUntil", m.problem, s.state, s.changed_at as "changedAt", s.differences, s.difference_count as "differenceCount",
-      case when a.version is null then null else jsonb_build_object('version', a.version, 'readAt', a.read_at, 'width', a.width, 'height', a.height, 'picture', case when a.picture = 'here' and a.picture_id is null then 'none' else a.picture end) end as seen,
-      case when b.version is null then null else jsonb_build_object('version', b.version, 'readAt', b.read_at, 'width', b.width, 'height', b.height, 'picture', case when b.picture = 'here' and b.picture_id is null then 'none' else b.picture end) end as now
+      case when a.version is null then null else jsonb_build_object('version', a.version, 'readAt', a.read_at, 'width', a.width, 'height', a.height, 'picture', case when a.picture_id is null and (a.picture = 'here' or m.connection_id is null) then 'none' else a.picture end) end as seen,
+      case when b.version is null then null else jsonb_build_object('version', b.version, 'readAt', b.read_at, 'width', b.width, 'height', b.height, 'picture', case when b.picture_id is null and (b.picture = 'here' or m.connection_id is null) then 'none' else b.picture end) end as now
     from requirement_source_frames s join figma_frames f on f.id = s.frame_id and f.org_id = s.org_id join figma_files m on m.id = f.file_id and m.org_id = f.org_id
       left join knowledge_connections c on c.id = m.connection_id and c.org_id = m.org_id
       left join figma_frame_versions a on a.org_id = s.org_id and a.frame_id = s.frame_id and a.version = s.seen_version
