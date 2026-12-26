@@ -154,9 +154,9 @@
     },
     "cloud/browser-and-terminal": {
       "outcome": "fixed",
-      "checked": "Owner, two editors and a viewer in one chat: shell with markup, emoji, Arabic and Chinese as text, a localhost link opens in the panel, Chinese typed into the page, search words, refused addresses (javascript, file, metadata, private network) each with its reason, a port nobody listens on, own tabs after a reload, Take over, taken by the owner from an editor, Give back, the viewer's terminal and panel read only. Repaired, each with a test: a typed password stayed in the address of the next page of a recording, 'Use in chat' without the skill's name (c25b65a03c), letters typed at once into the address box were lost (5d672d31c8, seen on the screen). Seen on the screen now: a form that sends its password with GET is recorded without it, in the steps, in the saved test and in every file of the workspace, and Rerun in chat keeps a draft. Repaired with a test: the saved test checked the address with the email of the recording, so it failed with another environment's account.",
+      "checked": "Owner, two editors and a viewer in one chat: shell with markup, emoji, Arabic and Chinese as text, a localhost link opens in the panel, Chinese typed into the page, search words, refused addresses (javascript, file, metadata, private network) each with its reason, a port nobody listens on, own tabs after a reload, Take over, taken by the owner from an editor, Give back, the viewer's terminal and panel read only. Repaired, each with a test: a typed password stayed in the address of the next page of a recording, 'Use in chat' without the skill's name (c25b65a03c), letters typed at once into the address box were lost (5d672d31c8, seen on the screen). Seen on the screen now: a form that sends its password with GET is recorded without it, in the steps, in the saved test and in every file of the workspace, and Rerun in chat keeps a draft. Repaired with a test: the saved test checked the address with the email of the recording, so it failed with another environment's account. Seen after the repair: the saved test passes with the account of the recording and with another one.",
       "commit": "6b17095a87",
-      "at": "2026-12-26T15:58:45.964Z"
+      "at": "2026-12-26T16:13:36.774Z"
     },
     "cloud/files-in-the-browser": {
       "outcome": "pass",
@@ -252,9 +252,9 @@
     },
     "cloud/working-in-a-workspace": {
       "outcome": "fixed",
-      "checked": "Opened as owner and two editors: first visit with its three steps; offline banner, text stays and sending offline says so; runner killed while a chat ran: back in 8 s, answer marked not finished, Go on finishes it; Stop by the owner with three tabs open and an editor starts it again; role changed to Viewer seen in 1 s and a message refused; access removed gives Page not found; sign-out in another tab leads to sign-in with return address; links to a board, a setting, a project and to nonsense. Not tried: disk 95 % notice, limited connection, page needs a reload, short memory, waking switched off. Repaired, each with a test (ae20738d27, 78636e387a, 3c2cbe9f48, 832572b95d, ed1bf78303, cae7653eea, 18524e911d, b1396522a8, 813c2a066e): a page saves itself, a signed-out MCP server no longer says Connected, two people never write over each other's unsaved text, Edit in Preferences, an Edit popover checks its change, Python errors go, denying a change leaves the reading; all seen on the screen afterwards.",
-      "commit": "ae20738d27",
-      "at": "2026-12-26T15:45:03.867Z"
+      "checked": "Opened as owner and two editors: first visit with its three steps; offline banner, text stays and sending offline says so; runner killed while a chat ran: back in 8 s, answer marked not finished, Go on finishes it; Stop by the owner with three tabs open and an editor starts it again; role changed to Viewer seen in 1 s and a message refused; access removed gives Page not found; sign-out in another tab leads to sign-in with return address; links to a board, a setting, a project and to nonsense. Not tried: disk 95 % notice, limited connection, page needs a reload, short memory, waking switched off. Repaired, each with a test (ae20738d27, 78636e387a, 3c2cbe9f48, 832572b95d, ed1bf78303, cae7653eea, 18524e911d, b1396522a8, 813c2a066e): a page saves itself, a signed-out MCP server no longer says Connected, two people never write over each other's unsaved text, Edit in Preferences, an Edit popover checks its change, Python errors go, denying a change leaves the reading; all seen on the screen afterwards. Repaired with a test and seen: Add automation asked what to change; now it asks what should happen and when, and its agent added a fifth automation and left the four others.",
+      "commit": "b2c503fe2c",
+      "at": "2026-12-26T16:13:37.547Z"
     },
     "specs/templates": {
       "outcome": "pass",
@@ -958,9 +958,9 @@
     },
     "specs/test-accounts-file": {
       "outcome": "fixed",
-      "checked": "Twelve variants of the file pushed to a repository and read on the page as the Owner: byte order mark with Windows line ends, comment, comma too many, one account twice, password written out, misspelt field, emoji and markup as names, 302 accounts, empty, a list, Latin-1, deleted; editor and viewer refused; values set and replaced; a changed file asks for approval again; two runs of the test agent with a sign-in site: 5 of 5 results right (a wrong value ends in Blocked after two tries). Repaired: a mistake in the JSON names its line and never repeats the text, an account written twice is told",
+      "checked": "Twelve variants of the file pushed to a repository and read on the page as the Owner: byte order mark with Windows line ends, comment, comma too many, one account twice, password written out, misspelt field, emoji and markup as names, 302 accounts, empty, a list, Latin-1, deleted; editor and viewer refused; values set and replaced; a changed file asks for approval again; two runs of the test agent with a sign-in site: 5 of 5 results right (a wrong value ends in Blocked after two tries). Repaired: a mistake in the JSON names its line and never repeats the text, an account written twice is told. Seen on the screen after the repair: a comment is named with its line and sign, an account written twice with its second line, an empty file as empty; a push is on the page after two seconds.",
       "commit": "332f2ef787",
-      "at": "2026-12-26T15:11:22.983Z"
+      "at": "2026-12-26T16:13:36.049Z"
     },
     "cloud/features-in-the-browser": {
       "outcome": "pass",
