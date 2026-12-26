@@ -14,3 +14,11 @@ test('at every depth, and nothing but amounts changes', () => {
   expect(plainAmounts(schema, value)).toEqual({ number: '5.00', lines: [{ amount: '5', count: 10 }, { amount: null, count: 0 }] })
   expect(value.lines[0]!.amount).toBe('5.00')
 })
+
+test('a group and a list that are null stay null', () => {
+  const amounts: DataSchema = { type: 'array', nullable: true, items: decimal }
+  const schema: DataSchema = { type: 'object', nullable: true, properties: { amounts, total: { type: 'object', nullable: true, properties: { net: decimal } } } }
+  expect(plainAmounts(schema, null)).toBeNull()
+  expect(plainAmounts(schema, { amounts: null, total: null })).toEqual({ amounts: null, total: null })
+  expect(plainAmounts(schema, { amounts: ['1.0'], total: { net: '2.50' } })).toEqual({ amounts: ['1'], total: { net: '2.5' } })
+})
