@@ -287,10 +287,21 @@ export function TransitionView({ org, project, client, plan, seq }: { org: Curre
   )
 }
 
+/** The names of features that a kind of record shows in the list. */
+const NAMES_SHOWN = 3
+
 /** The kinds of record with the features that change them, for the people who may change that. */
-function RecordList({ records, transition, onChange, onDelete }: { records: readonly TransitionRecord[]; transition: Transition; onChange(r: TransitionRecord): void; onDelete(r: TransitionRecord): void }) {
+export function RecordList({ records, transition, onChange, onDelete }: { records: readonly TransitionRecord[]; transition: Transition; onChange(r: TransitionRecord): void; onDelete(r: TransitionRecord): void }) {
   const { t } = useTranslation()
   const name = new Map(transition.features.map((f) => [f.itemId, f.name]))
+  // Three names, and how many the list leaves out: "4 features" with three names looks like a mistake.
+  const changedBy = (features: readonly string[]): string => {
+    if (features.length === 0) return t('specs.transition.record.byNobody')
+    const names = features.slice(0, NAMES_SHOWN).map((id) => name.get(id)).join(', ')
+    const formatted = formatNumber(features.length)
+    if (features.length > NAMES_SHOWN) return t('specs.transition.record.byMore', { formatted, names, rest: formatNumber(features.length - NAMES_SHOWN) })
+    return t('specs.transition.record.by', { count: features.length, formatted, names })
+  }
   return (
     <section aria-labelledby="transition-records" className="flex min-w-0 flex-col gap-2" data-print-hide="">
       <h3 id="transition-records" className="text-label-sm font-semibold">{t('specs.transition.records')}</h3>
@@ -299,7 +310,7 @@ function RecordList({ records, transition, onChange, onDelete }: { records: read
           <li key={r.id} className="flex min-w-0 flex-wrap items-center justify-between gap-2 px-3 py-2 text-label-sm" data-transition-kind={r.id}>
             <span className="min-w-0 wrap-anywhere">
               <span className="font-medium" {...nameProps(r.name, 200)} />
-              <span className="text-foreground/70"> · {r.features.length === 0 ? t('specs.transition.record.byNobody') : t('specs.transition.record.by', { count: r.features.length, formatted: formatNumber(r.features.length), names: r.features.slice(0, 3).map((id) => name.get(id)).join(', ') })}</span>
+              <span className="text-foreground/70"> · {changedBy(r.features)}</span>
             </span>
             <span className="flex gap-2">
               <SecondaryButton className="h-8 gap-1.5 px-2" onClick={() => onChange(r)} aria-label={t('specs.transition.record.changeOf', { name: r.name })} data-transition-change-record=""><Pencil aria-hidden="true" className="size-3.5 shrink-0" />{t('specs.parity.head.change')}</SecondaryButton>

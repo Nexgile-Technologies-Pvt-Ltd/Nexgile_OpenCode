@@ -27904,6 +27904,7 @@
   "specs.transition.problem.twoOwners": "In {{step}}, both systems own {{record}}. Choose one.",
   "specs.transition.record.add": "Add a kind of record",
   "specs.transition.record.addTitle": "Add a kind of record",
+  "specs.transition.record.byMore": "changed by {{formatted}} features: {{names}} and {{rest}} more",
   "specs.transition.record.byNobody": "no feature that changes it is named",
   "specs.transition.record.by_one": "changed by {{names}}",
   "specs.transition.record.by_other": "changed by {{formatted}} features: {{names}}",

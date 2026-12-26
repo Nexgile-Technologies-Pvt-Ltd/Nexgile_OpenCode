@@ -5,7 +5,8 @@ import type { Transition } from '@nexgile/platform-client'
 import { render, textOf } from '../../../__tests__/fixtures'
 import { tableOf } from '../model'
 import { TransitionTable } from '../TransitionTable'
-import { Problems } from '../TransitionView'
+import { Problems, RecordList } from '../TransitionView'
+import { uid } from '../../__tests__/fixtures'
 import { F, R, S, transition } from './fixtures'
 
 const table = (over: Partial<Transition> = {}, mayEdit = true) => {
@@ -66,5 +67,20 @@ describe('the problems', () => {
     expect(text).toContain('There is no way back from step 3, The end.')
     expect(text).toContain('In step 3, The end, Address is copied back. Nobody wrote what holds after a conflict.')
     expect(render(createElement(Problems, { transition: t, findings: [] }))).toBe('')
+  })
+})
+
+describe('the kinds of record', () => {
+  test('a list of features that is cut says how many it leaves out', () => {
+    const features = ['List', 'Editing', 'Stock take', 'Orders'].map((name, i) => ({ itemId: uid(61 + i), name, depth: 1, state: 'kept' as const, gone: false }))
+    const words = (n: number) => {
+      const records = [{ id: R.address, version: 1, name: 'Address', features: features.slice(0, n).map((f) => f.itemId) }]
+      return textOf(render(createElement(RecordList, { records, transition: transition({ features, records }), onChange: () => {}, onDelete: () => {} })))
+    }
+    expect(words(0)).toContain('no feature that changes it is named')
+    expect(words(1)).toContain('changed by List')
+    expect(words(3)).toContain('changed by 3 features: List, Editing, Stock take')
+    expect(words(3)).not.toContain('more')
+    expect(words(4)).toContain('changed by 4 features: List, Editing, Stock take and 1 more')
   })
 })
