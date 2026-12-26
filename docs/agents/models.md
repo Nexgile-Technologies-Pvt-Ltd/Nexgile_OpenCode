@@ -80,6 +80,12 @@ bun run apps/agent-runtime/src/main.ts try-models --settings runtime.yaml
 
 It asks each model on each connection one short question, with the keys, the proxy and the certificates of the settings, and says for each whether it answers, whether it calls a tool when it is asked to, the exact version, the time, the tokens and the cost. A reserve is asked like every other model. It needs no database, writes nothing, and ends with 1 when one of them does not answer. Each question costs what a few hundred tokens cost.
 
+## How much a model should think
+
+`thinking` is `off` when nobody sets it, because thinking costs time and tokens. Some models need it when they work with tools. `deepseek-v4-pro` went round in circles without it: it had paid the refund, and then wrote the same note up to 25 times. In 28 of 100 runs of [the attack tests](../security/agents-threat-model.md#attack-tests), only the [limits of the agent](agent-step.md#limits) ended that. With `low` it was none of 100, and all 100 together cost half as much. `deepseek-flash` did not need it (measured on 26 December 2026).
+
+So let the [tests of your package](test-report.md) run with `off` and with `low` before you choose, and look at how many calls a run has. Runs that end with `too_many_calls` are the sign.
+
 ## Prices and costs
 
 Prices are US dollars for one million tokens, written as text, so that nothing is rounded.
