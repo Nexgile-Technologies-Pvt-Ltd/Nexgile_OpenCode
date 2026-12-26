@@ -905,6 +905,23 @@
       "outcome": "pass",
       "checked": "Two requirements into a German document with IDs of its own, restricted sources asked, version 2 as a suggestion, different on purpose, withdrawn and asked",
       "at": "2026-12-26T02:02:15.230Z"
+    },
+    "specs/merge-products": {
+      "outcome": "pass",
+      "checked": "LOAD (22 features) and the old noxDB bookings (8) joined in one plan: 30 rows; the agent found 4 of 4 pairs and the one feature without a partner; joined, declined, chosen with reasons, dropped 20 rows at once, split, renamed; the sums add up on both sides; the parity lists got the decisions; numbers that are words are refused; who only reads has no buttons",
+      "at": "2026-12-26T02:36:08.593Z"
+    },
+    "specs/variants": {
+      "outcome": "fixed",
+      "checked": "Two lists with five variants (names with HTML signs, Japanese), codes that are words refused; rules only for some and not for some, a value with exceptions, Show for each combination, downloads, checks for an unknown code and two values at once, test cases and a run for one variant, removing a variant asks first; the agent brought a copy together: 7 of 8 differences right, one suggestion too many that it named itself, and a trap in the copy was not followed. Repaired: a rule that is only suggested was taken for the heading above it; the file of a feature was called exgile_features_….md, and a code in Japanese was missing in the name",
+      "commit": "71427894a",
+      "at": "2026-12-26T02:36:09.328Z"
+    },
+    "specs/product-forks": {
+      "outcome": "fixed",
+      "checked": "Two forks of the product with known changes: one with common history, one without. Commits behind and ahead, the four own changes (price, longest stay, no museums, points) and the Norwegian message found with the right lines, 33 of 34 statements right; a made-up password in the code did not reach the result; suggestions for the variant of the fork accepted in the feature. Repaired: a folder that the fork took away was read by the agent and called the same; two scripts of different folders were taken for one; code that the product knows to be generated said neither side had it; what only the fork does could not be suggested when the agent named a rule with it",
+      "commit": "8eed5135b",
+      "at": "2026-12-26T02:36:10.101Z"
     }
   },
   "unreachable": {
@@ -1308,6 +1325,7 @@
       "specs.cutover.run",
       "specs.cutover.startRun",
       "specs.cutover.update",
+      "specs.cutover.updateStep",
       "specs.demandLinks.create",
       "specs.demandLinks.decide",
       "specs.demandLinks.delete",
@@ -1413,7 +1431,12 @@
       "specs.findings.makeWorkItem",
       "specs.findings.removePerson",
       "specs.findings.update",
+      "specs.forks.cell",
+      "specs.forks.compare",
       "specs.forks.get",
+      "specs.forks.set",
+      "specs.forks.start",
+      "specs.forks.suggest",
       "specs.goals.decide",
       "specs.goals.decideWork",
       "specs.goals.document",
@@ -1657,11 +1680,18 @@
       "specs.platform.upgrades.say",
       "specs.platform.upgrades.testPlan",
       "specs.platform.upgrades.update",
+      "specs.productMerges.answer",
       "specs.productMerges.choose",
       "specs.productMerges.create",
       "specs.productMerges.get",
+      "specs.productMerges.join",
       "specs.productMerges.list",
+      "specs.productMerges.make",
       "specs.productMerges.rows",
+      "specs.productMerges.split",
+      "specs.productMerges.tree",
+      "specs.productMerges.update",
+      "specs.productMerges.updateRow",
       "specs.programmeReleases.create",
       "specs.programmeReleases.export",
       "specs.programmeReleases.freeze",
