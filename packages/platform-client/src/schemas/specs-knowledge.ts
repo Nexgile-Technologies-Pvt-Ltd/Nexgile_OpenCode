@@ -797,7 +797,10 @@ export const KnowledgeSource = z.strictObject({
   kind: SourceWord,
   name: z.string().max(KNOWLEDGE_SOURCE_NAME_MAX_CHARS),
   state: SourceWord,
-  /** Its files that the person who asks may read, and how many of them the last full run did not name. */
+  /**
+   * Its files that the person who asks may read, and how many files the last full run did not name: of all its files for who
+   * decides about the copies (a project's or the organisation's Owners and Admins), of those they may read for everyone else.
+   */
   fileCount: z.number().int().min(0),
   withdrawnCount: z.number().int().min(0),
   lastFullRunAt: Timestamp.nullable(),

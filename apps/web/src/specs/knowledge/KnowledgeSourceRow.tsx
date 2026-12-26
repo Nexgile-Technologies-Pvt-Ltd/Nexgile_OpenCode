@@ -111,6 +111,8 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
   const canSetReaders = p.canConnect && readers !== null && source.state !== 'removing'
   /** SRC-6: whoever may read only some of the files is not told how many there are; whoever manages connections is. */
   const files = readers?.all?.files ?? source.fileCount
+  // who decides about the copies knows of all that are gone, also where they may read fewer files
+  const gone = source.withdrawnCount <= files ? source.withdrawnCount : 0
   const readBy = rowReaders(source)
   // Nobody else is in a personal space: "everyone" says nothing there
   const alone = useOptionalCurrentOrg()?.personal === true
@@ -137,7 +139,7 @@ export function KnowledgeSourceRow(p: KnowledgeSourceRowProps) {
           <p className="break-words text-label-sm text-foreground/70" data-knowledge-connected-times="">
             {[
               t('specs.knowledge.sources.files', { count: files, number: number(files) }),
-              ...(source.withdrawnCount > 0 ? [t('specs.knowledge.sources.gone', { count: source.withdrawnCount, number: number(source.withdrawnCount) })] : []),
+              ...(gone > 0 ? [t('specs.knowledge.sources.gone', { count: gone, number: number(gone) })] : []),
               sync.syncedAt ? t('specs.knowledge.sources.syncedAt', { when: when(sync.syncedAt) }) : t('specs.knowledge.sources.neverSynced'),
               ...(open || counts || source.state !== 'active' || !sync.nextAt ? [] : [Date.parse(sync.nextAt) > now ? t('specs.knowledge.sources.nextAt', { when: when(sync.nextAt) }) : t('specs.knowledge.sources.nextSoon')]),
               ...(p.canManage || isLetGo(source) ? [] : [t(every.key, { count: every.count })]),

@@ -183,7 +183,8 @@ const sourceJson = (r: SourceRow, totals: SourceTotals, may: SourceRights): Know
   name: r.name,
   state: r.state,
   fileCount: Number(r.fileCount),
-  withdrawnCount: Number(r.withdrawnCount),
+  // who decides about the copies is asked with this number before they are deleted: it has every file, as `withdrawal` does
+  withdrawnCount: r.kind !== API_SOURCE && (may.connects || may.decides) ? totals.withdrawn : Number(r.withdrawnCount),
   connectionName: r.connectionName,
   connectionAt: r.connectionAt,
   shared: r.shared,

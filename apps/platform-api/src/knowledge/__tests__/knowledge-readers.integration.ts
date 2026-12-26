@@ -457,6 +457,26 @@ describe('the rule of a source', () => {
     expect(await readers(one!, 'one.md')).toEqual([])
   })
 
+  test('who decides about the copies is told how many are gone there, also of files they may not read', async () => {
+    const sourceId = await connected({ readersRule: 'source' })
+    const m = new MemoryConnector().put(doc('one')).put(doc('two')).put(doc('three'))
+    await copied(sourceId, m)
+    await w.call(P.admin, 'PUT', readersOf(sourceId), { rule: 'people', people: [P.viewer.userId] })
+    m.remove('one', 'two')
+    w.clock.now += 3_600_000
+    await copied(sourceId, m)
+    const seenBy = async (who: typeof P.owner) => {
+      const { sources } = (await w.call(who, 'GET', `${place()}/knowledge-sources`)).body as { sources: KnowledgeSource[] }
+      const { fileCount, withdrawnCount } = sources.find((s) => s.id === sourceId)!
+      return { fileCount, withdrawnCount }
+    }
+    // the question before copies are deleted says this number, so it cannot be 0
+    expect(await seenBy(P.owner)).toEqual({ fileCount: 0, withdrawnCount: 2 })
+    // an Editor who may not read them learns nothing of them
+    expect(await seenBy(P.editor)).toEqual({ fileCount: 0, withdrawnCount: 0 })
+    expect(await seenBy(P.viewer)).toEqual({ fileCount: 3, withdrawnCount: 2 })
+  })
+
   test('who leaves the organisation reads nothing, is not counted, and does not read again when they come back uninvited to the list', async () => {
     const leaver = await w.signIn(`leaver-${Date.now().toString(36)}@a.test`)
     await addMember(w, A, leaver, 'admin')
