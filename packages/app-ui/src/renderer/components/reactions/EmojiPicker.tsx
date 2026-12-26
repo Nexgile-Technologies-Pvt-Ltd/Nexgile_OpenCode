@@ -97,6 +97,16 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
 
   const pick = onPick
 
+  // Enter came before the emoji were loaded (they load with the first picker): its word's best match is picked then,
+  // unless the person has typed on since
+  const enteredEarly = React.useRef<string | null>(null)
+  React.useEffect(() => {
+    if (!groups || enteredEarly.current === null) return
+    const word = enteredEarly.current
+    enteredEarly.current = null
+    if (word === query && flat[0]) pick(flat[0].emoji)
+  }, [groups, flat, query, pick])
+
   const focusEmoji = (index: number) => {
     const next = Math.max(0, Math.min(flat.length - 1, index))
     setActive(next)
@@ -118,7 +128,9 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
     // Enter picks the best match of a search; with nothing typed there is none to pick
     if (event.key === 'Enter') {
       event.preventDefault()
-      if (query.trim() && flat[0]) pick(flat[0].emoji)
+      if (!query.trim()) return
+      if (flat[0]) pick(flat[0].emoji)
+      else if (!groups) enteredEarly.current = query
     } else if (event.key === 'ArrowDown' && flat.length > 0) {
       event.preventDefault()
       focusEmoji(0)

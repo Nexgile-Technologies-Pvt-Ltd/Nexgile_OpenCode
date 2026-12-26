@@ -168,6 +168,40 @@ test('a message sent while a reply runs gets its reaction on its own bubble, and
   expect(running.pageErrors).toEqual([])
 })
 
+test('Enter pressed before the emoji are loaded picks the best match as soon as they are', async ({ launch }) => {
+  test.setTimeout(180_000)
+  const { app, window, pageErrors } = await launch()
+  await completeOnboardingWithFakeLlm(window, llm)
+  await sendPrompt(window, 'typed faster than the emoji load')
+  await expect(window.getByText('Here you go.').last()).toBeVisible()
+  // The emoji come with the first picker, in a file of their own: hold it back
+  await app.evaluate(({ BrowserWindow }) => {
+    const g = globalThis as unknown as { heldEmoji: (() => void)[] }
+    g.heldEmoji = []
+    BrowserWindow.getAllWindows()[0]!.webContents.session.webRequest.onBeforeRequest((details, callback) => {
+      if (/\/assets\/data-[^/]+\.js$/.test(details.url)) g.heldEmoji.push(() => callback({}))
+      else callback({})
+    })
+  })
+  const held = () => app.evaluate(() => (globalThis as unknown as { heldEmoji: unknown[] }).heldEmoji.length)
+  const mine = personMessage(window, 'typed faster than the emoji load')
+  await mine.hover()
+  await mine.getByTestId('react-button').click()
+  await expect.poll(held).toBeGreaterThan(0)
+  const search = window.getByTestId('emoji-search')
+  // A word that is typed on after Enter is not the one Enter was for
+  await search.fill('rock')
+  await search.press('Enter')
+  await search.fill('star')
+  await search.press('Enter')
+  await expect(window.getByTestId('emoji-picker')).toBeVisible()
+  await app.evaluate(() => { for (const give of (globalThis as unknown as { heldEmoji: (() => void)[] }).heldEmoji) give() })
+  await expect(mine.locator('[data-testid="reaction-chip"][data-emoji="⭐"]')).toBeVisible()
+  await expect(mine.getByTestId('reaction-chip')).toHaveCount(1)
+  await expect(window.getByTestId('emoji-picker')).toBeHidden()
+  expect(pageErrors).toEqual([])
+})
+
 test('the picker stays in the window and clear of the title row, also zoomed in, and works from the keyboard', async ({ launch }) => {
   test.setTimeout(180_000)
   const { app, window, pageErrors } = await launch()
