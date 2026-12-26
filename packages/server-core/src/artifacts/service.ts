@@ -357,6 +357,7 @@ export class ArtifactService {
     const current = await readArtifactVersion(workspace.rootPath, id);
     if (!loadPageConfig(workspace.rootPath, id)) {
       const { type, origin, name, description, provenance } = current.config;
+      // Not an app either: it never has a page record (see above).
       if (type !== 'html' || origin === 'imported' || !speaksPageBridge(current.content)) return;
       adoptPage(workspace.rootPath, id, { name, description, projectId: provenance.projectId, content: current.content });
       this.pageChanged(workspace, id);
