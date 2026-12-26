@@ -253,11 +253,15 @@ export function RunView({ org, project, client, planId, runId, seq, planHref, on
     async (body: CutoverActionBody) => {
       const answer = await client.call('specs.cutover.act', { params, body })
       put(answer)
-      if (open.current) setQuestion(null)
       if (answer.endedAt !== null) onEnded()
     },
     [client, params, put, onEnded],
   )
+  // only the answer to a question closes it: the one to a button pressed before can come while the next question is open
+  const answered = async (body: CutoverActionBody) => {
+    await act(body)
+    if (open.current) setQuestion(null)
+  }
 
   const state = useMemo(() => (run ? stateOf(run) : null), [run])
   const about = run && { startedAt: Date.parse(run.startedAt), rehearsal: run.kind === 'rehearsal', now: run.endedAt ? Date.parse(run.endedAt) : at }
@@ -342,7 +346,7 @@ export function RunView({ org, project, client, planId, runId, seq, planHref, on
         <DocumentFileButton orgId={org.orgId} target={{ of: 'cutover', projectId: project.id, planId, runId }} />
       </div>
       <Sheet title={`${t(real ? 'specs.cutover.run.real' : 'specs.cutover.run.rehearsal')}: ${run.plan.name}`} plan={run.plan} schedule={forecast.planned} clock={clock} state={state} />
-      {question && <QuestionDialog key={JSON.stringify(question)} question={question} steps={steps} real={real} act={act} onClose={() => setQuestion(null)} onStale={() => void read()} />}
+      {question && <QuestionDialog key={JSON.stringify(question)} question={question} steps={steps} real={real} act={answered} onClose={() => setQuestion(null)} onStale={() => void read()} />}
     </div>
   )
 }
