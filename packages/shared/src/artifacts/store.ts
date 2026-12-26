@@ -938,7 +938,9 @@ export async function patchArtifactConfig(
         if (patch.pinned) next.pinned = true;
         else delete next.pinned;
       }
-      next.updatedAt = options.now?.() ?? new Date().toISOString();
+      // A favourite is the person's mark, not a change: the page says when it was last worked on, and the gallery sorts by it
+      const worked = patch.name !== undefined || patch.description !== undefined || patch.icon !== undefined;
+      if (worked) next.updatedAt = options.now?.() ?? new Date().toISOString();
       return next;
     },
     options,

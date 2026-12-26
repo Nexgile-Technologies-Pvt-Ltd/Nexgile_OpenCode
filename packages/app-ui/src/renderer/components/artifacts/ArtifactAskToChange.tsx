@@ -29,7 +29,7 @@ import { useMessageBox } from '@/hooks/useMessageBox'
 import { cn } from '@/lib/utils'
 import { useNavigation } from '@/contexts/NavigationContext'
 import { routes } from '@/lib/navigate'
-import { artifactAsksAtom } from '@/atoms/artifact-asks'
+import { answersArtifactAsk, artifactAsksAtom } from '@/atoms/artifact-asks'
 import { artifactPanelBySessionAtom } from '@/atoms/artifact-panel'
 import {
   PART_SELECTION_ATTRIBUTES,
@@ -78,7 +78,7 @@ export interface ArtifactAskToChangeProps {
   active: boolean
 }
 
-const BAR_WIDTH = 330
+const BAR_WIDTH = 344
 
 /** "2" for slide `s2` when the deck lists it second: people count slides, ids are for the agent. */
 function slideLabel(root: HTMLElement | null, selection: ArtifactSelection): string | null {
@@ -362,7 +362,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
         className="pointer-events-none absolute left-1/2 top-3 z-30 max-w-[min(560px,calc(100%-32px))] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-center text-[13px] font-medium leading-[1.4] text-background shadow-modal-small"
         data-testid="artifact-edit-hint"
       >
-        {t('artifacts.edit.hint')}
+        {t(kind === 'text' ? 'artifacts.edit.hintText' : 'artifacts.edit.hint')}
       </div>
     )
   }
@@ -434,7 +434,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
           data-testid="artifact-ask-input"
         />
         <div className="mx-0.5 mt-1.5 truncate text-[12px] text-tertiary" data-testid="artifact-ask-part">{part}</div>
-        <div className="mt-2.5 flex items-center gap-1.5">
+        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           <button type="button" className={ghost} onClick={close} data-testid="artifact-ask-cancel">{t('common.cancel')}</button>
           <span className="flex-1" />
           {askChat && (
@@ -476,9 +476,7 @@ export function ArtifactChangeBar({ workspaceId, artifact, shown, versions, cont
   const ask = asks[artifact.id]
   const [undoing, setUndoing] = React.useState(false)
   const current = artifact.currentVersion
-  // The version the agent wrote for it: the latest, by an agent, after the one selected in
-  const latest = versions.find(v => v.n === current)
-  const answered = Boolean(ask && current > ask.base && latest && latest.author === 'agent')
+  const answered = answersArtifactAsk(ask, current, versions)
 
   const dismiss = React.useCallback(() => {
     setAsks(all => {

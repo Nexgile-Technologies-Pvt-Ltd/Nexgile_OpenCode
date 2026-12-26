@@ -278,6 +278,14 @@ describe('restore, patch, delete', () => {
     expect(unpinned.pinned).toBeUndefined();
   });
 
+  it('a favourite is no change: the time it was last worked on stays', async () => {
+    const { config } = await make('v1');
+    const later = { now: () => '2030-01-01T00:00:00.000Z' };
+    const pinned = await patchArtifactConfig(root, config.id, { pinned: true }, later);
+    expect(pinned).toMatchObject({ pinned: true, updatedAt: config.updatedAt });
+    expect((await patchArtifactConfig(root, config.id, { name: 'Launch plan B' }, later)).updatedAt).toBe(later.now());
+  });
+
   it('delete removes the folder', async () => {
     const { config } = await make('v1');
     await deleteArtifact(root, config.id);

@@ -579,7 +579,7 @@ A page or app can ask the person's AI model: a summariser, a quiz maker, a rewri
 - **Limits**: a prompt (with `system`) at most 32 KB, `maxTokens` at most 4,000 (the default), 10 calls a minute and 200 a day per artifact; over a limit: `too_large` or `rate_limited`. No model set up: `unavailable`; the model failed or took over 2 minutes: `failed`. An organisation can change the limits (`artifacts.ai.maxPromptBytes`, `maxTokens`, `perMinute`, `perDay`).
 - Each call's tokens are kept with the artifact; **Permissions** shows the calls, today's count and the tokens in and out.
 - **Only with a person.** A card, an export, the render check, a scheduled run or an automation has no model to ask: `window.nexgile.ai` is missing or answers `unavailable`. Keep the page working without it: show the input and say the answer appears when the page is open in Nexgile Code.
-- The answer is data for the page: show it as text (`textContent`, never `innerHTML`), or parse it as JSON when `system` asked for JSON and handle an answer that is not.
+- The model is told to answer in plain text, without Markdown marks, unless the prompt or `system` asks for another form. The answer is data for the page: show it as text (`textContent`, never `innerHTML`), or parse it as JSON when `system` asked for JSON and handle an answer that is not.
 - Settings → Artifacts → **AI in pages** off, or an organisation's `artifacts.capabilities` without `ai`, refuses every call with `disabled` and hides it from Permissions.
 
 ### The project's status board

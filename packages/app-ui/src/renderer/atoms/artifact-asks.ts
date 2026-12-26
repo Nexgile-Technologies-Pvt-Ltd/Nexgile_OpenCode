@@ -17,3 +17,18 @@ export interface PendingArtifactAsk {
 }
 
 export const artifactAsksAtom = atom<Record<string, PendingArtifactAsk>>({})
+
+/**
+ * Whether the version now shown is the answer to `ask`: the first one after the version the person
+ * selected in, and by the agent. A later version, or one the person saved in between, holds other
+ * changes too: naming the asked part for it would be wrong, and Undo would take those back as well.
+ */
+export function answersArtifactAsk(
+  ask: Pick<PendingArtifactAsk, 'base'> | undefined,
+  current: number,
+  versions: ReadonlyArray<{ n: number; author: string }>,
+): boolean {
+  if (!ask || current <= ask.base) return false
+  const first = versions.filter(v => v.n > ask.base).reduce<{ n: number; author: string } | null>((least, v) => (!least || v.n < least.n ? v : least), null)
+  return first?.n === current && first.author === 'agent'
+}

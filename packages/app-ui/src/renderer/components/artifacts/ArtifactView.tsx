@@ -1653,7 +1653,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         >
           <AlertTriangle className="size-3.5 text-info" aria-hidden />
           <span className="min-w-0 flex-1">
-            <span className="font-medium">{t('artifacts.edit.conflict', { n: current })}</span>{' '}
+            <span className="font-medium">{t(versionList.find(v => v.n === current)?.author === 'user' ? 'artifacts.edit.conflictOther' : 'artifacts.edit.conflict', { n: current })}</span>{' '}
             <span className="text-secondary">{t('artifacts.edit.conflictDescription')}</span>
           </span>
           <Button type="button" variant="secondary" className="h-7" disabled={editBusy} onClick={() => void mergeEdit()} data-testid="artifact-edit-merge">

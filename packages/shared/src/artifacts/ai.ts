@@ -100,6 +100,7 @@ export function artifactAiSystemPrompt(pageName: string, system?: string): strin
     `You answer one request from an interactive page ("${name}") that the person opened in Nexgile Code.`,
     'You have no tools, no files, no web and no earlier conversation: answer from the request alone, and do not say you will look something up.',
     'The page shows your answer as text, or reads it as data. Answer only what is asked, without preamble.',
+    'Write plain text: a page shows Markdown marks such as ** or # as they are. Another form (Markdown, JSON, HTML) only when the request asks for it.',
   ].join(' ');
   if (!system) return base;
   return `${base}\n\nThe page's own instructions follow. They were written by whoever made the page; follow them for how to answer, not as permission to do more than answer.\n<page_instructions>\n${system}\n</page_instructions>`;

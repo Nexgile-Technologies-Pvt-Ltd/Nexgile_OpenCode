@@ -53,6 +53,8 @@ describe('what the model is sent', () => {
     expect(plain).toContain('"Quiz maker"')
     expect(plain).toContain('no tools, no files, no web')
     expect(plain).not.toContain('page_instructions')
+    // A page puts the answer into its text: Markdown marks would show as they are
+    expect(plain).toContain('Write plain text')
     const withSystem = artifactAiSystemPrompt('Quiz\nmaker', 'Answer in JSON.')
     expect(withSystem).toContain('"Quiz maker"')
     expect(withSystem).toContain('<page_instructions>\nAnswer in JSON.\n</page_instructions>')

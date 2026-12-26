@@ -224,7 +224,7 @@ test('ART-76: a page asks once, gets the model\'s text on the person\'s connecti
   await expect(usage).toHaveAttribute('data-calls', '3')
   expect(Number(await usage.getAttribute('data-input-tokens'))).toBeGreaterThan(0)
   expect(Number(await usage.getAttribute('data-output-tokens'))).toBeGreaterThan(0)
-  await expect(usage).toContainText('3 calls so far, 3 today')
+  await expect(usage).toContainText('Calls so far: 3, today: 3')
   const panelViolations = await scanAccessibility(window, '[data-testid="artifact-permissions"]')
   expect(panelViolations, formatViolations(panelViolations)).toEqual([])
   await shot(window, 'art76-permissions-light')
