@@ -1482,6 +1482,7 @@ const ARGUMENT_KEYS: Readonly<Record<string, string>> = {
 /** The same for a tool that means something else by the name: FB-3's item is a feedback item, and its quote the words of that. */
 const TOOL_ARGUMENT_KEYS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   triage_feedback: { item: 'specs.automations.argument.feedbackItem', quote: 'specs.automations.argument.feedbackQuote' },
+  suggest_from_copy: { suggest: 'specs.automations.argument.differences', id: 'specs.automations.argument.difference', names: 'specs.automations.argument.valueNames' },
 }
 export function argumentWords(name: string, t: (key: string) => string, tool?: string): string {
   const own = tool !== undefined && Object.hasOwn(TOOL_ARGUMENT_KEYS, tool) ? TOOL_ARGUMENT_KEYS[tool]! : {}
@@ -1514,7 +1515,12 @@ function valueText(value: unknown, words: (name: string) => string): string {
   if (parts.some(([name]) => name === 'exact') && parts.every(([name]) => name === 'exact' || name === 'prefix' || name === 'suffix')) return String((value as { exact: unknown }).exact)
   // the id of a document says nothing to a person, the place in it does
   const named = parts.filter(([name]) => name !== 'documentId')
-  return (named.length > 0 ? named : parts).map(([name, part]) => (part !== null && typeof part === 'object' ? `${words(name)}:\n  ${valueText(part, words).replaceAll('\n', '\n  ')}` : `${words(name)}: ${valueText(part, words)}`)).join('\n')
+  return (named.length > 0 ? named : parts)
+    .map(([name, part]) => {
+      if (Array.isArray(part) && part.length === 0) return `${words(name)}: –`
+      return part !== null && typeof part === 'object' ? `${words(name)}:\n  ${valueText(part, words).replaceAll('\n', '\n  ')}` : `${words(name)}: ${valueText(part, words)}`
+    })
+    .join('\n')
 }
 
 /**

@@ -25,6 +25,7 @@ import type { AppDeps } from '../../http/deps.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { SpecsRequestMeta } from '../../specs/activity.ts'
 import type { SpecsActor } from '../../specs/authz.ts'
+import type { IdName } from '../../specs/restricted/held.ts'
 import { callerKeyOf, tokenOrgOf, type McpClientInfo, type McpPrincipal } from '../actor.ts'
 import { automationHoldsCall, automationRefusalScope, confirmUnavailable, turnCallerKey, turnToolRefusal, type AgentTurnRef } from '../agent-turn.ts'
 import { AREA_TOOLS } from '../area-tools.ts'
@@ -80,9 +81,10 @@ export interface McpToolContext {
   holdCall?: (tool: string, input: Record<string, unknown>) => Promise<HeldCallAnswer>
   /**
    * TRC-9: keeps a write whose text rests on a restricted file for its person; null: it can be made now (restricted.ts). Absent for a
-   * call that the person let through. `check` refuses what would be refused anyway, while the agent can still correct it.
+   * call that the person let through. `check` refuses what would be refused anyway, while the agent can still correct it, and answers
+   * the names of ids in the call that nothing in the project says later.
    */
-  askBefore?: (tool: string, input: Record<string, unknown>, call: McpToolContext, check: () => Promise<void>) => Promise<HeldCallAnswer | null>
+  askBefore?: (tool: string, input: Record<string, unknown>, call: McpToolContext, check: () => Promise<void | IdName[]>) => Promise<HeldCallAnswer | null>
 }
 
 /** SRC-15: the AI connection that gets what a call answers; one of somebody else's program is not known. */
@@ -164,7 +166,7 @@ function callsOf(server: McpServer): Map<string, ToolCall> {
 export function defineSpecsTool<N extends SpecsMcpToolName>(
   name: N,
   handler: ToolHandler<N>,
-  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void>; isTried?: true; timeoutMs?: number; files?: (result: SpecsMcpToolOutput<N>) => readonly string[] } = {},
+  opts: { beforeHold?: (deps: McpToolDeps, input: SpecsMcpToolInput<N>, ctx: McpToolContext) => Promise<void | IdName[]>; isTried?: true; timeoutMs?: number; files?: (result: SpecsMcpToolOutput<N>) => readonly string[] } = {},
 ): SpecsMcpToolModule {
   return {
     name,
@@ -213,7 +215,7 @@ export function defineSpecsTool<N extends SpecsMcpToolName>(
  * SSK-2.2: what a tool checks of a call before the call is kept for a person (AUTO-1.2), as its run would check it
  * before it writes (the team's writing rules read in the turn). A tool error it throws answers the call instead.
  */
-export type ToolBeforeHold = (input: Record<string, unknown>, call: McpToolContext) => Promise<void>
+export type ToolBeforeHold = (input: Record<string, unknown>, call: McpToolContext) => Promise<void | IdName[]>
 
 interface ToolDefinitionLike {
   access: 'read' | 'write'

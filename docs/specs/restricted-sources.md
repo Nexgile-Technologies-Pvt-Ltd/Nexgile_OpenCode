@@ -25,7 +25,8 @@ You choose:
 | **Leave out this source's content** | The text is dropped. The agent does not get the file any more in this chat, and writes again without it. |
 | **Cancel** | The text is dropped. |
 
-Until you choose, only you see the text. The agent cannot send it another way: every tool that writes something for others waits
+Until you choose, only you see the text. What the agent names by an id is shown by its name or its words: a document, a rule, a step, or what
+[a copy](variants.md#bring-copies-together) says otherwise ("+ Studio Nord prints the article number."). The agent cannot send it another way: every tool that writes something for others waits
 in the same way. The audit log keeps your choice with your name and the time, and says how many files there were, not which.
 The agent is told the restricted files by their ids, never by name: so it keeps back what those files say and no more.
 

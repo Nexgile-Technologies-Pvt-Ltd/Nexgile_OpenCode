@@ -9,7 +9,7 @@
  * - Only from an Ask the agent answer (chat-only), with the rights, the writing rules, the limits and the record of
  *   `suggest_spec_change`. Kill switch `specs.variants`.
  */
-import { SPECS_MCP_LIMITS, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
+import { SPECS_MCP_LIMITS, type SpecsMcpToolInput, type SpecsMcpToolOutput } from '@nexgile/platform-client/mcp-tools'
 import { isValueName, type CopyComparison, type CopyDifference } from '@nexgile/spec-model/variant-copies'
 import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { cutText } from '../../specs/feature-rechecks/findings.ts'
@@ -20,7 +20,7 @@ import { projectVariants } from '../../specs/variants/store.ts'
 import { withTurnWrite } from '../agent-turn.ts'
 import { McpToolFailure } from '../errors.ts'
 import { checkTurnRules } from '../turn-rules.ts'
-import { defineSpecsTool } from './define.ts'
+import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { authorizeAction, documentUrl, findVisibleDocument, inOrg } from './lookup.ts'
 import { turnPlace } from './propose.ts'
 import { changeActorOf, suggestionsEnvOf } from './services.ts'
@@ -97,7 +97,8 @@ export function copyAnswer({ document, variant, found: { same, differences }, as
   return { result: { document, variant, same, differences: listed, more: open.length - listed.length, suggestions, notSuggested }, text }
 }
 
-export const suggestFromCopyTool = defineSpecsTool('suggest_from_copy', async (deps, input, ctx) => {
+/** The two documents of a call and the variant, once everything is there that the call needs: what is missing is refused here. */
+async function pairOf(deps: McpToolDeps, input: SpecsMcpToolInput<'suggest_from_copy'>, ctx: McpToolContext) {
   const place = await turnPlace(deps, ctx, 'suggest_from_copy')
   if (!variantsToolOn(deps, ctx, place.org.id)) throw new McpToolFailure('feature_disabled', VARIANTS_OFF, { flag: VARIANTS_FLAG })
   if (input.document === input.copy) throw new McpToolFailure('invalid_input', 'The common document and the copy are the same document.')
@@ -126,6 +127,14 @@ export const suggestFromCopyTool = defineSpecsTool('suggest_from_copy', async (d
     if (bad !== undefined) throw new McpToolFailure('invalid_input', `Nothing was suggested. ${id}: ${JSON.stringify(bad)} cannot name a value: use a few words without signs such as : ; { } or _.`)
   }
   const what = { variants, code, kind: document.kind, copy: copy.markdown, names: new Map(wanted.flatMap((w) => (w.names ? [[w.id, w.names] as const] : []))) }
+  return { place, document, copy, variant, code, wanted, what }
+}
+
+/** A difference as a person reads it: a rule that only the copy has with a plus, one that it lacks with a minus. */
+const inWords = ({ base, copy }: CopyDifference): string => (base === null ? `+ ${copy ?? ''}` : copy === null ? `− ${base}` : `${base} → ${copy}`)
+
+export const suggestFromCopyTool = defineSpecsTool('suggest_from_copy', async (deps, input, ctx) => {
+  const { place, document, copy, variant, code, wanted, what } = await pairOf(deps, input, ctx)
   const url = documentUrl(deps, place.org.slug, document.projectKey, document.specSlug, document.kind, document.id, document.name)
 
   let made: Awaited<ReturnType<typeof suggestDifferences>> = { made: [], not: [] }
@@ -147,4 +156,12 @@ export const suggestFromCopyTool = defineSpecsTool('suggest_from_copy', async (d
     return { id, status, url: `${url}?suggestion=${id}`, differences: differences.map((d) => d.id), writes: differences.map((d) => writtenOf(d, code, what.names.get(d.id))) }
   })
   return copyAnswer({ document: document.id, variant: { code, name: variant.name }, found: copyDifferences(document.markdown, what), asked: wanted.length > 0, suggestions, not: made.not })
+}, {
+  // TRC-9: the id of a difference is of the comparison alone, and the copy may be of another project: a person who decides on the
+  // call later is told now what they stand for
+  async beforeHold(deps, input, ctx) {
+    const { document, copy, wanted, what } = await pairOf(deps, input, ctx)
+    const chosen = new Set(wanted.map((w) => w.id))
+    return [{ id: copy.id, name: copy.title }, ...copyDifferences(document.markdown, what).differences.filter((d) => chosen.has(d.id)).map((d) => ({ id: d.id, name: inWords(d) }))]
+  },
 })

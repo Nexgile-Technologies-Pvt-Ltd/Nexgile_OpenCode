@@ -16,7 +16,7 @@ import type { RestrictedSources } from '@nexgile/platform-client'
 import { readableKnowledgeFiles } from '../knowledge/authz.ts'
 import { textArray } from '../modules/oauth/clients.ts'
 import { fileIdsIn, NAMED_MAX, peopleOf, restrictedAmong, saidOf, type RestrictedFile } from '../specs/restricted/files.ts'
-import { keepText, PROGRAM_READS_MS, type HeldRow } from '../specs/restricted/held.ts'
+import { keepText, PROGRAM_READS_MS, type HeldRow, type IdName } from '../specs/restricted/held.ts'
 import { RESTRICTED_FLAG } from '../specs/restricted/switch.ts'
 import { callerKeyOf, type McpClientInfo, type McpPrincipal } from './actor.ts'
 import type { AgentTurnRef } from './agent-turn.ts'
@@ -206,7 +206,7 @@ function programOf(principal: McpPrincipal, client: McpClientInfo | null): Recor
  * Keeps a call whose text rests on a restricted file (its input checked). Null: it can be made now. The refusals of the call itself
  * (a document that is not there, an answer that ended) are the call's to say.
  */
-export async function askBefore(deps: McpToolDeps, ctx: McpToolContext, tool: string, input: Record<string, unknown>, check: () => Promise<void> = async () => {}): Promise<HeldCallAnswer | null> {
+export async function askBefore(deps: McpToolDeps, ctx: McpToolContext, tool: string, input: Record<string, unknown>, check: () => Promise<void | IdName[]> = async () => {}): Promise<HeldCallAnswer | null> {
   const turn = ctx.agentTurn ?? null
   if (ctx.testTurn || ctx.programTurn || ctx.studioTurn || turn?.approved || !waits(tool, input, turn)) return null
   const asking = turn ? await ofTurn(deps, ctx, turn, input) : await ofProgram(deps, ctx, tool, input).catch(notFound)
@@ -227,7 +227,7 @@ export async function askBefore(deps: McpToolDeps, ctx: McpToolContext, tool: st
     { userId, name: 'mcp.restricted.files' },
   )
   if (!found) return null
-  await check()
+  const names = await check()
   const { files, said } = found
   return deps.app.db.withOrg(
     asking.orgId,
@@ -235,7 +235,7 @@ export async function askBefore(deps: McpToolDeps, ctx: McpToolContext, tool: st
       const from = turn
         ? { origin: turn.automation ? ('automation' as const) : ('chat' as const), chatId: turn.chatId, messageId: turn.messageId, ...(turn.automation ? { client: { name: turn.automation.name.slice(0, 200) } } : {}) }
         : { origin: 'program' as const, caller: callerKeyOf(ctx.principal), client: programOf(ctx.principal, ctx.client) }
-      const kept = await keepText(tx, { projectId: asking.projectId, personId: userId, tool, documentId: asking.documentId, content: { arguments: args }, files, ...from }, new Date(deps.app.now()))
+      const kept = await keepText(tx, { projectId: asking.projectId, personId: userId, tool, documentId: asking.documentId, content: { arguments: args, ...(names ? { names } : {}) }, files, ...from }, new Date(deps.app.now()))
       if (!kept) return { kind: 'refused', message: `Not sent: this text rests on ${restrictedWords(said)}, and too many texts wait for a person already. They are at ${heldPageUrl(deps, asking.orgSlug, asking.projectKey)}. Finish without it, and say so.` }
       const rest = !turn
         ? `Tell them to open ${heldPageUrl(deps, asking.orgSlug, asking.projectKey)}.`
