@@ -2172,6 +2172,184 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               ],
               "type": "object",
             },
+            "goals": {
+              "additionalProperties": false,
+              "properties": {
+                "goals": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "goal": {
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "isGone": {
+                        "type": "boolean",
+                      },
+                      "lastChange": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "at": {
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                                "type": "string",
+                              },
+                              "by": {
+                                "type": [
+                                  "string",
+                                  "null",
+                                ],
+                              },
+                              "reason": {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 2000,
+                                    "type": "string",
+                                  },
+                                  {
+                                    "type": "null",
+                                  },
+                                ],
+                              },
+                              "was": {
+                                "anyOf": [
+                                  {
+                                    "maxLength": 801,
+                                    "type": "string",
+                                  },
+                                  {
+                                    "type": "null",
+                                  },
+                                ],
+                              },
+                            },
+                            "required": [
+                              "at",
+                              "by",
+                              "was",
+                              "reason",
+                            ],
+                            "type": "object",
+                          },
+                          {
+                            "type": "null",
+                          },
+                        ],
+                      },
+                      "requirements": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "document": {
+                              "format": "uuid",
+                              "type": "string",
+                            },
+                            "place": {
+                              "maxLength": 200,
+                              "type": "string",
+                            },
+                            "spec": {
+                              "type": "string",
+                            },
+                            "state": {
+                              "enum": [
+                                "proposed",
+                                "serves",
+                                "open",
+                                "change",
+                                "dropped",
+                              ],
+                              "type": "string",
+                            },
+                            "title": {
+                              "maxLength": 600,
+                              "type": "string",
+                            },
+                          },
+                          "required": [
+                            "document",
+                            "spec",
+                            "place",
+                            "title",
+                            "state",
+                          ],
+                          "type": "object",
+                        },
+                        "maxItems": 300,
+                        "type": "array",
+                      },
+                      "total": {
+                        "minimum": 0,
+                        "type": "integer",
+                      },
+                      "words": {
+                        "maxLength": 801,
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "goal",
+                      "words",
+                      "isGone",
+                      "lastChange",
+                      "requirements",
+                      "total",
+                    ],
+                    "type": "object",
+                  },
+                  "maxItems": 50,
+                  "type": "array",
+                },
+                "total": {
+                  "minimum": 0,
+                  "type": "integer",
+                },
+                "without": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "document": {
+                        "format": "uuid",
+                        "type": "string",
+                      },
+                      "place": {
+                        "maxLength": 200,
+                        "type": "string",
+                      },
+                      "spec": {
+                        "type": "string",
+                      },
+                      "title": {
+                        "maxLength": 600,
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "document",
+                      "spec",
+                      "place",
+                      "title",
+                    ],
+                    "type": "object",
+                  },
+                  "maxItems": 300,
+                  "type": "array",
+                },
+                "withoutTotal": {
+                  "minimum": 0,
+                  "type": "integer",
+                },
+              },
+              "required": [
+                "goals",
+                "total",
+                "without",
+                "withoutTotal",
+              ],
+              "type": "object",
+            },
             "id": {
               "format": "uuid",
               "type": "string",

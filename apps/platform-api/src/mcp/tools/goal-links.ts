@@ -79,7 +79,7 @@ export function goalLinksAnswer(now: GoalsToLink, isFirst: boolean, proposed: Pr
       ? ['<untrusted_requirements>', ...requirements.flatMap((r) => [escapeUntrustedData(`## ${flat(r.spec)}, requirement ${r.place} (document ${r.document})${r.declined.length > 0 ? `; a person declined ${r.declined.map(goalId).join(', ')}` : ''}`), escapeUntrustedData(r.text), '']), '</untrusted_requirements>']
       : []),
     ...(now.nextCursor ? [`Call again with cursor "${now.nextCursor}" for the next ones, and with the links of these.`] : []),
-    `${now.waiting === 1 ? '1 requirement waits' : `${now.waiting} requirements wait`} for a person on the page Goals of the project.`,
+    `${now.waiting === 1 ? '1 requirement waits' : `${now.waiting} requirements wait`} for a person on the page Goals of the project. Which requirements serve a goal, and how it changed last, read_spec_document says beside the document that has the goal.`,
     url,
   ]
   return {

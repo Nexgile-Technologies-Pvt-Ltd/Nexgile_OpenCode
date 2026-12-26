@@ -14,6 +14,7 @@
  * words before and now of the files the person may read.
  * DBR-2: and how many places rest on values of configuration tables (`tableValues`), with those that changed since.
  * SGN-6: and which of its requirements are those of another project, in which version (`sharedRequirements`).
+ * SCP-14: and which goals its requirements serve, or which requirements serve the goals it has (`goals`).
  * IMP-11: and, before the text, that the feature is retired or will be (`retirement`).
  *
  * IMP-4: and, of an API contract, who calls its routes (`apiCallers`), as the view Callers shows it to this person.
@@ -44,6 +45,8 @@ import { API_CALLERS_FLAG, apiCallersNote, apiCallersText, apiReadEnv, readCalle
 import { releasesActionsOn } from '../../specs/releases/authz.ts'
 import { retirementNotes, retirementText } from '../../specs/retirement/agent.ts'
 import { changedSourcesNote, changedSourcesText } from '../../specs/source-changes/note.ts'
+import { GOALS_FLAG } from '../../specs/goals/flag.ts'
+import { goalsNote, goalsText } from '../../specs/goals/note.ts'
 import { sharedRequirementsNote, sharedRequirementsText } from '../../specs/shared-requirements/agent.ts'
 import { configChangesShown, frameChangesShown, sharedChangesShown } from '../../specs/source-changes/switch.ts'
 import { SCOPE_FLAG } from '../../specs/scope/flag.ts'
@@ -191,7 +194,7 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
       ? findVisibleDocument(deps, tx, ctx.actor, input.document)
       : findVisibleSpecDocument(deps, tx, ctx.actor, input.spec as string, input.kind as string, projectId),
   )
-  const { doc, variant, pending, retirement, states, certainty, changed, without, notNow, frames, values, shared } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
+  const { doc, variant, pending, retirement, states, certainty, changed, without, notNow, frames, values, shared, goals } = await inOrg(deps, ctx, found.org, 'read_spec_document', async (tx) => {
     await authorizeAction(deps, tx, ctx.actor, 'document.read', { projectId: found.hit.projectId, documentId: found.hit.id })
     const row = await getDocument(tx, found.hit.id)
     const on = (flag: Parameters<typeof deps.app.flags.isEnabled>[0]) => row !== null && !input.offset && deps.app.flags.isEnabled(flag, { orgId: found.org.id, userId: ctx.principal.userId })
@@ -211,13 +214,14 @@ export const readSpecDocumentTool = defineSpecsTool('read_spec_document', async 
       frames: row && !input.offset && frameChangesShown(tx.orgId) ? await framesNote(tx, row.id) : null,
       values: row && !input.offset && configChangesShown(tx.orgId) ? await tableValuesNote(tx, row.id) : null,
       shared: row?.kind === 'requirements' && !input.offset && sharedChangesShown(tx.orgId) ? await sharedRequirementsNote(tx, ctx.principal.userId, row.id) : null,
+      goals: row && on(GOALS_FLAG) ? await goalsNote(tx, { id: row.id, kind: row.kind, projectId: found.hit.projectId }) : null,
       certainty: row?.kind === 'feature' && relied ? await ruleCertaintyNote(tx, row.id, at) : null,
     }
   })
   if (!doc || !variant) throw new McpToolFailure('not_found', `${what} was not found, or you cannot open it.`)
   const { userId } = ctx.principal
   const callers = doc.kind === 'contract' && !input.offset && deps.app.flags.isEnabled(API_CALLERS_FLAG, { orgId: found.org.id, userId }) ? await callersOf(deps, found.org.id, userId, doc.id) : null
-  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(pending ? { pendingSuggestions: pending } : {}), ...(retirement ? { retirement } : {}), ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(without ? { withoutSource: without } : {}), ...(notNow ? { notNow } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}), ...(shared ? { sharedRequirements: shared } : {}), ...variant.about, ...(callers ? { apiCallers: callers } : {}) }, variant.markdown, input)
+  const { result, text } = answerOf({ id: doc.id, kind: doc.kind, revision: doc.revision, ...(pending ? { pendingSuggestions: pending } : {}), ...(retirement ? { retirement } : {}), ...(states ? { ruleStates: states } : {}), ...(certainty ? { ruleCertainty: certainty } : {}), ...(changed ? { changedSources: changed } : {}), ...(without ? { withoutSource: without } : {}), ...(notNow ? { notNow } : {}), ...(frames ? { frames } : {}), ...(values ? { tableValues: values } : {}), ...(shared ? { sharedRequirements: shared } : {}), ...(goals ? { goals } : {}), ...variant.about, ...(callers ? { apiCallers: callers } : {}) }, variant.markdown, input)
   const places = await placesOf(result, variant.markdown)
-  return { result, text: [...(retirement ? [retirementText(retirement)] : []), text, ...(places === null ? [] : [places]), ...(pending ? [pendingSuggestionsText(pending)] : []), ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : []), ...(shared ? [sharedRequirementsText(shared)] : []), ...(variant.said === null ? [] : [variant.said]), ...(callers ? [apiCallersText(callers)] : [])].join('\n\n') }
+  return { result, text: [...(retirement ? [retirementText(retirement)] : []), text, ...(places === null ? [] : [places]), ...(pending ? [pendingSuggestionsText(pending)] : []), ...(states ? [ruleStatesText(states)] : []), ...(certainty ? [ruleCertaintyText(certainty)] : []), ...(changed ? [changedSourcesText(changed)] : []), ...(without ? [withoutSourceText(without)] : []), ...(notNow ? [notNowText(notNow)] : []), ...(frames ? [framesNoteText(frames)] : []), ...(values ? [tableValuesText(values)] : []), ...(shared ? [sharedRequirementsText(shared)] : []), ...(goals ? [goalsText(goals)] : []), ...(variant.said === null ? [] : [variant.said]), ...(callers ? [apiCallersText(callers)] : [])].join('\n\n') }
 }, { files: (result) => (result.kind === 'knowledge' ? [result.id] : []) })
