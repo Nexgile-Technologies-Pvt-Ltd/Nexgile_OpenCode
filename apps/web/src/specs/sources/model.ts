@@ -249,8 +249,20 @@ function different(a: readonly string[], b: readonly string[]): { before: boolea
   return out
 }
 
-/** Where an address of lines leads: GitLab puts `/-/` before `blob`, on any host; Azure DevOps names the file in the query (RPO-3.2). */
-export const codeHost = (url: string): 'GitHub' | 'GitLab' | 'Azure DevOps' => (/\/-\/blob\//.test(url) ? 'GitLab' : /^[^?#]*\/_git\/[^/?#]+\?path=/.test(url) ? 'Azure DevOps' : 'GitHub')
+/** The address of a file of an import in this app (`importedFileUrl` of the server). */
+const IMPORTED_FILE_RE = /^https?:\/\/[^/?#]+\/o\/[^/?#]+\/specs\/[^/?#]+\/(?:upload|database)\/[^/?#]+\?file=/
+
+/**
+ * Where an address of lines leads (`filePage` of the server): GitLab puts `/-/` before `blob`, on any host; Azure DevOps names
+ * the file in the query (RPO-3.2); Bitbucket has `src` and the commit, or `browse`. Null: uploaded code and an imported
+ * database, which open in this app.
+ */
+export function codeHost(url: string): 'GitHub' | 'GitLab' | 'Azure DevOps' | 'Bitbucket' | null {
+  if (IMPORTED_FILE_RE.test(url)) return null
+  if (/\/-\/blob\//.test(url)) return 'GitLab'
+  if (/^[^?#]*\/_git\/[^/?#]+\?path=/.test(url)) return 'Azure DevOps'
+  return /^https?:\/\/bitbucket\.org\/|\/repos\/[^/?#]+\/browse\//i.test(url) ? 'Bitbucket' : 'GitHub'
+}
 
 /** `src/billing/refund.ts:41-43`. Of a platform's export (`exported`, DBR-9) the file alone: the lines are those of its words, and the file has others. */
 export const codePlace = (code: Pick<RequirementSourceCode, 'path' | 'lineFrom' | 'lineTo'>, exported = false): string =>

@@ -17,7 +17,8 @@
  *   again.
  * - **The export of a platform** (DBR-9) is compared as its words, which is what its evidence names. A new export often has a
  *   name of its own (`Purchasing_1_2_0_6.zip`), so evidence of one is looked for in the other exports that a push changed,
- *   and gets the day of the export it was found in.
+ *   and gets the day of the export it was found in. When its words are in none, its object is looked for under the id it has
+ *   in the platform: `changed` with what the object says now, `gone` when no export has it.
  * - **A forced push.** When the branch does not follow from that commit, the comparison says nothing of what was dropped:
  *   the head's list of files (GitHub), or a direct comparison (GitLab), says which files differ. Evidence that is still
  *   right gets the new head as its commit; of the rest `commit_gone` says that its commit is no longer in the branch.
@@ -36,8 +37,8 @@
  */
 import { createJobQueue, type Db, type JobQueue, type OrgTx } from '@nexgile/db'
 import type { CodeSourceState } from '@nexgile/platform-client'
-import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
-import { exportedObject, exportLanguageOf } from '@nexgile/shared/codebase-index/readers'
+import { isExportedPlace, objectIdOf } from '@nexgile/shared/codebase-index/exported-place'
+import { exportedObject, exportLanguageOf, linesOfObject } from '@nexgile/shared/codebase-index/readers'
 import { testCodeState } from '@nexgile/shared/codebase-index/test-code'
 import { REDACTED_VALUE, redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { codeLinesOf, codeSigns, codeText, type CodeFinder, type CodeRange } from '@nexgile/spec-model/code-evidence'
@@ -55,7 +56,7 @@ import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import { recordTold, toldDocuments, type Told } from '../source-changes/tell.ts'
 import { atMost, CODE_FILE_MAX_BYTES, codeRepositories, hostFailure, READS_AT_ONCE, type CodeCheckEnv, type CodeRepository } from './check.ts'
 import { codeFileText } from './file-text.ts'
-import { addedPlaces, fileChange, fits, followCode, isTelling, newPlace, type FileChange } from './follow.ts'
+import { addedPlaces, clipped, fileChange, fits, followCode, isTelling, newPlace, type FileChange } from './follow.ts'
 import { rulesInWords } from './in-words.ts'
 import { enqueueEvidenceCheck } from './jobs.ts'
 import { codeIdentity, codeLabel, storedLines } from './rows.ts'
@@ -173,8 +174,8 @@ const standing = (p: Piece): { path: string; range: CodeRange | null } =>
 interface ReadFile {
   lines: string[]
   blob: string | null
-  /** What a line of a platform's export belongs to; null for every other file. */
-  objectAt: ((line: number) => string | null) | null
+  /** The objects of a platform's export: what a line belongs to, and where the object of such a label stands; null for every other file. */
+  objects: { at(line: number): string | null; lines(label: string): CodeRange | null } | null
 }
 /** `unread`: the file is there, and holds no text or too much of it. */
 type FileAt = ReadFile | 'unread' | null
@@ -214,7 +215,7 @@ class Files {
     const text = got.bytes && codeFileText(path, got.bytes, this.codePage)
     if (text === null) return 'unread'
     const words = exportLanguageOf(text) === undefined ? null : rulesInWords(path, text)
-    return { lines: codeLinesOf(text), blob: got.sha, objectAt: words && ((line) => exportedObject(words, line)) }
+    return { lines: codeLinesOf(text), blob: got.sha, objects: words && { at: (line) => exportedObject(words, line), lines: (label) => linesOfObject(words, label) } }
   }
 }
 
@@ -254,15 +255,19 @@ class Moves {
     return find(words)
   }
 
+  /** The files that the push changed and left, but for `skip`: those most like `from` first. */
+  private others(from: string, skip: string | null): ComparedFileChanges[] {
+    const unlike = (path: string) => (extensionOf(path) === extensionOf(from) ? 0 : 2) + (folderOf(path) === folderOf(from) ? 0 : 1)
+    const others = this.changed.filter((f) => f.status !== 'removed' && f.status !== 'unchanged' && f.path !== skip)
+    return others.sort((a, b) => unlike(a.path) - unlike(b.path) || (a.path < b.path ? -1 : 1))
+  }
+
   /**
    * The words in a file that the push put them into, but for `skip`, which was looked at: of several, the one most like the
    * old file. `exported`: they are of a platform's export, so only exports are looked at, and not by the diff of their XML.
    */
   async find(words: string, from: string, skip: string | null, exported: boolean): Promise<Place | null> {
-    const unlike = (path: string) => (extensionOf(path) === extensionOf(from) ? 0 : 2) + (folderOf(path) === folderOf(from) ? 0 : 1)
-    const others = this.changed.filter((f) => f.status !== 'removed' && f.status !== 'unchanged' && f.path !== skip)
-    others.sort((a, b) => unlike(a.path) - unlike(b.path) || (a.path < b.path ? -1 : 1))
-    for (const f of others) {
+    for (const f of this.others(from, skip)) {
       let hint = 0
       if (exported && !EXPORT_FILE.test(f.path)) continue
       if (f.patch !== null && !exported) {
@@ -275,7 +280,7 @@ class Moves {
         this.withoutDiff.add(f.path)
       }
       const after = await this.files.at(this.head, f.path)
-      if (!after || after === 'unread' || (exported && !after.objectAt)) continue
+      if (!after || after === 'unread' || (exported && !after.objects)) continue
       const before = hint > 0 || f.status === 'added' ? null : await this.files.at(this.base, f.previousPath ?? f.path)
       // the diff is from the merge base on: the file itself says where they stand
       const range = newPlace(new Compared(linesIn(before), after.lines).for(words), words, hint)
@@ -283,6 +288,33 @@ class Moves {
     }
     return null
   }
+
+  /** The object of a platform that `label` names, whatever it says now: in the export at `own`, else in another one that the push changed. */
+  async findObject(label: string, from: string, own: { path: string; file: ReadFile } | null): Promise<Place | null> {
+    if (objectIdOf(label) === null) return null
+    const inOwn = own?.file.objects?.lines(label)
+    if (inOwn) return { path: own!.path, range: inOwn, file: own!.file }
+    for (const f of this.others(from, own?.path ?? null)) {
+      if (!EXPORT_FILE.test(f.path)) continue
+      const file = await this.files.at(this.head, f.path)
+      const range = file && file !== 'unread' ? file.objects?.lines(label) : null
+      if (range) return { path: f.path, range, file: file as ReadFile }
+    }
+    return null
+  }
+}
+
+/** What an object of an export says now in the place of a piece's words: its own lines that are not as they were, else all of it. */
+function outcomeInObject(piece: Piece, before: FileAt, at: CodeRange | null, now: Place): Outcome {
+  const was = at && before && before !== 'unread' ? before.objects?.lines(piece.routine!) : null
+  if (was && was.from <= at!.from && at!.to <= was.to) {
+    const part = (lines: readonly string[], { from, to }: CodeRange) => lines.slice(from - 1, to)
+    const change = new Compared(part(linesIn(before)!, was), part(now.file.lines, now.range)).for(piece.text)
+    const said = followCode(change, piece.text, { from: at!.from - was.from + 1, to: at!.to - was.from + 1 })
+    const first = now.range.from - 1
+    if (said.state !== 'gone') return { piece, to: said.state, place: { ...now, range: { from: said.range.from + first, to: said.range.to + first } } }
+  }
+  return { piece, to: 'changed', place: { ...now, range: clipped(now.range) } }
 }
 
 /** What became of one piece, from its file before and after (`afterPath`: where that is now, null when nowhere). */
@@ -308,6 +340,11 @@ async function outcomeOf(piece: Piece, before: FileAt, afterPath: string | null,
   if (isTelling(words, piece.state === 'changed' || old?.state === 'changed')) {
     const moved = await moves.find(words, at.path, afterPath, exported)
     if (moved) return { piece, to: 'here', place: moved }
+  }
+  // an object of a platform has an id: what it says now is known under any name of the export, unless that is damaged
+  if (exported && piece.routine && objectIdOf(piece.routine) !== null && (!after || after.objects)) {
+    const object = await moves.findObject(piece.routine, at.path, after && { path: afterPath!, file: after })
+    return object ? outcomeInObject(piece, before, at.range, object) : { piece, to: 'gone' }
   }
   const now = piece.state === 'changed' ? compared && followCode(compared.for(piece.nowText!), piece.nowText!, at.range!) : old
   return now && now.state !== 'gone' ? { piece, to: 'changed', place: inFile(now.range) } : { piece, to: 'gone' }
@@ -431,8 +468,12 @@ async function followFrom(run: Run, base: string, wasSeen: boolean): Promise<boo
   }
   const back: Outcome[] = []
   for (const piece of elsewhere) {
-    const place = isTelling(piece.text, piece.state === 'changed') ? await moves.find(piece.text, standing(piece).path, null, isExportedPlace(piece.path, piece.routine)) : null
+    const { path } = standing(piece)
+    const exported = isExportedPlace(piece.path, piece.routine)
+    const place = isTelling(piece.text, piece.state === 'changed') ? await moves.find(piece.text, path, null, exported) : null
+    const object = !place && exported && piece.state === 'gone' && piece.routine ? await moves.findObject(piece.routine, path, null) : null
     if (place) back.push({ piece, to: 'here', place })
+    else if (object) back.push(outcomeInObject(piece, null, null, object))
     else same.push(piece)
   }
   first = (await write(run, base, back, onBranch)) && first
@@ -454,7 +495,7 @@ async function write(run: Run, base: string, outcomes: readonly Outcome[], onBra
       // evidence from a branch that is not merged yet waits for its lines
       if (o.to === 'unknown' || (o.to !== 'here' && !onBranch)) continue
       const mine = tx.fragment`${atBase(tx, repo.id, base)} and x.source_id = ${piece.id} and x.state = ${piece.state}`
-      const code = o.to === 'gone' ? null : { repository: piece.repository, path: o.place.path, lineFrom: o.place.range.from, lineTo: o.place.range.to, routine: o.place.file.objectAt?.(o.place.range.from) ?? piece.routine, text: storedLines(redactSecretsInText(codeText(o.place.file.lines, o.place.range))) }
+      const code = o.to === 'gone' ? null : { repository: piece.repository, path: o.place.path, lineFrom: o.place.range.from, lineTo: o.place.range.to, routine: o.place.file.objects?.at(o.place.range.from) ?? piece.routine, text: storedLines(redactSecretsInText(codeText(o.place.file.lines, o.place.range))) }
       const test = o.to === 'gone' || !testsOn ? tx.fragment`x.test_state` : tx.fragment`${testCodeState(o.place.path, o.place.file.lines, o.place.range.from, o.place.range.to)}::text`
       // what was marked before and is still is no news, but other lines in their place are
       let rows: Array<{ news: boolean }>

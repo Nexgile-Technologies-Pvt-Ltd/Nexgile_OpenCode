@@ -28,6 +28,7 @@ function CodeBlock({ place, about, exported, differs, name }: CodeBlockProps) {
   const { t } = useTranslation()
   const lines = exported ? null : place.lineTo > place.lineFrom ? t('specs.sources.code.lines', { from: place.lineFrom, to: place.lineTo }) : t('specs.sources.code.line', { line: place.lineFrom })
   const where = [...about, lines, place.commit ? t('specs.sources.code.commit', { commit: place.commit.slice(0, 7) }) : null].filter(Boolean).join(' · ')
+  const host = place.url === null ? null : codeHost(place.url)
   const label = t(differs ? (name === 'now' ? 'specs.sources.code.labelNow' : 'specs.sources.code.labelNamed') : 'specs.sources.code.label', { place: codePlace(place, exported) })
   return (
     <div className="flex min-w-0 flex-col gap-1" data-source-code={name}>
@@ -47,7 +48,7 @@ function CodeBlock({ place, about, exported, differs, name }: CodeBlockProps) {
       )}
       {place.url && (
         <a href={place.url} target="_blank" rel="noopener noreferrer nofollow" className="w-fit rounded-sm underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-source-open={name}>
-          {t('specs.sources.code.openOn', { host: codeHost(place.url) })}
+          {host === null ? t('specs.sources.code.openHere') : t('specs.sources.code.openOn', { host })}
           <span className="sr-only">
             {' '}
             {codePlace(place, exported)} {t('specs.sources.newTab')}

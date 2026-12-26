@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { gzipSync, strToU8, zipSync } from 'fflate'
-import { exportedObject, readRules, rulesLanguageOf, textOfFile } from '../readers/index.ts'
+import { exportedObject, linesOfObject, readRules, rulesLanguageOf, textOfFile } from '../readers/index.ts'
 import { partsOf } from '../readers/packed.ts'
 import type { RulesText } from '../readers/rules-text.ts'
 import {
@@ -104,6 +104,11 @@ Message: "Above 10,000 a cost center is needed. Ask (e-mail address)."
     expect(exportedObject((read as { rules: RulesText }).rules, line)).toBe(`Business rule "Stop large requests without a cost center" (sys_script ${idOf('amount limit')}, export of 2026-11-03)`)
     // above the first object
     expect(exportedObject((read as { rules: RulesText }).rules, 1)).toBeNull()
+    // the same object in another export, whatever its name and its day there
+    const { rules } = read as { rules: RulesText }
+    const at = linesOfObject(rules, `Business rule "Its old name (large)" (sys_script ${idOf('amount limit')}, export of 2026-01-02)`)!
+    expect([at.from <= line && line <= at.to, exportedObject(rules, at.from)]).toEqual([true, exportedObject(rules, line)])
+    for (const none of [`Business rule "Stop large requests without a cost center" (sys_script ${idOf('another')})`, 'mayRefund', 'Business rule "Cut off" (sys_scr…']) expect(linesOfObject(rules, none)).toBeNull()
     expect('rules' in read && read.rules.lines.filter(l => l.rule).map(l => [l.from, l.to])).toEqual([[5, 12], [14, 17], [19, 21]])
   })
 

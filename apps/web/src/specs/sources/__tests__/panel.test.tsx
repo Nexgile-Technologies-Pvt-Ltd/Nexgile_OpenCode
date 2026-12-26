@@ -103,7 +103,7 @@ describe('a source in the list', () => {
   test('RUL-1.2: lines that a push changed: old and new, each with its place and link, the lines that differ with a sign; still right for who may say so', () => {
     const markup = view([code({ ...CHANGED })], { onStillRight: noop })
     const said = textOf(markup)
-    for (const part of ['A push changed these lines (', 'As it was named · octo-org/shop · mayRefund · lines 41 to 43 · commit c0ffee1', 'As it is now · lines 44 to 46 · commit beef001', '− const LIMIT = 14', '+ const LIMIT = 30', 'Open on GitHub src/billing/refund.ts:41-43 (opens in a new tab)', 'Open on GitHub src/billing/refund.ts:44-46', 'Still right']) expect(said).toContain(part)
+    for (const part of ['These lines were changed (', 'As it was named · octo-org/shop · mayRefund · lines 41 to 43 · commit c0ffee1', 'As it is now · lines 44 to 46 · commit beef001', '− const LIMIT = 14', '+ const LIMIT = 30', 'Open on GitHub src/billing/refund.ts:41-43 (opens in a new tab)', 'Open on GitHub src/billing/refund.ts:44-46', 'Still right']) expect(said).toContain(part)
     // the line both have has no sign
     expect(markup.match(/data-source-code-differs/g)).toHaveLength(2)
     expect(markup).toContain('aria-label="The code as it was named, at src/billing/refund.ts:41-43"')

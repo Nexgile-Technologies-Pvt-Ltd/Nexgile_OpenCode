@@ -17,7 +17,7 @@
  * free of Node imports.
  */
 import { nameLine, oneLine, RulesWriter, type ObjectOrigin, type RulesEntry, type RulesProblem, type RulesRead, type RulesText } from '../rules-text.ts'
-import { objectLabel } from './place.ts'
+import { objectIdOf, objectLabel } from './place.ts'
 
 export const EXPORT_LANGUAGES = ['ServiceNow', 'Power Platform', 'SAP'] as const
 export type ExportLanguage = (typeof EXPORT_LANGUAGES)[number]
@@ -204,4 +204,11 @@ function writeEntry(writer: RulesWriter, lines: readonly string[], at: number, e
 export function exportedObject(rules: RulesText, line: number): string | null {
   const entry = rules.entries.find(e => e.from <= line && line <= e.to)
   return entry ? objectLabel(ENTRY_RE.exec(rules.lines[entry.at]!.text)?.[1] ?? '', entry.name, entry.id ?? '?', rules.exportedOn) : null
+}
+
+/** Where the object that `label` (`exportedObject`) names stands in another export, by its id in the platform; null when that one does not have it. */
+export function linesOfObject(rules: RulesText, label: string): { from: number; to: number } | null {
+  const id = objectIdOf(label)
+  const entry = id === null ? undefined : rules.entries.find(e => e.id === id)
+  return entry ? { from: entry.from, to: entry.to } : null
 }

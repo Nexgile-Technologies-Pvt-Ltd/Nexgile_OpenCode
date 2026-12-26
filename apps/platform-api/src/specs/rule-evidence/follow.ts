@@ -123,7 +123,8 @@ function regionOf(file: FileChange, at: CodeRange): CodeRange | null {
 /** Whether a place fits one source: a formatter can make more lines of the same words. */
 export const fits = (range: CodeRange) => range.to - range.from < CODE_EVIDENCE_MAX_LINES
 
-const clipped = (range: CodeRange): CodeRange => ({ from: range.from, to: Math.min(range.to, range.from + CODE_EVIDENCE_MAX_LINES - 1) })
+/** As many lines of a place as one source may have. */
+export const clipped = (range: CodeRange): CodeRange => ({ from: range.from, to: Math.min(range.to, range.from + CODE_EVIDENCE_MAX_LINES - 1) })
 
 /** Where the lines `at` of the file before, which hold `words`, are after the push. */
 export function followCode(file: FileChange, words: string, at: CodeRange): FollowedCode {

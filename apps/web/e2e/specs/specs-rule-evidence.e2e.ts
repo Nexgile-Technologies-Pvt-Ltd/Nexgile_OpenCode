@@ -278,7 +278,7 @@ test('RUL-1.2: a push that changes the code of a rule: the mark, old and new lin
   await openShown(editor, team, refundsUrl(team), ready(editor))
   await sideTab(editor, 'sources').click()
   await expect(editor.locator('[data-sources-to-check="2"]')).toBeVisible()
-  await expect(changed.locator('[data-source-code-state="gone"]')).toContainText('A push took these lines away (')
+  await expect(changed.locator('[data-source-code-state="gone"]')).toContainText('These lines were taken away (')
   await expect(changed.locator('[data-source-code-text]')).toContainText('const limitInEuros = 300')
   await expect(editor.locator('[data-source-still-right]')).toHaveCount(0)
 

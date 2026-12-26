@@ -7,7 +7,7 @@ import { powerPlatformText } from './power-platform.ts'
 import { isSapTable, sapTableText } from './sap.ts'
 import { isServiceNow, serviceNowText } from './servicenow.ts'
 
-export { exportedObject, exportLanguageOf, isExportLanguage, readExportWords } from './words.ts'
+export { exportedObject, exportLanguageOf, isExportLanguage, linesOfObject, readExportWords } from './words.ts'
 
 /** The words of a solution's package; null for a package of something else. */
 export const packageText = (bytes: Uint8Array): string | null => powerPlatformText(bytes)

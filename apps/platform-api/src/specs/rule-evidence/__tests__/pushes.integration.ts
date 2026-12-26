@@ -505,6 +505,21 @@ describe.each(HOSTS)('a push on %s', (host) => {
     expect((await states(f.documentId, ids)).every((s) => !s.startsWith('checked'))).toBe(true)
     await push(host, { [now]: more })
     expect(await states(f.documentId, ids)).toEqual(at.map((line) => `checked sys_remote_update_set_0b.xml:${line}`))
+    // OSS test (#1121): an export with a name of its own, in which the limit is another one, says what the rule is now
+    const third = `${f.dir}/sys_remote_update_set_0c.xml`
+    const later = updateSet('Purchasing 4.4', [CONDITION.replace('u_amount&gt;10000', 'u_amount&gt;25000'), MANDATORY, ...LABELS], '2027-02-15 08:00:00')
+    await push(host, { [now]: null, [third]: later })
+    const [limit, field] = ['Amount (u_amount) > 25000', FIELD].map((said) => lineIn(later, said))
+    expect(await states(f.documentId, ids)).toEqual([`changed sys_remote_update_set_0b.xml:${at[0]} now sys_remote_update_set_0c.xml:${limit}`, `checked sys_remote_update_set_0c.xml:${field}`])
+    expect((await sources(f.documentId)).get(ids[0]!)!.code!.now!.text).toBe(exportWords(third, later)[limit! - 1]!)
+    // the rule was deleted, and another one stands where it was: that one is not what became of it
+    const other = CONDITION.replace('Stop large requests', 'Ask for an offer').replaceAll(idOf('amount limit'), idOf('offer limit')).replace('u_amount&gt;10000', 'u_amount&gt;500')
+    await push(host, { [third]: updateSet('Purchasing 4.5', [other, MANDATORY, ...LABELS], '2027-03-15 08:00:00') })
+    expect((await states(f.documentId, ids))[0]).toBe(`gone sys_remote_update_set_0b.xml:${at[0]}`)
+    // it is set up again, with a limit of its own
+    await push(host, { [third]: null, [`${f.dir}/sys_remote_update_set_0d.xml`]: updateSet('Purchasing 4.6', [CONDITION.replace('u_amount&gt;10000', 'u_amount&gt;30000'), MANDATORY, ...LABELS], '2027-04-15 08:00:00') })
+    expect((await states(f.documentId, ids))[0]).toStartWith(`changed sys_remote_update_set_0b.xml:${at[0]} now sys_remote_update_set_0d.xml:`)
+    expect((await sources(f.documentId)).get(ids[0]!)!.code!.now!.text).toContain('Amount (u_amount) > 30000')
   })
   test('lines with a credential, and a file in another encoding', async () => {
     const f = await aFeature(host)
@@ -844,6 +859,10 @@ describe('Still right', () => {
     const res = await confirm(P.editor, { documentId: f.documentId, id, changedAt: code.changedAt! })
     expect(res.status).toBe(200)
     expect(RequirementSource.parse(res.body).code).toMatchObject({ state: 'checked', text: expect.stringContaining('> 25000'), routine: expect.stringMatching(/^Business rule "Ask for a reason" \(workflow [0-9a-f-]{36}\)$/) })
+    // OSS test (#1121): a version of its own name with another amount was taken for one that has lost the rule
+    const third = `${f.dir}/Purchasing_1_2_0_7.zip`
+    await push('github', { [now]: null, [third]: next('40000', '2026-12-16') })
+    expect((await sources(f.documentId)).get(id)!.code).toMatchObject({ state: 'changed', now: { path: third, text: expect.stringContaining('Amount (nwm_amount) > 40000') } })
   })
 
   test('who may not: a commenter, a viewer, a person the document is shared with, another organisation, nobody; with the switch off', async () => {

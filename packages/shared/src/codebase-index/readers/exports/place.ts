@@ -15,6 +15,10 @@ export function objectLabel(what: string, name: string, id: string, day: string 
   return label.length > OBJECT_CHARS ? `${label.slice(0, OBJECT_CHARS - 1)}…` : label
 }
 
+/** The id in `objectLabel`; null for a text that is none, and for one that was too long to be kept whole. */
+const LABEL_ID_RE = /" \((\S+ [^"]+?)(?:, export of \d{4}-\d\d-\d\d)?\)$/
+export const objectIdOf = (label: string): string | null => LABEL_ID_RE.exec(label)?.[1] ?? null
+
 const OBJECT_RE = /^\p{Lu}[^"]* "[^"]*" \(\S+ [^()]+(?:\)|…)$/u
 
 /** The names ServiceNow gives its own files: an update set, the records of a table that starts with `sys`, and an application in Git. */

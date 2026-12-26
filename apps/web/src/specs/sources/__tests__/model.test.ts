@@ -109,6 +109,10 @@ describe('code that a push changed (RUL-1.2)', () => {
     expect([codeHost('https://github.com/a/b/blob/c0/x.ts#L1'), codeHost('https://git.example.test/a/b/-/blob/c0/x.ts#L1')]).toEqual(['GitHub', 'GitLab'])
     // RPO-3.2; a file of GitHub in a folder with such a name stays GitHub's
     expect([codeHost('https://dev.azure.com/contoso/Shop/_git/web%20shop?path=/src/x.ts&version=GCc0&line=1'), codeHost('https://github.com/a/b/blob/c0/_git/x.ts#L1')]).toEqual(['Azure DevOps', 'GitHub'])
+    expect([codeHost('https://bitbucket.org/contoso/shop/src/c0/src/x.ts#lines-3:9'), codeHost('https://git.example.test/projects/SHOP/repos/web/browse/src/x.ts?at=c0#3-9')]).toEqual(['Bitbucket', 'Bitbucket'])
+    // OSS test (#1121): uploaded code and an imported database open in the app, on no host
+    const app = 'https://app.example.test/o/acme/specs/SHOP'
+    expect(['upload', 'database'].map((kind) => codeHost(`${app}/${kind}/01a2b0e9-c9d4-761c-b2a3-aeaa3b77a2bf?file=src%2Fx.ts&commit=c0#L1`))).toEqual([null, null])
   })
   test('the refusals of "still right"', () => {
     const conflict = (reason: string) => new PlatformApiError({ status: 409, code: 'conflict', message: 'x', details: { reason }, requestId: 'r' })

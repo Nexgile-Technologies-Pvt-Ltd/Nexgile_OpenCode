@@ -26,7 +26,7 @@ import { isSsrs, readSsrs } from './ssrs.ts'
 import { workbookRows, workbookText } from './workbook.ts'
 
 export { withoutSasPasswords } from './sas.ts'
-export { exportedObject, exportLanguageOf, isExportLanguage } from './exports/index.ts'
+export { exportedObject, exportLanguageOf, isExportLanguage, linesOfObject } from './exports/index.ts'
 
 export { OBJECT_ORIGINS, RULES_ENTRY_KINDS, RULES_LANGUAGES, type ObjectOrigin, type RulesEntry, type RulesLanguage, type RulesLine, type RulesProblem, type RulesRead, type RulesText } from './rules-text.ts'
 
