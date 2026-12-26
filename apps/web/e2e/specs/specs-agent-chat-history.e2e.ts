@@ -127,10 +127,10 @@ async function noSidewaysScroll(page: Page): Promise<void> {
 
 /** A key the scripted model accepts; nothing secret about it. */
 /**
- * The name a download is saved under. Playwright's WebKit puts `_` for each space of the name the app gives the file
- * (#823); Chromium and Firefox keep the spaces. The file's content is checked the same in each.
+ * The name the app gave a download. Some of Playwright's builds of WebKit save it with `_` for each space (#823); its
+ * others, Chromium and Firefox keep the spaces. The file's content is checked the same in each.
  */
-const savedAs = (name: string, browserName: string): string => (browserName === 'webkit' ? name.replaceAll(' ', '_') : name)
+const nameOf = (saved: string, browserName: string): string => (browserName === 'webkit' ? saved.replaceAll('_', ' ') : saved)
 
 const TEST_MODEL_KEY = 'e2e-fake-model-key'
 
@@ -299,7 +299,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     const download = page.waitForEvent('download')
     await choose(page, list, answered.chat.id, 'download')
     const file = await download
-    expect(file.suggestedFilename()).toBe(savedAs('How long is the lockout.md', browserName))
+    expect(nameOf(file.suggestedFilename(), browserName)).toBe('How long is the lockout.md')
     const markdown = readFileSync(await file.path(), 'utf8')
     expect(markdown.startsWith('# How long is the lockout?\n')).toBe(true)
     const you = markdown.indexOf('## You · ')
@@ -406,7 +406,7 @@ test.describe('a person’s chat history (AGT-5)', () => {
     await expect(item(drawer(page), third.chat.id)).toHaveCount(0)
     const download = page.waitForEvent('download')
     await choose(page, drawer(page), second.chat.id, 'download')
-    expect((await download).suggestedFilename()).toBe(savedAs('Second question.md', browserName))
+    expect(nameOf((await download).suggestedFilename(), browserName)).toBe('Second question.md')
 
     // 320 px: the drawer fills the screen; the list, a menu and the tabs fit without a sideways scroll
     await page.setViewportSize({ width: 320, height: 640 })
