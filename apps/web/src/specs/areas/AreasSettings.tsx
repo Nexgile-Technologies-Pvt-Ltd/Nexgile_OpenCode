@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { Member, SpecAreaMember, SpecAreaMembersList, SpecProjectDetail } from '@nexgile/platform-client'
+import type { Member, OrgRole, SpecAreaMember, SpecAreaMembersList, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatList } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
@@ -17,6 +17,7 @@ import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople, personLabel } from '../org-people'
+import { onlyViews } from '../permissions'
 import { AccessDialog } from './AccessDialog'
 import { areasProblem } from './model'
 import { SeesDialog } from './SeesDialog'
@@ -28,7 +29,7 @@ interface RowActions {
 }
 
 /** The people with a part, apart from the requests (unit tests render it with `react-dom/server`). */
-export function PartsList({ list, ...actions }: { list: SpecAreaMembersList } & RowActions) {
+export function PartsList({ list, orgRoles, ...actions }: { list: SpecAreaMembersList; orgRoles?: ReadonlyMap<string, OrgRole> } & RowActions) {
   const { t, i18n } = useTranslation()
   if (list.items.length === 0) return <p className="text-label-sm text-foreground/70" data-parts-empty="">{t('specs.areas.empty')}</p>
   return (
@@ -42,6 +43,7 @@ export function PartsList({ list, ...actions }: { list: SpecAreaMembersList } & 
                 <span className="min-w-0 break-words font-medium" {...nameProps(name, 80)} />
                 <span className="text-foreground/70" data-part-role={member.role}>{t(ROLE_KEYS[member.role])}</span>
               </p>
+              {onlyViews(orgRoles?.get(member.userId), member.role) && <p className="min-w-0 text-foreground/80" data-part-only-views="">{t('specs.members.onlyViews')}</p>}
               <p className="min-w-0 break-words text-foreground/80" data-part-features={member.areas.length}>
                 {member.areas.length === 0 ? t('specs.areas.noFeatures') : formatList(member.areas.map(a => a.title), { locale: i18n.language || 'en' })}
               </p>
@@ -102,6 +104,7 @@ export function AreasSettings({ org, project, client, onNotAllowed }: { org: Cur
     () => new Set([...members, ...(list?.items.map(m => m.userId) ?? []), ...(people.status === 'ready' ? people.value.people.filter(p => p.role === 'owner' || p.role === 'admin').map(p => p.userId) : [])]),
     [members, list, people],
   )
+  const orgRoles = useMemo(() => new Map<string, OrgRole>(people.status === 'ready' ? people.value.people.map(p => [p.userId, p.role]) : []), [people])
   const close = () => setDialog(null)
   const personOf = (member: SpecAreaMember) => ({ userId: member.userId, name: member.displayName || unnamed })
 
@@ -120,6 +123,7 @@ export function AreasSettings({ org, project, client, onNotAllowed }: { org: Cur
           )}
           <PartsList
             list={list}
+            orgRoles={orgRoles}
             onSees={member => setDialog({ kind: 'sees', person: personOf(member) })}
             onChange={member => { setNotice(null); setDialog({ kind: 'change', member }) }}
             onRemove={member => { setNotice(null); setDialog({ kind: 'remove', member }) }}

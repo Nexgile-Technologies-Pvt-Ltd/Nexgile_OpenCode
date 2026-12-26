@@ -4,7 +4,7 @@
  * somebody with a part can open, and the sentence of each refusal.
  */
 import { describe, expect, test } from 'bun:test'
-import { PlatformApiError, SPECS_AREA_ROLES, SpecAreaMember, SpecPersonSees, type FeatureTreeNode, type PlatformErrorCode, type SpecAreaReader, type SpecAreaReaders } from '@nexgile/platform-client'
+import { PlatformApiError, type OrgRole, SPECS_AREA_ROLES, SpecAreaMember, SpecPersonSees, type FeatureTreeNode, type PlatformErrorCode, type SpecAreaReader, type SpecAreaReaders } from '@nexgile/platform-client'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { chipText, mentionPath } from '../../design-docs/mentions-model'
 import { isShown, type SpecDocumentContext } from '../../editor/registries'
@@ -123,7 +123,7 @@ describe('What can this person see?', () => {
 
 describe('the list of who has a part', () => {
   const member = (extra: Partial<SpecAreaMember> = {}) => SpecAreaMember.parse({ userId: id(10), displayName: 'Sue', role: 'editor', areas: [{ documentId: id(1), title: 'Shipping' }, { documentId: id(4), title: 'Pricing' }], addedBy: null, addedAt: AT, updatedAt: AT, ...extra })
-  const list = (items: SpecAreaMember[], isOpen = false) => render(<PartsList list={{ items, isOpen }} onSees={() => undefined} onChange={() => undefined} onRemove={() => undefined} />)
+  const list = (items: SpecAreaMember[], isOpen = false, orgRoles?: ReadonlyMap<string, OrgRole>) => render(<PartsList list={{ items, isOpen }} orgRoles={orgRoles} onSees={() => undefined} onChange={() => undefined} onRemove={() => undefined} />)
 
   test('each with the role, the features and what can be done; the buttons say whose', () => {
     const html = list([member(), member({ userId: id(11), displayName: null, areas: [] })])
@@ -136,6 +136,13 @@ describe('the list of who has a part', () => {
     const html = list([member()], true)
     expect([html.includes('data-part-change'), html.includes('data-part-remove'), html.includes('data-part-sees')]).toEqual([false, true, true])
     expect(textOf(list([]))).toBe(en('specs.areas.empty'))
+  })
+
+  test('an Editor whose role in the organisation only views is said to read only', () => {
+    const only = en('specs.members.onlyViews')
+    expect(textOf(list([member()], false, new Map([[id(10), 'viewer']])))).toContain(only)
+    expect(textOf(list([member()], false, new Map([[id(10), 'editor']])))).not.toContain(only)
+    expect(textOf(list([member({ role: 'viewer' })], false, new Map([[id(10), 'viewer']])))).not.toContain(only)
   })
 
   test('every role says what it may do', () => {

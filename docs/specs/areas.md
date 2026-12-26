@@ -26,7 +26,7 @@ A document that is [shared](roles.md#sharing-one-document) with somebody is thei
 
 ## Giving a part
 
-The project's Owners and Admins do it in **Settings > Parts**, with **Give access to a part**: a member of the organisation,
+The project's Owners and Admins do it in **Settings > Access to parts**, with **Give access to a part**: a member of the organisation,
 a role, and the features.
 
 | | Viewer | Commenter | Editor |
@@ -68,7 +68,7 @@ exist: it says the same whether the thing exists or not.
 
 ## What can this person see?
 
-In **Settings > Parts**, beside each person and for anybody you name: their features, specs, single documents and knowledge
+In **Settings > Access to parts**, beside each person and for anybody you name: their features, specs, single documents and knowledge
 files by name, and the numbers of documents, work items and test cases. The list is worked out by the same rule that answers
 their requests, so what is not in it is refused.
 

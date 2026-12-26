@@ -211,6 +211,7 @@ export function MatrixView({ org, project, data, matrix, day, onOpen }: { org: C
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [at, setAt] = useState<At>({ row: 0, column: 0 })
   const nameOf = useCallback((c: Column) => placeName(c.place, c.n + 1, t), [t])
+  const counted = (count: number) => ({ count, formatted: formatNumber(count) })
   const shown = useMemo(() => filtered(matrix, filters, nameOf), [matrix, filters, nameOf])
   const groups = useMemo(() => groupsOf(shown.columns), [shown.columns])
   const allGroups = useMemo(() => groupsOf(matrix.columns), [matrix.columns])
@@ -268,7 +269,8 @@ export function MatrixView({ org, project, data, matrix, day, onOpen }: { org: C
           <p role="status" className="min-w-0 text-label-sm wrap-anywhere">
             {!chosen ? t('specs.places.matrix.chosenNone')
               : chosen.features.length * chosen.places.length === 1 ? t('specs.places.matrix.chosenOne', { feature: chosen.features[0]!.title, place: nameOf(chosen.places[0]!) })
-              : t('specs.places.matrix.chosen', { cells: formatNumber(chosen.features.length * chosen.places.length), features: formatNumber(chosen.features.length), places: formatNumber(chosen.places.length), word })}
+              : chosen.places.length === 1 ? t('specs.places.matrix.chosenInOne', { cells: formatNumber(chosen.features.length), features: t('specs.places.set.features', counted(chosen.features.length)), place: nameOf(chosen.places[0]!) })
+              : t('specs.places.matrix.chosen', { cells: formatNumber(chosen.features.length * chosen.places.length), features: t('specs.places.set.features', counted(chosen.features.length)), places: formatNumber(chosen.places.length), word })}
           </p>
           {chosen && block && (
             <>

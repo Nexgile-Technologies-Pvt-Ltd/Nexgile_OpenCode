@@ -56,7 +56,7 @@ export const listLiveFeaturesTool = defineSpecsTool('list_live_features', async 
   const url = `${projectUrl(deps, found.org.slug, project.key)}/places`
   const text: string[] = []
   if (page && place) {
-    text.push(`**${named ? nameOf(place, 0) : 'This place'}**, ${project.key}: ${place.live} of ${all.features} features live${place.pilot > 0 ? `, ${place.pilot} in pilot` : ''}.`, '')
+    text.push(`**${nameOf(place, all.places.findIndex((p) => p.id === place.id))}**, ${project.key}: ${place.live} of ${all.features} features live${place.pilot > 0 ? `, ${place.pilot} in pilot` : ''}.`, '')
     if (page.features.length === 0) text.push(input.query ? 'No feature has these words.' : 'Nothing more to show.')
     text.push(...page.features.flatMap(lines))
     if (page.next !== null) text.push(`${page.features.length} of ${page.total}: call again with cursor = nextCursor for more.`)
