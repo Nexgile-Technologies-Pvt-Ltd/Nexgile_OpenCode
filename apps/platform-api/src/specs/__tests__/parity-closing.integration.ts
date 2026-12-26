@@ -255,6 +255,16 @@ describe('the list', () => {
     const told = said(await asAgent(p, P.editor, {}))
     expect(told).toContain('Note: CLOSEALL, POSTING, INTEREST, BACKUP')
     expect(told).toMatch(/Note: FIRST0, THEN0, [^\n]{500,600}…\n/)
+    // and a model that does so all the same is told which point has them (#1113)
+    const [night, single] = list.points.filter((x) => x.kind === 'job')
+    const job = (name: string, more = {}) => ({ kind: 'job', name, unknown: 'Who looks after it', ...more })
+    const refused = await asAgent(p, P.editor, { points: [job('posting'), job('INTEREST'), job('STATS'), job('Paper run')] })
+    expect(codeOf(refused)).toBe('invalid_input')
+    expect(said(refused)).toContain(`points.0, points.1: the point ${night!.id} of the list has them in its note already`)
+    expect(said(refused)).toContain(`points.2: the point ${single!.id} of the list has it in its note already`)
+    expect((await read(p)).list!.proposal).toBeNull()
+    const kept = await asAgent(p, P.editor, { points: [job('STATS', { fills: single!.id }), job('Paper run'), { kind: 'interface', name: 'POSTING', unknown: 'Who reads it' }] })
+    expect([codeOf(kept), kept.structuredContent.proposed]).toEqual([null, 3])
     // who does not see the old project starts with the usual point
     const other = good(await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.projectId}/parity`, { name: 'Shop again', old: { projectId: p.oldId, folderId: null }, new: { folderId: null } }) as Answer, 201) as unknown as { id: string }
     expect(jobs(good(await call(P.newOnly, 'specs.closing.start', { ...p, planId: other.id })).list.points)).toEqual([['template', CLOSING_TEXTS.en.points.job.name, undefined]])

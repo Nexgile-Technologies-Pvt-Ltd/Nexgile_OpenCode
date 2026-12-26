@@ -16,21 +16,27 @@ export function detailsFor(kind: ClosingKind, given: Partial<ClosingDetails>): C
   return out
 }
 
+const sameName = (a: string, b: string) => a.normalize('NFC').trim().toLowerCase() === b.normalize('NFC').trim().toLowerCase()
+
 /**
  * Every passage must be in its document word for word, and a point without one must say what nobody knows, so that a person
- * who accepts it sees where each point comes from, or that it is a question. `list`: the ids of the list's points;
- * `documents`: the text of those that count, by id.
+ * who accepts it sees where each point comes from, or that it is a question. What a point of the list names in its note, as
+ * the point of a chain names all its jobs, is not proposed again. `list`: the points of the list; `documents`: the text of
+ * those that count, by id.
  */
-export function checkPoints(points: readonly ClosingProposedPoint[], list: ReadonlySet<string>, documents: ReadonlyMap<string, string>): { points: ClosingProposedPoint[]; issues: string[] } {
+export function checkPoints(points: readonly ClosingProposedPoint[], list: readonly Pick<PointRow, 'id' | 'kind' | 'name' | 'note'>[], documents: ReadonlyMap<string, string>): { points: ClosingProposedPoint[]; issues: string[] } {
+  const ids = new Set(list.map((p) => p.id))
+  const holders = list.map((p) => ({ ...p, names: (p.note ?? '').split(/[,;\n]/), again: [] as string[] }))
   const finders = new Map([...documents].map(([id, markdown]) => [id, quoteIndex(documentPassages(markdown))]))
   const issues: string[] = []
   const named = new Set<string>()
   const checked = points.map((p, n): ClosingProposedPoint => {
     const at = `points.${n}`
     const fills = p.fills?.toLowerCase()
-    if (fills && !list.has(fills)) issues.push(`${at}.fills: is not a point of the list.`)
+    if (fills && !ids.has(fills)) issues.push(`${at}.fills: is not a point of the list.`)
     if (fills && named.has(fills)) issues.push(`${at}.fills: two of your points complete the same one.`)
     if (fills) named.add(fills)
+    else holders.find((h) => h.kind === p.kind && h.names.some((name) => sameName(name, p.name)))?.again.push(at)
     if (p.sources.length === 0 && !p.unknown) issues.push(`${at}: name the passage it comes from, or say in unknown what nobody knows.`)
     const wrong = (['keepYears', 'why', 'where', 'readers', 'otherSide'] as const).filter((key) => p[key] !== undefined && !closingDetailsOf(p.kind).includes(key))
     if (wrong.length > 0) issues.push(`${at}: ${wrong.join(', ')} ${wrong.length === 1 ? 'is' : 'are'} not for the kind ${p.kind}.`)
@@ -45,10 +51,10 @@ export function checkPoints(points: readonly ClosingProposedPoint[], list: Reado
     })
     return { ...p, ...(fills ? { fills } : {}), sources }
   })
+  for (const { id, again } of holders) if (again.length > 0) issues.push(`${again.join(', ')}: the point ${id} of the list has ${again.length === 1 ? 'it' : 'them'} in its note already. Leave ${again.length === 1 ? 'it' : 'them'} out, or complete that point with fills.`)
   return { points: checked, issues }
 }
 
-const sameName = (a: string, b: string) => a.normalize('NFC').trim().toLowerCase() === b.normalize('NFC').trim().toLowerCase()
 /** A usual point that nobody touched: it only stood for what the documents name. */
 const untouched = (p: PointRow) => p.madeBy === 'template' && p.version === 1
 

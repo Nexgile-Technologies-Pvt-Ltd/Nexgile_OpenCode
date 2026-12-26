@@ -3004,7 +3004,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
         if (!closing) throw new Refusal('not_found', 'Nobody has started the list for closing the old system of this plan.')
         const points = input.points as ClosingProposedPoint[] | undefined
         if (points) {
-          const checked = checkPoints(points, new Set(closing.points.map((p) => p.id)), new Map(docs().map((d) => [d.id, d.markdown])))
+          const checked = checkPoints(points, closing.points, new Map(docs().map((d) => [d.id, d.markdown])))
           if (checked.issues.length > 0) throw new Refusal('invalid_input', `Nothing was proposed. ${checked.issues.slice(0, 10).join(' ')}`)
           closing.proposed = checked.points
         }

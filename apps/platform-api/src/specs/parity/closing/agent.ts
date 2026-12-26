@@ -10,7 +10,7 @@ import { checkPoints } from './fill.ts'
 import { readPoints, sourceDocuments, type ClosingRow } from './store.ts'
 
 export async function checkProposed(tx: OrgTx, plan: Pick<PlanRow, 'projectId' | 'oldProjectId'>, closing: Pick<ClosingRow, 'id'>, points: readonly ClosingProposedPoint[], readsOld: boolean): Promise<{ points: ClosingProposedPoint[]; issues: string[] }> {
-  const list = new Set((await readPoints(tx, closing.id)).map((p) => p.id))
+  const list = await readPoints(tx, closing.id)
   const ids = [...new Set(points.flatMap((p) => p.sources.map((s) => s.documentId.toLowerCase())))]
   const documents = await sourceDocuments(tx, ids, [plan.projectId, ...(readsOld && plan.oldProjectId ? [plan.oldProjectId] : [])])
   const texts = new Map<string, string>()
