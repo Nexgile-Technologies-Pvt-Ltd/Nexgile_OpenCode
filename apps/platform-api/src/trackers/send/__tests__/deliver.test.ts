@@ -132,6 +132,12 @@ describe('the comment', () => {
     expect(out.said.at(-1)).toContain('- Priority: it was “Low” here and is “Hoch” again.')
   })
 
+  test('a status is said with the name of the one that the ticket got: of several that mean the same, its type may have the second only', async () => {
+    const status = { wanted: [{ id: '9', name: 'To Do' }, { id: '2', name: 'In Progress' }], closes: null, byResolution: false } as const
+    const out = await go({ status: { ...status, wanted: [...status.wanted] }, steps: [step('status', 'Done', 'To Do', true)] })
+    expect(out.said).toEqual(['move 21', expect.stringContaining('- Status: it was “Done” here and is “In Progress” again.')])
+  })
+
   test('words of people start no form in it', () => {
     const words = '[click](https://evil.example) **now** <b>x</b> `code` ![i](j) ~~z~~ | a_b_c #1'
     const comment = putRightComment({ steps: [step('title', words, null, true), step('purpose', 'long', 'longer', true)] }, new Set(['title', 'purpose']), ITEM)!
