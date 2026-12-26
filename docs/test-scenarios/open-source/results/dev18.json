@@ -844,6 +844,89 @@
       "checked": "Three products (LW2, LW, OM) and two products side by side in CFT. The same product twice refused; rows of the same name joined; wrong numbers refused at the field; a name with markup; a contract's clause named before dropping; a reason required; one row, several rows, join, split, take the choice back, rename, the new product's tree, add with open rows needing a tick, parity lists filled (8 of 8 rules kept, 3 drops wait for a second person), delete. The agent's comparison was right but for one statement: it called a document without recognised rules empty. Repaired: asked to propose a merge it only described the differences. Not checked: more than 100 rows, a person who may not read one product.",
       "commit": "c5f56d2458",
       "at": "2026-12-26T04:20:23.139Z"
+    },
+    "desktop/E0-independence": {
+      "outcome": "pass",
+      "checked": "35 desktop tests passed, 15 skipped (they need an installed package). Set the app up twice by hand with a real model: a model name the service does not know is refused with the service's own words at the field. Not checked: the rows that need macOS, Windows, signing certificates or Nexgile's own accounts (the page calls them manual).",
+      "at": "2026-12-26T04:39:28.256Z"
+    },
+    "desktop/E1-safety": {
+      "outcome": "pass",
+      "checked": "17 desktop tests passed, 5 skipped (no key store of a desktop session and no bubblewrap sandbox on this machine). By hand with the Cortex checkout: the folder is not trusted at first and says what is off, Trust folder turns it on; in Auto mode reading, edits and Go commands ran without a question. Not checked: the rows that need macOS, Windows, signing certificates or Nexgile's own accounts (the page calls them manual).",
+      "at": "2026-12-26T04:39:29.880Z"
+    },
+    "desktop/E3-terminal": {
+      "outcome": "pass",
+      "checked": "6 desktop tests passed. By hand: a terminal in the Cortex folder ran go vet on a package. Not checked: the rows that need macOS, Windows, signing certificates or Nexgile's own accounts (the page calls them manual).",
+      "at": "2026-12-26T04:39:31.629Z"
+    },
+    "desktop/E4-review": {
+      "outcome": "fixed",
+      "checked": "3 desktop tests passed. By hand in Cortex: the agent changed two comments and wrote a file; of the three changes one was accepted, one rejected (its old text was back in the file) and the new file accepted; the list of changes, Undo and See all. Repaired: since Vite 8 each diff of the built apps was plain text without colours.",
+      "commit": "5a54dfd1ab",
+      "at": "2026-12-26T04:39:33.946Z"
+    },
+    "desktop/E5-specs": {
+      "outcome": "pass",
+      "checked": "12 desktop tests passed, four with property tests and workflows among them. The same pages were used by hand with real specs in a workspace of the browser (Sync Files, task marks with evidence).",
+      "at": "2026-12-26T04:39:36.049Z"
+    },
+    "desktop/E6-steering": {
+      "outcome": "pass",
+      "checked": "4 desktop tests passed; two more with a real model (the inclusion of steering files). The panel itself was used by hand in a workspace of the browser.",
+      "at": "2026-12-26T04:39:37.839Z"
+    },
+    "desktop/E7-hooks": {
+      "outcome": "pass",
+      "checked": "7 desktop tests passed. Hooks were made, run, trusted and deleted by hand in a workspace of the browser.",
+      "at": "2026-12-26T04:39:39.888Z"
+    },
+    "desktop/E8-context-memory": {
+      "outcome": "pass",
+      "checked": "12 desktop tests passed. By hand: files named in a message and in an answer are links, a preview opens at the named line of limits.go.",
+      "at": "2026-12-26T04:39:41.996Z"
+    },
+    "desktop/E9-plugins-agents": {
+      "outcome": "fixed",
+      "checked": "22 desktop tests passed. Two plugins were installed, scanned (one with a critical finding) and removed by hand in a workspace of the browser. Repaired: the settings pages asked for the servers, hooks and agents of the default folder instead of the folder of the open chat. Not checked: installing from GitHub by hand (the network of this machine), which the suites do against a local site.",
+      "commit": "a02c026999",
+      "at": "2026-12-26T04:39:43.826Z"
+    },
+    "desktop/E10-outputs-browser": {
+      "outcome": "pass",
+      "checked": "10 desktop tests passed. Not checked: Word, Excel and PowerPoint themselves (the add-in runs against a stand-in) and the browser extension in a real Chrome.",
+      "at": "2026-12-26T04:39:45.383Z"
+    },
+    "desktop/E11-background": {
+      "outcome": "pass",
+      "checked": "5 desktop tests passed: background tasks and schedules, with the app closed in between.",
+      "at": "2026-12-26T04:39:47.148Z"
+    },
+    "desktop/E12-enterprise": {
+      "outcome": "pass",
+      "checked": "8 desktop tests passed: managed settings, single sign-on and the audit log against local stand-ins. Not checked: the rows that need macOS, Windows, signing certificates or Nexgile's own accounts (the page calls them manual).",
+      "at": "2026-12-26T04:39:48.882Z"
+    },
+    "desktop/E13-polish": {
+      "outcome": "pass",
+      "checked": "13 desktop tests passed, 9 skipped (they need an installed package or Windows). Not checked: the rows that need macOS, Windows, signing certificates or Nexgile's own accounts (the page calls them manual).",
+      "at": "2026-12-26T04:39:50.740Z"
+    },
+    "desktop/E14-quality": {
+      "outcome": "pass",
+      "checked": "7 desktop tests passed: accessibility, speed and the choice of the mode.",
+      "at": "2026-12-26T04:39:52.143Z"
+    },
+    "desktop/E2-ide-shell": {
+      "outcome": "pass",
+      "checked": "Suite on Linux: editor, search, source control, problems with the Python language server, status bar, import from VS Code: 19 passed; the one skipped (the Python debugger) ran and passed once debugpy was installed.",
+      "at": "2026-12-26T05:23:28.354Z"
+    },
+    "desktop/E15-artifacts": {
+      "outcome": "fixed",
+      "checked": "Artifacts with the real model: a brief, a sheet, a deck, four apps and pages from the right templates (the habit app 3 of 3 after the repair), versions, comments, export. 'Open in chat' goes to its message now, and the agent can read the types its app guide names (e2be3be0a3).",
+      "commit": "d9bf01ad69",
+      "at": "2026-12-26T06:00:10.239Z"
     }
   },
   "unreachable": {
@@ -1085,6 +1168,8 @@
       "skills.library.list",
       "skills.library.meInstall",
       "skills.library.meUninstall",
+      "skills.library.mine",
+      "skills.library.publish",
       "skills.library.publishFromWorkspace",
       "skills.library.reject",
       "skills.library.settings.get",
@@ -1465,6 +1550,7 @@
       "specs.knowledge.copies.compare",
       "specs.knowledge.copies.decide",
       "specs.knowledge.delete",
+      "specs.knowledge.document",
       "specs.knowledge.download",
       "specs.knowledge.folders.delete",
       "specs.knowledge.folders.update",
@@ -2614,6 +2700,7 @@
       "skills:delete",
       "skills:deleteAt",
       "skills:get",
+      "skills:getFiles",
       "skills:getPolicy",
       "skills:getSettings",
       "skills:marketplaceDetail",

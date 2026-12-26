@@ -5,7 +5,7 @@
 The product tested with [cortexproject/cortex](https://github.com/cortexproject/cortex) at `75d4776aaea2` (Go), which replaces
 [ganglia/monitor-core](https://github.com/ganglia/monitor-core) (C, Python). How it is done: [README](../README.md).
 
-108 pages pass, 50 were repaired, 0 are blocked, 16 are not checked yet.
+121 pages pass, 53 were repaired, 0 are blocked, 0 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -14,15 +14,15 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 297 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 13 of 13 | 59 of 60 | 9 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 139 of 140 | 10 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 122 of 124 | 138 of 152 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 124 of 124 | 139 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 95 of 96 | 0 of 0 |
-| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 173 of 178 | 0 of 0 |
+| Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 174 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 110 of 110 | 10 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 109 of 122 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 16 of 16 | 0 of 0 | 109 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -246,6 +246,27 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | [cloud/feature-flags](../../../../docs/cloud/feature-flags.md) | pass | Operator command set, list, history; tests switched off for the company: the tab goes, open pages and the API say it is turned off, nothing is lost, on again within seconds. |
 | [cloud/rest-api](../../../../docs/cloud/rest-api.md) | pass | Personal token: lists and cursors, unknown fields, wrong content type and method, missing scope, another organisation, Idempotency-Key replayed and refused for another body, OpenAPI 3.1 with 102 paths; a token needs a recent sign-in. |
 | [cloud/supported-browsers](../../../../docs/cloud/supported-browsers.md) | pass | Current Chromium; a browser without ResizeObserver gets the page with the table and the missing feature, Continue anyway works for the tab; text of 24 px without sideways scrolling. Firefox and Safari not on this machine: not looked at. |
+
+## The desktop app and what it shares with the web app: editor, artifacts, pages, settings
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [desktop/E0-independence](../../../../docs/test-scenarios/E0-independence.md) | pass | 35 desktop tests passed, 15 skipped (they need an installed package). Set the app up twice by hand with a real model: a model name the service does not know is refused with the service's own words at the field. Not checked: the rows that need macOS, Windows, signing certificates or Nexgile's own accounts (the page calls them manual). |
+| [desktop/E1-safety](../../../../docs/test-scenarios/E1-safety.md) | pass | 17 desktop tests passed, 5 skipped (no key store of a desktop session and no bubblewrap sandbox on this machine). By hand with the Cortex checkout: the folder is not trusted at first and says what is off, Trust folder turns it on; in Auto mode reading, edits and Go commands ran without a question. Not checked: the rows that need macOS, Windows, signing certificates or Nexgile's own accounts (the page calls them manual). |
+| [desktop/E2-ide-shell](../../../../docs/test-scenarios/E2-ide-shell.md) | pass | Suite on Linux: editor, search, source control, problems with the Python language server, status bar, import from VS Code: 19 passed; the one skipped (the Python debugger) ran and passed once debugpy was installed. |
+| [desktop/E3-terminal](../../../../docs/test-scenarios/E3-terminal.md) | pass | 6 desktop tests passed. By hand: a terminal in the Cortex folder ran go vet on a package. Not checked: the rows that need macOS, Windows, signing certificates or Nexgile's own accounts (the page calls them manual). |
+| [desktop/E4-review](../../../../docs/test-scenarios/E4-review.md) | fixed (`5a54dfd1a`) | 3 desktop tests passed. By hand in Cortex: the agent changed two comments and wrote a file; of the three changes one was accepted, one rejected (its old text was back in the file) and the new file accepted; the list of changes, Undo and See all. Repaired: since Vite 8 each diff of the built apps was plain text without colours. |
+| [desktop/E5-specs](../../../../docs/test-scenarios/E5-specs.md) | pass | 12 desktop tests passed, four with property tests and workflows among them. The same pages were used by hand with real specs in a workspace of the browser (Sync Files, task marks with evidence). |
+| [desktop/E6-steering](../../../../docs/test-scenarios/E6-steering.md) | pass | 4 desktop tests passed; two more with a real model (the inclusion of steering files). The panel itself was used by hand in a workspace of the browser. |
+| [desktop/E7-hooks](../../../../docs/test-scenarios/E7-hooks.md) | pass | 7 desktop tests passed. Hooks were made, run, trusted and deleted by hand in a workspace of the browser. |
+| [desktop/E8-context-memory](../../../../docs/test-scenarios/E8-context-memory.md) | pass | 12 desktop tests passed. By hand: files named in a message and in an answer are links, a preview opens at the named line of limits.go. |
+| [desktop/E9-plugins-agents](../../../../docs/test-scenarios/E9-plugins-agents.md) | fixed (`a02c02699`) | 22 desktop tests passed. Two plugins were installed, scanned (one with a critical finding) and removed by hand in a workspace of the browser. Repaired: the settings pages asked for the servers, hooks and agents of the default folder instead of the folder of the open chat. Not checked: installing from GitHub by hand (the network of this machine), which the suites do against a local site. |
+| [desktop/E10-outputs-browser](../../../../docs/test-scenarios/E10-outputs-browser.md) | pass | 10 desktop tests passed. Not checked: Word, Excel and PowerPoint themselves (the add-in runs against a stand-in) and the browser extension in a real Chrome. |
+| [desktop/E11-background](../../../../docs/test-scenarios/E11-background.md) | pass | 5 desktop tests passed: background tasks and schedules, with the app closed in between. |
+| [desktop/E12-enterprise](../../../../docs/test-scenarios/E12-enterprise.md) | pass | 8 desktop tests passed: managed settings, single sign-on and the audit log against local stand-ins. Not checked: the rows that need macOS, Windows, signing certificates or Nexgile's own accounts (the page calls them manual). |
+| [desktop/E13-polish](../../../../docs/test-scenarios/E13-polish.md) | pass | 13 desktop tests passed, 9 skipped (they need an installed package or Windows). Not checked: the rows that need macOS, Windows, signing certificates or Nexgile's own accounts (the page calls them manual). |
+| [desktop/E14-quality](../../../../docs/test-scenarios/E14-quality.md) | pass | 7 desktop tests passed: accessibility, speed and the choice of the mode. |
+| [desktop/E15-artifacts](../../../../docs/test-scenarios/E15-artifacts.md) | fixed (`d9bf01ad6`) | Artifacts with the real model: a brief, a sheet, a deck, four apps and pages from the right templates (the habit app 3 of 3 after the repair), versions, comments, export. 'Open in chat' goes to its message now, and the agent can read the types its app guide names (e2be3be0a3). |
 
 ## Not reachable on a local stack
 
