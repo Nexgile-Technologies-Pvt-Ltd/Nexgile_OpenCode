@@ -257,6 +257,14 @@ each with the `place`, the `table` and its `system`, the `row`, the `column`, th
 gone) and the day of that export (`takenOn`); `total` counts them all. Absent when no place rests on one, and while
 `specs.config_tables` or `specs.requirement_sources` is off.
 
+`sharedRequirements` (SGN-6, [shared-requirements.md](shared-requirements.md)) says on the first page of a requirements document
+which requirements were taken over from another project: `requirements`, at most 100 (those that wait for an answer first when there
+are more), each with its `place` here, the `project` and its `projectKey`, the ID of the `requirement` and its `title` there, the
+`version` the place has, the `newest` one, and the `state` (`same`, `changed`, `different` on purpose, `withdrawn` there, or `kept`
+here after that); `total` counts them all. The name of the project is written beside the text for every reader, so it is here too for
+somebody who cannot open that project. Absent when there is none, and while `specs.shared_requirements` or
+`specs.requirement_sources` is off.
+
 `notNow` (SCP-11, [scope.md](scope.md)) says on the first page of a requirements document which requirements the team left out for
 now: `requirements`, at most the first 200 by their IDs, and `total` of them. They stay in the text as they are; no design, task
 or test is planned for them. Absent when there is none, and while `specs.scope` is off.
@@ -2542,6 +2550,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1782):** `read_spec_document` answers `sharedRequirements`: which requirements were taken over from another project, in which
+  version, and whether a newer one waits.
 - **2026-12 (#1769):** `read_package_format` takes the part `lists`: how one expression filters, orders, cuts and adds up a list, and what a
   condition in a decision table can say. (The part came with #1769; this entry and the snapshot followed in the test of #1118, which found
   the snapshot test failing on main.)

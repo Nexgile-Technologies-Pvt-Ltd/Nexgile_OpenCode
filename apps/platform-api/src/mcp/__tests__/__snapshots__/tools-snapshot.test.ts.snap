@@ -2556,6 +2556,78 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               ],
               "type": "object",
             },
+            "sharedRequirements": {
+              "additionalProperties": false,
+              "properties": {
+                "requirements": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "newest": {
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                      "place": {
+                        "maxLength": 200,
+                        "type": "string",
+                      },
+                      "project": {
+                        "maxLength": 200,
+                        "type": "string",
+                      },
+                      "projectKey": {
+                        "maxLength": 20,
+                        "type": "string",
+                      },
+                      "requirement": {
+                        "maxLength": 200,
+                        "type": "string",
+                      },
+                      "state": {
+                        "enum": [
+                          "same",
+                          "changed",
+                          "different",
+                          "withdrawn",
+                          "kept",
+                        ],
+                        "type": "string",
+                      },
+                      "title": {
+                        "maxLength": 1000,
+                        "type": "string",
+                      },
+                      "version": {
+                        "minimum": 1,
+                        "type": "integer",
+                      },
+                    },
+                    "required": [
+                      "place",
+                      "project",
+                      "projectKey",
+                      "requirement",
+                      "title",
+                      "version",
+                      "newest",
+                      "state",
+                    ],
+                    "type": "object",
+                  },
+                  "maxItems": 100,
+                  "type": "array",
+                },
+                "total": {
+                  "minimum": 1,
+                  "type": "integer",
+                },
+              },
+              "required": [
+                "requirements",
+                "total",
+              ],
+              "type": "object",
+            },
             "tableValues": {
               "additionalProperties": false,
               "properties": {

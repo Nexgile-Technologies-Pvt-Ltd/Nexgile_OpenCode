@@ -70,6 +70,7 @@ import { VIEW_LIMITS } from './schemas/specs-views.ts'
 import { MAX_SKILLS_PER_PROJECT, SKILL_DESCRIPTION_MAX_CHARS, SkillCategorySchema } from './schemas/specs-skills.ts'
 import { SpecAgentWorkflowRun, SpecAgentWorkflowSchema, WORKFLOW_STATE_SCHEMAS, WorkflowHeldDocuments, WorkflowState } from './schemas/specs-workflows.ts'
 import { SUGGESTION_KINDS, SUGGESTION_LIMITS, SUGGESTION_SOURCES, SUGGESTION_STATUSES } from './schemas/specs-suggestions.ts'
+import { SHARED_REQUIREMENT_LIMITS, SHARED_USE_STATES, SharedProject } from './schemas/specs-shared-requirements.ts'
 import { REPOSITORY_NAME_LIMITS } from './repository-name-rule.ts'
 import { PARITY_RUN_LIMITS } from './schemas/specs-parity-runs.ts'
 import { PARITY_DECISIONS, PARITY_LEVELS, PARITY_LIMITS, PARITY_LOOK_AGAIN, PARITY_PROPOSAL_STATES, PARITY_SHOWS, PARITY_STATES, ParityCounts } from './schemas/specs-parity.ts'
@@ -168,6 +169,8 @@ export const SPECS_MCP_LIMITS = {
   /** `read_spec_document` (TRC-2): the sources whose file changed that it tells of. */
   changedSources: 20,
   withoutSource: 200,
+  /** `read_spec_document` (SGN-6): the requirements of other projects that it names. */
+  sharedRequirements: 100,
   /** `read_spec_document`: the suggestions that wait whose words it gives when it is asked, and the bytes of all of them. */
   pendingSuggestions: 100,
   pendingSuggestionBytes: 100_000,
@@ -3054,6 +3057,30 @@ const TableValuesNote = z.strictObject({
 })
 export type TableValuesNote = z.infer<typeof TableValuesNote>
 
+/**
+ * SGN-6: the requirements of a document that are those of another project, those that wait for an answer kept first when
+ * there are too many: where they stand, what they are called there, the version the place has, and the newest one.
+ */
+const SharedRequirementsNote = z.strictObject({
+  requirements: z
+    .array(
+      z.strictObject({
+        place: z.string().max(REQUIREMENT_SOURCE_LIMITS.anchorChars),
+        project: SharedProject.shape.name,
+        projectKey: SharedProject.shape.key,
+        requirement: z.string().max(SHARED_REQUIREMENT_LIMITS.idChars),
+        title: z.string().max(SHARED_REQUIREMENT_LIMITS.titleChars),
+        version: z.number().int().min(1),
+        newest: z.number().int().min(1),
+        state: z.enum(SHARED_USE_STATES),
+      }),
+    )
+    .max(SPECS_MCP_LIMITS.sharedRequirements),
+  /** All of them. */
+  total: z.number().int().min(1),
+})
+export type SharedRequirementsNote = z.infer<typeof SharedRequirementsNote>
+
 /** SCP-11: the requirements that the team left out for now ("not now" on the Scope board). */
 const NotNowNote = z.strictObject({
   requirements: z.array(z.string().max(REQUIREMENT_SOURCE_LIMITS.anchorChars)).max(SPECS_MCP_LIMITS.withoutSource),
@@ -3142,6 +3169,8 @@ const ReadSpecDocumentOutput = z.strictObject({
   withoutSource: WithoutSourceNote.optional(),
   /** DBR-2: on the first page, that places rest on values of configuration tables, and which of those changed; absent when none does. */
   tableValues: TableValuesNote.optional(),
+  /** SGN-6: on the first page of a requirements document, which requirements are those of another project; absent when none is. */
+  sharedRequirements: SharedRequirementsNote.optional(),
   /** SCP-11: on the first page of a requirements document, what the team left out for now; absent when that is nothing. */
   notNow: NotNowNote.optional(),
   /** DSI-5: on the first page, that places rest on frames, which `read_frames` reads; absent when none does. */

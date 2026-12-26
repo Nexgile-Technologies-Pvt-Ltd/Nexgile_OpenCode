@@ -156,7 +156,7 @@ async function namesOf(tx: OrgTx, userId: string, projectId: string, people: rea
     union all select o.id, o.name from vendor_objects o join asked using (id) where o.org_id = ${tx.orgId} and o.project_id = ${projectId}
     union all select e.id, e.case_title from test_executions e join asked using (id) where ${all} and e.org_id = ${tx.orgId} and e.project_id = ${projectId}
     union all select s.id, s.title from specs s join asked using (id) where ${all} and s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.deleted_at is null
-    union all select d.id, d.title from spec_documents d join asked using (id) where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null
+    union all select d.id, concat_ws(': ', f.title, d.title) from spec_documents d join asked using (id) left join specs f on f.org_id = d.org_id and f.id = d.spec_id where d.org_id = ${tx.orgId} and d.project_id = ${projectId} and d.deleted_at is null
       and (${all} or d.id in (select document_id from area_documents_of(${userId})))
     union all select r.id, concat_ws(' ', r.ref, r.text) from feature_rules r join asked using (id) where r.org_id = ${tx.orgId} and r.project_id = ${projectId}
       and (${all} or r.document_id in (select document_id from area_documents_of(${userId})))`

@@ -892,6 +892,13 @@
       "issue": 1777,
       "commit": "1cab859e5b",
       "at": "2026-12-26T18:04:30.922Z"
+    },
+    "specs/shared-requirements": {
+      "outcome": "fixed",
+      "checked": "Shared, inserted, changed three times, taken over, rejected, asked again, different on purpose, withdrawn, kept, taken out and shared again as owner, admin, editor, commenter, viewer, a person without access to the source, guest and stranger; an approved document, two people at once (their typed reason was lost, repaired), Word with sources, phone in dark, kill switch",
+      "issue": 1780,
+      "commit": "b132cb7cf6",
+      "at": "2026-12-26T18:30:34.476Z"
     }
   },
   "unreachable": {
@@ -1954,10 +1961,13 @@
       "specs.secondLook.take",
       "specs.securityContacts.get",
       "specs.securityContacts.set",
+      "specs.shared.answer",
       "specs.shared.available",
+      "specs.shared.get",
       "specs.shared.insert",
       "specs.shared.list",
       "specs.shared.publish",
+      "specs.shared.withdraw",
       "specs.shares.list",
       "specs.shares.mine",
       "specs.shares.mineGet",

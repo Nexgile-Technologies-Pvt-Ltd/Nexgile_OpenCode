@@ -102,7 +102,9 @@ with see the source and share or insert nothing.
 - In a repository, `sources.json` names it as `"shared": { "project": …, "requirement": …, "version": … }`
   ([repository.md](repository.md)). An import keeps the name and does not follow the requirement: in another
   organisation the same ID may be another requirement.
-- An agent reads the text with the document's other requirements. It can neither share nor answer.
+- An agent reads the text with the document's other requirements, and is told which of them are those of another project, in
+  which version, and whether a newer one waits (`sharedRequirements`, [mcp.md](mcp.md#read_spec_document)). It can neither
+  share nor answer.
 
 ## For developers
 
