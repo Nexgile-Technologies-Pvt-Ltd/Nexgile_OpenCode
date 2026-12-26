@@ -50,6 +50,12 @@ as much. That holds for the Specs pages and for the screens of a workspace. The 
 own (Settings > Editor), and the small pictures of a document on a card keep the size of the card.
 `apps/web/src/__tests__/text-size.test.ts` keeps every size in rem.
 
+## The browser's translation
+
+Nexgile is in English. Chrome's and Edge's own "Translate to …" can be used on every page of the web app: what changes on
+the page is translated again, and the page goes on working (`apps/web/src/translated-page.ts`). Documents and code in an
+editor are left as they were written, so a translation never becomes part of them.
+
 ## Printing
 
 Ctrl+P (⌘P), or "Save as PDF" in the browser's print window, puts a page of Specs or of the settings on paper as a whole:

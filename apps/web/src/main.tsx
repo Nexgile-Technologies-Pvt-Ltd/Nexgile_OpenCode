@@ -22,6 +22,7 @@ import { BrowserSupportGate } from './browser-support/UnsupportedBrowserPage'
 import { webCrashReporter, webLogger } from './host/shell-host'
 import { installCspReporter } from './security/csp-reporter'
 import { ShellApp } from './shell/ShellApp'
+import { installTranslatedPage } from './translated-page'
 import { installViewportRoot } from './viewport'
 import { installDialogDismissal } from './dialog-dismissal'
 // WEB-10: Inter and JetBrains Mono from the app's own origin (no font request to a third party)
@@ -48,10 +49,12 @@ const cleanupViewport = installViewportRoot(root)
 const cleanupDialogs = installDialogDismissal()
 const cleanupFocus = installFocusAfterLock()
 const cleanupCutPaste = installCutPasteNotice((cut, max) => i18n.t('web.pasteCut', { count: cut, cut: formatNumber(cut), max: formatNumber(max) }))
+const cleanupTranslated = installTranslatedPage()
 if (import.meta.hot) import.meta.hot.dispose(cleanupViewport)
 if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocus)
 if (import.meta.hot) import.meta.hot.dispose(cleanupCutPaste)
+if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 
 if (showsUnsupportedPage(missing, continuedAnyway())) webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_unsupported', missing, navigator.userAgent))
 const continueAnyway = () => webCrashReporter.addBreadcrumb(browserBreadcrumb('browser_continue_anyway', missing, navigator.userAgent))
