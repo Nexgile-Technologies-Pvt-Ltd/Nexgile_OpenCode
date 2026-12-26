@@ -150,6 +150,14 @@ test('ART-29: the row\'s tiles, Start for every type (quickstart first), the + m
   expect(order).toEqual(TYPES.map(type => `artifacts-make-new-${type}`))
   await window.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   await expectLightAndDark(app, window, row(window), 'art29-make-new-row')
+  // Six tiles beside each other only where every name has its place
+  for (const width of [1330, 1380, 1430, 1560, 1280]) {
+    await app.evaluate(({ BrowserWindow }, w) => { BrowserWindow.getAllWindows()[0]!.setSize(w, 860) }, width)
+    await expect.poll(() => window.evaluate(() => innerWidth)).toBe(width)
+    const cut = await row(window).getByTestId('artifacts-make-new-tiles').getByRole('button')
+      .evaluateAll(tiles => tiles.filter(tile => [...tile.querySelectorAll('.truncate')].some(name => name.scrollWidth > name.clientWidth)).map(tile => tile.textContent))
+    expect(cut, `names cut at ${width}`).toEqual([])
+  }
   await shot(window, 'art29-1-row')
 
   // ── Fold, kept after a reload; unfold ──

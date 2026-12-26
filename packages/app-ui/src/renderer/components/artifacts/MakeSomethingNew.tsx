@@ -94,7 +94,7 @@ export function MakeSomethingNewRow({ types, onPick, className }: { types: reado
         </button>
       </h2>
       {!collapsed && (
-        <ul id={listId} className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 @min-[20rem]/artifact-starts:grid-cols-2 @min-[32rem]/artifact-starts:grid-cols-3 @min-[64rem]/artifact-starts:grid-cols-6" data-testid="artifacts-make-new-tiles">
+        <ul id={listId} className="m-0 grid list-none grid-cols-1 gap-2.5 p-0 @min-[20rem]/artifact-starts:grid-cols-2 @min-[32rem]/artifact-starts:grid-cols-3 @min-[70rem]/artifact-starts:grid-cols-6" data-testid="artifacts-make-new-tiles">
           {types.map(type => {
             const Icon = artifactTypeIcon(type)
             const tint = type === 'doc' ? 'var(--art-chart-3)' : type === 'sheet' ? 'var(--art-chart-1)' : artifactTypeTint(type)
