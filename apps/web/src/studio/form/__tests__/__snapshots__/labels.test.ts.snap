@@ -5,6 +5,7 @@ exports[`words for people every choice has one, except for words that are the sa
   "format: nexgile.agents/v1",
   "kind: action",
   "kind: agent",
+  "kind: api",
   "kind: ask",
   "kind: choice",
   "kind: choose",

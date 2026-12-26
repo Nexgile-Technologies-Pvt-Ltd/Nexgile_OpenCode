@@ -53,6 +53,8 @@ export const PACKAGE_LIMITS = {
   /** Steps of one workflow, with those inside other steps. */
   steps: 200,
   triggers: 20,
+  /** Roles to which one start is open. */
+  openTo: 20,
   /** Branches of one `choose` or `parallel` step. */
   branches: 60,
   /** Rounds of one `repeat` step. */

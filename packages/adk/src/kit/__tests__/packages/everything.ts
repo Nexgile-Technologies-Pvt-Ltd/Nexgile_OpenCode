@@ -262,7 +262,7 @@ export const everything: WorkflowEntry<typeof ORDER_ID> = workflow(
     timeZone: 'Europe/Berlin',
     case: { key: ({ input }) => input.orderId, keep: '7d' },
     triggers: [
-      { id: 'by-hand', title: 'By hand', kind: 'manual', caseKey: '${run.id}', limit: { atOnce: 1, perHour: 10 } },
+      { id: 'by-hand', title: 'By hand', kind: 'manual', openTo: [LEAD], caseKey: '${run.id}', limit: { atOnce: 1, perHour: 10 } },
       { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', limit: { atOnce: 1 } },
       { id: 'by-event', title: 'By an event', kind: 'event', proof: 'access_key', caseKey: '${run.id}', limit: { atOnce: 1 } },
       { id: 'at-night', title: 'At night', kind: 'schedule', cron: '30 2 * * *', timeZone: 'UTC', whenMissed: 'once', input: { orderId: 'all' }, caseKey: '${run.id}', limit: { atOnce: 1 } },

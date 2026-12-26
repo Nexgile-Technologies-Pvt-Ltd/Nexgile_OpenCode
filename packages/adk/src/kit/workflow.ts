@@ -15,7 +15,7 @@ import type { ActionEntry, ReadEntry, RuleEntry, Sent } from './map.ts'
 import { callerPlace, sayPlace, type CodePlace } from './place.ts'
 
 export const WORKFLOW_FIELDS = ['title', 'description', 'timeZone', 'case', 'triggers', 'input', 'deadline', 'budget', 'onFailure', 'decidesAbout'] as const
-export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'input'] as const
+export const TRIGGER_FIELDS = ['id', 'title', 'kind', 'openTo', 'caseKey', 'limit', 'proof', 'cron', 'timeZone', 'whenMissed', 'input'] as const
 /** What every step can say beside what it does. */
 export const STEP_OPTIONS = ['title', 'description', 'after', 'when', 'onFailure', 'retry', 'timeout'] as const
 export const STEP_FIELDS = {
@@ -33,7 +33,16 @@ export const STEP_FIELDS = {
 } as const
 
 type Trigger =
-  | { id: string; title?: string; kind: 'manual' | 'api'; caseKey?: string; limit?: { atOnce?: number; perHour?: number } }
+  | {
+      id: string
+      title?: string
+      kind: 'manual'
+      /** Who may use this start beside the operators and builders of the area: `[role('employee')]`. These people see their own runs and no others. */
+      openTo?: readonly Role[]
+      caseKey?: string
+      limit?: { atOnce?: number; perHour?: number }
+    }
+  | { id: string; title?: string; kind: 'api'; caseKey?: string; limit?: { atOnce?: number; perHour?: number } }
   | { id: string; title?: string; kind: 'event'; /** How the sender shows who it is. */ proof: 'signature' | 'access_key'; caseKey?: string; limit?: { atOnce?: number; perHour?: number } }
   | {
       id: string
@@ -313,10 +322,10 @@ export function workflow<const I extends Shape>(id: string, spec: WorkflowSpec<I
 function triggerOf(trigger: Trigger, index: number): unknown {
   if (!isGroup(trigger)) throw new DescriptionError(`triggers[${index}] says what starts the workflow: { id: 'by-hand', kind: 'manual' }.`)
   only(trigger, 'A trigger', TRIGGER_FIELDS)
-  const { id, title, kind, caseKey, limit, proof, cron, timeZone, whenMissed, input } = trigger as Record<string, unknown>
+  const { id, title, kind, openTo, caseKey, limit, proof, cron, timeZone, whenMissed, input } = trigger as Record<string, unknown>
   if (limit !== undefined) only(limit as object, 'The limit of a trigger', ['atOnce', 'perHour'])
   const { atOnce, perHour } = (limit ?? {}) as { atOnce?: number; perHour?: number }
-  return said({ id, title, kind, case_key: caseKey, limit: limit === undefined ? undefined : said({ at_once: atOnce, per_hour: perHour }), proof, cron, time_zone: timeZone, when_missed: whenMissed, input: input === undefined ? undefined : passedOn(input, `triggers[${index}].input`) })
+  return said({ id, title, kind, open_to: openTo, case_key: caseKey, limit: limit === undefined ? undefined : said({ at_once: atOnce, per_hour: perHour }), proof, cron, time_zone: timeZone, when_missed: whenMissed, input: input === undefined ? undefined : passedOn(input, `triggers[${index}].input`) })
 }
 
 type Path = (string | number)[]

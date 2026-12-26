@@ -257,6 +257,7 @@
   "agents.change.trigger.kind": "Art des Starts",
   "agents.change.trigger.limit.at_once": "Läufe zur gleichen Zeit",
   "agents.change.trigger.limit.per_hour": "Läufe in einer Stunde",
+  "agents.change.trigger.open_to": "Wer diesen Start noch benutzen darf",
   "agents.change.trigger.proof": "Wie der Absender geprüft wird",
   "agents.change.trigger.time_zone": "Zeitzone",
   "agents.change.trigger.title": "Name",

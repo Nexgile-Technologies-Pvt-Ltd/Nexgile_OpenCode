@@ -380,7 +380,8 @@ const AGENT: Shape = {
 // --- Workflows --------------------------------------------------------------------------------------------------------------------------
 
 const TRIGGER_KINDS: Record<string, Shape> = {
-  manual: { name: 'trigger', fields: { kind: id } },
+  // whoever has the role starts runs from now on
+  manual: { name: 'trigger', fields: { kind: id, open_to: { as: 'set', one: gives(), optional: true } } },
   api: { name: 'trigger', fields: { kind: id } },
   event: { name: 'trigger', fields: { kind: id, proof: value(more(rank('signature', 'access_key'))) } },
   schedule: {

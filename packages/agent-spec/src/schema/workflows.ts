@@ -288,7 +288,20 @@ export const TriggerSchema = z
   .discriminatedUnion(
     'kind',
     [
-      z.strictObject(triggerHead('manual')),
+      z.strictObject({
+        ...triggerHead('manual'),
+        open_to: z
+          .array(RoleSchema)
+          .min(1)
+          .max(PACKAGE_LIMITS.openTo)
+          .superRefine((roles, ctx) => {
+            roles.forEach((role, index) => {
+              if (roles.indexOf(role) !== index) ctx.addIssue({ code: 'custom', message: `The role "${role}" is there twice.`, path: [index] })
+            })
+          })
+          .describe('Who may use this start beside the operators and builders of the area: [role:employee]. These people see their own runs and no others.')
+          .optional(),
+      }),
       z.strictObject(triggerHead('api')),
       z.strictObject({
         ...triggerHead('event'),

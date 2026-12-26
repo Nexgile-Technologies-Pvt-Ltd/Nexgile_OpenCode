@@ -437,7 +437,11 @@ Every start has `kind` and these fields:
 | `limit.at_once` |  | whole number | The most runs at the same time. |
 | `limit.per_hour` |  | whole number | The most starts in an hour. |
 
-**`kind: manual`** has no other fields.
+**`kind: manual`**
+
+| Field | Needed | What stands there | Meaning |
+| --- | --- | --- | --- |
+| `open_to` |  | list: text | Who may use this start beside the operators and builders of the area: [role:employee]. These people see their own runs and no others. |
 
 **`kind: api`** has no other fields.
 

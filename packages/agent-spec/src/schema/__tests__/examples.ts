@@ -120,7 +120,7 @@ export const fullWorkflow: Workflow = {
   time_zone: 'Europe/Berlin',
   case: { key: '${input.invoiceId}', keep: '30d' },
   triggers: [
-    { kind: 'manual', id: 'by-hand', title: 'A person starts it' },
+    { kind: 'manual', id: 'by-hand', title: 'A person starts it', open_to: ['role:employee', 'role:finance-lead'] },
     { kind: 'api', id: 'from-program', limit: { at_once: 5, per_hour: 100 } },
     { kind: 'event', id: 'from-shop', proof: 'signature', case_key: '${input.orderId}' },
     { kind: 'schedule', id: 'mornings', cron: '0 6 * * 1-5', time_zone: 'America/New_York', when_missed: 'never', input: { invoiceId: 'all' } },

@@ -7,12 +7,12 @@ triggers=[start.manual("by-hand"), start.schedule("at-night", "30 2 * * *", inpu
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Literal
 
 from nexgile_adk._yaml import Json
-from nexgile_adk.part import Condition, Given, Value, checked_id, maybe_expression, written
+from nexgile_adk.part import Condition, Given, Role, Value, checked_id, maybe_expression, written
 
 __all__ = ["Trigger", "api", "event", "manual", "schedule"]
 
@@ -32,14 +32,21 @@ def _trigger(
 
 
 def manual(
-    id: str, *, title: str | None = None, case_key: Condition[Given] | None = None, at_once: int | None = None, per_hour: int | None = None
+    id: str,
+    *,
+    title: str | None = None,
+    open_to: Sequence[Role] | None = None,
+    case_key: Condition[Given] | None = None,
+    at_once: int | None = None,
+    per_hour: int | None = None,
 ) -> Trigger:
     """A person starts it.
 
-    ``case_key`` is the key of the case for this start, when it is another one than that of the workflow. Above ``at_once`` runs at the same
+    ``open_to`` says who may use this start beside the operators and builders of the area: ``[role("employee")]``. These people see their own
+    runs and no others. ``case_key`` is the key of the case for this start, when it is another one than that of the workflow. Above ``at_once`` runs at the same
     time, or ``per_hour`` starts in an hour, starts wait in line.
     """
-    return _trigger(id, "manual", title, case_key, at_once, per_hour)
+    return _trigger(id, "manual", title, case_key, at_once, per_hour, open_to=open_to)
 
 
 def api(

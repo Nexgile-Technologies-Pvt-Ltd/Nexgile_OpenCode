@@ -294,7 +294,7 @@ helper = agent(
     case_key=lambda c: c.input.orderId,
     case_keep="7d",
     triggers=[
-        start.manual("by-hand", title="By hand", case_key=lambda c: c.run.id, at_once=1, per_hour=10),
+        start.manual("by-hand", title="By hand", open_to=[LEAD], case_key=lambda c: c.run.id, at_once=1, per_hour=10),
         start.api("by-program", title="By a program", case_key=lambda c: c.run.id, at_once=1),
         start.event("by-event", "access_key", title="By an event", case_key=lambda c: c.run.id, at_once=1),
         start.schedule(

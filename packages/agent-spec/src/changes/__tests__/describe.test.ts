@@ -187,6 +187,7 @@ describe('more is riskier, less is safer', () => {
   test('a start, its limit, and the time of a workflow', () => {
     says(WORKFLOW, [['  - id: by-hand\n', '  - id: each-morning\n    kind: schedule\n    cron: 0 6 * * 1-5\n    input: { invoiceId: a, letter: b }\n  - id: by-hand\n']], ['riskier trigger added each-morning'])
     says(WORKFLOW, [['at_once: 10', 'at_once: 20']], ['riskier trigger.limit.at_once changed from-mailbox'])
+    says(WORKFLOW, [['    kind: manual\n', '    kind: manual\n    open_to: [role:employee]\n']], ['riskier trigger.open_to added by-hand'])
     says(WORKFLOW, [['    limit: { at_once: 10 }\n', '']], ['riskier trigger.limit.at_once removed from-mailbox'])
     says(WORKFLOW, [['deadline: 10d', 'deadline: 240h'], ['keep: 30d', 'keep: 7d']], ['riskier workflow.case.keep changed'])
     says(WORKFLOW, [['deadline: 10d', 'deadline: 11d']], ['riskier workflow.deadline changed'])

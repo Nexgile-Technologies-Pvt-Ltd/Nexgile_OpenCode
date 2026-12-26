@@ -74,7 +74,7 @@ describe('workflow', () => {
     const made = flow((w) => w.end('done', { message: 'It is done.' }), {
       title: 'Refund', description: 'From the letter to the booking.', case: { key: ({ input }: { input: W['input'] }) => input.letterId, keep: '30d' },
       triggers: [
-        { id: 'by-hand', kind: 'manual' },
+        { id: 'by-hand', kind: 'manual', openTo: [role('employee'), role('finance-lead')] },
         { id: 'by-program', title: 'By a program', kind: 'api', caseKey: '${run.id}', limit: { atOnce: 10, perHour: 100 } },
         { id: 'by-event', kind: 'event', proof: 'signature' },
         { id: 'at-night', kind: 'schedule', cron: '30 2 * * *', timeZone: 'UTC', whenMissed: 'never', input: { letterId: 'all', letter: '' } },
@@ -86,7 +86,7 @@ describe('workflow', () => {
     expect(made).toMatchObject({
       title: 'Refund', description: 'From the letter to the booking.', case: { key: '${input.letterId}', keep: '30d' },
       triggers: [
-        { id: 'by-hand', kind: 'manual' },
+        { id: 'by-hand', kind: 'manual', open_to: ['role:employee', 'role:finance-lead'] },
         { id: 'by-program', title: 'By a program', kind: 'api', case_key: '${run.id}', limit: { at_once: 10, per_hour: 100 } },
         { id: 'by-event', kind: 'event', proof: 'signature' },
         { id: 'at-night', kind: 'schedule', cron: '30 2 * * *', time_zone: 'UTC', when_missed: 'never', input: { letterId: 'all', letter: '' } },

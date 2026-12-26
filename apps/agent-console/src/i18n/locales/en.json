@@ -257,6 +257,7 @@
   "agents.change.trigger.kind": "Kind of start",
   "agents.change.trigger.limit.at_once": "Runs at the same time",
   "agents.change.trigger.limit.per_hour": "Runs in an hour",
+  "agents.change.trigger.open_to": "Who else may use this start",
   "agents.change.trigger.proof": "How the sender is proved",
   "agents.change.trigger.time_zone": "Time zone",
   "agents.change.trigger.title": "Name",

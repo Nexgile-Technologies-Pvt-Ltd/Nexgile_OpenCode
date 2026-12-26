@@ -130,6 +130,17 @@ describe('a workflow', () => {
     expect(places(WorkflowSchema, workflow({ triggers: [{ kind: 'api', id: 'a' }, { kind: 'manual', id: 'a' }] }))).toEqual(['triggers[1].id wrong_value'])
     expect(places(WorkflowSchema, workflow({ triggers: [{ kind: 'event', id: 'a' }] }))).toEqual(['triggers[0].proof missing'])
   })
+  test('a start by a person can be open to roles, each once, and no other start can', () => {
+    const start = (open_to: unknown, more: object = { kind: 'manual' }) => workflow({ triggers: [{ id: 'a', open_to, ...more }] })
+    valid(WorkflowSchema, start(['role:employee', 'role:finance-lead']))
+    valid(WorkflowSchema, start(Array.from({ length: L.openTo }, (_, index) => `role:r-${index}`)))
+    expect(places(WorkflowSchema, start(Array.from({ length: L.openTo + 1 }, (_, index) => `role:r-${index}`)))).toEqual(['triggers[0].open_to too_large'])
+    expect(places(WorkflowSchema, start([]))).toEqual(['triggers[0].open_to wrong_value'])
+    expect(onlyProblem(WorkflowSchema, start(['role:employee', 'role:employee']), 'triggers[0].open_to[1]')).toBe('The role "role:employee" is there twice.')
+    for (const wrong of ['employee', 'person:mia@acme.test', 'role:*', 'role:']) expect([wrong, places(WorkflowSchema, start([wrong])).length]).toEqual([wrong, 1])
+    // a program, another system and the clock have no role that a package names
+    for (const more of [{ kind: 'api' }, { kind: 'event', proof: 'signature' }, { kind: 'schedule', cron: '0 6 * * *' }]) expect([more.kind, places(WorkflowSchema, start(['role:employee'], more)).length]).toEqual([more.kind, 1])
+  })
 
   test('schedules', () => {
     for (const good of ['0 6 * * 1-5', '30 2 * * *', '*/15 8-18 1,15 JAN-MAR MON', '0 0 29 2 *', '0 0 * * 7']) expect([good, cronProblem(good)]).toEqual([good, null])

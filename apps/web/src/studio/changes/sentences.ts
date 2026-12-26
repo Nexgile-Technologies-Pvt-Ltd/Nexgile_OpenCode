@@ -74,7 +74,7 @@ const HOW: ReadonlyMap<string, How> = new Map<string, How>([
   ...all('call.where', { as: v.where }),
   ...all('link.when', { as: v.linkWhen }),
   // people and lists
-  ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to', { as: v.who }),
+  ...all('approval.by approval.stand_in entry.owner manifest.owner rule.decided_by step.stand_in step.to trigger.open_to', { as: v.who }),
   ...all('action.depends_on data.enum form_field.types link.from.fields link.to.fields object.key', { as: v.names }),
   ...all('agent.knows agent.team.tools agent.tools', { as: v.named }),
   // words of the format

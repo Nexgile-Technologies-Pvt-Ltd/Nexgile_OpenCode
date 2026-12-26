@@ -239,6 +239,17 @@
               },
               "additionalProperties": false,
               "description": "Above it, starts wait in line."
+            },
+            "open_to": {
+              "minItems": 1,
+              "maxItems": 20,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
+                "description": "A role, such as \"role:finance-lead\". The settings of the area say who has it."
+              },
+              "description": "Who may use this start beside the operators and builders of the area: [role:employee]. These people see their own runs and no others."
             }
           },
           "required": [
