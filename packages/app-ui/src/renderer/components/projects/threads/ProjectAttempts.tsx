@@ -28,7 +28,7 @@ import { cardOutcome, type CardAction, type CardDecision } from '@nexgile/shared
 import { THREAD_STATE_LABEL_KEYS, threadState, type ThreadState } from '@nexgile/shared/threads/state'
 import type { PlannedAttempt, ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 import { threadStateLabelKey } from '@nexgile/shared/threads/waits'
-import { StepItem } from './ThreadPane'
+import { StepItem } from './ThreadStepItem'
 import { TextWithCode } from './TextWithCode'
 
 /** An amount without its sign, which the texts have: cents, or 4 places below a cent, so that $0.004 is not $0.00. */

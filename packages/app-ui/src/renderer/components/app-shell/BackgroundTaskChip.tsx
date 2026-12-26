@@ -32,7 +32,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import { MemoizedMarkdown, Spinner } from '@nexgile/ui'
+import { MemoizedMarkdown, permissionToolName, Spinner } from '@nexgile/ui'
 import { SPRING } from '@nexgile/ui/motion'
 import type { BackgroundTaskOutput, BackgroundTaskStep } from '@nexgile/shared/protocol'
 import { CardButton } from '@/components/ui/card-button'
@@ -134,11 +134,6 @@ function stepIcon(tool: string): LucideIcon {
   return Wrench
 }
 
-/** A source tool shows its source (`mcp__linear__list_issues` → `linear`; the label names the action); built-in tools keep their name. */
-function stepToolName(tool: string): string {
-  return tool.startsWith('mcp__') ? tool.split('__')[1] || tool : tool
-}
-
 /** The card's text for Copy and Open: a command's output, or an agent's message. */
 function outputText(output: BackgroundTaskOutput | null): string | null {
   if (!output) return null
@@ -148,7 +143,7 @@ function outputText(output: BackgroundTaskOutput | null): string | null {
 
 /** An agent's output as one document for the overlay: its message, then its recent steps. */
 function agentDocument(output: Extract<BackgroundTaskOutput, { kind: 'agent' }>, stepsHeading: string): string {
-  const steps = output.steps.map(step => `- **${stepToolName(step.tool)}**${step.label ? ` ${step.label}` : ''}`).join('\n')
+  const steps = output.steps.map(step => `- **${permissionToolName(step.tool)}**${step.label ? ` ${step.label}` : ''}`).join('\n')
   return [output.message ?? '', steps ? `**${stepsHeading}**\n\n${steps}` : ''].filter(Boolean).join('\n\n---\n\n')
 }
 
@@ -198,7 +193,7 @@ function StepRow({ step }: { step: BackgroundTaskStep }) {
   return (
     <li className="flex min-w-0 items-center gap-2 text-label-sm">
       <Icon className="size-3.5 shrink-0 text-tertiary" aria-hidden />
-      <span className="shrink-0 text-secondary">{stepToolName(step.tool)}</span>
+      <span className="shrink-0 text-secondary">{permissionToolName(step.tool)}</span>
       {step.label && <span className="min-w-0 truncate text-tertiary" title={step.label}>{step.label}</span>}
     </li>
   )

@@ -110,8 +110,9 @@ function askedText(input: Record<string, unknown> | undefined): string {
 /** A step's whole text. */
 function stepText(message: StepMessage): string {
   if (message.role !== 'tool') return message.content
-  const name = message.toolDisplayName || message.toolName || ''
-  const head = message.toolIntent ? `${name}: ${message.toolIntent}` : name
+  // `mcp__session__report_to_project` is no name for a person: the step's heading says it in words
+  const name = message.toolDisplayName || (message.toolName?.startsWith('mcp__') ? '' : message.toolName) || ''
+  const head = [name, message.toolIntent].filter(Boolean).join(': ')
   return [head, askedText(message.toolInput), message.toolResult ?? message.content].filter(s => s && s.trim()).join('\n')
 }
 

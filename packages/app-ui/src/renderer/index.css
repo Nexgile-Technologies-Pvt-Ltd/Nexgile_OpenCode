@@ -105,6 +105,11 @@ html[data-scenic] .field-surface {
     height: 100%;
     overflow: hidden;
   }
+
+  /* The browser's own radio buttons and checkboxes in the app's colour, not the system's blue */
+  html {
+    accent-color: var(--accent-solid);
+  }
 }
 
 /* Onboarding step styling */

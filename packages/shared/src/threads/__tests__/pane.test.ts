@@ -53,6 +53,18 @@ describe('steps', () => {
     expect(text({ edits: [1], limit: 3 })).toBe('Tool\nok')
   })
 
+  it('leaves the raw name of an MCP tool to the heading, which says it in words', () => {
+    const { steps } = threadSteps([
+      msg('user', 'task'),
+      msg('tool', '', { toolName: 'mcp__session__report_to_project', toolResult: 'Report recorded.' }),
+      msg('tool', '', { toolName: 'mcp__desk__count_leaks', toolIntent: 'Count them', toolResult: '7' }),
+    ])
+    expect(steps.slice(1).map(s => [s.tool, s.text])).toEqual([
+      ['mcp__session__report_to_project', 'Report recorded.'],
+      ['mcp__desk__count_leaks', 'Count them\n7'],
+    ])
+  })
+
   it('labels the app\'s "carry on" after a failed or limited request as the app\'s, not the person\'s', () => {
     const { steps } = threadSteps([
       msg('user', 'task'),
