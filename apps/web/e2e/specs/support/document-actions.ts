@@ -11,6 +11,7 @@
  * - `expectFocusAt(page, id)`: the focus is where a person would press it again: on its button, or on the one that opens its menu.
  */
 import type { Locator, Page } from '@playwright/test'
+import { closeMenu } from '../../support/menu.ts'
 import { expect } from './specs-fixtures.ts'
 
 const toolbar = (page: Page) => page.locator('[data-document-toolbar]')
@@ -31,8 +32,7 @@ async function lookInto(page: Page, look: (entries: Locator, menu: Locator) => P
 }
 
 export async function closeDocumentMenu(page: Page): Promise<void> {
-  if ((await entries(page).count()) > 0) await page.keyboard.press('Escape')
-  await expect(entries(page)).toHaveCount(0)
+  await closeMenu(entries(page))
 }
 
 export async function documentActions(page: Page): Promise<string[]> {

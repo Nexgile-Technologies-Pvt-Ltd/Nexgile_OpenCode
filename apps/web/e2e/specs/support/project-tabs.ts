@@ -10,6 +10,7 @@
  * The tab of the open page is always in the row: `[data-project-tab="…"][aria-current="page"]` finds it.
  */
 import type { Locator, Page } from '@playwright/test'
+import { closeMenu } from '../../support/menu.ts'
 import { expect } from './specs-fixtures.ts'
 
 export interface ProjectTabLink {
@@ -29,11 +30,6 @@ async function openMore(page: Page): Promise<void> {
   await expect(menu(page)).toBeVisible()
 }
 
-async function closeMore(page: Page): Promise<void> {
-  if ((await menu(page).count()) > 0) await page.keyboard.press('Escape')
-  await expect(menu(page)).toHaveCount(0)
-}
-
 export async function projectTabs(page: Page): Promise<ProjectTabLink[]> {
   await expect(row(page)).toBeVisible({ timeout: 30_000 })
   // the row first: until it knows its width it has all of them, and no menu
@@ -41,7 +37,7 @@ export async function projectTabs(page: Page): Promise<ProjectTabLink[]> {
   if ((await more(page).count()) === 0) return tabs
   await openMore(page)
   const inMenu = await linksIn(menu(page))
-  await closeMore(page)
+  await closeMenu(menu(page))
   return [...tabs, ...inMenu.filter((tab) => !tabs.some((t) => t.id === tab.id))]
 }
 
