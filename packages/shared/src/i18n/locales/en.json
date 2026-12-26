@@ -5964,6 +5964,7 @@
   "settings.enterprise.otel.endpointDesc": "Base URL of the collector; /v1/logs, /v1/traces and /v1/metrics are added.",
   "settings.enterprise.otel.errorEndpointFormat": "The endpoint must be an http:// or https:// URL.",
   "settings.enterprise.otel.errorMissingEndpoint": "Enter the OTLP endpoint.",
+  "settings.enterprise.otel.errorNetworkRules": "the network rules do not allow the collector's address, so nothing reached it.",
   "settings.enterprise.otel.headers": "Headers",
   "settings.enterprise.otel.headersDesc": "One per line, as Name: value. For example an Authorization header.",
   "settings.enterprise.otel.includeContent": "Include prompt and tool content",

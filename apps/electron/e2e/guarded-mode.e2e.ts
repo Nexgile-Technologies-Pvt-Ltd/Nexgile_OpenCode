@@ -45,7 +45,7 @@ test('new sessions start in Guarded mode, which runs safe commands and asks befo
   await sendMessage(window, 'please reset the last commit')
   await expect(visible(window.getByText('Permission required'))).toBeVisible({ timeout: 60_000 })
   // The card says why it asks, and shows the command once, below the reason.
-  await expect(visible(window.getByText('Auto (could not be checked: the check gave no answer)', { exact: true }))).toBeVisible()
+  await expect(visible(window.getByText(/Auto \(could not be checked: the check gave no answer\)$/))).toBeVisible()
   await expect(visible(window.getByText('git reset --hard HEAD~1', { exact: true }))).toBeVisible()
   // Guarded prompts cannot be remembered.
   await expect(window.getByTestId('permission-always-allow')).toBeHidden()

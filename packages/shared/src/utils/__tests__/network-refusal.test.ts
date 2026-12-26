@@ -51,3 +51,17 @@ describe('an address the network rules refuse', () => {
     await expect(fetchRawFile('alpine', 'skills', 'abc', 'SKILL.md')).rejects.toThrow(words('raw.githubusercontent.com'))
   })
 })
+
+describe('refusedByNetworkRules', () => {
+  it('the answers of the rules in front of a request, whatever client words them', () => {
+    expect(refusedByNetworkRules('logs: Proxy refused to open a tunnel: 403 Forbidden')).toBe(true)
+    expect(refusedByNetworkRules('Proxy response (403) !== 200 when HTTP Tunneling')).toBe(true)
+    expect(refusedByNetworkRules('403 x-nexgile-egress-reason: not_allowed')).toBe(true)
+  })
+
+  it("not the server's own answer, nor a proxy that is down", () => {
+    expect(refusedByNetworkRules('HTTP 403 Forbidden')).toBe(false)
+    expect(refusedByNetworkRules('Proxy refused to open a tunnel: 502 Bad Gateway')).toBe(false)
+    expect(refusedByNetworkRules('')).toBe(false)
+  })
+})

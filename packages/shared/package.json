@@ -254,6 +254,7 @@
     "./utils/workspace-slug": "./src/utils/workspace-slug.ts",
     "./utils/time-zone": "./src/utils/time-zone.ts",
     "./utils/load-failure": "./src/utils/load-failure.ts",
+    "./utils/network-refusal": "./src/utils/network-refusal.ts",
     "./utils/typed-address": "./src/utils/typed-address.ts",
     "./utils/app-link": "./src/utils/app-link.ts",
     "./labels": "./src/labels/index.ts",

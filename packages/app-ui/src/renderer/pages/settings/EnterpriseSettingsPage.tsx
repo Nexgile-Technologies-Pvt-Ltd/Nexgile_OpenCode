@@ -29,6 +29,7 @@ import { MANAGED_SETTING_KEYS, type ManagedSettingKey, type ManagedSettings } fr
 import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSettings'
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
 import { managedArtifactsEntries } from '@nexgile/shared/artifacts/policy'
+import { refusedByNetworkRules } from '@nexgile/shared/utils/network-refusal'
 import { useHostCapabilities, useProviderHost } from '@/host'
 import type { ProviderHostKind } from '@config/provider-availability'
 
@@ -69,6 +70,11 @@ const EMPTY_OTEL_FORM: OtelForm = {
   headers: '',
   includeContent: false,
   resourceAttributes: '',
+}
+
+/** What went wrong with an export, for the page: a refusal of the network rules in words, anything else as it was reported. */
+export function exportErrorText(t: (key: string) => string, error: string): string {
+  return refusedByNetworkRules(error) ? t('settings.enterprise.otel.errorNetworkRules') : error
 }
 
 /** "Key: value" lines (headers) or "key=value" lines (attributes) into a record. */
@@ -372,9 +378,9 @@ export default function EnterpriseSettingsPage() {
       const result = await window.electronAPI.sendOpenTelemetryTest()
       setTestMessage(result.ok
         ? { ok: true, text: t('settings.enterprise.otel.testSuccess') }
-        : { ok: false, text: t('settings.enterprise.otel.testFailed', { error: result.error ?? '' }) })
+        : { ok: false, text: t('settings.enterprise.otel.testFailed', { error: exportErrorText(t, result.error ?? '') }) })
     } catch (error) {
-      setTestMessage({ ok: false, text: t('settings.enterprise.otel.testFailed', { error: error instanceof Error ? error.message : String(error) }) })
+      setTestMessage({ ok: false, text: t('settings.enterprise.otel.testFailed', { error: exportErrorText(t, error instanceof Error ? error.message : String(error)) }) })
     } finally {
       setIsTesting(false)
       await refreshStatus()
@@ -389,7 +395,7 @@ export default function EnterpriseSettingsPage() {
       metrics: otelStatus.exported.metricPoints,
     })]
     if (otelStatus.lastError && (otelStatus.lastErrorAt ?? 0) > (otelStatus.lastSuccessAt ?? 0)) {
-      parts.push(t('settings.enterprise.otel.statusLastError', { error: otelStatus.lastError }))
+      parts.push(t('settings.enterprise.otel.statusLastError', { error: exportErrorText(t, otelStatus.lastError) }))
     }
     return parts.join(' · ')
   }, [otelStatus, t])
