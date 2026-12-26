@@ -174,12 +174,16 @@ describe('reads', () => {
     expect(told(own, both, with_('note', null))).toEqual(['broken: The column "note" of the table "public.invoices" is gone.'])
   })
   test('with a query of a person: the database says what it no longer knows, and which columns come out', () => {
-    const query = needsFor({ reads: { sum: { ...READ, call: { query: 'select sum(total) as total from invoices', limit: 1 } } } })
-    expect(query).toEqual([{ kind: 'database', ref: 'erp', tables: [], hasQuery: true }])
+    const output = { type: 'object', properties: { total: { type: 'string', format: 'decimal' } } }
+    const query = needsFor({ reads: { sum: { ...READ, call: { query: 'select sum(total) as total from invoices', limit: 1 }, output } } })
+    expect(query as unknown).toEqual([{ kind: 'database', ref: 'erp', tables: [], query: { output } }])
     const need = query[0] as DatabaseNeed
     const look = (answer: Parameters<typeof databaseEvidence>[3]) => databaseEvidence(need, databaseOf(both), 'read/sum', answer)
-    const before = look({ kind: 'columns', columns: [{ name: 'total', sort: 'decimal' }] })
-    expect(before).toEqual({ ok: true, evidence: { facts: { 'query.total': { what: 'the column "total" that the query of "read/sum" gives', sort: 'decimal' } }, missing: [], wrong: [] } })
+    const before = look({ kind: 'columns', columns: [{ name: 'total', kind: 'decimal', type: 'decimal' }] })
+    expect(before).toEqual({ ok: true, evidence: { facts: {
+      query: { what: 'the query of "read/sum"', sort: 'query', names: { total: 'decimal' } },
+      'query field total': { what: 'the column "total" that the query of "read/sum" gives', sort: 'decimal', says: { type: 'decimal' } },
+    }, missing: [], wrong: [] } })
     expect(look({ kind: 'gone', message: 'The database has no such column: column "total" does not exist.', isTable: false })).toMatchObject({ evidence: { missing: [{ place: 'query', isWhole: false, instead: 'The database has no such column: column "total" does not exist.' }] } })
     expect(look({ kind: 'gone', message: 'x', isTable: true })).toMatchObject({ evidence: { missing: [{ isWhole: true }] } })
     expect(look({ kind: 'not_read', message: 'The database did not answer.' })).toEqual({ ok: false, why: 'The database did not answer.' })

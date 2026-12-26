@@ -63,7 +63,7 @@ describe('SQL Server', () => {
   const where = async (column: string, is: string, value?: unknown, input: JsonObject = {}, connection = 'warehouse') => idsOf(await read(table({ where: [{ column, is, ...(value !== undefined && { value: value as string }) }] }), input, { connection }))
 
   describe('what the watch over the business map learns', () => {
-    const need = (...tables: DatabaseNeed['tables']): DatabaseNeed => ({ kind: 'database', ref: 'warehouse', tables, hasQuery: false })
+    const need = (...tables: DatabaseNeed['tables']): DatabaseNeed => ({ kind: 'database', ref: 'warehouse', tables, query: null })
     const ORDERS = need({ table: 'shop.orders', columns: [{ name: 'order_no' }, { name: 'amount' }, { name: 'shipped_at' }, { name: 'placed_at' }, { name: 'open' }], key: ['order_no'] })
     const look = async (needs: DatabaseNeed[], queries: Record<string, JsonObject> = {}, connection = 'warehouse'): Promise<Extract<DatabaseLook, { ok: true }>> => {
       const seen = await shop.connector.look('sales', connection, { needs, queries: Object.entries(queries).map(([name, operation]) => ({ name, operation })) })
@@ -112,9 +112,9 @@ describe('SQL Server', () => {
         person: query('select order_no from shop.orders where buyer_mail = :person', { person: 'row_rules' }),
         kinds: query('select weight, [open], due, placed_at, photo, lines from shop.orders'),
       })
-      expect(queries.get('sums')).toEqual({ kind: 'columns', columns: [{ name: 'country', sort: 'text' }, { name: 'total', sort: 'decimal' }, { name: 'orders', sort: 'whole number' }, { name: 'last', sort: 'date-time without a zone' }] })
-      expect(queries.get('person')).toEqual({ kind: 'columns', columns: [{ name: 'order_no', sort: 'text' }] })
-      expect(queries.get('kinds')).toEqual({ kind: 'columns', columns: [{ name: 'weight', sort: 'number' }, { name: 'open', sort: 'true or false' }, { name: 'due', sort: 'date' }, { name: 'placed_at', sort: 'date-time' }, { name: 'photo', sort: 'binary' }, { name: 'lines', sort: 'whole number' }] })
+      expect(queries.get('sums')).toEqual({ kind: 'columns', columns: [{ name: 'country', kind: 'text', type: 'text' }, { name: 'total', kind: 'decimal', type: 'decimal' }, { name: 'orders', kind: 'integer', type: 'integer' }, { name: 'last', kind: 'moment', type: 'date-time without a zone' }] })
+      expect(queries.get('person')).toEqual({ kind: 'columns', columns: [{ name: 'order_no', kind: 'text', type: 'text' }] })
+      expect(queries.get('kinds')).toEqual({ kind: 'columns', columns: [{ name: 'weight', kind: 'decimal', type: 'measured number' }, { name: 'open', kind: 'boolean', type: 'boolean' }, { name: 'due', kind: 'date', type: 'date' }, { name: 'placed_at', kind: 'moment', type: 'date-time' }, { name: 'photo', kind: 'binary', type: 'binary' }, { name: 'lines', kind: 'integer', type: 'integer' }] })
     })
 
     test('what is gone in such a query, and the queries after it all the same', async () => {
@@ -123,7 +123,7 @@ describe('SQL Server', () => {
       expect(queries.get('table')).toEqual({ kind: 'gone', message: expect.stringContaining('shop.nothing'), isTable: true })
       // the account may not read it: that is no word about the query
       expect(queries.get('secret')).toEqual({ kind: 'not_read', message: 'The account of the connection may not read this table or one of its columns.' })
-      expect(queries.get('right')).toEqual({ kind: 'columns', columns: [{ name: 'one', sort: 'whole number' }] })
+      expect(queries.get('right')).toEqual({ kind: 'columns', columns: [{ name: 'one', kind: 'integer', type: 'integer' }] })
     })
 
     test('a look that fails says why, without a secret', async () => {

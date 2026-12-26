@@ -135,7 +135,7 @@ export class SourceWatch {
   private async lookWith(areaId: string, { kind, source }: SourceName, account: string, entries: readonly EntryInUse[], signal?: AbortSignal): Promise<Look> {
     const needOf = (entry: EntryInUse) => entry.needs.find((need) => need.kind === kind && need.ref === source)!
     if (kind === 'database') {
-      const queries = entries.filter(({ needs }) => needs.some((need) => need.kind === 'database' && need.ref === source && need.hasQuery))
+      const queries = entries.filter(({ needs }) => needs.some((need) => need.kind === 'database' && need.ref === source && need.query !== null))
       const answer = await this.deps.lookAtDatabase(areaId, account, { needs: entries.map((entry) => needOf(entry) as DatabaseNeed), queries: queries.map((entry) => ({ name: keyOf(entry), operation: entry.query! })) }, signal)
       if (!answer.ok) return answer
       const { now, queries: answers } = answer

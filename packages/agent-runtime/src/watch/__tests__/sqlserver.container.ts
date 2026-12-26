@@ -78,6 +78,18 @@ test('a query that a person wrote stops with its column, and what comes out of i
   expect(await w.round()).toMatchObject({ freed: 1, stopped: 0 })
 })
 
+test('a query with all columns of a table: only those that the read takes count, whatever capitals their names have', async () => {
+  const open = { title: 'Open bills', connection: 'erp', call: { query: 'select * from finance.invoices', limit: 10 }, source: { kind: 'database', ref: 'erp', place: 'finance.invoices' }, input: { type: 'object', properties: {} }, output: { type: 'array', items: { type: 'object', properties: { ID: { type: 'string' }, note: { type: 'string', nullable: true } }, required: ['ID'] } } }
+  w.packages = [withEntries(financePackage(), { objects: { invoice: null }, reads: { open } })]
+  expect(await w.round()).toMatchObject({ failed: 0, stopped: 0, asked: 0 })
+  await rename('total', 'net')
+  await shop.run('alter table finance.invoices alter column status int')
+  expect(await aDayLater()).toMatchObject({ failed: 0, stopped: 0, asked: 0 })
+  await rename('note', 'remark')
+  expect(await aDayLater()).toMatchObject({ failed: 0, stopped: 1, told: 1 })
+  expect(w.mails[0]!.text).toContain('The column "note" that the query of "Open bills" gives is gone. Perhaps it is "remark" now: that is new, and also "text".')
+})
+
 test('a database that does not answer is no change', async () => {
   await w.round()
   const right = shop.connections.erp!

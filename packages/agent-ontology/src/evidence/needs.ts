@@ -42,8 +42,8 @@ export interface DatabaseNeed {
   /** The name of the connection. */
   ref: string
   tables: TableNeed[]
-  /** The read has a query that a person wrote: the database is asked whether it still knows everything in it. */
-  hasQuery: boolean
+  /** The read has a query that a person wrote: the database is asked whether it still knows everything in it. This is what the read makes of its rows. */
+  query: { output: DataSchema } | null
 }
 export interface ServiceNeed {
   kind: 'service'
@@ -127,7 +127,7 @@ class Needs {
         const others = [...(call.where ?? []).map(({ column }) => column), ...(call.order ?? []).map(({ column }) => column), ...(typeof call.person === 'object' ? [call.person.column] : [])]
         const taken = Object.entries(call.columns).map(([field, name]): ColumnNeed => ({ name, ...(shapes[field] ? { shape: shapes[field] } : {}) }))
         this.table(connection, { table: call.table, columns: [...taken, ...others.map((name) => ({ name }))] })
-      } else if ('query' in call && !('method' in call)) this.database(connection).hasQuery = true
+      } else if ('query' in call && !('method' in call)) this.database(connection).query = { output }
       return
     }
     if ('method' in call && this.isKind(connection, 'http')) {
@@ -190,7 +190,7 @@ class Needs {
   private database(ref: string): DatabaseNeed {
     const known = this.all.find((one): one is DatabaseNeed => one.kind === 'database' && one.ref === ref)
     if (known) return known
-    const need: DatabaseNeed = { kind: 'database', ref, tables: [], hasQuery: false }
+    const need: DatabaseNeed = { kind: 'database', ref, tables: [], query: null }
     this.all.push(need)
     return need
   }

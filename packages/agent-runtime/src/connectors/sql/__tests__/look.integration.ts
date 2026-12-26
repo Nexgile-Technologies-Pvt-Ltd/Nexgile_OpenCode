@@ -1,15 +1,17 @@
 /** What the watch over the business map learns from a real PostgreSQL, with the account and the connections of the reads. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { databaseEvidence, type DatabaseNeed } from '@nexgile/agent-ontology/evidence'
+import { changesFor, databaseEvidence, type DatabaseNeed, type Facts } from '@nexgile/agent-ontology/evidence'
+import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../../contracts/index.ts'
+import { randomFrom } from '../../../testing/random.ts'
 import type { DatabaseLook } from '../index.ts'
-import { openShop, type Shop } from './world.ts'
+import { callOf, openShop, type Shop } from './world.ts'
 
 let shop: Shop
 beforeAll(async () => { shop = await openShop() })
 afterAll(() => shop.close())
 
-const need = (...tables: DatabaseNeed['tables']): DatabaseNeed => ({ kind: 'database', ref: 'warehouse', tables, hasQuery: false })
+const need = (...tables: DatabaseNeed['tables']): DatabaseNeed => ({ kind: 'database', ref: 'warehouse', tables, query: null })
 const ORDERS = need({ table: 'shop.orders', columns: [{ name: 'order_no' }, { name: 'tags' }, { name: 'shipped_at' }], key: ['order_no'] })
 const look = async (needs: DatabaseNeed[], queries: Record<string, JsonObject> = {}, connection = 'warehouse'): Promise<Extract<DatabaseLook, { ok: true }>> => {
   const seen = await shop.connector.look('sales', connection, { needs, queries: Object.entries(queries).map(([name, operation]) => ({ name, operation })) })
@@ -48,10 +50,10 @@ describe('a query that a person wrote', () => {
       lists: query('select tags, numbers, weight, open from shop.orders where order_no = any(:ids::text[])'),
       writes: query('select shop.write_log() as n'),
     })
-    expect(queries.get('sums')).toEqual({ kind: 'columns', columns: [{ name: 'country', sort: 'text' }, { name: 'total', sort: 'decimal' }, { name: 'orders', sort: 'whole number' }, { name: 'last', sort: 'date-time without a zone' }] })
+    expect(queries.get('sums')).toEqual({ kind: 'columns', columns: [{ name: 'country', kind: 'text', type: 'text' }, { name: 'total', kind: 'decimal', type: 'decimal' }, { name: 'orders', kind: 'integer', type: 'integer' }, { name: 'last', kind: 'moment', type: 'date-time without a zone' }] })
     expect(queries.get('person')).toMatchObject({ kind: 'columns' })
-    expect(queries.get('lists')).toEqual({ kind: 'columns', columns: [{ name: 'tags', sort: 'list of text' }, { name: 'numbers', sort: 'list of decimal' }, { name: 'weight', sort: 'number' }, { name: 'open', sort: 'true or false' }] })
-    expect(queries.get('writes')).toEqual({ kind: 'columns', columns: [{ name: 'n', sort: 'whole number' }] })
+    expect(queries.get('lists')).toEqual({ kind: 'columns', columns: [{ name: 'tags', kind: 'list', items: 'text', type: 'list of text' }, { name: 'numbers', kind: 'list', items: 'decimal', type: 'list of decimal' }, { name: 'weight', kind: 'decimal', type: 'measured number' }, { name: 'open', kind: 'boolean', type: 'boolean' }] })
+    expect(queries.get('writes')).toEqual({ kind: 'columns', columns: [{ name: 'n', kind: 'integer', type: 'integer' }] })
     expect((await shop.admin.query('select * from shop.log')).rows).toEqual([])
   })
   test('is looked at in a transaction that cannot write, also where the database works something out before it runs', async () => {
@@ -68,6 +70,66 @@ describe('a query that a person wrote', () => {
     expect(queries.get('secret')).toEqual({ kind: 'not_read', message: 'The account of the connection may not read this table or one of its columns.' })
     expect(queries.get('right')).toMatchObject({ kind: 'columns' })
   })
+})
+
+describe('what is told about a query is what its read notices', () => {
+  type Column = { name: string; kind: 'text' | 'integer' | 'numeric' | 'date' | 'boolean' }
+  const VALUES: Record<Column['kind'], string> = { text: "'open'", integer: '7', numeric: '12.50', date: "'2026-12-05'", boolean: 'true' }
+  const SHAPES: Record<Column['kind'], DataSchema> = { text: { type: 'string' }, integer: { type: 'integer' }, numeric: { type: 'string', format: 'decimal' }, date: { type: 'string', format: 'date' }, boolean: { type: 'boolean' } }
+  const KINDS = Object.keys(VALUES) as Column['kind'][]
+  /** The names of PostgreSQL are small without quotes, and the fields of an output have capitals. */
+  const FIELDS = ['orderId', 'total', 'holder', 'dueOn', 'isOpen', 'region']
+
+  /** A view with one row, and beside it a second one that `select a.*, b.*` puts next to it. */
+  const makeView = async (name: string, columns: readonly Column[]) => {
+    await shop.admin.query(`drop view if exists shop.${name}; create view shop.${name} as select ${columns.map((one) => `${VALUES[one.kind]}::${one.kind} as ${one.name}`).join(', ')}; grant select on shop.${name} to ${shop.reader}`)
+  }
+
+  test('a view gets other columns in 200 ways: the read fails or loses a field exactly when the entry is stopped, unless a column that it takes is of another sort', async () => {
+    const seen: Record<string, number> = {}
+    for (let seed = 1; seed <= 200; seed++) {
+      const { below, pick, shuffle } = randomFrom(seed)
+      const columns = shuffle(FIELDS).slice(0, 2 + below(4)).map((name): Column => ({ name, kind: pick(KINDS) }))
+      const taken = shuffle(columns).slice(0, 1 + below(columns.length))
+      const output: DataSchema = { type: 'object', properties: Object.fromEntries(taken.map(({ name, kind }) => [name, SHAPES[kind]])), required: taken.filter(() => below(2) === 0).map(({ name }) => name) }
+      const need: DatabaseNeed = { kind: 'database', ref: 'warehouse', tables: [], query: { output } }
+      const operation = query('select a.*, b.* from shop.first a cross join shop.second b')
+
+      const lookAndRead = async (before: Facts | null) => {
+        const { now, queries } = await look([need], { it: operation })
+        const found = databaseEvidence(need, now, 'It', queries.get('it')!)
+        if (!found.ok) throw new Error(found.why)
+        const answer = await shop.connector.read(callOf(operation, {}, { outputSchema: output as unknown as JsonObject }))
+        return { facts: found.evidence.facts, changes: changesFor(before, found.evidence), fields: answer.kind === 'done' ? Object.keys(answer.output as object).toSorted() : [answer.code] }
+      }
+      await makeView('first', columns)
+      await makeView('second', [{ name: 'rate', kind: 'numeric' }])
+      const first = await lookAndRead(null)
+      expect(first).toMatchObject({ changes: [], fields: taken.map(({ name }) => name).toSorted() })
+
+      const what = pick(['renamed', 'gone', 'other kind', 'new', 'moved', 'twice'])
+      const hit = pick(columns)
+      const rest = columns.filter((one) => one !== hit)
+      const other = pick(KINDS.filter((kind) => kind !== hit.kind))
+      if (what === 'renamed') await makeView('first', columns.map((one) => (one === hit ? { ...one, name: 'other_name' } : one)))
+      if (what === 'gone') await makeView('first', rest)
+      if (what === 'other kind') await makeView('first', columns.map((one) => (one === hit ? { ...one, kind: other } : one)))
+      if (what === 'new') await makeView('first', [{ name: 'brand_new', kind: other }, ...columns])
+      if (what === 'moved') await makeView('first', shuffle(columns))
+      if (what === 'twice') await makeView('second', [{ name: 'rate', kind: 'numeric' }, { name: hit.name, kind: hit.kind }])
+
+      const after = await lookAndRead(first.facts)
+      const isTaken = taken.includes(hit)
+      const isNoticed = JSON.stringify(after.fields) !== JSON.stringify(first.fields)
+      const isStopped = after.changes.some(({ effect }) => effect === 'broken')
+      const story = `${seed}: ${hit.name} (${hit.kind}) ${what}${isTaken ? '' : ', which is not taken'}`
+      expect(`${story}, stopped: ${isStopped}`).toBe(`${story}, stopped: ${isNoticed || (what === 'other kind' && isTaken)}`)
+      expect(after.changes.slice(1)).toEqual([])
+      const key = `${what}${isTaken ? '' : ' beside'}${isStopped ? ', stopped' : ''}`
+      seen[key] = (seen[key] ?? 0) + 1
+    }
+    expect(Object.keys(seen).toSorted()).toEqual(['gone beside', 'gone, stopped', 'moved', 'moved beside', 'new', 'new beside', 'other kind beside', 'other kind, stopped', 'renamed beside', 'renamed, stopped', 'twice beside, stopped', 'twice, stopped'])
+  }, 60_000)
 })
 
 test('the account of a read goes on after a look, and the names of the database do not depend on the settings of the account', async () => {

@@ -1,4 +1,5 @@
 /** From the rows of a database to the output of a read, as its schema names it. */
+import { columnsByField, nameTwice } from '@nexgile/agent-ontology/evidence'
 import { decimalProblem, fitData, pathText, type DataSchema } from '@nexgile/agent-spec/schema'
 import type { Json } from '../../contracts/index.ts'
 import { rounded } from '../numbers.ts'
@@ -24,18 +25,14 @@ const MIDNIGHT = /^\d{4}-\d\d-\d\d[ T]00:00:00(\.0+)?$/
 
 export function shapeRows({ columns, rows }: RawAnswer, schema: DataSchema | null, zone: { name: string; isGiven: boolean }): Shaped {
   const names = columns.map(({ name }) => name)
-  const twice = names.find((name, index) => name === '' || names.indexOf(name) !== index)
+  const twice = nameTwice(names)
   if (twice !== undefined) throw new SqlFailure('refused', 'bad_query', twice === '' ? 'A column of the query has no name. Give it the name of a field of the output with "as".' : `Two columns of the query have the name "${twice}".`)
 
   const row = schema?.type === 'array' ? schema.items : schema
   const fields = row?.type === 'object' ? row.properties : null
-  // PostgreSQL writes a name without quotes in small letters: orderId comes as orderid
-  const fieldOf = (name: string): string => {
-    if (!fields || Object.hasOwn(fields, name)) return name
-    const same = Object.keys(fields).filter((field) => field.toLowerCase() === name.toLowerCase())
-    return same.length === 1 ? same[0]! : name
-  }
-  const wanted = columns.map(({ name, kind }, index) => ({ index, kind, name, field: fieldOf(name) })).filter(({ field }) => !fields || Object.hasOwn(fields, field))
+  // the watch over the map asks in the same way, so that it knows what a read takes
+  const byField = fields && new Map([...columnsByField(Object.keys(fields), names)].map(([field, index]) => [index, field]))
+  const wanted = columns.flatMap(({ name, kind }, index) => (!byField ? [{ index, kind, name, field: name }] : byField.has(index) ? [{ index, kind, name, field: byField.get(index)! }] : []))
   if (fields) {
     const missing = Object.keys(fields).find((field) => row?.type === 'object' && row.required?.includes(field) && !wanted.some((column) => column.field === field))
     if (missing !== undefined) throw new SqlFailure('refused', 'bad_answer', `No column of this read gives the field "${missing}" of its output.`)
@@ -67,6 +64,7 @@ export function shapeRows({ columns, rows }: RawAnswer, schema: DataSchema | nul
     return data && data.nullable !== true ? undefined : null
   }
 
+  if (row && row.type !== 'object' && columns.length === 0) throw new SqlFailure('refused', 'bad_answer', 'This read gives no column at all.')
   const result: Json[] = rows.map((cells) => {
     // a list of single values, or one single value, comes from the first column
     if (row && row.type !== 'object') return read(cells[0] ?? null, columns[0]!.kind, columns[0]!.name, row) ?? null

@@ -20,6 +20,8 @@ export type ChangeCode =
   | 'other_sort'
   /** The service needs something that the entry does not send. */
   | 'new_input'
+  /** Two columns of a query have one name now, so that each read is refused. */
+  | 'twice'
   /** Something else about it is another one: see `Saying`. */
   | Saying
 

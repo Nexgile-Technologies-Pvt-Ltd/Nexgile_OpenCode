@@ -43,7 +43,7 @@ function tableAt(object: EntryContent, now: DatabaseNow, why: ReadonlyMap<string
   const found = tableFor(written, now.tables, now.engine)
   const table = found && (now.described.get(placeOf(found)) ?? null)
   if (found && found.readable && !table) return { result: notRun('table', why.get(placeOf(found)) ?? 'The database did not describe it.'), table: null }
-  const look = databaseEvidence({ kind: 'database', ref: '', tables: [{ table: written, columns, key: namesIn(object.key) }], hasQuery: false }, now, object.title)
+  const look = databaseEvidence({ kind: 'database', ref: '', tables: [{ table: written, columns, key: namesIn(object.key) }], query: null }, now, object.title)
   if (!look.ok) return { result: notRun('table', look.why), table: null }
   const { missing, wrong } = look.evidence
   const says = [...missing.map(({ what }) => `${what[0]!.toUpperCase()}${what.slice(1)} is not there.`), ...wrong.map(({ text }) => text)]

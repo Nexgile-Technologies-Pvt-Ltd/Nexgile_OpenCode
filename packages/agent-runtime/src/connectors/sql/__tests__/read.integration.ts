@@ -65,6 +65,17 @@ describe('a table with its columns', () => {
     expect(await where('open', 'equals', false)).toEqual(['r-2'])
   })
 
+  test('of two columns whose names differ in capitals alone, the one with the name of the field gives it, and of two others none does', async () => {
+    const owner = (text: string, ...required: string[]) => read(query(text), {}, { outputSchema: rows({ owner: { type: 'string' } }, required) })
+    for (const text of [`select 'right' as owner, 'wrong' as "OWNER"`, `select 'wrong' as "OWNER", 'right' as owner`]) expect(await owner(text)).toMatchObject({ kind: 'done', output: [{ owner: 'right' }] })
+    expect(await owner(`select 'one' as "Owner"`)).toMatchObject({ kind: 'done', output: [{ owner: 'one' }] })
+    expect(await owner(`select 'one' as "Owner", 'two' as "OWNER"`, 'owner')).toMatchObject({ kind: 'refused', code: 'bad_answer', message: 'No column of this read gives the field "owner" of its output.' })
+  })
+
+  test('a list of single values from a query without a column is refused, and is no error of the program', async () => {
+    expect(await read(query('select from shop.countries'), {}, { outputSchema: { type: 'array', items: text } })).toMatchObject({ kind: 'refused', code: 'bad_answer', message: 'This read gives no column at all.' })
+  })
+
   // what the check of a package says about these two is in packages/agent-spec/src/check/__tests__/never-fits.test.ts
   test('more rows than the output takes are refused whole, and so is a field that no column gives', async () => {
     const atMost = (maxItems: number) => ({ outputSchema: { ...ROWS, maxItems } })

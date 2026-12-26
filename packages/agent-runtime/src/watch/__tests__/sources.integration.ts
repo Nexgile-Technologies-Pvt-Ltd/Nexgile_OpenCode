@@ -67,6 +67,46 @@ describe('a look that finds nothing', () => {
   })
 })
 
+describe('a read with a query that a person wrote', () => {
+  /** `note` need not be there: without its column, the read goes on and leaves it out. */
+  const OPEN = { title: 'Open bills', connection: 'erp', call: { query: 'select * from finance.open_bills', limit: 10 }, source: { kind: 'database', ref: 'erp', place: 'finance.invoices' }, input: { type: 'object', properties: {} }, output: { type: 'array', items: { type: 'object', properties: { billId: { type: 'string' }, note: { type: 'string', nullable: true } }, required: ['billId'] } } }
+  const view = (columns: string) => alter(`drop view if exists finance.open_bills; create view finance.open_bills as select ${columns} from finance.invoices; grant select on finance.open_bills to ${w.shop.reader}`)
+  beforeEach(async () => {
+    await view('id as billid, note, status, total')
+    w.packages = [withEntries(financePackage(), { objects: { invoice: null }, reads: { open: OPEN } })]
+    expect(await w.round()).toEqual(NOTHING)
+    w.clock.forward(DAY)
+  })
+  test('stops when a view gives a column no more that it takes, says which one it may be now, and goes on when it is there again', async () => {
+    await view('id as billid, note as remark, status, total')
+    expect(await w.round()).toEqual({ ...NOTHING, stopped: 1, told: 1 })
+    expect(await outdated()).toEqual(['read/open'])
+    expect(w.mails[0]!.text).toContain('The column "note" that the query of "Open bills" gives is gone. Perhaps it is "remark" now: that is new, and also "text".')
+    await view('note, id as billid')
+    w.clock.forward(30 * MINUTE)
+    expect(await w.round()).toMatchObject({ freed: 1, stopped: 0 })
+  })
+  test('does not care what happens to the other columns of the view', async () => {
+    await view('id as billid, note, total::text as total, current_date as today')
+    expect(await w.round()).toEqual(NOTHING)
+    expect([await w.states(), await w.findings(), w.mails]).toEqual([[], [], []])
+  })
+  test('stops when two columns have one name, because then every read is refused', async () => {
+    w.packages = [withEntries(financePackage(), { objects: { invoice: null }, reads: { open: { ...OPEN, call: { query: 'select b.*, c.name from finance.open_bills b left join finance.customers c on c.id = b.billid', limit: 10 } } } })]
+    expect(await w.round()).toMatchObject({ stopped: 0, asked: 0 })
+    await view('id as billid, note, status as name')
+    w.clock.forward(DAY)
+    expect(await w.round()).toMatchObject({ stopped: 1, told: 1 })
+    expect(w.mails[0]!.text).toContain('Two columns that the query of "Open bills" gives have the name "name", so each read is refused.')
+  })
+  test('whose output has a field that its query never gave: the owner is asked, or the entry stops when the field has to be there', async () => {
+    const withField = (...required: string[]) => ({ ...OPEN, output: { ...OPEN.output, items: { ...OPEN.output.items, properties: { ...OPEN.output.items.properties, region: { type: 'string' } }, required } } })
+    w.packages = [withEntries(financePackage(), { objects: { invoice: null }, reads: { maybe: withField('billId'), never: withField('billId', 'region') } })]
+    expect(await w.round()).toMatchObject({ stopped: 1, asked: 1 })
+    expect(await outdated()).toEqual(['read/never'])
+  })
+})
+
 describe('a part that is gone or of another sort stops the entry at the next look', () => {
   test('a column with a new name: the owner reads the column, the entry and the three workflows', async () => {
     await w.round()

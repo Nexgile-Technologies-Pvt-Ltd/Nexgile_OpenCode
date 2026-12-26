@@ -1,12 +1,13 @@
 /** What a database says now about the tables and columns that an entry rests on. */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import { isUnique, placeOf, type ColumnDescription, type ColumnKind, type DatabaseEngine, type TableDescription, type TableName } from '../from-sql/describe.ts'
-import { kept, type Evidence, type Fact } from './change.ts'
+import { kept, type Change, type Evidence, type Fact } from './change.ts'
 import type { DatabaseNeed, TableNeed } from './needs.ts'
+import { columnsByField, nameTwice, takenFrom, type QueryColumn } from './query.ts'
 import { listed, sortOf } from './shape.ts'
 
 /** What the database says about a query that a person wrote, without running it. `gone`: it does not know a table or a column of it any more. */
-export type QueryAnswer = { kind: 'columns'; columns: { name: string; sort: string }[] } | { kind: 'gone'; message: string; isTable: boolean } | { kind: 'not_read'; message: string }
+export type QueryAnswer = { kind: 'columns'; columns: QueryColumn[] } | { kind: 'gone'; message: string; isTable: boolean } | { kind: 'not_read'; message: string }
 
 export interface DatabaseNow {
   engine: DatabaseEngine
@@ -69,8 +70,8 @@ export function databaseEvidence(need: DatabaseNeed, now: DatabaseNow, entry: st
     addTable(evidence, found.column === null ? one : { ...one, columns: [...one.columns, { name: found.column }] }, table, now)
   }
   if (query?.kind === 'not_read') return { ok: false, why: query.message }
-  if (query?.kind === 'columns') for (const { name, sort } of query.columns) evidence.facts[`query.${name}`] = { what: `the column "${name}" that the query of "${entry}" gives`, sort }
-  if (query?.kind === 'gone') evidence.missing.push({ place: 'query', what: `something that the query of "${entry}" reads`, instead: query.message, isWhole: query.isTable })
+  if (query?.kind === 'columns' && need.query) addQuery(evidence, need.query.output, query.columns, entry)
+  if (query?.kind === 'gone') evidence.missing.push({ place: QUERY, what: `something that the query of "${entry}" reads`, instead: query.message, isWhole: query.isTable })
   return { ok: true, evidence }
 }
 
@@ -93,7 +94,7 @@ function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: T
       continue
     }
     facts[own] = { what, sort: sortOfColumn(found), says: saysOfColumn(found) }
-    if (shape && !canHold(shape, found.kind)) wrong.push({ effect: 'broken', code: 'other_sort', place: own, text: `The entry has a ${sortOf(shape)} for ${what}, and there it is "${sortOfColumn(found)}".` })
+    if (shape && !canHold(shape, found.kind)) wrong.push(neverFits(own, shape, what, found))
   }
   const areThere = (names: readonly string[]) => names.every((name) => columnFor(name))
   if (need.key && areThere(need.key)) {
@@ -108,10 +109,35 @@ function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: T
   }
 }
 
+/** What a read takes from the answer to its query, and no other column: with `select *`, there can be many that nobody asked for. */
+function addQuery({ facts, missing, wrong }: Evidence, output: DataSchema, columns: readonly QueryColumn[], entry: string): void {
+  const names = columns.map(({ name }) => name)
+  const taken = takenFrom(output)
+  facts[QUERY] = { what: `the query of "${entry}"`, sort: 'query', names: Object.fromEntries(columns.map((one) => [one.name, sortOfColumn(one)])) }
+  const add = (place: string, what: string, shape: DataSchema, found: QueryColumn | undefined, isNeeded: boolean, others: readonly string[] = []): void => {
+    // a field that need not be there, and never was, can be meant so
+    if (!found) return void missing.push({ place, what, within: QUERY, isWhole: false, ...(isNeeded ? {} : { isUnproven: true }), ...(others.length > 1 ? { instead: `Several columns could be it now: ${others.map((name) => `"${name}"`).join(', ')}.` } : {}) })
+    facts[place] = { what, sort: sortOfColumn(found), says: { type: found.type } }
+    if (!canHold(shape, found.kind)) wrong.push(neverFits(place, shape, what, found))
+  }
+  if (taken.kind === 'first') add(`${QUERY} value`, `the first column that the query of "${entry}" gives`, taken.shape, columns[0], true)
+  else {
+    const byField = columnsByField(taken.fields.map(({ name }) => name), names)
+    for (const { name, shape, isNeeded } of taken.fields) add(`${QUERY} field ${name}`, `the column "${name}" that the query of "${entry}" gives`, shape, columns[byField.get(name) ?? -1], isNeeded, names.filter((other) => other.toLowerCase() === name.toLowerCase()))
+  }
+  const twice = nameTwice(names)
+  if (twice !== undefined) wrong.push({ effect: 'broken', code: 'twice', place: QUERY, text: twice === '' ? `A column that the query of "${entry}" gives has no name, so each read is refused.` : `Two columns that the query of "${entry}" gives have the name "${twice}", so each read is refused.` })
+}
+
+const neverFits = (place: string, shape: DataSchema, what: string, column: QueryColumn): Change => ({ effect: 'broken', code: 'other_sort', place, text: `The entry has a ${sortOf(shape)} for ${what}, and there it is "${sortOfColumn(column)}".` })
+
+/** The place of a query in the facts of its read. */
+const QUERY = 'query'
+
 const WORDS: Record<ColumnKind, string> = {
   text: 'text', integer: 'whole number', decimal: 'decimal', boolean: 'true or false', date: 'date', moment: 'date-time', time: 'time', uuid: 'id', json: 'json', binary: 'binary', list: 'list', other: 'other',
 }
-const sortOfColumn = ({ kind, items, type }: ColumnDescription): string => (kind === 'list' ? `list of ${WORDS[items ?? 'other']}` : kind === 'other' ? type : WORDS[kind])
+const sortOfColumn = ({ kind, items, type }: Pick<ColumnDescription, 'kind' | 'items' | 'type'>): string => (kind === 'list' ? `list of ${WORDS[items ?? 'other']}` : kind === 'other' ? type : WORDS[kind])
 
 const saysOfColumn = ({ type, nullable, choices, comment }: ColumnDescription): NonNullable<Fact['says']> => ({
   type,
