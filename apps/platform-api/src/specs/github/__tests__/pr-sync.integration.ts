@@ -19,7 +19,7 @@
  * pull request, the settings and their audit, and who may call them (AC18). Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { createDb, createJobQueue, type JobQueue } from '@nexgile/db'
 import { WorkItemDetail } from '@nexgile/platform-client'
 import { parseSpecMarkdown, readSpecTasks } from '@nexgile/spec-editor'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../../infra/dev/fake-github/server.ts'
@@ -707,6 +707,24 @@ describe('backfill, the PR comment and two organisations', () => {
     await deliver()
     await run(COMMENT_JOB)
     expect(comments()).toHaveLength(1)
+  })
+
+  test('AC13: GitHub takes longer than the database waits for a silent transaction: the comment is written, once', async () => {
+    const key = await newItem(project.ops, 'A slow host')
+    const number = await open(REPO.beta, `${key} slow`)
+    await deliver()
+    const { db } = env
+    const impatient = await createDb({ url: w.t.url, env: 'test', poolMax: 4, letGoMs: 1_000 })
+    const usual = gh.fault({ path: /\/comments/, status: 0, delayMs: 1_300 })
+    try {
+      env.db = impatient
+      expect((await run(COMMENT_JOB)).filter(Boolean)).toEqual([])
+      expect(gh.state.pull(REPO.beta, number)!.comments).toHaveLength(1)
+    } finally {
+      env.db = db
+      usual()
+      await impatient.close()
+    }
   })
 
   test('AC13: without pull requests write the comment is skipped and logged, and the sync goes on', async () => {

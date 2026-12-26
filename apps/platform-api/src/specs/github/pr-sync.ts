@@ -37,7 +37,7 @@ import { onSpecsActivity, type SpecsActivityEntry } from '../activity.ts'
 import type { WorkItemsContext } from '../work-items/service.ts'
 import { uuidArray } from '../work-items/rules.ts'
 import { applyPullRequest, connectedProjects, quotedTextArray, type ApplyResult, type SyncRepository } from './apply.ts'
-import { commentBody, writeMarkerComment, type CommentItem } from './comment.ts'
+import { commentBody, COMMENT_SILENCE_MS, writeMarkerComment, type CommentItem } from './comment.ts'
 import { listPullRequests, readPullRequest, type PullRequestNode } from './queries.ts'
 
 export const PR_SYNC_SUBSCRIBER = 'specs.pr-sync'
@@ -437,7 +437,7 @@ export async function refreshComment(env: PrSyncEnv, orgId: string, input: { rep
         return 'skipped'
       }
     },
-    { name: 'specs.pr_sync.comment_write' },
+    { name: 'specs.pr_sync.comment_write', silentMs: COMMENT_SILENCE_MS },
   )
 }
 

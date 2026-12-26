@@ -13,6 +13,8 @@ import { splitRepo } from './queries.ts'
 export const MARKER = '<!-- nexgile-specs-links -->'
 /** Comment pages read while looking for the marker (100 comments each). */
 export const COMMENT_PAGES = 10
+/** Who writes a comment holds the lock of its pull request while GitHub is asked, up to eleven calls of 10 s, and the database hears nothing meanwhile. */
+export const COMMENT_SILENCE_MS = 5 * 60_000
 
 export interface CommentItem {
   key: string

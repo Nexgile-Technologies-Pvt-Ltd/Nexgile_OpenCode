@@ -1470,6 +1470,12 @@ async function specsMade(c: ApplyContext, todo: readonly SpecImportFile[]): Prom
   )
 }
 
+/**
+ * The transaction with the lock of the import hears nothing while up to 2,000 files are read from the host and written in transactions of
+ * their own. For so long an instance that is gone keeps nobody from anything but another import or export of this repository.
+ */
+const APPLY_SILENCE_MS = 30 * 60_000
+
 export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Promise<SpecImport> {
   const loaded = await env.db.withOrg(
     input.orgId,
@@ -1593,7 +1599,7 @@ export async function applyImport(env: ApplyImportEnv, input: ApplyImport): Prom
       env.logger.info('An import was applied', { event: 'specs.repo.import_applied', import_id: row.id, files: byStatus, specs_created: c.createdSpecs, approvals: c.approvals })
       return importJson(finished as ImportRow, repo.fullName)
     },
-    { userId: input.actor.userId, name: 'specs.repo_sync.import.apply' },
+    { userId: input.actor.userId, name: 'specs.repo_sync.import.apply', silentMs: APPLY_SILENCE_MS },
   )
 }
 

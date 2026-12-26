@@ -24,6 +24,7 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { createDb } from '@nexgile/db'
 import { parseRequirementsMd } from '@nexgile/spec-model/ears'
 import { DEFAULT_REQUIREMENTS_STANDARD } from '@nexgile/spec-model/requirement-ids'
 import { readSkillFrontMatter } from '@nexgile/spec-model/skills'
@@ -832,6 +833,29 @@ describe('applying', () => {
     expect(await markdownOf(m.docs.requirements!)).toContain('Members sign in daily.')
     // the design document was applied once
     expect(await w.t.admin`select 1 from spec_document_versions where document_id = ${m.docs.design!} and kind = 'import'`).toHaveLength(2)
+  })
+
+  test('an apply that takes longer than the database waits for a silent transaction keeps its lock and ends well', async () => {
+    const m = await newProject()
+    host.push('main', { '.nexgile/steering/tech.md': '# Tech\n' })
+    const imp = await preview(m)
+    const impatient = await createDb({ url: w.t.url, env: 'test', poolMax: 4, letGoMs: 1_000 })
+    const other: unknown[] = []
+    const slow = Object.assign(Object.create(host) as InMemoryGitHostClient, {
+      readBlob: async (...asked: Parameters<InMemoryGitHostClient['readBlob']>) => {
+        await Bun.sleep(1_500)
+        // somebody else presses the same button after the second in which the server would have given the lock away
+        other.push(await apply(imp.id).catch((e) => e))
+        return host.readBlob(...asked)
+      },
+    })
+    try {
+      const done = await applyImport({ ...importEnv(), db: impatient, host: () => slow }, { orgId: A, importId: imp.id, actor: { userId: P.owner.userId, source: 'person' } })
+      expect([done.status, done.applied]).toEqual(['applied', ['.nexgile/steering/tech.md']])
+      expect(other).toMatchObject([{ code: 'export_running', details: { reason: 'import_running' } }])
+    } finally {
+      await impatient.close()
+    }
   })
 
   test('an export running: 409 export_running; a discarded import: 409, and it keeps no conflict text', async () => {
