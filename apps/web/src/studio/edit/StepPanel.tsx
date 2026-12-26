@@ -53,18 +53,21 @@ export const StepPanel = forwardRef<HTMLHeadingElement, StepPanelProps>(function
     { name: 'up', Icon: ArrowUp, act: () => onMove(-1), disabled: !up }, { name: 'down', Icon: ArrowDown, act: () => onMove(1), disabled: !down },
     { name: 'moveTo', Icon: MoveRight, act: onMoveTo, disabled: false }, { name: 'copy', Icon: CopyPlus, act: onCopy, disabled: false }, { name: 'remove', Icon: Trash2, act: onRemove, disabled: false },
   ] as const
+  const button = ({ name, Icon: Sign, act, disabled }: (typeof does)[number]) => (
+    // Where it cannot go it stays in the order of Tab, and says why
+    <button key={name} type="button" aria-disabled={disabled || undefined} disabled={isLocked} onClick={() => { if (!disabled) act(); else if (name === 'up' || name === 'down') setAsked({ id: step.id, name }) }} title={disabled ? t(name === 'up' ? 'studio.edit.step.upNot' : 'studio.edit.step.downNot') : undefined} className={`${PANEL_BUTTON} aria-disabled:opacity-50 ${name === 'moveTo' ? 'col-span-2' : name === 'remove' ? 'text-destructive' : ''}`} data-step-do={name}>
+      <Sign aria-hidden="true" className={`size-4 shrink-0 ${name === 'moveTo' ? 'rtl:rotate-180' : ''}`} />{t(`studio.edit.step.${name}`)}
+    </button>
+  )
   return (
     <Panel ref={heading} kind={<><Icon aria-hidden="true" className="size-4 shrink-0" />{kindWord(t, step)}</>} title={title} onClose={onClose} data-step-details={step.id} data-step-form="">
       <p className="text-secondary">{kindAbout(t, step)}</p>
       <div role="group" aria-label={t('studio.edit.step.label', { title })} className="grid min-w-0 grid-cols-2 gap-2 rounded-xl border border-border bg-sunken p-2">
-        {does.map(({ name, Icon: Sign, act, disabled }) => (
-          // Where it cannot go it stays in the order of Tab, and says why
-          <button key={name} type="button" aria-disabled={disabled || undefined} disabled={isLocked} onClick={() => { if (!disabled) act(); else if (name === 'up' || name === 'down') setAsked({ id: step.id, name }) }} title={disabled ? t(name === 'up' ? 'studio.edit.step.upNot' : 'studio.edit.step.downNot') : undefined} className={`${PANEL_BUTTON} aria-disabled:opacity-50 ${name === 'moveTo' ? 'col-span-2' : name === 'remove' ? 'text-destructive' : ''}`} data-step-do={name}>
-            <Sign aria-hidden="true" className={`size-4 shrink-0 ${name === 'moveTo' ? 'rtl:rotate-180' : ''}`} />{t(`studio.edit.step.${name}`)}
-          </button>
-        ))}
+        {does.slice(0, 2).map(button)}
+        {/* Right below the two that it is about: under the last row it would be below a phone's edge */}
+        <p role="status" className="col-span-2 px-1 text-label-sm text-secondary empty:sr-only" data-step-why-not="">{why}</p>
+        {does.slice(2).map(button)}
       </div>
-      <p role="status" className="-mt-2 text-label-sm text-secondary empty:sr-only" data-step-why-not="">{why}</p>
       <StepFindings step={step} isFolded />
       {tool !== null && <AllowIt editing={editing} who={{ part: 'workflows', id: partOfPath(path)?.id ?? '' }} tools={[tool]} />}
       {step.known === 'action' && <FourQuestions editing={editing} context={context} step={step} at={stepAt(picture, step)} path={path} onOpenThing={onOpenThing} onNewThing={onNewThing} />}

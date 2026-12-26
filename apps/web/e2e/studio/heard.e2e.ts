@@ -131,7 +131,7 @@ const readOut = async (page: Page): Promise<() => Promise<string[]>> => {
   return () => page.evaluate(() => (window as unknown as { said: string[] }).said)
 }
 
-test('one voice: what became of a press comes once, after the heading of what is there now', async ({ page, org }) => {
+test('one voice: what became of a press comes once, after the heading of what is there now', async ({ page, org, browserName }) => {
   const project = await makeProject(page.request, org, 'Refund a customer', example('refund'))
   await sendDrafts(page.request, org, project, [objectDraft('order', 'Order'), objectDraft('parcel', 'Parcel')])
   await page.goto(mapPath(org, project, { entry: { kind: 'object', id: 'order' } }))
@@ -149,7 +149,8 @@ test('one voice: what became of a press comes once, after the heading of what is
   await expect(page.locator('[data-map-total="1"]')).toBeVisible()
   await expect.poll(async () => (await heard()).at(-1)).toBe('1 entry')
 
-  // What gets the focus is read out with it, and not a second time
+  // What gets the focus is read out with it, and not a second time. In Firefox the voice reads it once: "Save" had the focus and goes away, and
+  // Orca goes on without a word then (`goesOnInSilence` in src/shell/voice.ts)
   await page.goto(codePath(org, project, REFUND))
   await cursorBehind(page, REFUND, 'id: refund')
   await page.keyboard.type(' # new')
@@ -158,5 +159,8 @@ test('one voice: what became of a press comes once, after the heading of what is
   const words = page.locator('[data-code-saved]')
   await expect(words).toBeFocused()
   const told = await words.innerText()
-  await holds(async () => (await then()).filter((sentence) => sentence.includes(told)), [], 1_500, 'what is read out a second time')
+  const byVoice = async () => (await then()).filter((sentence) => sentence.includes(told)).length
+  const times = browserName === 'firefox' ? 1 : 0
+  await expect.poll(byVoice).toBe(times)
+  await holds(byVoice, times, 1_500, 'how often the voice reads it out')
 })
