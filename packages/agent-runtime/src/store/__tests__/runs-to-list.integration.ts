@@ -8,6 +8,7 @@ import { readMigrationFiles, runMigrations } from '@nexgile/db/src/migrate.ts'
 import { createTestDatabase } from '@nexgile/db/src/testing.ts'
 import { withCredentials } from '@nexgile/db/src/url.ts'
 import * as store from '../index.ts'
+import { sqlOf } from '../internal.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 let t: TestStore
@@ -26,8 +27,9 @@ afterAll(async () => {
 const at = new Date('2026-12-05T09:00:00Z')
 const digest = (n: number): string => n.toString(16).padStart(64, '0')
 const inFinance = <T>(work: (tx: store.AreaTx) => Promise<T>): Promise<T> => t.store.inArea('finance', work)
-const addEvent = (runId: string, key: string) =>
-  inFinance((tx) => store.appendRunEvent(tx, runId, key, ({ number }) => ({ at, type: 'step.started', v: 1, actor: { kind: 'agent', id: 'reader' }, releaseDigest: 'r', details: { inline: {} }, digest: digest(number) })))
+const writeEvent = (tx: store.AreaTx, runId: string, key: string) =>
+  store.appendRunEvent(tx, runId, key, ({ number }) => ({ at, type: 'step.started', v: 1, actor: { kind: 'agent', id: 'reader' }, releaseDigest: 'r', details: { inline: {} }, digest: digest(number) }))
+const addEvent = (runId: string, key: string) => inFinance((tx) => writeEvent(tx, runId, key))
 const unlisted = async (): Promise<string[]> => (await inFinance((tx) => store.listRunRecordEnds(tx, { onlyUnlisted: true }))).map(({ runId }) => runId)
 
 /** A signed list with these runs, up to this event of each. */
@@ -62,20 +64,18 @@ test('a run is to be listed from its first event after a list on, until a list h
 
 test('the events of a run leave the indexes of the runs alone', async () => {
   const run = await addTestRun(t.store, 'finance', { releaseId })
-  await addEvent(run, 'the first one')
+  // The connection hands in its counts with the end of the transaction. Otherwise it does so some time later, and again later when another one is at it.
+  const addCounted = (key: string) => inFinance(async (tx) => { await writeEvent(tx, run, key); await sqlOf(tx)`select pg_stat_force_next_flush()` })
+  await addCounted('the first one')
   const updates = async () => {
-    // each connection hands its counts in when it has nothing to do, at the latest after a second
-    await Bun.sleep(1_100)
-    await Promise.all(Array.from({ length: 4 }, () => inFinance(async (tx) => { await store.getRun(tx, run); await Bun.sleep(20) })))
-    await Bun.sleep(100)
     const [row] = (await owner`select n_tup_upd::int as all, n_tup_hot_upd::int as light from pg_stat_user_tables where relname = 'runs'`) as [{ all: number; light: number }]
     return row
   }
   const before = await updates()
-  for (let i = 0; i < 100; i++) await addEvent(run, `event ${i}`)
+  for (let i = 0; i < 100; i++) await addCounted(`event ${i}`)
   const after = await updates()
   const [all, light] = [after.all - before.all, after.light - before.light]
-  // a count of before can come late
+  // one of the test before can come late
   expect(all).toBeGreaterThanOrEqual(100)
   // now and then a page is full, and the row moves to another one
   expect(all - light).toBeLessThan(10)
