@@ -121,6 +121,13 @@ where c.relkind in ('r', 'p') and n.nspname in (:ns) and :own_class and not exis
 
 -- ---- views -----------------------------------------------------------------------------------------------------------
 
+-- PostgreSQL locks each table that a view reads while it writes the view down, and keeps the lock until the transaction ends. A
+-- server has room for some thousands of locks, and shares them with the application. So the views are read in parts of 100, and
+-- each part gives its locks back: that is what going back to the savepoint does. It changes nothing else.
+\set ON_ERROR_ROLLBACK off
+\set LAST_ERROR_MESSAGE ''
+savepoint views;
+select $part$
 select '@@ ' || json_build_object('kind', case c.relkind when 'v' then 'view' else 'materialized view' end, 'schema', n.nspname, 'name', c.relname) || E'\n|' || replace(concat_ws(E'\n',
   'create ' || case c.relkind when 'v' then 'or replace view ' else 'materialized view ' end || c.oid::regclass || coalesce(' with (' || array_to_string(c.reloptions, ', ') || ')', '') || E' as\n' || pg_get_viewdef(c.oid, true),
   'comment on ' || case c.relkind when 'v' then 'view ' else 'materialized view ' end || c.oid::regclass || ' is ' || quote_literal(obj_description(c.oid, 'pg_class')) || ';',
@@ -130,9 +137,20 @@ select '@@ ' || json_build_object('kind', case c.relkind when 'v' then 'view' el
   (select string_agg(pg_get_ruledef(r.oid), E'\n' order by r.rulename::text collate "C") from pg_rewrite r where r.ev_class = c.oid and r.rulename <> '_RETURN')
 ), E'\n', E'\n|')
 from pg_class c join pg_namespace n on n.oid = c.relnamespace
-where c.relkind in ('v', 'm') and n.nspname in (:ns) and :own_class
-order by n.nspname::text collate "C", c.relname::text collate "C";
-\if :ERROR
+where c.oid in ($part$ || string_agg(v.oid::text, ', ') || $part$)
+order by n.nspname::text collate "C", c.relname::text collate "C"
+$part$, 'rollback to savepoint views'
+from (
+  select c.oid, (row_number() over (order by n.nspname::text collate "C", c.relname::text collate "C") - 1) / 100 as part
+  from pg_class c join pg_namespace n on n.oid = c.relnamespace
+  where c.relkind in ('v', 'm') and n.nspname in (:ns) and :own_class
+) v
+group by v.part
+order by v.part \gexec
+rollback to savepoint views;
+\set ON_ERROR_ROLLBACK on
+select :'LAST_ERROR_MESSAGE' <> '' as a_part_failed \gset
+\if :a_part_failed
   select '@@ ' || json_build_object('missing', 'view', 'reason', :'LAST_ERROR_MESSAGE');
 \endif
 select count(*) filter (where c.relkind = 'v') as n_view, count(*) filter (where c.relkind = 'm') as n_matview

@@ -75,6 +75,11 @@ Any login that may connect: PostgreSQL lets everyone read its catalogue. If some
 kind that cannot be read is named in the file. Jobs of the extension `pg_cron` are written when it is installed and the
 login may read `cron.job`.
 
+The script reads the views a hundred at a time, because PostgreSQL locks the tables of a view while it writes the view down
+(with the weakest lock, which stops no reading and no writing) and has room for some thousands of locks only. A table that
+somebody holds for more than ten seconds, for example while it is altered, costs the views of its hundred: the file has the
+others and says why these are missing. Run the script again then.
+
 ### Db2
 
 ```sql
