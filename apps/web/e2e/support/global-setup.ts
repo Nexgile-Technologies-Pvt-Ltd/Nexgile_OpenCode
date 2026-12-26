@@ -73,7 +73,15 @@ export default async function globalSetup(): Promise<void> {
   const deadline = Date.now() + 120_000
   while (!seedsDone() && Date.now() < deadline) await new Promise(r => setTimeout(r, 1000))
   if (!seedsDone()) throw new Error('The local stack has not seeded its people and organisations (infra/.data/seeded.json): see bun run cloud:status and infra/.data/logs/')
-  const status = spawnSync('bun', ['run', 'cloud:status'], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60_000 })
+  // A development server that has just started compiles whole areas of the app at once and answers nobody for some seconds
+  // meanwhile, so a service counts as not healthy only when it stays so.
+  const cloudStatus = () => spawnSync('bun', ['run', 'cloud:status'], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60_000 })
+  const settled = Date.now() + 60_000
+  let status = cloudStatus()
+  while (status.status !== 0 && Date.now() < settled) {
+    await new Promise(r => setTimeout(r, 2000))
+    status = cloudStatus()
+  }
   if (status.status !== 0) {
     throw new Error(`bun run cloud:status says a service of the local stack is not healthy:\n${status.stdout}${status.stderr}`)
   }

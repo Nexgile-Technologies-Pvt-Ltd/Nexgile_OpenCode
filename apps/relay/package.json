@@ -9,7 +9,7 @@
   "scripts": {
     "start": "bun run src/main.ts run",
     "build": "bun scripts/build.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "NODE_OPTIONS=--max-old-space-size=8192 tsc --noEmit",
     "test": "bun test",
     "lint": "eslint src/"
   },
