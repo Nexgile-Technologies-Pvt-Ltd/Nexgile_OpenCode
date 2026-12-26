@@ -1619,6 +1619,36 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     scrollToTurnIndex(targetTurnIndex)
   }, [assistantTurnIndexByMessageId, scrollToTurnIndex])
 
+  /**
+   * A chat that was just opened goes on drawing (slides, previews of cards): that pushes what the person was taken to off
+   * the screen, or takes the chat back to its end before a smooth scroll has left it. Brings the element back while they
+   * settle, unless the person has scrolled meanwhile. `whole`: all of it is to be seen, not a part.
+   */
+  const keepInView = useCallback((find: () => Element | null, whole: boolean) => {
+    let touched = false
+    const stop = () => { touched = true }
+    window.addEventListener('wheel', stop, { once: true, passive: true })
+    window.addEventListener('keydown', stop, { once: true })
+    const timers = [400, 900, 1600].map(delay => setTimeout(() => {
+      if (touched) return
+      const element = find()
+      const viewport = scrollViewportRef.current
+      if (!element || !viewport) return
+      const rect = element.getBoundingClientRect()
+      const view = viewport.getBoundingClientRect()
+      const off = whole ? rect.top < view.top || rect.bottom > view.bottom : rect.bottom <= view.top || rect.top >= view.bottom
+      if (off) {
+        element.scrollIntoView({ block: 'center' })
+        endFollow.jumped(viewport)
+      }
+    }, delay))
+    setTimeout(() => {
+      timers.forEach(clearTimeout)
+      window.removeEventListener('wheel', stop)
+      window.removeEventListener('keydown', stop)
+    }, 2000)
+  }, [endFollow])
+
   // Open in chat from an artifact saved from an answer (ART-31): bring that answer into view and
   // ring it for a moment
   const [scrollTarget, setScrollTarget] = useAtom(chatScrollTargetAtom)
@@ -1628,8 +1658,11 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     if (!scrollTarget || !session || scrollTarget.sessionId !== session.id) return
     if (scrollTarget.messageId) {
       if (!assistantTurnIndexByMessageId.has(scrollTarget.messageId)) return
-      scrollToFollowUpTurn({ messageId: scrollTarget.messageId, annotationId: '' })
-      setScrolledTo(scrollTarget.messageId)
+      const { messageId } = scrollTarget
+      scrollToFollowUpTurn({ messageId, annotationId: '' })
+      const turn = allTurns[assistantTurnIndexByMessageId.get(messageId)!]
+      keepInView(() => (turn ? turnRefs.current.get(getTurnKey(turn)) ?? null : null), false)
+      setScrolledTo(messageId)
       setScrollTarget(null)
       return
     }
@@ -1644,34 +1677,15 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
       ? `[data-testid="artifact-card"][data-artifact-id="${CSS.escape(scrollTarget.artifactId)}"]${scrollTarget.version ? `[data-artifact-version="${scrollTarget.version}"]` : ''}`
       : undefined
     scrollToTurnIndex(answerIndex, { lastIndex, within: card })
-    // Cards above it draw their previews after this and push it down: bring it back while they
-    // settle, unless the person has scrolled meanwhile
     if (card) {
-      let touched = false
-      const stop = () => { touched = true }
-      window.addEventListener('wheel', stop, { once: true, passive: true })
-      window.addEventListener('keydown', stop, { once: true })
-      const timers = [400, 900, 1600].map(delay => setTimeout(() => {
-        if (touched) return
-        let element: Element | null = null
-        for (let index = answerIndex; index <= lastIndex && !element; index++) {
+      keepInView(() => {
+        for (let index = answerIndex; index <= lastIndex; index++) {
           const turn = allTurns[index]
-          element = turn ? turnRefs.current.get(getTurnKey(turn))?.querySelector(card) ?? null : null
+          const found = turn ? turnRefs.current.get(getTurnKey(turn))?.querySelector(card) : null
+          if (found) return found
         }
-        const viewport = scrollViewportRef.current
-        if (!element || !viewport) return
-        const rect = element.getBoundingClientRect()
-        const view = viewport.getBoundingClientRect()
-        if (rect.top < view.top || rect.bottom > view.bottom) {
-          element.scrollIntoView({ block: 'center' })
-          endFollow.jumped(viewport)
-        }
-      }, delay))
-      setTimeout(() => {
-        timers.forEach(clearTimeout)
-        window.removeEventListener('wheel', stop)
-        window.removeEventListener('keydown', stop)
-      }, 2000)
+        return null
+      }, true)
     }
     // Ring the turn's answer for a moment, as a search match is
     let ring: string | undefined
@@ -1681,7 +1695,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     }
     if (ring) setScrolledTo(ring)
     setScrollTarget(null)
-  }, [scrollTarget, session, allTurns, assistantTurnIndexByMessageId, scrollToFollowUpTurn, scrollToTurnIndex, setScrollTarget])
+  }, [scrollTarget, session, allTurns, assistantTurnIndexByMessageId, scrollToFollowUpTurn, scrollToTurnIndex, keepInView, setScrollTarget])
   useEffect(() => {
     if (!scrolledTo) return
     const timer = setTimeout(() => setScrolledTo(null), 2400)
