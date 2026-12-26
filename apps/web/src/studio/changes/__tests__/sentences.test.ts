@@ -228,6 +228,14 @@ describe('values in the format of the person', () => {
     expect(said(change('entry.source', 'changed', { before: [source], after: [{ ...source, place: 'page 5' }] }))).toBe('It now comes from the document refunds.pdf, page 5. It came from the document refunds.pdf, page 4.')
   })
 
+  test('the answer of a test in which somebody gives a file says its name and its text (#1691)', () => {
+    const answer = { step: 'ask', by: 'role:finance-lead', value: { letter: { name: 'letter.pdf', text: 'The lamp arrived broken.' }, note: 'by post' } }
+    const added = said(change('test.answers', 'added', { part: 'tests', file: 'tests/a.yaml', after: [answer] }))
+    for (const words of ['letter.pdf', 'The lamp arrived broken.', 'by post', 'ask', 'finance-lead']) expect(added).toContain(words)
+    expect(added).not.toMatch(RAW)
+    const changed = said(change('test.answers', 'changed', { part: 'tests', file: 'tests/a.yaml', before: [answer], after: [{ ...answer, value: { letter: { name: 'photo.jpg' } } }] }))
+    for (const words of ['letter.pdf', 'photo.jpg']) expect(changed).toContain(words)
+  })
   test('two values that look the same in words are shown as they stand in the file', () => {
     expect(said(change('approval.when', 'changed', { before: 'decimal(${input.amount}) > 500', after: '${input.amount} > 500' }))).toBe('An approval is now needed ${input.amount} > 500. It was needed decimal(${input.amount}) > 500.')
     expect(said(change('row.then', 'changed', { before: 5, after: '5' }))).toMatch(/now "?5"?\. It was 5\./)

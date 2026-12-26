@@ -12,6 +12,7 @@ import { checkData, withNulls } from '../../schema/data-check.ts'
 import type { DataSchema } from '../../schema/data.ts'
 import { PACKAGE_LIMITS } from '../../schema/limits.ts'
 import type { AgentPackage } from '../../schema/package.ts'
+import { TestFileSchema, withFilesAs, withTextsAsFiles } from '../../schema/test-files.ts'
 import type { PackageTest } from '../../schema/tests.ts'
 import type { Json } from '../../schema/values.ts'
 import { checkRule, evaluateRule } from '../../tables/index.ts'
@@ -104,6 +105,7 @@ export async function readPastCases(pkg: AgentPackage, file: PastFile, reading: 
       const [input, decision, start] = [withNulls(tested.input, read(reading.input, tested.input)), read(reading.decision, tested.decision), reading.start ? read(reading.start, null) : null]
       const [wrong] = checkData(tested.input, input)
       if (wrong) throw new NotUsable('does_not_fit', `${wrong.path.length > 0 ? `"${wrong.path.join('.')}": ` : ''}${wrong.message}`)
+      if (reading.tests.kind !== 'rule') needsFitting(tested.input, input)
       // a decision may have fewer fields than the output, and each of them has to be possible
       for (const [name, value] of Object.entries(decision)) {
         const [bad] = checkData(tested.decision.properties[name]!, value)
@@ -161,6 +163,15 @@ function notesOf(tested: Tested, reading: PastReading, cases: readonly PastCase[
 }
 
 // ── One row ─────────────────────────────────────────────────────────────────
+
+/** A table has the text of a file, and the test gives a file with this text. */
+function needsFitting(shape: DataSchema, input: JsonFields): void {
+  withFilesAs(shape, withTextsAsFiles(shape, input), (file, path) => {
+    const [bad] = TestFileSchema.safeParse(file).error?.issues ?? []
+    if (bad) throw new NotUsable('does_not_fit', `"${path.join('.')}": ${bad.message}`)
+    return file
+  })
+}
 
 /** Puts values at their places: `customer.country`, `ledgerly.invoices.0.amount`. A value that is not there leaves its place out. */
 function build(fields: Record<string, From>, read: (from: From, at: string[]) => Json | undefined): JsonFields {
@@ -301,7 +312,7 @@ export function testOfPastCase(pkg: AgentPackage, tests: PastReading['tests'], p
     [tests.kind]: tests.id,
     ...(day !== null && { at: noon(day) }),
     ...(past.start !== null && { start: past.start }),
-    input: past.input,
+    input: tests.kind === 'rule' ? past.input : withTextsAsFiles(tested.input, past.input),
     expect: { ...(isWorkflow && typeof result === 'string' && { result }), ...(expressions.length > 0 && { output: expressions }) },
   } as PackageTest
 }

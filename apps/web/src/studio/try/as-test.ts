@@ -3,10 +3,11 @@
  * what has to come of it again. What the business systems hold before it, no try can know: the person says it in `start`.
  */
 import { writeFile, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
-import { byPlace, filePath, walkSteps, type PackageTest } from '@nexgile/agent-spec/schema'
+import { byPlace, filePath, walkSteps, withTextsAsFiles, type Json, type PackageTest } from '@nexgile/agent-spec/schema'
 import type { TryStep } from '@nexgile/agent-spec/studio-link'
 import type { StudioTry } from '@nexgile/platform-client'
 import { stepIdOf } from './standing'
+import { thingOf } from './start'
 import type { SeenTry } from './try-store'
 
 export interface MadeTest {
@@ -84,8 +85,9 @@ export function testOf({ model, files }: { model: PackageModel; files: PackageFi
   const { try: one, steps } = seen
   const id = idFrom(title, (name) => files.has(filePath('tests', name)))
   const { answers, isInner } = answersOf(steps, seen, byPlace(model.workflows, one.start.id))
+  const shape = thingOf(model, one.start)?.input
   const test: PackageTest = {
-    id, title, [one.start.kind]: one.start.id, at: one.startedAt.replace(/\.\d+Z$/, 'Z'), input: input as PackageTest['input'], ...(answers.length > 0 && { answers }), expect: expectOf(model, one, steps),
+    id, title, [one.start.kind]: one.start.id, at: one.startedAt.replace(/\.\d+Z$/, 'Z'), input: (shape ? withTextsAsFiles(shape, input as Json) : input) as PackageTest['input'], ...(answers.length > 0 && { answers }), expect: expectOf(model, one, steps),
   }
   const written = writeFile('tests', id, test)
   return { path: filePath('tests', id), text: written.ok ? { ok: true, text: NOTE + written.text } : { ok: false, problem: written.problems[0]!.message }, hasInnerAnswers: isInner }

@@ -33181,6 +33181,7 @@
   "studio.try.input.kind": "This does not fit.",
   "studio.try.input.list": "A list, as JSON: [\"one\", \"two\"].",
   "studio.try.input.missing": "This is needed.",
+  "studio.try.input.noFile": "A try takes no file. Write what stands in it: the agent gets it in this field, and a test made from this try has it as a file.",
   "studio.try.input.noGroup": "An input is a group of fields: { \"name\": \"value\" }.",
   "studio.try.input.none": "It takes no input.",
   "studio.try.input.notJson": "This is no JSON. Look for a missing quote, comma or bracket.",

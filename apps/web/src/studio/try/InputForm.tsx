@@ -113,14 +113,16 @@ function InputField({ id, field, canStayEmpty, value, wrong, disabled, onChange 
   const { type, values, title } = field
   const choices = type === 'boolean' ? [['true', t('studio.tests.value.yes')], ['false', t('studio.tests.value.no')]] : values.map((one) => [one, one])
   const isList = type === 'array' || type === 'object'
-  const isText = type === 'string' && choices.length === 0
-  const described = [isList && `${id}-hint`, wrong && `${id}-wrong`].filter(Boolean).join(' ') || undefined
+  const isFile = type === 'file'
+  const isText = (type === 'string' && choices.length === 0) || isFile
+  const described = [(isList || isFile) && `${id}-hint`, wrong && `${id}-wrong`].filter(Boolean).join(' ') || undefined
   const common = { id, disabled, 'aria-invalid': wrong ? true : undefined, 'aria-required': !canStayEmpty || undefined, 'aria-describedby': described, 'data-input-field': field.id } as const
   const change = (event: { target: { value: string } }) => onChange(event.target.value)
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={id} className={`${LABEL} wrap-anywhere`}><span dir="auto">{title}</span>{canStayEmpty && <span className="font-normal"> {t('studio.try.input.optional')}</span>}</label>
       {isList && <p id={`${id}-hint`} className="text-label-sm text-secondary">{t(type === 'array' ? 'studio.try.input.list' : 'studio.try.input.group')}</p>}
+      {isFile && <p id={`${id}-hint`} className="text-label-sm text-secondary" data-no-file="">{t('studio.try.input.noFile')}</p>}
       {choices.length > 0 ? (
         <select {...common} value={value} onChange={change} className={`${FIELD} h-9 w-full`}>
           <option value="">{t('studio.tests.value.choose')}</option>

@@ -282,6 +282,13 @@ describe('a test case of a try', () => {
     const { package: { model } } = testIn(made({ try: tried({ ...DONE, start: { kind: 'agent', id: 'letter-reader' } }), steps: [step({ key: 'agent', id: 'letter-reader', kind: 'agent' })], said: [] }))
     expect(model.tests['lamp-arrived-broken']).toMatchObject({ agent: 'letter-reader', input: INPUT, expect: { state: 'done' } })
   })
+  test('gives a file in its input: with the text that the person wrote, because a try takes no file', () => {
+    const agent = REFUND.package.model.agents['letter-reader']!
+    const takesFile = { ...REFUND.package, model: { ...MODEL, agents: { ...MODEL.agents, 'letter-reader': { ...agent, input: { ...agent.input!, properties: { letter: { type: 'string', format: 'file' } } } } } } } as typeof REFUND.package
+    const of = (input: object) => testOf(takesFile, seen({ try: tried({ ...DONE, start: { kind: 'agent', id: 'letter-reader' } }), said: [] }), input, 'A letter')
+    expect(testIn(of({ letter: 'The lamp arrived broken.' })).package.model.tests['a-letter']!.input as object).toEqual({ letter: { name: 'letter.txt', text: 'The lamp arrived broken.' } })
+    expect(testIn(of({ letter: { name: 'letter.pdf', text: 'Broken.' } })).package.model.tests['a-letter']!.input as object).toEqual({ letter: { name: 'letter.pdf', text: 'Broken.' } })
+  })
   test('the end and the answers of a workflow inside do not count as its own without a word', () => {
     const inner = made({ steps: [step({ key: 'pay>book', id: 'book', asks: [approval({}, { state: 'given' })] }), step({ key: 'pay>booked', id: 'booked', kind: 'end' })] })
     expect(inner.hasInnerAnswers).toBe(true)

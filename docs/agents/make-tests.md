@@ -104,6 +104,7 @@ CSV or JSON, up to 20 MB, 10,000 rows and 200 columns.
 | JSON | A list, an object that holds one list, or one case in each line. The fields of an inner object have names with dots: `customer.country` |
 | A formula, or an error such as `#REF!` | Nothing is ever calculated: the row is not used, and says why. `="00123"`, with which programs protect leading zeros, is read as `00123` |
 | Amounts and days | A person confirms how the file writes them: `1.234,56` or `1,234.56`, `31.12.2026` or `12/31/2026`. A proposal is made from the values; where they do not tell, such as in `26/12/31`, the person is asked. A sign or a short word for the currency may stand beside an amount: `₹12,34,567.00`, `5,00 zł`, `(5.00 USD)`. An amount in another currency than that of the field is refused. A moment without a zone is one of UTC |
+| A file that somebody gave | The column holds its text, of at most 100,000 characters. The test of an agent or a workflow [gives a file](package-format.md#a-file-in-a-test) with this text, `letter.txt` for the field `letter` |
 
 **Each row that gives no case has a reason**, with its line in the file and its column: `broken`, `empty`, `formula`, `not_readable`,
 `does_not_fit` or `older_rule`. No row is left out in silence.

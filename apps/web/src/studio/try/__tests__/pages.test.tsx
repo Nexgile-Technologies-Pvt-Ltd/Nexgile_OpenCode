@@ -6,6 +6,7 @@ import { I18nextProvider } from 'react-i18next'
 import type { StudioTryLook } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
+import type { ObjectData } from '@nexgile/agent-spec/schema'
 import type { TryStep } from '@nexgile/agent-spec/studio-link'
 import { errorAnswer, fakeFetch, IDS } from '../../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../../shell/platform'
@@ -138,6 +139,15 @@ describe('the form of the input', () => {
     expect(words(file)).toContain('From big <i>.json, 5.0 MB.')
     expect(file).toContain('data-drop-file')
     expect(file.length).toBeLessThan(5_000)
+  })
+  test('for a file: that a try takes none, and room for its words', () => {
+    const takesFile: ObjectData = { type: 'object', required: ['letter'], properties: { letter: { type: 'string', format: 'file', title: 'The letter' }, note: { type: 'string' } } }
+    const page = show({ schema: takesFile, fields: fieldPlaces(takesFile), draft: { as: 'fields', typed: { letter: 'It broke.' } } })
+    const id = /<textarea[^>]*id="([^"]+-letter)"[^>]*>It broke\.</.exec(page)![1]
+    expect(page).toMatch(new RegExp(`<p id="${id}-hint"[^>]*data-no-file`))
+    expect(page).toContain(`aria-describedby="${id}-hint"`)
+    expect(page.match(/data-no-file/g)).toHaveLength(1)
+    expect(words(page)).toContain('A try takes no file. Write what stands in it')
   })
   test('nothing to type in', () => expect(show({ schema: { type: 'object', properties: {} }, fields: [] })).toContain('data-no-input'))
 })

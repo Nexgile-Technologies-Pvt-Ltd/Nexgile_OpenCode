@@ -59,3 +59,7 @@ export function withFilesAs(shape: DataSchema, value: Json, change: (file: Json,
   if (shape.type !== 'object' || typeof value !== 'object' || Array.isArray(value)) return value
   return Object.fromEntries(Object.entries(value).map(([name, one]) => [name, Object.hasOwn(shape.properties, name) ? withFilesAs(shape.properties[name]!, one, change, [...path, name]) : one]))
 }
+
+/** Settled cases and the fields of a try have only the text of a file. For a test, the text in the field `letter` is that of a "letter.txt". */
+export const withTextsAsFiles = (shape: DataSchema, value: Json): Json =>
+  withFilesAs(shape, value, (file, path) => (typeof file === 'string' ? { name: `${path.findLast((part) => typeof part === 'string') ?? 'file'}.txt`, text: file } : file))

@@ -37,7 +37,8 @@ The address of a try can be sent to a colleague. Both see the same steps while t
 
 ### What it does not do
 
-- A question that needs a file cannot be answered in a try.
+- A try takes no file, so a question that needs one cannot be answered in it. In the input, a field for a file takes what stands in the file: the
+  agent gets these words in the field, and the test made from the try gives them as a file, `letter.txt` for the field `letter`.
 - A try that went on from a step gives a test of the whole workflow, from its beginning. So the test also has the answers and the actions of the tries
   before it, as far as they were taken over. When such a try is deleted, the page says what is missing. An input that you changed for the step is not
   in the test.

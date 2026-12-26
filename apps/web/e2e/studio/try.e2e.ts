@@ -6,7 +6,7 @@
  *   test case made of it.
  * - A question of the package, a no with its reason, and another start from a step with another input. A test case of a try that began in the
  *   middle. Several letters at the same time.
- * - Up to four models side by side. Stopped from the page. An input of 5 MB. A newer version while it runs.
+ * - An agent that reads a file, which no try takes. Up to four models side by side. Stopped from the page. An input of 5 MB. A newer version while it runs.
  * - No Runtime, one that is too old or away, one that refuses; two people with one try; a viewer; another organisation.
  * - Somebody without a Runtime, in the test Runtime of ours: the real program, a scripted model and a made-up finance system. There, too, an
  *   agent whose helper needs an approval.
@@ -297,6 +297,34 @@ test('a test case of a try that went on in the middle has the answers from befor
   await expect(dialog.locator('[data-from-middle="gone"]')).toContainText('the try before it is not there any more')
   await expect(text).toContainText('step: book')
   await expect(text).not.toContainText('is-it-right')
+})
+
+test('an agent that reads a file: its field says that a try takes none, and the test case gives the words as a file', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refund a customer', example('refund').map((file) => ({ ...file, content: file.content.replace('letter: { type: string, maxLength: 20000 }', 'letter: { type: string, format: file, title: The letter }') })))
+  const runtime = await TryRuntime.connect(page.request, org, 'Berlin')
+  await page.goto(triesPath(org, project))
+  await page.locator('[data-try-what]').selectOption({ label: 'Reads the letter of the customer' })
+  await expect(field(page, 'letter')).toHaveAccessibleDescription(en('studio.try.input.noFile'))
+  await fill(page)
+  await expectAccessible(page)
+  await shot(page, 'file-in-input')
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expectNoSidewaysScroll(page, 'the field for a file at 320 px')
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await startButton(page).click()
+  await expect(page.locator('[data-try-state="waiting"]')).toBeVisible()
+  const [order] = await runtime.take()
+  expect(order).toMatchObject({ start: { agent: 'letter-reader' }, input: { invoiceId: 'INV-7', letter: LETTER } })
+  await runtime.end(order!.id, result({ output: value({ amount: '1200.00', reason: 'broken' }) }))
+  await page.locator('[data-make-test]').click()
+  const dialog = page.locator('[data-settings-dialog="studio-try-test"]')
+  await expect(dialog.locator('pre')).toContainText('name: letter.txt')
+  await expect(dialog.locator('pre')).toContainText(LETTER)
+  await dialog.getByLabel(en('studio.try.test.name')).fill('A letter as a file')
+  await dialog.locator('[data-save-test]').click()
+  await expect(page).toHaveURL(/\/code\?file=tests%2Fa-letter-as-a-file\.yaml$/)
+  // the check of the package has nothing to say about it
+  await expect(page.locator('[data-code-findings]')).toHaveAttribute('data-code-findings', '0 0')
 })
 
 test('letters that are worked on at the same time: each with its own steps below it', async ({ page, org }) => {

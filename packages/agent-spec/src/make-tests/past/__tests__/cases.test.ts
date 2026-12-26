@@ -5,9 +5,10 @@ import { filesOf } from '../../../../scripts/check-folder.ts'
 import { checkPackage } from '../../../check/index.ts'
 import { bytesOf } from '../../../release/bytes.ts'
 import { fixture, fixtureRoot } from '../../../schema/__tests__/fixtures.ts'
-import { type AgentPackage, PACKAGE_LIMITS, type PackageTest, type Rule, TestSchema } from '../../../schema/index.ts'
+import { filesOfTest } from '../../../places/index.ts'
+import { type AgentPackage, type Json, PACKAGE_LIMITS, type PackageTest, type Rule, TestFileSchema, TestSchema } from '../../../schema/index.ts'
 import { failure } from '../../__tests__/helpers.ts'
-import { checkReading, type PastCases, type PastFile, type PastReading, PastReadingSchema, proposeReading, readPastCases, readPastFile, testOfPastCase } from '../../index.ts'
+import { checkReading, type PastCases, type PastFile, type PastReading, PastReadingSchema, proposeReading, readPastCases, readPastFile, ruleRunner, testOfPastCase } from '../../index.ts'
 import { find } from './find.ts'
 
 const pkg = fixture('refund')
@@ -257,3 +258,47 @@ test('10,000 rows with letters take less than a minute, and every row is a case,
   expect(new Set(found.unusable.map(({ message }) => message))).toEqual(new Set(['amount: "much" is no amount in the form 1,234.56.']))
   expect(JSON.stringify(found)).not.toContain('corp.example')
 }, 90_000)
+
+describe('cases in which somebody gave a file: the table has its text', () => {
+  const file = { type: 'string', format: 'file', title: 'The letter' } as const
+  const reader = pkg.agents['letter-reader']!
+  const withFile: AgentPackage = {
+    ...pkg,
+    agents: { ...pkg.agents, [reader.id]: { ...reader, input: { type: 'object', required: ['letter'], properties: { letter: file, others: { type: 'array', items: file } } } } },
+    workflows: { ...pkg.workflows, refund: { ...pkg.workflows.refund!, input: { type: 'object', required: ['invoiceId', 'letter'], properties: { invoiceId: { type: 'string' }, letter: file } } } },
+    rules: { ...pkg.rules, [rule.id]: { ...rule, input: { ...rule.input, properties: { ...rule.input.properties, letter: file } } } },
+  }
+  const AGENT = { kind: 'agent', id: 'letter-reader' } as const
+  const field = Object.keys(reader.output.properties)[0]!
+  const ofAgent = (text: string) => readPastCases(withFile, fileOf(text), { tests: AGENT, input: { letter: { column: 'letter' }, 'others.0': { column: 'other' } }, decision: { [field]: { column: 'decided' } }, writing: { decimal: '.', days: 'ymd' }, personal: {} }, { find, secret })
+
+  test('the case keeps the text for the page, without personal data, and its test gives a file with this text', async () => {
+    const { cases, unusable } = await ofAgent('letter,other,decided\n"The lamp broke. Write to jane@corp.example.",A second letter,120.00\n')
+    expect(unusable).toEqual([])
+    const text = 'The lamp broke. Write to person1@example.test.'
+    expect(cases[0]!.input).toEqual({ letter: text, others: ['A second letter'] })
+    const made = testOfPastCase(withFile, AGENT, cases[0]!, cases[0]!.decision)!
+    expect(made.input as object).toEqual({ letter: { name: 'letter.txt', text }, others: [{ name: 'others.txt', text: 'A second letter' }] })
+    expect(filesOfTest(made, withFile).map(({ path, file: given }) => [path.join('.'), TestFileSchema.safeParse(given).success])).toEqual([['input.letter', true], ['input.others.0', true]])
+  })
+
+  test('also of a workflow, and one that is a file already stays as it is', () => {
+    const past = { id: '0'.repeat(16), start: null, day: null }
+    const input = (kind: 'workflow' | 'rule', letter: Json) => testOfPastCase(withFile, { kind, id: kind === 'rule' ? rule.id : 'refund' }, { ...past, input: { letter } }, kind === 'rule' ? { allowed: true } : { result: 'booked' })!.input as object
+    expect(input('workflow', 'It broke.')).toEqual({ letter: { name: 'letter.txt', text: 'It broke.' } })
+    expect(input('workflow', { name: 'letter.pdf', text: 'It broke.' })).toEqual({ letter: { name: 'letter.pdf', text: 'It broke.' } })
+    // a rule reads no file: for it, the field holds a text
+    expect(input('rule', 'file-1')).toEqual({ letter: 'file-1' })
+  })
+
+  test('a text that is too long for the file of a test is a row that gives none, and says why', async () => {
+    const { cases, unusable } = await ofAgent(`letter,other,decided\n${'x'.repeat(PACKAGE_LIMITS.documentText + 1)},,120.00\n${'x'.repeat(PACKAGE_LIMITS.documentText)},,120.00\n`)
+    expect([cases.map(({ place }) => place), unusable]).toEqual([[3], [{ place: 2, code: 'does_not_fit', message: expect.stringMatching(/^"letter": .*100,?000/) }]])
+  })
+
+  test('a rule that is tested with a file gets a text, as in a real case', () => {
+    const run = ruleRunner(withFile)
+    const from = (letter: Json) => run({ rule: rule.id, input: { amount: '5.00', status: 'paid', letter } as PackageTest['input'], at: '2027-02-15T12:00:00Z', expect: { output: ['${output.allowed} == true', '${input.letter} != "x"'] } })
+    expect([from({ name: 'letter.pdf', text: 'It broke.' }).result, from('file-1').result, from({ text: 'no name' }).result]).toEqual(['passed', 'passed', 'failed'])
+  })
+})
