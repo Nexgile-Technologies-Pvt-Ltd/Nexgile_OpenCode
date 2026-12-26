@@ -99,7 +99,7 @@ export async function startSending(deps: SendingDeps, caller: ConnectionCaller, 
   if (credential && 'clientId' in credential && tracker.kind !== 'azure_devops') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential.clientId', message: 'is only for Azure DevOps' }] })
   let expiresAt: Date | null = null
   try {
-    if (credential) expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
+    if (credential) expiresAt = endOf(null, credential, body.credentialExpiresAt, deps.now())
     const signal = AbortSignal.timeout(CALL_TIMEOUT_MS)
     const product = productOf(tracker.kind)
     const writer = credential ? product.writer(await openConnectionWith(deps.connections, orgId, tracker.connectionId, { credential, expiresAt }, signal)) : await openWriter(deps.connections, orgId, tracker, signal)

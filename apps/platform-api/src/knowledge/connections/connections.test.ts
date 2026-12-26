@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_RIGHTS, type KnowledgeConnectionKind, type TrackerConnectionKind } from '@nexgile/platform-client'
+import { ApiError } from '../../http/errors.ts'
 import { madeUpCertificate } from '../../../test/fakes/certificate.ts'
 import { createFakeConfluence, type FakeConfluence } from '../../../test/fakes/fake-confluence.ts'
 import { createFakeGraph, type FakeGraph } from '../../../test/fakes/fake-graph.ts'
@@ -16,6 +17,7 @@ import { serveSources, type SourceServer } from '../../../test/fakes/source-serv
 import { checkConnection, sitePath } from './check.ts'
 import { developmentRules, FAKE_DOCUMENT_HOSTS } from './development.ts'
 import { baseAddressOf, BusyProblem, ConnectionProblem, mayCall, placesOf, siteOf, spaceKeyOf, type ConnectionConfig, type ConnectionCredential } from './kinds.ts'
+import { endOf } from './service.ts'
 import { openSession, readCertificate, userAgentOf } from './session.ts'
 
 const PUBLIC = ['93.184.215.14']
@@ -390,6 +392,19 @@ describe('what is missing, and what is too much', () => {
     const found = await s.request('/sites/fabrikam.sharepoint.com:/sites/handbook')
     expect(found.status).toBe(200)
     expect(s.granted()).toEqual(['Sites.ReadWrite.All'])
+  })
+})
+
+describe('the end of a credential', () => {
+  const now = Date.UTC(2026, 11, 25)
+  const day = (days: number) => new Date(now + days * 86_400_000).toISOString()
+
+  test('one that passed is refused, and one later than a token of Figma lasts', () => {
+    expect(endOf('figma', { token: 'made-up' }, day(90), now)?.toISOString()).toBe(day(90))
+    expect(() => endOf('figma', { token: 'made-up' }, day(200), now)).toThrow(ApiError)
+    expect(endOf('notion', { token: 'made-up' }, day(200), now)?.toISOString()).toBe(day(200))
+    expect(() => endOf('notion', { token: 'made-up' }, day(-1), now)).toThrow('has passed')
+    expect(endOf('figma', { token: 'made-up' }, null, now)).toBeNull()
   })
 })
 

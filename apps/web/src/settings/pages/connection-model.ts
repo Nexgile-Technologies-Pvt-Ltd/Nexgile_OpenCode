@@ -567,6 +567,12 @@ export function endsProblem(ends: string, now: Date): FieldProblem | null {
   return !day || day.getTime() <= now.getTime() ? { key: 'web.settings.connections.form.endsPast' } : null
 }
 
+/** Figma gives a token at most 90 days: a later day is a slip, and the warning before the end would come after it. */
+function figmaEndsProblem(ends: string, now: Date): FieldProblem | null {
+  const day = ends ? startOfLocalDay(ends) : null
+  return day && day.getTime() > now.getTime() + KNOWLEDGE_CONNECTION_LIMITS.figmaTokenDays * 86_400_000 ? { key: 'web.settings.connections.figma.endsTooLate', values: { days: KNOWLEDGE_CONNECTION_LIMITS.figmaTokenDays } } : null
+}
+
 /** What the form signs in with: Google's is a key file, and where nothing is chosen it is a token. */
 export const signsInWith = (form: Pick<ConnectionForm, 'kind' | 'proof'>): Proof | 'key' => (form.kind === 'google_drive' ? 'key' : PROOFS_OF[form.kind] ? form.proof : 'token')
 /** An app of Microsoft Entra ID, which has a tenant and an id. */
@@ -593,7 +599,7 @@ function credentialProblems(form: ConnectionForm, now: Date): FormProblems {
     if (secret) out.secret = secret
   } else Object.assign(out, certificateProblems(form))
   // a certificate says its end itself
-  const ends = way === 'certificate' ? null : endsProblem(form.ends, now)
+  const ends = way === 'certificate' ? null : (endsProblem(form.ends, now) ?? (form.kind === 'figma' ? figmaEndsProblem(form.ends, now) : null))
   if (ends) out.ends = ends
   return out
 }

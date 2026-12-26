@@ -104,6 +104,14 @@ describe('what is sent', () => {
     expect(createBody({ ...forms.relay, address: 'https://left.over.test', places: 'left over', token: 'left-over', secret: 'left-over' }, true)).toEqual({ kind: 'relay', name: 'Head office' })
   })
 
+  test('a day that no token of Figma reaches is a slip; another system may say it', () => {
+    const problems = (form: ConnectionForm, ends: string) => connectProblems({ ...form, ends }, [], NOW).ends
+    expect(problems(forms.figma, '2027-03-22')).toBeUndefined()
+    expect(problems(forms.figma, '2027-03-24')).toEqual({ key: 'web.settings.connections.figma.endsTooLate', values: { days: 90 } })
+    expect(problems(forms.figma, '2026-12-01')).toEqual({ key: 'web.settings.connections.form.endsPast' })
+    expect(problems(forms.notion, '2028-03-24')).toBeUndefined()
+  })
+
   test('the yes to a credential that could do more is sent only when it was given', () => {
     expect(createBody(forms.secret, false)).not.toHaveProperty('acceptExcessRights')
     expect(createBody(forms.secret, true)).toHaveProperty('acceptExcessRights', true)

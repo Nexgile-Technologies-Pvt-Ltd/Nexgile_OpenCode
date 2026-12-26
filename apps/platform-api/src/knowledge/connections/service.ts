@@ -250,10 +250,14 @@ async function check(deps: ConnectionDeps, orgId: string, kind: KnowledgeConnect
   return { ...found, ...(isMembers ? { ownAccount: true } : own === null ? {} : { ownAccount: own }) }
 }
 
-/** The end of the credential: the certificate's own, or what the person said. One that has passed is refused. */
-export function endOf(credential: ConnectionCredential, given: string | null | undefined, now: number): Date | null {
+/** The end of the credential: the certificate's own, or what the person said. One that has passed is refused, and one that no token of the kind reaches (`null`: a tracker's token for writing). */
+export function endOf(kind: KnowledgeConnectionKind | null, credential: ConnectionCredential, given: string | null | undefined, now: number): Date | null {
   const end = 'certificate' in credential ? readCertificate(credential).expiresAt : given ? new Date(given) : null
   if (end && end.getTime() <= now) throw new ConnectionProblem('credential_expired', 'certificate' in credential ? 'The certificate has expired.' : 'The end date of the credential has passed.')
+  // a day too late, and the warning before the end would come when the connection has stopped; one day more for the time zones
+  if (kind === 'figma' && end && end.getTime() > now + (KNOWLEDGE_CONNECTION_LIMITS.figmaTokenDays + 1) * 86_400_000) {
+    throw new ApiError('validation_failed', undefined, { details: [{ path: 'credentialExpiresAt', message: `is at most ${KNOWLEDGE_CONNECTION_LIMITS.figmaTokenDays} days away, as long as a token of Figma lasts` }] })
+  }
   return end
 }
 
@@ -316,7 +320,7 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   const made = await orRefused(deps, caller, { kind: body.kind, operation: 'create' }, async () => {
     const credential = credentialFrom(body.credential)
     const config: ConnectionConfig = { ...targetOf(body), ...saidBy(credential), places: 'places' in body ? placesOf(body.kind, body.places) : [] }
-    const expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
+    const expiresAt = endOf(body.kind, credential, body.credentialExpiresAt, deps.now())
     const found = await check(deps, caller.orgId, body.kind, config, credential)
     requireScopes(body.kind, found)
     return { credential, config: { ...config, ...rightsOf(found), places: found.places }, expiresAt, problem: found.problem, found }
@@ -545,7 +549,7 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
   const made = await orRefused(deps, caller, { kind: row.kind, operation: 'credential', connectionId: id }, async () => {
     const credential = credentialFrom(body.credential)
     const config: ConnectionConfig = { ...structuredClone(row.config), ...saidBy(credential), ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }
-    const expiresAt = endOf(credential, body.credentialExpiresAt, deps.now())
+    const expiresAt = endOf(row.kind, credential, body.credentialExpiresAt, deps.now())
     const found = await check(deps, caller.orgId, row.kind, config, credential)
     requireScopes(row.kind, found)
     const lost = await lostBy(deps, caller.orgId, row, sessionOf(deps, row.kind, config, credential, AbortSignal.timeout(CHECK_TIMEOUT_MS)), found.places)

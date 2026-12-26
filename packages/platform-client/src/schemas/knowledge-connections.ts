@@ -180,6 +180,8 @@ export const KNOWLEDGE_CONNECTION_LIMITS = {
   accountChars: 254,
   /** The key file of a Google service account, which has about 2,400 characters. */
   keyFileChars: 16_384,
+  /** Figma gives a personal access token at most this many days. */
+  figmaTokenDays: 90,
   ...ENTRA_LIMITS,
 } as const
 
