@@ -487,6 +487,8 @@
   [data-spec-documents] > ul {
     flex-wrap: nowrap;
     overflow-x: auto;
+    /* the way up lies over the end of the line: a tab that gets the focus stops beside it, not under it */
+    scroll-padding-inline-end: 3rem;
     scrollbar-width: none;
   }
 

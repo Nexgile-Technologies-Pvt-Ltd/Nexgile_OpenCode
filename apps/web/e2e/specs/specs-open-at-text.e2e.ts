@@ -51,3 +51,24 @@ test('a spec and a design open at their first line, also on a phone, and the way
   await openShown(page, team, `${specsPaths.spec(team.orgSlug, spec.project.key, spec.spec.slug, 'requirements')}?thread=none`, firstLine(page))
   await expect(phases(page)).toBeInViewport()
 })
+
+test('on a phone no tab stops under the way up when the keyboard reaches it', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const spec = await editorSpec(team, {})
+  const page = team.owner.page
+  await page.setViewportSize({ width: 320, height: 720 })
+  await openSpec(page, team, spec.project.key, spec.spec.slug, 'requirements')
+  await expect(tabs(page).locator('[data-scope-tab-link]')).toBeAttached()
+  await expect(page.locator('[data-spec-to-top]')).toBeVisible()
+
+  // Safari and Firefox move the line only as far as the tab needs, which 'nearest' does in every browser
+  const under = await tabs(page).locator('ul').evaluate((line) => {
+    const up = line.querySelector('[data-spec-to-top]')!
+    return [...line.querySelectorAll('a')].filter((tab) => {
+      line.scrollLeft = 0
+      tab.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+      return tab.getBoundingClientRect().right > up.getBoundingClientRect().left
+    }).map((tab) => tab.textContent)
+  })
+  expect(under).toEqual([])
+})
