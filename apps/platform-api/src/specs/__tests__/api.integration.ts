@@ -639,6 +639,8 @@ const MATRIX: Record<string, RouteCase> = {
     fresh: { suggestion: true },
     call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions/register`, { id: Bun.randomUUIDv7(), kind: 'insert', anchor: { quote: { exact: 'Second anchor' } } }),
   },
+  // steps for another state of the document; those of the app are in suggestions.integration.ts
+  'specs.suggestions.write': { action: 'document.suggest', ok: 409, call: (s, who) => api(who, 'POST', `${org()}/documents/${s.designId}/suggestions/written`, { id: crypto.randomUUID(), on: '0.0', steps: [{}] }) },
   'specs.suggestions.list': { action: 'document.read', ok: 200, call: (s, who) => api(who, 'GET', `${org()}/documents/${s.designId}/suggestions`) },
   // EDT-2's review bar: the project's documents with pending suggestions, for whoever may view the project
   // TRC-1: what a criterion rests on (sources of a pending suggestion: requirement-sources.integration.ts)
