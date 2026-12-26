@@ -17,8 +17,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
-import type { Plugin } from 'vite'
-import type { OutputBundle, OutputChunk } from 'rollup'
+import type { Plugin, Rolldown } from 'vite'
 
 /** Exported by `src/host/connectors/dev-runner.ts`; a production chunk holding it fails the build. */
 export const DEV_RUNNER_MARKER_TEXT = 'nexgile-dev-runner'
@@ -51,7 +50,7 @@ export function findForbiddenWebModules(moduleIds: Iterable<string>): Array<{ id
 }
 
 /** The chunks whose code holds `text` (the development runner marker by default). */
-export function chunksWithDevRunnerMarker(bundle: OutputBundle, text = DEV_RUNNER_MARKER_TEXT): string[] {
+export function chunksWithDevRunnerMarker(bundle: Rolldown.OutputBundle, text = DEV_RUNNER_MARKER_TEXT): string[] {
   return Object.values(bundle)
     .filter(item => (item.type === 'chunk' ? item.code : typeof item.source === 'string' ? item.source : '').includes(text))
     .map(item => item.fileName)
@@ -76,7 +75,7 @@ export interface BundleReport {
   studioLocales: BundleSizes
 }
 
-function sizesOf(bundle: OutputBundle, fileNames: Iterable<string>): BundleSizes {
+function sizesOf(bundle: Rolldown.OutputBundle, fileNames: Iterable<string>): BundleSizes {
   const files = [...new Set(fileNames)].sort()
   let bytes = 0
   let gzipBytes = 0
@@ -97,7 +96,7 @@ const isSpecsLocale = (fileName: string) => /(?:^|\/)locale-en-specs-/.test(file
 const isStudioLocale = (fileName: string) => /(?:^|\/)locale-en-studio-/.test(fileName)
 
 /** A chunk and everything it imports statically, as file names (locale chunks left out). */
-function staticClosure(bundle: OutputBundle, start: OutputChunk): Set<string> {
+function staticClosure(bundle: Rolldown.OutputBundle, start: Rolldown.OutputChunk): Set<string> {
   const seen = new Set<string>()
   const stack = [start.fileName]
   while (stack.length > 0) {
@@ -110,10 +109,10 @@ function staticClosure(bundle: OutputBundle, start: OutputChunk): Set<string> {
   return seen
 }
 
-function cssOf(bundle: OutputBundle, chunks: Iterable<string>): string[] {
+function cssOf(bundle: Rolldown.OutputBundle, chunks: Iterable<string>): string[] {
   const css: string[] = []
   for (const name of chunks) {
-    const item = bundle[name] as (OutputChunk & { viteMetadata?: { importedCss?: Set<string> } }) | undefined
+    const item = bundle[name] as (Rolldown.OutputChunk & { viteMetadata?: { importedCss?: Set<string> } }) | undefined
     if (item?.type === 'chunk') css.push(...(item.viteMetadata?.importedCss ?? []))
   }
   return css
@@ -123,8 +122,8 @@ function cssOf(bundle: OutputBundle, chunks: Iterable<string>): string[] {
  * The bundle report. `appModule` is the shared app's root module (`AppRoot.tsx`): the lazy chunk
  * that holds it, and its static imports that the shell does not already load, are the app group.
  */
-export function bundleReport(bundle: OutputBundle, appModule = '/packages/app-ui/src/renderer/AppRoot.tsx'): BundleReport {
-  const chunks = Object.values(bundle).filter((item): item is OutputChunk => item.type === 'chunk')
+export function bundleReport(bundle: Rolldown.OutputBundle, appModule = '/packages/app-ui/src/renderer/AppRoot.tsx'): BundleReport {
+  const chunks = Object.values(bundle).filter((item): item is Rolldown.OutputChunk => item.type === 'chunk')
   const entry = chunks.find(chunk => chunk.isEntry)
   const shellChunks = entry ? staticClosure(bundle, entry) : new Set<string>()
   const appChunk = chunks.find(chunk => chunk.moduleIds.some(id => normalise(id).endsWith(appModule)))
@@ -160,8 +159,8 @@ export const studioTextIn = (code: string, texts: readonly string[] = studioText
  * What of the Studio area (STU-1) the page loads before anybody opens it: its modules in the start's chunks, and a chunk of
  * the start (its strings included) that names one of its texts. Empty in a good build. `src/studio/__tests__/start.test.ts` says it before a build.
  */
-export function studioAtStart(bundle: OutputBundle, texts: readonly string[] = studioTexts()): string[] {
-  const chunks = Object.values(bundle).filter((item): item is OutputChunk => item.type === 'chunk')
+export function studioAtStart(bundle: Rolldown.OutputBundle, texts: readonly string[] = studioTexts()): string[] {
+  const chunks = Object.values(bundle).filter((item): item is Rolldown.OutputChunk => item.type === 'chunk')
   const entry = chunks.find(chunk => chunk.isEntry)
   if (!entry) return []
   const start = staticClosure(bundle, entry)
