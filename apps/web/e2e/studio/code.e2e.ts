@@ -284,7 +284,8 @@ test('signing out asks, and deletes what is not saved from this browser', async 
   await leave(page).getByRole('button', { name: en('studio.code.leave.go') }).click()
   await page.waitForURL(/\/sign-in/)
   await expect(page.locator('h1')).toBeVisible()
-  expect(await kept()).not.toContain('nexgile-studio-drafts')
+  // the page can still be loaded once more, which ends a question to the one before
+  await expect(async () => expect(await kept()).not.toContain('nexgile-studio-drafts')).toPass({ timeout: 10_000 })
 })
 
 test('a file that nobody can read stays a draft; a save that fails keeps the text', async ({ page, org, consoleGuard }) => {
