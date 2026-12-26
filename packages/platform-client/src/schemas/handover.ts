@@ -126,7 +126,7 @@ export const HandoverThing = z.strictObject({
   id: z.string(),
   /** Null: the caller may not read it. */
   title: z.string().nullable(),
-  /** How pages name it: `BIL-12`, `OP-3`, a spec's short name. */
+  /** How pages name it: `BIL-12`, `OP-3`, a spec's short name. Of a connection what it leads to: `ai`, `git:gitlab`, `knowledge:jira_cloud`. */
   ref: z.string().nullable(),
   project: ProjectRef.nullable(),
   /** Asked, and they did not answer yet. */
@@ -189,6 +189,8 @@ export const HandoverRequest = z.strictObject({
   id: Id,
   kind: HandoverKindSchema,
   title: z.string().nullable(),
+  /** As in `HandoverThing`: what a connection leads to. */
+  ref: z.string().nullable().optional(),
   /** Who looked after it. */
   from: Person.nullable(),
   /** Who asks. */

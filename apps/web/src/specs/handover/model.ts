@@ -3,6 +3,7 @@
  * send, and the words of each kind, of what stayed and of each refusal.
  */
 import type { HandoverGroup, HandoverKind, HandoverPerson, HandoverRefusal, Member, PassOnResult } from '@nexgile/platform-client'
+import { KIND_KEYS as CONNECTION_KIND_KEYS } from '../../settings/pages/connection-model'
 import { codeOf } from '../../shell/errors'
 import { settingsProblem, type SettingsProblem } from '../../settings/settings-errors'
 
@@ -76,6 +77,19 @@ export function toSend(groups: readonly HandoverGroup[], mode: HandoverMode, all
 }
 
 export const thingsCount = (groups: readonly Pick<HandoverGroup, 'count'>[]): number => groups.reduce((sum, group) => sum + group.count, 0)
+
+const CONNECTION_KEYS: ReadonlyMap<string, string> = new Map([
+  ['ai', 'specs.handover.connection.ai'],
+  ['git:github', 'web.gitHost.github'],
+  ['git:gitlab', 'web.gitHost.gitlab'],
+  ['git:azure_devops', 'specs.handover.connection.azureRepos'],
+  ['git:bitbucket', 'web.gitHost.bitbucket'],
+  ['git:generic', 'specs.handover.connection.git'],
+  ...Object.entries(CONNECTION_KIND_KEYS).map(([kind, key]) => [`knowledge:${kind}`, key] as const),
+])
+
+/** What a connection leads to, as a key ("Jira Cloud"): names repeat, such as "acme" on GitHub and in Jira. Null: nothing the app has a word for. */
+export const connectionKey = (ref: string | null): string | null => (ref === null ? null : (CONNECTION_KEYS.get(ref) ?? null))
 
 /** Each kind with its count, as `_one` and `_other`. */
 export const KIND_KEYS: Readonly<Record<HandoverKind, string>> = {

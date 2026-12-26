@@ -6,8 +6,9 @@ import { describe, expect, test } from 'bun:test'
 import { HANDOVER_KINDS, HANDOVER_REFUSALS, HandoverGroup, PassOnBody, PassOnOrgBody, PassOnResult, PlatformApiError, type HandoverKind, type HandoverThing, type Member, type PlatformErrorCode } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
 import type { PeopleLoad } from '../../components/PersonPicker'
+import { HandoverRequestsList } from '../HandoverRequests'
 import { LeftBehindList } from '../LeftBehind'
-import { fromOf, goesTo, groupTargetsOf, handoverProblem, KIND_KEYS, personMissing, REFUSAL_KEYS, resultLines, targetsOf, thingsCount, toSend, whoKey, type Choice, type GroupChoices, type HandoverMode } from '../model'
+import { connectionKey, fromOf, goesTo, groupTargetsOf, handoverProblem, KIND_KEYS, personMissing, REFUSAL_KEYS, resultLines, targetsOf, thingsCount, toSend, whoKey, type Choice, type GroupChoices, type HandoverMode } from '../model'
 import { PassOnForm, ResultView, type PassOnFormProps } from '../PassOnDialog'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
@@ -159,5 +160,25 @@ describe('what nobody looks after', () => {
     expect(people.map(fromOf)).toEqual([id(20), 'deleted', id(21)])
     expect(people.map(whoKey)).toEqual(['specs.handover.somebody', 'specs.handover.deletedPeople', 'specs.handover.somebody'])
     expect(thingsCount(people)).toBe(17)
+  })
+})
+
+describe('connections', () => {
+  const connection = (n: number, title: string, ref: string) => thing(n, { title, ref, project: null })
+
+  test('the list says what each leads to, for names repeat, and never the word the server keeps', () => {
+    const groups = [group('connection', 3, { items: [connection(1, 'acme', 'git:github'), connection(2, 'acme', 'knowledge:jira_cloud'), connection(3, 'Models', 'ai')] })]
+    const text = textOf(form({ groups }))
+    expect(text).toContain('acme · GitHub acme · Jira Cloud Models · AI provider')
+    expect(text).not.toContain('git:')
+    expect(connectionKey('knowledge:something_new')).toBeNull()
+  })
+
+  test('so does the question, also for a screen reader', () => {
+    const items = [{ id: id(1), kind: 'connection' as const, title: 'acme', ref: 'git:azure_devops', from: null, by: null, at: AT }, { id: id(2), kind: 'connection' as const, title: 'From before', from: null, by: null, at: AT }]
+    const html = render(<HandoverRequestsList client={{} as never} orgId={id(9)} items={items} onAnswered={() => undefined} />)
+    expect(textOf(html)).toContain('acme · Azure DevOps, repositories')
+    expect(html).toContain('aria-label="Yes, look after it: acme, Azure DevOps, repositories"')
+    expect(html).toContain('aria-label="No, do not look after From before"')
   })
 })

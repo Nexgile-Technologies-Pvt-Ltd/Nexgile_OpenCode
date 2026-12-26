@@ -481,7 +481,10 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
   if (candidates === null) return <LoadingStatus>{t('specs.approvals.policy.loadingPeople')}</LoadingStatus>
   const known = new Set(candidates.map((c) => c.userId))
   // people named who cannot be named any more: shown so they can be taken out
-  const people: Array<PolicyCandidate & { gone?: boolean }> = [...candidates, ...who.approvers.filter((userId) => !known.has(userId)).map((userId) => ({ userId, displayName: null, gone: true }))]
+  const people: PolicyCandidate[] = [
+    ...candidates.filter((c) => !c.gone || who.approvers.includes(c.userId)),
+    ...who.approvers.filter((userId) => !known.has(userId)).map((userId) => ({ userId, displayName: null, gone: {} })),
+  ]
   const needle = folded(find.trim())
   const shown = needle ? people.filter((p) => folded(`${p.displayName ?? ''} ${p.guest?.domain ?? ''}`).includes(needle)) : people
   const full = who.approvers.length >= APPROVAL_LIMITS.approvers
@@ -494,11 +497,11 @@ function PeopleList({ who, onChange, candidates, busy }: { who: Who; onChange(wh
         {shown.map((person) => {
           const checked = who.approvers.includes(person.userId)
           return (
-            <Check key={person.userId} checked={checked} disabled={busy || (!checked && (person.gone === true || full))} onChange={(on) => onChange({ approverRoles: who.approverRoles, approvers: toggled(who.approvers, person.userId, on) })} data-policy-person={person.userId}>
+            <Check key={person.userId} checked={checked} disabled={busy || (!checked && (person.gone !== undefined || full))} onChange={(on) => onChange({ approverRoles: who.approverRoles, approvers: toggled(who.approvers, person.userId, on) })} data-policy-person={person.userId}>
               <span className="break-words">{nameOf(person.displayName, someone)}</span>
               {person.guest ? (
                 <span className="break-words text-foreground/70" data-policy-guest={person.guest.domain}> · {t('specs.approvals.policy.guest', { domain: person.guest.domain, files: person.guest.phases.map((phase) => SPEC_DOC_FILE_NAMES[phase]).join(', ') })}</span>
-              ) : person.role && person.role !== 'guest' ? <span className="text-foreground/70"> · {t(ROLE_KEYS[person.role])}</span> : person.gone ? <span className="text-foreground/70"> · {t('specs.approvals.policy.notEditor')}</span> : null}
+              ) : person.role && person.role !== 'guest' ? <span className="text-foreground/70"> · {t(ROLE_KEYS[person.role])}</span> : person.gone ? <span className="break-words text-foreground/70"> · {person.gone.guestDomain ? t('specs.approvals.policy.guestGone', { domain: person.gone.guestDomain }) : t('specs.approvals.policy.notEditor')}</span> : null}
             </Check>
           )
         })}

@@ -211,6 +211,8 @@ export async function everything(sql: Admin, { orgId, projectId, person, other }
   await sql`insert into org_ai_connections (id, org_id, slug, name, provider_type, preset_id, key_ciphertext, key_last4, created_by) values (${ai}, ${orgId}, ${`ai-${++n}`}, 'Our key', 'anthropic', 'anthropic', ${Buffer.from('x')}, 'abcd', ${me})`
   await sql`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, installed_by) values (${git}, ${orgId}, 'github', ${String(++n)}, ${`acme-${n}`}, 'Organization', ${me})`
   for (const c of [`knowledge:${knowledge}`, `ai:${ai}`, `git:${git}`]) add('connection', c)
+  // where the platform keeps imported databases: nobody has to look after it
+  await sql`insert into git_installations (id, org_id, provider, external_id, account_login, account_type, installed_by) values (${id()}, ${orgId}, 'import', ${`import-${++n}`}, 'imports', 'Organization', ${me})`
 
   const workspace = id()
   await sql`insert into workspaces (id, org_id, name, owner_user_id, provider, state, desired_state) values (${workspace}, ${orgId}, ${`Kim's workspace ${n}`}, ${me}, 'fake', 'stopped', 'stopped')`

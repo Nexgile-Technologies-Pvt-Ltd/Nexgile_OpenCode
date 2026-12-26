@@ -65,7 +65,8 @@ handed over silently:
 - **An automation** is paused at once and asks its new person. It runs again when they press **Take over** on its page
   ([automations.md](automations.md)). An owner or admin who takes it themselves has said yes with that.
 - **A connection** goes on working, and its new person finds the question on **Settings > Members**: **Yes, look after it**
-  or **No**. Whoever asked is told of a no. Only owners and admins of the organisation can look after one.
+  or **No**, with its name and what it leads to, such as Jira Cloud. Whoever asked is told of a no. Only owners and admins
+  of the organisation can look after one.
 
 ## When somebody leaves
 

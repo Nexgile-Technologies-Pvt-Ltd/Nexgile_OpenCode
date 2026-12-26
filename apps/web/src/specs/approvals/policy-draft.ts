@@ -76,6 +76,8 @@ export interface PolicyCandidate {
   displayName: string | null
   role?: ApproverRole | 'guest'
   guest?: { domain: string; phases: readonly SpecPhase[] }
+  /** The policy names them, but they may not approve now: counted nowhere, and only shown where they are named. */
+  gone?: { guestDomain?: string }
 }
 
 /** `phase`: a rule of one phase; null: the rule of every phase. */
@@ -287,7 +289,8 @@ export interface ShortRule {
  * `phases`: the spec's, so that a guest counts for a rule only when they may approve every phase that goes by it (a
  * list stands for every phase, as the server counts it).
  */
-export function shortOf(draft: PolicyDraft, everyone: readonly PolicyCandidate[], phases: readonly SpecPhase[] = []): ShortRule[] {
+export function shortOf(draft: PolicyDraft, all: readonly PolicyCandidate[], phases: readonly SpecPhase[] = []): ShortRule[] {
+  const everyone = all.filter((c) => !c.gone)
   const byRole = everyone.some((c) => c.role !== undefined)
   const out: ShortRule[] = []
   for (const [scope, rule] of [[null, draft.rule], ...Object.entries(draft.phases)] as Array<[RuleScope, RuleDraft | undefined]>) {

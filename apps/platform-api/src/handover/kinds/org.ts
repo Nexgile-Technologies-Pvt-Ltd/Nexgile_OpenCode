@@ -134,10 +134,13 @@ const studioTestSet = columnKind({
 
 const connection: OwnedKind = (() => {
   const all = (tx: OrgTx) => tx.fragment`(
-    select 'knowledge:' || id as id, name, created_by from knowledge_connections where org_id = ${tx.orgId}
-    union all select 'ai:' || id, name, created_by from org_ai_connections where org_id = ${tx.orgId}
-    union all select 'git:' || id, account_login, installed_by from git_installations where org_id = ${tx.orgId} and removed_at is null) c`
-  const columns = (tx: OrgTx) => tx.fragment`c.id, null::text as "projectId", c.name as title, split_part(c.id, ':', 1) as ref`
+    select 'knowledge:' || id as id, 'knowledge:' || kind as leads_to, name, created_by from knowledge_connections where org_id = ${tx.orgId}
+    union all select 'ai:' || id, 'ai', name, created_by from org_ai_connections where org_id = ${tx.orgId}
+    union all select 'git:' || id, 'git:' || provider, account_login, installed_by from git_installations
+      where org_id = ${tx.orgId} and removed_at is null and provider <> 'import') c`
+  // `ref` says what it leads to: names repeat ("acme" on GitHub and in Jira). Imported databases and uploaded code are no
+  // connection of anybody: the platform keeps them itself.
+  const columns = (tx: OrgTx) => tx.fragment`c.id, null::text as "projectId", c.name as title, c.leads_to as ref`
   return {
     kind: 'connection',
     covers: ['knowledge_connections.created_by', 'org_ai_connections.created_by', 'git_installations.installed_by'],

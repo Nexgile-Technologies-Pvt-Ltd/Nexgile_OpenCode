@@ -10,7 +10,7 @@
  */
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { HandoverGroup, HandoverKind, HandoverThings, PassOnResult, SpecProjectDetail } from '@nexgile/platform-client'
+import type { HandoverGroup, HandoverKind, HandoverThing, HandoverThings, PassOnResult, SpecProjectDetail } from '@nexgile/platform-client'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ProblemNotice } from '../../settings/components/ProblemNotice'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -20,7 +20,7 @@ import { SkeletonRows } from '../components/parts'
 import { PersonInput, type PeopleLoad } from '../components/PersonPicker'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { loadOrgPeople } from '../org-people'
-import { groupTargetsOf, handoverProblem, KIND_KEYS, KIND_NOTE_KEYS, personMissing, REFUSAL_KEYS, resultLines, TARGET_KEYS, targetsOf, thingsCount, toSend, waitsForLeaving, type Choice, type GroupChoices, type GroupTarget, type HandoverMode, type Target } from './model'
+import { connectionKey, groupTargetsOf, handoverProblem, KIND_KEYS, KIND_NOTE_KEYS, personMissing, REFUSAL_KEYS, resultLines, TARGET_KEYS, targetsOf, thingsCount, toSend, waitsForLeaving, type Choice, type GroupChoices, type GroupTarget, type HandoverMode, type Target } from './model'
 
 const SELECT = 'h-9 w-full min-w-0 rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const NONE: ReadonlySet<string> = new Set()
@@ -248,6 +248,12 @@ function GroupRow({ group, mode, name, people, exclude, choice, missing, busy, o
   const what = t(KIND_KEYS[group.kind], { count: group.count })
   const note = KIND_NOTE_KEYS[group.kind]
   const more = group.count - group.items.length
+  // a connection has no key of its own: what it leads to stands behind its name
+  const ref = (thing: HandoverThing) => (group.kind === 'connection' ? null : thing.ref)
+  const connectionOf = (thing: HandoverThing) => {
+    const key = group.kind === 'connection' ? connectionKey(thing.ref) : null
+    return key && t(key)
+  }
   return (
     <li className="grid min-w-0 gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,16rem)] sm:gap-4" data-handover-group={group.kind} data-handover-count={group.count}>
       <div className="min-w-0">
@@ -256,8 +262,9 @@ function GroupRow({ group, mode, name, people, exclude, choice, missing, busy, o
           <ul role="list" className="mt-2 flex min-w-0 flex-col gap-1.5 ps-4 text-label-sm">
             {group.items.map(thing => (
               <li key={thing.id} className="min-w-0 wrap-anywhere" data-handover-thing="">
-                {thing.ref && <span className="font-medium">{thing.ref} </span>}
-                <span dir="auto">{thing.title ?? (thing.ref ? '' : t('specs.handover.noTitle'))}</span>
+                {ref(thing) && <span className="font-medium">{ref(thing)} </span>}
+                <span dir="auto">{thing.title ?? (ref(thing) ? '' : t('specs.handover.noTitle'))}</span>
+                {connectionOf(thing) && <span className="text-foreground/70"> · {connectionOf(thing)}</span>}
                 {thing.project && !thing.ref?.startsWith(`${thing.project.key}-`) && <span className="text-foreground/70"> · {thing.project.key}</span>}
                 {thing.asked && <span className="block text-foreground/70">{t('specs.handover.askedAlready', { name: thing.asked.name ?? t('specs.handover.somebody') })}</span>}
               </li>

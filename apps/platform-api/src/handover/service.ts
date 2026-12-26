@@ -409,6 +409,7 @@ export async function requestsFor(tx: OrgTx, userId: string): Promise<HandoverRe
         id: e.id,
         kind: kind.kind,
         title: t.title,
+        ref: t.ref,
         from: e.fromId ? { userId: e.fromId, name: e.fromName } : null,
         by: e.changedBy ? { userId: e.changedBy, name: names.get(e.changedBy)?.name ?? null } : null,
         at: e.createdAt.toISOString(),

@@ -775,6 +775,18 @@ describe('approving', () => {
     expect((await approveAs(guest, s.docs.requirements!)).status).toBe(200)
   })
 
+  test('a guest who is named in the approval settings and whose access is over is still named there, as one who may not approve', async () => {
+    const s = await newSpec()
+    const guest = await newGuest(s, { role: 'approver' }, { name: 'Gone Customer' })
+    expect((await policy(s, stepsFor(step('customer', 'Customer', 1, guest)))).status).toBe(200)
+    const candidates = async () => (await w.call(P.lead, 'GET', `${org()}/specs/${s.id}/approval-candidates`)).body as { items: Array<{ userId: string }>; gone?: unknown }
+    expect((await candidates()).gone).toBeUndefined()
+    await w.t.admin`update org_guest_grants set ended_at = now(), ends_at = least(ends_at, now()) where guest_id in (select id from org_guests where user_id = ${guest.userId})`
+    const after = await candidates()
+    expect(after.items.some((p) => p.userId === guest.userId)).toBe(false)
+    expect(after.gone).toEqual([{ userId: guest.userId, displayName: 'Gone Customer', guestDomain: 'client.test' }])
+  })
+
   test('named in a step: only that step, only on this spec, in its turn; a step nobody named them in is not theirs; sending back', async () => {
     const [s, other] = [await newSpec(), await newSpec()]
     const doc = s.docs.requirements!

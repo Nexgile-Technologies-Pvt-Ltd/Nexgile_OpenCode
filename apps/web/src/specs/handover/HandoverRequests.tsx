@@ -14,7 +14,7 @@ import { useLoaded } from '../../settings/components/use-loaded'
 import { formatDate } from '../../settings/format'
 import { useFlag } from '../../shell/flags'
 import type { SpecsClient } from '../hooks/useSpecsProject'
-import { HANDOVER_FLAG, handoverProblem, KIND_KEYS } from './model'
+import { connectionKey, HANDOVER_FLAG, handoverProblem, KIND_KEYS } from './model'
 
 export function useHandoverRequests(client: SpecsClient, orgId: string): { items: readonly HandoverRequest[]; refresh(): void } {
   const on = useFlag(HANDOVER_FLAG, orgId)
@@ -52,10 +52,15 @@ export function HandoverRequestsList({ client, orgId, items, onAnswered }: { cli
       <ul role="list" className="flex min-w-0 flex-col divide-y divide-border" data-handover-requests="">
         {items.map((request) => {
           const title = request.title ?? t(KIND_KEYS[request.kind], { count: 1 })
+          const leadsTo = request.kind === 'connection' ? connectionKey(request.ref ?? null) : null
+          const spoken = leadsTo ? `${title}, ${t(leadsTo)}` : title
           return (
             <li key={request.id} className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2 first:pt-0 last:pb-0" data-handover-request={request.id}>
               <span className="min-w-0 flex-1 basis-48 text-label-sm wrap-anywhere">
-                <span className="block font-medium" dir="auto">{title}</span>
+                <span className="block">
+                  <span className="font-medium" dir="auto">{title}</span>
+                  {leadsTo && <span className="text-foreground/70"> · {t(leadsTo)}</span>}
+                </span>
                 <span className="text-foreground/70">
                   {t('specs.handover.requests.asked', {
                     by: request.by?.name ?? t('specs.handover.somebody'),
@@ -65,14 +70,14 @@ export function HandoverRequestsList({ client, orgId, items, onAnswered }: { cli
                 </span>
               </span>
               <span className="flex flex-wrap gap-2">
-                <PrimaryButton disabled={busy !== null} aria-disabled={busy !== null} onClick={() => void answer(request, true)} aria-label={t('specs.handover.requests.acceptOf', { title })}>{t('specs.handover.requests.accept')}</PrimaryButton>
-                <SecondaryButton disabled={busy !== null} aria-disabled={busy !== null} onClick={() => void answer(request, false)} aria-label={t('specs.handover.requests.declineOf', { title })}>{t('specs.handover.requests.decline')}</SecondaryButton>
+                <PrimaryButton disabled={busy !== null} aria-disabled={busy !== null} onClick={() => void answer(request, true)} aria-label={t('specs.handover.requests.acceptOf', { title: spoken })}>{t('specs.handover.requests.accept')}</PrimaryButton>
+                <SecondaryButton disabled={busy !== null} aria-disabled={busy !== null} onClick={() => void answer(request, false)} aria-label={t('specs.handover.requests.declineOf', { title: spoken })}>{t('specs.handover.requests.decline')}</SecondaryButton>
               </span>
             </li>
           )
         })}
       </ul>
-      <ProblemNotice problem={problem} />
+      {problem && <ProblemNotice problem={problem} />}
     </div>
   )
 }

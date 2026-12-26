@@ -59,7 +59,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
     target.client.call('specs.approvals.candidates', { params: { orgId: target.orgId, specId: target.specId } }).then(
       (answer) => {
         if (!alive) return
-        setCandidates(answer.items)
+        setCandidates([...answer.items, ...(answer.gone ?? []).map(({ userId, displayName, guestDomain }) => ({ userId, displayName, gone: guestDomain ? { guestDomain } : {} }))])
         setComplete(!answer.more)
       },
       // the ones who may approve now are known by name; the list is for adding people

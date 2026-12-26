@@ -129,7 +129,8 @@ whose step comes later reads "Your turn comes after Legal." and has no **Approve
 - **Changing the policy** of an open phase keeps the approvals that fit a step of the new policy and names those that do
   not; those are withdrawn.
 - A policy whose steps cannot get their approvals from the people they name cannot be saved. When someone leaves later,
-  Owners and Admins see which step nobody can fulfil.
+  Owners and Admins see which step nobody can fulfil. A guest whose access is over or paused stays in the settings by name, says that
+  they may not approve at the moment, and can be taken out there.
 
 ## Templates
 

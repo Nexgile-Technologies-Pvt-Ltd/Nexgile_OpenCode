@@ -572,6 +572,8 @@ describe('a yes first', () => {
     const asked = await mine(alex)
     expect(asked.map((r) => [r.kind, r.from, r.by!.userId])).toEqual(Array(3).fill(['connection', { userId: kim.userId, name: 'Kim Example' }, P.owner.userId]))
     expect(asked.map((r) => r.title)).toContain('Our key')
+    // what each leads to: names alone do not say it
+    expect(asked.map((r) => r.ref).sort()).toEqual(['ai', 'git:github', 'knowledge:confluence_cloud'])
     // only they answer, and see it
     expect(await mine(P.dana)).toEqual([])
     expect(refusal(await answer(P.admin, asked[0]!.id, true))).toEqual([404, 'not_found'])

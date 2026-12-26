@@ -1456,8 +1456,24 @@ export async function approvalCandidates(tx: OrgTx, actor: SpecsChangeActor, spe
     if (guest) return [{ userId, displayName, role: 'guest', guest: { domain: guest.domain, phases: [...guest.phases] } }]
     return r !== 'guest' && ROLE_RANK[r] >= ROLE_RANK.editor ? [{ userId, displayName, role: r as ApproverRole }] : []
   })
-  people.sort((a, b) => (a.displayName ?? '').localeCompare(b.displayName ?? '') || (a.userId < b.userId ? -1 : 1))
-  return { items: people.slice(0, 500), more: people.length > 500 }
+  const byName = (a: { userId: string; displayName: string | null }, b: { userId: string; displayName: string | null }) =>
+    (a.displayName ?? '').localeCompare(b.displayName ?? '') || (a.userId < b.userId ? -1 : 1)
+  people.sort(byName)
+  const may = new Set(people.map((p) => p.userId))
+  const named = [...new Set(namedInPolicy(spec.approvalPolicy))].filter((userId) => !may.has(userId))
+  const gone = named.length === 0 ? [] : await namesOfGone(tx, named.slice(0, 500))
+  return { items: people.slice(0, 500), more: people.length > 500, ...(gone.length > 0 ? { gone: gone.sort(byName) } : {}) }
+}
+
+/** The names of people a policy still names though they may not approve now; `guestDomain` for who is or was a guest here. */
+async function namesOfGone(tx: OrgTx, userIds: readonly string[]): Promise<NonNullable<ApprovalCandidates['gone']>> {
+  const rows = await tx.named('specs.approvals.gone')<{ userId: string; displayName: string | null; guestDomain: string | null }>`
+    select n.id::text as "userId", left(u.display_name, 200) as "displayName", g.email_domain as "guestDomain"
+    from unnest(${uuidArray(userIds)}::uuid[]) as n(id)
+      left join lateral (select gu.email_domain from org_guests gu where gu.org_id = ${tx.orgId} and gu.user_id = n.id order by gu.created_at desc limit 1) g on true
+      left join memberships m on m.org_id = ${tx.orgId} and m.user_id = n.id
+      left join users u on u.id = n.id and (g.email_domain is not null or m.user_id is not null)`
+  return rows.map((r) => ({ userId: r.userId, displayName: r.displayName, ...(r.guestDomain ? { guestDomain: r.guestDomain } : {}) }))
 }
 
 /** 422 `not_enough_approvers` for a rule its people cannot fulfil. */

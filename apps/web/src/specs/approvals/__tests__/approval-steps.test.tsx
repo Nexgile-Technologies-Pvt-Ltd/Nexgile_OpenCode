@@ -383,6 +383,22 @@ describe('the fields of a policy', () => {
     expect(text).toContain('Sue Client is a guest who may not approve design.md or tasks.md. Under Set up, name somebody else there.')
   })
 
+  test('a guest who is named and whose access is over: by name, counted nowhere, and only where they are named', () => {
+    const gone: PolicyCandidate = { userId: SUE, displayName: 'Sue Client', gone: { guestDomain: 'client.test' } }
+    const everyone = [...people, gone]
+    const list: ApprovalPolicy = { ...DEFAULT_APPROVAL_POLICY, approverRoles: [], approvers: [SUE] }
+    const text = textOf(fields(list, { candidates: everyone, short: [] }))
+    expect(text).toContain('Sue Client · Guest, client.test, may not approve at the moment')
+    expect(text).not.toContain('Someone')
+    expect(shortOf(draftOf(list), everyone)).toEqual([{ scope: null, step: null, people: 0, required: 1, shared: false }])
+    expect(textOf(fields(DEFAULT_APPROVAL_POLICY, { candidates: everyone, short: [] }))).not.toContain('Sue Client')
+    // the name of a step's person, where the list is folded
+    const client = { ...POLICY, steps: [step('Client', 1, { approverRoles: [], approvers: [SUE] })] }
+    expect(textOf(fields(client, { candidates: everyone }))).toContain('1 person named: Sue Client')
+    // the account was deleted
+    expect(textOf(fields(list, { candidates: people, short: [] }))).toContain('Someone · no longer an Editor')
+  })
+
   test('the kill switch off: no steps are offered; the ones there are are shown and can go', () => {
     expect(fields(DEFAULT_APPROVAL_POLICY, { stepsAllowed: false, short: [] })).not.toContain('data-policy-use-steps')
     const html = fields(POLICY, { stepsAllowed: false })

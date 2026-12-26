@@ -510,6 +510,11 @@ export const ApprovalCandidates = z.strictObject({
     .max(500),
   /** More people than `items` holds. */
   more: z.boolean(),
+  /**
+   * People the spec's policy names who may not approve now, such as a guest whose access is over or paused, by name: the
+   * dialog shows them so that they can be taken out. `guestDomain`: they are or were a guest.
+   */
+  gone: z.array(z.strictObject({ userId: Id, displayName: z.string().max(200).nullable(), guestDomain: z.string().max(255).optional() })).max(500).optional(),
 })
 export type ApprovalCandidates = z.infer<typeof ApprovalCandidates>
 
