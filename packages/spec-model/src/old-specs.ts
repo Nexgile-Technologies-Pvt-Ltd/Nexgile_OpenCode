@@ -72,7 +72,7 @@ export function buildOldSpecsPrompt(input: OldSpecsInput): string {
     '   - **It agrees:** a document says the same. Leave it out of your answer.',
     '   - **Only the old spec says it:** no document says anything about it.',
     repository
-      ? '4. For each statement that only an old spec has, look for it once in the code: your working folder is a checkout of the repository. `found` when the code does what the statement says, with the lines that decide it; `not_found` when it does not, or when you found nothing about it. Look in the code for nothing else: it does not decide who is right.'
+      ? '4. For each statement that only an old spec has, look for it once in the code: your working folder is a checkout of the repository. `found` when the code does what the statement says; `otherwise` when the code decides the same thing in another way, such as another number, limit or state; both with the lines that decide it. `not_found` when you found nothing about it. Look in the code for nothing else: it does not decide who is right.'
       : '4. There is no code to look at in this project: leave `code` out for what only an old spec says.',
     '5. Say of each old spec whether a document of today says anything about at least one of its statements, the same or otherwise (`covered`). When every statement of it is one that only the old spec has, it is not covered, also where a document speaks of the same subject.',
     '',
@@ -115,7 +115,7 @@ export function buildOldSpecsPrompt(input: OldSpecsInput): string {
               now: '<what the document says, copied word for word from one line>',
             },
           ],
-          onlyOld: [{ old: '<the statement, copied word for word>', section: '<its heading>', ...(repository ? { code: 'found | not_found', lines: [{ path: '<file, from the root of the repository>', from: 10, to: 12, quote: '<these lines as you read them>' }] } : {}) }],
+          onlyOld: [{ old: '<the statement, copied word for word>', section: '<its heading>', ...(repository ? { code: 'found | otherwise | not_found', lines: [{ path: '<file, from the root of the repository>', from: 10, to: 12, quote: '<these lines as you read them>' }] } : {}) }],
         },
       ],
     }),
@@ -147,7 +147,7 @@ export interface OldSpecOnly {
   old: string;
   section: string | null;
   /** Null: the agent did not say. */
-  code: 'found' | 'not_found' | null;
+  code: 'found' | 'otherwise' | 'not_found' | null;
   lines: OldSpecCode[];
 }
 
@@ -223,8 +223,8 @@ export function parseOldSpecsReply(reply: string, keys: readonly string[]): Map<
     });
     const onlyOld = list(f.onlyOld).flatMap((o): OldSpecOnly[] => {
       const old = quoteOf(o.old, 'only');
-      const code = o.code === 'found' || o.code === 'not_found' ? o.code : null;
-      return old === null ? [] : [{ old, section: orNull(cut(oneLine(str(o.section)), OLD_SPECS_REPLY.sectionChars)), code, lines: code === 'found' ? linesOf(o.lines) : [] }];
+      const code = o.code === 'found' || o.code === 'otherwise' || o.code === 'not_found' ? o.code : null;
+      return old === null ? [] : [{ old, section: orNull(cut(oneLine(str(o.section)), OLD_SPECS_REPLY.sectionChars)), code, lines: code === 'found' || code === 'otherwise' ? linesOf(o.lines) : [] }];
     });
     out.set(key, { covered: f.covered !== false || differs.length > 0, differs: differs.slice(0, OLD_SPECS_REPLY.findings), onlyOld: onlyOld.slice(0, OLD_SPECS_REPLY.findings) });
   }

@@ -92,7 +92,7 @@ function nameFault(value: string, required: string): string | null {
 export function uploadFaults(values: UploadValues, first: boolean): Partial<Record<keyof UploadValues, string>> {
   const name = first ? nameFault(values.name, 'specs.uploads.form.nameRequired') : null
   const named = nameFault(values.named, 'specs.uploads.form.namedRequired')
-  const day = /^\d{4}-\d\d-\d\d$/.test(values.dated) && values.dated >= '1970-01-02' && values.dated <= '2099-12-31' && Number.isFinite(Date.parse(values.dated))
+  const day = /^\d{4}-\d\d-\d\d$/.test(values.dated) && values.dated >= '1970-01-02' && values.dated <= dayOf(new Date()) && Number.isFinite(Date.parse(values.dated))
   return { ...(name ? { name } : {}), ...(named ? { named } : {}), ...(day ? {} : { dated: 'specs.uploads.form.datedInvalid' }) }
 }
 

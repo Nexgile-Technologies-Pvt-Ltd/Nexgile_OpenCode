@@ -35,7 +35,7 @@ const plan = (over: Partial<OldSpecPlan> = {}): OldSpecPlan =>
     files: [],
     newFiles: 0,
     tooMany: 0,
-    onlyOld: { found: 0, notFound: 0, notLooked: 0 },
+    onlyOld: { found: 0, otherwise: 0, notFound: 0, notLooked: 0 },
     withoutPoint: 0,
     allowed: ['start', 'delete'],
     ...over,
@@ -193,11 +193,12 @@ describe('what was found', () => {
     expect(textOf(shown(finding({ point: { state: 'made', number: null, status: null, error: null } })))).toContain('Its open point was deleted.')
   })
   test('what only the old files say: whether the code does it, with its lines on the host', () => {
-    const only = (state: 'found' | 'not_found' | 'not_looked', url: string | null = null) =>
-      shown(finding({ kind: 'only_old', title: null, today: null, point: null, code: { state, places: state === 'found' ? [{ repository: 'acme/shop', path: 'src/lockers.ts', from: 2, to: 3, commit: 'a'.repeat(40), url }] : [] } }))
+    const only = (state: 'found' | 'otherwise' | 'not_found' | 'not_looked', url: string | null = null) =>
+      shown(finding({ kind: 'only_old', title: null, today: null, point: null, code: { state, places: state === 'found' || state === 'otherwise' ? [{ repository: 'acme/shop', path: 'src/lockers.ts', from: 2, to: 3, commit: 'a'.repeat(40), url }] : [] } }))
     const linked = only('found', 'https://github.com/acme/shop/blob/x/src/lockers.ts#L2-L3')
     expect(linked).toContain('href="https://github.com/acme/shop/blob/x/src/lockers.ts#L2-L3"')
     expect(textOf(linked)).toContain('The code does it acme/shop : src/lockers.ts , lines 2 to 3')
+    expect(textOf(only('otherwise'))).toContain('The code does otherwise acme/shop : src/lockers.ts , lines 2 to 3')
     for (const url of [null, 'javascript:alert(1)']) expect(only('found', url)).not.toContain('target="_blank"')
     for (const state of ['not_found', 'not_looked'] as const) expect(textOf(only(state))).toContain(en(CODE_KEYS[state]))
   })

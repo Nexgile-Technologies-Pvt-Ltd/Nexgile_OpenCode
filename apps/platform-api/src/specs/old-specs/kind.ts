@@ -189,8 +189,8 @@ async function keep(tx: OrgTx, env: OldSpecsEnv, job: AgentJobRow, run: RunConte
         const checked = looked?.lines.get(l)
         return checked ? [{ repository: looked!.repository, path: checked.path, from: checked.from, to: checked.to, commit: looked!.commit }] : []
       })
-      // "found" is what somebody can open: without lines that are in the repository it is not found
-      add(o.old, o.section, { kind: 'only_old', title: null, documentId: null, ruleId: null, documentQuote: null, documentHeading: null, codeState: looked === null || o.code === null ? 'not_looked' : code.length > 0 ? 'found' : 'not_found', code })
+      // "found" and "otherwise" are what somebody can open: without lines that are in the repository it is not found
+      add(o.old, o.section, { kind: 'only_old', title: null, documentId: null, ruleId: null, documentQuote: null, documentHeading: null, codeState: looked === null || o.code === null ? 'not_looked' : code.length > 0 ? o.code : 'not_found', code })
     }
     if (found.length === 0 && unproven > 0) {
       row.error = 'quotes_missing'

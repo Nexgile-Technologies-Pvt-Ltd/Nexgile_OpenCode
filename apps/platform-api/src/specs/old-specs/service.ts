@@ -232,8 +232,9 @@ export async function planJson(tx: OrgTx, plan: PlanRow, viewer: OldSpecsViewer)
     return p ? { id: p.id, name: p.name?.slice(0, 200) ?? null } : null
   }
   const newFiles = await newFilesOf(tx, plan, rows, viewer.userId)
-  const [only] = await tx.named('specs.old_specs.only_old_counts')<{ found: number; notFound: number; notLooked: number; withoutPoint: number }>`
-    select count(distinct x.same_id) filter (where x.code_state = 'found')::int as found, count(distinct x.same_id) filter (where x.code_state = 'not_found')::int as "notFound",
+  const [only] = await tx.named('specs.old_specs.only_old_counts')<{ found: number; otherwise: number; notFound: number; notLooked: number; withoutPoint: number }>`
+    select count(distinct x.same_id) filter (where x.code_state = 'found')::int as found, count(distinct x.same_id) filter (where x.code_state = 'otherwise')::int as otherwise,
+      count(distinct x.same_id) filter (where x.code_state = 'not_found')::int as "notFound",
       count(distinct x.same_id) filter (where x.code_state = 'not_looked')::int as "notLooked", count(distinct x.same_id) filter (where x.point_state = 'refused')::int as "withoutPoint"
     from old_spec_findings x join old_spec_files o on o.org_id = x.org_id and o.id = x.plan_file_id join knowledge_files f on f.org_id = o.org_id and f.id = o.file_id and f.status <> 'deleted'
     where x.org_id = ${tx.orgId} and x.plan_id = ${plan.id}`
@@ -293,7 +294,7 @@ interface ShownFinding {
   pointError: string | null
   number: number | null
   status: OpenPointState | null
-  codeState: 'found' | 'not_found' | 'not_looked' | null
+  codeState: 'found' | 'otherwise' | 'not_found' | 'not_looked' | null
   code: CodePlace[]
   files: Array<{ id: string; name: string; headingPath: string[] }>
 }

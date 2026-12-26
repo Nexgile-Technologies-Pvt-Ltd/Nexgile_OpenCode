@@ -297,6 +297,18 @@ describe('the dialog', () => {
     expect(both).toContain('data-run-oddities="1"')
   })
 
+  test('IMP-7: nor is one whose rule a criterion of the item changes', () => {
+    const changed = { number: 2, key: 'OP-2', title: 'Half a rupee is rounded up', verdict: null, project: null, changedHere: true as const }
+    const only = form({ oddities: [changed] })
+    expect(only).toContain('data-run-changes="1"')
+    expect(textOf(only)).toContain(en('specs.oddities.item.changes'))
+    expect(textOf(only)).toContain('Changed by this item')
+    expect(textOf(only)).not.toContain('leave them as they are')
+    expect(only).not.toContain('data-run-oddities')
+    const both = form({ oddities: [changed, { number: 12, key: 'OP-12', title: 'The order export', verdict: 'keep', project: null }] })
+    expect([both.includes('data-run-changes="1"'), both.includes('data-run-oddities="1"')]).toEqual([true, true])
+  })
+
   test('refusals read as words with the way on', () => {
     expect(createProblem({ status: 409, code: 'run_active', details: { runId: RUN_ID } })).toEqual({ key: 'specs.cloudRun.errors.runActive', next: 'view', runId: RUN_ID })
     expect(createProblem({ status: 409, code: 'run_active' })).toEqual({ key: 'specs.cloudRun.errors.runActive', next: 'view' })

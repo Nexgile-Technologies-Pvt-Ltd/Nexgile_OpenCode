@@ -309,11 +309,14 @@ export type CodeImportUpload = z.infer<typeof CodeImportUpload>
 /** A name in one line. */
 const Named = z.string().trim().min(1).max(CODE_UPLOAD_LIMITS.nameChars).regex(/^[^\p{Cc}\p{Zl}\p{Zp}]*$/u, { message: 'must be one line' }).refine(noBidiControls, { message: BIDI_CONTROLS_MESSAGE })
 
+/** The last day code can be of: today, where the day begins first (UTC+14). */
+export const lastCodeDay = (now = Date.now()): string => new Date(now + 14 * 3_600_000).toISOString().slice(0, 10)
+
 export const CodeUploadVersionBody = z.strictObject({
   /** What this version of the code is called: the message of its commit. */
   named: Named,
   /** The day it is of: the date of its commit. */
-  dated: Day.refine((day) => day >= '1970-01-02' && day <= '2099-12-31', { message: 'must be from 1970 to 2099' }),
+  dated: Day.refine((day) => day >= '1970-01-02', { message: 'must be 1970-01-02 or later' }).refine((day) => day <= lastCodeDay(), { message: 'must not be after today' }),
   fileName: FileName,
   sizeBytes: z.number().int().min(1).max(CODE_UPLOAD_LIMITS.fileBytes),
 })

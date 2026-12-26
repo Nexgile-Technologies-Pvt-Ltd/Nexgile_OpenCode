@@ -220,8 +220,8 @@ export function PlanView({ org, project, client, planId }: { org: CurrentOrg; pr
   const hrefOf = (q: Partial<OldSpecsQuery>) => `${path}${oldSpecsSearch(q, search)}`
   const n = (count: number) => ({ count, number: formatNumber(count, { locale }) })
   if (!plan) return unread ? <SpecsProblemNotice problem={unread} onRetry={readAgain} /> : <SkeletonRows rows={6} label={t('specs.oldSpecs.loading')} />
-  const { found, notFound, notLooked } = plan.onlyOld
-  const only = { found, not_found: notFound, not_looked: notLooked }
+  const { found, otherwise, notFound, notLooked } = plan.onlyOld
+  const only = { found, otherwise, not_found: notFound, not_looked: notLooked }
   const ofFile = query.file === null ? null : (plan.files.find((f) => f.id === query.file) ?? null)
   // what the lists show comes from the runs: another number of them, or another state, and they are read again
   const version = JSON.stringify([plan.runs, plan.counts, plan.onlyOld, plan.withoutPoint, plan.files.reduce((sum, f) => sum + f.differs, 0)])

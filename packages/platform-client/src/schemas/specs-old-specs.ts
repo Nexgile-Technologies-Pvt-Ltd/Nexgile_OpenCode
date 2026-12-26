@@ -150,8 +150,8 @@ export const OldSpecPlan = z.strictObject({
   newFiles: Count,
   /** Files past the limit of a plan. */
   tooMany: Count,
-  /** Statements that no document has: in how many the agent found code, did not, and could not look. */
-  onlyOld: z.strictObject({ found: Count, notFound: Count, notLooked: Count }),
+  /** Statements that no document has: in how many the agent found code that does it, code that does otherwise, no code, and could not look. */
+  onlyOld: z.strictObject({ found: Count, otherwise: Count, notFound: Count, notLooked: Count }),
   /** Differences whose open point could not be made. */
   withoutPoint: Count,
   allowed: z.array(z.enum(['start', 'stop', 'delete'])).max(3),
@@ -191,7 +191,7 @@ export const OldSpecFinding = z.strictObject({
     .nullable(),
   code: z
     .strictObject({
-      state: z.enum(['found', 'not_found', 'not_looked']),
+      state: z.enum(['found', 'otherwise', 'not_found', 'not_looked']),
       places: z.array(z.strictObject({ repository: z.string().max(512), path: z.string().max(1_024), from: z.number().int().min(1), to: z.number().int().min(1), commit: z.string().max(64), url: z.string().max(2_048).nullable() })).max(5),
     })
     .nullable(),
@@ -210,7 +210,7 @@ export const ListOldSpecFindingsQuery = z.strictObject({
   kind: z.enum(['differs', 'only_old']).optional(),
   /** Of one file of the plan (`OldSpecFile.id`). */
   file: Id.optional(),
-  code: z.enum(['found', 'not_found', 'not_looked']).optional(),
+  code: z.enum(['found', 'otherwise', 'not_found', 'not_looked']).optional(),
   cursor: z.string().min(1).max(200).optional(),
 })
 export type ListOldSpecFindingsQuery = z.input<typeof ListOldSpecFindingsQuery>

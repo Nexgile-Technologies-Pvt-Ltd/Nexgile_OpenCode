@@ -27,7 +27,7 @@ export interface Words {
 
 export const SHOWN = ['files', 'differs', 'only_old'] as const
 export type Shown = (typeof SHOWN)[number]
-export const CODE_STATES = ['found', 'not_found', 'not_looked'] as const
+export const CODE_STATES = ['found', 'otherwise', 'not_found', 'not_looked'] as const
 export type CodeState = (typeof CODE_STATES)[number]
 
 export interface OldSpecsQuery {
@@ -94,6 +94,7 @@ export const LEFT_OUT_KEYS = {
 
 export const CODE_KEYS = {
   found: 'specs.oldSpecs.code.found',
+  otherwise: 'specs.oldSpecs.code.otherwise',
   not_found: 'specs.oldSpecs.code.notFound',
   not_looked: 'specs.oldSpecs.code.notLooked',
 } as const satisfies Record<CodeState, string>

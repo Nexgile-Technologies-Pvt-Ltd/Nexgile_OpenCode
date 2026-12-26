@@ -99,7 +99,7 @@ An Admin or Owner of the project opens the project's settings, **Repositories**,
 | Archive | The file, at most 2 GB. |
 | Name of the code | What the system is called. It stays the same for every version, and documents name the code by it: "Shop" becomes `upload/Shop`. |
 | Name of this version | The revision, release or delivery. |
-| Date of this version | The day the code is from, not the day of the upload. |
+| Date of this version | The day the code is from, not the day of the upload. No later than today. |
 
 The file is sent in parts. A part that does not arrive is sent again, so a short break of the network does no harm; the page
 must stay open until it is done. Then the platform reads the archive, which takes a few minutes for a large one, and the row

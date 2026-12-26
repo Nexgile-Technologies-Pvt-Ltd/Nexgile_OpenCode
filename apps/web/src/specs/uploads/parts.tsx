@@ -141,7 +141,7 @@ function UploadDialog({ first, item, onClose, onSend }: { first: boolean; item?:
         </div>
         {first && <TextField id={`${id}-name`} label={t('specs.uploads.form.name')} hint={t('specs.uploads.form.nameHint')} value={values.name} error={said('name')} autoComplete="off" onChange={(event) => write('name', event.target.value)} data-upload-name="" />}
         <TextField id={`${id}-named`} label={t('specs.uploads.form.named')} hint={t('specs.uploads.form.namedHint')} value={values.named} error={said('named')} autoComplete="off" onChange={(event) => write('named', event.target.value)} data-upload-named="" />
-        <TextField id={`${id}-dated`} type="date" min="1970-01-02" max="2099-12-31" label={t('specs.uploads.form.dated')} hint={t('specs.uploads.form.datedHint')} value={values.dated} error={said('dated')} className="max-w-52" onChange={(event) => setValues((v) => ({ ...v, dated: event.target.value }))} data-upload-dated="" />
+        <TextField id={`${id}-dated`} type="date" min="1970-01-02" max={dayOf(new Date())} label={t('specs.uploads.form.dated')} hint={t('specs.uploads.form.datedHint')} value={values.dated} error={said('dated')} className="max-w-52" onChange={(event) => setValues((v) => ({ ...v, dated: event.target.value }))} data-upload-dated="" />
       </div>
     </SettingsDialog>
   )

@@ -756,7 +756,7 @@ describe('rights, limits and the kill switch', () => {
     const { projectId } = await aProject()
     const path = `${org()}/spec-projects/${projectId}/code-uploads`
     const long = 'é'.repeat(CODE_UPLOAD_LIMITS.nameChars)
-    for (const bad of [{ sizeBytes: 0 }, { sizeBytes: CODE_UPLOAD_LIMITS.fileBytes + 1 }, { sizeBytes: 1.5 }, { name: '' }, { name: '   ' }, { name: `${long}x` }, { name: 'two\nlines' }, { named: '' }, { named: 'a\u0000b' }, { dated: '01.03.2026' }, { dated: '2026-02-30' }, { dated: '1969-12-31' }, { dated: '2100-01-01' }, { fileName: '../a.zip' }, { fileName: '' }, { more: 1 }]) {
+    for (const bad of [{ sizeBytes: 0 }, { sizeBytes: CODE_UPLOAD_LIMITS.fileBytes + 1 }, { sizeBytes: 1.5 }, { name: '' }, { name: '   ' }, { name: `${long}x` }, { name: 'two\nlines' }, { named: '' }, { named: 'a\u0000b' }, { dated: '01.03.2026' }, { dated: '2026-02-30' }, { dated: '1969-12-31' }, { dated: '2100-01-01' }, { dated: new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10) }, { fileName: '../a.zip' }, { fileName: '' }, { more: 1 }]) {
       const answer = await w.call(P.owner, 'POST', path, { ...body, ...bad })
       expect({ bad: JSON.stringify(bad).slice(0, 60), status: answer.status }).toEqual({ bad: JSON.stringify(bad).slice(0, 60), status: 400 })
     }

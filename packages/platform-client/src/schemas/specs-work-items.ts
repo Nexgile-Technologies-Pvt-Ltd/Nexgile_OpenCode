@@ -478,6 +478,8 @@ export const WorkItemOddity = z.strictObject({
   project: z.string().nullable(),
   /** This item is the one that fixes it: the bug of the decision "to be fixed" is planned in it. Absent otherwise. */
   fixedHere: z.literal(true).optional(),
+  /** The item's spec changes the rule it is about, in a criterion of this item, and nobody decided that it stays. Absent otherwise. */
+  changedHere: z.literal(true).optional(),
 })
 export type WorkItemOddity = z.infer<typeof WorkItemOddity>
 

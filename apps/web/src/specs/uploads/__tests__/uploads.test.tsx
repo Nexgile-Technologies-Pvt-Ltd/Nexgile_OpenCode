@@ -85,10 +85,11 @@ describe('the form', () => {
     expect(uploadFaults({ ...GOOD, name: ` ${long.slice(1)} ` }, true)).toEqual({})
   })
 
-  test('a day that exists, of 1970 to 2099', () => {
+  test('a day that exists, from 1970 to today: code of a day that has not come yet is a mistyped year', () => {
     const fault = (dated: string) => uploadFaults({ ...GOOD, dated }, true).dated ?? null
-    expect(['1970-01-02', '2024-02-29', '2099-12-31'].map(fault)).toEqual([null, null, null])
-    for (const dated of ['1970-01-01', '2100-01-01', '2026-13-01', '12026-01-01', 'yesterday']) expect([dated, fault(dated)]).toEqual([dated, 'specs.uploads.form.datedInvalid'])
+    const [today, tomorrow] = [new Date(), new Date(Date.now() + 26 * 3_600_000)].map(dayOf) as [string, string]
+    expect(['1970-01-02', '2024-02-29', today].map(fault)).toEqual([null, null, null])
+    for (const dated of ['1970-01-01', tomorrow, '2099-12-31', '2100-01-01', '2026-13-01', '12026-01-01', 'yesterday']) expect([dated, fault(dated)]).toEqual([dated, 'specs.uploads.form.datedInvalid'])
     expect(dayOf(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05')
   })
 })

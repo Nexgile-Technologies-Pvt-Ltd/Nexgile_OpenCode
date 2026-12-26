@@ -72,7 +72,7 @@ export interface FindingRow {
   pointId: string | null
   pointState: 'waiting' | 'made' | 'refused' | null
   pointError: string | null
-  codeState: 'found' | 'not_found' | 'not_looked' | null
+  codeState: 'found' | 'otherwise' | 'not_found' | 'not_looked' | null
   code: CodePlace[]
   agentJobId: string | null
 }

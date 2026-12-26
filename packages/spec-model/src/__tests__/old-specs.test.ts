@@ -39,7 +39,7 @@ describe('the prompt', () => {
   test('without a repository nobody is sent to look at code', () => {
     const prompt = buildOldSpecsPrompt(input({ repository: null }));
     expect(prompt).toContain('There is no code to look at in this project');
-    for (const part of ['found | not_found', 'working folder', 'pieces of code']) expect(prompt).not.toContain(part);
+    for (const part of ['found | otherwise | not_found', 'working folder', 'pieces of code']) expect(prompt).not.toContain(part);
   });
 
   test('near-copies, parts, and documents that are not listed', () => {
@@ -134,6 +134,8 @@ describe('the answer', () => {
       { path: 'src/a.ts', from: 1, to: 2, quote: null },
     ]);
     expect(of(Array.from({ length: 9 }, () => line({})))).toHaveLength(OLD_SPECS_REPLY.places);
+    // the code decides it in another way: the lines are its word
+    expect(of([line({})], 'otherwise')).toEqual([{ path: 'src/a.ts', from: 1, to: 2, quote: 'x' }]);
     // lines beside "not found" say nothing
     expect(of([line({})], 'not_found')).toEqual([]);
   });

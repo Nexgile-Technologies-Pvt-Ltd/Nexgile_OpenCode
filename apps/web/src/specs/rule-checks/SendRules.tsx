@@ -31,6 +31,7 @@ export function SendRules({ ctx, client, rules }: { ctx: Pick<SpecDocumentContex
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-label-sm" data-send-rules={sendable.length}>
       <SecondaryButton className="h-8 px-3 text-label-sm" disabled={sendable.length === 0} aria-disabled={sendable.length === 0} onClick={() => setOpen(sendable)} data-send-rules-open="">{t('specs.ruleChecks.send.openHere')}</SecondaryButton>
+      {sendable.length === 0 && <span className="text-foreground/70" data-send-rules-none="">{t('specs.ruleChecks.send.allConfirmed')}</span>}
       {org && key && <ShellLink href={ruleCheckProgressPath(org.slug, key)} className="text-foreground/70 underline underline-offset-2 hover:text-accent" data-send-rules-progress="">{t('specs.ruleChecks.overview.title')}</ShellLink>}
       {open && (
         <SendChecksDialog

@@ -78,6 +78,10 @@ proposal nobody looked at, of one that was dismissed, or of a fix that is done.
 - **The item that fixes it.** When the bug of the decision "to be fixed" is planned in the item (its page **links** it), the
   entry is not among those to leave alone. The brief has it under "What this item puts right", with what is right and who
   relies on how it is today, and the item's page and the dialog say **Fixed by this item**.
+- **The item that changes its rule.** When a criterion of the item changes the rule that an entry is about, and nobody
+  decided that it stays, the brief has the entry under "What looks wrong and changes with this item", and the item's page and
+  the dialog say **Changed by this item**. An entry that is kept on purpose stays among those to leave alone, also when the
+  spec changes its rule: the agent stops and asks, because the spec and the decision say different things.
 
 For a work item these are the entries in files that the item's text or its spec's design names, those of rules the spec
 changes, those in the spec's newest impact report, the one whose test the item is, and those that the item fixes. At most 20, the nearest first. An entry of

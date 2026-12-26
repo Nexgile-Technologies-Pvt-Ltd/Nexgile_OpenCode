@@ -454,7 +454,7 @@ describe('all old specs of a folder', () => {
     expect(differs[0]).toMatchObject({ title: 'How long may room 21 be booked?', files: [{ name: name(21), headingPath: ['Rule book 21', 'Time'] }], today: { document: { id: s.feature, kind: 'feature', title: 'Booking' }, heading: 'REQ-BOO-021' }, point: { state: 'made', number: 1, status: 'proposed', error: null }, code: null })
 
     // what no document says, with the code that does it
-    expect(p.onlyOld).toEqual({ found: 1, notFound: 16, notLooked: 0 })
+    expect(p.onlyOld).toEqual({ found: 1, otherwise: 0, notFound: 16, notLooked: 0 })
     const found = await findings(s, p.id, 'code=found')
     expect(found).toMatchObject([{ kind: 'only_old', title: null, quote: LOCKERS, files: [{ name: name(1), headingPath: ['Rule book 1', 'Else'] }], today: null, point: null, code: { state: 'found', places: [{ repository: SHOP, path: 'src/lockers.ts', from: 2, to: 3, commit: head, url: `${gh.webUrl}/${SHOP}/blob/${head}/src/lockers.ts#L2-L3` }] } }])
     expect(await findings(s, p.id, 'code=not_found')).toHaveLength(16)
@@ -523,7 +523,7 @@ describe('all old specs of a folder', () => {
     }
     const p = await whole(s)
     expect(verdicts(p)).toEqual(KNOWN.verdicts)
-    expect(p).toMatchObject({ state: 'done', runs: 1, withoutPoint: 0, onlyOld: { found: 1, notFound: 4, notLooked: 0 } })
+    expect(p).toMatchObject({ state: 'done', runs: 1, withoutPoint: 0, onlyOld: { found: 1, otherwise: 0, notFound: 4, notLooked: 0 } })
     expect(p.files.map((f) => f.unproven)).toEqual([0, 0, 0, 0, 0, 0])
 
     const made = await points(s)
@@ -543,7 +543,7 @@ describe('all old specs of a folder', () => {
     const p = await whole(s)
     expect(requests.at(-1)!.checkout).toBeUndefined()
     expect(requests.at(-1)!.prompt).toContain('There is no code to look at in this project')
-    expect(p).toMatchObject({ state: 'done', onlyOld: { found: 0, notFound: 0, notLooked: 2 } })
+    expect(p).toMatchObject({ state: 'done', onlyOld: { found: 0, otherwise: 0, notFound: 0, notLooked: 2 } })
   })
 })
 
@@ -595,7 +595,7 @@ describe('near-copies', () => {
     const made = (await points(s)).find((m) => m.title === 'How long may room 8 be booked?')!
     expect(new Set(made.sides.map((x) => x.fileId))).toEqual(new Set(older))
     expect((await findings(s, p.id, 'kind=only_old')).map((f) => [f.quote, f.files.length])).toEqual([[PLANTS, 2]])
-    expect(p.onlyOld).toEqual({ found: 0, notFound: 1, notLooked: 0 })
+    expect(p.onlyOld).toEqual({ found: 0, otherwise: 0, notFound: 1, notLooked: 0 })
   })
 
   test('a copy that comes later adds itself to the point, and costs nothing when it says nothing else', async () => {
@@ -951,8 +951,25 @@ describe('what an agent says', () => {
     }
     const p = await whole(s)
     expect(p.files).toMatchObject([{ verdict: 'differs', differs: 1, onlyOld: 2, unproven: 5 }])
-    expect(p.onlyOld).toEqual({ found: 0, notFound: 2, notLooked: 0 })
+    expect(p.onlyOld).toEqual({ found: 0, otherwise: 0, notFound: 2, notLooked: 0 })
     expect(await points(s)).toHaveLength(1)
+  })
+
+  test('a statement that no document has and the code does in another way has those lines, not "not found"', async () => {
+    const s = await scene()
+    await add(s, 'a.docx', oldSpec('A', { 1: hoursToday(1) }, LOCKERS.replace('three', 'ten'), PLANTS))
+    script = (r) =>
+      only(filesOf(r.prompt)[0]!, {
+        onlyOld: [
+          { old: LOCKERS.replace('three', 'ten'), code: 'otherwise', lines: LOCKER_LINES },
+          // without lines that are there nobody can look: it is not found
+          { old: PLANTS, code: 'otherwise', lines: [{ path: 'src/none.ts', from: 1, to: 1, quote: 'x' }] },
+        ],
+      })
+    const p = await whole(s)
+    expect(p.onlyOld).toEqual({ found: 0, otherwise: 1, notFound: 1, notLooked: 0 })
+    expect(await findings(s, p.id, 'code=otherwise')).toMatchObject([{ kind: 'only_old', quote: LOCKERS.replace('three', 'ten'), point: null, code: { state: 'otherwise', places: [{ repository: SHOP, path: 'src/lockers.ts', from: 2, to: 3 }] } }])
+    expect((await findings(s, p.id, 'code=not_found')).map((f) => f.quote)).toEqual([PLANTS])
   })
 
   test('an answer of invented words only, or without a file, is tried again', async () => {

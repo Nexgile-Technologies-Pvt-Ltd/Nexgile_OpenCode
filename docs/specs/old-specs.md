@@ -31,7 +31,7 @@ For each statement of an old file the agent says one of these:
 | --- | --- |
 | say **otherwise** | An [open point](open-points.md#a-rule-that-looks-wrong) with both quotes, to assign and decide. When several files say the same, it is **one** point that names each of them |
 | say the same | nothing |
-| say **nothing** about it | It is listed under **Only in the old specs**. The agent looks for it once in the code of the project's first repository: **The code does it**, with the lines, or **Not found in the code** |
+| say **nothing** about it | It is listed under **Only in the old specs**. The agent looks for it once in the code of the project's first repository: **The code does it** or **The code does otherwise**, each with the lines, or **Not found in the code** |
 
 A statement counts only when its words stand in the file, today's words in the document and the lines in the code. What the agent named
 without that is left out, and the file says how many there were. An open point that is there already gets the old statement

@@ -697,8 +697,20 @@ describe('what a change of the code is told', () => {
     const changed = await w.call(P.editor, 'POST', `${org()}/specs/${spec.id}/rule-changes`, { criterionId: '1.1', ruleId, action: 'change' })
     expect([changed.status, changed.body?.error ?? null]).toEqual([200, null])
     const key = await anItem(p, { title: 'Task 1', specId: spec.id })
-    expect((await item(key)).oddities!.map((o) => o.number)).toEqual([rule.number])
-    expect((await item(key)).brief).toContain(`- Not decided yet, so leave it as it is: ${rule.key}, Down?`)
+    // the item is not told to leave alone what a criterion of its own changes; one of another criterion is
+    const LEAVE = `- Not decided yet, so leave it as it is: ${rule.key}, Down?`
+    const its = await item(key)
+    expect(its.oddities).toEqual([{ number: rule.number, key: rule.key, title: 'Down?', verdict: null, project: null, changedHere: true }])
+    expect(its.brief).toContain(`- Changed by this item: ${rule.key}, Down?`)
+    expect([its.brief!.includes('Kept on purpose'), its.brief!.includes(LEAVE)]).toEqual([false, false])
+    const linked = async (requirementIds: string[]) => item(await anItem(p, { title: `On ${requirementIds}`, specId: spec.id, requirementIds }))
+    expect((await linked(['1.1'])).oddities![0]!.changedHere).toBe(true)
+    const beside = await linked(['1.2'])
+    expect([beside.oddities!.map((o) => [o.number, o.changedHere]), beside.brief!.includes(LEAVE), beside.brief!.includes('Changed by this item')]).toEqual([[[rule.number, undefined]], true, false])
+    // one that a person kept stays kept: the spec says something else than the decision, so the agent has to ask
+    await ok(decide(P.editor, p, rule, { outcome: 'keep', rule: rule.rule!.now, reason: 'A bank counts on it' }))
+    const keeps = await item(key)
+    expect([keeps.oddities!.map((o) => [o.verdict, o.changedHere]), keeps.brief!.includes(`- Kept on purpose: ${rule.key}`)]).toEqual([[['keep', undefined]], true])
 
     const other = await aProject({ team: false })
     const theirs = OpenPointDetail.parse((await create(P.owner, other, { title: 'Of another project', code: [{ path: 'src/other.ts' }] })).body).point
