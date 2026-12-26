@@ -671,7 +671,7 @@ describe('publishing', () => {
       const start = performance.now()
       const { uses, requirement } = await detail(s)
       expect([requirement.counts.places, uses.length]).toEqual([places, SHARED_REQUIREMENT_LIMITS.placesListed])
-      // 1 s; through all requirements again for each place it took longer than a statement may, 15 s
+      // 0.3 s; through all requirements again for each place it took longer than a statement may, 15 s
       expect([known, performance.now() - start < 5000]).toEqual([known, true])
     }
     await w.t.admin`delete from requirement_sources where label = 'filled'`
