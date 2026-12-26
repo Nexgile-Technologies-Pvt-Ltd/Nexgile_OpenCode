@@ -189,6 +189,7 @@ import { NewSpecDialog } from "../specs/NewSpecDialog"
 import { useSpecActions } from "../specs/useSpecActions"
 import { useSpecs, useSpecsList } from "@/hooks/useSpecs"
 import { useSpecsFolder } from "@/hooks/useSpecsFolder"
+import { resolveToolkitFolder } from "@/lib/toolkit-folder"
 import { getRecentWorkingDirs, normalizeRecentWorkingDirs } from "./input/working-directory-history"
 import { SteeringListPanel, NewSteeringFileButton, GenerateSteeringDocsButton } from "./SteeringListPanel"
 import { AutomationsListPanel } from "../automations/AutomationsListPanel"
@@ -905,13 +906,17 @@ function AppShellContent({
   // "Use workflows": shows the Workflows entry and the /workflow-run command (atom read by the composer)
   const [workflowsEnabled, setWorkflowsEnabled] = useAtom(workflowsEnabledAtom)
 
-  // Load workspace settings (localMcpEnabled, cyclablePermissionModes, chatStarters) on workspace
+  // The folder new chats start in
+  const [startFolder, setStartFolder] = React.useState<string>()
+
+  // Load workspace settings (localMcpEnabled, cyclablePermissionModes, chatStarters, the folder) on workspace
   // change, and again when a settings page reports a change to the active workspace
   const loadWorkspaceSettings = React.useCallback(() => {
     if (!activeWorkspaceId) return
     window.electronAPI.getWorkspaceSettings(activeWorkspaceId).then((settings) => {
       if (settings) {
         setLocalMcpEnabled(settings.localMcpEnabled ?? true)
+        setStartFolder(settings.workingDirectory)
         setWorkflowsEnabled(settings.workflowsEnabled ?? true)
         // Load cyclablePermissionModes from workspace settings
         if (settings.cyclablePermissionModes && settings.cyclablePermissionModes.length >= 2) {
@@ -1523,9 +1528,10 @@ function AppShellContent({
 
   // Reload skills when active session's workingDirectory changes (for project-level skills)
   // Skills are loaded from: global (~/.nexgile-opencode/skills/ and ~/.agents/skills/), workspace, and the folder ({workingDirectory}/.nexgile/skills/ and .agents/skills/)
-  const activeSessionWorkingDirectory = session.selected
-    ? sessionMetaMap.get(session.selected)?.workingDirectory
-    : undefined
+  const selectedChat = session.selected ? sessionMetaMap.get(session.selected) : undefined
+  // Without a chat (after a reload, or an address opened directly) the Toolkit and the settings show the folder that
+  // new chats start in; the Specs navigator below has its own rule for that
+  const activeSessionWorkingDirectory = resolveToolkitFolder({ chat: selectedChat, startFolder })
   const readSkills = React.useCallback(async (workspaceId: string, isCurrent: () => boolean) => {
     const loaded = await window.electronAPI.getSkills(workspaceId, activeSessionWorkingDirectory)
     if (isCurrent()) setSkills(loaded || [])
@@ -1553,10 +1559,10 @@ function AppShellContent({
   }, { enabled: () => !!activeWorkspaceId })
 
   // Specs of the focused chat's project, for the composer's # menu (specsAtom)
-  useSpecs(activeWorkspaceId, activeSessionWorkingDirectory)
+  useSpecs(activeWorkspaceId, selectedChat?.workingDirectory)
   // The Specs navigator keeps a folder of its own: the one picked in the panel, else the focused
   // chat's, else the last chat folder seen (QA: a chat without a folder emptied the panel)
-  const specsFolder = useSpecsFolder(activeWorkspaceId, activeSessionWorkingDirectory)
+  const specsFolder = useSpecsFolder(activeWorkspaceId, selectedChat?.workingDirectory)
   const specsWorkingDirectory = specsFolder.folder
   const specsState = useSpecsList(isSpecsNavigation(navState) ? activeWorkspaceId : null, specsWorkingDirectory)
   const specActions = useSpecActions(activeWorkspaceId, specsWorkingDirectory)

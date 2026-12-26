@@ -61,7 +61,7 @@ export interface AppShellContextType {
   skills?: LoadedSkill[]
   /** User-defined chat starter prompts from workspace config */
   chatStarters?: Array<{ label: string; prompt: string }>
-  /** Working directory of the active session — needed for project-level skill resolution */
+  /** Folder whose skills, hooks and steering files are shown: the selected chat's, else the one new chats start in */
   activeSessionWorkingDirectory?: string
   /** Folder the Specs navigator shows (its own choice, see hooks/useSpecsFolder.ts) */
   specsWorkingDirectory?: string
