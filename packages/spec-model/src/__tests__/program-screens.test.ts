@@ -66,6 +66,11 @@ describe('limits out of tried values', () => {
     expect([other.low.refused, other.high.refused, other.others.map((t) => t.value)]).toEqual([null, null, ['Example Ltd']]);
   });
 
+  test('of a text: no limit of length where a longer one is taken', () => {
+    const l = fieldLimits(field('Name'), [tried('ab', true), tried('abc', false, 'This word is not allowed.'), tried('Muster & Söhne', true)]);
+    expect([l.high.refused, l.low.refused, l.others.map((t) => t.value)]).toEqual([null, null, ['abc']]);
+  });
+
   test('a character outside the first plane counts once, and a date has no length', () => {
     expect(texts(screen('S', { fields: [field('Amount')], tries: [tried('😀😀', true), tried('😀😀😀', false)] }))).toContain('“Amount” takes 2 characters and refuses 3 characters.');
     const dates = fieldLimits(field('Day', 'date'), [tried('24.12.1998', true), tried('24.12.19980', false)]);

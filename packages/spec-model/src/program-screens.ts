@@ -119,7 +119,7 @@ function newestTries(tries: readonly ProgramTry[]): ProgramTry[] {
 /**
  * What the values that were tried in one field say of its limits. A number is compared by its size, also in a field that is a
  * text to the page, as an old program's amounts are: when it took nothing but numbers. A text only with one that goes on where
- * it ends: of two different texts nobody can say that the length made the difference.
+ * it ends, and only when no longer one is taken: of two different texts nobody can say that the length made the difference.
  */
 export function fieldLimits(field: Pick<ProgramField, 'kind'>, tries: readonly ProgramTry[]): FieldLimits {
   const newest = newestTries(tries);
@@ -138,8 +138,8 @@ export function fieldLimits(field: Pick<ProgramField, 'kind'>, tries: readonly P
   const taken = sized.filter((s) => s.t.taken).sort((a, b) => a.size - b.size);
   const refused = sized.filter((s) => !s.t.taken).sort((a, b) => a.size - b.size);
   const [least, most] = [taken[0], taken.at(-1)];
-  // of numbers: beyond everything that is taken. A refused one between two that are taken is refused for another reason
-  const outside = (s: Sized) => measure === 'length' || !most || s.size > most.size || s.size < least!.size;
+  // beyond everything that is taken. A refused one between two that are taken is refused for another reason
+  const outside = (s: Sized) => !most || s.size > most.size || s.size < least!.size;
   const above = refused.find((r) => outside(r) && taken.some((t) => further(t, r)));
   const below = refused.findLast((r) => outside(r) && taken.some((t) => further(r, t)));
   const high = above && taken.findLast((t) => further(t, above));
