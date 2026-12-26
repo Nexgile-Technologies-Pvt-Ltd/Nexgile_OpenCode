@@ -17800,7 +17800,7 @@
   "specs.lostPrograms.document.suggest": "Suggest what is new",
   "specs.lostPrograms.document.text": "It says at its head that the source is lost. Each rule names the screen it was seen on.",
   "specs.lostPrograms.document.title": "Feature document",
-  "specs.lostPrograms.document.upToDate": "Everything that was accepted is in the document, or was turned down there.",
+  "specs.lostPrograms.document.upToDate": "Everything that was accepted is in the document or suggested in it, or was turned down there.",
   "specs.lostPrograms.document.waiting_one": "{{formatted}} new rule is not in the document yet.",
   "specs.lostPrograms.document.waiting_other": "{{formatted}} new rules are not in the document yet.",
   "specs.lostPrograms.document.write": "Write the document",

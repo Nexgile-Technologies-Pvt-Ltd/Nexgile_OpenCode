@@ -2,7 +2,7 @@
 import { SPECS_LIST as LIST } from '../components/specs-styles'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Bot, Check, CircleDashed, Eye, EyeOff, Hourglass, ImageOff, MessageCircleQuestion, Pencil, Play, Plus, Sparkles, Square, Trash2, X } from 'lucide-react'
+import { Bot, Check, ChevronDown, CircleDashed, Eye, EyeOff, Hourglass, ImageOff, MessageCircleQuestion, Pencil, Play, Plus, Sparkles, Square, Trash2, X } from 'lucide-react'
 import { isAttachmentVideoType, type AttachmentSummary, type LostProgram, type ProgramNote, type ProgramScreenJson, type ProgramTryJson, type WantedThingJson } from '@nexgile/platform-client'
 import { formatDateTime, formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
@@ -310,10 +310,11 @@ export function ScreenCard({ screen, mayEdit, mayWrite, mayTry, busy, open, onOp
   const isEmpty = screen.fields.length + screen.buttons.length + screen.messages.length === 0
   return (
     <li className={`${SPECS_PANEL} min-w-0 text-label-sm`} id={`screen-${screen.id}`} data-lost-screen={screen.name} data-lost-state={screen.checking ? 'checking' : waiting ? 'waits' : 'accepted'}>
-      <details open={open} onToggle={(event) => event.currentTarget.open !== open && onOpen(event.currentTarget.open)}>
+      <details className="group" open={open} onToggle={(event) => event.currentTarget.open !== open && onOpen(event.currentTarget.open)}>
         <summary className="flex min-w-0 cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 rounded-xl px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:px-5">
           <h3 className="min-w-0 text-label font-semibold wrap-anywhere"><span className="font-normal text-foreground/70 tabular-nums">{formatNumber(screen.number)}</span> <span dir="auto">{screen.name}</span></h3>
           {screen.checking ? <Badge icon={Hourglass} look={QUIET} name="checking">{t('specs.lostPrograms.mark.checking')}</Badge> : waiting ? <Badge icon={CircleDashed} look={NOTE} name="waits">{t('specs.lostPrograms.mark.waits')}</Badge> : <Badge icon={Check} look="bg-accent-tint text-accent" name="accepted">{t('specs.lostPrograms.mark.accepted')}</Badge>}
+          <ChevronDown aria-hidden="true" className="ms-auto size-4 shrink-0 text-foreground/70 group-open:rotate-180" />
           <span className="basis-full text-foreground/70">{counts}</span>
         </summary>
         <div className="flex min-w-0 flex-col gap-4 px-4 pb-4 sm:px-5 sm:pb-5">

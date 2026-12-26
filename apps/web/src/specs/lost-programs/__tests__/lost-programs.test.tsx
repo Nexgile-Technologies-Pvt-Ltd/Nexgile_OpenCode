@@ -217,6 +217,9 @@ describe('a screen', () => {
     expect(badges(html)).toEqual(['accepted'])
     expect(buttonsOf(html)).toEqual(['change', 'add-picture', 'add-try', 'delete-screen'])
   })
+  test('has a sign that it opens and closes, which its line in a row of its own would lose', () => {
+    expect(card(screen(), { open: false }).split('</summary>')[0]).toMatch(/<svg[^>]*group-open:rotate-180/)
+  })
   test('what came since it was accepted and what no page said are marked by word', () => {
     const s = screen({ byAgent: true, waits: true, added: ['Currency', 'Save → Invoice saved'], missing: ['Amount: 6', 'enter AN amount.'], tries: [tried({ waits: true }), tried({ id: id(301), missing: true })] })
     const html = card(s)
