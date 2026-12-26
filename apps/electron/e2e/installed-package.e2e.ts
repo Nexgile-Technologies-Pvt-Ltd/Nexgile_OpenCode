@@ -153,7 +153,9 @@ test('the installed package is the packaged app with its licences and notices, a
 
   const sections = parseThirdPartyList(readFileSync(join(folder, THIRD_PARTY_FILE), 'utf-8'))
   const names = new Set(sections.map(section => section.name))
-  const programs = (JSON.parse(readFileSync(join(REPO_ROOT, 'scripts', 'licenses', 'binaries.json'), 'utf-8')) as Array<{ name: string }>)
+  // A program inside a package is listed where that package is: the app ships neither tesseract.js nor sherpa-onnx
+  const programs = (JSON.parse(readFileSync(join(REPO_ROOT, 'scripts', 'licenses', 'binaries.json'), 'utf-8')) as Array<{ name: string; inside?: string }>)
+    .filter(program => !program.inside || names.has(program.inside))
     .map(program => program.name)
   expect([...REQUIRED_NAMES, ...programs].filter(name => !names.has(name))).toEqual([])
   // The list describes this build: its Electron is the one running
