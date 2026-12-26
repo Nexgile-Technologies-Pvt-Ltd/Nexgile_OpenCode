@@ -177,7 +177,8 @@ The item page (`/o/<organisation>/specs/<project key>/items/<key>`) shows every 
 the description, the linked criteria, links, the discussion and the history. Viewers and Commenters read it;
 Commenters, Editors, Admins and Owners comment; Editors, Admins and Owners change it; Admins and Owners delete an item
 that has no links (below). If someone else changed the item since you opened it, your change is not saved and the page offers
-**Reload and apply my change again**.
+**Reload and apply my change again**. A text of the description stays in its form until it is stored, and what somebody else wrote
+in it meanwhile stands above it.
 
 **Done while it still waits for something.** Setting an item to Done by hand, while an item it waits for is not Done or
 Canceled or a request to another project is open, asks first and says what is open: **Mark as Done anyway** saves it,
@@ -284,7 +285,8 @@ refused), and only the people on the finding's list see the item's link "Made fr
 
 **Run in cloud** on the item page (and in the list, for people who may change items) hands the item to an agent in a
 thread of one of your cloud workspaces: it moves the item to In progress, then to In review with its pull request
-linked, and a person merges the pull request to make it Done. The dialog, the run panel, what the thread is told and
+linked, and a person merges the pull request to make it Done. A run that is **Read only** answers in a comment and leaves the
+status alone. The dialog, the run panel, what the thread is told and
 the limits are in [run-in-cloud.md](run-in-cloud.md).
 
 ## Notifications

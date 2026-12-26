@@ -88,16 +88,25 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
         <dd>{run.workspaceName !== null ? <span {...nameProps(run.workspaceName)} /> : <span className="text-foreground/70">{t('specs.cloudRun.panel.workspaceGone')}</span>}</dd>
         <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.repository')}</dt>
         <dd className="break-all font-mono">{run.repository ?? t('specs.cloudRun.panel.none')}</dd>
-        <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.branch')}</dt>
-        <dd className="break-all font-mono" data-run-branch="">{run.branch ?? t('specs.cloudRun.panel.none')}</dd>
+        {run.mode !== 'chat' && (
+          <>
+            <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.branch')}</dt>
+            <dd className="break-all font-mono" data-run-branch="">{run.branch ?? t('specs.cloudRun.panel.none')}</dd>
+          </>
+        )}
         <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.cost')}</dt>
         <dd data-run-cost="">{t('specs.cloudRun.panel.costValue', costValues(run))}</dd>
-        <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.pullRequest')}</dt>
-        <dd>
-          {run.prUrl
-            ? <PullRequestLink url={run.prUrl} />
-            : <span className="text-foreground/70" data-run-pr-pending={lookingForPr || undefined}>{t(lookingForPr ? 'specs.cloudRun.panel.pullRequestPending' : 'specs.cloudRun.panel.none')}</span>}
-        </dd>
+        {/* A run that only reads makes neither a branch nor a pull request: "None yet" would promise one */}
+        {run.mode !== 'chat' && (
+          <>
+            <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.pullRequest')}</dt>
+            <dd>
+              {run.prUrl
+                ? <PullRequestLink url={run.prUrl} />
+                : <span className="text-foreground/70" data-run-pr-pending={lookingForPr || undefined}>{t(lookingForPr ? 'specs.cloudRun.panel.pullRequestPending' : 'specs.cloudRun.panel.none')}</span>}
+            </dd>
+          </>
+        )}
         <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.startedBy')}</dt>
         <dd>
           <span {...nameProps(requesterWords(run, t))} />{' '}

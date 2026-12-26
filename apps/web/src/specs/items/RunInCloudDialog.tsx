@@ -136,7 +136,7 @@ export function RunInCloudForm({ orgSlug, projectKey, itemKey, options, values, 
       <TextField
         id={`${id}-base`}
         label={t('specs.cloudRun.dialog.baseBranch')}
-        hint={t('specs.cloudRun.dialog.baseBranchHint', { branch: repository?.defaultBranch ?? 'main' })}
+        hint={t(values.mode === 'chat' ? 'specs.cloudRun.dialog.baseBranchReadOnly' : 'specs.cloudRun.dialog.baseBranchHint', { branch: repository?.defaultBranch ?? 'main' })}
         value={values.baseBranch}
         maxLength={255}
         autoComplete="off"

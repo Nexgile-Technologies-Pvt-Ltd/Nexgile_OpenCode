@@ -232,6 +232,7 @@ describe('the dialog', () => {
     const html = form({ values: { mode: 'chat', openPullRequest: true } })
     expect(html).toMatch(/<input[^>]*data-run-mode="chat" checked=""/)
     expect(html).not.toContain('data-run-field="openPullRequest"')
+    expect(textOf(html)).toContain(en('specs.cloudRun.dialog.baseBranchReadOnly', { branch: 'main' }))
     expect(createBody({ ...initialFields(options()), mode: 'chat', openPullRequest: true }, 5)).toMatchObject({ mode: 'chat', openPullRequest: false })
     // back to Code: the box is as the person left it
     expect(form({ values: { mode: 'code', openPullRequest: true } })).toMatch(/data-run-field="openPullRequest" checked=""/)
@@ -372,6 +373,9 @@ describe('the run panel', () => {
     const read = panel([run({ mode: 'chat', status: 'finished', prUrl: null, errorMessage: 'It is there already.', finishedAt: '2026-12-03T10:00:00.000Z' })])
     expect(textOf(read)).toContain(en('specs.cloudRun.panel.answered'))
     expect(read).not.toContain('data-run-no-pr')
+    // it makes no branch and no pull request, so none is "None yet"
+    expect(read).not.toContain('data-run-branch')
+    expect(textOf(read)).not.toContain(en('specs.cloudRun.panel.pullRequest'))
     expect(panel([run({ mode: 'code', status: 'finished', prUrl: null, errorMessage: 'Nothing to do.', finishedAt: '2026-12-03T10:00:00.000Z' })])).not.toContain('data-run-answered')
     expect(panel([run({ mode: 'chat', status: 'running' })])).not.toContain('data-run-answered')
   })

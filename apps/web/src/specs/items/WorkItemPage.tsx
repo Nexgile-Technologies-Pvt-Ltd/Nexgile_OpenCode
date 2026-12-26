@@ -127,7 +127,8 @@ export interface WorkItemViewProps {
   /** Where the item's task line is (the `tasks.md` of its spec), when it has one. */
   tasksHref?: string | null
   /** `version` when the change is to a text that was open while the page read itself again. */
-  onChange(change: ItemChange, version?: number): void
+  /** `saved` is called once the change is stored, also when that took a Retry or "Reload and apply". */
+  onChange(change: ItemChange, version?: number, saved?: () => void): void
   onRetry(): void
   onReloadAndApply(): void
   onCancel(children: boolean): void
@@ -192,12 +193,19 @@ function ItemRef({ orgSlug, projectKey, item }: { orgSlug: string; projectKey: s
   )
 }
 
-/** One description section: drawn, with Edit for people who may change it. */
-function Section({ id, title, value, version, rights, saving, onSave, lines = false, note }: { id: string; title: string; value: string; version: number; rights: ItemRights; saving: boolean; onSave(next: string, version: number): void; lines?: boolean; note?: ReactNode }) {
+/**
+ * One description section: drawn, with Edit for people who may change it. The form stays open until its words are stored:
+ * a text that is refused, or that somebody else changed meanwhile, is not lost, and the other person's words stand above it.
+ */
+function Section({ id, title, value, version, rights, saving, onSave, lines = false, note }: { id: string; title: string; value: string; version: number; rights: ItemRights; saving: boolean; onSave(next: string, version: number, saved: () => void): void; lines?: boolean; note?: ReactNode }) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState(false)
   const textVersion = useTextVersion(value, version, editing)
   const [draft, setDraft] = useState(value)
+  const typed = useRef(draft)
+  typed.current = draft
+  /** The text that this edit began with. */
+  const [began, setBegan] = useState(value)
   useEffect(() => {
     if (!editing) setDraft(value)
   }, [editing, value])
@@ -205,7 +213,10 @@ function Section({ id, title, value, version, rights, saving, onSave, lines = fa
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-2" data-item-section={id}>
       <div className="flex items-center justify-between gap-2">
         <h3 id={`${id}-heading`} className="text-label font-semibold">{title}</h3>
-        {rights.edit && !editing && <SecondaryButton onClick={() => setEditing(true)} aria-label={t('specs.workItems.page.editSection', { section: title })}>{t('specs.workItems.page.edit')}</SecondaryButton>}
+        {rights.edit && !editing && <SecondaryButton onClick={() => {
+          setBegan(value)
+          setEditing(true)
+        }} aria-label={t('specs.workItems.page.editSection', { section: title })}>{t('specs.workItems.page.edit')}</SecondaryButton>}
       </div>
       {note}
       {editing && rights.edit ? (
@@ -213,10 +224,16 @@ function Section({ id, title, value, version, rights, saving, onSave, lines = fa
           className="flex flex-col gap-2"
           onSubmit={(event) => {
             event.preventDefault()
-            onSave(draft, textVersion)
-            setEditing(false)
+            // what is typed after this press is not stored by it
+            onSave(draft, textVersion, () => (typed.current === draft ? setEditing(false) : setBegan(draft)))
           }}
         >
+          {value !== began && (
+            <div className="flex flex-col gap-1 rounded-md border border-border bg-foreground/[0.03] p-2 text-label-sm" role="status" data-item-section-now="">
+              <p className="font-medium">{t('specs.workItems.page.sectionChanged')}</p>
+              {value.trim() === '' ? <p className="text-foreground/70">{t('specs.workItems.page.empty')}</p> : <CommentMarkdown body={value} mentionLabel={name => name} />}
+            </div>
+          )}
           <label htmlFor={`${id}-input`} className="sr-only">{title}</label>
           <textarea id={`${id}-input`} className="min-h-24 rounded-md border border-border bg-background p-2 font-mono text-label-sm" value={draft} onChange={event => setDraft(event.target.value)} />
           {lines && <p className="text-label-sm text-foreground/70">{t('specs.workItems.page.acceptanceHint')}</p>}
@@ -510,9 +527,9 @@ export function WorkItemView(props: WorkItemViewProps) {
 
       <section aria-labelledby={id('desc-h')} className="flex flex-col gap-4">
         <h2 id={id('desc-h')} className="text-label-lg font-semibold">{t('specs.workItems.page.description')}</h2>
-        <Section id="purpose" title={t('specs.workItems.field.purpose')} value={item.description.purpose} version={item.version} rights={{ ...rights, edit: edit && !setInJira(item, 'purpose') }} note={inJira('purpose')} saving={saving} onSave={(purpose, version) => props.onChange({ description: { purpose } }, version)} />
-        <Section id="acceptance" title={t('specs.workItems.field.acceptance')} value={item.description.acceptance.map(line => `- ${line}`).join('\n')} version={item.version} rights={{ ...rights, edit }} saving={saving} lines onSave={(value, version) => props.onChange({ description: { acceptance: parseAcceptance(value).map(line => line.replace(/^[-*]\s+/, '')) } }, version)} />
-        <Section id="outOfScope" title={t('specs.workItems.field.outOfScope')} value={item.description.outOfScope} version={item.version} rights={{ ...rights, edit }} saving={saving} onSave={(outOfScope, version) => props.onChange({ description: { outOfScope } }, version)} />
+        <Section id="purpose" title={t('specs.workItems.field.purpose')} value={item.description.purpose} version={item.version} rights={{ ...rights, edit: edit && !setInJira(item, 'purpose') }} note={inJira('purpose')} saving={saving} onSave={(purpose, version, saved) => props.onChange({ description: { purpose } }, version, saved)} />
+        <Section id="acceptance" title={t('specs.workItems.field.acceptance')} value={item.description.acceptance.map(line => `- ${line}`).join('\n')} version={item.version} rights={{ ...rights, edit }} saving={saving} lines onSave={(value, version, saved) => props.onChange({ description: { acceptance: parseAcceptance(value).map(line => line.replace(/^[-*]\s+/, '')) } }, version, saved)} />
+        <Section id="outOfScope" title={t('specs.workItems.field.outOfScope')} value={item.description.outOfScope} version={item.version} rights={{ ...rights, edit }} saving={saving} onSave={(outOfScope, version, saved) => props.onChange({ description: { outOfScope } }, version, saved)} />
       </section>
 
       {item.criteria.length > 0 && (
@@ -522,11 +539,11 @@ export function WorkItemView(props: WorkItemViewProps) {
             {item.criteria.map(c => (
               <li key={c.id} className="flex gap-2" data-item-criterion={c.id}>
                 <span className="font-mono">{c.id}</span>
-                <span className="min-w-0 break-words">
-                  {c.text ?? t('specs.workItems.page.criterionGone')}
+                <div className="min-w-0 break-words">
+                  {c.text === null ? t('specs.workItems.page.criterionGone') : <CommentMarkdown body={c.text} mentionLabel={name => name} />}
                   {/* The other items with a part in it: this one alone does not meet it */}
                   {c.alsoOn && <span className="block text-foreground/70" data-item-criterion-also="">{t('specs.workItems.page.criterionAlsoOn', { items: c.alsoOn.map(o => o.key).join(', ') })}</span>}
-                </span>
+                </div>
               </li>
             ))}
           </ul>
@@ -669,6 +686,8 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const [problem, setProblem] = useState<WorkItemProblem | null>(null)
   const [failed, setFailed] = useState<(() => Promise<unknown>) | null>(null)
   const [pending, setPending] = useState<ItemChange | null>(null)
+  /** What the change that failed asked to be told once it is stored. */
+  const [told, setTold] = useState<(() => void) | null>(null)
   const params = { orgId: org.orgId, key: itemKey }
   const [events, eventList] = usePagedList<WorkItemEvent>(`work-item-events:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.events', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
   const [comments, commentList] = usePagedList<WorkItemComment>(`work-item-comments:${org.orgId}:${itemKey}`, cursor => client.call('specs.workItems.comments', { params, query: { limit: 100, ...(cursor ? { cursor } : {}) } }))
@@ -737,7 +756,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
     return () => clearInterval(timer)
   }, [following, load])
 
-  const run = async (op: () => Promise<WorkItemDetail | unknown>, change: ItemChange | null = null) => {
+  const run = async (op: () => Promise<WorkItemDetail | unknown>, change: ItemChange | null = null, saved: (() => void) | null = null) => {
     setSaving(true)
     setProblem(null)
     try {
@@ -748,10 +767,16 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
       }
       setPending(null)
       setFailed(null)
+      setTold(null)
+      saved?.()
       void eventList.refresh()
     } catch (error) {
-      setProblem(workItemProblem(error))
+      const refused = workItemProblem(error)
+      setProblem(refused)
+      // what somebody else wrote is shown beside the person's own words, before they decide
+      if (refused.conflict) void load()
       setPending(change)
+      setTold(() => saved)
       setFailed(() => op)
     } finally {
       setSaving(false)
@@ -762,7 +787,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
   const { confirm: confirmDone, dialog: doneDialog } = useConfirmDone()
   const [deleting, setDeleting] = useState(false)
   /** A change of fields; Done is asked first while something the item waits for is open. */
-  const change = async (now: WorkItemDetail, fields: ItemChange, version = now.version) => {
+  const change = async (now: WorkItemDetail, fields: ItemChange, version = now.version, saved: (() => void) | null = null) => {
     const toDone = fields.status === 'done' || (!!fields.statusId && !!statuses?.items.some(s => s.id === fields.statusId && s.category === 'done'))
     if (toDone && now.status !== 'done') {
       setSaving(true)
@@ -771,7 +796,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
       setSaving(false)
       if (waits.length > 0 && !(await confirmDone(waits))) return
     }
-    await run(() => client.call('specs.workItems.update', { params, body: { ...fields, version } }), fields)
+    await run(() => client.call('specs.workItems.update', { params, body: { ...fields, version } }), fields, saved)
   }
   // AGT-6: Start agent chat while Ask the agent is on
   const agentChatOn = useFlag('specs.agent_chat', org.orgId)
@@ -941,13 +966,13 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
               onChanged={() => void eventList.refresh()}
             />
           }
-          onChange={(fields, version) => void change(item, fields, version)}
-          onRetry={() => failed && void run(failed, pending)}
+          onChange={(fields, version, saved) => void change(item, fields, version, saved)}
+          onRetry={() => failed && void run(failed, pending, told)}
           onReloadAndApply={() => {
-            const change = pending
+            const [change, saved] = [pending, told]
             void (async () => {
               const fresh = await load()
-              if (fresh && change) await run(() => client.call('specs.workItems.update', { params, body: reapply(change, fresh) }), change)
+              if (fresh && change) await run(() => client.call('specs.workItems.update', { params, body: reapply(change, fresh) }), change, saved)
               else setProblem(null)
             })()
           }}

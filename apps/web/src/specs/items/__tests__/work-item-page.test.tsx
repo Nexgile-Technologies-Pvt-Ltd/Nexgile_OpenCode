@@ -117,6 +117,14 @@ describe('the item page', () => {
     expect(html).toContain('data-item-assign-me=""')
   })
 
+  test('a criterion is drawn as it is in its document: code as code, markup as text', () => {
+    const c = { ...workItem().criteria[0]!, text: 'THEN the service SHALL answer 409 with `things:thing.retired` & <b>no</b> *other* code' }
+    const html = page({ item: workItem({ criteria: [c] }) })
+    expect(html).toContain('things:thing.retired</code>')
+    expect(html).not.toContain('`things:thing.retired`')
+    expect(html).toContain('&lt;b&gt;no&lt;/b&gt;')
+  })
+
   test('a criterion names the other items with a part in it', () => {
     const c = { id: '1.2', text: 'THE system SHALL store the user.' }
     const also = (item: ReturnType<typeof workItem>) => textOf(page({ item }))

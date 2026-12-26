@@ -195,6 +195,51 @@ test('AC19: a purpose with HTML and a javascript: link renders as text; the page
   await expectNoSeriousViolations(editor)
 })
 
+test('#1120: a purpose that is refused, or that somebody else changed meanwhile, stays in its form until it is stored; the other words stand above it', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+  const target = await editorSpec(team, { [EDITOR]: 'editor' }, 'WP')
+  const made = await clientOf(team).call('specs.workItems.create', { params: { orgId: team.orgId, projectId: target.project.id }, body: { title: 'Two people write', description: { purpose: 'The first words' } } })
+  const editor = team.people[EDITOR]!.page
+  await openItem(editor, team, target.project.key, made.key)
+  // the two refusals
+  team.people[EDITOR]!.consoleGuard.allow(/status of 4(00|09|13|22)/)
+  const section = editor.locator('[data-item-section="purpose"]')
+  const text = section.getByRole('textbox')
+  const save = section.getByRole('button', { name: en('specs.workItems.page.save') })
+  const purposeOf = async () => (await itemOf(team, made.key)).description.purpose
+
+  // longer than it may be: refused, and every word is still there to be shortened
+  const long = `An hour of work. ${'ä'.repeat(9_000)}`
+  await section.getByRole('button').click()
+  await text.fill(long)
+  await save.click()
+  await expect(editor.locator('[data-item-problem="failed"]')).toContainText(en('specs.workItems.errors.notSaved'))
+  await expect(text).toHaveValue(long)
+  await expect(section.locator('[data-item-section-now]')).toHaveCount(0)
+  await text.fill('An hour of work.')
+  await save.click()
+  await expect(text).toHaveCount(0)
+  await expect(section).toContainText('An hour of work.')
+  expect(await purposeOf()).toBe('An hour of work.')
+
+  // somebody else changes the same text while the form is open: their words stand above it, and nothing is replaced unasked
+  await section.getByRole('button').click()
+  await text.fill('Mine, **later**')
+  await clientOf(team).call('specs.workItems.update', { params: { orgId: team.orgId, key: made.key }, body: { version: (await itemOf(team, made.key)).version, description: { purpose: 'Theirs, `meanwhile`' } } })
+  await expect(section.locator('[data-item-section-now]')).toContainText('Theirs, meanwhile')
+  await expect(text).toHaveValue('Mine, **later**')
+  await save.click()
+  await expect(editor.locator('[data-item-problem="conflict"]')).toBeVisible()
+  await expect(text).toHaveValue('Mine, **later**')
+  expect(await purposeOf()).toBe('Theirs, `meanwhile`')
+  await expectNoSeriousViolations(editor)
+  await editor.locator('[data-item-reload-apply]').click()
+  await expect(text).toHaveCount(0)
+  await expect(section).toContainText('Mine, later')
+  expect(await purposeOf()).toBe('Mine, **later**')
+  await expect(editor.locator('[data-item-problem]')).toHaveCount(0)
+})
+
 test('WI-7: an Editor links a web address with the keyboard; it shows its title and host and opens in a new tab; http and javascript: are refused; a Viewer only reads; Unlink', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }, { email: VIEWER, orgRole: 'viewer' }])
   const target = await editorSpec(team, { [EDITOR]: 'editor', [VIEWER]: 'viewer' }, 'WX')
