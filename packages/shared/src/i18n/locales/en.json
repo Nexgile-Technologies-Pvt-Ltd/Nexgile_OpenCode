@@ -13444,7 +13444,7 @@
   "specs.demands.new.busy": "Reading the files…",
   "specs.demands.new.button": "New list",
   "specs.demands.new.confirm": "Make the list",
-  "specs.demands.new.intro": "Choose the files the demands stand in, in the order they are read. They must be in the project's knowledge.",
+  "specs.demands.new.intro": "Choose the files the demands stand in, in the order they are read. They must be in Knowledge, here or in the settings.",
   "specs.demands.new.introOrganisation": "Choose the files the controls stand in, in the order they are read. They must be in the organisation's knowledge.",
   "specs.demands.new.introOrganisation_personalSpace": "Choose the files the controls stand in, in the order they are read. They must be in the knowledge of your space.",
   "specs.demands.new.title": "New list of demands",
