@@ -5,23 +5,23 @@
 The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/train-ticket) at `313886e99bef` (Java (over 40 services), JavaScript, Python, Go), which replaces
 [cicsdev/cics-genapp](https://github.com/cicsdev/cics-genapp) (COBOL for CICS, JCL). How it is done: [README](../README.md).
 
-76 pages pass, 54 were repaired, 0 are blocked, 44 are not checked yet.
+80 pages pass, 55 were repaired, 0 are blocked, 39 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
 | Accounts, organisations, roles and sign-in | 16 of 16 | 139 of 149 | 7 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 14 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 252 of 313 |
-| What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 56 of 60 | 9 of 9 |
+| What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 59 of 60 | 9 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 125 of 140 | 1 of 10 |
 | The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 119 of 124 | 132 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 95 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases (in depth) | 15 of 15 | 109 of 110 | 8 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases (in depth) | 15 of 15 | 109 of 110 | 9 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 79 of 80 | 0 of 0 |
-| Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 4 of 110 | 0 of 0 |
+| Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 9 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 7 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 18 of 72 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 5 of 7 | 71 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 57 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -203,6 +203,16 @@ The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/
 | [specs/measurements](../../../../docs/specs/measurements.md) | pass | RAIL: Priya imported October (217 rows, 5 measurements, average, worst day and places of 100 recomputed by script and equal), eight bad files answered in words, same file again changes nothing; targets with margins -10, -30 and 20 suggested into Delay notices and accepted; November slower by 33 percent put criteria 2.1 and 2.2 under Sources to check; new target takes the place of the old; Vera only reads |
 | [specs/quality-targets](../../../../docs/specs/quality-targets.md) | pass | RAIL: Priya chose targets for a web shop in Delay notices: blanks, 120 of 100, negative and HTML refused at the field, one target and one not relevant with a reason added; a waiting suggestion blocks a second set; the Approve dialog names 4 targets, 2 without proof; Rolf added a question of the organisation (vague word and example out of range refused), Emil reads it |
 | [specs/open-points](../../../../docs/specs/open-points.md) | fixed (`05790e531`) | RAIL as Priya, Rolf, Emil, Vera: OP-1 edited, commented with HTML and Japanese, linked and unlinked, called wrong and written to the decision log; OP-6 dismissed; OP-7 and OP-13 'Fix the code' made BUG-2 and BUG-3, the second one with the Tests module off and the bug filed later; OP-12 (500 people at once) linked to criterion 2.4 of Delay notices and called wrong: the suggestion changed only 500 to 2,000; 6 unanswered questions of a chat kept as assumptions by a double click, each once; Vera has no buttons. Follow-ups of finished work items come in part 8 |
+
+## Test cases, test runs and bugs; plans, limits, operation of the cloud
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [cloud/billing](../../../../docs/cloud/billing.md) | pass | Rail Lab as its owner: a checkout with a wrong and a right billing email, a double click made one checkout, cancel and pay, portal, failed payment (banner and mail to the owner), paid again, cancelled, and after the grace time the plan became the default one with the numbers unchanged; admin and viewer read that Billing is not for their role, a person outside sees Page not found; the made-up payment service, no real one |
+| [cloud/usage-and-quotas](../../../../docs/cloud/usage-and-quotas.md) | fixed (`469a11658`) | Meridian Rail on the plan sso-test with limits lowered one by one: inviting a 13th member, a service token at 0, a 4th workspace, an upload at a full storage and a second agent job a day were each refused in words; runner time passed 80, 100 and 110 percent (three mails to owner and admin), was raised and passed again, and at 04:35 four running workspaces stopped with the reason on the Agents page; totals equal the 212 rows of the CSV; repaired: splits offered that a meter never has, a second stop without a warning, a percentage of a day beside a month, texts of limits |
+| [cloud/feature-flags](../../../../docs/cloud/feature-flags.md) | pass | As operator dev6: a switch refused without a reason, with an unknown key, 120 percent and an unknown organisation; specs.tests turned off for Meridian Rail only: the API answered 403 at once, the tab was gone, Tests said that it is turned off, Rail Lab kept it; turned on again, and the history names both changes with reason and operator |
+| [cloud/rest-api](../../../../docs/cloud/rest-api.md) | pass | A token of Priya made on the screen, 35 calls with curl against RAIL: paging of 12 members by 5, wrong cursor, limit 0 and 101, unknown field, 404 for the project of Rail Lab, 401 and 403 with WWW-Authenticate, 405, 413, 415, the same Idempotency-Key replayed, reused and in progress, cookie and token together 400; 29 of 29 JSON answers fit the schema of openapi.json, 11 routes refused for a missing scope |
+| [cloud/supported-browsers](../../../../docs/cloud/supported-browsers.md) | pass | Chromium 1360 and 390 wide: a browser without the needed parts gets the page that names them, Continue anyway holds for this tab only, without JavaScript the notice comes after 15 s, forced colours and 24 px text on four pages without a line cut off, the keys Alt+N, Ctrl+K and Alt+J; Firefox and Safari were not tried, because they are not on this machine |
 
 ## Not reachable on a local stack
 
