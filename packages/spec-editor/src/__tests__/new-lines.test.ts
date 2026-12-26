@@ -138,6 +138,24 @@ describe('a text with lines of its own beside a quote', () => {
     expect(accepted(tasks, [['insert', 'Build the bell', '\n- [ ] 3. Paint it']], 'tasks')).toContain('- [ ] 3. Paint it')
   })
 
+  test('#1112: a replacement that begins with the mark of its block writes no mark into the words', () => {
+    const [item, heading] = ['WHEN nobody rings THE SYSTEM SHALL wait', 'Requirement 2: Bell']
+    // the quote is found without its number or its #s, also when it is only the first part of the line
+    expect(accepted(REQUIREMENTS, [['replace', item, '2. WHEN nobody rings THE SYSTEM SHALL sleep']])).toBe(REQUIREMENTS.replace('SHALL wait', 'SHALL sleep'))
+    expect(accepted(REQUIREMENTS, [['replace', 'WHEN nobody rings', '2. WHILE nobody rings']])).toBe(REQUIREMENTS.replace('WHEN nobody', 'WHILE nobody'))
+    expect(accepted(REQUIREMENTS, [['replace', heading, '### Requirement 2: Bells']])).toBe(REQUIREMENTS.replace('2: Bell', '2: Bells'))
+    // another block takes the place of the quoted one
+    expect(accepted(REQUIREMENTS, [['replace', heading, '## Bells']])).toBe(REQUIREMENTS.replace('### Requirement 2: Bell', '## Bells'))
+    expect(accepted(REQUIREMENTS, [['replace', 'What the bell does.', '### Requirement 3: Sound']])).toBe(REQUIREMENTS.replace('_What the bell does._', '### Requirement 3: Sound'))
+    expect(accepted(REQUIREMENTS, [['replace', 'What the bell does.', '- It rings.']])).toBe(REQUIREMENTS.replace('_What the bell does._', '- It rings.'))
+    // no item holds a heading, and a part of a paragraph is none
+    expect(place(REQUIREMENTS, 'replace', item, '### Requirement 3: Sound')).toEqual({ refused: 'part_replaced' })
+    expect(place(REQUIREMENTS, 'replace', 'What the bell', '### Requirement 3: Sound')).toEqual({ refused: 'part_replaced' })
+    // what begins in the middle of a line, or in place of words that begin so themselves, is as it was written
+    expect(place(REQUIREMENTS, 'replace', 'SHALL wait', '3. wait')).toBe('inline')
+    expect(place('# Requirements\n\n2026\\. was a good year.\n', 'replace', '2026. was a good year.', '2027. was a good year.')).toBe('inline')
+  })
+
   test('#1112: criteria after a line break without their numbers get the next free ones, and are no words of the quoted criterion', () => {
     const rest = '2. WHEN nobody rings THE SYSTEM SHALL wait\n'
     expect(accepted(REQUIREMENTS, [['insert', 'THE SYSTEM SHALL open the door', '\nIF the door is stuck THEN THE SYSTEM SHALL call the porter']])).toBe(

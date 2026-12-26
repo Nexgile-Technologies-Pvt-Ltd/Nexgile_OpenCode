@@ -60,6 +60,23 @@ describe('a text with lines of its own', () => {
     expect(await markdownOf(doc)).toEndWith('\n\n### Requirement 2: Reports\n\nText.')
   })
 
+  // Found in #1112: "### Requirement 5: Cancel" for a paragraph stayed a paragraph that begins with three number signs
+  test('a replacement that begins with a mark makes the block it says, and writes no mark into the words', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    for (const [exact, text] of [
+      [LAST, `3. ${LAST.replace('14', '15')}`],
+      ['Requirement 1: Order', '### Requirement 1: Order a thing'],
+      ['As a buyer, I want to order.', 'As a buyer, I want to order'],
+      ['User Story: As a buyer, I want to order', '#### Who asks'],
+    ]) good(await accept(await suggest(turn, doc, text!, { kind: 'replace', quote: { exact } })))
+    const markdown = await markdownOf(doc)
+    expect(markdown).toContain(`\n3. ${LAST.replace('14', '15')}`)
+    expect(markdown).toContain('\n### Requirement 1: Order a thing\n\n#### Who asks\n')
+    const refused = await suggest(turn, doc, '### Requirement 2: Pay', { kind: 'replace', quote: { exact: 'WHEN case 2 is open THE SYSTEM SHALL close it within 14 days.' } })
+    expect([refusal(refused), textOf(refused)]).toEqual(['invalid_input', expect.stringContaining('or a heading')])
+  })
+
   test('a section written under an empty heading after one line break is a section, and its heading stays one', async () => {
     const doc = await newDoc(3)
     const turn = await writer()

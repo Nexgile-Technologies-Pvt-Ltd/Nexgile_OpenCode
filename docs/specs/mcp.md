@@ -1502,7 +1502,7 @@ paragraph becomes lines of its own after the block that holds the quote (after a
 further criterion goes after the last item of its list and needs a number that the list does not have (`invalid_input` names the next free one). Criteria that begin after a line break without a number get the next free ones. A line break written as the two signs `\n` is read as one where it can be nothing else, in the texts of every writing tool, and never in code. After the quote of
 a heading, one line break is enough. A `text` that goes on in the quoted line and has further paragraphs, a list or a diagram
 below it is refused (`invalid_input`): begin it with an empty line. A `replace` of a whole paragraph
-or heading may have several blocks; one of a list item stays one line. KB-4: instead of `quote`,
+or heading may have several blocks; one of a list item stays one line. A replacement that begins with a mark (`### `, `3. `) makes that block, or changes the words of a block that is one already. KB-4: instead of `quote`,
 `at: "end"` with `kind: "insert"` adds `text` as whole blocks after the document's last block (new paragraphs, list
 items or sections: an entry appended to a note's log); it needs a text that makes at least one block, and one the
 document's kind allows (`invalid_input` otherwise). RPO-1: a `text` whose code links name a repository the project does

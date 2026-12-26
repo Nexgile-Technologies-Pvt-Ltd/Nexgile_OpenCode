@@ -24,7 +24,7 @@ function noPlace(out: Refused): string {
     case 'part_inserted':
       return 'its first line would go on in the quoted line, and the lines below it would become words of that line. Begin the text with an empty line to add it as lines of its own after the quoted passage, or insert the words of the line alone.'
     case 'part_replaced':
-      return 'a replacement stays inside the quoted line, so its further lines would become part of that line. Replace the line alone, and add the new lines with kind insert in a call of their own.'
+      return 'a replacement stays inside the quoted line, so further lines, or a heading, would become words of that line. Replace the line alone, and add the new lines with kind insert in a call of their own.'
     case 'lines_replaced':
       return `the quote has ${out.quoted} lines and the text ${out.given}, so nobody could say which is for which. Give as many lines as you quote, or replace each line in a call of its own; a further line goes in with kind insert, and one that goes with kind delete.`
     case 'row_cells':

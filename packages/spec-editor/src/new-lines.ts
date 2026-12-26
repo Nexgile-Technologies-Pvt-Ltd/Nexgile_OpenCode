@@ -25,7 +25,7 @@ import { splitTableRow } from './tables.ts'
 export type NewLinesPlace =
   /** As whole blocks: those between `from` and `to` go, `markdown` is added at `to`. */
   | { from: number; to: number; markdown: string }
-  /** The lines of a quote of several, each with its own new words: one suggestion with these replacements. */
+  /** The lines of a quote, each with its own new words and without the marks of its block: one suggestion with these replacements. */
   | { lines: Array<{ from: number; to: number; text: string }> }
   /** It belongs into the quoted text as it is: it has no lines of its own, or the quote is in code or it is about the words of a table's cell. */
   | 'inline'
@@ -83,8 +83,9 @@ const hasMoreBlocks = (text: string): boolean => {
   return lines.some((line, i) => i > 0 && !isBlank(line) && (startsBlock(line) || isBlank(lines[i - 1]!)))
 }
 
-/** Whether the text of a change has lines of its own, wherever it goes, or replaces several: only then is `newLinesPlace` worth asking. */
-export const hasNewLines = (kind: 'insert' | 'replace', text: string, quoted: string): boolean => (kind === 'insert' ? newLinesOf(text, true) !== null : hasMoreBlocks(text) || quoted.trim().includes('\n'))
+/** Whether the text of a change has lines of its own, wherever it goes, begins with the mark of a block or replaces several lines: only then is `newLinesPlace` worth asking. */
+export const hasNewLines = (kind: 'insert' | 'replace', text: string, quoted: string): boolean =>
+  kind === 'insert' ? newLinesOf(text, true) !== null : startsBlock(text.trimStart()) || hasMoreBlocks(text) || quoted.trim().includes('\n')
 
 const isPendingInsert = (node: ProseMirrorNode) => typeof node.attrs.suggestion === 'string' && node.attrs.suggestion.startsWith('insert:')
 
@@ -219,6 +220,22 @@ function linesPlace(doc: ProseMirrorNode, input: { from: number; to: number; tex
   return { refused: 'lines_replaced', quoted: quoted.length, given: lines.length }
 }
 
+/**
+ * A replacement of one block that begins with a mark: `3. WHEN …` for the words of item 3, `### Name` for those of a
+ * heading, or a heading in the place of a paragraph. Written into the quoted words the mark would be two signs of the text.
+ */
+function markedPlace(doc: ProseMirrorNode, input: { from: number; to: number; text: string }): NewLinesPlace {
+  const [$from, $to, text] = [doc.resolve(input.from), doc.resolve(input.to), input.text.trim()]
+  // the words themselves may begin so: "2026. was a good year"
+  if ($from.parentOffset !== 0 || !startsBlock(text) || startsBlock($from.parent.textContent)) return 'inline'
+  const block = doc.child($from.index(0))
+  const heading = atxHeading(text)
+  const same = heading ? block.type.name === N.heading && heading.level === Number(block.attrs.level ?? 1) : LISTS.includes(block.type.name) && listMarker(text) !== undefined
+  if (same) return { lines: [{ from: input.from, to: input.to, text: wordsOf(text) }] }
+  if (!TEXTS.includes(block.type.name) || $to.parentOffset !== $to.parent.content.size) return heading ? { refused: 'part_replaced' } : 'inline'
+  return text.startsWith('|') ? 'inline' : { from: $from.before(1), to: $to.after(1), markdown: `${text}\n` }
+}
+
 /** Where the text of an insert or a replacement goes whose quote was found at `from`..`to`. */
 export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'replace'; from: number; to: number; text: string }): NewLinesPlace {
   const $to = doc.resolve(input.to)
@@ -241,7 +258,8 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
     if (!hasMoreBlocks(input.text)) {
       const [, ...more] = input.text.trim().split('\n')
       // two criteria in the place of one would be one criterion with two rules
-      return isList && more.some((line) => isCriterion(line.trim())) && !doc.textBetween(input.from, input.to, '\n', '\n').includes('\n') ? { refused: 'part_replaced' } : 'inline'
+      if (isList && more.some((line) => isCriterion(line.trim())) && !doc.textBetween(input.from, input.to, '\n', '\n').includes('\n')) return { refused: 'part_replaced' }
+      return markedPlace(doc, input)
     }
     // the lines of one paragraph are replaced by what the program wrote for all of them; an item of a list stays one
     const items = input.text.trim().split('\n').slice(1).some((line) => indentOf(line) < 2 && listMarker(line) !== undefined)
