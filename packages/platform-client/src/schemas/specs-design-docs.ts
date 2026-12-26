@@ -165,6 +165,13 @@ export const DocumentLink = z.strictObject({
   checkedAt: Timestamp.nullable(),
   /** SGN-7: it leads to a document outside the part of the project that the caller may open; what it is is not said. */
   closed: z.literal(true).optional(),
+  /**
+   * Where a code link opens: the file, at the lines it names, on the page of its repository's host (or of the import in the web app). At
+   * the commit it was found at; on the default branch until a check looked. Absent when it was not found, and when nobody can say.
+   */
+  url: z.string().max(4096).regex(/^https?:\/\//).optional(),
+  /** The document a `document` link opens: a spec's (`specSlug`), or one of the project's own (`name`). */
+  document: z.strictObject({ kind: SpecDocumentKindSchema, name: z.string().max(64).nullable(), specSlug: z.string().max(64).nullable() }).optional(),
 })
 export type DocumentLink = z.infer<typeof DocumentLink>
 

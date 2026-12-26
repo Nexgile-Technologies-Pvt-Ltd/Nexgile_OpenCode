@@ -68,6 +68,7 @@ import { suggestionCopyPlugin } from '../suggestions/copy-plugin'
 import { isSuggesting } from '../suggestions/suggest-remote'
 import type { AttachmentUploadDeps } from './attachments/upload'
 import { linkPickerKeysPlugin } from '../design-docs/CodeLinkPicker'
+import { linkOpeningPlugin } from '../design-docs/link-opening'
 import { linkStatusPlugin } from '../design-docs/LinkStatusDecorations'
 import { mentionChipsPlugin } from '../design-docs/MentionChips'
 import { componentTriggerPlugin, mentionTriggerPlugin } from '../design-docs/MentionPicker'
@@ -101,6 +102,8 @@ export interface SpecEditorSetup {
    * it; `picturesEditingOnly`: a suggestion holds text only), or an edit that would change the front matter (`frontMatter`).
    */
   onRefused?: (reason: SpecEditRefusal) => void
+  /** A link was pressed that leads nowhere: the sentence (an i18n key) that says why. */
+  onLink?: (key: string) => void
   /** The shared content stopped fitting the schema (it is kept; editing and writes pause). */
   onInvalidContent?: (error: Error) => void
   /** The document's id, for Insert EARS criterion's `/` entry (SPC-08); without it there is none. */
@@ -473,7 +476,7 @@ function openRule(documentId: string, ruleId: string): void {
   showSpecSidePanel('feature-rules')
 }
 
-const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused' | 'documentId' | 'attachments'>) =>
+const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefused' | 'onLink' | 'documentId' | 'attachments'>) =>
   Extension.create({
     name: 'specPageBehaviour',
     addProseMirrorPlugins() {
@@ -501,6 +504,8 @@ const SpecPageBehaviour = (setup: Pick<SpecEditorSetup, 'kind' | 't' | 'onRefuse
         ...(hasGoalMarks(setup.kind) ? [goalMarksPlugin()] : []),
         // SPC-09: the statuses of code links (empty until the links are read) and Ctrl+Alt+K's link picker
         linkStatusPlugin(setup.kind, setup.t),
+        // #1728: a press on a link opens what it leads to, or says why there is nothing
+        linkOpeningPlugin(key => setup.onLink?.(key)),
         ...(setup.documentId ? [linkPickerKeysPlugin(setup.documentId)] : []),
         // DOC-4: mentions as chips (empty until the mentions are read) and `@`'s picker
         mentionChipsPlugin(setup.kind, setup.t, path => navigateShell(path)),

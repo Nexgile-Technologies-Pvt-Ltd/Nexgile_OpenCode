@@ -3,7 +3,8 @@
  *
  * - **Links**: the document's links with their status, the last check of its code links (when it ran and at which
  *   commit, or why it could not: "GitHub App suspended", "Link checks are paused", …) and **Check again**. An outside
- *   address opens in a new tab only when `isSafeHref` allows it; any other (`javascript:`, `data:`) is shown as text.
+ *   address opens in a new tab only when `isSafeHref` allows it, code on its Git host, another document on its page; any other
+ *   (`javascript:`, `data:`, code that was not found) is shown as text.
  *   Above them, which code the document is about (RPO-10, `DocumentReleaseField.tsx`); once the release's branch or tag is
  *   gone, its links say "Release not found" in the place of what was found last.
  * - **Linked from**: the project's documents whose links point at this one, each with its links as written (text).
@@ -22,6 +23,7 @@ import { ownDocPath, specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { DocumentReleaseField } from './DocumentReleaseField'
 import { checkSentence, CODE_OF_TODAY, LINK_KIND_KEYS, linkCodeOf, missingText, notConnected, opensAsLink, releaseGone, shortSha, type LinkCode } from './links-model'
+import type { LinkedDocumentPath } from './LinkStatusDecorations'
 import { followCheck, LINKS_REBUILD_MS, loadLinks, useDocumentLinks, useProjectEventsOf } from './links-store'
 
 const STATUS_KEYS: Record<DocumentLinkStatus, string> = {
@@ -52,11 +54,20 @@ export function isOwnPage(link: Pick<DocumentLink, 'kind' | 'href'>, origin: str
   return link.kind === 'external' && origin !== '' && link.href.startsWith(`${origin}/`)
 }
 
-/** A link's address: a new-tab link for a safe outside address, text for everything else. */
-export function LinkAddress({ link }: { link: Pick<DocumentLink, 'kind' | 'href'> }) {
-  if (link.kind === 'external' && opensAsLink(link.href)) {
+/** A link's address: a new-tab link to a safe outside address and to the code on its host (#1728), a link to another document's page (`pathOf`), text for everything else. */
+export function LinkAddress({ link, pathOf }: { link: Pick<DocumentLink, 'kind' | 'href' | 'url' | 'document'>; pathOf?: LinkedDocumentPath }) {
+  const url = link.kind === 'external' && opensAsLink(link.href) ? link.href : link.kind === 'code' ? link.url : undefined
+  if (url) {
     return (
-      <a href={link.href} target="_blank" rel="noopener noreferrer nofollow" className="break-all font-mono text-label-sm" data-link-href="">
+      <a href={url} target="_blank" rel="noopener noreferrer nofollow" className="break-all font-mono text-label-sm" data-link-href="">
+        {link.href}
+      </a>
+    )
+  }
+  const path = link.document ? pathOf?.(link.document) : null
+  if (path) {
+    return (
+      <a href={path} className="break-all font-mono text-label-sm" data-link-page="">
         {link.href}
       </a>
     )
@@ -70,6 +81,7 @@ export function LinkAddress({ link }: { link: Pick<DocumentLink, 'kind' | 'href'
 
 export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContext; client?: Pick<SpecsClient, 'call'> }) {
   const { t } = useTranslation()
+  const org = useOptionalCurrentOrg()
   const view = useDocumentLinks(ctx.orgId, ctx.projectId, ctx.documentId, client)
   // the last try there was when Check again was pressed; null while nothing is asked for
   const [askedAfter, setAskedAfter] = useState<{ attemptedAt: string | null } | null>(null)
@@ -141,7 +153,7 @@ export function LinksPanel({ ctx, client = platform }: { ctx: SpecDocumentContex
                 <span className="text-label-sm text-foreground/70" data-link-closed="">{t('specs.areas.closed.document')}</span>
               ) : (
                 <>
-                  <LinkAddress link={link} />
+                  <LinkAddress link={link} pathOf={d => backlinkPath(org?.slug ?? null, projectKeyOfPage(), d)} />
                   <span className="text-label-sm text-foreground/70">
                     {isOwnPage(link) ? t('specs.designDocs.kind.ownPage') : linkStatusText(t, link, about)}
                   </span>

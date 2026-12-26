@@ -241,6 +241,12 @@ describe('the links of a document about a release', () => {
     expect([now.release, now.check.commitSha, now.check.error, now.check.paused]).toEqual([{ id: release.id, name: 'Release 5', deleted: false }, AT.v5, null, false])
     // the file that came later is not in release 5
     expect(now.items.map((l) => [l.status, l.checkedCommitSha])).toEqual([['ok', AT.v5], ['ok', AT.v5], ['missing', AT.v5]])
+    const shop = `${gh.webUrl}/${full('shop')}/blob/${AT.v5}`
+    expect(now.items.map((l) => l.url)).toEqual([`${shop}/src/session/limits.ts#L12`, `${shop}/src/reports`, undefined])
+    // until the release's code was looked at, a link opens nowhere: the default branch has another code
+    const later = await aDesign(m, LINKS, release.id)
+    expect((await links(later)).items.map((l) => [l.status, l.url])).toEqual([['unchecked', undefined], ['unchecked', undefined], ['unchecked', undefined]])
+    await runChecks()
     expect(SuggestionList.parse((await w.call(P.editor, 'GET', `${org()}/documents/${id}/suggestions`)).body).items).toEqual([])
     expect(SpecCommentThreadList.parse((await w.call(P.editor, 'GET', `${org()}/documents/${id}/comment-threads`)).body).items).toEqual([])
     const [audit] = await w.t.admin`select details from audit_events where org_id = ${A} and target_id = ${id} and action = 'specs.document.release_changed'`

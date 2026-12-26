@@ -227,9 +227,34 @@ describe('links into several repositories', () => {
       'A folder: #[[folder:octo-org/mobile//src]]; by its own name: #[[file:octo-org/web//src/web.ts]].',
       '',
     ].join('\n'))
-    expect(new Set(Object.values(statusesOf(await links(id))))).toEqual(new Set(['unchecked', 'outside_repo']))
+    const before = await links(id)
+    expect(new Set(Object.values(statusesOf(before)))).toEqual(new Set(['unchecked', 'outside_repo']))
+    // until a check looked, a link opens on its repository's default branch; one that leads out of the repository opens nowhere
+    const branch = (name: Name) => `${gh.webUrl}/octo-org/${name}/blob/main`
+    expect(before.items.map((l) => l.url)).toEqual([
+      `${branch('web')}/src/orders.ts`,
+      `${branch('api')}/src/api.ts#L2-L4`,
+      `${branch('mobile')}/src/orders.ts`,
+      `${branch('api')}/src/orders.ts`,
+      `${branch('api')}/src/api.ts#L900`,
+      undefined,
+      `${branch('mobile')}/src`,
+      `${branch('web')}/src/web.ts`,
+    ])
     await runChecks()
     const after = await links(id)
+    // then at the commit it was found at, a folder on its own page; what is not there opens nowhere
+    const at = (name: Name, page = 'blob') => `${gh.webUrl}/octo-org/${name}/${page}/${after.items.find((l) => l.status === 'ok' && (l.repository?.name.toLowerCase() ?? 'octo-org/web') === full(name))!.checkedCommitSha}`
+    expect(after.items.map((l) => l.url)).toEqual([
+      `${at('web')}/src/orders.ts`,
+      `${at('api')}/src/api.ts#L2-L4`,
+      `${at('mobile')}/src/orders.ts`,
+      undefined,
+      undefined,
+      undefined,
+      `${at('mobile', 'tree')}/src`,
+      `${at('web')}/src/web.ts`,
+    ])
     expect(statusesOf(after)).toEqual({
       '../../src/orders.ts': 'ok',
       '#[[file:octo-org/api//src/api.ts#L2-L4]]': 'ok',
@@ -768,6 +793,8 @@ describe('RPO-11: links into submodules', () => {
     await runChecks()
     const before = { [HREF]: 'unchecked', [`${HREF}#L3`]: 'unchecked', [`${HREF}#L300`]: 'unchecked', '../../libs/api/src': 'unchecked', '../../libs/api/src/later.ts': 'unchecked', '../../libs/api': 'ok', '../../libs/x/a.ts': 'unchecked', '../../src/docs.ts': 'ok' }
     expect(statusesOf(await links(id))).toEqual(before as never)
+    // a check could not say whether the file is there: the link opens nowhere
+    expect((await links(id)).items.slice(0, 5).map((l) => l.url)).toEqual([undefined, undefined, undefined, undefined, undefined])
     const alone = await coverageOf(m)
     const named = [
       { path: 'libs/api', repository: 'octo-org/api', host: null, state: 'not_connected' as const },
@@ -781,6 +808,9 @@ describe('RPO-11: links into submodules', () => {
     await runChecks()
     const now = { ...before, [HREF]: 'ok', [`${HREF}#L3`]: 'ok', [`${HREF}#L300`]: 'missing', '../../libs/api/src': 'ok', '../../libs/api/src/later.ts': 'missing' }
     expect(statusesOf(await links(id))).toEqual(now as never)
+    // it opens in the submodule's repository, by the file's path there
+    const api = `${gh.webUrl}/octo-org/api/blob/main`
+    expect((await links(id)).items.slice(0, 5).map((l) => l.url)).toEqual([`${api}/src/api.ts`, `${api}/src/api.ts#L3`, undefined, `${api}/src`, undefined])
     expect((await stored(id)).map((l) => [l.href, l.repositoryId, l.path])).toEqual([
       [HREF, m.at.api, 'src/api.ts'],
       [`${HREF}#L3`, m.at.api, 'src/api.ts'],

@@ -69,6 +69,11 @@ describe('comment bodies are safe Markdown', () => {
   })
 
   test('the marks around the words of a link are not shown as signs', () => {
+    // #1728: the address of a file, as documents have it, is no page of this site: words and address, no link
+    expect(parseCommentInline('see [the list](../../src/todo.ts), [api.md](api.md)')).toEqual([
+      { type: 'text', text: 'see ' }, { type: 'link', text: 'the list', href: null }, { type: 'text', text: ' (../../src/todo.ts), ' }, { type: 'link', text: 'api.md', href: null },
+    ])
+    for (const href of ['/o/acme/specs/NEX', '#rules', 'mailto:a@b.test']) expect(parseCommentInline(`[x](${href})`)).toEqual([{ type: 'link', text: 'x', href }])
     expect(parseCommentInline('[**the rules**](https://x.test/r)')).toEqual([{ type: 'link', text: 'the rules', href: 'https://x.test/r' }])
     expect(parseCommentInline('[`LIMIT`](https://x.test/r)')).toEqual([{ type: 'link', text: 'LIMIT', href: 'https://x.test/r' }])
     // signs inside the words stay

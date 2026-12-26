@@ -4,7 +4,7 @@
  *
  * What it reads: paragraphs and line breaks, `#` headings, `>` quotes, `-` and `1.` lists with lists in them, an item's box (`- [ ]`, `- [x]`), tables, a backslash that takes a sign as it is (`\\<`),
  * fenced code blocks, `` `code` `` (in the words of a link too), `**bold**`, `*italic*`, links `[text](href)` (a link only when SPC-15's `isSafeHref` allows its target: otherwise the text
- * alone), images `![alt](src)` (never drawn: their alt text, as attachments are SPC-17's) and mentions
+ * alone; the address of a file, `../../src/a.ts`, stands beside it as text), images `![alt](src)` (never drawn: their alt text, as attachments are SPC-17's) and mentions
  * `@[Name](user:<id>)` (the name, marked as a mention).
  */
 import type { ReactNode } from 'react'
@@ -27,6 +27,11 @@ export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { t
 // a link's target may hold one level of parentheses (`javascript:alert(1)` is read whole, then refused); bold may hold italics
 // (`**Section 5 (*Shops*)**`) and italics bold; a star with a space behind it is a star (`5 * 3 * 2`)
 const INLINE = /@\[([^\]\n]{1,200})\]\(user:([0-9a-f-]{36})\)|!\[([^\]\n]*)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\[([^\]\n]+)\]\(((?:[^()\s]|\([^()\s]*\))*)\)|\*\*((?:[^*\n]|\*[^*\n]+\*)+?)\*\*|`([^`\n]+)`|\*(?![\s*])((?:[^*\n]|\*\*[^*\n]+\*\*)+?)(?<!\s)\*(?!\*)|\\([!-/:-@[-`{-~])/g
+/**
+ * An address written from a file of the repository (`../../src/a.ts`, `design-api.md`), as in a document: a comment and an answer
+ * are in no file, so this site would only answer "Page not found" (#1728). It is shown beside the words.
+ */
+const FROM_A_FILE = /^(?![a-z][a-z0-9+.-]*:|[/#])/i
 /** The words of a link that are bold, italic or code as a whole: `[**the rules**](…)`. */
 const WHOLE_STYLED = /^(\*\*|\*|`)([^*`]+)\1$/
 
@@ -70,7 +75,13 @@ export function parseCommentInline(text: string): CommentInline[] {
     if (m.index! > at) push(readEntities(text.slice(at, m.index)))
     if (m[1] !== undefined) out.push({ type: 'mention', name: m[1], userId: m[2]! })
     else if (m[3] !== undefined) out.push({ type: 'image', alt: m[3] })
-    else if (m[5] !== undefined) out.push({ type: 'link', text: readEntities(m[5].replace(WHOLE_STYLED, '$2')), href: isSafeHref(m[6]!) && m[6] !== '' ? m[6]! : null })
+    else if (m[5] !== undefined) {
+      const words = readEntities(m[5].replace(WHOLE_STYLED, '$2'))
+      const safe = isSafeHref(m[6]!) && m[6] !== ''
+      const here = safe && !FROM_A_FILE.test(m[6]!)
+      out.push({ type: 'link', text: words, href: here ? m[6]! : null })
+      if (safe && !here && m[6] !== words) push(` (${m[6]})`)
+    }
     else if (m[7] !== undefined) out.push(emphasisOf('strong', m[7]))
     else if (m[8] !== undefined) out.push({ type: 'code', text: m[8] })
     else if (m[9] !== undefined) out.push(emphasisOf('em', m[9]))

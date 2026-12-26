@@ -10,6 +10,9 @@
  *   finds no serious issue in it), `todo` finds `src/todo.ts` and Enter writes a relative link; Check again marks
  *   `src/todo.ts` found (a file mark) and `src/gone.ts` "Not on main at <commit>" (AC3), in the editor and the Links
  *   tab. At 360 px the drawing sits under its source.
+ * - #1728: a link pressed in the text opens the code at the line on its host, or the other document at its heading: for a Viewer
+ *   with a press (the middle button: a new tab), for who writes with Ctrl; a link to a file that is gone says so, and no press
+ *   ends on "Page not found".
  * - A feature spec's design: "Add low-level sections" adds the low-level template's headings its starter text lacks,
  *   at its end in the template's order (AC8); "Add to Affects" with the
  *   picker in design mode links `billing` under `## Affects`; billing's "Linked from" lists the feature design (AC6).
@@ -267,6 +270,79 @@ test('a service design: the diagram draws as typed, keeps the last drawing on an
   expect(preview!.y).toBeGreaterThanOrEqual(source!.y + source!.height - 1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   await flow.screenshot({ path: test.info().outputPath('mermaid-narrow.png') })
+})
+
+test('#1728: a pressed link opens the code on its host or the other document, for a Viewer with a press and for an Editor with Ctrl; one that leads nowhere says so', async ({ page, browser, specsTeam, fakeGithub }) => {
+  const VIEWER = 'links-viewer@example.test'
+  const team = await specsTeam(browser, [{ email: VIEWER, orgRole: 'viewer' }])
+  const { project } = await setUp(team, fakeGithub, 'DL')
+  const client = clientOf(team)
+  await billingDoc(team, project.id)
+  const api = await client.call('specs.projectDocs.create', { params: { orgId: team.orgId, projectId: project.id }, body: { kind: 'system_design', name: 'api', title: 'API', scope: 'service' } })
+  await seedDocument(team, api.id, '# API\n\nThe list is in [todo](../../src/todo.ts#L2) and was in [gone](../../src/gone.ts).\n\nMoney is in [billing](design-billing.md#diagram).\n')
+  // a word more, by the owner: a document's links are read from what is written into it
+  await openDesignDoc(page, team, 'DL', 'api')
+  await caretAtEndOf(page, 'Money is in')
+  await page.keyboard.type(' Paid monthly.')
+  await untilStored(team, api.id, md => md.includes('Paid monthly.'), 'the word more')
+  await client.call('specs.designDocs.check', { params: { orgId: team.orgId, documentId: api.id } })
+  await expect
+    .poll(async () => (await client.call('specs.designDocs.links', { params: { orgId: team.orgId, documentId: api.id } })).items.map(l => l.status), { timeout: 60_000 })
+    .toEqual(['ok', 'missing', 'ok'])
+  const CODE = /\/specs-demo\/blob\/[0-9a-f]{40}\/src\/todo\.ts#L2$/
+
+  // a Viewer: a press
+  const viewer = team.people[VIEWER]!.page
+  await openDesignDoc(viewer, team, 'DL', 'api')
+  const text = editorContent(viewer)
+  await expect(text).toHaveAttribute('aria-readonly', 'true')
+  await expect(text.locator('[data-link-badge="ok"]')).toHaveCount(1)
+  const opened = async (from: Page, press: () => Promise<void>) => {
+    const popup = from.waitForEvent('popup')
+    await press()
+    const other = await popup
+    await expect.poll(() => other.url()).not.toBe('about:blank')
+    const url = other.url()
+    await other.close()
+    return url
+  }
+  const link = (of: Locator, name: string) => of.getByRole('link', { name, exact: true })
+  expect(await opened(viewer, () => link(text, 'todo').click())).toMatch(CODE)
+  // by the keyboard too, and the mark beside it
+  expect(await opened(viewer, () => link(text, 'todo').press('Enter'))).toMatch(CODE)
+  const mark = text.locator('[data-link-open]')
+  await expect(mark).toHaveAccessibleName(en('specs.designDocs.status.open', { path: 'src/todo.ts', status: en('specs.designDocs.status.ok') }))
+  expect(await opened(viewer, () => mark.click())).toMatch(CODE)
+  await link(text, 'gone').click()
+  await expect(viewer.getByRole('alert').filter({ hasText: en('specs.editor.link.missing') })).toBeVisible()
+  await expectNoSeriousViolations(viewer, { include: '[data-spec-editor-content]' })
+  // another document in this tab, at its heading; in a new one with the middle button
+  expect(await opened(viewer, () => link(text, 'billing').click({ button: 'middle' }))).toMatch(/\/design\/billing#diagram$/)
+  await link(text, 'billing').click()
+  await expect(viewer).toHaveURL(/\/design\/billing#diagram$/)
+  await expect(editorContent(viewer).getByRole('heading', { name: 'Diagram' })).toBeInViewport()
+
+  // the owner writes: a press puts the caret into the words, Ctrl opens the link
+  const written = editorContent(page)
+  await expect(written).toHaveAttribute('aria-readonly', 'false')
+  await expect(written.locator('[data-link-badge="ok"]')).toHaveCount(1)
+  let popups = 0
+  page.on('popup', () => popups++)
+  await link(written, 'todo').click()
+  await page.keyboard.type('X')
+  await expect(written).toContainText(/t?o?d?o?X/)
+  await page.keyboard.press('Control+z')
+  expect(popups).toBe(0)
+  expect(await opened(page, () => link(written, 'todo').click({ modifiers: ['Control'] }))).toMatch(CODE)
+  expect(await opened(page, () => link(written, 'billing').click({ modifiers: ['Control'] }))).toMatch(/\/design\/billing#diagram$/)
+  await link(written, 'gone').click({ modifiers: ['Control'] })
+  await expect(page.locator('[data-edit-refused="specs.editor.link.missing"]')).toBeVisible()
+  // and the Links tab has the same addresses
+  await sideTab(page, 'design-docs.links').click()
+  const rows = page.locator('[data-links-panel] [data-link-row]')
+  await expect(rows.locator('a[data-link-href]')).toHaveAttribute('href', CODE)
+  await expect(rows.locator('a[data-link-page]')).toHaveAttribute('href', /\/design\/billing$/)
+  await expect(rows).toHaveCount(3)
 })
 
 test('a feature design: low-level sections, Add to Affects links billing, which lists it under Linked from; the Design page and New design document', async ({ page, browser, specsTeam, fakeGithub }) => {

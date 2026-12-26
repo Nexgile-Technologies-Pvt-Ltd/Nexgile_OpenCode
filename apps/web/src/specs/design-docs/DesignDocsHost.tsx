@@ -1,6 +1,7 @@
 /**
  * SPC-09's, DOC-4's and DOC-3's part of a document page, rendered once beside the editor: it gives the editor the
- * statuses of the document's links as the links route reads them (`LinkStatusDecorations.ts`), its mentions as chips
+ * statuses of the document's links and where they lead, as the links route reads them (`LinkStatusDecorations.ts`,
+ * `link-opening.ts`), its mentions as chips
  * (`MentionChips.ts`) and the project's component registry (`DesignBlockView.ts`'s names: a card warns about a name
  * defined twice and links to its page; `#` opens its picker while there is a name), and holds the link picker and the
  * mention picker (`@`, `#`).
@@ -16,6 +17,7 @@ import { usersByName } from './integration-model'
 import { linkCodeOf } from './links-model'
 import { linkStatusKey, type LinkStatusMeta } from './LinkStatusDecorations'
 import { useDocumentLinks } from './links-store'
+import { backlinkPath } from './LinksPanel'
 import { mentionChipsKey, type MentionChipsMeta } from './MentionChips'
 import { MentionPickerHost } from './MentionPicker'
 import { mentionPath } from './mentions-model'
@@ -34,9 +36,9 @@ export function DesignDocsHost({ orgId, projectId, documentId, editor, part = fa
   useEffect(() => {
     if (!editor || editor.isDestroyed || !list) return
     // not a change of the document: kept out of undo and of the shared document
-    const meta: LinkStatusMeta = { links: list.items, code: linkCodeOf(list) }
+    const meta: LinkStatusMeta = { links: list.items, code: linkCodeOf(list), pathOf: d => backlinkPath(orgSlug, projectKey, d) }
     editor.view.dispatch(editor.state.tr.setMeta(linkStatusKey, meta).setMeta('addToHistory', false))
-  }, [editor, list])
+  }, [editor, list, orgSlug, projectKey])
   useEffect(() => {
     if (!editor || editor.isDestroyed) return
     const meta: MentionChipsMeta = { mentions, pathOf: m => (orgSlug && projectKey ? mentionPath(m, orgSlug, projectKey) : null) }

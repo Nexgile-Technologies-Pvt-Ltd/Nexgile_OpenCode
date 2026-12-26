@@ -2,7 +2,8 @@
  * The status of each code link in the editor (SPC-09 step 5; a `#[[file:…]]` reference too, BRN-3.3): a link found on the default branch gets a file mark, a
  * missing one "Not on main at abc1234", or "New file" inside a feature design's "Modules and Files" section (a file
  * the design adds); one into a repository the project does not connect says that (RPO-1). Links not checked yet, outside the repository, to documents or outside addresses get nothing here
- * (the Links tab lists them all).
+ * (the Links tab lists them all). The file mark opens the file on its Git host, in a new tab (#1728); what a press on the link itself opens
+ * is in `link-opening.ts`, which reads the links here.
  *
  * The statuses come from the links route (`links-store.ts`) through a transaction meta; the marks are found once per
  * new list and mapped through every edit until the next one, so typing costs one mapping (found again after the shared
@@ -20,8 +21,13 @@ import { CODE_OF_TODAY, linkBadge, missingText, MODULES_AND_FILES, type LinkBadg
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
+/** Where another document's page is; null when the page's address does not say the project. */
+export type LinkedDocumentPath = (document: NonNullable<DocumentLink['document']>) => string | null
+
 export interface LinkStatusState {
+  /** Every link of the document by its address, those to documents and other sites too. */
   links: ReadonlyMap<string, DocumentLink>
+  pathOf: LinkedDocumentPath
   code: LinkCode
   decorations: DecorationSet
 }
@@ -30,6 +36,7 @@ export interface LinkStatusState {
 export interface LinkStatusMeta {
   links: readonly DocumentLink[]
   code: LinkCode
+  pathOf?: LinkedDocumentPath
 }
 
 export const linkStatusKey = new PluginKey<LinkStatusState>('specLinkStatus')
@@ -80,7 +87,27 @@ export function linkRanges(doc: ProseMirrorNode, kind: SpecDocumentKind): LinkRa
   return out
 }
 
-function badgeElement(badge: Exclude<LinkBadge, null>, code: LinkCode, t: Translate): HTMLElement {
+/** The file mark of a link that was found, as a link to the file on its host. */
+function openElement(mark: HTMLElement, url: string, path: string, found: string, t: Translate): HTMLElement {
+  const a = document.createElement('a')
+  a.contentEditable = 'false'
+  a.className = 'spec-link-open'
+  a.href = url
+  a.target = '_blank'
+  a.rel = 'noopener noreferrer'
+  a.setAttribute('data-link-open', '')
+  a.title = t('specs.designDocs.status.open', { path, status: found })
+  a.setAttribute('aria-label', a.title)
+  // the mark is drawn by CSS; the link says all of it
+  mark.removeAttribute('title')
+  mark.setAttribute('aria-hidden', 'true')
+  // a press keeps the caret where it is, as on a mention's chip
+  a.addEventListener('mousedown', event => event.preventDefault())
+  a.append(mark)
+  return a
+}
+
+function badgeElement(badge: Exclude<LinkBadge, null>, link: Pick<DocumentLink, 'url' | 'targetPath'>, code: LinkCode, t: Translate): HTMLElement {
   const el = document.createElement('span')
   el.contentEditable = 'false'
   el.className = `spec-link-badge spec-link-badge-${badge.kind}`
@@ -91,6 +118,7 @@ function badgeElement(badge: Exclude<LinkBadge, null>, code: LinkCode, t: Transl
     const found = code.release ? t('specs.designDocs.status.okRelease', { release: code.release.name }) : t('specs.designDocs.status.ok')
     el.setAttribute('aria-label', found)
     el.title = found
+    if (link.url) return openElement(el, link.url, link.targetPath ?? '', found, t)
   } else {
     if (badge.kind === 'newFile') el.textContent = t('specs.designDocs.status.newFile')
     else if (badge.kind === 'notConnected') el.textContent = t('specs.designDocs.status.notConnected')
@@ -111,9 +139,9 @@ export function linkDecorations(doc: ProseMirrorNode, kind: SpecDocumentKind, li
     if (!badge) continue
     decos.push(Decoration.inline(range.from, range.to, { class: `spec-link spec-link-${badge.kind}`, 'data-link-status': link.status }))
     // the words are drawn once for a key: they name the commit and the release
-    const key = ['link', badge.kind, badge.kind === 'notOnMain' ? `${badge.sha}${badge.lines ? '-lines' : ''}` : '', code.release?.name ?? ''].join('-')
+    const key = ['link', badge.kind, badge.kind === 'notOnMain' ? `${badge.sha}${badge.lines ? '-lines' : ''}` : '', code.release?.name ?? '', badge.kind === 'ok' ? link.url ?? '' : ''].join('-')
     // beside its link, outside the link's own element: what is typed after the link goes after the badge too
-    decos.push(Decoration.widget(range.to, () => badgeElement(badge, code, t), { side: -1, marks: [], key, ignoreSelection: true }))
+    decos.push(Decoration.widget(range.to, () => badgeElement(badge, link, code, t), { side: -1, marks: [], key, ignoreSelection: true, ...(link.url ? { stopEvent: () => true } : {}) }))
   }
   return decos.length ? DecorationSet.create(doc, decos) : DecorationSet.empty
 }
@@ -122,12 +150,12 @@ export function linkStatusPlugin(kind: SpecDocumentKind, t: Translate): Plugin<L
   return new Plugin<LinkStatusState>({
     key: linkStatusKey,
     state: {
-      init: () => ({ links: new Map(), code: CODE_OF_TODAY, decorations: DecorationSet.empty }),
+      init: () => ({ links: new Map(), code: CODE_OF_TODAY, pathOf: () => null, decorations: DecorationSet.empty }),
       apply(tr, value, _old, state) {
         const next = tr.getMeta(linkStatusKey) as LinkStatusMeta | undefined
         if (next) {
-          const links = new Map(next.links.filter(l => l.kind === 'code').map(l => [l.href, l] as const))
-          return { links, code: next.code, decorations: linkDecorations(state.doc, kind, links, next.code, t) }
+          const links = new Map(next.links.map(l => [l.href, l] as const))
+          return { links, code: next.code, pathOf: next.pathOf ?? (() => null), decorations: linkDecorations(state.doc, kind, links, next.code, t) }
         }
         if (!tr.docChanged || value.links.size === 0) return value
         const mapped = value.decorations.map(tr.mapping, tr.doc)

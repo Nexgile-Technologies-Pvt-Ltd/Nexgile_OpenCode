@@ -20,6 +20,7 @@ import { webCrashReporter } from '../../host/shell-host'
 import { Notice, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { navigateShell, useShellSearch } from '../../shell/router'
 import { serializedDoc } from '../checks/serialized'
+import { ReadOnlyLinks } from '../design-docs/ReadOnlyLinks'
 import { withNodeViews } from '../editor/extensions'
 import { reportEditorProblem } from '../editor/report'
 import { DownloadLink } from '../restricted/DownloadLink'
@@ -128,9 +129,9 @@ function ReadOnlyText({ markdown, kind, label, source }: { markdown: string; kin
   }, [content, editor])
   if (content === null) return <pre className="whitespace-pre-wrap break-words rounded-md border border-border p-3 text-label-sm" data-variant-text={kind}>{markdown}</pre>
   return (
-    <div className="spec-editor min-w-0">
+    <ReadOnlyLinks orgId={orgId} documentId={documentId} client={client}>
       <EditorContent editor={editor} />
-    </div>
+    </ReadOnlyLinks>
   )
 }
 

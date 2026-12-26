@@ -29,10 +29,12 @@ import { CONTRACT_FOLDER } from '@nexgile/spec-model/contracts/files'
 import { FEATURES_ROOT } from '@nexgile/spec-model/features'
 import { decisionFieldsOf, type DesignScope } from '@nexgile/spec-model/project-docs'
 import { SKILL_FILE, SKILLS_ROOT } from '@nexgile/spec-model/skills'
+import { repositoryUrlSql } from '../code-imports/address.ts'
+import { filePage, folderPage } from '../repo-sync/host-pages.ts'
 import { DEFAULT_STEERING_ROOT } from '../store.ts'
 import { designRoots, documentFilePath, type DesignRoots, type PathDocument } from './export-path.ts'
 import { candidatePaths, linksOfMarkdown, namedTargets, repositoryFileKey, resolveLink, type FoundLink, type ResolvedLink } from './links.ts'
-import { connectionsByName, documentRepositorySql, linkRepositorySql } from './link-repository.ts'
+import { connectionsByName, documentRepositorySql, linkFilePathSql, linkFileRepositorySql, linkRepositorySql } from './link-repository.ts'
 import { rebuildDocumentMentions } from './mentions.ts'
 import { rebuildDocumentBlocks } from './registry.ts'
 
@@ -371,23 +373,76 @@ export async function linkCheckOf(tx: OrgTx, documentId: string): Promise<Omit<L
   }
 }
 
+interface LinkListRow extends Omit<DocumentLink, 'checkedAt' | 'repository' | 'closed' | 'url' | 'document'> {
+  checkedAt: Date | null
+  repository: string | null
+  repositoryId: string | null
+  closed: boolean
+  /** The repository its file is in, and the file's path there (a submodule's own: RPO-11). */
+  provider: string | null
+  htmlUrl: string | null
+  defaultBranch: string | null
+  filePath: string | null
+  inSubmodule: boolean
+  /** RPO-10: the document describes a release. */
+  aboutRelease: boolean
+  documentKind: SpecDocumentKind | null
+  documentName: string | null
+  documentSpec: string | null
+}
+
 /**
- * A document's stored links, in order; one that names a repository (RPO-1) with it. A link to a document outside the part of the
- * project that the transaction's person sees (SGN-7) is `closed`: which document it is stays unsaid.
+ * Where a code link opens on its repository's host. Found: at the commit the check read (a submodule's file is at another
+ * commit, which is not kept: its default branch). Not checked yet: on the default branch, but for a document about a release, whose
+ * code is another. A link whose file was not found, or that a check could say nothing of, opens nothing.
+ */
+function codeLinkUrl(l: LinkListRow): string | null {
+  if (l.kind !== 'code' || !l.filePath) return null
+  const found = l.status === 'ok'
+  if (!found && (l.status !== 'unchecked' || l.checkedAt !== null || l.aboutRelease)) return null
+  const commit = found && !l.inSubmodule ? l.checkedCommitSha : null
+  if (commit && l.href.startsWith('#[[folder:')) return folderPage(l, { path: l.filePath, commit })
+  return filePage(l, { path: l.filePath, commit, branch: l.defaultBranch, from: l.lineFrom, to: l.lineTo })
+}
+
+/**
+ * A document's stored links, in order, each with where it opens (`url`, `document`); one that names a repository (RPO-1) with it.
+ * A link to a document outside the part of the project that the transaction's person sees (SGN-7) is `closed`: which document it
+ * is stays unsaid.
  */
 export async function documentLinks(tx: OrgTx, documentId: string): Promise<DocumentLink[]> {
-  const rows = await tx.named('specs.design_docs.links.list')<Omit<DocumentLink, 'checkedAt' | 'repository' | 'closed'> & { checkedAt: Date | null; repository: string | null; repositoryId: string | null; closed: boolean }>`
-    select id, kind, href, link_repository as repository, link_repository_id as "repositoryId", target_path as "targetPath", target_document_id as "targetDocumentId", line_from as "lineFrom", line_to as "lineTo",
-           status, checked_commit_sha as "checkedCommitSha", checked_at as "checkedAt",
-           target_document_id is not null and not exists (select 1 from spec_documents d where d.org_id = l.org_id and d.id = l.target_document_id) as closed
-    from spec_document_links l where org_id = ${tx.orgId} and document_id = ${documentId}
-    order by position limit ${DESIGN_DOC_LIMITS.linksStored}`
-  return rows.map(({ repository, repositoryId, closed, ...r }) => ({
-    ...r,
-    checkedAt: iso(r.checkedAt),
-    ...(repository === null ? {} : { repository: { name: repository, id: repositoryId } }),
-    ...(closed ? { targetDocumentId: null, targetPath: null, closed: true as const } : {}),
-  }))
+  const rows = await tx.named('specs.design_docs.links.list')<LinkListRow>`
+    select l.id, l.kind, l.href, l.link_repository as repository, l.link_repository_id as "repositoryId", l.target_path as "targetPath", l.target_document_id as "targetDocumentId", l.line_from as "lineFrom",
+           l.line_to as "lineTo", l.status, l.checked_commit_sha as "checkedCommitSha", l.checked_at as "checkedAt", l.target_document_id is not null and t.id is null as closed,
+           r.provider, ${repositoryUrlSql(tx)} as "htmlUrl", r.default_branch as "defaultBranch", ${linkFilePathSql(tx)} as "filePath", l.submodule_repository_id is not null as "inSubmodule",
+           d.code_release_id is not null as "aboutRelease", t.kind as "documentKind", t.name as "documentName", s.slug as "documentSpec"
+    from spec_document_links l
+    join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
+    left join spec_documents t on t.org_id = l.org_id and t.id = l.target_document_id
+    left join specs s on s.org_id = t.org_id and s.id = t.spec_id
+    left join spec_project_repositories c on l.kind = 'code' and c.org_id = l.org_id and c.id = ${linkFileRepositorySql(tx)}
+    left join repositories r on r.org_id = c.org_id and r.id = c.git_repository_id
+    where l.org_id = ${tx.orgId} and l.document_id = ${documentId}
+    order by l.position limit ${DESIGN_DOC_LIMITS.linksStored}`
+  return rows.map((l) => {
+    const url = codeLinkUrl(l)
+    return {
+      id: l.id,
+      kind: l.kind,
+      href: l.href,
+      targetPath: l.closed ? null : l.targetPath,
+      targetDocumentId: l.closed ? null : l.targetDocumentId,
+      lineFrom: l.lineFrom,
+      lineTo: l.lineTo,
+      status: l.status,
+      checkedCommitSha: l.checkedCommitSha,
+      checkedAt: iso(l.checkedAt),
+      ...(l.repository === null ? {} : { repository: { name: l.repository, id: l.repositoryId } }),
+      ...(l.closed ? { closed: true as const } : {}),
+      ...(url ? { url } : {}),
+      ...(l.documentKind ? { document: { kind: l.documentKind, name: l.documentName, specSlug: l.documentSpec } } : {}),
+    }
+  })
 }
 
 type DesignRow = Omit<DesignDocumentSummary, 'links' | 'checkedAt' | 'createdAt' | 'updatedAt' | 'decision' | 'release'> &

@@ -69,7 +69,8 @@ text, and works on an approved document too.
   the document opens it on that thread, scrolled to its text; anyone else gets the not-found page (a guest of the
   organisation the document is not shared with: the list of what is shared with them).
 - Comments are Markdown: `**bold**`, `*italic*`, `` `code` ``, lists, code blocks and links. A link opens only when its
-  target is a web or email address; anything else shows as text. Images are not shown (their description is). HTML
+  target is a web or email address or a page of this app; anything else shows as text, and the address of a file
+  (`../../src/a.ts`) beside its words. Images are not shown (their description is). HTML
   shows as the text it is.
 - Who wrote a comment shows with a badge for programs:
 

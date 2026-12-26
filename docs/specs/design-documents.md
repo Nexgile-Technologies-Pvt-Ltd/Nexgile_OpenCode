@@ -529,11 +529,16 @@ cursor or in brackets after the selected text. Link to a design document picks a
 After a check, a code link found on the default branch gets a file mark, and a missing one "Not on main at
 `<commit>`". In a spec's `design.md`, a missing link under **Modules and Files** says **New file** instead: that
 section names the files the feature adds. A link into a repository the project does not connect says **Not connected
-to this project**. An address that is not safe to open (`javascript:`, `data:` …) stays text everywhere: in the
+to this project**. While the document is only read, a press on a link opens what it leads to: the code on the page of its Git host, in a new
+tab, at the commit the check found it at and at the lines the link names (before the first check, on the default
+branch); another document on its own page, at the heading the link names. While you write, a press puts the cursor into the words, and
+**Ctrl** (Cmd on a Mac) with a press opens the link in a new tab; the file mark beside a found link opens the file too. An earlier version and a
+variant open their links the same way. A link that leads nowhere says why: the file was not found, the repository is not
+connected, or the link was only just written. An address that is not safe to open (`javascript:`, `data:` …) stays text everywhere: in the
 editor, the Links tab, Linked from and the Design page; it is stored as written.
 
 **The side panel** of every document has a **Links** tab (the check's state, when it last ran, the state of each other
-repository its links name, Check again, and each link with its repository when it names one and its status) and a
+repository its links name, Check again, and each link, which opens its code or its document, with its repository when it names one and its status) and a
 **Linked from** tab (the documents whose links point here). A spec's `design.md` also has a **Design level** tab: the
 level the document is written at, read from its headings; **Add low-level sections** adds the `##` headings of the
 low-level template it lacks, at its end in the template's order, as one change (one suggestion in Suggesting); **Add

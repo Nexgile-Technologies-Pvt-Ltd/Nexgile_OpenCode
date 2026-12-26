@@ -47,7 +47,7 @@ import { CodeCoveragePanel } from './CodeCoveragePanel'
 import { INTEGRATION_LABEL_KEYS } from './integration-model'
 import { BLOCK_KIND_KEYS, SCOPE_KEYS } from './links-model'
 import { useProjectEventsOf } from './links-store'
-import { LinkAddress, linkStatusText } from './LinksPanel'
+import { backlinkPath, LinkAddress, linkStatusText } from './LinksPanel'
 import { linkCodeOf, linkCounts } from './links-model'
 import { MissingHereNote } from './MissingHereNote'
 import { NewCodeSection } from './NewCodeSection'
@@ -260,7 +260,7 @@ function DesignRow({ orgSlug, projectKey, orgId, doc, client }: { orgSlug: strin
         <ul className="flex flex-col gap-1 pl-2" data-design-doc-links="">
           {links.list.items.map(l => (
             <li key={l.id} className="flex flex-wrap items-baseline gap-2" data-link-row={l.status}>
-              <LinkAddress link={l} />
+              <LinkAddress link={l} pathOf={d => backlinkPath(orgSlug, projectKey, d)} />
               {l.kind === 'code' && <span className="text-label-sm text-foreground/70">{linkStatusText(t, l, linkCodeOf(links.list))}</span>}
             </li>
           ))}

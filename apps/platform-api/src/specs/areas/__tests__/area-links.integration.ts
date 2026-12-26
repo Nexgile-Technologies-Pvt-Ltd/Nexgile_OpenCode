@@ -176,7 +176,7 @@ describe('a document', () => {
     const read = async (who: Person) => {
       const res = await call(who, 'GET', at)
       expect(res.status).toBe(200)
-      return { text: res.text, items: (res.body as { items: Array<{ href: string; status: string; targetDocumentId: string | null; targetPath: string | null; closed?: true }> }).items }
+      return { text: res.text, items: (res.body as { items: Array<{ href: string; status: string; targetDocumentId: string | null; targetPath: string | null; closed?: true; document?: unknown }> }).items }
     }
     const [all, theirs] = [await read(s.P.whole), await read(s.P.sue)]
     expect(all.items.map((l) => l.closed)).toEqual(all.items.map(() => undefined))
@@ -184,7 +184,8 @@ describe('a document', () => {
     expect(traces(s, theirs.text, written())).toEqual([])
     expect(theirs.items.find((l) => l.href.includes(s.pricing.slug))).toMatchObject({ targetDocumentId: null, targetPath: null, closed: true })
     const ours = theirs.items.find((l) => l.href.includes(s.both.slug))!
-    expect([ours.targetDocumentId, ours.closed]).toEqual([s.both.docs.requirements!, undefined])
+    expect([ours.targetDocumentId, ours.closed, ours.document]).toEqual([s.both.docs.requirements!, undefined, { kind: 'requirements', name: null, specSlug: s.both.slug }])
+    expect(theirs.items.filter((l) => l.closed).map((l) => l.document)).toEqual([undefined])
   })
 
   test('its mentions: what is outside is something they cannot open, and leads nowhere', async () => {

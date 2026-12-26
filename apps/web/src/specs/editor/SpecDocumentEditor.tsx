@@ -629,6 +629,8 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
         ...(kind === 'knowledge' || kindIsSource(kind) ? {} : { attachments: { orgId: ctx.orgId, projectId: ctx.projectId, documentId: ctx.documentId, deps: { client: platform }, onMessage: (key: string, files?: string) => callbacks.current.onRefused(key, files), frames: () => ensureWebFrames({ crash: webCrashReporter }) } }),
         ...(guest ? { guest: { orgId: ctx.orgId } } : {}),
         onRefused: reason => callbacks.current.onRefused(reason === 'frontMatter' ? frontMatterRefusalKey(kind) : reason === 'picturesLeftOut' ? 'specs.editor.attachments.leftOut' : reason === 'picturesEditingOnly' ? 'specs.editor.embeds.editingOnly' : pasteRefusalKey(kind)),
+        // a pressed link that leads nowhere says why, where a refused paste does; the links of a document of no project are not looked up
+        onLink: key => callbacks.current.onRefused(key === 'specs.editor.link.unread' && ctx.shared ? 'specs.editor.link.shared' : key),
         // editing pauses (the binding writes nothing while the content does not fit); say why, and reload to go on
         onInvalidContent: error => {
           reportEditorProblem(error, 'contentError', callbacks.current.documentId)
