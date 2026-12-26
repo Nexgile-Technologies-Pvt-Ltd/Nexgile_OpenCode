@@ -99,6 +99,16 @@ export function uploadFailureKey(reason: AttachmentFailure, file: Pick<UploadFil
   return FAILURE_KEYS[reason]
 }
 
+/**
+ * The i18n key of a failure to add `file` to a test result (TST-4.3): evidence may be a recording of up to 100 MB too,
+ * so a refused kind and a video too large say so; anything else as `attachmentFailureKey`.
+ */
+export function evidenceFailureKey(reason: AttachmentFailure, file: Pick<UploadFile, 'name'>): string {
+  if (reason === 'typeNotAllowed') return 'specs.tests.execution.typeNotAllowed'
+  if (reason === 'tooLarge' && isAttachmentVideoType(attachmentContentType(file.name, ''))) return 'specs.editor.embeds.tooLargeVideo'
+  return FAILURE_KEYS[reason]
+}
+
 /** The reason an error of a step of the upload is shown with. */
 export function attachmentFailure(error: unknown, signal?: AbortSignal): AttachmentUploadError {
   if (error instanceof AttachmentUploadError) return error

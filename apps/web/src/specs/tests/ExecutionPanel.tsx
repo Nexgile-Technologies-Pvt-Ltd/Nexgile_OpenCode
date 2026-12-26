@@ -34,6 +34,7 @@ import { nameProps } from '../../shell/display'
 import { CommentMarkdown } from '../comments/markdown'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { ShellLink, SkeletonRows } from '../components/parts'
+import { evidenceFailureKey } from '../editor/attachments/upload'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { EVIDENCE_ACCEPT, ItemAttachmentsView, useItemAttachments, type ItemAttachmentsState } from '../items/ItemAttachments'
 import { testBugPath, testCasePath } from '../paths'
@@ -176,7 +177,7 @@ export function AddResultForm(props: AddResultFormProps) {
         <p id={`${id}-comment-hint`} className="text-label-sm text-foreground/70">{t('specs.tests.execution.commentHint', { max: TEST_RUN_LIMITS.commentChars })}</p>
         <FieldFault id={`${id}-comment-fault`} fault={commentFault} />
       </div>
-      <ItemAttachmentsView {...props.evidence.view} canWrite={!props.busy} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" />
+      <ItemAttachmentsView {...props.evidence.view} canWrite={!props.busy} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" failureKey={evidenceFailureKey} />
       <p className="text-label-sm text-foreground/70" data-add-result-drop="">{t('specs.tests.execution.dropHint', { max: ATTACHMENT_LIMITS.perTestExecution })}</p>
       {waiting && <p className="text-label-sm" role="status" data-add-result-waiting="">{t('specs.tests.execution.waitForUploads', { count: props.evidence.uploading })}</p>}
       {bug && (
@@ -646,7 +647,7 @@ export function ExecutionPanel({
             />
           ) : null
         }
-        evidence={<ItemAttachmentsView {...evidence.view} canWrite={answer.mayRecord} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" preview />}
+        evidence={<ItemAttachmentsView {...evidence.view} canWrite={answer.mayRecord} accept={EVIDENCE_ACCEPT} max={ATTACHMENT_LIMITS.perTestExecution} headingKey="specs.tests.execution.evidence" failureKey={evidenceFailureKey} preview />}
         onClose={onClose}
         onPass={() => void send({ result: 'pass' })}
         onOpenForm={openForm}

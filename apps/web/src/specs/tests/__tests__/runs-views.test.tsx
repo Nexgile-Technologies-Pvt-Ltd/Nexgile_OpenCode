@@ -348,6 +348,13 @@ describe('Add result', () => {
     expect(html).toContain('data-add-result-fault="startedAt"')
   })
 
+  test('a file that could not be attached: recordings are named, and a recording says its own limit', () => {
+    const failed = (name: string, reason: 'typeNotAllowed' | 'tooLarge') => textOf(form({ evidence: evidence({ uploads: [{ id: name, name, state: { phase: 'failed', reason, retryable: false } }] }) }))
+    expect(failed('screen.mov', 'typeNotAllowed')).toContain('Use an image (PNG, JPEG, GIF or WebP), a recording (MP4 or WebM), a PDF or a text file')
+    expect(failed('screen.mp4', 'tooLarge')).toContain('This video is larger than 100 MB.')
+    expect(failed('server.log', 'tooLarge')).toContain('This file is larger than 10 MB.')
+  })
+
   test('the evidence list says how many of 10 and stops at 10', () => {
     const items = Array.from({ length: 10 }, (_, i) => ({ id: ID(400 + i), name: `shot-${i}.png`, sizeBytes: 10, createdByName: 'Eddie', url: `/a/${i}` })) as never
     const html = form({ evidence: evidence({ items }) })

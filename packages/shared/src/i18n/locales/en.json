@@ -26709,6 +26709,7 @@
   "specs.tests.execution.saved": "Saved {{key}}: {{result}}.",
   "specs.tests.execution.saving": "Saving…",
   "specs.tests.execution.tester": "Tester",
+  "specs.tests.execution.typeNotAllowed": "This file can't be attached here. Use an image (PNG, JPEG, GIF or WebP), a recording (MP4 or WebM), a PDF or a text file, and check that the file is what its name says.",
   "specs.tests.execution.waitForUploads_one": "Waiting for 1 file to finish uploading…",
   "specs.tests.execution.waitForUploads_other": "Waiting for {{count}} files to finish uploading…",
   "specs.tests.field.assignee": "Default assignee",

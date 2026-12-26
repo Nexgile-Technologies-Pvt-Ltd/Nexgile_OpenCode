@@ -47,6 +47,8 @@ export interface ItemAttachmentsViewProps {
    * **Show** under the file's name opens it in place. Off unless given.
    */
   preview?: boolean
+  /** The sentence (an i18n key) of a file that could not be attached; `attachmentFailureKey` unless given. */
+  failureKey?: (reason: AttachmentUploadError['reason'], file: { name: string }) => string
   onPick(files: File[]): void
   onRetryUpload(id: string): void
   onRemoveUpload(id: string): void
@@ -83,7 +85,7 @@ function AttachmentPreview({ attachment, kind }: { attachment: AttachmentSummary
 }
 
 /** A file being attached, or one that could not be: how far it is, or why it failed with **Retry** and **Remove**. */
-export function UploadRow({ upload, reason, onRetry, onRemove }: { upload: ItemUpload; reason?: (reason: AttachmentUploadError['reason']) => string; onRetry(id: string): void; onRemove(id: string): void }) {
+export function UploadRow({ upload, reason, onRetry, onRemove }: { upload: ItemUpload; reason?: (reason: AttachmentUploadError['reason'], file: { name: string }) => string; onRetry(id: string): void; onRemove(id: string): void }) {
   const { t } = useTranslation()
   const { id, name, state } = upload
   return (
@@ -91,7 +93,7 @@ export function UploadRow({ upload, reason, onRetry, onRemove }: { upload: ItemU
       <span className="min-w-0 truncate font-medium">{name}</span>
       {state.phase === 'failed' ? (
         <>
-          <span role="alert" className="text-destructive" data-item-upload-reason={state.reason}>{t((reason ?? attachmentFailureKey)(state.reason))}</span>
+          <span role="alert" className="text-destructive" data-item-upload-reason={state.reason}>{t((reason ?? attachmentFailureKey)(state.reason, { name }))}</span>
           {state.retryable && (
             <SecondaryButton className="h-6 px-1.5 text-label-sm" onClick={() => onRetry(id)} data-item-upload-retry="">
               {t('specs.editor.attachments.retry')}
@@ -169,7 +171,7 @@ export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
             </li>
           ))}
           {props.uploads.map((u) => (
-            <UploadRow key={u.id} upload={u} onRetry={props.onRetryUpload} onRemove={props.onRemoveUpload} />
+            <UploadRow key={u.id} upload={u} reason={props.failureKey} onRetry={props.onRetryUpload} onRemove={props.onRemoveUpload} />
           ))}
         </ul>
       )}
