@@ -54,8 +54,8 @@ interface Running {
   program: Program
   time: SharedTime
   inbox: InboxClockwork
-  /** One of its areas: all have the same models. */
-  anyArea: string
+  /** An area without tests, for the model that judges: all areas have the same models. */
+  judgeArea: string
   /** The areas that no test has had. */
   free: string[]
   /** The people that the program knows, or is told about right now: rooms that need the same ones wait for one another. */
@@ -117,7 +117,7 @@ async function assertDatabaseForTests({ database: { ownerUrl } }: Settings): Pro
 
 export class ProgramBench implements Bench {
   /** The model of the role `judge`, in the program that has the test. */
-  readonly judge: Judge = modelJudge({ call: (request, signal) => this.running!.program.runtime.models.call(request, signal) }, () => this.running!.anyArea)
+  readonly judge: Judge = modelJudge({ call: (request, signal) => this.running!.program.runtime.models.call(request, signal) }, () => this.running!.judgeArea)
   private readonly area: AreaSettings
   /** What a test may reach. The others are not even known in its area. */
   private readonly connections: ConnectionSettings[]
@@ -313,7 +313,8 @@ export class ProgramBench implements Bench {
     await this.stop()
     const { rooms = ROOMS, workers, ...options } = this.options
     const { settings, area } = this
-    const free = Array.from({ length: rooms }, () => `${this.prefix}${++this.areas}`)
+    const areas = Array.from({ length: rooms + 1 }, () => `${this.prefix}${++this.areas}`)
+    const [judgeArea, ...free] = areas as [string, ...string[]]
     const clock = new TestClock(at ?? undefined)
     await assertDatabaseForTests(settings)
     const own: Settings = {
@@ -324,12 +325,12 @@ export class ProgramBench implements Bench {
       studio: null,
       telemetry: { record: null, openTelemetry: null },
       releases: { keys: [(await this.key!).key.trust] },
-      models: { ...settings.models, areas: Object.fromEntries(free.map((id) => [id, settings.models.areas[area.id] ?? {}])) },
-      areas: free.map((id) => ({ ...area, id, name: id, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
+      models: { ...settings.models, areas: Object.fromEntries(areas.map((id) => [id, settings.models.areas[area.id] ?? {}])) },
+      areas: areas.map((id) => ({ ...area, id, name: id, connections: this.connections, events: [], releasesFolder: null, documentsFolder: null, roles: {} })),
     }
     const program = await startProgram(own, { ...options, connectionsIn: 'database', clock, aroundCalls: this.aroundCalls, aroundModels: this.aroundModels, aroundFiles: (stored) => this.files.around(stored), workerTimes: TIMES_IN_TESTS, documentsFetch: this.documents.fetch, inTest: (area, installed) => this.started.get(area)?.(installed) ?? installed, parts: partsOf })
     const { store, record, engine, content, log } = program.runtime
-    this.running = { program, anyArea: free[0]!, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
+    this.running = { program, judgeArea, free, people: new Map(), inbox: new InboxClockwork({ store, record, engine, content, clock, log }, { mail: null }), time: new SharedTime(clock, () => (engine.clockWasSet(), workers?.timeWentOn())) }
   }
 
   /** Around each call of the program: what a write changes belongs to its attempt. */
@@ -343,6 +344,8 @@ export class ProgramBench implements Bench {
   private readonly aroundModels = (client: ModelClient): ModelClient => ({
     highestCost: (request) => client.highestCost(request),
     call: async (request, signal) => {
+      // a run that is still open would hear so from its tools, and ask what to do now
+      if (this.over.has(request.areaId)) return { kind: 'failed', code: 'bad_request', message: 'The test is over.', retryAfterMs: null, model: null, usage: null, costUsd: '0', tries: [] }
       const answer = await client.call(request, signal)
       if (answer.kind === 'answer' && answer.model.version !== null) this.versions.set(request.role, answer.model.version)
       return answer

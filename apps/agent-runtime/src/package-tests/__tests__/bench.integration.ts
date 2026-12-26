@@ -1,9 +1,11 @@
 /** Rooms for the tests of a package: how many, at which time, and what happens when a part of the world is away. */
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 'bun:test'
+import { PostgresEngine } from '@nexgile/agent-runtime/engine'
 import { isGood, runTests, type RunTestsOptions, type TestReport } from '@nexgile/agent-runtime/evals'
 import type { AgentPackage, PackageTest } from '@nexgile/agent-spec/schema'
 import type { ProgramBench } from '../bench.ts'
 import { type BenchWorld, exampleWith, startBenchWorld } from './bench-world.ts'
+import { readsLetters } from './scripted-model.ts'
 
 const REFUND = exampleWith('refund')
 let world: BenchWorld
@@ -13,8 +15,7 @@ beforeAll(async () => {
   world = await startBenchWorld()
 }, 60_000)
 beforeEach(() => {
-  world.model.refuses = null
-  world.model.calls = 0
+  Object.assign(world.model, { refuses: null, calls: 0, script: readsLetters })
 })
 afterEach(async () => {
   await bench?.close()
@@ -86,6 +87,32 @@ describe('rooms and time', () => {
     expect(await statesOf('approvals')).toEqual(['withdrawn'])
   }, 60_000)
 })
+
+test('when a test is over, no model is asked for it any more, also when its runs take a while to end, and only the judge still is', async () => {
+  const { cancel } = PostgresEngine.prototype
+  const slow = spyOn(PostgresEngine.prototype, 'cancel').mockImplementation(async function (this: PostgresEngine, ...given) {
+    await Bun.sleep(1_500)
+    return cancel.apply(this, given)
+  })
+  try {
+    const settings = world.settings((text) => text.replace('development: { main:', 'development: { judge: { connection: own, model: made-up-3, prices: { input: "1.00", output: "2.00" } }, main:'))
+    const own = (bench = world.bench({}, settings))
+    const room = await own.open(withTests(small), small, new Map())
+    const over = Promise.withResolvers<void>()
+    // the agent asks for a tool at the moment in which the test ends
+    world.model.script = (asked) => {
+      over.resolve(room.close())
+      return readsLetters(asked)
+    }
+    await room.start(small)
+    await over.promise
+    expect([world.model.calls, slow.mock.calls.length]).toEqual([1, 1])
+    world.model.script = () => ({ says: { yes: true, reason: 'It is.' } })
+    expect(await own.judge.ask({ question: 'Is it polite?', input: {}, output: {} }, AbortSignal.timeout(20_000))).toMatchObject({ yes: true, reason: 'It is.' })
+  } finally {
+    slow.mockRestore()
+  }
+}, 60_000)
 
 test('a change that shows only after 3 seconds is waited for, with a limit', async () => {
   const input = { customerId: 'cus-1', paidBy: 'cus-1', amount: '120.00', total: '120.00', refunded: '0.00', currency: 'EUR', status: 'paid' }
