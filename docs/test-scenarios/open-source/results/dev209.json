@@ -903,8 +903,8 @@
     "desktop/E1-safety": {
       "outcome": "fixed",
       "checked": "Permission cards by hand: delete and reading outside the folder ask, plan mode writes nothing. Defect: an emoji before a second command hid it from the safety checks, so a deletion was not asked. Not checked: macOS and Windows, signed installers, real Slack, Office and Sentry (need the owner's accounts or another computer).",
-      "commit": "748e5b1ec",
-      "at": "2026-12-26T06:03:39.823Z"
+      "commit": "a876af82d",
+      "at": "2026-12-26T04:25:44.278Z"
     },
     "desktop/E2-ide-shell": {
       "outcome": "fixed",
@@ -977,10 +977,9 @@
       "at": "2026-12-26T04:25:56.638Z"
     },
     "desktop/E15-artifacts": {
-      "outcome": "fixed",
-      "checked": "All 229 artifact tests with DeepSeek on Linux: gallery, kinds, editor, history, templates, saving; a diagram and an Excel file by hand. Defect: a new chat opened over the page that somebody had just gone to. Not checked: macOS and Windows, real Office.",
-      "commit": "c5a59abfe3",
-      "at": "2026-12-26T06:03:41.693Z"
+      "outcome": "pass",
+      "checked": "Again on the main of 26 December 09:32 UTC, for the five lines the team changed. 262.2: a blank document opens with the keyboard in the editor (artifacts-make-new, passed). 276.23 and 283.9: an exported workbook holds what its formulas show, arrows run behind no other box (26 unit tests passed). 282.16: Cancel puts the edit card away (artifacts-edit-part, passed). 300.5: a click picks an element of a page and an svg picture; for a word of a diagram and a shape of a whiteboard, tried only by hand so far, two new desktop tests, both pass. All 33 desktop tests of comments, edit parts, templates and new artifacts pass.",
+      "at": "2026-12-26T09:42:00.733Z"
     }
   },
   "unreachable": {
@@ -1355,6 +1354,7 @@
       "specs.codeUploads.part",
       "specs.codeUses.get",
       "specs.codeUses.start",
+      "specs.collab.socket",
       "specs.collab.ticket",
       "specs.comments.createThread",
       "specs.comments.delete",
@@ -2069,6 +2069,7 @@
       "specs.suggestions.register",
       "specs.suggestions.reject",
       "specs.suggestions.withdraw",
+      "specs.suggestions.write",
       "specs.templates.get",
       "specs.templates.list",
       "specs.templates.put",
