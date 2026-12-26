@@ -16,6 +16,8 @@ const [COUNT, FIRST] = process.argv.slice(ONLY_LOOK ? 3 : 2).map(Number) as [num
 const INVOICES = Array.from({ length: COUNT }, (_, index) => FIRST + index)
 const SERVICE = process.env.RUNTIME_SERVICE!
 const GIVE_UP_MS = 60_000
+/** A replica whose address is taken away with it says nothing more, not even that the connection is over: then the request is sent again. */
+const ANSWER_MS = 5_000
 
 let longestMs = 0
 let again = 0
@@ -26,7 +28,7 @@ async function send(key: string, path: string, init: RequestInit = {}): Promise<
   for (;;) {
     try {
       const headers = { authorization: `Bearer ${key}`, 'content-type': 'application/json', ...(init.headers as Record<string, string>) }
-      const response = await fetch(`${SERVICE}/api/v1/areas/finance${path}`, { ...init, headers, keepalive: false, signal: AbortSignal.timeout(GIVE_UP_MS) })
+      const response = await fetch(`${SERVICE}/api/v1/areas/finance${path}`, { ...init, headers, keepalive: false, signal: AbortSignal.timeout(ANSWER_MS) })
       const body: unknown = await response.json()
       if (response.ok) {
         longestMs = Math.max(longestMs, performance.now() - from)

@@ -1,4 +1,10 @@
 # Three machines in containers, for infra/tests/agent-runtime-chart.test.ts
+#
+# Its rules of the network need a kernel with NFT_QUEUE. Without one, take Calico: add "networking: { disableDefaultCNI: true, podSubnet:
+# 192.168.0.0/16 }" to a copy of this file, make the cluster, and then
+#   kubectl apply -f https://raw.githubusercontent.com/projectcalico/calico/v3.33.0/manifests/calico.yaml
+#   kubectl patch ippools.crd.projectcalico.org default-ipv4-ippool --type merge -p '{"spec":{"ipipMode":"Never"}}'
+# (the second line where the kernel has no tunnel between the machines: then no pod reaches one on another machine)
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:

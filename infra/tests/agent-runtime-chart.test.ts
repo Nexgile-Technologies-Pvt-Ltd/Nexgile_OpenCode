@@ -6,6 +6,9 @@
  *   docker build -f infra/Dockerfile.agent-runtime -t nexgile/agent-runtime:dev .
  *   kind create cluster --name agents --config infra/agent-runtime/kind/cluster.yaml
  *   NEXGILE_KIND_TESTS=agents bun test ./infra/tests/agent-runtime-chart.test.ts     # the name of the cluster
+ *
+ * The network of kind enforces no rules where the kernel has no NFT_QUEUE, and one test fails then. infra/agent-runtime/kind/cluster.yaml
+ * says how to run it with another network.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
