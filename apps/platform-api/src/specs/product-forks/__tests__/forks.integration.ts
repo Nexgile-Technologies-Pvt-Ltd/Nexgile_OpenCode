@@ -633,7 +633,7 @@ test('choosing the base and the forks: what is refused, what a change of names k
   await ok(put({ baseId: null, forks: [] }))
 })
 
-test('what the forks are left out of: coverage, new code, the files of a pull request, links that are looked for elsewhere, and recovery runs', async () => {
+test('what the forks are left out of: coverage, new code, the files of a pull request and recovery runs; and a link finds a file that only a fork has', async () => {
   written()
   const s = await scene({ named: false, forks: [NORDWIND, SUEDHAFEN] })
   await aFeature(s, 'gone', 'Gone', ['REQ-GON-001 A till counts coins.'], '#[[file:src/invoices/datev.ts]]')
@@ -657,16 +657,17 @@ test('what the forks are left out of: coverage, new code, the files of a pull re
   expect(await seen()).toEqual({ coverage: all, covers: true, looked: expect.stringMatching(/no_links|baseline|looked/), planned: all })
   await set(s, [NORDWIND, SUEDHAFEN])
   expect(await seen()).toEqual({ coverage: [BASE], covers: false, looked: 'paused', planned: [BASE] })
-  // a link to a file that only a fork has is not moved there
+  // a file that only a fork has is found there, one of the product is not looked for in its forks (link-repositories.integration.ts)
   const found = async () => {
     await w.t.admin`update spec_document_links set status = 'missing' where project_id = ${s.projectId} and target_path = 'src/invoices/datev.ts'`
     const res = await app.call(P.editor, 'POST', path('links/elsewhere'))
     expect([res.status, res.body?.error ?? null]).toEqual([200, null])
     return [res.body.found, res.body.nowhere]
   }
-  expect(await found()).toEqual([0, 1])
-  await set(s, [NORDWIND])
   expect(await found()).toEqual([1, 0])
+  await set(s, [NORDWIND])
+  // its suggestion still waits, so the document gets no second one
+  expect(await found()).toEqual([0, 0])
   expect((await seen()).coverage).toEqual([BASE, REPOS.Südhafen!].sort())
 })
 
