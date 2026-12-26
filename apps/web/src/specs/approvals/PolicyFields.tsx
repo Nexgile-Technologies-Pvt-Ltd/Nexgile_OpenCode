@@ -14,7 +14,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { APPROVAL_LIMITS, APPROVER_ROLES, EARLIER_APPROVALS, type ApproverRole, type EarlierApprovals, type SpecPhase } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
-import { DangerButton, SecondaryButton } from '../../pages/page-parts'
+import { DangerButton, LOCKED, SecondaryButton } from '../../pages/page-parts'
 import { ROLE_KEYS } from '../components/parts'
 import { folded } from '../../shell/find-words'
 import { SignaturePolicyFields } from '../signatures/SignatureFields'
@@ -242,7 +242,7 @@ function RuleFields({ rule, onChange, candidates, stepsAllowed, freshId, busy, p
     focusNext.current = null
     for (const selector of wanted) {
       const el = list.current?.querySelector<HTMLElement>(selector)
-      if (!el || (el as HTMLButtonElement).disabled) continue
+      if (!el || el.matches(LOCKED)) continue
       el.focus()
       return
     }

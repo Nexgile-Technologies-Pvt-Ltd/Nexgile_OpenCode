@@ -203,10 +203,12 @@ test('releases: ask, and look at another one, another view or another button bef
   await expect(tab).toBeFocused()
   await withdraw()
 
-  // and with nobody anywhere else it goes to what opened, also when they press the locked button again, which gives the focus to the page around it
+  // and with nobody anywhere else it goes to what opened, also when they press the locked button again, which does nothing and keeps the focus
   answer = await ask()
-  await page.locator('[data-ask-form="real"]').getByRole('button').click({ force: true })
-  expect(await page.evaluate(() => document.activeElement!.matches('button, input, textarea'))).toBe(false)
+  const locked = page.locator('[data-ask-form="real"]').getByRole('button')
+  await locked.click({ force: true })
+  await expect(locked).toBeDisabled()
+  await expect(locked).toBeFocused()
   await answer.arrive()
   await expect(article.getByRole('heading', { level: 2 })).toBeFocused()
 

@@ -3,7 +3,8 @@
  * whose error is linked by `aria-describedby`, and a message box. Plain elements with the shared
  * design tokens, so the sign-in page's first load stays small.
  */
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react'
+import { keepOnLocked } from '@nexgile/ui/focus-soon'
 import { LegalLinks } from '../legal/LegalLinks'
 
 const BUTTON = 'inline-flex items-center justify-center rounded-md px-4 py-1.5 text-label font-medium disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background'
@@ -18,16 +19,56 @@ export function PageColumn({ children, wide = false, className = '' }: { childre
   )
 }
 
-export const PrimaryButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(function PrimaryButton({ className = '', type = 'button', ...props }, ref) {
-  return <button ref={ref} type={type} className={`${PRIMARY_BUTTON_CLASS} ${className}`} {...props} />
+/** What does nothing now, also when it still has the focus. For a page that looks for the next button. */
+export const LOCKED = ':disabled, [aria-disabled="true"]'
+
+/** Before the browser looks who has the focus. A page that is made without a browser has no such moment. */
+const useAtOnce = typeof document === 'undefined' ? useEffect : useLayoutEffect
+
+/**
+ * A browser takes the focus from a button that is locked. One that is locked while its press is answered gets it back (`installFocusAfterLock`),
+ * but "Save" stays locked when nothing is left to save, and so does "Send" at an empty field: whoever uses a screen reader was at the top of the
+ * page after each of them. So a button that is locked while it has the focus keeps it until the person goes on, says that it is locked, and
+ * does nothing. For a page that gives the focus to something better it counts as lost (`isFocusLost`).
+ */
+const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(function Button({ className = '', type = 'button', disabled = false, onClick, onBlur, ...props }, ref) {
+  const button = useRef<HTMLButtonElement>(null)
+  useImperativeHandle(ref, () => button.current!)
+  const [keepsFocus, setKeepsFocus] = useState(false)
+  useAtOnce(() => {
+    if (!disabled || document.activeElement !== button.current) return
+    setKeepsFocus(true)
+    return keepOnLocked(button.current!)
+  }, [disabled])
+  const isKept = disabled && keepsFocus
+  return (
+    <button
+      ref={button} type={type} className={`${className}${isKept ? ' cursor-not-allowed opacity-50' : ''}`} disabled={disabled && !isKept}
+      {...props} {...(isKept && { 'aria-disabled': true })}
+      onClick={(event) => {
+        if (!isKept) return onClick?.(event)
+        event.preventDefault()
+        event.stopPropagation()
+      }}
+      onBlur={(event) => {
+        // Another window can have the keyboard for a while, and the button still has the focus in this one
+        if (document.activeElement !== button.current) setKeepsFocus(false)
+        onBlur?.(event)
+      }}
+    />
+  )
 })
 
-export const SecondaryButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(function SecondaryButton({ className = '', type = 'button', ...props }, ref) {
-  return <button ref={ref} type={type} className={`${SECONDARY_BUTTON_CLASS} ${className}`} {...props} />
+export const PrimaryButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(function PrimaryButton({ className = '', ...props }, ref) {
+  return <Button ref={ref} className={`${PRIMARY_BUTTON_CLASS} ${className}`} {...props} />
 })
 
-export const DangerButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(function DangerButton({ className = '', type = 'button', ...props }, ref) {
-  return <button ref={ref} type={type} className={`${BUTTON} border border-destructive/40 bg-background text-destructive hover:bg-destructive/10 ${className}`} {...props} />
+export const SecondaryButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(function SecondaryButton({ className = '', ...props }, ref) {
+  return <Button ref={ref} className={`${SECONDARY_BUTTON_CLASS} ${className}`} {...props} />
+})
+
+export const DangerButton = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement>>(function DangerButton({ className = '', ...props }, ref) {
+  return <Button ref={ref} className={`${BUTTON} border border-destructive/40 bg-background text-destructive hover:bg-destructive/10 ${className}`} {...props} />
 })
 
 export interface TextFieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> {

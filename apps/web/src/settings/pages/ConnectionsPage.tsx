@@ -19,7 +19,7 @@ import { Cable, Plus } from 'lucide-react'
 import { KNOWLEDGE_CHOOSABLE_KINDS, type KnowledgeConnection } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatNumber } from '../../format'
-import { Notice, PrimaryButton } from '../../pages/page-parts'
+import { LOCKED, Notice, PrimaryButton } from '../../pages/page-parts'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { useSession } from '../../shell/session'
 import { KNOWLEDGE_STATES_FLAG } from '../../specs/knowledge/state-model'
@@ -91,7 +91,7 @@ export default function ConnectionsPage() {
 
   // A button that is disabled while it runs loses the focus, and Pause and Resume take each other's place
   useEffect(() => {
-    if (ran && isFocusLost()) document.querySelector<HTMLElement>(`[data-connection="${ran.id}"] button:enabled`)?.focus()
+    if (ran && isFocusLost()) document.querySelector<HTMLElement>(`[data-connection="${ran.id}"] button:not(${LOCKED})`)?.focus()
   }, [ran])
 
   function keep(connection: KnowledgeConnection, words: string) {

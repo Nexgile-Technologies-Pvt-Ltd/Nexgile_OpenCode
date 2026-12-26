@@ -19,7 +19,7 @@ import { COMMENT_LIMITS, type CommentAgentRating, type CommentThreadStatus, type
 import { hasGoneOn } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatDate } from '../../format'
-import { DangerButton, Notice, SecondaryButton } from '../../pages/page-parts'
+import { DangerButton, LOCKED, Notice, SecondaryButton } from '../../pages/page-parts'
 import { shownText } from '../editor/shown-text'
 import { askedWords, reasonWords } from '../source-questions/model'
 import { AttachPicker, CommentAttachmentList } from './CommentAttachments'
@@ -299,7 +299,7 @@ export function ThreadView(props: ThreadViewProps) {
     focusFrom.current = null
     const row = statusRow.current
     // whoever went on into the document while the server answered stays there
-    if (from !== thread.status && !hasGoneOn()) row?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    if (from !== thread.status && !hasGoneOn()) row?.querySelector<HTMLButtonElement>(`button:not(${LOCKED})`)?.focus()
   }, [thread.status, props.busy])
   const resolve = (rating?: CommentAgentRating) => {
     focusFrom.current = thread.status

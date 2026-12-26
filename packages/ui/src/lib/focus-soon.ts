@@ -12,8 +12,20 @@ const DRAWN_WITHIN_MS = 5_000
 let standIn: HTMLElement | null = null
 export const standInFor = (instead: HTMLElement | null): HTMLElement | null => (standIn = instead)
 
+/** What is locked and still has the focus, because a browser would give it to nothing else (`Button` in the web app's page-parts). */
+let locked: Element | null = null
+export function keepOnLocked(element: Element): () => void {
+  locked = element
+  return () => {
+    if (locked === element) locked = null
+  }
+}
+
 /** Nothing has the focus: what had it is gone, or was locked. */
-export const isFocusLost = (): boolean => document.activeElement === null || document.activeElement === document.body || document.activeElement === standIn
+export const isFocusLost = (): boolean => {
+  const { activeElement } = document
+  return activeElement === null || activeElement === document.body || activeElement === standIn || activeElement === locked
+}
 
 /** What got the focus back by itself (`installFocusAfterLock`), until something else has it. */
 let givenBack: HTMLElement | null = null

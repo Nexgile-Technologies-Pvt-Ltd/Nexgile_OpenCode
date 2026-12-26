@@ -14,7 +14,7 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import { useTranslation } from 'react-i18next'
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
 import { CODE_AREA_LIMITS, CODE_RULE_LIMITS, type CodeArea, type CodeAreas, type ProposedCodeArea, type SpecProjectRepository } from '@nexgile/platform-client'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { LOCKED, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { hostNameKey } from '../../shell/git-host-name'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { CODE_AREAS_ANCHOR } from '../paths'
@@ -173,7 +173,7 @@ function RepositoryAreas({ orgId, projectId, repository, client, openFirst }: { 
     const row = [...(box.current?.querySelectorAll<HTMLElement>('[data-code-area]') ?? [])].find(el => el.dataset.codeArea === next.folder)
     const [up, down] = [row?.querySelector<HTMLButtonElement>('[data-code-area-up]'), row?.querySelector<HTMLButtonElement>('[data-code-area-down]')]
     const wanted = next.by < 0 ? [up, down] : [down, up]
-    wanted.find(b => b && !b.disabled)?.focus()
+    wanted.find(b => b && !b.matches(LOCKED))?.focus()
   })
 
   function arrange(next: readonly string[], after: Focus, words: string) {
