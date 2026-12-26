@@ -11,7 +11,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { DEMAND_LIMITS } from '@nexgile/platform-client'
 import { daysIn } from '@nexgile/spec-model/days'
-import { compareDemands, demandFinder, demandNumberKey, demandTextKey, missedPlaces, type DemandKind, type DemandProblem } from '@nexgile/spec-model/demands'
+import { compareDemands, restatedDemands, demandFinder, demandNumberKey, demandTextKey, missedPlaces, type DemandKind, type DemandProblem } from '@nexgile/spec-model/demands'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { sha256, type SourceSection } from './source.ts'
@@ -219,6 +219,20 @@ export async function compareEdition(tx: OrgTx, ctx: SpecsContext, list: ListRow
   }
   const result = compareDemands(rows.filter((r) => r.status === 'listed'), after)
   await takeOver(tx, list, [...again, ...result.same.filter((s) => !s.renumbered)], at)
+  // a further file can say a clause of a part that stayed as it was once more, in other words (an amendment): that is a
+  // change of the clause, not a second clause with its number
+  const added = new Set(result.added)
+  if (added.size > 0) {
+    const kept = await tx.named('specs.demands.kept_to_compare')<ComparedRow>`
+      select id, number, body as text, heading_path as "headingPath", number_key as "numberKey", text_key as "textKey", status from demands
+      where org_id = ${tx.orgId} and list_id = ${list.id} and section_id is not null and edition = ${list.edition} and status = 'listed' and pending is null
+      order by position, id for update`
+    for (const pair of restatedDemands(kept, after.filter((r) => added.has(r.id)))) {
+      result.changed.push(pair)
+      added.delete(pair.after)
+    }
+    result.added = [...added]
+  }
   const wait = async (pairs: ReadonlyArray<{ before: string | null; after: string }>, pending: 'add' | 'change' | 'number') => {
     if (pairs.length === 0) return
     await tx.named('specs.demands.set_pending')`
@@ -233,7 +247,8 @@ export async function compareEdition(tx: OrgTx, ctx: SpecsContext, list: ListRow
   }
   await tx.named('specs.demands.compared')`
     update demand_lists set compared_at = ${at}, updated_at = ${at},
-      same_count = (select count(*) from demands d where d.org_id = ${tx.orgId} and d.list_id = ${list.id} and d.edition = ${list.edition} and d.section_id is not null and d.status = 'listed')
+      same_count = (select count(*) from demands d where d.org_id = ${tx.orgId} and d.list_id = ${list.id} and d.edition = ${list.edition} and d.section_id is not null and d.status = 'listed'
+        and not exists (select 1 from demands c where c.org_id = d.org_id and c.replaces = d.id and c.pending = 'change'))
     where org_id = ${tx.orgId} and id = ${list.id}`
   return true
 }
