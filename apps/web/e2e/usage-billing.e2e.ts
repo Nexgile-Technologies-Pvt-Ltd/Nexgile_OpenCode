@@ -178,7 +178,7 @@ test('Usage: a 503 export says so with Retry, and Retry downloads; the editor se
   await shot(page, 'usage-editor-1280')
   // Billing is the owner's: its address says not allowed
   await page.goto(billingPage(org))
-  await expect(page.getByText(en('web.settings.notAllowed'))).toBeVisible()
+  await expect(page.getByText(en('web.settings.notAllowedOwner'))).toBeVisible()
   await shot(page, 'billing-editor-1280')
 })
 
@@ -188,6 +188,7 @@ test('Billing as the owner: plans, plan_not_purchasable, checkout cancelled and 
   consoleGuard.allow(/status of (400|409)/)
   const client = platformClient(page.request)
   const plansRoute = `**/api/v1/orgs/${org.id}/billing/plans`
+  const billingRoute = `**/api/v1/orgs/${org.id}/billing`
   const shownPlans = (change: (items: Array<Record<string, unknown>>) => void) =>
     page.route(plansRoute, async r => {
       const answer = await r.fetch()
@@ -258,13 +259,23 @@ test('Billing as the owner: plans, plan_not_purchasable, checkout cancelled and 
   await expect(page.locator('[data-billing-status="active"]')).toBeVisible({ timeout: 30_000 })
   await expect(page.locator('[data-billing-past-due]')).toHaveCount(0)
 
-  // team-test shown as not current (the server unchanged): already_subscribed, and the focus on Manage billing
+  // With a subscription that goes on, another plan is taken in the portal: a checkout would start a second one
   await shownPlans(items => { for (const p of items) if (p.id === 'team-test') p.current = false })
   await page.reload()
+  await page.locator('[data-billing-choose="team-test"]').click()
+  await expect(page).toHaveURL(/\/api\/v1\/dev\/billing\/fake-portal\?session=/)
+
+  // A page that still shows no subscription (it was paid in another tab): already_subscribed, and the focus on Manage billing
+  await page.route(billingRoute, async r => {
+    const answer = await r.fetch()
+    await r.fulfill({ response: answer, json: { ...((await answer.json()) as object), status: 'none' } })
+  })
+  await page.goto(billingPage(org))
   await page.locator('[data-billing-choose="team-test"]').click()
   await expect(page.getByText(en('web.settings.billing.alreadySubscribed'))).toBeVisible()
   await expect(page.locator('[data-billing-manage]')).toBeFocused()
   await page.unroute(plansRoute)
+  await page.unroute(billingRoute)
 
   // The billing email
   const email = page.getByLabel(en('web.settings.billing.email'), { exact: true })
@@ -316,7 +327,7 @@ test('an admin does not see Billing; its address says not allowed, and the serve
   // An admin reads usage (usage.read)
   await usageLoaded(page)
   await page.goto(billingPage(org))
-  await expect(page.getByText(en('web.settings.notAllowed'))).toBeVisible()
+  await expect(page.getByText(en('web.settings.notAllowedOwner'))).toBeVisible()
   await expect(page.locator('[data-billing-view]')).toHaveCount(0)
   const answer = await page.request.get(`${stack.web}/api/v1/orgs/${org.id}/billing`, { failOnStatusCode: false })
   expect(answer.status()).toBe(403)
@@ -340,7 +351,7 @@ test.describe('at 390 px', () => {
     await expectNoSeriousViolations(page)
     await shot(page, 'usage-editor-390')
     await page.goto(billingPage(org))
-    await expect(page.getByText(en('web.settings.notAllowed'))).toBeVisible()
+    await expect(page.getByText(en('web.settings.notAllowedOwner'))).toBeVisible()
     await expectNoSeriousViolations(page)
     expect(await page.evaluate(() => document.documentElement.scrollWidth), 'billing-editor-390: no sideways scroll').toBeLessThanOrEqual(390)
     await shot(page, 'billing-editor-390')
