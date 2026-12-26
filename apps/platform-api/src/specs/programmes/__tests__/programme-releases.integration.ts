@@ -346,7 +346,7 @@ describe('the release view', () => {
     ok(await call(P.fay, 'PUT', releases(g, `/${r.id}/projects/${z.id}`), { leftOut: true }))
     const res = await call(P.hal, 'GET', releases(g, `/${r.id}/export.csv`))
     expect([res.status, res.headers.get('content-type'), res.headers.get('cache-control')]).toEqual([200, 'text/csv; charset=utf-8', 'private, no-store'])
-    expect(res.headers.get('content-disposition')).toContain(`${g.key}-release-Gro-e-June-2027.csv`)
+    expect(res.headers.get('content-disposition')).toContain(`${g.key}-release-Gro%C3%9Fe-June-2027.csv`)
     const lines = res.text.replace(/^\ufeff/, '').trimEnd().split('\r\n')
     expect(lines).toHaveLength(4)
     expect(lines[0]!.split(',')).toHaveLength(17)

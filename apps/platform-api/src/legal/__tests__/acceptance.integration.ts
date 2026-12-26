@@ -33,7 +33,7 @@ const withNextTerms = (requiresReacceptance: boolean): Record<AcceptedDocument, 
   terms: [...LEGAL_VERSIONS.terms, { version: NEXT, requiresReacceptance }],
 })
 const gatedApp = (versions?: Record<AcceptedDocument, readonly LegalVersion[]>) =>
-  w.app({ deps: { legal: createLegalGate({ db: w.t.db, now: () => w.clock.now, ...(versions ? { versions } : {}) }) } })
+  w.app({ config: { port: 0, internalPort: 0 }, deps: { legal: createLegalGate({ db: w.t.db, now: () => w.clock.now, ...(versions ? { versions } : {}) }) } })
 
 const rows = async (userId: string) =>
   (await w.t.admin`select document, version, accepted_at from legal_acceptances where user_id = ${userId} order by document, version`) as Array<{ document: string; version: string; accepted_at: Date }>
