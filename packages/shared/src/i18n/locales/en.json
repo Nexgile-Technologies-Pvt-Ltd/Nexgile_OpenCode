@@ -19926,6 +19926,8 @@
   "specs.pastVersions.agent.off": "The agent can't read files for this right now. You can still write entries down yourself.",
   "specs.pastVersions.agent.read": "Read this file",
   "specs.pastVersions.agent.reading": "The agent is reading the file. You can close this and come back.",
+  "specs.pastVersions.agent.tooNew_one": "{{count}} version was left out: its day is after this document was made in Nexgile.",
+  "specs.pastVersions.agent.tooNew_other": "{{count}} versions were left out: their day is after this document was made in Nexgile.",
   "specs.pastVersions.badge": "Taken over",
   "specs.pastVersions.check": "Check and take over",
   "specs.pastVersions.closeFields": "Close the fields",

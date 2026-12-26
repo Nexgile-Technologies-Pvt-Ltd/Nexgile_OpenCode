@@ -117,6 +117,14 @@ export function readingWords({ proposed, manage }: Pick<PastVersionList, 'propos
   return proposed.length > 0 ? { key: 'specs.pastVersions.agent.found', values: { count: job.suggestionCount ?? 0 } } : null
 }
 
+/** How many versions of the file are later than the document: the person looks for them, and only the server knew of them. */
+export function tooNewWords(list: Pick<PastVersionList, 'proposed' | 'manage'>): Words | null {
+  const job = list.manage?.agent.job
+  const report = job?.status === 'succeeded' ? job.result : null
+  const count = report && 'kind' in report && report.kind === 'read_past_versions' ? (report.counts.too_new ?? 0) : 0
+  return count > 0 && readingWords(list) ? { key: 'specs.pastVersions.agent.tooNew', values: { count } } : null
+}
+
 // ── errors ──────────────────────────────────────────────────────────────────
 
 const PROBLEM_KEYS: Readonly<Record<string, string>> = {

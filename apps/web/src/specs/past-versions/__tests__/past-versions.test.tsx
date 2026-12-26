@@ -6,9 +6,9 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { PAST_VERSION_ROW_PROBLEMS, PlatformApiError, type AgentJob, type PastVersion, type PastVersionList, type PastVersionTable, type PastVersionTableRow } from '@nexgile/platform-client'
-import { render, textOf } from '../../__tests__/fixtures'
+import { en, render, textOf } from '../../__tests__/fixtures'
 import { DOC, ORG } from '../../versions/__tests__/fixtures'
-import { draftFault, draftOf, EMPTY_DRAFT, factsOf, factWords, isProofUrl, originWords, pastVersionProblem, problemPlace, readingWords } from '../model'
+import { draftFault, draftOf, EMPTY_DRAFT, factsOf, factWords, isProofUrl, originWords, pastVersionProblem, problemPlace, readingWords, tooNewWords } from '../model'
 import { PastVersionItem, PastVersionsView } from '../PastVersions'
 import { ROW_PROBLEM_KEYS, ROWS_SHOWN, TableRows } from '../TableDialog'
 import { FactFields, Proposal } from '../TakeOverDialog'
@@ -190,6 +190,16 @@ describe('what is said', () => {
     expect(words({ suggestionCount: 3 })).toBeNull()
     expect(words({ status: 'failed', errorCode: 'no_verdict' })?.key).toBe('specs.pastVersions.agent.noAnswer')
     expect(words({ status: 'failed', errorCode: 'time_limit' })?.key).toStartWith('specs.agent.')
+  })
+
+  test('versions of the file that are later than the document are named, as long as the reading is', () => {
+    const words = (counts: Record<string, number>, suggestionCount = 2, proposed = 2) =>
+      tooNewWords({ proposed: Array.from({ length: proposed }, () => entry()), manage: manage({ agent: { enabled: true, readiness: ready, job: { status: 'succeeded', errorCode: null, suggestionCount, result: { kind: 'read_past_versions', counts } } as never } }) })
+    expect(words({ too_new: 1 })).toEqual({ key: 'specs.pastVersions.agent.tooNew', values: { count: 1 } })
+    // the only versions of the file are too late: then this is all there is to say
+    expect(en('specs.pastVersions.agent.tooNew', words({ too_new: 3 }, 0, 0)?.values)).toBe('3 versions were left out: their day is after this document was made in Nexgile.')
+    expect(words({ too_new: 0 })).toBeNull()
+    expect(words({ too_new: 1 }, 2, 0)).toBeNull()
   })
 
   test('each refusal has its own words', () => {

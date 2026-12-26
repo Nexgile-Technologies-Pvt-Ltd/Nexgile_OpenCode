@@ -22,7 +22,7 @@ import { ChoiceList, useChoices } from '../sources/SourceTarget'
 import { fileChoices, type FileChoice } from '../sources/choices'
 import type { SpecsProblem } from '../specs-errors'
 import { Submitter } from '../submission'
-import { correctedFields, draftFault, draftOf, EMPTY_DRAFT, FACT_FIELDS, factsOf, factWords, FIELD_KEYS, isProofUrl, pastVersionProblem, problemPlace, readingWords, titleOf, type Draft, type FactField, type Words } from './model'
+import { correctedFields, draftFault, draftOf, EMPTY_DRAFT, FACT_FIELDS, factsOf, factWords, FIELD_KEYS, isProofUrl, pastVersionProblem, problemPlace, readingWords, titleOf, tooNewWords, type Draft, type FactField, type Words } from './model'
 import { useDays, type PastVersionsClient } from './PastVersions'
 
 const MOST: Partial<Record<FactField, number>> = { version: 100, author: 200, approvedBy: 200, meaning: 200 }
@@ -365,12 +365,13 @@ function AgentWay({ client, orgId, projectId, data, busy, problem, reload, onRea
   const { enabled, readiness, job } = data.manage!.agent
   const orgSlug = (typeof window === 'undefined' ? null : projectOfPath(window.location.pathname))?.orgSlug ?? ''
   const last = readingWords(data)
+  const tooNew = tooNewWords(data)
   if (!enabled) return <p className="text-label-sm text-foreground/70" data-past-agent="off">{t('specs.pastVersions.agent.off')}</p>
   if (!readiness.ready) return <div data-past-agent="not-ready"><AgentSetupCard client={client} orgId={orgId} orgSlug={orgSlug} readiness={readiness} onChanged={reload} /></div>
   return (
     <div className="flex min-w-0 flex-col gap-3" data-past-agent="ready">
       <p className="text-label-sm text-foreground/70">{t('specs.pastVersions.agent.about')}</p>
-      <p role="status" className="text-label-sm" data-past-agent-job={job?.status ?? ''}>{isActive(job) ? t('specs.pastVersions.agent.reading') : last ? t(last.key, last.values) : ''}</p>
+      <p role="status" className="text-label-sm" data-past-agent-job={job?.status ?? ''}>{isActive(job) ? t('specs.pastVersions.agent.reading') : last ? [last, tooNew].flatMap((w) => (w ? [t(w.key, w.values)] : [])).join(' ') : ''}</p>
       {!isActive(job) && (
         <>
           <FileChoiceList client={client} orgId={orgId} projectId={projectId} chosen={file} empty={t('specs.sources.add.noFiles')} fault={null} onChoose={setFile} />
