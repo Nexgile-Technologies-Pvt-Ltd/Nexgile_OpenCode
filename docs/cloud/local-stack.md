@@ -655,6 +655,10 @@ These are the settings RUN-03's `gh` wrapper gives `gh` in `development` and `te
 TLS uses the system's certificate store, so the `gh` test skips there (CI and container runners
 are Linux).
 
+**A pull request changed through the API** (REST or GraphQL: by the product, by `gh`, or by a workspace's "Merge it")
+sends `pull_request` by itself, as on GitHub: `opened`, `ready_for_review`, `converted_to_draft`, `closed` or `reopened`,
+from the account that made the change. So a work item becomes Done when its pull request is merged from a workspace.
+
 **Webhooks.** `bun run cloud:dev webhook <event>` asks the fake to send one, signed with
 `X-Hub-Signature-256` (HMAC-SHA256 of the body with `NEXGILE_DEV_GITHUB_WEBHOOK_SECRET`, which is
 also `GITHUB_APP_WEBHOOK_SECRET`) and with `X-GitHub-Event` and `X-GitHub-Delivery`. The fake

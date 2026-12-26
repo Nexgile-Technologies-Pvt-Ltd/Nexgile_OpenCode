@@ -23,7 +23,7 @@ import type { Server } from 'bun'
 import { refuseOutsideDevelopment } from '../guard.ts'
 import { loadFixtures, type FakeGitHubFixtures, type FixtureUser } from './fixtures.ts'
 import { gitHttpBackend, isPushRequest, parseGitPath } from './git-http.ts'
-import { devPullsRoute, issueCommentsRoute } from './dev-pulls.ts'
+import { devPullsRoute, issueCommentsRoute, pullRequestPayload } from './dev-pulls.ts'
 import { changeTextsRoute, devIssuesRoute } from './issues.ts'
 import { gitDataRoute } from './git-data.ts'
 import { handleGraphql } from './graphql.ts'
@@ -282,6 +282,28 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       return json({ message: `could not reach ${target}: ${delivery.error}` }, 502)
     }
   }
+
+  /** Each pull request as GitHub last told it: closed (merged or not), a draft, or ready for review. */
+  const toldPulls = new Map<string, 'closed' | 'draft' | 'ready'>()
+  /**
+   * After a request that may have changed pull requests: as on GitHub, one made through its API (the REST routes, and
+   * the GraphQL mutations of `gh` and of a workspace's "Merge it") sends `pull_request` too. The `_dev` routes send
+   * their own webhook, so a change made there is only noted.
+   */
+  const tellPulls = (by?: { sender: string; b: Bases }): void => {
+    const changed: { p: Pull; action: string }[] = []
+    for (const p of state.pulls) {
+      const key = `${p.repo}#${p.number}`
+      const now = p.state === 'closed' ? 'closed' : p.draft ? 'draft' : 'ready'
+      const was = toldPulls.get(key)
+      if (was === now) continue
+      toldPulls.set(key, now)
+      changed.push({ p, action: !was ? 'opened' : now === 'closed' ? 'closed' : was === 'closed' ? 'reopened' : now === 'ready' ? 'ready_for_review' : 'converted_to_draft' })
+    }
+    if (!by || !opts.webhookTarget) return
+    for (const { p, action } of changed) void sendWebhook('pull_request', pullRequestPayload(state, p, action, by.b, by.sender))
+  }
+  tellPulls()
 
   const webhookPayload = (name: string, o: { repo?: string; installation?: number; branch?: string; before?: string; number?: number } = {}, b: Bases = { api: apiUrl, web: webUrl }): unknown => {
     const { event, action } = splitEvent(name)
@@ -800,7 +822,11 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
       }
     }
     record.status = res.status
-    if (req.method !== 'GET') saveWork()
+    if (req.method !== 'GET') {
+      const actor = path.startsWith('/_dev/') ? null : actorOf(auth)
+      tellPulls(actor ? { sender: state.actorLogin(actor), b } : undefined)
+      saveWork()
+    }
     return res
   }
 

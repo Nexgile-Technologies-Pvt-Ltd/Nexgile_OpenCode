@@ -192,3 +192,54 @@ describe('a delaying fault (status 0)', () => {
     remove()
   })
 })
+
+describe('pull requests changed through the API', () => {
+  const until = async (n: number) => {
+    for (let i = 0; i < 100 && received.length < n; i++) await Bun.sleep(20)
+    return received.map((r) => [r.event, r.body.action, r.body.pull_request.draft, r.body.pull_request.merged, r.signed])
+  }
+  const graphql = async (t: string, mutation: string, input: Record<string, unknown>) => {
+    const res = await fetch(`${gh.apiUrl}/graphql`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${t}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ query: `mutation M($input: ${mutation[0]!.toUpperCase()}${mutation.slice(1)}Input!) { ${mutation}(input: $input) { pullRequest { number state } } }`, variables: { input } }),
+    })
+    const body = (await res.json()) as { data?: unknown; errors?: unknown }
+    expect(body.errors).toBeUndefined()
+  }
+
+  it('send pull_request as on GitHub: opened, ready for review and merged, each once', async () => {
+    const t = await token()
+    const head = `api-${crypto.randomUUID().slice(0, 8)}`
+    // makes the branch with a commit; its own pull request is closed at once
+    const made = await dev('acme-dev/specs-demo', { title: 'Branch', head })
+    await dev(`acme-dev/specs-demo/${made.body.number}/close`)
+    received = []
+
+    const res = await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/pulls`, {
+      method: 'POST', headers: { authorization: `Bearer ${t}` }, body: JSON.stringify({ title: 'By the API', head, base: 'main', draft: true }),
+    })
+    expect(res.status).toBe(201)
+    const pull = (await res.json()) as { node_id: string; number: number }
+    expect(await until(1)).toEqual([['pull_request', 'opened', true, false, true]])
+
+    await graphql(t, 'markPullRequestReadyForReview', { pullRequestId: pull.node_id })
+    await until(2)
+    await graphql(t, 'mergePullRequest', { pullRequestId: pull.node_id })
+    expect(await until(3)).toEqual([
+      ['pull_request', 'opened', true, false, true],
+      ['pull_request', 'ready_for_review', false, false, true],
+      ['pull_request', 'closed', false, true, true],
+    ])
+    expect(last().body).toMatchObject({ number: pull.number, installation: { id: 1001 }, sender: { type: 'Bot' } })
+  })
+
+  it('sends nothing twice for a change made through _dev/pulls', async () => {
+    const made = await dev('acme-dev/specs-demo', { title: 'By hand', head: `hand-${crypto.randomUUID().slice(0, 8)}` })
+    await dev(`acme-dev/specs-demo/${made.body.number}/close`)
+    const t = await token()
+    await fetch(`${gh.apiUrl}/repos/acme-dev/specs-demo/pulls/${made.body.number}`, { method: 'PATCH', headers: { authorization: `Bearer ${t}` }, body: JSON.stringify({ title: 'Renamed' }) })
+    await Bun.sleep(100)
+    expect(received.map((r) => r.body.action)).toEqual(['opened', 'closed'])
+  })
+})
