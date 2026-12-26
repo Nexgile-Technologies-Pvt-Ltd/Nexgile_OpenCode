@@ -159,6 +159,37 @@ export default function App() {`,
     }
   })
 
+  /**
+   * The label of a box in a diagram an agent drew was wider than the box and lay over the next one, and the
+   * check said nothing (#1120, E15): it measured the text of HTML boxes only.
+   */
+  test('a diagram whose labels run out of their boxes, or past its edge: those texts, and no other', async () => {
+    const drawing = (body: string) =>
+      `<!doctype html><html><head><style>:root{color-scheme:light dark;--ink:light-dark(#1b2420,#e8efec);--ground:light-dark(#f4f7f5,#141a17);--line:light-dark(#1f6f4a,#6fd3a2)}
+      body{margin:0;padding:24px;background:var(--ground);color:var(--ink);font:16px/1.5 system-ui,sans-serif}svg{display:block;width:100%;max-width:800px}
+      rect{fill:none;stroke:var(--line)}text{fill:var(--ink);font:12px monospace;text-anchor:middle}</style></head>
+      <body><main><h1>How a search travels</h1><p>Each box is a service, each line a message between two of them.</p>
+      <svg viewBox="0 0 400 200" role="img" aria-label="Services">${body}</svg></main></body></html>`
+    const spills = (result: RenderCheckResult) => result.findings.filter(finding => finding.text.includes('in a drawing'))
+
+    const broken = await check('html', drawing(`
+      <rect x="10" y="10" width="380" height="180"/>
+      <rect x="40" y="40" width="90" height="40"/><text id="long" x="85" y="65">wildcard-updater · SearchActor</text>
+      <rect x="220" y="40" width="90" height="40"/><text id="fits" x="265" y="65">things</text>
+      <rect x="40" y="110" width="90" height="50"/><text id="lines" x="85"><tspan x="85" y="130">search</tspan><tspan x="85" y="148">updater</tspan></text>
+      <text id="free" x="250" y="140">a label of no box of its own</text>
+      <text id="edge" x="380" y="170">past the edge 搜索</text>`))
+    expect(spills(broken).map(finding => finding.kind), shown(broken)).toEqual(['cut-off'])
+    expect(spills(broken)[0]!.text).toStartWith('Text out of its box in a drawing at 390 and 1280 px: text#long "wildcard-updater · SearchActor"; text#edge "past the edge 搜索": ')
+
+    // The same drawing with room for the text; an invisible rectangle (a click area) is no box.
+    const repaired = await check('html', drawing(`
+      <rect x="10" y="10" width="380" height="180"/>
+      <rect x="20" y="40" width="230" height="40"/><text x="135" y="65">wildcard-updater · SearchActor</text>
+      <rect x="80" y="110" width="20" height="50" style="stroke:none"/><text x="90" y="140">over a click area</text>`))
+    expect(spills(repaired), shown(repaired)).toEqual([])
+  }, 60_000)
+
   test('server-core sends the checker only these 9 types (a doc or code artifact is never drawn)', () => {
     expect([...RENDER_CHECKED_TYPES].sort()).toEqual(['app', 'data', 'design', 'html', 'mermaid', 'sheet', 'slides', 'svg', 'whiteboard'])
   })

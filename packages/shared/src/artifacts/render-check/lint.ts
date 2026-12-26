@@ -1,9 +1,19 @@
-import type { AppRenderEvents, MeasuredText, RenderEvents, RenderFinding, RenderFindingKind, RenderOfOne, RenderTheme } from "./types"
+import type {
+	AppRenderEvents,
+	CutText,
+	MeasuredText,
+	RenderEvents,
+	RenderFinding,
+	RenderFindingKind,
+	RenderMeasure,
+	RenderOfOne,
+	RenderTheme,
+} from "./types"
 
 /**
  * The render check's lint list (ART-20, #253; the Coding Agent's AR-4
  * `renderCheck/lint.ts`), from what each render measured and what the page
- * reported: overflow, cut-off text, colors outside the tokens or blind to the
+ * reported: overflow, cut-off text (in a drawing: text that runs out of its box), colors outside the tokens or blind to the
  * theme, contrast below WCAG AA, console errors (a script that does not parse
  * and a render that did not finish included), blocked loads, `kit:` files the
  * kit does not have, and a render with nothing on it. Pure, so every rule is
@@ -145,11 +155,18 @@ function overflowFindings(renders: readonly RenderOfOne[]): string[] {
 	return found
 }
 
-function cutFindings(renders: readonly RenderOfOne[]): string[] {
+/** The texts a render lists (cut off, or out of their box in a drawing), one line per place they hold at. */
+function textsByPlace(
+	renders: readonly RenderOfOne[],
+	of: (measure: RenderMeasure) => readonly CutText[],
+	say: (where: string, items: string) => string,
+	one: string,
+	many: string,
+): string[] {
 	const cut = new Map<string, { label: string; text: string; widths: Set<number>; themes: Set<RenderTheme> }>()
 
 	for (const { width, theme, measure } of renders) {
-		for (const item of measure.cut) {
+		for (const item of of(measure)) {
 			const key = `${item.label}\u0000${item.text}`
 			const entry = cut.get(key) ?? { ...item, widths: new Set<number>(), themes: new Set<RenderTheme>() }
 			entry.widths.add(width)
@@ -168,8 +185,29 @@ function cutFindings(renders: readonly RenderOfOne[]): string[] {
 
 	return [...places.entries()].slice(0, PER_KIND).map(([where, items]) => {
 		const shown = items.slice(0, NAMED).map((item) => `${item.label} "${item.text}"`)
-		return `Cut-off text ${where}: ${shown.join("; ")}${more(items.length - shown.length, "box", "boxes")}: its box hides what does not fit. Let the text wrap, or give the box room for it.`
+		return say(where, `${shown.join("; ")}${more(items.length - shown.length, one, many)}`)
 	})
+}
+
+function cutFindings(renders: readonly RenderOfOne[]): string[] {
+	return [
+		...textsByPlace(
+			renders,
+			(measure) => measure.cut,
+			(where, items) =>
+				`Cut-off text ${where}: ${items}: its box hides what does not fit. Let the text wrap, or give the box room for it.`,
+			"box",
+			"boxes",
+		),
+		...textsByPlace(
+			renders,
+			(measure) => measure.spilled ?? [],
+			(where, items) =>
+				`Text out of its box in a drawing ${where}: ${items}: SVG text does not wrap, so it lies over what is beside the box. Widen the box, shorten the text, or break it into lines of its own (<tspan>).`,
+			"text",
+			"texts",
+		),
+	]
 }
 
 interface Pair {

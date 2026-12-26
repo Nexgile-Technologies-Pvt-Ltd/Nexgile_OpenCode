@@ -30,6 +30,11 @@ export type { AppState, AppStateKeys, ClickPassOptions, ClickPassResult, Measure
  *  - Cut-off text: a box that hides what does not fit (`overflow: hidden` or
  *    `clip`, an ellipsis, a line clamp) with a line of its text outside it.
  *    A box under 4 px either way is the visually hidden pattern, not a cut.
+ *  - Spilled text (`spilled`): text of an SVG drawing that runs out of the
+ *    `<rect>` it sits in, to the left or the right, or past the edge of a
+ *    drawing that hides what goes past it. SVG text never wraps, so a label too
+ *    long for its box lies over the next one. The box is the smallest visible
+ *    rectangle around the text's middle.
  *  - Colors: each visible element's own text, with the color it is drawn in
  *    and what it is drawn on, composited down to the page's canvas; unknown
  *    (null) under a gradient or an image. Every color goes through a 1 px
@@ -45,6 +50,8 @@ export const MEASURE_RENDER = function measureRender(options: MeasureOptions): R
 	const body = doc.body
 	const all: Element[] = body ? Array.from(body.getElementsByTagName("*")).slice(0, options.maxElements) : []
 	const SLACK = 1
+	/** A glyph's own side bearing, and a font a little wider than the author's. */
+	const SPILL_SLACK = 2
 
 	const canvas = doc.createElement("canvas")
 	canvas.width = 1
@@ -268,6 +275,47 @@ export const MEASURE_RENDER = function measureRender(options: MeasureOptions): R
 		}
 
 		cut.push({ label: label(element), text: excerpt(element.textContent ?? "", 60) })
+	}
+
+	// ---------------------------------------------- text out of its box in a drawing
+
+	const spilled: CutText[] = []
+
+	for (const drawing of all) {
+		if (drawing.tagName.toLowerCase() !== "svg" || drawing.parentElement?.closest("svg") || !visible(drawing)) {
+			continue
+		}
+
+		const edge = drawing.getBoundingClientRect()
+		const edgeHides = hides(getComputedStyle(drawing).overflowX)
+		const boxes = Array.from(drawing.querySelectorAll("rect"))
+			.slice(0, 400)
+			.filter((box) => {
+				const style = getComputedStyle(box)
+				return visible(box) && ((rgba(style.fill)?.[3] ?? 1) > 0 || (rgba(style.stroke)?.[3] ?? 0) > 0)
+			})
+			.map((box) => box.getBoundingClientRect())
+			.sort((a, b) => a.width * a.height - b.width * b.height)
+
+		for (const element of Array.from(drawing.querySelectorAll("text")).slice(0, 400)) {
+			if (spilled.length >= 12) {
+				break
+			}
+
+			if (!/\S/.test(element.textContent ?? "") || !visible(element)) {
+				continue
+			}
+
+			const rect = element.getBoundingClientRect()
+			const x = (rect.left + rect.right) / 2
+			const y = (rect.top + rect.bottom) / 2
+			const box = boxes.find((one) => one.left <= x && one.right >= x && one.top <= y && one.bottom >= y)
+			const outOf = (one: DOMRect) => rect.left < one.left - SPILL_SLACK || rect.right > one.right + SPILL_SLACK
+
+			if ((box && outOf(box)) || (edgeHides && outOf(edge))) {
+				spilled.push({ label: label(element), text: excerpt(element.textContent ?? "", 60) })
+			}
+		}
 	}
 
 	// --------------------------------------------------------------- colors
@@ -689,6 +737,7 @@ export const MEASURE_RENDER = function measureRender(options: MeasureOptions): R
 		height: Math.max(root.scrollHeight, body?.scrollHeight ?? 0),
 		wide,
 		cut: cut.slice(0, 12),
+		spilled,
 		texts,
 		literals,
 		canvas: page,

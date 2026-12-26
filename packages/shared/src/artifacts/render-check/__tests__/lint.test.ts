@@ -177,6 +177,27 @@ describe("lintRenders", () => {
 		expect(phoneOnly[0]!.text.startsWith('Cut-off text at 390 px: span.name "Alexandra')).toBe(true)
 	})
 
+	it("names text that runs out of its box in a drawing, as a finding of its own the fix pass still repairs", () => {
+		const spilled = [
+			{ label: "text.sub", text: "search-wildcard-updater · SearchActor" },
+			{ label: "text", text: "“connection” shard region" },
+			{ label: "text", text: "搜索服务" },
+			{ label: "text", text: "a fourth" },
+		]
+		const findings = lintRenders(
+			FOUR(() => ({ spilled })),
+			noEvents(),
+		)
+
+		expect(findings).toEqual([
+			{
+				kind: "cut-off",
+				text: 'Text out of its box in a drawing at 390 and 1280 px: text.sub "search-wildcard-updater · SearchActor"; text "“connection” shard region"; text "搜索服务", and 1 more text: SVG text does not wrap, so it lies over what is beside the box. Widen the box, shorten the text, or break it into lines of its own (<tspan>).',
+			},
+		])
+		expect(stickyFindings(findings)).toEqual(findings)
+	})
+
 	it("names a theme-blind text color, the one that stays #222 in both themes, in the theme it fails", () => {
 		const findings = lintRenders(
 			FOUR((_, theme) => ({

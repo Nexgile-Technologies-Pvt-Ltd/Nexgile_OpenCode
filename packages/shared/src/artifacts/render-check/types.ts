@@ -145,6 +145,8 @@ export interface RenderMeasure {
 	/** The outermost elements past the right edge, widest reach first; only when the page is wider than its window. */
 	wide: WideElement[]
 	cut: CutText[]
+	/** Text of an SVG drawing that runs out of its rectangle or past the drawing's edge; absent from a host that does not measure it. */
+	spilled?: CutText[]
 	texts: MeasuredText[]
 	/** Only when asked for (`literals: true`): the style sheets are the same in every render. */
 	literals: ColorLiteral[]
