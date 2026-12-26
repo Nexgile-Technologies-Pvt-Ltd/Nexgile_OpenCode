@@ -126,6 +126,12 @@ describe('variable values', () => {
     expect(result.success).toBe(true);
     expect(JSON.parse(sentBody!)).toEqual(expectedBody);
   });
+
+  it('names the host that the network rules refuse, and who can allow it, instead of the words of the proxy', async () => {
+    globalThis.fetch = (async () => { throw new Error('Proxy refused to open a tunnel: 403 Forbidden'); }) as unknown as typeof fetch;
+    const result = await executeWebhookRequest(action, { env: valueEnv });
+    expect(result).toMatchObject({ success: false, statusCode: 0, error: 'The network rules do not let Nexgile reach api.example.com. Ask an admin to allow this address.' });
+  });
 });
 
 describe('createWebhookHistoryEntry', () => {
