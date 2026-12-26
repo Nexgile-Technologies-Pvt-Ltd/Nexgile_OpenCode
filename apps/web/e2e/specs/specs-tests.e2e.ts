@@ -175,6 +175,16 @@ test('create and edit: the dialog checks first and makes one case; the page edit
   await editor.keyboard.type('Dark theme stays on')
   await editor.keyboard.press('Enter')
   await expect(editor.locator('[data-test-case="TC-1"]')).toHaveAttribute('data-case-version', '2')
+  // one that is too long is refused in words, and they go once the title is what it was
+  for (const back of ['typed', 'Escape']) {
+    await titleField.fill('x'.repeat(310))
+    await titleField.press('Enter')
+    await expect(editor.locator('[data-case-fault="title"]')).toBeVisible()
+    if (back === 'typed') await titleField.fill('Dark theme stays on')
+    await titleField.press(back === 'typed' ? 'Enter' : 'Escape')
+    await expect(editor.locator('[data-case-fault="title"]')).toHaveCount(0)
+    await expect(titleField).toHaveValue('Dark theme stays on')
+  }
   // leaving the field after Enter does not save it twice
   await editor.keyboard.press('Tab')
   await editor.locator('[data-case-field="status"]').selectOption('active')
@@ -923,6 +933,13 @@ test('bugs (TST-5.2): Report & file bug on a Fail, Log bug and + Bug; the run\'s
   await page1.locator('[data-bug-field="title"]').press('Escape')
   await expect(page1.locator('[data-case-fault="title"]')).toHaveCount(0)
   await expect(page1.locator('[data-bug-field="title"]')).toHaveValue('Dark mode is lost — 深色模式丢失')
+  // and typed back to what it was, the sentence goes as well
+  await page1.locator('[data-bug-field="title"]').fill('🐛'.repeat(400))
+  await page1.locator('[data-bug-field="title"]').press('Enter')
+  await expect(page1.locator('[data-case-fault="title"]')).toBeVisible()
+  await page1.locator('[data-bug-field="title"]').fill('Dark mode is lost — 深色模式丢失')
+  await page1.locator('[data-bug-field="title"]').press('Enter')
+  await expect(page1.locator('[data-case-fault="title"]')).toHaveCount(0)
   expect(bugPatches).toBe(0)
 
   // Promote → Create: a work item of type Bug in the backlog with the bug's context and a link back; the bug is Planned

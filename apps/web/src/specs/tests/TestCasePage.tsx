@@ -119,6 +119,8 @@ export interface TestCaseViewProps {
   onChange(change: CaseChange, version?: number): void
   onRetry(): void
   onReloadAndApply(): void
+  /** The title is what it was again, after one that was refused. */
+  onTitleBack(): void
   onPickSpec(specId: string | null): void
   onComment(body: string): Promise<boolean>
   onDelete(): void
@@ -150,7 +152,7 @@ function Row({ id, name, children }: { id: string; name: string; children: React
 }
 
 /** A one-line text that saves when it is left or Enter is pressed, and goes back with Escape. */
-function TextSave({ id, value, disabled, invalid, describedBy, onSave }: { id: string; value: string; disabled: boolean; invalid?: boolean; describedBy?: string; onSave(next: string): void }) {
+function TextSave({ id, value, disabled, invalid, describedBy, onSave, onBack }: { id: string; value: string; disabled: boolean; invalid?: boolean; describedBy?: string; onSave(next: string): void; /** It is what it was again, after a text that was refused. */ onBack(): void }) {
   const [draft, setDraft] = useState(value)
   const sent = useRef<string | null>(null)
   useEffect(() => {
@@ -159,7 +161,8 @@ function TextSave({ id, value, disabled, invalid, describedBy, onSave }: { id: s
   }, [value])
   const commit = () => {
     const next = draft.trim()
-    if (next === value.trim() || next === sent.current) return
+    if (next === value.trim()) return invalid ? onBack() : undefined
+    if (next === sent.current) return
     sent.current = next
     onSave(next)
   }
@@ -176,7 +179,9 @@ function TextSave({ id, value, disabled, invalid, describedBy, onSave }: { id: s
       onBlur={commit}
       onKeyDown={(event) => {
         if (event.key === 'Enter') commit()
-        if (event.key === 'Escape') setDraft(value)
+        if (event.key !== 'Escape') return
+        setDraft(value)
+        if (invalid) onBack()
       }}
       data-case-field="title"
     />
@@ -411,7 +416,7 @@ export function TestCaseView(props: TestCaseViewProps) {
           </div>
           {edit ? (
             <>
-              <TextSave id={id('title')} value={tc.title} disabled={saving} invalid={Boolean(titleFault)} describedBy={titleFault ? id('title-fault') : undefined} onSave={(title) => props.onChange({ title })} />
+              <TextSave id={id('title')} value={tc.title} disabled={saving} invalid={Boolean(titleFault)} describedBy={titleFault ? id('title-fault') : undefined} onSave={(title) => props.onChange({ title })} onBack={props.onTitleBack} />
               <FieldFault id={id('title-fault')} fault={titleFault} />
             </>
           ) : (
@@ -926,6 +931,10 @@ function CaseController({ org, project, number, client }: { org: CurrentOrg; pro
           me={session?.user.id ?? null}
           onChange={(change, version = tc.version) => void send(change, version)}
           onRetry={() => pending && void send(pending, tc.version)}
+          onTitleBack={() => {
+            setProblem(null)
+            setPending(null)
+          }}
           onReloadAndApply={() => {
             const change = pending
             void (async () => {

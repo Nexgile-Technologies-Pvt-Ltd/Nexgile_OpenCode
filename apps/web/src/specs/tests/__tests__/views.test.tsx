@@ -237,6 +237,7 @@ function casePage(extra: Partial<TestCaseViewProps> = {}): string {
       onChange={noop}
       onRetry={noop}
       onReloadAndApply={noop}
+      onTitleBack={noop}
       onPickSpec={noop}
       onComment={async () => true}
       onDelete={noop}

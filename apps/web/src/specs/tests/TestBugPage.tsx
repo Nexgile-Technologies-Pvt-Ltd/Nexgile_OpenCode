@@ -129,7 +129,9 @@ function TitleInput({ id, value, placeholder, disabled, invalid, describedBy, on
   }, [value])
   const commit = () => {
     const next = draft.trim()
-    if (next === value.trim() || next === sent.current) return
+    // typed back to what it was: the sentence about the text before it goes too
+    if (next === value.trim()) return onFaults([])
+    if (next === sent.current) return
     const faults = bugFaults({ title: next })
     onFaults(faults)
     if (faults.length > 0) return
