@@ -209,7 +209,7 @@ export function VersionDetails({ orgId, orgSlug, projectId, projectKey, importId
         total={v.missingRights.length}
         items={v.missingRights}
         open
-        row={(m) => <li key={m.what} className="min-w-0 p-3 text-label-sm wrap-anywhere"><span className="font-medium">{m.what}</span> <span className="text-foreground/70">{m.reason}</span></li>}
+        row={(m) => <li key={`${m.what} ${m.reason}`} className="min-w-0 p-3 text-label-sm wrap-anywhere"><span className="font-medium">{m.what}</span> <span className="text-foreground/70">{m.reason}</span></li>}
       />
     </div>
   )

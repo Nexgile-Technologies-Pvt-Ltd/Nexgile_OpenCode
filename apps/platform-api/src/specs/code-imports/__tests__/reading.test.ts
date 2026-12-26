@@ -184,6 +184,18 @@ describe('archives', () => {
     expect(['too_large', 'archive_damaged']).toContain(code(() => unpackUpload(lying, 1_000_000)))
     expect(code(() => readUpload(input(zipSync({ 'inner.zip': zipSync({ 'export.txt': utf8(text) }) }))))).toBe('not_an_export')
   })
+  // Found in #1121: an export of which somebody had cut two functions out looked complete, with the number of the catalogue
+  test('one that has fewer objects than the database counted says which kind, and how many it has', () => {
+    const whole = readFileSync(join(FIXTURES, 'postgresql.txt'), 'utf8')
+    const all = readUpload(input(utf8(whole))).facts
+    expect(all.missing.filter((m) => m.reason.startsWith('The database counted'))).toEqual([])
+    const at = whole.indexOf('@@ {"kind" : "function"')
+    const cut = readUpload(input(utf8(whole.slice(0, at) + whole.slice(whole.indexOf('\n@@ ', at) + 1)))).facts
+    const counted = all.counts.function!
+    expect(cut.missing[0]).toEqual({ what: 'function', reason: `The database counted ${counted}, and the file has ${counted - 1}.` })
+    expect(cut.counts).toEqual({ ...all.counts, function: counted - 1 })
+  })
+
   test('one that is cut off or damaged is refused, never half read', () => {
     const packed = gzipSync(utf8(text))
     const zip = zipSync({ 'export.txt': utf8(text) })

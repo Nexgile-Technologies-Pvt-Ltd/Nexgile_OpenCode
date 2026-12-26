@@ -158,7 +158,8 @@ The file is text in UTF-8. Open it with any editor before you hand it on.
 - `"missing"` names a right that the login does not have, and what is not in the file because of it. The rest is there.
   In a Db2 export, Db2's own message `SQL0551N` says the same.
 - The last record has the number of objects of each kind that the catalogue counts. The import compares it with what is
-  in the file. A file without the last record was cut off and is refused.
+  in the file and lists each kind of which the numbers are not the same. A file without the last record was cut off and is
+  refused.
 
 Run it twice and the two files are the same, byte for byte, except for `time` in the first line, as long as nobody
 changed a definition. So `diff` shows what changed.

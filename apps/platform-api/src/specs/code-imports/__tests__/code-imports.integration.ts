@@ -373,6 +373,46 @@ describe('the database against the repository', () => {
     await pushFiles(IN_REPOSITORY)
   })
 
+  // Found in #1121: three exports in a minute, and the first comparison wrote its lists over the place of the newest one
+  test('an export that comes while one is compared: only the newest version is told of', async () => {
+    const { projectId } = await aProject([alpha])
+    const { importId } = await imported(projectId)
+    const answer = async () => CodeComparison.parse((await w.call(P.viewer, 'GET', `${org()}/code-imports/${importId}/comparison`)).body)
+    const env = comparisonEnv(w.deps)
+    /** A comparison that waits at its Git host until `goOn`. */
+    const slowly = () => {
+      let asked = () => {}
+      let goOn = () => {}
+      const isReading = new Promise<void>((resolve) => (asked = resolve))
+      const gate = new Promise<void>((resolve) => (goOn = resolve))
+      const host: typeof env.host = (orgId, repo) =>
+        new Proxy(env.host(orgId, repo), {
+          get: (from, key) => {
+            const value = Reflect.get(from, key) as unknown
+            return typeof value !== 'function' ? value : async (...args: unknown[]) => {
+              asked()
+              await gate
+              return (value as (...a: unknown[]) => unknown).apply(from, args)
+            }
+          },
+        })
+      return { isReading, goOn: () => goOn(), done: compareImport({ ...env, host }, A, importId, jobCtx()) }
+    }
+    const older = slowly()
+    await older.isReading
+    w.clock.now += 1_000
+    await imported(projectId, SHOP.filter((o) => o.name !== 'send_orders'), { importId })
+    const newer = slowly()
+    await newer.isReading
+    older.goOn()
+    await older.done
+    // it found that a newer one was asked for, and left the place to it
+    expect(await answer()).toEqual({ state: 'running', result: null })
+    newer.goOn()
+    await newer.done
+    expect(await answer()).toMatchObject({ state: 'ready', result: { version: 2, onlyInDatabase: { total: 1 } } })
+  })
+
   test('without another repository everything is only in the database; a host that does not answer is tried again and then named', async () => {
     const { projectId } = await aProject()
     const { importId } = await imported(projectId)

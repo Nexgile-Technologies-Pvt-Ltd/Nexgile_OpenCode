@@ -10,7 +10,7 @@
  * - `README.md` says to a reader, and to an agent, what the repository is, and `.gitattributes` to the index and to coverage
  *   that every object counts, also those of a schema named `dist` or `generated`, and the import's own files do not.
  */
-import { decodeDbExport, databaseRoutines, DbExportError, dbExportFiles, DB_EXPORT_MANIFEST, objectPaths, readDbExport, type DatabaseRoutine, type DbExport, type DbExportProblem, exportSchemas } from '@nexgile/shared/db-export'
+import { countDifferences, decodeDbExport, databaseRoutines, DbExportError, dbExportFiles, DB_EXPORT_MANIFEST, objectPaths, readDbExport, type DatabaseRoutine, type DbExport, type DbExportProblem, exportSchemas } from '@nexgile/shared/db-export'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { Gunzip } from 'fflate'
 import { ZipParts } from '../../knowledge/personal-data/zip.ts'
@@ -174,6 +174,8 @@ export function readUpload(input: ReadingInput): ReadingResult {
   })
   const notReadable = exported.objects.flatMap((o, i) => (o.unreadable === undefined ? [] : [{ path: paths[i]!, kind: o.kind, name: o.name, reason: o.unreadable.slice(0, 200) }]))
 
+  const fewer = countDifferences(exported)
+
   const objects = new GitObjects(input.known)
   const encode = new TextEncoder()
   const tree = new Map<string, string>()
@@ -192,8 +194,9 @@ export function readUpload(input: ReadingInput): ReadingResult {
       name: exported.name.slice(0, 200),
       time: exported.time,
       objects: exported.objects.length,
-      counts: exported.counts,
-      missing: exported.missing.slice(0, 200),
+      // what the file has, and beside it what the catalogue counted and the file does not have
+      counts: { ...exported.counts, ...Object.fromEntries(fewer.map((d) => [d.kind, d.written])) },
+      missing: [...fewer.map((d) => ({ what: d.kind, reason: `The database counted ${d.counted}, and the file has ${d.written}.` })), ...exported.missing].slice(0, 200),
       unreadable: { total: notReadable.length, items: notReadable.slice(0, MAX_LISTED) },
       schemas: exportSchemas(exported.objects),
     },

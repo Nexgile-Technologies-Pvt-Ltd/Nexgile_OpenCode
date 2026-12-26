@@ -8,6 +8,9 @@
  * the text), and writes the lists with the commit of each repository it read. A repository that cannot be read, or whose
  * Git host does not answer in some tries, is named in the result with a note, so a list never says "only in the database"
  * of routines nobody looked for. When no host answers, the comparison failed and the lists of before stay.
+ *
+ * A comparison that is asked for while another one reads takes its place (`asked_at`): the older one stops at its next
+ * hundred files and writes no lists, for they would be those of a version that is not the newest any more.
  */
 import { createHash } from 'node:crypto'
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
@@ -128,6 +131,9 @@ export interface ComparisonEnv extends CoverageEnv {
 
 type Threads = ThreadRunner<CompareRequest, CompareResult>
 
+/** Another comparison of the import was asked for since this one began. */
+class AskedAgain extends Error {}
+
 interface ReadRepository {
   repository: StoredResult['repositories'][number]
   files: Array<{ path: string; routines: RepositoryRoutine[] }>
@@ -136,7 +142,7 @@ interface ReadRepository {
 }
 
 /** What the repository holds. It throws while the Git host is to be asked again; after some tries the others are compared without this one. */
-async function readRepository(env: ComparisonEnv, threads: Threads, orgId: string, importId: string, repo: ConnectedRepository, schemas: string[], job: Pick<JobContext, 'attempt' | 'maxAttempts'>): Promise<ReadRepository> {
+async function readRepository(env: ComparisonEnv, threads: Threads, orgId: string, importId: string, askedAt: Date, repo: ConnectedRepository, schemas: string[], job: Pick<JobContext, 'attempt' | 'maxAttempts'>): Promise<ReadRepository> {
   const about = { repositoryId: repo.id, gitRepositoryId: repo.gitRepositoryId, fullName: repo.fullName }
   const notRead: ReadRepository = { repository: { ...about, commitSha: null, files: 0, routines: 0, note: 'not_read' }, files: [] }
   if (unreadable(env, orgId, repo)) return notRead
@@ -154,7 +160,7 @@ async function readRepository(env: ComparisonEnv, threads: Threads, orgId: strin
       paths,
       maxBytes: COMPARED_FILE_BYTES,
       read: async (_, bytes) => (await threads.run({ task: 'routines', text: textOfSource(bytes), schemas } as Omit<CompareRequest, 'id'>)) as RepositoryRoutine[],
-      ...keptRoutines(env, orgId, importId, repo.gitRepositoryId, rules),
+      ...keptRoutines(env, orgId, importId, askedAt, repo.gitRepositoryId, rules),
     })
     const left = read.left + (tree.truncated ? 1 : 0)
     const files = read.files.map(({ path, value }) => ({ path, routines: value }))
@@ -163,6 +169,7 @@ async function readRepository(env: ComparisonEnv, threads: Threads, orgId: strin
       files,
     }
   } catch (error) {
+    if (error instanceof AskedAgain) throw error
     errorOrWait(env, repo, error, job, 'specs.code_imports.not_compared')
     const f = failureOf(error, env.now())
     return f.retry !== 'no' || f.error === 'reading_files' ? { ...notRead, silent: true } : notRead
@@ -170,7 +177,7 @@ async function readRepository(env: ComparisonEnv, threads: Threads, orgId: strin
 }
 
 /** The routines of the files that were read before (`code_import_files`). */
-function keptRoutines(env: ComparisonEnv, orgId: string, importId: string, gitRepositoryId: string, rules: string): Pick<FilesOnce<RepositoryRoutine[]>, 'kept' | 'keep'> {
+function keptRoutines(env: ComparisonEnv, orgId: string, importId: string, askedAt: Date, gitRepositoryId: string, rules: string): Pick<FilesOnce<RepositoryRoutine[]>, 'kept' | 'keep'> {
   return {
     async kept(texts) {
       const rows = await env.db.withOrg(
@@ -184,18 +191,21 @@ function keptRoutines(env: ComparisonEnv, orgId: string, importId: string, gitRe
     },
     async keep(read) {
       const values = read.map(({ sha, value }) => ({ sha, routines: value }))
-      await env.db.withOrg(
+      const isStillAsked = await env.db.withOrg(
         orgId,
         async (tx) => {
           // deleted meanwhile: there is nothing to keep it for
-          if (!(await getImport(tx, importId))) return
+          if (!(await getImport(tx, importId))) return false
           await tx.named('specs.code_imports.keep_files')`
             insert into code_import_files (org_id, import_id, repository_id, blob_sha, rules, routines)
             select ${orgId}, ${importId}, ${gitRepositoryId}, f.sha, ${rules}, f.routines from jsonb_to_recordset((${{ v: values } as unknown as Record<string, unknown>}::jsonb) -> 'v') as f(sha text, routines jsonb)
             on conflict (org_id, import_id, repository_id, blob_sha) do update set rules = excluded.rules, routines = excluded.routines`
+          const asked = await tx.named('specs.code_imports.comparison_asked')`select 1 from code_import_comparisons where org_id = ${orgId} and import_id = ${importId} and asked_at = ${askedAt}`
+          return asked.length === 1
         },
         { name: 'specs.code_imports.keep_files' },
       )
+      if (!isStillAsked) throw new AskedAgain()
     },
   }
 }
@@ -209,10 +219,10 @@ export async function compareImport(env: ComparisonEnv, orgId: string, importId:
       const row = await getImport(tx, importId)
       const version = row && (await readyVersion(tx, importId))
       if (!row || !version) return null
-      const claimed = await tx.named('specs.code_imports.comparison_start')`
-        update code_import_comparisons set state = 'running' where org_id = ${orgId} and import_id = ${importId} and state in ('waiting', 'running') returning import_id`
-      if (claimed.length === 0) return null
-      return { version, ...(await routinesOfVersion(tx, version.id)), repositories: await projectRepositories(tx, row.projectId) }
+      const [claimed] = await tx.named('specs.code_imports.comparison_start')<{ askedAt: Date }>`
+        update code_import_comparisons set state = 'running' where org_id = ${orgId} and import_id = ${importId} and state in ('waiting', 'running') returning asked_at as "askedAt"`
+      if (!claimed) return null
+      return { ...claimed, version, ...(await routinesOfVersion(tx, version.id)), repositories: await projectRepositories(tx, row.projectId) }
     },
     { name: 'specs.code_imports.comparison_start' },
   )
@@ -223,7 +233,7 @@ export async function compareImport(env: ComparisonEnv, orgId: string, importId:
       (tx) => tx.named('specs.code_imports.comparison_done')`
         update code_import_comparisons set state = ${state}, error = ${state === 'failed' ? 'failed' : null}, version = coalesce(${result ? start.version.number : null}::int, version),
           result = coalesce(${result as unknown as Record<string, unknown> | null}::jsonb, result), finished_at = case when ${state !== 'waiting'} then ${new Date(env.now())}::timestamptz else finished_at end
-        where org_id = ${orgId} and import_id = ${importId} and state = 'running'`,
+        where org_id = ${orgId} and import_id = ${importId} and state = 'running' and asked_at = ${start.askedAt}`,
       { name: 'specs.code_imports.comparison_done' },
     )
   if (!env.importsEnabled(orgId)) return void (await finish('failed', null))
@@ -233,7 +243,7 @@ export async function compareImport(env: ComparisonEnv, orgId: string, importId:
     const others = start.repositories.filter((r) => !isDatabaseCopy(r) && !r.removed)
     const read: ReadRepository[] = []
     // one after the other: each host has its own limits, and the job is in no hurry
-    for (const repo of others) read.push(await readRepository(env, threads, orgId, importId, repo, start.schemas, job))
+    for (const repo of others) read.push(await readRepository(env, threads, orgId, importId, start.askedAt, repo, start.schemas, job))
     // no host answered: the lists of before say more than "everything is only in the database"
     if (read.some((r) => r.silent) && read.every((r) => r.repository.commitSha === null)) {
       await finish('failed', null)
@@ -248,6 +258,10 @@ export async function compareImport(env: ComparisonEnv, orgId: string, importId:
       same: found.same, different: found.different.length, only_in_database: found.onlyInDatabase.length, unreadable: found.unreadable.length, ms: env.now() - started,
     })
   } catch (error) {
+    if (error instanceof AskedAgain) {
+      job.log.info('A newer comparison takes the place of this one', { event: 'specs.code_imports.compare_replaced', import_id: importId, version: start.version.number })
+      return
+    }
     const last = job.attempt >= job.maxAttempts
     await finish(last ? 'failed' : 'waiting', null)
     if (last) {
