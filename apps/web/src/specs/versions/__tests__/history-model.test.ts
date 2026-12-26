@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { en } from '../../__tests__/fixtures'
-import { authorNames, comparePairFor, dayOf, historyGroups, historyRights, initialsOf, KIND_KEYS, restoreNotice, versionSourceBadges, versionTitle } from '../history-model'
+import { authorNames, comparePairFor, dayOf, historyGroups, historyRights, initialsOf, KIND_KEYS, restoredFromOf, restoreNotice, versionSourceBadges, versionTitle } from '../history-model'
 import { ANA, BEN, version } from './fixtures'
 
 describe('rows', () => {
@@ -83,4 +83,21 @@ test('Editors, Admins and Owners name; Admins and Owners restore, not on an appr
   expect(historyRights(['version.name', 'version.restore'], false)).toEqual({ name: true, restore: true, restoreBlocked: null })
   expect(historyRights(['version.name', 'version.restore'], true)).toEqual({ name: true, restore: true, restoreBlocked: 'locked' })
   expect(historyRights(['version.name'], true)).toEqual({ name: true, restore: false, restoreBlocked: null })
+})
+
+describe('a restore version names the version it came from', () => {
+  const title = (v: { name: string | null; id: string }) => v.name ?? `version ${v.id.slice(-2)}`
+
+  test('by its title when the list holds it, by its id alone when it is further back; no other kind has one', () => {
+    const source = version({ kind: 'named', name: 'Shared with the client' })
+    const before = version({ kind: 'auto', name: 'Before restore' })
+    const restore = version({ kind: 'restore', restoredFromVersionId: source.id })
+    expect(restoredFromOf(restore, [restore, before, source], title)).toEqual({ id: source.id, title: 'Shared with the client' })
+    // the rows loaded so far end before the source: it is still opened by its id
+    expect(restoredFromOf(restore, [restore, before], title)).toEqual({ id: source.id, title: null })
+    // a restore from before the source was kept with it, and every other kind
+    expect(restoredFromOf(version({ kind: 'restore', restoredFromVersionId: null }), [source], title)).toBeNull()
+    expect(restoredFromOf(before, [restore, before, source], title)).toBeNull()
+    expect(restoredFromOf(version({ kind: 'named', name: 'x', restoredFromVersionId: source.id }), [source], title)).toBeNull()
+  })
 })

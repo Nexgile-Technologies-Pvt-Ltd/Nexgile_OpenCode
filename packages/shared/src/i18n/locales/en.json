@@ -28855,6 +28855,8 @@
   "specs.versions.panel.open": "Show",
   "specs.versions.panel.rename": "Rename",
   "specs.versions.panel.renameOf": "Name or rename {{name}}",
+  "specs.versions.panel.restoredFrom": "From {{name}}",
+  "specs.versions.panel.restoredFromEarlier": "Show the version it came from",
   "specs.versions.panel.specRestore": "Restore the spec to a point in time",
   "specs.versions.panel.specRestored_one": "Restored {{count}} document.",
   "specs.versions.panel.specRestored_other": "Restored {{count}} documents.",

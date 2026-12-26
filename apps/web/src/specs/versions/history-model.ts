@@ -96,6 +96,21 @@ export function comparePairFor(versionId: string, versions: readonly DocumentVer
   return before ? { from: before.id, to: versionId } : null
 }
 
+/**
+ * The version a `restore` version copied, for its row: the id to open, and its title when the list holds it (a version
+ * further back than the rows loaded so far, or one that was cleared, is opened by its id and named by no title).
+ * Null for every other kind, and for a restore whose source is not known.
+ */
+export function restoredFromOf(
+  version: Pick<DocumentVersionSummary, 'kind' | 'restoredFromVersionId'>,
+  versions: readonly DocumentVersionSummary[],
+  title: (v: DocumentVersionSummary) => string,
+): { id: string; title: string | null } | null {
+  if (version.kind !== 'restore' || !version.restoredFromVersionId) return null
+  const from = versions.find((v) => v.id === version.restoredFromVersionId)
+  return { id: version.restoredFromVersionId, title: from ? title(from) : null }
+}
+
 /** What the person may do in the History panel (the project's `allowed`; the server decides again). */
 export function historyRights(allowed: readonly string[], locked: boolean): { name: boolean; restore: boolean; restoreBlocked: 'locked' | null } {
   const restore = allowed.includes('version.restore')

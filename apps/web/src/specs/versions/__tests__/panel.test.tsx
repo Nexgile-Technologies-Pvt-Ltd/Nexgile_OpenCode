@@ -52,6 +52,23 @@ describe('rows', () => {
     expect(restoredRow).not.toContain('data-history-rename')
   })
 
+  test('a restore says which version it came from, and that is a button that shows it', async () => {
+    const came = version({ createdAt: '2026-12-01T09:00:00.000Z', kind: 'restore', createdBy: ANA, createdByName: 'Ana Lima', restoredFromVersionId: named.id })
+    const html = await shown('viewer', [auto, named, came])
+    const row = html.slice(html.indexOf(`data-history-row="${came.id}"`))
+    expect(row).toContain(`data-history-restored-from="${named.id}"`)
+    expect(textOf(row)).toContain('From Shared with the client')
+    // the other rows have none
+    expect(html.match(/data-history-restored-from=/g)).toHaveLength(1)
+  })
+
+  test('a restore whose source is not among the rows loaded so far still offers to show it', async () => {
+    const came = version({ createdAt: '2026-12-01T09:00:00.000Z', kind: 'restore', createdBy: ANA, createdByName: 'Ana Lima', restoredFromVersionId: named.id })
+    const html = await shown('viewer', [auto, came])
+    expect(html).toContain(`data-history-restored-from="${named.id}"`)
+    expect(textOf(html)).toContain('Show the version it came from')
+  })
+
   test('#1319: Copy link on every row, for whoever may read', async () => {
     const html = await shown('viewer')
     expect(html.match(/data-history-copy-link=""/g)).toHaveLength(3)

@@ -14,7 +14,7 @@ import { eventsProjectOf, type SpecDocumentContext } from '../editor/registries'
 import { PastVersions } from '../past-versions/PastVersions'
 import { projectHistoryPath, projectOfPath } from '../paths'
 import { SecondaryButton } from '../../pages/page-parts'
-import { comparePairFor, historyGroups, historyRights } from './history-model'
+import { comparePairFor, historyGroups, historyRights, restoredFromOf } from './history-model'
 import { versionLink } from './linked-version'
 import { NameVersionDialog } from './NameVersionDialog'
 import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle, VersionChats } from './parts'
@@ -117,6 +117,7 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
             {group.rows.map(({ version }) => {
               const title = titleOf(version)
               const pair = comparePairFor(version.id, snapshot.items, snapshot.currentRevision)
+              const from = restoredFromOf(version, snapshot.items, titleOf)
               return (
                 <li key={version.id} className={`rounded ${shownId === version.id ? 'bg-accent/10' : ''}`} data-history-row={version.id} data-history-kind={version.kind}>
                   <button
@@ -139,6 +140,11 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
                   </button>
                   <span className="flex flex-wrap gap-2 px-2 pb-1 text-label-sm">
                     {where && <VersionChats version={version} orgSlug={where.orgSlug} projectKey={where.key} />}
+                    {from && (
+                      <button type="button" className="min-h-6 text-left underline underline-offset-2" onClick={() => setVersionView(ctx.documentId, { kind: 'preview', versionId: from.id })} data-history-restored-from={from.id}>
+                        {from.title === null ? t('specs.versions.panel.restoredFromEarlier') : t('specs.versions.panel.restoredFrom', { name: from.title })}
+                      </button>
+                    )}
                     {pair && (
                       <button type="button" className="min-h-6 underline underline-offset-2" onClick={() => void compare(version.id)} aria-label={t('specs.versions.panel.compareOf', { name: title })} data-history-compare="">
                         {t('specs.versions.panel.compare')}
