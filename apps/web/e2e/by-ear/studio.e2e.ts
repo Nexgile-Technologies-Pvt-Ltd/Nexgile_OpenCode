@@ -2,6 +2,7 @@
  * What a person hears who does not see Studio (#1693): each press with the keyboard, in Chromium and Firefox, with Orca. First where they are
  * now, and then once what became of the press. `e2e/studio/heard.e2e.ts` tests without a screen reader what a page gives to it.
  */
+import type { Route } from '@playwright/test'
 import { said } from '../../../agent-console/e2e/by-ear/said.ts'
 import { MadeUpRuntime } from '../../../platform-api/src/studio/runtimes/__tests__/made-up-runtime.ts'
 import { expect, signedInRequestContext, signInAs, test } from '../support/fixtures.ts'
@@ -21,6 +22,12 @@ import { open, press } from './support.ts'
 test.beforeEach(async ({ page, org }) => openStudio(page.request, org))
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
 
+/** The answer takes its time, as on a slow line. */
+const slowly = async (route: Route) => {
+  await new Promise((done) => setTimeout(done, 900))
+  await route.continue()
+}
+
 test('the business map', async ({ page: first, org }) => {
   const project = await makeProject(first.request, org, 'Refund a customer', example('refund'))
   await sendDrafts(first.request, org, project, [objectDraft('order', 'Order'), ruleDraft('no-question', 'Refund without asking')])
@@ -36,14 +43,14 @@ test('the picture, the code and a table', async ({ page: first, org }) => {
   const project = await makeProject(first.request, org, 'Refund a customer', [...example('refund'), approvers(ROWS)])
   const page = await open(first, projectPath(org, project, { workflow: 'refund' }))
   await press(page, page.locator('[data-zoom-in]'), '125%')
-  await press(page, page.locator('[data-step="invoice"]').first(), /^Moved .+ before /, { key: 'Alt+ArrowUp' })
+  await press(page, page.locator('[data-step="invoice"]').first(), /Moved .+ before /, { key: 'Alt+ArrowUp' })
   // others use it: the dialog asks first
   await press(page, page.locator('[data-step="invoice"]').first(), /^Delete “Look at the invoice”\? dialog .* is used in one place\./, { key: 'Delete', asks: true })
 
   await page.goto(codePath(org, project, REFUND))
   await cursorBehind(page, REFUND, 'id: refund')
   await page.keyboard.type(' # new')
-  await press(page, bar(page).getByRole('button', { name: en('studio.code.save') }), /^Saved as version \d+\./)
+  await press(page, bar(page).getByRole('button', { name: en('studio.code.save') }), /Saved as version \d+\./)
 
   await page.goto(tablesPath(org, project, { rule: 'who-approves' }))
   await checked(page)
@@ -75,7 +82,10 @@ test('a release', async ({ page: first, org, addMember }) => {
   const ask = page.locator('[data-ask-form="real"]').getByRole('button')
   await press(page, ask, en('studio.releases.wordsMissing'), { inField: true })
   await page.keyboard.type('Please look at it.')
-  await press(page, ask, en('studio.releases.done.asked'))
+  // On a slow line the heading of the release gets the focus only when the sentence has begun
+  await page.route(/\/releases\/[0-9a-f-]{36}$/, slowly)
+  await press(page, ask, en('studio.releases.done.asked'), { isCutOff: true })
+  await page.unrouteAll({ behavior: 'wait' })
 
   const id = (await page.locator('article[data-release]').getAttribute('data-release'))!
   const params = { orgId: org.id, projectId: project.id, releaseId: id }

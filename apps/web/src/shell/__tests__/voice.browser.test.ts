@@ -73,6 +73,23 @@ describe.skipIf(typeof browser === 'string')('what is read out', () => {
     expect(await heard(say('done', 'Approved.'), ...onAndOn, 10)).toEqual(['Approved.'])
   }, 30_000)
 
+  test('a sentence that the page cuts off, because it moves the focus only then, comes once more; one that the person cuts off does not', async () => {
+    const asked = [say('done', 'Asked for it.'), 400]
+    const toHeading = `by('heading').focus()`
+    expect(await heard(...asked, 600, toHeading, 340)).toEqual(['Asked for it.'])
+    expect(await heard(...asked, 600, toHeading, 360)).toEqual(['Asked for it.', 'Asked for it.'])
+    // It was heard to its end by then: 13 letters
+    expect(await heard(...asked, 2_000, toHeading, 1_000)).toEqual(['Asked for it.'])
+    for (const press of ['keydown', 'pointerdown']) expect(await heard(...asked, 600, `by('one').dispatchEvent(new Event('${press}', { bubbles: true }))`, toHeading, 1_000)).toEqual(['Asked for it.'])
+    // Whoever reads with a screen reader goes on without a key that the page sees. What had the focus is still there then
+    expect(await heard(`by('one').focus()`, ...asked, 600, toHeading, 1_000)).toEqual(['Asked for it.'])
+    expect(await heard(...asked, 600, `by('dialog').showModal()`, 100, `by('dialog').close()`, 1_000)).toEqual(['Asked for it.'])
+    // What the page says by then counts
+    expect(await heard(...asked, 600, say('done', 'Approved.'), toHeading, 1_000)).toEqual(['Asked for it.', 'Approved.'])
+    expect(await heard(...asked, 600, `by('done').remove()`, toHeading, 1_000)).toEqual(['Asked for it.'])
+    expect(await heard(...asked, 600, `by('done').innerHTML = '<span id="saved" tabindex="-1">Asked for it.</span>'; by('saved').focus()`, 1_000)).toEqual(['Asked for it.'])
+  }, 30_000)
+
   test('what is no news any more is not read out: a newer sentence, none at all, and a page that is gone', async () => {
     expect(await heard(say('done', 'Saving…'), 100, say('done', 'Saved.'), 400)).toEqual(['Saved.'])
     expect(await heard(say('done', 'Saving…'), 100, say('done', ''), 400)).toEqual([])

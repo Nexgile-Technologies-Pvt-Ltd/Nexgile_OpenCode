@@ -15,9 +15,10 @@ export const open = async (page: Page, path: string): Promise<Page> => (await he
 /**
  * Presses it with the keyboard. `hears`: the sentence that says what became of it, once and at the end. `inField`: it belongs to the field that
  * has the focus now, and Chromium has it read out with the field and once more because it is new. `asks`: it is the question of a dialog that
- * opens, and what has the focus in there comes after it.
+ * opens, and what has the focus in there comes after it. `isCutOff`: the page takes the focus while the sentence is read out, and it comes
+ * once more after that.
  */
-export async function press(page: Page, on: Locator, hears: string | RegExp, { key = 'Enter', inField = false, asks = false }: { key?: string; inField?: boolean; asks?: boolean } = {}): Promise<void> {
+export async function press(page: Page, on: Locator, hears: string | RegExp, { key = 'Enter', inField = false, asks = false, isCutOff = false }: { key?: string; inField?: boolean; asks?: boolean; isCutOff?: boolean } = {}): Promise<void> {
   await on.focus()
   await saidSince(0)
   const from = said().length
@@ -27,8 +28,8 @@ export async function press(page: Page, on: Locator, hears: string | RegExp, { k
   const all = await saidSince(from)
   console.log(`${hears}: ${all.join(' | ')}`)
   if (inField) expect(all.some(isIt), all.join(' | ')).toBe(true)
-  else expect(all.filter(isIt), all.join(' | ')).toHaveLength(1)
-  const after = all.slice(all.findIndex(isIt) + 1)
+  else expect(all.filter(isIt), all.join(' | ')).toHaveLength(isCutOff ? 2 : 1)
+  const after = all.slice(all.findLastIndex(isIt) + 1)
   if (!asks) expect(after.filter((sentence) => PLACE.test(sentence)), all.join(' | ')).toEqual([])
   expect(await page.evaluate(() => document.activeElement === document.body), 'the focus is somewhere').toBe(false)
 }

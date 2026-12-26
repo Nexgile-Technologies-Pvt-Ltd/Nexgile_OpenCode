@@ -18,6 +18,9 @@ const REST_MS = 350
 const LONGEST_MS = 2_000
 /** After that, whoever goes through the page finds the sentence only in its own place. */
 const GONE_MS = 10_000
+/** A screen reader needs about so long for a letter, and for the place of the focus that it says before the sentence. */
+const LETTER_MS = 70
+const BEFORE_MS = 1_000
 
 const PLACE = '[role="status"]'
 /** What is part of the line that it stands in. Everything else is a sentence of its own, such as a link after the message. */
@@ -79,6 +82,8 @@ export function speakFor(area: HTMLElement): () => void {
   /** What was not read out yet, and since when. A newer sentence of the same place takes the place of the one before. */
   const waiting = new Map<Element, number>()
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** Where the sentence stands that is read out while the focus has no place yet, and until when that takes. */
+  let begun: { places: Element[]; until: number } | null = null
   /** What has the focus, and what had it before. */
   let focused = document.activeElement
   let before: Element | null = null
@@ -107,7 +112,10 @@ export function speakFor(area: HTMLElement): () => void {
     })
     waiting.clear()
     const own = news.filter((place) => !place.hasAttribute('data-aside'))
-    show([...new Set((own.length > 0 ? own : news).map((place) => last.get(place)!))].join(' '))
+    const places = own.length > 0 ? own : news
+    const words = [...new Set(places.map((place) => last.get(place)!))].join(' ')
+    show(words)
+    begun = isFocusLost() ? { places, until: performance.now() + BEFORE_MS + words.length * LETTER_MS } : null
     timer = setTimeout(() => show(''), GONE_MS)
   }
   const wait = () => {
@@ -152,17 +160,27 @@ export function speakFor(area: HTMLElement): () => void {
   })
   const onFocus = ({ target }: FocusEvent) => {
     if (target !== focused) [before, focused] = [focused, target as Element]
+    // On a slow line the page that a press leads to is there long after the sentence, and takes the focus then. That cuts the sentence off, so
+    // it comes once more
+    if (begun && performance.now() < begun.until && !document.querySelector('dialog:modal')) for (const place of begun.places) if (!waiting.has(place)) waiting.set(place, performance.now())
+    begun = null
     if (waiting.size > 0) wait()
     // A browser takes away everything behind a dialog, and has it read out as new when the dialog closes
     if (host.dataset.voice !== '' && document.querySelector('dialog:modal')) show('')
   }
+  /** Whoever goes on by themselves does not want to hear the rest. */
+  const onPress = () => { begun = null }
   inside(area).forEach(know)
   observer.observe(area, { childList: true, subtree: true, characterData: true })
   document.addEventListener('focusin', onFocus)
+  document.addEventListener('keydown', onPress, true)
+  document.addEventListener('pointerdown', onPress, true)
   return () => {
     clearTimeout(timer)
     observer.disconnect()
     document.removeEventListener('focusin', onFocus)
+    document.removeEventListener('keydown', onPress, true)
+    document.removeEventListener('pointerdown', onPress, true)
     for (const place of inside(area)) place.removeAttribute('aria-live')
     host.remove()
   }
