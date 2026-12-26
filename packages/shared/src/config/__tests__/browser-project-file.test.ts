@@ -51,8 +51,22 @@ describe('parseBrowserProjectFile', () => {
 
   it('reports invalid JSON and a non-object file', () => {
     expect(parseBrowserProjectFile('{ nope').errors[0]).toContain('not valid JSON')
+    expect(parseBrowserProjectFile('{\n  "sites": ["a.example.com"],\n}\n').errors).toEqual(['.nexgile/browser.json is not valid JSON. Line 3, at the sign }: There is a comma too many before it.'])
+    expect(parseBrowserProjectFile('\ufeff \r\n').errors).toEqual(['.nexgile/browser.json is empty.'])
     expect(parseBrowserProjectFile('[]').errors[0]).toContain('one JSON object')
     expect(parseBrowserProjectFile(undefined).valid).toBe(false)
+  })
+
+  it('never repeats a password that was written without quotes', () => {
+    const errors = parseBrowserProjectFile('{ "environments": { "staging": { "accounts": { "office": { "password": Summer2026 } } } } }').errors
+    expect(errors).toEqual(['.nexgile/browser.json is not valid JSON. Line 1: Names and texts stand in double quotes (").'])
+  })
+
+  it('says that an account is there twice, where the last one silently took its place', () => {
+    const account = (email: string) => `"office": { "email": "${email}", "password": "secret:office" }`
+    const parsed = parseBrowserProjectFile(`{ "environments": { "staging": { "kind": "staging", "url": "https://staging.example.com", "accounts": {\n${account('a@example.test')},\n${account('b@example.test')}\n} } } }`)
+    expect(parsed.environments[0]!.accounts.office!.email).toBe('b@example.test')
+    expect(parsed.errors).toEqual(['environments.staging.accounts.office: this name is there twice (again at line 3). Only the last one counts; give each a name of its own.'])
   })
 
   it('names unknown fields and keeps the rest', () => {

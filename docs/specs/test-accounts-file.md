@@ -39,6 +39,8 @@ project, on its default branch. Copy this example and change the address and the
 }
 ```
 
+The file is JSON: it takes no comments and no comma after the last entry, and each name stands only once.
+
 - **The environment** has a name of your choice, here `staging`. It starts with a letter from A to Z and has up to 32 of those
   letters, digits, `-` and `_`. A file can have several.
 - **`kind`** is one of `dev`, `staging` or `preview` for a test system. The agent never opens an environment of the kind
@@ -118,4 +120,6 @@ The same file also serves the Nexgile app on a developer's computer. A test run 
 | `"network"` | The sign-in that a web server asks for in a small window before the page appears, and client certificates. A test run cannot answer them: let the test system open without them for the test agent, or test it by hand. |
 | `secret:` with a slash in the key | Only the app on a computer can keep such a value. Write the key without a slash. |
 
-`"password": "generate"` works: the browser makes up a new password for each run, for a case that registers a new user.
+`"password": "generate"` works: the browser makes up a new password for each run, for a case that registers a new user. The same
+account serves a case that a wrong password is refused: the agent types no password that is written in a test case, so name the
+account in the case, such as "sign in as the stranger".
