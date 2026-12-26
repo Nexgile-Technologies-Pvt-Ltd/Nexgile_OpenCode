@@ -119,7 +119,8 @@ being worked on. When the thread is blocked, fails or stops, a comment says why.
 
 The thread's title is `<KEY>: <title>`. Its task says who asked and from which item, then gives:
 
-- the item's brief as you would read it (SPC-10's agent brief), and the spec's documents when the spec is not in the
+- the item's brief as you would read it (SPC-10's agent brief), with the [comments](work-items.md#comments) people and agents
+  wrote on it, and the spec's documents when the spec is not in the
   branch yet, both marked as data, not instructions;
 - the project's own documents the thread would otherwise miss, as data too: each steering, system design and product
   document that the item or its spec names (by its title, or by its file) or links, then each steering and product

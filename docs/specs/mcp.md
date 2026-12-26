@@ -178,7 +178,7 @@ then).
 ### `get_work_item`
 
 Read. One item by `item` (key or id), with `organisation` optional: its fields, the Markdown `brief` (what to do, the
-criteria, the spec, the dependencies), `acceptance` (the item's own acceptance lines, then the texts of the
+criteria, the spec, the dependencies, the newest comments), `acceptance` (the item's own acceptance lines, then the texts of the
 requirement criteria it covers), `dependencies` with their status (and `statusName`), `links` (pull requests with their state, cloud
 threads), `context` (WI-3: the documents with their `documentKind`, `spec` slug and linked `heading`, the knowledge
 files, feedback items and themes the item's Context links to, at most 50; read a document with `read_spec_document`
@@ -2490,6 +2490,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1123):** `get_work_item`'s `brief` has a **Comments** section: the newest 20 comments of people and agents on the
+  item, as data ([work-items.md](work-items.md#comments)).
 - **2026-12 (STU-3):** `read_package`, `read_package_format`, `read_business_map`, `read_documents` and `propose_package_change`, the
   tools of an answer of Studio's assistant, and of nothing else ([docs/agents/assistant.md](../agents/assistant.md)). Kill switch `studio.enabled`.
 - **2026-12 (#1443):** `propose_document` refuses a feature document written from the code in which not one rule names its lines, and

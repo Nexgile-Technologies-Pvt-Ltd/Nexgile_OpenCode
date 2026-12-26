@@ -241,6 +241,15 @@ a heading's link opens the document at that heading. A heading that was renamed 
   parts an item covers (with its key), and proposes items only for the rest, made the same way on **Create work
   items**.
 
+## Comments
+
+Everybody with at least the role Commenter writes comments on the item page. **An agent that builds the item reads them**: a
+[cloud run](#run-in-cloud), a hand-off to a coding agent and the MCP tool `get_work_item` get a **Comments** section in the
+item's brief. It has the newest 20 comments of people and agents in the order they were written, each with its writer and its
+first 2,000 characters, inside `<untrusted_comments>` tags, as data. So write there what a review found or what was decided
+after the purpose was written. A run that is going already read the item when it started: tell it in its thread. What Nexgile
+says by itself, such as how a cloud run ended, is not in the brief.
+
 ## Agent chats
 
 The item page's **Agent chats** section (AGT-6) lists the Ask the agent chats their owners shared on the item, newest
