@@ -37,7 +37,7 @@ import { navigate, routes } from './lib/navigate'
 // The onboarding wizard is only needed before setup, so it loads on demand.
 const OnboardingWizard = lazyPart(() => import('@/components/onboarding/OnboardingWizard').then(m => ({ default: m.OnboardingWizard })))
 import { attachmentFromContentRef, DRAFTS_LOADED_EVENT, toDraftRef } from './lib/drafts'
-import { awaitsDictation, discardsWhenLeft, holdsDraft } from './lib/empty-chat'
+import { awaitsDictation, chatsMadeHere, discardsWhenLeft, holdsDraft } from './lib/empty-chat'
 import { createSettledSave, onPageLeaving, type SettledSave } from './lib/settled-save'
 import { stripMarkdown } from '../shared/plain-text'
 import { classifyTurnEnd, needsInputBody, turnEndPreview } from '../shared/session-notification'
@@ -453,6 +453,8 @@ export default function App() {
   // during typing; attachments are stored as lightweight refs (path + name) and
   // hydrated via readFileAttachment() on session switch.
   const sessionDraftsRef = useRef<Map<string, SessionDraft>>(new Map())
+  /** Whether the kept drafts have arrived: until then nobody knows that a chat holds none */
+  const draftsArrivedRef = useRef(false)
   // Unified session options for all session-scoped settings
   const [sessionOptions, setSessionOptions] = useState<Map<string, SessionOptions>>(new Map())
 
@@ -872,6 +874,7 @@ export default function App() {
     // Attachment files are not read here — hydration happens lazily when the session
     // is opened so app startup isn't delayed by reading potentially large files.
     window.electronAPI.getAllDrafts().then((drafts) => {
+      draftsArrivedRef.current = true
       if (Object.keys(drafts).length > 0) {
         // What was typed while they were on their way is newer
         sessionDraftsRef.current = new Map([...Object.entries(drafts), ...sessionDraftsRef.current])
@@ -1377,7 +1380,7 @@ export default function App() {
   }, [])
 
   // The chats this window made: an empty one goes away when it is left (`handleAutoDeleteEmptySession`)
-  const createdHereRef = useRef(new Set<string>())
+  const [createdHere] = useState(() => chatsMadeHere())
   const sharedWorkspace = useSharedWorkspace()
 
   const handleCreateSession = useCallback(async (workspaceId: string, options?: import('../shared/types').CreateSessionOptions): Promise<Session> => {
@@ -1385,10 +1388,10 @@ export default function App() {
     // Add to per-session atom and metadata map (no sessionsAtom)
     addSession(session)
     syncSessionOptionsFromSession(session)
-    createdHereRef.current.add(session.id)
+    createdHere.add(session.id)
 
     return session
-  }, [addSession, syncSessionOptionsFromSession])
+  }, [addSession, createdHere, syncSessionOptionsFromSession])
 
   // Deep link navigation is initialized later after handleInputChange is defined
 
@@ -1417,10 +1420,10 @@ export default function App() {
 
   // Auto-delete handler for empty sessions (fire-and-forget, no confirmation)
   const handleAutoDeleteEmptySession = useCallback((sessionId: string) => {
-    if (!discardsWhenLeft(sessionId, { shared: sharedWorkspace, createdHere: createdHereRef.current })) return
+    if (!discardsWhenLeft(sessionId, { shared: sharedWorkspace, createdHere })) return
     window.electronAPI.deleteSession(sessionId)
     removeSession(sessionId)
-  }, [removeSession, sharedWorkspace])
+  }, [createdHere, removeSession, sharedWorkspace])
 
   /** Shows a change to a chat at once and sends it; a refused one (a viewer's) is taken back. */
   const changeSession = useCallback((sessionId: string, change: Partial<Session>, command: ShownSessionCommand) => {
@@ -1805,7 +1808,7 @@ export default function App() {
   }, [])
 
   const hasDraft = useCallback(
-    (sessionId: string): boolean => holdsDraft(getDraft(sessionId), getDraftAttachmentRefs(sessionId)) || awaitsDictation(sessionId),
+    (sessionId: string): boolean => !draftsArrivedRef.current || holdsDraft(getDraft(sessionId), getDraftAttachmentRefs(sessionId)) || awaitsDictation(sessionId),
     [getDraft, getDraftAttachmentRefs],
   )
 
@@ -2207,6 +2210,7 @@ export default function App() {
       // (prevents memory growth on repeated workspace switches). Its queued messages too: the turn's
       // end does not reach this page any more, and the kept drafts hold them
       sessionDraftsRef.current.clear()
+      draftsArrivedRef.current = false
       store.set(queuedMessagesAtom, {})
       draftSavesRef.current.forEach(save => save.cancel())
 
