@@ -324,7 +324,8 @@ The agent cites what each claim rests on. Every citation becomes a chip in the a
 - Answers are shown as plain Markdown (headings, lists, bold, code), never as HTML. **Images are never loaded**: an
   image in an answer shows as its description only, so a document that tricks the agent into writing an image link
   cannot send data from your browser. Links show their full address and open in a new tab only when you click them.
-- A link to a file that the agent wrote with the path on its own machine (`/data/workspace/…`) becomes a citation of that file.
+- A link to a file that the agent wrote with the path on its own machine (`/data/workspace/…`) becomes a citation of that file,
+  and one to a guide of its own the guide's name.
 - **Code that the answer quotes is compared with the file.** When a code block stands beside the link of its file and the
   file does not have some of its lines, a note below the answer says so: how many of the lines, and which ones. A
   model can write a long piece of a file from memory with a wrong name in it. The agent's runner compares them when the

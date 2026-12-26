@@ -94,10 +94,11 @@ export function repositoryReference(kind: 'file' | 'folder', repository: string,
 
 /** The opening or closing line of a fenced code block. */
 const FENCE = /^[ \t]{0,3}(`{3,}|~{3,})/;
-/** Where the agent's machine keeps the project's code, one folder for each repository's name. */
-const MACHINE_CODE = '/data/workspace/';
+/** The disk of the agent's machine. Below `workspace/` lies the project's code, one folder for each repository's name. */
+const MACHINE_DISK = '/data/';
+const MACHINE_CODE = 'workspace/';
 /** A Markdown link to a file of the agent's machine, and the space after it. */
-const MACHINE_LINK = /\[([^\]\n]{0,300})\]\((?:<(?:file:\/\/)?\/data\/workspace\/([^>\n]{1,1000})>|(?:file:\/\/)?\/data\/workspace\/([^)\s]{1,1000}))\)([ \t]*)/;
+const MACHINE_LINK = /\[([^\]\n]{0,300})\]\((?:<(?:file:\/\/)?\/data\/([^>\n]{1,1000})>|(?:file:\/\/)?\/data\/([^)\s]{1,1000}))\)([ \t]*)/;
 /** A code span, a code reference, or a link to a file of the agent's machine. */
 const SPAN_OR_REFERENCE = new RegExp(`(\`+)([^\`\\n](?:[^\\n]*?[^\`\\n])?)\\1(?!\`)|${CODE_REFERENCE_PATTERN.source}|${MACHINE_LINK.source}`, 'g');
 const ONE_REFERENCE = new RegExp(`^${CODE_REFERENCE_PATTERN.source}$`);
@@ -117,11 +118,14 @@ function asCitation(kind: string, target: string): string | null {
  */
 function linkAsCitation(words: string, target: string, space: string, after: string): string {
   const { path, lineFrom } = pathAndLines(target.replace(/:(\d+)(?:-(\d+))?$/, (_, from: string, to?: string) => (to ? `#L${from}-L${to}` : `#L${from}`)));
-  const plain = path.replace(/\/+$/, '');
+  const onDisk = path.replace(/\/+$/, '');
   const names = words.trim().replace(/^`+|`+$/g, '');
+  // its own guides and settings: a name, and nothing to open
+  if (!onDisk.startsWith(MACHINE_CODE)) return `${words.trim() || `\`${onDisk.slice(onDisk.lastIndexOf('/') + 1)}\``}${space}`;
+  const plain = onDisk.slice(MACHINE_CODE.length);
   const said = !names || plain.endsWith(names.replace(/(?::|#L)\d.*$/, '')) ? '' : words.trim();
   // a folder, the machine's own folder, or a name that cannot stand in a marker
-  if (path !== plain || plain.split('/').length < 3 || /[[\]]/.test(plain)) return `${said || `\`${plain}\``}${space}`;
+  if (path !== onDisk || plain.split('/').length < 3 || /[[\]]/.test(plain)) return `${said || `\`${plain}\``}${space}`;
   const follows = after.startsWith(`[code:${plain}]`) || after.startsWith(`[code:${plain}:`);
   return [said, follows ? '' : `[code:${plain}${lineFrom ? `:${lineFrom}` : ''}]`].filter(Boolean).join(' ') + (follows && !said ? '' : space);
 }
@@ -151,10 +155,11 @@ function outsideFences(text: string, written: (line: string) => string): string 
  * in a document only; in a chat it would show as it is typed. A file of a named repository becomes the citation
  * `[code:<owner>/<repo>/<path>:<line>]`, which the service checks like any other; a folder, or a file without a
  * repository, becomes its path as code. A link to a file as the agent's machine names it (`/data/workspace/…`) leads
- * nowhere for a reader, so it becomes a citation too. Code blocks keep their text, and so do code spans that hold more than a reference.
+ * nowhere for a reader, so it becomes a citation too, and one to a guide of its own (`/data/config/…`) the guide's
+ * name. Code blocks keep their text, and so do code spans that hold more than a reference.
  */
 export function codeReferencesAsCitations(text: string): string {
-  if (!text.includes('#[[') && !text.includes(MACHINE_CODE)) return text;
+  if (!text.includes('#[[') && !text.includes(MACHINE_DISK)) return text;
   return outsideFences(text, (line) =>
     line.replace(SPAN_OR_REFERENCE, (whole: string, ...found: Array<string | number | undefined>) => {
       const [, span, kind, target, words, wide, narrow, space, offset] = found as [string?, string?, string?, string?, string?, string?, string?, string?, number?];

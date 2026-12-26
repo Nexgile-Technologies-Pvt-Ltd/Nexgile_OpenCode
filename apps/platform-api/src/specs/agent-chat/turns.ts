@@ -1177,7 +1177,8 @@ async function sendToRunner(env: AgentChatEnv, deps: AgentChatTurnsDeps, target:
         if (err.message.includes(SPEC_AGENT_CHAT_CODE_COMING) && Date.now() < until) wait ??= tellWait(env, turn, again.repositories, 0)
         else if (err.message.includes(SPEC_AGENT_CHAT_NO_ROOM) && Date.now() < until) wait ??= tellWait(env, turn, again.repositories, 0, 'memory')
         else if (!SEND_BUSY.test(err.message) || ++busy >= SEND_BUSY_TRIES) throw err
-        await sleep(deps.busyRetryMs ?? SEND_BUSY_RETRY_MS)
+        // a turn that waits for memory may wait for minutes, beside others that wait too
+        await sleep((deps.busyRetryMs ?? SEND_BUSY_RETRY_MS) * (err.message.includes(SPEC_AGENT_CHAT_NO_ROOM) ? 3 : 1))
         if (self.stopped) throw err
         if (wait) request = await again.request()
       }

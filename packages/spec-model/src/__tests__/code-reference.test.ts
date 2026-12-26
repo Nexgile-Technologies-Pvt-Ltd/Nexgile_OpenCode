@@ -140,6 +140,9 @@ describe("a document's references in an answer of the agent", () => {
       ['[night plan.md](</data/workspace/acme/api/night plan.md>)', '[code:acme/api/night plan.md]'],
       ['[src](/data/workspace/acme/api/src/) and [the code](/data/workspace/acme/api)', '`acme/api/src` and the code'],
       ['[page](/data/workspace/acme/web/app/[slug]/page.tsx)', 'page'],
+      // its own guides
+      ['([Specs getting started](/data/config/docs/specs-getting-started.md), lines 47–56)', '(Specs getting started, lines 47–56)'],
+      ['[](file:///data/config/docs/a.md) [x](/data/workspace)', '`a.md` x'],
     ];
     for (const [text, expected] of cases) expect(codeReferencesAsCitations(text)).toBe(expected);
     const at = performance.now();
