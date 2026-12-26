@@ -17,6 +17,7 @@ import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { Spinner } from '@nexgile/ui'
+import { cn } from '@/lib/utils'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type {
   OpenTelemetrySettings,
@@ -484,27 +485,29 @@ export default function EnterpriseSettingsPage() {
             </>
           )}
           {managed && otelState && (
-            <SettingsRow label={t('settings.enterprise.otel.endpoint')}>
-              <span className="text-label-sm text-secondary break-all">
-                {otelState.effective.enabled ? `${otelState.effective.logsEndpoint ?? ''} (${otelState.effective.protocol})` : t('settings.enterprise.otel.statusOff')}
-              </span>
-            </SettingsRow>
+            <SettingsRow
+              label={t('settings.enterprise.otel.endpoint')}
+              description={otelState.effective.enabled ? `${otelState.effective.logsEndpoint ?? ''} (${otelState.effective.protocol})` : t('settings.enterprise.otel.statusOff')}
+            />
           )}
-          <SettingsRow label={t('settings.enterprise.otel.status')}>
-            <div className="flex items-center gap-2">
-              <span className="text-label-sm text-secondary" data-testid="otel-status">{statusText}</span>
-              {otelStatus?.enabled && (
-                <Button variant="secondary" size="md" onClick={handleTest} disabled={isTesting || isOtelDirty}>
-                  {isTesting ? <><Spinner />{t('settings.enterprise.otel.testing')}</> : t('settings.enterprise.otel.sendTest')}
-                </Button>
-              )}
-            </div>
+          {/* The status and the answer to a test can be a whole sentence: they stand under the label, where they wrap */}
+          <SettingsRow
+            label={t('settings.enterprise.otel.status')}
+            description={
+              <>
+                <span data-testid="otel-status">{statusText}</span>
+                {testMessage && (
+                  <span className={cn('block', testMessage.ok ? 'text-success' : 'text-destructive')} data-testid="otel-test-result">{testMessage.text}</span>
+                )}
+              </>
+            }
+          >
+            {otelStatus?.enabled && (
+              <Button variant="secondary" size="md" className="ml-3" onClick={handleTest} disabled={isTesting || isOtelDirty}>
+                {isTesting ? <><Spinner />{t('settings.enterprise.otel.testing')}</> : t('settings.enterprise.otel.sendTest')}
+              </Button>
+            )}
           </SettingsRow>
-          {testMessage && (
-            <SettingsRow label="">
-              <span className={testMessage.ok ? 'text-label-sm text-success' : 'text-label-sm text-destructive'} data-testid="otel-test-result">{testMessage.text}</span>
-            </SettingsRow>
-          )}
           {(isOtelDirty || otelError) && !managed && (
             <SettingsCardFooter>
               {otelError && <span className="mr-auto text-label-sm text-destructive">{otelError}</span>}

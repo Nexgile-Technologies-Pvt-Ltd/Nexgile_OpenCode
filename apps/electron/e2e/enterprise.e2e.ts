@@ -129,6 +129,21 @@ test('exports prompt content over OTLP/JSON only when content capture is turned 
 
   await openSettingsPage(window, 'Enterprise')
   await window.getByRole('switch', { name: 'Export agent activity' }).click()
+
+  // A collector that does not answer: the status is a long sentence and wraps beside the button, inside its card
+  await window.getByPlaceholder('http://localhost:4318').fill('http://127.0.0.1:9')
+  await window.getByRole('button', { name: 'Save' }).click()
+  await window.getByRole('button', { name: 'Send test event' }).click()
+  await expect(window.getByTestId('otel-test-result')).toContainText('The test event was not accepted')
+  const status = window.getByTestId('otel-status')
+  await expect(status).toContainText('Last error')
+  await status.scrollIntoViewIfNeeded()
+  const card = (await window.locator('[data-layout="settings-row"]').filter({ has: status }).boundingBox())!
+  const words = (await status.boundingBox())!
+  const button = (await window.getByRole('button', { name: 'Send test event' }).boundingBox())!
+  expect(words.x).toBeGreaterThanOrEqual(card.x)
+  expect(words.x + words.width).toBeLessThanOrEqual(button.x)
+
   await window.getByPlaceholder('http://localhost:4318').fill(collector.endpoint)
   await window.getByRole('radio', { name: 'HTTP/JSON' }).click()
   await window.getByRole('switch', { name: 'Include prompt and tool content' }).click()
