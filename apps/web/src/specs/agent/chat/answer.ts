@@ -98,6 +98,44 @@ function inline(text: string): AnswerInline[] {
   return out
 }
 
+/** Fences a model writes a table's data in: those of the Agents area (`datatable`, `spreadsheet`), and what it makes of them. */
+const DATA_FENCES = new Set(['datatable', 'spreadsheet', 'table'])
+
+/**
+ * The table a block of data stands for, as `{"title", "columns", "rows"}` (a column its name, or its key and label; a
+ * row its cells in order, or by key): this page has no data block of its own, so a person would read the JSON. Its title
+ * is a paragraph over it. Null when the text is anything else.
+ */
+function dataTable(text: string): AnswerBlock[] | null {
+  let data: unknown
+  try {
+    // a citation's placeholder holds a NUL, which a JSON string may only hold escaped
+    data = JSON.parse(text.replaceAll('\u0000', '\\u0000'))
+  } catch {
+    return null
+  }
+  const { title, columns, rows } = (data ?? {}) as Record<string, unknown>
+  if (!Array.isArray(columns) || columns.length === 0 || !Array.isArray(rows)) return null
+  const heads: { key: string; label: string }[] = []
+  for (const column of columns as unknown[]) {
+    const { key, label } = (typeof column === 'string' ? { key: column } : (column ?? {})) as Record<string, unknown>
+    if (typeof key !== 'string') return null
+    heads.push({ key, label: typeof label === 'string' ? label : key })
+  }
+  const cells: AnswerInline[][][] = []
+  for (const row of rows as unknown[]) {
+    if (row === null || typeof row !== 'object') return null
+    cells.push(
+      heads.map(({ key }, i) => {
+        const value: unknown = Array.isArray(row) ? row[i] : (row as Record<string, unknown>)[key]
+        return inline(value === null || value === undefined ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value))
+      }),
+    )
+  }
+  const table: AnswerBlock = { type: 'table', head: heads.map((h) => inline(h.label)), rows: cells }
+  return typeof title === 'string' && title.trim() !== '' ? [{ type: 'paragraph', content: inline(title) }, table] : [table]
+}
+
 /** An answer's text as blocks, its citations' markers as `citation` parts (by their index in `citations`). */
 export function answerBlocks(text: string, citations: readonly Pick<AgentChatCitation, 'marker'>[] = []): AnswerBlock[] {
   // a NUL typed by anyone is dropped, so only the placeholders below are read as citations (and the bar's of a table)
@@ -121,7 +159,9 @@ export function answerBlocks(text: string, citations: readonly Pick<AgentChatCit
       const code: string[] = []
       i++
       while (i < lines.length && !/^\s{0,3}```\s*$/.test(lines[i]!)) code.push(lines[i++]!)
-      blocks.push({ type: 'code', text: code.join('\n').replace(SLOT, ''), lang, closed: i < lines.length })
+      const table = i < lines.length && lang !== null && DATA_FENCES.has(lang) ? dataTable(code.join('\n')) : null
+      if (table) blocks.push(...table)
+      else blocks.push({ type: 'code', text: code.join('\n').replace(SLOT, ''), lang, closed: i < lines.length })
       continue
     }
     const found = tableFrom(lines, i, inline)

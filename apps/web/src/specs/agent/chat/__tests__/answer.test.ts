@@ -80,6 +80,34 @@ describe('the Markdown of an answer', () => {
     expect(html).toMatch(/<div class="overflow-x-auto[^"]*" tabindex="0" data-answer-table=""/i)
   })
 
+  test("a block of a table's data is drawn as that table, its title over it; other data stays as it is written", () => {
+    const cited = code('https://github.com/acme/app/blob/abc/src/quotas.ts#L32')
+    const data = `{"title": "Cases of **REQ-1**", "columns": ["Limit", "Side", "Cost"], "rows": [["500 events", "at", "475.00"], ["250 ${cited.marker}", 249, null]]}`
+    for (const fence of ['table', 'datatable']) {
+      expect(answerBlocks(`The cost:\n\n\`\`\`${fence}\n${data}\n\`\`\`\nThat is all.`, [cited])).toEqual([
+        { type: 'paragraph', content: [{ type: 'text', text: 'The cost:' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Cases of ' }, { type: 'strong', text: 'REQ-1' }] },
+        {
+          type: 'table',
+          head: [[{ type: 'text', text: 'Limit' }], [{ type: 'text', text: 'Side' }], [{ type: 'text', text: 'Cost' }]],
+          rows: [
+            [[{ type: 'text', text: '500 events' }], [{ type: 'text', text: 'at' }], [{ type: 'text', text: '475.00' }]],
+            [[{ type: 'text', text: '250 ' }, { type: 'citation', index: 0 }], [{ type: 'text', text: '249' }], []],
+          ],
+        },
+        { type: 'paragraph', content: [{ type: 'text', text: 'That is all.' }] },
+      ])
+    }
+    // the Agents area's own form: columns with a key and a label, rows by key
+    expect(answerBlocks('```datatable\n{"columns":[{"key":"a","label":"Name","type":"text"}],"rows":[{"a":"st2"}]}\n```')).toEqual([
+      { type: 'table', head: [[{ type: 'text', text: 'Name' }]], rows: [[[{ type: 'text', text: 'st2' }]]] },
+    ])
+    // not closed yet, not a table's data, not JSON, or JSON the answer shows as such
+    for (const text of [`\`\`\`table\n${data}`, '```table\n{"columns": [], "rows": []}\n```', '```table\n{"columns": ["a"], "rows": [1]}\n```', '```table\na | b\n```', '```json\n{"columns": ["a"], "rows": [["b"]]}\n```']) {
+      expect(answerBlocks(text).map((b) => b.type)).toEqual(['code'])
+    }
+  })
+
   test('code, a link and italics inside bold or italic words are drawn, not shown as they are typed', () => {
     const html = render(createElement(AnswerMarkdown, { text: '**`redeem(code)`**: takes *the `left` rest*, **see [the shop](https://shop.example/a) *now***', citations: [], place }))
     expect(html).toContain('<strong><code')
