@@ -290,6 +290,11 @@ describe('the library list', () => {
     expect(deprecated).toContain('Deprecated')
     expect(deprecated).not.toContain('For everyone')
     expect(deprecated).toContain(en('specs.skillsLibrary.list.notApproved'))
+    // Nothing loads a deprecated skill: its approved version is the last one that was in use
+    const approvedOnce = textOf(listView({ skills: [skill({ state: 'deprecated', approvedVersion: 2 })] }))
+    expect(approvedOnce).toContain('Version 2 was the last one in use')
+    expect(approvedOnce).not.toContain('Version 2 in use')
+    expect(textOf(listView({ skills: [skill({ approvedVersion: 2 })] }))).toContain('Version 2 in use')
   })
 
   test('empty: nothing published, nothing deprecated, nothing matches the search', () => {

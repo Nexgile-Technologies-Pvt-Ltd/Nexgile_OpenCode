@@ -64,7 +64,10 @@ function Row({ skill, orgSlug }: { skill: LibrarySkill; orgSlug: string }) {
       <p className="break-words text-label-sm text-foreground/80" data-library-description="">{skill.description || t('specs.skillsLibrary.noDescription')}</p>
       <p className="flex flex-wrap gap-x-3 gap-y-1 text-label-sm text-foreground/70">
         <span data-library-approved={skill.approvedVersion ?? ''}>
-          {skill.approvedVersion ? t('specs.skillsLibrary.list.approvedVersion', { version: skill.approvedVersion }) : t('specs.skillsLibrary.list.notApproved')}
+          {!skill.approvedVersion
+            ? t('specs.skillsLibrary.list.notApproved')
+            // Nothing loads a deprecated skill: its approved version is not in use
+            : t(skill.state === 'deprecated' ? 'specs.skillsLibrary.list.lastApprovedVersion' : 'specs.skillsLibrary.list.approvedVersion', { version: skill.approvedVersion })}
         </span>
         {skill.workspaceInstalls > 0 && <span data-library-workspaces={skill.workspaceInstalls}>{t('specs.skillsLibrary.list.workspaces', { count: skill.workspaceInstalls })}</span>}
       </p>

@@ -25124,6 +25124,7 @@
   "specs.skillsLibrary.intro_personalSpace": "Skills of your personal space: published from a desktop app or a cloud workspace, scanned, and approved before an agent loads them.",
   "specs.skillsLibrary.list.approvedVersion": "Version {{version}} in use",
   "specs.skillsLibrary.list.label": "Skills",
+  "specs.skillsLibrary.list.lastApprovedVersion": "Version {{version}} was the last one in use",
   "specs.skillsLibrary.list.notApproved": "No approved version yet",
   "specs.skillsLibrary.list.workspaces_one": "Installed in 1 cloud workspace",
   "specs.skillsLibrary.list.workspaces_other": "Installed in {{count}} cloud workspaces",
