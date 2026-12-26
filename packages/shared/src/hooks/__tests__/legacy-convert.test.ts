@@ -98,6 +98,22 @@ describe('hook ↔ entry', () => {
   });
 });
 
+describe('saving a hook whose file waits for more than the form shows', () => {
+  const existing = { id: 'no-proto', event: 'PreToolUse', matcher: { paths: ['**/*.proto'], excludeTools: ['Read'], modes: ['auto'] }, type: 'command', command: 'false' };
+  const save = (trigger: string, matcher?: string) => hookDefinitionToEntry('no-proto', { name: 'Protos are frozen', trigger, ...(matcher ? { matcher } : {}), action: { type: 'shell', command: 'false' } } as never, { scope: 'project', mode: 'form', platform: 'linux', existing }).entry.matcher;
+
+  it('keeps the paths of a tool hook, which would otherwise block every tool', () => {
+    expect(save('preToolUse')).toEqual(existing.matcher);
+    expect(save('preToolUse', 'Edit')).toEqual({ ...existing.matcher, tools: ['Edit'] });
+  });
+
+  it('writes its own field anew, and starts again for another event', () => {
+    expect(save('fileSave', 'src/**')).toEqual({ paths: ['src/**'], excludeTools: ['Read'], modes: ['auto'] });
+    expect(save('fileSave')).toEqual({ excludeTools: ['Read'], modes: ['auto'] });
+    expect(save('agentStop')).toEqual({ excludeTools: ['Read'], modes: ['auto'] });
+  });
+});
+
 describe('editing hooks.json as text', () => {
   const text = '{\n  // Team hooks\n  "version": 1,\n  "hooks": [\n    { "id": "a", "event": "Stop", "command": "true" }, // first\n    /* second */ { "id": "b", "event": "Stop", "command": "true" },\n  ],\n}\n';
 

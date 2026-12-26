@@ -35,7 +35,7 @@ import {
   type HookTrigger,
 } from '@nexgile/shared/hooks/types'
 import type { LoadedHook } from '../../../shared/types'
-import { confirmOptionsText, hookMatcherText, hookActionTypeName, hookEventLabel, hookTriggerHint, parseConfirmOptionsField, parseMatcherField, triggerTakesMatcher } from './hook-format'
+import { confirmOptionsText, hookMatcherRest, hookMatcherText, hookActionTypeName, hookEventLabel, hookTriggerHint, parseConfirmOptionsField, parseMatcherField, triggerTakesMatcher } from './hook-format'
 
 export interface HookFormDialogProps {
   open: boolean
@@ -106,6 +106,8 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
   const actionText = actionType === 'shell' ? command : prompt
   const canSave = name.trim().length > 0 && actionText.trim().length > 0 && !saving
   const confirmEditable = canHookTriggerConfirm(trigger)
+  // Kept as the file has it as long as the event stays the same (`hookDefinitionToEntry`)
+  const fileLimits = hook && hook.hook.trigger === trigger ? hookMatcherRest(t, hook).join(' · ') : ''
 
   /** The confirm block to save: edited for Agent Stop hooks, kept as it was for other triggers. */
   const confirmToSave = (): HookConfirm | undefined => {
@@ -211,6 +213,7 @@ export function HookFormDialog({ open, onOpenChange, workspaceId, workingDirecto
               />
             </Field>
           )}
+          {fileLimits && <p className="text-label-sm text-secondary">{t('hooks.form.fileLimits', { limits: fileLimits })}</p>}
           <Field id="hook-action" label={t('hooks.form.action')}>
             <Select value={actionType} onValueChange={(v) => setActionType(v as HookActionType)}>
               <SelectTrigger id="hook-action" aria-label={t('hooks.form.action')}>

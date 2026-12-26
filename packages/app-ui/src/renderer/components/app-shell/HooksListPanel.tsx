@@ -43,7 +43,7 @@ import { useHooksList } from '../hooks-panel/useHooksList'
 import { StarterHooksDialog } from '../hooks-panel/StarterHooksDialog'
 import { HookReviewDialog, HookStateBadge } from '../hooks-panel/HookReviewDialog'
 import { Button } from '@/components/ui/button'
-import { hookEventLabel, hookMatcherText } from '../hooks-panel/hook-format'
+import { hookEventLabel, loadedHookMatcherText } from '../hooks-panel/hook-format'
 import { navigate, routes } from '@/lib/navigate'
 import { HookMigrationReport } from '../hooks-panel/HookMigrationReport'
 
@@ -187,7 +187,7 @@ export function HooksListPanel({ workspaceId, workingDirectory, selected, onHook
   const hookRow = (hook: LoadedHook) => {
     const key = `${hook.scope}/${hook.id}`
     const enabled = pendingEnabled[key] ?? hook.hook.enabled
-    const matcher = hookMatcherText(hook.hook.matcher)
+    const matcher = loadedHookMatcherText(t, hook)
     return (
       <HookRow
         key={key}

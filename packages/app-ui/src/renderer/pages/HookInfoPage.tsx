@@ -20,7 +20,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Info_Alert, Info_Badge, Info_Page, Info_Section, Info_Table } from '@/components/info'
 import { HookFormDialog } from '@/components/hooks-panel/HookFormDialog'
-import { hookActionTypeName, hookEventLabel, hookFileOpens, hookMatcherText } from '@/components/hooks-panel/hook-format'
+import { hookActionTypeName, hookEventLabel, hookFileOpens, loadedHookMatcherText } from '@/components/hooks-panel/hook-format'
 import { formatShortRelativeTime } from '@/components/automations/utils'
 import { navigate, routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
@@ -139,6 +139,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
 
   const loaded = detail?.hook
   const def = loaded?.hook
+  const matcherText = loaded ? loadedHookMatcherText(t, loaded) : ''
   const fileScope = scope === 'project' || scope === 'global' ? scope : null
 
   const handleRun = async () => {
@@ -323,7 +324,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
                   </span>
                 </Info_Table.Row>
                 <Info_Table.Row label={t('hooks.detail.matcher')}>
-                  {def.matcher ? <span className="font-mono text-mono-ui">{hookMatcherText(def.matcher)}</span> : <span className="text-tertiary">{t('hooks.detail.matchAll')}</span>}
+                  {matcherText ? <span className="font-mono text-mono-ui">{matcherText}</span> : <span className="text-tertiary">{t('hooks.detail.matchAll')}</span>}
                 </Info_Table.Row>
                 <Info_Table.Row label={t('hooks.detail.action')}>
                   <span className="font-mono text-mono-ui">{hookActionTypeName(def.action.type)}</span>

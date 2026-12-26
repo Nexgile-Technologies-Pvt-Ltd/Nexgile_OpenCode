@@ -23,6 +23,7 @@ import { clampHookTimeout, hookMatcherList } from './schema.ts';
 import { splitShellWords } from './trust.ts';
 import {
   HOOK_TRIGGER_EVENT_NAMES,
+  hookFormMatcherPart,
   isFileHookTrigger,
   isTaskHookTrigger,
   isToolHookTrigger,
@@ -299,16 +300,18 @@ export function hookDefinitionToEntry(id: string, input: HookDefinitionInput | H
   }
   entry.id = id;
   // Keep the spelling an existing entry used for the same event (an alias stays an alias)
-  entry.event = typeof existing.event === 'string' && resolveHookEventName(existing.event) === event ? existing.event : event;
+  const sameEvent = typeof existing.event === 'string' && resolveHookEventName(existing.event) === event;
+  entry.event = sameEvent ? existing.event : event;
   entry.name = input.name.trim();
   if (input.description?.trim()) entry.description = input.description.trim().slice(0, 500);
   if (input.enabled === false) entry.enabled = false;
 
   // Matcher: the older trigger decides what its list means
   const matcher: Record<string, unknown> = { ...(isRecord(existing.matcher) ? existing.matcher : {}) };
-  delete matcher.paths;
-  delete matcher.tools;
-  delete matcher.subjects;
+  // Only the part that the form has a field for is written anew: a PreToolUse hook that waits for `**/*.proto` alone would
+  // otherwise block every tool after its name was changed. Another event reads these parts differently, so there they go.
+  const field = hookFormMatcherPart(trigger);
+  for (const part of ['paths', 'tools', 'subjects'] as const) if (!sameEvent || part === field) delete matcher[part];
   const list = hookMatcherList(input.matcher);
   if (isFileHookTrigger(trigger)) {
     if (list.length) matcher.paths = list;

@@ -91,6 +91,8 @@ function nodePrompt(input: SpecRunPlanInput, task: SpecTask): string {
   lines.push(
     '',
     'Only do this task: other tasks run in parallel sessions, so do not implement them and do not edit tasks.md (its status is updated for you).',
+    // Permanent deletion asks in every permission mode, so one `rm -rf "$tmp"` stopped a run until somebody looked
+    'Nobody may be watching this run. Deleting a file asks a person and the run waits for the answer, so do not delete the temporary files you make: put them in the system\'s temp folder and leave them there.',
     'Write or update tests for what you change and run them. Finish with a short summary of what you changed and how you verified it.',
   );
   return lines.join('\n');

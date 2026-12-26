@@ -6,9 +6,11 @@ import {
   HOOK_TRIGGER_EVENT_NAMES,
   TASK_HOOK_TRIGGERS,
   TOOL_HOOK_TRIGGERS,
+  hookFormMatcherPart,
   type HookAction,
   type HookConfirmOption,
   type HookTrigger,
+  type LoadedHook,
 } from '@nexgile/shared/hooks/types'
 import type { HookScope } from '../../../shared/types'
 
@@ -35,6 +37,25 @@ export function hookEventLabel(trigger: HookTrigger): string {
 export function hookMatcherText(matcher: string | string[] | undefined): string {
   if (matcher === undefined) return ''
   return Array.isArray(matcher) ? matcher.join(', ') : matcher
+}
+
+/**
+ * What the hook's file asks for beside the form's own matcher field: the paths of a tool hook, tools it leaves out,
+ * modes. The form has no field for them, so they are named next to it (a hook for `**\/*.proto` alone read "Everything").
+ */
+export function hookMatcherRest(t: TFunction, hook: Pick<LoadedHook, 'hook' | 'entry'>): string[] {
+  const matcher = hook.entry?.matcher
+  if (!matcher) return []
+  const field = hookFormMatcherPart(hook.hook.trigger)
+  const rest = (['tools', 'subjects', 'paths'] as const).filter(part => part !== field && matcher[part]?.length).map(part => matcher[part]!.join(', '))
+  if (matcher.excludeTools?.length) rest.push(t('hooks.detail.matchNotTools', { tools: matcher.excludeTools.join(', ') }))
+  if (matcher.modes?.length) rest.push(t('hooks.detail.matchModes', { modes: matcher.modes.join(', ') }))
+  return rest
+}
+
+/** Everything a loaded hook waits for as one line; empty when it runs at every such event. */
+export function loadedHookMatcherText(t: TFunction, hook: Pick<LoadedHook, 'hook' | 'entry'>): string {
+  return [hookMatcherText(hook.hook.matcher), ...hookMatcherRest(t, hook)].filter(Boolean).join(' · ')
 }
 
 /** A comma-separated matcher field as the file's `matcher` (string for one entry, list for several). */

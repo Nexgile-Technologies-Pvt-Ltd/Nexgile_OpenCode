@@ -205,6 +205,14 @@ export const DEFAULT_HOOK_TIMEOUT_SECONDS = 60;
 export const MIN_HOOK_TIMEOUT_SECONDS = 1;
 export const MAX_HOOK_TIMEOUT_SECONDS = 900;
 
+/** The part of a hooks.json `matcher` that the form writes for this trigger; undefined when its field is hidden. */
+export function hookFormMatcherPart(trigger: HookTrigger): 'paths' | 'tools' | 'subjects' | undefined {
+  if (isFileHookTrigger(trigger)) return 'paths';
+  if (isToolHookTrigger(trigger)) return 'tools';
+  // Session Start has no field; its `new` is always written
+  return isTaskHookTrigger(trigger) || trigger === 'sessionStart' ? 'subjects' : undefined;
+}
+
 /** A hook file after validation, with defaults applied. */
 export interface HookDefinition {
   version: number;

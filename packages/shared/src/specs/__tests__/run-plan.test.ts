@@ -33,6 +33,8 @@ describe('buildSpecRunPlan', () => {
     expect(plan.nodeToTask).toEqual({ 'task-2': '2', 'task-3': '3', 'task-4': '4' });
     expect(plan.spec.nodes[0]!.prompt).toContain('Add the /notes endpoint');
     expect(plan.spec.nodes[0]!.prompt).toContain('1.1');
+    // A deletion asks at every permission level: `rm -rf "$tmp"` after a test stopped the run until somebody looked
+    expect(plan.spec.nodes[0]!.prompt).toContain('do not delete the temporary files you make');
     expect(plan.spec.cwd).toBe('/p');
     expect(TaskSpecSchema.safeParse(plan.spec).success).toBe(true);
     expect(validateTaskInput(plan.spec).valid).toBe(true);

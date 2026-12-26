@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { HOOK_TRIGGERS } from '@nexgile/shared/hooks/types'
-import { confirmOptionValue, confirmOptionsText, hookActionTypeName, hookEventLabel, hookFileOpens, hookTriggerHint, parseConfirmOptionsField, triggerTakesMatcher } from '../hook-format'
+import { confirmOptionValue, confirmOptionsText, hookActionTypeName, hookEventLabel, hookFileOpens, hookMatcherRest, hookTriggerHint, loadedHookMatcherText, parseConfirmOptionsField, triggerTakesMatcher } from '../hook-format'
 
 describe('confirm options field (E7-5)', () => {
   it('parses labels, Label=value pairs and drops duplicates', () => {
@@ -71,5 +71,24 @@ describe('the file of a hook', () => {
 
   it('opens in a cloud workspace only when it is in the folder: the runner refuses its own settings files', () => {
     expect((['project', 'global', 'automation'] as const).map(scope => hookFileOpens(scope, true))).toEqual([true, false, false])
+  })
+})
+
+describe('what a hook waits for', () => {
+  const t = ((key: string, values?: Record<string, string>) => `${key.split('.').pop()} ${Object.values(values ?? {}).join()}`.trim()) as never
+  const loaded = (trigger: string, matcher: object, form?: string) => ({ hook: { trigger, ...(form ? { matcher: form } : {}) }, entry: { matcher } }) as never
+
+  it('names the paths, the left out tools and the modes that the form has no field for', () => {
+    // "Protos are frozen", PreToolUse for `**/*.proto`, read "Matcher: Everything"
+    expect(loadedHookMatcherText(t, loaded('preToolUse', { paths: ['**/*.proto'] }))).toBe('**/*.proto')
+    expect(loadedHookMatcherText(t, loaded('preToolUse', { tools: ['Edit'], paths: ['a/**', 'b/**'], excludeTools: ['Bash'], modes: ['plan'] }, 'Edit')))
+      .toBe('Edit · a/**, b/** · matchNotTools Bash · matchModes plan')
+    expect(hookMatcherRest(t, loaded('agentStop', { modes: ['auto'] }))).toEqual(['matchModes auto'])
+  })
+
+  it('does not repeat the form\'s own field, nor the "new" that Session Start always has', () => {
+    expect(loadedHookMatcherText(t, loaded('fileSave', { paths: ['**/*.py'] }, '**/*.py'))).toBe('**/*.py')
+    expect(hookMatcherRest(t, loaded('sessionStart', { subjects: ['new'] }))).toEqual([])
+    expect(loadedHookMatcherText(t, loaded('preToolUse', {}))).toBe('')
   })
 })
