@@ -75,6 +75,11 @@ test('OpenAI Compatible sends custom headers, the Host header and the reasoning 
   await window.getByTestId('custom-header-value-1').fill('x')
   await window.getByTestId('provider-finish').click()
   await expect(window.getByText(/not a valid header name/i)).toBeVisible()
+  // So is a value that no request can carry, with the place to look at (#1803)
+  await window.getByTestId('custom-header-name-1').fill('X-Key')
+  await window.getByTestId('custom-header-value-1').fill('a “b”')
+  await window.getByTestId('provider-finish').click()
+  await expect(window.getByText('The value of "X-Key" cannot be sent: a header has no line breaks, curly quotes, emoji or letters of other alphabets. Look at character 3.')).toBeVisible()
   await window.getByRole('button', { name: 'Remove header' }).nth(1).click()
 
   await window.getByLabel('Use custom Host header').check()

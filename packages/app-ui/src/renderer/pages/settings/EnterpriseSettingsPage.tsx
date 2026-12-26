@@ -45,6 +45,7 @@ import {
   SettingsSegmentedControl,
 } from '@/components/settings'
 import { exportErrorText } from './otel-error-text'
+import { parseLines, unreadableLine, unsendableHeader } from './otel-lines'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -71,24 +72,6 @@ const EMPTY_OTEL_FORM: OtelForm = {
   headers: '',
   includeContent: false,
   resourceAttributes: '',
-}
-
-/** The name and the value of a line, or null for one that has no name before the separator. */
-function parseLine(line: string, separator: ':' | '='): [string, string] | null {
-  const at = line.indexOf(separator)
-  const key = at < 0 ? '' : line.slice(0, at).trim()
-  return key ? [key, line.slice(at + 1).trim()] : null
-}
-
-/** "Key: value" lines (headers) or "key=value" lines (attributes) into a record. */
-export function parseLines(text: string, separator: ':' | '='): Record<string, string> {
-  return Object.fromEntries(text.split('\n').flatMap((line) => { const read = parseLine(line, separator); return read ? [read] : [] }))
-}
-
-/** The number of the first line that `parseLines` would leave out although something is written there; null when it reads all. */
-export function unreadableLine(text: string, separator: ':' | '='): number | null {
-  const at = text.split('\n').findIndex((line) => line.trim() !== '' && !parseLine(line, separator))
-  return at < 0 ? null : at + 1
 }
 
 function formatLines(record: Record<string, string> | undefined, separator: ': ' | '='): string {
@@ -366,6 +349,11 @@ export default function EnterpriseSettingsPage() {
     const attribute = unreadableLine(otelForm.resourceAttributes, '=')
     if (header !== null || attribute !== null) {
       setOtelError(header !== null ? t('settings.enterprise.otel.errorHeaderLine', { line: header }) : t('settings.enterprise.otel.errorAttributeLine', { line: attribute }))
+      return
+    }
+    const unsendable = unsendableHeader(otelForm.headers)
+    if (unsendable) {
+      setOtelError(t(unsendable.character === 0 ? 'settings.enterprise.otel.errorHeaderName' : 'settings.enterprise.otel.errorHeaderValue', unsendable))
       return
     }
     setOtelError(undefined)

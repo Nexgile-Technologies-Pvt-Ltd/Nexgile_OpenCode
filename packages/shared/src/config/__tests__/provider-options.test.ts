@@ -9,6 +9,7 @@ import {
   bedrockRuntimeEndpoint,
   connectionModelContextWindow,
   endpointRequestHeaders,
+  unsendableHeaderCharacter,
   isCodestralModel,
   isOllamaUrl,
   isValidVpcEndpoint,
@@ -163,6 +164,15 @@ describe('endpoint helpers', () => {
     expect(endpointRequestHeaders({ headers: { 'X-Team': 'a', 'Bad Name': 'b', 'X-Inject': 'a\r\nb' }, hostHeader: 'api.internal' }))
       .toEqual({ 'X-Team': 'a', Host: 'api.internal' })
     expect(endpointRequestHeaders({})).toBeUndefined()
+  })
+
+  it('names the place of a character that no header can hold (#1803)', () => {
+    expect(unsendableHeaderCharacter('Bearer “abc”')).toBe(8)
+    // An emoji before it counts as one character, as a person counts
+    expect(unsendableHeaderCharacter('🎁')).toBe(1)
+    expect(unsendableHeaderCharacter('a\nb')).toBe(2)
+    expect(unsendableHeaderCharacter('Köln\t~')).toBeNull()
+    expect(unsendableHeaderCharacter('')).toBeNull()
   })
 
   it('recognizes Ollama and normalizes num_ctx', () => {

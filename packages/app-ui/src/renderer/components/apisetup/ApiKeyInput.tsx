@@ -92,6 +92,7 @@ import {
   isValidVpcEndpoint,
   normalizeNumCtx,
   parseProviderOrder,
+  unsendableHeaderCharacter,
   validateBedrockArn,
   zaiEntrypointBaseUrl,
   zaiEntrypointForUrl,
@@ -681,9 +682,14 @@ export function ApiKeyInput({
   const withEndpointOptions = (endpoint: CustomEndpointConfig | undefined): CustomEndpointConfig | undefined | null => {
     if (!endpoint || endpoint.api !== 'openai-completions' || activePreset !== 'custom') return endpoint
     const rows = compatOptions.headers.filter(row => row.name.trim() || row.value.trim())
-    const badRow = rows.find(row => !isValidHeaderName(row.name.trim()) || /[\r\n]/.test(row.value))
+    const badRow = rows.find(row => !isValidHeaderName(row.name.trim()))
     if (badRow) {
       setOptionsError(t('apiSetup.provider.invalidHeaderName', { name: badRow.name.trim() || '…' }))
+      return null
+    }
+    const unsendable = rows.find(row => unsendableHeaderCharacter(row.value) !== null)
+    if (unsendable) {
+      setOptionsError(t('apiSetup.provider.invalidHeaderValue', { name: unsendable.name.trim(), character: unsendableHeaderCharacter(unsendable.value) }))
       return null
     }
     const ctx = numCtx.trim()

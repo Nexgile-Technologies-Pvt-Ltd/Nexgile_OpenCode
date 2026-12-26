@@ -23,6 +23,7 @@ import { resolveConfigDir } from '../config/paths.ts'
 import type { CredentialId, StoredCredential } from '../credentials/types.ts'
 import type { McpCatalogEntry, McpEntryInput, McpInstallScope } from '../catalog/types.ts'
 import type { PluginMcpServerEntry } from '../plugins/types.ts'
+import { headerValueProblem } from '../sources/header-value.ts'
 import type { FolderSourceConfig } from '../sources/types.ts'
 import { addServerToMcpConfig, getUserMcpConfigPath, readMcpConfig, readRawServerEntry, removeServerFromMcpConfig } from './index.ts'
 import { carryProjectMcpApproval, getProjectMcpConfigPath, mainCheckoutFolder, readProjectMcpState } from './project-files.ts'
@@ -182,7 +183,7 @@ export function marketplaceInputs(entry: McpCatalogEntry): McpEntryInput[] {
 /**
  * The mcp.json entry for a catalog entry and the values the user gave. Plain values go into
  * the entry (`env` or `headers`), secret ones into the returned secrets. Throws when a
- * required value is missing.
+ * required value is missing, or when a header's value holds a character that no header can hold.
  */
 export function buildMarketplaceEntry(entry: McpCatalogEntry, values: Record<string, string>): { entry: PluginMcpServerEntry; secrets: McpServerSecrets } {
   const env: Record<string, string> = { ...(entry.mcp.env ?? {}) }
@@ -198,7 +199,12 @@ export function buildMarketplaceEntry(entry: McpCatalogEntry, values: Record<str
     if (input.kind === 'env') {
       if (input.isSecret) secrets.env[input.name] = value
       else env[input.name] = value
-    } else if (input.isSecret) {
+      continue
+    }
+    // Said here: the server would only be "not reachable", with an error that names no value (#1803)
+    const problem = headerValueProblem(value)
+    if (problem) throw new Error(`${input.name}: ${problem}`)
+    if (input.isSecret) {
       secrets.headers[input.name] = value
     } else {
       headers[input.name] = value

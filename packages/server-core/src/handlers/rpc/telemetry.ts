@@ -3,6 +3,7 @@
  */
 
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { isValidHeaderName, unsendableHeaderCharacter } from '@nexgile/shared/config/provider-options'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import type {
   OpenTelemetrySettings,
@@ -45,6 +46,8 @@ export function registerTelemetryHandlers(server: RpcServer, _deps: HandlerDeps)
     if (normalized.enabled) {
       const problem = validateOtlpEndpoint(normalized.endpoint)
       if (problem) throw new Error(problem === 'missing' ? 'An OTLP endpoint is required' : 'The endpoint must be an http:// or https:// URL')
+      const header = Object.entries(normalized.headers ?? {}).find(([name, value]) => !isValidHeaderName(name) || unsendableHeaderCharacter(value) !== null)
+      if (header) throw new Error(`The header "${header[0]}" cannot be sent: a header has no line breaks, curly quotes, emoji or letters of other alphabets.`)
     }
     const { setOpenTelemetrySettings } = await import('@nexgile/shared/config/storage')
     setOpenTelemetrySettings(normalized)

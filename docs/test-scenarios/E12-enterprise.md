@@ -54,6 +54,7 @@ Test scenarios for issues #79 to #82. See [README.md](README.md) for how to run 
 | 80.1 | Export agent activity over OTLP/protobuf without prompt content | Collector receives logs, traces, metrics; no content | e2e enterprise › exports agent activity… (CW-72) |
 | 80.2 | Content capture on, OTLP/JSON | Content exported, truncated | e2e enterprise › exports prompt content over OTLP/JSON… (CW-72) |
 | 80.3 | Corner: collector down, 4xx, retryable 5xx, queue full | Retries 5xx, drops 4xx with an error, survives network errors, bounded queue | unit otlp.test.ts › retries retryable statuses… / does not retry a 400… / survives a network error / bounds the queue |
+| 80.4 | Corner: a header with a curly quote, an emoji or a letter of another alphabet, or a name with a space (#1803) | Save refuses it and names the line and the place; the same for a custom header of an endpoint, a key of a decision model and a header value of the MCP store | unit otel-lines.test.ts, provider-options.test.ts, resolve.test.ts, mcp-install.test.ts › refuses a header value that no request can carry… |
 
 **End-to-end tests (real app)**
 
