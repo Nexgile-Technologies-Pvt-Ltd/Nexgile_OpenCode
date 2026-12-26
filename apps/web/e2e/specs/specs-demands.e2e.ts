@@ -454,6 +454,9 @@ test('the controls of a standard: made by hand without its text, not relevant wi
 
   await page.locator('[data-demand-add]').click()
   const add = dialog(page, 'add-demand')
+  // nothing is copied from the standard: the dialog asks for the place, and says nothing of sections there are none of
+  await expect(add).toContainText(en('specs.controls.add.placeHint'))
+  await expect(add).not.toContainText(en('specs.demands.add.intro'))
   await add.locator('[data-demand-add-text]').fill('Annex A.8.2')
   await add.locator('[data-demand-add-number]').fill('A.8.2')
   await add.locator('[data-demand-add-title]').fill('Privileged access rights')

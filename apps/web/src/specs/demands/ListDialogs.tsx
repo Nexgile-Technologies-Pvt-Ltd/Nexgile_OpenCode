@@ -259,7 +259,7 @@ export function DeleteListDialog({ client, orgId, projectId, list, isOrganisatio
 }
 
 /** A demand the reading missed: with a section, its words are looked for there and stored as the file has them. */
-export function AddDemandDialog({ client, orgId, projectId, listId, section, onClose, onAdded }: DialogProps & { listId: string; section: Pick<DemandSection, 'id' | 'title'> | null; onAdded(): void }) {
+export function AddDemandDialog({ client, orgId, projectId, listId, section, hasFiles = true, onClose, onAdded }: DialogProps & { listId: string; section: Pick<DemandSection, 'id' | 'title'> | null; hasFiles?: boolean; onAdded(): void }) {
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useOneAction(demandsProblem)
@@ -275,12 +275,13 @@ export function AddDemandDialog({ client, orgId, projectId, listId, section, onC
   const wrongNumber = characters(number.trim()) > L.numberChars ? t('specs.demands.add.numberTooLong', { max: L.numberChars }) : null
   const wrongTitle = characters(title.trim()) > L.titleChars ? t('specs.demands.add.titleTooLong', { max: L.titleChars }) : null
   const textSaid = tried ? wrongText : null
-  const hint = section ? t('specs.demands.add.fromSection') : null
+  // SCP-7: a list without a file is a standard whose text nobody may copy: its place is said instead of its words
+  const hint = section ? t('specs.demands.add.fromSection') : hasFiles ? null : t('specs.controls.add.placeHint')
   return (
     <SettingsDialog
       name="add-demand"
       title={section ? t('specs.demands.add.titleIn', { section: section.title }) : t('specs.demands.add.title')}
-      description={section ? undefined : <p>{t('specs.demands.add.intro')}</p>}
+      description={section || !hasFiles ? undefined : <p>{t('specs.demands.add.intro')}</p>}
       busy={busy}
       wide="lg"
       onClose={onClose}

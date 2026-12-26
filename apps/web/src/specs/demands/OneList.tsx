@@ -536,7 +536,7 @@ export function OneList({ org, at, client, list, me, mayEdit, mayManage, mayLimi
           }}
         />
       )}
-      {dialog === 'add' && <AddDemandDialog {...common} listId={list.id} section={null} onAdded={() => changed(t('specs.demands.add.done'))} />}
+      {dialog === 'add' && <AddDemandDialog {...common} listId={list.id} section={null} hasFiles={list.sections.total > 0} onAdded={() => changed(t('specs.demands.add.done'))} />}
       {dialog === 'rules' && (
         <ConfirmDialog
           name="read-demands"

@@ -12535,6 +12535,7 @@
   "specs.contracts.view.label": "Views of the API contract",
   "specs.contracts.view.read": "Read",
   "specs.contracts.view.source": "Source",
+  "specs.controls.add.placeHint": "When its text may not be copied, write only where it stands, for example “Annex A.8.24”.",
   "specs.controls.answer.notRelevant": "Not relevant",
   "specs.controls.answer.reasonHint": "Not relevant needs a reason. A control without it is left as it is.",
   "specs.controls.answer.relevant": "Relevant",
