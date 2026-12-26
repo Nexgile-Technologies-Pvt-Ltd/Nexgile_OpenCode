@@ -834,8 +834,12 @@ describe('the gateway can check nothing', () => {
     return [typeof result === 'string' ? result : result.kind, last?.role === 'tool' ? last.text : null, new Set(gateway.requests.map(({ requestKey }) => requestKey)).size, answers.length]
   }
 
-  test('at the first try nothing had left, and the model may ask later', async () => {
-    expect(await heard('book-refund', [away])).toEqual(['done', expect.stringMatching(/^Refused \(unavailable\).*\nNothing happened\.$/s), 1, 0])
+  test('at the first try nothing had left: it is asked for again, for five minutes. Then the model hears it and may ask later', async () => {
+    expect(await heard('book-refund', [away, away, booked])).toEqual(['done', expect.stringContaining('booked'), 1, 0])
+    const [result, told, requests, left] = await heard('book-refund', Array.from({ length: 30 }, () => away))
+    expect([result, told, requests]).toEqual(['done', expect.stringMatching(/^Refused \(unavailable\).*\nNothing happened\.$/s), 1])
+    // 10, 20 and 40 seconds and then every minute, each up to half shorter
+    expect(30 - Number(left)).toBeWithin(8, 14)
   })
 
   test('after a try that may have sent it, the model does not hear that nothing happened: the same request is asked again', async () => {
@@ -875,7 +879,8 @@ describe('the gateway can check nothing', () => {
   })
 
   test('a read has done nothing in any case', async () => {
-    expect(await heard('get-invoice', [ended, away])).toEqual(['done', expect.stringContaining('Refused (unavailable)'), 1, 0])
+    expect(await heard('get-invoice', [ended, away, booked])).toEqual(['done', expect.stringContaining('booked'), 1, 0])
+    expect((await heard('get-invoice', [ended, ...Array.from({ length: 30 }, () => away)])).slice(0, 2)).toEqual(['done', expect.stringContaining('Refused (unavailable)')])
   })
 })
 

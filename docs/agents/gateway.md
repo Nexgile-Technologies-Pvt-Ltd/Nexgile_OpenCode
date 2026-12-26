@@ -95,9 +95,20 @@ An `unknown` attempt is looked at again after 15 minutes, 1, 4, 16 and 64 hours.
 When many cases run at once, a business system says "too many calls" (HTTP 429), and often how long to wait. That is no refusal. It has looked at nothing, so nothing happened, and nothing is known about a record:
 
 - **An action whose system takes our key** goes once more with the same key, after the pause that the system asks for: three times at most, for no pause above 5 seconds, and only while the call has time for an answer ([HTTP](http.md#what-is-known-after-a-call), [MCP](mcp.md#what-a-tool-answers)). To a system without a key nothing is sent again by itself.
-- **Then it is `failed`** with the code `too_many_calls`, and may be asked again. Write `retry: { attempts: 3, wait: 10s, errors: before_effect }` at a [step `action`](package-format.md#the-kinds-of-steps), as the templates do. The step is tried again when it is proven that nothing has happened, and never after a no of the system. A yes that a person gave still counts.
-- **An agent** hears nothing of it for 100 seconds: its call is made again after 10, 30 and 60 seconds. Without what it wanted to read it would decide with less.
-- **The second look** at the data behind an action was not possible. So nobody hears that a record is gone. Nothing is done, and the action may be asked again.
+- **Then the case waits.** The step does its read or its action again after 10, 20, 40 and 60 seconds, and after that every 60 seconds, for up to an hour. Each pause is up to half shorter, by chance, so that cases that were sent away together do not come back together. None of this counts as an attempt of `retry`, so a system that takes 100 calls in a minute gets 1,000 cases done in a while, and nobody has to look at them. The page of the run says what the step waits for and until when. The record says "too many calls" once for an action, however often it was sent away.
+- **The case stays in hand while it waits.** A person can cancel it, its `deadline` and the one of the step hold, it goes on after a restart, and a yes that a person gave still counts. Each attempt looks at the limits and the data anew.
+- **After an hour it is `failed`** with the code `too_many_calls`. Then `retry` and `on_failure` of the step decide.
+- **An agent** waits in the same way and as long. Without what it wanted to read it would decide with less, so the model hears of it only after the hour.
+- **The second look** at the data behind an action was not possible. So nobody hears that a record is gone. Nothing is done, and the run waits until the look is possible.
+
+### When a system is away
+
+A system that is started again, or whose proxy answers 502, 503 or 504 in its place, is away for some minutes. Every case that needs it in these minutes fails unless its package waits:
+
+- **A step `read` or `action`** has `retry: { attempts: 6, wait: 10s, errors: any_error }`, for an action `errors: before_effect`. The pause doubles each time, so that is five minutes. The templates and the example `refund` do so. An action is tried again only when it is proven that nothing has happened, and never after a no of the system.
+- **An agent** asks again for five minutes by itself, with the same pauses as above, when nobody answered its read (`not_reachable`, `connection_lost`, `no_answer`, `system_away`), its action never left, or the second look at the data behind it had no answer (`unavailable`). Then the model hears of it. An error that the system itself answered (500) it hears at once, because the same question often has the same answer.
+- **For longer**, such as maintenance at night, a package writes more: `attempts: 10, wait: 1m` is four hours, and no pause is above one hour. An operator who knows of it before can [pause the connection](stops.md#how-to-stop-something). Then each step waits until the stop is taken away, and no attempt is used.
+- **What a package says then** has to be true: nobody could read the invoice. That there is none, nobody knows.
 
 ### When our own database is away
 

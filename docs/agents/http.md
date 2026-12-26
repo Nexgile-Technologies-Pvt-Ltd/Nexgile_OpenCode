@@ -87,7 +87,7 @@ key_sent_as: { header: Idempotency-Key }
 | Every other one from 400 to 499, but 407, 408 and 425 | refused | refused |
 | No address for the name, nobody listens, a certificate that is not trusted, a proxy that lets nothing through | not sent | not sent |
 | The time was over before the call left | not sent | not sent |
-| The time was over, the connection broke, the answer was cut, 408, 425, 500 to 599 | not known | not known |
+| The time was over, the connection broke, the answer was cut, 408, 425, 500 to 599 | not known. After 502, 503 and 504 with the code `system_away`: [a step or an agent asks again](gateway.md#when-a-system-is-away) | not known |
 | 307 and 308 | refused; the same host is asked again | refused |
 | 301, 302 and 303 | refused; the same host is asked again | not known |
 

@@ -71,9 +71,13 @@ At the end, [agents/compare.ts](agents/compare.ts) puts what the Runtime says ab
 `agents/as-tested.integration.ts` runs each test of the example `refund` alone, and then eight copies of each at the same
 time: three real programs on one database, one made-up finance system that loses answers, is late, fails and takes no
 more calls, and a program that is killed in the middle. Every copy has to end as the test alone did: the same steps, the
-same rows of the rules, the same questions to people, the same words to the customer and the same books. It takes half a
-minute with `bun run test:platform infra/load/agents/as-tested`; `COPIES=60` runs more of them. One test is left out: it
-waits two days for an answer that nobody gives, and here the clock is the real one.
+same rows of the rules, the same questions to people, the same words to the customer and the same books. Then eight more
+of each run while the finance system takes only 60 calls in five seconds and sends the others away. It takes two minutes
+with `bun run test:platform infra/load/agents/as-tested`; `COPIES=40` runs more of them. One test is left out: it waits
+two days for an answer that nobody gives, and here the clock is the real one.
+
+`agents/templates-as-tested.integration.ts` does the first half with the five templates, three copies of each test.
+`agents/as-tested.ts` is what both share: another package needs its files and what goes wrong.
 
 ### The Agent Runtime when things go wrong
 

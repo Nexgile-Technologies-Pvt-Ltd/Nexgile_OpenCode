@@ -33,8 +33,13 @@ import { TOOL_OPTIONS } from './steps.ts'
 const MOST_APPROVALS = 5
 /** For so long the model hears nothing of a system that does not answer. No `retry` of the package holds for a call that an agent has thought of. */
 const LONGEST_AWAY_MS = 300_000
-/** How long a call that has failed waits for its system, all its pauses together. Another failure will not pass by itself. */
-const longestWaitMs = (code: string): number => (code === TOO_MANY_CALLS ? LONGEST_BUSY_MS : NOBODY_ANSWERED.has(code) ? LONGEST_AWAY_MS : 0)
+/** How long a call waits for its system, all its pauses together. Another failure, and a no, will not pass by themselves. */
+function longestWaitMs(result: ActionResult): number {
+  // the second look at the data behind an action, or another check of it, gave no answer
+  if (result.kind === 'refused') return result.code === 'unavailable' ? LONGEST_AWAY_MS : 0
+  if (result.kind !== 'failed') return 0
+  return result.code === TOO_MANY_CALLS ? LONGEST_BUSY_MS : NOBODY_ANSWERED.has(result.code) ? LONGEST_AWAY_MS : 0
+}
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
@@ -132,7 +137,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false }: 
       // An earlier try of this call may have sent it, and a gateway that can check nothing does not know that. "Nothing happened" could be wrong
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new (result.isAway ? NotNow : Error)(`[${result.code}] ${result.message}`)
       if (result.kind === 'refused' && result.isAway) return { kind: 'away', ms: 0 }
-      if (result.kind === 'failed' && waitedMs < longestWaitMs(result.code)) return { kind: 'later', ms }
+      if (waitedMs < longestWaitMs(result)) return { kind: 'later', ms }
       const stop = result.kind === 'refused' && result.code === 'stopped' ? await holding() : null
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
       if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access' || result.kind === 'needs_worker') return { ...result, ms }
