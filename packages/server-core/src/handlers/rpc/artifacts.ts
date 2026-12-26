@@ -357,10 +357,10 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     async (ctx, workspaceId: string, request: ArtifactAskToChangeRequest): Promise<ArtifactAskToChangeResult> => {
       const workspace = workspaceOf(workspaceId)
       const selection = parseArtifactSelection(request?.selection)
-      if (!selection) throw new Error('Select part of the artifact first.')
+      if (!selection) throw new Error('Select part of the creation first.')
       const instruction = parseSelectionInstruction(request?.instruction)
       if (!instruction) throw new Error('Say what to change, in at most 2,000 characters.')
-      if (typeof request.id !== 'string' || !isArtifactId(request.id)) throw new Error('There is no such artifact.')
+      if (typeof request.id !== 'string' || !isArtifactId(request.id)) throw new Error('There is no such creation.')
       const version = await service.getVersion(workspace, request.id, typeof request.version === 'number' ? request.version : undefined)
       if ('error' in version) throw new Error(`Version ${version.version} of "${version.config.name}" cannot be read.`)
       const { config } = version
@@ -457,7 +457,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   ): Promise<ArtifactCommentsSent> {
     if (comments.length === 0) return { sent: 0, sentTo: null }
     let config = await service.get(workspace, id)
-    if (!config) throw new Error('There is no such artifact.')
+    if (!config) throw new Error('There is no such creation.')
     assertWritable(config.type)
     const beside = fromSessionId && config.owner.kind === 'user' && (await deps.sessionManager.getSession(fromSessionId)) ? fromSessionId : undefined
     let destination = commentDestinationOf(config, beside)
@@ -523,11 +523,11 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     RPC_CHANNELS.artifacts.ADD_COMMENT,
     async (ctx, workspaceId: string, request: { id?: unknown; fromSessionId?: unknown } & Record<string, unknown>): Promise<ArtifactCommentAdded> => {
       const workspace = workspaceOf(workspaceId)
-      if (typeof request?.id !== 'string' || !isArtifactId(request.id)) throw new Error('There is no such artifact.')
+      if (typeof request?.id !== 'string' || !isArtifactId(request.id)) throw new Error('There is no such creation.')
       const parsed = parseCommentInput(request)
       if (!parsed.ok) throw new Error(parsed.error)
       const current = await service.get(workspace, request.id)
-      if (!current) throw new Error('There is no such artifact.')
+      if (!current) throw new Error('There is no such creation.')
       assertWritable(current.type)
       const { send, ...input } = parsed.input
       const person = authorOf(ctx.principal)
@@ -543,9 +543,9 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     RPC_CHANNELS.artifacts.SEND_COMMENTS,
     async (ctx, workspaceId: string, id: string, ids?: string[] | null, fromSessionId?: string | null): Promise<ArtifactCommentsSent> => {
       const workspace = workspaceOf(workspaceId)
-      if (typeof id !== 'string' || !isArtifactId(id)) throw new Error('There is no such artifact.')
+      if (typeof id !== 'string' || !isArtifactId(id)) throw new Error('There is no such creation.')
       const config = await service.get(workspace, id)
-      if (!config) throw new Error('There is no such artifact.')
+      if (!config) throw new Error('There is no such creation.')
       const wanted = Array.isArray(ids) ? new Set(ids.filter((each): each is string => typeof each === 'string')) : null
       // Held ones only, oldest first: one sent already is not sent twice
       const held = artifactCommentsOf(config).filter(comment => comment.sentAt === undefined && (!wanted || wanted.has(comment.id)))
@@ -554,13 +554,13 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   )
 
   server.handle(RPC_CHANNELS.artifacts.DELETE_COMMENT, async (_ctx, workspaceId: string, id: string, commentId: string): Promise<ArtifactConfig> => {
-    if (typeof id !== 'string' || !isArtifactId(id)) throw new Error('There is no such artifact.')
+    if (typeof id !== 'string' || !isArtifactId(id)) throw new Error('There is no such creation.')
     if (typeof commentId !== 'string' || !commentId) throw new Error('That comment is no longer there.')
     return service.deleteComment(workspaceOf(workspaceId), id, commentId)
   })
 
   server.handle(RPC_CHANNELS.artifacts.SET_WATCHED, async (_ctx, workspaceId: string, id: string, watched: boolean): Promise<ArtifactConfig> => {
-    if (typeof id !== 'string' || !isArtifactId(id)) throw new Error('There is no such artifact.')
+    if (typeof id !== 'string' || !isArtifactId(id)) throw new Error('There is no such creation.')
     return service.setWatched(workspaceOf(workspaceId), id, watched === true)
   })
 
@@ -698,7 +698,7 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
 
   // ART-41: Send a copy (a .nexgile-artifact file the renderer saves where the person picks)
   server.handle(RPC_CHANNELS.artifacts.SHARE, async (_ctx, workspaceId: string, request: ArtifactShareRequest): Promise<ArtifactShareResult> => {
-    if (!request || typeof request.id !== 'string' || !isArtifactId(request.id)) throw new Error('Name the artifact to send.')
+    if (!request || typeof request.id !== 'string' || !isArtifactId(request.id)) throw new Error('Name the creation to send.')
     const { loadPreferences } = await import('@nexgile/shared/config/preferences')
     return shareArtifact(
       {
@@ -728,12 +728,12 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   /** A shared artifact file on disk: only a `.nexgile-artifact` file, at most the bundle's size. */
   async function readSharedFile(path: string): Promise<Uint8Array> {
     if (typeof path !== 'string' || !isAbsolute(path) || !path.toLowerCase().endsWith(`.${ARTIFACT_BUNDLE_EXTENSION}`)) {
-      throw new ArtifactShareError('unreadable', `Only a .${ARTIFACT_BUNDLE_EXTENSION} file can be opened as a shared artifact.`)
+      throw new ArtifactShareError('unreadable', `Only a .${ARTIFACT_BUNDLE_EXTENSION} file can be opened as a shared creation.`)
     }
     const info = await statAsync(path).catch(() => null)
     if (!info?.isFile()) throw new ArtifactShareError('unreadable', `There is no file ${path}.`)
     if (info.size > ARTIFACT_BUNDLE_LIMITS.maxFileBytes) {
-      throw new ArtifactShareError('unreadable', `This shared artifact is too large to open (${Math.ceil(info.size / 1024 / 1024)} MB; the limit is ${ARTIFACT_BUNDLE_LIMITS.maxFileBytes / 1024 / 1024} MB).`)
+      throw new ArtifactShareError('unreadable', `This shared creation is too large to open (${Math.ceil(info.size / 1024 / 1024)} MB; the limit is ${ARTIFACT_BUNDLE_LIMITS.maxFileBytes / 1024 / 1024} MB).`)
     }
     return new Uint8Array(await readFileAsync(path))
   }
@@ -746,10 +746,10 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
       if (source && typeof source.path === 'string') {
         return openShared(ctx.principal, workspaceId, await readSharedFile(source.path), source.path, projectId)
       }
-      if (!source || typeof source.base64 !== 'string' || typeof source.fileName !== 'string') throw new Error('Name the shared artifact file to open.')
+      if (!source || typeof source.base64 !== 'string' || typeof source.fileName !== 'string') throw new Error('Name the shared creation file to open.')
       // base64 is 4/3 of the bytes: refuse before decoding what could not be a bundle
       if (source.base64.length > Math.ceil(ARTIFACT_BUNDLE_LIMITS.maxFileBytes / 3) * 4 + 4) {
-        throw new ArtifactShareError('unreadable', `This shared artifact is too large to open (the limit is ${ARTIFACT_BUNDLE_LIMITS.maxFileBytes / 1024 / 1024} MB).`)
+        throw new ArtifactShareError('unreadable', `This shared creation is too large to open (the limit is ${ARTIFACT_BUNDLE_LIMITS.maxFileBytes / 1024 / 1024} MB).`)
       }
       return openShared(ctx.principal, workspaceId, new Uint8Array(Buffer.from(source.base64, 'base64')), source.fileName, projectId)
     },

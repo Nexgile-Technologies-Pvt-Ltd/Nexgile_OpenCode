@@ -55,7 +55,7 @@ import { routes, type Route, type ViewRoute } from '../../shared/routes'
 import { parsePermissionMode } from '@nexgile/shared/agent/mode-types'
 import { listenForNavigate, type NavigateOptions } from '../lib/navigate'
 import { ARTIFACT_WINDOW, staysInArtifactWindow } from '../lib/artifact-window'
-import { normalizePanelRouteForReconcile } from './navigation-reconcile'
+import { normalizePanelRouteForReconcile, panelsWithView } from './navigation-reconcile'
 import { buildSemanticHistoryKey, canRunInitialRestore, shouldFollowNewSession, shouldOpenDefaultRoute, writeHistoryAfterRender } from './navigation-history'
 import * as storage from '@/lib/local-storage'
 import type {
@@ -458,7 +458,7 @@ export function NavigationProvider({
       if (panelsParam) {
         // Canonical format: ?panels= contains ALL panels, ?fi= is focused index.
         // We intentionally no longer support older mixed route/panels formats.
-        entries = panelsParam.split(',').filter(Boolean).map(entry => {
+        entries = panelsWithView(panelsParam.split(',').filter(Boolean).map(entry => {
           const colonIdx = entry.lastIndexOf(':')
           if (colonIdx > 0) {
             const proportion = parseFloat(entry.slice(colonIdx + 1))
@@ -471,7 +471,7 @@ export function NavigationProvider({
           const rawRoute = entry as ViewRoute
           const route = normalizePanelRouteForReconcile(rawRoute, (state) => resolveAutoSelectionRef.current(state))
           return { route, proportion: 0 }
-        })
+        }))
 
         const hasProportions = entries.some(e => e.proportion > 0)
         if (!hasProportions) {
@@ -1141,9 +1141,9 @@ export function NavigationProvider({
     reconcileFromUrlParamsRef.current(params)
     lastSemanticHistoryKeyRef.current = getSemanticHistoryKey()
 
-    // If nothing was in the URL and nobody went anywhere yet, navigate to default
+    // If the URL names no view and nobody went anywhere yet, navigate to default
     if (shouldOpenDefaultRoute({
-      hasUrlRoute: !!(params.get('route') || params.get('panels')),
+      hasUrlRoute: store.get(panelStackAtom).length > 0,
       navigatedBeforeRestore: navigatedBeforeRestoreRef.current,
     })) {
       navigate(routes.view.allSessions())

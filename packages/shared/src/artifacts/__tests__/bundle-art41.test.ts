@@ -124,7 +124,7 @@ describe('refusing', () => {
     expect(refusal(zipSync({ ...files, 'artifact.json': strToU8('{"type":"nope"}') })).code).toBe('malformed')
     expect(refusal(zipSync({ ...files, 'artifact.json': strToU8('not json') })).code).toBe('malformed')
     const { content: _content, ...noContent } = files
-    expect(refusal(zipSync(noContent)).message).toContain('missing its artifact or its content')
+    expect(refusal(zipSync(noContent)).message).toContain('missing its creation or its content')
     const manifest = JSON.parse(new TextDecoder().decode(files['manifest.json']))
     const newer = refusal(zipSync({ ...files, 'manifest.json': strToU8(JSON.stringify({ ...manifest, formatVersion: 2 })) }))
     expect(newer.code).toBe('unsupported')

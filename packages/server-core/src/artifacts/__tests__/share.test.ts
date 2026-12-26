@@ -222,7 +222,7 @@ describe('opening a copy', () => {
     const config = await make('html', 'Launch status page', '<h1>v1</h1>')
     const file = await send(config.id)
     await expect(open(file.base64, 'x.nexgile-artifact', { policy: resolveArtifactsPolicy({ enabled: true, autoCreate: true, capabilities: true, typesOff: ['html'] }) })).rejects.toThrow('Types allowed')
-    await expect(open(Buffer.from('not a zip').toString('base64'))).rejects.toThrow('not a shared artifact file')
+    await expect(open(Buffer.from('not a zip').toString('base64'))).rejects.toThrow('not a shared creation file')
   })
 })
 

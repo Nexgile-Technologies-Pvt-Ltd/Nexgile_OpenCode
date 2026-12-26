@@ -27,3 +27,11 @@ export function normalizePanelRouteForReconcile(
   const resolved = resolveAutoSelection(navState)
   return buildRouteFromNavigationState(resolved) as ViewRoute
 }
+
+/**
+ * The panels of an address that name a view of the app. A link that was cut off, or comes from another version, names
+ * none: its panel would stand empty.
+ */
+export function panelsWithView<T extends { route: ViewRoute }>(panels: T[]): T[] {
+  return panels.filter((panel) => parseRouteToNavigationState(panel.route) !== null)
+}

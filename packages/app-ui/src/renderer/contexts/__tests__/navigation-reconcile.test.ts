@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'bun:test'
-import { normalizePanelRouteForReconcile } from '../navigation-reconcile'
+import { normalizePanelRouteForReconcile, panelsWithView } from '../navigation-reconcile'
+import type { ViewRoute } from '../../../shared/routes'
 import type { NavigationState } from '../../../shared/types'
 
 describe('normalizePanelRouteForReconcile', () => {
@@ -103,5 +104,12 @@ describe('normalizePanelRouteForReconcile', () => {
     const normalized = routes.map((route) => normalizePanelRouteForReconcile(route, resolver))
 
     expect(normalized).toEqual(['allSessions/session/left', 'allSessions/session/right'])
+  })
+})
+
+describe('panelsWithView', () => {
+  it('leaves out a panel whose address names no view', () => {
+    const panels = ['allSessions/session/s1', 'nonsense', 'pages/depot-board', 'artifacts/depot-board'].map((route) => ({ route: route as ViewRoute }))
+    expect(panelsWithView(panels).map((panel) => panel.route)).toEqual(['allSessions/session/s1', 'artifacts/depot-board'])
   })
 })

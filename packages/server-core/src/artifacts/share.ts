@@ -122,7 +122,7 @@ export async function shareArtifact(request: ArtifactShareRequest, deps: ShareAr
   // A copy leaves the app, as an export does
   if (!deps.policy.exportEnabled) throw new ArtifactShareError('not_allowed', 'Your organisation turned exports off, so copies cannot be sent.')
   // An organisation that lists the formats it allows lets copies go only when it lists this one
-  if (!isExportFormatAllowed(deps.policy, ARTIFACT_BUNDLE_EXTENSION)) throw new ArtifactShareError('not_allowed', 'Your organisation does not allow sending copies of artifacts.')
+  if (!isExportFormatAllowed(deps.policy, ARTIFACT_BUNDLE_EXTENSION)) throw new ArtifactShareError('not_allowed', 'Your organisation does not allow sending copies of creations.')
 
   const secrets = await checkArtifactVersionSecrets(deps.workspace.rootPath, config.id, n)
   if (secrets.message) {
@@ -229,7 +229,7 @@ export async function importArtifactBundle(bytes: Uint8Array, fileName: string, 
   if (refusal) throw new ArtifactShareError('not_allowed', refusal)
   if (bundle.snapshot !== undefined) {
     const findings = findSecretsInData(bundle.snapshot)
-    if (findings.length > 0) throw new ArtifactShareError('secret', `This shared artifact's data holds what looks like ${describeSecretFindings(findings)}, so it was not opened.`)
+    if (findings.length > 0) throw new ArtifactShareError('secret', `This shared creation's data holds what looks like ${describeSecretFindings(findings)}, so it was not opened.`)
   }
   const shippedPage = shippedPageOf(bundle, deps)
   const file = fileName.split(/[\\/]/).pop() || fileName

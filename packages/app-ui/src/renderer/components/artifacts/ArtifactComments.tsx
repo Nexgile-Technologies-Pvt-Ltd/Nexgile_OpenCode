@@ -612,7 +612,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
     } catch (err) {
       // Refused before it was kept (the secret check, its words): not saved; otherwise kept, held, but not sent
       const message = errorText(err)
-      const kept = send === 'now' && !/Nothing was saved|Write the comment|holds at most|no such artifact|has no version/i.test(message)
+      const kept = send === 'now' && !/Nothing was saved|Write the comment|holds at most|no such (artifact|creation)|has no version/i.test(message)
       toast.error(kept ? t('artifacts.comments.failed') : t('artifacts.comments.saveFailed'), { description: message })
     } finally {
       setBusy(false)

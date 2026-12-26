@@ -188,10 +188,10 @@ function parseJson(bytes: Uint8Array, what: string): unknown {
 
 function readManifest(value: unknown): ArtifactBundleManifest {
   if (!isObject(value) || value.format !== ARTIFACT_BUNDLE_FORMAT) {
-    throw new ArtifactBundleError('not_a_bundle', 'This is not a shared artifact file.')
+    throw new ArtifactBundleError('not_a_bundle', 'This is not a shared creation file.')
   }
   if (typeof value.formatVersion !== 'number' || value.formatVersion > ARTIFACT_BUNDLE_FORMAT_VERSION || value.formatVersion < 1) {
-    throw new ArtifactBundleError('unsupported', 'This shared artifact was made by a newer version of the app. Update the app, then open it again.')
+    throw new ArtifactBundleError('unsupported', 'This shared creation was made by a newer version of the app. Update the app, then open it again.')
   }
   if (!isText(value.sentAt, 64)) throw new ArtifactBundleError('malformed', 'The file does not say when it was sent.')
   const kit = Array.isArray(value.kit) ? value.kit.filter((file): file is string => isText(file, 200)) : []
@@ -261,9 +261,9 @@ function readComments(value: unknown): ArtifactBundleComment[] | undefined {
 }
 
 function readRecord(value: unknown): ArtifactBundleRecord {
-  if (!isObject(value)) throw new ArtifactBundleError('malformed', "The file's artifact record cannot be read.")
+  if (!isObject(value)) throw new ArtifactBundleError('malformed', "The file's creation record cannot be read.")
   const { shareId, type, name, description, icon, language, createdAt, updatedAt, version } = value
-  const problem = (field: string) => new ArtifactBundleError('malformed', `The file's artifact record has no usable ${field}.`)
+  const problem = (field: string) => new ArtifactBundleError('malformed', `The file's creation record has no usable ${field}.`)
   if (!isText(shareId, 100) || !/^[A-Za-z0-9-]{8,100}$/.test(shareId)) throw problem('share id')
   if (!isArtifactType(type)) throw problem('type')
   if (!isText(name, 200) || !name.trim()) throw problem('name')
@@ -296,11 +296,11 @@ function readRecord(value: unknown): ArtifactBundleRecord {
 /** Reads and checks a bundle. Throws `ArtifactBundleError` with words the person can act on. */
 export function readArtifactBundle(bytes: Uint8Array): ArtifactBundle {
   if (bytes.byteLength > ARTIFACT_BUNDLE_LIMITS.maxFileBytes) {
-    throw new ArtifactBundleError('too_large', `This shared artifact is too large to open (${Math.ceil(bytes.byteLength / 1024 / 1024)} MB; the limit is ${ARTIFACT_BUNDLE_LIMITS.maxFileBytes / 1024 / 1024} MB).`)
+    throw new ArtifactBundleError('too_large', `This shared creation is too large to open (${Math.ceil(bytes.byteLength / 1024 / 1024)} MB; the limit is ${ARTIFACT_BUNDLE_LIMITS.maxFileBytes / 1024 / 1024} MB).`)
   }
   // A zip starts with a local file header (PK\x03\x04)
   if (bytes.byteLength < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b || bytes[2] !== 0x03 || bytes[3] !== 0x04) {
-    throw new ArtifactBundleError('not_a_bundle', 'This is not a shared artifact file.')
+    throw new ArtifactBundleError('not_a_bundle', 'This is not a shared creation file.')
   }
   let entries = 0
   let unpacked = 0
@@ -317,29 +317,29 @@ export function readArtifactBundle(bytes: Uint8Array): ArtifactBundle {
       },
     })
   } catch {
-    throw new ArtifactBundleError('not_a_bundle', 'This shared artifact file is damaged and cannot be opened.')
+    throw new ArtifactBundleError('not_a_bundle', 'This shared creation file is damaged and cannot be opened.')
   }
-  if (unsafe !== null) throw new ArtifactBundleError('unsafe_path', `This shared artifact file is refused: it holds a file named "${unsafe}" that would be written outside its folder.`)
-  if (entries > ARTIFACT_BUNDLE_LIMITS.maxEntries) throw new ArtifactBundleError('malformed', 'This shared artifact file holds more files than a shared artifact has.')
-  if (unpacked > ARTIFACT_BUNDLE_LIMITS.maxUnpackedBytes) throw new ArtifactBundleError('too_large', 'This shared artifact file unpacks to more than a shared artifact can hold.')
+  if (unsafe !== null) throw new ArtifactBundleError('unsafe_path', `This shared creation file is refused: it holds a file named "${unsafe}" that would be written outside its folder.`)
+  if (entries > ARTIFACT_BUNDLE_LIMITS.maxEntries) throw new ArtifactBundleError('malformed', 'This shared creation file holds more files than a shared creation has.')
+  if (unpacked > ARTIFACT_BUNDLE_LIMITS.maxUnpackedBytes) throw new ArtifactBundleError('too_large', 'This shared creation file unpacks to more than a shared creation can hold.')
   const actual = Object.values(files).reduce((sum, file) => sum + file.byteLength, 0)
-  if (actual > ARTIFACT_BUNDLE_LIMITS.maxUnpackedBytes) throw new ArtifactBundleError('too_large', 'This shared artifact file unpacks to more than a shared artifact can hold.')
+  if (actual > ARTIFACT_BUNDLE_LIMITS.maxUnpackedBytes) throw new ArtifactBundleError('too_large', 'This shared creation file unpacks to more than a shared creation can hold.')
 
   const manifestBytes = files[ENTRY.manifest]
   const recordBytes = files[ENTRY.record]
   const contentBytes = files[ENTRY.content]
-  if (!manifestBytes) throw new ArtifactBundleError('not_a_bundle', 'This is not a shared artifact file.')
+  if (!manifestBytes) throw new ArtifactBundleError('not_a_bundle', 'This is not a shared creation file.')
   const manifest = readManifest(parseJson(manifestBytes, 'manifest'))
-  if (!recordBytes || !contentBytes) throw new ArtifactBundleError('malformed', 'This shared artifact file is missing its artifact or its content.')
-  const record = readRecord(parseJson(recordBytes, 'artifact record'))
+  if (!recordBytes || !contentBytes) throw new ArtifactBundleError('malformed', 'This shared creation file is missing its creation or its content.')
+  const record = readRecord(parseJson(recordBytes, 'creation record'))
   if (contentBytes.byteLength > ARTIFACT_LIMITS.maxVersionBytes) {
-    throw new ArtifactBundleError('too_large', `This shared artifact's content is over ${ARTIFACT_LIMITS.maxVersionBytes / 1024 / 1024} MB.`)
+    throw new ArtifactBundleError('too_large', `This shared creation's content is over ${ARTIFACT_LIMITS.maxVersionBytes / 1024 / 1024} MB.`)
   }
   let content: string
   try {
     content = new TextDecoder('utf-8', { fatal: true }).decode(contentBytes)
   } catch {
-    throw new ArtifactBundleError('malformed', "This shared artifact's content is not text.")
+    throw new ArtifactBundleError('malformed', "This shared creation's content is not text.")
   }
   const snapshotBytes = files[ENTRY.snapshot]
   const snapshot = snapshotBytes ? parseJson(snapshotBytes, 'data') : undefined
