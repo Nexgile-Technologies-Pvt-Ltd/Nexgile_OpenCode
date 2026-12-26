@@ -4,7 +4,7 @@
  *
  * - the documents with places to decide are told of once (`told_of`), with the notification of a changed source;
  * - each place gets the new words as a suggestion (`suggestText`), `BATCH` places a run: the next run goes on;
- * - a suggestion that nobody asked for goes once somebody decided on its place without it.
+ * - a suggestion that nobody asked for goes once somebody decided on its place without it, or the requirement was withdrawn.
  *
  * Safe to run twice: a place that has its suggestion, or has none for a reason, is not looked at again for that version. While
  * `specs.shared_requirements` is off nothing happens; the next version, or a person who asks for the new words, makes up for it.
@@ -40,8 +40,8 @@ export async function followShared(env: SharedRequirementJobEnv, orgId: string, 
       const decided = await tx.named('specs.shared.decided')<{ id: string; author: string | null }>`
         select g.id, g.author_user_id as author from requirement_source_shared w join spec_suggestions g on g.org_id = w.org_id and g.id = w.suggestion_id and g.status = 'pending'
           join requirement_sources r on r.org_id = w.org_id and r.id = w.source_id and r.removed_at is null
-        where w.org_id = ${tx.orgId} and w.shared_id = ${sharedId} and g.source = 'automation' and g.source_key = ${`automation:${sharedSourceRef(sharedId)}`} and ${shared.withdrawnAt === null}
-          and (w.version >= ${shared.version} or w.different_version = ${shared.version}) order by g.id limit ${BATCH}`
+        where w.org_id = ${tx.orgId} and w.shared_id = ${sharedId} and g.source = 'automation' and g.source_key = ${`automation:${sharedSourceRef(sharedId)}`}
+          and case when ${shared.withdrawnAt === null} then w.version >= ${shared.version} or w.different_version = ${shared.version} else w.suggested_version is not null end order by g.id limit ${BATCH}`
       const places = shared.withdrawnAt
         ? []
         : await tx.named('specs.shared.to_suggest')<{ id: string }>`

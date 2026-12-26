@@ -467,6 +467,30 @@ describe('withdrawing', () => {
     for (const u of [keeps, open]) expect([await waiting(u.documentId), (await theSource(u.documentId)).shared!.state]).toEqual([[], 'same'])
   })
 
+  test('new words that still waited go, or stay as the suggestion of whoever asked for them; both places can keep it or drop it', async () => {
+    const s = await aShared()
+    const [byItself, byHand] = [await aUse(s), await aUse(s)]
+    await nextVersion(s)
+    await work()
+    // one of them is rejected, and a person asks for the new words again
+    const [first] = await waiting(byHand.documentId)
+    good(await decide(first!.id, 'reject'))
+    const again = good<{ suggestionId: string }>(await answer(byHand.documentId, await theSource(byHand.documentId), { answer: 'suggest' }))
+    expect([(await waiting(byItself.documentId)).length, (await waiting(byHand.documentId)).map((m) => m.id)]).toEqual([1, [again.suggestionId]])
+
+    good(await call(P.lead, 'specs.shared.withdraw', { projectId: s.projectId, sharedId: s.id }, { note: 'gone' }))
+    await work()
+    expect([(await waiting(byItself.documentId)).length, (await waiting(byHand.documentId)).map((m) => m.id)]).toEqual([0, [again.suggestionId]])
+    expect((await detail(s)).uses.map((u) => u.suggested)).toEqual([false, false])
+    for (const u of [byItself, byHand]) {
+      const source = await theSource(u.documentId)
+      expect(source.shared).toMatchObject({ state: 'withdrawn', suggestionId: null })
+      const removal = good<{ suggestionId: string }>(await answer(u.documentId, source, { answer: 'remove' }))
+      expect((await waiting(u.documentId)).map((m) => m.id)).toEqual([removal.suggestionId])
+      expect((await theSource(u.documentId)).shared).toMatchObject({ state: 'withdrawn', suggestionId: removal.suggestionId })
+    }
+  })
+
   test('a place in an approved document is asked too, and its text can only be suggested', async () => {
     const s = await aShared()
     const u = await aUse(s)

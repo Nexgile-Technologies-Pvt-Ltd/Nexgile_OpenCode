@@ -243,7 +243,7 @@ export async function usesFor(tx: OrgTx, userId: string, sharedId: string, limit
     )
     select w.source_id as "sourceId", p.id as "projectId", p.key, left(p.name, 200) as name, w.document_id as "documentId", c.slug as "specSlug", left(c.title, 4000) as "specTitle", w.anchor, w.anchor_text as title,
       w.version, w.different_version as "differentVersion", w.kept_of as "keptOf", w.different_reason as "differentReason", w.different_at as "differentAt", left(u.display_name, 200) as "differentBy",
-      exists (select 1 from spec_suggestions g where g.org_id = w.org_id and g.id = w.suggestion_id and g.status = 'pending') as suggested
+      (q.withdrawn_at is null or w.suggested_version is null) and exists (select 1 from spec_suggestions g where g.org_id = w.org_id and g.id = w.suggestion_id and g.status = 'pending') as suggested
     from w join shared_requirements q on q.org_id = w.org_id and q.id = w.shared_id
       join spec_documents d on d.org_id = w.org_id and d.id = w.document_id and d.deleted_at is null
       join spec_projects p on p.org_id = d.org_id and p.id = d.project_id and p.archived_at is null
@@ -284,6 +284,7 @@ export async function sharedOf(tx: OrgTx, userId: string, sourceIds: readonly st
       differentAt: Date | null
       differentBy: string | null
       suggestionId: string | null
+      suggestedVersion: number | null
       nowVersion: number | null
       changedAt: Date
       withdrawnAt: Date | null
@@ -294,7 +295,7 @@ export async function sharedOf(tx: OrgTx, userId: string, sourceIds: readonly st
     }
   >`
     select w.source_id as id, w.shared_id as "sharedId", w.version, w.named, w.different_version as "differentVersion", w.kept_of as "keptOf", w.different_reason as "differentReason", w.different_at as "differentAt",
-      left(u.display_name, 200) as "differentBy", g.id as "suggestionId", q.version as "nowVersion", q.changed_at as "changedAt", q.withdrawn_at as "withdrawnAt", q.withdrawn_note as "withdrawnNote",
+      left(u.display_name, 200) as "differentBy", g.id as "suggestionId", w.suggested_version as "suggestedVersion", q.version as "nowVersion", q.changed_at as "changedAt", q.withdrawn_at as "withdrawnAt", q.withdrawn_note as "withdrawnNote",
       p.id as "projectId", p.key, left(p.name, 200) as name
     from requirement_source_shared w left join shared_requirements q on q.org_id = w.org_id and q.id = w.shared_id left join users u on u.id = w.different_by
       left join spec_suggestions g on g.org_id = w.org_id and g.id = w.suggestion_id and g.status = 'pending'
@@ -318,7 +319,8 @@ export async function sharedOf(tx: OrgTx, userId: string, sourceIds: readonly st
       changedAt: shared && state !== 'same' ? shared.changedAt.toISOString() : null,
       different: shared && r.differentReason !== null ? { reason: r.differentReason, at: r.differentAt!.toISOString(), by: r.differentBy } : null,
       withdrawnNote: state === 'withdrawn' || state === 'kept' ? r.withdrawnNote : null,
-      suggestionId: r.suggestionId,
+      // the words of a version that was withdrawn since are no answer to "keep it or drop it"
+      suggestionId: state === 'withdrawn' && r.suggestedVersion !== null ? null : r.suggestionId,
     })
   }
   return out
