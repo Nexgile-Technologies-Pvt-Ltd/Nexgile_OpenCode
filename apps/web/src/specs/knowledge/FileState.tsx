@@ -11,7 +11,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { KnowledgeFile, KnowledgeStateBody, KnowledgeStateMark } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
-import { badgeOf, markOf, reasonOf, STATE_CHOICES } from './state-model'
+import { badgeOf, markOf, namedFile, reasonOf, STATE_CHOICES } from './state-model'
 import { rowLine, useFocusWhenFree } from './useRowForm'
 
 export function StateBadge({ mark }: { mark: KnowledgeStateMark }) {
@@ -136,6 +136,8 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<ReadonlyArray<{ id: string; name: string }> | null>(null)
   const [by, setBy] = useState<{ id: string; name: string } | null>(file.replacedBy)
+  const [toChoose, setToChoose] = useState(false)
+  const search = useRef<HTMLInputElement>(null)
   const asks = choice === 'replaced' && findFiles !== undefined
 
   useEffect(() => {
@@ -163,7 +165,14 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
       aria-label={t('specs.knowledge.state.changeOf', { name: file.name })}
       onSubmit={(event) => {
         event.preventDefault()
-        if (!busy) onSave({ state: choice, ...(asks && by ? { replacedBy: by.id } : {}) })
+        if (busy) return
+        const other = asks ? namedFile(by, query, found) : null
+        if (other === 'choose') {
+          setToChoose(true)
+          search.current?.focus()
+          return
+        }
+        onSave({ state: choice, ...(other ? { replacedBy: other.id } : {}) })
       }}
       onKeyDown={(event) => {
         if (event.key !== 'Escape') return
@@ -191,19 +200,25 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
           )}
           <label htmlFor={`${id}-by`} className="font-medium">{t(by ? 'specs.knowledge.state.by.another' : 'specs.knowledge.state.by.label')}</label>
           <input
+            ref={search}
             id={`${id}-by`}
             type="search"
             value={query}
             disabled={busy}
             maxLength={255}
             autoComplete="off"
-            aria-describedby={`${id}-by-found`}
-            onChange={(event) => setQuery(event.target.value)}
+            aria-describedby={`${toChoose ? `${id}-by-choose ` : ''}${id}-by-found`}
+            {...(toChoose ? { 'aria-invalid': true } : {})}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setToChoose(false)
+            }}
             // the file is chosen from the list; Enter must not save without it
             onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
             className="h-9 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
             data-knowledge-state-by-query=""
           />
+          {toChoose && <p id={`${id}-by-choose`} role="alert" className="text-destructive" data-knowledge-state-by-missing="">{t('specs.knowledge.state.by.choose')}</p>}
           <p id={`${id}-by-found`} role="status" className="text-foreground/70">
             {found === null ? t('specs.knowledge.state.by.hint') : t('specs.knowledge.state.by.found', { count: found.length })}
           </p>
@@ -218,6 +233,7 @@ export function StateForm({ file, busy, error, findFiles, onSave, onCancel }: St
                     onClick={() => {
                       setBy(f)
                       setQuery('')
+                      setToChoose(false)
                     }}
                     data-knowledge-state-by-choice={f.id}
                   >

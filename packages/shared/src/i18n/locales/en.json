@@ -17669,6 +17669,7 @@
   "specs.knowledge.sources.waitUntil": "{{source}} asked us to wait until {{when}}. The sync goes on by itself after that.",
   "specs.knowledge.sources.working": "Copying…",
   "specs.knowledge.state.by.another": "Another file",
+  "specs.knowledge.state.by.choose": "Choose the file from the list, or empty this field.",
   "specs.knowledge.state.by.clear": "Remove",
   "specs.knowledge.state.by.found_one": "{{count}} file found. Choose it from the list.",
   "specs.knowledge.state.by.found_other": "{{count}} files found. Choose one from the list.",

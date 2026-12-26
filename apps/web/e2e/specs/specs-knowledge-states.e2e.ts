@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { Locator, Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
 import { addProjectMember, clientOf, createProject, expect, openShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { editorSpec, openDocument, seedDocument } from './support/spec-editor.ts'
 
@@ -90,8 +91,13 @@ test('a page header "DRAFT" is shown with its words, confirmed, taken back and r
     await form.locator('[data-knowledge-state-by-query]').focus()
     await page.keyboard.type('agreed')
     await expect(form.getByRole('status')).toContainText('1 file found.')
+    // a name that was typed and not chosen is not dropped without a word
+    await press(form.locator('[data-knowledge-state-save]'))
+    await expect(form.locator('[data-knowledge-state-by-missing]')).toHaveText(en('specs.knowledge.state.by.choose'))
+    await expect(form.locator('[data-knowledge-state-by-query]')).toBeFocused()
     await expectNoSeriousViolations(page)
     await press(form.getByRole('button', { name: agreed }))
+    await expect(form.locator('[data-knowledge-state-by-missing]')).toHaveCount(0)
     await expect(form.locator('[data-knowledge-state-by-chosen]')).toHaveText(`Replaced by ${agreed}`)
     await press(form.locator('[data-knowledge-state-save]'))
     await expect(form).toHaveCount(0)

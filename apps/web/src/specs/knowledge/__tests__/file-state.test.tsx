@@ -10,7 +10,7 @@ import { restsOnLines } from '../../approvals/model'
 import { doubtOf } from '../../sources/model'
 import { FileState, StateBadge, StateForm, type FileStateProps } from '../FileState'
 import { SearchHits } from '../KnowledgePanel'
-import { badgeOf, DONE_KEYS, markOf, PLACE_KEYS, reasonOf, STATE_CHOICES } from '../state-model'
+import { badgeOf, DONE_KEYS, markOf, namedFile, PLACE_KEYS, reasonOf, STATE_CHOICES } from '../state-model'
 
 type File = Pick<KnowledgeFile, 'id' | 'name' | 'documentState' | 'replacedBy'>
 const NOTHING: KnowledgeDocumentState = { state: 'unknown', by: null, version: null, personName: null, at: null, word: null, found: null }
@@ -144,5 +144,20 @@ describe('elsewhere', () => {
     for (const key of keys) expect(en(key)).not.toBe(key)
     expect(markOf(NOTHING)).toBeNull()
     expect(textOf(render(<StateBadge mark={{ state: 'valid', likely: false }} />))).toBe('Valid')
+  })
+})
+
+describe('the file that counts instead', () => {
+  const [a, b] = [{ id: 'a', name: 'Rates 2026.pdf' }, { id: 'b', name: 'Rates 2026 draft.pdf' }]
+
+  test('is the chosen one, or the only one of the typed name; another typed name has to be chosen', () => {
+    expect(namedFile(null, ' ', null)).toBeNull()
+    expect(namedFile(a, '', null)).toBe(a)
+    expect(namedFile(null, 'rates 2026.PDF ', [a, b])).toBe(a)
+    expect(namedFile(null, 'rates', [a, b])).toBe('choose')
+    expect(namedFile(null, 'Rates 2026.pdf', [a, { id: 'c', name: 'Rates 2026.pdf' }])).toBe('choose')
+    // also beside a chosen one: the person was about to name another
+    expect(namedFile(a, 'tariffs', [])).toBe('choose')
+    expect(namedFile(null, 'tariffs', null)).toBe('choose')
   })
 })

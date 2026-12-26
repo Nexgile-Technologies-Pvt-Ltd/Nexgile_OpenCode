@@ -50,3 +50,14 @@ export const DONE_KEYS: Record<KnowledgeDocumentStateName | 'undone', string> = 
   unknown: 'specs.knowledge.state.done.none',
   undone: 'specs.knowledge.state.done.undone',
 }
+
+/**
+ * The file that counts instead, when the form is saved: the one that was chosen, or the only one with exactly the name that
+ * was typed. `choose`: a name was typed and nothing chosen, so saving would drop it without a word.
+ */
+export function namedFile(by: { id: string; name: string } | null, typed: string, found: ReadonlyArray<{ id: string; name: string }> | null): { id: string } | null | 'choose' {
+  const name = typed.trim().toLowerCase()
+  if (name === '') return by
+  const same = (found ?? []).filter((file) => file.name.toLowerCase() === name)
+  return same.length === 1 ? same[0]! : 'choose'
+}
