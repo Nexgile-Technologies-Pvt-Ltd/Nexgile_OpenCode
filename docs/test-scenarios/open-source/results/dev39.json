@@ -314,8 +314,8 @@
     },
     "specs/features": {
       "outcome": "pass",
-      "checked": "17 feature documents of Asgard in a tree, two levels, with their rules, places in the code and the panel Rules; suggestions accepted one by one and all at once.",
-      "at": "2026-12-25T03:55:32.118Z"
+      "checked": "17 feature documents of Asgard in a tree, two levels, with their rules, places in the code and the panel Rules; suggestions accepted one by one and all at once. Then also: three feature documents of the new service, with passages proposed from the finished specs, accepted by a person.",
+      "at": "2026-12-26T12:09:16.888Z"
     },
     "specs/rule-evidence": {
       "outcome": "pass",
@@ -389,9 +389,10 @@
       "at": "2026-12-25T20:24:48.804Z"
     },
     "specs/suggestions": {
-      "outcome": "pass",
-      "checked": "CAL and DEPOLD (Eddie, Mia, Victor): the agent's and a commenter's suggestions, accepted, rejected with a note, outdated by a restore, filters by author and source shown; a commenter can take the own one back and decide none",
-      "at": "2026-12-25T20:24:49.880Z"
+      "outcome": "fixed",
+      "checked": "CAL and DEPOLD (Eddie, Mia, Victor): the agent's and a commenter's suggestions, accepted, rejected with a note, outdated by a restore, filters by author and source shown; a commenter can take the own one back and decide none. Then also: some forty suggestions of the agent for one change request, accepted one by one and all at once. Repaired: when it wrote its own waiting suggestions anew, the old ones stayed beside the new; now it takes them back in the same step.",
+      "commit": "3d961c7a63",
+      "at": "2026-12-26T12:09:18.764Z"
     },
     "specs/terms": {
       "outcome": "pass",
@@ -441,9 +442,9 @@
     },
     "specs/api-contracts": {
       "outcome": "fixed",
-      "checked": "CAL (Eddie, Olivia): from a file and a text, broken and old files, replaced, renamed, deleted, approved with the design. A route for a requirement that does not exist: now a warning",
-      "commit": "744dc0ff4",
-      "at": "2026-12-25T20:35:10.785Z"
+      "checked": "CAL (Eddie, Olivia): from a file and a text, broken and old files, replaced, renamed, deleted, approved with the design. A route for a requirement that does not exist: now a warning. Then also: an OpenAPI 3.1 contract written by the agent for an empty repository, changed for a change request by suggestions and approved again with the design. Repaired: a contract that nobody had touched since its last approval was approved again without a word; the dialog says so now.",
+      "commit": "8728f08e0c",
+      "at": "2026-12-26T12:09:19.914Z"
     },
     "specs/standards": {
       "outcome": "fixed",
@@ -452,9 +453,10 @@
       "at": "2026-12-25T20:35:11.450Z"
     },
     "specs/ask-the-agent": {
-      "outcome": "pass",
-      "checked": "Walked through as editor, commenter and viewer with both models. Opens with Alt+J over a work item with the item as its subject, closes with Escape. Citations as links; waiting questions (three at most), remove, steer; Cancel stops an answer. A document picked with @, a CSV file in Windows-1252 and a Word file were read; a text file with a secret, a file that is no text and an empty file were refused by name. A viewer's wish to change a document was refused and the change written out for a person. One work item proposed with criterion 1.1 linked and 99.9 left out, created as CAL-11 with the criterion. Plan first: three options, the choice Comments left four comments in two documents. Rename, pin, archive and back, delete, download as Markdown, share on a work item and take it back; another person's chat address answers that it is somebody else's. Phone width without sideways scrolling. The web search answered that the search engine could not be reached from this machine, and said so in the chat. Then also: a file of a sent question opened by its owner (a refused file has none, another person gets nothing), a chat shared on a work item opened by a colleague. Not looked at: the screen reader, the operators' switch.",
-      "at": "2026-12-26T05:13:10.011Z"
+      "outcome": "fixed",
+      "checked": "Walked through as editor, commenter and viewer with both models. Opens with Alt+J over a work item with the item as its subject, closes with Escape. Citations as links; waiting questions (three at most), remove, steer; Cancel stops an answer. A document picked with @, a CSV file in Windows-1252 and a Word file were read; a text file with a secret, a file that is no text and an empty file were refused by name. A viewer's wish to change a document was refused and the change written out for a person. One work item proposed with criterion 1.1 linked and 99.9 left out, created as CAL-11 with the criterion. Plan first: three options, the choice Comments left four comments in two documents. Rename, pin, archive and back, delete, download as Markdown, share on a work item and take it back; another person's chat address answers that it is somebody else's. Phone width without sideways scrolling. The web search answered that the search engine could not be reached from this machine, and said so in the chat. Then also: a file of a sent question opened by its owner (a refused file has none, another person gets nothing), a chat shared on a work item opened by a colleague. Then also: the documents, the test cases and the comparison of two releases of a new service, asked in some forty questions. Repaired: a failed answer sent the person to the AI connection at once, though a second try was enough. Not looked at: the screen reader, the operators' switch.",
+      "commit": "2affeeea13",
+      "at": "2026-12-26T12:09:20.967Z"
     },
     "specs/skills": {
       "outcome": "pass",
@@ -494,9 +496,10 @@
       "at": "2026-12-26T05:13:08.128Z"
     },
     "specs/mcp": {
-      "outcome": "pass",
-      "checked": "With tokens of four roles against the running server: without a token and with a wrong one 401 with the pointer to the sign-in; 52 tools. Who I am, lists, reading a spec; claim, Blocked without a note refused, Done refused for a program, a viewer refused; a comment that holds a key refused; a pull request of a repository that is not connected refused; items created and updated with criteria, the same request id twice makes one item, a loop of dependencies, the title of a task line and an old version refused, taking over an item of somebody else. Not looked at: the tools for tests and knowledge with large answers, the limit of requests, a long wait of an event stream.",
-      "at": "2026-12-25T22:04:06.895Z"
+      "outcome": "fixed",
+      "checked": "With tokens of four roles against the running server: without a token and with a wrong one 401 with the pointer to the sign-in; 52 tools. Who I am, lists, reading a spec; claim, Blocked without a note refused, Done refused for a program, a viewer refused; a comment that holds a key refused; a pull request of a repository that is not connected refused; items created and updated with criteria, the same request id twice makes one item, a loop of dependencies, the title of a task line and an old version refused, taking over an item of somebody else. Then also: the new tool that lists change requests, with the roles that may and may not read them. Not looked at: the tools for tests and knowledge with large answers, the limit of requests, a long wait of an event stream.",
+      "commit": "81e4c00f6c",
+      "at": "2026-12-26T12:09:17.888Z"
     },
     "specs/connect-coding-agents": {
       "outcome": "pass",
@@ -521,9 +524,9 @@
     },
     "specs/change-requests": {
       "outcome": "fixed",
-      "checked": "A frozen version with 'reopening needs an accepted request': reopening is refused and leads to the filled form; a draft with its effect on requirements, specs and work items; a past date refused; sending, a decision that needs a reason, accepted, reopened for the request, approved again, copied; the list with quarters and CSV. Repaired: somebody who may not write a draft got its form with every field closed; they read it as words now. Then also: a request made from a waiting suggestion. Not looked at: refuse, postpone, take back, a person outside the project, a deputy, an urgent fix, mark as done.",
-      "commit": "38f0b3188",
-      "at": "2026-12-26T03:46:47.385Z"
+      "checked": "A frozen version with 'reopening needs an accepted request': reopening is refused and leads to the filled form; a draft with its effect on requirements, specs and work items; a past date refused; sending, a decision that needs a reason, accepted, reopened for the request, approved again, copied; the list with quarters and CSV. Repaired: somebody who may not write a draft got its form with every field closed; they read it as words now. Then also: a request made from a waiting suggestion. Then also: in the project of the new service: a request taken back, postponed, copied and sent again, a decision without a reason refused, accepted by the owner, the specs reopened for it with the dialog, its words written into requirements, design, API contract and tasks by the agent as suggestions, and Done by itself once everything was approved again. Repaired: the agent could not read a change request, looked 87 times and found nothing; it has a tool for them now. Not looked at: refuse, a person outside the project, a deputy, an urgent fix.",
+      "commit": "360ade4d09",
+      "at": "2026-12-26T12:09:07.901Z"
     },
     "specs/confidentiality-labels": {
       "outcome": "pass",
@@ -594,8 +597,8 @@
     },
     "specs/missing-topics": {
       "outcome": "pass",
-      "checked": "Topics of the change calendar: the kind of system set to internal tool and API, one topic set to Not relevant with a reason, an own topic of the organisation (a kind of system is needed, said in words). Check with the agent went through all of them against 14 documents: 9 covered with words that stand in the documents, 5 partly with what stays open, 8 missing with the words it looked for, 1 perhaps not relevant. A Viewer reads and has no button. Then also: leaving a topic out and taking it in again, an open point made from a topic, topics of our own added, renamed and deleted. Not looked at: the notice in the Approve dialog, a topic whose words were deleted, Ask the agent for a text.",
-      "at": "2026-12-26T03:46:42.919Z"
+      "checked": "Topics of the change calendar: the kind of system set to internal tool and API, one topic set to Not relevant with a reason, an own topic of the organisation (a kind of system is needed, said in words). Check with the agent went through all of them against 14 documents: 9 covered with words that stand in the documents, 5 partly with what stays open, 8 missing with the words it looked for, 1 perhaps not relevant. A Viewer reads and has no button. Then also: leaving a topic out and taking it in again, an open point made from a topic, topics of our own added, renamed and deleted. Then also: the topics of the new service: which were open after the requirements, and what the agent wrote for them. Not looked at: the notice in the Approve dialog, a topic whose words were deleted.",
+      "at": "2026-12-26T12:09:15.928Z"
     },
     "specs/past-versions": {
       "outcome": "pass",
@@ -771,9 +774,9 @@
     },
     "specs/run-in-cloud": {
       "outcome": "fixed",
-      "checked": "Whole page as editor, colleague, viewer and owner: dialog with repository, workspace, branch, budget (above 50 refused), waits-for items and open points; a new workspace with Trust; a run that opened PR 10 and went to In review (0.04 USD); a read-only run answered as a comment; Stop by the owner, Take over and run, wrong base branch, budget of 0.01, a question answered, a run without a pull request; the run repaired its own failing check. Three repairs: 0629d841d, cb06ef370, 035d92c43. Then also: an automation that starts a cloud task (as its owner; as a person without the right it is skipped and says why). Not looked at: the organisation's daily limit, Resume of a paused workstream.",
-      "commit": "cb06ef370",
-      "at": "2026-12-26T03:46:49.786Z"
+      "checked": "Whole page as editor, colleague, viewer and owner: dialog with repository, workspace, branch, budget (above 50 refused), waits-for items and open points; a new workspace with Trust; a run that opened PR 10 and went to In review (0.04 USD); a read-only run answered as a comment; Stop by the owner, Take over and run, wrong base branch, budget of 0.01, a question answered, a run without a pull request; the run repaired its own failing check. Three repairs: 0629d841d, cb06ef370, 035d92c43. Then also: an automation that starts a cloud task (as its owner; as a person without the right it is skipped and says why). Then also: 31 runs of the new service, up to three at once in one workspace, each to a pull request, with review answers, conflicts between parallel items and failing checks. Repaired: two builds at once waited for each other's Gradle lock, and the second one's home was a wrong folder; removing files by a pattern and amending a commit asked a person. Not looked at: the organisation's daily limit, Resume of a paused workstream.",
+      "commit": "19eb9702c6",
+      "at": "2026-12-26T12:09:14.781Z"
     },
     "specs/drift-checks": {
       "outcome": "fixed",
@@ -783,9 +786,9 @@
     },
     "specs/releases": {
       "outcome": "fixed",
-      "checked": "Baseline and planned release, names in other letters refused, freeze by Admin and Owner, the frozen project read by a viewer, compare with another release and with now, download with 89 files whose SHA-256 sums are right, what stops a freeze, delete with a reason, controls of two regulations as Word and CSV for an auditor, questions to the agent about a release answered from its commit. Repaired: links in the agent's answers that led nowhere. Then also: a design document that describes a release: its links are checked against that release's code, and one that came later is said to be missing there. Not looked at: a release of a programme.",
+      "checked": "Baseline and planned release, names in other letters refused, freeze by Admin and Owner, the frozen project read by a viewer, compare with another release and with now, download with 89 files whose SHA-256 sums are right, what stops a freeze, delete with a reason, controls of two regulations as Word and CSV for an auditor, questions to the agent about a release answered from its commit. Repaired: links in the agent's answers that led nowhere. Then also: a design document that describes a release: its links are checked against that release's code, and one that came later is said to be missing there. Then also: two releases of the new service with their commit, note and test run, frozen by the owner; one deleted with its reason and frozen again, because proposals were still open in it; both compared: documents, criteria before and after, approvals, and the code by the agent, which named exactly the three changes with their places. Not looked at: a release of a programme.",
       "commit": "0b03402f3",
-      "at": "2026-12-26T03:46:51.064Z"
+      "at": "2026-12-26T12:09:13.617Z"
     },
     "specs/release-fixes": {
       "outcome": "pass",
@@ -842,9 +845,9 @@
     },
     "specs/tests": {
       "outcome": "fixed",
-      "checked": "11 test cases of the freeze board (import, rules proposed by the agent, limits), two rounds: by people with bug, picture, script results and CSV, and by the agent against a test site: 4 of 4 right, both deliberate faults found, production address refused; accounts approved, secret set, deleted, approval revoked; viewer refused everywhere. Repaired: a regression test takes over the rules of its case; the accounts page says production is never opened",
+      "checked": "11 test cases of the freeze board (import, rules proposed by the agent, limits), two rounds: by people with bug, picture, script results and CSV, and by the agent against a test site: 4 of 4 right, both deliberate faults found, production address refused; accounts approved, secret set, deleted, approval revoked; viewer refused everywhere. Repaired: a regression test takes over the rules of its case; the accounts page says production is never opened. Then also: 69 cases of the new service in two runs with the results of a script (66 pass, 3 blocked with their reason): four cases that a change request had made wrong were corrected and five new ones written by the agent, taken over by a person; a failed build reported as a bug, made into a work item, repaired by a cloud run and merged.",
       "commit": "b19c4caa7",
-      "at": "2026-12-26T03:31:27.284Z"
+      "at": "2026-12-26T12:09:12.588Z"
     },
     "cloud/billing": {
       "outcome": "pass",
@@ -1376,6 +1379,7 @@
       "specs.codeUploads.part",
       "specs.codeUses.get",
       "specs.codeUses.start",
+      "specs.collab.socket",
       "specs.collab.ticket",
       "specs.comments.createThread",
       "specs.comments.delete",
