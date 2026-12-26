@@ -258,3 +258,13 @@ describe("the names of the agent's tools", () => {
     expect(permissionToolName('Bash')).toBe('Bash')
   })
 })
+
+describe('a long command cut to one line', () => {
+  it('never ends in half an emoji', () => {
+    for (let before = 40; before < 65; before++) {
+      const line = describeActivityNow(step('Bash', { command: `${'x'.repeat(before)}💳💳💳${'y'.repeat(40)}` }, { status: 'running' }))
+      expect(line).toContain('…')
+      expect(line.isWellFormed()).toBe(true)
+    }
+  })
+})

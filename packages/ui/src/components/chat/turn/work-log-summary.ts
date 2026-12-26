@@ -63,10 +63,10 @@ export function filePathOf(activity: Pick<ActivityItem, 'toolInput'>): string | 
   return text(first?.path)
 }
 
-/** A long value cut to fit one line */
+/** A long value cut to fit one line, never in the middle of an emoji (that half would show as "�") */
 function short(value: string, max = 60): string {
   const line = value.replace(/\s+/g, ' ')
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line
+  return line.length > max ? `${line.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, '')}…` : line
 }
 
 /** The host of a URL, or the URL itself */
