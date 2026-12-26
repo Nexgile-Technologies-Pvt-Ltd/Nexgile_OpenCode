@@ -18,6 +18,7 @@ import { editionViteDefine } from '../../scripts/build/edition'
 import { watchPackages } from '../../scripts/build/watch-packages'
 import { webBuildGuards } from './build/guards'
 import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
+import { noEvalChunk } from './build/no-eval-chunk'
 import { webSecurity } from './build/csp-plugin'
 import { webFontNotices } from './build/font-notices'
 import { devRunnerProxyEntry, viteProxyEntries } from './build/dev-proxy'
@@ -82,7 +83,7 @@ export default defineConfig(({ command }): UserConfig => ({
     target: 'es2022',
     chunkSizeWarningLimit: 100_000,
     rollupOptions: {
-      output: { manualChunks: id => localeSplitChunk(id) ?? locale(id) },
+      output: { manualChunks: id => localeSplitChunk(id) ?? locale(id) ?? noEvalChunk(id) },
       onwarn(warning, warn) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE') return
         warn(warning)
