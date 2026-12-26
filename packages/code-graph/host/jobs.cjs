@@ -14,7 +14,8 @@
  * The names of the request are what a scheduler runs: `found` says where the code has a program or a script of that name.
  * Not every script is in the graph (`.ksh`, `.bat`, files without an extension), so the folder is looked through for the
  * names that are left, within bounds (`cut`); `listed` is false for these, which the asker has to look at once more. Where
- * several files fit a name, the others are named beside the first (`also`).
+ * several files fit a name, the others are named beside the first (`also`). A schedule may name a service instead, which is a
+ * folder: `rating-service` is where the file lies that `rating-service/` is built from.
  *
  * Names, files and lines only, never source. `hidden` are positions in the graph's list of files, as in `uses.cjs`.
  */
@@ -45,6 +46,8 @@ const NO_PROGRAM = new Set(['md', 'mdx', 'txt', 'csv', 'tsv', 'json', 'yaml', 'y
 /** What the source of a mainframe's program is written in; '' is a member without an ending. A header, an object deck and another JCL are none. */
 const SOURCE = new Set(['', 'c', 'cpp', 'cxx', 'cc', 'asm', 's', 'hlasm', 'mlc', 'bal', 'cbl', 'cob', 'cobol', 'pli', 'pl1', 'plx', 'rex', 'rexx', 'rx', 'exec', 'clist', 'clst', 'sas', 'ezt', 'nsp', 'nat', 'java', 'py', 'sh', 'pl', 'for', 'f', 'f77', 'f90', 'rpg', 'rpgle', 'sqlrpgle', 'pas', 'go'])
 const SQL = new Set(['sql', 'plsql', 'tsql'])
+/** What a folder is built from that is a program of its own, the first that it has. */
+const BUILDS = ['pom.xml', 'build.gradle', 'build.gradle.kts', 'package.json', 'pyproject.toml', 'setup.py', 'go.mod', 'cargo.toml', 'dockerfile']
 
 const lower = text => text.toLowerCase()
 const extensionOf = file => lower(path.posix.extname(file)).slice(1)
@@ -232,6 +235,28 @@ function jobsOf(entry, view, args) {
     for (const name of names) {
       const place = found.has(name) ? null : inFolder(name)
       if (place) found.set(name, place)
+    }
+    /** The folders that are built on their own, by their names. */
+    const services = new Map()
+    for (const [list, listed] of [[shown, true], [others, false]]) {
+      for (const file of list) {
+        const at = BUILDS.indexOf(lower(path.posix.basename(file)))
+        const folder = path.posix.dirname(file)
+        const base = lower(path.posix.basename(folder))
+        if (at < 0 || !bases.has(base)) continue
+        const held = services.get(base) ?? new Map()
+        if (!(held.get(folder)?.at <= at)) held.set(folder, { at, place: { file, line: 1, listed } })
+        services.set(base, held)
+      }
+    }
+    for (const name of names) {
+      const { base, whole } = wanted.get(name)
+      const held = found.has(name) ? null : services.get(base)
+      if (!held) continue
+      const places = [...held].filter(([folder]) => `/${lower(folder)}`.endsWith(`/${whole}`)).map(([, { place }]) => place)
+      const [place, ...rest] = (places.length > 0 ? places : [...held.values()].map(one => one.place)).sort(inOrder)
+      // the asker looks once more at a file that is not in the graph, also when it is one of the others
+      found.set(name, { ...place, listed: [place, ...rest].every(one => one.listed), ...(rest.length > 0 ? { also: rest.slice(0, MAX_ALSO).map(one => one.file) } : {}) })
     }
   }
   for (const job of jobs) job.programs = job.programs.filter(program => !program.hidden)

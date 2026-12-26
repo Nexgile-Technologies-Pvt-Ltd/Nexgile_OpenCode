@@ -64,6 +64,12 @@ const OTHER: Record<string, string> = {
   'java/InvoiceJob.java': 'package shop;\npublic class InvoiceJob {\n  public void run() {}\n  public void cleanup() {}\n}\n',
   'db/close_month.sql': 'create or replace procedure close_books as\nbegin\n  null;\nend;\n/\n',
   '.env': 'TOKEN=made-up\n',
+  // services: folders that are built on their own, one name in two places, and a folder that is none
+  'services/rating-service/pom.xml': '<project><artifactId>rating</artifactId></project>\n',
+  'services/rating-service/Dockerfile': 'FROM scratch\n',
+  'shop/mailer/package.json': '{ "name": "mailer" }\n',
+  'desk/mailer/go.mod': 'module mailer\n',
+  'handbook/pictures/readme.txt': 'made up\n',
 }
 
 describe.skipIf(!hasNode)('the batch jobs of a repository', () => {
@@ -158,6 +164,17 @@ describe.skipIf(!hasNode)('the batch jobs of a repository', () => {
     // two folders have a `load.sh`: neither is said to be it alone, unless the plan names the folder
     const also = new Map(found.map(one => [one.name, one.also]))
     expect(['load.sh', '/opt/batch/other/LOAD.SH', 'other/load.sh', 'PAYCALC', 'nightly'].map(name => also.get(name))).toEqual([['scripts/load.sh'], ['scripts/load.sh'], undefined, undefined, undefined])
+  })
+
+  it('finds a service that a schedule names by its folder', async () => {
+    const { found } = await ofView('other', { names: ['rating-service', 'services/rating-service', 'mailer', 'shop/mailer', 'pictures', 'services'] })
+    expect(found.map(({ name, file, also }) => [name, file, ...(also ?? [])])).toEqual([
+      ['rating-service', 'services/rating-service/pom.xml'],
+      ['services/rating-service', 'services/rating-service/pom.xml'],
+      // two folders have the name: neither is said to be it alone, unless the plan names the one above
+      ['mailer', 'desk/mailer/go.mod', 'shop/mailer/package.json'],
+      ['shop/mailer', 'shop/mailer/package.json'],
+    ])
   })
 
   it('takes a file of source code that is called like a program for its source, and no header, object deck or text', async () => {

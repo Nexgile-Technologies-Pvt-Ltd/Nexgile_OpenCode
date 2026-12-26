@@ -109,7 +109,8 @@ phase `looking`, goes on, and keeps the answer 10 minutes for whoever asks again
 run, with those of the procedures that it runs. Which way a file goes the step's program says, or `DISP` (**Data files**, below); `&&TEMP` and names with a variable in them are left
 out. The request holds the names that a scheduler runs, at most 5,000, and the answer says where the code has a program or a script
 of that name. Scripts that the graph does not read (`.ksh`, `.bat`, `.cmd`, no ending) are found by their file's name in the
-checkout, within bounds (`cut`), and never one that the agent may not see. Names, files and lines only
+checkout, within bounds (`cut`), and never one that the agent may not see. A name that no file has may be a service: a folder of that
+name with a build file (`pom.xml`, `package.json`, `go.mod`, …) of its own. Names, files and lines only
 ([batch-jobs.md](../specs/batch-jobs.md)).
 
 **Columns.** The engine knows the columns that a `CREATE TABLE` declares (as `field` symbols, `employees::salary`), but
