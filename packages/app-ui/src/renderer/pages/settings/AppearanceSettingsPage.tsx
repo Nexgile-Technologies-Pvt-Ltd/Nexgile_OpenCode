@@ -15,7 +15,7 @@ import { EditPopover, EditButton, getEditConfig } from '@/components/ui/EditPopo
 import { useTheme } from '@/context/ThemeContext'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { routes } from '@/lib/navigate'
-import { Monitor, Sun, Moon } from 'lucide-react'
+import { ImageOff, Monitor, Sun, Moon } from 'lucide-react'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
 import type { ToolIconMapping } from '../../../shared/types'
 import { DEFAULT_ZOOM_LEVELS } from '../../../shared/zoom'
@@ -70,11 +70,17 @@ const getToolIconColumns = (t: (key: string) => string): ColumnDef<ToolIconMappi
     header: () => <span className={cn("p-1.5 pl-2.5", INFO_TABLE_HEADER_CLASS)}>{t("settings.appearance.iconHeader")}</span>,
     cell: ({ row }) => (
       <div className="p-1.5 pl-2.5">
-        <img
-          src={row.original.iconDataUrl}
-          alt={row.original.displayName}
-          className="w-5 h-5 object-contain"
-        />
+        {row.original.iconDataUrl ? (
+          <img
+            src={row.original.iconDataUrl}
+            alt={row.original.displayName}
+            className="w-5 h-5 object-contain"
+          />
+        ) : (
+          <span role="img" aria-label={t('settings.appearance.iconFileMissing')} title={t('settings.appearance.iconFileMissing')}>
+            <ImageOff className="w-5 h-5 text-muted-foreground" aria-hidden="true" />
+          </span>
+        )}
       </div>
     ),
     size: 60,
@@ -280,22 +286,27 @@ export default function AppearanceSettingsPage() {
   }, [])
 
   // Load tool icon mappings and resolve the config file path on mount
-  useEffect(() => {
-    const load = async () => {
-      if (!window.electronAPI) return
-      try {
-        const [mappings, homeDir] = await Promise.all([
-          window.electronAPI.getToolIconMappings(),
-          window.electronAPI.getHomeDir(),
-        ])
-        setToolIcons(mappings)
-        setToolIconsJsonPath(`${homeDir}/.nexgile-opencode/tool-icons/tool-icons.json`)
-      } catch (error) {
-        console.error('Failed to load tool icon mappings:', error)
-      }
+  const loadToolIcons = useCallback(async () => {
+    if (!window.electronAPI) return
+    try {
+      const [mappings, homeDir] = await Promise.all([
+        window.electronAPI.getToolIconMappings(),
+        window.electronAPI.getHomeDir(),
+      ])
+      setToolIcons(mappings)
+      setToolIconsJsonPath(`${homeDir}/.nexgile-opencode/tool-icons/tool-icons.json`)
+    } catch (error) {
+      console.error('Failed to load tool icon mappings:', error)
     }
-    load()
   }, [])
+  useEffect(() => { void loadToolIcons() }, [loadToolIcons])
+
+  // The agent of "Edit" writes the file: the list is read again when its panel closes
+  const [toolIconsEditOpen, setToolIconsEditOpen] = useState(false)
+  const changeToolIconsEdit = useCallback((open: boolean) => {
+    setToolIconsEditOpen(open)
+    if (!open) void loadToolIcons()
+  }, [loadToolIcons])
 
   // Handler for workspace theme change
   // Uses ThemeContext for the active workspace (immediate visual update) and IPC for other workspaces
@@ -598,6 +609,8 @@ export default function AppearanceSettingsPage() {
             <EditPopover
               trigger={<EditButton />}
               {...getEditConfig('edit-tool-icons', toolIconsJsonPath)}
+              open={toolIconsEditOpen}
+              onOpenChange={changeToolIconsEdit}
               secondaryAction={{
                 label: t("settings.appearance.editFile"),
                 filePath: toolIconsJsonPath,

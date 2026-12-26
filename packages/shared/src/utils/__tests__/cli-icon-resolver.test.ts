@@ -17,6 +17,7 @@ import {
   extractCommandName,
   extractCommandNames,
   resolveToolIcon,
+  listToolIcons,
   loadToolIconConfig,
   type ToolIconConfig,
 } from '../cli-icon-resolver.ts';
@@ -415,5 +416,34 @@ describe('resolveToolIcon', () => {
     const result = resolveToolIcon('bash -c "npm install"', testDir);
     expect(result).toBeDefined();
     expect(result!.displayName).toBe('npm');
+  });
+});
+
+describe('listToolIcons', () => {
+  test('keeps a tool whose icon file is missing, without a picture', () => {
+    const dir = join(tmpdir(), `tool-icons-list-${process.pid}`);
+    mkdirSync(dir, { recursive: true });
+    try {
+      writeFileSync(join(dir, 'git.svg'), '<svg xmlns="http://www.w3.org/2000/svg"/>');
+      writeFileSync(join(dir, 'tool-icons.json'), JSON.stringify({
+        version: 1,
+        tools: [
+          { id: 'git', displayName: 'Git', icon: 'git.svg', commands: ['git'] },
+          { id: 'valvetool', displayName: 'Valvetool', icon: '🚰', commands: ['valvetool'] },
+          { id: 'by-hand', displayName: 'By hand' },
+        ],
+      }));
+      const list = listToolIcons(dir);
+      expect(list.map(tool => tool.displayName)).toEqual(['Git', 'Valvetool', 'By hand']);
+      expect(list[0]!.iconDataUrl).toStartWith('data:image/svg+xml');
+      expect(list[1]).toEqual({ id: 'valvetool', displayName: 'Valvetool', iconDataUrl: undefined, commands: ['valvetool'] });
+      expect(list[2]!.commands).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('is empty without a config file', () => {
+    expect(listToolIcons(join(tmpdir(), 'no-such-tool-icons'))).toEqual([]);
   });
 });

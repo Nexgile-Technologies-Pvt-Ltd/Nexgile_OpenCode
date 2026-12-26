@@ -7,10 +7,21 @@
 import * as React from 'react'
 import {
   DEFAULT_SPINNER_VERBS,
+  normalizeSpinnerVerbs,
   pickSpinnerVerb,
   spinnerVerbList,
   type SpinnerVerbsSetting,
 } from '@nexgile/shared/sessions/spinner-verbs'
+
+/** The settings field's lines as words: one per line, without blank lines */
+export function spinnerVerbsOfText(text: string): string[] {
+  return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
+}
+
+/** The words that are in use with this text in the field: what is kept of it, so the count and the examples are true */
+export function spinnerVerbsInUse(mode: SpinnerVerbsSetting['mode'], text: string): readonly string[] {
+  return spinnerVerbList(normalizeSpinnerVerbs({ mode, verbs: spinnerVerbsOfText(text) }))
+}
 
 let words: readonly string[] = DEFAULT_SPINNER_VERBS
 let requested = false

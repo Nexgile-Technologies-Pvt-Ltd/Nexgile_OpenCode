@@ -292,6 +292,28 @@ export function loadToolIconConfig(toolIconsDir: string): ToolIconConfig | null 
   }
 }
 
+/** A tool as Settings, Appearance lists it */
+export interface ListedToolIcon {
+  id: string;
+  displayName: string;
+  /** Base64-encoded data URL of the icon; missing when the icon file is not there or cannot be read */
+  iconDataUrl?: string;
+  commands: string[];
+}
+
+/**
+ * Every tool of tool-icons.json, in the file's order. A tool whose icon file is missing or unreadable
+ * stays in the list without a picture: left out, the person who just added it would look for it in vain.
+ */
+export function listToolIcons(toolIconsDir: string): ListedToolIcon[] {
+  return (loadToolIconConfig(toolIconsDir)?.tools ?? []).map(tool => ({
+    id: tool.id,
+    displayName: tool.displayName,
+    iconDataUrl: tool.icon ? encodeIconToDataUrl(join(toolIconsDir, tool.icon)) : undefined,
+    commands: tool.commands ?? [],
+  }));
+}
+
 // ============================================
 // Resolution
 // ============================================

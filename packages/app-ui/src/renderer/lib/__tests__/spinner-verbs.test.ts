@@ -1,5 +1,6 @@
 import { describe, expect, it, spyOn } from 'bun:test'
-import { SPINNER_VERB_SECONDS, rotatingVerb } from '../spinner-verbs'
+import { DEFAULT_SPINNER_VERBS } from '@nexgile/shared/sessions/spinner-verbs'
+import { SPINNER_VERB_SECONDS, rotatingVerb, spinnerVerbsInUse } from '../spinner-verbs'
 
 describe("the live line's working word", () => {
   it('stays the same within a few seconds, and is the same when the chat is opened again', () => {
@@ -39,5 +40,19 @@ describe("the live line's working word", () => {
   it('keeps one word when the list has only one', () => {
     expect(rotatingVerb('request-c', 0, ['Shipping'])).toBe('Shipping')
     expect(rotatingVerb('request-c', SPINNER_VERB_SECONDS * 4, ['Shipping'])).toBe('Shipping')
+  })
+})
+
+describe('the words the settings page says are in use', () => {
+  it('are the ones that are kept: at most 200, each at most 40 characters, no word twice', () => {
+    const many = Array.from({ length: 230 }, (_, i) => `Valve ${i}`).join('\n')
+    expect(spinnerVerbsInUse('replace', many)).toHaveLength(200)
+    expect(spinnerVerbsInUse('append', many)).toHaveLength(DEFAULT_SPINNER_VERBS.length + 200)
+    expect(spinnerVerbsInUse('replace', 'x'.repeat(300))).toEqual(['x'.repeat(40)])
+    expect(spinnerVerbsInUse('replace', 'Opening the valve\r\n\n  opening  the valve ')).toEqual(['Opening the valve'])
+  })
+
+  it('are the built-in words when the field is empty', () => {
+    expect(spinnerVerbsInUse('replace', ' \n')).toEqual(DEFAULT_SPINNER_VERBS)
   })
 })

@@ -13,21 +13,16 @@ import { toast } from 'sonner'
 import {
   DEFAULT_SPINNER_VERBS,
   SPINNER_VERBS_MAX,
+  SPINNER_VERB_MAX_CHARS,
   pickSpinnerVerb,
-  spinnerVerbList,
   withEllipsis,
   type SpinnerVerbsSetting,
 } from '@nexgile/shared/sessions/spinner-verbs'
 import { useSaveAfterTyping } from '@/hooks/useSaveAfterTyping'
 import { SettingsCard, SettingsCardDivider, SettingsMenuSelectRow, SettingsSection, SettingsTextarea } from '@/components/settings'
-import { applySpinnerVerbsSetting } from '@/lib/spinner-verbs'
+import { applySpinnerVerbsSetting, spinnerVerbsInUse, spinnerVerbsOfText } from '@/lib/spinner-verbs'
 
 type Mode = SpinnerVerbsSetting['mode']
-
-/** The textarea's lines as words (the server cleans them the same way) */
-function wordsOf(text: string): string[] {
-  return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean)
-}
 
 export function WorkingWordsSettings() {
   const { t } = useTranslation()
@@ -50,7 +45,7 @@ export function WorkingWordsSettings() {
   }, [])
 
   const save = async (next: { mode: Mode; text: string }) => {
-    const verbs = wordsOf(next.text)
+    const verbs = spinnerVerbsOfText(next.text)
     try {
       const result = await window.electronAPI.setSpinnerVerbs(verbs.length > 0 || next.mode === 'replace' ? { mode: next.mode, verbs } : null)
       applySpinnerVerbsSetting(result)
@@ -62,7 +57,7 @@ export function WorkingWordsSettings() {
 
   useSaveAfterTyping(text, loaded ? saved : undefined, words => void save({ mode, text: words }))
 
-  const inUse = useMemo(() => spinnerVerbList({ mode, verbs: wordsOf(text) }), [mode, text])
+  const inUse = useMemo(() => spinnerVerbsInUse(mode, text), [mode, text])
   // A few of the words in use, as the live line would show them
   const sample = useMemo(() => {
     const picked = new Set<string>()
@@ -93,7 +88,7 @@ export function WorkingWordsSettings() {
         <SettingsTextarea
           inCard
           label={t('settings.appearance.workingWords.words')}
-          description={t('settings.appearance.workingWords.wordsDesc', { count: inUse.length, max: SPINNER_VERBS_MAX, sample })}
+          description={t('settings.appearance.workingWords.wordsDesc', { count: inUse.length, max: SPINNER_VERBS_MAX, chars: SPINNER_VERB_MAX_CHARS, sample })}
           value={text}
           onChange={setText}
           placeholder={t('settings.appearance.workingWords.placeholder')}

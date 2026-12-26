@@ -369,27 +369,8 @@ export function registerWorkspaceCoreHandlers(server: RpcServer, deps: HandlerDe
   // for display in the Appearance settings page
   server.handle(RPC_CHANNELS.toolIcons.GET_MAPPINGS, async () => {
     const { getToolIconsDir } = await import('@nexgile/shared/config/storage')
-    const { loadToolIconConfig } = await import('@nexgile/shared/utils/cli-icon-resolver')
-    const { encodeIconToDataUrl } = await import('@nexgile/shared/utils/icon-encoder')
-    const { join } = await import('path')
-
-    const toolIconsDir = getToolIconsDir()
-    const config = loadToolIconConfig(toolIconsDir)
-    if (!config) return []
-
-    return config.tools
-      .map(tool => {
-        const iconPath = join(toolIconsDir, tool.icon)
-        const iconDataUrl = encodeIconToDataUrl(iconPath)
-        if (!iconDataUrl) return null
-        return {
-          id: tool.id,
-          displayName: tool.displayName,
-          iconDataUrl,
-          commands: tool.commands,
-        }
-      })
-      .filter(Boolean)
+    const { listToolIcons } = await import('@nexgile/shared/utils/cli-icon-resolver')
+    return listToolIcons(getToolIconsDir())
   })
 
   // Logo URL resolution (uses Node.js filesystem cache for provider domains)
