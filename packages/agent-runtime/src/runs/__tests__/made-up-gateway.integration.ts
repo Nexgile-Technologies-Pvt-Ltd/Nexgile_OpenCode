@@ -47,7 +47,14 @@ test('others of them, while an operator pauses a run, a workflow or the whole ar
   const COVERS = ['area', 'run', 'area', 'workflow'] as const
   let held: string | null = null
   let [last, count, calls] = [await events(), 0, 0]
+  let isPausing = false
   const pause = async () => {
+    // Two calls can leave at the same moment. The test lifts one stop at a time: a second one would hold its runs for ever
+    if (held || isPausing) return
+    isPausing = true
+    await pauseOne().finally(() => (isPausing = false))
+  }
+  const pauseOne = async () => {
     const [open] = (await w.sql`select id, workflow from runs where ended_at is null order by state = 'running' desc, id limit 1`) as Array<{ id: string; workflow: string }>
     const covers = COVERS[count % COVERS.length]!
     const result = open && (await w.switches.set('finance', { covers, id: { run: open.id, workflow: open.workflow, area: null }[covers], form: 'pause', reason: 'Odd amounts.' }, otto))
@@ -56,7 +63,7 @@ test('others of them, while an operator pauses a run, a workflow or the whole ar
     count++
   }
   finance.inTheLastMoment = async () => {
-    if (calls++ % 2 === 0 && !held) await pause()
+    if (calls++ % 2 === 0) await pause()
   }
   // In these, steps side by side wait for the same yes
   const seeds = Array.from({ length: 1_500 }, (_, at) => 22_000 + at).filter(seed => sharesAnAction(madeUpWorkflow(seed, optionsOf(seed))))
