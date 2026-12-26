@@ -903,8 +903,8 @@
     "desktop/E1-safety": {
       "outcome": "fixed",
       "checked": "Permission cards by hand: delete and reading outside the folder ask, plan mode writes nothing. Defect: an emoji before a second command hid it from the safety checks, so a deletion was not asked. Not checked: macOS and Windows, signed installers, real Slack, Office and Sentry (need the owner's accounts or another computer).",
-      "commit": "a876af82d",
-      "at": "2026-12-26T04:25:44.278Z"
+      "commit": "748e5b1ec",
+      "at": "2026-12-26T06:03:39.823Z"
     },
     "desktop/E2-ide-shell": {
       "outcome": "fixed",
@@ -975,6 +975,12 @@
       "outcome": "pass",
       "checked": "By hand: Cargo.lock with 12,251 lines opens in 0.3 s, a JSON file of 1.7 MB in 0.9 s; the tests for speed, long chats and stability pass on Linux.",
       "at": "2026-12-26T04:25:56.638Z"
+    },
+    "desktop/E15-artifacts": {
+      "outcome": "fixed",
+      "checked": "All 229 artifact tests with DeepSeek on Linux: gallery, kinds, editor, history, templates, saving; a diagram and an Excel file by hand. Defect: a new chat opened over the page that somebody had just gone to. Not checked: macOS and Windows, real Office.",
+      "commit": "c5a59abfe3",
+      "at": "2026-12-26T06:03:41.693Z"
     }
   },
   "unreachable": {
