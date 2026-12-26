@@ -6,7 +6,10 @@
  *   screen and try that the agent records: what is written there and in the labels of its fields, how much a field takes,
  *   and what a dialog of the page (`alert`) says. The platform compares them with what the agent named;
  * - a picture of the page at every `record_screen` and `record_try` that the platform took, under the name that both sides
- *   make from the call (`programPictureName`). The newest picture of the same screen or try stays.
+ *   make from the call (`programPictureName`). The newest picture of the same screen or try stays. An agent often records a
+ *   thing when the browser has gone on already: the target of a button after it was pressed, an answer after the way back.
+ *   So a picture is taken of every page that shows new words too, and of all pages the one counts that shows most of what the
+ *   call names, the newest of those that show as much.
  *
  * Values in fields are not read. Everything is done one after another, so a page is read as it was after the call before it,
  * and nothing here ever stops the turn.
@@ -69,6 +72,20 @@ export interface ProgramPicture {
   format: 'png' | 'jpeg'
 }
 
+/** So many pages keep their picture at a time; an agent that records an answer later than that has the page of the moment. */
+const PAGES_WITH_PICTURE = 30
+
+const plain = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().toLowerCase() : '')
+const names = (v: unknown, key: string): string[] => (Array.isArray(v) ? v.map((x) => plain((x as Record<string, unknown> | null)?.[key])) : [])
+
+/** What the page of a call shows, in the call's own words: a screen's fields and buttons, or its messages; the answer to a try. */
+function shownBy(tool: string, input: unknown): string[] {
+  const v = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  if (tool === 'record_try') return [plain(v.answer)].filter(Boolean)
+  const parts = [...names(v.fields, 'name'), ...names(v.buttons, 'name')].filter(Boolean)
+  return parts.length > 0 ? parts : [...names(v.messages, 'text'), plain(v.name)].filter(Boolean)
+}
+
 interface ToolEvent {
   type?: string
   toolName?: unknown
@@ -83,6 +100,8 @@ export class ProgramPages {
   private readonly kept = new Map<string, ProgramPicture>()
   /** Pictures of calls that the platform did not answer yet, by call. */
   private readonly waiting = new Map<string, ProgramPicture>()
+  /** The pages with their pictures, as they were when the browser came to them; the one of the moment is the last. */
+  private readonly seen = new Map<string, Omit<ProgramPicture, 'name'>>()
   private size = 0
   private tail: Promise<void> = Promise.resolve()
 
@@ -106,12 +125,14 @@ export class ProgramPages {
       return
     }
     if (e.type === 'tool_start') {
-      const name = programPictureName(e.toolName.slice(own.length), e.input)
+      const tool = e.toolName.slice(own.length)
+      const name = programPictureName(tool, e.input)
       if (name === null) return
-      this.read()
+      let now: string | null = null
+      this.then(async () => { now = await this.look() })
       this.then(async () => {
-        const shot = await within(this.browser.screenshot(this.browserId, { format: 'png' }), this.stepMs)
-        this.waiting.set(id, { name, buffer: shot.imageBuffer, format: shot.imageFormat === 'jpeg' ? 'jpeg' : 'png' })
+        const earlier = this.betterPage(shownBy(tool, e.input), now)
+        this.waiting.set(id, { name, ...(earlier ?? (await this.shot())) })
       })
     } else {
       this.then(async () => {
@@ -126,11 +147,42 @@ export class ProgramPages {
   /** Reads the page as it is once everything before is done. */
   read(): void {
     this.then(async () => {
-      // while a dialog of the page is open, the page itself answers nothing
-      const { card } = await within(this.browser.pageCardsAsync(this.sessionId, undefined, { op: 'status' }), this.stepMs)
-      if (card?.type === 'dialog') this.keep(card.message)
-      else this.keep(await within(this.browser.evaluate(this.browserId, PAGE_WORDS_SCRIPT), this.stepMs))
+      const page = await this.look()
+      if (page === null || this.seen.has(page)) return
+      const shot = await this.shot()
+      this.seen.set(page, shot)
+      if (this.seen.size > PAGES_WITH_PICTURE) this.seen.delete(this.seen.keys().next().value!)
     })
+  }
+
+  /** Keeps the words of the page of the moment and answers them; null while a dialog is open, and for a page without words. */
+  private async look(): Promise<string | null> {
+    // while a dialog of the page is open, the page itself answers nothing
+    const { card } = await within(this.browser.pageCardsAsync(this.sessionId, undefined, { op: 'status' }), this.stepMs)
+    if (card?.type === 'dialog') {
+      this.keep(card.message)
+      return null
+    }
+    const words = await within(this.browser.evaluate(this.browserId, PAGE_WORDS_SCRIPT), this.stepMs)
+    this.keep(words)
+    return plain(words) || null
+  }
+
+  private async shot(): Promise<Omit<ProgramPicture, 'name'>> {
+    const shot = await within(this.browser.screenshot(this.browserId, { format: 'png' }), this.stepMs)
+    return { buffer: shot.imageBuffer, format: shot.imageFormat === 'jpeg' ? 'jpeg' : 'png' }
+  }
+
+  /** The picture of an earlier page that shows more of `said` than the page of the moment does. */
+  private betterPage(said: readonly string[], now: string | null): Omit<ProgramPicture, 'name'> | null {
+    const shows = (page: string) => said.filter((s) => page.includes(s)).length
+    let most = now === null ? 0 : shows(now)
+    let best: Omit<ProgramPicture, 'name'> | null = null
+    for (const [page, picture] of [...this.seen].reverse()) {
+      const count = shows(page)
+      if (count > most) [most, best] = [count, picture]
+    }
+    return best
   }
 
   private keep(text: unknown): void {

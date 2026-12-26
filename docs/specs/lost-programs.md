@@ -68,7 +68,8 @@ on them.** The form says so each time, and nothing is added before you say that 
 **Start the agent** opens the test system in a browser on a machine of its own, as in
 [Running cases with the agent](tests.md#running-cases-with-the-agent). It describes each screen, tries values on both sides of each
 limit, and notes what it could not reach and what the screens do not answer. It types into fields and presses buttons, so **records
-are made and changed on that system**. A picture is kept with every screen and every value it records.
+are made and changed on that system**. A picture is kept with every screen and every value it records: of the page that showed it,
+also when the browser had gone on before the agent wrote it down.
 
 - One session at a time in a project. It lasts up to 14 minutes and up to the cost shown while it works; start it again and it goes
   on with what is still open. The same person starts at most 20 in an hour.

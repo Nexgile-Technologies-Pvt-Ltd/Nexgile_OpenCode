@@ -537,6 +537,14 @@ async function storePictures(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, file
   const have = await env.db.withOrg(orgId, (tx) => readyAttachmentsOf(tx, 'program_screen', [...new Set(wanted.map((w) => w.screenId))]), { name: 'specs.lost_programs.pictures_have' })
   const room = new Map([...new Set(wanted.map((w) => w.screenId))].map((id) => [id, ATTACHMENT_LIMITS.perProgramScreen - (have.get(id)?.length ?? 0)]))
   const byBytes = new Map<string, string>()
+  // a screen has a picture of each answer: two of one name could not be told apart where one is chosen
+  const taken = new Set([...have].flatMap(([screenId, files]) => files.map((f) => `${screenId}:${f.name}`)))
+  const nameOf = (screenId: string, stem: string, ending: string): string => {
+    for (let n = 1; ; n++) {
+      const name = `${stem}${n === 1 ? '' : `-${n}`}.${ending}`
+      if (!taken.has(`${screenId}:${name}`)) return name
+    }
+  }
   let stored = 0
   for (const w of wanted) {
     const file = files.find((f) => f.name === specProgramPictureFile(w.picture) || f.name === specProgramPictureFile(w.picture, 'jpeg'))
@@ -553,7 +561,7 @@ async function storePictures(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, file
       }
       if ((room.get(w.screenId) ?? 0) <= 0) continue
       const id = Bun.randomUUIDv7()
-      const name = `${w.tryId ? 'answer' : 'screen'}-${w.number}.${contentType === 'image/png' ? 'png' : 'jpg'}`
+      const name = nameOf(w.screenId, `${w.tryId ? 'answer' : 'screen'}-${w.number}`, contentType === 'image/png' ? 'png' : 'jpg')
       const object = await env.objects.putFromServer({ orgId, class: 'spec_attachment', fileName: name, contentType, body: new Blob([bytes as Uint8Array<ArrayBuffer>]).stream(), createdBy: turn.startedBy, ownerRef: `spec_attachment:${id}` })
       const kept = await env.db.withOrg(
         orgId,
@@ -570,6 +578,7 @@ async function storePictures(env: TestAgentEnv, turn: Turn, rt: RunnerTurn, file
       )
       if (!kept) continue
       byBytes.set(`${w.screenId}:${sha256}`, id)
+      taken.add(`${w.screenId}:${name}`)
       room.set(w.screenId, (room.get(w.screenId) ?? 0) - 1)
       stored++
     } catch (err) {

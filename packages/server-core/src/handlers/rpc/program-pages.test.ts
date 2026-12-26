@@ -54,6 +54,33 @@ describe('what the runner keeps of a program', () => {
     expect(pictures.map((p) => [p.name, p.buffer.toString(), p.format])).toEqual([[programPictureName('record_screen', { name: 'New invoice' })!, 'shot 2', 'jpeg']])
   })
 
+  test('a screen or an answer that is recorded after the browser went on has the picture of its own page', async () => {
+    const { state, pages, start, end, browsed } = world()
+    const of = async (tool: string, input: unknown, words: string, dialog: string | null = null) => {
+      state.words = words
+      state.dialog = dialog
+      start(tool, input)
+      end(tool)
+      await settle()
+    }
+    for (const words of ['Price of a stay  NIGHTS [ENTER] F3=Menu', '29 NIGHTS: refused F3=Menu', 'Main menu: 3 Price of a stay F3=Menu']) {
+      state.words = words
+      browsed()
+      await settle()
+    }
+    const menu = 'Main menu: 3 Price of a stay F3=Menu'
+    const price = { name: 'Price of a stay', fields: [{ name: 'NIGHTS' }], buttons: [{ name: 'Enter' }, { name: 'F3=Menu', leadsTo: 'Main menu' }] }
+    await of('record_screen', price, menu)
+    await of('record_try', { screen: 'Price of a stay', field: 'NIGHTS', value: '29', answer: '29 nights: refused' }, menu)
+    // what the page of the moment shows as well as any other has its picture of the moment, and so has what no page shows
+    await of('record_screen', { name: 'Main menu', buttons: [{ name: 'F3=Menu' }] }, menu)
+    await of('record_try', { screen: 'Price of a stay', field: 'NIGHTS', value: '1', answer: 'nowhere to be read' }, menu)
+    await of('record_try', { screen: 'Price of a stay', field: 'NIGHTS', value: '2' }, menu)
+    // while a dialog is open the page says nothing
+    await of('record_screen', { name: 'Unknown' }, menu, 'Are you sure?')
+    expect((await pages.done()).pictures.map((p) => p.buffer.toString())).toEqual(['shot 1', 'shot 2', 'shot 4', 'shot 5', 'shot 6', 'shot 7'])
+  })
+
   test('a page that is gone or answers too late has no words, and what comes after it is still read', async () => {
     const { state, pages, browsed } = world()
     state.hang = true
