@@ -185,22 +185,24 @@ describe('one hook per trigger', () => {
 
 describe('folders, restarts and existing files', () => {
   it('migrates nothing, and runs nothing, in a folder that is not trusted', () => {
-    const outside = mkdtempSync(join(process.cwd(), '.tmp-untrusted-hooks-'));
-    dirs.push(outside);
-    writeHookFiles(outside, { hi: { name: 'Hi', trigger: 'manual', action: shell('echo hi') } });
-    expect(migrateHookFiles('project', outside)).toBeNull();
-    ensureHooksMigrated(outside);
-    expect(existsSync(getProjectHooksJsonPath(outside))).toBe(false);
-    expect(existsSync(join(outside, '.nexgile', 'hooks', 'hi.json'))).toBe(true);
-    expect(loadAllHooks(outside).hooks.filter(h => h.scope === 'project')).toEqual([]);
-
-    // Trusting the folder migrates it at the next load
-    addTrustedFolder(outside);
+    // Beside the checkout it would be trusted when the checkout itself lies under the temp folder
+    removeTrustedFolder(tmpdir());
+    const outside = tmp();
     try {
+      writeHookFiles(outside, { hi: { name: 'Hi', trigger: 'manual', action: shell('echo hi') } });
+      expect(migrateHookFiles('project', outside)).toBeNull();
+      ensureHooksMigrated(outside);
+      expect(existsSync(getProjectHooksJsonPath(outside))).toBe(false);
+      expect(existsSync(join(outside, '.nexgile', 'hooks', 'hi.json'))).toBe(true);
+      expect(loadAllHooks(outside).hooks.filter(h => h.scope === 'project')).toEqual([]);
+
+      // Trusting the folder migrates it at the next load
+      addTrustedFolder(outside);
       expect(loadAllHooks(outside).hooks.filter(h => h.scope === 'project').map(h => h.id)).toEqual(['hi']);
       expect(existsSync(join(outside, '.nexgile', 'hooks', 'hi.json'))).toBe(false);
     } finally {
       removeTrustedFolder(outside);
+      addTrustedFolder(tmpdir());
     }
   });
 
