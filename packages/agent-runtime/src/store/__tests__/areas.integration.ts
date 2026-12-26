@@ -193,6 +193,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   startStepsAgain: { call: (tx, ids) => store.startStepsAgain(tx, { runId: ids.runId, keys: ['read'], attempt: 2, at }), answer: [] },
   addCost: { call: (tx, ids) => store.addCost(tx, { runId: ids.runId, step: 'read', usd: '0.5' }), answer: undefined },
   listSteps: { call: (tx, ids) => store.listSteps(tx, ids.runId), answer: [] },
+  getStep: { call: (tx, ids) => store.getStep(tx, ids.runId, { key: 'read', attempt: 1 }), answer: null },
   // run-search.ts
   searchRuns: { call: (tx, ids) => Promise.all([store.searchRuns(tx, { text: `case of ${ids.runId}` }), store.searchRuns(tx, { text: ids.runId }), store.searchRuns(tx, { text: 'receipt-of-sales' })]), answer: [[], [], []] },
   listWaitsFor: { call: (tx, ids) => store.listWaitsFor(tx, [ids.runId]), answer: [] },
@@ -845,7 +846,8 @@ describe('no function reaches a row of another area', () => {
       expect([await store.wasReleaseActive(tx, ids.releaseId), await store.releaseRevokedAt(tx, ids.releaseId)]).toEqual([true, at])
       expect([await store.whyRetired(tx, ids.otherReleaseId), await store.whyRetired(tx, ids.releaseId)]).toEqual(['It books twice.', null])
       expect((await store.listEndedStopsOfRelease(tx, ids.releaseId, at)).map(({ id }) => id)).toEqual(['over too'])
-      expect(await store.listSteps(tx, ids.runId)).toHaveLength(1)
+      const [step] = await store.listSteps(tx, ids.runId)
+      expect(await store.getStep(tx, ids.runId, step!)).toEqual(step!)
       expect(await store.listReleases(tx)).toHaveLength(2)
       expect(await store.listRunsDeletedBy(tx, 7)).toHaveLength(1)
       expect(await store.listCleanUps(tx)).toHaveLength(1)

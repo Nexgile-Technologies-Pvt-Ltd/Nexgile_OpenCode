@@ -59,10 +59,12 @@ export type RowsRead = Record<string, number>
 
 /**
  * What `work` reads of each table (all of it, one row after the other) and of each index, where it is more than `most`. In one transaction
- * and at once; for what more than one transaction does, there is `readsMoreThan`.
+ * and at once; for what more than one transaction does, there is `readsMoreThan`. With `undo`, nothing stays of what it changes.
  */
-export async function readsInside<T>(most: number, store: Store, area: string, work: (tx: AreaTx) => Promise<T>): Promise<{ answer: T; reads: RowsRead }> {
-  return store.inArea(area, async (tx) => {
+export async function readsInside<T>(most: number, store: Store, area: string, work: (tx: AreaTx) => Promise<T>, { undo = false } = {}): Promise<{ answer: T; reads: RowsRead }> {
+  let found: { answer: T; reads: RowsRead } | undefined
+  const undone = new Error('undone')
+  const all = store.inArea(area, async (tx) => {
     const soFar = async () => {
       const rows = await sqlOf(tx)<{ name: string; n: number }>`
         select relname as name, pg_stat_get_xact_tuples_returned(oid)::float8 as n from pg_class where relkind in ('r', 'i') and relnamespace = 'public'::regnamespace`
@@ -73,8 +75,13 @@ export async function readsInside<T>(most: number, store: Store, area: string, w
     const before = await soFar()
     const answer = await work(tx)
     const after = await soFar()
-    return { answer, reads: Object.fromEntries([...after].map(([name, n]) => [name, n - (before.get(name) ?? 0)] as const).filter(([, n]) => n > most)) }
+    found = { answer, reads: Object.fromEntries([...after].map(([name, n]) => [name, n - (before.get(name) ?? 0)] as const).filter(([, n]) => n > most)) }
+    if (undo) throw undone
   }, 'test.reads')
+  await all.catch((error) => {
+    if (error !== undone) throw error
+  })
+  return found!
 }
 
 /**

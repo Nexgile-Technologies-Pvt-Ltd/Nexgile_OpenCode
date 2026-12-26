@@ -105,14 +105,17 @@ export async function doorRunOfCase(tx: AreaTx, grant: DoorGrant, key: string): 
   )
 }
 
-/** Which of these names a request of the run for an action has: one that was done or tried, or that waits for a person. */
+/**
+ * Which of these names a request of the run for an action has: one that was done or tried, or that waits for a person. `offset 0` keeps
+ * PostgreSQL from reading all requests of the run at once, to look for the few names among them.
+ */
 export async function doorRequest(tx: AreaTx, runId: string, names: readonly string[]): Promise<string | null> {
   const found = one(
     await sqlOf(tx)<{ name: string }>`
       with names as (select jsonb_array_elements_text(${JSON.stringify(names)}::text::jsonb) as name)
       select name from names
-      where exists (select 1 from action_attempts where area_id = ${tx.area} and run_id = ${runId} and request_key = name)
-        or exists (select 1 from approvals where area_id = ${tx.area} and run_id = ${runId} and request_key = name)
+      where exists (select 1 from action_attempts where area_id = ${tx.area} and run_id = ${runId} and request_key = name offset 0)
+        or exists (select 1 from approvals where area_id = ${tx.area} and run_id = ${runId} and request_key = name offset 0)
       limit 1`,
   )
   return found?.name ?? null
@@ -130,12 +133,16 @@ export async function letGoOfDoorCase(tx: AreaTx, runId: string, at: Date): Prom
  * time to be kept is over is there too. Its digest stays, and tells whether something has changed since.
  */
 export async function listSeenByRun(tx: AreaTx, runId: string, limit: number): Promise<string[]> {
-  return all(
-    await sqlOf(tx)<{ id: string }>`
-      select id from (
-        select distinct on (tool, input) id, at from observations where area_id = ${tx.area} and run_id = ${runId} and tool_kind = 'read' order by tool, input, at desc, id desc
-      ) last_answers order by at desc, id desc limit ${limit}`,
-  ).map(({ id }) => id)
+  const lookAt = (most: number | null) => sqlOf(tx)<{ id: string; looked: number }>`
+    with looked as materialized (
+      select id, tool, input, at from observations where area_id = ${tx.area} and run_id = ${runId} and tool_kind = 'read' order by at desc, id desc limit ${most}::int
+    )
+    select id, (select count(*)::int from looked) as looked from (select distinct on (tool, input) id, at from looked order by tool, input, at desc, id desc) last_answers
+    order by at desc, id desc limit ${limit}`
+  // an agent can have read 100,000 times in one case, and its newest reads are nearly always enough
+  const newest = await lookAt(5 * limit)
+  const isEnough = newest.length === limit || (newest[0]?.looked ?? 0) < 5 * limit
+  return (isEnough ? newest : await lookAt(null)).map(({ id }) => id)
 }
 
 /** The open runs of outside agents whose time is over, the oldest first. */

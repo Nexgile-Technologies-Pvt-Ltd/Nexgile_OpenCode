@@ -9,7 +9,7 @@ import { type Actor, type Clock, type Json, type JsonObject, type Problem, recor
 import type { InnerRuns, Journal, RunEnding, RunResult, RunStart, StepEnding, StepName } from '../interpreter/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import {
-  type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, type HeldRun, holdRun, type Kept, listOpenSteps, listSteps, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type RunState, settleRunState, startStep,
+  type AreaTx, deleteEventWaits, deleteStoppedRuns, endStep, FINAL_RUN_STATES, getRun, getRunEvent, getStep, type HeldRun, holdRun, type Kept, listOpenSteps, madeSaveable, moveRun, moveStep, restsOfRun, type RunError, type RunState, settleRunState, startStep,
   type Store,
 } from '../store/index.ts'
 
@@ -115,8 +115,7 @@ export class StoredJournal implements Journal {
     const attempt = attemptOf(retries)
     const kept = await this.keep(scope, output)
     const there = await this.inArea(areaId, 'step-end', async tx => {
-      const [run, steps] = await Promise.all([this.hold(tx, runId), listSteps(tx, runId, [key])])
-      const before = steps.find(row => row.attempt === attempt)
+      const [run, before] = await Promise.all([this.hold(tx, runId), getStep(tx, runId, { key, attempt })])
       // It was written before a stop of the process, or the run was canceled in the middle of the step
       if (before?.endedAt) return { output: before.output, details: (await getRunEvent(tx, runId, `step.finished:${key}:${retries}`))?.details }
       if (isOver(run.state)) throw new RunIsOver(`The run is ${run.state}`)

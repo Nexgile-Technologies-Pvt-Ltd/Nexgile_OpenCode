@@ -141,8 +141,9 @@ export async function readForOthers(tx: AreaTx, runId: string, reader: string | 
 /** The answer of a step was held to what the pages of these reads say. */
 export async function markDecided(tx: AreaTx, runId: string, ids: readonly string[], step: string): Promise<void> {
   await sqlOf(tx)`
-    update observations set decided_in = ${step} where area_id = ${tx.area} and run_id = ${runId} and documents is not null and decided_in is null
-      and id = any(array(select jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb)))`
+    update observations set decided_in = ${step} where area_id = ${tx.area} and decided_in is null and id = any(array(
+      select one.id from (select distinct named from jsonb_array_elements_text(${JSON.stringify(ids)}::text::jsonb) named) names
+      cross join lateral (select id from observations where area_id = ${tx.area} and id = named and run_id = ${runId} and documents is not null and decided_in is null offset 0) one))`
 }
 
 /**

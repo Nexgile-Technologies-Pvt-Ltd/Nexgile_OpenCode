@@ -3,7 +3,7 @@ import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import type { Json } from '../../contracts/json.ts'
-import { addCost, addRun, countOpenRuns, endStep, getCase, getRun, INLINE_BYTES, listRuns, listSteps, moveRun, moveStep, openStore, startStep, StoreError, takeCase, type Store } from '../index.ts'
+import { addCost, addRun, countOpenRuns, endStep, getCase, getRun, getStep, INLINE_BYTES, listRuns, listSteps, moveRun, moveStep, openStore, startStep, StoreError, takeCase, type Store } from '../index.ts'
 import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../testing/index.ts'
 
 let t: TestStore
@@ -158,8 +158,10 @@ describe('a case and its runs', () => {
         ['ask', 2, 'done', '0.00025', undefined],
         ['ask/2', 1, 'running', '0.0000000005', undefined],
       ])
-      expect((await listSteps(tx, runId, ['other, "key"'])).length).toBe(0)
-      expect((await listSteps(tx, runId, ['ask'])).length).toBe(2)
+      // one attempt by its whole key, and no other
+      expect(await getStep(tx, runId, { key: 'ask', attempt: 2 })).toEqual((await listSteps(tx, runId))[1]!)
+      for (const none of [{ key: 'ask', attempt: 3 }, { key: 'ask/', attempt: 1 }, { key: 'other, "key"', attempt: 1 }]) expect(await getStep(tx, runId, none)).toBeNull()
+      expect(await getStep(tx, 'another', { key: 'ask', attempt: 1 })).toBeNull()
       expect((await getRun(tx, runId))?.costUsd).toBe('2.0017500005')
     })
   })
