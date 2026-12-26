@@ -869,6 +869,35 @@ describe('status sync', () => {
     expect((await comments(key)).some((x) => x.body === 'The cloud run stopped: Stopped at its budget.')).toBe(true)
   })
 
+  test('a person approves more in the thread: the run shows the raised budget, the day reserves it, and a report from before does not take it back', async () => {
+    await stopActive()
+    const { key } = await newItem()
+    const run = await running(P.dana, key, { budgetUsd: 1 })
+    await event(run, { state: 'working', spentUsd: 0.5 })
+    expect((await runRow(run.id))!.budgetUsd).toBe(1)
+    await event(run, { state: 'needs_you', spentUsd: 1.02 })
+    expect((await runRow(run.id))!).toMatchObject({ status: 'needs_you', budgetUsd: 1, spentUsd: 1.02 })
+    await event(run, { state: 'working', spentUsd: 1.02, budgetUsd: 2 })
+    expect((await runRow(run.id))!).toMatchObject({ status: 'running', budgetUsd: 2, spentUsd: 1.02 })
+    const reserved = Number((((await w.t.admin`select coalesce(sum(budget_usd), 0)::float8 as s from work_item_runs where org_id = ${A} and status in ('queued', 'starting', 'running', 'needs_you')`) as Array<{ s: number }>)[0]!.s))
+    expect(reserved).toBe(2)
+    // the same state again with the next approval (the change between was not sent)
+    await event(run, { state: 'working', spentUsd: 2.1, budgetUsd: 3 })
+    expect((await runRow(run.id))!).toMatchObject({ budgetUsd: 3, spentUsd: 2.1 })
+    // a lower one, and a runner that names none, leave it
+    await event(run, { state: 'needs_you', spentUsd: 2.2, budgetUsd: 2 })
+    await event(run, { state: 'finished', spentUsd: 2.3 })
+    expect((await runRow(run.id))!).toMatchObject({ status: 'finished', budgetUsd: 3, spentUsd: 2.3 })
+  })
+
+  test('a budget past what a run can hold is kept at the most it can', async () => {
+    const { key } = await newItem()
+    const run = await running(P.dana, key, { budgetUsd: 1 })
+    await event(run, { state: 'working', budgetUsd: 1e12 })
+    expect((await runRow(run.id))!).toMatchObject({ status: 'running', budgetUsd: 99_999_999 })
+    await stopActive()
+  })
+
   test('a thread that its workspace cut off and that goes on makes the run active again, up to its pull request; not one a person or the budget stopped', async () => {
     const { key } = await newItem()
     const run = await running(P.dana, key)

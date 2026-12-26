@@ -536,6 +536,8 @@ export interface WorkItemThreadChange {
   stopReason?: ThreadStopReason
   /** What its session has spent, in USD. */
   spentUsd: number
+  /** What it may spend now, in USD, once a person approved more than the budget it was started with. */
+  budgetUsd?: number
   at: string
 }
 
@@ -564,6 +566,7 @@ export function workItemThreadChange(
     ...(summary ? { summary: workItemSyncText(summary) } : {}),
     ...(thread.stopped && state === 'stopped' ? { stopReason: thread.stopped.reason } : {}),
     spentUsd: Math.round((thread.budget?.spentUsd ?? 0) * 10_000) / 10_000,
+    ...(thread.budget && thread.budget.usd > thread.budget.base ? { budgetUsd: Math.round(thread.budget.usd * 100) / 100 } : {}),
     at: at.toISOString(),
   }
 }

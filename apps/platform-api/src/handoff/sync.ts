@@ -52,6 +52,8 @@ export interface ThreadChangeInput {
   summary?: string
   stopReason?: string
   spentUsd: number
+  /** What it may spend now, once a person approved more than the run's budget in the thread. */
+  budgetUsd?: number
   at: string
 }
 
@@ -207,11 +209,14 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
   const atMs = Date.parse(change.at)
   const at = new Date(Number.isFinite(atMs) ? atMs : env.now())
   const spent = Number.isFinite(change.spentUsd) ? Math.max(0, Math.round(change.spentUsd * 10_000) / 10_000) : null
+  // the run's budget is what the panel shows and what the organisation's day reserves: it grows with an approval, and
+  // never past what its column holds
+  const budget = change.budgetUsd !== undefined && Number.isFinite(change.budgetUsd) && change.budgetUsd > run.budgetUsd ? Math.min(Math.round(change.budgetUsd * 100) / 100, 99_999_999) : null
   const key = changeKey(change)
   if ((run.lastEventAt && at.getTime() < run.lastEventAt.getTime()) || key === run.syncKey) {
     // the same change again (or an older one): what it spent may still be newer
     if (spent !== null && (!run.lastEventAt || at.getTime() >= run.lastEventAt.getTime())) {
-      await tx.named('handoff.runs.spent')`update work_item_runs set spent_usd = ${spent}, last_event_at = ${at}, updated_at = ${new Date(env.now())} where id = ${run.id} and org_id = ${tx.orgId}`
+      await tx.named('handoff.runs.spent')`update work_item_runs set spent_usd = ${spent}, budget_usd = coalesce(${budget}::numeric, budget_usd), last_event_at = ${at}, updated_at = ${new Date(env.now())} where id = ${run.id} and org_id = ${tx.orgId}`
     }
     return { result: 'duplicate', run, ended: null }
   }
@@ -241,7 +246,7 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
   await tx.named('handoff.runs.thread_change')`
     update work_item_runs set
       thread_state = ${change.state}, thread_id = coalesce(thread_id, ${change.threadId}), branch = coalesce(${change.branch ?? null}, branch),
-      pr_url = coalesce(${pr?.url ?? null}, pr_url), spent_usd = coalesce(${spent}::numeric, spent_usd), last_event_at = ${at}, sync_key = ${key},
+      pr_url = coalesce(${pr?.url ?? null}, pr_url), spent_usd = coalesce(${spent}::numeric, spent_usd), budget_usd = coalesce(${budget}::numeric, budget_usd), last_event_at = ${at}, sync_key = ${key},
       status = ${end ? run.status : next}, started_at = coalesce(started_at, ${nowAt}), updated_at = ${nowAt}
     where id = ${run.id} and org_id = ${tx.orgId}`
   if (noPrCheck) {

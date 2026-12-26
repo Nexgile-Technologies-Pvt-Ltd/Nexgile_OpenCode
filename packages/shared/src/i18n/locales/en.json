@@ -10975,7 +10975,7 @@
   "specs.cloudRun.dialog.baseBranchHint": "The branch the thread starts from and its pull request goes into. Leave empty for {{branch}}.",
   "specs.cloudRun.dialog.baseBranchReadOnly": "The branch the thread reads. Leave empty for {{branch}}.",
   "specs.cloudRun.dialog.budget": "Budget (USD)",
-  "specs.cloudRun.dialog.budgetHint": "The thread stops when it has spent this much. At most {{max}} USD.",
+  "specs.cloudRun.dialog.budgetHint": "The thread stops when it has spent this much, and asks you whether it may spend more. At most {{max}} USD.",
   "specs.cloudRun.dialog.cancel": "Cancel",
   "specs.cloudRun.dialog.close": "Close",
   "specs.cloudRun.dialog.createWorkspace": "Create a workspace",

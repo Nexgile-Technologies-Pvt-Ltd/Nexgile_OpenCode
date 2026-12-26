@@ -30,7 +30,7 @@ back from **Create a workspace** uses it).
 | Repository | One of the repositories connected to the project. The first choice is where the work of the item's spec went so far: the repository of the last run that opened a pull request, for this item or another of the spec, else of the last run; when nothing of the spec ran yet, where the project's last pull request of a run is. A project without one shows **Connect a repository** (Project settings → Repositories). |
 | Workspace | Your workspaces (you are their owner or an editor) that hold the repository. The first choice is where you ran last, else the one you used last. A stopped workspace starts for the run. None of them holds it: **Create a workspace** opens the new workspace page with the repository chosen; the new workspace's page then starts it and asks you to trust the repository, and comes back to this dialog with the new workspace chosen. |
 | Base branch | The branch the thread starts from, as it is on the Git host now, and its pull request goes into. Empty: the base branch of the workspace's project, else the repository's default branch. A branch the repository does not have fails the run and says so. |
-| Budget (USD) | The thread stops when it has spent this much ("Stopped at its budget."). The default is `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5 USD), at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (50 USD). |
+| Budget (USD) | The thread stops when it has spent this much and asks in the thread whether it may spend as much again: **Approve** lets it go on, with the budget raised here too; after **Deny** the run is Stopped ("Stopped at its budget."). The default is `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5 USD), at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (50 USD). |
 | Mode | **Code**: the thread changes files, runs commands and commits. **Read only**: it reads the code and answers, and changes nothing (the thread's `chat` mode). Its answer comes to the item [as a comment](#a-run-that-only-reads). It reads the base branch too, in a checkout of its own, not the workspace's checkout, which may be old or hold unfinished edits. |
 | Open a pull request when done | On by default. Off: the thread commits on its branch and opens none; its task says so. Not offered with **Read only**. |
 
@@ -60,10 +60,10 @@ workspace reports the cost every 15 seconds.
 | Queued | Waiting for the workspace's runner, or, as the panel then says, for its turn there: a workspace works on a few threads at a time. |
 | Starting | The runner is starting the thread (a stopped workspace is woken first). |
 | Running | The thread works. |
-| Needs you | The thread waits on a person: a question, or an approval. Answer it in the thread (**Open thread**). |
+| Needs you | The thread waits on a person: a question, an approval, or more budget. Answer it in the thread (**Open thread**). |
 | Finished | The thread reported it is done. |
 | Failed | The run did not start, or its thread failed; the panel says why. |
-| Stopped | Someone pressed Stop, or the thread reached its budget or stopped for another reason. When the workspace itself stopped (a restart, an update), the thread goes on once it is back, and the run is Running again. |
+| Stopped | Someone pressed Stop, or the thread reached its budget and may spend no more, or it stopped for another reason. When the workspace itself stopped (a restart, an update), the thread goes on once it is back, and the run is Running again. |
 | Refused | The run was refused before its thread started: the kill switch, the organisation's plan, the workspace, or the runner. |
 
 - **Open thread** opens the workspace's page, where the thread's card is in the project of its repository. While the run
@@ -148,7 +148,7 @@ The thread runs under the project's thread approvals in your workspace, as any t
 
 | Limit | Default | Refusal |
 |---|---|---|
-| A run's budget | 5 USD, at most 50 USD | "The budget must be above 0 and at most 50 USD." |
+| A run's budget | 5 USD, at most 50 USD to start with | "The budget must be above 0 and at most 50 USD." |
 | Your runs in an hour | 20 (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`) | "You started many cloud runs in the last hour. Try again later." |
 | The organisation's runs going at once | 20 (`HND_CLOUD_RUNS_ACTIVE_PER_ORG`) | "The organisation already has 20 cloud runs going. Try again when one ends." |
 | The organisation's day (UTC) | 200 USD (`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD`): what finished runs spent plus the whole budget of each run still going | "The organisation's budget for cloud runs today (200 USD) is spent or reserved by runs going now." |

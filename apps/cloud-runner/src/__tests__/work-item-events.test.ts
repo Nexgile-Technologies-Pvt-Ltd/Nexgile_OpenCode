@@ -51,6 +51,11 @@ describe('workItemThreadEvent', () => {
     expect(JSON.stringify(event)).not.toContain('prj_1')
   })
 
+  it('names the budget a person raised', () => {
+    const event = workItemThreadEvent(change({ state: 'working', budgetUsd: 10 }), () => NOW)!
+    expect(event.data).toMatchObject({ state: 'working', budgetUsd: 10 })
+  })
+
   it('leaves out what the thread does not have yet', () => {
     const event = workItemThreadEvent(change({ state: 'queued', pr: undefined, branch: undefined, summary: undefined, spentUsd: 0 }), () => NOW)!
     expect(event.data).toEqual({ runId: change().runId, threadId: 'thr_abc', state: 'queued', spentUsd: 0, at: '2026-12-02T10:00:04.000Z' })

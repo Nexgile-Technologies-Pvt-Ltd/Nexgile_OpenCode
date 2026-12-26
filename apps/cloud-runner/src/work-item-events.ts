@@ -28,6 +28,7 @@ export interface WorkItemThreadChangedInput {
   summary?: string
   stopReason?: string
   spentUsd: number
+  budgetUsd?: number
   at: string
 }
 
@@ -42,6 +43,7 @@ export function workItemThreadEvent(change: WorkItemThreadChangedInput, now: () 
     ...(change.summary ? { summary: change.summary } : {}),
     ...(change.stopReason ? { stopReason: change.stopReason } : {}),
     spentUsd: change.spentUsd,
+    ...(change.budgetUsd !== undefined ? { budgetUsd: change.budgetUsd } : {}),
     at: change.at,
   }
   if (!RUNNER_EVENT_TYPES[WORK_ITEM_THREAD_EVENT].safeParse(data).success) {

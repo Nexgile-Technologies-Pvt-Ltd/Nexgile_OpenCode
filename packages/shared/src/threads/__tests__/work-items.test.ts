@@ -387,6 +387,14 @@ describe('workItemThreadChange (step 3: what the runner tells the platform)', ()
     const change = workItemThreadChange({ ...base, sessionId: 's1', running: true, branch: 'nexgile/thread-ab/nex-12', budget: { baseUsd: 5, limitUsd: 5, spentUsd: 0.123456 } } as never, at)!
     expect(change).toMatchObject({ state: 'working', branch: 'nexgile/thread-ab/nex-12', spentUsd: 0.1235 })
     expect(change.stopReason).toBeUndefined()
+    expect(change).not.toHaveProperty('budgetUsd')
+  })
+
+  it('its budget only once a person approved more than it was started with, in cents', () => {
+    const at5 = { ...base, sessionId: 's1', running: true, budget: { base: 5, usd: 5, spentUsd: 5.01, ask: { at: at.toISOString() } } }
+    expect(workItemThreadChange(at5 as never, at)).not.toHaveProperty('budgetUsd')
+    expect(workItemThreadChange({ ...at5, budget: { base: 5, usd: 10, spentUsd: 5.01 } } as never, at)).toMatchObject({ spentUsd: 5.01, budgetUsd: 10 })
+    expect(workItemThreadChange({ ...at5, budget: { base: 0.1, usd: 0.30000000000000004 } } as never, at)).toMatchObject({ budgetUsd: 0.3 })
   })
 
   it('a finished thread with a PR: the PR, and the summary masked and cut', () => {

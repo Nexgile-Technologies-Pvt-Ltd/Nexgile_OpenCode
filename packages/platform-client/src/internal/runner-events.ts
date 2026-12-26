@@ -193,6 +193,8 @@ export const WorkItemThreadChangedData = z.strictObject({
   summary: z.string().max(WORK_ITEM_EVENT_SUMMARY_MAX).optional(),
   stopReason: Code.optional(),
   spentUsd: z.number().min(0).finite(),
+  /** Only once a person approved more than the budget the run was started with. */
+  budgetUsd: z.number().positive().finite().optional(),
   at: iso,
 })
 

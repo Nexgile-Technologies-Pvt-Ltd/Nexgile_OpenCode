@@ -146,6 +146,8 @@ describe('RUNNER_EVENT_TYPES', () => {
     expect(runnerEventRejection(event('work_item_thread.changed', { ...base, summary: 's'.repeat(2_001) }))).toBe('invalid_data')
     expect(runnerEventRejection(event('work_item_thread.changed', { ...base, stopReason: 'Stopped at its budget' }))).toBe('invalid_data')
     expect(runnerEventRejection(event('work_item_thread.changed', { ...base, spentUsd: -1 }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, budgetUsd: 10 }))).toBeNull()
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, budgetUsd: 0 }))).toBe('invalid_data')
     expect(runnerEventRejection(event('work_item_thread.changed', { ...base, pr: { url: 'not a url', number: 7, state: 'open' } }))).toBe('invalid_data')
     expect(runnerEventRejection(event('work_item_thread.changed', { ...base, task: 'the whole task' }))).toBe('invalid_data')
     const { runId: _r, ...noRun } = base
