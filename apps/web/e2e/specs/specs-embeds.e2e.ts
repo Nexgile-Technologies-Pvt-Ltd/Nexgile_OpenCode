@@ -145,6 +145,10 @@ async function prototypeFrame(page: Page): Promise<Frame> {
 
 /** The middle of `locator` in the page's coordinates, scrolled into view first. */
 async function middleOf(locator: Locator): Promise<{ x: number; y: number }> {
+  // Chromium draws nothing in a frame of another origin that is out of view, and Playwright scrolls to an element only
+  // after it was drawn twice: the frame comes into view first
+  const frame = await (await locator.elementHandle())!.ownerFrame()
+  if (frame?.parentFrame()) await (await frame.frameElement()).scrollIntoViewIfNeeded()
   await locator.scrollIntoViewIfNeeded()
   const box = (await locator.boundingBox())!
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
