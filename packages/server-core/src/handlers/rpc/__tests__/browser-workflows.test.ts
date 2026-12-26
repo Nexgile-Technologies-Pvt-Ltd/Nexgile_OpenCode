@@ -55,9 +55,10 @@ function run(s: Setup, body: string): string[] {
     import { registerBrowserWorkflowHandlers } from '${HANDLERS}'
     import { WorkflowRecorder } from '${RECORDER}'
     const handlers = new Map()
+    const pushed = []
     const server = {
       handle: (channel, fn) => { handlers.set(channel, fn) },
-      push: () => {},
+      push: (channel, target, ...args) => { pushed.push([channel, target, args[0], (args[1] ?? []).map(skill => skill.slug)]) },
       invokeClient: async () => undefined,
       hasClientCapability: () => false,
       findClientsWithCapability: () => [],
@@ -204,6 +205,18 @@ describe('browser workflow handlers (server-core)', () => {
       'error: Nothing to save',
       'error: The recording has no steps',
     ])
+  })
+
+  it('tells the workspace\'s windows of the saved skill before the answer, so the message box shows its name (#1121)', () => {
+    const s = setup()
+    const lines = run(s, `
+      await call(alice, 'browser-workflow:save', { name: 'Find socks', steps: ${JSON.stringify(STEPS)} })
+      out(pushed)
+    `)
+    const pushed = JSON.parse(lines[0]!) as [string, unknown, string, string[]][]
+    expect(pushed).toHaveLength(1)
+    expect(pushed[0]!.slice(0, 3)).toEqual(['skills:changed', { to: 'workspace', workspaceId: 'w1' }, 'w1'])
+    expect(pushed[0]![3]).toContain('find-socks')
   })
 
   it('saves a test in the chat\'s folder; a chat without one is told to choose one', () => {

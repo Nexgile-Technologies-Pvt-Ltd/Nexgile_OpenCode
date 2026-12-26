@@ -61,7 +61,7 @@ async function readGithubToken(): Promise<string | null> {
 }
 
 /** Tell the workspace's windows that its skills (or their choices) changed. */
-async function pushSkillsChanged(server: RpcServer, workspaceId: string, workspaceRoot: string): Promise<void> {
+export async function pushSkillsChanged(server: RpcServer, workspaceId: string, workspaceRoot: string): Promise<void> {
   const { annotateSkillOverrides, invalidateSkillsCache, loadAllSkills } = await import('@nexgile/shared/skills')
   invalidateSkillsCache()
   pushTyped(server, RPC_CHANNELS.skills.CHANGED, { to: 'workspace', workspaceId }, workspaceId, annotateSkillOverrides(loadAllSkills(workspaceRoot), workspaceRoot))

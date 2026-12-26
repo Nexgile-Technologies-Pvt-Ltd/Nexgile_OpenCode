@@ -15,10 +15,10 @@ import { getWorkspaceSkillsPath } from '@nexgile/shared/workspaces'
 import { loadProjectById } from '@nexgile/shared/projects'
 import { projectOfBrowserDock } from '@nexgile/shared/projects/browser-dock'
 import { expandPath } from '@nexgile/shared/utils'
-import { invalidateSkillsCache } from '@nexgile/shared/skills'
 import { fileURLToPath } from 'node:url'
 import type { RequestContext, RpcServer } from '@nexgile/server-core/transport'
 import { saveJourneyTest, saveWorkflowSkill, type RecordableContents, type WorkflowRecorder } from '@nexgile/server-core/browser/workflow-recorder'
+import { pushSkillsChanged } from './skills'
 
 export const HANDLED_CHANNELS = [
   RPC_CHANNELS.browserWorkflow.START,
@@ -55,12 +55,13 @@ export function registerBrowserWorkflowHandlers(server: RpcServer, host: Browser
 
   server.handle(RPC_CHANNELS.browserWorkflow.STATUS, (ctx) => host.recorderFor(ctx).status())
 
-  server.handle(RPC_CHANNELS.browserWorkflow.SAVE, (ctx, request: SaveWorkflowRequest) => {
+  server.handle(RPC_CHANNELS.browserWorkflow.SAVE, async (ctx, request: SaveWorkflowRequest) => {
     const workspace = ctx.workspaceId ? getWorkspaceByNameOrId(ctx.workspaceId) : null
     if (!workspace) throw new Error('Open a workspace to save the workflow in')
     if (!request || typeof request.name !== 'string' || !Array.isArray(request.steps)) throw new Error('Nothing to save')
     const result = saveWorkflowSkill(getWorkspaceSkillsPath(workspace.rootPath), request)
-    invalidateSkillsCache()
+    // The windows know the new skill before "Use in chat" can name it: the message box shows its name, not `[skill:…]`
+    await pushSkillsChanged(server, workspace.id, workspace.rootPath)
     host.log.info(`[browser-workflow] saved ${result.slug} (${request.steps.length} steps) in ${workspace.rootPath}`)
     return result
   })
