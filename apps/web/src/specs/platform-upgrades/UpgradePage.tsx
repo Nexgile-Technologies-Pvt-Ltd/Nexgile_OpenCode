@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlatformObjectJson, PlatformTestPlan, PlatformUpgrade, SpecProjectDetail, SpecProjectMember } from '@nexgile/platform-client'
-import { formatDate, formatList, formatNumber } from '../../format'
+import { formatDate, formatDay, formatList, formatNumber } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -153,7 +153,7 @@ function UpgradeOf({ org, project, client, upgradeId }: { org: CurrentOrg; proje
             <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
               <p className="flex-1 basis-56 text-label-sm text-foreground/80">
                 {t(PLATFORM_KEYS[value.platform])}
-                {value.plannedOn && ` · ${t('specs.upgrades.upgrades.planned', { date: formatDate(`${value.plannedOn}T12:00:00Z`) })}`}
+                {value.plannedOn && ` · ${t('specs.upgrades.upgrades.planned', { date: formatDay(value.plannedOn) })}`}
                 {value.comparedAt && ` · ${t('specs.upgrades.compared', { date: formatDate(value.comparedAt) })}`}
               </p>
               <div className="flex min-w-0 flex-wrap gap-2">

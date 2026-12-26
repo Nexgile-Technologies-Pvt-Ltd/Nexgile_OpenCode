@@ -17,6 +17,7 @@ import {
   formatDate,
   formatDateTime,
   formatDateTimeRange,
+  formatDay,
   formatList,
   formatMoney,
   formatNumber,
@@ -76,6 +77,29 @@ describe('formatDate and formatDateTime', () => {
   it('without a time zone uses the browser’s', () => {
     expect(browserTimeZone()).toBeTruthy()
     expect(formatDateTime(AT, { locale: 'en-GB' })).toBe(formatDateTime(AT, { locale: 'en-GB', timeZone: browserTimeZone()! }))
+  })
+})
+
+describe('formatDay', () => {
+  it('is the day itself in every time zone, from Honolulu to Kiritimati', () => {
+    // Each zone in a process of its own: the zone of the person is the zone of the browser
+    for (const TZ of ['Pacific/Honolulu', 'America/New_York', 'UTC', 'Pacific/Auckland', 'Pacific/Kiritimati']) {
+      const run = Bun.spawnSync([process.execPath, '-e', `import { formatDay } from ${JSON.stringify(join(import.meta.dir, '..', 'format.ts'))}; console.log(formatDay('2027-06-15', { locale: 'en' }))`], { env: { ...process.env, TZ } })
+      expect(`${TZ}: ${run.stdout.toString().trim()}`).toBe(`${TZ}: Jun 15, 2027`)
+    }
+  })
+
+  it('is empty for what is no day', () => {
+    expect(formatDay('', { locale: 'en' })).toBe('')
+    expect(formatDay('2027-13-40', { locale: 'en' })).toBe('')
+  })
+
+  it('no page writes a day without a time as a moment, which is another day for some people', () => {
+    const src = join(import.meta.dir, '..')
+    const wrong = [...new Bun.Glob('**/*.{ts,tsx}').scanSync(src)]
+      .filter(file => !file.split(/[\\/]/).includes('__tests__'))
+      .filter(file => readFileSync(join(src, file), 'utf8').split('\n').some(line => /formatDate\(`[^`]*T\d\d:\d\d:\d\d(\.\d+)?Z`/.test(line) && !line.includes("'UTC'")))
+    expect(wrong).toEqual([])
   })
 })
 

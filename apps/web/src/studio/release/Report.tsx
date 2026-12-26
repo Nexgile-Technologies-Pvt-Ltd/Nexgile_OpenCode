@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { CircleCheck, CircleHelp, CircleX, ShieldQuestion } from 'lucide-react'
 import { STUDIO_RELEASE_LIMITS, STUDIO_RULES_WITHOUT_EXCEPTION, type StudioTestReport, type StudioTestRule } from '@nexgile/platform-client'
-import { formatDate, formatDateTime, formatList, formatNumber } from '../../format'
+import { formatDateTime, formatDay, formatList, formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { useOnce } from '../once'
 import { dollars } from '../runtimes/runtime-words'
@@ -61,7 +61,7 @@ export function Report({ report, onAllow }: { report: StudioTestReport; onAllow:
       {reserves.length > 0 && <p dir="auto" className="text-label-sm wrap-anywhere">{formatList(reserves.map(({ name, passed }) => t(passed ? 'studio.releases.report.reservePassed' : 'studio.releases.report.reserveFailed', { name })))}</p>}
       {exceptions.length > 0 && (
         <ul role="list" className="flex min-w-0 flex-col gap-1" data-report-exceptions={exceptions.length}>
-          {exceptions.map(({ rule, person, reason, until }, index) => <li key={index} dir="auto" className="min-w-0 wrap-anywhere">{t('studio.releases.report.exception', { rule: t(RULES[rule]), person, until: formatDate(`${until}T12:00:00Z`), reason })}</li>)}
+          {exceptions.map(({ rule, person, reason, until }, index) => <li key={index} dir="auto" className="min-w-0 wrap-anywhere">{t('studio.releases.report.exception', { rule: t(RULES[rule]), person, until: formatDay(until), reason })}</li>)}
         </ul>
       )}
       {notPassed.length > 0 && (

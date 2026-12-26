@@ -20,7 +20,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DesignComponentEntry, DesignDocumentSummary, DocumentLinkList, MissingHere, SpecProjectDetail } from '@nexgile/platform-client'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
-import { formatDate, formatDateTime } from '../../format'
+import { formatDateTime, formatDay } from '../../format'
 import { PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
@@ -111,7 +111,7 @@ export function DecisionLog({ orgSlug, projectKey, items }: { orgSlug: string; p
           {items.map(doc => (
             <li key={doc.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 p-3" data-decision={doc.name}>
               <span className="text-label-sm tabular-nums text-foreground/70" data-decision-date={doc.decision?.date ?? ''}>
-                {doc.decision?.date ? formatDate(`${doc.decision.date}T12:00:00.000Z`) : t('specs.designDocs.page.noDate')}
+                {doc.decision?.date ? formatDay(doc.decision.date) : t('specs.designDocs.page.noDate')}
               </span>
               <ShellLink href={designDocPath(orgSlug, projectKey, doc.name)} className="min-w-0 break-words text-label font-medium underline-offset-2 hover:underline">
                 <span {...nameProps(doc.title, 200)} />

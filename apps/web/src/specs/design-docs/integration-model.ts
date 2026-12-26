@@ -5,7 +5,7 @@
  */
 import type { DesignBlockDetails, DesignComponentEntry, IntegrationQuestion } from '@nexgile/platform-client'
 import { designBlockNameKey } from '@nexgile/spec-model/design-blocks'
-import { formatDate } from '../../format'
+import { formatDay } from '../../format'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
@@ -90,7 +90,7 @@ export function integrationRows(details: IntegrationDetails, t: Translate): Inte
     rows.push({ key, labelKey: INTEGRATION_LABEL_KEYS[key], value, href: typeof value === 'string' ? addressOf(value) : null })
   }
   if (details.found.length > 0) {
-    const value = details.found.map(f => t('specs.designDocs.integration.foundOn', { date: formatDate(`${f.date}T12:00:00.000Z`), note: f.note }))
+    const value = details.found.map(f => t('specs.designDocs.integration.foundOn', { date: formatDay(f.date), note: f.note }))
     rows.push({ key: 'found', labelKey: 'specs.designDocs.integration.found', value, href: null })
   }
   return rows

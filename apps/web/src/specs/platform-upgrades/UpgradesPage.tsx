@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Platform, PlatformApiVersions, PlatformOverview, PlatformUpgradeSummary, PlatformWayCount, SpecProjectDetail } from '@nexgile/platform-client'
-import { formatDate, formatNumber } from '../../format'
+import { formatDate, formatDay, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform as platformClient } from '../../shell/platform'
@@ -91,7 +91,7 @@ export function ApiVersions({ versions, onShow }: { versions: PlatformApiVersion
           </div>
         )}
         <p className="text-foreground/70">
-          {t('specs.upgrades.api.checked', { date: formatDate(`${versions.checkedOn}T12:00:00Z`), newest: versions.newest.toFixed(1) })} <a href={versions.source} target="_blank" rel="noreferrer noopener" className={LINK}>{t('specs.upgrades.api.source')}</a>
+          {t('specs.upgrades.api.checked', { date: formatDay(versions.checkedOn), newest: versions.newest.toFixed(1) })} <a href={versions.source} target="_blank" rel="noreferrer noopener" className={LINK}>{t('specs.upgrades.api.source')}</a>
         </p>
       </div>
     </Panel>
@@ -109,7 +109,7 @@ export function UpgradeList({ upgrades, at }: { upgrades: readonly PlatformUpgra
             <h3 className="min-w-0 font-semibold"><ShellLink href={platformUpgradePath(at.orgSlug, at.projectKey, u.id)} className={`${LINK} wrap-anywhere`}><span dir="auto">{u.name}</span></ShellLink></h3>
             <span className="text-foreground/70">
               {t(PLATFORM_KEYS[u.platform])}
-              {u.plannedOn && ` · ${t('specs.upgrades.upgrades.planned', { date: formatDate(`${u.plannedOn}T12:00:00Z`) })}`}
+              {u.plannedOn && ` · ${t('specs.upgrades.upgrades.planned', { date: formatDay(u.plannedOn) })}`}
               {!u.open && ` · ${t('specs.upgrades.upgrades.closed')}`}
             </span>
           </div>

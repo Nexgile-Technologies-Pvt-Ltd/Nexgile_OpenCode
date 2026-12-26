@@ -3,6 +3,7 @@
  * here, so a shell page shows a time or an amount the same way on every page, in the person's language
  * (`i18n.resolvedLanguage`) and the browser's time zone. The shared screens (`packages/app-ui`) keep `getDateLocale`.
  *
+ * - `formatDay`: a day without a time (`YYYY-MM-DD`), the same day for everybody.
  * - `formatDate`, `formatDateTime`, `formatDateTimeRange`, `formatRelative`, `formatNumber`, `formatMoney`, `formatBytes`: what a page shows.
  *   Server times arrive as ISO strings or epoch numbers and are formatted here, in the browser.
  * - `formatLanguageName`: the name of a language in the person's language ("German" for `de`).
@@ -99,6 +100,14 @@ function zoned(options: Intl.DateTimeFormatOptions, timeZone: string | undefined
 export function formatDate(d: Date | number | string, options: FormatOptions = {}): string {
   const at = toDate(d)
   return at ? dateTimeFormat(options.locale ?? activeLanguage(), zoned({ dateStyle: 'medium' }, options.timeZone)).format(at) : ''
+}
+
+/**
+ * "1 Dec 2026" for a day without a time, `YYYY-MM-DD`: the day itself, whatever the person's time zone. A day given to
+ * `formatDate` as a moment (midnight, or noon) is another day somewhere: noon UTC is tomorrow in Auckland.
+ */
+export function formatDay(day: string, options: Pick<FormatOptions, 'locale'> = {}): string {
+  return formatDate(`${day}T00:00:00Z`, { ...options, timeZone: 'UTC' })
 }
 
 /** "1 Dec 2026, 14:05" in the person's language and time zone; empty for a time that does not parse. */
