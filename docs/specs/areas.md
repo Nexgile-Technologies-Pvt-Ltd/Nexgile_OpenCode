@@ -75,7 +75,7 @@ their requests, so what is not in it is refused.
 ## Moving a feature
 
 A feature moved to another place in the tree can change who sees it, with its specs and their work items. When it does, the
-app asks first, and names who gains and who loses. **Keep it where it is** moves nothing. The dialog for deleting a feature
+app asks first, and names who gains and who loses. **Cancel** moves nothing. The dialog for deleting a feature
 and the one for a spec's features say it as well.
 
 ## Guests
