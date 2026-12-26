@@ -8,17 +8,19 @@
  * - Uploaded code (RPO-17) is read like that of a Git host: SAP and Salesforce code often comes as an archive. An imported
  *   database is no code.
  * - A repository that cannot be read is named with a note. When none can, the reading failed, and the inventory of before stays.
- * - A host that asks for time gets it: the job goes on from what is kept.
+ * - A host that asks for time gets it: the job goes on from what is kept. One that does not answer in some tries is left out
+ *   like a repository that cannot be read, so it does not hold the others back.
  */
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { PLATFORM_LIMITS, type PlatformReadNote } from '@nexgile/platform-client'
 import { FACTS_VERSION, factsKind, INVENTORY_FILE_BYTES, placeOf, type FileFacts, type InventoryFile, type PlatformObject } from '@nexgile/shared/platform-inventory'
-import { RetryJobAt, type JobContext } from '../../jobs/registry.ts'
+import type { JobContext } from '../../jobs/registry.ts'
 import { createThreadRunner, type ThreadRunner } from '../checks/runner.ts'
 import { isDatabaseCopy } from '../code-imports/kinds.ts'
 import { projectRepositories, unreadable, type CoverageEnv } from '../design-docs/coverage.ts'
-import { defaultBranchTree, failureOf } from '../design-docs/link-check.ts'
-import { knownBlob, TreeReadingError } from '../design-docs/tree-store.ts'
+import { defaultBranchTree } from '../design-docs/link-check.ts'
+import { knownBlob } from '../design-docs/tree-store.ts'
+import { errorOrWait } from '../recovery/jobs.ts'
 import { FILES_AT_ONCE, readFilesOnce, textOfSource, type TextRead } from '../repo-sync/files-once.ts'
 import type { RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
@@ -28,8 +30,6 @@ import type { PlatformRequest, PlatformResult, PlatformTasks } from './worker.ts
 
 export const PLATFORM_READ_JOB = 'specs.platform_upgrades.read'
 export const PLATFORM_READ_ATTEMPTS = 20
-/** A Git host whose list of files is still being read. */
-const LISTING_WAIT_MS = 30_000
 const THREAD_TIMEOUT_MS = 60_000
 /** A reading that runs for longer has lost its job: it can be asked for again. */
 const LOST_AFTER_MS = 6 * 3_600_000
@@ -68,12 +68,6 @@ export function platformThreads(): PlatformThreads {
   }
 }
 
-/** Why the job stops and when it goes on. */
-class Later extends Error {
-  constructor(readonly at: Date | null) {
-    super('the Git host asks for a later try')
-  }
-}
 /** Another reading took this one's place, or the project is gone. */
 class Superseded extends Error {}
 
@@ -84,7 +78,8 @@ interface ReadRepository {
   objects: PlatformObject[]
 }
 
-async function readRepository(env: PlatformEnv, threads: PlatformThreads, orgId: string, projectId: string, repo: ConnectedRepository): Promise<ReadRepository> {
+/** What the repository holds. It throws while the Git host should be asked again; one that stays silent is `not_read`, and the others are listed without it. */
+async function readRepository(env: PlatformEnv, threads: PlatformThreads, orgId: string, projectId: string, repo: ConnectedRepository, job: Pick<JobContext, 'attempt' | 'maxAttempts'>): Promise<ReadRepository> {
   const about = { repositoryId: repo.id, gitRepositoryId: repo.gitRepositoryId, fullName: repo.fullName }
   const notRead: ReadRepository = { repository: { ...about, commitSha: null, files: 0, others: 0, note: 'not_read', listed: false }, texts: [], objects: [] }
   if (unreadable(env, orgId, repo)) return notRead
@@ -124,10 +119,7 @@ async function readRepository(env: PlatformEnv, threads: PlatformThreads, orgId:
     const note: PlatformReadNote | null = wanted.length > paths.length ? 'too_many_files' : tree.truncated || read.left > 0 ? 'part' : null
     return { repository: { ...about, commitSha: tree.commitSha, files: inventory.files, others: others + inventory.others, note, listed: !tree.truncated }, texts: read.files.map((f) => ({ sha: f.sha, kind: factsKind(f.path) })), objects: inventory.objects }
   } catch (error) {
-    if (error instanceof TreeReadingError) throw new Later(new Date(env.now() + LISTING_WAIT_MS))
-    const f = failureOf(error, env.now())
-    if (f.retry !== 'no') throw new Later(f.retry === 'backoff' ? null : f.retry)
-    env.logger.info('A repository was left out of an inventory', { event: 'specs.platform_upgrades.not_read', repository_id: repo.id, error: f.error })
+    errorOrWait(env, repo, error, job, 'specs.platform_upgrades.not_read')
     return notRead
   }
 }
@@ -153,7 +145,7 @@ export async function readPlatform(env: PlatformEnv, orgId: string, inventoryId:
     if (start.state !== 'ready') {
       const read: ReadRepository[] = []
       // one after the other: each host has its own limits, and the job is in no hurry
-      for (const repo of start.repositories) read.push(await readRepository(env, threads, orgId, projectId, repo))
+      for (const repo of start.repositories) read.push(await readRepository(env, threads, orgId, projectId, repo, job))
       if (read.length > 0 && read.every((r) => r.repository.commitSha === null)) {
         job.log.info('No repository could be read for an inventory', { event: 'specs.platform_upgrades.nothing_read', project_id: projectId, repositories: read.length })
         return void (await fail())
@@ -184,7 +176,6 @@ export async function readPlatform(env: PlatformEnv, orgId: string, inventoryId:
       return
     }
     await inOrg('later', (tx) => store.setInventoryState(tx, inventoryId, 'waiting'))
-    if (error instanceof Later && error.at) throw new RetryJobAt(error.at, 'The Git host asks for a later try')
     throw error
   } finally {
     threads.close()

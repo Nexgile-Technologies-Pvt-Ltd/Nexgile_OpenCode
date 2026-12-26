@@ -5,19 +5,20 @@
  * A job compares after each version, after a push to a repository of the project, after one was connected or
  * disconnected, and when a person asks. It lists the default branch of each repository, reads the files that hold SQL by
  * their ending, each blob once (`code_import_files` keeps the names, the lines and a sign of each routine's text, never
- * the text), and writes the lists with the commit of each repository it read. A repository that cannot be read is named
- * in the result with a note, so a list never says "only in the database" of routines nobody looked for.
+ * the text), and writes the lists with the commit of each repository it read. A repository that cannot be read, or whose
+ * Git host does not answer in some tries, is named in the result with a note, so a list never says "only in the database"
+ * of routines nobody looked for. When no host answers, the comparison failed and the lists of before stay.
  */
 import { createHash } from 'node:crypto'
 import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import { CODE_IMPORT_LIMITS, type CodeComparison, type ComparedRepository } from '@nexgile/platform-client'
 import { FILE_TYPES } from '@nexgile/shared/codebase-index/file-types'
 import type { RepositoryRoutine, RoutineComparison } from '@nexgile/shared/db-export'
-import { RetryJobAt, type JobContext } from '../../jobs/registry.ts'
+import type { JobContext } from '../../jobs/registry.ts'
 import { createThreadRunner, type ThreadRunner } from '../checks/runner.ts'
 import { projectRepositories, unreadable, type CoverageEnv } from '../design-docs/coverage.ts'
 import { defaultBranchTree, failureOf } from '../design-docs/link-check.ts'
-import { TreeReadingError } from '../design-docs/tree-store.ts'
+import { errorOrWait } from '../recovery/jobs.ts'
 import { FILES_AT_ONCE, readFilesOnce, textOfSource, type FilesOnce } from '../repo-sync/files-once.ts'
 import type { RepoRef } from '../repo-sync/git-host.ts'
 import type { ConnectedRepository } from '../repo-sync/store.ts'
@@ -31,8 +32,6 @@ export const COMPARE_JOB = 'specs.code_imports.compare'
 export const COMPARE_ATTEMPTS = 12
 /** Changes that follow each other are one comparison. */
 const WAIT_MS = 60_000
-/** A Git host whose list of files is still being read. */
-const READING_WAIT_MS = 30_000
 /** Files larger than this are data, not routines. */
 export const COMPARED_FILE_BYTES = 2 * 1024 * 1024
 const THREAD_TIMEOUT_MS = 60_000
@@ -132,16 +131,12 @@ type Threads = ThreadRunner<CompareRequest, CompareResult>
 interface ReadRepository {
   repository: StoredResult['repositories'][number]
   files: Array<{ path: string; routines: RepositoryRoutine[] }>
+  /** Its Git host did not answer in all tries: later it may. */
+  silent?: true
 }
 
-/** Why the job stops and when it goes on. */
-class Later extends Error {
-  constructor(readonly at: Date | null) {
-    super('the Git host asks for a later try')
-  }
-}
-
-async function readRepository(env: ComparisonEnv, threads: Threads, orgId: string, importId: string, repo: ConnectedRepository, schemas: string[]): Promise<ReadRepository> {
+/** What the repository holds. It throws while the Git host is to be asked again; after some tries the others are compared without this one. */
+async function readRepository(env: ComparisonEnv, threads: Threads, orgId: string, importId: string, repo: ConnectedRepository, schemas: string[], job: Pick<JobContext, 'attempt' | 'maxAttempts'>): Promise<ReadRepository> {
   const about = { repositoryId: repo.id, gitRepositoryId: repo.gitRepositoryId, fullName: repo.fullName }
   const notRead: ReadRepository = { repository: { ...about, commitSha: null, files: 0, routines: 0, note: 'not_read' }, files: [] }
   if (unreadable(env, orgId, repo)) return notRead
@@ -168,11 +163,9 @@ async function readRepository(env: ComparisonEnv, threads: Threads, orgId: strin
       files,
     }
   } catch (error) {
-    if (error instanceof TreeReadingError) throw new Later(new Date(env.now() + READING_WAIT_MS))
+    errorOrWait(env, repo, error, job, 'specs.code_imports.not_compared')
     const f = failureOf(error, env.now())
-    if (f.retry !== 'no') throw new Later(f.retry === 'backoff' ? null : f.retry)
-    env.logger.info('A repository was left out of a comparison', { event: 'specs.code_imports.not_compared', import_id: importId, repository_id: repo.id, error: f.error })
-    return notRead
+    return f.retry !== 'no' || f.error === 'reading_files' ? { ...notRead, silent: true } : notRead
   }
 }
 
@@ -240,7 +233,13 @@ export async function compareImport(env: ComparisonEnv, orgId: string, importId:
     const others = start.repositories.filter((r) => !isDatabaseCopy(r) && !r.removed)
     const read: ReadRepository[] = []
     // one after the other: each host has its own limits, and the job is in no hurry
-    for (const repo of others) read.push(await readRepository(env, threads, orgId, importId, repo, start.schemas))
+    for (const repo of others) read.push(await readRepository(env, threads, orgId, importId, repo, start.schemas, job))
+    // no host answered: the lists of before say more than "everything is only in the database"
+    if (read.some((r) => r.silent) && read.every((r) => r.repository.commitSha === null)) {
+      await finish('failed', null)
+      job.log.warn('No repository answered for a comparison', { event: 'specs.code_imports.nothing_read', import_id: importId, repositories: read.length })
+      return
+    }
     const files: ComparedFile[] = read.flatMap((r, repository) => r.files.map((f) => ({ repository, ...f })))
     const found = (await threads.run({ task: 'compare', database: start.routines, files } as Omit<CompareRequest, 'id'>)) as RoutineComparison
     await finish('ready', { same: found.same, different: listed(found.different), onlyInDatabase: listed(found.onlyInDatabase), unreadable: listed(found.unreadable), repositories: read.map((r) => r.repository) })
@@ -255,7 +254,6 @@ export async function compareImport(env: ComparisonEnv, orgId: string, importId:
       job.log.warn('The routines of a database could not be compared', { event: 'specs.code_imports.compare_failed', import_id: importId, error_name: error instanceof Error ? error.name : typeof error })
       return
     }
-    if (error instanceof Later && error.at) throw new RetryJobAt(error.at, 'The Git host asks for a later try')
     throw error
   } finally {
     threads.close()

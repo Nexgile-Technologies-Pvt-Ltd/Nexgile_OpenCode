@@ -606,6 +606,19 @@ describe('hosts and files that do not answer', () => {
     expect(await overview(p)).toMatchObject({ state: 'failed', inventory: null })
   })
 
+  test('a host that is down does not hold the other repositories back', async () => {
+    const [crm, erp] = [await repository('crm', ORG_FILES), await repository('erp', { 'force-app/main/default/classes/Old.cls': 'public class Old {}\n' })]
+    const p = await aProject(erp.id, crm.id)
+    await call(P.editor, 'specs.platform.read', { projectId: p.id })
+    const down = () => erp.host.failNext('getBranchHead', new GitHubRequestError('/repos', 503, 'Server Error', true))
+    down()
+    expect((await work({ attempt: 4 }))[0]).toBeInstanceOf(Error)
+    expect((await overview(p)).state).toBe('waiting')
+    down()
+    expect(await work({ attempt: 5 })).toEqual([null])
+    expect(await overview(p)).toMatchObject({ state: 'ready', inventory: { objects: ORG_COMPONENTS.length, repositories: [{ fullName: erp.name, note: 'not_read' }, { fullName: crm.name, note: null }] } })
+  })
+
   test('an upgrade that asks while a reading waits takes its place', async () => {
     const p = await aProject((await repository('crm', ORG_FILES)).id)
     await call(P.editor, 'specs.platform.read', { projectId: p.id })

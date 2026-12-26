@@ -224,7 +224,8 @@ not write it) and its name, and by its arguments where a database allows several
 It is compared after each version, a minute after a push to one of those repositories, after one was connected or
 disconnected, and with **Compare again**. The list says which commit of which repository was read. At most 2,000 SQL files of
 2 MB each are read of a repository; when there are more, or some could not be read, the list says that too, because a routine
-in them would look as if it were only in the database.
+in them would look as if it were only in the database. A repository whose Git host does not answer is asked again for about five
+minutes; then the others are compared without it, and the list names it. When no host answers, the lists of before stay.
 
 Everyone who reads the project sees all of this; Admins and Owners import and delete. While the kill switch
 [`specs.code_imports`](../runbooks/kill-switches.md#specscode_imports) is off, nothing new is imported or compared and no runner

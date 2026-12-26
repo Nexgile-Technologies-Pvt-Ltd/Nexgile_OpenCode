@@ -401,6 +401,36 @@ describe('the database against the repository', () => {
   })
 })
 
+describe('a repository whose Git host does not answer', () => {
+  test('does not hold the others back: after some tries it is named, and compared again when it is back', async () => {
+    // a second repository of the same App; the fake host knows only the first, so this one answers what the fault says
+    const [silent, now] = [Bun.randomUUIDv7(), new Date()]
+    await w.t.admin`
+      insert into repositories (id, org_id, installation_id, provider, external_id, full_name, default_branch, private, html_url, clone_url, synced_at)
+      select ${silent}, org_id, installation_id, provider, '50002', 'octo-org/silent', 'main', true, ${`${gh.webUrl}/octo-org/silent`}, ${`${gh.webUrl}/octo-org/silent.git`}, ${now} from repositories where id = ${alpha}`
+    gh.fault({ path: /\/repos\/octo-org\/silent\//, status: 503, body: { message: 'Service Unavailable' } })
+    const { projectId } = await aProject([silent, alpha])
+    const { importId } = await imported(projectId)
+    const comparison = async () => CodeComparison.parse((await w.call(P.viewer, 'GET', `${org()}/code-imports/${importId}/comparison`)).body)
+    const env = comparisonEnv(w.deps)
+    for (const attempt of [1, 4]) {
+      expect(await compareImport(env, A, importId, jobCtx({ attempt, maxAttempts: 12 })).then(() => null, (e: unknown) => e)).toBeInstanceOf(Error)
+      expect(await comparison()).toMatchObject({ state: 'waiting', result: null })
+    }
+    await compareImport(env, A, importId, jobCtx({ attempt: 5, maxAttempts: 12 }))
+    const without = await comparison()
+    expect(without).toMatchObject({ state: 'ready', result: { different: { total: 1 } } })
+    expect(without.result!.repositories.map((r) => [r.fullName, r.note, r.commitSha === null])).toEqual([['octo-org/silent', 'not_read', true], [ALPHA, null, false]])
+
+    // no host answers any more: what was found before stays, and the page says that the last comparison did not work
+    gh.fault({ path: /\/repos\/octo-org\/alpha\//, status: 503, body: { message: 'Service Unavailable' } })
+    sharedTrees.clear()
+    expect((await w.call(P.viewer, 'POST', `${org()}/code-imports/${importId}/comparison`)).status).toBe(202)
+    await compareImport(env, A, importId, jobCtx({ attempt: 5, maxAttempts: 12 }))
+    expect(await comparison()).toEqual({ ...without, state: 'failed' })
+  })
+})
+
 /** A document with this text, its links stored as after an edit. */
 async function aDesign(projectId: string, name: string, markdown: string, kind: Record<string, string> = { kind: 'system_design', scope: 'service' }): Promise<string> {
   const made = await w.call(P.owner, 'POST', `${org()}/spec-projects/${projectId}/documents`, { ...kind, name, title: name })

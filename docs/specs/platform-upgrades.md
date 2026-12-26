@@ -74,7 +74,8 @@ Put the vendor's notes into the project's or the organisation's [knowledge](know
 SAP's simplification list, a readme file. Then choose **New upgrade**, with a name, the planned day and up to 20 of these files.
 
 The repositories are read again, and each component is held against the notes by name: classes and methods, objects and fields,
-tags, function modules, tables, transactions.
+tags, function modules, tables, transactions. A repository whose Git host does not answer is asked again for about five minutes;
+then the page names it and goes on with the others.
 
 | List | Meaning |
 | --- | --- |

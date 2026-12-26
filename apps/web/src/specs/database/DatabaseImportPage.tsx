@@ -175,9 +175,9 @@ export function VersionDetails({ orgId, orgSlug, projectId, projectKey, importId
         <Fact label={t('specs.database.fact.imported')}>{v.createdByName ? t('specs.database.fact.importedBy', { when: formatDateTime(v.ready.at), name: v.createdByName }) : formatDateTime(v.ready.at)}</Fact>
         <Fact label={t('specs.database.fact.file')}>{v.fileName}</Fact>
       </dl>
-      {v.kinds.length > 0 && (
+      {v.kinds.some((k) => k.objects > 0) && (
         <ul className="flex min-w-0 flex-wrap gap-2" aria-label={t('specs.database.kinds')} data-database-kinds="">
-          {v.kinds.map((k) => <li key={k.kind} className="rounded-full border border-border px-2 py-0.5 text-label-sm">{k.kind} <span className="font-medium tabular-nums">{formatNumber(k.objects)}</span></li>)}
+          {v.kinds.filter((k) => k.objects > 0).map((k) => <li key={k.kind} className="rounded-full border border-border px-2 py-0.5 text-label-sm">{k.kind} <span className="font-medium tabular-nums">{formatNumber(k.objects)}</span></li>)}
         </ul>
       )}
       {v.number > 1 && changes.added + changes.changed + changes.removed === 0 && <p className="text-label-sm" data-database-no-change="">{t('specs.database.noChange')}</p>}
