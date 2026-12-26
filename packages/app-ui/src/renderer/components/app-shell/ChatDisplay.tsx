@@ -108,6 +108,7 @@ import { findPlaces, matchAfterStep, NO_MATCH, splitPlaces, type SearchMatch } f
 import { ScrollOnMount } from "./chat-display/ScrollOnMount"
 import { TurnFrame } from "./chat-display/TurnFrame"
 import { RevertTurnAction, useSessionCheckpoints } from "./chat-display/Checkpoints"
+import { findRevertTurn } from "./chat-display/revert-turn"
 import { NewChatSuggestions } from "./chat-display/NewChatSuggestions"
 import { TaskBriefState } from "./chat-display/TaskBrief"
 import { newChatSuggestionMentions, newChatSuggestionMessage, pickNewChatSuggestions, pickCustomSuggestions, type NewChatSuggestion } from "./chat-display/new-chat-suggestions"
@@ -1514,7 +1515,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
   // Per-prompt checkpoints (KR-107 Restore, KR-108 Revert): reloaded whenever the transcript or
   // the processing state changes, which is when a turn adds, reverts or drops one.
   const checkpointReloadKey = `${session?.messages.length ?? 0}:${session?.isProcessing ? 1 : 0}:${session?.messages.at(-1)?.id ?? ''}`
-  const checkpoints = useSessionCheckpoints(session?.id, checkpointReloadKey)
+  const { checkpoints, current: checkpointsCurrent } = useSessionCheckpoints(session?.id, checkpointReloadKey)
   // The prompt of the turn that is running: its checkpoint is taken as the turn starts, but the list
   // only reloads when the transcript changes, so Edit and Restore would show only once the reply
   // ended. They show with Copy as soon as the message is in; used mid-reply, they stop it first.
@@ -1523,34 +1524,15 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
     const prompt = session.messages.findLast(m => m.role === 'user' && !m.hidden && !m.sender && !m.isQueued && !m.steered)
     return prompt ? (prompt.serverId ?? prompt.id) : undefined
   }, [session?.isProcessing, session?.messages])
-  const latestCheckpoint = useMemo(
-    () => [...checkpoints.values()].find(c => c.isLatest),
-    [checkpoints]
+  const revertTurn = useMemo(() => findRevertTurn(turns, checkpoints, checkpointsCurrent), [turns, checkpoints, checkpointsCurrent])
+  // One element for as long as it says the same: the turn's card is drawn again when it is another one
+  const undoSessionId = session?.id
+  const undoCheckpoint = revertTurn?.checkpoint
+  const undoReady = revertTurn?.ready
+  const undoOnCard = useMemo(
+    () => undoSessionId && undoCheckpoint ? <RevertTurnAction sessionId={undoSessionId} checkpoint={undoCheckpoint} disabled={!undoReady} variant="button" /> : undefined,
+    [undoSessionId, undoCheckpoint, undoReady]
   )
-  // Revert sits under the latest prompt's last assistant turn, once that turn has finished.
-  const revertTurnIndex = useMemo(() => {
-    if (!latestCheckpoint || latestCheckpoint.revertedAt || latestCheckpoint.files.length === 0) return -1
-    const promptIndex = turns.findIndex(t => t.type === 'user' && (t.message.serverId ?? t.message.id) === latestCheckpoint.messageId)
-    if (promptIndex === -1) return -1
-    let last = -1
-    let lastWithChanges = -1
-    for (let i = promptIndex + 1; i < turns.length; i++) {
-      const turn = turns[i]!
-      // A later prompt has its own checkpoint. A message sent while the turn ran (steered into
-      // it) has none: it is part of this turn, and used to hide its Undo.
-      if (turn.type === 'user') {
-        if (checkpoints.has(turn.message.serverId ?? turn.message.id)) return -1
-        continue
-      }
-      if (turn.type === 'assistant') {
-        last = i
-        if (turnFileChanges(turn.activities).length > 0) lastWithChanges = i
-      }
-    }
-    // On the changes card of the turn's last part that edited files (a steered message splits the
-    // turn in parts), else the line under its last part
-    return lastWithChanges !== -1 ? lastWithChanges : last
-  }, [latestCheckpoint, checkpoints, turns])
 
   const assistantTurnIndexByMessageId = useMemo(() => {
     const map = new Map<string, number>()
@@ -2000,7 +1982,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                     // Assistant turns - render with TurnCard (buffered streaming)
                     const assistantUiKey = getAssistantTurnUiKey(turn, index)
                     // Undo of the latest turn's file changes (on its changes card)
-                    const canRevertTurn = index === revertTurnIndex && !!latestCheckpoint && !session.isProcessing && !compactMode
+                    const revertHere = index === revertTurn?.index && !session.isProcessing && !compactMode ? revertTurn : undefined
                     return (
                       <TurnFrame
                         key={turnKey}
@@ -2177,16 +2159,14 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                             })
                           }
                         }}
-                        changesAction={canRevertTurn ? (
-                          <RevertTurnAction sessionId={session.id} checkpoint={latestCheckpoint!} variant="button" />
-                        ) : undefined}
+                        changesAction={revertHere ? undoOnCard : undefined}
                       />
                       {/* ART-21: a card for each artifact the turn made or changed */}
                       {/* ART-31: and one for each artifact saved from its answer or the answer's blocks */}
                       <ArtifactCards cards={withSavedCards(turnArtifactCards(turn.activities), turn.response?.messageId ? savedArtifactCards(artifacts, session.id, turn.response.messageId) : [])} />
                       {/* Files changed without an edit the turn shows (a command): no changes card to hold Undo */}
-                      {canRevertTurn && turnFileChanges(turn.activities).length === 0 && (
-                        <RevertTurnAction sessionId={session.id} checkpoint={latestCheckpoint!} />
+                      {revertHere && turnFileChanges(turn.activities).length === 0 && (
+                        <RevertTurnAction sessionId={session.id} checkpoint={revertHere.checkpoint} disabled={!revertHere.ready} />
                       )}
                       </TurnFrame>
                     )

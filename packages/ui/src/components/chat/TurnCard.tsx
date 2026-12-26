@@ -241,7 +241,7 @@ export interface TurnCardProps {
   onOpenActivityDetails?: (activity: ActivityItem) => void
   /** Callback to open all edits/writes in multi-file diff view (at this file, when given) */
   onOpenMultiFileDiff?: (focusPath?: string) => void
-  /** Undo for the turn's file changes, shown on its changes card (the latest turn only) */
+  /** Undo for the turn's file changes, shown on its changes card (the latest turn only). Kept by the app: a new element draws the card again */
   changesAction?: React.ReactNode
   /** Whether this turn has any Edit or Write activities */
   hasEditOrWriteActivities?: boolean
@@ -2127,7 +2127,10 @@ export const TurnCard = React.memo(function TurnCard({
       {previewFiles.length > 0 && <HtmlPreviewButtons files={previewFiles} onOpen={openPreview} />}
     </div>
   )
-}, (prev, next) => {
+}, turnCardPropsEqual)
+
+/** Whether a turn may stay as it is drawn. */
+export function turnCardPropsEqual(prev: TurnCardProps, next: TurnCardProps): boolean {
   // Conservative memoization: only skip re-render for completed, non-streaming turns
   // Active turns (streaming or incomplete) always re-render to show updates
 
@@ -2139,8 +2142,9 @@ export const TurnCard = React.memo(function TurnCard({
 
   // Re-render if expansion state changed
   if (prev.isExpanded !== next.isExpanded) return false
-  // The changes card's Undo comes and goes (latest turn only)
-  if (!!prev.changesAction !== !!next.changesAction) return false
+  // The changes card's Undo (latest turn only) comes and goes, and it changes: right after the turn it still
+  // holds the turn before, and a card that is not drawn again keeps that one for good
+  if (prev.changesAction !== next.changesAction) return false
   if (prev.expandedActivityGroups !== next.expandedActivityGroups) return false
 
   // Re-render if isLastResponse changed (for Accept Plan button visibility)
@@ -2175,4 +2179,4 @@ export const TurnCard = React.memo(function TurnCard({
   // session and turn identities match. Prevents stale local UI state from
   // leaking across session switches that may reuse turn IDs/components.
   return prev.sessionId === next.sessionId && prev.turnId === next.turnId
-})
+}

@@ -26,29 +26,39 @@ import { cn } from "@/lib/utils"
  * files, gets a Revert action (files only).
  */
 
+interface LoadedCheckpoints {
+  checkpoints: Map<string, SessionCheckpoint>
+  /**
+   * Whether the list belongs to the transcript as it is now. Until the answer is in it is still the one before:
+   * right after a turn it does not hold that turn's checkpoint, so its "latest" is the turn before.
+   */
+  current: boolean
+}
+
 /** Loads the session's checkpoints and reloads them when the transcript or processing state changes. */
-export function useSessionCheckpoints(sessionId: string | undefined, reloadKey: string): Map<string, SessionCheckpoint> {
-  const [checkpoints, setCheckpoints] = React.useState<Map<string, SessionCheckpoint>>(() => new Map())
+export function useSessionCheckpoints(sessionId: string | undefined, reloadKey: string): LoadedCheckpoints {
+  const loadKey = `${sessionId ?? ''}:${reloadKey}`
+  const [loaded, setLoaded] = React.useState<{ key: string; checkpoints: Map<string, SessionCheckpoint> }>(() => ({ key: '', checkpoints: new Map() }))
 
   React.useEffect(() => {
     if (!sessionId) {
-      setCheckpoints(new Map())
+      setLoaded({ key: loadKey, checkpoints: new Map() })
       return
     }
     let cancelled = false
     window.electronAPI.sessionCommand(sessionId, { type: "listCheckpoints" })
       .then((list) => {
         if (cancelled || !Array.isArray(list)) return
-        setCheckpoints(new Map(list.map(c => [c.messageId, c])))
+        setLoaded({ key: loadKey, checkpoints: new Map(list.map(c => [c.messageId, c])) })
       })
       .catch(() => {
         // An older server without checkpoints, or a session that is gone: no actions.
-        if (!cancelled) setCheckpoints(new Map())
+        if (!cancelled) setLoaded({ key: loadKey, checkpoints: new Map() })
       })
     return () => { cancelled = true }
-  }, [sessionId, reloadKey])
+  }, [sessionId, loadKey])
 
-  return checkpoints
+  return { checkpoints: loaded.checkpoints, current: loaded.key === loadKey }
 }
 
 function failureDescription(outcome: CheckpointRestoreOutcome): string | undefined {
@@ -299,6 +309,7 @@ function UndoLaterChangesDialog({ changes, busy, onCancel, onConfirm }: { change
 interface RevertTurnActionProps {
   sessionId: string
   checkpoint: SessionCheckpoint
+  /** While the list of checkpoints is loaded again: the one given here may be of the turn before */
   disabled?: boolean
   /** `button`: just "Undo", for the turn's changes card (as in Claude Code); `line`: the count and Revert */
   variant?: 'line' | 'button'
