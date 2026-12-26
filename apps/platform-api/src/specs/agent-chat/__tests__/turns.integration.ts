@@ -1300,9 +1300,8 @@ describe('GRN-7: Plan first', () => {
       expect(prompt).toContain('This turn may write.')
       expect(prompt).not.toContain('## Plan first')
     }
-    // it changes requirements, design and work items at once: it has the time and the cost of a workflow, the plan had a turn's own
-    expect([next.maxCostUsd, next.timeoutMs]).toEqual([5, 900_000])
-    expect(requests.find((r) => r.messageId === s.messageId)!.timeoutMs).toBe(60_000)
+    // it changes requirements, design and work items at once, and the plan read them all: both have the time and the cost of a workflow
+    for (const { maxCostUsd, timeoutMs } of [next, requests.find((r) => r.messageId === s.messageId)!]) expect([maxCostUsd, timeoutMs]).toEqual([5, 900_000])
     expect(next.prompt).toContain('## What you may change')
     const writeToken = (await until(() => tokens.get(res.body.messageId), Boolean, 5000, 'the second token'))!
     const [second] = (await w.t.admin`select t.scopes from oauth_tokens t where t.agent_chat_message_id = ${res.body.messageId}`) as Array<{ scopes: string[] }>

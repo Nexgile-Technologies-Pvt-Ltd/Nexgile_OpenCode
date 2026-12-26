@@ -29,9 +29,10 @@
  * - **The reviews** (GRN-4's `review-requirements` and `review-design`, SYNC-2's `requirements-and-design-in-step`, BRN-3.3's
  *   `link-design-to-code`) neither: each reads a whole document, those around it and the code, and writes its comments or
  *   suggestions at the end. In a turn's own time a review of a real design was stopped before it had left one.
- * - **The answer that carries out a plan** (GRN-7's Plan first: the person picked an option of its card) neither: it
- *   changes the requirements, the design and the work items of that option in one turn. In a turn's own time a slower
- *   model was stopped while it still read the writing rules, with nothing written.
+ * - **Plan first** (GRN-7) neither. The answer that carries out a plan (the person picked an option of its card)
+ *   changes the requirements, the design and the work items of that option in one turn: in a turn's own time a slower
+ *   model was stopped while it still read the writing rules, with nothing written. The answer that makes the plan reads
+ *   the same documents and the code before it offers its options at the end: the same model was stopped before the first.
  * - A turn that passes its cap ends as every turn does, `failed` / `cost_limit` or `timeout`; the workflow's progress
  *   is what its last `set_workflow_state` saved (each save commits at once), so the run resumes from the last finished
  *   step.
@@ -105,11 +106,11 @@ const LONG_RUNS = JSON.stringify(Object.keys(WORKFLOW_SKILL_SOURCES))
 /**
  * The workflow a question's turn runs: the chosen skill's when it chose one, else that of the chat's last question that
  * chose a skill or of an answer after it that read one of a workflow (in the chat's transaction, before the question is
- * stored), or null. `carriesOutPlan`: the question is the pick of a Plan first answer's card.
+ * stored), or null. `plans`: the question asks for a plan (Plan first), or is the pick of such an answer's card.
  */
-export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null, carriesOutPlan = false): Promise<LongRun | null> {
+export async function workflowOfTurn(tx: OrgTx, who: { userId: string; projectId: string; chatId: string }, chosenSkillId: string | null, plans = false): Promise<LongRun | null> {
   if (!(await mayRunWorkflow(tx, who))) return null
-  if (carriesOutPlan) return 'plan'
+  if (plans) return 'plan'
   if (chosenSkillId !== null) return workflowOfSkill(tx, who, chosenSkillId)
   const [last] = await tx.named('specs.agent_chat.last_skill')<{ skillId: string }>`
     select s.id::text as "skillId" from spec_agent_chat_messages m

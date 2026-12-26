@@ -7744,7 +7744,7 @@
   "specs.agent.actions.refine": "Refine with agent",
   "specs.agent.analyze.agentFailed": "The agent's pass ended without findings: {{reason}} The checks' findings are below.",
   "specs.agent.analyze.cleared": "The findings of this analysis were removed after 90 days. Analyze the document again to see new ones.",
-  "specs.agent.analyze.done": "Analysis done: {{checks}} findings from the checks, {{agent}} from the agent, {{fixed}} with a suggested fix.",
+  "specs.agent.analyze.done": "Analysis done. Findings from the checks: {{checks}}, from the agent: {{agent}}, with a suggested fix: {{fixed}}.",
   "specs.agent.analyze.fixProposed": "A rewrite is proposed as a suggestion.",
   "specs.agent.analyze.fromAgent": "Agent",
   "specs.agent.analyze.fromChecks": "Checks",

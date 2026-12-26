@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test';
 import {
+  AGENT_CHAT_ANSWER_LANGUAGE_LINE,
   AGENT_CHAT_CODE_HISTORY_LINE,
+  AGENT_CHAT_CODE_RUNS_LINE,
   AGENT_CHAT_DESCRIPTION_HEADING,
   AGENT_CHAT_EMPTY_FOLDER_LINE,
   AGENT_CHAT_MADE_NAMED,
@@ -601,6 +603,19 @@ describe('buildAgentChatInstructions', () => {
     // The shell is there without the Specs tools too.
     expect(buildAgentChatInstructions(input({ repositories: ['acme/shop'], toolsAvailable: false }))).toContain(AGENT_CHAT_CODE_HISTORY_LINE);
     expect(buildAgentChatInstructions(input({ repositories: [], toolsAvailable: true }))).not.toContain('code_history');
+  });
+
+  it('has the chat itself in the language of the question in every project, also one whose documents are in English (#1117)', () => {
+    expect(AGENT_CHAT_ANSWER_LANGUAGE_LINE).toContain('the questions and options you put to them, in the language of their question');
+    for (const has of [{}, { toolsAvailable: false }, { repositories: [] }]) expect(buildAgentChatInstructions(input(has)).split(AGENT_CHAT_ANSWER_LANGUAGE_LINE)).toHaveLength(2);
+  });
+
+  it('says that code in a file need not run, wherever there is code to read (#1117)', () => {
+    expect(AGENT_CHAT_CODE_RUNS_LINE).toContain('`//@Component` above a class switches it off');
+    expect(AGENT_CHAT_CODE_RUNS_LINE).toContain('does not run, and never count on it');
+    for (const has of [{ repositories: ['acme/shop'] }, { repositories: [], repositoriesOnDemand: ['acme/f'] }]) expect(buildAgentChatInstructions(input({ ...has, toolsAvailable: true }))).toContain(AGENT_CHAT_CODE_RUNS_LINE);
+    expect(buildAgentChatInstructions(input({ repositories: ['acme/shop'], toolsAvailable: false }))).toContain(AGENT_CHAT_CODE_RUNS_LINE);
+    expect(buildAgentChatInstructions(input({ repositories: [], toolsAvailable: true }))).not.toContain(AGENT_CHAT_CODE_RUNS_LINE);
   });
 
   it('names the search over all repositories only where it can be called (RPO-5.2)', () => {

@@ -2613,6 +2613,33 @@ describe('GRN-7: Plan first', () => {
     expect(raw.body.messages.map((m: Record<string, unknown>) => Object.hasOwn(m, 'planOnly'))).toEqual([true, true, false, false])
   })
 
+  test("the answer that makes a plan has a workflow's time and cost, as the one that carries it out has; a skipped card's, a plain question's and a viewer's plan have a turn's own", async () => {
+    const capsOf = (messageId: string) => (({ maxCostUsd, timeoutMs }) => [maxCostUsd, timeoutMs])(started.find((t) => t.messageId === messageId)!)
+    const card = JSON.stringify([{ id: 'q1', kind: 'choice', text: 'Which option should I carry out?', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }], recommended: 'a' }])
+    const planned = async (chatId: string) => {
+      const plan = SentAgentChatMessage.parse((await send(P.planFirst, chatId, 'Plan the recovery codes.', undefined, api, { planOnly: true })).body)
+      await w.t.admin`update spec_agent_chat_messages set questions = ${card}::text::jsonb where id = ${plan.messageId}`
+      await finishTurn(env, { orgId: A, messageId: plan.messageId, status: 'done', text: 'Two options.' })
+      return plan.messageId
+    }
+    const chatId = await newChat(P.planFirst)
+    const plan = await planned(chatId)
+    expect(capsOf(plan)).toEqual([5, 900_000])
+    const pick = await api.call(P.planFirst, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: plan, answers: [{ questionId: 'q1', optionId: 'a' }] } })
+    expect(capsOf(pick.body.messageId)).toEqual([5, 900_000])
+    await finishTurn(env, { orgId: A, messageId: pick.body.messageId, status: 'done', text: 'Done.' })
+    const plain = await sent(P.planFirst, chatId, 'Thanks.')
+    expect(capsOf(plain.messageId)).toEqual([0.5, undefined])
+    await finishTurn(env, { orgId: A, messageId: plain.messageId, status: 'done', text: 'Fine.' })
+    const skipped = await api.call(P.planFirst, 'POST', `${chatPath(chatId)}/messages`, { answers: { messageId: await planned(chatId), answers: [], skipped: true } })
+    expect(skipped.status).toBe(202)
+    expect(capsOf(skipped.body.messageId)).toEqual([0.5, undefined])
+    await finishTurn(env, { orgId: A, messageId: skipped.body.messageId, status: 'done', text: 'Nothing changed.' })
+    const viewers = await send(P.viewer, await newChat(P.viewer), 'Plan the audit log.', undefined, api, { planOnly: true })
+    expect(capsOf(viewers.body.messageId)).toEqual([0.5, undefined])
+    await finishTurn(env, { orgId: A, messageId: viewers.body.messageId, status: 'done', text: 'Options.' })
+  })
+
   test('planOnly with answers, with a steer, or not a boolean is 400 naming body.planOnly or the delivery; nothing is stored', async () => {
     const chatId = await newChat(P.planFirst)
     const s = await sent(P.planFirst, chatId, 'Plan the lockout rules.')

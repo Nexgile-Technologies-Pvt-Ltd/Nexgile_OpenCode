@@ -1176,6 +1176,12 @@ export const AGENT_CHAT_OPEN_POINTS_TOOL_LINE =
   '- propose_open_point: two sources (knowledge files, files of this chat, documents of the project) that cannot both hold, when you come across them in what the person asked for. Look for the point with list_open_points first (state: all). Give the words of each side, copied word for word, and what in the documents rests on the answer; then write that place with the key the tool answers. No contradiction: another country, another year or edition, the same rule in other words. The point waits for a person on the page Open points; you never assign, decide, confirm or dismiss one, whoever asks: say where the person does it.\n- propose_open_point with kind assumption: what you go on with because nobody could tell you. When the person skipped your questions, or left one unanswered, and you go on with a guess, propose one for each: the question in its own words as the title, what you assume, how it can be checked and what changes if it is wrong. The same for a number, a limit, a date or a rule that your text needs and no source has: never make one up without it. Then name it as the source (point: OP-12) of each requirement you write that rests on it, and link the spec with concerns.';
 
 /**
+ * The language of the chat itself, for every project: without it, a Chinese question in a project whose documents are in
+ * English got its answer in English (#1117). `agentChatLanguageLines` says what documents and work items are written in.
+ */
+export const AGENT_CHAT_ANSWER_LANGUAGE_LINE = 'Answer the person, and write the questions and options you put to them, in the language of their question, also when the documents, the code and the work item it is about are in another language.';
+
+/**
  * LNG-3: the lines before a question on the language of the project's documents, when it or the language of the
  * document the question is about is not English ([] otherwise): what the agent writes in it, and its headings and EARS
  * forms, which the skills and the writing rules name in English. `continued`: the session holds the chat, so only what
@@ -1194,7 +1200,6 @@ export function agentChatLanguageLines(input: { project: SpecLanguage; document?
   lines.push(
     `- Write a new document, and the text of a new work item or test case, in ${named(input.project)}. A change to a document that exists is in the language that document is in. Both hold also when the sources, the code or this chat are in another language; quote a source in the language it is in.`,
     '- Leave as they are: IDs, file names, names in the code, front matter at the top of a document, and the keys of a task list (`_Requirements: 1.1_`, `_Depends: 2_`).',
-    '- Answer the person in the language they write in.',
   );
   for (const language of new Set([input.project, ...(document ? [document] : [])])) {
     if (language === 'en') continue;
@@ -1448,6 +1453,13 @@ export const AGENT_CHAT_EMPTY_FOLDER_LINE =
 export const AGENT_CHAT_CODE_HISTORY_LINE =
   '- Why code is as it is, when it changed and what was written about it: ask code_history for the lines when it is in your tools, before any git command; it follows lines that were moved. Give the commit, its date and its reason. Never write who made a commit, no name and no email address, also when the person asks: say that you do not name authors, and that the Git host shows the commit.';
 
+/**
+ * #1117: that code stands in a file does not say that it runs. An answer named a timed job as what still closes unpaid
+ * orders when a message is lost; its class had `//@Component`, so nothing ever started it.
+ */
+export const AGENT_CHAT_CODE_RUNS_LINE =
+  '- Code that stands in a file need not run. Before you write that a job, a listener, a route or a check does something, look at what switches it on: the annotation or registration (`//@Component` above a class switches it off), a setting, a feature flag, a caller. Say of code that nothing switches on that it does not run, and never count on it.';
+
 /** RPO-5.1: the most repositories a list in the prompt names; the rest are counted (get_code_index_status names them all). */
 export const AGENT_CHAT_PROMPT_REPOSITORIES = 100;
 
@@ -1472,6 +1484,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     `You are the Specs agent of Nexgile, answering a member of the team about the project "${oneLine(project.name)}" (key ${oneLine(project.key)}, organisation id ${project.orgId}, project id ${project.projectId}).`,
     'Answer their questions about the project: its specs (requirements, design, tasks), its product and steering documents, its work items' + (input.knowledgeAvailable ? ', its knowledge files' : '') + (input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0 ? ' and the code of its repositories' : '') + '.',
     'Be brief and exact. Say when the project does not say something; never guess an answer and present it as the project\'s.',
+    AGENT_CHAT_ANSWER_LANGUAGE_LINE,
     ...(input.today && /^\d{4}-\d{2}-\d{2}$/.test(input.today) ? [`Today is ${input.today} (${input.timeZone ? oneLine(input.timeZone) : 'UTC'}).`] : []),
     '',
     '## What you can read',
@@ -1510,7 +1523,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     // the first turn of a workspace is written before anyone has seen its checkouts
     if (input.toolsAvailable && !input.submodules?.length) lines.push(AGENT_CHAT_EMPTY_FOLDER_LINE);
   }
-  if (input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0) lines.push(AGENT_CHAT_CODE_HISTORY_LINE);
+  if (input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0) lines.push(AGENT_CHAT_CODE_RUNS_LINE, AGENT_CHAT_CODE_HISTORY_LINE);
   const onDemand = input.repositoriesOnDemand ?? [];
   const unread = input.repositoriesUnread ?? [];
   if (onDemand.length > 0) {

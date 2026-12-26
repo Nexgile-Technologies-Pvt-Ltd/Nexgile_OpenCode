@@ -216,7 +216,7 @@ export async function startQueuedIn(env: AgentChatEnv, tx: OrgTx, chatId: string
       if (!(await findLiveProject(tx, chat.projectId))) throw new ApiError('not_found')
       // the chat as it is now: this message is in its count already
       const now = (await readChat(tx, chat.id)) ?? chat
-      const { caps, fellBack } = await turnRoom(env, tx, now, chat.userId, next.skillIds[0] ?? null, nowMs, { stored: 1 })
+      const { caps, fellBack } = await turnRoom(env, tx, now, chat.userId, next.skillIds[0] ?? null, nowMs, { stored: 1, plans: next.planOnly })
       const answerId = Bun.randomUUIDv7()
       await tx.named('specs.agent_chat.queued_starts')`
         update spec_agent_chat_messages set status = 'done', created_at = ${at}, finished_at = ${at}
