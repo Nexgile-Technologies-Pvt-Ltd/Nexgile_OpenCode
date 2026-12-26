@@ -37,6 +37,22 @@ export async function addTrouble(tx: AreaTx, trouble: NewTrouble): Promise<{ id:
   return row!
 }
 
+/**
+ * Brings the troubles with this code to what holds now, for what is looked at again and again: a new one is written down, one that says
+ * something else now is new again, one that says the same stays as it is, and one that is not among them is over and goes away.
+ */
+export async function settleTroubles(tx: AreaTx, code: string, now: ReadonlyArray<Omit<NewTrouble, 'code' | 'at'>>, at: Date): Promise<void> {
+  const rows = now.map(({ about, message }) => ({ id: idOf(code, about), about, message: madeSaveable(message.slice(0, 2000)) }))
+  await sqlOf(tx)`delete from troubles where area_id = ${tx.area} and code = ${code} and id not in (select jsonb_array_elements_text(${JSON.stringify(rows.map(({ id }) => id))}::text::jsonb))`
+  if (rows.length === 0) return
+  await sqlOf(tx)`
+    insert into troubles (area_id, id, code, about, message, first_at, last_at)
+    select ${tx.area}, r.id, ${code}, r.about, r.message, ${at}, ${at} from jsonb_to_recordset(${JSON.stringify(rows satisfies Json)}::text::jsonb) as r (id text, about jsonb, message text)
+    on conflict (area_id, id) do update set
+      times = troubles.times + 1, message = excluded.message, last_at = greatest(troubles.last_at, excluded.last_at), noted_by = null, noted_at = null
+      where troubles.message <> excluded.message`
+}
+
 /** Whether this trouble is written down, also when somebody took note of it: for what is found again after each start of the program. */
 export async function hasTrouble(tx: AreaTx, { code, about }: Pick<NewTrouble, 'code' | 'about'>): Promise<boolean> {
   return (await sqlOf(tx)`select 1 from troubles where area_id = ${tx.area} and id = ${idOf(code, about)}`).length > 0

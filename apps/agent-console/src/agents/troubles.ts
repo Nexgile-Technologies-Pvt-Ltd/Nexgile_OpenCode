@@ -13,6 +13,7 @@ export const TROUBLES = [
   'identity.shared_account',
   'identity.sponsor_gone',
   'mail.not_sent',
+  'map.ends_soon',
   'map.no_look',
   'map.nobody',
   'map.stopped',

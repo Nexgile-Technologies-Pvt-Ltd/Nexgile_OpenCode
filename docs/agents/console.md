@@ -214,7 +214,7 @@ The page **Changed tools** (`areas/<area>/tools`) lists the tools of MCP servers
 
 ## Changed sources
 
-The page **Changed sources** (`areas/<area>/sources`) lists the entries of the business map whose database, service or document is not as it was when they were approved, those of the reader first ([map-watch.md](map-watch.md)). It also names the sources that could not be read at the last look. One entry (`sources/<package>/<kind>/<entry>`) shows for each source what has changed in full sentences, whether the entry is still used, and which workflows and agents use it. Only the owner gets the button **It is still right**. As with a changed tool, the text on the page stays as it is while somebody reads, and a confirmation is for the text that was read. The sentences about a change are English in the German Console too.
+The page **Changed sources** (`areas/<area>/sources`) lists the entries of the business map whose database, service or document is not as it was when they were approved, or whose last day is near or over, those of the reader first ([map-watch.md](map-watch.md)). It also names the sources that could not be read at the last look. One entry (`sources/<package>/<kind>/<entry>`) shows for each source what has changed in full sentences, whether the entry is still used, and which workflows and agents use it. Only the owner gets the button **It is still right**. As with a changed tool, the text on the page stays as it is while somebody reads, and a confirmation is for the text that was read. The sentences about a change are English in the German Console too.
 
 ## Approved documents
 

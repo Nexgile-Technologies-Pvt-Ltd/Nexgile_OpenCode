@@ -89,6 +89,21 @@ describe('the words', () => {
       'https://agents.example.com/areas/finance/sources',
       '',
     ])
+    // a last day is nothing that anybody can answer, so the words are others, alone and among other changes (#1680)
+    const dated = (n: number, day: string, over = false) => entry(n, { kind: 'dates', ...(!over && { state: 'asked', until }), changes: [{ effect: over ? 'broken' : 'maybe', code: over ? 'over' : 'ends', place: 'valid', text: `Its last day ${over ? 'was' : 'is'} ${day}.` }] })
+    expect(mail([dated(5, '2027-01-18'), dated(6, '2027-01-12'), dated(7, '2027-01-03', true)]).text.split('\n').slice(0, 9)).toEqual([
+      'The last day of these entries of the business map is near, or it is over. Nobody can say here that they are still right: have a new version of the package made that names a later day.',
+      '',
+      'Not used any more:',
+      '- "Entry 7" (rule/r7): Its last day was 2027-01-03.',
+      '',
+      'Used to the end of the last day, and not after it until a new version names a later one:',
+      '- "Entry 5" (rule/r5): Its last day is 2027-01-18.',
+      '- "Entry 6" (rule/r6): Its last day is 2027-01-12.',
+      '',
+    ])
+    const [first] = mail([entry(8), dated(9, '2027-01-18')]).text.split('\n')
+    expect(first).toBe('The sources of these entries of the business map are not as they were when the entries were approved. Say whether each one is still right, or have it changed. Of others, the last day is near or over: those need a new version of the package that names a later day.')
     const many = (count: number) => mail(Array.from({ length: count }, (_, n) => entry(n))).text
     expect(many(20)).not.toContain('more.')
     expect(many(21)).toContain('\n\nAnd 1 more.\n')

@@ -82,6 +82,18 @@ export function dayOf(at: Date, timeZone: string): string {
   return name(new Date(Date.UTC(year, month - 1, day)))
 }
 
+/** Whoever has to do something about a last day hears of it so many days before: of an entry of the map, an agent, an access key, a release key and a document. */
+export const END_NOTICE_DAYS = 14
+
+/** So many days of the calendar after this one. */
+export const dayAfter = (day: string, days: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
+
+/** The moment at which this day of the calendar is over in a time zone. */
+export function endOfDay(day: string, timeZone: string): Date {
+  const [year, month, date] = dayAfter(day, 1).split('-').map(Number) as [number, number, number]
+  return startOfDay(year, month, date, timeZone)
+}
+
 /** The window of `per` that `at` is in. A week begins on Monday. */
 export function windowOf(per: LimitWindow, at: Date, timeZone: string, caseId: string | null): Window {
   if (per === 'case') {

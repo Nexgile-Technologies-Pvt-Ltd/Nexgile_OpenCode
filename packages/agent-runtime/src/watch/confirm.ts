@@ -13,7 +13,7 @@ export type EntryAnswer =
   /** The source has changed since the person read about it. */
   | 'changed_again'
   | 'not_owner'
-  /** Its last day is over: only a new version of the entry can say a later one. */
+  /** Its last day comes or is over: only a new version of the entry can say a later one. */
   | 'needs_version'
 
 export interface Confirmation extends Pick<FindingRow, 'package' | 'entry' | 'kind' | 'source'> {

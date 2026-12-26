@@ -6,7 +6,7 @@
  * by themselves when an administrator has repaired it.
  */
 import type { Clock, JsonObject } from '../contracts/index.ts'
-import { dayOf } from '../ledger/index.ts'
+import { dayAfter, dayOf, END_NOTICE_DAYS } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import { nameOf, type StopSwitches } from '../stops/index.ts'
 import {
@@ -17,8 +17,6 @@ import {
 export const SPONSOR_DAYS = 14
 /** Somebody has to say once a year that an agent is still wanted. */
 export const MOST_DAYS = 366
-/** The operators hear of a last day so long before it. */
-const END_NOTICE_DAYS = 14
 const DAY = 86_400_000
 /** Sets the stops of this file, and takes only its own away. */
 const KEEPER = { kind: 'server', name: 'identities' } as const
@@ -165,5 +163,4 @@ const detailsOf = ({ kind, package: pkg, id }: IdentityKey) => ({ kind, package:
 const wordsFor = ({ kind, package: pkg, id }: IdentityKey): string => `the ${kind} "${id}" of "${pkg}"`
 const actorName = (actor: AreaActor): string => (actor.kind === 'system' ? 'system' : actor.id)
 
-const dayAfter = (day: string, days: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10)
 const isDay = (text: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(`${text}T00:00:00Z`)) && dayAfter(text, 0) === text

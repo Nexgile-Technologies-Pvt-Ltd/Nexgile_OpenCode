@@ -3,6 +3,8 @@ import { ENTRY_KIND, ENTRY_PARTS, needsOf, type EntryNeeds, type EntryPart, type
 import { usesIn, type Use } from '@nexgile/agent-spec/changes'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../contracts/index.ts'
+import { holdsByActive } from '../gateway/index.ts'
+import { dayAfter } from '../ledger/index.ts'
 import { whoOf } from '../people/index.ts'
 import type { EntryName, EntryUsers } from '../store/index.ts'
 
@@ -29,12 +31,41 @@ const read = new WeakMap<AgentPackage, EntryInUse[]>()
 /** The packages with the active ones first: what an older release says about an entry that the active one has too does not count. */
 export function entriesInUse(packages: readonly AgentPackage[]): EntryInUse[] {
   const found = new Map<string, EntryInUse>()
-  for (const pkg of packages) {
-    let entries = read.get(pkg)
-    if (!entries) read.set(pkg, (entries = entriesOf(pkg)))
-    for (const entry of entries) if (!found.has(keyOf(entry))) found.set(keyOf(entry), entry)
-  }
+  for (const pkg of packages) for (const entry of readEntries(pkg)) if (!found.has(keyOf(entry))) found.set(keyOf(entry), entry)
   return [...found.values()]
+}
+
+function readEntries(pkg: AgentPackage): EntryInUse[] {
+  let entries = read.get(pkg)
+  if (!entries) read.set(pkg, (entries = entriesOf(pkg)))
+  return entries
+}
+
+/** What open runs of an older release can use only until a day that is near or over. */
+export interface OlderDays {
+  package: string
+  version: string
+  entries: EntryInUse[]
+}
+
+/**
+ * The active release has the entry for longer, and says something else there too. So its days do not count for the runs that began before
+ * (`holdsByActive`), and nothing else says so. `packages` as for `entriesInUse`; `soon`: the last day that is near.
+ */
+export function olderDays(packages: readonly AgentPackage[], soon: string): OlderDays[] {
+  const active = new Map<string, AgentPackage>()
+  return packages.flatMap((pkg) => {
+    const { name, version } = pkg.manifest
+    const now = active.get(name)
+    if (!now) {
+      active.set(name, pkg)
+      return []
+    }
+    const dayNow = new Map(readEntries(now).map(({ entry, lastDay }) => [entry, lastDay]))
+    const isLater = (day: string | null | undefined, than: string) => day !== undefined && (day === null || day > than)
+    const entries = readEntries(pkg).filter(({ entry, lastDay }) => lastDay !== null && lastDay <= soon && isLater(dayNow.get(entry), lastDay) && !holdsByActive(pkg, now, entry, dayAfter(lastDay, 1)))
+    return entries.length === 0 ? [] : [{ package: name, version, entries }]
+  })
 }
 
 function entriesOf(pkg: AgentPackage): EntryInUse[] {

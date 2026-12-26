@@ -7,9 +7,10 @@
  *
  * Several programs of the Runtime share the work through the database: one of them takes a source, and what it found holds for all.
  */
-import { changesFor, databaseEvidence, DescribedService, documentEvidence, nameOfChange, sumOf, withNew, type Change, type DatabaseNeed, type DatabaseNow, type DocumentNeed, type Evidence, type EvidenceOrNot, type Facts, type Need, type QueryAnswer, type ServiceNeed } from '@nexgile/agent-ontology/evidence'
+import { changesFor, databaseEvidence, DescribedService, documentEvidence, nameOfChange, sumOf, withNew, type Change, type DatabaseNeed, type DatabaseNow, type DocumentNeed, type Evidence, type EvidenceOrNot, type Facts, type QueryAnswer, type ServiceNeed } from '@nexgile/agent-ontology/evidence'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { Clock, Json, JsonObject } from '../contracts/index.ts'
+import { dayAfter, dayOf, END_NOTICE_DAYS, endOfDay } from '../ledger/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   addTrouble, claimSourceLook, deleteFinding, deleteSourceLook, endSourceLook, getArea, holdEntryStates, hurrySourceLook, listAccounts, listEntryFacts, listFindings, listSourceLooks, putEntryFacts, putFinding, stopFinding,
@@ -18,9 +19,9 @@ import {
 } from '../store/index.ts'
 import { DAY, decide, LOOK_AGAIN_AFTER_FAILURE_MS, nextLook, type Decision } from './decide.ts'
 import { lookAtDocument, type DocumentLook } from './documents.ts'
-import { entriesInUse, keyOf, type EntryInUse } from './entries.ts'
+import { entriesInUse, keyOf, olderDays, type EntryInUse } from './entries.ts'
 import { settleEntry } from './states.ts'
-import { listed, tellOwners, tellUnseen } from './tell.ts'
+import { listed, tellLastDays, tellOwners, tellUnseen } from './tell.ts'
 
 export type DatabaseAnswer = { ok: true; now: DatabaseNow; queries: ReadonlyMap<string, QueryAnswer> } | { ok: false; code: string; message: string }
 export type ServiceAnswer = { ok: true; text: string; path: string } | { ok: false; code: string; message: string }
@@ -74,8 +75,9 @@ export class SourceWatch {
   /** One round over an area: once a minute. Each source is looked at when it is due, and a failure of one does not hold up the others. */
   async round(areaId: string, signal?: AbortSignal): Promise<RoundResult> {
     const result: RoundResult = { looked: 0, failed: 0, stopped: 0, asked: 0, freed: 0, told: 0 }
-    const entries = entriesInUse(await this.deps.packagesOf(areaId))
-    await this.byTheClock(areaId, entries, result)
+    const packages = await this.deps.packagesOf(areaId)
+    const entries = entriesInUse(packages)
+    await this.byTheClock(areaId, packages, entries, result)
     for (const { kind, source, all } of sourcesOf(entries)) {
       if (signal?.aborted) break
       const startedAt = this.deps.clock.now()
@@ -211,42 +213,53 @@ export class SourceWatch {
     if (counts.stopped + counts.asked > 0) log.warn('source_changed', { area: areaId, kind: about.kind, source: about.source, stopped: counts.stopped, asked: counts.asked })
   }
 
-  /** What changes without a look: the last day of an entry is over, the owner did not answer in time, or nobody uses the entry any more. */
-  private async byTheClock(areaId: string, entries: readonly EntryInUse[], result: RoundResult): Promise<void> {
+  /** What changes without a look: the last day of an entry comes or is over, the owner did not answer in time, or nobody uses the entry any more. */
+  private async byTheClock(areaId: string, packages: readonly AgentPackage[], entries: readonly EntryInUse[], result: RoundResult): Promise<void> {
     await this.deps.store.inArea(areaId, async (tx) => {
       const area = await getArea(tx)
       if (!area) return
       await holdEntryStates(tx)
       const at = this.deps.clock.now()
-      const today = dayAt(at, area.timeZone)
+      const today = dayOf(at, area.timeZone)
+      const soon = dayAfter(today, END_NOTICE_DAYS)
       const inUse = new Map(entries.map((entry) => [keyOf(entry), entry]))
-      const over = new Set(entries.filter(({ lastDay }) => lastDay !== null && lastDay < today).map(keyOf))
+      const ending = new Map(entries.filter(({ lastDay }) => lastDay !== null && lastDay <= soon).map((entry) => [keyOf(entry), entry]))
       const known = await listFindings(tx)
       const events = new Events()
       for (const finding of known) {
         const entry = inUse.get(keyOf(finding))
-        if (finding.kind === 'dates' ? !over.has(keyOf(finding)) : !entry?.needs.some((need) => need.kind === finding.kind && need.ref === finding.source)) {
+        if (finding.kind === 'dates' ? !ending.has(keyOf(finding)) : !entry?.needs.some((need) => need.kind === finding.kind && need.ref === finding.source)) {
           if (await this.free(tx, finding, entry?.digest, at)) events.freed.push(finding)
-        } else if (finding.state === 'asked' && finding.until! <= at) {
+        } else if (finding.kind !== 'dates' && finding.state === 'asked' && finding.until! <= at) {
           await stopFinding(tx, finding)
-          await hurrySourceLook(tx, { kind: finding.kind as Need['kind'], source: finding.source }, at)
+          await hurrySourceLook(tx, { kind: finding.kind, source: finding.source }, at)
           if ((await settleEntry(tx, finding, at)) === 'stopped') events.stopped.push(finding)
         }
       }
       const dated = new Map(known.filter(({ kind }) => kind === 'dates').map((row) => [keyOf(row), row]))
-      for (const key of over) {
-        const entry = inUse.get(key)!
+      for (const [key, entry] of ending) {
         const before = dated.get(key)
-        const text = `Its last day was ${entry.lastDay}.`
+        const isOver = entry.lastDay! < today
+        const text = `Its last day ${isOver ? 'was' : 'is'} ${entry.lastDay}.`
         const seen = sumOf(text)
         if (before?.seen === seen && before.digest === entry.digest) continue
-        await putFinding(tx, { ...nameOf(entry), kind: 'dates', source: '', state: 'stopped', until: null, foundAt: at, isNews: true, seen, changes: [{ effect: 'broken', code: 'over', place: 'valid', text }], evidence: null, usedBy: entry.usedBy() })
-        if ((await settleEntry(tx, entry, at)) === 'stopped') events.stopped.push(entry)
+        // the same day in another version of the entry is no news as long as it is still to come
+        const isNews = isOver || before?.seen !== seen
+        await putFinding(tx, {
+          ...nameOf(entry), kind: 'dates', source: '', state: isOver ? 'stopped' : 'asked', until: isOver ? null : endOfDay(entry.lastDay!, area.timeZone), foundAt: isNews ? at : before!.foundAt, isNews, seen,
+          changes: [{ effect: isOver ? 'broken' : 'maybe', code: isOver ? 'over' : 'ends', place: 'valid', text }], evidence: null, usedBy: entry.usedBy(),
+        })
+        if (isNews && !isOver) events.asked.push(entry)
+        const became = await settleEntry(tx, entry, at)
+        if (became === 'stopped') events.stopped.push(entry)
+        if (became === 'free') events.freed.push(entry)
       }
+      await tellLastDays(tx, { ending: [...ending.values()].filter(({ lastDay }) => lastDay! >= today), older: olderDays(packages, soon) }, at)
       const watched = new Set(sourcesOf(entries).map(({ kind, source }) => `${kind} ${source}`))
       for (const look of await listSourceLooks(tx)) if (!watched.has(`${look.kind} ${look.source}`)) await deleteSourceLook(tx, look)
       const counts = await events.write(tx, this.deps.clock, null)
       result.stopped += counts.stopped
+      result.asked += counts.asked
       result.freed += counts.freed
     }, 'map.clock')
   }
@@ -308,8 +321,6 @@ export function sourcesOf(entries: readonly EntryInUse[]): Array<SourceName & { 
   }
   return [...found.values()]
 }
-
-const dayAt = (at: Date, timeZone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
 
 async function each(entries: readonly EntryInUse[], work: (entry: EntryInUse) => EvidenceOrNot): Promise<Seen[]> {
   const seen: Seen[] = []

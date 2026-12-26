@@ -1,5 +1,5 @@
 /**
- * Entries of the business map whose source is not as it was: a column is gone, a description is another one, the last day is over
+ * Entries of the business map whose source is not as it was: a column is gone, a description is another one, the last day comes or is over
  * (docs/agents/map-watch.md). Its owner reads what has changed, and says that the entry is still right.
  */
 import { namesOf } from '@nexgile/agent-runtime/people'
@@ -17,9 +17,9 @@ const MOST = 500
 
 const EntryKind = z.enum(['object', 'link', 'rule', 'read', 'action'])
 const Entry = z.object({ kind: EntryKind, id: z.string() })
-/** `dates`: the last day of the entry is over, and no source has a part in it. Its name is empty. */
+/** `dates`: the last day of the entry comes or is over, and no source has a part in it. Its name is empty. */
 const Source = z.object({ kind: z.enum(['database', 'service', 'document', 'dates']), /** The connection, or the document. */ name: z.string() })
-/** `asked`: the entry is used until its owner answers, or until `until`. `waiting`: a whole table is away, and a second look comes at `until`. `stopped`: it is not used. */
+/** `asked`: the entry is used until its owner answers, or until `until`. With `dates`, only a new version of the package answers. `waiting`: a whole table is away, and a second look comes at `until`. `stopped`: it is not used. */
 const State = z.enum(['asked', 'waiting', 'stopped'])
 
 const Changed = z.object({
@@ -140,7 +140,7 @@ export const sourceRoutes = [
       if (did === 'not_there') throw new HttpError('not_found', NOT_THERE)
       if (did === 'not_owner') throw new HttpError('forbidden', 'Only the owner of this entry can say that it is still right.')
       if (did === 'changed_again') throw new HttpError('conflict', 'The source has changed again. Read what is different now first.')
-      if (did === 'needs_version') throw new HttpError('conflict', 'The last day of this entry is over. Only a new version of the package can name a later one.')
+      if (did === 'needs_version') throw new HttpError('conflict', 'Nobody can confirm a last day. Only a new version of the package can name a later one.')
       runtime.log.info('entry_confirmed', { area, package: name, entry: `${kind}/${entry}`, by: personId })
     },
   }),

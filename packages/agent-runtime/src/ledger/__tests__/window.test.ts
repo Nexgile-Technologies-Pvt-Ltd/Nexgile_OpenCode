@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { dayOf, isTimeZone, windowOf, type LimitWindow } from '../window.ts'
+import { dayAfter, dayOf, endOfDay, isTimeZone, windowOf, type LimitWindow } from '../window.ts'
 
 const at = (iso: string) => new Date(iso)
 const key = (per: LimitWindow, iso: string, zone: string) => windowOf(per, at(iso), zone, null).key
@@ -7,6 +7,23 @@ const span = (per: LimitWindow, iso: string, zone: string) => {
   const w = windowOf(per, at(iso), zone, null)
   return [w.key, w.start!.toISOString(), w.end!.toISOString()]
 }
+
+test('the end of a day of the calendar is the first moment of the next one, however long the day is', () => {
+  const end = (day: string, timeZone: string) => endOfDay(day, timeZone).toISOString()
+  expect(end('2027-01-18', 'Europe/Berlin')).toBe('2027-01-18T23:00:00.000Z')
+  // the clock goes forward and back in the night of these days, and at the end of a year, a month and a leap day
+  expect([end('2027-03-28', 'Europe/Berlin'), end('2027-10-31', 'Europe/Berlin')]).toEqual(['2027-03-28T22:00:00.000Z', '2027-10-31T23:00:00.000Z'])
+  expect([end('2027-12-31', 'Pacific/Auckland'), end('2028-02-28', 'UTC'), end('2028-02-29', 'America/Los_Angeles')]).toEqual(['2027-12-31T11:00:00.000Z', '2028-02-29T00:00:00.000Z', '2028-03-01T08:00:00.000Z'])
+  // a day without a midnight: the next one begins at one
+  expect(end('2027-04-24', 'Africa/Cairo')).toBe(new Date(Date.parse('2027-04-24T22:00:00Z')).toISOString())
+  expect([dayAfter('2027-12-31', 1), dayAfter('2028-02-28', 1), dayAfter('2027-01-04', 14), dayAfter('2027-03-01', -1)]).toEqual(['2028-01-01', '2028-02-29', '2027-01-18', '2027-02-28'])
+  for (const timeZone of ['Europe/Berlin', 'America/St_Johns', 'Asia/Kathmandu', 'Pacific/Apia', 'America/Santiago']) {
+    for (let day = '2027-01-01'; day < '2028-01-02'; day = dayAfter(day, 1)) {
+      const at = endOfDay(day, timeZone)
+      expect([dayOf(new Date(at.getTime() - 1), timeZone), dayOf(at, timeZone)]).toEqual([day, dayAfter(day, 1)])
+    }
+  }
+})
 
 describe('the windows of a limit', () => {
   test('a day begins and ends at midnight in the time zone of the area', () => {

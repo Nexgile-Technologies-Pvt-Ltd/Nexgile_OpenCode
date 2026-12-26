@@ -37,6 +37,7 @@ When agents have [accounts of their own](identities.md#an-account-of-its-own) fo
 | Something that the entry needs is **gone or of another sort**: a column is gone, a number is a text, a service needs a field that is not sent, a sentence is not there. For a service this holds inside of the groups and lists that are sent and that come back too: the `price` of each line of an order | The entry is `outdated` at once. The gateway refuses each read and each action that uses it, in all runs of the area, also in one that waits for an approval. A rule [decides nothing](interpreter.md#when-a-rule-must-not-decide) |
 | **A whole table** is gone | A second look after 30 minutes, because a deployment can take a table away. When it is still gone then, the entry is `outdated` |
 | **Something else** about it has changed: a description, a list of values, a limit, the words around a sentence | The owner is asked. The entry stays in use for `confirmWithinDays` of the area (14 without this [setting](runtime.md#settings)), and is `outdated` after that |
+| The last day of the entry **is near** | From 14 days before it, the owner and the operators know. The entry stays in use to the end of its last day |
 | The last day of the entry is over | The entry is `outdated` until a new version names a later day |
 | The source **cannot be read**, or what was found cannot be written down | Nothing changes. It is tried again after an hour. After three days, the owners of its entries and the operators are told once |
 
@@ -46,8 +47,8 @@ The state lies in the database of the Runtime (`entry_states`) and is read at ea
 
 ## Who is told
 
-- **The owner** of the entry gets an email: everything that a round has found is in one, with at most 20 entries. It names the entry, what has changed, and the workflows that use it. It names tables, columns and sentences of the company, but never a value of a case.
-- **Operators** see one trouble for each source with stopped entries (`map.stopped`), for a source that nobody can look at (`map.no_look`), for entries of which a source says nothing (`map.unclear`), and for an owner whom nobody is (`map.nobody`).
+- **The owner** of the entry gets an email: everything that a round has found is in one, with at most 20 entries. It names the entry, what has changed, and the workflows that use it. It names tables, columns and sentences of the company, but never a value of a case. Of a last day they hear twice: 14 days before it, and when it is over. When a new version with a later day is active in between, there is nothing to be said any more.
+- **Operators** see one trouble for each source with stopped entries (`map.stopped`), for a source that nobody can look at (`map.no_look`), for entries of which a source says nothing (`map.unclear`), and for an owner whom nobody is (`map.nobody`). `map.ends_soon` has the entries whose last day is near, in one line for each day of a package. A second kind of it is about open runs of an older version whose entries end soon or have ended, while the active version has them for longer but [with something else](#a-run-that-is-open-longer-than-an-entry-holds). `map.ends_soon` goes away by itself when it is not so any more.
 - **The record of the area** has `map.stopped`, `map.asked`, `map.freed` and `map.confirmed`, with the entries.
 
 ## What the owner does
@@ -57,7 +58,7 @@ The email leads to the page **Changed sources** of the Console, `/areas/<id>/sou
 1. **The entry is still right.** They confirm it, and from then on the source is compared with what it is now. A confirmation is for exactly the changes that the person has read. When the source has changed once more, nothing is confirmed.
 2. **The entry is wrong.** A new version of the package has the right one. When it becomes active, the watch looks at it with the next round.
 
-Only who has the role of the owner at that moment can confirm. A last day that is over cannot be confirmed: that is for a new version.
+Only who has the role of the owner at that moment can confirm. A last day cannot be confirmed, neither before it nor after it: that is for a new version. Change the day in the entry, let it be approved and signed, and have an operator activate the version.
 
 Programs read the same at `GET /api/v1/areas/<id>/source-changes` and `…/source-changes/<package>/<kind>/<entry>`, with any role of the area. `POST …/confirm` takes the source and the `seen` of what was read, and only from a person.
 

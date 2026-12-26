@@ -1,6 +1,6 @@
 /** The daily look at a real database, a service and a folder of documents, with a clock that the test moves. */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { endToolChange, putIdentity, putToolChange, setEntryState } from '../../store/index.ts'
+import { endToolChange, noteTrouble, putIdentity, putToolChange, setEntryState } from '../../store/index.ts'
 import { confirmEntry, SourceWatch, type Confirmation } from '../index.ts'
 import { settleEntry } from '../states.ts'
 import { openShop, SECRET } from '../../connectors/sql/__tests__/world.ts'
@@ -321,11 +321,15 @@ describe('the last day of an entry', () => {
     w.clock.at = Date.parse('2027-01-04T22:59:59Z')
     await w.round()
     expect(await outdated()).toEqual([])
+    w.mails.length = 0
     w.clock.at = Date.parse('2027-01-04T23:00:00Z')
     expect(await w.round()).toMatchObject({ stopped: 1, told: 1 })
     expect(await w.states()).toMatchObject([{ entry: 'rule/another-rule', state: 'outdated', reason: 'Its last day was 2027-01-04.', changedBy: 'watch:dates' }])
+    // the email that said a second ago that the day is near was the first one, and what comes after it is collected for ten minutes
+    w.clock.forward(10 * MINUTE)
+    await w.round()
     expect(w.mails[0]!.text).toContain('Not used any more:\n- "Summer rule" (rule/another-rule): Its last day was 2027-01-04.')
-    expect(await w.troubles()).toMatchObject([{ code: 'map.stopped', about: { kind: 'dates' } }])
+    expect(await w.troubles()).toMatchObject([{ code: 'map.stopped', about: { kind: 'dates' }, message: expect.stringMatching(/^The last day of these entries of the business map is over, so they are not used until a new version of the package names a later one\./) }])
     w.clock.forward(DAY)
     expect(await w.round()).toMatchObject({ stopped: 0, told: 0 })
   })
@@ -343,6 +347,185 @@ describe('the last day of an entry', () => {
     w.packages = [withEntries(until('2027-01-03'), { rules: { 'another-rule': { title: 'Another title', valid: { from: '2026-01-01', until: '2027-01-03' } } } })]
     expect(await w.round()).toMatchObject({ stopped: 0, told: 1 })
   })
+})
+
+describe('the last day of an entry comes (#1680)', () => {
+  const entry = (day: string | null, more: object = {}) => ({ title: 'Summer rule', valid: { from: '2026-01-01', until: day }, ...more })
+  const until = (day: string | null, more: object = {}, version = '1.0.0') => {
+    const pkg = withEntries(financePackage(), { rules: { 'another-rule': entry(day, more) } })
+    return { ...pkg, manifest: { ...pkg.manifest, version } }
+  }
+  const MESSAGE = '2027-01-18 is the last day of these entries of the business map in the package "refunds". After it, each step that needs one of them fails, until a new version with a later day is active. "rule/another-rule" (owner: finance-head).'
+  const near = { code: 'map.ends_soon', about: { package: 'refunds', until: '2027-01-18' }, message: expect.stringContaining(MESSAGE), times: 1 }
+
+  test('its owner and the operators hear of it 14 days before, once, and once more when it is over', async () => {
+    w.packages = [until('2027-01-18')]
+    // the fourteenth day before it begins in Berlin at 23:00 UTC
+    w.clock.at = Date.parse('2027-01-03T22:59:59Z')
+    expect(await w.round()).toMatchObject({ asked: 0, told: 0 })
+    expect([await w.findings(), await w.troubles(), w.mails]).toEqual([[], [], []])
+    w.clock.at = Date.parse('2027-01-03T23:00:00Z')
+    expect(await w.round()).toMatchObject({ asked: 1, stopped: 0, freed: 0, told: 1 })
+    // it is used until then
+    expect(await w.states()).toEqual([])
+    expect(await w.findings()).toMatchObject([{ entry: 'rule/another-rule', kind: 'dates', source: '', state: 'asked', until: '2027-01-18T23:00:00.000Z', changes: [{ effect: 'maybe', code: 'ends', text: 'Its last day is 2027-01-18.' }] }])
+    expect(w.mails.map(({ to }) => to)).toEqual(['cora@acme.test'])
+    expect(w.mails[0]!.subject).toBe('Finance: entries of the business map need you')
+    expect(w.mails[0]!.text).toStartWith(`The last day of these entries of the business map is near, or it is over. Nobody can say here that they are still right: have a new version of the package made that names a later day.
+
+Used to the end of the last day, and not after it until a new version names a later one:
+- "Summer rule" (rule/another-rule): Its last day is 2027-01-18.
+`)
+    expect(await w.troubles()).toMatchObject([near])
+    expect(await w.events()).toEqual(['map.asked {"entries":[{"entry":"rule/another-rule","package":"refunds"}]}'])
+
+    for (let day = 0; day < 14; day++) {
+      w.clock.forward(DAY)
+      expect(await w.round()).toMatchObject({ asked: 0, stopped: 0, told: 0 })
+    }
+    expect([w.mails.length, await w.troubles(), await outdated()]).toMatchObject([1, [near], []])
+    w.clock.forward(DAY)
+    expect(await w.round()).toMatchObject({ asked: 0, stopped: 1, told: 1 })
+    expect(w.mails[1]!.text).toContain('\n\nNot used any more:\n- "Summer rule" (rule/another-rule): Its last day was 2027-01-18.')
+    // it is another trouble now, and stands there once
+    expect(await w.troubles()).toMatchObject([{ code: 'map.stopped' }])
+    expect(await outdated()).toEqual(['rule/another-rule'])
+  })
+
+  test('the email and the list say who uses the entry', async () => {
+    w.packages = [withEntries(financePackage(), { rules: { 'refund-allowed': { valid: { from: '2026-01-01', until: '2027-01-10' } } } })]
+    await w.round()
+    const users = 'Used by the workflows "Refund a customer", "Close a month", "Answer letters".'
+    expect(w.mails[0]!.text).toContain(`- "Refund limit" (rule/refund-allowed): Its last day is 2027-01-10. ${users}`)
+    expect((await w.troubles())[0]!.message).toContain(`"rule/refund-allowed" (owner: finance-head). ${users}`)
+  })
+
+  test('it is 14 days, however long the area gives its owners to say that an entry is still right', async () => {
+    for (const days of [1, 365]) {
+      await w.reset()
+      w.settings.confirmWithinDays = days
+      w.packages = [until('2027-01-19')]
+      expect(await w.round()).toMatchObject({ asked: 0, told: 0 })
+      w.clock.forward(DAY)
+      expect(await w.round()).toMatchObject({ asked: 1, told: 1 })
+      w.clock.forward(DAY)
+      expect(await w.findings()).toMatchObject([{ state: 'asked', until: '2027-01-19T23:00:00.000Z' }])
+      expect(await w.round()).toMatchObject({ asked: 0, stopped: 0, told: 0 })
+    }
+  })
+
+  test('a new version with a later day comes in time: nobody is told that it is repaired, and nothing is left of it', async () => {
+    w.packages = [until('2027-01-18')]
+    await w.round()
+    w.packages = [until('2028-01-18', {}, '1.0.1'), until('2027-01-18')]
+    expect(await w.round()).toMatchObject({ freed: 0, told: 0 })
+    expect([await w.findings(), await w.troubles(), await w.states(), w.mails.length]).toEqual([[], [], [], 1])
+    w.clock.forward(30 * DAY)
+    await w.round()
+    expect([await w.findings(), await w.troubles(), await w.states(), w.mails.length]).toEqual([[], [], [], 1])
+  })
+
+  test('it is near already when the release becomes active, also when the entry begins and ends today', async () => {
+    w.packages = [withEntries(financePackage(), { rules: { 'another-rule': { title: 'Only today', valid: { from: '2027-01-04', until: '2027-01-04' } } } })]
+    expect(await w.round()).toMatchObject({ asked: 1, stopped: 0, told: 1 })
+    expect(await w.findings()).toMatchObject([{ state: 'asked', until: '2027-01-04T23:00:00.000Z' }])
+    w.clock.at = Date.parse('2027-01-04T23:00:00Z')
+    expect(await w.round()).toMatchObject({ asked: 0, stopped: 1, told: 1 })
+  })
+
+  test('another day that is near too is news, and the same day in another version is none', async () => {
+    w.packages = [until('2027-01-18')]
+    await w.round()
+    const [first] = await w.findings()
+    w.clock.forward(DAY)
+    w.packages = [until('2027-01-18', { title: 'Winter rule' }, '1.0.1')]
+    expect(await w.round()).toMatchObject({ asked: 0, told: 0 })
+    expect(await w.findings()).toMatchObject([{ title: 'Winter rule', foundAt: first!.foundAt, toldAt: first!.toldAt }])
+    w.packages = [until('2027-01-12', {}, '1.0.2')]
+    expect(await w.round()).toMatchObject({ asked: 1, told: 1 })
+    expect(w.mails).toHaveLength(2)
+    expect(await w.troubles()).toMatchObject([{ about: { until: '2027-01-12' }, times: 1 }])
+    // from a day that was over to one that is near
+    w.packages = [until('2027-01-04', {}, '1.0.3')]
+    expect(await w.round()).toMatchObject({ stopped: 1 })
+    w.packages = [until('2027-01-08', {}, '1.0.4')]
+    expect(await w.round()).toMatchObject({ asked: 1, freed: 1, told: 1 })
+    expect(await outdated()).toEqual([])
+  })
+
+  test('what an operator has seen comes back only when it says something else', async () => {
+    const both = (rule: string | null, object: string | null) => withEntries(until(rule), { objects: { invoice: { valid: { from: '2026-01-01', until: object } } } })
+    w.packages = [both('2027-01-18', '2027-01-18')]
+    await w.round()
+    const [one] = await w.troubles()
+    expect(one!.message).toContain('"object/invoice"')
+    const seen = async (times: number) => w.t.store.inArea('finance', (tx) => noteTrouble(tx, one!.id, { by: 'otto', at: w.clock.now(), times }))
+    expect(await seen(1)).toBe(true)
+    w.clock.forward(DAY)
+    await w.round()
+    expect(await w.troubles()).toEqual([])
+    w.packages = [both('2027-01-18', null)]
+    await w.round()
+    expect(await w.troubles()).toMatchObject([{ ...near, times: 2 }])
+    expect((await w.troubles())[0]!.message).not.toContain('object/invoice')
+    // a third version gives it more time and a fourth one takes that back: it is a new one
+    w.packages = [until(null)]
+    await w.round()
+    w.packages = [until('2027-01-18')]
+    await w.round()
+    expect(await w.troubles()).toMatchObject([near])
+  })
+
+  test('nobody has the role of the owner: the operators read that too', async () => {
+    w.packages = [until('2027-01-18', { owner: 'role:gardener' })]
+    expect(await w.round()).toMatchObject({ asked: 1, told: 1 })
+    expect(w.mails).toEqual([])
+    expect((await w.troubles()).map(({ code, about }) => [code, about]).toSorted()).toEqual([['map.ends_soon', { package: 'refunds', until: '2027-01-18' }], ['map.nobody', { owner: 'gardener' }]])
+  })
+
+  test('several programs look at the same moment: one email, and one line in the list', async () => {
+    w.packages = [until('2027-01-18')]
+    const rounds = await Promise.all(Array.from({ length: 6 }, () => new SourceWatch(w.deps).round('finance')))
+    expect([rounds.reduce((sum, { asked }) => sum + asked, 0), rounds.reduce((sum, { told }) => sum + told, 0)]).toEqual([1, 1])
+    await w.round()
+    expect(w.mails).toHaveLength(1)
+    expect(await w.troubles()).toMatchObject([near])
+  })
+
+  test('open runs of an older release have less time than the active one: the operators hear of it only when its days do not count for them', async () => {
+    const older = (more: object = {}) => until('2027-01-18', more)
+    // the same with a later day: the gateway goes by that one
+    w.packages = [until(null, {}, '1.1.0'), older()]
+    expect(await w.round()).toMatchObject({ asked: 0, told: 0 })
+    expect(await w.troubles()).toEqual([])
+    w.packages = [until(null, { description: 'Only for customers from this country.' }, '1.1.0'), older()]
+    expect(await w.round()).toMatchObject({ asked: 0, told: 0 })
+    const message = 'Runs of refunds 1.0.0 that are still open need these entries. The active version has them for longer, but says something else there too, so its days do not count for these runs: after the last day, each of their steps that needs such an entry fails. "rule/another-rule" until 2027-01-18.'
+    const stays = [{ code: 'map.ends_soon', about: { package: 'refunds', version: '1.0.0' }, message, times: 1 }]
+    expect(await w.troubles()).toMatchObject(stays)
+    // also when it is over, as long as one of these runs is open
+    w.clock.forward(20 * DAY)
+    await w.round()
+    expect([await w.troubles(), w.mails]).toMatchObject([stays, []])
+    w.packages = [w.packages[0]!]
+    await w.round()
+    expect(await w.troubles()).toEqual([])
+    // the active one is the older one again, with the earlier day: that one is told as the day of an entry in use
+    w.packages = [until('2027-01-30'), until(null, {}, '1.1.0')]
+    expect(await w.round()).toMatchObject({ asked: 1, told: 1 })
+    expect(await w.troubles()).toMatchObject([{ about: { package: 'refunds', until: '2027-01-30' } }])
+  })
+
+  test('hundreds of entries end on one day: one email and one line, and both say how many more there are', async () => {
+    const many = Object.fromEntries(Array.from({ length: 300 }, (_, index) => [`rule-${String(index).padStart(3, '0')}`, { ...financePackage().rules['another-rule']!, ...entry('2027-01-18') }]))
+    w.packages = [withEntries(financePackage(), { rules: many })]
+    expect(await w.round()).toMatchObject({ asked: 300, told: 300 })
+    expect(w.mails).toHaveLength(1)
+    expect(w.mails[0]!.text).toContain('\nAnd 280 more.')
+    const troubles = await w.troubles()
+    expect(troubles).toHaveLength(1)
+    expect(troubles[0]!.message).toEndWith(' And 290 more.')
+  }, 20_000)
 })
 
 describe('a source that cannot be read is no change', () => {

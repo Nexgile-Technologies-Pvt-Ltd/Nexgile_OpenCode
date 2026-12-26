@@ -30,7 +30,10 @@ export function Sources({ area, rest }: ConsolePageProps) {
 /** What a change means for the use of the entry, and until when. */
 function useStateText() {
   const { t, language } = useTexts()
-  return ({ state, until }: Pick<Source, 'state' | 'until'>): string => t(`sources.state.${state}`, { at: until === null ? '' : momentIn(language, Date.parse(until)) })
+  return ({ source, state, until }: Pick<Source, 'source' | 'state' | 'until'>): string => {
+    if (source.kind === 'dates' && state === 'asked') return t('sources.state.ends')
+    return t(`sources.state.${state}`, { at: until === null ? '' : momentIn(language, Date.parse(until)) })
+  }
 }
 
 function SourceList({ area }: { area: string }) {
@@ -63,7 +66,7 @@ function SourceList({ area }: { area: string }) {
               </Link>
               <p className="text-label break-words text-secondary">{t(`sources.entry.${kind}`, { id, package: name })}</p>
               <p className="my-1 break-words">{visible(why)}</p>
-              <p className="text-label break-words">{stateText({ state, until })}</p>
+              <p className="text-label break-words">{stateText({ source, state, until })}</p>
               <p className="text-label break-words text-secondary">
                 {t('sources.owner', { owner: ownerName(owner) })} · {t('sources.since', { at: momentIn(language, Date.parse(foundAt)) })}
               </p>
@@ -152,7 +155,7 @@ function OneSource({ latest, ...rest }: { latest: Source } & Omit<ConfirmProps, 
         {changes.map(({ effect, place, text }) => (
           <li key={`${place} ${text}`} dir="auto" className="px-4 py-3 break-words">
             {visible(text)}
-            <p className="text-label text-secondary">{t(`sources.effect.${effect}`)}</p>
+            {source.kind !== 'dates' && <p className="text-label text-secondary">{t(`sources.effect.${effect}`)}</p>}
           </li>
         ))}
       </ul>

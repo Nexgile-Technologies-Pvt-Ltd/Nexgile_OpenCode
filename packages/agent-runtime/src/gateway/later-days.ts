@@ -5,7 +5,7 @@
  * nothing about it is different but its days: then somebody has said yes to just this, for longer.
  */
 import { isDeepStrictEqual } from 'node:util'
-import { type Action, type AgentPackage, type BusinessObject, holdsOn, type Read, type Rule, type Validity, whyNotInUse } from '@nexgile/agent-spec/schema'
+import { type Action, type AgentPackage, type BusinessObject, holdsOn, type Link, type Read, type Rule, type Validity, whyNotInUse } from '@nexgile/agent-spec/schema'
 
 /** Where the release is that new runs of a package take. */
 export interface ActivePackages {
@@ -13,10 +13,10 @@ export interface ActivePackages {
   active(areaId: string, packageName: string): Promise<AgentPackage | null>
 }
 
-const PARTS = { object: 'objects', read: 'reads', rule: 'rules', action: 'actions' } as const
-export type DatedKind = keyof typeof PARTS
-type Entries = Pick<AgentPackage, (typeof PARTS)[DatedKind]>
-type MapEntry = Action | BusinessObject | Read | Rule
+const PARTS = { object: 'objects', link: 'links', read: 'reads', rule: 'rules', action: 'actions' } as const
+type Kind = keyof typeof PARTS
+type Entries = Pick<AgentPackage, (typeof PARTS)[Kind]>
+type MapEntry = Action | BusinessObject | Link | Read | Rule
 
 /** Whether `active` says that this approved entry of `own` can be used on this day. `entry`: its kind and its name, such as `rule/refund-allowed`. */
 export function holdsByActive(own: Entries, active: Entries, entry: string, day: string): boolean {
@@ -41,7 +41,7 @@ export async function whyNotToday(own: Entries, entry: string, valid: Validity, 
 
 function entryOf(pkg: Entries, entry: string): MapEntry | null {
   const at = entry.indexOf('/')
-  const all: Readonly<Record<string, MapEntry>> = pkg[PARTS[entry.slice(0, at) as DatedKind]]
+  const all: Readonly<Record<string, MapEntry>> = pkg[PARTS[entry.slice(0, at) as Kind]]
   const id = entry.slice(at + 1)
   return Object.hasOwn(all, id) ? all[id]! : null
 }

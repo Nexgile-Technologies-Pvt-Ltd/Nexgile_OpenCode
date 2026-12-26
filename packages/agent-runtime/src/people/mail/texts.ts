@@ -5,7 +5,7 @@
  * Only an email about the business map names what has changed: an entry, a column, a workflow. They are of the company's systems and of no case.
  */
 import type { FindingRow, NoticeAbout, NoticeKind, SourceLookRow } from '../../store/index.ts'
-import { reasonOfFinding } from '../../watch/words.ts'
+import { reasonOfFinding, usersOf } from '../../watch/words.ts'
 
 export interface Line {
   about: NoticeAbout
@@ -27,6 +27,8 @@ export const MOST_LINES = 20
 const THING: Record<NoticeAbout, string> = { approval: 'an approval', question: 'a question', stop: 'a stop', map: 'the business map', page: 'approved documents' }
 const upper = (text: string): string => text[0]!.toUpperCase() + text.slice(1)
 
+const CHANGED = 'The sources of these entries of the business map are not as they were when the entries were approved. Say whether each one is still right, or have it changed.'
+const LAST_DAY = 'The last day of these entries of the business map is near, or it is over. Nobody can say here that they are still right: have a new version of the package made that names a later day.'
 const WORDS: Record<NoticeKind, (thing: string) => string> = {
   asked: thing => (thing === THING.stop ? 'Runs are stopped until you decide. Let them go on, or end them.' : `${upper(thing)} waits for you.`),
   remind: thing => `${upper(thing)} still waits for you. Half of the time is over.`,
@@ -36,7 +38,7 @@ const WORDS: Record<NoticeKind, (thing: string) => string> = {
   still_stopped: () => 'A stop still holds after one day. Let it go on, or leave it as it is.',
   not_done: () => 'What you approved was not done. Its page says why.',
   nobody_else: thing => `${upper(thing)} was not answered in time, and no other person stands in. Give somebody the role, or it ends without an answer.`,
-  changed: thing => thing === THING.page ? 'Approved documents have a new version. No agent decides with them until you have looked at it and approved it.' : 'The sources of these entries of the business map are not as they were when the entries were approved. Say whether each one is still right, or have it changed.',
+  changed: thing => thing === THING.page ? 'Approved documents have a new version. No agent decides with them until you have looked at it and approved it.' : CHANGED,
   no_look: () => 'Nobody could look at a source of the business map for days, so nobody notices when an entry that rests on it is not right any more.',
 }
 
@@ -48,18 +50,17 @@ const SUBJECTS: Partial<Record<NoticeKind, (thing: string) => string>> = {
   no_look: () => 'nobody can look at a source of the business map',
 }
 const SOURCES: Record<SourceLookRow['kind'], string> = { database: 'the database', service: 'the service', document: 'the document' }
-const MOST_USERS = 3
 
 /** What is not used any more comes first, then what is used for some more days. */
 function entriesOf(entries: NonNullable<Line['entries']>, when: Intl.DateTimeFormat): string[] {
   const shown = entries.toSorted((a, b) => Number(a.state !== 'stopped') - Number(b.state !== 'stopped')).slice(0, MOST_LINES)
-  const lineOf = ({ title, entry, changes, kind, until, state, usedBy: { workflows, agents } }: (typeof entries)[number]) => {
-    const [by, names] = workflows.length > 0 ? ['workflows', workflows] : ['agents', agents]
-    const users = names.length === 0 ? '' : ` Used by the ${names.length === 1 ? by.slice(0, -1) : by} ${names.slice(0, MOST_USERS).map(one => `"${one.title}"`).join(', ')}${names.length > MOST_USERS ? ` and ${names.length - MOST_USERS} more` : ''}.`
-    return `- "${title}" (${entry}): ${reasonOfFinding({ changes, kind, until, state })}${users}`
+  const lineOf = ({ title, entry, changes, kind, until, state, usedBy }: (typeof entries)[number]) => [`- "${title}" (${entry}):`, reasonOfFinding({ changes, kind, until, state }), usersOf(usedBy)].filter(Boolean).join(' ')
+  const headOf = ({ state, kind, until }: (typeof entries)[number]) => {
+    if (state === 'stopped') return 'Not used any more:'
+    return kind === 'dates' ? 'Used to the end of the last day, and not after it until a new version names a later one:' : `Used until ${when.format(until!)}, and not after it without your word:`
   }
   const lines: string[] = []
-  for (const [state, group] of Map.groupBy(shown, ({ state, until }) => (state === 'stopped' ? 'Not used any more:' : `Used until ${when.format(until!)}, and not after it without your word:`))) lines.push('', state, ...group.map(lineOf))
+  for (const [head, group] of Map.groupBy(shown, headOf)) lines.push('', head, ...group.map(lineOf))
   if (entries.length > shown.length) lines.push('', `And ${entries.length - shown.length} more.`)
   return lines.length > 0 ? [...lines, ''] : []
 }
@@ -67,7 +68,11 @@ function entriesOf(entries: NonNullable<Line['entries']>, when: Intl.DateTimeFor
 export function mailText(input: { area: { name: string; timeZone: string }; lines: ReadonlyArray<Line>; hasMore: boolean; inbox: string }): { subject: string; text: string } {
   const { area, lines, hasMore, inbox } = input
   const when = new Intl.DateTimeFormat('en-GB', { timeZone: area.timeZone, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZoneName: 'short' })
-  const sentence = (line: Line) => WORDS[line.kind](THING[line.about])
+  const sentence = (line: Line) => {
+    const dated = line.about === 'map' && line.kind === 'changed' ? (line.entries ?? []).filter(({ kind }) => kind === 'dates').length : 0
+    if (dated === 0) return WORDS[line.kind](THING[line.about])
+    return dated === line.entries!.length ? LAST_DAY : `${CHANGED} Of others, the last day is near or over: those need a new version of the package that names a later day.`
+  }
   const inFull = (line: Line) => [
     sentence(line),
     ...(line.look ? [`${upper(SOURCES[line.look.kind])} "${line.look.source}", not seen since ${when.format(line.look.unseenSince)}`] : []),
