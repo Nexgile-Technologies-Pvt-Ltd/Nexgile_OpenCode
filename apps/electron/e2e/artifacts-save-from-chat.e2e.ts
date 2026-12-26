@@ -104,9 +104,11 @@ test('ART-31: save an answer and a slides block as artifacts; a save again is v2
   await expect(dialog(window)).toBeVisible()
   await expect(dialog(window)).toHaveAttribute('data-type', 'doc')
   await expect(window.getByTestId('save-artifact-name')).toHaveValue('Quarterly market summary')
-  // The name must be 2 to 4 words
-  await window.getByTestId('save-artifact-name').fill('Summary')
+  // It needs a name, of any number of words
+  await window.getByTestId('save-artifact-name').fill(' ')
   await expect(window.getByTestId('save-artifact-confirm')).toBeDisabled()
+  await window.getByTestId('save-artifact-name').fill('Summary')
+  await expect(window.getByTestId('save-artifact-confirm')).toBeEnabled()
   await window.getByTestId('save-artifact-name').fill('Market summary Q3')
   await shot(window, 'art31-dialog-light')
   let violations = await scanAccessibility(window, '[data-testid="save-artifact-dialog"]')

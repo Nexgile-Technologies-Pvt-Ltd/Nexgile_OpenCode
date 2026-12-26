@@ -5,8 +5,8 @@
  */
 
 import { randomBytes } from 'crypto';
-import { ARTIFACT_LIMITS, ARTIFACT_TYPES, isArtifactType, type ArtifactType } from '@nexgile/core/types';
-import { nameWordsFit } from './name-words.ts';
+import { ARTIFACT_LIMITS, ARTIFACT_TYPES, isArtifactType, type ArtifactAuthor, type ArtifactType } from '@nexgile/core/types';
+import { CONTROL_CHARACTER, MAX_NAME_LENGTH, nameWordsFit } from './name-words.ts';
 
 /** An artifact id is its folder's name: lowercase words and digits joined by '-'. Never path-like. */
 export const ARTIFACT_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -40,10 +40,6 @@ export interface ArtifactFieldProblem {
 
 const MAX_DESCRIPTION_LENGTH = 300;
 const MAX_ICON_LENGTH = 32;
-const MAX_NAME_LENGTH = 80;
-
-/** Line breaks, tabs and other control characters: a name is one line. */
-const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
 
 /**
  * Sentences in `text`: runs ending in `.`, `!` or `?` followed by a space or
@@ -73,17 +69,23 @@ export function plainTextField(value: string): string {
   });
 }
 
-export function validateArtifactName(name: unknown): ArtifactFieldProblem | null {
+/**
+ * A name is one line of at most 80 characters. The agent keeps to 2 to 4 words, so that its names tell things
+ * apart; a person names a creation as they like ("Budget", "Plan for the summer sale in Graz").
+ */
+export function validateArtifactName(name: unknown, by: ArtifactAuthor = 'agent'): ArtifactFieldProblem | null {
+  const person = by === 'user';
   if (typeof name !== 'string' || !name.trim()) {
-    return { field: 'name', message: 'name is required: 2 to 4 words, such as "Launch plan".' };
+    return { field: 'name', message: person ? 'A name is required.' : 'name is required: 2 to 4 words, such as "Launch plan".' };
   }
   if (CONTROL_CHARACTER.test(name.trim())) {
     return { field: 'name', message: 'name must be one line, with no line breaks or tabs.' };
   }
   // Before the words: that message quotes the name, and a pasted page of text would fill the screen.
   if (name.trim().length > MAX_NAME_LENGTH) {
-    return { field: 'name', message: `name must be at most ${MAX_NAME_LENGTH} characters, 2 to 4 words.` };
+    return { field: 'name', message: `name must be at most ${MAX_NAME_LENGTH} characters${person ? '' : ', 2 to 4 words'}.` };
   }
+  if (person) return null;
   const fit = nameWordsFit(name);
   if (fit !== true) {
     return { field: 'name', message: fit };
@@ -129,11 +131,11 @@ export function validateArtifactMeta(input: {
   description?: unknown;
   icon?: unknown;
   language?: unknown;
-}): ArtifactFieldProblem[] {
+}, by: ArtifactAuthor = 'agent'): ArtifactFieldProblem[] {
   const problems: ArtifactFieldProblem[] = [];
   for (const problem of [
     validateArtifactTypeField(input.type),
-    validateArtifactName(input.name),
+    validateArtifactName(input.name, by),
     validateArtifactDescription(input.description),
     validateArtifactIcon(input.icon),
   ]) {

@@ -18,6 +18,11 @@ const MAX_UNSPACED_NAME_CHARS = 16;
 /** The longest word a made-up name takes over: the word after it still fits in the name. */
 const MAX_NAME_PART_CHARS = 60;
 
+export const MAX_NAME_LENGTH = 80;
+
+/** Line breaks, tabs and other control characters: a name is one line. */
+export const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+
 /** The words a name is made of, from a title or a file name, each cut where a name could not hold it. */
 export function shortNameParts(parts: readonly string[]): string[] {
   const longest = parts.some((part) => UNSPACED_SCRIPT.test(part)) ? MAX_UNSPACED_NAME_CHARS : MAX_NAME_PART_CHARS;
@@ -46,4 +51,10 @@ export function nameWordsFit(name: string): true | string {
     return `name must be ${ARTIFACT_LIMITS.minNameWords} to ${ARTIFACT_LIMITS.maxNameWords} words; "${name.trim()}" is ${count} word${count === 1 ? '' : 's'}.`;
   }
   return true;
+}
+
+/** Whether a person may name a creation so: any words, on one line of up to 80 characters. */
+export function isPersonNameFit(name: string): boolean {
+  const trimmed = name.trim();
+  return trimmed.length > 0 && trimmed.length <= MAX_NAME_LENGTH && !CONTROL_CHARACTER.test(trimmed);
 }

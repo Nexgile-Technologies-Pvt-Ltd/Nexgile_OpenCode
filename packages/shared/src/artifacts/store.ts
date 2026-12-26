@@ -584,7 +584,7 @@ export async function createArtifact(
   input: CreateArtifactInput,
   options: StoreWriteOptions = {},
 ): Promise<ArtifactWriteResult> {
-  const problems = validateArtifactMeta(input);
+  const problems = validateArtifactMeta(input, input.author ?? input.provenance.createdBy);
   const size = typeof input.content === 'string' ? validateArtifactContentSize(input.content) : { field: 'content' as const, message: 'content is required.' };
   if (size) problems.push(size);
   if (problems.length > 0) throw invalid(problems);
@@ -914,7 +914,7 @@ export interface ArtifactConfigPatch {
   pinned?: boolean;
 }
 
-/** Renames, re-describes or pins an artifact. Writes no version. */
+/** Renames, re-describes or pins an artifact, for the person who asked for it. Writes no version. */
 export async function patchArtifactConfig(
   workspaceRootPath: string,
   id: string,
@@ -923,7 +923,7 @@ export async function patchArtifactConfig(
 ): Promise<ArtifactConfig> {
   const problems: ArtifactFieldProblem[] = [];
   if (patch.name !== undefined) {
-    const problem = validateArtifactName(patch.name);
+    const problem = validateArtifactName(patch.name, 'user');
     if (problem) problems.push(problem);
   }
   if (patch.description !== undefined) {
