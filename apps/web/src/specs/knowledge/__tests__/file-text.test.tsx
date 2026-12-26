@@ -127,6 +127,13 @@ describe('the address', () => {
 
 describe('the sentence in the pieces of a PDF\'s page', () => {
   const look = (quote: string, pieces: string[]) => pdfMark(passage({ quote, page: 4, pageTo: 5 }))!.find(pieces)
+  test('marks a passage of the search that is longer than a quote of a source may be', () => {
+    const lines = Array.from({ length: 20 }, (_, i) => `Rule 6.8.${i + 1}: the clerk of shelf ${100 + i} checks box ${4000 + i} and writes the result down.`)
+    const quote = lines.join('\n')
+    expect(quote.length).toBeGreaterThan(1_500)
+    expect(look(quote, ['An airbag is kept for 14 months.', ...lines, 'Page 58'])).toEqual({ start: { piece: 1, at: 0 }, end: { piece: 20, at: lines[19]!.length } })
+  })
+
   test('over the pieces of a line, a line end, a word parted by a hyphen, and other signs for the same', () => {
     const pieces = ['Page header', '', 'The ', 'clerk', ' signs the agree-', '', 'ment “within” 14 days.', '7']
     expect(look('The clerk signs the agreement "within" 14 days.', pieces)).toEqual({ start: { piece: 2, at: 0 }, end: { piece: 6, at: 22 } })
