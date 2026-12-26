@@ -814,6 +814,57 @@
       "checked": "Repaired: closing made the old project read-only, but a document that was open before could still be typed into and was saved; now the open page turns read-only within 2.5 s, seen on the screen, and writes again after 'Open it again'. The registry's list: 10 usual points; years like abc, 0, -1, 5.5, 1000, links without https and an empty file refused; a proof of kept data needs a second person; the agent proposed 15 points once and 14 the second time with passages, the job, ports, accounts and directories checked in the old code are right, 4 taken, the second proposal refused; 10 work items made; no reason with open points and a day in 2030 are refused; closed as of December 20: banner and list of projects say it, every tab is only read, creating, renaming and test cases answer 403, members can still be managed; later dates planned, ticked, repeated and taken back. Browser tests specs-closing and specs-retire-feature passed.",
       "commit": "aedf3b5135",
       "at": "2026-12-26T07:18:17.833Z"
+    },
+    "specs/project-requests": {
+      "outcome": "pass",
+      "checked": "Four projects ask each other on the screens: CIV asked CHK for 'late' in its answer (title with emoji, a tag and Arabic) for CIV-40; a missing day, yesterday, CIV-9999, 301 characters, 18 kB, a project that turned requests off and the project itself are refused; accepted for February 1 instead of January 15 with the warning on both sides, CHK-8 made with the words and the day; the day moved on CHK-8 moved the promise; cancelled, restored, done after a question (it waits itself), opened again: the request followed each time. A circle CIV-40, CHK-8, CIV-1 is refused twice, on accepting and as a dependency, naming both projects. Refused with a reason after a yes. The board card says 'Waits for 1 item', Run in cloud names the request first. Mails name key, dates and the other project, not the need or the reason. A viewer reads without buttons and gets 403, another organisation 404. The programme's release counts the one late request. Browser test passed.",
+      "at": "2026-12-26T07:26:15.551Z"
+    },
+    "specs/places": {
+      "outcome": "fixed",
+      "checked": "Seen as owner, editor, viewer with and without a role: 300 places added at once, wrong lists, days in the future, 3900 cells by mouse, keyboard and group, undo after a colleague's change, names hidden without a role, export, Show for, proposal after a transition step set, undone and left. The agent named rules of another country: repaired, asked again, 730 and 365 days right.",
+      "commit": "858ada987c",
+      "at": "2026-12-26T08:06:56.193Z"
+    },
+    "specs/programmes": {
+      "outcome": "fixed",
+      "checked": "Programme of four projects as owner, editor, viewer, outsider: names, keys and double clicks; which project publishes; a release frozen in one go, left out, taken back, plan deleted; numbers of all four compared with their lists; private project without name link; CSV; weekly page by two people and by the agent. Open points of the release were counted wrongly: repaired; frozen release, unpublished numbers and the agent's words too.",
+      "commit": "a7c0f9adf8",
+      "at": "2026-12-26T08:10:07.943Z"
+    },
+    "specs/product-forks": {
+      "outcome": "fixed",
+      "checked": "Fork of OpenCRVS for Farajaland compared as editor and viewer: 354 commits behind as git counts, 1348 same, 179 different, formatted and renamed files no difference, stop, compare again, one reading that failed read again, suggestions for the variant, list changed and removed. All six known changes found, 1 wrong number of 41. Commits behind, that number and values beside an open mark repaired.",
+      "commit": "40c9f2b472",
+      "at": "2026-12-26T08:18:08.745Z"
+    },
+    "specs/variants": {
+      "outcome": "fixed",
+      "checked": "Five countries and two editions as owner, editor, viewer and two people at once: codes and names refused at their field, values with Bengali and Arabic numbers, Show for on the page and as a file, a suggestion instead of an edit, test cases and a run for Madagascar counted for it alone, a copy brought together by the agent with 3 right marks. A colleague's new name was overwritten and a lost code taken apart: both repaired and seen again.",
+      "commit": "d5176c9683",
+      "at": "2026-12-26T08:24:14.077Z"
+    },
+    "specs/merge-products": {
+      "outcome": "fixed",
+      "checked": "opencrvs, the citizen portal and the birth check brought together in a new project as owner, editor without the portal, viewer and org admin: names with accents in one row, 3 joined, split, wrong numbers refused, contract clauses named before a drop, 9 features added with their text, sums and parity lists right, agent's difference right against 7 rules. A colleague's choice was written over silently: repaired and seen again.",
+      "commit": "c4d955d1c6",
+      "at": "2026-12-26T08:35:05.034Z"
+    },
+    "specs/shared-requirements": {
+      "outcome": "pass",
+      "checked": "Shared one requirement of CIV into four projects (two approved or draft documents, one with own requirement IDs, one private project), changed 10 to 12 years, published versions 2 and 3 with notes: accepted, rejected and suggested again, says it already, different on purpose with reason; hidden project only counted; withdrawn, kept, taken out; two people withdrawing; viewer and guest without buttons; ID used twice refused; phone",
+      "at": "2026-12-26T08:43:22.356Z"
+    },
+    "specs/goals": {
+      "outcome": "fixed",
+      "checked": "Five goals in the project's product document, the agent linked 16 of 28 requirements in 125 s, all links and reasons right; accepted, declined by two people at once, linked by hand in page and document; goal changed, old words back, capitals only, removed; kept, to be changed, dropped, decided again, open work cancelled and kept; viewer without buttons; phone. Repaired: the agent put IDs inside one sentence, where they count nowhere; asked again it made a list",
+      "commit": "0eca605a23",
+      "at": "2026-12-26T08:54:30.697Z"
+    },
+    "specs/areas": {
+      "outcome": "pass",
+      "checked": "A supplier got Editor on one feature of the private portal: saw one of six features, one of four specs, own items only; 17 pages and addresses outside answered not found, activity, search, members and the agent named nothing outside (agent refused PRT-2 and the French feature); item waits for a hidden one shows none; Commenter only suggests; moving a feature asked who gains; removed: open page closed after 0.5 s, item unassigned; not offered in a project everybody reads",
+      "at": "2026-12-26T08:59:26.419Z"
     }
   },
   "unreachable": {
@@ -1349,6 +1400,7 @@
       "specs.forks.get",
       "specs.forks.set",
       "specs.forks.start",
+      "specs.forks.stop",
       "specs.forks.suggest",
       "specs.goals.decide",
       "specs.goals.decideWork",
@@ -1615,6 +1667,7 @@
       "specs.platform.upgrades.say",
       "specs.platform.upgrades.testPlan",
       "specs.platform.upgrades.update",
+      "specs.productMerges.answer",
       "specs.productMerges.choose",
       "specs.productMerges.create",
       "specs.productMerges.delete",
@@ -1623,9 +1676,12 @@
       "specs.productMerges.list",
       "specs.productMerges.make",
       "specs.productMerges.rows",
+      "specs.productMerges.split",
       "specs.productMerges.tree",
+      "specs.productMerges.update",
       "specs.productMerges.updateRow",
       "specs.programmeReleases.create",
+      "specs.programmeReleases.delete",
       "specs.programmeReleases.export",
       "specs.programmeReleases.freeze",
       "specs.programmeReleases.get",
@@ -1633,6 +1689,7 @@
       "specs.programmeReleases.list",
       "specs.programmeReleases.name",
       "specs.programmeReleases.ofProject",
+      "specs.programmeReleases.update",
       "specs.programmeWeeks.delete",
       "specs.programmeWeeks.edit",
       "specs.programmeWeeks.get",
@@ -1878,6 +1935,7 @@
       "specs.suggestions.register",
       "specs.suggestions.reject",
       "specs.suggestions.withdraw",
+      "specs.suggestions.write",
       "specs.templates.get",
       "specs.templates.list",
       "specs.templates.put",
