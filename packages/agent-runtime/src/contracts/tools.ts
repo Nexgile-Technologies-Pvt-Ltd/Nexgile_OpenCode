@@ -35,6 +35,9 @@ export interface ToolCall {
   onlyPages?: readonly ApprovedVersion[]
 }
 
+/** The code of an outcome when the system takes no more calls for now, or this one did not come to its turn. It has looked at nothing. */
+export const TOO_MANY_CALLS = 'too_many_calls'
+
 /** What is known after a call. There is no fifth way: a connector that cannot tell answers `not_known`. */
 export type ToolOutcome =
   | {
