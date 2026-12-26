@@ -202,6 +202,19 @@ describe('what is kept of an answer', () => {
     expect(read('Two bakers. For the rest ask Purchasing.', [{ what: 'new', text: 'There are two bakers.', words: 'Two bakers' }], { knows: false, who: 'Purchasing' })).toMatchObject({ knows: true, who: 'Purchasing' });
   });
 
+  // Found on the screen: "For example: For example, how many days may a member keep it?"
+  test('an example does not begin with the words the page writes in front of it', () => {
+    const example = (words: string) => {
+      const further = { question: 'How many on a Sunday?', context: '', example: words, options: [] };
+      return read('In May.', [], { further }).further!.example;
+    };
+    expect(example('For example, how many cakes does a school get?')).toBe('How many cakes does a school get?');
+    expect(example('e.g. a school orders 60')).toBe('A school orders 60');
+    expect(example('例えば、学校が60個注文する')).toBe('学校が60個注文する');
+    // Words that only look like it stay
+    for (const words of ['A school orders 60 cakes.', 'examples of cakes are on the wall', '']) expect(example(words)).toBe(words);
+  });
+
   test('one further question where one is possible, and not the same again', () => {
     const further = { question: 'How many on a Sunday?', context: '', example: '', options: ['None', 'Ten'] };
     expect(read('It depends.', [], { further }).further).toEqual(further);

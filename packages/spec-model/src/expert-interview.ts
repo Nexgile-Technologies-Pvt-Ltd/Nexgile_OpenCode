@@ -142,7 +142,7 @@ export function buildExpertQuestionsPrompt(input: ExpertQuestionsInput): string 
     '',
     '- `question`: one sentence that asks one thing, in the words of the work. No names from the code, no file, no ID of a rule.',
     '- `context`: one sentence that says what is known and why you ask.',
-    '- `example`: one short case from everyday work that shows what is meant. It must not lead to an answer.',
+    '- `example`: one short case from everyday work that shows what is meant. It must not lead to an answer. The page writes "For example" in front of it: do not write it again.',
     '- `options`: two to five short answers when only a few are possible, else an empty list. The person can always write something else and can always say that they do not know: do not offer either.',
     '- Never ask for a password, for something about a single person, or who made a mistake.',
     `- Do not ask "${LAST_EXPERT_QUESTION}": that question comes last by itself.`,
@@ -291,13 +291,20 @@ function placeOf(v: unknown, letter: string, length: number): number | null {
 
 const textKey = (s: string): string => ruleKey(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
+/** "For example, a member …": the page says "For example" itself, so the words are taken away and the sentence starts with a capital. */
+const LEAD_IN = /^(?:(?:for (?:example|instance)|e\. ?g\.|zum beispiel|z\. ?B\.|par exemple|por ejemplo|por exemplo|per esempio)(?![\p{L}\p{N}])|example(?=:)|例えば|たとえば|例如|比如)\s*[,:，：、]?\s*/iu;
+const exampleOf = (s: string): string => {
+  const rest = s.replace(LEAD_IN, '');
+  return rest === s ? s : rest.replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+};
+
 function questionOf(v: Record<string, unknown>): ExpertQuestion | null {
   const question = cut(oneLine(str(v.question)), L.questionChars);
   if (!says(question)) return null;
   const seen = new Set<string>();
   const options = (Array.isArray(v.options) ? v.options : []).map((o) => cut(oneLine(str(o)), L.optionChars)).filter((o) => says(o) && !seen.has(textKey(o)) && seen.add(textKey(o)));
   // one alone is no choice
-  return { question, context: cut(oneLine(str(v.context)), L.contextChars), example: cut(oneLine(str(v.example)), L.exampleChars), options: options.length > 1 ? options.slice(0, L.options) : [] };
+  return { question, context: cut(oneLine(str(v.context)), L.contextChars), example: cut(exampleOf(oneLine(str(v.example))), L.exampleChars), options: options.length > 1 ? options.slice(0, L.options) : [] };
 }
 
 const LAST_KEY = textKey(LAST_EXPERT_QUESTION);
