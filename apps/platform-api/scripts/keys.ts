@@ -199,8 +199,9 @@ export async function runKeys(argv: readonly string[], env: Record<string, strin
           return 1
         }
         const r = await rotateOrg(db, keyring, args.org as string, { batchSize: args.batchSize, pauseMs: args.pauseMs, logger, audit })
-        io.out(`rotate-org: organisation ${args.org} now uses key version ${r.toVersion} (retired ${r.fromVersions.join(', ') || 'none'}); ${r.secrets} secrets and ${r.workspaceKeys} workspace keys re-encrypted`)
-        return 0
+        io.out(`rotate-org: organisation ${args.org} now uses key version ${r.toVersion} (retired ${r.fromVersions.join(', ') || 'none'}); ${r.secrets} secrets, ${r.workspaceKeys} workspace keys and ${r.others} other values re-encrypted`)
+        for (const line of describeFailures(r.failures)) io.out(line)
+        return r.failures.length === 0 ? 0 : 1
       }
       case 'rotate-signing': {
         const signing = new SigningKeys({ db, provider, logger, audit })
@@ -215,7 +216,7 @@ export async function runKeys(argv: readonly string[], env: Record<string, strin
       }
       case 'verify': {
         const r = await verifyKeys(db, keyring, { batchSize: args.batchSize, logger })
-        io.out(`verify: ${r.orgKeys} organisation keys, ${r.signingKeys} signing keys, ${r.secrets} secrets, ${r.workspaceKeys} workspace keys opened`)
+        io.out(`verify: ${r.orgKeys} organisation keys, ${r.signingKeys} signing keys, ${r.secrets} secrets, ${r.workspaceKeys} workspace keys, ${r.others} other values opened`)
         for (const line of describeFailures(r.failures)) io.out(line)
         io.out(`${r.failures.length} failures`)
         return r.failures.length === 0 ? 0 : 1

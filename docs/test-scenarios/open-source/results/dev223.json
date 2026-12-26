@@ -922,6 +922,17 @@
       "checked": "Two forks of the product with known changes: one with common history, one without. Commits behind and ahead, the four own changes (price, longest stay, no museums, points) and the Norwegian message found with the right lines, 33 of 34 statements right; a made-up password in the code did not reach the result; suggestions for the variant of the fork accepted in the feature. Repaired: a folder that the fork took away was read by the agent and called the same; two scripts of different folders were taken for one; code that the product knows to be generated said neither side had it; what only the fork does could not be suggested when the agent named a rule with it",
       "commit": "8eed5135b",
       "at": "2026-12-26T02:36:10.101Z"
+    },
+    "cloud/deploy": {
+      "outcome": "fixed",
+      "checked": "104 tests of scripts/deploy, migrations-forward against the release before, migrate:check of 379 migrations, wrong web settings refused, deploy plan of 12 steps; API image built and its smoke test passes. Repaired: the image did not start (a saved test of Studio was left out), a failed migration job waited 20 minutes without its log, the image budget",
+      "commit": "7aa3c1329",
+      "at": "2026-12-26T02:53:32.990Z"
+    },
+    "cloud/fly": {
+      "outcome": "pass",
+      "checked": "staging's database image and its relay built and run here with an own CA: TLS, wrong name, wrong password and superuser refused, relay on 443 carries megabytes; mail and site worker, tunnel and local-dev tests pass. Not checked: Fly.io, Cloudflare, Tigris and Microsoft 365 themselves (staging is out of bounds)",
+      "at": "2026-12-26T02:53:33.729Z"
     }
   },
   "unreachable": {
@@ -1187,6 +1198,7 @@
       "specs.automations.disable",
       "specs.automations.enable",
       "specs.automations.get",
+      "specs.automations.hideCodeDriftOffer",
       "specs.automations.list",
       "specs.automations.pauseAll",
       "specs.automations.pauseState",
@@ -1198,6 +1210,7 @@
       "specs.automations.runs",
       "specs.automations.test",
       "specs.automations.testRecords",
+      "specs.automations.turnOnCodeDrift",
       "specs.automations.update",
       "specs.automations.updateRecommended",
       "specs.changeRequests.copy",

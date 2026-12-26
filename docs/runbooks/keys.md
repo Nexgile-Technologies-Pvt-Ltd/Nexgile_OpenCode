@@ -66,7 +66,8 @@ Start [security-incident.md](security-incident.md) (SEV2 at least) at the same t
   the JWKS; runner tokens live at most 60 seconds, so a leaked key is useless a minute after runners fetched the new
   JWKS. Open runner connections are not cut.
 - **One organisation's stored data:** `bun scripts/keys.ts rotate-org --org <id>`. Tell the organisation's owners to
-  replace the secrets themselves at their providers (API keys, tokens): rotation protects the stored copies, not values
+  replace the secrets themselves at their providers (API keys, tokens, the credentials of their connections): rotation
+  protects the stored copies, not values
   someone has already read. Use [comms-templates.md](comms-templates.md), "Security notice", whose timing counsel sets.
 
 ## Decrypt failures and `master_key_unknown`
@@ -74,7 +75,8 @@ Start [security-incident.md](security-incident.md) (SEV2 at least) at the same t
 - `secret_decrypt_failed` or `secrets_decrypt_total{outcome="failure"}` rising: run `bun scripts/keys.ts verify`. A
   `decrypt_failed` row was changed in the database (restore it from a backup, [backups.md](../cloud/backups.md)); an
   `unknown_key` row needs its master key back in `PLATFORM_MASTER_KEYS_PREVIOUS`; a `missing_key` row names an
-  organisation key version that does not exist (escalate).
+  organisation key version that does not exist (escalate). A `value` row is `<table.column>:<row>`: when no backup has
+  it, the person who set it types it again on the product's page (a connection's credential, a model's key).
 - Startup stops with `master_key_unknown`: the log names the key ids (`kek_ids`) rows use that the instance does not
   have. Put the missing key back in `PLATFORM_MASTER_KEYS_PREVIOUS` (or fix `PLATFORM_MASTER_KEY`). Never delete the
   rows.

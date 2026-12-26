@@ -46,7 +46,7 @@ Every encryption is AES-256-GCM with a random 12-byte IV and a 16-byte tag (`aea
 | `secrets` (`ciphertext`) | the organisation's DEK `key_version` | `secret:<orgId>:<secretId>:<keyVersion>` | tenant (RLS) |
 | `workspace_keys` (`wrapped`) | the organisation's DEK `key_version` | `workspace-key:<orgId>:<workspaceId>:<version>:<keyVersion>` | tenant (RLS) |
 | `signing_keys` (`private_wrapped`, PKCS#8) | the master key `kek_id` | `signing-key:<kid>` | global, `Db.system('keys.signing')` only |
-| later issues' columns | the organisation's DEK | `<label>:<orgId>:<id>:<keyVersion>` (each kind of column has its own label) | tenant |
+| the columns of `sealed-columns.ts` | the organisation's DEK | `<label>:<orgId>:<id>:<keyVersion>` (each kind of column has its own label) | tenant |
 
 Because the associated data names the row, a ciphertext, IV and tag copied into another row, another organisation
 or another key version fails authentication (`secrets.integration.ts`, "Encryption"). Nothing else is secret in these
@@ -165,7 +165,7 @@ replaced with `[REDACTED]`.
 
 | Function | Used by | What it does |
 |---|---|---|
-| `encryptForOrg(tx, { label, id }, plaintext)`, `decryptForOrg(tx, ctx, value)` | PLT-05, PLT-06, PLT-18 | Encrypt a column with the organisation's current DEK; store `ciphertext`, `iv`, `tag` and `keyVersion`. Give each kind of column its own lower-case `label`. |
+| `encryptForOrg(tx, { label, id }, plaintext)`, `decryptForOrg(tx, ctx, value)` | PLT-05, PLT-06, PLT-18 | Encrypt a column with the organisation's current DEK; store `packEncrypted` of it. Give each kind of column its own lower-case `label`, and add the column to `sealed-columns.ts`. |
 | `resolveForWorkspace(orgId, workspaceId)` | other issues | `{ NAME: value }`: organisation secrets with `shareWithWorkspaces` plus the workspace's own (the workspace wins on equal names), leaving out expired ones; sets `last_used_at`. |
 | `secrets.resolveWithVersion(tx, workspaceId)` | PLT-15's `secrets` route | In the caller's transaction: `{ env, platformEnv, version }`: `resolveForWorkspace`'s values (for commands), the platform secrets that are set (for the runner's engine only, never for commands), and the `secretsVersion` of the same moment. |
 | `secrets.secretsVersion(tx, workspaceId)` | PLT-15's heartbeat | `sv_…`: a hash of the chosen secrets' ids and change times and of the platform secrets; reads no value. |
@@ -301,12 +301,19 @@ which only get a new wrapping.
 
 ### Rotating an organisation's data key
 
-`bun scripts/keys.ts rotate-org --org <id>` makes a new DEK version, re-encrypts that organisation's secrets and
-workspace protector keys under it, and retires the old version:
+`bun scripts/keys.ts rotate-org --org <id>` makes a new DEK version, re-encrypts that organisation's secrets, its
+workspace protector keys and every other value that `encryptForOrg` wrote (the credentials of connections, model keys,
+tokens of Git hosts, webhook secrets, passwords of test accounts, what Studio's tries hold) under it, and retires the
+old version:
 
 ```
-rotate-org: organisation <id> now uses key version 2 (retired 1); 20 secrets and 3 workspace keys re-encrypted
+rotate-org: organisation <id> now uses key version 2 (retired 1); 20 secrets, 3 workspace keys and 14 other values re-encrypted
 ```
+
+A value that does not open under any version is named (`failed: value <table.column>:<row>`) and stays as it is; the
+command then ends with exit code 1. Values that are gone within a day (e-mails that wait, orders to a relay) stay under
+the version that wrote them. The columns are in `apps/platform-api/src/modules/keys/sealed-columns.ts`; a new column of
+this kind belongs there, and a test says so when it is missing.
 
 Instances keep working during it. The command sends `org_key_rotated` with the organisation id (`Db.notify`), and
 every instance drops that organisation's cached DEKs, so writes on any instance use the new version within a second.
@@ -330,7 +337,7 @@ useful a minute after runners have the new JWKS.
 reports failures by kind and id, never with a value:
 
 ```
-verify: 1200 organisation keys, 1 signing keys, 20 secrets, 3 workspace keys opened
+verify: 1200 organisation keys, 1 signing keys, 20 secrets, 3 workspace keys, 14 other values opened
   failed: secret 0190a000-0000-7000-8000-000000000001 (decrypt_failed)
 1 failures
 ```

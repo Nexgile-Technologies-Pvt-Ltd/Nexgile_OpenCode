@@ -5,11 +5,11 @@
  *   in batches of 500 (each batch its own transaction, rows visited in key order), so a run that stops part way
  *   leaves every row readable and the next run finishes the rest. Rows under a key the service does not know are
  *   reported, never skipped silently.
- * - `rotateOrg`: a new data key version for one organisation, its secrets and workspace keys re-encrypted under it
- *   in batches, `org_key_rotated` sent so every instance drops its cached keys, then a last pass in the transaction
+ * - `rotateOrg`: a new data key version for one organisation, its secrets, its workspace keys and every other value
+ *   that is encrypted with it (sealed-columns.ts) re-encrypted under it in batches, `org_key_rotated` sent so every instance drops its cached keys, then a last pass in the transaction
  *   that retires the old versions (which waits for writes still holding the old key) re-encrypts any row a racing
  *   write left under the old version. A run that stops part way is resumed by the next one.
- * - `verify`: opens every organisation key, signing key, secret and workspace key and reports failures by id only.
+ * - `verify`: opens every organisation key, signing key, secret, workspace key and other encrypted value and reports failures by id only.
  * - `unknownMasterKeyIds`: the master key ids rows use that the provider does not know (startup refuses to serve).
  *
  * Progress is logged as `keys_rotation_progress` (command, rows done, rows left); no value or key is ever logged.
@@ -19,6 +19,7 @@ import { createAuditSink, type AuditSink } from '../../audit/sink.ts'
 import type { Logger } from '../../observability/logger.ts'
 import { bytes, ORG_KEY_ROTATED, orgKeyAad, type OrgKeyring } from './crypto.ts'
 import { isKeyUnavailable, type KeyProvider } from './provider.ts'
+import { openPage, resealPage, SEALED_COLUMNS, type ColumnPage } from './sealed-columns.ts'
 import { signingKeyAad } from './signing.ts'
 
 export const ROTATION_BATCH_SIZE = 500
@@ -38,8 +39,8 @@ export interface RotationOptions {
 const sinkOf = (db: Db, options: RotationOptions): AuditSink => options.audit ?? createAuditSink({ db, env: 'development' })
 
 export interface KeyFailure {
-  kind: 'org_key' | 'signing_key' | 'secret' | 'workspace_key'
-  /** Ids only: organisation, version, key id, secret id or workspace id. */
+  kind: 'org_key' | 'signing_key' | 'secret' | 'workspace_key' | 'value'
+  /** Ids only: organisation, version, key id, secret id, workspace id, or the column and row of another value. */
   id: string
   reason: string
 }
@@ -218,7 +219,30 @@ export interface RotateOrgResult {
   toVersion: number
   secrets: number
   workspaceKeys: number
+  /** Values of the other tables (sealed-columns.ts). */
+  others: number
+  /** Values that do not open under any version, so they stay as they are. */
+  failures: KeyFailure[]
 }
+
+interface SealedDone {
+  done: number
+  failures: KeyFailure[]
+}
+
+/** Every page of a sealed column; `page` does the one after a row. */
+async function everyPage(page: (after: string) => Promise<ColumnPage>): Promise<SealedDone> {
+  const all: SealedDone = { done: 0, failures: [] }
+  for (let after: string | null = ''; after !== null; ) {
+    const one: ColumnPage = await page(after)
+    all.done += one.done
+    all.failures.push(...one.failed.map((f): KeyFailure => ({ kind: 'value', ...f })))
+    after = one.last
+  }
+  return all
+}
+
+const together = (columns: SealedDone[]): SealedDone => ({ done: columns.reduce((all, c) => all + c.done, 0), failures: columns.flatMap((c) => c.failures) })
 
 /** Re-encrypt one batch of the organisation's rows under a version below `target`; the number done. */
 async function reencryptBatch(tx: OrgTx, keyring: OrgKeyring, target: number, batchSize: number): Promise<{ secrets: number; workspaceKeys: number }> {
@@ -288,6 +312,16 @@ export async function rotateOrg(db: Db, keyring: OrgKeyring, orgId: string, opti
     await pause(options.pauseMs)
   }
 
+  let others = 0
+  for (const column of SEALED_COLUMNS) {
+    const all = await everyPage(async (after) => {
+      const page = await db.withOrg(orgId, (tx) => resealPage(tx, keyring, column, target, after, batchSize), { name: 'keys.rotate_org_values' })
+      if (page.last !== null) await pause(options.pauseMs)
+      return page
+    })
+    others += all.done
+  }
+
   // 3. Retire the old versions; the update waits for writes that still hold one of them, then the last pass catches
   //    anything such a write left behind, in the same transaction.
   const last = await db.withOrg(
@@ -303,6 +337,9 @@ export async function rotateOrg(db: Db, keyring: OrgKeyring, orgId: string, opti
         w += done.workspaceKeys
         if (done.secrets + done.workspaceKeys === 0) break
       }
+      const columns: SealedDone[] = []
+      for (const column of SEALED_COLUMNS) columns.push(await everyPage((after) => resealPage(tx, keyring, column, target, after, batchSize)))
+      const o = together(columns)
       await sinkOf(db, options).record(
         {
           orgId,
@@ -310,23 +347,23 @@ export async function rotateOrg(db: Db, keyring: OrgKeyring, orgId: string, opti
           action: 'keys.org_rotated',
           target: { type: 'organization', id: orgId },
           outcome: 'success',
-          details: { from_versions: from, to_version: target, values_reencrypted: secrets + s, protector_rows_reencrypted: workspaceKeys + w },
+          details: { from_versions: from, to_version: target, values_reencrypted: secrets + s + others + o.done, protector_rows_reencrypted: workspaceKeys + w },
         },
         tx,
       )
-      return { s, w }
+      return { s, w, o }
     },
     { name: 'keys.rotate_org_finish' },
   )
   await db.notify(ORG_KEY_ROTATED, orgId)
   keyring.drop(orgId)
-  const result = { fromVersions: from, toVersion: target, secrets: secrets + last.s, workspaceKeys: workspaceKeys + last.w }
+  const result = { fromVersions: from, toVersion: target, secrets: secrets + last.s, workspaceKeys: workspaceKeys + last.w, others: others + last.o.done, failures: last.o.failures }
   options.logger?.info('Organisation key rotation finished', {
     event: 'keys_rotation_progress',
     command: 'rotate-org',
     org_id: orgId,
     to_version: target,
-    rows_done: result.secrets + result.workspaceKeys,
+    rows_done: result.secrets + result.workspaceKeys + result.others,
     rows_left: 0,
   })
   return result
@@ -348,6 +385,7 @@ export interface VerifyResult {
   signingKeys: number
   secrets: number
   workspaceKeys: number
+  others: number
   failures: KeyFailure[]
 }
 
@@ -356,7 +394,7 @@ export async function verifyKeys(db: Db, keyring: OrgKeyring, options: RotationO
   const batchSize = options.batchSize ?? ROTATION_BATCH_SIZE
   const provider = keyring.provider
   const failures: KeyFailure[] = []
-  const result: VerifyResult = { orgKeys: 0, signingKeys: 0, secrets: 0, workspaceKeys: 0, failures }
+  const result: VerifyResult = { orgKeys: 0, signingKeys: 0, secrets: 0, workspaceKeys: 0, others: 0, failures }
   const orgs: string[] = []
 
   let after = { org: UUID_MIN, version: 0 }
@@ -452,6 +490,14 @@ export async function verifyKeys(db: Db, keyring: OrgKeyring, options: RotationO
       },
       { name: 'keys.verify_workspace_keys' },
     )
+    // one transaction, and every column at once: most organisations have nothing in most of them
+    const others = await db.withOrg(
+      orgId,
+      async (tx) => together(await Promise.all(SEALED_COLUMNS.map((column) => everyPage((after) => openPage(tx, keyring, column, after, batchSize))))),
+      { name: 'keys.verify_values' },
+    )
+    result.others += others.done
+    failures.push(...others.failures)
   }
   return result
 }

@@ -243,7 +243,7 @@ describe('rotate-master', () => {
   test('with the old key removed, verify reports 0 failures, every secret decrypts and the process starts', async () => {
     const v = await keys(['verify'], { PLATFORM_MASTER_KEY: NEW_B64 })
     expect(v.code).toBe(0)
-    expect(v.out[0]).toBe(`verify: 1200 organisation keys, 1 signing keys, ${seededSecrets.length} secrets, 0 workspace keys opened`)
+    expect(v.out[0]).toBe(`verify: 1200 organisation keys, 1 signing keys, ${seededSecrets.length} secrets, 0 workspace keys, 0 other values opened`)
     expect(v.out.at(-1)).toBe('0 failures')
     const only = servicesWith(NEW)
     for (const s of seededSecrets) expect(Object.values(await only.resolveForWorkspace(s.orgId, Bun.randomUUIDv7()))).toContain(s.value)
@@ -308,7 +308,7 @@ describe('rotate-org', () => {
     expect(await rot.exited).toBe(0)
     expect(raced).toBeGreaterThan(3)
     const out = rot.lines.join('\n')
-    expect(out).toMatch(new RegExp(`rotate-org: organisation ${orgId} now uses key version 2 \\(retired 1\\); \\d+ secrets and 2 workspace keys re-encrypted`))
+    expect(out).toMatch(new RegExp(`rotate-org: organisation ${orgId} now uses key version 2 \\(retired 1\\); \\d+ secrets, 2 workspace keys and 0 other values re-encrypted`))
 
     await Bun.sleep(1000)
     written.push(await putOn(two.base, 'AFTER_TWO'))
@@ -348,7 +348,7 @@ describe('rotate-org', () => {
     const before = (await t.admin`select org_id, version from org_keys where org_id <> ${SUBJECT_ORG} and retired_at is null order by org_id`) as unknown[]
     const r = await keys(['rotate-org', '--org', SUBJECT_ORG], env)
     expect(r.code).toBe(0)
-    expect(r.out[0]).toContain(`organisation ${SUBJECT_ORG} now uses key version 2 (retired 1); 4 secrets and 0 workspace keys re-encrypted`)
+    expect(r.out[0]).toContain(`organisation ${SUBJECT_ORG} now uses key version 2 (retired 1); 4 secrets, 0 workspace keys and 0 other values re-encrypted`)
     expect((await t.admin`select org_id, version from org_keys where org_id <> ${SUBJECT_ORG} and retired_at is null order by org_id`) as unknown[]).toEqual(before)
     const svc = servicesWith(NEW)
     for (const s of seededSecrets.filter((x) => x.orgId === SUBJECT_ORG)) expect(Object.values(await svc.resolveForWorkspace(s.orgId, Bun.randomUUIDv7()))).toContain(s.value)

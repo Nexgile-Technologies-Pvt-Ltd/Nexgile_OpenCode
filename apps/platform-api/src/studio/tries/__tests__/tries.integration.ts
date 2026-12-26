@@ -9,6 +9,7 @@ import { ORG_ROLES, STUDIO_TRIES_ROUTES, STUDIO_TRY_LIMITS as L, StudioRuntimeMa
 import { orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { MadeUpRuntime, madeUpResult, REAL_AREA, TEST_AREA } from '../../runtimes/__tests__/made-up-runtime.ts'
 import { authHeaders } from '../../../../test/helpers/sign-in.ts'
+import { rotateOrg } from '../../../modules/keys/rotation.ts'
 import { watchRuntimes } from '../../runtimes/jobs.ts'
 import { LEASE_MS, OPEN_ORDERS, WAITS_MS } from '../../runtimes/orders.ts'
 
@@ -270,6 +271,23 @@ describe('what a person says to a try', () => {
     expect((await look(id)).said).toEqual(said)
     const rows = JSON.stringify(await w.t.admin`select encode(said_encrypted, 'escape') as s, encode(problem_encrypted, 'escape') as p from studio_try_said where try_id = ${id}`)
     expect(rows).not.toMatch(/secret note|q-1|over already/)
+  })
+
+  test('the organisation gets a new data key: the question, the steps and what was said are under it, and all of it is there as before', async () => {
+    const id = await running()
+    await say(id, GO_ON)
+    await program.progress(id, { steps: [{ key: 'read', input: { value: { id: 'R-17' } } }, { key: 'decide' }], said: [{ number: 1, problem: 'The question is over already.' }] })
+    const before = await look(id)
+    expect([before.steps.length, before.said.length]).toEqual([2, 1])
+    const { toVersion, others, failures } = await rotateOrg(w.deps.db, w.deps.keys.keyring, A)
+    expect(failures).toEqual([])
+    expect(others).toBeGreaterThanOrEqual(5)
+    const [left] = await w.t.admin`
+      select count(*)::int as n from (select order_encrypted as v from studio_runtime_orders where id = ${id} union all select said_encrypted from studio_try_said where try_id = ${id}
+        union all select problem_encrypted from studio_try_said where try_id = ${id} union all select step_encrypted from studio_try_steps where try_id = ${id}) x
+      where substring(v from 2 for 4) <> int4send(${toVersion}::int)`
+    expect(left.n).toBe(0)
+    expect(await look(id)).toEqual(before)
   })
 
   test('a Runtime that does not know it yet is not told, and its question stays open as before', async () => {

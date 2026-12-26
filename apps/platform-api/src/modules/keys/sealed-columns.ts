@@ -1,0 +1,267 @@
+/**
+ * Every column that holds a value of `encryptForOrg` (PLT-09), so that a new data key reaches all of them: rotate-org
+ * re-encrypts them and verify opens them, as they do with `secrets` and `workspace_keys` (rotation.ts).
+ *
+ * A new column of this kind belongs here, or in `LEAVE_BY_THEMSELVES` with the reason; `test/keys-sealed-columns.integration.ts`
+ * compares both with the byte columns of the database.
+ */
+import type { OrgTx } from '@nexgile/db'
+import { packEncrypted, unpackEncrypted } from '../../notifications/email-data.ts'
+import { bytes, type OrgKeyring } from './crypto.ts'
+import { isKeyUnavailable } from './provider.ts'
+
+interface SealedRow {
+  /** The id in the value's associated data. */
+  id: string
+  /** What `write` finds the row by, when that is not `id`. */
+  row?: string
+  value: Uint8Array
+}
+
+export interface SealedColumn {
+  /** `table.column` */
+  name: string
+  /** The label in the value's associated data. */
+  label: string
+  /** Rows after `after` (of `row`, else `id`) whose value is under a key version before `before` (4 bytes, so that bytes compare as numbers do). */
+  read(tx: OrgTx, before: Uint8Array, after: string, limit: number): Promise<SealedRow[]>
+  /** Puts `next` where `row.value` still stands: a value that someone changed meanwhile stays. */
+  write(tx: OrgTx, row: SealedRow, next: Uint8Array): Promise<unknown>
+}
+
+/** Values that are gone within a day, with what deletes them. */
+export const LEAVE_BY_THEMSELVES: Record<string, string> = {
+  'email_outbox.data_encrypted': 'emptied when the e-mail is sent or given up',
+  'relay_orders.order_encrypted': 'deleted when the order ends, at the latest when it expires',
+  'relay_orders.answer_encrypted': 'deleted when it is read, at the latest when the order expires',
+  'relay_parts.body_encrypted': 'deleted when it is read, at the latest when its order expires',
+}
+
+export const SEALED_COLUMNS: readonly SealedColumn[] = [
+  {
+    name: 'org_ai_connections.key_ciphertext',
+    label: 'org-ai-connection',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_ai_read')<SealedRow>`
+      select id::text as id, key_ciphertext as value from org_ai_connections
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(key_ciphertext from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_ai_write')`
+      update org_ai_connections set key_ciphertext = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and key_ciphertext = ${r.value}`,
+  },
+  {
+    name: 'org_identity_providers.oidc_client_secret_enc',
+    label: 'idp-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_idp_read')<SealedRow>`
+      select id::text as id, oidc_client_secret_enc as value from org_identity_providers
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(oidc_client_secret_enc from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_idp_write')`
+      update org_identity_providers set oidc_client_secret_enc = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and oidc_client_secret_enc = ${r.value}`,
+  },
+  {
+    name: 'org_domains.token_enc',
+    label: 'sso-domain-token',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_domain_read')<SealedRow>`
+      select id::text as id, token_enc as value from org_domains
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(token_enc from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_domain_write')`
+      update org_domains set token_enc = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and token_enc = ${r.value}`,
+  },
+  {
+    name: 'git_token_credentials.token_encrypted',
+    label: 'git-token',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_git_token_read')<SealedRow>`
+      select installation_id::text as id, token_encrypted as value from git_token_credentials
+      where org_id = ${tx.orgId} and installation_id::text > ${after} and substring(token_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_git_token_write')`
+      update git_token_credentials set token_encrypted = ${next} where org_id = ${tx.orgId} and installation_id = ${r.id}::uuid and token_encrypted = ${r.value}`,
+  },
+  {
+    name: 'git_token_credentials.webhook_signing_key_encrypted',
+    label: 'gitlab-webhook-key',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_git_hook_read')<SealedRow>`
+      select installation_id::text as id, webhook_signing_key_encrypted as value from git_token_credentials
+      where org_id = ${tx.orgId} and installation_id::text > ${after} and substring(webhook_signing_key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_git_hook_write')`
+      update git_token_credentials set webhook_signing_key_encrypted = ${next}
+      where org_id = ${tx.orgId} and installation_id = ${r.id}::uuid and webhook_signing_key_encrypted = ${r.value}`,
+  },
+  {
+    name: 'knowledge_connections.credential_encrypted',
+    label: 'knowledge-connection',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_connection_read')<SealedRow>`
+      select id::text as id, credential_encrypted as value from knowledge_connections
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(credential_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_connection_write')`
+      update knowledge_connections set credential_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and credential_encrypted = ${r.value}`,
+  },
+  {
+    name: 'knowledge_sources.change_marker',
+    label: 'knowledge-sync-marker',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_marker_read')<SealedRow>`
+      select id::text as id, change_marker as value from knowledge_sources
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(change_marker from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_marker_write')`
+      update knowledge_sources set change_marker = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and change_marker = ${r.value}`,
+  },
+  {
+    name: 'knowledge_sync_runs.page_marker',
+    label: 'knowledge-sync-marker',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_page_read')<SealedRow>`
+      select source_id::text as id, id::text as row, page_marker as value from knowledge_sync_runs
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(page_marker from 2 for 4) < ${before} order by 2 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_page_write')`
+      update knowledge_sync_runs set page_marker = ${next} where org_id = ${tx.orgId} and id = ${r.row!}::uuid and page_marker = ${r.value}`,
+  },
+  {
+    name: 'figma_files.hook_secret',
+    label: 'figma-webhook-passcode',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_figma_read')<SealedRow>`
+      select hook_id::text as id, id::text as row, hook_secret as value from figma_files
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(hook_secret from 2 for 4) < ${before} order by 2 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_figma_write')`
+      update figma_files set hook_secret = ${next} where org_id = ${tx.orgId} and id = ${r.row!}::uuid and hook_secret = ${r.value}`,
+  },
+  {
+    name: 'publish_targets.credential_encrypted',
+    label: 'publish-target',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_target_read')<SealedRow>`
+      select id::text as id, credential_encrypted as value from publish_targets
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(credential_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_target_write')`
+      update publish_targets set credential_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and credential_encrypted = ${r.value}`,
+  },
+  {
+    name: 'tracker_sync.hook_secret',
+    label: 'tracker-webhook-secret',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_tracker_hook_read')<SealedRow>`
+      select hook_id::text as id, tracker_id::text as row, hook_secret as value from tracker_sync
+      where org_id = ${tx.orgId} and tracker_id::text > ${after} and substring(hook_secret from 2 for 4) < ${before} order by 2 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_tracker_hook_write')`
+      update tracker_sync set hook_secret = ${next} where org_id = ${tx.orgId} and tracker_id = ${r.row!}::uuid and hook_secret = ${r.value}`,
+  },
+  {
+    name: 'tracker_writers.credential',
+    label: 'tracker-writer',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_writer_read')<SealedRow>`
+      select connection_id::text as id, credential as value from tracker_writers
+      where org_id = ${tx.orgId} and connection_id::text > ${after} and substring(credential from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_writer_write')`
+      update tracker_writers set credential = ${next} where org_id = ${tx.orgId} and connection_id = ${r.id}::uuid and credential = ${r.value}`,
+  },
+  {
+    // four columns, as `secrets` has them; read as the one byte string that the others hold
+    name: 'spec_test_account_secrets.ciphertext',
+    label: 'spec-test-account',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_test_account_read')<SealedRow>`
+      select id::text as id, '\\x01'::bytea || int4send(key_version) || iv || tag || ciphertext as value from spec_test_account_secrets
+      where org_id = ${tx.orgId} and id::text > ${after} and int4send(key_version) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => {
+      const value = unpackEncrypted(next)
+      return tx.named('keys.sealed_test_account_write')`
+        update spec_test_account_secrets set ciphertext = ${value.ciphertext}, iv = ${value.iv}, tag = ${value.tag}, key_version = ${value.keyVersion}
+        where org_id = ${tx.orgId} and id = ${r.id}::uuid and ciphertext = ${unpackEncrypted(r.value).ciphertext}`
+    },
+  },
+  {
+    name: 'studio_runtime_orders.order_encrypted',
+    label: 'studio-order',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_order_read')<SealedRow>`
+      select id::text as id, order_encrypted as value from studio_runtime_orders
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(order_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_order_write')`
+      update studio_runtime_orders set order_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and order_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_runtime_orders.answer_encrypted',
+    label: 'studio-answer',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_answer_read')<SealedRow>`
+      select id::text as id, answer_encrypted as value from studio_runtime_orders
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(answer_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_answer_write')`
+      update studio_runtime_orders set answer_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and answer_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_signing_keys.private_key_encrypted',
+    label: 'studio-signing-key',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_studio_key_read')<SealedRow>`
+      select id::text as id, private_key_encrypted as value from studio_signing_keys
+      where org_id = ${tx.orgId} and id::text > ${after} and substring(private_key_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_studio_key_write')`
+      update studio_signing_keys set private_key_encrypted = ${next} where org_id = ${tx.orgId} and id = ${r.id}::uuid and private_key_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_try_said.said_encrypted',
+    label: 'studio-try-said',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_said_read')<SealedRow>`
+      select try_id || ':' || number as id, said_encrypted as value from studio_try_said
+      where org_id = ${tx.orgId} and try_id || ':' || number > ${after} and substring(said_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_said_write')`
+      update studio_try_said set said_encrypted = ${next} where org_id = ${tx.orgId} and try_id || ':' || number = ${r.id} and said_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_try_said.problem_encrypted',
+    label: 'studio-try-said-problem',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_said_problem_read')<SealedRow>`
+      select try_id || ':' || number as id, problem_encrypted as value from studio_try_said
+      where org_id = ${tx.orgId} and try_id || ':' || number > ${after} and substring(problem_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_said_problem_write')`
+      update studio_try_said set problem_encrypted = ${next} where org_id = ${tx.orgId} and try_id || ':' || number = ${r.id} and problem_encrypted = ${r.value}`,
+  },
+  {
+    name: 'studio_try_steps.step_encrypted',
+    label: 'studio-try-step',
+    read: (tx, before, after, limit) => tx.named('keys.sealed_step_read')<SealedRow>`
+      select try_id || ':' || encode(key_hash, 'hex') as id, step_encrypted as value from studio_try_steps
+      where org_id = ${tx.orgId} and try_id || ':' || encode(key_hash, 'hex') > ${after} and substring(step_encrypted from 2 for 4) < ${before} order by 1 limit ${limit}`,
+    write: (tx, r, next) => tx.named('keys.sealed_step_write')`
+      update studio_try_steps set step_encrypted = ${next} where org_id = ${tx.orgId} and try_id || ':' || encode(key_hash, 'hex') = ${r.id} and step_encrypted = ${r.value}`,
+  },
+]
+
+const versionBytes = (version: number): Uint8Array => {
+  const out = new Uint8Array(4)
+  new DataView(out.buffer).setUint32(0, version)
+  return out
+}
+
+export interface ColumnPage {
+  /** The last row read, for the next page; null when there was none. */
+  last: string | null
+  done: number
+  /** Values that do not open, by row, with the reason. */
+  failed: { id: string; reason: string }[]
+}
+
+/** Runs `each` over a page of values; one that does not open is told, and does not stop the others. */
+async function page(tx: OrgTx, column: SealedColumn, before: number, after: string, limit: number, each: (row: SealedRow) => Promise<void>): Promise<ColumnPage> {
+  const rows = await column.read(tx, versionBytes(before), after, limit)
+  const failed: ColumnPage['failed'] = []
+  for (const row of rows) {
+    try {
+      await each({ ...row, value: bytes(row.value) })
+    } catch (err) {
+      const reason = isKeyUnavailable(err) ? err.reason : err instanceof TypeError ? 'not_a_value' : null
+      if (reason === null || reason === 'provider_unavailable') throw err
+      failed.push({ id: `${column.name}:${row.row ?? row.id}`, reason })
+    }
+  }
+  const last = rows.at(-1)
+  return { last: last ? (last.row ?? last.id) : null, done: rows.length - failed.length, failed }
+}
+
+/** Re-encrypts a page of the values of `column` that stand under a version before `target`. */
+export const resealPage = (tx: OrgTx, keyring: OrgKeyring, column: SealedColumn, target: number, after: string, limit: number): Promise<ColumnPage> =>
+  page(tx, column, target, after, limit, async (row) => {
+    const context = { label: column.label, id: row.id }
+    const plain = await keyring.decrypt(tx, context, unpackEncrypted(row.value))
+    const sealed = await keyring.encrypt(tx, context, plain)
+    plain.fill(0)
+    if (sealed.keyVersion !== target) throw new Error('rotate-org: the current key version changed during the rotation')
+    await column.write(tx, row, packEncrypted(sealed))
+  })
+
+/** Opens a page of the values of `column`, whatever version they stand under. */
+export const openPage = (tx: OrgTx, keyring: OrgKeyring, column: SealedColumn, after: string, limit: number): Promise<ColumnPage> =>
+  page(tx, column, 0xffffffff, after, limit, async (row) => {
+    const plain = await keyring.decrypt(tx, { label: column.label, id: row.id }, unpackEncrypted(row.value))
+    plain.fill(0)
+  })
