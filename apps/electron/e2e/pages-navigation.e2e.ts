@@ -34,6 +34,14 @@ test('Page header controls remain clickable and Back returns to the Artifacts ga
   await expect(back).toBeHidden()
 
   await openPageByName(window, 'Navigation test page')
+  // Rename in the ⋯ menu: what is typed next goes into the name
+  await window.getByRole('button', { name: 'More', exact: true }).last().click()
+  await window.getByRole('menuitem', { name: 'Rename', exact: true }).click()
+  await expect(window.locator('input:focus')).toHaveValue('Navigation test page')
+  await window.keyboard.press('ControlOrMeta+a')
+  await window.keyboard.type('Renamed test page')
+  await window.keyboard.press('Enter')
+  await expect(window.getByText('Renamed test page', { exact: true }).first()).toBeVisible()
   await back.focus()
   await window.keyboard.press('Enter')
   await expect(gallery).toBeVisible()

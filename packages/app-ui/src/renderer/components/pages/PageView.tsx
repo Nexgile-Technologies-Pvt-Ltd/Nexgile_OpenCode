@@ -10,6 +10,7 @@ import { routes } from '@/lib/navigate'
 import { showFileLabel } from '@/lib/file-place'
 import { pagesAtom } from '@/atoms/pages'
 import { LoadingIndicator, Spinner } from '@nexgile/ui'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import {
   ArtifactState,
   ensureArtifactFonts,
@@ -234,6 +235,13 @@ export function PageView({ pageSlug }: PageViewProps) {
 
   // Inline rename: null = display mode, string = the draft being edited.
   const [nameDraft, setNameDraft] = React.useState<string | null>(null)
+  const nameField = React.useRef<HTMLInputElement>(null)
+  // The field is there while the menu still holds the focus: it gets the keyboard as soon as the menu lets go
+  const renameFromMenu = () => {
+    if (!page) return
+    setNameDraft(page.config.name)
+    focusSoon(() => nameField.current)
+  }
 
   const commitRename = React.useCallback(async () => {
     const next = (nameDraft ?? '').trim()
@@ -369,6 +377,7 @@ export function PageView({ pageSlug }: PageViewProps) {
         <IconButton icon={<ArrowLeft />} aria-label={t('artifacts.viewer.backToGallery')} tooltip onClick={handleBack} />
         {nameDraft !== null ? (
           <Input
+            ref={nameField}
             autoFocus
             value={nameDraft}
             onChange={e => setNameDraft(e.target.value)}
@@ -459,7 +468,7 @@ export function PageView({ pageSlug }: PageViewProps) {
             </DropdownMenuTrigger>
             {/* Rename opens a field in the header: the closing menu leaves the keyboard to it, not to its own button */}
             <StyledDropdownMenuContent align="end" onCloseAutoFocus={e => { if (nameDraft !== null) e.preventDefault() }}>
-              <StyledDropdownMenuItem onClick={() => setNameDraft(config.name)}>
+              <StyledDropdownMenuItem onClick={renameFromMenu}>
                 <Pencil />
                 {t('pages.renamePage')}
               </StyledDropdownMenuItem>
