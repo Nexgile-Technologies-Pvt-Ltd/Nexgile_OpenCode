@@ -21,6 +21,21 @@ async function setMode(window: Page, mode: 'Plan' | 'Manual' | 'Auto' | 'Bypass 
   await expect(window.getByRole('button', { name: `Permissions: ${mode}`, exact: true })).toBeVisible()
 }
 
+/** Types `@` and the skill's name into the open chat, looks whether the menu lists the skill, and empties the box again */
+async function offersSkill(window: Page, name: string): Promise<boolean> {
+  const input = window.locator('[contenteditable="true"]').first()
+  await input.click()
+  await input.pressSequentially(`@${name}`)
+  await expect(window.getByText('Mention files, skills, sources')).toBeVisible()
+  // Files of that name may be listed too: a skill's row says "Skill" next to its name
+  await window.waitForTimeout(500)
+  const listed = await window.locator('div').filter({ has: window.getByText(name, { exact: true }) }).filter({ has: window.getByText('Skill', { exact: true }) }).count() > 0
+  await window.keyboard.press('Escape')
+  await window.keyboard.press('ControlOrMeta+A')
+  await window.keyboard.press('Delete')
+  return listed
+}
+
 test.afterEach(async () => {
   await llm?.close()
 })
@@ -39,6 +54,8 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
   for (const dir of [project, privateDir, elsewhere, appTmp]) mkdirSync(dir, { recursive: true })
   writeFileSync(join(privateDir, 'notes.txt'), 'secret notes')
   writeFileSync(join(project, 'AGENTS.md'), '# Demo project rules')
+  mkdirSync(join(project, '.nexgile', 'skills', 'star-care'), { recursive: true })
+  writeFileSync(join(project, '.nexgile', 'skills', 'star-care', 'SKILL.md'), '---\nname: star-care\ndescription: How to clean a lens\n---\nUse a cloth.\n')
 
   llm = await startToolCallLlmServer({
     rules: [
@@ -74,10 +91,13 @@ test('untrusted folders ask before commands until trusted, and the agent stays i
   await visible(window.getByRole('button', { name: 'No', exact: true })).click()
   await expect(window.getByText(/TOOL RESULT: .*denied/i).first()).toBeVisible({ timeout: 60_000 })
   expect(existsSync(join(project, 'made-by-agent.txt'))).toBe(false)
+  await expect.poll(() => offersSkill(window, 'star-care'), { timeout: 15_000 }).toBe(false)
 
   // Trust it from the banner: the same command now runs without a prompt.
   await window.getByTestId('folder-trust-banner').getByRole('button', { name: 'Trust folder' }).click()
   await expect(window.getByTestId('folder-trust-banner')).toBeHidden()
+  // The same open chat offers the folder's skill at once, without being opened again
+  await expect.poll(() => offersSkill(window, 'star-care'), { timeout: 15_000 }).toBe(true)
   await sendMessage(window, 'please make the marker again')
   await expect.poll(() => existsSync(join(project, 'made-by-agent.txt')), { timeout: 60_000 }).toBe(true)
   const trusted = JSON.parse(readFileSync(join(profile.configDir, 'trusted-folders.json'), 'utf-8')) as { folders: Array<{ path: string }> }

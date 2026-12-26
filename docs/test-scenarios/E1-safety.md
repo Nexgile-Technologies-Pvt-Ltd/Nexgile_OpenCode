@@ -237,6 +237,7 @@ Test scenarios for issues #9 to #17. See [README.md](README.md) for how to run t
 | 15.5 | Corner: project hook files (.nexgile/hooks) in an untrusted folder | Not run by any trigger; the Hooks panel shows them as Untrusted with a note; they run once the folder is trusted | FIXED this audit: unit storage.test.ts › untrusted + e2e agent-event-hooks / file-hooks / hook-confirm / starter-hooks (trust the folder first) |
 | 15.6 | Corner: project steering files and AGENTS.md in an untrusted folder | Not sent to the model; the Steering panel marks them untrusted | FIXED this audit: unit inclusion.test.ts › untrusted + e2e steering-references / steering-docs (trust the folder first) |
 | 15.7 | Corner: app-owned folders (workspace, session folders) | Always trusted | e2e steering (workspace project root) + unit folder-trust-scope.test.ts › always trusts the app folders |
+| 15.8 | Corner: a chat is open while its folder is trusted, or no longer trusted | Its `@` menu lists the folder's skills, or no longer lists them, without opening the chat again | e2e folder-trust |
 
 **End-to-end tests (real app)**
 

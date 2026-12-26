@@ -1543,13 +1543,16 @@ function AppShellContent({
   const skillsFailed = React.useCallback((err: unknown) => { console.error('[Chat] Failed to load skills:', err) }, [])
   const refreshSkills = useKeptRead(activeWorkspaceId, readSkills, skillsFailed)
   // The pushed list has no project skills: with a session folder, read them again with it
-  // (a marketplace install into the project, SKL-03, must show up)
+  // (a marketplace install into the project, SKL-03, must show up). Trusting the folder, or no longer trusting it,
+  // turns its skills on or off, so the open chat's @ menu has to hear of that too
   React.useEffect(() => {
     if (!activeWorkspaceId || !activeSessionWorkingDirectory) return
-    return window.electronAPI.onSkillsChanged((workspaceId) => {
+    const offSkills = window.electronAPI.onSkillsChanged((workspaceId) => {
       if (workspaceId !== activeWorkspaceId) return
       void refreshSkills()
     })
+    const offTrust = window.electronAPI.onTrustChanged?.(() => { void refreshSkills() })
+    return () => { offSkills(); offTrust?.() }
   }, [activeWorkspaceId, activeSessionWorkingDirectory, refreshSkills])
 
   // Hook trust (MSH-15): review or revoke the focused chat's project hooks from the command palette
