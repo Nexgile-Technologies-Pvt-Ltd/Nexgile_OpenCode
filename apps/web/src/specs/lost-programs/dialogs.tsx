@@ -374,7 +374,7 @@ export function NoteDialog({ client, params, orgSlug, programId, of, onClose, on
   const save = () =>
     run(async () => {
       const at = { ...params, programId }
-      if (of.kind === 'answer') return onSaved(await client.call('specs.lostPrograms.updateNote', { params: { ...at, noteId: of.note.id }, body: { done: true, answer: text.trim() } }))
+      if (of.kind === 'answer') return onSaved(await client.call('specs.lostPrograms.updateNote', { params: { ...at, noteId: of.note.id }, body: { done: true, answer: text.trim(), seenDoneAt: of.note.doneAt } }))
       const body = of.kind === 'aside' ? { kind: of.kind, key: of.key, text: text.trim() } : { kind: of.kind, text: text.trim() }
       onSaved(await client.call('specs.lostPrograms.addNote', { params: at, body }, { idempotencyKey: keyOf(body) }))
     })

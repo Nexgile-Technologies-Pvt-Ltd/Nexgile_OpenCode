@@ -105,6 +105,20 @@ describe('a program that people go through', () => {
     expect(open.notes.find((n) => n.id === asked.id)).toMatchObject({ answer: null, doneAt: null, doneBy: null })
   })
 
+  test('two people answer the same question: the second reads that somebody was first, and no answer is lost', async () => {
+    const { id: projectId } = await aProject()
+    const at = { projectId, programId: (await aProgram(projectId)).id }
+    const asked = good(await call(P.editor, 'addNote', at, { kind: 'question', text: 'What happens to an old number?' }), 201).notes[0]!
+    const of = { ...at, noteId: asked.id }
+    const first = good(await call(P.editor, 'updateNote', of, { done: true, answer: 'It is never used again', seenDoneAt: asked.doneAt })).notes[0]!
+    expect(errorOf(await call(P.editor2, 'updateNote', of, { done: true, answer: 'After ten years', seenDoneAt: asked.doneAt })).slice(0, 2)).toEqual([409, 'version_conflict'])
+    // asking again takes the answer away, so it needs the answer that was read too
+    expect(errorOf(await call(P.editor2, 'updateNote', of, { done: false, seenDoneAt: null })).slice(0, 2)).toEqual([409, 'version_conflict'])
+    expect(good(await call(P.viewer, 'get', at)).notes[0]).toMatchObject({ answer: 'It is never used again', doneBy: { id: P.editor.userId } })
+    // who has read the first answer may change it
+    expect(good(await call(P.editor2, 'updateNote', of, { done: true, answer: 'Never, says the archive', seenDoneAt: first.doneAt })).notes[0]).toMatchObject({ answer: 'Never, says the archive', doneBy: { id: P.editor2.userId } })
+  })
+
   test('a screen without anything waits for its words, and a picture alone is no rule', async () => {
     const { id: projectId } = await aProject()
     const program = await aProgram(projectId, { testAddress: null, isTest: false })
@@ -351,9 +365,9 @@ describe('two people, names and limits', () => {
     expect(errorOf(await call(P.editor, 'create', { projectId }, { name: 'BILLING', testAddress: null, isTest: false }))).toEqual([409, 'conflict', 'name_taken'])
     const at = { projectId, programId: p.id }
     const first = await addScreen(at, 'Orders', { fields: [field('A')] })
-    expect(errorOf(await call(P.editor, 'addScreen', at, screenBody(' orders ')))).toEqual([409, 'conflict', 'name_taken'])
+    expect(errorOf(await call(P.editor, 'addScreen', at, screenBody(' orders ')))).toEqual([409, 'conflict', 'screen_name_taken'])
     const other = await addScreen(at, 'Customers')
-    expect(errorOf(await call(P.editor, 'updateScreen', { ...at, screenId: other.id }, { version: 1, ...screenBody('ORDERS') }))).toEqual([409, 'conflict', 'name_taken'])
+    expect(errorOf(await call(P.editor, 'updateScreen', { ...at, screenId: other.id }, { version: 1, ...screenBody('ORDERS') }))).toEqual([409, 'conflict', 'screen_name_taken'])
     good(await call(P.editor, 'updateScreen', { ...at, screenId: first.id }, { version: 1, ...screenBody('ORDERS', { fields: [field('A')] }) }))
     expect(errorOf(await call(P.editor, 'addScreen', at, screenBody('X', { fields: [field('A'), field('a')] })))).toEqual([400, 'validation_failed', 'body.fields.1.name'])
     expect(errorOf(await call(P.editor, 'addScreen', at, screenBody('X', { buttons: [{ name: 'Go', leadsTo: null }, { name: 'GO', leadsTo: null }] })))).toEqual([400, 'validation_failed', 'body.buttons.1.name'])

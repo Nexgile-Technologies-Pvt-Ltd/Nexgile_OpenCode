@@ -37,6 +37,7 @@ import type { NoteRow, ProgramFields, ProgramRow, ScreenRow, SessionRow, TryRow 
 const invalid = (path: string, message: string) => new ApiError('validation_failed', undefined, { details: [{ path, message }] })
 
 const nameTaken = () => refused('name_taken', 'There is one of this name already.')
+const screenNameTaken = () => refused('screen_name_taken', 'The program has a screen of this name already.')
 export const onProduction = () => refused('production_address', 'This address is marked as the real system. Give the address of a test system.')
 const notATest = () => refused('not_a_test_system', 'Say first that this is a test system: values may be tried there only.')
 
@@ -316,7 +317,7 @@ export async function addScreen(tx: OrgTx, ctx: SpecsContext, actor: SpecsChange
   if (screens.length >= LIMITS.screens) throw limitReached(ctx, 'lost_program_screens', LIMITS.screens)
   checkEntry(body)
   await checkPlace(tx, projectId, body.place)
-  if (screens.some((s) => programKey(s.name) === programKey(body.name))) throw nameTaken()
+  if (screens.some((s) => programKey(s.name) === programKey(body.name))) throw screenNameTaken()
   const entry = entryOf(body)
   const accepted = !isEmptyEntry(entry)
   const id = await store.insertScreen(tx, program, { name: body.name, place: body.place, entry, byAgent: false, createdBy: actor.userId, accepted }, new Date(ctx.now()))
@@ -337,7 +338,7 @@ export async function updateScreen(tx: OrgTx, ctx: SpecsContext, actor: SpecsCha
   sameVersion(screen.version, body.version)
   checkEntry(body)
   await checkPlace(tx, projectId, body.place)
-  if ((await store.screensOf(tx, programId)).some((s) => s.id !== id && programKey(s.name) === programKey(body.name))) throw nameTaken()
+  if ((await store.screensOf(tx, programId)).some((s) => s.id !== id && programKey(s.name) === programKey(body.name))) throw screenNameTaken()
   const at = new Date(ctx.now())
   const entry = entryOf(body)
   const counts = !isEmptyEntry(entry)
@@ -427,6 +428,11 @@ export async function addNote(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeAc
 
 export async function updateNote(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, programId: string, noteId: string, body: z.output<typeof UpdateProgramNoteBody>): Promise<void> {
   const program = await requireProgram(tx, projectId, programId, true)
+  if (body.seenDoneAt !== undefined) {
+    const note = (await store.notesOf(tx, programId)).find((n) => n.id === noteId)
+    // two people answered the same question: the first answer is not replaced without its reader knowing it
+    if (note && iso(note.doneAt) !== body.seenDoneAt) throw new ApiError('version_conflict')
+  }
   const kind = await store.settleNote(tx, programId, noteId, { done: body.done, answer: body.answer, by: actor.userId }, new Date(ctx.now()))
   if (!kind) throw new ApiError('not_found')
   await record(tx, ctx, actor, program, 'specs.lost_program.note_changed', { note_id: noteId, kind, change: body.done ? 'settled' : 'reopened' })

@@ -17850,6 +17850,7 @@
   "specs.lostPrograms.errors.off": "Programs without source are turned off for now.",
   "specs.lostPrograms.errors.production": "This address belongs to the real system. Give the address of a test system.",
   "specs.lostPrograms.errors.running": "The agent still works on this program. Wait until it has finished, or stop it.",
+  "specs.lostPrograms.errors.screenNameTaken": "This program already has a screen with this name.",
   "specs.lostPrograms.errors.tooManyNotes": "This program has {{max}} questions and wishes. Delete one before you add another.",
   "specs.lostPrograms.errors.tooManyPrograms": "This project has {{max}} programs without source. Delete one before you add another.",
   "specs.lostPrograms.errors.tooManyScreens": "This program has {{max}} screens. Delete one before you add another.",

@@ -204,7 +204,7 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
             onDo={doWanted}
             onAside={(w, words) => setDialog({ kind: 'note', of: { kind: 'aside', key: w.key, words } })}
             onWish={() => setDialog({ kind: 'note', of: { kind: 'wish' } })}
-            onNote={(note, isDone) => change(() => client.call('specs.lostPrograms.updateNote', { params: { ...at, noteId: note.id }, body: { done: isDone } }), { key: isDone ? 'specs.lostPrograms.said.wishDone' : 'specs.lostPrograms.said.back' })}
+            onNote={(note, isDone) => change(() => client.call('specs.lostPrograms.updateNote', { params: { ...at, noteId: note.id }, body: { done: isDone, seenDoneAt: note.doneAt } }), { key: isDone ? 'specs.lostPrograms.said.wishDone' : 'specs.lostPrograms.said.back' })}
             onBack={(note) => change(() => client.call('specs.lostPrograms.deleteNote', { params: { ...at, noteId: note.id } }), { key: 'specs.lostPrograms.said.back' })}
           />
           <section aria-labelledby="lost-screens" className="flex min-w-0 flex-col gap-3">
@@ -249,7 +249,7 @@ function ProgramOf({ org, project, programId, client }: { org: CurrentOrg; proje
             busy={busy}
             onAsk={() => setDialog({ kind: 'note', of: { kind: 'question' } })}
             onAnswer={(note) => setDialog({ kind: 'note', of: { kind: 'answer', note } })}
-            onReopen={(note) => change(() => client.call('specs.lostPrograms.updateNote', { params: { ...at, noteId: note.id }, body: { done: false } }), { key: 'specs.lostPrograms.said.reopened' })}
+            onReopen={(note) => change(() => client.call('specs.lostPrograms.updateNote', { params: { ...at, noteId: note.id }, body: { done: false, seenDoneAt: note.doneAt } }), { key: 'specs.lostPrograms.said.reopened' })}
             onDelete={(note) => setDialog({ kind: 'delete-note', note })}
           />
           <DocumentPanel

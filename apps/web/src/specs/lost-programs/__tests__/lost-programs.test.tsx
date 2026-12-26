@@ -71,6 +71,7 @@ describe('in words', () => {
   test('each refusal says what can be done, and those that show an old page read it again', () => {
     const conflict = (reason: string) => lostProblem(refusal('conflict', { reason }))
     expect(said(conflict('name_taken'))).toBe('This project already has a program with this name.')
+    expect(said(conflict('screen_name_taken'))).toBe('This program already has a screen with this name.')
     expect(said(conflict('production_address'))).toContain('belongs to the real system')
     expect(said(conflict('session_running'))).toContain('Wait until it has finished')
     for (const reason of ['not_a_test_system', 'screen_empty', 'nothing_new', 'document_locked', 'document_changed']) expect(said(conflict(reason)), reason).not.toMatch(/specs\.|\{\{/)
@@ -227,6 +228,8 @@ describe('a screen', () => {
     expect(textOf(html)).toContain('Not seen on any page')
     expect(textOf(html)).toContain('2 things that the agent named here were not found on any page. They become no rules')
     expect(buttonsOf(html)[0]).toBe('accept')
+    // several screens wait at once: each button says which one it accepts
+    expect(html).toMatch(new RegExp(`aria-label="Accept what was seen: ${s.name}"[^>]*data-lost-accept`))
     const marks = marksOf(s)
     expect([marks.of('Currency'), marks.of('Amount'), marks.of('Enter an amount.')]).toEqual(['new', null, 'missing'])
   })

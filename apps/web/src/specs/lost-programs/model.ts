@@ -29,6 +29,7 @@ export const FIELD_KIND_KEYS = {
 
 const REFUSED: Readonly<Record<string, LostProblem>> = {
   name_taken: { key: 'specs.lostPrograms.errors.nameTaken' },
+  screen_name_taken: { key: 'specs.lostPrograms.errors.screenNameTaken' },
   production_address: { key: 'specs.lostPrograms.errors.production', stale: true },
   not_a_test_system: { key: 'specs.lostPrograms.errors.notATest' },
   session_running: { key: 'specs.lostPrograms.errors.running', stale: true },

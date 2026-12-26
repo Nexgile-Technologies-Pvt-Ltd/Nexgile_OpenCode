@@ -105,6 +105,7 @@ export type ProgramSessionError = (typeof PROGRAM_SESSION_ERRORS)[number]
 /** Why a change was refused (409 `conflict`, `details.reason`). */
 export const LOST_PROGRAM_REFUSALS = [
   'name_taken',
+  'screen_name_taken',
   'production_address',
   /** Nobody said that the program is a test system, so no value may be tried on it. */
   'not_a_test_system',
@@ -374,6 +375,8 @@ export const UpdateProgramNoteBody = z.strictObject({
   done: z.boolean(),
   /** Of a question. */
   answer: text(L.answerChars).nullable().default(null),
+  /** `doneAt` of the note as the person saw it. When somebody settled it or asked again since, the answer is 409 and theirs stays. */
+  seenDoneAt: Timestamp.nullable().optional(),
 })
 export type UpdateProgramNoteBody = z.input<typeof UpdateProgramNoteBody>
 

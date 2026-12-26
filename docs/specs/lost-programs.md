@@ -123,10 +123,10 @@ All below `/api/v1/orgs/:orgId/spec-projects/:projectId/lost-programs`, for a pe
 | --- | --- | --- |
 | `GET /`, `GET /:programId` | `specs.project.view` | The programs; one with its screens, tried values, list, notes, session and document |
 | `POST /`, `PATCH /:programId`, `DELETE /:programId` | `specs.document.edit` | 409 `conflict` with `name_taken`, `production_address` or `not_a_test_system` |
-| `POST /:programId/screens`, `PATCH` and `DELETE …/screens/:screenId` | `specs.document.edit` | A screen; a change names the `version` it was read in (409 `version_conflict`) |
+| `POST /:programId/screens`, `PATCH` and `DELETE …/screens/:screenId` | `specs.document.edit` | A screen; a change names the `version` it was read in (409 `version_conflict`). 409 `conflict` with `screen_name_taken` |
 | `POST …/screens/:screenId/accept` | `specs.document.edit` | 409 `session_running` while something is not compared yet, `screen_empty` when nothing is left |
 | `POST …/screens/:screenId/tries`, `DELETE …/tries/:tryId` | `specs.document.edit` | A tried value |
-| `POST …/notes`, `PATCH` and `DELETE …/notes/:noteId` | `specs.document.edit` | A wish, a question with its answer, an entry that was set aside |
+| `POST …/notes`, `PATCH` and `DELETE …/notes/:noteId` | `specs.document.edit` | A wish, a question with its answer, an entry that was set aside. With `seenDoneAt`, what somebody else answered meanwhile stays (409 `version_conflict`) |
 | `POST …/session`, `POST …/session/stop` | `specs.document.edit` | Starts and stops the agent |
 | `POST …/document` | `specs.document.edit` | Writes the document, or suggests what is new; 409 `nothing_new` |
 
