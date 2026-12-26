@@ -284,7 +284,10 @@ export function bugDraft(groups: readonly RunGroup[], t: Words): { title: string
   const title = groups.length === 1 ? kindName(first!, t) : t('specs.parityRuns.bug.titleMany', { field: first!.field, count: groups.length, formatted: formatNumber(groups.length) })
   const about = groups.map((g) => {
     const where = groupWords(g, t)
-    return `- ${t('specs.parityRuns.bug.line', { name: kindName(g, t), rows: formatNumber(g.rows), cases: formatNumber(g.cases) })}${where ? `, ${where}` : ''}`
+    const line = `- ${t('specs.parityRuns.bug.line', { name: kindName(g, t), rows: formatNumber(g.rows), cases: formatNumber(g.cases) })}${where ? `, ${where}` : ''}`
+    // the suggestion goes with the decision: the evidence the agent found stays in the bug, unless the person takes it out
+    const why = g.suggestion?.state === 'new_wrong' ? g.suggestion.reason.replace(/\s+/g, ' ') : null
+    return why ? `${line}\n  ${t('specs.parityRuns.bug.suggested', { reason: why })}` : line
   })
   return { title: title.slice(0, TEST_BUG_LIMITS.titleChars), description: [t('specs.parityRuns.bug.intro'), '', ...about].join('\n').slice(0, TEST_BUG_LIMITS.descriptionChars) }
 }

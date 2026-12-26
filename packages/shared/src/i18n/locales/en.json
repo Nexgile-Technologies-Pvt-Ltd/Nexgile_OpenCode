@@ -19709,6 +19709,7 @@
   "specs.parityRuns.bug.new": "File a new bug",
   "specs.parityRuns.bug.number": "Number of the bug",
   "specs.parityRuns.bug.numberWrong": "Enter a number such as BUG-12.",
+  "specs.parityRuns.bug.suggested": "The agent found: {{reason}}",
   "specs.parityRuns.bug.title": "Title",
   "specs.parityRuns.bug.titleMany_one": "{{field}}: {{formatted}} kind of difference from the old system",
   "specs.parityRuns.bug.titleMany_other": "{{field}}: {{formatted}} kinds of differences from the old system",

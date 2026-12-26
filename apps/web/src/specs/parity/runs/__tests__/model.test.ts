@@ -63,6 +63,10 @@ describe('in words', () => {
     expect(one.title).toBe('Shipping cost, old 4.90, new 0.00')
     expect(one.description).toContain('- Shipping cost, old 4.90, new 0.00: 48 differences in 48 cases, all in group AT')
     expect(bugDraft([group(), group()], t).title).toBe('Shipping cost: 2 kinds of differences from the old system')
+    // what the agent found goes with the decision, so the bug keeps it; a suggestion of another decision is no part of it
+    const why = { state: 'new_wrong' as const, reason: 'The new system rounds each line,\nREQ-BIL-003.', itemId: null, at: '2026-12-18T09:00:00.000Z' }
+    expect(bugDraft([group({ suggestion: why })], t).description).toEndWith('all in group AT\n  The agent found: The new system rounds each line, REQ-BIL-003.')
+    expect(bugDraft([group({ suggestion: { ...why, state: 'old_wrong' } })], t).description).toBe(one.description)
     const long = group({ field: 'F'.repeat(120), pattern: { kind: 'pair', old: 'o'.repeat(200), new: 'n'.repeat(200) } })
     expect(bugDraft([long], t).title.length).toBeLessThanOrEqual(TEST_BUG_LIMITS.titleChars)
   })

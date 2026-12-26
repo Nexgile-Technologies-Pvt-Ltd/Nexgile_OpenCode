@@ -113,7 +113,8 @@ expected differences, looks for the evidence in the rules of both systems, and s
 `propose_difference_reasons` ([mcp.md](mcp.md)). It gets no key of a case.
 
 A suggestion stands beside the kind, marked as the agent's, and in the form of the decision. **It decides nothing**: a person
-does. It goes once somebody decides.
+does. It goes once somebody decides; what the agent found is written into the new bug's description or the note, where the person can
+change it.
 
 ## Who may what
 
