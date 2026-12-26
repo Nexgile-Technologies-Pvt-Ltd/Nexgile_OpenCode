@@ -134,7 +134,7 @@ import {
 } from './approval-policy.ts'
 import { forgetPersonInTemplates, newSpecPolicy } from './approval-templates.ts'
 import { approverOf, belongsTo, deputyMayApprove, deputyNeeds, ROLE_RANK, roleMayApprove, sourceMayApprove, type Acting, type ApprovingRole, type Who } from './approver-rules.ts'
-import { combineRoles, effectiveRole, findLiveProject, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
+import { combineRoles, effectiveAccess, effectiveRole, findLiveProject, specsCheckOf, type SpecsActor, type SpecsCheck, type SpecsRole } from './authz.ts'
 import { offDocumentMaterialized, onDocumentMaterialized, runMaterializedHandlers, type DocumentMaterialized } from './collab/materialize.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { writeDocumentVersion } from './collab/versions.ts'
@@ -260,8 +260,10 @@ async function roleOn(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, projectId: s
 
 /** Who somebody is for an approval of `phase`: their project role, or a guest who was invited to approve its document. */
 async function approvingRoleOn(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, spec: Pick<SpecPolicyRef, 'id' | 'projectId'>, phase: SpecPhase): Promise<ApprovingRole | null> {
-  const role = await roleOn(tx, actor, spec.projectId)
-  if (role) return role
+  const project = await findLiveProject(tx, spec.projectId)
+  const access = project ? await effectiveAccess(tx, actor, project) : null
+  // SGN-10: a guest's role on the whole project does not approve, nor does it stand in the way of the spec they were given to approve beside it
+  if (access?.role && !access.guest) return access.role
   const guests = await guestApprovers(tx, spec.id, actor.userId)
   return guests.some((g) => g.phases.has(phase)) ? 'guest' : null
 }

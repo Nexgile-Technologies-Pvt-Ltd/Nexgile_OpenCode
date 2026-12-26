@@ -808,6 +808,26 @@ describe('approving', () => {
     expect((await approveAs(guest, doc)).body).toMatchObject({ approval: 'approved' })
   })
 
+  test('a role on the whole project beside it takes nothing from an Approver: approve, take back, send back', async () => {
+    for (const role of ['viewer', 'commenter', 'editor'] as const) {
+      const s = await newSpec()
+      const doc = s.docs.requirements!
+      const guest = await newGuest(s, { specId: s.id, role: 'approver' }, { name: 'Tom Two' })
+      const both = await w.call(P.lead, 'POST', guestsOf(s), { email: guest.email, role, wholeProject: true, endsOn: new Date(w.clock.now + 30 * DAY).toISOString().slice(0, 10) })
+      expect({ status: both.status, text: both.status === 201 ? '' : both.text }).toEqual({ status: 201, text: '' })
+      // without steps
+      expect((await policy(s, { required: 2 })).status).toBe(200)
+      expect(await one(guest, doc)).toMatchObject({ approval: 'turn' })
+      expect(errorOf(await approveAs(guest, doc))).toMatchObject({ status: 200 })
+      expect(errorOf(await w.call(guest, 'POST', `${org()}/guest/documents/${doc}/withdraw-approval`))).toMatchObject({ status: 200 })
+      // and in a step that names them
+      expect((await policy(s, stepsFor(step('customer', 'Customer', 1, guest), step('product', 'Product', 2, P.lead)))).status).toBe(200)
+      expect(await one(guest, doc)).toMatchObject({ approval: 'turn', signing: { steps: [{ id: 'customer' }], maySendBack: true } })
+      expect(errorOf(await w.call(guest, 'POST', `${org()}/guest/documents/${doc}/send-back`, { reason: 'The price is missing' }))).toMatchObject({ status: 200 })
+      expect((await approvalsOf(s)).history).toMatchObject({ sendBacks: [{ sentByName: 'Tom Two', guest: { domain: 'client.test' } }] })
+    }
+  })
+
   test('a deputy approved before them: the guest reads both names, and no id of either', async () => {
     const s = await newSpec()
     const doc = s.docs.requirements!
