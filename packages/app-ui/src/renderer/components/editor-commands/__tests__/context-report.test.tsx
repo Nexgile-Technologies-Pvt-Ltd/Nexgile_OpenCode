@@ -21,7 +21,7 @@ setupI18n([initReactI18next])
 
 type Report = React.ComponentProps<typeof ContextReport>['data']
 const zeros = { limitTokens: null, compacted: false, categories: [{ id: 'messages', tokens: 0 }, { id: 'tool-calls', tokens: 0 }] }
-const draw = (data: object) => renderToStaticMarkup(<ContextReport data={{ ...zeros, ...data } as Report} onCompact={() => {}} />)
+const draw = (data: object) => renderToStaticMarkup(<ContextReport data={{ ...zeros, ...data } as unknown as Report} onCompact={() => {}} />)
 
 describe('ContextReport', () => {
   it('says only that nothing is known yet while the chat has no message', () => {
