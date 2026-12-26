@@ -89,7 +89,8 @@ export async function knownVersion(tx: OrgTx, projectId: string, version: number
 // ── projects ─────────────────────────────────────────────────────────────────
 
 export async function createProject(
-  env: StudioEnv, tx: OrgTx, actor: StudioActor, input: { title: string; description: string; files: readonly StudioFileInput[]; message: string }, madeBy: StudioMadeBy = 'person',
+  env: StudioEnv, tx: OrgTx, actor: StudioActor, input: { title: string; description: string; files: readonly StudioFileInput[]; message: string },
+  { writtenBy = [], copiedFrom }: { /** Everybody beside `actor` whose words these files bring in, as in `saveVersion`. */ writtenBy?: ReadonlyArray<string | null>; copiedFrom?: { projectId: string; version: number } } = {},
 ): Promise<StudioProject> {
   const { files } = await readSent(input.files, [])
   const size = checkPackage(new Map(files.map((file) => [file.path, file])))
@@ -98,10 +99,10 @@ export async function createProject(
   const at = new Date(env.now())
   await insertProject(tx, { id, title: input.title, description: input.description, userId: actor.userId, at }, size)
   await insertVersion(tx, id, {
-    version: 1, madeBy, createdBy: actor.userId, createdAt: at, message: input.message, basedOn: null, joined: false, restoredFrom: null, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: size.count,
+    version: 1, madeBy: 'person', writtenBy, createdBy: actor.userId, createdAt: at, message: input.message, basedOn: null, joined: false, restoredFrom: null, fileCount: size.count, sizeBytes: size.sizeBytes, changedCount: size.count,
   })
   await writeFiles(tx, id, 1, [], files)
-  await record(env, tx, actor, 'studio.project.created', id, { files: size.count, sizeBytes: size.sizeBytes })
+  await record(env, tx, actor, 'studio.project.created', id, { files: size.count, sizeBytes: size.sizeBytes, ...(copiedFrom && { copiedFrom }) })
   return projectJson((await findProject(tx, id))!)
 }
 

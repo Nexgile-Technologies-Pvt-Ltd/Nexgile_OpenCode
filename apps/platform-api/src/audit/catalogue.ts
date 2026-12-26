@@ -5882,9 +5882,9 @@ export const AUDIT_ACTIONS = {
   // STU-2: Studio's projects (ids, numbers of versions and counts; never a title, a path or a text of the package).
   'studio.project.created': {
     targetType: 'studio_project',
-    details: z.strictObject({ files: Count, sizeBytes: Bytes }),
-    description: 'A person made a project in Studio, empty or with the files of its first version.',
-    sample: { files: 12, sizeBytes: 48_211 },
+    details: z.strictObject({ files: Count, sizeBytes: Bytes, copiedFrom: z.strictObject({ projectId: Uuid, version: Count }).optional() }),
+    description: 'A person made a project in Studio, empty, with the files of its first version, or as a copy of a version of another project (`copiedFrom`).',
+    sample: { files: 12, sizeBytes: 48_211, copiedFrom: { projectId: '0192f0c1-1111-7000-8000-000000000001', version: 7 } },
   },
   'studio.project.described': {
     targetType: 'studio_project',

@@ -14,6 +14,7 @@ import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../shell/__tests__/fake-fetch'
 import { SpaceWording } from '../../shell/space-wording'
 import { StudioHomeStore } from '../home-store'
+import { DeletedList, DeletedProjects } from '../project/DeletedProjects'
 import { matchStudioRoute, studioPath, studioProjectPath, studioSearchPath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import { StudioHomeView, type StudioHomeViewProps } from '../StudioHomePage'
@@ -150,6 +151,53 @@ describe('studioProblem', () => {
     expect(key(500, 'internal')).toEqual({ key: 'web.common.unexpected' })
     expect(key(401, 'unauthenticated').silent).toBe(true)
     expect(studioProblem(new Error('x'))).toEqual({ key: 'web.common.unexpected' })
+  })
+})
+
+describe('the limits (#1684)', () => {
+  /** Each limit of Studio that a person can reach, and the words that say what they can do now. */
+  const WAYS_ON: Record<string, string> = {
+    'studio.errors.projectLimit': 'choose Project, Delete the project', 'studio.errors.projectLimit_personalSpace': 'choose Project, Delete the project',
+    'studio.errors.versionLimit': 'choose Project, New project from this one', 'studio.errors.storageLimit': 'choose Project, New project from this one',
+    'studio.errors.fileLimit': 'Delete files', 'studio.errors.packageSize': 'Delete files', 'studio.errors.hasReleases': 'Take back its releases first',
+    'studio.errors.runtimeLimit': 'Remove one', 'studio.errors.runtimeLimit_personalSpace': 'Remove one',
+    'studio.code.newFile.most': 'Delete one', 'studio.code.newFile.mostFiles': 'Delete one', 'studio.canvas.leftOut_other': 'Move some steps',
+    'studio.map.refused.limit': 'First take out some', 'studio.tables.columns.full': 'Take one out first',
+    'studio.tests.refused.sets': 'Delete one first', 'studio.tests.refused.cases': 'Keep fewer', 'studio.tests.refused.bytes': 'Keep fewer', 'studio.tests.refused.fileSize': 'Split it', 'studio.tests.file.tooLarge': 'Split it',
+    'studio.try.input.fileTooLarge': 'Take a smaller file', 'studio.try.refused.tooLarge': 'Take a smaller file', 'studio.try.refused.answerTooLarge': 'Give only what the step asks for', 'studio.try.refused.mostAnswers': 'Start a new try',
+    'studio.try.refused.oursDay': 'Go on later', 'studio.try.refused.oursOpen': 'Wait for one',
+    'studio.releases.refused.tooLarge': 'Choose the JSON file', 'studio.releases.refused.tooLong': 'Make its largest files smaller',
+    'studio.assistant.errors.chats': 'Delete one', 'studio.assistant.errors.chatFull': 'Start a new one', 'studio.assistant.errors.dayAnswers': 'You can go on from', 'studio.assistant.errors.tooLarge': 'Make the change by hand',
+    'studio.assistant.documents.errors.tooMany': 'Remove one', 'studio.assistant.documents.errors.chars': 'Leave one out', 'studio.assistant.documents.errors.size': 'Attach only the part',
+  }
+  test('each says what a person can do, and names no button that is not there', () => {
+    for (const [key, words] of Object.entries(WAYS_ON)) expect(i18n.t(key), key).toContain(words)
+    expect([i18n.t('studio.project.menu'), i18n.t('studio.project.delete.menu'), i18n.t('studio.project.copy.heading')]).toEqual(['Project', 'Delete the project', 'New project from this one'])
+  })
+  test('what the service calls them leads to these sentences', () => {
+    for (const [limit, key] of Object.entries({
+      studio_projects_per_org: 'projectLimit', studio_runtimes_per_org: 'runtimeLimit', studio_versions_per_project: 'versionLimit', studio_stored_bytes: 'storageLimit', studio_files_per_package: 'fileLimit', studio_package_bytes: 'packageSize',
+    })) expect(studioProblem({ status: 422, code: 'limit_reached', details: { limit, max: 7 } })).toEqual({ key: `studio.errors.${key}`, values: { max: 7 } })
+    expect(studioProblem({ status: 409, code: 'conflict', details: { reason: 'has_releases' } })).toEqual({ key: 'studio.errors.hasReleases' })
+  })
+})
+
+describe('the deleted projects', () => {
+  const list = (projects: StudioProject[]) => renderToStaticMarkup(<I18nextProvider i18n={i18n}><DeletedList projects={projects} orgSlug="a b" /></I18nextProvider>)
+  test('are a list that is closed at first, for whoever may bring one back', () => {
+    const deleted = <DeletedProjects client={createWebPlatformClient({ onUnauthorized: () => {} })} orgId={IDS.acme} orgSlug="acme-dev" />
+    const html = render({ snapshot: ready(homeOf('editor')), deleted })
+    expect(html).toMatch(/<button type="button" aria-expanded="false"[^>]*>.*Deleted projects<\/button>/)
+    expect(render({ snapshot: ready(homeOf('viewer')), deleted })).not.toContain('Deleted projects')
+  })
+  test('each one leads to its page, and says who deleted it and until when it can be brought back', () => {
+    const deleted = { at: AT, by: PERSON, goneAt: '2027-01-19T08:00:00.000Z' }
+    const html = list([{ ...PROJECT, title: 'Refund <b>', deleted }, { ...PROJECT, id: IDS.beta, deleted: { ...deleted, by: { id: IDS.user, name: null } } }])
+    expect(html).toContain('data-deleted-projects="2"')
+    expect(html).toContain(`href="/o/a%20b/studio/projects/${IDS.created}"`)
+    expect(html).toContain('Refund &lt;b&gt;')
+    expect(textOf(html)).toMatch(/Olivia Owner deleted it.*brought back until .*2027/)
+    expect(textOf(list([]))).toContain('No project was deleted in the last 30 days.')
   })
 })
 

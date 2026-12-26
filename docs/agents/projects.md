@@ -9,6 +9,10 @@ between two of them](versions-page.md), and [its folder in Git](git.md#the-page)
 The start page of Studio lists the projects, the one that was changed last first. From six projects on there is **Find a project**: it shows those
 with all of the words in the name or the description, and the words stand in the address (`/o/<organisation>/studio?search=refund`).
 
+**Project**, beside the name, holds what a person does with the project as a whole: its name and description, [a new project from this
+one](#a-new-project-from-this-one), and [deleting it](#deleting). A Viewer does not have this menu. **Deleted projects**, below the list on the
+start page, shows those that can still be brought back.
+
 The code is in `apps/platform-api/src/studio/projects`, the schemas are in `packages/platform-client/src/schemas/studio-projects.ts`, and
 the names come from [ADR 0033](../adr/0033-studio-runtime-and-adk.md).
 
@@ -73,6 +77,21 @@ of the [second person](studio-releases.md#the-second-person) holds for it as bef
 The audit log says how many versions went, how many are left and how many bytes it freed (`studio.versions.put_together`). A request for a
 version that went answers 404 with `reason: put_together` and the version that has its changes now (`into`). A page that was open all the
 time loses nothing: its save answers 409 `same_place_changed` with every file that is different, and the page joins it with its own copy.
+
+## A new project from this one
+
+**Project → New project from this one** makes a project whose first version has the files of the version that the page shows. It is the way on for
+a project that has no room for another version, and for a second agent that begins like the first one. Everything else stays where it is: the
+versions before, the releases, the test sets, the tries, the chats and the connection to Git. Two rules go along, so that a copy is no way around
+the [second person](studio-releases.md#the-second-person):
+
+- **Who wrote it.** Everybody who changed the files since the last release that was signed up to this version counts as an author of the first version of
+  the new project, and cannot approve its first release. Without a release of the old project that is everybody who changed it. An author whom nobody
+  knows any more stays an unknown author.
+- **Who approved the map.** The approvals of the [business map](map-review.md) stay in the old project: they were given there. The release page of the new one asks
+  for them again.
+
+The audit log says from which project and version a copy is (`copiedFrom`).
 
 ## What can be saved
 
@@ -149,7 +168,7 @@ project of another organisation answers 404. As long as the switch `studio.enabl
 | Route | What it does |
 | --- | --- |
 | `GET /` | the projects, the one changed last first; `?deleted=true` lists those that can be brought back |
-| `POST /` | makes a project, empty or with `files`; version 1 |
+| `POST /` | makes a project, empty, with `files`, or with the files of a version of another project (`from`: `projectId`, `version`); version 1 |
 | `GET`, `PATCH`, `DELETE /:projectId` | the project; its title and description; deletes it |
 | `POST /:projectId/bring-back` | brings a deleted project back |
 | `GET /:projectId/versions` | the versions, the newest first; `limit` (up to 500) and `before` |
@@ -202,7 +221,8 @@ changed it.
 ## Limits
 
 500 projects in an organisation, 5,000 versions of a project ([room for more](#room-for-new-versions)), 2,000 files and 20 MB in a package, 1 MB in a file, and 500 MB for all versions
-of a project together. [Limits](../cloud/limits.md#studio) has the answers.
+of a project together. [Limits](../cloud/limits.md#studio) has the answers. Each message says what a person can do: delete files that nobody needs, go
+on in [a new project from this one](#a-new-project-from-this-one), or [delete](#deleting) one of 500 projects.
 
 ## Deleting
 

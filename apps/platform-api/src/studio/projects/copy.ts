@@ -1,0 +1,21 @@
+/**
+ * A new project from a version of another one (#1684): for a project that has as many versions as it can have, and for whoever wants to
+ * change a process without touching the one that works. It begins with the files alone. Releases, tests, tries and chats stay where they are,
+ * and what stands in the business map of the package has to be approved here again.
+ *
+ * Whoever makes the copy did not write its words. So everybody who changed the files since the last release of the first project counts as a
+ * writer of version 1, and none of them can approve the release of the copy (STU-8).
+ */
+import type { OrgTx } from '@nexgile/db'
+import type { StudioProject } from '@nexgile/platform-client'
+import { writersSinceRelease } from '../releases/service.ts'
+import { createProject, knownVersion, openProject, type StudioActor, type StudioEnv } from './service.ts'
+import { readFiles } from './store.ts'
+
+export async function copyProject(env: StudioEnv, tx: OrgTx, actor: StudioActor, from: { projectId: string; version: number }, about: { title: string; description: string; message: string }): Promise<StudioProject> {
+  await openProject(tx, from.projectId)
+  await knownVersion(tx, from.projectId, from.version)
+  const files = (await readFiles(tx, from.projectId, from.version)).map(({ path, content }) => ({ path, content }))
+  const writtenBy = await writersSinceRelease(tx, from.projectId, from.version)
+  return createProject(env, tx, actor, { ...about, files }, { writtenBy, copiedFrom: from })
+}

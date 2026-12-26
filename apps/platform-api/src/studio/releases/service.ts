@@ -28,7 +28,7 @@ import { filesOf, person, readFiles, type ProjectRow } from '../projects/store.t
 import { releaseApprovalOf, requireSecondPerson } from '../rights.ts'
 import { releasesChanged } from '../runtimes/releases.ts'
 import { casesAsTests } from '../tests/service.ts'
-import { changesSinceRelease } from './editors.ts'
+import { changesSinceRelease, type Change } from './editors.ts'
 import { refuseStep, type ReleaseEnv } from './env.ts'
 import { signWith } from './keys.ts'
 import { missingFor, needsFor, type ReleaseFacts } from './needs.ts'
@@ -69,10 +69,20 @@ interface Editors {
   before: Published | null
 }
 
+/** What nobody has released yet up to this version, with who wrote it. Null: somebody nobody knows any more. */
+const changesOf = async (tx: OrgTx, projectId: string, upTo: number, published: readonly Published[]): Promise<Change[]> =>
+  changesSinceRelease(await changedBy(tx, projectId, upTo), published.map(({ projectVersion }) => projectVersion), upTo, await cameBack(tx, projectId, upTo))
+
+const publishedUpTo = async (tx: OrgTx, projectId: string, upTo: number): Promise<Published[]> => (await publishedOf(tx, projectId)).filter(({ projectVersion }) => projectVersion <= upTo)
+
+/** Whose words this version holds that no second person has released yet: they go with a copy of it (`projects/copy.ts`). */
+export const writersSinceRelease = async (tx: OrgTx, projectId: string, version: number): Promise<Array<string | null>> =>
+  [...new Set((await changesOf(tx, projectId, version, await publishedUpTo(tx, projectId, version))).map(({ userId }) => userId))]
+
 /** Who changed something up to this version since the last release that is still published. */
 async function editorsOf(tx: OrgTx, projectId: string, upTo: number): Promise<Editors> {
-  const published = (await publishedOf(tx, projectId)).filter(({ projectVersion }) => projectVersion <= upTo)
-  const changes = changesSinceRelease(await changedBy(tx, projectId, upTo), published.map(({ projectVersion }) => projectVersion), upTo, await cameBack(tx, projectId, upTo))
+  const published = await publishedUpTo(tx, projectId, upTo)
+  const changes = await changesOf(tx, projectId, upTo, published)
   const by = Map.groupBy(changes, ({ userId }) => userId)
   const unknown = (by.get(null) ?? []).map(({ version }) => version)
   by.delete(null)

@@ -44,6 +44,7 @@ export function studioProblem(error: unknown): StudioProblem {
   if (code === 'rate_limited' || status === 429) return { key: 'web.common.rateLimited', values: { seconds: retryAfterOf(error) } }
   if (code === 'forbidden' || status === 403) return { key: 'studio.errors.notAllowed' }
   if (reasonOf(error) === 'put_together') return { key: 'studio.errors.putTogether', values: { version: detailNumber(error, 'into') ?? '' } }
+  if (reasonOf(error) === 'has_releases') return { key: 'studio.errors.hasReleases' }
   if (code === 'not_found' || status === 404) return { key: 'studio.errors.gone' }
   const limit = code === 'limit_reached' ? LIMITS[detailString(error, 'limit') ?? ''] : undefined
   if (limit) return { key: limit, values: { max: detailNumber(error, 'max') ?? '' } }
