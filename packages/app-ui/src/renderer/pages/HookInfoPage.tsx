@@ -20,10 +20,11 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Info_Alert, Info_Badge, Info_Page, Info_Section, Info_Table } from '@/components/info'
 import { HookFormDialog } from '@/components/hooks-panel/HookFormDialog'
-import { hookActionTypeName, hookEventLabel, hookMatcherText } from '@/components/hooks-panel/hook-format'
+import { hookActionTypeName, hookEventLabel, hookFileOpens, hookMatcherText } from '@/components/hooks-panel/hook-format'
 import { formatShortRelativeTime } from '@/components/automations/utils'
 import { navigate, routes } from '@/lib/navigate'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { useSharedWorkspace } from '@/host'
 import { canHookTriggerBlock, canHookTriggerConfirm, hookRunRecordOutcome, type HookRunOutcome, type HookRunRecord } from '@nexgile/shared/hooks/types'
 import type { HookDetailResult, HookScope } from '../../shared/types'
 
@@ -99,8 +100,7 @@ function RunOutput({ run }: { run: HookRunRecord }) {
 export default function HookInfoPage({ scope, hookId, workspaceId, workingDirectory }: HookInfoPageProps) {
   const { t } = useTranslation()
   const { onOpenFile } = useAppShellContext()
-  // Every workspace is local (issue #7), so the files can always be opened here
-  const canOpenLocally = true
+  const canOpenFile = hookFileOpens(scope, useSharedWorkspace())
   const [detail, setDetail] = useState<HookDetailResult | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -180,7 +180,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
 
   const filePath = loaded?.filePath ?? detail?.issue?.filePath
   const handleOpenFile = () => {
-    if (!filePath || !canOpenLocally) return
+    if (!filePath || !canOpenFile) return
     onOpenFile(filePath)
   }
 
@@ -403,7 +403,7 @@ export default function HookInfoPage({ scope, hookId, workspaceId, workingDirect
             title={t('hooks.detail.file')}
             actions={
               <div className="flex items-center gap-1">
-                {canOpenLocally && filePath && (
+                {canOpenFile && filePath && (
                   <Button size="sm" variant="ghost" onClick={handleOpenFile}>{t('hooks.detail.openFile')}</Button>
                 )}
                 {confirmDelete ? (

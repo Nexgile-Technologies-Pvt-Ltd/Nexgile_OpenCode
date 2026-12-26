@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test'
 import { HOOK_TRIGGERS } from '@nexgile/shared/hooks/types'
-import { confirmOptionValue, confirmOptionsText, hookActionTypeName, hookEventLabel, hookTriggerHint, parseConfirmOptionsField, triggerTakesMatcher } from '../hook-format'
+import { confirmOptionValue, confirmOptionsText, hookActionTypeName, hookEventLabel, hookFileOpens, hookTriggerHint, parseConfirmOptionsField, triggerTakesMatcher } from '../hook-format'
 
 describe('confirm options field (E7-5)', () => {
   it('parses labels, Label=value pairs and drops duplicates', () => {
@@ -54,5 +54,15 @@ describe('hook vocabulary (NAM-03)', () => {
   it('names actions as hooks.json types', () => {
     expect(hookActionTypeName('shell')).toBe('command')
     expect(hookActionTypeName('agent')).toBe('agent')
+  })
+})
+
+describe('the file of a hook', () => {
+  it('opens wherever the app runs on the computer of the person', () => {
+    expect((['project', 'global', 'automation'] as const).map(scope => hookFileOpens(scope, false))).toEqual([true, true, true])
+  })
+
+  it('opens in a cloud workspace only when it is in the folder: the runner refuses its own settings files', () => {
+    expect((['project', 'global', 'automation'] as const).map(scope => hookFileOpens(scope, true))).toEqual([true, false, false])
   })
 })

@@ -10,6 +10,7 @@ import {
   type HookConfirmOption,
   type HookTrigger,
 } from '@nexgile/shared/hooks/types'
+import type { HookScope } from '../../../shared/types'
 
 /**
  * The older trigger's own label ("Prompt Submit", "Manual", …). Only for
@@ -94,4 +95,12 @@ export function parseConfirmOptionsField(text: string): HookConfirmOption[] {
 /** Confirm options as the form's one-line field (the value is left out when it is the default). */
 export function confirmOptionsText(options: HookConfirmOption[] | undefined): string {
   return (options ?? []).map(o => (o.value === confirmOptionValue(o.label) ? o.label : `${o.label}=${o.value}`)).join(', ')
+}
+
+/**
+ * Whether the file of a hook opens in the editor. A cloud workspace's runner keeps its own settings files (the global
+ * hooks and the automations) to itself: only a file of the folder opens there.
+ */
+export function hookFileOpens(scope: HookScope, sharedWorkspace: boolean): boolean {
+  return !sharedWorkspace || scope === 'project'
 }

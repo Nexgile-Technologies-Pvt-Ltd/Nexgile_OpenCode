@@ -43,7 +43,7 @@ import type { HooksSettingsPatch, HooksSettingsState } from '@nexgile/shared/pro
 import { useHooksList } from '@/components/hooks-panel/useHooksList'
 import { useHookTrust } from '@/components/hooks-panel/useHookTrust'
 import { HookReviewDialog } from '@/components/hooks-panel/HookReviewDialog'
-import { hookEventLabel } from '@/components/hooks-panel/hook-format'
+import { hookEventLabel, hookFileOpens } from '@/components/hooks-panel/hook-format'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -92,7 +92,6 @@ export default function HooksSettingsPage() {
   const workingDirectory = activeSessionWorkingDirectory ?? session?.workingDirectory
   const workspaceId = activeWorkspaceId ?? undefined
   const { data, reload } = useHooksList(workspaceId, workingDirectory)
-  // A cloud workspace's runner keeps its own settings files to itself: only the folder's file opens there
   const sharedWorkspace = useSharedWorkspace()
   const { data: trustData, reload: reloadTrust } = useHookTrust(workspaceId, workingDirectory)
   const [pending, setPending] = useState<Partial<HooksSettingsState>>({})
@@ -272,7 +271,7 @@ export default function HooksSettingsPage() {
                 onClick={() => { void refresh() }}
               />
             )}
-            {(list.length > 0 || issues.length > 0) && !(sharedWorkspace && scope === 'global') && (
+            {(list.length > 0 || issues.length > 0) && hookFileOpens(scope, sharedWorkspace) && (
               <IconButton
                 aria-label={t(`settings.hooks.edit.${scope}`)}
                 title={t(`settings.hooks.edit.${scope}`)}
