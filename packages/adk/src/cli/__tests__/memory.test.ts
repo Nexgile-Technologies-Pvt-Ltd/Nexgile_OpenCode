@@ -27,7 +27,7 @@ test('a folder, the same folder after a change, another folder and an archive', 
   const second = await openPackage('a', around)
   expect(others(first.files, second.files)).toEqual([ACTION])
   const { package: now } = checkFolder(second)
-  expect([read!.actions['book-refund']!.limit!.max, now!.actions['book-refund']!.limit!.max]).toEqual(['5000.00', '8000.00'])
+  expect([read!.actions['book-refund']!.limit, now!.actions['book-refund']!.limit]).toMatchObject([{ max: '5000.00' }, { max: '8000.00' }])
   expect(Object.entries(now!.rules).every(([id, rule]) => rule === read!.rules[id])).toBe(true)
 
   const other = await readSide('b', around)
