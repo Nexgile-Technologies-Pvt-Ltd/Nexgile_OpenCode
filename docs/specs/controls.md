@@ -104,7 +104,8 @@ A standard often holds for many projects. The Owners and Admins of the organisat
 projects use it.
 
 - **The list** (its name, version, controls, their kind and title) is changed by the organisation's Owners and Admins only, not by a project that
-  uses it. Every member of the organisation reads it.
+  uses it. Every member of the organisation reads it. So its files are ones that count in every project: the dialog does not offer a file of a
+  source that is [shared with some projects only](share-a-source.md).
 - **Each project** has its own answers, requirements and proofs for it, which the project's people change as always. So a control
   used by three projects has three states.
 - **The organisation's state** of a control is the weakest one of the projects it is relevant for: proved only when it is

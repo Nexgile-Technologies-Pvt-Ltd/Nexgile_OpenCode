@@ -92,6 +92,10 @@ describe('what can be chosen', () => {
     expect(calls.map((c) => c.input.query?.query)).toEqual(['policy', 'policy'])
     // SRC-8: of the organisation's files only those that count in this project
     expect(calls.map((c) => [c.id, c.input.query?.inProject])).toEqual([['specs.knowledge.project.list', undefined], ['specs.knowledge.org.list', PROJECT]])
+    // for a list of the organisation, which every project may use: only those that count in all of them (#1692)
+    calls.length = 0
+    await fileChoices(client, { orgId: ORG, projectId: null }, '', t)
+    expect(calls.map((c) => [c.id, c.input.query?.inProject])).toEqual([['specs.knowledge.org.list', 'every']])
     answers['specs.knowledge.project.list'] = new Error('down')
     expect((await fileChoices(client, at, '', t)).items.map((f) => f.id)).toEqual(['c'])
     answers['specs.knowledge.org.list'] = new Error('down')

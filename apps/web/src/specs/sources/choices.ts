@@ -68,14 +68,14 @@ async function filesThatFit(read: (page: { limit: number; cursor?: string }) => 
   return { items: items.slice(0, PER_LIST), more: cursor !== null || items.length > PER_LIST }
 }
 
-/** The Ready files whose name holds `query`, the project's before the organisation's. One list that fails leaves the other; both failing is a failure. `accept`: only these files. */
+/** The Ready files whose name holds `query`, the project's before the organisation's. One list that fails leaves the other; both failing is a failure. Without a project: only the organisation's files that count in every one. `accept`: only these files. */
 export async function fileChoices(client: SourcesClient, at: { orgId: string; projectId: string | null }, query: string, t: Translate, accept: (file: KnowledgeFile) => boolean = () => true): Promise<Choices<FileChoice>> {
   const q = query.trim() ? { query: query.trim().slice(0, 200) } : {}
   const { orgId, projectId } = at
   const fits = (file: KnowledgeFile) => file.status === 'ready' && accept(file)
   const lists = await Promise.allSettled([
     ...(projectId === null ? [] : [filesThatFit((page) => client.call('specs.knowledge.project.list', { params: { orgId, projectId }, query: { ...page, ...q } }), fits)]),
-    filesThatFit((page) => client.call('specs.knowledge.org.list', { params: { orgId }, query: { ...page, ...(projectId === null ? {} : { inProject: projectId }), ...q } }), fits),
+    filesThatFit((page) => client.call('specs.knowledge.org.list', { params: { orgId }, query: { ...page, inProject: projectId ?? 'every', ...q } }), fits),
   ])
   const read = lists.flatMap((l) => (l.status === 'fulfilled' ? [l.value] : []))
   if (read.length === 0) throw (lists[0] as PromiseRejectedResult).reason

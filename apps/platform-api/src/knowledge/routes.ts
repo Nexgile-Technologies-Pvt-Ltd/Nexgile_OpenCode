@@ -265,7 +265,7 @@ export function knowledgeHandlers(deps: AppDeps): Handlers<R> {
       audit: null,
       async handle(ctx, { params, query }) {
         const { inProject } = query
-        if (inProject) {
+        if (inProject && inProject !== 'every') {
           if (!(await authorize(ctx, 'knowledge.read', { orgId: params.orgId, resource: projectFiles({ params: { orgId: params.orgId, projectId: inProject } }) })).allow) throw new ApiError('not_found')
           traceProject(ctx, inProject)
         }

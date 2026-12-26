@@ -1050,8 +1050,8 @@ export const KnowledgeListQuery = PageQuery.extend({
 export type KnowledgeListQuery = z.input<typeof KnowledgeListQuery>
 
 export const KnowledgeOrgListQuery = KnowledgeListQuery.extend({
-  /** SRC-8: only the files that count in this project: none of a source that is shared with other projects alone. */
-  inProject: Id.optional(),
+  /** SRC-8: only the files that count in this project, none of a source that is shared with other projects alone; `every`: in all of them, none of a source that is shared with some. */
+  inProject: z.union([Id, z.literal('every')]).optional(),
 })
 
 export const KnowledgeFilePage = Page(KnowledgeFile)

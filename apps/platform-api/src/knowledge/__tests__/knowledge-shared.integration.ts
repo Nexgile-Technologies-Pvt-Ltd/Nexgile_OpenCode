@@ -171,6 +171,8 @@ describe('one library for six projects', () => {
     const chosenFor = async (person: Person, query: string) => ((await w.call(person, 'GET', `${org()}/knowledge${query}`)).body.items as Array<{ name: string }>).map((f) => f.name)
     expect(await chosenFor(lead, '')).toEqual(['rules.md', 'travel.md'])
     expect([await chosenFor(lead, `?inProject=${team[0]!.id}`), await chosenFor(lead, `?inProject=${seventh().id}`)]).toEqual([['rules.md', 'travel.md'], ['rules.md']])
+    // for a list of the organisation, which every project may use: none of a source that some have and others not
+    expect([await chosenFor(lead, '?inProject=every'), await chosenFor(P.owner, '?inProject=every')]).toEqual([['rules.md'], ['rules.md']])
     expect(Object.keys(everyones.file)).toEqual(['rules'])
     expect((await w.call(lead, 'GET', `${org()}/knowledge?inProject=${team[1]!.id}`)).status).toBe(404)
   })

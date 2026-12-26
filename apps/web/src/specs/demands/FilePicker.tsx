@@ -13,7 +13,7 @@ export interface ChosenFile {
   name: string
 }
 
-/** `projectId` null: only the organisation's own files (SCP-7). */
+/** `projectId` null: only the organisation's own files that count in every project (SCP-7). */
 export function FilePicker({ client, orgId, projectId, files, limit, busy, fault, onFiles }: {
   client: Pick<DemandsClient, 'call'>
   orgId: string
