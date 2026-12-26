@@ -46,6 +46,7 @@ import {
   getHooksDir,
   isHookFileScope,
   listAutomationHookEntries,
+  editableHooks,
   listHooksJsonEntries,
   loadAllHooks,
   loadHook,
@@ -216,7 +217,7 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
   const listHooks = (workspaceId: string, workingDirectory?: string): HooksListResult => {
     const { workspace, projectRoot } = resolveHooksContext(workspaceId, workingDirectory)
     // The hooks.json-backed hooks (the older hook files move in first, MSH-20)
-    const { hooks, issues } = loadAllHooks(projectRoot, { workspaceRootPath: workspace.rootPath })
+    const { hooks: loaded, issues } = loadAllHooks(projectRoot, { workspaceRootPath: workspace.rootPath })
     const automations = listAutomationHookEntries(workspace.rootPath, projectRoot)
     let hooksJson: ReturnType<typeof listHooksJsonEntries> = []
     try {
@@ -224,6 +225,7 @@ export function registerHooksHandlers(server: RpcServer, deps: HandlerDeps): voi
     } catch (error) {
       log?.warn?.(`HOOKS_LIST: hooks.json hooks could not be listed: ${error instanceof Error ? error.message : String(error)}`)
     }
+    const hooks = editableHooks(loaded, hooksJson)
     const projectHooksDir = getHooksDir('project', projectRoot)
     const globalHooksDir = getHooksDir('global', projectRoot)
     // hooks.json lives in .nexgile/, Claude Code's settings files in .claude/

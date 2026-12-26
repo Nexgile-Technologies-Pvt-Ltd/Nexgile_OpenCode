@@ -7,7 +7,8 @@ import { afterAll, describe, expect, it } from 'bun:test';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { listHooksJsonEntries } from '../list.ts';
+import { editableHooks, listHooksJsonEntries } from '../list.ts';
+import { loadAllHooks } from '../storage.ts';
 import { addTrustedFolder, removeTrustedFolder } from '../../config/trusted-folders.ts';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'hooks-list-')));
@@ -30,5 +31,27 @@ describe('listHooksJsonEntries', () => {
     expect(byId['described-btc']).toMatchObject({ description: 'Runs the tests' });
     expect(byId['described-btc']!.name).toBeUndefined();
     expect(byId['bare-btc']!.name).toBeUndefined();
+  });
+});
+
+// Found in Settings → Hooks: a folder's hooks.json in Claude Code's format showed each of its hooks twice
+describe('editableHooks', () => {
+  const projectHooks = (content: object) => {
+    mkdirSync(join(root, '.nexgile'), { recursive: true });
+    writeFileSync(join(root, '.nexgile', 'hooks.json'), JSON.stringify(content));
+    addTrustedFolder(root);
+    const readOnly = listHooksJsonEntries(root).filter(entry => entry.scope === 'project');
+    const editable = editableHooks(loadAllHooks(root).hooks, readOnly).filter(hook => hook.scope === 'project');
+    return { readOnly: readOnly.map(entry => entry.id), editable: editable.map(hook => hook.id) };
+  };
+
+  it("leaves a hooks.json in Claude Code's format to the read-only rows", () => {
+    expect(projectHooks({ hooks: { UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'true' }] }] } }))
+      .toEqual({ readOnly: ['claude-userpromptsubmit-0-0'], editable: [] });
+  });
+
+  it('keeps the hooks of the own format editable, each once', () => {
+    expect(projectHooks({ version: 1, hooks: [{ id: 'mark', event: 'UserPromptSubmit', command: 'true' }, { id: 'last', event: 'BeforeTaskComplete', command: 'true' }] }))
+      .toEqual({ readOnly: ['last'], editable: ['mark'] });
   });
 });

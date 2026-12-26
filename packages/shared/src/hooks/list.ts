@@ -6,7 +6,7 @@
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { loadHooksJsonSnapshot } from './session.ts';
 import { areProjectHooksNever, getHooksJsonApprovalState } from './trust.ts';
-import type { HooksJsonListEntry } from './types.ts';
+import type { HooksJsonListEntry, LoadedHook } from './types.ts';
 import type { HooksJsonHook, HooksJsonMatcher, LoadedHooksJsonHook } from './hooks-file.ts';
 import { hooksJsonToHookDefinition } from './legacy-convert.ts';
 import { hooksJsonPathFor } from './starter.ts';
@@ -40,6 +40,14 @@ export function isPanelEditableHook(loaded: LoadedHooksJsonHook, projectRoot: st
   if (loaded.origin.format !== 'nexgile' || loaded.origin.plugin || loaded.origin.skill) return false;
   if (loaded.filePath !== hooksJsonPathFor(loaded.scope, projectRoot)) return false;
   return hooksJsonToHookDefinition(loaded.hook) !== null;
+}
+
+/**
+ * The hooks the panel's form edits, without those the read-only rows show. A hooks.json in Claude Code's format loads
+ * like any other, but its entries have no id to edit them by: they stand among the read-only rows only.
+ */
+export function editableHooks(loaded: readonly LoadedHook[], readOnly: readonly HooksJsonListEntry[]): LoadedHook[] {
+  return loaded.filter(hook => !readOnly.some(entry => entry.scope === hook.scope && entry.id === hook.id && entry.filePath === hook.filePath));
 }
 
 export function listHooksJsonEntries(projectRoot: string, workspaceRoot?: string): HooksJsonListEntry[] {
