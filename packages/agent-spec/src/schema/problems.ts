@@ -6,7 +6,7 @@
  */
 import { z } from 'zod'
 import { PACKAGE_LIMITS } from './limits.ts'
-import { nameWritten } from '../signs/index.ts'
+import { shorten, unknownField } from './unknown-field.ts'
 
 export type ProblemPath = (string | number)[]
 
@@ -41,28 +41,10 @@ const UNKNOWN_FIELD_HINTS: Record<string, string> = {
   token: 'A secret never stands in a package. It is in the settings of the area.',
   api_key: 'A secret never stands in a package. It is in the settings of the area.',
   depends_on: 'Write "after" for the steps before this one.',
+  otherwise: 'It stands beside the "branches" of a step, or beside the "rows" of a table, and not inside one of them.',
+  then: 'It stands beside the "steps" of "on_failure", or beside the "when" of a row in a table.',
 }
 
-function editDistance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, index) => index)
-  for (let i = 1; i <= a.length; i++) {
-    const next = [i]
-    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
-    row = next
-  }
-  return row[b.length]!
-}
-
-function nearest(name: string, known: readonly string[]): string | undefined {
-  if (name.length > 60) return undefined
-  const plain = (word: string) => word.toLowerCase().replace(/[-_ ]/g, '')
-  const same = known.find((word) => plain(word) === plain(name))
-  if (same) return same
-  const best = known.map((word) => ({ word, distance: editDistance(name.toLowerCase(), word.toLowerCase()) })).sort((a, b) => a.distance - b.distance)[0]
-  return best && best.distance <= Math.max(1, Math.floor(name.length / 4)) ? best.word : undefined
-}
-
-const shorten = (value: string) => (value.length > 60 ? `${value.slice(0, 57)}...` : value)
 const quoted = (values: readonly unknown[]) => values.map((value) => `"${String(value)}"`).join(', ')
 
 const TYPE_WORDS: Record<string, string> = {
@@ -123,10 +105,7 @@ const sentence: z.core.$ZodErrorMap = (issue) => {
 }
 
 function unknownFieldSentence(name: string, known: readonly string[]): string {
-  const hint = Object.hasOwn(UNKNOWN_FIELD_HINTS, name) ? ` ${UNKNOWN_FIELD_HINTS[name]}` : ''
-  const near = hint ? undefined : nearest(name, known)
-  const fields = !hint && !near && known.length > 0 ? ` Possible here: ${known.join(', ')}.` : ''
-  return `There is no field "${nameWritten(shorten(name)).replace(/\s/g, ' ')}" here.${near ? ` Did you mean "${near}"?` : ''}${hint}${fields}`
+  return unknownField(name, known, Object.hasOwn(UNKNOWN_FIELD_HINTS, name) ? UNKNOWN_FIELD_HINTS[name] : undefined)
 }
 
 type Issue = z.core.$ZodIssue

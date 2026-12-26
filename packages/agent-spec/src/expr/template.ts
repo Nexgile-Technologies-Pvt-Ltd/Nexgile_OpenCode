@@ -5,6 +5,7 @@
 import type { DataSchema } from '../schema/data.ts'
 import { checkData } from '../schema/data-check.ts'
 import { PACKAGE_LIMITS, VALUE_LIMIT } from '../schema/limits.ts'
+import { unknownDataField } from '../schema/unknown-field.ts'
 import { checkExpression } from './check.ts'
 import type { CheckedExpression, ExprReference } from './check.ts'
 import { evaluate } from './evaluate.ts'
@@ -212,7 +213,7 @@ export function checkValue(json: Json, types: ExprTypes, into?: DataSchema): Val
       const fields = Object.entries(value).map(([name, item]) => {
         const at = [...path, name]
         const isKnown = !shape || Object.hasOwn(shape.properties, name)
-        if (!isKnown) complain('unknown_field', `There is no field "${name.slice(0, 60)}" here.`, at)
+        if (!isKnown) complain('unknown_field', unknownDataField(name, Object.keys(shape!.properties)), at)
         const inside = look(item, isKnown ? shape?.properties[name] : undefined, at, true)
         if (inside.mayBeMissing && shape?.required?.includes(name) && !shape.properties[name]?.nullable) {
           found.warnings.push({ ...inside.mayBeMissing, message: `${String(item).trim()} may be missing, and "${name}" is needed here: then this stops the run. Come here only when it is there: "when: not is_missing(${/^\$\{[^}]*\}/.exec(inside.mayBeMissing.message)![0]})".`, path: at })

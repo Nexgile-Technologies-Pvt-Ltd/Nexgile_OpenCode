@@ -10,6 +10,7 @@ import type { DataSchema, ObjectData, TextData } from './data.ts'
 import { compareDecimals } from './data.ts'
 import { nameOfSign, nameWritten, strangeIn, written } from '../signs/index.ts'
 import { characterCount, isBuiltInName } from './text.ts'
+import { unknownDataField } from './unknown-field.ts'
 import { DECIMAL_PATTERN, dateProblem, decimalProblem, decimalSuggestion, momentProblem, TIME_PATTERN, timeOfDayProblem, type Json } from './values.ts'
 
 export interface DataProblem {
@@ -118,7 +119,7 @@ function look(schema: DataSchema, value: unknown, path: (string | number)[], wor
         result[name] = look(field, fields[name], [...path, name], work)
       }
       if (work.way !== 'fit') {
-        for (const name of Object.keys(fields)) if (!Object.hasOwn(schema.properties, name)) report('unknown_field', `There is no field "${nameWritten(name.slice(0, 60))}" here.`, [...path, name])
+        for (const name of Object.keys(fields)) if (!Object.hasOwn(schema.properties, name)) report('unknown_field', unknownDataField(name, Object.keys(schema.properties)), [...path, name])
       }
       return result
     }
