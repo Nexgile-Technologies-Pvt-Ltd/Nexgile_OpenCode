@@ -2132,7 +2132,7 @@ export class ProjectCoordinator {
     for (const item of on('folder')) {
       try {
         const have = current().workingDirectory?.trim()
-        if (have && !sameFolder(have, item.folder!)) throw new Error(`The project has its folder (${have}) now`)
+        if (have && !sameFolder(have, item.folder!)) throw new Error(`The workstream has its folder (${have}) now`)
         if (!have) {
           updateProject(root, config.slug, { workingDirectory: item.folder! })
           appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at: new Date().toISOString(), kind: 'event', event: 'folder_added', folder: item.folder! })
@@ -2146,7 +2146,7 @@ export class ProjectCoordinator {
         try {
           const environment = current().environment ?? {}
           const field = kind === 'setup_command' ? 'setupCommand' : 'runCommand'
-          if (environment[field]?.trim()) throw new Error(`The project has its ${kind === 'setup_command' ? 'setup' : 'run'} command now: ${environment[field]!.trim()}`)
+          if (environment[field]?.trim()) throw new Error(`The workstream has its ${kind === 'setup_command' ? 'setup' : 'run'} command now: ${environment[field]!.trim()}`)
           updateProject(root, config.slug, { environment: { ...environment, [field]: item.command! } })
           this.host.projectChanged?.(workspaceId)
           outcome.commands.push({ kind: kind === 'setup_command' ? 'setup' : 'run', command: item.command! })

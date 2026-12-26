@@ -1436,7 +1436,7 @@ export class ThreadRunner {
     if (text.length > MESSAGE_LIMITS.textMax) throw new Error(`A message has at most ${MESSAGE_LIMITS.textMax} characters.`)
     const threads = readThreadsIndex(root, config.slug).threads
     const sender = threads.find(t => t.id === live.threadId)
-    if (!sender) throw new Error('This thread is gone from its project.')
+    if (!sender) throw new Error('This thread is gone from its workstream.')
     const to = String(input.to ?? '').trim()
     const now = this.host.now?.() ?? Date.now()
     const at = new Date(now).toISOString()
@@ -3537,7 +3537,7 @@ export class ThreadRunner {
    */
   private async requestFolder(sessionId: string, input: RequestFolderToolInput): Promise<{ message: string }> {
     const live = this.bySession.get(sessionId)
-    if (!live) throw new Error('This chat is not one of the project\'s threads now.')
+    if (!live) throw new Error('This chat is not one of the workstream\'s threads now.')
     const project = this.resolve(live.workspaceId, live.projectId)
     const { config } = project
     const thread = this.threadOf(project, live.threadId)
@@ -3852,7 +3852,7 @@ export class ThreadRunner {
       ? threadIds.map(id => {
         const thread = threads.find(t => t.id === id)
         if (!thread) throw new Error(`Thread not found: ${id}`)
-        if (!resumable(thread)) throw new Error(`"${thread.title}" did not stop when Nexgile Code stopped or the project was paused, so there is nothing to resume. Write to it instead.`)
+        if (!resumable(thread)) throw new Error(`"${thread.title}" did not stop when Nexgile Code stopped or the workstream was paused, so there is nothing to resume. Write to it instead.`)
         return thread
       })
       : appClosedThreads(threads)

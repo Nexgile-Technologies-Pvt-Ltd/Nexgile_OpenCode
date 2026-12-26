@@ -846,15 +846,7 @@ export class ThreadsService {
     if (!session) throw new Error('There is no chat open to continue or move.')
     const title = nameFromChatTitle(session.name, 'Continued chat')
     const root = this.host.resolveWorkspaceRoot(workspaceId)
-    const projectSession = this.runnerInstance?.isThreadSession(sessionId) || (root ? loadWorkspaceProjects(root).some(({ config }) => {
-      try {
-        const index = readThreadsIndex(root, config.slug)
-        return index.coordinatorSessionId === sessionId || index.threads.some(th => th.sessionId === sessionId)
-      } catch {
-        return false
-      }
-    }) : false)
-    if (projectSession) throw new Error(`"${title}" is already a project's coordinator or thread.`)
+    if (this.runnerInstance?.isThreadSession(sessionId) || (root && this.isProjectThreadOrCoordinator(root, sessionId))) throw new Error(`"${title}" is already a workstream's coordinator or thread.`)
     if (session.parentSessionId) throw new Error(`"${title}" is a sub-task of another chat. Continue or move the chat that started it instead.`)
     const raw = session.workingDirectory?.trim()
     const folder = raw && raw !== 'none' ? expandPath(raw) : undefined
@@ -1399,7 +1391,7 @@ export class ThreadsService {
     // would be in the instructions twice
     if (thread.insights?.usedAt) throw new Error('This change is in the instructions already.')
     const next = applyInstructionsChange(config.details ?? '', change)
-    if (next === undefined) throw new Error("The project's instructions changed since: the text this change replaces is no longer there once.")
+    if (next === undefined) throw new Error("The workstream's instructions changed since: the text this change replaces is no longer there once.")
     updateProject(root, config.slug, { details: next })
     this.host.onProjectChanged?.(workspaceId)
     let changed: ThreadRecord | undefined
@@ -1847,7 +1839,7 @@ export class ThreadsService {
     return { projects, folder, branch: inspected.branch }
   }
 
-  /** Whether a session is one of a project's threads or a project's coordinator. */
+  /** Whether a session is one of a project's threads or a project's coordinator. A thread that moved back to the person's folder is a chat of their own again. */
   private isProjectThreadOrCoordinator(root: string, sessionId: string): boolean {
     for (const { config } of loadWorkspaceProjects(root)) {
       try {

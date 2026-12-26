@@ -376,7 +376,10 @@ describe('Continue This Chat as a Project', () => {
 
     addThread(root, existing.slug, { sessionId: 'thread-chat' })
     sessions.chats.set('thread-chat', { name: 'A thread', messages: [] })
-    await expect(service.continueChatAsProject('ws', 'thread-chat', {})).rejects.toThrow('already a project\'s coordinator or thread')
+    await expect(service.continueChatAsProject('ws', 'thread-chat', {})).rejects.toThrow('already a workstream\'s coordinator or thread')
+    // moved back to the person's folder, it is a chat of their own again
+    updateThreads(root, existing.slug, threads => { threads.find(th => th.sessionId === 'thread-chat')!.movedToFolderAt = new Date().toISOString() })
+    expect(await service.continueChatAsProject('ws', 'thread-chat', { projectId: existing.id })).toMatchObject({ created: false, projectId: existing.id })
     sessions.chats.set('sub', { name: 'Sub', parentSessionId: 'chat-2', messages: [] })
     await expect(service.continueChatAsProject('ws', 'sub', {})).rejects.toThrow('sub-task')
   })
