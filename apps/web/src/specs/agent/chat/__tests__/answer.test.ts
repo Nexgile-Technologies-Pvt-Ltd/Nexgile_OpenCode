@@ -44,6 +44,14 @@ describe('the Markdown of an answer', () => {
     expect(html).toContain('data-answer-image="">secret data</span>')
   })
 
+  test('#1121: words of a title that the model wrote with &lt; and &gt; read as they stand there, still as text', () => {
+    const html = render(createElement(AnswerMarkdown, { text: '| Item | Title |\n| --- | --- |\n| WN-8 | Reword the call-off text 🚱 &lt;b&gt; |\n\nIn code: `&lt;b&gt;`', citations: [], place }))
+    expect(html).toContain('Reword the call-off text 🚱 &lt;b&gt;')
+    expect(html).not.toContain('🚱 &amp;lt;')
+    expect(html).not.toContain('<b>')
+    expect(html).toContain('&amp;lt;b&amp;gt;</code>')
+  })
+
   test('a link shows its full address and opens in a new tab with noopener noreferrer; javascript: is text', () => {
     const html = render(createElement(AnswerMarkdown, { text: 'See [the docs](https://docs.example/a) and [this](javascript:alert(1)).', citations: [], place }))
     expect(html).toContain('<a href="https://docs.example/a" target="_blank" rel="noopener noreferrer"')
@@ -280,6 +288,7 @@ describe('a streaming answer', () => {
     expect(sentencesOf('It lasts 1.', false)).toEqual([])
     expect(sentencesOf('It lasts 1.5 minutes. Then', true)).toEqual(['It lasts 1.5 minutes.', 'Then'])
     expect(sentencesOf('## Lockout\n\n**Five** tries. ![x](https://a.example/i)', true)).toEqual(['Lockout Five tries.', 'x'])
+    expect(sentencesOf('Reword it 🚱 &lt;b&gt; now.', true)).toEqual(['Reword it 🚱 <b> now.'])
     // a table: a sentence a row, without bars and without its rule
     expect(sentencesOf('Stores:\n\n| Service | Store |\n| --- | :-: |\n| cart | Valkey |\n\nDone.', true)).toEqual(['Stores: Service, Store.', 'cart, Valkey.', 'Done.'])
   })

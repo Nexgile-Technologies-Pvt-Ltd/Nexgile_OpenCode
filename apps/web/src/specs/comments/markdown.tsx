@@ -30,6 +30,22 @@ const INLINE = /@\[([^\]\n]{1,200})\]\(user:([0-9a-f-]{36})\)|!\[([^\]\n]*)\]\((
 /** The words of a link that are bold, italic or code as a whole: `[**the rules**](…)`. */
 const WHOLE_STYLED = /^(\*\*|\*|`)([^*`]+)\1$/
 
+/**
+ * A sign written by its name or number, as Markdown reads it outside code: a model writes `Notices &lt;b&gt;` for
+ * words that stand in a title as they are. It becomes a text, never HTML; a control character stays as it is typed.
+ */
+const ENTITY = /&(?:(amp|lt|gt|quot|apos|nbsp)|#(\d{1,7})|#[xX]([0-9a-fA-F]{1,6}));/g
+const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' } as const
+
+export function readEntities(text: string): string {
+  return text.replace(ENTITY, (typed: string, name?: keyof typeof NAMED, decimal?: string, hex?: string) => {
+    if (name) return NAMED[name]
+    const code = decimal ? parseInt(decimal, 10) : parseInt(hex!, 16)
+    const drawn = code >= 0x20 && !(code >= 0x7f && code < 0xa0) && !(code >= 0xd800 && code < 0xe000) && code <= 0x10ffff
+    return drawn ? String.fromCodePoint(code) : typed
+  })
+}
+
 /** A bold or italic part, with the code, links and italics inside it. */
 export function emphasisOf(type: 'strong' | 'em', text: string): Extract<CommentInline, { type: 'strong' | 'em' }> {
   const parts = parseCommentInline(text)
@@ -51,17 +67,17 @@ export function parseCommentInline(text: string): CommentInline[] {
   }
   let at = 0
   for (const m of text.matchAll(INLINE)) {
-    if (m.index! > at) push(text.slice(at, m.index))
+    if (m.index! > at) push(readEntities(text.slice(at, m.index)))
     if (m[1] !== undefined) out.push({ type: 'mention', name: m[1], userId: m[2]! })
     else if (m[3] !== undefined) out.push({ type: 'image', alt: m[3] })
-    else if (m[5] !== undefined) out.push({ type: 'link', text: m[5].replace(WHOLE_STYLED, '$2'), href: isSafeHref(m[6]!) && m[6] !== '' ? m[6]! : null })
+    else if (m[5] !== undefined) out.push({ type: 'link', text: readEntities(m[5].replace(WHOLE_STYLED, '$2')), href: isSafeHref(m[6]!) && m[6] !== '' ? m[6]! : null })
     else if (m[7] !== undefined) out.push(emphasisOf('strong', m[7]))
     else if (m[8] !== undefined) out.push({ type: 'code', text: m[8] })
     else if (m[9] !== undefined) out.push(emphasisOf('em', m[9]))
     else push(m[10]!)
     at = m.index! + m[0].length
   }
-  if (at < text.length) push(text.slice(at))
+  if (at < text.length) push(readEntities(text.slice(at)))
   return out
 }
 

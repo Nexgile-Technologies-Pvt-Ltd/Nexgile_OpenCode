@@ -116,6 +116,18 @@ describe('comment bodies are safe Markdown', () => {
     expect(markup).toContain('#12 is no heading')
   })
 
+  test('#1121: a sign written by its name or number is that sign, as text and never as HTML; in code, after a backslash and as a control character it stays as it is typed', () => {
+    expect(parseCommentInline('Reword &lt;b&gt; &amp; &quot;more&quot; &#39;now&#39;&nbsp;&#x1F6B1;')).toEqual([{ type: 'text', text: 'Reword <b> & "more" \'now\'\u00a0🚱' }])
+    const markup = body('- &lt;script&gt;alert(1)&lt;/script&gt; **a &lt; b** [Q&amp;A](https://example.com/?a=1&amp;b=2) `&lt;b&gt;`')
+    expect(markup).not.toContain('<script')
+    expect(markup).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(markup).toContain('<strong>a &lt; b</strong>')
+    expect(markup).toContain('Q&amp;A')
+    expect(markup).toContain('&amp;lt;b&amp;gt;</code>')
+    // read once only, and never a sign that cannot be seen or does not exist
+    expect(parseCommentInline('&amp;lt; \\&lt; &#0; &#8; &#xD800; &#x110000; &copy; &lt')).toEqual([{ type: 'text', text: '&lt; &lt; &#0; &#8; &#xD800; &#x110000; &copy; &lt' }])
+  })
+
   test("an item's box is drawn, not shown as signs: the description of a test case has them", () => {
     const html = body('- [ ] with **one** address\n- [x] with none\n- and a dot\n- [x](https://x.test/r)\n\n1. [X] first')
     expect(html).toMatch(/<li class="-ml-4 list-none"><label><input[^>]*type="checkbox"[^>]*\/><span>with <\/span><strong>one<\/strong><span> address<\/span><\/label><\/li>/)

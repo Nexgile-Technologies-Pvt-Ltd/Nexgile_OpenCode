@@ -19,7 +19,7 @@ import type { AgentChatCitation } from '@nexgile/platform-client'
 import { citedLinksAsCitations, codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
 import { isListLine, listFrom, tableFrom, type LineList, type LineTable } from '../../comments/line-blocks'
-import { emphasisOf, parseCommentInline, type CommentInline } from '../../comments/markdown'
+import { emphasisOf, parseCommentInline, readEntities, type CommentInline } from '../../comments/markdown'
 import { knowledgeFilePath, ownDocPath, specPartPath, workItemPath } from '../../paths'
 
 export type AnswerInline = CommentInline | { type: 'citation'; index: number }
@@ -212,7 +212,7 @@ export function citationLabel(c: AgentChatCitation): string {
  * counts only once a sentence end follows it; once it ended, all of it.
  */
 export function sentencesOf(text: string, done: boolean): string[] {
-  const plain = text
+  const words = text
     .replace(/```[\s\S]*?(```|$)/g, ' ')
     // a table is read row by row: its rule is nothing to read, and a row ends like a sentence
     .replace(/^[ \t]*\|[ \t:|-]+\|[ \t]*$/gm, ' ')
@@ -220,8 +220,7 @@ export function sentencesOf(text: string, done: boolean): string[] {
     .replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
     .replace(/\[([^\]\n]+)\]\([^)\n]*\)/g, '$1')
     .replace(/[#*`>_]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const plain = readEntities(words).replace(/\s+/g, ' ').trim()
   const out: string[] = []
   const re = /(?:[^.!?]|[.!?](?!\s|$))+[.!?]+(?=\s|$)/g
   let end = 0
