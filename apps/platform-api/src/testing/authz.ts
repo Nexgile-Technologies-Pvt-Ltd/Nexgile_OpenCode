@@ -19,7 +19,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { TESTS_ACTIONS, type TestsAction } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
-import { defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
+import { callerOf, defaultResourceGrants, scopesOf, type Caller, type ResourceGrantRegistry, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
 import { effectiveAccess, findLiveProject, type SpecsRole } from '../specs/authz.ts'
@@ -59,11 +59,11 @@ export function narrowedTestsActions(principal: Principal, actions: ReadonlySet<
   return out
 }
 
-/** The person's tests actions on a live project of the organisation, or null (404). */
-export async function testsActionsOn(tx: OrgTx, userId: string, projectId: string): Promise<Set<TestsAction> | null> {
+/** The tests actions of a person (their id) or a caller on a live project of the organisation, or null (404). */
+export async function testsActionsOn(tx: OrgTx, caller: string | Caller, projectId: string): Promise<Set<TestsAction> | null> {
   const project = await findLiveProject(tx, projectId)
   if (!project) return null
-  const { role, areas } = await effectiveAccess(tx, { userId }, project)
+  const { role, areas } = await effectiveAccess(tx, typeof caller === 'string' ? { userId: caller } : caller, project)
   const actions = testsActionsOf(role)
   // SGN-7: a role for a part of the project reads and comments on its tests; which cases there are is for the whole project
   if (actions && areas) for (const a of ['tests.write', 'tests.manage'] as const) actions.delete(a)
@@ -77,9 +77,9 @@ export async function mayOnTests(tx: OrgTx, userId: string, projectId: string, a
 
 /** The caller's actions on the project as answers list them (`allowed`), in the order of `TESTS_ACTIONS`. */
 export async function allowedTestsActions(tx: OrgTx, principal: Principal, projectId: string): Promise<TestsAction[]> {
-  const userId = memberIdOf(principal)
-  if (!userId) return []
-  const actions = narrowedTestsActions(principal, await testsActionsOn(tx, userId, projectId))
+  const caller = callerOf(principal)
+  if (!caller) return []
+  const actions = narrowedTestsActions(principal, await testsActionsOn(tx, caller, projectId))
   return TESTS_ACTIONS.filter((a) => actions?.has(a))
 }
 
@@ -115,10 +115,10 @@ function rowResolver(type: string, table: TestsRowTable): ResourceGrantResolver 
   return {
     type,
     async resolve(tx, principal, ref) {
-      const userId = memberIdOf(principal)
-      if (!userId || ref.orgId !== tx.orgId) return null
+      const caller = callerOf(principal)
+      if (!caller || ref.orgId !== tx.orgId) return null
       const projectId = await projectOfRow(tx, table, ref.id)
-      return projectId ? asActions(narrowedTestsActions(principal, await testsActionsOn(tx, userId, projectId))) : null
+      return projectId ? asActions(narrowedTestsActions(principal, await testsActionsOn(tx, caller, projectId))) : null
     },
   }
 }
@@ -128,9 +128,9 @@ export function testsResolvers(): ResourceGrantResolver[] {
     {
       type: TESTS_PROJECT_RESOURCE,
       async resolve(tx, principal, ref) {
-        const userId = memberIdOf(principal)
-        if (!userId || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
-        return asActions(narrowedTestsActions(principal, await testsActionsOn(tx, userId, ref.id)))
+        const caller = callerOf(principal)
+        if (!caller || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
+        return asActions(narrowedTestsActions(principal, await testsActionsOn(tx, caller, ref.id)))
       },
     },
     rowResolver(TEST_CASE_RESOURCE, 'test_cases'),

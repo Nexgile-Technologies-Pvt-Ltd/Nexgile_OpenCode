@@ -15,7 +15,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { RELEASE_ROLES, RELEASES_ACTIONS, type ReleasesAction } from '@nexgile/platform-client'
 import type { Action } from '../../authz/actions.ts'
-import { defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver, type ResourceRef } from '../../authz/authorize.ts'
+import { callerOf, defaultResourceGrants, scopesOf, type Caller, type ResourceGrantRegistry, type ResourceGrantResolver, type ResourceRef } from '../../authz/authorize.ts'
 import { scopesCover } from '../../authz/scopes.ts'
 import type { Principal } from '../../http/context.ts'
 import { effectiveRole, findLiveProject, type SpecsRole } from '../authz.ts'
@@ -30,11 +30,11 @@ export function releasesActionsOf(role: SpecsRole | null): Set<ReleasesAction> |
   return role ? new Set(RELEASES_ACTIONS.filter((a) => RELEASE_ROLES[a].includes(role))) : null
 }
 
-/** The person's releases actions on a live project of the organisation, or null (404). */
-export async function releasesActionsOn(tx: OrgTx, userId: string, projectId: string): Promise<Set<ReleasesAction> | null> {
+/** The releases actions of a person (their id) or a caller on a live project of the organisation, or null (404). */
+export async function releasesActionsOn(tx: OrgTx, caller: string | Caller, projectId: string): Promise<Set<ReleasesAction> | null> {
   if (!UUID.test(projectId)) return null
   const project = await findLiveProject(tx, projectId)
-  return project ? releasesActionsOf(await effectiveRole(tx, { userId }, project)) : null
+  return project ? releasesActionsOf(await effectiveRole(tx, typeof caller === 'string' ? { userId: caller } : caller, project)) : null
 }
 
 function narrowed(principal: Principal, actions: ReadonlySet<ReleasesAction> | null): Set<ReleasesAction> | null {
@@ -45,9 +45,9 @@ function narrowed(principal: Principal, actions: ReadonlySet<ReleasesAction> | n
 
 /** The caller's actions on the project as answers list them (`allowed`), in the order of `RELEASES_ACTIONS`. */
 export async function allowedReleasesActions(tx: OrgTx, principal: Principal, projectId: string): Promise<ReleasesAction[]> {
-  const userId = memberIdOf(principal)
-  if (!userId) return []
-  const actions = narrowed(principal, await releasesActionsOn(tx, userId, projectId))
+  const caller = callerOf(principal)
+  if (!caller) return []
+  const actions = narrowed(principal, await releasesActionsOn(tx, caller, projectId))
   return RELEASES_ACTIONS.filter((a) => actions?.has(a))
 }
 
@@ -63,10 +63,10 @@ export function releasesResolvers(): ResourceGrantResolver[] {
   const resolver = (type: string, projectOf: (tx: OrgTx, id: string) => Promise<string | null>): ResourceGrantResolver => ({
     type,
     async resolve(tx, principal, ref) {
-      const userId = memberIdOf(principal)
-      if (!userId || ref.orgId !== tx.orgId) return null
+      const caller = callerOf(principal)
+      if (!caller || ref.orgId !== tx.orgId) return null
       const projectId = await projectOf(tx, ref.id)
-      return projectId ? (narrowed(principal, await releasesActionsOn(tx, userId, projectId)) as ReadonlySet<Action> | null) : null
+      return projectId ? (narrowed(principal, await releasesActionsOn(tx, caller, projectId)) as ReadonlySet<Action> | null) : null
     },
   })
   return [resolver(RELEASES_PROJECT_RESOURCE, async (_tx, id) => id), resolver(RELEASE_RESOURCE, projectOfRelease)]

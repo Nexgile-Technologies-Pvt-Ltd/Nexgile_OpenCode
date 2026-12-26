@@ -122,7 +122,7 @@ from all_scheduler_job_run_details where job_name = 'NIGHTLY_RUN' and status = '
 ### From a script
 
 The same import works with an API token that has the scope `specs:write` ([../cloud/api-tokens.md](../cloud/api-tokens.md)).
-The person or the service token needs a role that writes the project's tests.
+The person needs a role that writes the project's tests; a service token needs the role Admin.
 
 ```sh
 curl --fail-with-body -X POST -H "Authorization: Bearer $NEXGILE_TOKEN" -H 'Content-Type: text/csv' --data-binary @measurements.csv \

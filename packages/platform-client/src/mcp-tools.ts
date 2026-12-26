@@ -4884,8 +4884,11 @@ const GetTestCaseOutput = z.strictObject({
     defaultAssignee: Person.nullable(),
     labels: z.array(z.string().max(WORK_ITEM_LIMITS.labelChars)).max(TEST_LIMITS.labelsPerCase),
     workItems: z.array(z.strictObject({ key: ItemKey, title: z.string().max(WORK_ITEM_LIMITS.titleChars), status: z.enum(WORK_ITEM_STATUSES) })).max(TEST_LIMITS.workItemsPerCase),
-    /** Acceptance criteria the case checks (`cart:2.3`), with their text in the spec now (null when the spec has no such criterion). */
-    criteria: z.array(z.strictObject({ ref: z.string().max(100), text: z.string().max(4000).nullable() })).max(TEST_LIMITS.criteriaPerCase),
+    /**
+     * Acceptance criteria the case checks (`cart:2.3`), with their text in the spec now (null when the spec has no such criterion).
+     * `changed`: the criterion had other words when the case was linked to it.
+     */
+    criteria: z.array(z.strictObject({ ref: z.string().max(100), text: z.string().max(4000).nullable(), changed: z.boolean() })).max(TEST_LIMITS.criteriaPerCase),
     /** TST-7: the bugs this case guards against (a regression test), newest link first. */
     bugs: z.array(z.strictObject({ key: z.string().regex(TEST_BUG_KEY_PATTERN), title: z.string().max(TEST_BUG_LIMITS.titleChars * 2), status: z.enum(TEST_BUG_STATUSES) })).max(TEST_BUG_LIMITS.bugsListedPerCase),
     /**

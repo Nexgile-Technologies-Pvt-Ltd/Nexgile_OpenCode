@@ -15,7 +15,7 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import type { Action } from '../authz/actions.ts'
-import { defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
+import { callerOf, defaultResourceGrants, scopesOf, type Caller, type ResourceGrantRegistry, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
 import { effectiveRole, findLiveProject, isReadOnly, type SpecsRole } from '../specs/authz.ts'
@@ -83,11 +83,11 @@ async function projectOfRow(tx: OrgTx, table: FeedbackRowTable, id: string): Pro
   return rows[0]?.projectId ?? null
 }
 
-/** The person's feedback actions on a live project of the organisation, or null (404). */
-export async function feedbackActionsOn(tx: OrgTx, userId: string, projectId: string): Promise<Set<FeedbackAction> | null> {
+/** The feedback actions of a person (their id) or a caller on a live project of the organisation, or null (404). */
+export async function feedbackActionsOn(tx: OrgTx, caller: string | Caller, projectId: string): Promise<Set<FeedbackAction> | null> {
   const project = await findLiveProject(tx, projectId)
   if (!project) return null
-  const actions = feedbackActionsOf(await effectiveRole(tx, { userId }, project))
+  const actions = feedbackActionsOf(await effectiveRole(tx, typeof caller === 'string' ? { userId: caller } : caller, project))
   // RPL-9: everybody who sees a project may tell it something, but not one whose system was switched off
   if (actions && (await isReadOnly(tx, project.id))) actions.delete('feedback.submit')
   return actions
@@ -102,10 +102,10 @@ function rowResolver(type: string, table: FeedbackRowTable): ResourceGrantResolv
   return {
     type,
     async resolve(tx, principal, ref) {
-      const userId = memberIdOf(principal)
-      if (!userId || ref.orgId !== tx.orgId) return null
+      const caller = callerOf(principal)
+      if (!caller || ref.orgId !== tx.orgId) return null
       const projectId = await projectOfRow(tx, table, ref.id)
-      return projectId ? narrowed(principal, await feedbackActionsOn(tx, userId, projectId)) : null
+      return projectId ? narrowed(principal, await feedbackActionsOn(tx, caller, projectId)) : null
     },
   }
 }
@@ -115,9 +115,9 @@ export function feedbackResolvers(): ResourceGrantResolver[] {
     {
       type: FEEDBACK_PROJECT_RESOURCE,
       async resolve(tx, principal, ref) {
-        const userId = memberIdOf(principal)
-        if (!userId || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
-        return narrowed(principal, await feedbackActionsOn(tx, userId, ref.id))
+        const caller = callerOf(principal)
+        if (!caller || ref.orgId !== tx.orgId || !UUID.test(ref.id)) return null
+        return narrowed(principal, await feedbackActionsOn(tx, caller, ref.id))
       },
     },
     rowResolver(FEEDBACK_ITEM_RESOURCE, 'feedback_items'),

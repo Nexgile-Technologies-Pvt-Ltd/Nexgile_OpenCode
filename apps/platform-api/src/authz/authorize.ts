@@ -150,6 +150,25 @@ export function fileReaderOf(principal: Principal): FileReader {
   return userId === null || isServiceToken(principal) ? 'nobody' : { userId }
 }
 
+/**
+ * Whose role on the objects of an organisation counts: a member's (`userId`: a session, or a token of theirs), or a service
+ * token's own (`serviceRole`), whoever made it and whether or not they are still here (PLT-14).
+ */
+export interface Caller {
+  /** The member; for a service token its creator, who is named as the author of what it writes. */
+  userId: string
+  serviceRole?: OrgRole
+}
+
+/** The caller a principal is, or null for one that is nobody of an organisation. */
+export function callerOf(principal: Principal): Caller | null {
+  const userId = memberIdOf(principal)
+  if (!userId) return null
+  if (principal.kind !== 'api_token' || principal.tokenKind !== 'service') return { userId }
+  // a service token without a role can do nothing (`decide()` refuses it before any resolver)
+  return principal.serviceRole ? { userId, serviceRole: principal.serviceRole } : null
+}
+
 /** A service token acts with its own role in the organisation, never as the person who made it (PLT-14). */
 export function isServiceToken(principal: Principal): boolean {
   return principal.kind === 'api_token' && principal.tokenKind === 'service'

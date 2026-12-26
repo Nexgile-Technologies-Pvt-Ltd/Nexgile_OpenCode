@@ -756,8 +756,9 @@ describe('who may', () => {
     expect((await send(null, p, csv(lines), { token: await mint(P.editor, ['specs:read']) })).status).toBe(403)
     expect((await send(null, p, csv(lines), { token: await mint(P.viewer, ['specs:write']) })).status).toBe(403)
     expect((await send(null, p, csv(lines), { token: await mint(P.outsider, ['specs:write']) })).status).toBe(404)
-    // a service token acts for the person who made it, as it does for test results
-    expect(good<ImportedRun>(await send(null, p, csv(lines), { day: '2026-12-21', token: await mint(P.admin, ['specs:write'], 'editor') }), 201).run.by).toMatchObject({ id: P.admin.userId })
+    // a service token has its own role, as it does for test results, and none on this private project; the run names who made it
+    expect((await send(null, p, csv(lines), { token: await mint(P.admin, ['specs:write'], 'editor') })).status).toBe(404)
+    expect(good<ImportedRun>(await send(null, p, csv(lines), { day: '2026-12-21', token: await mint(P.admin, ['specs:write'], 'admin') }), 201).run.by).toMatchObject({ id: P.admin.userId })
     const get = await w.call(null, 'GET', pathOf('specs.parityRuns.get', p), undefined, { authorization: `Bearer ${token}` })
     expect(get.status).toBe(401)
     const audit = (await w.t.admin`select details from audit_events where action = 'specs.parity_runs.changed' and details->>'project_id' = ${p.projectId}`) as Array<{ details: unknown }>

@@ -42,7 +42,8 @@ only after a question; decisions stay.
 ### From a script
 
 The same upload works each night with an API token that has the scope `specs:write`
-([../cloud/api-tokens.md](../cloud/api-tokens.md)). The person or the service token needs a role that edits the project.
+([../cloud/api-tokens.md](../cloud/api-tokens.md)). The person needs a role that edits the
+project; a service token needs the role Admin.
 
 ```sh
 curl --fail-with-body -X POST \

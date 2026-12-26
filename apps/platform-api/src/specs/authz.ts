@@ -24,8 +24,10 @@
  * - A guest of the organisation (SGN-2, `../authz/guest.ts`) is not a member and has no project role. On the documents
  *   given to them they read, and as a Commenter or Approver comment (`actionsOfGuestRole`), for the same objects that a
  *   share counts for, and only on routes that say they admit guests.
- * - Non-person sources (an agent, an automation, an MCP client, an API token) act as their person, and their
+ * - Non-person sources (an agent, an automation, an MCP client, a personal API token) act as their person, and their
  *   scopes can only narrow the actions.
+ * - A service token (PLT-14) acts with its own organisation role and has no role on any project, whoever made it: an
+ *   `admin` token is an Admin of every project, an `editor` or `viewer` token a Viewer of the organisation-wide ones.
  * - A document whose `lock` is `approved` refuses `document.edit` to everyone (SPC-07).
  * - KB-3: the organisation's knowledge project (`spec_projects.kind` `org_knowledge`, which holds the documents of the
  *   organisation's own knowledge notes) gives only the actions on its documents (`ORG_KNOWLEDGE_ACTIONS`): every
@@ -57,7 +59,7 @@
 import type { OrgTx, SpecProjectKind, Tx } from '@nexgile/db'
 import { SPEC_PROJECT_KEY_PATTERN, SPECS_ACTIONS, SPECS_ROLES, SPECS_SHARE_ROLES, type GuestRole, type OrgRole, type SpecsAction, type SpecsRole, type SpecsShareRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
-import { decide, decideGuest, defaultResourceGrants, memberIdOf, ResourceGrantRegistry, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
+import { callerOf, decide, decideGuest, defaultResourceGrants, ResourceGrantRegistry, type Caller, scopesOf, type Authorizer, type ResourceGrantResolver, type ResourceRef } from '../authz/authorize.ts'
 import { guestDocument, guestProjectRole } from '../authz/guest.ts'
 import { roleAllows } from '../authz/policy.ts'
 import type { Principal } from '../http/context.ts'
@@ -285,7 +287,7 @@ const heldWhileReadOnly = (held: SpecsRole): SpecsAction[] => (['members.manage'
  * The effective role of `actor` on `project`, read in `tx` (a transaction of `project.orgId`): null when the
  * person is not a member of the organisation (or it is deleted), or has no role on a private project.
  */
-export async function effectiveRole(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, project: SpecsProjectRef): Promise<SpecsRole | null> {
+export async function effectiveRole(tx: OrgTx, actor: Caller, project: SpecsProjectRef): Promise<SpecsRole | null> {
   return (await effectiveAccess(tx, actor, project)).role
 }
 
@@ -314,8 +316,9 @@ export async function heldActionsOn(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>
 }
 
 /** `effectiveRole`, with the person's organisation role (null with it when they are not a member). */
-export async function effectiveAccess(tx: OrgTx, actor: Pick<SpecsActor, 'userId'>, project: SpecsProjectRef): Promise<ProjectAccess> {
+export async function effectiveAccess(tx: OrgTx, actor: Caller, project: SpecsProjectRef): Promise<ProjectAccess> {
   if (tx.orgId !== project.orgId) throw new Error('effectiveRole: the transaction is for another organisation')
+  if (actor.serviceRole) return accessOf({ orgRole: actor.serviceRole, projectRole: null, readOnly: await isReadOnly(tx, project.id) }, project)
   const rows = await tx.named('specs.authz.role')<{ orgRole: OrgRole; projectRole: SpecsRole | null; readOnly: boolean }>`
     select m.role as "orgRole", pm.role as "projectRole", ${READ_ONLY(tx, project.id)}
     from memberships m
@@ -466,16 +469,18 @@ type FindProject = (tx: OrgTx, projectId: string) => Promise<SpecsProjectRef | n
  * organisation owner or admin), and a share's of `info.sharedDocumentId` (EDT-7). Null when they have neither (or the
  * project is not there for `findProject`): the object answers 404.
  */
-async function specsActionsOn(tx: OrgTx, userId: string, info: SpecsTargetInfo, findProject: FindProject = findLiveDocumentProject): Promise<SpecsAction[] | null> {
+async function specsActionsOn(tx: OrgTx, caller: Caller, info: SpecsTargetInfo, findProject: FindProject = findLiveDocumentProject): Promise<SpecsAction[] | null> {
+  const { userId } = caller
   if (tx.guestUserId !== undefined) return guestActionsOn(tx, userId, info)
   const project = await findProject(tx, info.projectId)
   if (!project) return null
-  const { shareRole, ...access } = info.sharedDocumentId
+  // a document is shared with people, never with a service token
+  const { shareRole, ...access } = info.sharedDocumentId && !caller.serviceRole
     ? await effectiveDocumentAccess(tx, { userId }, project, info.sharedDocumentId)
-    : { ...(await effectiveAccess(tx, { userId }, project)), shareRole: null }
+    : { ...(await effectiveAccess(tx, caller, project)), shareRole: null }
   const documentId = info.sharedDocumentId ?? info.documentId
   if (access.areas && documentId && !(await inAreasOf(tx, userId, documentId))) access.role = null
-  if (!access.role && !shareRole) return guestActionsOn(tx, userId, info)
+  if (!access.role && !shareRole) return caller.serviceRole ? null : guestActionsOn(tx, userId, info)
   const actions = new Set<SpecsAction>(actionsOfAccess(access))
   if (access.areas) for (const a of [...actions]) if (!AREA_ACTIONS.has(a)) actions.delete(a)
   if (access.guest) for (const a of [...actions]) if (!GUEST_PROJECT_ACTIONS.has(a)) actions.delete(a)
@@ -508,9 +513,9 @@ async function guestActionsOn(tx: OrgTx, userId: string, info: SpecsTargetInfo):
 /** The actions `principal` has on the object `find` locates, or null (404) when there is none or no role on it. */
 async function resolveActions(tx: OrgTx, principal: Principal, info: SpecsTargetInfo | null, findProject: FindProject = findLiveDocumentProject): Promise<ReadonlySet<Action> | null> {
   if (!info) return null
-  const userId = memberIdOf(principal)
-  if (!userId) return null
-  const allowed = await specsActionsOn(tx, userId, info, findProject)
+  const caller = callerOf(principal)
+  if (!caller) return null
+  const allowed = await specsActionsOn(tx, caller, info, findProject)
   if (!allowed) return null
   const scopes = scopesOf(principal)
   const actions = new Set<Action>()
@@ -655,7 +660,7 @@ export async function documentAccess(tx: OrgTx, actor: Pick<SpecsActor, 'userId'
 export async function documentActions(tx: OrgTx, actor: Pick<SpecsActor, 'userId' | 'scopes'>, documentId: string): Promise<SpecsAction[]> {
   if (!UUID.test(documentId)) return []
   const target = await findDocumentTarget(tx, documentId)
-  const actions = target ? await specsActionsOn(tx, actor.userId, { ...target, sharedDocumentId: documentId }) : null
+  const actions = target ? await specsActionsOn(tx, { userId: actor.userId }, { ...target, sharedDocumentId: documentId }) : null
   return (actions ?? []).filter((a) => !actor.scopes || actor.scopes.includes(specsAction(a)))
 }
 
@@ -736,7 +741,7 @@ export function specsCheckOf(deps?: { authorizer?: Pick<Authorizer, 'check' | 'c
  * The actions `actor` has on a project (for `allowed` in the project's answer), sorted; empty when none. On the
  * organisation's knowledge project (KB-3), only those of `ORG_KNOWLEDGE_ACTIONS`.
  */
-export async function allowedSpecsActions(tx: OrgTx, actor: Pick<SpecsActor, 'userId' | 'scopes'>, project: SpecsProjectRef): Promise<{ role: SpecsRole | null; allowed: SpecsAction[]; areas?: true; guest?: true }> {
+export async function allowedSpecsActions(tx: OrgTx, actor: Caller & Pick<SpecsActor, 'scopes'>, project: SpecsProjectRef): Promise<{ role: SpecsRole | null; allowed: SpecsAction[]; areas?: true; guest?: true }> {
   const access = await effectiveAccess(tx, actor, project)
   const { role, areas, guest } = access
   if (!role) return { role: null, allowed: [] }

@@ -36,7 +36,7 @@
 import type { FileReader, OrgTx } from '@nexgile/db'
 import type { OrgRole } from '@nexgile/platform-client'
 import type { Action } from '../authz/actions.ts'
-import { defaultResourceGrants, memberIdOf, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver } from '../authz/authorize.ts'
+import { callerOf as callerOfPrincipal, defaultResourceGrants, scopesOf, type ResourceGrantRegistry, type ResourceGrantResolver } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
 import { combineRoles, effectiveAccess, findLiveProject, isReadOnly, lowerRole, type SpecsRole } from '../specs/authz.ts'
@@ -77,13 +77,7 @@ export function readerOfCaller(caller: Caller): FileReader {
 }
 
 /** The caller a principal is, or null for one that is nobody of an organisation. */
-export function knowledgeCallerOf(principal: Principal): KnowledgeCaller | null {
-  const userId = memberIdOf(principal)
-  if (!userId) return null
-  if (principal.kind !== 'api_token' || principal.tokenKind !== 'service') return { userId }
-  // a service token without a role can do nothing (`decide()` refuses it before any resolver)
-  return principal.serviceRole ? { userId, serviceRole: principal.serviceRole } : null
-}
+export const knowledgeCallerOf = (principal: Principal): KnowledgeCaller | null => callerOfPrincipal(principal)
 
 /** Where a file lives, as far as permissions go. */
 export type KnowledgeScope = { kind: 'project'; role: SpecsRole | null; areas?: true } | { kind: 'org'; orgRole: OrgRole | null }

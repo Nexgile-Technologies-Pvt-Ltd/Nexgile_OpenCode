@@ -15931,6 +15931,9 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "items": {
                     "additionalProperties": false,
                     "properties": {
+                      "changed": {
+                        "type": "boolean",
+                      },
                       "ref": {
                         "maxLength": 100,
                         "type": "string",
@@ -15950,6 +15953,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "required": [
                       "ref",
                       "text",
+                      "changed",
                     ],
                     "type": "object",
                   },

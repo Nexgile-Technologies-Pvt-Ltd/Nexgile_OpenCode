@@ -11,9 +11,11 @@
  */
 import { createHash } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import type { SpecsActivityEntry } from '../../specs/activity.ts'
 import { auditRows } from '../../../test/helpers/audit-rows.ts'
-import { addMember, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
+import { addMember, BASE, orgsWorld, twoOrgs, uniqueEmail, type Answer, type OrgsWorld, type Person, type TwoOrgContext } from '../../../test/helpers/two-orgs.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { insertToken } from '../../modules/api-tokens/store.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
@@ -493,6 +495,38 @@ describe('who may do what', () => {
     expect(errorOf(await get(null, tc.id, bearer(other)))).toEqual([403, 'forbidden'])
     expect((await get(P.editor, tc.id)).status).toBe(200)
   })
+
+  test("a service token has its own role and none on a project, whoever made it: the creator's rights are not the token's (dev177, #1121)", async () => {
+    const service = async (role: 'admin' | 'editor' | 'viewer', createdBy = P.owner) => {
+      const at = new Date(w.clock.now)
+      const { token } = await w.t.db.withOrg(A, (tx) => insertToken(tx, { kind: 'service', userId: null, name: `ci ${role}`, scopes: ['specs:read', 'specs:write', 'feedback:write'], serviceRole: role, createdBy: createdBy.userId, createdAt: at, expiresAt: new Date(at.getTime() + DAY_MS) }))
+      return bearer(token)
+    }
+    const [admin, editor, viewer] = [await service('admin'), await service('editor'), await service('viewer')]
+    const p = await project()
+    const tc = await made(p)
+    const paths = [casesPath(p), casePath(tc.id), `${org()}/spec-projects/${p.id}/test-runs`, `${org()}/spec-projects/${p.id}/test-bugs`, `${org()}/spec-projects/${p.id}/releases`]
+    const statuses = async (headers: Record<string, string>) => [...(await Promise.all(paths.map(async (path) => (await call(null, 'GET', path, undefined, headers)).status))), (await create2(p, headers)).status]
+    const create2 = (project: Project, headers: Record<string, string>) => call(null, 'POST', casesPath(project), { title: 'From CI', steps: steps2 }, headers)
+    // the project is private: an owner made the tokens, and yet only the admin's is let in
+    expect(await statuses(admin)).toEqual([200, 200, 200, 200, 200, 201])
+    for (const token of [editor, viewer]) {
+      expect(await statuses(token)).toEqual([404, 404, 404, 404, 404, 404])
+      expect((await call(null, 'POST', `${org()}/spec-projects/${p.id}/feedback`, { title: 'From CI', body: 'It is slow' }, token)).status).toBe(404)
+    }
+    // for the whole organisation: read, not written
+    await w.t.admin`update spec_projects set visibility = 'organisation' where id = ${p.id}`
+    for (const token of [editor, viewer]) {
+      expect(await statuses(token)).toEqual([200, 200, 200, 200, 200, 403])
+      expect((await get(null, tc.id, token)).body.allowed).toEqual(['tests.read'])
+    }
+    // whoever made it is not a member any more: the token goes on with its own role
+    const leaver = await w.signIn(uniqueEmail('tst-leaver'))
+    await addMember(w, A, leaver, 'admin')
+    const kept = await service('admin', leaver)
+    await w.t.admin`delete from memberships where org_id = ${A} and user_id = ${leaver.userId}`
+    expect(await statuses(kept)).toEqual([200, 200, 200, 200, 200, 201])
+  })
 })
 
 describe('bulk changes', () => {
@@ -677,6 +711,17 @@ describe('criteria counts (the requirements page)', () => {
     expect([await changed(one.id), await changed(two.id)]).toEqual([{ '1.2': false }, { '1.2': false, '2.1': false }])
     await say('KEEP the  cart for 30 days', 'keep the cart for 90 days')
     expect([await changed(one.id), await changed(two.id), await changed(old.id)]).toEqual([{ '1.2': true }, { '1.2': true, '2.1': false }, { '1.2': false }])
+    // an agent that reads the case over MCP is told the same (#1121: the tool failed for every case with a criterion)
+    const agent = new Client({ name: 'an agent', version: '1' })
+    const headers = bearer(await mint(P.viewer, ['specs:read']))
+    await agent.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => w.fetch(String(url), init), requestInit: { headers } }))
+    const read = (await agent.callTool({ name: 'get_test_case', arguments: { case: two.id } })) as { isError?: boolean; structuredContent?: { case: { criteria: unknown } }; content: Array<{ text: string }> }
+    await agent.close()
+    expect([read.isError ?? false, read.structuredContent?.case.criteria]).toEqual([false, [
+      { ref: keeps, text: 'THE SYSTEM SHALL keep the cart for 90 days', changed: true },
+      { ref: both, text: 'THE SYSTEM SHALL take cards', changed: false },
+    ]])
+    expect(read.content[0]!.text).toContain('(the criterion had other words when this case was linked to it)')
     expect(await counts()).toEqual([
       { criterionId: '1.2', active: 3, changed: 2 },
       { criterionId: '2.1', active: 1, changed: 0 },

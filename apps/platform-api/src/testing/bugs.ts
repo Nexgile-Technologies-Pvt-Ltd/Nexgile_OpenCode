@@ -43,7 +43,7 @@ import {
 } from '@nexgile/platform-client'
 import { findSecretsInContent } from '@nexgile/shared/artifacts/secret-check'
 import type { Action } from '../authz/actions.ts'
-import { memberIdOf, scopesOf } from '../authz/authorize.ts'
+import { callerOf, scopesOf } from '../authz/authorize.ts'
 import { scopesCover } from '../authz/scopes.ts'
 import type { Principal } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
@@ -95,11 +95,11 @@ async function checkBugAssignee(tx: OrgTx, projectId: string, userId: string, fi
 
 /** Whether the caller may make work items in the project (`specs.workItem.write`, narrowed by a token's scopes). */
 export async function mayWriteWorkItems(tx: OrgTx, principal: Principal, projectId: string): Promise<boolean> {
-  const userId = memberIdOf(principal)
-  if (!userId) return false
+  const caller = callerOf(principal)
+  if (!caller) return false
   const project = await findLiveProject(tx, projectId)
   if (!project) return false
-  const { role, orgRole } = await effectiveAccess(tx, { userId }, project)
+  const { role, orgRole } = await effectiveAccess(tx, caller, project)
   if (!role || !specsActionsOf(role, orgRole).includes('workItem.write')) return false
   const scopes = scopesOf(principal)
   return !scopes || scopesCover(scopes, 'specs.workItem.write' as Action)
