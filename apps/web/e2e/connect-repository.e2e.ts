@@ -447,7 +447,9 @@ test.describe('the start-up view', () => {
         if (!holdState || route.request().method() !== 'GET') return route.fallback()
         const response = await route.fetch()
         const body = await response.json() as { workspace: Record<string, unknown> }
-        await route.fulfill({ response, json: { workspace: { ...body.workspace, state: holdState, ...(holdState === 'failed' ? { stateReason: 'start_timeout' } : {}) } } })
+        // A workspace that failed is not asked to run any more, until somebody tries again
+        const failed = holdState === 'failed' ? { stateReason: 'start_timeout', desiredState: 'stopped' } : {}
+        await route.fulfill({ response, json: { workspace: { ...body.workspace, state: holdState, ...failed } } })
       })
       // 2. The runner connection held before its handshake, so "Connecting to the workspace…" stays
       let holdSocket = true
