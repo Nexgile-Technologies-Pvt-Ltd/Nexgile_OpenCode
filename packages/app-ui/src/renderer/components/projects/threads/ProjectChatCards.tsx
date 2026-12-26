@@ -235,7 +235,7 @@ export function PlanCardView({ card, decisions, onAction }: CardProps<PlanCard>)
                     <div className="text-label-sm text-tertiary">
                       <span>{t('threads.cards.plan.doneWhen')}</span>
                       <ul className="ml-4 list-disc">
-                        {thread.doneWhen!.map((line, i) => <li key={i}>{line}</li>)}
+                        {thread.doneWhen!.map((line, i) => <li key={i}><TextWithCode text={line} /></li>)}
                       </ul>
                     </div>
                   )}

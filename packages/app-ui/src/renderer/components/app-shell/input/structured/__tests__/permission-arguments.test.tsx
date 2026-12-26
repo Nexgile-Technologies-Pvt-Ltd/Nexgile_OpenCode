@@ -38,7 +38,7 @@ describe('PermissionRequest', () => {
   })
 
   test('says how much of a long argument is not shown', () => {
-    expect(card({ arguments: [{ name: 'content', value: 'x', more: 1200 }] })).toContain('1200 more characters are not shown here.')
+    expect(card({ arguments: [{ name: 'content', value: 'x', more: 1200 }] })).toContain('1,200 more characters are not shown here.')
   })
 
   test('names the tool once, and keeps the command of any other call', () => {

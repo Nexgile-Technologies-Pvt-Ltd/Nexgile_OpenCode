@@ -24,7 +24,7 @@ import { Info_Alert, Info_Section } from '@/components/info'
 import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { peekAppHost, useRoleAllows, useSharedWorkspace } from '@/host'
 import type { LoadedSource } from '../../../shared/types'
-import { CHECK_EGRESS_MAX_HOSTS, isOAuthSource, signInLinkHref, watchRefusedHosts, type RefusedHost } from './source-hosts'
+import { CHECK_EGRESS_MAX_HOSTS, isOAuthSource, REFUSED_HOST_KEYS, signInLinkHref, watchRefusedHosts, type RefusedHost } from './source-hosts'
 import { runSignIn, sourceSignInKey, useSignInRun } from './sign-in-runs'
 
 export { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts, sourcesNotAllowed, type RefusedHost } from './source-hosts'
@@ -69,12 +69,6 @@ export function useEgressCheck(hosts: readonly string[]): RefusedHost[] {
   React.useEffect(() => key ? watchRefusedHosts(key.split('\n'), hosts => setRefused({ key, hosts })) : undefined, [key])
   return refused.key === key ? refused.hosts : []
 }
-
-const REFUSED_HOST_KEYS = {
-  host: 'cloud.sources.hostRefused',
-  port: 'cloud.sources.portRefused',
-  address: 'cloud.sources.addressRefused',
-} as const
 
 /** One line for each refused host: who can allow it, and where; or that its port or its IP address cannot be allowed. */
 export function EgressRefusedNotice({ refused, className }: { refused: readonly RefusedHost[]; className?: string }) {

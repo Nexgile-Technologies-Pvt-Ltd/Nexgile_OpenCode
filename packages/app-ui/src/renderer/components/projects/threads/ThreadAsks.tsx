@@ -135,6 +135,8 @@ export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: {
                 variant={answer === suggestion ? 'secondary' : 'outline'}
                 aria-pressed={answer === suggestion}
                 disabled={busy || readOnly}
+                // An answer can be a sentence: it wraps instead of running out of the narrow list of threads
+                className="h-auto max-w-full justify-start whitespace-normal break-words py-1 text-left"
                 onClick={() => setAnswer(suggestion)}
                 data-testid="thread-question-suggestion"
               >

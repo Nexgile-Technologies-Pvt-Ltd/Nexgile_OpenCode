@@ -16,4 +16,11 @@ describe('the line under a registry (#1113)', () => {
     expect(registryStatusText({ ...registry, entryCount: 0, error: 'HTTP 403' }, t)).toBe('registryError{"error":"HTTP 403"}')
     expect(registryStatusText({ ...registry, error: 'HTTP 403', fromCache: true }, t)).toBe('registryCached{"error":"HTTP 403"}')
   })
+
+  test('a host that the workspace\'s network refuses: the line says who can allow it, not what the proxy answered', () => {
+    const failed = { ...registry, entryCount: 0, error: 'Proxy refused to open a tunnel: 403 Forbidden' }
+    const refused = [{ name: 'registry.example.test', why: 'host' as const }]
+    expect(registryStatusText(failed, t, refused)).toBe('registryRefused{"names":"A"} hostRefused{"host":"registry.example.test"}')
+    expect(registryStatusText({ ...failed, fromCache: true }, t, refused)).toBe('registryCached{"error":"hostRefused{\\"host\\":\\"registry.example.test\\"}"}')
+  })
 })

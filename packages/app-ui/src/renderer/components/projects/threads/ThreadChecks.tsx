@@ -22,6 +22,7 @@ import { cn } from '@/lib/utils'
 import type { ThreadRecord, ThreadReport } from '@nexgile/shared/threads/types'
 import { THREADS_DONE_WHEN_MAX, THREADS_MAX_DONE_WHEN } from '@nexgile/shared/threads/types'
 import { doneWhenOverLimit, readDoneWhenLines, secondOpinionLine, threadLineMet, verificationLine } from '@nexgile/shared/threads/verify'
+import { TextWithCode } from './TextWithCode'
 
 /**
  * Whether the thread's last report says the line at `index` is met (undefined: it has not said). A
@@ -175,7 +176,7 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
                     : state === 'working'
                       ? <LoaderCircle className="mt-0.5 size-3.5 shrink-0 text-secondary" role="img" aria-label={t('threads.doneWhen.working')} data-testid="done-when-working" />
                       : <CircleDashed className="mt-0.5 size-3.5 shrink-0 text-tertiary" aria-hidden="true" />}
-                <span className={state === 'met' ? 'text-secondary' : 'text-foreground'}>{line}</span>
+                <span className={state === 'met' ? 'text-secondary' : 'text-foreground'}><TextWithCode text={line} /></span>
               </li>
             )
           })}
@@ -217,7 +218,7 @@ export function ReportDoneWhen({ doneWhen }: { doneWhen: ThreadReport['doneWhen'
               ? <CircleCheck className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden="true" />
               : <CircleX className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-hidden="true" />}
             <span className="break-words">
-              {item.line}
+              <TextWithCode text={item.line} />
               <span className="text-secondary">{' · '}{item.met ? t('threads.report.met', { how: item.how }) : t('threads.report.notMet', { how: item.how })}</span>
             </span>
           </li>

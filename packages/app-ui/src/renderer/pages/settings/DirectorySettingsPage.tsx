@@ -23,7 +23,7 @@ import { toast } from 'sonner'
 import { Globe, Puzzle, RefreshCw, Search, Server, Store } from 'lucide-react'
 import { HeaderMenu } from '@/components/ui/HeaderMenu'
 import { useRoleAllows } from '@/host'
-import { EgressRefusedNotice, hostOf, refusedHosts, type RefusedHost } from '@/components/sources/SourceSignIn'
+import { EgressRefusedNotice, hostOf, refusedHosts, useEgressCheck, type RefusedHost } from '@/components/sources/SourceSignIn'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Spinner } from '@nexgile/ui'
@@ -216,7 +216,9 @@ function RegistryRow({ registry, onChanged }: { registry: CatalogRegistryStatus;
   const origin = registry.builtin
     ? t('settings.directory.builtinRegistry')
     : registry.url ?? ''
-  const status = registryStatusText(registry, t)
+  // In the cloud the workspace's network rules may refuse the registry's host: the line then says who can allow it
+  const host = registry.error ? hostOf(registry.url) : null
+  const status = registryStatusText(registry, t, useEgressCheck(host ? [host] : []))
 
   return (
     <div className="flex items-center">

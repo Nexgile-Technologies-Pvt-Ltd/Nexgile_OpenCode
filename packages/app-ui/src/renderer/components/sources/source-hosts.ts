@@ -109,6 +109,13 @@ export function watchRefusedHosts(hosts: readonly string[], answered: (refused: 
   }
 }
 
+/** The sentence for each reason a host is refused: who can allow it, or that no setting can. */
+export const REFUSED_HOST_KEYS = {
+  host: 'cloud.sources.hostRefused',
+  port: 'cloud.sources.portRefused',
+  address: 'cloud.sources.addressRefused',
+} as const
+
 /** Of the registries that did not answer, those whose host is among the hosts the workspace's allow-list refuses. */
 export function sourcesNotAllowed<T extends { host?: string }>(failed: readonly T[], refused: readonly RefusedHost[]): T[] {
   const names = new Set(refused.map(host => host.name))

@@ -53,6 +53,7 @@ import { SpecWorkflowSettings } from './SpecWorkflowSettings'
 import { useAppShellContext, WORKSPACE_SETTINGS_CHANGED_EVENT } from '@/context/AppShellContext'
 import { activeSessionIdAtom, sessionMetaMapAtom } from '@/atoms/sessions'
 import { notifyModesChanged, useCustomModes } from '@/hooks/useCustomModes'
+import { showFirstError } from '@/lib/first-error'
 import { openSettingsFile } from '@/lib/settings-file'
 import { routes } from '@/lib/navigate'
 import { useSharedWorkspace } from '@/host'
@@ -163,6 +164,8 @@ export default function ModesSettingsPage() {
   const [createOpen, setCreateOpen] = React.useState(false)
   const [form, setForm] = React.useState<NewModeForm | null>(null)
   const [formErrors, setFormErrors] = React.useState<ModeFieldErrors>({})
+  const createForm = React.useRef<HTMLFormElement>(null)
+  React.useEffect(() => { showFirstError(createForm.current) }, [formErrors])
   const [deleteTarget, setDeleteTarget] = React.useState<{ slug: string; name: string; rulesFolderPath?: string; agentFilePaths?: string[] } | null>(null)
   const [importOpen, setImportOpen] = React.useState(false)
   const [importLevel, setImportLevel] = React.useState<CustomModeSource>('project')
@@ -641,7 +644,7 @@ export default function ModesSettingsPage() {
             <DialogTitle>{t('prompts.createModeDialog.title')}</DialogTitle>
           </DialogHeader>
           {form && (
-            <form className="flex flex-col gap-4" onSubmit={event => { event.preventDefault(); event.stopPropagation(); void createMode() }}>
+            <form ref={createForm} className="flex flex-col gap-4" onSubmit={event => { event.preventDefault(); event.stopPropagation(); void createMode() }}>
               <div>
                 <label className="mb-1 block text-label font-semibold" htmlFor="new-mode-name">{t('prompts.createModeDialog.name.label')}</label>
                 <Input id="new-mode-name" value={form.name} placeholder={t('prompts.createModeDialog.name.placeholder')}
