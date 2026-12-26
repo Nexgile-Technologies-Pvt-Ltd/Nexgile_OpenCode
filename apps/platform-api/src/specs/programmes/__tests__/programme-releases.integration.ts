@@ -165,6 +165,8 @@ async function fill(p: Made, f: Fill, to: Made | null = null): Promise<void> {
   for (const [state, n] of [['open', f.points ?? 0], ['proposed', 2], ['dismissed', 1]] as const)
     for (let i = 0; i < n; i++)
       await sql`insert into open_points (id, org_id, project_id, number, kind, state, title, source, decided_at) values (gen_random_uuid(), ${A}, ${p.id}, ${++numbers}, 'contradiction', ${state}, ${SECRET}, 'person', ${state === 'dismissed' ? new Date() : null})`
+  // an oddity that waits is on a page of its own, and not on the list of open points: this one is new
+  await oddity(p, 0)
   const ask = (state: string, needed: string, promised: string | null) =>
     sql`insert into project_requests (id, org_id, project_id, number, spec_id, to_project_id, to_project_name, title, need, needed_by, state, accepted_for, sent_at, updated_at)
       values (gen_random_uuid(), ${A}, ${p.id}, ${++numbers}, ${p.specId}, ${to?.id ?? null}, 'Other', ${SECRET}, ${SECRET}, ${needed}::date, ${state}, ${promised}::date, now(), now())`
@@ -174,6 +176,10 @@ async function fill(p: Made, f: Fill, to: Made | null = null): Promise<void> {
   await ask('done', day(-9), day(-3))
   await ask('withdrawn', day(-9), null)
 }
+
+/** An oddity that is open for so many days. */
+const oddity = (p: Made, daysOld: number) =>
+  w.t.admin`insert into open_points (id, org_id, project_id, number, kind, state, title, source, created_at) values (gen_random_uuid(), ${A}, ${p.id}, ${++numbers}, 'oddity', 'open', ${SECRET}, 'person', ${new Date(w.clock.now - daysOld * DAY)})`
 
 async function programme(projects: Array<{ p: Made; publishes?: boolean }>, name = 'Bank platform'): Promise<{ id: string; key: string }> {
   const key = nextKey('G')
@@ -241,6 +247,8 @@ describe('the release view', () => {
         points: i % 5,
         late: i % 4,
       }, made[(i + 1) % 8]!)
+    // nobody decided it for so long that it is on the list of open points now
+    await oddity(made[5]!, 31)
     // three of the six Quin has no role on publish
     const g = await programme(made.map((p, i) => ({ p, publishes: i >= 5 })))
     await w.t.db.withOrg(A, (tx) => putMember(tx, sctx, { userId: P.fay.userId, source: 'person' }, g.id, P.quin.userId, 'viewer'), { userId: P.fay.userId })

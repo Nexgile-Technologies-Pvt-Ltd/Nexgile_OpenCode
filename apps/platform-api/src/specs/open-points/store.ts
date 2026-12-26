@@ -139,19 +139,24 @@ function decodeCursor(cursor: string | undefined): { due: string | null; number:
 export type OpenPointFilter = z.output<typeof ListOpenPointsQuery>
 
 /**
+ * IMP-7: whether the list of all points has the point `p` at `now`. An oddity that waits has a page of its own, and is on
+ * that list once it is `oddityDays` old.
+ */
+export const onListOfAll = (tx: OrgTx, now: Date) =>
+  tx.fragment`(p.kind <> 'oddity' or p.state not in ('open', 'proposed') or p.created_at <= ${new Date(now.getTime() - L.oddityDays * DAY_MS)})`
+
+/**
  * A page of the project's points. Open ones: the next due date first; any others: the newest first. `me`: whose points
- * `owner=me` asks for, the reader's and those of the people they stand in for (SGN-8). IMP-7: an oddity that waits has a
- * page of its own; the list of all points has it once it is `oddityDays` old, and before that where somebody asks for its
- * kind, for a person's points or for those of a spec or a document.
+ * `owner=me` asks for, the reader's and those of the people they stand in for (SGN-8). What `onListOfAll` leaves out is
+ * here where somebody asks for its kind, for a person's points or for those of a spec or a document.
  */
 export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPointFilter, me: readonly string[], now: Date): Promise<{ rows: OpenPointRow[]; nextCursor: string | null; counts: Record<OpenPointState, number> }> {
   const after = decodeCursor(query.cursor)
   const owners = query.owner === 'me' ? me : query.owner === undefined || query.owner === 'none' ? [] : [query.owner]
   const kinds = query.kind ? [query.kind] : query.view === 'oddities' ? [...ODDITY_KINDS] : [...OPEN_POINT_KINDS]
   const isAskedFor = Boolean(query.kind ?? query.view ?? query.owner ?? query.specId ?? query.documentId ?? query.chatId)
-  const waitedLong = new Date(now.getTime() - L.oddityDays * DAY_MS)
   const where = tx.fragment`p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.kind in (select value from jsonb_array_elements_text((${{ v: kinds }}::jsonb) -> 'v'))
-    and (${isAskedFor}::boolean or p.kind <> 'oddity' or p.state not in ('open', 'proposed') or p.created_at <= ${waitedLong}) and (${query.verdict ?? null}::text is null or p.verdict = ${query.verdict ?? null})
+    and (${isAskedFor}::boolean or ${onListOfAll(tx, now)}) and (${query.verdict ?? null}::text is null or p.verdict = ${query.verdict ?? null})
     and (${query.owner === undefined}::boolean or (${query.owner === 'none'}::boolean and p.owner_user_id is null) or p.owner_user_id = any(${uuidArray(owners)}::uuid[])) and ${concernsCondition(tx, query)}
     and (${query.chatId ?? null}::text is null or p.source_ref->>'agentChatId' = ${query.chatId ?? null})`
   const byDate = query.state === 'open'
@@ -175,10 +180,9 @@ export async function listPointRows(tx: OrgTx, projectId: string, query: OpenPoi
 
 /** IMP-7: how many oddities that wait the list of all points in `state` leaves out, as `listPointRows` does. */
 export async function newOddities(tx: OrgTx, projectId: string, state: OpenPointFilter['state'], now: Date): Promise<number> {
-  const waitedLong = new Date(now.getTime() - L.oddityDays * DAY_MS)
   const rows = await tx.named('specs.open_points.new_oddities')<{ n: number }>`
-    select count(*)::int as n from open_points p where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.kind = 'oddity'
-      and p.state in ('open', 'proposed') and (${state === 'all'}::boolean or p.state = ${state}) and p.created_at > ${waitedLong}`
+    select count(*)::int as n from open_points p where p.org_id = ${tx.orgId} and p.project_id = ${projectId}
+      and (${state === 'all'}::boolean or p.state = ${state}) and not ${onListOfAll(tx, now)}`
   return rows[0]!.n
 }
 

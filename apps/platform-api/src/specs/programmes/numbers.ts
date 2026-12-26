@@ -8,7 +8,8 @@ import type { OrgTx } from '@nexgile/db'
 import { openPointKey, projectRequestKey, PROGRAMME_RELEASE_LIMITS, type ProgrammeNumbers, type WorkItemStatus } from '@nexgile/platform-client'
 import { noNumbers } from '@nexgile/spec-model/programme-week'
 import { lastResult } from '../../testing/store.ts'
-import { lateRequest } from '../project-requests/store.ts'
+import { onListOfAll } from '../open-points/store.ts'
+import { dayOf, lateRequest } from '../project-requests/store.ts'
 import { phasesOf } from '../releases/scope.ts'
 import { uuidArray } from '../work-items/rules.ts'
 
@@ -17,8 +18,8 @@ function addPhases(n: ProgrammeNumbers, phases: ReadonlyArray<{ approved: boolea
   n.phases.approved += phases.filter((p) => p.approved).length
 }
 
-/** The numbers of each project now; `today` is the day (`YYYY-MM-DD`) a date is late from. */
-export async function numbersOf(tx: OrgTx, projectIds: readonly string[], today: string): Promise<Map<string, ProgrammeNumbers>> {
+/** The numbers of each project at `now`. */
+export async function numbersOf(tx: OrgTx, projectIds: readonly string[], now: number): Promise<Map<string, ProgrammeNumbers>> {
   const all = new Map(projectIds.map((id) => [id, noNumbers()]))
   if (all.size === 0) return all
   const ids = uuidArray([...all.keys()])
@@ -36,11 +37,12 @@ export async function numbersOf(tx: OrgTx, projectIds: readonly string[], today:
     from test_cases c where c.org_id = ${tx.orgId} and c.project_id = any(${ids}::uuid[]) and c.deleted_at is null group by c.project_id`)
     all.get(t.projectId)!.tests = { failed: t.failed, total: t.total }
   for (const p of await tx.named('specs.programmes.numbers.points')<{ projectId: string; n: number }>`
-    select project_id as "projectId", count(*)::int as n from open_points where org_id = ${tx.orgId} and project_id = any(${ids}::uuid[]) and state = 'open' group by project_id`)
+    select p.project_id as "projectId", count(*)::int as n from open_points p
+    where p.org_id = ${tx.orgId} and p.project_id = any(${ids}::uuid[]) and p.state = 'open' and ${onListOfAll(tx, new Date(now))} group by p.project_id`)
     all.get(p.projectId)!.openPoints = p.n
   for (const r of await tx.named('specs.programmes.numbers.requests')<{ projectId: string; n: number }>`
     select r.project_id as "projectId", count(*)::int as n from project_requests r
-    where r.org_id = ${tx.orgId} and r.project_id = any(${ids}::uuid[]) and ${lateRequest(tx, today)} group by r.project_id`)
+    where r.org_id = ${tx.orgId} and r.project_id = any(${ids}::uuid[]) and ${lateRequest(tx, dayOf(now))} group by r.project_id`)
     all.get(r.projectId)!.lateRequests = r.n
   return all
 }
@@ -51,8 +53,8 @@ export interface FrozenCount {
   listed: { openPoints: string[]; lateRequests: Array<{ id: string; key: string }> }
 }
 
-/** The numbers of a frozen release of the project, from its record, with the open points and late requests of today. */
-export async function frozenNumbers(tx: OrgTx, projectId: string, releaseId: string, today: string): Promise<FrozenCount> {
+/** The numbers of a frozen release of the project, from its record, with the open points and late requests at `now`. */
+export async function frozenNumbers(tx: OrgTx, projectId: string, releaseId: string, now: number): Promise<FrozenCount> {
   const numbers = noNumbers()
   const entries = (section: string) => tx.fragment`
     spec_release_records r cross join lateral jsonb_array_elements(r.entries) as e(entry) where r.org_id = ${tx.orgId} and r.release_id = ${releaseId} and r.section = ${section}`
@@ -66,10 +68,11 @@ export async function frozenNumbers(tx: OrgTx, projectId: string, releaseId: str
   if (tests) numbers.tests = tests
   const max = PROGRAMME_RELEASE_LIMITS.listed
   const points = await tx.named('specs.programmes.frozen.points')<{ number: number; all: number }>`
-    select number, (count(*) over ())::int as "all" from open_points where org_id = ${tx.orgId} and project_id = ${projectId} and state = 'open' order by number limit ${max}`
+    select p.number, (count(*) over ())::int as "all" from open_points p
+    where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.state = 'open' and ${onListOfAll(tx, new Date(now))} order by p.number limit ${max}`
   const requests = await tx.named('specs.programmes.frozen.requests')<{ id: string; key: string; number: number; all: number }>`
     select r.id, p.key, r.number, (count(*) over ())::int as "all" from project_requests r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id
-    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and ${lateRequest(tx, today)} order by r.number limit ${max}`
+    where r.org_id = ${tx.orgId} and r.project_id = ${projectId} and ${lateRequest(tx, dayOf(now))} order by r.number limit ${max}`
   numbers.openPoints = points[0]?.all ?? 0
   numbers.lateRequests = requests[0]?.all ?? 0
   return { numbers, listed: { openPoints: points.map((p) => openPointKey(p.number)), lateRequests: requests.map((r) => ({ id: r.id, key: projectRequestKey(r.key, r.number) })) } }

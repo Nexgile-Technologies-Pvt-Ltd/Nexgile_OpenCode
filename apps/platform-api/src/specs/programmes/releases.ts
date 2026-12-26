@@ -26,7 +26,6 @@ import {
 import { addNumbers } from '@nexgile/spec-model/programme-week'
 import { ApiError } from '../../http/errors.ts'
 import { combineRoles, specsActionsOf, type SpecsRole } from '../authz.ts'
-import { dayOf } from '../project-requests/store.ts'
 import { freezeInTx, inFreezeTransaction, type FreezeEnv } from '../releases/freeze.ts'
 import { checkScope } from '../releases/scope.ts'
 import { lockReleases, readRelease, requirePlanned, requireRoom } from '../releases/store.ts'
@@ -177,7 +176,7 @@ export async function programmeReleaseView(tx: OrgTx, programmeId: string, relea
   const release = await readRow(tx, programmeId, releaseId)
   const planned = release.state === 'planned'
   const rows = await (planned ? plannedProjects : frozenProjects)(tx, releaseId, userId)
-  const live = planned ? await numbersOf(tx, rows.filter((r) => !r.archived && !r.leftOut).map((r) => r.id!), dayOf(now)) : null
+  const live = planned ? await numbersOf(tx, rows.filter((r) => !r.archived && !r.leftOut).map((r) => r.id!), now) : null
   const projects = rows.map((r) => projectLine(r, orgRole, live))
   const counted = projects.flatMap((p) => (p.numbers ? [p.numbers] : []))
   return { release: releaseJson(release), at: planned ? new Date(now).toISOString() : iso(release.frozenAt)!, projects, totals: addNumbers(counted), counted: counted.length, mayManage }
@@ -358,8 +357,8 @@ export function freezeProgrammeRelease(env: FreezeEnv, c: ProgrammesContext, act
       }
     }
     if (stops.length > 0) throw notReady(stops.sort((a, b) => all.findIndex((p) => p.id === a.id) - all.findIndex((p) => p.id === b.id)))
-    const at = new Date(env.now())
-    const today = dayOf(env.now())
+    const now = env.now()
+    const at = new Date(now)
     for (const p of projects) {
       if (p.readiness === 'ready')
         await forProject(p, async () => {
@@ -373,7 +372,7 @@ export function freezeProgrammeRelease(env: FreezeEnv, c: ProgrammesContext, act
           await requireRoom(tx, p.id!, 'frozen')
           await freezeInTx(tx, env, actor, release, written)
         })
-      const { numbers, listed } = await frozenNumbers(tx, p.id!, p.releaseId!, today)
+      const { numbers, listed } = await frozenNumbers(tx, p.id!, p.releaseId!, now)
       await tx.named('specs.programmes.release_freeze_project')`
         update programme_release_projects set project_name = ${p.name}, project_release_name = ${p.releaseName}, numbers = ${numbers}::jsonb, listed = ${listed}::jsonb, published = ${p.publishes}, updated_at = ${at}
         where org_id = ${tx.orgId} and release_id = ${releaseId} and project_id = ${p.id}`

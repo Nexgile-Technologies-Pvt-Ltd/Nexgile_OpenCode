@@ -85,7 +85,7 @@ One line for each project: how it stands (a word, never only a colour), the name
 | Number | Counted as | Leads to |
 | --- | --- | --- |
 | Phases approved | the phases of its specs that take an approval, and those that have it | the project's specs |
-| Open points | open points in the state Open | its open points |
+| Open points | open points in the state Open, as that list has them: an [oddity](oddities.md) counts once it is 30 days old | its open points |
 | Work items | by state, whatever the project calls its states | its work items in that state |
 | Failed tests | test cases whose last result is Fail, of all of them | its test cases with that result |
 | Late dependencies | [requests to other projects](project-requests.md) promised for later than they are needed, or needed before today and not done | its late requests |

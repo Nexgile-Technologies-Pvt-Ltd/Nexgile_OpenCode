@@ -48,12 +48,12 @@ const weekRows = (tx: OrgTx, programmeId: string, where: ReturnType<OrgTx['fragm
   where w.org_id = ${tx.orgId} and w.programme_id = ${programmeId} and ${where}`
 
 /** What a page of today would be written from. */
-async function countWeek(tx: OrgTx, programmeId: string, today: string): Promise<WeekNumbers> {
+async function countWeek(tx: OrgTx, programmeId: string, nowMs: number): Promise<WeekNumbers> {
   const projects = await tx.named('specs.programmes.week_projects')<{ id: string; name: string; publishes: boolean }>`
     select p.id, p.name, pp.publishes from programme_projects pp join spec_projects p on p.org_id = pp.org_id and p.id = pp.project_id
     where pp.org_id = ${tx.orgId} and pp.programme_id = ${programmeId} and p.archived_at is null order by lower(p.name), p.id`
   const told = projects.filter((p) => p.publishes)
-  const numbers = await numbersOf(tx, told.map((p) => p.id), today)
+  const numbers = await numbersOf(tx, told.map((p) => p.id), nowMs)
   const releases = (await listProgrammeReleases(tx, programmeId)).filter((r) => r.state === 'planned')
   return {
     projects: told.map((p) => ({ id: p.id, name: p.name, numbers: numbers.get(p.id)! })),
@@ -78,7 +78,7 @@ export interface WeekState {
 /** Today's numbers beside those of the last page that was sent. */
 export async function weekState(tx: OrgTx, programmeId: string, nowMs: number): Promise<WeekState> {
   const day = dayOf(nowMs)
-  const now = await countWeek(tx, programmeId, day)
+  const now = await countWeek(tx, programmeId, nowMs)
   const last = await lastSent(tx, programmeId)
   const text = weekText({ now, before: last && { numbers: last.numbers, day: dayInWords(last.day) }, projectHref: projectLink, releaseHref: releaseLink })
   const draft = await waiting(tx, programmeId)
