@@ -9,13 +9,14 @@
  */
 import type { JsonObject } from '@nexgile/agent-runtime/contracts'
 import { FORM_LIMITS, INBOX_REFUSALS, LONGEST_REASON, namesOf, type AnswerProblem, type InboxRefusal, type Refused } from '@nexgile/agent-runtime/people'
-import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
+import { countInbox, getPersonInArea, getRunEvent, listInbox, listRuns, loadFile, type InboxEntry, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { HttpError } from '../http/errors.ts'
 import { Cursor, Id, RoleName, RunNames, runNames, Search, Time } from '../http/fields.ts'
 import { route, type RouteContext } from '../http/routes.ts'
 import { alikeOf, AlikeLine } from '../inbox/alike.ts'
 import { ApprovalView, approvalView } from '../inbox/approval-view.ts'
+import { GivenFile, givenFile, savedAs } from '../inbox/given-file.ts'
 import { Now, whatIsNow } from '../inbox/look-again.ts'
 import { QuestionFileView, QuestionView, questionView } from '../inbox/question-view.ts'
 import { countUnknown, UnknownLine, unknownLines, UnknownView, unknownView } from '../inbox/unknown-view.ts'
@@ -33,6 +34,7 @@ const MOST_STEPS = 200
 const ApprovalPath = z.object({ area: z.string(), approval: Id })
 const QuestionPath = z.object({ area: z.string(), question: Id })
 const UnknownPath = z.object({ area: z.string(), attempt: Id })
+const FilePath = z.object({ area: z.string(), file: Id })
 
 /** `late`: somebody was first, or it is over. `refused`: `problem` says why. Nothing was changed then. */
 const Outcome = z.enum(['taken', 'late', 'refused'])
@@ -87,6 +89,12 @@ async function questionOf({ runtime, area, caller }: Context, id: string): Promi
   const view = await questionView(runtime, area, personOf(caller).id, id)
   if (!view) throw nothing()
   return view
+}
+
+async function fileOf({ runtime, area, caller }: Context, id: string) {
+  const file = await givenFile(runtime, area, personOf(caller).id, id)
+  if (!file) throw nothing()
+  return file
 }
 
 const problemOf = ({ problem: { code, message, details } }: Refused): z.input<typeof Problem> => {
@@ -346,6 +354,37 @@ export const inboxRoutes = [
       await questionOf(ctx, params.question)
       const result = await runtime.questions.addFile({ areaId: area, questionId: params.question, person: personOf(caller).id, ...query, bytes: file })
       return { outcome: result.kind, problem: result.kind === 'refused' ? problemOf(result) : null, file: result.kind === 'taken' ? result.file : null }
+    },
+  }),
+  route({
+    id: 'files.get',
+    method: 'GET',
+    path: `${AREA}/files/:file`,
+    who: PEOPLE,
+    summary: 'What a file is that a person gave with an answer. For whoever sees the answer, or decides or answers something that names the file.',
+    params: FilePath,
+    answer: GivenFile,
+    async handle(ctx) {
+      const { id, name, type, size, givenBy, addedAt, questionId } = await fileOf(ctx, ctx.params.file)
+      return { id, name, type, size, givenBy, addedAt, question: questionId }
+    },
+  }),
+  route({
+    id: 'files.content',
+    method: 'GET',
+    path: `${AREA}/files/:file/content`,
+    who: PEOPLE,
+    summary: 'The file itself, to be saved. It is as the person gave it: nobody has looked for a virus, and its name says nothing about what is in it.',
+    params: FilePath,
+    answer: { own: 'The bytes of the file, as `application/octet-stream` with its name' },
+    async handle(ctx) {
+      const file = await fileOf(ctx, ctx.params.file)
+      const bytes = await loadFile(ctx.runtime.store.objects, ctx.area, file)
+      if (bytes === null) {
+        ctx.runtime.log.error('given_file_lost', { area: ctx.area, run: file.runId, file: file.id })
+        throw new HttpError('not_found', 'This file is not there any more as it was given. Whoever runs the Runtime can look for it in the backup of its object store.', { reason: 'file_lost' })
+      }
+      return new Response(bytes as Uint8Array<ArrayBuffer>, { headers: { ...savedAs(file.name), 'content-length': String(bytes.length) } })
     },
   }),
 

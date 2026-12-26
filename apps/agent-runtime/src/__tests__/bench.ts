@@ -239,6 +239,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     for (const { output, ...more } of reads) await readBefore(program!, id, output, more)
     return { run: id, id: await askQuestion(program!, { ...options, run: id }) }
   },
+  /** The object store has lost what belongs to a run. */
+  async loseFiles({ run }) {
+    return { count: await program!.runtime.store.objects.deleteUnder(`finance/runs/${run}/`) }
+  },
   /** A result that nobody knows. */
   /** `isOfRefund`: the run of a release that is there, whose names the pages can show. */
   async unknown({ caseKey, isOfRefund, area = 'finance', ...options }) {

@@ -80,6 +80,12 @@ The words of the form go with the question: the label and the help of a field ar
 
 Numbers with decimals are text (`"300.00"`), so that no amount is rounded.
 
+**Open a file that somebody gave.** The answer holds the number of the file, `file-0193…`, and so does everything that the package hands it to. The Console shows the file with its name wherever its number stands, and a click saves it. Programs ask `GET /api/v1/areas/{area}/files/{file}` for what it is, and `…/content` for the file itself.
+
+- **Who can open it:** whoever sees the answer (operators, auditors, and those who could have answered), and whoever has to decide or answer something in the same case that names the file. Nobody else hears that it is there. Before the answer, only the person who gave it opens it. One that they replaced before they sent the answer, nobody opens.
+- **A browser saves it and never shows it as a page**, whatever is in it. Its name and its type are what the browser of that person said. Nobody has looked for a virus: that is for the program on your computers that does so for every file from outside.
+- **When it is lost** in the object store, or other bytes lie there, the page says so. The [check of the backup](restore.md) finds such files too. With the [personal data of the case](record.md#delete-the-personal-data-of-one-case) it is deleted.
+
 ## Emails
 
 An email says that something waits, until when, and where. It never says what: no title, no amount, no name, and no button that decides. The link leads to the inbox, which asks for the sign-in.

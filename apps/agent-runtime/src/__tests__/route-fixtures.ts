@@ -11,7 +11,7 @@ import { addKey, addPerson } from './callers.ts'
 import { approvalOf, approvedPage, document, nameIn, sourceAnswer } from './approved-page.ts'
 import { changedSource, CONFIRMED } from './changed-source.ts'
 import { changedTool, NEW_TOOL } from './changed-tool.ts'
-import { askApproval, askQuestion, unknownResult } from './inbox-things.ts'
+import { askApproval, askQuestion, letterGiven, unknownResult } from './inbox-things.ts'
 import { recordedRun } from './recorded-run.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { ordersIn } from './orders.ts'
@@ -278,6 +278,8 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   'questions.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}` }) },
   'questions.answer': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/answer`, body: { answer: { address: 'new' } } }) },
   'questions.add_file': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/questions/${await askQuestion(program)}/files?field=letter&name=letter.txt&type=text/plain`, body: new Blob(['Dear all'], { type: 'application/octet-stream' }) }) },
+  'files.get': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/files/${await letterGiven(program)}` }) },
+  'files.content': { who: 'any_role', keys: false, status: 200, onlyFor: ASKED, request: async (program) => ({ path: `/api/v1/areas/finance/files/${await letterGiven(program)}/content` }) },
   'worker.next': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/next', body: { worker: 'w-1', connection: WORKER_CONNECTION, functions: [OFFERED], waitSeconds: 0 } }) },
   // a worker whose ticket nobody knows hears so in the answer: it goes on with its work
   'worker.alive': { who: 'worker', status: 200, request: async () => ({ path: '/api/v1/worker/calls/wkt_nothing/alive', body: {} }) },

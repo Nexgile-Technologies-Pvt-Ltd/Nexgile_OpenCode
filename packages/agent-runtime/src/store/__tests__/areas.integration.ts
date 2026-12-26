@@ -17,7 +17,7 @@ import { addTestRelease, addTestRun, createTestStore, type TestStore } from '../
 const FOLDER = join(import.meta.dir, '..')
 
 /** What is no query: opening the store, the object store, errors and constants. */
-const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL']
+const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'EVENT_COLUMNS', 'FINAL_RUN_STATES', 'FolderObjects', 'INLINE_BYTES', 'PROGRAM_ROLE', 'ROLES', 'S3Objects', 'STORE_MIGRATIONS_DIR', 'StoreError', 'assertAreaId', 'isAway', 'isCertificateCode', 'isDown', 'isOfPeople', 'isSaveable', 'loadFile', 'madeSaveable', 'migrateStore', 'needsOf', 'openStore', 'openingError', 'sha256', 'unsaveableIn', 'usedBy', 'NO_WORKER', 'WORKERS_CHANNEL']
 
 /** The functions of `admin.ts`, which see all areas, and why each has to. */
 const OVER_ALL_AREAS: Record<string, string> = {
@@ -439,6 +439,8 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   endQuestion: { call: (tx, ids) => store.endQuestion(tx, { id: 'question', runId: ids.runId, about: null }, { state: 'over', reason: null, at }), answer: undefined },
   addQuestionFile: { call: (tx) => store.addQuestionFile(tx, fileOf('new')), answer: 'refused' },
   listQuestionFiles: { call: (tx) => store.listQuestionFiles(tx, 'question'), answer: [] },
+  getQuestionFile: { call: (tx) => store.getQuestionFile(tx, 'letter'), answer: null },
+  listNamingFile: { call: (tx, ids) => store.listNamingFile(tx, { id: 'letter', caseId: ids.caseId, questionId: 'none' }), answer: { approvals: [], questions: [] } },
   addDecision: { call: (tx) => store.addDecision(tx, decisionOn('approval', 'new', 'no')), answer: 'refused' },
   listDecisions: { call: (tx) => store.listDecisions(tx, 'given'), answer: [] },
   listDue: { call: (tx) => store.listDue(tx, new Date('2030-01-01')), answer: [] },
@@ -876,7 +878,8 @@ describe('no function reaches a row of another area', () => {
       expect(await store.nextOfInbox(tx)).toEqual({ at, signalDue: true })
       expect((await store.listDecisions(tx, 'given')).map((x) => x.person)).toEqual([PERSON])
       expect((await store.getApproval(tx, 'used'))?.state).toBe('used')
-      expect(await store.listQuestionFiles(tx, 'question')).toHaveLength(1)
+      const [file] = await store.listQuestionFiles(tx, 'question')
+      expect(await store.getQuestionFile(tx, file!.id)).toMatchObject({ ...file, runId: ids.runId, caseId: ids.caseId })
       expect((await store.getPersonAccess(tx, 'service-desk', PERSON))?.sealed).toEqual(SEALED)
       expect(await store.listAccessQuestionsOfGone(tx)).toEqual([])
       expect(await store.deleteAccessOfGone(tx)).toEqual([{ connection: 'service-desk', personId: GONE }])

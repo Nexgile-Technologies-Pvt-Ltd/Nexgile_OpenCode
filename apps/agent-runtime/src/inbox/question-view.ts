@@ -92,10 +92,13 @@ export async function questionView(runtime: Runtime, area: string, personId: str
   const shows = values === 'shown'
   const request = shows ? asked : null
   const isOpen = row.state === 'open'
+  const answer = shows && row.answer ? ((await store.load(area, row.answer)) satisfies Json) : null
+  // a file that was chosen by mistake and replaced before the answer is nobody's business
+  const given = new Set<unknown>(answer === null ? [] : Object.values(answer))
   return {
     id, state: row.state, values, title: shows || isOthers ? row.title : '', text: request?.text ?? '', form: request?.form ?? {}, details: request?.details ?? {},
-    answer: shows && row.answer ? ((await store.load(area, row.answer)) satisfies Json) : null, answeredBy: row.answeredBy?.name ?? null,
-    files: shows ? found.files.filter((file) => file.personId === (isOpen ? personId : row.answeredBy?.id)).map(({ id, field, name, type, size, addedAt }) => ({ id, field, name, type, size, addedAt })) : [],
+    answer, answeredBy: row.answeredBy?.name ?? null,
+    files: shows ? found.files.filter((file) => (isOpen ? file.personId === personId : given.has(file.id))).map(({ id, field, name, type, size, addedAt }) => ({ id, field, name, type, size, addedAt })) : [],
     role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, to: (row.toPeople ?? []).map((one) => names[one] ?? one),
     about: about && { approval: about.id, title: shows ? about.title : '', askedBy: row.askedByName ?? '' },
     connects: isOpen && may.may ? found.connects : null,

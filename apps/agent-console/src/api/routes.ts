@@ -3388,6 +3388,34 @@ export interface ApiRoutes {
       } | null
     }
   }
+  /** What a file is that a person gave with an answer. For whoever sees the answer, or decides or answers something that names the file. */
+  'files.get': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: {
+      id: string
+      name: string
+      type: string
+      size: number
+      givenBy: string | null
+      addedAt: string
+      question: string
+    }
+  }
+  /** The file itself, to be saved. It is as the person gave it: nobody has looked for a virus, and its name says nothing about what is in it. */
+  'files.content': {
+    params: {
+      area: string
+      file: string
+    }
+    query: undefined
+    body: undefined
+    answer: unknown
+  }
   /** What was sent to a business system and nobody knows whether it happened, and what was seen later and does not fit. The oldest first, 100 of each at most. */
   'unknown_results.list': {
     params: {
@@ -3927,6 +3955,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'questions.get': { method: 'GET', path: '/api/v1/areas/{area}/questions/{question}', roles: ['*'] },
   'questions.answer': { method: 'POST', path: '/api/v1/areas/{area}/questions/{question}/answer', roles: ['*'] },
   'questions.add_file': { method: 'POST', path: '/api/v1/areas/{area}/questions/{question}/files', roles: ['*'], file: 'application/octet-stream' },
+  'files.get': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}', roles: ['*'] },
+  'files.content': { method: 'GET', path: '/api/v1/areas/{area}/files/{file}/content', roles: ['*'] },
   'unknown_results.list': { method: 'GET', path: '/api/v1/areas/{area}/unknown-results', roles: ['operator', 'auditor'] },
   'unknown_results.get': { method: 'GET', path: '/api/v1/areas/{area}/unknown-results/{attempt}', roles: ['operator', 'auditor'] },
   'unknown_results.answer': { method: 'POST', path: '/api/v1/areas/{area}/unknown-results/{attempt}/answer', roles: ['operator'] },

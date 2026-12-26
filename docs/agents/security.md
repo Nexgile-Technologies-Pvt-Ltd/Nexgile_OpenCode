@@ -74,6 +74,7 @@ Before you say yes to a package, look at its limits and ask one question: **coul
 | Somebody who may write into the database makes an access key for an [action worker](workers.md) there. With it they get the secrets of your own functions, and no other ones (S2) | Give nobody a login that may write. Let the secrets of your functions open only what these functions need |
 | Names, addresses and dates of birth go to the vendor of the model (S3) | Choose a vendor with a contract for this, or a model in your own network. The [settings of the area](content-checks.md#what-an-area-chooses) say what is hidden before |
 | Somebody writes the number of a card or an account beside a yes or a no, or gives a file with it as an answer. Nothing looks there, and it is kept as it is (S4) | Tell whoever decides that such numbers do not belong into these words. Everywhere else the [checks](content-checks.md) find them |
+| A file that somebody gave with an answer has a virus in it, and a colleague saves it from the Console and opens it (S4) | Let the program that looks for viruses on your computers look at every file that a browser saves. The Runtime gives a file only to be saved, and never opens it in the browser |
 | An administrator of the database reads the names in the cases (S4) | Encrypt the disks. Give this login to few people |
 | An administrator lets values into the traces for a time, and the traces go to many people (S5) | Ask who reads your system for traces before you allow it. It ends by itself after 31 days at the latest |
 

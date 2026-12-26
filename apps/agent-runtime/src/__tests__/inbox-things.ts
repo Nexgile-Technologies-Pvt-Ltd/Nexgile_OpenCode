@@ -3,6 +3,7 @@ import type { ApprovalRequest, JsonObject, Problem, QuestionRequest, RunEvent } 
 import { approvalDigest } from '@nexgile/agent-runtime/people'
 import { addObservation } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
+import { addPerson } from './callers.ts'
 import { addEvents, recordedRun, scopeOf, type RecordedOptions } from './recorded-run.ts'
 
 const HOUR = 3_600_000
@@ -71,6 +72,17 @@ export async function askQuestion(program: Program, { run, role = 'approver', st
   const scope = await scopeOf(program, run ?? (await openRun(program)))
   const people = { role: `role:${role}`, standInRole: standIn && `role:${standIn}`, deadline: ago(program, hours * HOUR), end: ago(program, (standIn ? 2 : 1) * hours * HOUR) }
   return (await program.runtime.questions.ask({ scope, requestKey: 'ask', title: 'Which address is right?', text: 'The letter of the customer has another address than the master data.', form: ADDRESS_FORM, people, ...more })).questionId
+}
+
+/** An approver has answered the question with a letter. Returns the id of the file. */
+export async function letterGiven(program: Program): Promise<string> {
+  const { questions } = program.runtime
+  const answered = { areaId: 'finance', questionId: await askQuestion(program), person: (await addPerson(program, 'Mia', { finance: ['approver'] })).id }
+  const added = await questions.addFile({ ...answered, field: 'letter', name: 'letter.txt', type: 'text/plain', bytes: new TextEncoder().encode('We have moved.') })
+  if (added.kind !== 'taken') throw new Error(`The letter was not taken: ${added.kind}`)
+  const { kind } = await questions.answer({ ...answered, answer: { address: 'new', letter: added.file.id } })
+  if (kind !== 'taken') throw new Error(`The answer was not taken: ${kind}`)
+  return added.file.id
 }
 
 export interface UnknownOptions {

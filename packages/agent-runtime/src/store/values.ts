@@ -68,6 +68,12 @@ export async function loadValue(objects: ObjectStore, area: string, kept: Kept):
   return JSON.parse(new TextDecoder().decode(bytes)) as Json
 }
 
+/** The bytes of a file that a person gave with an answer. They lie beside the values of its run. Null: they are gone, or were changed. */
+export async function loadFile(objects: ObjectStore, area: string, { runId, digest }: { runId: string; digest: string }): Promise<Uint8Array | null> {
+  const bytes = await objects.get(keyOf(area, `runs/${runId}`, digest))
+  return bytes !== null && sha256(bytes) === digest ? bytes : null
+}
+
 /** For an insert or an update: `${columns.json}::text::jsonb, ${columns.digest}, ${columns.size}`. */
 export function toColumns(kept: Kept | undefined, owner?: Owner): ValueColumns {
   if (kept === undefined) return { json: null, digest: null, size: null }

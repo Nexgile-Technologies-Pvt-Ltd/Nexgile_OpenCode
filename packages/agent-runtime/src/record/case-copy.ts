@@ -7,7 +7,7 @@ import { createSealer } from '../content-checks/seal.ts'
 import { signOf } from '../content-checks/signs.ts'
 import { openHiddenValue } from '../content-checks/stored-hidden-values.ts'
 import { canonicalJson } from '../ledger/key.ts'
-import { getCase, listFilesOfCase, listHiddenValues, listRunsByCase, type QuestionFile, sha256, type Store } from '../store/index.ts'
+import { getCase, listFilesOfCase, listHiddenValues, listRunsByCase, loadFile, type QuestionFile, type Store } from '../store/index.ts'
 import type { RuntimeKeys } from './case-keys.ts'
 import { type ExportCount, exportRecords } from './export.ts'
 
@@ -48,12 +48,12 @@ export async function exportCase({ store, keys }: { store: Store; keys: RuntimeK
   const count = await exportRecords({ store, keys }, { areaId, caseId }, write)
   const lostFiles: string[] = []
   for (const { runId, ...file } of found.files) {
-    const bytes = saveFile ? await store.objects.get(`${areaId}/runs/${runId}/${file.digest}`) : null
-    const isWhole = bytes !== null && sha256(bytes) === file.digest
-    if (saveFile && !isWhole) lostFiles.push(file.name)
-    const savedAs: Json = isWhole ? await saveFile!(file, bytes) : null
+    const bytes = saveFile ? await loadFile(store.objects, areaId, { runId, digest: file.digest }) : null
+    const isLost = saveFile !== undefined && bytes === null
+    if (isLost) lostFiles.push(file.name)
+    const savedAs: Json = bytes === null ? null : await saveFile!(file, bytes)
     const { id, questionId, personId, field, name: fileName, type, digest, size, addedAt } = file
-    await writeLine({ kind: 'file', runId, questionId, id, field, name: fileName, type, digest, size, person: personId, at: addedAt.toISOString(), savedAs, ...(saveFile && !isWhole ? { lost: true } : {}) })
+    await writeLine({ kind: 'file', runId, questionId, id, field, name: fileName, type, digest, size, person: personId, at: addedAt.toISOString(), savedAs, ...(isLost ? { lost: true } : {}) })
   }
   return { ...count, hiddenValues: found.hidden.length, files: found.files.length, lostFiles }
 }

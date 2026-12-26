@@ -421,6 +421,31 @@ export async function listQuestionFiles(tx: AreaTx, questionId: string): Promise
   return rows.map(row => ({ ...row, size: Number(row.size) }))
 }
 
+/** One of them, with the run that asked for it. */
+export async function getQuestionFile(tx: AreaTx, id: string): Promise<(QuestionFile & { runId: string; caseId: string; givenBy: string | null }) | null> {
+  return one(await sqlOf(tx)<QuestionFile & { runId: string; caseId: string; givenBy: string | null }>`
+    select f.id, f.question_id as "questionId", f.person_id as "personId", f.field, f.name, f.type, f.digest, f.size::float8 as size, f.added_at as "addedAt",
+      q.run_id as "runId", r.case_id as "caseId", (select p.name from people p where p.id = f.person_id) as "givenBy"
+    from question_files f join questions q on q.area_id = f.area_id and q.id = f.question_id join runs r on r.area_id = q.area_id and r.id = q.run_id
+    where f.area_id = ${tx.area} and f.id = ${id}`)
+}
+
+/**
+ * The approvals and the questions of a case whose words or values name this file, the 100 newest. One whose words are so many that they lie in
+ * the object store comes too, because nobody has read them here.
+ */
+export async function listNamingFile(tx: AreaTx, file: { id: string; caseId: string; questionId: string }): Promise<{ approvals: string[]; questions: string[] }> {
+  const rows = await sqlOf(tx)<{ kind: 'approval' | 'question'; id: string }>`
+    with runs_of as materialized (select id from runs where area_id = ${tx.area} and case_id = ${file.caseId}), named as (
+      select 'approval' as kind, a.id, a.created_at from runs_of r join approvals a on a.area_id = ${tx.area} and a.run_id = r.id where a.request is null or strpos(a.request::text, ${file.id}) > 0
+      union all
+      select 'question', q.id, q.created_at from runs_of r join questions q on q.area_id = ${tx.area} and q.run_id = r.id
+      where q.id <> ${file.questionId} and (q.request is null or strpos(q.request::text, ${file.id}) > 0))
+    select kind, id from named order by created_at desc, id desc limit 100`
+  const of = (kind: string) => rows.filter(row => row.kind === kind).map(({ id }) => id)
+  return { approvals: of('approval'), questions: of('question') }
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // What people said
 
