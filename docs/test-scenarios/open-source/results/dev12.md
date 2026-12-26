@@ -5,16 +5,16 @@
 The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/mall-swarm) at `04c442fe3183` (Java, with Chinese comments and documents), which replaces
 [macrozheng/mall](https://github.com/macrozheng/mall) (Java). How it is done: [README](../README.md).
 
-66 pages pass, 41 were repaired, 0 are blocked, 67 are not checked yet.
+71 pages pass, 45 were repaired, 0 are blocked, 58 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
 | Accounts, organisations, roles and sign-in | 16 of 16 | 142 of 149 | 9 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 46 of 47 | 10 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections | 0 of 9 | 34 of 40 | 222 of 313 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 37 of 40 | 275 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 133 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 117 of 209 | 41 of 152 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 133 of 140 | 8 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 117 of 124 | 105 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 0 of 11 | 24 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 0 of 15 | 26 of 110 | 0 of 10 |
@@ -22,7 +22,7 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over (in depth) | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 8 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 35 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 38 of 122 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 43 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -61,6 +61,20 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | [cloud/code-upload](../../../../docs/cloud/code-upload.md) | fixed (`49d2dabea`) | A zip and two tar files of the old system: not an archive, a path outside, a bomb, Chinese names, two versions whose 365 changed files are the ones Git names; no upload for a viewer or an editor. A name in Chinese gave upload/code-2 and nothing said which one that is |
 | [specs/repository](../../../../docs/specs/repository.md) | pass | Import with new, changed, unchanged, wrongly named and conflicting files, resolved by side and by hand, ticks of tasks, export to a folder in Chinese and its pull request; that the one conflict was out of sight below fifty unchanged files was repaired by dev6 (de42399b8) while I did the same |
 | [specs/repository-templates](../../../../docs/specs/repository-templates.md) | pass | Four rules for names, five entries of a template with a repository that is missing or no template, one started, created on the made-up GitHub, connected with its pull request and first work item, one given up, templates changed and removed |
+
+## Cloud workspaces: chats, terminal, browser, files, AI connections
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [cloud/workspaces-and-runners](../../../../docs/cloud/workspaces-and-runners.md) | fixed (#1117, `f51708062`) | Workspaces made, renamed, shared, stopped, started, deleted, idle stop, three at once with the agent of Specs, their own secrets, code index, settings of the machine; as owner, admin, editor, commenter, viewer; repaired: an agent that rests makes room for a workspace |
+| [cloud/working-in-a-workspace](../../../../docs/cloud/working-in-a-workspace.md) | fixed (#1117, `03b6574c1`) | Chats with real models in Chinese, permission levels, plans, questions, goals, tasks, threads, coordinator, budgets, hooks, memory, skills, board, drafts, attachments, the specs of a workspace to correct Java code; repaired: chats with only files, Chinese names of specs, task labels |
+| [cloud/browser-and-terminal](../../../../docs/cloud/browser-and-terminal.md) | fixed (#1117, `03b6574c1`) | Terminal, background commands, browser panel with take over, dialogs, uploads, sign-ins kept and given back, recorded tests, blocked sites, slow and broken pages of a made-up shop; repaired: names of recorded tests in Chinese |
+| [cloud/files-in-the-browser](../../../../docs/cloud/files-in-the-browser.md) | pass (#1117) | Explorer, editor, search, compare, source control, GB18030 and damaged files, a file of 6.7 MB, an upload of 45 MB cancelled and repeated, downloads, previews of pictures, CSV, HTML, Word, PDF |
+| [cloud/features-in-the-browser](../../../../docs/cloud/features-in-the-browser.md) | pass (#1117) | Each feature of the page looked for in the workspace: language servers with hover, definition and rename over two files, debugger, notifications, shortcuts, what only the desktop has says so |
+| [cloud/scheduled-tasks](../../../../docs/cloud/scheduled-tasks.md) | pass (#1117) | Automations of a workspace described in Chinese, right schedule for Shanghai, test run, history, duplicate, off, deleted; hooks with approval and their runs |
+| [cloud/sources](../../../../docs/cloud/sources.md) | fixed (#1117, `2bd3c77b4`) | MCP servers over HTTP and a command, OAuth with the made-up server, REST source, folder, credentials asked in the chat, a server that asks the person, private registry refused; repaired: the first form error and a refused registry are said |
+| [cloud/ai-connections](../../../../docs/cloud/ai-connections.md) | pass (#1117) | Connections of the workspace and of the organisation, two real DeepSeek models, a model server that does not answer, wrong keys, validate, refresh of a list of models, defaults, thinking levels, context meter |
+| [cloud/organisation-ai](../../../../docs/cloud/organisation-ai.md) | pass (#1117) | Shared connections, their keys and last error, policies with a list of models and its test, a line too long, two admins at once with Reload, Nexgile's own model off and on as owner, read only as a member, and the policies inside a running workspace within a minute |
 
 ## What Nexgile knows of the code: index, graph, history, search, owners, findings
 
@@ -170,3 +184,54 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | [specs/platform-upgrades](../../../../docs/specs/platform-upgrades.md) | fixed (`3094d426b`) | Salesforce code uploaded as an archive and SAP exports in a repository read (13 components, call of API 30.0 with its line), risk changed with a reason, two made-up releases with Chinese names: touched, may be touched, not named, new, changed, gone; a person's word; passage opened; agent found 4 of 4 places in other words in 34 s; test plan, closed upgrade, viewer without buttons, editor on a phone 390 |
 | [cloud/database-export](../../../../docs/cloud/database-export.md) | pass | MySQL 8.4 export with 76 tables by the documented rights and command, import, version 2, triggers, damaged files refused, agent cites the trigger with file and line |
 | [cloud/platform-exports](../../../../docs/cloud/platform-exports.md) | fixed (#1328, `20a546e02`) | Made-up exports of ServiceNow, Power Platform and SAP with Chinese names in a repository: the agent named all rules, the inactive one and the damaged file in 36 s, all right; it wrote 9 numbered rules with 19 pieces of evidence that show the object, its id and the day of the export; the second version of the files marked exactly the changed limit and the job that is gone, the others went to the new file; no e-mail address or person in the words; password in a script masked (#1328), links to ServiceNow files without a wrong line |
+
+## Not reachable on a local stack
+
+| Route or channel | Why |
+| --- | --- |
+| `LLM_Connection:setWorkspaceDefault` | No screen calls it any more: a workspace's own default is set by the workspace override |
+| `browser-empty-state:launch` | The desktop's own new-tab page calls it; the cloud browser has an empty page |
+| `browser-pane:click` | No screen of the web app calls it: the agent's browser tool uses the same code in the runner directly, and that was used |
+| `browser-pane:dock` | Only the desktop places a native browser window; the web app shows the browser as a picture stream |
+| `browser-pane:fill` | No screen of the web app calls it: the agent's browser tool uses the same code in the runner directly, and that was used |
+| `browser-pane:focus` | Only the desktop places a native browser window; the web app shows the browser as a picture stream |
+| `browser-pane:screenshot` | No screen of the web app calls it: the agent's browser tool uses the same code in the runner directly, and that was used |
+| `browser-pane:scroll` | No screen of the web app calls it: the agent's browser tool uses the same code in the runner directly, and that was used |
+| `browser-pane:select` | No screen of the web app calls it: the agent's browser tool uses the same code in the runner directly, and that was used |
+| `browser-pane:snapshot` | No screen of the web app calls it: the agent's browser tool uses the same code in the runner directly, and that was used |
+| `browser-pane:undock` | Only the desktop places a native browser window; the web app shows the browser as a picture stream |
+| `browser-settings:forget-all-sign-ins` | The button appears from two environments with saved sign-ins; the made-up sites of the stack share one address, which is one environment. A single sign-in was saved and forgotten |
+| `chatContext:checkFiles` | Only asked before a very long list of attached folders is sent; the folder and code references sent here needed no check |
+| `chatgpt:completeOAuth` | Needs a real ChatGPT account of another company; the list of real accounts is in #1104 |
+| `chatgpt:completeOAuthFromUrl` | Needs a real ChatGPT account of another company; the list of real accounts is in #1104 |
+| `chatgpt:startOAuth` | Needs a real ChatGPT account of another company; the list of real accounts is in #1104 |
+| `copilot:startOAuth` | Needs a real GitHub Copilot account; the list of real accounts is in #1104 |
+| `drafts:delete` | No screen calls it: a draft is emptied by saving an empty text, which was seen with chats that were left |
+| `drafts:get` | No screen calls it: all drafts are read at once when the workspace opens |
+| `file:openDialog` | The web app answers it itself with the file chooser of the browser, so the call never reaches a server |
+| `file:readAttachment` | Only for files that have a path on the desktop computer; in a browser the bytes of an attachment travel with the draft |
+| `file:readPreviewDataUrl` | Only for files that have a path on the desktop computer; in a browser the bytes of an attachment travel with the draft |
+| `file:readUserAttachment` | Only for files that have a path on the desktop computer; in a browser the bytes of an attachment travel with the draft |
+| `fileTransfers.get` | No page calls it; an upload of 45 MB was followed through objects.get, cancelled and repeated |
+| `input:transcribeVoice` | The test machine has no microphone; the refusal No microphone was found was seen |
+| `oauth:complete` | Belongs to the sign-in window of the desktop app; in the cloud platform-api completes the sign-in of a source |
+| `onboarding:exchangeClaudeCode` | Needs a real Claude account; the list of real accounts is in #1104 |
+| `onboarding:hasClaudeOAuthState` | Only asked while somebody signs in with a real Claude account (#1104) |
+| `onboarding:startClaudeOAuth` | Needs a real Claude account; the list of real accounts is in #1104 |
+| `resources:export` | Sending a source or skill to another workspace needs two workspaces in one window, which only the desktop has |
+| `resources:import` | Sending a source or skill to another workspace needs two workspaces in one window, which only the desktop has |
+| `server:getActiveSessions` | No screen calls it: it is for the command line client of the server |
+| `server:getHealth` | No screen calls it: it is for the command line client of the server |
+| `server:getStatus` | No screen calls it: it is for the command line client of the server |
+| `server:getWorkspaces` | No screen calls it: it is for the command line client of the server |
+| `sessions:getBackgroundTaskOutput` | Only the Claude engine reports background tasks; the test runs on DeepSeek, whose long commands run in the terminal and were stopped there |
+| `sessions:killShell` | Only the Claude engine reports background tasks; the test runs on DeepSeek, whose long commands run in the terminal and were stopped there |
+| `sessions:stopBackgroundTask` | Only the Claude engine reports background tasks; the test runs on DeepSeek, whose long commands run in the terminal and were stopped there |
+| `shell:openFile` | The web app has no program of the computer to open a file with; its own viewer opens files, and the runner refuses such a client |
+| `shell:openUrl` | The web app opens the tab itself, so the call never reaches a server |
+| `shell:showInFolder` | There is no file manager in a browser; the menu entry is not shown in the web app |
+| `threads:recordingPreview` | Only for a browser recording that a thread's app delivers; no thread of this workspace delivered one |
+| `window:getMode` | The web app answers it in the browser itself and never sends it to the workspace |
+| `window:getWorkspace` | The web app answers it in the browser itself and never sends it to the workspace |
+| `workspaces.events.list` | No page calls it: it is for programs; the events themselves stood on the workspace's settings and in the activity |
+| `workspaces.rpc` | The WebSocket of the workspace itself: every hand test of the workspace pages ran over it, but the recorder counts HTTP answers only |
