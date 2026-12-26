@@ -1,7 +1,7 @@
 import * as React from "react"
 import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
-import { useCollisionPadding } from "@nexgile/ui"
+import { leaveFocusInDialog, useCollisionPadding } from "@nexgile/ui"
 
 import { cn } from "@/lib/utils"
 
@@ -90,6 +90,7 @@ function DropdownMenuContent({
   className,
   sideOffset = 4,
   collisionPadding,
+  onCloseAutoFocus,
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.Content>) {
   return (
@@ -102,6 +103,10 @@ function DropdownMenuContent({
           "popover-styled motion-popover z-dropdown max-h-(--radix-dropdown-menu-content-available-height) min-w-[8rem] origin-(--radix-dropdown-menu-content-transform-origin) overflow-x-hidden overflow-y-auto p-1",
           className
         )}
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event)
+          leaveFocusInDialog(event)
+        }}
         {...props}
       />
     </DropdownMenuPrimitive.Portal>

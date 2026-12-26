@@ -95,6 +95,14 @@ DropdownMenuTrigger.displayName = 'DropdownMenuTrigger'
 
 export { DropdownMenu, DropdownMenuTrigger, DropdownMenuSub }
 
+/**
+ * A menu gives the focus back to its button when its exit animation ends. A dialog that a shortcut opened in between
+ * (Escape, then Ctrl+K) has the focus by then and keeps it: what is typed belongs there.
+ */
+export function leaveFocusInDialog(event: Event): void {
+  if (document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) event.preventDefault()
+}
+
 // ── Content ──────────────────────────────────────────────────────────────────
 
 interface StyledDropdownMenuContentProps
@@ -107,7 +115,7 @@ interface StyledDropdownMenuContentProps
 export const StyledDropdownMenuContent = React.forwardRef<
   React.ComponentRef<typeof DropdownMenuPrimitive.Content>,
   StyledDropdownMenuContentProps
->(({ className, minWidth = 'min-w-40', light = false, sideOffset = 4, collisionPadding, ...props }, ref) => (
+>(({ className, minWidth = 'min-w-40', light = false, sideOffset = 4, collisionPadding, onCloseAutoFocus, ...props }, ref) => (
   <DropdownMenuPrimitive.Portal container={React.useContext(PopupPortalContainer)}>
     <DropdownMenuPrimitive.Content
       ref={ref}
@@ -121,6 +129,10 @@ export const StyledDropdownMenuContent = React.forwardRef<
         minWidth,
         className,
       )}
+      onCloseAutoFocus={(event) => {
+        onCloseAutoFocus?.(event)
+        leaveFocusInDialog(event)
+      }}
       {...props}
     />
   </DropdownMenuPrimitive.Portal>

@@ -52,3 +52,22 @@ test('Search actions and submenus appear above the dialog and retain their behav
   }, sessionId)).toBe(true)
   expect(pageErrors).toEqual([])
 })
+
+test('Search keeps the keyboard when it is opened right after Escape closed a menu', async ({ launch }) => {
+  const { window, pageErrors } = await launch()
+  await enterWithoutConnection(window)
+  await window.getByRole('button', { name: /^Toolkit/ }).click()
+  await expect(window.getByRole('menuitem', { name: 'Hooks', exact: true })).toBeVisible()
+  await window.keyboard.press('Escape')
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k')
+  const search = window.getByRole('textbox', { name: 'Search', exact: true })
+  await expect(search).toBeVisible()
+  // The menu gives the focus back when its exit animation ends
+  await expect(window.locator('[role="menu"]')).toHaveCount(0)
+  await window.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)))
+  await window.keyboard.type('hooks')
+  await expect(search).toHaveValue('hooks')
+  await window.keyboard.press('Escape')
+  await expect(search).toBeHidden()
+  expect(pageErrors).toEqual([])
+})

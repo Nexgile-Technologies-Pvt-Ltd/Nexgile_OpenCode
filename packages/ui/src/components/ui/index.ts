@@ -23,6 +23,7 @@ export {
   DropdownMenuTrigger,
   DropdownMenuSub,
   DropdownMenuShortcut,
+  leaveFocusInDialog,
   StyledDropdownMenuContent,
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
