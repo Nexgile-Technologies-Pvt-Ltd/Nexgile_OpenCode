@@ -96,7 +96,8 @@ test('an expert and an engineer build the refund together, test it and release i
     await expect(expert.locator('[data-project-version="3"]')).toBeVisible({ timeout: 5_000 })
 
     // ── the owner makes the key and connects the Runtime of the company
-    await page.goto(releasesPath(org, project, { page: 'key' }))
+    // A key asks for a sign-in of the last minutes, and the one that the tests share may be older
+    await signInAs(page, org.owner.email, releasesPath(org, project, { page: 'key' }), { fresh: true })
     await page.getByLabel('Name of the key').fill('Key of 2027')
     await page.getByRole('button', { name: 'Make the key' }).click()
     const publicKey = test.info().outputPath('public-key.pem')
