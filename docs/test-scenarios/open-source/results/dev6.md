@@ -5,24 +5,24 @@
 The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/train-ticket) at `313886e99bef` (Java (over 40 services), JavaScript, Python, Go), which replaces
 [cicsdev/cics-genapp](https://github.com/cicsdev/cics-genapp) (COBOL for CICS, JCL). How it is done: [README](../README.md).
 
-95 pages pass, 63 were repaired, 0 are blocked, 16 are not checked yet.
+101 pages pass, 73 were repaired, 0 are blocked, 0 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 139 of 149 | 7 of 16 |
-| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 14 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 252 of 315 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 148 of 149 | 8 of 16 |
+| Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 15 of 18 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 255 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 125 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 120 of 124 | 132 of 152 |
-| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 95 of 96 | 0 of 0 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 140 of 141 | 10 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 122 of 124 | 138 of 152 |
+| Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 96 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases (in depth) | 15 of 15 | 109 of 110 | 9 of 10 |
-| Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 79 of 80 | 0 of 0 |
+| Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 57 of 122 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 16 of 16 | 0 of 0 | 108 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -247,12 +247,35 @@ The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/
 | [cloud/rest-api](../../../../docs/cloud/rest-api.md) | pass | A token of Priya made on the screen, 35 calls with curl against RAIL: paging of 12 members by 5, wrong cursor, limit 0 and 101, unknown field, 404 for the project of Rail Lab, 401 and 403 with WWW-Authenticate, 405, 413, 415, the same Idempotency-Key replayed, reused and in progress, cookie and token together 400; 29 of 29 JSON answers fit the schema of openapi.json, 11 routes refused for a missing scope |
 | [cloud/supported-browsers](../../../../docs/cloud/supported-browsers.md) | pass | Chromium 1360 and 390 wide: a browser without the needed parts gets the page that names them, Continue anyway holds for this tab only, without JavaScript the notice comes after 15 s, forced colours and 24 px text on four pages without a line cut off, the keys Alt+N, Ctrl+K and Alt+J; Firefox and Safari were not tried, because they are not on this machine |
 
+## The desktop app and what it shares with the web app: editor, artifacts, pages, settings
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [desktop/E0-independence](../../../../docs/test-scenarios/E0-independence.md) | fixed (`de77c0b77`) | Desktop suite of the page: 31 pass, 10 need an installed package. By hand on Linux: first start from nothing with an own endpoint (DeepSeek) and no account of ours, a question about the ticket shop answered 6 of 6 right in 55 s, closed and opened again with everything kept. Repaired: file and text search work on a computer that cannot reach GitHub. Not possible here: macOS, Windows, signed installers. |
+| [desktop/E1-safety](../../../../docs/test-scenarios/E1-safety.md) | fixed (`ce14e60d6`) | Desktop suite of the page: 22 pass. By hand with a real model in the ticket shop: folder trust, the permission levels, rm asked for in Manual and No kept the file, in Edit automatically a command that writes asks. Repaired: the setting Permissions Cycling says what Shift+Tab goes through. Not possible here: macOS, Windows, signed installers. |
+| [desktop/E2-ide-shell](../../../../docs/test-scenarios/E2-ide-shell.md) | fixed (`16a96f3bf`) | Desktop suite of the page: 20 pass, 1 needs debugpy. By hand in the ticket shop: search equal to git grep, Quick Open, an edit with Japanese letters saved, source control, a window of 820 x 640, a chat begun with the keyboard alone. Repaired: a hit in the search list stands in sight, and the folder menu opened on a hidden Remove button. Not possible here: macOS, Windows, signed installers. |
+| [desktop/E3-terminal](../../../../docs/test-scenarios/E3-terminal.md) | pass | Desktop suite of the page: 5 pass. By hand in the folder of the ticket shop: emoji, 20,000 lines of output, Ctrl+C, and a command that the agent left running in the background. Not possible here: PowerShell, cmd, Git Bash, WSL. |
+| [desktop/E4-review](../../../../docs/test-scenarios/E4-review.md) | pass | Desktop suite of the page: 3 pass. By hand: a table that the agent wrote into the README of the ticket shop (12 of 12 rows right), Reject in the review and Restore of a checkpoint. Not possible here: macOS, Windows, signed installers. |
+| [desktop/E5-specs](../../../../docs/test-scenarios/E5-specs.md) | fixed (`107d4ebee`) | Desktop suite of the page: 12 pass. Specs with a real model were written in the workspace of the browser, not by hand on the desktop: a design for late trains 11 of 12 statements right, 4 property tests, approvals. Repaired: an approval given as a reply counts in the chat where the write was refused. Not possible here: macOS, Windows, signed installers. |
+| [desktop/E6-steering](../../../../docs/test-scenarios/E6-steering.md) | pass | Desktop suite of the page: 4 pass. By hand in the ticket shop: the list of its steering files, and team steering of a company policy file, obeyed in both answers of that chat (TEAM-RULE-7) and gone without the policy. Not possible here: macOS, Windows, signed installers. |
+| [desktop/E7-hooks](../../../../docs/test-scenarios/E7-hooks.md) | fixed (`c6b1117ac`) | Desktop suite of the page: 7 pass, and 11 more tests of hooks. By hand in the ticket shop: two hooks made with the form and their run history, a third written into the file: its wrong matcher was named, it did not run before the review, then it stopped a change of pom.xml and the agent said so while README.md was changed. Repaired: the form says how a command hands the agent text. Not possible here: macOS, Windows, signed installers. |
+| [desktop/E8-context-memory](../../../../docs/test-scenarios/E8-context-memory.md) | fixed (`138155ba0`) | Desktop suite of the page: 11 pass. By hand: the slash menu, and Remember outside a workstream: the agent says that it cannot be saved there and offers AGENTS.md or a steering file, both times truthfully. Repaired: the agent finds the guides of the app also when it guesses the home folder. Not possible here: macOS, Windows, signed installers. |
+| [desktop/E9-plugins-agents](../../../../docs/test-scenarios/E9-plugins-agents.md) | fixed (`138155ba0`) | Desktop suite of the page: 16 pass. By hand: a plugin from a folder with a skill, a command and an agent installed and its command used (port 16108, right); a missing folder, a broken manifest and a folder without a plugin refused with the reason; an own agent 4 of 4 right. Skills shop and a tool server with a token in the workspace of the browser. Repaired: the agent finds the guides of the app. Not possible here: macOS, Windows, signed installers. |
+| [desktop/E10-outputs-browser](../../../../docs/test-scenarios/E10-outputs-browser.md) | pass | Desktop suite of the page: 10 pass, and the tests of computer use with a real desktop app. By hand: a local page read in the browser panel, 3 of 3 right; workbook (32 of 32 amounts), slides (14 of 15 statements) and page were made in the workspace of the browser. Not possible here: real Office, https pages in the panel behind the proxy of this machine, macOS, Windows. |
+| [desktop/E11-background](../../../../docs/test-scenarios/E11-background.md) | pass | Desktop suite of the page: 5 pass, with the window closed and schedules. By hand: a command of the agent that runs on in the background, and the app killed while it answered: the next start says that the answer is not finished and goes on. Not possible here: macOS, Windows, a real desktop session with a tray. |
+| [desktop/E12-enterprise](../../../../docs/test-scenarios/E12-enterprise.md) | fixed (`ff5dbffd0`) | Desktop suite of the page: 8 pass. By hand a company policy file: Plan first and locked, one model and one MCP server allowed, team steering obeyed, a wrong update channel named with its place while the rest holds. Repaired: a line of the OpenTelemetry headers that cannot be read is named. Not possible here: a real MDM profile, Group Policy, macOS, Windows. |
+| [desktop/E13-polish](../../../../docs/test-scenarios/E13-polish.md) | fixed (`16a96f3bf`) | Desktop suite of the page: 12 pass, 9 need an installed package. By hand: 26 settings pages in light and dark, a small window, a message with -- and != sent as it was typed. Repaired: the message box changed such signs, and an address that names no page opens the last chat instead of an empty screen. Not possible here: macOS, Windows, signed installers. |
+| [desktop/E14-quality](../../../../docs/test-scenarios/E14-quality.md) | pass | Desktop suite of the page: 5 pass: accessibility with axe, speed limits, question or task. By hand: the whole ticket shop opened and searched, the app killed and started again without a loss. Not checked: the measurements on the machines of GitHub, macOS, Windows. |
+| [desktop/E15-artifacts](../../../../docs/test-scenarios/E15-artifacts.md) | fixed (`df0aacda7`) | Desktop suite of the page: 70 files, 206 tests pass, the design test with a real model among them; 29 of 33 live kinds were not run again. By hand in the workspace of the browser about late trains: sheet 32 of 32 amounts, deck 14 of 15, calculator 6 of 6, whiteboard 12 of 12 codes, data board 6 of 6. Repaired: tiles, results of formulas in a preview, logo of a design system, a page keeps what the person did. Not possible here: macOS, Windows, signed installers. |
+
 ## Not reachable on a local stack
 
 | Route or channel | Why |
 | --- | --- |
 | `LLM_Connection:list` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
 | `LLM_Connection:setWorkspaceDefault` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `artifacts:publishClaude` | Needs a real Claude account, which this test has none; the list of real accounts is in #1104. |
+| `auth:showDeleteSessionConfirmation` | The web page asks this question in its own window; only the desktop app sends the call to its shell (used there in part 12). |
 | `browser-empty-state:launch` | The start page of a browser window of the desktop app sends it; the web app's Browser panel has its own start page, which was used |
 | `browser-pane:click` | No screen calls it: a person's clicks and keys in the Browser panel go through browser-pane:input, and the agent uses its own browser tool in the runner; both were used |
 | `browser-pane:dock` | The web app's Browser panel shows a stream and always stands beside the chat; only the desktop app has browser windows that it can dock, undock and bring to the front |
@@ -263,12 +286,15 @@ The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/
 | `browser-pane:select` | No screen calls it: a person's clicks and keys in the Browser panel go through browser-pane:input, and the agent uses its own browser tool in the runner; both were used |
 | `browser-pane:snapshot` | No screen calls it: a person's clicks and keys in the Browser panel go through browser-pane:input, and the agent uses its own browser tool in the runner; both were used |
 | `browser-pane:undock` | The web app's Browser panel shows a stream and always stands beside the chat; only the desktop app has browser windows that it can dock, undock and bring to the front |
+| `browser-settings:forget-all-sign-ins` | The button appears from two environments with saved sign-ins; the made-up sites of the stack share one address, which is one environment. A single sign-in was saved and forgotten (browser-settings:forget-sign-in). |
 | `chatgpt:cancelOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
 | `chatgpt:completeOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
 | `chatgpt:completeOAuthFromUrl` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
 | `chatgpt:getAuthStatus` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
 | `chatgpt:logout` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
 | `chatgpt:startOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
+| `cloud-workspace:list-sources` | platform-api asks the runner itself, which the runner does not count; the route in front of it, sourceSignIns.listSources, was used on the screen. |
+| `cloud-workspace:untrust-repository` | No screen of the workspace app sends it: taking trust back in Settings goes through trust:remove. |
 | `copilot:cancelOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
 | `copilot:getAuthStatus` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
 | `copilot:logout` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: Add connection lists both under Only in the desktop app |
@@ -283,8 +309,24 @@ The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/
 | `git:createWorktree` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
 | `git:listRepos` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
 | `hooks:retryMigration` | Only a workspace that still has hook files of an old version shows the notice with this button; no workspace of this test has one |
+| `labels:create` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `labels:delete` | AppShell has a handler that would call it, but no menu, button or drag is bound to the handler (searched on 26 Dec); the More menu lists the statuses and labels to filter by, and a person changes them by asking the agent |
+| `mcpConfig:install` | Opened by a link nexgilecode://mcp/install, which the operating system hands to the desktop app; a browser cannot. The desktop suite mcp-config.e2e.ts installs a server with such a link. |
+| `mcpConfig:previewInstall` | Opened by a link nexgilecode://mcp/install, which the operating system hands to the desktop app; a browser cannot. The desktop suite mcp-config.e2e.ts installs a server with such a link. |
+| `me.objects.downloadUrl` | No screen calls it: Account, Privacy takes the address of a personal export from me.export.get, and the workspace reads large files in parts. |
 | `modes:rulesHasContent` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the types and the table of channels |
 | `oauth:complete` | The desktop's way: in the cloud a sign-in ends at the service's own address (oauth:completeHosted), which was used with the made-up sign-in of a tool server |
+| `onboarding:clearClaudeOAuthState` | Needs a real Claude account, which this test has none; the list of real accounts is in #1104. |
+| `onboarding:deferSetup` | Skip for now of a cloud workspace is kept by the web app itself; the channel is for the desktop app. |
+| `onboarding:exchangeClaudeCode` | Needs a real Claude account, which this test has none; the list of real accounts is in #1104. |
+| `onboarding:hasClaudeOAuthState` | Needs a real Claude account, which this test has none; the list of real accounts is in #1104. |
+| `onboarding:startClaudeOAuth` | Needs a real Claude account, which this test has none; the list of real accounts is in #1104. |
+| `pages:create` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `pages:getContent` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `pages:getThumbnail` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `pages:listGrants` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `pages:publishClaudeArtifact` | Needs a real Claude account, which this test has none; the list of real accounts is in #1104. |
+| `pages:setContent` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
 | `pi:getApiKeyProviders` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
 | `plugins:get` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the types and the table of channels |
 | `plugins:resolveInvocation` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the types and the table of channels |
@@ -311,19 +353,29 @@ The product tested with [FudanSELab/train-ticket](https://github.com/FudanSELab/
 | `sessions:markAllRead` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
 | `sessions:setNotes` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
 | `sessions:stopBackgroundTask` | The chips that call it come only from the background shells and agents of the Claude Agent SDK; with the DeepSeek models of this test background work is a terminal or a chat of its own, both tried |
+| `settings:getModelChoice` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `settings:setHookModel` | No screen calls it: the Hooks page of the settings saves the model with the other values of that page; the choice Main model was set there and was still set after a reload |
+| `settings:setModelChoice` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
 | `shell:openFile` | The web app answers it itself (method-dispositions.ts): the browser's file chooser, a download, a new browser tab, or a notice with the path; used from chats, the editor and the Library |
 | `shell:openUrl` | The web app answers it itself (method-dispositions.ts): the browser's file chooser, a download, a new browser tab, or a notice with the path; used from chats, the editor and the Library |
 | `shell:showInFolder` | The web app answers it itself (method-dispositions.ts): the browser's file chooser, a download, a new browser tab, or a notice with the path; used from chats, the editor and the Library |
+| `skills.library.publish` | Only the desktop app sends its tar with this route, signed in to a Nexgile account; the web app publishes with skills.library.publishFromWorkspace, which was used in part 6. |
 | `skills:getFiles` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the types and the table of channels |
+| `skills:marketplaceScanCancel` | Cancel stands beside the download and scan of a preview or install; with two real skills from GitHub (6 files, and 83 files of 5.3 MB) both ended before it could be pressed. The tests of packages/shared/src/skills/marketplace stop the downloads and the scan at each request. |
+| `sourceControl:init` | In the cloud a chat's folder always lies in a connected repository, which is a Git repository already; the folder picker refuses every other folder (This path is outside the workspace's folders). The desktop suite source-control.e2e.ts initializes one. |
 | `specs.automations.updateRecommended` | No automation of this version has a recommended text that is newer than the copy in a project, and the database refuses a made-up older one |
+| `specs.collab.socket` | A WebSocket that every open document keeps; the service writes no request line for it, so the recorder cannot count it. Used in every document that two people of Meridian Rail edited at once. |
 | `specs.expertInterviews.read` | The button Read the answers appears only after the model failed to read an expert's answers; here it read all of them by itself, twice |
 | `specs.workItems.pullRequests` | No screen calls it: the item page gets its pull requests in the item's own answer, and only the client's list of routes names it |
+| `statuses:reorder` | AppShell has a handler that would call it, but no menu, button or drag is bound to the handler (searched on 26 Dec); the More menu lists the statuses and labels to filter by, and a person changes them by asking the agent |
 | `system:versions` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
 | `tasks:list` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
 | `tasks:validate` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the table of channels |
+| `threads:recordingPreview` | Only for a browser recording that a thread's app delivers; no thread of these workspaces delivered one. |
 | `threads:resumeThreads` | The cloud runner carries threads on by itself after a stop (seen on the screen with a thread stopped in the middle), so the line with the Resume button does not appear |
 | `tools:getBrowserToolEnabled` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the types and the table of channels |
 | `tools:setBrowserToolEnabled` | No screen calls it: a search for its method in packages/app-ui and apps/web finds only the types and the table of channels |
+| `views:save` | AppShell has a handler that would call it, but no menu, button or drag is bound to the handler (searched on 26 Dec); the More menu lists the statuses and labels to filter by, and a person changes them by asking the agent |
 | `window:getMode` | The web app answers it itself (method-dispositions.ts): there is one window, the browser tab, and its workspace is the one in the address |
 | `window:getWorkspace` | The web app answers it itself (method-dispositions.ts): there is one window, the browser tab, and its workspace is the one in the address |
 | `workspaces.rpc` | The WebSocket of an open workspace: every chat, terminal and file of this test went through it, but a socket upgrade is not written as a request line |
