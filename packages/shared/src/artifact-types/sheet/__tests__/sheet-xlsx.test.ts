@@ -54,6 +54,22 @@ describe('sheetToXlsxSpec', () => {
     for (const kept of ['SUM(B2:B4)', 'NOSUCH(1)', 'SUM({1,2,3})', "'My sheet'!A1", '"a)"&A1', '50%']) expect(f(kept).A1).toEqual({ value: `=${kept}`, type: 'formula' })
   })
 
+  it('writes what is typed as words after a "=" as text: no program reads it as a formula (#1790)', () => {
+    const f = (formula: string) => (sheetToXlsxSpec({ sheets: [{ name: 'S', cells: { A1: { f: formula } } }] }).sheets[0]!.cells as Record<string, unknown>).A1
+    for (const broken of ['10 EUR', '1,5*2', '1;5', '5 5', '"a" "b"', '*2', '(1+)*2', 'SUM(1+,2)', 'A1,5', 'CMD|calc', "cmd|'/c calc'!A1", '5%5']) expect(f(broken)).toEqual({ value: `=${broken}`, type: 'text' })
+    for (const kept of ['SUM(A1:B2 B1:B9)', 'A1:A2,B1', 'SUM(,B2)', 'IF(A1,,2)', 'SUM(A:A)', 'Prices[Total]', 'A1#', 'Tax*2', '-(-2)', '"a|b"&A1']) expect(f(kept)).toEqual({ value: `=${kept}`, type: 'formula' })
+  })
+
+  it('puts the comma of the file between arguments that were typed with a semicolon (#1790)', () => {
+    const f = (formula: string) => ((sheetToXlsxSpec({ sheets: [{ name: 'S', cells: { A1: { f: formula } } }] }).sheets[0]!.cells as Record<string, { value: string }>).A1!.value)
+    expect(f('SUM(B2;B5)')).toBe('=SUM(B2,B5)')
+    expect(f('IF(A2>5;"big; really";"it\'s; small")')).toBe('=IF(A2>5,"big; really","it\'s; small")')
+    expect(f("SUM('Mai; Juni'!A1;2)")).toBe("=SUM('Mai; Juni'!A1,2)")
+    // A list in braces parts its rows with it, in the file too
+    expect(f('SUM({1;2};3)')).toBe('=SUM({1;2},3)')
+    expect(f('SUM(B2,B5)')).toBe('=SUM(B2,B5)')
+  })
+
   it.skipIf(!hasTools)('xlsx_tool.py writes a workbook that reopens with formulas intact', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sheet-xlsx-'))
     const specPath = join(dir, 'spec.json')

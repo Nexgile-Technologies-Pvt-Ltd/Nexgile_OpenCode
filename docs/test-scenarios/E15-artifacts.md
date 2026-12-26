@@ -1236,6 +1236,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 276.21 | Typing `=TODAY()` or `=TODAY()+14` | Shows a date, as in Excel | unit sheet.test.ts |
 | 276.22 | Corner: the agent counts names with `COUNT`, which counts numbers only | The write answers with what each formula shows, and the check names the `COUNT` over text and `COUNTA`; the agent no longer says "10 products" where the sheet shows 0 | unit sheet.test.ts › names a COUNT over names…, › describeFormulaResults; tool-callbacks.test.ts › each write says what the formulas show… |
 | 276.24 | In a browser: type in a sheet and reload the page, or close the tab, within ten seconds of the last change: what was typed is there afterwards, as a version by the person (#1789). | ✅ `packages/ui/src/components/artifacts/renderers/__tests__/use-save-on-leave.test.ts`; by hand in a cloud workspace |
+| 276.25 | Type `=SUM(B2;B5)` as a German Excel shows it, and `=10 EUR`; export as an Excel workbook | The file holds `SUM(B2,B5)` and the words `=10 EUR` as text; it opens without a repair question (#1790) | unit sheet-xlsx.test.ts; opened in LibreOffice by hand |
 
 **Known flake:** the 5,000-row scroll check has been seen to fail in long full runs and pass alone (project notes, 19 Nov). Not filed as an issue.
 

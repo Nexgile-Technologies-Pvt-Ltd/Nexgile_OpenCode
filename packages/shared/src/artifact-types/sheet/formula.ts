@@ -280,9 +280,36 @@ export interface FormulaSheet {
 
 export type ComputedSheet = Map<string, CellValue>
 
+/** Whether a formula of these tokens, which this engine cannot read, is one that no spreadsheet program reads. */
+function tokensAreBroken(tokens: readonly Token[]): boolean {
+  let depth = 0
+  // What stands before: a value or a bracket that closes, else a sign, a comma, a bracket that opens or nothing
+  let before: Token | undefined
+  const isOperand = (tok: Token) => tok.t !== 'op' && tok.t !== '(' && tok.t !== ',' && tok.t !== ')'
+  const isReference = (tok: Token) => tok.t === 'ref' || tok.t === 'name' || tok.t === 'err' || tok.t === '(' || tok.t === ')'
+  const ends = (tok: Token | undefined) => tok !== undefined && (isOperand(tok) || tok.t === ')' || (tok.t === 'op' && tok.v === '%'))
+  for (const tok of tokens) {
+    if (isOperand(tok) || tok.t === '(') {
+      // Two values side by side: only of two references a program makes something (the cells they share)
+      if (ends(before) && !(isReference(before!) && isReference(tok))) return true
+      if (tok.t === '(') depth++
+    } else if (tok.t === ')') {
+      if (--depth < 0 || (before?.t === 'op' && before.v !== '%')) return true
+    } else if (tok.t === ',') {
+      if (before?.t === 'op' && before.v !== '%') return true
+      // Outside brackets a comma joins ranges and nothing else
+      if (depth === 0 && !(before && isReference(before))) return true
+    } else if (tok.t === 'op' && tok.v !== '+' && tok.v !== '-' && !ends(before)) return true
+    if (before?.t === ',' && depth === 0 && !isReference(tok)) return true
+    before = tok
+  }
+  return depth > 0 || !ends(before)
+}
+
 /**
  * True for a formula no spreadsheet program can read: a bracket or a quotation mark is not closed,
- * or something is missing at its end. A formula only this engine does not know is not one of them.
+ * something is missing at its end, or two values stand side by side (`10 EUR`, and `1,5*2`, where
+ * the comma is no decimal one). A formula only this engine does not know is not one of them.
  */
 export function isBrokenFormula(formula: string): boolean {
   if (!(parseFormula(formula) instanceof ParseError)) return false
@@ -294,8 +321,36 @@ export function isBrokenFormula(formula: string): boolean {
     } else if (ch === '"' || ch === "'") quote = ch
     else if (ch === '(') open++
     else if (ch === ')' && --open < 0) return true
+    // Only a link to another program has it (`cmd|'/c calc'!A1`), which nothing typed here should become
+    else if (ch === '|') return true
   }
-  return quote !== '' || open > 0 || /^\s*$|[-+*/^&=<>,;:(]\s*$/.test(formula)
+  if (quote !== '' || open > 0 || /^\s*$|[-+*/^&=<>,;:(]\s*$/.test(formula)) return true
+  try {
+    return tokensAreBroken(tokenize(formula))
+  } catch {
+    // Something this engine has no word for: a list in braces, a table's column, another file
+    return false
+  }
+}
+
+/**
+ * A formula as an .xlsx file holds it: a comma between the arguments, in every language. The grid
+ * also takes the semicolon that Excel shows in German, French and other languages, and Excel calls a
+ * file with one damaged. A list in braces keeps its semicolons, which part its rows there.
+ */
+export function formulaForFile(formula: string): string {
+  let out = ''
+  let quote = ''
+  let braces = 0
+  for (const ch of formula) {
+    if (quote) {
+      if (ch === quote) quote = ''
+    } else if (ch === '"' || ch === "'") quote = ch
+    else if (ch === '{') braces++
+    else if (ch === '}') braces--
+    out += ch === ';' && !quote && braces === 0 ? ',' : ch
+  }
+  return out
 }
 
 /**
