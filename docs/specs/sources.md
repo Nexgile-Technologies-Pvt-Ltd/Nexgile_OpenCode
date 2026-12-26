@@ -99,7 +99,7 @@ The file's name opens the version it was read from with the quote marked, on its
 stand below, under "Waiting with a suggestion". While an old version is shown in place of the text, the marks and the
 tab are those of that version.
 
-**Add source** (in the tab, in the document's toolbar and in the menu beside selected text; the place of the cursor is
+**Add source** (in the tab, in the document's toolbar under **Insert**, and in the menu beside selected text; the place of the cursor is
 chosen already) asks for the place and for what
 it rests on:
 

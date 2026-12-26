@@ -102,6 +102,10 @@ describe('the facts', () => {
     form.features[ID.cartB] = { customers: '1000000001', since: '1949', risk: '', cost: '' }
     expect([...rowFaults(form).keys()]).toEqual(['name', `customers:${ID.cartA}`, `since:${ID.cartA}`, `cost:${ID.cartA}`, `customers:${ID.cartB}`, `since:${ID.cartB}`, 'difference'])
     expect(rowFaults(rowForm(row({ features: [feature({ customers: 1e9, since: 1950 })] }))).size).toBe(0)
+    // "since" a year that has not come yet
+    const later = rowForm(row({ features: [feature({ since: 2027 })] }))
+    expect([...rowFaults(later, 2026).values()]).toEqual([{ key: 'specs.productMerge.row.sinceAhead' }])
+    expect(rowFaults(later, 2027).size).toBe(0)
   })
 })
 

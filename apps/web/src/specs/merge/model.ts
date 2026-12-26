@@ -134,8 +134,8 @@ export function wholeNumber(text: string): number | null {
 
 export const stillIn = (opened: Pick<ProductMergeRow, 'features'>, now: Pick<ProductMergeRow, 'features'>): MergeFeature[] => opened.features.filter((f) => now.features.some((x) => x.id === f.id))
 
-/** What is wrong, by its field: `name`, `difference`, or `<field>:<feature>`; in the order of the form. */
-export function rowFaults(form: RowForm): Map<string, Fault> {
+/** What is wrong, by its field: `name`, `difference`, or `<field>:<feature>`; in the order of the form. `thisYear`: no feature is there since a later one. */
+export function rowFaults(form: RowForm, thisYear = new Date().getFullYear()): Map<string, Fault> {
   const out = new Map<string, Fault>()
   if (form.name.trim().length > PRODUCT_MERGE_LIMITS.featureNameChars) out.set('name', tooLong(PRODUCT_MERGE_LIMITS.featureNameChars))
   for (const [id, f] of Object.entries(form.features)) {
@@ -143,6 +143,7 @@ export function rowFaults(form: RowForm): Map<string, Fault> {
     if (f.customers.trim() !== '' && (n === null || n > PRODUCT_MERGE_LIMITS.customers)) out.set(`customers:${id}`, { key: 'specs.productMerge.row.customersWrong', values: { max: formatNumber(PRODUCT_MERGE_LIMITS.customers) } })
     const year = /^\d{4}$/.test(f.since.trim()) ? Number(f.since) : NaN
     if (f.since.trim() !== '' && !(year >= PRODUCT_MERGE_LIMITS.sinceFrom && year <= PRODUCT_MERGE_LIMITS.sinceTo)) out.set(`since:${id}`, { key: 'specs.productMerge.row.sinceWrong' })
+    else if (year > thisYear) out.set(`since:${id}`, { key: 'specs.productMerge.row.sinceAhead' })
     if (f.cost.trim().length > PRODUCT_MERGE_LIMITS.costChars) out.set(`cost:${id}`, tooLong(PRODUCT_MERGE_LIMITS.costChars))
   }
   if (form.difference.trim().length > PRODUCT_MERGE_LIMITS.differenceChars) out.set('difference', tooLong(PRODUCT_MERGE_LIMITS.differenceChars))

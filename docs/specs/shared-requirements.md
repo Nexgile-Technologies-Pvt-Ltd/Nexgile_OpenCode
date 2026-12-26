@@ -12,7 +12,7 @@ accepts it.
 
 ## Share a requirement
 
-Open a requirements document, select **For other projects** in its toolbar and choose the requirement. The place of the cursor is
+Open a requirements document, select **For other projects** in its toolbar, under **Share**, and choose the requirement. The place of the cursor is
 chosen already. This is for the project's Owners and Admins, because everybody who can open the project can then copy the text
 into other projects, where people read it who cannot open this one. The dialog says so.
 

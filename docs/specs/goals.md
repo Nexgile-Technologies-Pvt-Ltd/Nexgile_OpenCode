@@ -48,7 +48,7 @@ stays as it is, also one that is approved.
   every requirement without a goal. It proposes, with one sentence for each. A link counts when a person accepts it, one by one
   or all together. What was declined is not proposed again.
 - **By hand, on the page Goals:** tick requirements under **Without a goal** and choose their goal.
-- **By hand, in a requirements document:** **Goals** in the toolbar has a tick for each goal of the requirement at the cursor. Go
+- **By hand, in a requirements document:** **Goals** in the toolbar, under **Insert**, has a tick for each goal of the requirement at the cursor. Go
   through several requirements before you save.
 
 In the document, a mark after the heading of a requirement names its goals. A press on it shows their words.
