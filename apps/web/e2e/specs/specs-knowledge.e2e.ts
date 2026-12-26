@@ -148,7 +148,7 @@ test('a DOCX and a note become Ready and searchable; versions download; a secret
 
 test('a file added to a list of more than one page stays in it, and is named above it when it failed', async ({ page, browser, specsTeam }) => {
   test.setTimeout(180_000)
-  const team = await specsTeam(browser)
+  const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Long list', key: 'LL' })
   // a page of two files stands for one of fifty
   await page.route(/\/spec-projects\/[^/]+\/knowledge\?/, (route) => route.continue({ url: route.request().url().replace(/limit=50\b/, 'limit=2') }))
@@ -157,7 +157,7 @@ test('a file added to a list of more than one page stays in it, and is named abo
   await page.locator('[data-knowledge-file-input]').setInputFiles([text('a.md'), text('b.md'), text('c.md'), text('d.md')])
   await readyWithin(page, 'd.md')
   await expect(page.locator('[data-knowledge-added-without-text]')).toHaveCount(0)
-  await reloadShown(page, page.locator('[data-knowledge-panel]'))
+  await reloadShown(page, team, page.locator('[data-knowledge-panel]'))
   await expect(row(page, 'b.md')).toBeVisible()
   await expect(row(page, 'd.md')).toHaveCount(0)
 
@@ -170,7 +170,7 @@ test('a file added to a list of more than one page stays in it, and is named abo
   await expectNoSeriousViolations(page)
 
   // somebody else's change reads the list again, and the file stays
-  await clientOf(team).call('specs.knowledge.project.createNote', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'aa.md', text: 'The till of Linz.' } } as never)
+  await clientOf(team).call('specs.knowledge.project.createNote', { params: { orgId: team.orgId, projectId: project.id }, body: { name: 'aa.md', markdown: 'The till of Linz.' } } as never)
   await expect(row(page, 'aa.md')).toBeVisible()
   await expect(row(page, 'z no PDF.pdf')).toBeVisible()
 })
