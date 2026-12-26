@@ -144,6 +144,38 @@ export function LeftOutFiles({ problems, others }: { problems: readonly SpecsPro
   )
 }
 
+/** The files that somebody just added and that nobody can search as they are: refused, failed, or waiting for a decision. Their rows stand by name, often far down. */
+export function AddedWithoutText({ files, onShow }: { files: readonly KnowledgeFile[]; onShow(file: KnowledgeFile): void }) {
+  const { t } = useTranslation()
+  const id = useId()
+  if (files.length === 0) return null
+  return (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm" data-knowledge-added-without-text={files.length}>
+      <p id={id} className="font-medium">{t('specs.knowledge.add.withoutText', { count: files.length })}</p>
+      <ul className="flex flex-col gap-1">
+        {files.map((file) => (
+          <li key={file.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{file.name}</span>
+            <StatusBadge file={file} />
+            <button
+              type="button"
+              className="inline-flex min-h-6 items-center rounded font-medium underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              aria-label={t('specs.knowledge.add.whyOf', { name: file.name })}
+              onClick={() => onShow(file)}
+              data-knowledge-added-show=""
+            >
+              {t('specs.knowledge.add.why')}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** Whether a file is stored or read to its end and still cannot be searched. */
+const isWithoutText = (file: Pick<KnowledgeFile, 'status'>) => file.status === 'refused' || file.status === 'failed' || file.status === 'held'
+
 export function StatusBadge({ file }: { file: Pick<KnowledgeFile, 'status' | 'contentType'> & Partial<Pick<KnowledgeFile, 'reading' | 'recording'>> }) {
   const { t } = useTranslation()
   const words = statusWords(file.status)
@@ -710,6 +742,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const { announcement, setAnnouncement, announceNews } = useAnnouncement()
   const [actionProblem, setActionProblem] = useState<SpecsProblem | null>(null)
   const [leftOut, setLeftOut] = useState<{ problems: SpecsProblem[]; others: boolean }>({ problems: [], others: false })
+  /** The files of the last upload. */
+  const [addedIds, setAddedIds] = useState<ReadonlySet<string>>(new Set())
   const [erasing, setErasing] = useState<KnowledgeFile | null>(null)
   const [erasedName, setErasedName] = useState<string | null>(null)
   const erasedNote = useRef<HTMLParagraphElement>(null)
@@ -1023,6 +1057,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
         recordingsAgreed,
       })
       setLeftOut((l) => ({ ...l, others: added.length > 0 }))
+      setAddedIds(new Set(added.map((f) => f.id)))
       // a new version of a file of another folder keeps its folder: only the files of the folder shown join the list
       setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, added.filter((f) => folderId === null || f.folderId === folderId)) } : l))
       if (folderId !== null) void loadFolders()
@@ -1848,6 +1883,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
 
       <SpecsProblemNotice problem={actionProblem} />
       <LeftOutFiles problems={leftOut.problems} others={leftOut.others && !actionProblem} />
+      <AddedWithoutText files={files.filter((f) => addedIds.has(f.id) && isWithoutText(f))} onShow={(file) => void showFile(file)} />
       {erasedName !== null && (
         <p ref={erasedNote} tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-foreground/[0.03] px-3 py-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent" data-knowledge-erased="">
           <span className="min-w-0 break-words">{t('specs.knowledge.removal.legal.done', { name: erasedName })}</span>

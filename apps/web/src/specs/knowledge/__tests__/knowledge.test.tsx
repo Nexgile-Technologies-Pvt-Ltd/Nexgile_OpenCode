@@ -18,7 +18,7 @@ import { DEV_FRAMES_ORIGIN } from '../../../host/frames'
 import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
-import { askedName, DescriptionForm, FileRow, LeftOutFiles, NamedFiles, NotChecked, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
+import { AddedWithoutText, askedName, DescriptionForm, FileRow, LeftOutFiles, NamedFiles, NotChecked, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
 import { addedByWords, arrivals, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, readAgain, reasonWords, rereadEach, sizeWords, statusWords, stillWorking } from '../model'
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
@@ -311,6 +311,20 @@ describe('the upload', () => {
     const alone = textOf(render(<LeftOutFiles problems={problems.slice(0, 1)} others={false} />))
     expect(alone).toContain(en('specs.knowledge.pick.empty', { name: 'empty.md' }))
     expect(alone).not.toContain(en('specs.knowledge.pick.othersTaken'))
+  })
+
+  test('what was refused, failed or waits is named above the list, where its row stands far down by name', () => {
+    const files = [file({ id: 'a', name: 'zebra 🎁.md', status: 'refused' }), file({ id: 'b', name: 'scan.pdf', status: 'failed' }), file({ id: 'c', name: 'people.csv', status: 'held' })]
+    const html = render(<AddedWithoutText files={files} onShow={() => {}} />)
+    const words = textOf(html)
+    expect(words).toContain('3 files that you just added cannot be searched as they are:')
+    for (const [name, status] of [['zebra 🎁.md', 'Refused'], ['scan.pdf', 'Failed'], ['people.csv', 'Waiting for a decision']] as const) {
+      expect(words).toContain(name)
+      expect(words).toContain(status)
+      expect(html).toContain(`aria-label="See why: ${name}"`)
+    }
+    expect(textOf(render(<AddedWithoutText files={files.slice(0, 1)} onShow={() => {}} />))).toContain('1 file that you just added cannot be searched as it is:')
+    expect(render(<AddedWithoutText files={[]} onShow={() => {}} />)).toBe('')
   })
 })
 

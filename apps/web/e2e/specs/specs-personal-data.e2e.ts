@@ -183,6 +183,12 @@ test("the organisation's rules: refuse and always hide hold for files, notes and
   await openShown(page, team, knowledgePath(team.orgSlug, project.key), panel(page))
   await page.locator('[data-knowledge-file-input]').setInputFiles([csv('accounts.csv', ['Label,IBAN', `Rent,${IBAN}`]), csv('newsletter.csv', ['Id,E-Mail', '1,anna.brandtner@web-post.net', '2,maja.meulen@web-post.net'])])
   await Promise.all([statusWithin(page, 'accounts.csv', 'refused'), statusWithin(page, 'newsletter.csv', 'ready')])
+  // named above the list too, with a way to its row
+  const added = page.locator('[data-knowledge-added-without-text="1"]')
+  await expect(added).toContainText('accounts.csv')
+  await expect(added).not.toContainText('newsletter.csv')
+  await added.getByRole('button', { name: 'See why: accounts.csv' }).click()
+  await expect(row(page, 'accounts.csv')).toBeInViewport()
   await expect(row(page, 'accounts.csv').locator('[data-personal-data-words]')).toContainText("1 IBAN found, which your organisation's rules don't allow")
   await expect(row(page, 'newsletter.csv').locator('[data-personal-data-state="hidden"]')).toContainText('Personal data was hidden: 2 email addresses.')
 
