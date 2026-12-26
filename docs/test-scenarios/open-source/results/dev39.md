@@ -5,23 +5,23 @@
 The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinnaker) at `26f6fa2ab56b` (Java, Kotlin, Groovy, TypeScript), which replaces
 [Netflix/asgard](https://github.com/Netflix/asgard) (Groovy, GSP). How it is done: [README](../README.md).
 
-85 pages pass, 61 were repaired, 0 are blocked, 29 are not checked yet.
+93 pages pass, 66 were repaired, 0 are blocked, 16 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
-| Accounts, organisations, roles and sign-in | 16 of 16 | 135 of 149 | 10 of 16 |
+| Accounts, organisations, roles and sign-in | 16 of 16 | 136 of 149 | 10 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections (in depth) | 10 of 10 | 38 of 40 | 260 of 313 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections (in depth) | 10 of 10 | 38 of 40 | 260 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 54 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 125 of 140 | 1 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 92 of 209 | 45 of 152 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 126 of 140 | 1 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 92 of 124 | 45 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 72 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 105 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 107 of 110 | 2 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 107 of 110 | 0 of 0 |
-| Several projects and products: programmes, requests, forks, variants, places, goals | 3 of 9 | 47 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 33 of 72 | 0 of 0 |
+| Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 84 of 86 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 46 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -228,7 +228,25 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | --- | --- | --- |
 | [specs/programmes](../../../../docs/specs/programmes.md) | pass | Programme 'Move to Spinnaker' with two projects: release frozen after a refusal with its reasons, a project left out, the numbers and the CSV, a weekly page written by the agent and one by hand |
 | [specs/project-requests](../../../../docs/specs/project-requests.md) | pass | A request from one project to another: accepted later than needed with its warning, dates moved, done and reopened with the work item, circle refused, refused with a reason, withdrawn, settings off, viewer refused |
+| [specs/merge-products](../../../../docs/specs/merge-products.md) | fixed (`947004560`) | A new product was joined from the two systems: 5 features added, 5 left out with an agreed reason, a second join made, joined, split and deleted, the agent's proposals for 20 rows looked at; it now also hears how many rows it was not shown |
+| [specs/product-forks](../../../../docs/specs/product-forks.md) | fixed (`1a61415a9`) | Release calendar for Asia and Europe (project CAL): the agent found every difference that was put into both copies (freeze days, Friday limit, three approvers, no slots, words in Japanese and Korean), did not report formatting; evidence, suggestion, stop at each step, start again, compare again. Repaired: an answer that no longer fits a feature's changed rules is read again; a comparison stopped while its last part was read ends as done |
+| [specs/variants](../../../../docs/specs/variants.md) | fixed (`f1d423a8b`) | Two lists of variants in a programme: rules for some, a value for each region, Show for and its file, every check, tests and a run for one region, a variant removed with its warning; the agent brought a copy for Asia into the common text, and Show for Asia then reads like the copy. Typed words now take their place in the rule; a refused code says why |
+| [specs/places](../../../../docs/specs/places.md) | pass | Four regions in two groups: states set for many cells with mouse and keyboard, a day in the future refused, undo that leaves a later change alone, rename, group, delete, export without and with names, a transition step for one region that proposes its states, Show for in a feature and in search, a reader without a role of their own sees Place 1 and is refused the names, and the agent said for two regions which system's rules count |
+| [specs/areas](../../../../docs/specs/areas.md) | pass | A colleague with one feature of a private project: lists, board, tree, activity, search and nine outside addresses show nothing else, the agent answers from the part only and says so, moving a feature names who gains and loses it, role changed, moved to the whole project and back, refused while the project is open to everybody, removed |
 | [specs/shared-requirements](../../../../docs/specs/shared-requirements.md) | fixed (`d84f492c5`) | A rule shared from a project and from a programme, inserted in two projects, a new version as a suggestion, kept different on purpose, withdrawn, taken out; the search now reads the text of the rule too |
+| [specs/goals](../../../../docs/specs/goals.md) | pass | Three goals with IDs in the product document; the agent proposed 9 links with a reason each, accepted, declined and linked by hand; a goal changed and one gone: keep, to be changed, drop, take back, decide again, a reason, one work item cancelled and one kept; the goal came back in other capitals and nothing was left to decide about it; a viewer only reads |
+
+## Test cases, test runs and bugs; plans, limits, operation of the cloud
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/tests](../../../../docs/specs/tests.md) | fixed (`b19c4caa7`) | 11 test cases of the freeze board (import, rules proposed by the agent, limits), two rounds: by people with bug, picture, script results and CSV, and by the agent against a test site: 4 of 4 right, both deliberate faults found, production address refused; accounts approved, secret set, deleted, approval revoked; viewer refused everywhere. Repaired: a regression test takes over the rules of its case; the accounts page says production is never opened |
+| [cloud/billing](../../../../docs/cloud/billing.md) | pass | Made-up payment provider: checkout cancelled, paid, payment failed with notice and email, resumed, cancelled, second checkout 409, members and viewers 403, 4th workspace over the plan's limit 402, plan put back |
+| [cloud/usage-and-quotas](../../../../docs/cloud/usage-and-quotas.md) | pass | Meters and the split by model, person and workspace compared with the database (22 agent jobs), CSV export, limits of the plan |
+| [cloud/limits](../../../../docs/cloud/limits.md) | pass | A second API with factor 1: search 120 a minute, sign-in methods 60, codes 5 per address in 15 minutes, waitlist 5 an hour, each 429 with the right Retry-After; bodies over 1 MiB, 16 KiB and 4 KiB answer 413 |
+| [cloud/feature-flags](../../../../docs/cloud/feature-flags.md) | fixed (`b1b2ad13d`) | All 187 kill switches turned off for the organisation at once: 169 pages visited, no crash, no error of the server, each says what is off; back on within seconds; beta list, waitlist, invite, sign-up closed, history, wrong commands. Repaired: a document names that editing is what is turned off |
+| [cloud/rest-api](../../../../docs/cloud/rest-api.md) | pass | Personal token with three scopes: lists with cursors, limits, unknown fields, bad JSON, 415, 405, 404, 401, cookie with token, idempotency (replay, other body, in progress), odd characters, OpenAPI 3.1 with 102 paths, another organisation's path 404 |
+| [cloud/supported-browsers](../../../../docs/cloud/supported-browsers.md) | pass | Two features taken away: the page names them, Continue anyway holds for the tab; Alt+J opens and closes the agent; contrast theme and text of 24 px drawn without overflow. Only Chromium is installed here: Firefox and Safari were not opened |
 
 ## Not reachable on a local stack
 
