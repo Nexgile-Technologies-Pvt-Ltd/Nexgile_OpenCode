@@ -9,6 +9,8 @@
  *   else. Designs are listed for the person and left alone.
  * - A suggestion carries the point's outcome as the source of the places it changes. Once it is accepted, the place
  *   rests on what holds and no longer on the wrong assumption (`source-rows.ts`).
+ * - Asked again while a suggestion of an earlier job still waits, the new words take its place (`withdrawEarlier`): nobody
+ *   has to choose between two suggestions of the agent for one requirement.
  * - Follow-ups are kept in the job's report. A person makes a work item of one (`createFollowUp`), once; the report,
  *   and with it the proposals nobody took up, is cleared with the others after 90 days.
  */
@@ -23,9 +25,11 @@ import { planSuggestions } from '../agent-jobs/block-diff.ts'
 import { AgentJobTargetGone, invalidTarget, writeBlockSuggestions } from '../agent-jobs/document-kinds.ts'
 import { refuseOtherFields, saveReport } from '../agent-jobs/kinds/report.ts'
 import { createAgentJobWith, invalid, registerAgentJobKind, type AgentJobKind, type AgentJobsEnv } from '../agent-jobs/service.ts'
+import type { AgentJobRow } from '../agent-jobs/store.ts'
 import { authorizeSpecs } from '../authz.ts'
-import { sourcesByPart, type SourceOfText, type SourceReader } from '../requirement-sources.ts'
+import { sourcesByPart, textArray, type SourceOfText, type SourceReader } from '../requirement-sources.ts'
 import type { SpecsChangeActor } from '../store.ts'
+import { withdrawSuggestion } from '../suggestions.ts'
 import { createWorkItem, type WorkItemActor, type WorkItemsContext } from '../work-items/service.ts'
 import { isDesign, itemsOn, placesOn, restsOn } from './rests.ts'
 import { lockedPoint, openPointsOn, requireOpenPoints, rightsOn, statementOf, type OpenPointsEnv } from './service.ts'
@@ -138,7 +142,9 @@ export const pointChangesKind: AgentJobKind = {
       if (changes.length === 0) continue
       const reply = applyPlaceChanges(document.markdown, changes)
       const plan = planSuggestions({ base: document.markdown, reply, kind: document.kind })
-      const { of } = sourcesByPart(outcomeSources(c, d, changes.map((change) => change.place), reply), plan.suggestions.map((s) => s.markdown), document.kind)
+      const rests = outcomeSources(c, d, changes.map((change) => change.place), reply)
+      await withdrawEarlier(env, job, c.point.id, document.id, rests.map((r) => r.anchor.id))
+      const { of } = sourcesByPart(rests, plan.suggestions.map((s) => s.markdown), document.kind)
       const { outcome } = await writeBlockSuggestions(env, job, result, document.id, { ...plan, suggestions: plan.suggestions.map((s, i) => ({ ...s, ...(of(i) ? { sources: of(i)! } : {}) })) })
       made += outcome.suggestionCount ?? 0
       skipped += outcome.skippedCount ?? 0
@@ -151,6 +157,30 @@ export const pointChangesKind: AgentJobKind = {
     await saveReport(env, job, (r) => ({ ...r, documents, followUps, counts: { ...reportOf(r).counts, changed: answer.places.length, suggestions: made, follow_ups: followUps.length } }))
     return { suggestionCount: made, skippedCount: skipped }
   },
+}
+
+/** What earlier jobs of this point suggested for the same person, still waits and is about no other place than these. */
+async function withdrawEarlier(env: AgentJobsEnv, job: Pick<AgentJobRow, 'id' | 'orgId' | 'projectId' | 'requestedBy'>, pointId: string, documentId: string, anchors: readonly string[]): Promise<void> {
+  const userId = job.requestedBy
+  if (!userId) return
+  const waiting = await env.db.withOrg(
+    job.orgId,
+    (tx) => tx.named('specs.open_points.changes_waiting')<{ id: string }>`
+      select s.id from spec_suggestions s
+        join agent_jobs j on j.org_id = s.org_id and j.project_id = ${job.projectId} and j.id::text = s.source_ref->>'agentRunId' and j.kind = ${POINT_CHANGES_KIND} and j.result->>'pointId' = ${pointId}
+      where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.status = 'pending' and s.source = 'agent' and s.author_user_id = ${userId} and j.id <> ${job.id}
+        and not exists (select 1 from requirement_sources r where r.org_id = s.org_id and r.suggestion_id = s.id and r.anchor <> all(${textArray(anchors)}::text[]))
+      order by s.created_at, s.id`,
+    { userId, name: 'specs.open_points.changes_waiting' },
+  )
+  for (const { id } of waiting) {
+    try {
+      await withdrawSuggestion(env.suggestions, { userId, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id } }, job.orgId, id)
+    } catch (err) {
+      // somebody decided it in this moment
+      if (!(err instanceof ApiError && ['already_decided', 'suggestion_outdated', 'not_found'].includes(err.code))) throw err
+    }
+  }
 }
 
 /**

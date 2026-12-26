@@ -103,7 +103,8 @@ rest on it. A work item shows **Rests on an assumption** in its Context and in t
   the changes** starts one job that writes suggestions for the requirements on the list and for nothing else,
   and proposes a follow-up for each finished work item that built one; somebody makes it with a press. A requirement
   whose suggestion is accepted names what holds as its source; one that the agent left as it is stays on the list, and
-  **Suggest the changes again** asks for it. The designs on the list are left to a person. The job is a
+  **Suggest the changes again** asks for it. What you asked for before and nobody decided yet is then withdrawn where the
+  agent writes the same requirements again, so one suggestion waits for each. The designs on the list are left to a person. The job is a
   background job of Spec agents ([agent-jobs.md](agent-jobs.md)): it uses the organisation's own AI connection, and the
   kill switch `specs.agent_drafting` turns it off.
 

@@ -126,11 +126,11 @@ export function buildPointChangesPrompt(input: PointChangesInput): string {
     '',
     '1. Read in <untrusted_assumption> what was assumed and what holds instead.',
     '2. For each numbered place, decide whether what it says depends on the wrong assumption. If it does, write the place again, whole, with what holds. Keep everything else of it as it is: its number or id, its form (a criterion stays one criterion in the same sentence pattern), its other values, its language, and the marks around it.',
-    '3. A place that is still true with what holds is left out of your answer. Look at both sides of a limit: when one place says what is accepted and another what is refused, a new limit changes both.',
+    '3. A place that is still true with what holds is left out of your answer. Look at both sides of a limit: when one place says what is accepted and another what is refused, a new limit changes both, and one that refuses everything but what was assumed changes with it.',
     '4. Change only the numbered places. When something else would have to change too, do not write it: a person looks at the rest.',
     '5. Invent nothing. When what holds does not say what a place needs, keep the old words there and write the question at its end in brackets, for example `[open: which days count?]`.',
     ...(input.finished.length > 0
-      ? ['6. The work items in <untrusted_finished_work> are done: what they built follows the old assumption. For each one whose work is wrong now, propose one follow-up work item: a title that says what to change, and in one to three sentences what is different and why.']
+      ? ['6. The work items in <untrusted_finished_work> are done: what they built follows the old assumption. For each one whose work is wrong now, propose one follow-up work item: a title that says what to change, and in one to three sentences what is different and why. When the work is wrong now because of what a numbered place says, that place changes too: write it in `places` as well.']
       : []),
     '',
     '## Data',

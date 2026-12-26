@@ -534,6 +534,30 @@ describe('what rests on an assumption that was wrong', () => {
     expect([requests.at(-1)!.prompt.includes('the day 14 days after'), requests.at(-1)!.prompt.includes('returns a fridge within')]).toEqual([true, false])
   })
 
+  test('asked again before anybody decided: the new words take the place of those that wait; what somebody else asked for stays', async () => {
+    const spec = await aSpec()
+    const wrong = await settled(await made(P.editor, { links: linksTo(spec, '1.1') }), 'wrong')
+    const ask = async (who: Person, days: number) => {
+      script = (req) => reply({ places: [{ place: placeIn(req.prompt, 'returns a fridge within 14 days'), text: `1. WHEN a buyer returns a fridge within ${days} days THE SYSTEM SHALL accept it.` }] })
+      expect((await changes(who, wrong)).status).toBe(202)
+      await runJobs()
+      return (await rests(wrong)).job!
+    }
+    const waiting = async () => (await suggestionsOf(spec.documentId)).filter((s) => s.status === 'pending').map((s) => s.id)
+    const words = async () => (await w.t.admin<{ status: string; after: string }[]>`select status, after_text as after from spec_suggestions where document_id = ${spec.documentId} order by created_at, id`).map((s) => [s.status, /\b(\d+)(?= days THE SYSTEM SHALL accept|$)/.exec(s.after)?.[1]])
+    expect((await ask(P.editor, 30)).suggestions).toBe(1)
+    expect((await ask(P.editor, 45)).suggestions).toBe(1)
+    expect((await ask(P.editor, 60)).suggestions).toBe(1)
+    expect(await words()).toEqual([['withdrawn', '30'], ['withdrawn', '45'], ['pending', '60']])
+    // another person's suggestion is theirs to take back
+    const [theirs] = await waiting()
+    expect((await ask(P.admin, 90)).suggestions).toBe(1)
+    expect(await waiting()).toContain(theirs!)
+    expect(answer(await w.call(P.editor, 'POST', `${org()}/suggestions/${theirs}/accept`))).toEqual([200, null])
+    await Bun.sleep(300)
+    expect(await textOf(spec.documentId)).toContain('within 60 days')
+  })
+
   test('an answer without a list fails and can be asked again; opened again while the agent works, nothing is suggested', async () => {
     const spec = await aSpec()
     const wrong = await settled(await made(P.editor, { links: linksTo(spec, '1.1') }), 'wrong')

@@ -154,7 +154,7 @@ function uuidArray(ids: readonly string[]): string {
   return `{${ids.join(',')}}`
 }
 /** A Postgres text[] literal. */
-const textArray = (values: readonly string[]) => `{${values.map((v) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`
+export const textArray = (values: readonly string[]) => `{${values.map((v) => `"${v.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`).join(',')}}`
 
 /** 422 `source_refused`: why a source cannot be attached, for a person and for a program. */
 export class SourceRefused extends ApiError {

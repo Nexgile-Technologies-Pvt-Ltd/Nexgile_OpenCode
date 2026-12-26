@@ -19164,7 +19164,7 @@
   "specs.openPoints.rests.none": "Nothing names this assumption as its source yet.",
   "specs.openPoints.rests.nothingSuggested": "The agent found nothing to change in these requirements.",
   "specs.openPoints.rests.requirements": "Requirements",
-  "specs.openPoints.rests.skipped": "The agent wrote changes, but the text was another one by then, so nothing was suggested. Ask it again.",
+  "specs.openPoints.rests.skipped": "The agent wrote changes, but could not suggest them: the text became another one meanwhile, or another suggestion waits at the same place. Decide about that one, then ask again.",
   "specs.openPoints.rests.suggestedChanged_one": "The agent suggested {{count}} change. Every requirement above has changed since, so nothing is left to suggest.",
   "specs.openPoints.rests.suggestedChanged_other": "The agent suggested {{count}} changes. Every requirement above has changed since, so nothing is left to suggest.",
   "specs.openPoints.rests.suggested_one": "The agent suggests {{count}} change. Accept or reject it in the document.",
