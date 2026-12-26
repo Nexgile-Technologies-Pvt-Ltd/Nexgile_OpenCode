@@ -143,7 +143,7 @@ describe('the goals of a project', () => {
     const projectId = await aProject()
     const documentId = await product(projectId, '# Problem and goals\n\n## Goals\n\n- Clinics can order by phone\n- Fewer lost orders\n')
     const spec = await aSpec(projectId, titles(3))
-    expect(await page(projectId)).toEqual({ enabled: true, goals: [], requirements: 0, withoutGoal: 0, open: 0, proposed: 0, work: 0 })
+    expect(await page(projectId)).toEqual({ enabled: true, goals: [], requirements: 0, withoutGoal: 0, open: 0, proposed: 0, change: 0, dropped: 0, work: 0 })
     for (const view of ['without', 'open', 'proposed'] as const) expect(await list(projectId, view)).toEqual({ items: [], total: 0 })
     expect(await workOf(projectId)).toEqual({ items: [], total: 0, shared: 0 })
     for (const id of [documentId, spec.documentId]) expect(await beside(id)).toEqual({ enabled: true, goals: [], items: [] })
@@ -488,7 +488,7 @@ describe('what was dropped', () => {
     expect((await list(projectId, 'change')).total).toBe(0)
     const dropped = await list(projectId, 'dropped')
     expect(dropped.items.map((r) => [r.anchor, r.links.map((l) => [l.number, l.state])])).toEqual([['2', [[1, 'dropped'], [2, 'dropped']]], ['3', [[1, 'dropped'], [2, 'dropped']]]])
-    expect(await page(projectId)).toMatchObject({ open: 2, goals: [{ counts: { open: 1, dropped: 2 } }, { counts: { open: 1, change: 0, dropped: 2 } }] })
+    expect(await page(projectId)).toMatchObject({ open: 2, change: 0, dropped: 2, goals: [{ counts: { open: 1, dropped: 2 } }, { counts: { open: 1, change: 0, dropped: 2 } }] })
     // it cannot be kept for the other goal behind its back
     expect(await decide(projectId, { action: 'keep', from: 'open', linkIds: [open.items[1]!.links[1]!.id], ...chosen(await goal(projectId, 2)) })).toEqual({ done: 0, skipped: 1 })
     // decided again under the goal it was not dropped for

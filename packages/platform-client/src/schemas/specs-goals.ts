@@ -105,6 +105,8 @@ export const SpecGoals = z.strictObject({
   /** Requirements of all goals together, each counted once. */
   open: Count,
   proposed: Count,
+  change: Count,
+  dropped: Count,
   /** Open work items that are only for dropped requirements and that nobody decided about. */
   work: Count,
 })

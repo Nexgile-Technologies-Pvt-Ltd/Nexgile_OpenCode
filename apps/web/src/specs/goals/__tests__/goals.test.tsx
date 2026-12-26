@@ -32,10 +32,10 @@ describe('the parts of the page', () => {
     expect(viewOf('?view=everything', goals(list, { open: 2 }))).toBe('open')
   })
   test('parts with nothing in them are left out, but not the one that just ran empty', () => {
-    const value = goals([goal(1, 'a', { counts: { serves: 1, open: 0, change: 2, dropped: 0, proposed: 0 } }), goal(2, 'b', { isGone: true, document: null })], { withoutGoal: 4 })
+    const value = goals([goal(1, 'a', { counts: { serves: 1, open: 0, change: 2, dropped: 0, proposed: 0 } }), goal(2, 'b', { isGone: true, document: null })], { withoutGoal: 4, change: 1 })
     expect(viewsOf(value, 'goals')).toEqual(['goals', 'without', 'change'])
     expect(viewsOf(value, 'open')).toEqual(['open', 'goals', 'without', 'change'])
-    expect(GOALS_PAGE_VIEWS.map((v) => countOf(value, v))).toEqual([0, 0, 1, 4, 2, 0, 0])
+    expect(GOALS_PAGE_VIEWS.map((v) => countOf(value, v))).toEqual([0, 0, 1, 4, 1, 0, 0])
   })
   test('each has its words, and its address leads to the page', () => {
     for (const view of GOALS_PAGE_VIEWS) {

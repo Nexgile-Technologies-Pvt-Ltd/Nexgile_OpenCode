@@ -23,7 +23,7 @@ export const VIEW_KEYS: Readonly<Record<GoalsPageView, string>> = {
   work: 'specs.goals.view.work',
 }
 
-/** How many wait in a part of the page; `change` and `dropped` count a requirement once for each goal it served. */
+/** How many wait in a part of the page: requirements, not their goals, so one that served two goals counts once. */
 export function countOf(value: SpecGoals, view: GoalsPageView): number {
   switch (view) {
     case 'open':
@@ -35,9 +35,9 @@ export function countOf(value: SpecGoals, view: GoalsPageView): number {
     case 'without':
       return value.withoutGoal
     case 'change':
-      return value.goals.reduce((n, g) => n + g.counts.change, 0)
+      return value.change
     case 'dropped':
-      return value.goals.reduce((n, g) => n + g.counts.dropped, 0)
+      return value.dropped
     case 'work':
       return value.work
   }

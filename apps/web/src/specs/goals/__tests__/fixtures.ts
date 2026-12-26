@@ -20,7 +20,7 @@ export const requirement = (n: number, links: GoalLink[], over: Partial<GoalRequ
   })
 
 export const goals = (list: SpecGoal[], over: Partial<SpecGoals> = {}): SpecGoals =>
-  SpecGoals.parse({ enabled: true, goals: list, requirements: 20, withoutGoal: 0, open: 0, proposed: 0, work: 0, ...over })
+  SpecGoals.parse({ enabled: true, goals: list, requirements: 20, withoutGoal: 0, open: 0, proposed: 0, change: 0, dropped: 0, work: 0, ...over })
 
 export const documentGoals = (over: Partial<DocumentGoals> = {}): DocumentGoals =>
   DocumentGoals.parse({ enabled: true, goals: [{ id: id(1), number: 1, words: 'Clinics can order by phone', isGone: false, isHere: false, open: 0 }], items: [], ...over })

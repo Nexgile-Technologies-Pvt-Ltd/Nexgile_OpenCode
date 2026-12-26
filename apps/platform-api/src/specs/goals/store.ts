@@ -165,7 +165,7 @@ export async function readChanges(tx: OrgTx, projectId: string, changeId?: strin
 
 export async function goalsPage(tx: OrgTx, projectId: string, enabled: boolean): Promise<SpecGoals> {
   const goals = await readGoals(tx, projectId)
-  if (goals.size === 0) return { enabled, goals: [], requirements: 0, withoutGoal: 0, open: 0, proposed: 0, work: 0 }
+  if (goals.size === 0) return { enabled, goals: [], requirements: 0, withoutGoal: 0, open: 0, proposed: 0, change: 0, dropped: 0, work: 0 }
   const now = await requirementsNow(tx, goals, await requirementDocuments(tx, projectId))
   const written = await goalDocuments(tx, projectId)
   const titles = new Map(written.map((d) => [d.id, d]))
@@ -195,6 +195,8 @@ export async function goalsPage(tx: OrgTx, projectId: string, enabled: boolean):
     withoutGoal: now.requirements.filter((r) => !isLinked(r)).length,
     open: having('open'),
     proposed: having('proposed'),
+    change: having('change'),
+    dropped: having('dropped'),
     work: items.size,
   }
 }
