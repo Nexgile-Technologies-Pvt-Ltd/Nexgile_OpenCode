@@ -326,6 +326,7 @@ details):
 - A change reaches a running workspace at its next heartbeat (every 30 s), so within a minute. A new chat uses a new
   key at once; a chat whose agent process is already running keeps the key it started with until that process
   restarts, as when an owner replaces a key in Settings > AI Provider.
+  After a new address of the connection, an open chat starts its agent process again with its next message.
 - A chat on a shared connection that fails because of the connection is reported to the platform as
   `runner.warning` `org_ai_connection_error` (`apps/cloud-runner/src/providers/org-ai-connection-errors.ts`; see [When
   a shared connection fails](#when-a-shared-connection-fails)).

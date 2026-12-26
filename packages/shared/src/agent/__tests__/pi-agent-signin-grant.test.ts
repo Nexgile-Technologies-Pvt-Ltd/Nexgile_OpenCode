@@ -147,4 +147,27 @@ describe.skipIf(process.platform === 'win32')('the sign-in a Pi subprocess start
       agent.destroy()
     }
   })
+
+  it('in the cloud, a new address of the connection asks for a new start: the grant the subprocess holds is for the old one (dev39, #1111)', async () => {
+    const b = broker(['models.example.test'])
+    setAgentKeyBroker(b)
+    const runtime = fakeRuntime()
+    const agent = agentWith('github-copilot', runtime.script)
+    agent.getPiAuth = async () => ({ provider: 'example', credential: { type: 'api_key', key: 'sk-example' } }) as never
+    const at = (baseUrl: string, model: string) => ({ model, runtime: { baseUrl } })
+    await agent.updateRuntimeConfig(at('https://models.example.test/wrong/v1', 'one'))
+    agent.spawnSubprocess().catch(() => {})
+    const sent: unknown[] = []
+    agent.requestRuntimeConfigUpdate = async update => { sent.push(update); return true }
+    try {
+      await initOf(runtime.input)
+      expect(await agent.updateRuntimeConfig(at('https://models.example.test/v1', 'one'))).toBe(false)
+      expect(sent).toEqual([])
+      // Another model at the same address goes to the running subprocess, as before
+      expect(await agent.updateRuntimeConfig(at('https://models.example.test/wrong/v1', 'two'))).toBe(true)
+      expect(sent).toHaveLength(1)
+    } finally {
+      agent.destroy()
+    }
+  })
 })

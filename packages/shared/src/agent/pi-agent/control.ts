@@ -43,6 +43,13 @@ export async function updateRuntimeConfig(this: PiAgent, update: BackendRuntimeU
   const previousModel = this.getModel();
   const previousRuntime = getBackendRuntime(this.config);
 
+  // In the cloud the subprocess reaches the provider only through its key grant, and the grant knows the address the
+  // subprocess was started with. With a new one it needs a new grant, so the session starts a new subprocess.
+  if (this.subprocess && this.keyGrant && update.runtime && update.runtime.baseUrl !== previousRuntime.baseUrl) {
+    this.debug('Runtime config not updated in place: the address changed, and the key grant is for the old one');
+    return false;
+  }
+
   this.config = {
     ...this.config,
     providerType: update.providerType ?? this.config.providerType,
