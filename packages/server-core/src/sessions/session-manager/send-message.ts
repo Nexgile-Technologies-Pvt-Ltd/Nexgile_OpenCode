@@ -52,6 +52,7 @@ import { isWorkflowRunCommand } from '@nexgile/shared/tasks'
 import { handleWorkflowRunMessage } from './workflow-command'
 import { costLimitRefusal, translated } from './project-usage'
 import { UNFINISHED_TURN_REMINDER } from './unfinished-turn'
+import { bringBackThreadFolder } from './thread-folder'
 import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/shared/custom-agents'
 import { resolveNexgileProjectRoot } from '@nexgile/shared/nexgile-project'
 import { parseComputerUseCommandArgs, parseSlashCommandText, resolveBuiltinSlashCommand, type BuiltinSlashResolution } from '@nexgile/shared/slash-commands'
@@ -771,6 +772,7 @@ export async function sendAdmittedMessage(
   try {
     // A failure here (a backend that can't start, a source build) ends the turn like any turn
     // error below: otherwise the session stayed processing and its queued messages never ran.
+    await bringBackThreadFolder(managed)
     const agent = await this.setUpTurnAgent(managed, sendSpan)
     // `/mcp__<source>__<prompt> args` (MSH-10): the pool is connected now
     let mcpPromptMessage: string | undefined

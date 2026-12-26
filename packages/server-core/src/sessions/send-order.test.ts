@@ -6,10 +6,11 @@
  * round, and never two turns at once. A project thread's quick follow-ups rely on it.
  */
 import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as backendFactory from '../../../shared/src/agent/backend/factory.ts'
+import * as threadsService from '../threads/service.ts'
 import { SessionManager, createManagedSession } from './SessionManager.ts'
 
 describe('messages to one session, sent one after the other', () => {
@@ -76,5 +77,28 @@ describe('messages to one session, sent one after the other', () => {
     while (managed.messages.length < 1 && Date.now() < end) await new Promise(r => setTimeout(r, 5))
     expect(managed.messages.map(m => m.content)).toEqual(['Second words.'])
     expect(managed.isProcessing).toBe(true)
+  })
+
+  it('a chat whose folder is gone asks for it before its agent starts: a thread\'s worktree comes back', async () => {
+    const managed = idleSession('folder')
+    const folder = join(tmpRoot, 'worktree')
+    managed.workingDirectory = folder
+    const steps: string[] = []
+    spyOn(threadsService, 'threadsServiceConfigured').mockReturnValue(true)
+    spyOn(threadsService, 'getThreadsService').mockReturnValue({
+      chatFolderBack: async (workspaceId: string, sessionId: string) => {
+        steps.push(`back ${workspaceId} ${sessionId}`)
+        mkdirSync(folder)
+      },
+    } as never)
+    const internals = sm as any
+    internals.beginTurnCheckpoint = async () => {}
+    internals.setUpTurnAgent = async () => {
+      steps.push(`agent, folder ${existsSync(folder) ? 'there' : 'gone'}`)
+      throw new Error('The test ends here')
+    }
+    await sm.sendMessage('folder', 'Is this still right?')
+    await sm.sendMessage('folder', 'And now?')
+    expect(steps).toEqual(['back ws-test folder', 'agent, folder there', 'agent, folder there'])
   })
 })

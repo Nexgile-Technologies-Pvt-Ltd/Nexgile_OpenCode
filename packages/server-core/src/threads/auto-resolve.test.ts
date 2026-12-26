@@ -27,7 +27,8 @@ import { DEFAULT_THREADS_SETTINGS, type ThreadsSettings } from '@nexgile/shared/
 import type { CreateSessionOptions } from '@nexgile/shared/protocol'
 import type { ThreadsToolCallbacks } from '@nexgile/session-tools-core'
 import type { SessionCompletionEvent } from '../sessions/SessionManager'
-import { ThreadsService } from './service'
+import { bringBackThreadFolder } from '../sessions/session-manager/thread-folder'
+import { configureThreadsService, resetThreadsServiceForTests, ThreadsService } from './service'
 import { ThreadWorktrees } from './worktrees'
 
 type Script = (tools: ThreadsToolCallbacks, wake: string) => Promise<string>
@@ -373,6 +374,35 @@ describe('the person\'s message to a resolved thread (as Claude\'s project threa
     expect(existsSync(started.worktree!)).toBe(true)
     expect(record(project.slug, id!).worktreeRemovedAt).toBeUndefined()
     expect(record(project.slug, id!).setup).toMatchObject({ state: 'done' })
+  }, 15_000)
+
+  it('its chat, written to from the list of chats, has its folder back before its agent starts, with what it had changed', async () => {
+    const project = createAutoStartProject()
+    const [id] = await startThreads(project.id, [{ title: 'Add a footer', task: 'Add a footer.' }])
+    await until(() => !!record(project.slug, id!).sessionId)
+    const { sessionId, worktree, workDir } = record(project.slug, id!)
+    writeFileSync(join(workDir ?? worktree!, 'footer.html'), '<footer/>\n')
+    await finish(sessionId!)
+    await service.runner.resolveThread('ws', project.id, id!)
+    await until(() => !!record(project.slug, id!).worktreeRemovedAt)
+    expect(existsSync(worktree!)).toBe(false)
+
+    configureThreadsService(() => service.host)
+    try {
+      const chat = { id: sessionId!, workingDirectory: workDir ?? worktree!, workspace: { id: 'ws' } }
+      await bringBackThreadFolder(chat)
+      expect(readFileSync(join(chat.workingDirectory, 'footer.html'), 'utf8')).toBe('<footer/>\n')
+      expect(record(project.slug, id!)).toMatchObject({ worktree })
+      expect(record(project.slug, id!).worktreeRemovedAt).toBeUndefined()
+      expect(record(project.slug, id!).resolvedAt).toBeUndefined()
+
+      // A chat that is no thread's: its folder stays gone, and nothing fails here
+      const other = { ...chat, id: 'no-thread', workingDirectory: join(dir, 'gone') }
+      await bringBackThreadFolder(other)
+      expect(existsSync(other.workingDirectory)).toBe(false)
+    } finally {
+      resetThreadsServiceForTests()
+    }
   }, 15_000)
 
   it('words written while it is still being resolved wait for its worktree to go, then bring it back before the thread reads them', async () => {

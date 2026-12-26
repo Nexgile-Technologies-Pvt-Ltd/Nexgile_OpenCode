@@ -334,9 +334,9 @@ export async function spawnSubprocess(this: PiAgent): Promise<void> {
     const reason = childStartFailure(error, cwd);
     this.debug(`Subprocess error: ${error.message}`);
     // e.g. the runtime could not be started at all: nothing will ever report ready
-    this.subprocessReadyReject?.(new Error(`Pi subprocess could not start: ${reason}`));
+    this.subprocessReadyReject?.(new Error(`The agent could not start: ${reason}`));
     this.resetSubprocessErrorDedup();
-    this.eventQueue.enqueue({ type: 'error', message: `Pi subprocess error: ${reason}` });
+    this.eventQueue.enqueue({ type: 'error', message: `The agent could not start: ${reason}` });
     this.eventQueue.complete();
   });
 

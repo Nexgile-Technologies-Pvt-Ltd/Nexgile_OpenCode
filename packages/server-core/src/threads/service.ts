@@ -1044,6 +1044,11 @@ export class ThreadsService {
 
   /** The thread whose chat a session is, with its messages; undefined for any other chat. */
   private async threadOfChat(workspaceId: string, sessionId: string): Promise<{ slug: string; thread: ThreadRecord; messages: StepMessage[] } | undefined> {
+    const chat = this.threadOfSession(workspaceId, sessionId)
+    return chat && { ...chat, messages: await this.sessionMessages(sessionId) }
+  }
+
+  private threadOfSession(workspaceId: string, sessionId: string): { slug: string; thread: ThreadRecord } | undefined {
     const root = this.host.resolveWorkspaceRoot(workspaceId)
     if (!root) return undefined
     for (const { config } of loadWorkspaceProjects(root)) {
@@ -1053,9 +1058,18 @@ export class ThreadsService {
       } catch {
         continue // an unreadable threads.json holds nothing we can match
       }
-      if (thread) return { slug: config.slug, thread, messages: await this.sessionMessages(sessionId) }
+      if (thread) return { slug: config.slug, thread }
     }
     return undefined
+  }
+
+  /**
+   * The folder of a chat is gone: when the chat is a thread's, its worktree comes back (`ThreadRunner.worktreeForChat`).
+   * Any other chat's folder stays gone, and its agent says so.
+   */
+  async chatFolderBack(workspaceId: string, sessionId: string): Promise<void> {
+    const chat = this.threadOfSession(workspaceId, sessionId)
+    if (chat) await this.runner.worktreeForChat(workspaceId, chat.slug, chat.thread.id)
   }
 
   /** THR-12: what **Restore** and **Edit** would change in a thread's chat; undefined for any other chat, or what the chat's own checkpoint restores. */
@@ -2071,6 +2085,11 @@ export function whenThreadsServiceStarts(fn: (service: ThreadsService) => void):
   return () => {
     startListeners.delete(once)
   }
+}
+
+/** Whether `getThreadsService` can make the service here: every app with a session manager says how; a test may not. */
+export function threadsServiceConfigured(): boolean {
+  return instance !== null || hostFactory !== null
 }
 
 export function threadsServiceStarted(): boolean {

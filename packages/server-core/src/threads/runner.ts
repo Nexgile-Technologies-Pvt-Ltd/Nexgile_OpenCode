@@ -810,6 +810,21 @@ export class ThreadRunner {
     return current
   }
 
+  /**
+   * The person writes to a thread in its chat, opened from the list of chats instead of its project: with
+   * `sendFromPerson`'s rules for a worktree that went (the thread was resolved, or Max Worktrees took it), it comes back
+   * and is set up before the turn, and the thread is open again. Its agent cannot start without its folder.
+   */
+  async worktreeForChat(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void> {
+    const project = this.resolve(workspaceId, projectIdOrSlug)
+    await this.resolving.get(`${project.config.id}/${threadId}`)
+    const thread = this.threadOf(project, threadId)
+    if (!thread.worktree || !thread.worktreeRemovedAt) return
+    await this.roomToComeBack(workspaceId, project, thread)
+    if (thread.resolvedAt) await this.reopenForPerson(project, thread)
+    await this.worktreeBack(workspaceId, project, threadId)
+  }
+
   /** **Retry setup**: the failed setup command runs again; the thread starts once it passes. */
   async retrySetup(workspaceId: string, projectIdOrSlug: string, threadId: string): Promise<void> {
     const project = this.resolve(workspaceId, projectIdOrSlug)
