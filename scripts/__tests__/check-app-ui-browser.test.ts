@@ -1,10 +1,13 @@
 /**
  * FND-03: the rules of `bun run check:app-ui-browser` (scripts/check-app-ui-browser.ts), on fixture
- * lists of module ids. The build itself runs in the browser smoke test
- * (packages/app-ui/src/renderer/host/test/mount.browser.test.ts).
+ * lists of module ids, and on the build of one small module. The build of the app itself runs in the
+ * browser smoke test (packages/app-ui/src/renderer/host/test/mount.browser.test.ts).
  */
 import { describe, expect, it } from 'bun:test'
-import { checkBrowserBundle, findForbiddenModules, formatBrowserCheck, type BrowserBundle } from '../check-app-ui-browser'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { buildAppUiBrowserBundle, checkBrowserBundle, findForbiddenModules, formatBrowserCheck, type BrowserBundle } from '../check-app-ui-browser'
 
 describe('findForbiddenModules', () => {
   it.each([
@@ -74,7 +77,6 @@ function bundle(overrides: Partial<BrowserBundle> = {}): BrowserBundle {
     moduleIds: ['packages/app-ui/src/renderer/host/test/entry.tsx', 'node_modules/react/index.js'],
     importers: new Map(),
     externalImports: [],
-    requireCalls: [],
     files: ['entry.js', 'entry.css'],
     durationMs: 1234,
     ...overrides,
@@ -115,15 +117,18 @@ describe('checkBrowserBundle', () => {
     expect(formatBrowserCheck(result, 'entry.tsx')).toContain('  FAIL  AppRoot-abc.js imports electron  (electron)')
   })
 
-  it('lists a require() of a forbidden module as a note, not a failure, and ignores other requires', () => {
-    const result = checkBrowserBundle(bundle({
-      requireCalls: [
-        { file: 'packages/shared/src/utils/debug.ts', id: 'electron-log/main' },
-        { file: 'node_modules/x/index.js', id: 'lodash' },
-      ],
-    }))
-    expect(result.ok).toBe(true)
-    expect(result.requireNotes).toEqual([{ file: 'packages/shared/src/utils/debug.ts', id: 'electron-log/main', rule: 'electron-log' }])
-    expect(formatBrowserCheck(result, 'entry.tsx').some(line => line.startsWith('  note  packages/shared/src/utils/debug.ts calls require(\'electron-log/main\')'))).toBe(true)
-  })
+  it('a require() inside a try/catch counts as an import: the bundler puts what it names into the bundle', async () => {
+    const outDir = mkdtempSync(join(tmpdir(), 'nexgile-browser-check-test-'))
+    try {
+      const result = checkBrowserBundle(await buildAppUiBrowserBundle({ entry: join(import.meta.dir, 'fixtures/browser-entry/optional-require.ts'), outDir }))
+      expect(result.ok).toBe(false)
+      expect(result.graphFindings.find(f => f.id === 'electron-log/main')).toEqual({
+        id: 'electron-log/main',
+        rule: 'electron-log',
+        importers: ['scripts/__tests__/fixtures/browser-entry/optional-require.ts'],
+      })
+    } finally {
+      rmSync(outDir, { recursive: true, force: true })
+    }
+  }, 120_000)
 })

@@ -108,7 +108,7 @@ describe('resolve mode', () => {
   })
 
   test('the guarded desktop imports are listed with a reason', () => {
-    expect(Object.keys(OPTIONAL_IMPORTS).sort()).toEqual(['electron', 'electron-log', 'kerberos'])
+    expect(Object.keys(OPTIONAL_IMPORTS).sort()).toEqual(['electron', 'kerberos'])
     for (const reason of Object.values(OPTIONAL_IMPORTS)) expect(reason.length).toBeGreaterThan(20)
   })
 })

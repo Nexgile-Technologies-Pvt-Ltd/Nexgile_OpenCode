@@ -160,7 +160,7 @@ import { registerArtifactKitHandler } from './artifact-kit-protocol'
 import { registerHtmlPreviewHandler } from './html-preview-protocol'
 import { createComputerUseHost } from './computer-use'
 import log, { isDebugMode, mainLog, getLogFilePath, autoUpdateLog } from './logger'
-import { setPerfEnabled, enableDebug } from '@nexgile/shared/utils'
+import { setPerfEnabled, enableDebug, mirrorDebugTo } from '@nexgile/shared/utils'
 import { registerPiModelImageInputResolver, registerPiModelResolver } from '@nexgile/shared/config'
 import { getPiModelsForAuthProvider, getAllPiModels, piModelAcceptsImages } from '@nexgile/shared/config'
 import { closeShownNotifications, initNotificationService, initBadgeIcon, initInstanceBadge, showNotification, showProjectNotification, updateBadgeCount } from './notifications'
@@ -173,6 +173,8 @@ import { validateGitBashPath, checkVCRedistInstalled } from '@nexgile/server-cor
 
 // Initialize electron-log for renderer process support
 log.initialize()
+// The debug lines of the shared packages stand in main.log too
+mirrorDebugTo((line) => log.info(line))
 
 // Report the result of the pre-rename config dir migration (it runs before the
 // logger exists, see ./legacy-config-migration).

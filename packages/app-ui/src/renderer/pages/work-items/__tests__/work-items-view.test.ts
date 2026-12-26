@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import en from '../../../../../../../packages/shared/src/i18n/locales/en.json'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { CLOUD_WORK_ITEM_STATUSES, type WorkItemsProblem } from '@nexgile/shared/cloud/work-items'
 import {
   claimantName,
@@ -56,14 +57,16 @@ describe('work items view', () => {
   })
 
   it('words the three cloud answers of step 14 as the issue asks', () => {
+    const { t } = setupI18n()
     const say = (problem: WorkItemsProblem) => {
       const view = problemView(problem)
-      return Object.entries(view.values ?? {}).reduce((text, [name, value]) => text.replace(`{{${name}}}`, String(value)), english[view.key]!)
+      return t(view.key, { ...view.values, lng: 'en' })
     }
     expect(say({ code: 'disabled' })).toBe('Turned off by Nexgile for now')
     expect(say({ code: 'legal_not_accepted', url: 'https://cloud.example/' })).toBe('Accept the updated terms in the web app')
     expect(problemView({ code: 'legal_not_accepted', url: 'https://cloud.example/' })).toMatchObject({ offer: 'openTerms', url: 'https://cloud.example/' })
     expect(say({ code: 'rate_limited', retryAfterSeconds: 30 })).toBe('Too many requests, trying again in 30 seconds')
+    expect(say({ code: 'rate_limited', retryAfterSeconds: 1569 })).toBe('Too many requests, trying again in 27 minutes')
     expect(problemView({ code: 'rate_limited', retryAfterSeconds: 30 }).retryAfterSeconds).toBe(30)
     expect(say(PROBLEMS[8]!)).toBe('Dana is working on this')
     expect(problemView(PROBLEMS[8]!).offer).toBe('takeOver')

@@ -9,12 +9,11 @@
  * browser stand-in because it has no browser version).
  *
  * What is checked:
- * - the module graph: every module Rollup loaded, static and dynamic imports alike, and every bare
+ * - the module graph: every module the bundler loaded, static and dynamic imports alike, and every bare
  *   import a module asked for (before Vite maps a Node built-in to its stand-in);
  * - the output: the imports each built chunk still makes of something outside the bundle.
- * A `require('…')` call left in a module (an ES module that calls `require` inside a try/catch)
- * loads nothing in a browser, where `require` does not exist; such calls of a forbidden module are
- * listed as notes, with the module that makes them, not as failures.
+ * A `require('…')` in an ES module counts as an import, also inside a try/catch: the bundler (Rolldown
+ * since Vite 8) puts what it names into the bundle.
  *
  * The build itself is scripts/app-ui-browser-build.mjs, run on Node with a 4 GB heap as the desktop
  * renderer build runs Vite (inside Bun the same build peaked at 8 to 9.6 GB), and always with
@@ -101,9 +100,9 @@ export function findForbiddenModules(ids: string[]): ForbiddenModule[] {
   return found
 }
 
-/** A module something refers to: an import a built file makes, or a `require()` call in a module's code. */
+/** An import a built file makes of something outside the bundle. */
 export interface OutputReference {
-  /** The built file, or for a `require()` call the module that makes it (relative to the repository). */
+  /** The built file. */
   file: string
   id: string
 }
@@ -116,8 +115,6 @@ export interface BrowserBundle {
   importers: Map<string, string[]>
   /** Imports a built chunk makes of something outside the bundle. */
   externalImports: OutputReference[]
-  /** `require('…')` calls with a string argument in the bundled modules. */
-  requireCalls: OutputReference[]
   files: string[]
   durationMs: number
 }
@@ -157,8 +154,6 @@ export interface BrowserCheckResult {
   ok: boolean
   graphFindings: (ForbiddenModule & { importers: string[] })[]
   outputFindings: (ForbiddenModule & { file: string })[]
-  /** `require()` calls of a forbidden module in the bundled modules: never run in a browser, so not failures. */
-  requireNotes: (ForbiddenModule & { file: string })[]
   modules: number
   files: string[]
   outDir: string
@@ -180,12 +175,10 @@ export function checkBrowserBundle(bundle: BrowserBundle): BrowserCheckResult {
     importers: [...new Set(bundle.importers.get(f.id) ?? [])].sort(),
   }))
   const outputFindings = referenceFindings(bundle.externalImports)
-  const requireNotes = referenceFindings(bundle.requireCalls)
   return {
     ok: graphFindings.length === 0 && outputFindings.length === 0,
     graphFindings,
     outputFindings,
-    requireNotes,
     modules: bundle.moduleIds.length,
     files: bundle.files,
     outDir: bundle.outDir,
@@ -205,9 +198,6 @@ export function formatBrowserCheck(result: BrowserCheckResult, entryLabel: strin
     for (const importer of f.importers) lines.push(`          imported by ${importer}`)
   }
   for (const f of result.outputFindings) lines.push(`  FAIL  ${f.file} imports ${f.id}  (${f.rule})`)
-  for (const f of result.requireNotes) {
-    lines.push(`  note  ${f.file} calls require('${f.id}') (${f.rule}): not run in a browser, where there is no require`)
-  }
   return lines
 }
 

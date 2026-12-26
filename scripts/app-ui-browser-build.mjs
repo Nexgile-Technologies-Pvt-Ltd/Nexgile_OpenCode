@@ -4,9 +4,9 @@
  * Run inside Bun the same build peaked at 8 to 9.6 GB, more than a CI runner has.
  *
  * Builds one entry with Vite in library mode for the browser (no Node polyfills or shims) and
- * writes what the check needs as JSON: every module in the graph, the bare imports each module
- * made, the imports built chunks make of something outside the bundle, the `require('…')` calls
- * left in modules, and the files written.
+ * writes what the check needs as JSON: every module in the graph, the bare imports (and `require`s)
+ * each module made, the imports built chunks make of something outside the bundle, and the files
+ * written.
  *
  *   node --max-old-space-size=4096 scripts/app-ui-browser-build.mjs <entry> <outDir> <result.json>
  *
@@ -29,31 +29,6 @@ function relativeId(id) {
   return clean.startsWith(ROOT) ? relative(ROOT, clean).replace(/\\/g, '/') : clean
 }
 
-/** Every `require('<string>')` call in an ESTree program. */
-function requireCallsIn(ast) {
-  const out = []
-  const stack = [ast]
-  while (stack.length > 0) {
-    const node = stack.pop()
-    if (!node || typeof node !== 'object') continue
-    if (Array.isArray(node)) {
-      for (const child of node) stack.push(child)
-      continue
-    }
-    if (node.type === 'CallExpression') {
-      const callee = node.callee
-      const first = node.arguments?.[0]
-      if (callee?.type === 'Identifier' && callee.name === 'require' && first?.type === 'Literal' && typeof first.value === 'string') {
-        out.push(first.value)
-      }
-    }
-    for (const [key, value] of Object.entries(node)) {
-      if (key !== 'type' && value && typeof value === 'object') stack.push(value)
-    }
-  }
-  return out
-}
-
 function listFiles(dir) {
   const out = []
   const walk = d => {
@@ -72,7 +47,6 @@ async function buildForBrowser(entry, outDir) {
   const moduleIds = new Set()
   const importers = new Map()
   const externalImports = []
-  const requireCalls = []
 
   // Before the build tools load: some read it once, when their module loads. Under `bun test` it
   // is `test`, and Vite then makes a development build that ran past 400 s without finishing.
@@ -101,11 +75,6 @@ async function buildForBrowser(entry, outDir) {
             if (importer) list.add(relativeId(importer))
           }
           return null
-        },
-        moduleParsed(info) {
-          // The tree Rollup already parsed (after the CommonJS transform): no second parse of the output
-          if (!info.ast) return
-          for (const id of requireCallsIn(info.ast)) requireCalls.push({ file: relativeId(info.id), id })
         },
         buildEnd() {
           for (const id of this.getModuleIds()) moduleIds.add(relativeId(id))
@@ -162,7 +131,6 @@ async function buildForBrowser(entry, outDir) {
     moduleIds: [...moduleIds].sort(),
     importers: Object.fromEntries([...importers].map(([source, from]) => [source, [...from].sort()])),
     externalImports,
-    requireCalls,
     files: listFiles(outDir),
     durationMs: Date.now() - started,
   }

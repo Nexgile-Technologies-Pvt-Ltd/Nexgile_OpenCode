@@ -52,7 +52,6 @@ export interface ImportCheckOptions {
  */
 export const OPTIONAL_IMPORTS: Readonly<Record<string, string>> = {
   electron: 'desktop only: open-url.ts and the others load it inside try/catch when running in Electron',
-  'electron-log': 'desktop only: debug.ts loads electron-log/main inside try/catch when running in Electron',
   kerberos: "the Pi agent server's Negotiate proxy authentication; without it that one proxy scheme reports that it needs the package",
 }
 

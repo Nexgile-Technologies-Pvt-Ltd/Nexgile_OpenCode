@@ -28,23 +28,17 @@ function detectEnvironment(): Environment {
   return 'cli';
 }
 
-let electronLog: unknown | null = null;
-let electronLogChecked = false;
+let mirror: ((line: string) => void) | null = null;
 
-function getElectronLog(): { info?: (message: string) => void } | null {
-  if (electronLogChecked) {
-    return (electronLog as { info?: (message: string) => void } | null) ?? null;
-  }
-  electronLogChecked = true;
-  try {
-    // Optional dependency - only available in Electron main process.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const loaded = require('electron-log/main');
-    electronLog = loaded?.default ?? loaded ?? null;
-  } catch {
-    electronLog = null;
-  }
-  return (electronLog as { info?: (message: string) => void } | null) ?? null;
+/**
+ * Also hands every debug line of the desktop app's main process to `write`, so that it stands in main.log.
+ *
+ * The main process says where (apps/electron/src/main/index.ts). This module must not load electron-log itself:
+ * browsers get this module too, and a bundler puts whatever it names into their bundle, also a `require` in a
+ * `try` (Vite 8 does; `bun run check:app-ui-browser` fails on it).
+ */
+export function mirrorDebugTo(write: ((line: string) => void) | null): void {
+  mirror = write;
 }
 
 /**
@@ -104,16 +98,12 @@ function formatMessage(scope: string | undefined, message: string, args: unknown
  * Output log based on environment.
  *
  * All environments output to console.error (or console.log for renderer).
- * In Electron main process, logs also go to electron-log via the main process logger.
+ * In Electron main process, logs also go to electron-log, once it said so with `mirrorDebugTo`.
  */
 function output(formatted: string): void {
   const env = detectEnvironment();
 
-  // Mirror debug logs into electron-log when available so they appear in main.log.
-  if (env === 'electron-main') {
-    const log = getElectronLog();
-    log?.info?.(formatted.trim());
-  }
+  if (env === 'electron-main') mirror?.(formatted.trim());
 
   if (env === 'electron-renderer') {
     // Use console.log in renderer for DevTools
