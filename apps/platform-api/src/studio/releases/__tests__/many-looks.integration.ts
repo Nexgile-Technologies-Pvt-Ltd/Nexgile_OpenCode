@@ -79,7 +79,8 @@ test('a project that needs more memory than the service has: its people read wha
     const from = performance.now()
     expect((await m.w.call(B.owner, 'GET', `/api/v1/orgs/${m.c.orgB.id}/studio/projects`)).status).toBe(200)
     waited.push(performance.now() - from)
-    await Bun.sleep(20)
+    // on a slow machine the page takes longer than a minute's 600 requests of one person last without a pause
+    await Bun.sleep(150)
   }
   clearInterval(clock)
   const [release, , again] = await pages
