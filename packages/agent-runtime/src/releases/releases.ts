@@ -17,9 +17,9 @@ import {
 } from '../store/index.ts'
 import { readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
-import { changesBetween, type ReleaseChanges } from './changes.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
 import { problemsInArchive, sayProblem } from './check-archive.ts'
+import { compareArchives, type Comparison } from './compare.ts'
 import { connectionsOf, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
@@ -341,10 +341,15 @@ export class StoredReleases implements Releases {
     return told
   }
 
-  /** What the second release does that the first one does not. Null when one of them is not installed here, or cannot be read any more. */
-  async changes(areaId: string, before: string, after: string): Promise<ReleaseChanges | null> {
-    const [was, is] = [await this.opened(areaId, before), await this.opened(areaId, after)]
-    return was && is && changesBetween(was.package, is.package)
+  /** What the second release does that the first one does not. `unreadable` too when one of them is not installed here. */
+  async changes(areaId: string, before: string, after: string, signal?: AbortSignal): Promise<Comparison> {
+    try {
+      const [was, is] = [await this.fileOf(areaId, before), await this.fileOf(areaId, after)]
+      return await compareArchives({ archive: was.archive, isDraft: was.release.isDraft }, { archive: is.archive, isDraft: is.release.isDraft }, signal)
+    } catch (error) {
+      if (error instanceof CannotRun) return 'unreadable'
+      throw error
+    }
   }
 
   /** Read anew from its archive: the report is not kept, because it can be large and is asked for rarely. */
@@ -477,7 +482,8 @@ export class StoredReleases implements Releases {
 
   private read = async (areaId: string, digest: string): Promise<AgentPackage> => (await this.openArchive(areaId, digest)).package.model
 
-  private async openArchive(areaId: string, digest: string): Promise<OpenedRelease> {
+  /** The file of a release, as it was installed. */
+  private async fileOf(areaId: string, digest: string): Promise<{ release: ReleaseRow; archive: Uint8Array }> {
     const { store } = this.options
     const release = await store.inArea(areaId, (tx) => findReleaseByDigest(tx, digest), 'releases.open')
     if (!release) throw new CannotRun('The release of this run is not installed here any more.')
@@ -487,6 +493,12 @@ export class StoredReleases implements Releases {
     const archive = await store.objects.get(folderOf(areaId, release.id) + release.archive.digest)
     if (!archive) throw new CannotRun(`The files of ${called} are missing in the object store.`)
     if (sha256(archive) !== release.archive.digest) throw new CannotRun(`The files of ${called} in the object store are not the ones that were installed.`)
+    return { release, archive }
+  }
+
+  private async openArchive(areaId: string, digest: string): Promise<OpenedRelease> {
+    const { release, archive } = await this.fileOf(areaId, digest)
+    const called = `${release.package} ${release.version}`
     const opened = release.isDraft || release.state === 'revoked' ? await openByDigest(archive) : await verifyRelease(archive, { keys: this.everyKey, test_report: 'optional' })
     if (!opened.ok) throw new CannotRun(`${called} cannot be opened: ${opened.message}`)
     const found = 'statement' in opened ? opened.statement.digest : opened.digest

@@ -103,11 +103,11 @@ export interface Shown<T> extends Known<T> {
  * What a route answers, asked again every 30 seconds while somebody looks at the page, and at once when the Runtime answers again. While it
  * does not answer, `data` stays with its age in `at`. For what changes something, call `useConsole().client`.
  */
-export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, options: { every?: number } = {}): Shown<Answer<Id>> {
+export function useAnswer<Id extends RouteId>(id: Id, input?: CallInput<Id>, options: { every?: number; timeoutMs?: number } = {}): Shown<Answer<Id>> {
   const { answers, connection } = useConsole()
-  const { every = EVERY_MS } = options
+  const { every = EVERY_MS, timeoutMs } = options
   const key = Answers.key(id, input)
-  const ask = useCallback(() => answers.ask(id, input), [answers, key]) // `key` has the route and the input in it
+  const ask = useCallback(() => answers.ask(id, input, timeoutMs), [answers, key, timeoutMs]) // `key` has the route and the input in it
   const known = useSyncExternalStore(
     useCallback((listener: () => void) => answers.subscribe(key, listener), [answers, key]),
     () => answers.get(key),

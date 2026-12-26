@@ -1,5 +1,6 @@
 /** What a release does that another one does not: first what lets it do more, because that is what somebody has to answer for. */
 import type { Answer } from '../../api/client.ts'
+import type { TextKey } from '../../i18n/index.ts'
 import { useAnswer, useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { KnownPart } from '../../ui/Page.tsx'
@@ -7,12 +8,18 @@ import { changeWords, type ReleaseChange, unclearText } from '../changes.ts'
 
 type Compared = Answer<'releases.changes'>
 const NEVER_MS = 60 * 60_000
+/** The Runtime reads two packages for it, and gives up after a minute. Somebody else can be before this one. */
+const LONGEST_MS = 150_000
+/** `reason` of the answer (docs/agents/releases.md). */
+const REASONS: Readonly<Record<string, TextKey>> = { comparison_too_large: 'agents.changes.tooLarge', release_unusable: 'agents.changes.unreadable' }
 
 /** `from`: the release to compare it with. Without it, the active one of its package, and for the active one the one before it. */
 export function Comparison({ area, release, from }: { area: string; release: string; from?: string }) {
   const { t } = useTexts()
   // two releases never change
-  const known = useAnswer('releases.changes', { params: { area, release }, query: from === undefined ? {} : { from } }, { every: NEVER_MS })
+  const known = useAnswer('releases.changes', { params: { area, release }, query: from === undefined ? {} : { from } }, { every: NEVER_MS, timeoutMs: LONGEST_MS })
+  const why = REASONS[known.error?.reason ?? '']
+  if (why) return <p role="alert">{t(why)}</p>
   return <KnownPart known={known}>{known.data && (known.data.before ? <Changes compared={known.data} before={known.data.before.version} /> : <p>{t('agents.release.first')}</p>)}</KnownPart>
 }
 

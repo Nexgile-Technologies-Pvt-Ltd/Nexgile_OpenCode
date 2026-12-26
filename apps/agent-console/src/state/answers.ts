@@ -2,7 +2,7 @@
  * What the Runtime answered last, by route and input. A page shows it at once when somebody comes back to it, and goes on to show it while
  * the Runtime does not answer, with its age.
  */
-import { ApiError, type Answer, type CallInput, type Client } from '../api/client.ts'
+import { ApiError, type Answer, type CallInput, type CallOptions, type Client } from '../api/client.ts'
 import type { RouteId } from '../api/routes.ts'
 
 export interface Known<T> {
@@ -46,13 +46,13 @@ export class Answers {
     return () => entry.listeners.delete(listener)
   }
 
-  /** Asks the Runtime. Of two answers, that to the later question counts. */
-  async ask<Id extends RouteId>(id: Id, input: CallInput<Id> | undefined): Promise<void> {
+  /** Asks the Runtime. Of two answers, that to the later question counts. `timeoutMs`: for an answer that takes longer than others. */
+  async ask<Id extends RouteId>(id: Id, input: CallInput<Id> | undefined, timeoutMs?: number): Promise<void> {
     const entry = this.entry(Answers.key(id, input))
     const question = ++entry.question
     if (!entry.isLoading) this.show(entry, { isLoading: true })
     try {
-      const data = await (this.client as (id: RouteId, input: unknown) => Promise<Answer<Id>>)(id, input)
+      const data = await (this.client as (id: RouteId, input: unknown, options: CallOptions) => Promise<Answer<Id>>)(id, input, timeoutMs === undefined ? {} : { timeoutMs })
       if (question === entry.question) this.show(entry, { data, at: this.now(), error: null, isLoading: false })
     } catch (err) {
       if (question !== entry.question) return

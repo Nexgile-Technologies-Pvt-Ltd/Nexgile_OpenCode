@@ -72,6 +72,7 @@ It answers 201 for a new release, and 200 when exactly this release was there, s
 | `another_is_active` | 409, when it is activated | Somebody else was faster. The message says which release is active |
 | `release_revoked` | 409 | Nobody trusts its key any more |
 | `release_unusable` | 409 | Its file in the object store is gone or damaged |
+| `comparison_too_large` | 409, when it is compared | What is different between two releases took [too long](#how-long-the-check-may-take) or too much memory |
 | `in_use` | 409, when it is deleted | It is active, has open runs, or the record has runs of it |
 | `reason_unusable` | 400 | The reason is empty or has more than 1,000 characters |
 
@@ -84,6 +85,8 @@ Connections and models are asked when a release is **activated**, so it can be i
 A package comes from somebody else, and it could be made so that a check of it never ends, or by mistake have become so. So the Runtime checks each package in a process of its own, one after the other, beside its work. The process gets the file and nothing else, no setting and no secret. It is ended after 30 seconds, when it has more than 768 MB of memory, or when the machine or the container has [no memory left](sizing.md#a-package-or-a-document-that-needs-much-memory) for it. The release is refused then, or the try of a draft, and the message says why: "The check of this package was ended, because it took more than 30 seconds or too much memory." The runs, the inbox and the health check go on meanwhile.
 
 The check of the example `refund` takes 0.3 seconds. A package at the limits of the [format](package-format.md), with 20 workflows of 200 steps each, takes 3 to 6 seconds. The Runtime remembers the answers for the last 100 files, so the same file is not checked again until the program starts anew.
+
+What a release does that another one does not is found out in such a process too, because both packages are read for it. It may take twice as much: a minute and 1.5 GB of memory. When that is not enough, the page of the release says so, and `nexgile-agents diff` compares the two files on another machine. The example takes 0.3 seconds, and the largest packages that pass the check take 2 to 10. Whatever passes the check can be compared.
 
 One thing still happens in the Runtime itself: it reads the files of a package that is right, at its installation and once more for the first run after a start of the program. While it reads, it does nothing else. That takes 0.1 seconds for the example, about 0.6 seconds for each million characters of a large package, and 5 seconds for one of 10 MB.
 

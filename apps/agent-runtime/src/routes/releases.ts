@@ -78,7 +78,8 @@ async function described(tx: AreaTx, releases: readonly ReleaseRow[]): Promise<A
   })
 }
 
-const CODES: Record<InstallRefusal | ChangeRefusal, HttpErrorCode> = {
+type Reason = InstallRefusal | ChangeRefusal | 'comparison_too_large'
+const CODES: Record<Reason, HttpErrorCode> = {
   not_a_release: 'bad_request',
   unknown_key: 'bad_request',
   key_revoked: 'bad_request',
@@ -97,12 +98,13 @@ const CODES: Record<InstallRefusal | ChangeRefusal, HttpErrorCode> = {
   tests_not_passed: 'conflict',
   another_is_active: 'conflict',
   release_unusable: 'conflict',
+  comparison_too_large: 'conflict',
   in_use: 'conflict',
 }
 
 const placeOf = ({ file, line, column }: ReleaseProblem): string => [file, line, column].filter((part) => part !== undefined).join(':')
 
-function refused({ reason, message, names = [], reasons = [] }: Pick<Refused, 'message' | 'names' | 'reasons'> & { reason: InstallRefusal | ChangeRefusal }, problems: readonly ReleaseProblem[] = []): HttpError {
+function refused({ reason, message, names = [], reasons = [] }: Pick<Refused, 'message' | 'names' | 'reasons'> & { reason: Reason }, problems: readonly ReleaseProblem[] = []): HttpError {
   const fields = [...problems.map((problem) => ({ field: placeOf(problem), message: [problem.message, problem.fix].filter(Boolean).join(' ') })), ...names.map((name) => ({ field: name, message: 'is missing in this area' })), ...reasons.map((one) => ({ field: `tests.${one.code}`, message: one.message }))]
   return new HttpError(CODES[reason], message, { reason, ...(fields.length > 0 ? { fields } : {}) })
 }
@@ -202,7 +204,7 @@ export const releaseRoutes = [
         isCut: z.boolean(),
       })),
     }),
-    handle: async ({ runtime, area, params, query: { from } }) => {
+    handle: async ({ runtime, area, params, query: { from }, request }) => {
       const [release, before] = await runtime.store.inArea(area, async (tx) => {
         const found = await getRelease(tx, params.release)
         if (!found) return [null, null]
@@ -212,8 +214,9 @@ export const releaseRoutes = [
       }, 'releases.changes')
       if (!release || (from !== undefined && before?.package !== release.package)) throw refused({ reason: 'not_found', message: 'There is no such release of this package in this area.' })
       if (!before) return { before: null, total: { riskier: 0, unclear: 0, neutral: 0, safer: 0 }, changes: [] }
-      const compared = await runtime.releases.changes(area, before.digest, release.digest)
-      if (!compared) throw refused({ reason: 'release_unusable', message: 'One of the two releases cannot be read any more, so nobody can say what is different.' })
+      const compared = await runtime.releases.changes(area, before.digest, release.digest, request.signal)
+      if (compared === 'unreadable') throw refused({ reason: 'release_unusable', message: 'One of the two releases cannot be read any more, so nobody can say what is different.' })
+      if (compared === 'too_large') throw refused({ reason: 'comparison_too_large', message: 'The comparison of these two releases was ended, because it took more than a minute or too much memory. "nexgile-agents diff" compares their files on another machine.' })
       return { before: { id: before.id, version: before.version }, ...compared }
     },
   }),

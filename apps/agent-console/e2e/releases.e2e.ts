@@ -77,6 +77,27 @@ test('a release that only gives an action another name: the page says that what 
   await expect(dialog(page)).toContainText(said)
 })
 
+test('two releases that nobody can compare here: the page and the dialog say why, and the release can still be activated', async ({ context, bench }) => {
+  await bench.tell('bookings', { area: 'glen', limit: LIMIT('5000.00') })
+  const { releaseId } = await bench.tell('bookingRelease', { area: 'glen', limit: LIMIT('8000.00') })
+  let reason = 'comparison_too_large'
+  await context.route('**/releases/*/changes*', (route) => route.fulfill({ status: 409, json: { error: { code: 'conflict', message: 'x', reason, requestId: 'r-1' } } }))
+  const page = await open(bench, context, 'glen', `/${releaseId}`)
+  const changes = region(page, 'What it does that the active one does not')
+  const said = 'These two releases are too large to be compared here: it took more than a minute, or more memory than there is. The command “nexgile-agents diff” compares their files on another machine.'
+  await expect(changes.getByRole('alert')).toHaveText(said)
+  await expectAccessible(page)
+  await main(page).getByRole('button', { name: /^Activate/ }).click()
+  await expect(dialog(page).getByRole('alert')).toHaveText(said)
+  await confirm(page, 'Compared by hand', 'Activate now')
+  await expect(dialog(page)).toHaveCount(0)
+  await expect(region(page, 'Release')).toContainText('Compared by hand')
+
+  reason = 'release_unusable'
+  await page.reload()
+  await expect(region(page, 'What it does that the one before did not').getByRole('alert')).toHaveText('One of the two releases cannot be read any more, so nobody can say what is different.')
+})
+
 test('another operator is faster: nothing is replaced that this person has not seen', async ({ browser, bench }) => {
   await bench.tell('bookings', { area: 'river', limit: LIMIT('5000.00') })
   const { releaseId: mine } = await bench.tell('bookingRelease', { area: 'river', limit: LIMIT('8000.00') })

@@ -123,6 +123,13 @@ describe('what the Runtime answered last', () => {
     expect(Answers.key('area.get', { params: { area: 'a' } })).not.toBe(Answers.key('area.get', { params: { area: 'b' } }))
     expect(Answers.key('me.get', undefined)).toBe(Answers.key('me.get', {}))
   })
+  test('a question that takes longer than others waits longer, and the others as long as always', async () => {
+    const waits: unknown[] = []
+    const answers = new Answers((async (_id: string, _input: unknown, options: unknown) => void waits.push(options)) as unknown as Client)
+    await answers.ask('me.get', undefined, 150_000)
+    await answers.ask('me.get', undefined)
+    expect(waits).toEqual([{ timeoutMs: 150_000 }, {}])
+  })
   test('of many pages, those that nobody looks at are forgotten, and those that are open stay', async () => {
     const answers = new Answers((async (_: string, input: { params: { area: string } }) => input.params.area) as unknown as Client)
     const input = (n: number) => ({ params: { area: `a${n}` } })

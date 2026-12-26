@@ -259,6 +259,40 @@ test('what a release does that the active one does not, with what lets it do mor
   await t.owner`delete from active_releases where package = 'compared'`
 })
 
+test('two large releases are compared beside the program: everybody else is answered meanwhile', async () => {
+  // texts in which every word is another one: the slowest that a comparison has to do for its size
+  const words = (letter: string, skill: number) => Array.from({ length: 14_000 }, (_, word) => `${letter}${(word * 7_919 + skill) % 100_000}`).join(' ')
+  const large = (letter: string) => {
+    const all = new Map(refundFiles())
+    all.set('agent-package.yaml', new TextEncoder().encode(new TextDecoder().decode(all.get('agent-package.yaml')).replace(/^name: .*$/m, 'name: large')))
+    for (let skill = 0; skill < 60; skill++) all.set(`skills/s${skill}/SKILL.md`, new TextEncoder().encode(`---\nname: s${skill}\ndescription: Words.\n---\n${words(letter, skill)}\n`))
+    return all
+  }
+  const install = async (version: string, letter: string): Promise<string> => (await call(program, operator, 'POST', at, await newRelease({ version, files: large(letter) }))).body.release.id
+  const [first, second] = [await install('1.0.0', 'a'), await install('1.1.0', 'b')]
+
+  // the program and this test share one thread, so whatever holds the program holds this clock too
+  let [last, longest, isDone] = [performance.now(), 0, false]
+  const timer = setInterval(() => {
+    longest = Math.max(longest, performance.now() - last)
+    last = performance.now()
+  }, 5)
+  const began = performance.now()
+  const comparison = call(program, auditor, 'GET', `${at}/${second}/changes?from=${first}`).finally(() => (isDone = true))
+  let answers = 0
+  for (; !isDone; answers++) expect((await call(program, auditor, 'GET', `${at}?limit=1`)).status).toBe(200)
+  const took = performance.now() - began
+  clearInterval(timer)
+
+  const { status, body } = await comparison
+  expect(status).toBe(200)
+  expect(body).toMatchObject({ before: { id: first, version: '1.0.0' }, total: { riskier: 0, unclear: 0, safer: 0, neutral: 60 } })
+  expect(body.changes).toHaveLength(60)
+  expect(took).toBeGreaterThan(500)
+  expect(longest).toBeLessThan(took / 3)
+  expect(answers).toBeGreaterThan(10)
+}, 60_000)
+
 test('a run of the program takes its steps from the installed release, and its page has their names', async () => {
   const releaseId = await installedRelease(program, { version: '5.0.0', add: { 'workflows/short.yaml': SHORT } })
   const runId = await start(releaseId)

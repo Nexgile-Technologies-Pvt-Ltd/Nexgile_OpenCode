@@ -50,8 +50,8 @@ BOOKING_AREAS.push('gate', 'ferry')
 BOOKING_AREAS.push('dock', 'pier', 'tower')
 // and those of the starts by hand (#1485)
 BOOKING_AREAS.push('cellar', 'attic', 'porch', 'yard', 'barn')
-// for releases.e2e.ts again: another name of an action
-BOOKING_AREAS.push('shed')
+// for releases.e2e.ts again: another name of an action, and two releases that are too large to be compared
+BOOKING_AREAS.push('shed', 'glen')
 // and that of a start in the name of a person (#1541)
 BOOKING_AREAS.push('stable')
 // and those of the long lists (#1581)
