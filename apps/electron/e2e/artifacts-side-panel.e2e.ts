@@ -121,8 +121,10 @@ test('ART-22: the artifact panel beside the chat', async ({ launch }) => {
   // The artifact sits 8px below the panel's header, as from the panel's edges (it touched the header)
   const gap = await view.evaluate((el) => {
     const header = el.querySelector('[data-panel-header]')!.getBoundingClientRect()
-    const content = el.querySelector('[data-artifact-theme]')!.firstElementChild!.getBoundingClientRect()
-    return content.top - header.bottom
+    let content = el.querySelector('[data-artifact-theme]')!.firstElementChild!
+    // What keeps a page running behind the other tabs wraps it without a box of its own
+    while (getComputedStyle(content).display === 'contents') content = content.firstElementChild!
+    return content.getBoundingClientRect().top - header.bottom
   })
   expect(Math.abs(gap - 8)).toBeLessThan(0.5)
   await expect(transcriptMessage(window, 'Done. The artifact is beside the chat.')).toBeVisible({ timeout: 30_000 })
