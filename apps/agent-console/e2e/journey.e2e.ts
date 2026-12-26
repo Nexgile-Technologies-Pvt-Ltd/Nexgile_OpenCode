@@ -176,7 +176,7 @@ models:
   const send = async (returnId: number, letter: string): Promise<void> => {
     const { page } = mia
     await page.goto(`${world.address}${FINANCE}/starts`)
-    await main(page).getByRole('region', { name: 'returned-goods of returned-goods' }).getByRole('link', { name: /^Start “/ }).click()
+    await main(page).getByRole('region', { name: 'Goods that came back of returned-goods' }).getByRole('link', { name: /^Start “/ }).click()
     await main(page).getByLabel('Number of the return').fill(String(returnId))
     await main(page).getByLabel('letter').fill(letter)
     await settled(page)
