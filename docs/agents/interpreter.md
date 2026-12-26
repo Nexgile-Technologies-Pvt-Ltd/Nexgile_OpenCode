@@ -25,7 +25,7 @@ The code is in `packages/agent-runtime/src/interpreter`. It runs on the [durable
 | `wait` | The time has come, or the event with this `key` | No event until `deadline`: `no_event`. An empty key: `empty_key`. Keys are compared [in one spelling](starts.md#one-key-however-it-is-written) |
 | `choose` | The steps of the first branch whose `when` is true, or of `otherwise`, are over | A step inside failed, or nothing fits and there is no `otherwise`: `no_branch` |
 | `parallel` | The steps of all branches are over, at most `at_once` branches at a time | A step inside failed: `inside_failed` |
-| `each` | The steps are over for each item, at most `at_once` at a time. The results have the order of the list | At least one item failed: `items_failed`. The others are done all the same, and the output says for each one what happened. More items than `max`: `too_many_items`, before the first one |
+| `each` | The steps are over for each item, at most `at_once` at a time. The results have the order of the list | At least one item failed: `items_failed`. The others are done all the same, and the output says for each one what happened. More items than `max`: `too_many_items`, before the first one. What they hand on is [one result](#how-much-data-a-run-may-hold) |
 | `repeat` | `until` was true after a round | It was still false after `max` rounds: `max_reached` |
 | `workflow` | The other run is done. It is a run of its own, on the same release and in the same case. Lists call it by the [key of its own workflow](#a-run-for-each-of-many) | The other run failed. Runs inside runs go 5 levels deep, then: `too_deep` |
 | `end` | Always: the run ends here with `result`, as `done` or `failed` | |
@@ -46,6 +46,22 @@ A run has no such name, and is called as its case, when the key says nothing of 
 4. When nobody does, the steps in `on_failure` of the workflow run, and the run ends as `failed`. When these steps fail too, the first failure is the one that is shown.
 
 A person with the role operator can let the failed step of a run go again ([engine.md](engine.md#for-the-operator)). The run goes on from there, what was done stays done, and a question, a refused approval or an event is asked and waited for anew.
+
+## How much data a run may hold
+
+The results of the steps stay in the memory of the Runtime as long as a later step can use them, and this memory is there for every area. So there are two limits, in bytes of JSON:
+
+| What | At most |
+| --- | ---: |
+| One result: of a step, of all items of an `each` together, or of the run. Also what goes into one step | 20 MB |
+| All results together that a later step can still use, with the input of the run | 50 MB |
+
+What goes over a limit fails with `too_much_data`, and the sentence says how large it is and which steps have the most. It fails like any other step: `on_failure` can react to it, and the steps there have 10 MB more. Other runs go on.
+
+- **Hand on only what a later step needs.** What the steps inside of an `each` or a `repeat` have read is gone when the item or the round is over, and only its `output` stays. So `output: { total: "${steps.sum.output.total}" }` for 500 customers is small, and the whole list of invoices of each of them is not.
+- Ask the business system for fewer rows or fields. One [answer](http.md) has at most 10 MB.
+- **What was done stays done.** An action never fails because its answer is large. Neither does a step whose result has up to 250 KB, such as an agent, a question or another run. When there is no more room, the step after it does not begin.
+- A run that a step `workflow` starts has limits of its own.
 
 ## When a rule must not decide
 

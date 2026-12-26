@@ -21,6 +21,7 @@ import { besideTheStep } from '../engine/step-at-work.ts'
 import { isDown } from '../store/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type CheckedWorkflow, hasStop, type Part } from './checked.ts'
+import { Holding, isSmall, MOST_HELD, sizeOf, tooLarge } from './held.ts'
 import { holdsSigns, knownValues } from './hidden.ts'
 import { doStep } from './kinds.ts'
 import { nextSteps, type Standing, stopThatCounts } from './next.ts'
@@ -54,6 +55,7 @@ export class WorkflowRun {
   private readonly seenBy = new Map<string, string>()
   /** How often each action has sent the run back since a person decided about that. */
   private readonly sentBack = new Map<string, number>()
+  readonly holding: Holding
 
   constructor(
     readonly ctx: DurableContext,
@@ -64,6 +66,7 @@ export class WorkflowRun {
     private readonly decidesOnSigns = false,
   ) {
     this.actor = { kind: 'workflow', id: start.workflow }
+    this.holding = new Holding(start.input)
     // no step of this run has such a name
     for (const [id, who] of Object.entries(start.rests?.seenBy ?? {})) this.seenBy.set(id, `../${who}`)
     this.run = { id: start.scope.runId, caseId: start.scope.caseId, startedAt: start.startedAt, timeZone: checked.workflow.time_zone }
@@ -76,14 +79,15 @@ export class WorkflowRun {
   async all(): Promise<RunOutcome> {
     const { workflow, deadlineMs } = this.checked
     const deadline = new Date(Date.parse(this.start.startedAt) + deadlineMs)
-    const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps, readBefore(together(this.start.rests?.because ?? [], this.start.rests?.input ?? []))) }
+    const frame: Frame = { loops: [], items: [], steps: {}, rests: new Map(), passed: new Map(), because: this.start.rests?.because ?? [], deadline, stretch: newStretch(workflow.steps, readBefore(together(this.start.rests?.because ?? [], this.start.rests?.input ?? []))), held: new Map(), most: MOST_HELD }
     const notBegun = this.start.trial?.from ? await this.takeOver(this.start.trial.from, frame) : null
     let end = notBegun ?? (await this.stretch(frame))
     let output: Json = null
     let observationIds: string[] = []
     if (end.kind === 'finished' || (end.kind === 'ended' && end.state === 'done')) {
       const given = this.value(this.checked.output(), frame)
-      if ('problem' in given) end = await this.failing('@output', given.problem, passedIn(workflow.steps, frame))
+      const problem = 'problem' in given ? given.problem : tooLarge('The output of the run', given.value)
+      if ('problem' in given || problem) end = await this.failing('@output', problem!, passedIn(workflow.steps, frame))
       else {
         output = given.value
         observationIds = together(given.rests, passedIn(workflow.steps, frame), end.kind === 'ended' ? end.rests : [])
@@ -99,7 +103,7 @@ export class WorkflowRun {
     let last = end.kind === 'ended' ? end : null
     if ((end.kind === 'overdue' || end.kind === 'failed') && !notBegun && workflow.on_failure) {
       // How these steps go stands in the record. The run stays what it was: failed, or overdue
-      const after = await this.stretch({ ...frame, deadline: null, stretch: newStretch(workflow.on_failure.steps, { stretch: frame.stretch, holder: '' }) })
+      const after = await this.stretch({ ...frame, deadline: null, most: this.holding.forFailure(), stretch: newStretch(workflow.on_failure.steps, { stretch: frame.stretch, holder: '' }) })
       if (after.kind === 'ended') last = after
     }
     const result = end.kind === 'overdue' ? 'overdue' : end.kind === 'failed' || (end.kind === 'ended' && end.state === 'failed') ? 'failed' : 'done'
@@ -314,6 +318,7 @@ export class WorkflowRun {
       }
       if (done.kind === 'done') {
         around.steps[step.id] = { output: done.output }
+        this.holding.keep(around.held, step.id, sizeOf(done.output))
         around.rests.set(step.id, done.rests)
         // it could have failed with this input, and then the run would have ended
         const cameBy = together(done.passed ?? [], this.checked.canStopOnFailure(step) ? this.restsOfAll(step, work.frame) : [])
@@ -362,6 +367,7 @@ export class WorkflowRun {
   }
 
   private async afterFailure({ step }: Work, frame: Frame, failed: Failed): Promise<StepEnd> {
+    this.holding.keep(frame.held, step.id, 0)
     const how = step.kind === 'end' ? 'stop' : (step.on_failure ?? 'stop')
     if (how === 'stop') return failed
     // What is done now is done because the step was begun, and failed with this input. When data had changed, an action that rests on it too
@@ -379,7 +385,7 @@ export class WorkflowRun {
     }
     if (how === 'continue') return goesOn()
     const own = newStretch(how.steps, { stretch, holder: step.id })
-    const end = await this.stretch({ ...frame, because: rests, stretch: own })
+    const end = await this.stretch({ ...frame, because: rests, most: this.holding.forFailure(), stretch: own })
     // for the steps that come after, what these ones read came from here
     broughtBy(step.id, [...own.readBy.keys()], stretch)
     // When these steps fail too, the first failure is the one that a person has to know
@@ -442,8 +448,9 @@ export class WorkflowRun {
       work,
       work.name.key,
       async signal => {
-        await this.services.journal.stepBegins(this.scope, { ...work.name, input: 'value' in input ? input.value : null })
-        if ('problem' in input) throw input.problem
+        const problem = 'problem' in input ? input.problem : (tooLarge('What goes into this step', input.value) ?? this.holding.whyFull(work.frame.held, work.frame.most))
+        await this.services.journal.stepBegins(this.scope, { ...work.name, input: 'value' in input && problem === null ? input.value : null })
+        if (problem) throw problem
         return act(signal)
       },
       tries,
@@ -475,8 +482,13 @@ export class WorkflowRun {
     return OVERDUE
   }
 
-  /** Writes that the step is done. What the record keeps is the output, also when the step was done twice because of a stop. */
+  /**
+   * Writes that the step is done. What the record keeps is the output, also when the step was done twice because of a stop. What an action has
+   * done does not become undone because its answer is large: then the step after it does not begin.
+   */
   async writeDone(work: Work, output: Json, rests: readonly string[]): Promise<{ output: Json; rests: string[] }> {
+    const problem = work.step.kind === 'action' ? null : this.holding.take(work.frame.held, work.step.id, output, work.frame.most)
+    if (problem) throw problem
     const kept = await this.services.journal.stepEnds(this.scope, { ...work.name, result: 'done', output, problem: null, observationIds: together(work.frame.because, rests) })
     return { output: kept.output, rests: kept.observationIds }
   }
@@ -519,6 +531,33 @@ export class WorkflowRun {
       if (StepFailed.is(error)) return asFailed(key, error, rests).failed
       throw error
     }
+  }
+
+  /**
+   * An item of an `each` hands this on. Null when the run can hold it. It is asked in a durable step, because the items beside it hand on
+   * meanwhile, and a restart has to find the same answer.
+   */
+  async handOn({ step, frame }: Work, key: string, output: Json, rests: readonly string[]): Promise<Failed | null> {
+    let isCounted = false
+    const add = (most: number) => {
+      const problem = isCounted ? null : this.holding.add(frame.held, step.id, output, most)
+      isCounted ||= problem === null
+      return problem
+    }
+    if (!isSmall(output)) {
+      try {
+        await this.durable(key, async () => {
+          const problem = add(frame.most)
+          if (problem) throw problem
+          return null
+        })
+      } catch (error) {
+        if (StepFailed.is(error)) return asFailed(key, error, rests).failed
+        throw error
+      }
+    }
+    if (!isCounted) this.holding.keep(frame.held, step.id, (frame.held.get(step.id) ?? 0) + sizeOf(output))
+    return null
   }
 
   /** Aborts `work` after the longest time of one attempt. `says`: what a person reads then. */

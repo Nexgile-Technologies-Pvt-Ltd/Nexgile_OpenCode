@@ -2,6 +2,7 @@
 import type { StepResult } from '@nexgile/agent-spec/expr'
 import { listsInside, type Step } from '@nexgile/agent-spec/schema'
 import type { Json, Problem, StepFailed } from '../contracts/index.ts'
+import type { Held } from './held.ts'
 import { problemOf, type StepProblem } from './problems.ts'
 import type { StepName } from './services.ts'
 
@@ -25,6 +26,10 @@ export interface Frame {
   /** When the time of the run is over. Null for the steps of the workflow's `on_failure`: they come after it. */
   deadline: Date | null
   stretch: Stretch
+  /** How large the results in `steps` are that were made in this place. */
+  held: Held
+  /** What the run may hold in all while the steps here are done, in bytes. */
+  most: number
 }
 
 /**

@@ -548,9 +548,15 @@ async function each(run: WorkflowRun, work: Work<EachStep>): Promise<Done> {
       const inside = insideLoop(step, frame, place, { item, index, rests })
       const end = await run.stretch(inside)
       passed[index] = passedIn(step.steps, inside)
-      if (end.kind !== 'finished') return end
+      if (end.kind !== 'finished') {
+        run.holding.free(inside.held)
+        return end
+      }
       const output = run.value(run.checked.partOf('value', step, 'output'), inside)
-      return 'problem' in output ? run.failing(`${name.key}/${place}@output`, output.problem, run.restsOfAll(step, inside)) : { kind: 'done', output: output.value, rests: output.rests }
+      run.holding.free(inside.held)
+      const key = `${name.key}/${place}@output`
+      if ('problem' in output) return run.failing(key, output.problem, run.restsOfAll(step, inside))
+      return (await run.handOn(work, key, output.value, run.restsOfAll(step, inside))) ?? { kind: 'done', output: output.value, rests: output.rests }
     }),
     { atOnce: step.at_once },
   )
@@ -585,6 +591,8 @@ async function repeat(run: WorkflowRun, work: Work<RepeatStep>): Promise<Done> {
   for (let round = 1; round <= step.max; round++) {
     const inside = insideLoop(step, { ...frame, because: together(frame.because, before) }, round)
     const end = await run.stretch(inside)
+    // the values are in `inside`, so they can still be used in what follows, but no step after it can take them
+    run.holding.free(inside.held)
     if (end.kind !== 'finished') return withInside(run, work, end, null)
     work.why = together(passedIn(step.steps, inside), run.restsOfAll(step, inside))
     const until = await run.condition(`${name.key}/${round}@is-over`, step, inside, 'until')
@@ -607,7 +615,7 @@ async function repeat(run: WorkflowRun, work: Work<RepeatStep>): Promise<Done> {
 function insideLoop({ id, steps }: EachStep | RepeatStep, frame: Frame, place: number, item?: { item: Json; index: number; rests: readonly string[] }): Frame {
   const rests = new Map(frame.rests)
   if (item) rests.set(ITEM, item.rests)
-  return { ...frame, loops: [...frame.loops, place], ...(item && { items: [...frame.items, place], because: together(frame.because, item.rests) }), steps: { ...frame.steps }, rests, passed: new Map(frame.passed), stretch: newStretch(steps, { stretch: frame.stretch, holder: id }), ...(item && { item: item.item, index: item.index }) }
+  return { ...frame, loops: [...frame.loops, place], ...(item && { items: [...frame.items, place], because: together(frame.because, item.rests) }), steps: { ...frame.steps }, held: new Map(), rests, passed: new Map(frame.passed), stretch: newStretch(steps, { stretch: frame.stretch, holder: id }), ...(item && { item: item.item, index: item.index }) }
 }
 
 async function end(run: WorkflowRun, work: Work<EndStep>): Promise<Done> {
