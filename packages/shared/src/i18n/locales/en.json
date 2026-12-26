@@ -9650,7 +9650,7 @@
   "specs.areas.readers.person": "{{name}}, through {{parts}}",
   "specs.areas.readers.spec": "People with access to a part of this project see a spec when it changes a feature of their part. This one is seen by:",
   "specs.areas.remove": "Remove",
-  "specs.areas.removeDescription": "They lose access within a few seconds, also in what they have open. Work items assigned to them are unassigned.",
+  "specs.areas.removeDescription": "They lose access within a few seconds, also in what they have open. Their open work items are unassigned; finished ones keep their name.",
   "specs.areas.removeOf": "Remove the part of {{name}}",
   "specs.areas.removeTitle": "Remove the access of {{name}}?",
   "specs.areas.removed": "{{name}} no longer has access to a part of this project.",

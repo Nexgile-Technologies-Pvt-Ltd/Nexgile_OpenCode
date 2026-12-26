@@ -48,8 +48,8 @@ whole project. The same goes for adding, renaming, replacing and deleting an [AP
 - Work items can be assigned to them, and people can mention them, for what they see.
 - They can be [asked questions](question-sets.md), like every member. They see their own questions and answers, nobody else's.
 
-**Remove** takes the part away. What the person has open closes within a few seconds, and their work items of the project
-are unassigned.
+**Remove** takes the part away. What the person has open closes within a few seconds, and their open work items of the
+project are unassigned. Finished and cancelled ones keep their name, as they do when a member of the project is removed.
 
 ## What they see
 

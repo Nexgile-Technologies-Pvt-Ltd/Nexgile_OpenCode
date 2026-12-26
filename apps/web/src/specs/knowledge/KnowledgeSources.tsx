@@ -329,9 +329,10 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
       data-knowledge-sources=""
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
+        {/* with large text on a phone, the words go below the icon: beside it, the longest one of the heading has no room */}
+        <div className="flex min-w-0 flex-1 basis-56 flex-wrap items-center gap-3">
           <FolderSync aria-hidden="true" className={projectId === null ? 'size-10 shrink-0 rounded-lg bg-accent-tint p-2.5 text-accent' : 'size-5 shrink-0 text-accent'} />
-          <div className="flex min-w-0 flex-col gap-1">
+          <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
             <h2 id={SOURCES_ANCHOR} ref={heading} tabIndex={-1} className="scroll-mt-4 rounded text-label-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">
               {t('specs.knowledge.sources.title')}
             </h2>

@@ -145,6 +145,13 @@ describe('the list of who has a part', () => {
     expect(textOf(list([member({ role: 'viewer' })], false, new Map([[id(10), 'viewer']])))).not.toContain(only)
   })
 
+  // the platform unassigns open items only (`unassignRemovedMember`): area-people.integration.ts
+  test('before a part is taken away, it says which work items are unassigned and which are not', () => {
+    const said = en('specs.areas.removeDescription')
+    expect(said).toContain('open work items are unassigned')
+    expect(said).toContain('finished ones keep their name')
+  })
+
   test('every role says what it may do', () => {
     expect(new Set(SPECS_AREA_ROLES.map((role) => en(AREA_ROLE_HELP_KEYS[role]))).size).toBe(SPECS_AREA_ROLES.length)
   })

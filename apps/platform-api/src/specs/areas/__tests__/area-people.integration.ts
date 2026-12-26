@@ -132,8 +132,13 @@ describe('an item to do', () => {
     await s.give(s.P.sue, 'viewer', [s.features.shipping])
     expect(await now()).toEqual([null, null])
     await give()
+    // a finished one keeps the name of who did it (the dialog and docs/specs/areas.md say so)
+    const finished = await s.w.call(s.P.whole, 'POST', s.of('/work-items'), { title: 'Finished before', assigneeId: s.P.sue.userId, specId: s.shipping.specId })
+    const { key } = finished.body as WorkItemDetail
+    expect([finished.status, (await patch(s.P.whole, key, { status: 'done' })).status]).toEqual([201, 200])
     expect((await s.w.call(s.P.lead, 'DELETE', s.of(`/area-members/${s.P.sue.userId}`))).status).toBe(204)
     expect(await now()).toEqual([null, null])
+    expect(await assignee(key)).toBe(s.P.sue.userId)
     await s.give(s.P.sue, 'editor', [s.features.shipping])
   })
 })
