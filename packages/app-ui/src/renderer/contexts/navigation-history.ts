@@ -1,3 +1,6 @@
+import { parseRouteToNavigationState } from '../../shared/route-parser'
+import { isSessionsNavigation } from '../../shared/types'
+
 interface SemanticHistoryKeyInput {
   workspaceSlug: string | null
   panelRoutes: string[]
@@ -100,6 +103,17 @@ export function settingsRedirect({
 }): 'back' | 'replace' | null {
   if (isCompact || !isOnSettings || !isRestored || redirected) return null
   return canGoBack ? 'back' : 'replace'
+}
+
+/**
+ * Whether the person stands on a list of sessions with none selected, where the app starts a new one by itself. Asked
+ * again at the moment it does: on a busy machine the page they went to meanwhile may not be drawn yet, and the new
+ * session would take them away from it.
+ */
+export function standsOnNoSession(route: string | null | undefined): boolean {
+  const state = route ? parseRouteToNavigationState(route) : null
+  // No route is all sessions too
+  return !state || (isSessionsNavigation(state) && !state.details)
 }
 
 /**

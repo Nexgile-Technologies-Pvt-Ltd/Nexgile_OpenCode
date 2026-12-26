@@ -5,7 +5,10 @@
 
 import * as React from 'react'
 import { Trans, useTranslation } from 'react-i18next'
+import { useAtomValue, useStore } from 'jotai'
+import { focusedPanelRouteAtom } from '@/atoms/panel-stack'
 import { useNavigation } from '@/contexts/NavigationContext'
+import { standsOnNoSession } from '@/contexts/navigation-history'
 import { routes } from '@/lib/navigate'
 import { useActionLabel } from '@/actions'
 import { HotkeyKeycaps } from '@/components/ui/hotkey-keycaps'
@@ -19,11 +22,15 @@ const NEW_SESSION_START_DELAY_MS = 300
  */
 export function StartNewSession() {
   const { navigate, isReady } = useNavigation()
+  const store = useStore()
+  const route = useAtomValue(focusedPanelRouteAtom)
   React.useEffect(() => {
     if (!isReady) return
-    const timer = setTimeout(() => { void navigate(routes.action.newSession()) }, NEW_SESSION_START_DELAY_MS)
+    const timer = setTimeout(() => {
+      if (standsOnNoSession(store.get(focusedPanelRouteAtom))) void navigate(routes.action.newSession())
+    }, NEW_SESSION_START_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [isReady, navigate])
+  }, [isReady, navigate, store, route])
   return null
 }
 

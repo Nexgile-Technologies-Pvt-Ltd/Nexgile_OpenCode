@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { buildSemanticHistoryKey, canRunInitialRestore, settingsRedirect, shouldFollowNewSession, shouldOpenDefaultRoute, writeHistoryAfterRender } from '../navigation-history'
+import { buildSemanticHistoryKey, canRunInitialRestore, settingsRedirect, shouldFollowNewSession, shouldOpenDefaultRoute, standsOnNoSession, writeHistoryAfterRender } from '../navigation-history'
 
 describe('buildSemanticHistoryKey', () => {
   it('changes when focused panel index changes even if routes are identical', () => {
@@ -83,6 +83,19 @@ describe('shouldFollowNewSession (#287)', () => {
   })
   it('a panel that moved while the session was being made stays where the person went', () => {
     expect(shouldFollowNewSession('allSessions', 'artifacts/packing-list-8b9fbe')).toBe(false)
+  })
+})
+
+describe('standsOnNoSession', () => {
+  it('on all sessions with none selected the app starts one by itself', () => {
+    expect(standsOnNoSession('allSessions')).toBe(true)
+    expect(standsOnNoSession(null)).toBe(true)
+  })
+  it('not for somebody who went to a session or to another page meanwhile, though that is not drawn yet', () => {
+    expect(standsOnNoSession('allSessions/session/260926-calm-fern')).toBe(false)
+    expect(standsOnNoSession('artifacts')).toBe(false)
+    expect(standsOnNoSession('artifacts/packing-list-8b9fbe')).toBe(false)
+    expect(standsOnNoSession('settings/ai')).toBe(false)
   })
 })
 
