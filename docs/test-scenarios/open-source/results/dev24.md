@@ -5,7 +5,7 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-96 pages pass, 62 were repaired, 0 are blocked, 17 are not checked yet.
+106 pages pass, 68 were repaired, 0 are blocked, 1 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -21,8 +21,8 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 8 | 72 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 120 of 122 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 8 of 8 | 72 of 72 | 0 of 0 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 15 of 16 | 0 of 0 | 120 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -240,12 +240,33 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | Page | Result | What was checked |
 | --- | --- | --- |
 | [specs/tests](../../../../docs/specs/tests.md) | fixed (`42fca0d1a`) | Four cases written and run by the test agent with a real model on a small site with a sign-in: it found the planted defect, passed what was right and left the page's own instruction alone; test accounts checked, approved, changed, approved again; odd keys, long values, a file with a typed password; refused addresses; stop, delete, three roles; browser tests of runs, imports, rules and counts passed |
+| [specs/test-accounts-file](../../../../docs/specs/test-accounts-file.md) | fixed (`77ede5268`) | A file with 14 mistakes (misspelt fields, bad names, long and slashed keys, op, vault, env, seed, production) checked as owner, each problem named; values set, approved, changed and approved again; the test agent signed in with two accounts, wrong passwords and seed were Blocked after two tries; editor, viewer, commenter and guest see no page; guide on a phone. Repaired: a password was called unused while its account had a mistake. |
 | [cloud/billing](../../../../docs/cloud/billing.md) | pass | As owner: odd billing addresses refused, checkout cancelled and paid, an old checkout session, payment failed with its mail and date, resumed, cancelled at the period's end, audit entries; an editor gets the page's refusal |
 | [cloud/usage-and-quotas](../../../../docs/cloud/usage-and-quotas.md) | pass | Numbers of my organisation against the plan, split by model, person and workspace, CSV compared with the page, dates the wrong way round, too long and in the future; the limits of the smaller plan shown at once after the payment; the limit of three running workspaces refused a fourth |
 | [cloud/limits](../../../../docs/cloud/limits.md) | pass | Titles, descriptions, steps, run names and comments exactly at their number and one above it: accepted and refused as the page says, with the field and the number; several dozen more limits were met on the screens during the whole test: names, uploads, notes, budgets, pages of a list, questions a day |
 | [cloud/feature-flags](../../../../docs/cloud/feature-flags.md) | pass | Kill switch of Tests off and on again with open pages, the API and the menus, refusal without a reason and for an unknown key; the other flags of the organisation were set during the test and reached open pages within ten seconds |
 | [cloud/rest-api](../../../../docs/cloud/rest-api.md) | pass | With a personal token: lists with cursors and wrong limits, unknown fields, another organisation, missing scope, session-only routes, both credentials, the same key twice and with another body, control characters, wrong method and content type, health and the OpenAPI document |
 | [cloud/supported-browsers](../../../../docs/cloud/supported-browsers.md) | pass | A browser without two needed features on a phone in the dark theme, details, continue for this tab only, a new tab asks again; a page without scripts shows the notice after fifteen seconds; contrast colours on two pages of Specs |
+
+## The desktop app and what it shares with the web app: editor, artifacts, pages, settings
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [desktop/E0-independence](../../../../docs/test-scenarios/E0-independence.md) | pass | Suite 36 passed, 15 need another system or an installed app. By hand: first start with an odd key, a wrong and a right address, first question about st2 (33 operators, 24 handlers, right), app closed and opened again with everything kept. |
+| [desktop/E1-safety](../../../../docs/test-scenarios/E1-safety.md) | fixed (`5497c875c`) | Suite 17 passed, 5 need another system. By hand: untrusted folder, Manual, Edit automatically, Plan, Auto and Bypass with commands that write outside the folder and delete; a note for the reviewer that is too long was cut without a word, now it is refused. |
+| [desktop/E2-ide-shell](../../../../docs/test-scenarios/E2-ide-shell.md) | pass | Suite 21 passed, 1 needs another system. By hand on st2: a file by part of its path, a search with 30 results in 9 files equal to git grep, 5,829 problems in 902 files from Pyright, panels and tabs. |
+| [desktop/E3-terminal](../../../../docs/test-scenarios/E3-terminal.md) | pass | Suite 6 passed. By hand: emoji, Chinese and Arabic, 20,000 lines, Ctrl+C, a command over its time limit that the agent reports in the tool's own words. |
+| [desktop/E4-review](../../../../docs/test-scenarios/E4-review.md) | pass | Suite 3 passed. By hand: the review of one change of st2, a comment, Reject brings the file back as it was. |
+| [desktop/E5-specs](../../../../docs/test-scenarios/E5-specs.md) | pass | Suite 12 passed. By hand: a bug spec for timediff_lt with an empty time: report 25 s, design 16 s, tasks 6 s, the repair with its test 30 s; cause and place are right in the code. |
+| [desktop/E6-steering](../../../../docs/test-scenarios/E6-steering.md) | pass | Suite 4 passed. By hand: a steering file with a Chinese letter in its name is obeyed in each answer; one that names files outside the folder says so. |
+| [desktop/E7-hooks](../../../../docs/test-scenarios/E7-hooks.md) | fixed (`d172e3a9c`) | Suite 7 passed. By hand: a hook that freezes a file of st2 blocks the change, also in Bypass; the agent went around it with a script, now it leaves the file alone and says why. |
+| [desktop/E8-context-memory](../../../../docs/test-scenarios/E8-context-memory.md) | pass | Suite 12 passed. By hand: compact, the context ring, a personal note asked for, saved, shown and used in a new chat, a note of a workstream saved by its coordinator. |
+| [desktop/E9-plugins-agents](../../../../docs/test-scenarios/E9-plugins-agents.md) | fixed (`4ad814c2f`) | Suite 22 passed. By hand: a missing folder, a folder without a plugin and a broken manifest are refused with the reason; command, skill and agent of a plugin work; its command by its own name now comes first in the menu. |
+| [desktop/E10-outputs-browser](../../../../docs/test-scenarios/E10-outputs-browser.md) | pass | Suite 10 passed. By hand: the browser panel on a made-up page with title, links and fields right, a command in the background, a page, a sheet and a deck about the 33 operators of st2. |
+| [desktop/E11-background](../../../../docs/test-scenarios/E11-background.md) | fixed (`51e347a0b`) | Suite 5 passed. By hand: the app killed while a command ran is back after 8 s and says that the answer is not finished; it opened an older chat, now the window and the chat that were open. |
+| [desktop/E12-enterprise](../../../../docs/test-scenarios/E12-enterprise.md) | fixed (`56cbbaae0`) | Suite 8 passed. By hand: a policy file with permissions, one model, servers and steering is obeyed; a misspelled key had no effect and nobody was told, now it is named; the telemetry status stays inside its card. |
+| [desktop/E13-polish](../../../../docs/test-scenarios/E13-polish.md) | pass | Suite 14 passed, 9 need another system. By hand: dark and light, a window of 820 by 640, all 27 settings pages with odd values and nothing outside the dialog. |
+| [desktop/E14-quality](../../../../docs/test-scenarios/E14-quality.md) | pass | Suite 7 passed. By hand with the keyboard only: new chat, typing, sending, 32 stops of Tab with a visible ring, Ctrl+1 and the arrow keys. |
 
 ## Not reachable on a local stack
 

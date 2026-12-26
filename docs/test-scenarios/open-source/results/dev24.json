@@ -860,6 +860,86 @@
       "checked": "A file with 14 mistakes (misspelt fields, bad names, long and slashed keys, op, vault, env, seed, production) checked as owner, each problem named; values set, approved, changed and approved again; the test agent signed in with two accounts, wrong passwords and seed were Blocked after two tries; editor, viewer, commenter and guest see no page; guide on a phone. Repaired: a password was called unused while its account had a mistake.",
       "commit": "77ede5268c",
       "at": "2026-12-26T15:37:04.513Z"
+    },
+    "desktop/E0-independence": {
+      "outcome": "pass",
+      "checked": "Suite 36 passed, 15 need another system or an installed app. By hand: first start with an odd key, a wrong and a right address, first question about st2 (33 operators, 24 handlers, right), app closed and opened again with everything kept.",
+      "at": "2026-12-26T15:59:36.292Z"
+    },
+    "desktop/E1-safety": {
+      "outcome": "fixed",
+      "checked": "Suite 17 passed, 5 need another system. By hand: untrusted folder, Manual, Edit automatically, Plan, Auto and Bypass with commands that write outside the folder and delete; a note for the reviewer that is too long was cut without a word, now it is refused.",
+      "commit": "5497c875c5",
+      "at": "2026-12-26T15:59:37.350Z"
+    },
+    "desktop/E2-ide-shell": {
+      "outcome": "pass",
+      "checked": "Suite 21 passed, 1 needs another system. By hand on st2: a file by part of its path, a search with 30 results in 9 files equal to git grep, 5,829 problems in 902 files from Pyright, panels and tabs.",
+      "at": "2026-12-26T15:59:38.325Z"
+    },
+    "desktop/E3-terminal": {
+      "outcome": "pass",
+      "checked": "Suite 6 passed. By hand: emoji, Chinese and Arabic, 20,000 lines, Ctrl+C, a command over its time limit that the agent reports in the tool's own words.",
+      "at": "2026-12-26T15:59:39.435Z"
+    },
+    "desktop/E4-review": {
+      "outcome": "pass",
+      "checked": "Suite 3 passed. By hand: the review of one change of st2, a comment, Reject brings the file back as it was.",
+      "at": "2026-12-26T15:59:40.443Z"
+    },
+    "desktop/E5-specs": {
+      "outcome": "pass",
+      "checked": "Suite 12 passed. By hand: a bug spec for timediff_lt with an empty time: report 25 s, design 16 s, tasks 6 s, the repair with its test 30 s; cause and place are right in the code.",
+      "at": "2026-12-26T15:59:41.315Z"
+    },
+    "desktop/E6-steering": {
+      "outcome": "pass",
+      "checked": "Suite 4 passed. By hand: a steering file with a Chinese letter in its name is obeyed in each answer; one that names files outside the folder says so.",
+      "at": "2026-12-26T15:59:42.162Z"
+    },
+    "desktop/E7-hooks": {
+      "outcome": "fixed",
+      "checked": "Suite 7 passed. By hand: a hook that freezes a file of st2 blocks the change, also in Bypass; the agent went around it with a script, now it leaves the file alone and says why.",
+      "commit": "d172e3a9c7",
+      "at": "2026-12-26T15:59:43.160Z"
+    },
+    "desktop/E8-context-memory": {
+      "outcome": "pass",
+      "checked": "Suite 12 passed. By hand: compact, the context ring, a personal note asked for, saved, shown and used in a new chat, a note of a workstream saved by its coordinator.",
+      "at": "2026-12-26T15:59:44.161Z"
+    },
+    "desktop/E9-plugins-agents": {
+      "outcome": "fixed",
+      "checked": "Suite 22 passed. By hand: a missing folder, a folder without a plugin and a broken manifest are refused with the reason; command, skill and agent of a plugin work; its command by its own name now comes first in the menu.",
+      "commit": "4ad814c2fe",
+      "at": "2026-12-26T15:59:45.226Z"
+    },
+    "desktop/E10-outputs-browser": {
+      "outcome": "pass",
+      "checked": "Suite 10 passed. By hand: the browser panel on a made-up page with title, links and fields right, a command in the background, a page, a sheet and a deck about the 33 operators of st2.",
+      "at": "2026-12-26T15:59:46.187Z"
+    },
+    "desktop/E11-background": {
+      "outcome": "fixed",
+      "checked": "Suite 5 passed. By hand: the app killed while a command ran is back after 8 s and says that the answer is not finished; it opened an older chat, now the window and the chat that were open.",
+      "commit": "51e347a0b9",
+      "at": "2026-12-26T15:59:47.421Z"
+    },
+    "desktop/E12-enterprise": {
+      "outcome": "fixed",
+      "checked": "Suite 8 passed. By hand: a policy file with permissions, one model, servers and steering is obeyed; a misspelled key had no effect and nobody was told, now it is named; the telemetry status stays inside its card.",
+      "commit": "56cbbaae08",
+      "at": "2026-12-26T15:59:48.641Z"
+    },
+    "desktop/E13-polish": {
+      "outcome": "pass",
+      "checked": "Suite 14 passed, 9 need another system. By hand: dark and light, a window of 820 by 640, all 27 settings pages with odd values and nothing outside the dialog.",
+      "at": "2026-12-26T15:59:49.607Z"
+    },
+    "desktop/E14-quality": {
+      "outcome": "pass",
+      "checked": "Suite 7 passed. By hand with the keyboard only: new chat, typing, sending, 32 stops of Tab with a visible ring, Ctrl+1 and the arrow keys.",
+      "at": "2026-12-26T15:59:50.629Z"
     }
   },
   "unreachable": {
