@@ -156,6 +156,20 @@ describe('memory prompt guidance (KR-105, CW-45)', () => {
     expect(formatMemoryPolicyForPrompt(resolveMemoryPolicy({ settings, sessionMemoryEnabled: false, hasProject: false }))).toContain('Memory is turned off for this session');
   });
 
+  it('makes "remember this" a task with an answer, in every mode', () => {
+    // Asked in one message to remember a thing and to answer a question, a model answered the question and never said
+    // that nothing was remembered: the chat was in a folder only, where there is no memory of the project
+    const told = (input: Partial<Parameters<typeof resolveMemoryPolicy>[0]>) =>
+      formatMemoryPolicyForPrompt(resolveMemoryPolicy({ settings, hasProject: true, ...input }));
+    expect(told({})).toContain('save it, and say in your answer that it was saved');
+    expect(told({})).not.toContain('in no workstream');
+    expect(told({ hasProject: false })).toContain('This session is in no workstream');
+    for (const closed of [{ settings: { ...settings, mode: 'off' as const } }, { sessionMemoryEnabled: false }, { settings: { ...settings, mode: 'read' as const } }, { readOnly: true }]) {
+      expect(told(closed)).toContain('say in your answer that it was not saved and why');
+      expect(told(closed)).not.toContain('save it, and say');
+    }
+  });
+
   it('announces a mid-session change, and nothing when unchanged', () => {
     const learn = resolveMemoryPolicy({ settings, hasProject: true });
     const off = resolveMemoryPolicy({ settings, sessionMemoryEnabled: false, hasProject: true });

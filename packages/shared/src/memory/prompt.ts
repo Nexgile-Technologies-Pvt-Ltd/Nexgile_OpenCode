@@ -15,6 +15,7 @@ function modeLines(policy: SessionMemoryPolicy): string[] {
         ? 'Memory is turned off for this session.'
         : 'Memory is turned off in the app settings.',
       'Do not use or save memories: no account or project memory is provided, the memory tools are unavailable, and you must not write memory files (MEMORY.md, preferences.json) yourself.',
+      'When the user asks you to remember something, say in your answer that it was not saved and why.',
     ];
   }
   const lines: string[] = [];
@@ -22,6 +23,7 @@ function modeLines(policy: SessionMemoryPolicy): string[] {
     lines.push(policy.reason === 'subagent'
       ? 'You are a sub-agent: you can read the memory of the session that spawned you (in this prompt, and fresh with memory_read), but it is read-only. Do not save memories or write memory files.'
       : 'Memory is set to "Use only": use the memories provided, but do not save new ones or write memory files.');
+    lines.push('When the user asks you to remember something, say in your answer that it was not saved and why.');
   } else {
     lines.push('Memory is set to "Use and learn": use the memories provided, and save durable, useful knowledge with the memory tools when you learn it.');
     if (policy.includeSensitive) {
@@ -30,6 +32,11 @@ function modeLines(policy: SessionMemoryPolicy): string[] {
       lines.push(`Never save sensitive personal topics to memory (${SENSITIVE_LIST}); writes that contain them are rejected.`);
     }
     lines.push('Never save secrets (passwords, keys, tokens) to memory.');
+    // Said outright: asked to remember a thing and a question in one message, a model answered the question only
+    lines.push('When the user asks you to remember something, that is a task of this turn: save it, and say in your answer that it was saved or why it was not.');
+    if (!policy.projectMemory) {
+      lines.push('This session is in no workstream, so nothing can be remembered for the project: only what is about the user themselves can be saved, with update_user_preferences. Asked to remember something about the project or the team, say that it was not remembered, that a session started in a workstream remembers it, and offer to add it to AGENTS.md or the steering files.');
+    }
   }
   if (policy.projectMemory && !policy.accountMemory) {
     lines.push('This project does not use account memory: what is known about the user is not shared with it. Keep what you learn in the project memory.');
