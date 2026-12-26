@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'bun:test'
 import {
   initialWhiteboardView,
+  WHITEBOARD_DEFAULT_SIZE,
+  WHITEBOARD_FIT_MAX_SCALE,
   WHITEBOARD_READABLE_SCALE,
   applyWhiteboardEdits,
   autoLayout,
@@ -243,6 +245,15 @@ describe('the view a board opens with', () => {
     const view = initialWhiteboardView({ x: -40, y: -40, w: 1000, h: 600 }, { w: 1100, h: 760 })
     expect(view.scale).toBeCloseTo(1.1, 5)
     expect(view.x).toBeCloseTo((1100 - 1000 * 1.1) / 2 + 40 * 1.1, 5)
+  })
+
+  it('leaves room around the first notes: an empty board does not open at four times its size', () => {
+    const area = { w: 1100, h: 700 }
+    const empty = initialWhiteboardView(whiteboardBounds({ nodes: [], edges: [] }, 40), area)
+    // Two notes side by side fit into what is seen
+    expect(empty.scale * 2 * WHITEBOARD_DEFAULT_SIZE.sticky.w).toBeLessThan(area.w)
+    expect(empty.scale * 2 * WHITEBOARD_DEFAULT_SIZE.sticky.h).toBeLessThan(area.h)
+    expect(empty.scale).toBe(WHITEBOARD_FIT_MAX_SCALE)
   })
 
   it('opens a board too wide to read when fitted (four retro columns) at a readable scale, from its left edge', () => {

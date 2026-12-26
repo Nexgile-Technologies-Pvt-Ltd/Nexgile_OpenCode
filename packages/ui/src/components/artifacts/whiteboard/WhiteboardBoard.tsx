@@ -28,6 +28,7 @@ import {
   whiteboardBounds,
   WHITEBOARD_COLORS,
   WHITEBOARD_DEFAULT_SIZE,
+  WHITEBOARD_FIT_MAX_SCALE,
   type WhiteboardColor,
   type WhiteboardContent,
   type WhiteboardNode,
@@ -143,7 +144,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
 
   const fit = React.useCallback(() => {
     const b = whiteboardBounds(latest.current, 40)
-    const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.min(size.w / b.w, size.h / b.h)))
+    const scale = Math.min(WHITEBOARD_FIT_MAX_SCALE, Math.max(MIN_SCALE, Math.min(size.w / b.w, size.h / b.h)))
     setView({ scale, x: (size.w - b.w * scale) / 2 - b.x * scale, y: (size.h - b.h * scale) / 2 - b.y * scale })
   }, [size])
 
@@ -161,7 +162,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
   React.useEffect(() => {
     if (moved.current || size.w <= 0) return
     if (fitted.current) fit()
-    else setView(initialWhiteboardView(whiteboardBounds(latest.current, 40), size, MAX_SCALE))
+    else setView(initialWhiteboardView(whiteboardBounds(latest.current, 40), size))
   }, [size, fit])
   const fitAgain = React.useCallback(() => {
     moved.current = false

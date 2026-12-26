@@ -276,13 +276,20 @@ export function whiteboardBounds(content: WhiteboardContent, padding = 0): Box {
 export const WHITEBOARD_READABLE_SCALE = 0.8
 
 /**
+ * The most a board is enlarged to fill its area, when it opens and by Fit. An empty board or one
+ * with a single note opened at 400%: the first shape filled the area, and the next note landed
+ * outside it. Zoom still goes further.
+ */
+export const WHITEBOARD_FIT_MAX_SCALE = 1.5
+
+/**
  * The view a board opens with in an area of `area` px. The whole board when it fits at a readable
  * scale (`WHITEBOARD_READABLE_SCALE` or more, at most `max`), centred. A board too wide or tall for
  * that (four retro columns in a side panel fitted at 0.25, its notes unreadable, with most of the
  * area left empty) opens at the readable scale from its top-left corner instead; Fit, zoom and the
  * minimap reach the rest.
  */
-export function initialWhiteboardView(bounds: Box, area: { w: number; h: number }, max = 4): { scale: number; x: number; y: number } {
+export function initialWhiteboardView(bounds: Box, area: { w: number; h: number }, max = WHITEBOARD_FIT_MAX_SCALE): { scale: number; x: number; y: number } {
   const fitScale = Math.min(max, area.w / bounds.w, area.h / bounds.h)
   if (fitScale >= WHITEBOARD_READABLE_SCALE) {
     return { scale: fitScale, x: (area.w - bounds.w * fitScale) / 2 - bounds.x * fitScale, y: (area.h - bounds.h * fitScale) / 2 - bounds.y * fitScale }
