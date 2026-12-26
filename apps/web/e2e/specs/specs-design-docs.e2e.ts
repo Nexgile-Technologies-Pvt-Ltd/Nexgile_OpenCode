@@ -11,7 +11,7 @@
  *   `src/todo.ts` found (a file mark) and `src/gone.ts` "Not on main at <commit>" (AC3), in the editor and the Links
  *   tab. At 360 px the drawing sits under its source.
  * - #1728: a link pressed in the text opens the code at the line on its host, or the other document at its heading: for a Viewer
- *   with a press (the middle button: a new tab), for who writes with Ctrl; a link to a file that is gone says so, and no press
+ *   with a press (the middle button: a new tab), for who writes with Ctrl, in an earlier version with a press; a link to a file that is gone says so, and no press
  *   ends on "Page not found".
  * - A feature spec's design: "Add low-level sections" adds the low-level template's headings its starter text lacks,
  *   at its end in the template's order (AC8); "Add to Affects" with the
@@ -343,6 +343,18 @@ test('#1728: a pressed link opens the code on its host or the other document, fo
   await expect(rows.locator('a[data-link-href]')).toHaveAttribute('href', CODE)
   await expect(rows.locator('a[data-link-page]')).toHaveAttribute('href', /\/design\/billing$/)
   await expect(rows).toHaveCount(3)
+
+  // an earlier version in the document's place: its links open too, and say why when they do not
+  await client.call('specs.versions.create', { params: { orgId: team.orgId, documentId: api.id }, body: { name: 'First' } })
+  await sideTab(page, 'history').click()
+  await page.locator('[data-history-open]').first().click()
+  const earlier = page.locator('[data-version-content]')
+  await expect(link(earlier, 'todo')).toBeVisible()
+  expect(await opened(page, () => link(earlier, 'todo').click())).toMatch(CODE)
+  await link(earlier, 'gone').click()
+  await expect(page.locator('[data-link-refused="specs.editor.link.missing"]')).toBeVisible()
+  await link(earlier, 'billing').click()
+  await expect(page).toHaveURL(/\/design\/billing#diagram$/)
 })
 
 test('a feature design: low-level sections, Add to Affects links billing, which lists it under Linked from; the Design page and New design document', async ({ page, browser, specsTeam, fakeGithub }) => {
