@@ -6,6 +6,7 @@
  *   `thread.coordinator_posted` → everyone with `workspace.connect` on the workspace, and `thread.needs_you` and
  *   `thread.reminder` → those of them who may answer the agent, its owner and editors (dedupe key
  *   `runner-event:<event id>`, so a runner that sends an event twice notifies once);
+ * - `notifyWorkspaceTransferred`: an admin gave a workspace whose owner left to a member → its new owner.
  * - `notifyWorkspaceFailed`: PLT-07's transition to `failed` → the workspace's owner and the organisation's owners and
  *   admins;
  * - `notifyInvitation`: PLT-04's invitation and its resend → an email to the invited address;
@@ -56,6 +57,19 @@ export async function notifyWorkspaceFailed(notifier: Notifier, tx: OrgTx, ws: W
     recipients: [ws.ownerUserId, ...(await admins(tx))],
     payload: { workspaceId: ws.id, workspaceName: ws.name.slice(0, 200), reason },
     dedupeKey: `workspace.failed:${ws.id}:${at.toISOString()}`,
+  })
+}
+
+/** Tells the new owner of a workspace that an admin gave it to them; nothing when the admin took it. */
+export async function notifyWorkspaceTransferred(notifier: Notifier, tx: OrgTx, ws: Pick<WorkspaceRow, 'id' | 'name'>, move: { toUserId: string; byUserId: string; at: Date }): Promise<void> {
+  if (move.toUserId === move.byUserId) return
+  const [by] = await tx.named('notifications.transferred_by')<{ display_name: string | null }>`select display_name from users where id = ${move.byUserId}`
+  await notifier.notify(tx, {
+    type: 'workspace.transferred',
+    orgId: tx.orgId,
+    recipients: [move.toUserId],
+    payload: { workspaceId: ws.id, workspaceName: ws.name.slice(0, 200), byName: (by?.display_name ?? '').slice(0, 200) },
+    dedupeKey: `workspace.transferred:${ws.id}:${move.at.toISOString()}`,
   })
 }
 

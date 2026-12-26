@@ -44,6 +44,8 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
       return { workspaceId, projectSlug: null, threadId: null, title: 'A development notification' }
     case 'workspace.failed':
       return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', reason: 'dev_notify' }
+    case 'workspace.transferred':
+      return { workspaceId, workspaceName: ctx.workspace?.name ?? 'workspace', byName: 'A development admin' }
     case 'member.joined':
       return { memberId: crypto.randomUUID(), memberName: 'A development member', role: 'editor' }
     case 'guest.document_added':
@@ -244,7 +246,7 @@ export function defaultDevPayload(type: NotificationType, ctx: { workspace: { id
 
 /** Whether the type's payload names a workspace (the default takes the person's first one). */
 function needsWorkspace(type: NotificationType): boolean {
-  return type.startsWith('thread.') || type === 'workspace.failed' || type === 'workspace.retention_warning'
+  return type.startsWith('thread.') || type.startsWith('workspace.')
 }
 
 export interface DevNotifyArgs {

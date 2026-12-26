@@ -446,6 +446,13 @@ export const NOTIFICATION_TYPES = {
     payload: z.strictObject({ workspaceId: Id, workspaceName: Display, reason: z.string().regex(/^[a-z_]{1,40}$/) }),
     defaults: { inApp: true, email: true },
   },
+  // An admin gave a workspace whose owner left to somebody else (to its new owner). byName: who did it.
+  'workspace.transferred': {
+    category: 'agents',
+    owner: 'PLT-07',
+    payload: z.strictObject({ workspaceId: Id, workspaceName: Display, byName: Display }),
+    defaults: { inApp: true, email: true },
+  },
   // PLT-11: a monthly limit of the plan reached 80% or 100%, or passed 100% plus the grace (workspaces stop at stopsAt).
   'quota.warning': {
     category: 'billing',

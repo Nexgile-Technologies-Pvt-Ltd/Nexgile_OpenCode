@@ -51,6 +51,7 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
   'thread.turn_finished': thread,
   'thread.coordinator_posted': { ...thread, projectSlug: null },
   'thread.reminder': thread,
+  'workspace.transferred': { workspaceId: WORKSPACE, workspaceName: 'payments-service', byName: 'Adam Admin' },
   'workspace.failed': { workspaceId: WORKSPACE, workspaceName: 'payments-service', reason: 'crash_loop' },
   'api_token.expiring': { id: '01a22d90-0000-7000-8000-000000000001', name: 'CI deploy', kind: 'personal', expiresAt: '2026-12-07T09:30:00.000Z' },
   'org.suspended': { suspendedAt: '2026-11-30T12:00:00.000Z' },

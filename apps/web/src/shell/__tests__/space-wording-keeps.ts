@@ -203,11 +203,14 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.notifications.types.sso.break_glass_used.description': 'team',
   'web.notifications.types.sso.certificate_expiring.description': 'team',
   'web.notifications.types.sso.domain_lapsed.description': 'team',
+  'web.notifications.types.workspace.transferred.description': 'team',
 
   // Emails
   'web.notifications.email.invitation.received.reason': 'organisations',
   'web.notifications.email.org.deletion_scheduled.action': 'team',
   'web.notifications.email.sso.break_glass_used.body': 'team',
+  'web.notifications.email.workspace.transferred.body': 'team',
+  'web.notifications.email.workspace.transferred.bodyNoName': 'team',
 
   // Restoring a deleted organisation
   'web.privacy.restore.action': 'team',

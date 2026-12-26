@@ -414,6 +414,19 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       reason: reason(ctx),
     }
   },
+  'workspace.transferred': (data, ctx) => {
+    const subject: Msg = { key: `${P}.workspace.transferred.subject`, params: { workspaceName: data.workspaceName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        data.byName ? { key: `${P}.workspace.transferred.body`, params: { name: data.byName } } : { key: `${P}.workspace.transferred.bodyNoName` },
+        { key: `${P}.workspace.transferred.yours` },
+      ],
+      action: { label: { key: `${P}.workspace.transferred.action` }, href: `${orgPath(ctx)}/agents/w/${enc(data.workspaceId)}` },
+      reason: reason(ctx),
+    }
+  },
   'workspace.retention_warning': (data, ctx) => {
     const params = { workspaceName: data.workspaceName, days: data.days, date: longDate(data.deleteAfter) }
     const subject: Msg = { key: `${P}.workspace.retention_warning.subject`, params }

@@ -975,6 +975,10 @@ describe('members who leave, and transfers', () => {
     expect((await auditOf(A(), 'workspace.transferred', ws.id)).map((x) => [x.actor_id, x.details])).toEqual([[admin.userId, { from_user_id: owner.userId, to_user_id: ctx.members.A.editor.userId }]])
     expect(((await w.t.admin`select user_id, role from workspace_access where workspace_id = ${ws.id}`) as Array<{ user_id: string; role: string }>).map((x) => [x.user_id, x.role])).toEqual([[ctx.members.A.editor.userId, 'owner']])
     expect((await notified(ws.id, 1)).at(-1)).toMatchObject({ user_id: ctx.members.A.editor.userId, role: 'owner' })
+    // The new owner is told who gave it to them, once; nobody else is.
+    const told = (await w.t.admin`select user_id, type, payload from notifications where payload->>'workspaceId' = ${ws.id} and type = 'workspace.transferred'`) as Array<{ user_id: string; payload: { workspaceName: string; byName: string } }>
+    expect(told.map((x) => [x.user_id, x.payload.workspaceName])).toEqual([[ctx.members.A.editor.userId, ws.name]])
+    expect(told[0]!.payload.byName).not.toBe('')
     // The new owner opens and starts it; a second transfer is refused (the owner is a member again).
     expect((await app.call(ctx.members.A.editor, 'GET', wsPath(A(), ws.id))).body.workspace.myAccess).toBe('owner')
     expect((await app.call(ctx.members.A.editor, 'POST', wsPath(A(), ws.id, '/start'))).status).toBe(200)

@@ -38,6 +38,7 @@ import { cut } from '../identity/store.ts'
 import { decodeCursor } from '../orgs/store.ts'
 import { createWorkspaceDeletionRequest } from '../../privacy/requests.ts'
 import { checkCapacity } from './capacity.ts'
+import { notifyWorkspaceTransferred } from '../../notifications/producers.ts'
 import { countAccess, deleteAccess, listAccess, lockMembership, notifyAccess, ownerIsMember, putAccess, setOwner, storedRole, type AccessEntry } from './access.ts'
 import { ownerLeftConflict, quotaExceeded, workspaceDeletedConflict, WorkspaceUnavailableError, type RunnerServices } from './index.ts'
 import { tokenCreatorLeftConflict } from './errors.ts'
@@ -577,7 +578,9 @@ export function workspaceHandlers(deps: AppDeps): {
             }
             if (!orgRole) throw notMember()
             if (orgRole === 'viewer') throw new ApiError('forbidden', 'An organisation viewer cannot own a workspace.', { details: { reason: 'org_viewer' } })
-            await setOwner(tx, ws.id, toUserId, actor.userId, new Date(deps.now()))
+            const at = new Date(deps.now())
+            await setOwner(tx, ws.id, toUserId, actor.userId, at)
+            await notifyWorkspaceTransferred(deps.notifier, tx, ws, { toUserId, byUserId: actor.userId, at })
             await deps.auditSink.record({ ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.transferred', details: { from_user_id: ws.ownerUserId, to_user_id: toUserId } }, tx)
             await notifyAccess(tx, ws.id, toUserId, 'owner')
             return reread(tx, ctx, ws.id, access)
