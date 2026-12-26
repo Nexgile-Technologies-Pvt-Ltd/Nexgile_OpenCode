@@ -46,7 +46,7 @@ describe('marks', () => {
     const pos = placedIn(both).find((p) => p.anchor.id === '1.1')!.to
     let state = both.apply(setSourceMarks(both.tr, [markAt(both, '1.1')], noop))
     state = state.apply(setCriterionAnchors(state.tr, [{ id: '1.1', pos }], state.doc))
-    state = state.apply(setCriterionCounts(state.tr, { counts: new Map(), text: () => 'No test', label: () => '', href: () => null }))
+    state = state.apply(setCriterionCounts(state.tr, { counts: new Map(), changed: new Map(), text: () => 'No test', label: () => '', href: () => null }))
     expect(criterionTestsKey.getState(state)!.decorations.find()).toHaveLength(1)
     const again = state.apply(state.tr.replaceWith(0, state.doc.content.size, docOf(text([1, A], [2, B])).content))
     expect(again.doc.firstChild).not.toBe(state.doc.firstChild)
