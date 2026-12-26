@@ -43,6 +43,8 @@ function useStateWords() {
     const { result } = state
     if (result.state === 'never_approved') return t('specs.contracts.approval.first')
     if (result.state !== 'compared') return t('specs.contracts.approval.unreadable')
+    // the design was opened again and its contract was not touched: easily forgotten, and then approved as it was
+    if (result.base?.kind === 'approved' && result.base.revision === result.revision) return t('specs.contracts.approval.unchanged')
     return result.breaking === 0 ? t('specs.contracts.approval.noBreaking') : t('specs.contracts.approval.breaking', { count: result.breaking })
   }
 }

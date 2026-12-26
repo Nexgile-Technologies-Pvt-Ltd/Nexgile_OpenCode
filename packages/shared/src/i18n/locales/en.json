@@ -12382,6 +12382,7 @@
   "specs.contracts.approval.stale": "{{name}} changed since you looked at it. Look at its changes again, then approve.",
   "specs.contracts.approval.title_one": "API contract approved with the design",
   "specs.contracts.approval.title_other": "API contracts approved with the design",
+  "specs.contracts.approval.unchanged": "not changed since it was last approved. Check that it still says what the design says.",
   "specs.contracts.approval.unknown": "Not all changes are known",
   "specs.contracts.approval.unreadable": "the changes cannot be compared, because one of the two files has errors",
   "specs.contracts.approval.with_one": "with {{count}} API contract",

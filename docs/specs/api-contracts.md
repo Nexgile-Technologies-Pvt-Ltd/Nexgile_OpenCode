@@ -115,7 +115,8 @@ Contracts belong to the **Design** phase. The step says "with 2 API contracts"; 
 they are and keeps a version of each, and they are locked with the design. Reopening the phase, or a phase before it,
 makes them editable again.
 
-The Approve dialog compares each contract with its last approved version and says "2 breaking changes", with the list.
+The Approve dialog compares each contract with its last approved version and says "2 breaking changes", with the list. One that nobody
+changed since then says so: when the design was opened again for a change, look whether the contract has to say it too.
 With **Ask for a reason for each breaking change of an API contract** in the spec's
 [approval settings](approvals.md), the phase is approved only with a reason for each, or for all of them at once. The
 reasons stand in the history of the approvals with the changes they are for. A contract that changed since the dialog

@@ -119,6 +119,16 @@ describe('the Approve dialog', () => {
     expect(textOf(dialog({ [ORDERS]: { status: 'failed' } }))).toContain(en('specs.contracts.approval.notCompared'))
   })
 
+  // found in #1111: a design was approved again with a contract that nobody had brought up to date
+  test('a contract that nobody touched since its last approval says so, and one that changed does not', () => {
+    const base = (revision: number) => ({ kind: 'approved' as const, versionId: id(7), versionKind: null, versionName: null, revision, at: AT, repository: null, release: null })
+    const words = en('specs.contracts.approval.unchanged')
+    expect(textOf(dialog({ [ORDERS]: ready({ base: base(5) }), [STOCK]: ready({ base: base(4) }) }))).toContain(`orders.yaml · ${words}`)
+    const changed = textOf(dialog({ [ORDERS]: ready({ base: base(4) }), [STOCK]: ready({ base: { ...base(5), kind: 'version' } }) }))
+    expect(changed).not.toContain(words)
+    expect(changed).toContain(en('specs.contracts.approval.noBreaking'))
+  })
+
   test('with the policy: a named field for each, the missing ones said after Approve, one reason for all', () => {
     const policy = { ...DEFAULT_APPROVAL_POLICY, requireBreakingChangeReasons: true }
     const states = { [ORDERS]: TWO, [STOCK]: ready({ state: 'never_approved' }) }
