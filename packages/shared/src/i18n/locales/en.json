@@ -22362,7 +22362,7 @@
   "specs.publishing.spec.limited_one": "{{number}} source of this spec can be read by some people only. Everybody who can open {{place}} would read what the spec says about it.",
   "specs.publishing.spec.limited_other": "{{number}} sources of this spec can be read by some people only. Everybody who can open {{place}} would read what the spec says about them.",
   "specs.publishing.spec.newer": "A newer version is being worked on.",
-  "specs.publishing.spec.nextTry": "It is tried again {{when}}.",
+  "specs.publishing.spec.nextTry": "It is tried again at {{when}}.",
   "specs.publishing.spec.openPage": "Page of the spec",
   "specs.publishing.spec.pages": "What is published",
   "specs.publishing.spec.publish": "Publish",

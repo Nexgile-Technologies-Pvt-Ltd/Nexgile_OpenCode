@@ -30,8 +30,8 @@ An organisation has at most 10 places. Several projects can publish to the same 
 **In Confluence**, under the home page of the space:
 
 - one page for the spec, with a table of its documents, their versions, the day of each approval and how many people approved;
-- one page for each approved document: requirements or bugfix, design and tasks. Headings, tables, lists, task lists, code and quotes are
-  Confluence's own. Mermaid drawings and the pictures of the document are attached as pictures.
+- one page for each approved document: requirements or bugfix, design and tasks. Headings, tables, lists, code and quotes are
+  Confluence's own. A list of tasks is a list whose lines begin with ☐ or ☒, so that nobody ticks a box there. Mermaid drawings and the pictures of the document are attached as pictures.
 
 A space has each title once. When a title is taken, the page gets the project's key behind it.
 
@@ -116,7 +116,8 @@ publishes, or else who made the project, or an Owner of the organisation.
 
 ## Stopping it
 
-- **One spec:** **Stop publishing** on its page.
+- **One spec:** **Stop publishing** on its page. It stays stopped, also in a project that publishes every spec, until somebody
+  presses **Publish** there.
 - **A project:** choose **Nowhere** in its settings, under **Publishing**.
 - **Everything to one place:** remove the place. Nexgile forgets the credential at once.
 

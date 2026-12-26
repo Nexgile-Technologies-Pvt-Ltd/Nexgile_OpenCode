@@ -182,10 +182,11 @@ A space made for it is best, so that nobody's own pages are beside the ones that
    Places to publish to**.
 
 **What Nexgile does there.** It makes pages under the home page of the space, and later changes only pages that it made itself. It
-never deletes a page. When somebody changes one of these pages by hand, the next approval writes over it; the page's history in
-Confluence keeps both. The check asks what the account may do in each space that it sees (Confluence Cloud), or asks each of these
-spaces for a page without a title, which Confluence never makes (Data Center). It runs when the account is entered, when somebody
-presses **Check now**, and once a day before the first publication.
+never deletes a page. When somebody changes one of these pages by hand, Nexgile brings the change back to the document as a
+suggestion or a comment, and publishes again when it is decided; the page's history in Confluence keeps both. The check asks
+what the account may do in each space that it sees (Confluence Cloud), or asks each of these spaces for a page without a title,
+which Confluence never makes (Data Center). It runs when the account is entered, when somebody presses **Check now**, and once a
+day before the first publication.
 
 **How to stop it.** Take the account out of the space, or revoke its token. The pages stay.
 
