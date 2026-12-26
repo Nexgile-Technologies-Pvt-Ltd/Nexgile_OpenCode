@@ -95,6 +95,8 @@ describe('what each surface asks', () => {
     expect(isArtifactTypeAllowed(limited, 'doc')).toBe(true)
     expect(isArtifactTypeAllowed(limited, 'html')).toBe(false)
     expect(artifactTypeRefusal(limited, 'html')).toBe('Your organisation does not allow html artifacts here; the types allowed are doc.')
+    // A type that does not exist is nobody's decision
+    expect(artifactTypeRefusal(limited, 'csv')).toBe('There is no artifact type "csv"; the types are doc.')
   })
 
   it('export: every format, a listed few, or none', () => {

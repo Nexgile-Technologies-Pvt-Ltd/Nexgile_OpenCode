@@ -3925,6 +3925,7 @@
   "preview.parseError": "Parse Error",
   "preview.pdfLocked": "This PDF opens only with a password. Open it in a PDF program.",
   "preview.pdfPreview": "PDF Preview",
+  "preview.tooLarge.text": "This file is too large to show here. Open it in another app.",
   "privacy.crashReports.allow": "Send crash reports",
   "privacy.crashReports.body": "When Nexgile Code hits an error, it can send a report to the Nexgile team so we can fix it. Crash reports are off unless you turn them on.",
   "privacy.crashReports.deny": "Don't send",

@@ -50,6 +50,13 @@ describe('useLoadErrorBanner', () => {
     expect(html).not.toContain('ENOENT')
   })
 
+  test('a file over the limit of the desktop\'s connection is said to be too large, not an answer over a message', () => {
+    const html = render({ message: 'The answer is 132.0 MB, more than one message can carry (100.0 MB).', filePath: '/work/film.gif' })
+    expect(html).toContain(en('web.files.tooLargeTitle'))
+    expect(html).toContain('This file is too large to show here. Open it in another app.')
+    expect(html).not.toContain('message can carry')
+  })
+
   test('too large: the title, the size and the limit, and a disabled Download with its reason', () => {
     const html = render({ message: 'whatever the error said', tooLarge, filePath: '/work/big.pdf' }, { onOpenFileExternal: () => {} })
     expect(html).toContain(en('web.files.tooLargeTitle'))

@@ -4,7 +4,8 @@
  * limit (`fileTooLargeOf`). The banner then reads "Too large to preview" with that sentence and a
  * Download button (the platform's open, which downloads in the browser), disabled with its reason
  * until the file can be downloaded another way (WEB-14). Any other error keeps the overlay's own
- * label and message. The desktop never rejects a read this way, so it never shows this state.
+ * label and message. The desktop never rejects a read this way: a file over its one far larger limit is refused by the
+ * connection (`TRANSFER_TOO_LARGE`), whose words are about messages and not about the file.
  */
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -46,9 +47,12 @@ function TooLargeDownload({ filePath, detail }: { filePath: string; detail: File
 /** What Node says of a path with nothing at it. */
 const MISSING = /\bENOENT: no such file or directory\b/
 
+/** What the connection says of a file that no single answer can carry (`transport/server.ts`). */
+const OVER_MESSAGE_LIMIT = /^The answer is .+, more than one message can carry\b/
+
 /**
  * The banner for an overlay's load error: the too-large state when `tooLarge` is set, a file that is not there in
- * plain words, else the overlay's own `label` and `message`. Undefined when there is no error.
+ * plain words, one the connection cannot carry too, else the overlay's own `label` and `message`. Undefined when there is no error.
  */
 export function useLoadErrorBanner(options: { label: string; message: string | null | undefined; tooLarge?: FileTooLargeDetail | null; filePath?: string }): OverlayErrorBannerProps | undefined {
   const { t } = useTranslation()
@@ -63,5 +67,6 @@ export function useLoadErrorBanner(options: { label: string; message: string | n
   if (message && MISSING.test(message)) {
     return { label: t('preview.fileMissing.title'), message: filePath ? t('preview.fileMissing.at', { path: filePath }) : t('preview.fileMissing.text') }
   }
+  if (message && OVER_MESSAGE_LIMIT.test(message)) return { label: t('web.files.tooLargeTitle'), message: t('preview.tooLarge.text') }
   return message ? { label, message } : undefined
 }

@@ -202,6 +202,9 @@ export function artifactTypeRefusal(policy: ArtifactsPolicyState, type: string):
   if ((policy.typesOff as string[]).includes(type)) {
     return `${type} artifacts are turned off in Settings → Creations → Types allowed. Answer in chat or write a file instead, or ask the person to turn ${type} back on there.`;
   }
+  if (!(ARTIFACT_TYPES as readonly string[]).includes(type)) {
+    return `There is no artifact type "${type}"; the types are ${policy.allowedTypes.join(', ') || 'none'}.`;
+  }
   if (!(policy.allowedTypes as string[]).includes(type)) {
     return `Your organisation does not allow ${type} artifacts here; the types allowed are ${policy.allowedTypes.join(', ') || 'none'}.`;
   }
