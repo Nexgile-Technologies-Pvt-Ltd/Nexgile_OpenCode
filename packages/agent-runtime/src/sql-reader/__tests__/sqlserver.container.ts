@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { EMPTY_MAP, type BusinessMap } from '@nexgile/agent-ontology/entry'
 import { ConnectionLost, SqlFailed, draftFromDatabase, emptyProgress, linkName, placeDrafts, type DatabaseReader, type DraftProgress } from '@nexgile/agent-ontology/from-sql'
+import { companyScript, draftsAndChecks } from '../../ontology-checks/__tests__/blank-company.ts'
 import { startSqlServer, type TestSqlServer } from '../../testing/sqlserver.ts'
 import { openDatabase, openSqlServer, WrongAddress, type OpenedDatabase } from '../index.ts'
 
@@ -202,6 +203,50 @@ describe('the questions of the checks', () => {
     expect(await rows.partners({ from: { table: big!, columns: ['customer_no'] }, to: { table: customer!, columns: ['customer_no'] }, show: [] })).toMatchObject({ value: { all: false, several: 0, without: [] } })
     expect(await rows.partners({ from: { table: big!, columns: ['rare_no'] }, to: { table: customer!, columns: ['customer_no'] }, show: ['big_id'] })).toMatchObject({ value: { rows: 1, found: 1 } })
   })
+})
+
+describe('a system that never writes null', () => {
+  test('has a blank text where nobody has filled anything in: that leads nowhere wrong and is no second one of a key, and a zero is a value', async () => {
+    await server.script(database, `
+      create table sales.returns (return_no varchar(10) primary key, payer nvarchar(10) not null default '', first_one char(10) not null default '', remark text not null default '', place int not null default 0);
+      insert into sales.returns select concat('R', n), case when n % 5 = 0 then concat('C-', 1001 + n % 200) else replicate(' ', n % 3) end, case when n % 20 = 0 then concat('R', n - 1) else '' end, case when n > 90 then 'seen' else '' end, 0 from dbo.numbers(100)`)
+    try {
+      const { tables: [customers, returns] } = await reader.describe([{ schema: 'sales', name: 'customers' }, { schema: 'sales', name: 'returns' }])
+      const from = (column: string) => ({ table: returns!, columns: [column] })
+      expect(await rows.partners({ from: from('payer'), to: { table: customers!, columns: ['customer_no'] }, show: ['return_no'] })).toEqual({ ok: true, value: { rows: 20, all: true, found: 20, several: 0, without: [], withSeveral: [] } })
+      expect(await rows.partners({ from: from('first_one'), to: from('return_no'), show: [] })).toMatchObject({ value: { rows: 5, found: 5 } })
+      expect(await rows.partners({ from: from('remark'), to: from('remark'), show: [] })).toMatchObject({ value: { rows: 10, found: 10, several: 10 } })
+      expect(await rows.twice({ ...from('first_one'), show: ['first_one'] })).toEqual({ ok: true, value: { rows: 100, all: true, twice: 0, empty: 95, examples: [] } })
+      expect(await rows.twice({ ...from('place'), show: ['place'] })).toEqual({ ok: true, value: { rows: 100, all: true, twice: 100, empty: 0, examples: [['0']] } })
+      expect(await rows.fill({ table: returns!, columns: ['payer', 'first_one', 'remark', 'place'], times: [], today: '2026-12-26' })).toMatchObject({ value: { empty: [80, 95, 90, 0] } })
+      const one = { schema: 'sales', name: 'returns' }
+      expect(await reader.matches({ from: { ...one, columns: ['payer'] }, to: { schema: 'sales', name: 'customers', columns: ['customer_no'] } })).toMatchObject({ values: 20, found: 20 })
+      expect(await reader.search({ from: { ...one, column: 'first_one' }, to: [{ ...one, column: 'return_no' }] })).toMatchObject({ values: 5, found: [5] })
+      expect(await reader.isKey({ ...one, columns: ['first_one'] })).toEqual({ rows: 100, different: 6, empty: 95, all: true })
+      expect(await reader.examples(one, 'remark', 5)).toEqual(['seen'])
+    } finally {
+      await server.script(database, 'drop table sales.returns')
+    }
+  })
+
+  test('gets the same drafts and the same results from the checks as one with null in the same places', async () => {
+    const company = `company_${suffix}`
+    await server.script('master', `create database [${company}] collate Latin1_General_CI_AS`)
+    try {
+      for (const seed of [1640, 1641, 1642, 1643, 1644, 1645]) {
+        const seen = []
+        for (const blanks of [false, true]) {
+          await server.script(company, `drop table if exists partners, orders, labels;\n${companyScript(seed, ['varchar(12)', 'text', 'nvarchar(40)', 'char(12)'], blanks)}`)
+          const one = openSqlServer({ url: server.urlOf(company), name: 'erp' })
+          try { seen.push(await draftsAndChecks(one, await one.reader.list())) } finally { await one.close() }
+        }
+        expect(seen[1]).toEqual(seen[0]!)
+        expect(Object.keys(seen[0]!.checks).length).toBeGreaterThan(2)
+      }
+    } finally {
+      await server.script('master', `alter database [${company}] set single_user with rollback immediate; drop database [${company}]`)
+    }
+  }, 120_000)
 })
 
 test('a view that is broken is left out with the reason and without a value of a row, and all others are drafted', async () => {

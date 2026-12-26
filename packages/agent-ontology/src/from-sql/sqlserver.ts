@@ -16,6 +16,13 @@ const LONG_TEXTS = new Set(['text', 'ntext', 'xml'])
 export const quoted = (name: string): string => `[${name.replaceAll(']', ']]')}]`
 export const tableName = (name: TableName): string => `${quoted(name.schema)}.${quoted(name.name)}`
 const table = tableName
+/**
+ * Whether something stands in a column. Many systems never write `null`: what nobody has filled in is a text without a letter there, and that
+ * is no value that has to be on another side, and no key. Spaces at the end count for nothing here. A number is not compared with a text,
+ * because 0 is the same as a blank one then.
+ */
+const hasValue = (column: string, kind: ColumnKind | undefined): string => (kind === 'text' ? `${column} <> ''` : `${column} is not null`)
+export const valueOrNull = (column: string, kind: ColumnKind | undefined): string => (kind === 'text' ? `case when ${hasValue(column, kind)} then ${column} end` : column)
 
 /** The code of a query that took longer than its time. The driver ends it at the server, and SQL Server has no number for it. */
 export const SQLSERVER_TIMEOUT = 'timeout'
@@ -74,6 +81,7 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
   /** Pages by chance, the same ones each time. A view has none: the limit of time holds. */
   const sample = ({ rows, view }: Known): string => (rows === null || view || rows <= LARGE ? '' : ` tablesample system (${Math.max(0.000_001, (100 * ROWS) / rows).toFixed(6)} percent) repeatable (1)`)
   const value = (alias: string, column: string, type: string | undefined): string => (type !== undefined && LONG_TEXTS.has(type) ? `cast(cast(${alias}.${quoted(column)} as nvarchar(max)) as nvarchar(4000))` : `${alias}.${quoted(column)}`)
+  const isThere = (column: string, type: string | undefined): string => hasValue(value('f', column, type), KINDS[type ?? ''])
 
   /**
    * One of a table equal to `s.<as>`. SQL Server turns a text into a number by itself, and fails at the first one that is none, so columns of
@@ -191,7 +199,7 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
       return await orNull(async () => {
         const [left, right] = [await about(from), await about(to)]
         const columns = from.columns.map((column, index) => ({ from: value('f', column, left.types.get(column)), type: left.types.get(column), to: { column: to.columns[index]!, type: right.types.get(to.columns[index]!) }, as: `v${index}` }))
-        const filled = from.columns.map((column) => `f.${quoted(column)} is not null`).join(' and ') + (when ? ` and cast(f.${quoted(when.column)} as nvarchar(4000)) = @p1` : '')
+        const filled = from.columns.map((column) => isThere(column, left.types.get(column))).join(' and ') + (when ? ` and cast(f.${quoted(when.column)} as nvarchar(4000)) = @p1` : '')
         const run = async (sampled: string): Promise<Matches> =>
           await inAnyOrder(async (plain) => {
             const [row] = await connection.query(
@@ -218,7 +226,7 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
         for (const one of to) targets.push({ one, type: (await about(one)).types.get(one.column) })
         return await inAnyOrder(async (plain) => {
           const [row] = await connection.query(
-            `select distinct top (${SEARCHED}) v into #picked from (select top (${ROWS}) ${value('f', from.column, type)} as v from ${table(from)} as f${sample(left)} where f.${quoted(from.column)} is not null) p;
+            `select distinct top (${SEARCHED}) v into #picked from (select top (${ROWS}) ${value('f', from.column, type)} as v from ${table(from)} as f${sample(left)} where ${isThere(from.column, type)}) p;
             select (select count(*) from #picked) as [values], (select count(*) from #picked s where ${telling('s.v')}) as telling, concat('', ${targets.map(({ one, type: other }) => `(select count(*) from #picked s where exists (select 1 from ${table(one)} as t where ${equal({ column: one.column, type: other }, { as: 'v', type }, plain)}))`).join(", ',', ")}) as found`,
             [],
           )
@@ -230,7 +238,7 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
     async isKey({ schema, name: one, columns }: KeyQuestion): Promise<KeyAnswer | null> {
       return await orNull(async () => {
         const { types } = await about({ schema, name: one })
-        const list = columns.map((column, index) => ({ value: value('f', column, types.get(column)), as: `v${index}` }))
+        const list = columns.map((column, index) => ({ value: valueOrNull(value('f', column, types.get(column)), KINDS[types.get(column) ?? '']), as: `v${index}` }))
         const [row] = await connection.query(
           `select isnull(sum(g.n), 0) as rows, count(*) as different, isnull(sum(case when ${list.map(({ as }) => `g.${as} is null`).join(' or ')} then g.n else 0 end), 0) as empty
           from (select ${list.map(({ as }) => as).join(', ')}, count(*) as n from (select top (${ROWS + 1}) ${list.map(({ value: text, as }) => `${text} as ${as}`).join(', ')} from ${table({ schema, name: one })} as f) p group by ${list.map(({ as }) => as).join(', ')}) g`,
@@ -244,7 +252,7 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
       return await orNull(async () => {
         const here = await about(one)
         const rows = await connection.query(
-          `select distinct top (${Math.floor(limit) + 1}) cast(v as nvarchar(4000)) as value from (select top (${ROWS}) ${value('f', column, here.types.get(column))} as v from ${table(one)} as f${sample(here)} where f.${quoted(column)} is not null) p`,
+          `select distinct top (${Math.floor(limit) + 1}) cast(v as nvarchar(4000)) as value from (select top (${ROWS}) ${value('f', column, here.types.get(column))} as v from ${table(one)} as f${sample(here)} where ${isThere(column, here.types.get(column))}) p`,
           [],
         )
         return rows.length > limit ? null : rows.map((row) => String(row.value)).sort()

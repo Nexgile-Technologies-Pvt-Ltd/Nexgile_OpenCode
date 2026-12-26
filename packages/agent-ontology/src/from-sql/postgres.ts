@@ -17,6 +17,12 @@ export function kindOfType(type: string, scale: number | null = null): ColumnKin
 export const quoted = (name: string): string => `"${name.replaceAll('"', '""')}"`
 export const tableName = (name: TableName): string => `${quoted(name.schema)}.${quoted(name.name)}`
 const table = tableName
+/**
+ * Whether something stands in a column. Many systems never write `null`: what nobody has filled in is a text without a letter there, and that
+ * is no value that has to be on another side, and no key.
+ */
+const hasValue = (column: string): string => `btrim(${column}::text) <> ''`
+export const valueOrNull = (column: string): string => `case when ${hasValue(column)} then ${column} end`
 
 /** The server has no room or no time for anybody, which says nothing about a table. */
 const inTrouble = (code: string): boolean => /^(?:53|57)/.test(code)
@@ -185,7 +191,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
     async matches({ from, to, when }: LinkQuestion): Promise<Matches | null> {
       const columns = from.columns.map((column, index) => ({ from: quoted(column), to: quoted(to.columns[index]!), as: `v${index}` }))
       const part = `select ${columns.map((one) => `f.${one.from} as ${one.as}`).join(', ')} from ${table(from)} f`
-      const filled = columns.map((one) => `f.${one.from} is not null`).join(' and ') + (when ? ` and f.${quoted(when.column)}::text = $1` : '')
+      const filled = columns.map((one) => hasValue(`f.${one.from}`)).join(' and ') + (when ? ` and f.${quoted(when.column)}::text = $1` : '')
       const query = (compared: (one: { to: string; as: string }) => string, sampled: string) => `
         with part as materialized (${part}${sampled} where ${filled} limit ${ROWS + 1}), picked as materialized (select distinct * from part limit ${VALUES + 1})
         select (select count(*)::int from part) as looked, count(*)::int as values, count(*) filter (where exists (select from ${table(to)} t where ${columns.map(compared).join(' and ')}))::int as found, count(*) filter (where ${columns.map((one) => telling(`s.${one.as}`)).join(' or ')})::int as telling from picked s`
@@ -213,7 +219,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
 
     async search({ from, to }: SearchQuestion): Promise<SearchAnswer | null> {
       const query = (compared: (one: TableName & { column: string }) => string, sampled: string) => `
-        with part as materialized (select f.${quoted(from.column)} as v from ${table(from)} f${sampled} where f.${quoted(from.column)} is not null limit ${ROWS}), picked as materialized (select distinct v from part limit ${SEARCHED})
+        with part as materialized (select f.${quoted(from.column)} as v from ${table(from)} f${sampled} where ${hasValue(`f.${quoted(from.column)}`)} limit ${ROWS}), picked as materialized (select distinct v from part limit ${SEARCHED})
         select (select count(*)::int from picked) as values, (select count(*)::int from picked s where ${telling('s.v')}) as telling, json_build_array(${to.map((one) => `(select count(*) from picked s where exists (select from ${table(one)} t where ${compared(one)}))`).join(', ')}) as found`
       return await orNull(async () => {
         const sampled = await sample(from)
@@ -232,7 +238,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
       const list = columns.map(quoted)
       return await orNull(async () => {
         const [row] = await connection.query(
-          `with part as materialized (select ${list.join(', ')} from ${table({ schema, name: one })} limit ${ROWS + 1})
+          `with part as materialized (select ${list.map((column) => `${valueOrNull(column)} as ${column}`).join(', ')} from ${table({ schema, name: one })} limit ${ROWS + 1})
           select (select count(*)::int from part) as rows, (select count(*)::int from (select distinct * from part) d) as different, (select count(*)::int from part where ${list.map((column) => `${column} is null`).join(' or ')}) as empty`,
           [],
         )
@@ -243,7 +249,7 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
     async examples(one: TableName, column: string, limit: number): Promise<string[] | null> {
       return await orNull(async () => {
         const rows = await connection.query(
-          `with part as materialized (select f.${quoted(column)}::text as value from ${table(one)} f${await sample(one)} where f.${quoted(column)} is not null limit ${ROWS}) select distinct value from part limit ${Math.floor(limit) + 1}`,
+          `with part as materialized (select f.${quoted(column)}::text as value from ${table(one)} f${await sample(one)} where ${hasValue(`f.${quoted(column)}`)} limit ${ROWS}) select distinct value from part limit ${Math.floor(limit) + 1}`,
           [],
         )
         return rows.length > limit ? null : rows.map((row) => String(row.value)).sort()

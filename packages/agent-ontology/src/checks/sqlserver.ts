@@ -2,13 +2,15 @@
 import { asList, asNumber, SqlFailed, type SqlConnection } from '../from-sql/connection.ts'
 import { columnOf, type TableDescription } from '../from-sql/describe.ts'
 import { LARGE, ROWS } from '../from-sql/limits.ts'
-import { quoted, tableName, whyOf } from '../from-sql/sqlserver.ts'
+import { quoted, tableName, valueOrNull, whyOf } from '../from-sql/sqlserver.ts'
 import { answered, EXAMPLES, perhapsSame, withFewer, type RowQuestions, type Shown } from './rows.ts'
 
 const kindOf = (table: TableDescription, name: string) => columnOf(table, name)?.kind ?? 'other'
 /** These can be neither compared nor counted as they are. */
 const isLong = (table: TableDescription, name: string): boolean => /^(?:text|ntext|xml|json)\b/i.test(columnOf(table, name)?.type ?? '')
 const value = (alias: string, table: TableDescription, name: string): string => (isLong(table, name) ? `cast(cast(${alias}.${quoted(name)} as nvarchar(max)) as nvarchar(4000))` : `${alias}.${quoted(name)}`)
+/** What nobody has filled in, whether the system writes nothing there or a text without a letter, is null. */
+const filledIn = (table: TableDescription, name: string): string => valueOrNull(value('f', table, name), kindOf(table, name))
 /** A text whose capitals count, also where the order of the letters of the database does not tell them apart. */
 const text = (sql: string): string => `cast(${sql} as nvarchar(4000)) collate Latin1_General_100_BIN2`
 /** SQL Server has no lists: the numbers of a row come as columns `c0`, `c1` and so on. */
@@ -46,10 +48,10 @@ export function sqlServerRows(connection: SqlConnection): RowQuestions {
       const read = columns.filter((name) => allowed.value.has(name))
       if (read.length === 0) return { ok: false, why: 'no_right' }
       const sampled = sampleOf(table)
-      const part = (limit: number) => `select top (${limit + 1}) ${read.map((name, index) => `${value('f', table, name)} as v${index}`).join(', ')} into #part from ${tableName(table)} as f${sampled};`
+      const part = (limit: number) => `select top (${limit + 1}) ${read.map((name, index) => `${filledIn(table, name)} as v${index}`).join(', ')} into #part from ${tableName(table)} as f${sampled};`
       return withFewer(ROWS, (limit) => answered(async () => {
         const isBinary = (name: string) => kindOf(table, name) === 'binary'
-        const row = await one(`${part(limit)} select count(*) as looked, ${read.map((name, index) => `sum(case when v${index} is null${kindOf(table, name) === 'text' ? ` or ltrim(rtrim(v${index})) = ''` : ''} then 1 else 0 end) as e${index}${isBinary(name) ? '' : `, sum(cast(len(${text(`v${index}`)}) as bigint)) as l${index}, case when min(${text(`v${index}`)}) <> max(${text(`v${index}`)}) then 1 else 0 end as d${index}`}`).join(', ')} from #part`)
+        const row = await one(`${part(limit)} select count(*) as looked, ${read.map((name, index) => `sum(case when v${index} is null then 1 else 0 end) as e${index}${isBinary(name) ? '' : `, sum(cast(len(${text(`v${index}`)}) as bigint)) as l${index}, case when min(${text(`v${index}`)}) <> max(${text(`v${index}`)}) then 1 else 0 end as d${index}`}`).join(', ')} from #part`)
         const rows = asNumber(row.looked)
         const [empty, letters, varies] = [numbers(row, 'e', read.length), numbers(row, 'l', read.length), numbers(row, 'd', read.length)]
         const pairs = perhapsSame(read.map((name, index) => ({ name, kind: kindOf(table, name), empty: empty[index] ?? 0, letters: letters[index] ?? null, varies: varies[index] === 1 })))
@@ -64,7 +66,7 @@ export function sqlServerRows(connection: SqlConnection): RowQuestions {
       const filled = names.map((name) => `${name} is not null`).join(' and ')
       const shown = show.map((name) => `v${columns.indexOf(name)}`)
       return withFewer(ROWS, (limit) => answered(async () => {
-        const row = await one(`select top (${limit + 1}) ${columns.map((name, index) => `${value('f', table, name)} as v${index}`).join(', ')} into #part from ${tableName(table)} as f${when ? ` where cast(f.${quoted(when.column)} as nvarchar(4000)) = @p1` : ''};
+        const row = await one(`select top (${limit + 1}) ${columns.map((name, index) => `${filledIn(table, name)} as v${index}`).join(', ')} into #part from ${tableName(table)} as f${when ? ` where cast(f.${quoted(when.column)} as nvarchar(4000)) = @p1` : ''};
           select ${names.join(', ')}, count(*) as n into #many from #part where ${filled} group by ${names.join(', ')} having count(*) > 1;
           select (select count(*) from #part) as looked, (select count(*) from #part where not (${filled})) as empty, (select isnull(sum(n), 0) from #many) as twice, ${examples(shown, '#many', 'examples')}`, when ? [when.equals] : [])
         return { rows: asNumber(row.looked), all: asNumber(row.looked) <= limit, twice: asNumber(row.twice), empty: asNumber(row.empty), examples: shownOf(row.examples, shown) }
@@ -73,9 +75,9 @@ export function sqlServerRows(connection: SqlConnection): RowQuestions {
 
     async partners({ from, to, when, show }) {
       const sortOf = (table: TableDescription, name: string) => { const kind = kindOf(table, name); return kind === 'integer' || kind === 'decimal' ? 'number' : kind }
-      const columns = from.columns.map((name, index) => ({ from: value('f', from.table, name), to: value('t', to.table, to.columns[index]!), as: `v${index}`, sorts: [sortOf(from.table, name), sortOf(to.table, to.columns[index]!)] }))
+      const columns = from.columns.map((name, index) => ({ from: filledIn(from.table, name), to: value('t', to.table, to.columns[index]!), as: `v${index}`, sorts: [sortOf(from.table, name), sortOf(to.table, to.columns[index]!)] }))
       const own = columns.map(({ as }) => as).join(', ')
-      const shown = show.map((name, index) => ({ as: `s${index}`, text: `cast(${value('f', from.table, name)} as nvarchar(4000))` }))
+      const shown = show.map((name, index) => ({ as: `s${index}`, text: `cast(${filledIn(from.table, name)} as nvarchar(4000))` }))
       const names = shown.map(({ as }) => as)
       const sampled = sampleOf(from.table)
       // it turns a text into a number by itself and fails at the first one that is none, so two sorts are compared as texts
@@ -85,7 +87,7 @@ export function sqlServerRows(connection: SqlConnection): RowQuestions {
           : left === 'text' && plain ? `${target} collate database_default = w.${as} collate database_default` : `${target} = w.${as}`
       const query = (limit: number, sample: string, plain: boolean) => `
         select top (${limit + 1}) ${[...columns.map((column) => `${column.from} as ${column.as}`), ...shown.map((column) => `${column.text} as ${column.as}`)].join(', ')} into #part from ${tableName(from.table)} as f${sample}
-          where ${from.columns.map((name) => `f.${quoted(name)} is not null`).join(' and ')}${when ? ` and cast(f.${quoted(when.column)} as nvarchar(4000)) = @p1` : ''};
+          where ${columns.map((column) => `${column.from} is not null`).join(' and ')}${when ? ` and cast(f.${quoted(when.column)} as nvarchar(4000)) = @p1` : ''};
         select distinct ${own} into #wanted from #part;
         select ${columns.map(({ as }) => `w.${as}`).join(', ')}, count(${columns[0]!.to}) as n into #met from #wanted w left join ${tableName(to.table)} as t on ${columns.map((column) => equal(column, plain)).join(' and ')} group by ${columns.map(({ as }) => `w.${as}`).join(', ')};
         select p.*, m.n into #seen from #part p join #met m on ${columns.map(({ as }) => `p.${as} = m.${as}`).join(' and ')};

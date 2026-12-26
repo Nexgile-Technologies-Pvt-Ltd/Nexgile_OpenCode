@@ -2,12 +2,14 @@
 import { asList, asNumber, type SqlConnection } from '../from-sql/connection.ts'
 import { columnOf, type TableDescription } from '../from-sql/describe.ts'
 import { LARGE, ROWS } from '../from-sql/limits.ts'
-import { differentTexts, quoted, tableName, whyOf } from '../from-sql/postgres.ts'
+import { differentTexts, quoted, tableName, valueOrNull, whyOf } from '../from-sql/postgres.ts'
 import { answered, EXAMPLES, perhapsSame, withFewer, type RowQuestions, type Shown } from './rows.ts'
 
 const kindOf = (table: TableDescription, name: string) => columnOf(table, name)?.kind ?? 'other'
 /** JSON has no equality, so it is compared as the text that it is. */
 const value = (table: TableDescription, name: string): string => (kindOf(table, name) === 'json' ? `f.${quoted(name)}::text` : `f.${quoted(name)}`)
+/** What nobody has filled in, whether the system writes nothing there or a text without a letter, is null. */
+const filledIn = (table: TableDescription, name: string): string => (kindOf(table, name) === 'text' ? valueOrNull(value(table, name)) : value(table, name))
 const list = (texts: readonly string[], type: string): string => `to_json(array[${texts.join(', ')}]::${type}[])`
 const examples = (names: readonly string[], from: string): string => `(select json_agg(x.e) from (select json_build_array(${names.join(', ')}) as e from ${from}${names.length > 0 ? ` order by ${names.join(', ')}` : ''} limit ${EXAMPLES}) x)`
 
@@ -35,11 +37,11 @@ export function postgresRows(connection: SqlConnection): RowQuestions {
       const read = columns.filter((name) => allowed.value.has(name))
       if (read.length === 0) return { ok: false, why: 'no_right' }
       const sampled = sampleOf(table)
-      const part = (names: readonly string[], limit: number) => `part as materialized (select ${names.map((name, index) => `${value(table, name)} as v${index}`).join(', ')} from ${tableName(table)} f${sampled} limit ${limit + 1})`
+      const part = (names: readonly string[], limit: number) => `part as materialized (select ${names.map((name, index) => `${filledIn(table, name)} as v${index}`).join(', ')} from ${tableName(table)} f${sampled} limit ${limit + 1})`
       return withFewer(ROWS, (limit) => answered(async () => {
         const isBinary = (name: string) => kindOf(table, name) === 'binary'
         const row = await one(`with ${part(read, limit)} select count(*)::int as rows,
-          ${list(read.map((name, index) => `count(*) filter (where v${index} is null${kindOf(table, name) === 'text' ? ` or btrim(v${index}::text) = ''` : ''})`), 'int')} as empty,
+          ${list(read.map((_, index) => `count(*) filter (where v${index} is null)`), 'int')} as empty,
           ${list(read.map((name, index) => (isBinary(name) ? 'null' : `sum(length(v${index}::text))`)), 'float8')} as letters,
           ${list(read.map((name, index) => (isBinary(name) ? 'false' : `coalesce(min(v${index}::text) <> max(v${index}::text), false)`)), 'bool')} as varies from part`)
         const [rows, empty, letters, varies] = [asNumber(row.rows), asList<number>(row.empty), asList<number | null>(row.letters), asList<boolean>(row.varies)]
@@ -55,7 +57,7 @@ export function postgresRows(connection: SqlConnection): RowQuestions {
       const names = columns.map((_, index) => `v${index}`)
       const filled = names.map((name) => `${name} is not null`).join(' and ')
       return withFewer(ROWS, (limit) => answered(async () => {
-        const row = await one(`with part as materialized (select ${columns.map((name, index) => `${value(table, name)} as v${index}`).join(', ')} from ${tableName(table)} f${when ? ` where f.${quoted(when.column)}::text = $1` : ''} limit ${limit + 1}),
+        const row = await one(`with part as materialized (select ${columns.map((name, index) => `${filledIn(table, name)} as v${index}`).join(', ')} from ${tableName(table)} f${when ? ` where f.${quoted(when.column)}::text = $1` : ''} limit ${limit + 1}),
           many as materialized (select ${names.join(', ')}, count(*) as n from part where ${filled} group by ${names.join(', ')} having count(*) > 1)
           select (select count(*)::int from part) as rows, (select count(*)::int from part where not (${filled})) as empty, (select coalesce(sum(n), 0)::int from many) as twice, ${examples(show.map((name) => `v${columns.indexOf(name)}::text`), 'many')} as examples`, when ? [when.equals] : [])
         return { rows: asNumber(row.rows), all: asNumber(row.rows) <= limit, twice: asNumber(row.twice), empty: asNumber(row.empty), examples: asList<Shown>(row.examples) }
@@ -63,9 +65,9 @@ export function postgresRows(connection: SqlConnection): RowQuestions {
     },
 
     async partners({ from, to, when, show }) {
-      const columns = from.columns.map((name, index) => ({ from: value(from.table, name), to: value(to.table, to.columns[index]!).replace(/^f\./, 't.'), as: `v${index}` }))
+      const columns = from.columns.map((name, index) => ({ from: filledIn(from.table, name), to: value(to.table, to.columns[index]!).replace(/^f\./, 't.'), as: `v${index}` }))
       const own = columns.map(({ as }) => as).join(', ')
-      const shown = show.map((name, index) => ({ text: `f.${quoted(name)}::text`, as: `s${index}` }))
+      const shown = show.map((name, index) => ({ text: `(${filledIn(from.table, name)})::text`, as: `s${index}` }))
       const names = shown.map(({ as }) => as)
       const sampled = sampleOf(from.table)
       const query = (limit: number, sample: string, asTexts: boolean) => `

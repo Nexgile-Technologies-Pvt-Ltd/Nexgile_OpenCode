@@ -31,8 +31,8 @@ beforeAll(async () => {
     create view broken as select n as id, 1 / (n - 1000) as part from generate_series(1, 2000) n;
     create table small_tables (id int);
     create table seats (row_no int not null, place int, holder text, unique (row_no, place)); insert into seats values (1, 1, 'a'), (1, null, 'b'), (1, null, 'c');
-    create table twins (email text, office int, note text not null, doc json, pic bytea, same_pic bytea, same_doc json, gone timestamptz);
-    insert into twins select 'p' || n / 2 || '@example.test', n % 2, '', json_build_object('n', n), decode(lpad(n::text, 4, '0'), 'hex'), decode(lpad(n::text, 4, '0'), 'hex'), json_build_object('n', n), '-infinity' from generate_series(1, 12) n;
+    create table twins (email text, office int, note text not null, doc json, pic bytea, same_pic bytea, same_doc json, gone timestamptz, room text);
+    insert into twins select 'p' || n / 2 || '@example.test', n % 2, '', json_build_object('n', n), decode(lpad(n::text, 4, '0'), 'hex'), decode(lpad(n::text, 4, '0'), 'hex'), json_build_object('n', n), '-infinity', 'east' from generate_series(1, 12) n;
     create table rare as select n as id, null::int as seldom from generate_series(1, 230000) n; insert into rare values (230001, 5); analyze`)
   opened = openPostgres({ url: database.url, name: 'odd' })
 }, 60_000)
@@ -131,12 +131,12 @@ describe('a key', () => {
   })
 
   test('with an address in it: of the rows that are there twice, only the other part is shown', async () => {
-    const found = await check([object('twin', 'twins', ['email', 'office'], ['email']), object('pair', 'twins', ['email', 'note'], ['email', 'note']), link('each', ['twin', 'email', 'office'], ['twin', 'email', 'office'], { many: 'none' }), link('half', ['pair', 'email', 'note'], ['pair', 'email', 'note'], { many: 'none' })])
-    expect(says(found['link/half'])[1]).toStartWith('how many: failed. 10 of 12 rows find more than one partner, such as note ""; note ""; ')
+    const found = await check([object('twin', 'twins', ['email', 'office'], ['email']), object('pair', 'twins', ['email', 'room'], ['email', 'room']), link('each', ['twin', 'email', 'office'], ['twin', 'email', 'office'], { many: 'none' }), link('half', ['pair', 'email', 'room'], ['pair', 'email', 'room'], { many: 'none' })])
+    expect(says(found['link/half'])[1]).toStartWith('how many: failed. 10 of 12 rows find more than one partner, such as room "east"; room "east"; ')
     expect(says(found['link/half'])[1]).not.toContain('@')
     expect(says(found['link/each'])).toEqual(['partner: passed', 'how many: passed'])
     expect(says(found['object/twin'])[1]).toBe('key: failed. "email" is not different in each row: 10 of 12 rows share theirs with another one (which ones is personal, so they are not shown here).')
-    expect(says(found['object/pair'])[1]).toStartWith('key: failed. "email" and "note" together are not different in each row: 10 of 12 rows share theirs with another one, such as note ""; note ""; ')
+    expect(says(found['object/pair'])[1]).toStartWith('key: failed. "email" and "room" together are not different in each row: 10 of 12 rows share theirs with another one, such as room "east"; room "east"; ')
   })
 
   test('of an empty table says nothing when no rule of the database holds it, and holds when one does', async () => {

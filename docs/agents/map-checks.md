@@ -36,6 +36,8 @@ A check that passes can still say something. These are for the person who reads 
 - how often a rule says yes and how often no, or how often each of its few words comes;
 - a rule that says the same to every case, and rows of its table that decided none. Then the cases do not show whether they are right.
 
+**A blank text is nothing.** Many systems never write `null`: what nobody has filled in is a text without a letter there. It has no other side that a link could find, it is no second one of a key, and a key with such a part is empty. The drafts from a database count in the same way. A zero is a value: also the text `0`, which some systems write for "nothing", so a link that holds it fails, and the note shows the zero.
+
 Three results are possible: `passed`, `failed` and `not_run`. **`not_run` is not a pass.** A table without rows, a table that the account may not read, a database that does not answer, a rule for which no past case has what it needs, a rule that a person decides: nobody knows then, and the note says why.
 
 ## The past cases of a rule
