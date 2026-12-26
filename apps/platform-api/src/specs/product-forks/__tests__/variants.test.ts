@@ -122,6 +122,12 @@ describe('one difference in the text of the feature', () => {
     }
   })
 
+  test('what only the fork does is added for it, and a rule that the agent named with it stays as it is', () => {
+    const added = finding({ kind: 'only', ref: 'REQ-REF-001', rule: 'A refund over 500 EUR waits for a manager.', fork: 'A refund is paid at most once a day.' })
+    expect(marks(DOC, 'NORD', added)).toEqual(marks(DOC, 'NORD', finding({ rule: null, fork: 'A refund is paid at most once a day.' })))
+    expect(marks(DOC, 'NORD', added).map((m) => m.kind)).toEqual(['added'])
+  })
+
   test('a value that nobody gave for the customer is not suggested along', () => {
     const open = DOC.replace('A refund over 500 EUR waits for a manager.', 'A refund over {Limit} waits for a manager.\n\n  _Value: Limit: SUED: 200 EUR_\n')
     expect(marks(open, 'NORD', finding({ rule: null, fork: 'Refunds are exported.' })).map((m) => m.kind)).toEqual(['added'])
@@ -129,6 +135,6 @@ describe('one difference in the text of the feature', () => {
 })
 
 test('what can be said: a rule that differs or is missing, something only the fork does, a feature that is missing as a whole', () => {
-  expect([LIMIT, finding({ ref: 'R', rule: 'x', fork: null }), finding({ rule: null, fork: 'x' }), finding({ rule: null, fork: null }), finding({ rule: 'x', fork: 'y', kind: 'only' }), finding({ rule: null, fork: 'x', kind: 'different' })].map(canBeSaid)).toEqual([true, true, true, false, false, true])
+  expect([LIMIT, finding({ ref: 'R', rule: 'x', fork: null }), finding({ rule: null, fork: 'x' }), finding({ rule: null, fork: null }), finding({ rule: 'x', fork: 'y', kind: 'only' }), finding({ rule: null, fork: 'x', kind: 'different' })].map(canBeSaid)).toEqual([true, true, true, false, true, true])
   expect([isWithout({ verdict: 'missing', findings: [] }), isWithout({ verdict: 'missing', findings: [LIMIT] }), isWithout({ verdict: 'unknown', findings: [] })]).toEqual([true, false, false])
 })

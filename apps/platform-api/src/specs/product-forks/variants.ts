@@ -30,7 +30,7 @@ export function variantOf(variants: ProjectVariants, fork: string): Variant | nu
 }
 
 /** Whether marks can say it: a rule of the feature that reads otherwise or is not there, or something that only the fork does. */
-export const canBeSaid = (f: Pick<StoredFinding, 'kind' | 'rule' | 'fork'>): boolean => (f.rule === null ? f.fork.says !== null : f.kind !== 'only')
+export const canBeSaid = (f: Pick<StoredFinding, 'kind' | 'rule' | 'fork'>): boolean => f.fork.says !== null || (f.rule !== null && f.kind !== 'only')
 
 /** The fork has nothing of the feature: the whole document is not for it. */
 export const isWithout = (cell: Pick<CellRow, 'verdict' | 'findings'>): boolean => cell.verdict === 'missing' && cell.findings.length === 0
@@ -38,13 +38,15 @@ export const isWithout = (cell: Pick<CellRow, 'verdict' | 'findings'>): boolean 
 const LIST_ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[^\]]\][ \t]+)?/
 const LINE_START = /^\s*(?:#{1,6}[ \t]+|(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[^\]]\][ \t]+)?)?/
 
-type Said = Pick<StoredFinding, 'ref' | 'rule' | 'ruleText' | 'fork'>
+type Said = Pick<StoredFinding, 'kind' | 'ref' | 'rule' | 'ruleText' | 'fork'>
 
 /**
  * The feature's text for the fork with this one difference in it, from its text for the fork as it is now. `said`: that says it
  * already; `gone`: the rule reads otherwise than when the agent read it, or is not there any more.
  */
-export function forkText(now: string, f: Said): { text: string } | 'said' | 'gone' {
+export function forkText(now: string, finding: Said): { text: string } | 'said' | 'gone' {
+  // what only the fork does is a rule of its own: one that the agent named with it holds for the fork as well
+  const f: Said = finding.kind === 'only' ? { ...finding, ref: null, rule: null, ruleText: null } : finding
   const lines = now.split(/\r?\n/)
   const rules = parseFeatureRules(now)
   const reads = (words: string, ref: string | null) => rules.find((r) => r.ref === ref && ruleKey(r.text) === ruleKey(words))
