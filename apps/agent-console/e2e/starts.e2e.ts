@@ -9,10 +9,13 @@ const TRIGGERS = `- { id: desk, kind: manual, title: Taken back at the desk, lim
   - { id: programs, kind: api }`
 
 test('an operator sees every start, the address of its events, its next time and its line', async ({ context, bench }) => {
-  await bench.tell('starts', { triggers: TRIGGERS, runs: 3 })
-  await bench.signInAs(context, 'Olga', { finance: ['operator'] })
+  await bench.tell('starts', { area: 'ramp', triggers: TRIGGERS, runs: 3 })
+  await bench.signInAs(context, 'Olga', { ramp: ['operator'] })
+  // the first of the three begins a moment later, and the page asks again only after half a minute
+  const waiting = async () => (await (await context.request.get(`${bench.address}/api/v1/areas/ramp/starts`)).json()).starts[0].line.waiting
+  await expect.poll(waiting).toBe(2)
   const page = await context.newPage()
-  await page.goto(`${bench.address}/areas/finance/overview`)
+  await page.goto(`${bench.address}/areas/ramp/overview`)
   await page.getByRole('link', { name: 'Starts' }).click()
   await expect(page.getByRole('heading', { name: 'Starts' })).toBeFocused()
 
@@ -21,10 +24,9 @@ test('an operator sees every start, the address of its events, its next time and
   const [desk, fromApp, fromShop, nightly, programs] = [starts.nth(0), starts.nth(1), starts.nth(2), starts.nth(3), starts.nth(4)]
   await expect(desk).toContainText('A person starts it.')
   await expect(desk).toContainText('At most 5 runs at once, one run in an hour.')
-  // The page asks again by itself: the first of the three begins a moment later
   await expect(desk).toContainText('2 runs wait in line, the first since')
   await expect(fromApp).toContainText('The sender shows an access key.')
-  await expect(fromApp.getByRole('code')).toHaveText(`${bench.address}/api/v1/events/finance.orders.returns.from-app`)
+  await expect(fromApp.getByRole('code')).toHaveText(`${bench.address}/api/v1/events/ramp.orders.returns.from-app`)
   await expect(fromApp).not.toContainText('secret')
   // A title is only text, and what stops all events of a start is said
   await expect(fromShop.getByRole('heading')).toHaveText('<img src=x onerror=alert(1)>')

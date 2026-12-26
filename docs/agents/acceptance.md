@@ -52,7 +52,7 @@ In CI, company A runs in the job "Phase 4 acceptance journey" of `web-e2e.yml`, 
 
 ## What was played
 
-On 25 December 2026, on one Linux machine with 4 processors and 16 GB, with the Runtime from the image of `infra/Dockerfile.agent-runtime` and the command line as it is built for people (`packages/adk/scripts/build.ts`).
+On 25 December 2026, and company C on 26 December, on one Linux machine with 4 processors and 16 GB, with the Runtime from the image of `infra/Dockerfile.agent-runtime` and the command line as it is built for people (`packages/adk/scripts/build.ts`).
 
 | | Chromium | Firefox | WebKit |
 | --- | --- | --- | --- |
@@ -61,12 +61,12 @@ On 25 December 2026, on one Linux machine with 4 processors and 16 GB, with the 
 | Company A, slow network, two people at once | 3 of 3 (5.7 minutes) | | |
 | Company B | 3 of 3 (1.7 minutes) | 1 of 1 (1.7 minutes) | 1 of 1 (1.7 minutes) |
 | Company B, slow network, two people at once | 3 of 3 (3.1 minutes) | | |
-| Company C | 3 of 3 (0.9 minutes) | 1 of 1 (1.1 minutes) | 1 of 1 (1.1 minutes) |
-| Company C, slow network, from the sources | 1 of 1 (2.5 minutes) | | |
+| Company C | 2 of 2 (0.9 minutes) | 1 of 1 (1.1 minutes) | 1 of 1 (1.1 minutes) |
+| Company C, slow network | 1 of 1 (2.7 minutes) | | |
 
-The image was built from b17e59b7a, and for company C from 194d4670c. Both also passed from the sources in a fresh clone of 17ad53197 (company B: 07156e68) with an empty home folder. Not played: Windows and macOS, a real phone (the finance lead's phone is a window of its size), and a real model.
+The image was built from b17e59b7a, and for company C from d86a2bb13. Both also passed from the sources in a fresh clone of 17ad53197 (company B: 07156e68) with an empty home folder; company C had two steps fewer then. Not played: Windows and macOS, a real phone (the finance lead's phone is a window of its size), and a real model.
 
-Building company C found defects that no test had seen, among them that a run started in the Console never used the accounts of the person ([#1541](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1541)), and that a database was asked for a person whom it could not know ([#1548](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1548)).
+Building company C found defects that no test had seen, among them that a run started in the Console never used the accounts of the person ([#1541](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1541)), that a database was asked for a person whom it could not know ([#1548](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1548)), and that an employee could only start a run as an operator or a builder, who sees the runs of everybody ([#1617](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1617)).
 
 Playing on the image and side by side found four defects that no other test had seen, and each has a test now: two runs of `nexgile-agents test` took the same port; the Runtime had no folder for the tests of a draft when its file system is only read; its health check asked at the wrong port; and the report of a test that got no connection to the database spoke in the words of the database.
 
@@ -173,7 +173,7 @@ Mia and Eddie have only roles that the package names, as nearly everybody in a c
 | 3 | Olivia, administrator | trusts the key of the engineer and starts the Runtime | 1.7 |
 | 4 | Olivia, Adam, Eddie and Mia | sign in | 1.2 |
 | 5 | Adam, operator | installs the release on the page, and activates it | 1.5 |
-| 6 | Olivia, administrator | says who answers for the agent and for the workflow | 2.0 |
+| 6 | Olivia, administrator | says who answers for the agent and for the workflow | 1.9 |
 | 7 | Eddie, owner of the handbook | connects his account, reads the rules and approves them | 3.2 |
 | 8 | Mia, employee | asks for a phone, and the page says that it happens in her name | 1.5 |
 | 9 | Eddie, employee too | asks with the number of her request, and hears nothing of her run | 1.2 |

@@ -62,6 +62,8 @@ BOOKING_AREAS.push('wharf')
 BOOKING_AREAS.push('echo', 'abbey')
 // and those of the starts that are open to a role of their package (#1617)
 BOOKING_AREAS.push('dairy', 'mill')
+// and that of the line of a start, whose one run in an hour no other test may take
+BOOKING_AREAS.push('ramp')
 /** Of those who answer for agents (#1490): with a second account of the finance system. */
 const TWO_ACCOUNTS = ['cliff', 'cape', 'bay', 'dune']
 BOOKING_AREAS.push(...TWO_ACCOUNTS)
