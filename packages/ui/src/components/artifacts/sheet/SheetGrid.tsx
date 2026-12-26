@@ -49,6 +49,7 @@ import { COMMON_CURRENCIES, currencyPrefix, DEFAULT_CURRENCY } from '@nexgile/sh
 import { useShowPart } from '../../../lib/show-part'
 import { cn } from '../../../lib/utils'
 import { TurnIconButton } from '../../chat/turn/TurnIconButton'
+import { useSaveOnLeave } from '../renderers/use-save-on-leave'
 
 export const SHEET_ROW_HEIGHT = 26
 const HEADER_HEIGHT = 26
@@ -292,16 +293,7 @@ export function SheetGrid({
     if (commitTimer.current) clearTimeout(commitTimer.current)
     commitTimer.current = setTimeout(commitNow, wait)
   }, [commitNow])
-  React.useEffect(() => {
-    const onHide = () => { if (document.visibilityState === 'hidden') commitNow() }
-    document.addEventListener('visibilitychange', onHide)
-    window.addEventListener('pagehide', commitNow)
-    return () => {
-      document.removeEventListener('visibilitychange', onHide)
-      window.removeEventListener('pagehide', commitNow)
-      commitNow()
-    }
-  }, [commitNow])
+  useSaveOnLeave(commitNow)
 
   const emit = React.useCallback(
     (next: SheetContent) => {

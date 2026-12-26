@@ -1235,6 +1235,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 276.20 | A comment on a cell | Says "B5", not `<div>`, and the agent is told the cell and its tab | e2e artifacts-sheet › a comment on a cell names the cell and its tab… |
 | 276.21 | Typing `=TODAY()` or `=TODAY()+14` | Shows a date, as in Excel | unit sheet.test.ts |
 | 276.22 | Corner: the agent counts names with `COUNT`, which counts numbers only | The write answers with what each formula shows, and the check names the `COUNT` over text and `COUNTA`; the agent no longer says "10 products" where the sheet shows 0 | unit sheet.test.ts › names a COUNT over names…, › describeFormulaResults; tool-callbacks.test.ts › each write says what the formulas show… |
+| 276.24 | In a browser: type in a sheet and reload the page, or close the tab, within ten seconds of the last change: what was typed is there afterwards, as a version by the person (#1789). | ✅ `packages/ui/src/components/artifacts/renderers/__tests__/use-save-on-leave.test.ts`; by hand in a cloud workspace |
 
 **Known flake:** the 5,000-row scroll check has been seen to fail in long full runs and pass alone (project notes, 19 Nov). Not filed as an issue.
 
@@ -1419,6 +1420,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 283.7 | Corner: the guide's `items` form (frames, `tone`, connectors, `layout`) is read and stored as nodes and edges, title kept. | ✅ `whiteboard.test.ts` › reads the guide's items form; `tool-callbacks.test.ts` › whiteboard artifacts (ART-50) |
 | 283.8 | Corner: sticky colours come from the artifact tokens and keep text contrast at 4.5:1 in light and dark. | ✅ `tool-edits.test.ts` › whiteboard palette (ART-12 tokens); `no-raw-colours.test.ts` |
 | 283.9 | Corner: a system with labelled calls (eleven services). An arrow runs behind no other box, where it would look like an arrow of that box; the labels of arrows that leave one box together stand on the part of the line that is their own, over no box and no other label; a text is never cut off at its default height. | ✅ `whiteboard.test.ts` › go around the boxes between; a laid out system keeps every line off the other boxes and every label readable; a text is never lower than its words; the largest board is drawn while a node is dragged |
+| 283.10 | In a browser: move a node and reload the page within ten seconds: it stays where it was put (#1789). | ✅ `packages/ui/src/components/artifacts/renderers/__tests__/use-save-on-leave.test.ts` |
 
 **Tests that name this issue**
 

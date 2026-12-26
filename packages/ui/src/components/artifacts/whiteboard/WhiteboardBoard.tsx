@@ -35,6 +35,7 @@ import {
 import { cn } from '../../../lib/utils'
 import { TurnIconButton } from '../../chat/turn/TurnIconButton'
 import { downloadBytes, svgToPng } from '../../canvas/canvas-export'
+import { useSaveOnLeave } from '../renderers/use-save-on-leave'
 import { nodeFill, renderWhiteboardSvg, whiteboardFileStem, WHITEBOARD_PALETTES, type WhiteboardPalette } from './whiteboard-svg'
 
 export const WHITEBOARD_SAVE_EVERY_MS = 10_000
@@ -105,17 +106,8 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
     () => createVersionDebouncer<WhiteboardContent>({ wait: WHITEBOARD_SAVE_EVERY_MS, save: (c) => onSaveVersion?.(c) }),
     [onSaveVersion],
   )
-  React.useEffect(() => {
-    // The page is hidden or closed: what waits for its ten seconds is saved now
-    const onHide = () => { if (document.visibilityState === 'hidden') saver.flush() }
-    document.addEventListener('visibilitychange', onHide)
-    window.addEventListener('pagehide', saver.flush)
-    return () => {
-      document.removeEventListener('visibilitychange', onHide)
-      window.removeEventListener('pagehide', saver.flush)
-      saver.flush()
-    }
-  }, [saver])
+  // The page is hidden or closed: what waits for its ten seconds is saved now
+  useSaveOnLeave(saver.flush)
 
   const change = React.useCallback(
     (next: WhiteboardContent) => {
