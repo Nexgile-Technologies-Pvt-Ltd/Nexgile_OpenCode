@@ -99,6 +99,14 @@ export function badgeParts(refs: readonly PullRequestRefView[]): BadgeParts | nu
   }
 }
 
+/**
+ * The checks word of a pull request on the item page, or null for none. A pull request that merged or closed while its checks still ran keeps
+ * the last word read, "Pending": GitHub names only open pull requests when a check ends, so nothing would ever change it.
+ */
+export function shownChecks(ref: Pick<PullRequestRefView, 'state' | 'checks'>): PullRequestRefView['checks'] {
+  return ref.checks === 'pending' && ref.state && !isOpen(ref) ? null : ref.checks
+}
+
 /** The pull request that made a change of source `github` (`owner/repo#12`), or null for any other entry. */
 export function githubSourceRef(event: Pick<WorkItemEvent, 'source'> & { sourceRef?: string | null }): string | null {
   return event.source === 'github' && event.sourceRef ? event.sourceRef : null

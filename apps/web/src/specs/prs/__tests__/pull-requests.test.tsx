@@ -121,6 +121,15 @@ describe('the item page list', () => {
     expect(html).not.toContain('href=')
   })
 
+  test('checks that still ran when the pull request merged or closed are not called pending for ever', () => {
+    const shown = (ref: Partial<PullRequestLink['ref']>) => textOf(render(<PullRequestList links={[pr(ref)]} status="done" canUnlink={false} now={now} onUnlink={() => {}} />))
+    expect(shown({ state: 'open', checks: 'pending' })).toContain('Checks: Pending')
+    expect(shown({ state: 'draft', checks: 'pending' })).toContain('Checks: Pending')
+    expect(shown({ state: 'merged', checks: 'pending' })).not.toContain('Checks:')
+    expect(shown({ state: 'closed', checks: 'pending' })).not.toContain('Checks:')
+    expect(shown({ state: 'merged', checks: 'failing' })).toContain('Checks: Failing')
+  })
+
   test('Not reachable since, and a link never read', () => {
     const stale = render(<PullRequestList links={[pr({ staleSince: '2026-12-02T08:00:00.000Z' })]} status="in_review" canUnlink={false} now={now} onUnlink={() => {}} />)
     expect(textOf(stale)).toContain('Not reachable since Dec 2, 2026')

@@ -13,7 +13,7 @@ import type { PullRequestLink, WorkItemStatus } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
-import { CHECKS_KEYS, doneWithOpenPullRequest, ORIGIN_KEYS, REVIEW_KEYS, safePullRequestUrl, STATE_KEYS } from './model'
+import { CHECKS_KEYS, doneWithOpenPullRequest, ORIGIN_KEYS, REVIEW_KEYS, safePullRequestUrl, shownChecks, STATE_KEYS } from './model'
 
 export interface PullRequestListProps {
   links: readonly PullRequestLink[]
@@ -36,6 +36,7 @@ export function PullRequestRow({ link, canUnlink, busy, now, onUnlink }: { link:
   const ref = link.ref
   const href = safePullRequestUrl(ref.url)
   const name = `${ref.repo}#${ref.number}`
+  const checks = shownChecks(ref)
   const updated = ref.updatedAt ? relativeTime(ref.updatedAt, now, locale) : null
   return (
     <li className="flex flex-col gap-1 rounded-md border border-border p-2 text-label-sm" data-item-link="pull_request" data-pr={name} data-pr-state={ref.state ?? ''}>
@@ -50,7 +51,7 @@ export function PullRequestRow({ link, canUnlink, busy, now, onUnlink }: { link:
       </div>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-foreground/70">
         {ref.state ? <span className="rounded-full border border-border px-2 py-0.5 text-foreground" data-pr-field="state">{t(STATE_KEYS[ref.state])}</span> : <span data-pr-field="state">{t('specs.prs.notRead')}</span>}
-        {ref.checks && <span data-pr-field="checks" data-pr-checks={ref.checks}>{t('specs.prs.checksLabel', { checks: t(CHECKS_KEYS[ref.checks]) })}</span>}
+        {checks && <span data-pr-field="checks" data-pr-checks={checks}>{t('specs.prs.checksLabel', { checks: t(CHECKS_KEYS[checks]) })}</span>}
         {ref.review && <span data-pr-field="review" data-pr-review={ref.review}>{t('specs.prs.reviewLabel', { review: t(REVIEW_KEYS[ref.review]) })}</span>}
         {ref.headRef && <span className="font-mono" data-pr-field="branch" {...nameProps(ref.headRef, 80)} />}
         {ref.author && <span data-pr-field="author">{t('specs.prs.byAuthor', { author: ref.author })}</span>}
