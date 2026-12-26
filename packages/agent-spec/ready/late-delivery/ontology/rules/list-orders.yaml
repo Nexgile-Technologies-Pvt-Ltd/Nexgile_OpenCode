@@ -1,0 +1,30 @@
+id: list-orders
+title: Count and name the orders
+input:
+  type: object
+  properties:
+    orders:
+      type: array
+      maxItems: 50
+      items:
+        type: object
+        properties:
+          order: { type: string }
+          customer: { type: string }
+        required: [order, customer]
+  required: [orders]
+output:
+  type: object
+  properties:
+    count: { type: integer }
+    numbers: { type: string }
+    customers: { type: string }
+  required: [count, numbers, customers]
+expressions:
+  count: len(unique(${input.orders}, "order"))
+  numbers: join(sort(unique(pick(${input.orders}, "order"))), ", ")
+  customers: join(sort(unique(pick(${input.orders}, "customer"))), ", ")
+state: approved
+source: { kind: document, ref: planning-rules.pdf, place: page 1 }
+owner: role:operations-lead
+valid: { from: 2026-01-01, until: null }

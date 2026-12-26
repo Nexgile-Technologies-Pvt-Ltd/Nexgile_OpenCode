@@ -16,6 +16,54 @@ const SEARCHED_LETTERS = 'connection: handbook\ncall: { search: "${input.custome
 const HANDBOOK = 'connections:\n  handbook: { kind: sharepoint, title: The letters, access: person }\n'
 const OWN_DOCUMENTS = 'connections:\n  handbook: { kind: documents, access: itself }\n'
 /** Another agent hears what was decided by these. */
+const FACTS = 'facts/depots.yaml'
+/** What the examples with facts need beside the facts. */
+const DEPOTS = [
+  write('ontology/objects/depot.yaml', `id: depot
+title: Depot
+description: A place from which customers get their goods.
+key: [name]
+fields:
+  name: { type: string }
+state: approved
+source: { kind: person, ref: Cora }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }
+`),
+  write('ontology/links/customer-depot.yaml', `id: customer-depot
+title: gets goods from
+from: { object: customer, fields: [name] }
+to: { object: depot, fields: [name] }
+many: from
+state: approved
+source: { kind: person, ref: Cora }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }
+`),
+] as const
+const DEPOT_PAGE = write('documents/depots.md', `---
+id: depots
+title: Our depots
+---
+
+# Our depots
+
+Lantern & Sons get their goods from Harbour Street. The depot in Mill Lane is closed.
+`)
+const depotFacts = (fact: string, things = '') => `id: depots
+things:
+  lantern: { kind: customer, name: Lantern & Sons }
+  harbour: { kind: depot, name: Harbour Street }
+${things}facts:
+${fact}`
+const LANTERN_AT_HARBOUR = `  - id: lantern-harbour
+    from: lantern
+    link: customer-depot
+    to: harbour
+    words: Lantern & Sons get their goods from Harbour Street.
+    state: approved
+`
+
 const FIND_RULES = `id: find-rules
 title: Search the rules
 connection: handbook
@@ -388,6 +436,10 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
 `, '')],
   },
   {
+    code: 'MEMORY_WITHOUT_SUBJECT', name: 'nobody-knows-whose-memory-it-is', base: 'credit', at: { file: 'agents/orders.yaml', path: 'memory.about' },
+    changes: [swap('agents/orders.yaml', 'input:\n', 'memory: { about: customerNumber, what: How the customer wants to get the goods., keep: 180d }\ninput:\n')],
+  },
+  {
     code: 'TEAM_GIVES_TOO_MUCH', name: 'a-reader-gets-the-right-to-write', base: 'credit', at: { file: LEAD, path: 'team.helpers[0].hands_over[0]' },
     changes: [swap(LEAD, '{ agent: payments }', '{ agent: payments, hands_over: [customer] }')],
   },
@@ -410,6 +462,52 @@ forbid (principal in Role::"trainee", action == Action::"get-refund", resource);
       write('documents/handbook.md', '---\nid: handbook\ntitle: Handbook\n---\n\n# Letters\n\nEach letter gets an answer within two days.\n'),
     ],
     repair: [swap(FIND_LETTERS, 'use: decide\n', 'use: explain\n')],
+  },
+  {
+    code: 'FACTS_WITHOUT_DOCUMENT', name: 'facts-of-a-document-that-is-gone', base: 'credit', at: { file: FACTS, path: 'id' },
+    changes: [write(FACTS, depotFacts(LANTERN_AT_HARBOUR)), ...DEPOTS],
+    repair: [DEPOT_PAGE],
+  },
+  {
+    code: 'FACT_DOES_NOT_FIT', name: 'the-two-sides-are-the-wrong-way-round', base: 'credit', at: { file: FACTS, path: 'facts[0].from' },
+    changes: [write(FACTS, depotFacts(LANTERN_AT_HARBOUR.replace('from: lantern', 'from: harbour').replace('to: harbour', 'to: lantern'))), ...DEPOTS, DEPOT_PAGE],
+    repair: [write(FACTS, depotFacts(LANTERN_AT_HARBOUR))],
+  },
+  {
+    code: 'THING_OF_TWO_KINDS', name: 'one-name-for-a-customer-and-a-depot', base: 'credit', at: { file: 'facts/streets.yaml', path: 'things.lantern.kind' },
+    changes: [
+      write('facts/streets.yaml', 'id: streets\nthings:\n  lantern: { kind: depot, name: Lantern Street }\nfacts: []\n'),
+      write('documents/streets.md', '---\nid: streets\ntitle: Streets\n---\n\n# Streets\n\nThe depot in Lantern Street opens in May.\n'), write(FACTS, depotFacts(LANTERN_AT_HARBOUR)), ...DEPOTS, DEPOT_PAGE,
+    ],
+    repair: [write('facts/streets.yaml', 'id: streets\nthings:\n  lantern-street: { kind: depot, name: Lantern Street }\nfacts: []\n')],
+  },
+  {
+    code: 'NO_FACTS', name: 'a-read-of-no-facts', base: 'credit', at: { file: FIND_LETTERS, path: 'call.facts' },
+    changes: [swap(FIND_LETTERS, HTTP_LETTERS, 'connection: handbook\ncall: { facts: "${input.customerId}", steps: 2, limit: 20 }\n'), swap('connections.yaml', 'connections:\n', OWN_DOCUMENTS), swap(FIND_LETTERS, 'object: customer\n', '')],
+    repair: [write(FACTS, depotFacts(LANTERN_AT_HARBOUR)), ...DEPOTS, DEPOT_PAGE],
+  },
+  {
+    code: 'FACT_GONE', name: 'the-document-says-something-else-now', base: 'credit', at: { file: FACTS, path: 'facts[0]' },
+    changes: [write(FACTS, depotFacts(LANTERN_AT_HARBOUR.replace('from Harbour Street', 'only from Harbour Street'))), ...DEPOTS, DEPOT_PAGE],
+    repair: [write(FACTS, depotFacts(LANTERN_AT_HARBOUR))],
+  },
+  {
+    code: 'FACT_NOT_APPROVED', name: 'a-fact-that-nobody-has-approved', base: 'credit', at: { file: FACTS, path: 'facts[0]' },
+    changes: [write(FACTS, depotFacts(LANTERN_AT_HARBOUR.replace('state: approved', 'state: draft'))), ...DEPOTS, DEPOT_PAGE],
+    repair: [write(FACTS, depotFacts(LANTERN_AT_HARBOUR))],
+  },
+  {
+    code: 'FACTS_CONTRADICT', name: 'a-customer-with-two-depots', base: 'credit', at: { file: FACTS, path: 'facts[0]' },
+    changes: [
+      write(FACTS, depotFacts(`${LANTERN_AT_HARBOUR}  - id: lantern-mill
+    from: lantern
+    link: customer-depot
+    to: mill
+    words: The depot in Mill Lane is closed.
+    state: approved
+`, '  mill: { kind: depot, name: Mill Lane }\n')), ...DEPOTS, DEPOT_PAGE,
+    ],
+    repair: [write(FACTS, depotFacts(LANTERN_AT_HARBOUR))],
   },
   {
     code: 'DECISION_NOT_COMPARED', name: 'a-decision-in-free-words', base: 'credit', at: { file: LETTERS, path: 'output' },

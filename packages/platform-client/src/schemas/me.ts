@@ -36,6 +36,11 @@ export const MeResponse = z.strictObject({
   }),
   /** The person's organisations, by name (PLT-04), their personal space among them. */
   memberships: z.array(MembershipItem).max(1000),
+  /** Navigation flags for the signed-in person's active memberships. Older servers omit these. */
+  productFlags: z.record(Id, z.strictObject({
+    'specs.enabled': z.boolean(),
+    'studio.enabled': z.boolean(),
+  })).optional(),
   /** The organisation this session last chose (`PUT /api/v1/me/current-org`), or null. */
   currentOrgId: Id.nullable(),
 })

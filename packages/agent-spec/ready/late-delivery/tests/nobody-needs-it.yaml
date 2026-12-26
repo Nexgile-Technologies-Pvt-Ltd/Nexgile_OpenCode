@@ -1,0 +1,7 @@
+id: nobody-needs-it
+title: No order needs this part
+workflow: delay
+input: { messageId: d-5, agreed: 2027-02-01, message: "The gear G-12 that you asked for comes on 20 March, not on 1 February." }
+expect:
+  result: no-harm
+  output: ["not is_missing(${output.orders}) and ${output.orders} == ''"]

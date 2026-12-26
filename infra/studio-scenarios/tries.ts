@@ -79,6 +79,9 @@ export async function runTests(files: TextFile[], area: string, limitMs = 270_00
 }
 
 export const valueOf = (value: TryStep['input']): any => (value && 'value' in value ? value.value : value)
+/** What the tools of a try gave, from those whose id fits: a read of an agent stands inside its step. */
+export const toolsOf = (seen: Seen, which: RegExp): Array<{ id: string; input: any; output: any }> =>
+  [...seen.steps.values()].flatMap(({ tools }) => tools).filter(({ id }) => which.test(id)).map(({ id, input, output }) => ({ id, input: valueOf(input), output: valueOf(output) }))
 export const outputOf = (seen: Seen): any => valueOf(seen.result?.output ?? null)
 /** How it ended, in one line. */
 export const ending = ({ state, result, failure }: Seen): string => short(JSON.stringify({ state, end: result?.state, problem: result?.problem, output: result?.output, failure }), 400)

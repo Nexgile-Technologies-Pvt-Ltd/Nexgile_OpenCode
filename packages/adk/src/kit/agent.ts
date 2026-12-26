@@ -5,7 +5,7 @@ import type { ActionEntry, ObjectEntry, ReadEntry, RuleEntry } from './map.ts'
 import type { BuildProblem } from './build.ts'
 import type { CodePlace, NotedPlace } from './place.ts'
 
-export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'team', 'budget', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
+export const AGENT_FIELDS = ['title', 'description', 'role', 'instructions', 'model', 'mode', 'tools', 'knows', 'skills', 'input', 'output', 'memory', 'team', 'budget', 'maxModelCalls', 'maxAnswerTokens', 'maxToolCalls', 'timeout'] as const
 export const PACKAGE_FIELDS = ['name', 'version', 'title', 'description', 'owner', 'connections', 'models', 'contents'] as const
 export const CONNECTION_FIELDS = ['kind', 'title', 'description', 'access'] as const
 export const MODEL_FIELDS = ['description', 'testedWith', 'reserve'] as const
@@ -20,6 +20,16 @@ export interface TeamSpec {
   tools?: readonly Ref<ReadEntry | RuleEntry | ActionEntry>[]
   /** How many helpers work side by side. 4 when nothing is written. */
   atOnce?: number
+}
+
+/** What an agent keeps from one case for the next one: it gets the tools "recall" and "remember" for it. */
+export interface MemorySpec<Field extends string = string> {
+  /** The needed field of `input` that says whom or what the memory is about, such as `customerId`. Without it, all cases of the area share one memory. */
+  about?: Field
+  /** What the agent keeps, and what it does not. */
+  what: string
+  /** For how long. The time begins again when it is written anew. */
+  keep: Duration
 }
 
 interface AgentBase<I extends Shape, O extends Shape> {
@@ -38,6 +48,8 @@ interface AgentBase<I extends Shape, O extends Shape> {
   skills?: readonly Ref<SkillEntry>[]
   /** What a step gives to the agent. Without it, the agent gets only its instructions. */
   input?: Described<I>
+  /** What the agent remembers from one case for the next one: `{ about: 'customerId', what: 'How the customer wants letters.', keep: '180d' }`. */
+  memory?: MemorySpec<NoInfer<keyof I & string>>
   /** The shape of the answer. An answer of another shape is refused. */
   output: Described<O>
   /** Only for an agent that asks others. */
@@ -96,6 +108,10 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
     const team = spec.team && teamOf(spec.team, compiler, named)
     const given = team?.tools?.find((tool) => tool.startsWith('action:'))
     if (spec.mode === 'read' && given) throw new DescriptionError(`This agent can only look ("mode: 'read'"), and it lets its helpers do "${given.slice('action:'.length)}". Write "mode: 'act'", or take the action out.`)
+    if (spec.memory !== undefined) {
+      if (!isGroup(spec.memory)) throw new DescriptionError(`"memory" says what the agent keeps for the next case: { about: 'customerId', what: 'How the customer wants letters.', keep: '180d' }.`)
+      only(spec.memory, '"memory"', ['about', 'what', 'keep'])
+    }
     if (!isGroup(spec.budget)) throw new DescriptionError(`"budget" says what one step may cost: { money: money('0.20', 'EUR') }.`)
     only(spec.budget, '"budget"', ['money', 'tokens'])
     return {
@@ -108,6 +124,7 @@ export function agent<const I extends Shape = {}, const O extends Shape = Shape>
       ...said({
         knows: spec.knows && named(spec.knows, 'knows', 'objects', 'rules'),
         skills: spec.skills && spec.skills.map((ref, index) => compiler.use(ref, `skills[${index}]`, 'skills').id),
+        memory: spec.memory && said({ about: spec.memory.about, what: spec.memory.what, keep: spec.memory.keep }),
         input: spec.input && objectOf(spec.input),
       }),
       output: objectOf(spec.output),
@@ -159,6 +176,63 @@ export function document(id: string, spec: { /** What an answer names as its sou
     needs(spec, 'title', 'body')
     only(spec, 'A document', ['title', 'source', 'date', 'body'])
     return said({ id, title: spec.title, source: spec.source, date: spec.date, body: spec.body })
+  })
+}
+
+/** A thing that a document speaks of, by a name of your choice. The same name beside another document is the same thing. */
+export interface ThingSpec {
+  /** What it is: an object of the business map. */
+  kind: Ref<ObjectEntry>
+  /** How the document calls it. */
+  name: string
+  /** Other names of the same thing in this document. */
+  also?: readonly string[]
+  /** What tells it from another thing with the same name: "the branch in Hamburg". */
+  about?: string
+}
+export interface FactSpec<Name extends string = string> {
+  /** A short name that no other fact of this document has. */
+  id: string
+  /** The thing on the side "from" of the link. */
+  from: NoInfer<Name>
+  /** How they belong together: a link of the business map. */
+  link: Ref<Entry<'links'>>
+  /** The thing on the side "to" of the link. */
+  to: NoInfer<Name>
+  /** The words of the document that say it, exactly as they stand there. */
+  words: string
+  /** 'approved': a person has compared it with the document. Agents only hear of these. */
+  state: 'draft' | 'approved'
+}
+
+/**
+ * What a document says about the things of the company and how they belong together: `facts/<id of the document>.yaml`. A read with `facts`
+ * and a connection of the kind "documents" answers out of them. Nothing names them, so they stand in `contents` of the package.
+ *
+ * @example
+ * export const supplyFacts = facts(supplyContract, {
+ *   things: { alder: { kind: supplier, name: 'Alder GmbH' }, 'valve-7': { kind: part, name: 'Valve V-7' } },
+ *   facts: [{ id: 'alder-valve', from: 'alder', link: supplies, to: 'valve-7', words: 'Alder GmbH supplies the valve V-7.', state: 'approved' }],
+ * })
+ */
+export function facts<const Things extends { readonly [name: string]: ThingSpec }>(document: Entry<'documents'>, spec: { things: Things; facts: readonly FactSpec<keyof Things & string>[] }): Entry<'facts'> {
+  if (!isEntry(document) || document.part !== 'documents') throw new DescriptionError('The first argument of facts() is the document that says them, as document() gave it.')
+  return makeEntry('facts', document.id, {}, (compiler) => {
+    needs(spec, 'things', 'facts')
+    only(spec, 'What a document says', ['things', 'facts'])
+    compiler.use(document, 'document', 'documents')
+    const things = Object.entries(spec.things).map(([name, thing]) => {
+      only(thing, `The thing "${name}"`, ['kind', 'name', 'also', 'about'])
+      return [name, said({ kind: compiler.use(thing.kind, `things.${name}.kind`, 'objects').id, name: thing.name, also: thing.also && [...thing.also], about: thing.about })]
+    })
+    return {
+      id: document.id,
+      things: Object.fromEntries(things),
+      facts: spec.facts.map((fact, index) => {
+        only(fact, `facts[${index}]`, ['id', 'from', 'link', 'to', 'words', 'state'])
+        return { id: fact.id, from: fact.from, link: compiler.use(fact.link, `facts[${index}].link`, 'links').id, to: fact.to, words: fact.words, state: fact.state }
+      }),
+    }
   })
 }
 

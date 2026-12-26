@@ -1,6 +1,32 @@
 /** The paths the web app's servers hand to the platform (WEB-01, build/dev-proxy.ts). */
 import { describe, expect, test } from 'bun:test'
-import { DEV_RUNNER_PATH, devRunnerProxyEntry, isPlatformPath, viteProxyEntries } from '../dev-proxy'
+import { DEV_RUNNER_PATH, devRunnerProxyEntry, isPlatformPath, sharedFlyProxyEntry, viteProxyEntries } from '../dev-proxy'
+import type { IncomingMessage } from 'node:http'
+import { withTraceparentParam } from '../../src/shell/traceparent'
+
+describe('shared Fly RPC proxy', () => {
+  const [path, proxy] = Object.entries(sharedFlyProxyEntry(5180, 'http://127.0.0.1:4100'))[0]!
+  const id = 'ae82ea23-1234-4321-9999-000000000000'
+  const url = `/api/v1/orgs/${id}/workspaces/${id}/rpc`
+  test('only an exact RPC path goes to the TLS gateway', () => {
+    expect(proxy.target).toBe('https://app.staging.nexgileaidynamics.com')
+    expect(proxy.secure).toBe(true)
+    expect(viteMatches(path, url)).toBe(true)
+    const traced = new URL(withTraceparentParam('ws://localhost:5180' + url))
+    expect(viteMatches(path, traced.pathname + traced.search)).toBe(true)
+    expect(viteMatches(path, traced.pathname + traced.search + '&auth=token')).toBe(false)
+    for (const suffix of ['?auth=token', '?x=1', '/foo']) expect(viteMatches(path, url + suffix)).toBe(false)
+    expect(() => sharedFlyProxyEntry(5180, 'https://example.org')).toThrow()
+  })
+  test('refuses foreign, missing, ambiguous and cross-site credentials before proxying', async () => {
+    const cookie = 'nexgile_session=' + 'x'.repeat(43)
+    const standard = { host: 'localhost:5180', origin: 'http://localhost:5180', upgrade: 'websocket', cookie }
+    for (const change of [{ origin: 'http://localhost:5181' }, { host: 'example.org' }, { origin: '' }, { 'sec-fetch-site': 'cross-site' }, { cookie: '' }, { cookie: cookie + '; ' + cookie }]) {
+      const req = { method: 'GET', url, socket: { remoteAddress: '127.0.0.1' }, headers: { ...standard, ...change } } as unknown as IncomingMessage
+      expect(await proxy.bypass!(req, undefined, proxy)).toBe(false)
+    }
+  })
+})
 
 const PLATFORM = ['/api', '/api/v1/orgs/o/workspaces/w/rpc', '/api?x=1', '/mcp', '/mcp?x=1', '/mcp/', '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-authorization-server']
 const SHELL = ['/mcpx', '/apix', '/sign-in', '/o/acme-dev/agents', '/', '/__dev/runner', '/.well-known/other', '/o/api']

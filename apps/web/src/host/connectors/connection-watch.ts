@@ -75,6 +75,7 @@ function stoppedBy(ws: Workspace): WakingAfter | null {
 export interface WatchedClient {
   onConnectionStateChanged(listener: (state: TransportConnectionState) => void): () => void
   reconnectNow(): void
+  pauseSocket(): void
   destroy(): void
   hold(): void
   release(): void
@@ -134,6 +135,7 @@ export class ConnectionWatch {
   /** A screen holds the client until Retry. */
   private held = false
   private disposed = false
+  private pausing = false
   private readonly now: () => number
   private readonly setTimer: (fn: () => void, ms: number) => unknown
   private readonly clearTimer: (handle: unknown) => void
@@ -179,6 +181,7 @@ export class ConnectionWatch {
   }
 
   private onConnected(): void {
+    this.pausing = false
     this.log('connected')
     this.stopWaking()
     const screen = this.snapshot.screen
@@ -203,8 +206,32 @@ export class ConnectionWatch {
     return this.run.count
   }
 
+  // An open socket counts as workspace activity. Hold connection attempts
+  // while away, allowing pending writes and brief switches to finish first.
+  // pauseSocket saves the replay position and closes the socket. The held
+  // client opens its replacement only after this product becomes visible.
+  pauseForProductSwitch(): () => void {
+    const { client } = this.deps
+    client.hold()
+    const timer = this.setTimer(() => {
+      if (this.disposed || this.previous?.status !== 'connected') return
+      this.pausing = true
+      client.pauseSocket()
+    }, 5000)
+    return () => {
+      this.clearTimer(timer)
+      if (!this.disposed) client.release()
+    }
+  }
+
   private onClose(verdict: CloseVerdict): void {
     const { handling, code, key } = verdict
+    // Repeated intentional pauses must not trip the failed-reconnect limit.
+    // Always process explicit gateway responses such as access revocation.
+    if (this.pausing) {
+      this.pausing = false
+      if (handling === 'reconnect') return
+    }
     this.log(`closed ${code ?? 'without a code'}${key ? ` (${key})` : ''}: ${handling}`)
     this.deps.crash?.addBreadcrumb?.({ category: 'cloud-connect', message: `closed ${code ?? 'none'}`, data: { handling, ...(key ? { key } : {}) } })
     this.set({ lastCloseCode: code })

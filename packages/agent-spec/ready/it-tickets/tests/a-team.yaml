@@ -1,0 +1,13 @@
+id: a-team
+title: A team that cannot work
+workflow: sort-ticket
+start:
+  desk:
+    incident:
+      - { number: INC0020001, short_description: "Accounting program does not open", description: "Since the update nobody in our accounting team of six can open the accounting program. We cannot book a single invoice.", caller_id: rita.requester }
+input: { number: INC0020001 }
+expect:
+  result: sorted
+  actions: [{ action: set-priority, times: 1, with: { category: software, impact: "2", urgency: "1" } }]
+  systems:
+    - { read: get-ticket, with: { number: INC0020001 }, expect: "not is_missing(${output}) and ${output.impact} == '2' and ${output.urgency} == '1'" }

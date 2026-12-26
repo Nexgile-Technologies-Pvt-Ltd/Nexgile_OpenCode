@@ -22,7 +22,7 @@ import { localeSplitChunk, webLocaleSplit } from './build/locale-split'
 import { noEvalChunk } from './build/no-eval-chunk'
 import { webSecurity } from './build/csp-plugin'
 import { webFontNotices } from './build/font-notices'
-import { devRunnerProxyEntry, viteProxyEntries } from './build/dev-proxy'
+import { devRunnerProxyEntry, sharedFlyProxyEntry, viteProxyEntries } from './build/dev-proxy'
 import { webThirdPartyLicenses } from './vite-plugins/third-party-licenses'
 import { webGuides } from './build/guides'
 import { webLegalDocuments } from './build/legal-documents'
@@ -51,6 +51,18 @@ export default defineConfig(({ command }): UserConfig => ({
         ],
       },
     }),
+    // Cowork loads a second Tailwind stylesheet into the same document as the
+    // shell. Include the shell's variants in that pass so late base utilities
+    // cannot override them. The desktop renderer has no web shell.
+    {
+      name: 'web-workspace-styles',
+      enforce: 'pre',
+      transform(css, id) {
+        if (id.endsWith('/packages/app-ui/src/renderer/index.css')) {
+          return css + '\n@source "../../../../apps/web/src/**/*.{ts,tsx}";'
+        }
+      },
+    },
     tailwindcss(),
     webBuildGuards(),
     // WEB-10: the page's policy and headers (dist/_headers.json; the development policy on the dev server)
@@ -141,6 +153,8 @@ export default defineConfig(({ command }): UserConfig => ({
     // the first page of a fresh server otherwise shows only "Loading…" for longer than a test waits
     warmup: { clientFiles: ['./main.tsx', './specs/routes.tsx', './studio/routes.tsx'] },
     proxy: {
+      ...(command === 'serve' && process.env.NEXGILE_WEB_HOST === '127.0.0.1' && process.env.NEXGILE_WEB_SHARED_FLY === '1'
+        ? sharedFlyProxyEntry(Number(process.env.NEXGILE_WEB_PORT), process.env.NEXGILE_WEB_PLATFORM_URL ?? '') : {}),
       ...viteProxyEntries(process.env.NEXGILE_WEB_PLATFORM_URL ?? 'http://127.0.0.1:4100'),
       ...(command === 'serve' ? devRunnerProxyEntry(process.env.NEXGILE_WEB_DEV_RUNNER_URL ?? 'ws://127.0.0.1:9100') : {}),
     },

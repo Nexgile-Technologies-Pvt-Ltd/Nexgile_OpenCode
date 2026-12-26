@@ -43,6 +43,7 @@ import { PanelRightEdgeProvider } from '@/context/PanelEdgeContext'
 import { panelStackAtom, focusedPanelIdAtom, focusedPanelRouteAtom } from '@/atoms/panel-stack'
 import { parseRouteToNavigationState } from '../../../shared/route-parser'
 import { isDetailNavState } from '@/lib/nav-helpers'
+import { peekAppHost } from '@/host'
 import { PanelSlot, type PanelSlotElements } from './PanelSlot'
 import { PanelResizeSash } from './PanelResizeSash'
 import { CompactPanelTransition } from './CompactPanelTransition'
@@ -110,7 +111,11 @@ export function PanelStackContainer({
   // For sources/skills/automations: a detail entity is selected.
   const focusedNavState = focusedRoute ? parseRouteToNavigationState(focusedRoute) : null
   const isDetailFocused = isDetailNavState(focusedNavState)
-  const hasSelectedContent = isCompact && isDetailFocused
+  // The web host can supply the first message box before there are any
+  // sessions. On phones it belongs in front of the empty history list.
+  const showComposer = isCompact && !!peekAppHost()?.workspaceMenu?.Composer &&
+    (!focusedNavState || focusedNavState.navigator === 'sessions')
+  const hasSelectedContent = isCompact && (isDetailFocused || showComposer)
 
   const visiblePanels = isCompact
     ? contentPanels.filter(e => e.id === focusedPanelId).slice(0, 1)
@@ -343,7 +348,7 @@ export function PanelStackContainer({
         } as React.CSSProperties}
       >
         {/* Navigator slot — full width, slides left to -30% when detail focused. */}
-        {hasNavigator && (
+        {hasNavigator && !showComposer && (
           <CompactPanelTransition role="navigator" isDetailActive={hasSelectedContent}>
             <div
               data-panel-role="navigator"

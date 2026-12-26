@@ -110,8 +110,80 @@ export function navigateShell(path: string, opts: { replace?: boolean } = {}): v
   else leaving(() => move(path, opts))
 }
 
+// One workspace host per document. The two sibling products can share its
+// shell, but switching accounts, organisations or workspace hosts cannot.
+let appPath: string | undefined
+let openingPath: string | undefined
+let lastWorkspaceUrl: string | undefined
+
+// Retain the guarded page even while its list request or connection is in flight.
+// Only bindAppDocument commits the document to a host and requires full reloads.
+export function trackWorkspaceEntry(path: string): () => void {
+  openingPath = path
+  workspaceVisibility.rememberLocation()
+  return () => {
+    if (openingPath === path) openingPath = undefined
+  }
+}
+
+export function sharesWorkspaceDocument(workspace: string, path: string): boolean {
+  const match = /^(\/o\/[^/]+)\/agents\/(?:open|w\/[^/]+)$/.exec(workspace)
+  if (!match || !path.startsWith(match[1] + '/')) return false
+  return /^(specs|studio)(?:\/|$)/.test(path.slice(match[1]!.length + 1))
+}
+
+export function retainedWorkspacePath(path: string): string | undefined {
+  const workspace = appPath ?? openingPath
+  return workspace && sharesWorkspaceDocument(workspace, path) ? workspace : undefined
+}
+
+export function workspaceReturnUrl(): string | undefined {
+  return retainedWorkspacePath(currentPath()) ? lastWorkspaceUrl : undefined
+}
+
+export const workspaceVisibility = {
+  subscribe,
+  isActive() {
+    const workspace = appPath ?? openingPath
+    return !workspace || currentPath() === workspace
+  },
+  rememberLocation() {
+    if (currentPath() === (appPath ?? openingPath)) lastWorkspaceUrl = window.location.pathname + window.location.search
+  },
+}
+
+// A pending redirect or mount must never read or replace another product's URL.
+export function whenWorkspaceActive(signal: AbortSignal): Promise<void> {
+  if (signal.aborted || workspaceVisibility.isActive()) return Promise.resolve()
+  return new Promise(resolve => {
+    const finish = () => {
+      unsubscribe()
+      signal.removeEventListener('abort', finish)
+      resolve()
+    }
+    const unsubscribe = subscribe(() => {
+      if (workspaceVisibility.isActive()) finish()
+    })
+    signal.addEventListener('abort', finish, { once: true })
+  })
+}
+
+export function bindAppDocument(): void {
+  appPath = currentPath()
+  workspaceVisibility.rememberLocation()
+}
+
 function move(path: string, opts: { replace?: boolean }): void {
   const { pathname, search, hash } = window.location
+  const next = normalisePath(path)
+  if (appPath && next !== appPath && !sharesWorkspaceDocument(appPath, next)) {
+    const target = new URL(path, window.location.href)
+    if (target.origin !== window.location.origin) throw new Error('Expected a same-origin shell route')
+    if (opts.replace) window.location.replace(target.href)
+    else window.location.assign(target.href)
+    return
+  }
+  workspaceVisibility.rememberLocation()
   if (opts.replace || path === `${pathname}${search}${hash}`) window.history.replaceState(window.history.state, '', path)
   else {
     places?.leave()
@@ -158,9 +230,17 @@ if (typeof window !== 'undefined') {
   window.addEventListener('popstate', (event) => {
     places?.leave()
     onBack?.(event)
-    // True as well when `onBack` has stopped it
-    if (event.cancelBubble) places?.stay()
-    else places?.arrive(true)
+    if (event.cancelBubble) {
+      places?.stay()
+      return
+    }
+    if (appPath && currentPath() !== appPath && !retainedWorkspacePath(currentPath())) {
+      event.stopImmediatePropagation()
+      window.location.reload()
+      return
+    }
+    workspaceVisibility.rememberLocation()
+    places?.arrive(true)
   })
 }
 

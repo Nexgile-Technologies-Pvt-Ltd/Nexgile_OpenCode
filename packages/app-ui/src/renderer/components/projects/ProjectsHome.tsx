@@ -168,7 +168,7 @@ export function ProjectsHome() {
       {/* The window's title row over this panel (draggable; no title — the page has its own) */}
       <PanelHeader />
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className={cn("mx-auto w-full max-w-[960px] px-8 pt-8", visible.length === 0 ? "flex min-h-full flex-col" : "pb-16")}>
+        <div className={cn("w-full max-w-full px-8 pt-8", visible.length === 0 ? "flex min-h-full flex-col" : "pb-16")}>
           {/* Beside an open editor the page can be too narrow for one row: the actions go below the title */}
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="min-w-0 flex-1 basis-40 truncate font-serif text-display text-foreground">{t('sidebar.projects')}</h1>

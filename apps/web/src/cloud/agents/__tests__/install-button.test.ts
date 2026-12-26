@@ -33,6 +33,19 @@ describe('startInstall', () => {
     expect(went).toEqual([url])
   })
 
+  test('a named team reconnect asks only for the chosen account in the current organisation', async () => {
+    const url = 'https://github.com/login/oauth/authorize?client_id=app&state=s2'
+    const { fetch, requests } = fakeFetch(() => ({ status: 200, body: { url } }))
+    const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })
+    client.setCsrfToken('csrf-token-2')
+    const went: string[] = []
+    await startInstall(client, IDS.beta, u => went.push(u), { teamAccount: 'octo-team' })
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({ method: 'POST', path: `/api/v1/orgs/${IDS.beta}/git/github/install?teamAccount=octo-team` })
+    expect(requests[0]!.headers['x-csrf-token']).toBe('csrf-token-2')
+    expect(went).toEqual([url])
+  })
+
   test('a refusal goes nowhere and reaches the caller', async () => {
     const { fetch } = fakeFetch(() => errorAnswer(403, 'forbidden'))
     const client = createWebPlatformClient({ onUnauthorized: () => {}, fetch })

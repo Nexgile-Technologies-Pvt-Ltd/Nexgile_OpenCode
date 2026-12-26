@@ -212,3 +212,44 @@ An agent finds documents only when this read is one of its `tools` and a policy 
 | Changing a document | A new version of the project, with a comparison like every other change. A Runtime uses it after the next release |
 
 The record of a run names each document that was found with its version, the first 12 digits of the SHA-256 of its text. A test of the package searches in the same documents: `start` cannot give others.
+
+## Facts out of documents
+
+A search finds the parts of a document that fit a question. It does not answer a question whose answer goes over several documents: "Which sites are touched when the contract with Alder ends?" For this, a package can say what its documents say, one fact at a time ([#1774](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1774)):
+
+```yaml
+# facts/supply-contract.yaml: what the document documents/supply-contract.md says
+id: supply-contract
+things:
+  alder: { kind: supplier, name: Alder GmbH }
+  valve-7: { kind: part, name: Valve V-7 }
+facts:
+  - id: alder-valve
+    from: alder
+    link: supplies
+    to: valve-7
+    words: Alder GmbH supplies the valve V-7 until the end of 2027.
+    state: approved
+```
+
+`supplier` and `part` are objects of the business map, and `supplies` is a link of it. An agent asks with a read:
+
+```yaml
+# ontology/reads/look-up-facts.yaml, shortened
+connection: documents
+call: { facts: "${input.thing}", to: "${input.other}", steps: 4, limit: 50 }
+```
+
+Studio makes the read, and the assistant can draft the facts out of the documents. A person approves them on the page **Documents**, each beside the words that say it.
+
+| | |
+| --- | --- |
+| What an agent hears of | Only facts that a person has approved and whose words still stand in the document. When a new version of the document no longer says it, or says it only struck out, the fact is out until somebody has looked |
+| Without `to` | Everything that belongs to a thing, the nearest first, over at most four links |
+| With `to` | Every shortest way between two things. Each fact on it comes with its own document and place, so an answer out of three documents names all three |
+| Two names of one thing | They become one only when a person gives them the same name in `things`. Studio shows which ones could be the same |
+| Two things with one name | They stay two. An answer has the facts of both, each with its own number (`from_id`, `to_id`), and `about` says what tells them apart |
+| Facts that cannot both be true | A link says how many can belong to one: a machine stands at one site. When two documents name two sites, the agent hears both, each with `contradicts: true`, and is told to name both and to choose none. The check of the package says it too |
+| A document that is taken out | Its facts go with it |
+| Limits | 10,000 facts in a package and 2,000 in one document. One read gives at most 200, and says when there are more |
+| Orders in the words | They stay a text, like everything in a [document of a package](#documents-of-a-package) |

@@ -8,24 +8,25 @@
  * WEB-05 passes `createWorkspaceMenu(...)` as `workspaceMenu` when it mounts the shared app on a workspace page, with
  * Account (`/account`) and Sign out (WEB-03's session sign-out).
  */
+import { useSyncExternalStore } from 'react'
 import { i18n } from '@nexgile/shared/i18n'
 import type { OrgRole, Workspace } from '@nexgile/platform-client'
 import type { HostWorkspaceMenu, WorkspaceItem } from '@/host/types'
 import { platform } from '../../shell/platform'
 import { orgBySlug } from '../../shell/session'
 import { spaceWording } from '../../shell/space-wording'
-import { agentsPath, canCreateWorkspace, groupWorkspaces, newWorkspacePath, workspaceActions, workspacePath } from './agents-model'
+import { agentsPath, canCreateWorkspace, groupWorkspaces, newWorkspacePath, openWorkspacePath, workspaceActions } from './agents-model'
 import { checkWorkspaceName, NAME_FAULT_KEYS } from './new-workspace'
 import { shownState, WORKSPACE_STATE_KEYS } from './state-labels'
 import { updateProblem } from './workspace-settings'
-import { useWorkspaces, workspacesStoreFor, type AgentsClient, type WorkspacesStore } from './workspaces-store'
+import { workspacesStoreFor, type AgentsClient, type WorkspacesStore } from './workspaces-store'
 
 export interface WorkspaceMenuOptions {
   orgId: string
   orgSlug: string
   role: OrgRole
-  /** The workspace the page shows. */
-  currentId: string
+  /** Null until the person has opened a workspace in Cowork. */
+  currentId: string | null
   store?: WorkspacesStore
   client?: AgentsClient
   translate?: (key: string) => string
@@ -47,7 +48,7 @@ export function workspaceMenuItems(items: readonly Workspace[], options: Pick<Wo
       name: ws.name,
       state: translate(WORKSPACE_STATE_KEYS[shownState(ws)]),
       current: ws.id === options.currentId,
-      href: workspacePath(options.orgSlug, ws.id),
+      href: openWorkspacePath(options.orgSlug, ws),
     }))
 }
 
@@ -58,6 +59,7 @@ export function createWorkspaceMenu(options: WorkspaceMenuOptions): HostWorkspac
   const client = options.client ?? platform
   const words = (key: string, values?: Record<string, string | number>) => options.translate?.(key) ?? i18n.t(key, { ...spaceWording(orgBySlug(options.orgSlug)), ...values })
   const rename = async (name: string) => {
+    if (!options.currentId) return
     const fault = checkWorkspaceName(name)
     if (fault) throw new Error(words(NAME_FAULT_KEYS[fault]))
     try {
@@ -70,7 +72,7 @@ export function createWorkspaceMenu(options: WorkspaceMenuOptions): HostWorkspac
   }
   return {
     useItems() {
-      const { items } = useWorkspaces(options.orgId, store)
+      const { items } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
       const current = items.find(ws => ws.id === options.currentId)
       const mayRename = !!current && workspaceActions(current, options.role).includes('settings')
       return { items: workspaceMenuItems(items, options), allHref, newHref, accountHref: options.accountHref ?? null, signOut: options.signOut ?? null, rename: mayRename ? rename : null }

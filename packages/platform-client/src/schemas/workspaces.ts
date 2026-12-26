@@ -124,6 +124,8 @@ export const WorkspaceRepository = z.strictObject({
 
 export const Workspace = z.strictObject({
   id: Id,
+  /** Only a user's private Cowork default has this field. The API may run without a runner provider. */
+  cowork: z.strictObject({ canRun: z.boolean() }).optional(),
   name: z.string().max(WORKSPACE_NAME_MAX),
   kind: z.enum(WORKSPACE_KINDS),
   state: z.enum(WORKSPACE_STATES),
@@ -152,16 +154,19 @@ export const WorkspaceAnswer = z.strictObject({ workspace: Workspace })
 
 export const CreateWorkspaceBody = z.strictObject({
   name: WorkspaceName,
-  /** 1 to 5 repositories of the organisation, checked out in this order. */
+  /** Idempotently reserve the signed-in person's private, initially stopped workspace. */
+  personal: z.literal(true).optional(),
+  /** Repository workspaces have 1 to 5 checkouts. A personal workspace has none. */
   repositoryIds: z
     .array(Id)
-    .min(1)
     .max(WORKSPACE_REPOSITORIES_MAX)
     .refine((ids) => new Set(ids.map((id) => id.toLowerCase())).size === ids.length, { message: 'must not repeat a repository' }),
   resourceClass: z.enum(RESOURCE_CLASS_NAMES).default('small'),
   /** The creator's time zone (WEB-04 sends the browser's); the runner's TZ. */
   timeZone: TimeZone.prefault('UTC'),
   idleStopMinutes: IdleStopMinutes.default(IDLE_STOP_MINUTES_DEFAULT),
+}).refine(body => body.personal ? body.repositoryIds.length === 0 : body.repositoryIds.length > 0, {
+  path: ['repositoryIds'], message: 'Only the personal workspace must have no repositories',
 })
 
 export const UpdateWorkspaceBody = z
@@ -243,6 +248,9 @@ export type WorkspaceAccessEntry = z.infer<typeof WorkspaceAccessEntry>
 export const WORKSPACE_ROUTES = {
   'workspaces.create': defineRoute({
     id: 'workspaces.create',
+    // A remote database can take more than the default 15s for membership,
+    // quota, capacity and audit checks. Provisioning is still asynchronous.
+    answerSeconds: 45,
     method: 'POST',
     path: '/api/v1/orgs/:orgId/workspaces',
     params: WorkspacesParams,
@@ -287,6 +295,7 @@ export const WORKSPACE_ROUTES = {
   }),
   'workspaces.start': defineRoute({
     id: 'workspaces.start',
+    answerSeconds: 45,
     method: 'POST',
     path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/start',
     params: WorkspaceParams,
@@ -297,6 +306,7 @@ export const WORKSPACE_ROUTES = {
   }),
   'workspaces.stop': defineRoute({
     id: 'workspaces.stop',
+    answerSeconds: 45,
     method: 'POST',
     path: '/api/v1/orgs/:orgId/workspaces/:workspaceId/stop',
     params: WorkspaceParams,

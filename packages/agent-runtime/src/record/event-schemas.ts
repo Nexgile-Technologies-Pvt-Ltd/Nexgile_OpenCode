@@ -115,6 +115,19 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       output: personal(jsonObject),
     }),
   },
+  'memory.used': {
+    1: z.strictObject({
+      type: z.literal('memory.used'),
+      v: v1,
+      step: name,
+      does: z.enum(['recall', 'remember']),
+      memory: name.nullable(),
+      entries: z.array(name).max(1_000),
+      refused: z.enum(['known', 'not_there', 'full', 'hidden', 'marked', 'of_a_person', 'changed']).nullable(),
+      input: personal(jsonObject),
+      output: personal(jsonObject),
+    }),
+  },
   'sources.compared': {
     1: z.strictObject({
       type: z.literal('sources.compared'),

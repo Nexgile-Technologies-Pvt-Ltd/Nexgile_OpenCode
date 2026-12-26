@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: data-request
+version: "1.0.0"
+title: Somebody asks for their data
+description: A person writes that they want to see, correct or delete what you know about them. An agent reads what they want, a rule looks whether the message comes from the address that you know, and the person who is responsible for privacy gets a list of what has to be done until when. Nothing is deleted or sent by itself.
+owner: role:privacy-lead

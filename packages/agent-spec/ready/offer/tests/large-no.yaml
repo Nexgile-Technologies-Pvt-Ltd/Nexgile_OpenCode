@@ -1,0 +1,9 @@
+id: large-no
+title: A large offer does not go out after a no
+workflow: make-offer
+input: { requestId: r-5, customer: new, message: "Please offer us 40 simple desks." }
+answers:
+  - { step: ask-lead, by: role:sales-lead, value: { decision: "no" }, after: 3h }
+expect:
+  result: refused
+  output: ["is_missing(${output.letter})"]

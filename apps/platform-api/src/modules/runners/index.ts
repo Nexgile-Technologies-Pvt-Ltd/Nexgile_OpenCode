@@ -396,9 +396,9 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       return { provider, reconciler }
     },
     async kick(orgId, workspaceId) {
-      if (!reconciler) return
+      if (!reconciler && !config.runners.sharedFly) return
       await queue.enqueue({ kind: RECONCILE_JOB, orgId, payload: { workspace_id: workspaceId }, dedupeKey: `${RECONCILE_JOB}:${workspaceId}:${Math.floor(Date.now() / 100)}` })
-      if (options.inProcess) {
+      if (reconciler && options.inProcess) {
         const run = reconciler
           .reconcileUntilSettled(orgId, workspaceId)
           .catch((err: unknown) => logger.error('Reconciling a workspace failed', { event: 'runner_reconcile_failed', org_id: orgId, workspace_id: workspaceId, error_message: err instanceof Error ? err.message.slice(0, 500) : 'error' }))
@@ -426,7 +426,10 @@ export function createRunnerServices(options: RunnerServicesOptions): RunnerServ
       // OPS-13: the environment's cap, under its counter row's lock until this transaction commits. A workspace that
       // still holds a runner (stopping) is already counted.
       if (!holdsRunner(ws.desiredState, ws.state)) await checkCapacity(tx, config.runners.maxRunningRunners, options.metrics.capacityRejected)
-      await setDesiredState(tx, ws.id, 'running', reason, { resetRestarts: ws.state === 'failed' })
+      await setDesiredState(tx, ws.id, 'running', reason, {
+        resetRestarts: ws.state === 'failed',
+        provider: provider?.name ?? (config.runners.sharedFly ? 'hosted:fly-machines' : undefined),
+      })
       return true
     },
     async requestStop(tx, ws, reason) {

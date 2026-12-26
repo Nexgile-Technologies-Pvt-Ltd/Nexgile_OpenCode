@@ -43,7 +43,7 @@ export default function SignUpPage() {
   }, [state, returnTo])
 
   return (
-    <AuthCard title={t('web.signUp.title')} description={methods?.email ? t('web.signUp.descriptionEmail') : t('web.signUp.description')}>
+    <AuthCard title={t('web.signUp.title')} description={methods?.email ? t('web.signUp.descriptionEmail') : t('web.signUp.description')} verifying={atCode}>
       {methods?.email && <EmailSignIn returnTo={returnTo} primary hint={t('web.signUp.email.hint')} onStep={setEmailStep} />}
       {methods?.email && methods.account && !atCode && <OrDivider>{t('web.signIn.or')}</OrDivider>}
       {methods?.account && !atCode && (

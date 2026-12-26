@@ -1,0 +1,12 @@
+id: dollars
+title: A receipt in another currency
+workflow: report
+input:
+  reportId: x-6
+  items:
+    - { item: Breakfast, claimed: "12.00", receipt: "Joe's Diner, Boston  Check 204  Pancakes 9.00  Coffee 3.00  TOTAL $12.00" }
+answers:
+  - { step: ask-finance, by: role:finance-lead, value: { decision: "no" }, after: 1h }
+expect:
+  result: paid-in-part
+  output: ["${output.pays} == 0"]

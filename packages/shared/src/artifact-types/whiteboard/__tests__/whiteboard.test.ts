@@ -175,11 +175,75 @@ describe('edges', () => {
     expect(routeMidpoint([{ x: 0, y: 0 }, { x: 10, y: 0 }])).toEqual({ x: 5, y: 0 })
   })
 
+  it('go over or under a box that stands between two on one line (#1791)', () => {
+    const expired = { x: 0, y: 100, w: 180, h: 80 }
+    const redeemed = { x: 400, y: 100, w: 180, h: 80 }
+    const refunded = { x: 800, y: 100, w: 180, h: 80 }
+    expect(edgeRoute(expired, refunded)).toEqual([{ x: 180, y: 140 }, { x: 800, y: 140 }])
+    expect(edgeRoute(expired, refunded, [redeemed])).toEqual([{ x: 90, y: 100 }, { x: 90, y: 76 }, { x: 890, y: 76 }, { x: 890, y: 100 }])
+    // Something stands above: under it
+    const held = { x: 0, y: -28, w: 980, h: 116 }
+    expect(edgeRoute(expired, refunded, [redeemed, held])).toEqual([{ x: 90, y: 180 }, { x: 90, y: 204 }, { x: 890, y: 204 }, { x: 890, y: 180 }])
+    // One above the other: past its side
+    expect(edgeRoute({ x: 0, y: 0, w: 100, h: 50 }, { x: 0, y: 400, w: 100, h: 50 }, [{ x: 0, y: 200, w: 100, h: 50 }])).toEqual([{ x: 0, y: 25 }, { x: -24, y: 25 }, { x: -24, y: 425 }, { x: 0, y: 425 }])
+  })
+
   it('a text is never lower than its words: nothing shows that it goes on', () => {
     const long = 'Not shown as boxes: frontend-proxy (Envoy) only forwards the browser request to frontend; the browser/load-generator starts the flow.'
-    const r = parseWhiteboardContent({ nodes: [{ id: 'long', kind: 'text', text: long, w: 220, h: 48 }, { id: 'short', kind: 'text', text: 'Orders', h: 60 }, { id: 'card', kind: 'sticky', text: long }] })
+    const r = parseWhiteboardContent({ nodes: [{ id: 'long', kind: 'text', text: long, w: 220, h: 48 }, { id: 'short', kind: 'text', text: 'Orders', h: 60 }] })
     if (!r.ok) throw new Error(r.error)
-    expect(r.content.nodes.map(node => node.h)).toEqual([220, 60, 120])
+    expect(r.content.nodes.map(node => node.h)).toEqual([220, 60])
+  })
+
+  describe('a sticky and a shape have room for their words (#1791)', () => {
+    const held = 'HELD — Reserved\nHold reduces balance; ExpiresAt = now + 30 min\nSweep every 1 min; blocked after 30 min or card expiry'
+    const board = (...nodes: object[]) => {
+      const r = parseWhiteboardContent({ nodes: nodes.map((node, i) => ({ id: `n${i}`, ...node })) })
+      if (!r.ok) throw new Error(r.error)
+      return r.content.nodes
+    }
+
+    it('grow where no size was given, and keep the size of their kind for a few words', () => {
+      const [shape, sticky, short, empty] = board({ kind: 'shape', text: held }, { kind: 'sticky', text: held }, { kind: 'shape', text: 'Paid' }, { kind: 'sticky' })
+      // 7 lines of 15 px letters
+      expect(shape!.h).toBeGreaterThanOrEqual(7 * 20 + 20)
+      expect(sticky!.h).toBeGreaterThanOrEqual(7 * 20 + 20)
+      expect([short!.w, short!.h, empty!.w, empty!.h]).toEqual([180, 80, 160, 120])
+    })
+
+    it('a long text gets a wider one before it gets a tower', () => {
+      const [node] = board({ kind: 'sticky', text: 'word '.repeat(80) })
+      expect(node!.w).toBeGreaterThan(160)
+      expect(node!.h).toBeLessThanOrEqual(node!.w * 1.25)
+    })
+
+    it('an ellipse and a diamond are higher for the same words, and pictures and Chinese count as wide', () => {
+      const words = 'On UTC date after ValidUntil, swept every 24 h'
+      const [rect, ellipse, diamond] = board(...['roundRect', 'ellipse', 'diamond'].map(shape => ({ kind: 'shape', shape, text: words, w: 180 })))
+      expect(ellipse!.h).toBeGreaterThan(rect!.h)
+      expect(diamond!.h).toBeGreaterThan(ellipse!.h)
+      const [latin, chinese] = board({ kind: 'shape', text: 'a'.repeat(100), w: 180 }, { kind: 'shape', text: '望'.repeat(100), w: 180 })
+      expect(chinese!.h).toBeGreaterThan(latin!.h)
+    })
+
+    it('the layout makes room for them: none lies on another', () => {
+      const nodes = board({ kind: 'shape', text: held }, { kind: 'shape', text: held }, { kind: 'sticky', text: held })
+      for (const [i, a] of nodes.entries()) for (const b of nodes.slice(i + 1)) {
+        expect(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y).toBe(true)
+      }
+    })
+
+    it('a size that somebody gave stays, until the words change', () => {
+      const [node] = board({ kind: 'shape', text: held, w: 180, h: 80 })
+      expect([node!.w, node!.h]).toEqual([180, 80])
+      const content = { nodes: [node!], edges: [] }
+      const longer = applyWhiteboardEdits(content, [{ op: 'update_node', id: 'n0', set: { text: `${held}, or a refund` } }])
+      if (!longer.ok) throw new Error(longer.error)
+      expect(longer.content.nodes[0]!.h).toBeGreaterThan(150)
+      const both = applyWhiteboardEdits(content, [{ op: 'update_node', id: 'n0', set: { text: `${held}!`, h: 90 } }])
+      const colour = applyWhiteboardEdits(content, [{ op: 'update_node', id: 'n0', set: { color: 'blue' } }])
+      expect([both.ok && both.content.nodes[0]!.h, colour.ok && colour.content.nodes[0]!.h]).toEqual([90, 80])
+    })
   })
 
   it('go around the boxes between: a line behind a box looks like an arrow of that box', () => {

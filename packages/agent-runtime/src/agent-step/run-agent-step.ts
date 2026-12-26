@@ -45,6 +45,7 @@ import { callModel } from './model-step.ts'
 import { type Answer, type AnswerEnd, answerStream, endedStream, LOOP_MODEL, withUniqueCallIds } from './pi-messages.ts'
 import { askRule, readSkill, type StepRule } from './own-tools.ts'
 import { buildFirstMessage, buildInstructions, type SourceText } from './prompt.ts'
+import { memoryTools, recall, remember, type StepMemory } from './memory-step.ts'
 import { SameQuestions } from './same-questions.ts'
 import { RECORD_OPTIONS, TOOL_OPTIONS } from './steps.ts'
 import { callTool, type ToolOutcome } from './tool-step.ts'
@@ -157,10 +158,12 @@ class AgentStep {
     for (const tool of agent.tools) this.offer(this.gatewayTool(tool))
     for (const rule of agent.rules) this.offer(this.ruleTool(rule))
     for (const helper of team?.helpers ?? []) this.offer(this.helperTool(helper))
+    const memoryNames = agent.memory && { recall: this.freeName('recall'), remember: this.freeName('remember') }
+    if (memoryNames) for (const does of ['recall', 'remember'] as const) this.offer(this.memoryTool(memoryNames[does], does, agent.memory!))
     let skillTool = SKILL_TOOL
     while (this.tools.has(skillTool)) skillTool += '-text'
     if (agent.skills.length > 0) this.offer(this.skillTool(skillTool))
-    const parts = { ...agent, ...request, skillTool, hasHelpers: team !== undefined }
+    const parts = { ...agent, ...request, skillTool, hasHelpers: team !== undefined, ...(memoryNames && { remembers: { ...memoryNames, about: agent.memory!.about?.field ?? null, what: agent.memory!.what } }) }
     this.system = buildInstructions(parts)
     this.first = (files) => buildFirstMessage({ ...parts, documents: [...parts.documents, ...files] })
   }
@@ -388,6 +391,23 @@ class AgentStep {
       description,
       input,
       call: (key, given) => askRule({ ctx, questions, record, rules, scope, actor: this.actor, time, until, step, key, rule, input: given, sameQuestions: this.sameQuestions }),
+    }
+  }
+
+  /** A read or an action of the package may have this name already. */
+  private freeName(wanted: string): string {
+    let name = wanted
+    while (this.tools.has(name)) name += '-memory'
+    return name
+  }
+
+  private memoryTool(name: string, does: 'recall' | 'remember', of: StepMemory): Omit<Offered, 'check'> {
+    const { ctx, memory, record } = this.services
+    const { key: step, scope, packageName, agent } = this.request
+    const use = does === 'recall' ? recall : remember
+    return {
+      ref: null, name, ...memoryTools(of)[does],
+      call: (key, input, observationIds) => use({ ctx, memory, record, scope, actor: this.actor, step, key, package: packageName, agent: agent.id, of, input, observationIds }),
     }
   }
 

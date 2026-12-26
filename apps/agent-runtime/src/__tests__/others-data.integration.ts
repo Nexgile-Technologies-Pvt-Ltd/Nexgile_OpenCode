@@ -157,6 +157,17 @@ test('a rule shows no values before its step says on what it rests', async () =>
   expect((await told(run, who.operator)).slice(1)).toEqual(['rule.decided not other_person', 'step.finished not other_person'])
 })
 
+test('what an agent wanted to keep can hold what it has read for a person, so it shows no values before its step says on what it rests', async () => {
+  const remembers = (key: string, text: string): RunEvent => ({ type: 'memory.used', v: 1, step: key, does: 'remember', memory: null, entries: [], refused: 'of_a_person', input: { text }, output: {} })
+  const run = await recordedRun(program, { release, isOver: false, events: [started] })
+  const mail = await readBefore(program, run, { text: MAIL }, { tool: 'get-mail', forPerson: who.ivan.id, receipt: `mail-${run}` })
+  await addEvents(program, await scopeOf(program, run), [remembers('free', 'x'), remembers('not', MAIL)])
+  expect((await told(run, who.operator)).slice(1)).toEqual(['memory.used free other_person', 'memory.used not other_person'])
+  await addEvents(program, await scopeOf(program, run), [step('free', null, []), step('not', null, [mail])])
+  expect((await told(run, who.operator)).slice(1)).toEqual(['memory.used not other_person', 'step.finished not other_person'])
+  expect(await wholeOf([`/runs/${run}/events`, `/runs/${run}/export`], who.operator)).not.toContain(MAIL)
+})
+
 test('without the package nobody can say whose access it was, so an operator sees nothing of what was read for a person', async () => {
   const run = await runForIvan({ release: undefined })
   expect(await wholeOf([`/runs/${run}/events`, `/runs/${run}/export`], who.operator)).not.toMatch(/MARKER/)

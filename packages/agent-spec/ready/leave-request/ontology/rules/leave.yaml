@@ -1,0 +1,49 @@
+id: leave
+title: Who says yes to a leave
+description: The table says yes only where the rules are clear. It never says no, because that is for a person to say. Days are counted by the calendar, with the first and the last one.
+input:
+  type: object
+  properties:
+    kind: { type: string, enum: [holiday, sick, special, unclear], title: Kind of leave }
+    days: { type: integer, title: Days away }
+    ahead: { type: integer, title: Days until it begins }
+    left: { type: integer, title: Days that are left }
+  required: [kind, days, ahead, left]
+output:
+  type: object
+  properties:
+    decision: { type: string, enum: ["yes", manager, people-team] }
+    why: { type: string }
+  required: [decision, why]
+table:
+  fits: first
+  rows:
+    - id: unclear
+      when: { kind: unclear }
+      then: { decision: people-team, why: The message does not say from when until when. }
+    - id: sick
+      when: { kind: sick }
+      then: { decision: people-team, why: Whoever is ill needs no yes. The people team writes it down. }
+    - id: special
+      when: { kind: special }
+      then: { decision: people-team, why: For special leave there are days of their own. }
+    - id: wrong-days
+      when: { days: { less: 1 } }
+      then: { decision: people-team, why: The last day is before the first one. }
+    - id: past
+      when: { ahead: { less: 0 } }
+      then: { decision: manager, why: It has begun already. }
+    - id: too-many
+      when: { days: { expr: "${input.days} > ${input.left}" } }
+      then: { decision: manager, why: There are not enough days left. }
+    - id: long
+      when: { days: { more: 14 } }
+      then: { decision: manager, why: It is longer than two weeks. }
+    - id: soon
+      when: { ahead: { less: 7 } }
+      then: { decision: manager, why: It begins in less than a week. }
+  otherwise: { decision: "yes", why: "There are enough days left, and it is early enough." }
+state: approved
+source: { kind: document, ref: handbook.pdf, place: page 12, quote: Up to two weeks need no yes when they are asked for a week before and enough days are left. }
+owner: role:people-lead
+valid: { from: 2026-01-01, until: null }

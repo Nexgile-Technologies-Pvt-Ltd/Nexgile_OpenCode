@@ -1,0 +1,13 @@
+id: in-german
+title: A ticket in German
+workflow: sort-ticket
+start:
+  desk:
+    incident:
+      - { number: INC0020001, short_description: "WLAN langsam", description: "Seit gestern ist das WLAN in unserem Büro langsam. Wir sind zu viert und können arbeiten, aber alles dauert länger.", caller_id: rita.requester }
+input: { number: INC0020001 }
+expect:
+  result: sorted
+  actions: [{ action: set-priority, times: 1, with: { category: network, impact: "2", urgency: "2" } }]
+  systems:
+    - { read: get-ticket, with: { number: INC0020001 }, expect: "not is_missing(${output}) and ${output.impact} == '2' and ${output.urgency} == '2'" }

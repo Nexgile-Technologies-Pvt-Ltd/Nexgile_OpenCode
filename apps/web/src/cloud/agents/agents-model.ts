@@ -37,12 +37,13 @@ export function managesWorkspace(ws: Pick<Workspace, 'myAccess'>, orgRole: OrgRo
 }
 
 /** The actions the home shows for a workspace, in the order it shows them. */
-export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState'> & { owner?: { left: boolean } }, orgRole?: OrgRole): WorkspaceAction[] {
+export function workspaceActions(ws: Pick<Workspace, 'myAccess' | 'state' | 'desiredState' | 'cowork'> & { owner?: { left: boolean } }, orgRole?: OrgRole): WorkspaceAction[] {
   const own = BY_ACCESS[ws.myAccess] ?? []
   const allowed = IN_ORDER.filter(action => own.includes(action) || (managesWorkspace(ws, orgRole) && BY_ACCESS.manage.includes(action)))
   const gone = ws.state === 'deleting' || ws.state === 'deleted' || ws.desiredState === 'deleted'
   return allowed.filter((action) => {
     if (gone) return false
+    if (ws.cowork && !ws.cowork.canRun && (action === 'start' || action === 'stop')) return false
     switch (action) {
       case 'open':
         return true
@@ -100,6 +101,11 @@ export function workspacePath(orgSlug: string, workspaceId: string): string {
 
 export function agentsPath(orgSlug: string): string {
   return `/o/${encodeURIComponent(orgSlug)}/agents`
+}
+
+/** A server with no runner can still show the personal composer. */
+export function openWorkspacePath(orgSlug: string, ws: Workspace): string {
+  return ws.cowork && !ws.cowork.canRun ? `${agentsPath(orgSlug)}/open` : workspacePath(orgSlug, ws.id)
 }
 
 /** Where an owner or admin connects a Git host, GitHub or another one. */

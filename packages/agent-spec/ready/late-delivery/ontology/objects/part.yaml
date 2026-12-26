@@ -1,0 +1,10 @@
+id: part
+title: Part
+description: What we buy to build something.
+key: [number]
+fields:
+  number: { type: string, title: Its name or number }
+state: approved
+source: { kind: document, ref: documents/, place: bill-of-materials }
+owner: role:operations-lead
+valid: { from: 2026-01-01, until: null }

@@ -103,7 +103,8 @@ async function applyChanges(tx: OrgTx, actor: SpecsChangeActor, list: ListRow, f
         deliverable = coalesce(r.deliverable, d.deliverable), acceptance = coalesce(r.acceptance, d.acceptance), has_penalty = coalesce(r.penalty, d.has_penalty), due_on = coalesce(r.due_on, d.due_on),
         change = case when r.pending = 'number' then 'renumbered' else 'changed' end, change_edition = ${list.edition}`
     : tx.fragment``
-  // a demand that keeps its old words can meet its double in the section: it stands without one then
+  // a demand that keeps its old words can meet its double in the section: it stands without one then. One whose part of
+  // the source stayed as it was (a further file said it again) is in this version already and stays where it stands.
   const section = accepted
     ? tx.fragment`r.section`
     : tx.fragment`case when not exists (select 1 from demands o where o.org_id = d.org_id and o.list_id = d.list_id and o.id <> d.id and o.number_key = d.number_key and o.text_key = d.text_key) then r.section end`
@@ -121,7 +122,7 @@ async function applyChanges(tx: OrgTx, actor: SpecsChangeActor, list: ListRow, f
       sheet_row = r.row, decided_by = ${actor.userId}, decided_at = ${at}, updated_at = ${at} ${words}
     from jsonb_to_recordset((${{ rows: values }}::jsonb) -> 'rows') as r(id uuid, section uuid, position int, number text, body text, "numberKey" text, "textKey" text, kind text, heading_path jsonb, file uuid, version int, row int, pending text,
       deliverable text, acceptance text, penalty boolean, due_on date)
-    where d.org_id = ${tx.orgId} and d.id = r.id`
+    where d.org_id = ${tx.orgId} and d.id = r.id ${accepted ? tx.fragment`` : tx.fragment`and d.edition < ${list.edition}`}`
   if (!accepted) return
   // the answer was to other words: it can be read, and somebody says again whether it holds. What the customer accepted was
   // what the older words asked for: its day and proof stand in the note.

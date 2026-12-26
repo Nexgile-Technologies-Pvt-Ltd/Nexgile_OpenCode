@@ -1062,18 +1062,25 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     setActionProblem(null)
     setAnnouncement(t('specs.knowledge.announce.uploading', { count: picked.length }))
     try {
+      const unconfirmed: KnowledgeFile[] = []
       const added = await uploadKnowledgeFiles({ client, ...uploadDeps }, scope, picked, {
         onProgress: setProgress,
         onRefused: (file, error) => setLeftOut((l) => ({ ...l, problems: [...l.problems, refusedFileProblem(error, file, locale)] })),
+        onUnconfirmed: (file) => unconfirmed.push(file),
         folderId,
         recordingsAgreed,
       })
       setLeftOut((l) => ({ ...l, others: added.length > 0 }))
-      setAddedIds(new Set(added.map((f) => f.id)))
+      const reserved = [...added, ...unconfirmed]
+      setAddedIds(new Set(reserved.map((f) => f.id)))
       // a new version of a file of another folder keeps its folder: only the files of the folder shown join the list
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, added.filter((f) => folderId === null || f.folderId === folderId)) } : l))
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, reserved.filter((f) => folderId === null || f.folderId === folderId)) } : l))
       if (folderId !== null) void loadFolders()
-      setAnnouncement(added.length > 0 ? t('specs.knowledge.announce.uploaded', { count: added.length }) : t('specs.knowledge.announce.uploadFailed'))
+      if (unconfirmed.length) {
+        const values = { names: unconfirmed.map((f) => f.name).join(', ') }
+        setActionProblem({ key: 'specs.knowledge.errors.uploadUnconfirmed', values })
+        setAnnouncement(t('specs.knowledge.errors.uploadUnconfirmed', values))
+      } else setAnnouncement(added.length > 0 ? t('specs.knowledge.announce.uploaded', { count: added.length }) : t('specs.knowledge.announce.uploadFailed'))
     } catch (error) {
       if (error instanceof KnowledgePickError) setActionProblem(pickProblem(error.reason, picked[error.index]?.name ?? ''))
       else setActionProblem(recordingUploadProblem(error, picked, locale))
@@ -1145,6 +1152,11 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   }
 
   async function retry(file: KnowledgeFile) {
+    // Conversion retry needs stored bytes. A rejected manual upload needs a fresh file pick.
+    if (file.failedReason === 'upload_rejected' && !file.source && file.kind === 'file') {
+      if (!progress) picker.current?.click()
+      return
+    }
     setBusyFile(file.id)
     setActionProblem(null)
     try {
@@ -1893,7 +1905,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
         </section>
       )}
 
-      <SpecsProblemNotice problem={actionProblem} />
+      <SpecsProblemNotice problem={actionProblem} {...(canManage && actionProblem?.key === 'specs.knowledge.errors.uploadUnconfirmed' ? { onRetry: () => picker.current?.click() } : {})} />
       <LeftOutFiles problems={leftOut.problems} others={leftOut.others && !actionProblem} />
       <AddedWithoutText files={files.filter((f) => addedIds.has(f.id) && isWithoutText(f))} onShow={(file) => void showFile(file)} />
       {erasedName !== null && (

@@ -128,6 +128,8 @@ bun run apps/agent-runtime/src/main.ts record forget --area finance --case 0193â
 
 It destroys the key of the case and empties every value of its runs: inputs, outputs, what was read, asked, answered and given as a reason, the files, and what the engine kept. **It cannot be undone.** A case with an open run is refused: end the run first, in the Console or with a [stop](stops.md). A run that had failed never goes on after it, also not when an operator lets its step try again before the clean-up of the engine.
 
+What agents have [remembered out of this case](memory.md#personal-data) goes too. What they remember about the same customer out of other cases stays: an operator deletes it on the page **Memory** of the Console.
+
 The events stay, and the check still passes: who decided, when, by which rule, how it ended and with which code. Do not write a name into `--reason`; it stays in the record of the area.
 
 Nothing that stays can be guessed either. A digest of a phone number says nothing to a reader, but a program finds the number in a moment by trying them all. So the digests go with their values. One has to stay: the key of an action, so that the same payment is not made again by the next case. It is made once more with `encryptionKeys`, which are not in the database. **So leave an old key in the settings when you take a new one.** The Runtime does not start without a key behind the actions of a forgotten case, and says which one it lacks.

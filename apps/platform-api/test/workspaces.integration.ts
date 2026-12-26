@@ -156,6 +156,32 @@ async function grant(workspaceId: string, orgId: string, who: Person, role: 'edi
 }
 
 describe('creating a workspace', () => {
+  test('Cowork reserves once per member, stays private across renames and provisions on demand', async () => {
+    const { owner, editor, viewer } = ctx.members.A
+    const body = { name: 'Personal Workspace', personal: true, repositoryIds: [] }
+    const [first, second] = await Promise.all([create(owner, A(), body), create(owner, A(), body)])
+    expect(first.status).toBe(201)
+    expect(second.status).toBe(201)
+    const { id } = first.body.workspace
+    expect(second.body.workspace).toMatchObject({ id, state: 'stopped', desiredState: 'stopped', repositories: [], cowork: { canRun: true } })
+    expect(await instances(id)).toHaveLength(0)
+    expect(await auditOf(A(), 'workspace.created', id)).toHaveLength(1)
+    expect((await app.call(owner, 'PATCH', wsPath(A(), id), { name: 'Renamed' })).status).toBe(200)
+    expect((await create(owner, A(), body)).body.workspace).toMatchObject({ id, name: 'Renamed' })
+    expect((await create(viewer, A(), body)).status).toBe(403)
+    expect((await app.call(owner, 'PUT', wsPath(A(), id, '/access/' + editor.userId), { role: 'editor' })).status).toBe(403)
+    const other = await create(editor, A(), body)
+    expect(other.status).toBe(201)
+    expect(other.body.workspace.id).not.toBe(id)
+    expect((await app.call(owner, 'POST', wsPath(A(), id, '/start'))).status).toBe(200)
+    await settle(id)
+    expect((await row(id)).state).toBe('running')
+    expect(await instances(id)).toHaveLength(1)
+    expect((await w.t.admin`select count(*)::int as n from workspace_keys where workspace_id = ${id}`)[0].n).toBe(1)
+    await app.call(owner, 'POST', wsPath(A(), id, '/stop'))
+    await settle(id)
+  })
+
   test('answers 201 pending; the reconciler takes it pending → provisioning → starting → running with one event per transition', async () => {
     const repos = await repositories(A(), 2)
     const res = await create(ctx.members.A.editor, A(), { name: '  My workspace  ', repositoryIds: repos.ids, resourceClass: 'medium', timeZone: 'Europe/Berlin' })

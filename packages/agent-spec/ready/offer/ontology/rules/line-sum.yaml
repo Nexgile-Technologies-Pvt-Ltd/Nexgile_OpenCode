@@ -1,0 +1,19 @@
+id: line-sum
+title: What a line costs
+input:
+  type: object
+  properties:
+    price: { type: string, format: decimal, currency: EUR }
+    count: { type: integer }
+  required: [price, count]
+output:
+  type: object
+  properties:
+    together: { type: string, format: decimal, currency: EUR }
+  required: [together]
+expressions:
+  together: round(decimal(${input.price}) * ${input.count}, 2)
+state: approved
+source: { kind: document, ref: price-list.pdf, place: page 1 }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

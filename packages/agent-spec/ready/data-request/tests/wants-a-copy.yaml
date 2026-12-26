@@ -1,0 +1,9 @@
+id: wants-a-copy
+title: A known customer wants to see their data
+workflow: request
+input: { messageId: p-1, from: kim@example.com, known_address: Kim@example.com, message: "Hello, please tell me which data you have about me and send me a copy." }
+answers:
+  - { step: ask-privacy, by: role:privacy-team, value: { done: "yes", note: The copy went out by post. }, after: 5d }
+expect:
+  result: done
+  output: ["${output.wants} == 'see'", "${output.until} == 'one month'", "not is_missing(${output.draft}) and len(${output.draft}) > 20"]

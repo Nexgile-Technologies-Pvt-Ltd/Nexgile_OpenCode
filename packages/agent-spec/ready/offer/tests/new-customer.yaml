@@ -1,0 +1,7 @@
+id: new-customer
+title: The same for a new customer has three percent
+workflow: make-offer
+input: { requestId: r-3, customer: new, message: "We need ten office chairs. What would they cost?" }
+expect:
+  result: written
+  output: ["not is_missing(${output.percent}) and ${output.percent} == 3", "not is_missing(${output.pays}) and ${output.pays} == 2129.15"]

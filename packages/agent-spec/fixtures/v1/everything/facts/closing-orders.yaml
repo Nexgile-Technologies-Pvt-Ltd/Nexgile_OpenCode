@@ -1,0 +1,8 @@
+id: closing-orders
+things:
+  order-7: { kind: order, name: Order 7, also: [The order of May], about: The one that was sent twice. }
+  mia: { kind: person, name: Mia }
+  tom: { kind: person, name: Tom }
+facts:
+  - { id: mia-ordered, from: order-7, link: order-buyer, to: mia, words: Mia ordered number 7., state: approved }
+  - { id: not-read-yet, from: order-7, link: order-buyer, to: tom, words: Tom paid for it., state: draft }

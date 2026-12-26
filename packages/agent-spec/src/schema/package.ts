@@ -7,6 +7,7 @@
 import type { z } from 'zod'
 import { ActionSchema, type Action } from './actions.ts'
 import { AgentSchema, type Agent } from './agents.ts'
+import { FactsSchema, type DocumentFacts } from './facts.ts'
 import { ConnectionsSchema, DocumentSchema, ManifestSchema, ModelsSchema, PolicySchema, SkillSchema, type Connections, type Manifest, type Models, type PackageDocument, type Skill } from './files.ts'
 import { PACKAGE_LIMITS } from './limits.ts'
 import { LinkSchema, type Link } from './links.ts'
@@ -33,6 +34,7 @@ export interface AgentPackage {
   models?: Models
   skills: Record<string, Skill>
   documents: Record<string, PackageDocument>
+  facts: Record<string, DocumentFacts>
   tests: Record<string, PackageTest>
 }
 export type PartName = keyof AgentPackage
@@ -64,6 +66,7 @@ export const PACKAGE_PARTS: { readonly [Name in PartName]: PackagePart } = {
   models: { title: 'Models', format: 'yaml', schema: ModelsSchema, before: 'models.yaml', max: 1 },
   skills: { title: 'Skill', format: 'markdown', schema: SkillSchema, before: 'skills/', after: '/SKILL.md', max: PACKAGE_LIMITS.skills },
   documents: { title: 'Document', format: 'markdown', schema: DocumentSchema, before: 'documents/', after: '.md', max: PACKAGE_LIMITS.documents },
+  facts: { title: 'Facts of a document', format: 'yaml', schema: FactsSchema, before: 'facts/', after: '.yaml', max: PACKAGE_LIMITS.documents },
   tests: { title: 'Test', format: 'yaml', schema: TestSchema, before: 'tests/', after: '.yaml', max: PACKAGE_LIMITS.tests },
 }
 export const PART_NAMES = Object.keys(PACKAGE_PARTS) as PartName[]
@@ -126,6 +129,8 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
       check(part, id, content)
     }
   }
+  const facts = Object.values(value.facts).reduce((sum, one) => sum + (Array.isArray(one?.facts) ? one.facts.length : 0), 0)
+  if (facts > PACKAGE_LIMITS.facts) problems.push({ file: PACKAGE_PARTS.facts.before, path: [], code: 'too_large', message: `At most ${PACKAGE_LIMITS.facts} facts of all documents together are possible. There are ${facts}.` })
   if (['agents', 'workflows', 'objects', 'links', 'reads', 'rules', 'actions'].every((part) => Object.keys(value[part as PartName] as object).length === 0)) {
     problems.push({ file: filePath('manifest'), path: [], code: 'missing', message: 'This package holds nothing yet. Add an agent in agents/, a workflow in workflows/ or an entry of the business map in ontology/.' })
   }
@@ -134,5 +139,5 @@ export function readPackageParts(value: AgentPackage, known: ReadonlySet<unknown
 
 /** A package that holds nothing but its head, to be filled. */
 export function emptyPackage(manifest: Manifest): AgentPackage {
-  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, tests: {} }
+  return { manifest, agents: {}, workflows: {}, objects: {}, links: {}, reads: {}, rules: {}, actions: {}, policies: {}, skills: {}, documents: {}, facts: {}, tests: {} }
 }

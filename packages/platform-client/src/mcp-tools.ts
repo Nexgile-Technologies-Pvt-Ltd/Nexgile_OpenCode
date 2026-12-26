@@ -2583,7 +2583,7 @@ const AskQuestionsOutput = z.strictObject({
 const PackagePath = z.string().min(1).max(1_000).refine(oneLine, { message: 'must not contain control characters' })
 const PackagePaths = z.array(z.string())
 const ReadPackageInput = z.strictObject({
-  paths: z.array(PackagePath).min(1).max(50).optional().describe('The files to read. Leave it out for the list of all files and what the check says'),
+  paths: z.array(PackagePath).min(1).max(50).optional().describe('The files to read. A long document comes in parts: "documents/handbook.md#2" is its second one. Leave it out for the list of all files and what the check says'),
 })
 const ReadPackageOutput = z.strictObject({
   version: z.number().int().min(1),

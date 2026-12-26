@@ -1,0 +1,13 @@
+id: desk-fails-once
+title: The desk fails once while the ticket is read
+workflow: sort-ticket
+start:
+  desk:
+    incident:
+      - { number: INC0020001, short_description: Second screen flickers, description: My second screen flickers now and then. I use the laptop until somebody has time., caller_id: rita.requester }
+input: { number: INC0020001 }
+faults:
+  - { connection: desk, fault: error_500, tool: get-ticket }
+expect:
+  result: sorted
+  actions: [{ action: set-priority, times: 1 }]

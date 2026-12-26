@@ -7,7 +7,7 @@
  */
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, fields, file, integer, isMissing, largest, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, smallest, testCase, text, time, today, uri, workflow } from '@nexgile/adk'
+import { action, agent, agentPackage, all, any, boolean, build, date, dateTime, daysBetween, decimal, DescriptionError, document, email, ExpressionError, facts, fields, file, integer, isMissing, largest, link, list, money, not, object, oneOf, optional, person, policy, read, role, rule, skill, smallest, testCase, text, time, today, uri, workflow } from '@nexgile/adk'
 import type { ActionEntry, Condition, DateExpr, DecimalExpr, ObjectExpr, Shape } from '@nexgile/adk'
 // the package of this file, for the example of build()
 import refundPackage from './doc-examples.ts'
@@ -240,6 +240,17 @@ export const refundLetters = skill('refund-letters', { description: 'How custome
 
 // @example agent.ts document
 export const returns = document('returns', { title: 'Returns of the shop', source: 'returns.pdf', body: '# Returns\n\nA lamp can be returned within 30 days.' })
+// @end
+
+const supplier = object('supplier', { key: ['id'], fields: { id: 'text' }, ...HEAD })
+const part = object('part', { key: ['id'], fields: { id: 'text' }, ...HEAD })
+const supplies = link('supplies', { from: { object: supplier, fields: ['id'] }, to: { object: part, fields: ['id'] }, many: 'both', ...HEAD })
+const supplyContract = document('supply-contract', { title: 'Contract with Alder', body: '# Parts\n\nAlder GmbH supplies the valve V-7.' })
+// @example agent.ts facts
+export const supplyFacts = facts(supplyContract, {
+  things: { alder: { kind: supplier, name: 'Alder GmbH' }, 'valve-7': { kind: part, name: 'Valve V-7' } },
+  facts: [{ id: 'alder-valve', from: 'alder', link: supplies, to: 'valve-7', words: 'Alder GmbH supplies the valve V-7.', state: 'approved' }],
+})
 // @end
 
 // @example agent.ts agent

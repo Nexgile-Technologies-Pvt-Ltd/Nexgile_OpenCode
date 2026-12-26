@@ -1,0 +1,12 @@
+id: suppliers
+things:
+  alder-metal: { kind: supplier, name: Alder Metal }
+  birch-motors: { kind: supplier, name: Birch Motors }
+  cedar-rubber: { kind: supplier, name: Cedar Rubber }
+  valve-v7: { kind: part, name: Valve V-7, also: [V-7] }
+  motor-m3: { kind: part, name: Motor M-3, also: [M-3] }
+  seal-s9: { kind: part, name: Seal S-9, also: [S-9] }
+facts:
+  - { id: alder-valve, from: alder-metal, link: supplies, to: valve-v7, words: Alder Metal supplies the valve V-7., state: approved }
+  - { id: birch-motor, from: birch-motors, link: supplies, to: motor-m3, words: Birch Motors supplies the motor M-3., state: approved }
+  - { id: cedar-seal, from: cedar-rubber, link: supplies, to: seal-s9, words: Cedar Rubber supplies the seal S-9., state: approved }

@@ -207,6 +207,7 @@ Test scenarios for issues #62 to #69. See [README.md](README.md) for how to run 
 | 68.2 | Corner: invalid fields in an agent file | Reported; the agent is not loaded | unit custom-agents.test.ts › reports invalid fields instead of loading the agent |
 | 68.3 | Corner: tool outside the agent's allow-list | Blocked | unit custom-agents.test.ts › blocks tools outside the allow-list and denied tools |
 | 68.4 | Corner: workspace and user agent with the same name | Workspace wins | unit custom-agents.test.ts › lists built-in, user and workspace agents; workspace overrides user |
+| 68.5 | Corner: a name with accents or in another script (`Preis-Prüfer`, `望`) | The command keeps the letters (`/preis-prufer`); without any the person types one | unit custom-agent-id.test.ts |
 
 **End-to-end tests (real app)**
 

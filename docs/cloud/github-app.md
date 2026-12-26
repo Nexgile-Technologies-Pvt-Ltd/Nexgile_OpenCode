@@ -128,7 +128,7 @@ An admin or owner (`git.installation.manage`) starts it from the organisation's 
    nothing) checks, in order, and trusts none of the query parameters:
    - an unconsumed attempt of **this person** matching `state`, and permission to manage installations
      in that organisation. Only team spaces can use a single open attempt younger than 15 minutes
-     when GitHub omits `state`. Personal spaces need the state to distinguish new installs from reconnects.
+     when GitHub omits `state`, and only for a fresh install. All reconnects and personal spaces require state.
    - the ownership proof: the `code` is exchanged for a user token
      (`POST <GITHUB_WEB_URL>/login/oauth/access_token`), which lists the installations the person
      can see (`GET /user/installations`, every page); `installation_id` must be one of them. The
@@ -148,6 +148,14 @@ the random state with `personal.` before hashing and storing it, and sends the b
 `installation_id`. The server matches the numeric id from `GET /user` to exactly one `User` account
 in `GET /user/installations` and checks that owner again with the App JWT. The same one-space rule,
 transaction and sync apply. An organization is never selected by this flow.
+
+**Connecting an existing installation to a team.** A team admin or owner supplies `?teamAccount=<login>`
+on the same install route. Migration 0389 adds the selected GitHub login to the short-lived attempt.
+The callback needs its original state and rejects a supplied installation ID. Exactly one visible
+installation must match the login. For a user account, the numeric ID must match `GET /user`.
+For an organisation, [the user's GitHub memberships](https://docs.github.com/en/rest/orgs/members#list-organization-memberships-for-the-authenticated-user)
+must include an active admin membership for that organisation's numeric ID. The App must confirm the
+installation ID, login, account ID and type. The same one-space rule, audit and repository sync apply.
 
 **What GitHub sends to the callback for a new install.** GitHub's "Generating a user access token for a GitHub
 App" documents only `code` (and `state`) for this redirect; "About the setup URL" documents

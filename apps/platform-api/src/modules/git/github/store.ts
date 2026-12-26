@@ -410,13 +410,20 @@ export async function keepPushedAt(tx: OrgTx, repositoryId: string, pushedAt: st
 
 // ─── install attempts ──────────────────────────────────────────────────────────
 
-export async function createAttempt(tx: OrgTx, stateHash: Uint8Array, userId: string, createdAt: Date, expiresAt: Date): Promise<void> {
+export async function createAttempt(tx: OrgTx, stateHash: Uint8Array, userId: string, createdAt: Date, expiresAt: Date, teamAccount?: string): Promise<void> {
+  if (teamAccount) {
+    await tx.named('git.attempt.reconnect')`
+      insert into git_install_attempts (state_hash, org_id, user_id, created_at, expires_at, team_account)
+      values (${stateHash}, ${tx.orgId}, ${userId}, ${createdAt}, ${expiresAt}, ${teamAccount.toLowerCase()})`
+    return
+  }
   await tx.named('git.attempt.create')`
     insert into git_install_attempts (state_hash, org_id, user_id, created_at, expires_at) values (${stateHash}, ${tx.orgId}, ${userId}, ${createdAt}, ${expiresAt})`
 }
 
 export interface AttemptRow {
   stateHash: Uint8Array
+  teamAccount: string | null
   orgId: string
   userId: string
   createdAt: Date
@@ -427,6 +434,7 @@ export interface AttemptRow {
 function attemptOf(r: Record<string, unknown>): AttemptRow {
   return {
     stateHash: new Uint8Array(r.state_hash as Uint8Array),
+    teamAccount: (r.team_account as string | null) ?? null,
     orgId: r.org_id as string,
     userId: r.user_id as string,
     createdAt: date(r.created_at)!,

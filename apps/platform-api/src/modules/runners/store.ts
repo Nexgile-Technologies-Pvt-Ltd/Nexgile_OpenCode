@@ -134,6 +134,7 @@ export async function lockOrgLimits(tx: OrgTx): Promise<void> {
 
 export interface NewWorkspace {
   id: string
+  initiallyStopped?: boolean
   name: string
   ownerUserId: string
   kind: WorkspaceKind
@@ -154,7 +155,7 @@ export async function insertWorkspace(tx: OrgTx, w: NewWorkspace): Promise<void>
     insert into workspaces (id, org_id, name, owner_user_id, kind, spec_project_id, resource_class, idle_stop_minutes, time_zone,
       desired_state, desired_reason, state, state_changed_at, provider, created_at)
     values (${w.id}, ${tx.orgId}, ${w.name}, ${w.ownerUserId}, ${w.kind}, ${w.specProjectId}, ${w.resourceClass}, ${w.idleStopMinutes}, ${w.timeZone},
-      'running', ${w.desiredReason}, 'pending', ${w.at}, ${w.provider}, ${w.at})`
+      ${w.initiallyStopped ? 'stopped' : 'running'}, ${w.desiredReason}, ${w.initiallyStopped ? 'stopped' : 'pending'}, ${w.at}, ${w.provider}, ${w.at})`
   let position = 0
   for (const repositoryId of w.repositoryIds) {
     await tx.named('runners.repository_insert')`
@@ -196,9 +197,10 @@ export async function countRunning(tx: OrgTx, exceptId: string | null): Promise<
   return rows[0]?.n ?? 0
 }
 
-export async function setDesiredState(tx: OrgTx, workspaceId: string, desired: WorkspaceDesiredState, reason: string, opts: { resetRestarts?: boolean } = {}): Promise<void> {
+export async function setDesiredState(tx: OrgTx, workspaceId: string, desired: WorkspaceDesiredState, reason: string, opts: { resetRestarts?: boolean; provider?: string } = {}): Promise<void> {
   await tx.named('runners.desired_set')`
     update workspaces set desired_state = ${desired}, desired_reason = ${reason}, retry_at = null, provider_errors = 0,
+      provider = case when provider = 'unassigned' then coalesce(${opts.provider ?? null}::text, provider) else provider end,
       restart_count = case when ${opts.resetRestarts === true} then 0 else restart_count end
     where id = ${workspaceId}`
 }
@@ -419,6 +421,7 @@ export async function stopInstance(tx: OrgTx, id: string, reason: string, at: Da
 // ---- views for the API ----
 
 export interface WorkspaceView extends WorkspaceRow {
+  personal?: boolean
   ownerDisplayName: string | null
   /** The owner left the organisation (the workspace waits for an admin's transfer). */
   ownerLeft: boolean
@@ -443,6 +446,7 @@ export function accessLevel(role: 'owner' | 'editor' | 'viewer' | null, orgRole:
 }
 
 type RawView = RawWorkspace & {
+  personal: boolean
   owner_display_name: string | null
   owner_member: boolean
   repositories: Array<{ id: string; full_name: string; removed: boolean }> | null
@@ -454,6 +458,7 @@ type RawView = RawWorkspace & {
 function viewOf(r: RawView, orgRole: OrgRole): WorkspaceView {
   return {
     ...workspaceOf(r),
+    personal: r.personal,
     ownerDisplayName: r.owner_display_name,
     ownerLeft: !r.owner_member,
     orgAdmin: ADMIN_ROLES.includes(orgRole),
@@ -474,10 +479,28 @@ const projectOf = (tx: OrgTx) => tx.fragment`(select json_build_object('id', p.i
 const ownerName = (tx: OrgTx) => tx.fragment`coalesce(u.display_name, (select h.from_name from handover_things h
         where h.org_id = w.org_id and h.kind = 'workspace' and h.object_id = w.id::text and h.from_user_id = w.owner_user_id))`
 
+// The creation event survives renames and restarts. A repository workspace can lose
+// its last upload, so an empty list of checkouts alone never identifies a default.
+export const PERSONAL_CREATED = 'cowork_personal'
+const personalOf = (tx: OrgTx) => tx.fragment`exists (
+  select 1 from workspace_events e where e.org_id = w.org_id and e.workspace_id = w.id
+    and e.from_state is null and e.reason = ${PERSONAL_CREATED} and e.actor_id = w.owner_user_id::text)`
+
+/** Run under lockOrgLimits, so simultaneous first visits reserve one workspace. */
+export async function personalWorkspaceId(tx: OrgTx, userId: string): Promise<string | null> {
+  const rows = await tx.named('runners.personal_workspace')<{ id: string }>`
+    select w.id from workspaces w
+    where w.org_id = ${tx.orgId} and w.owner_user_id = ${userId} and w.kind = 'interactive'
+      and exists (select 1 from workspace_access a where a.workspace_id = w.id and a.user_id = w.owner_user_id and a.role = 'owner')
+      and w.state not in ('deleting', 'deleted') and w.desired_state <> 'deleted' and ${personalOf(tx)}
+    order by w.created_at, w.id limit 1`
+  return rows[0]?.id ?? null
+}
+
 /** A workspace as the API shows it to `viewerId` (null when the organisation has no such workspace, or it is deleted). */
 export async function workspaceView(tx: OrgTx, workspaceId: string, viewerId: string, orgRole: OrgRole): Promise<WorkspaceView | null> {
   const rows = await tx.named('runners.workspace_view')<RawView>`
-    select w.*, ${ownerName(tx)} as owner_display_name, '0' as us,
+    select w.*, ${personalOf(tx)} as personal, ${ownerName(tx)} as owner_display_name, '0' as us,
       exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,
@@ -509,7 +532,7 @@ export async function listWorkspaceViews(
   const all = ADMIN_ROLES.includes(q.orgRole)
   const after = q.cursor
   const rows = await tx.named('runners.workspaces_list')<RawView>`
-    select w.*, ${ownerName(tx)} as owner_display_name, (extract(epoch from w.created_at) * 1000000)::bigint::text as us,
+    select w.*, ${personalOf(tx)} as personal, ${ownerName(tx)} as owner_display_name, (extract(epoch from w.created_at) * 1000000)::bigint::text as us,
       exists (select 1 from memberships m where m.org_id = w.org_id and m.user_id = w.owner_user_id) as owner_member,
       (select json_agg(json_build_object('id', r.id, 'full_name', r.full_name, 'removed', r.removed_at is not null) order by wr.position)
          from workspace_repositories wr join repositories r on r.id = wr.repository_id where wr.workspace_id = w.id and not wr.reading) as repositories,

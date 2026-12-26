@@ -1,0 +1,18 @@
+id: no-liability
+title: The supplier is liable for nothing, and the lawyer says no
+workflow: contract
+input:
+  contractId: c-no-liability
+  contract: |
+    Service agreement between Harbour Works (the Customer) and Alder Cloud (the Supplier).
+    
+    1. Liability. Any liability of the Supplier for damage of any kind is excluded.
+    2. Term. The agreement begins on 1 March 2027. Either party may end it with a notice of two months to the end of a year.
+    3. Payment. The Customer pays each invoice within 30 days after it has arrived.
+    4. Renewal. After the first year, the agreement goes on by itself for twelve months at a time.
+    5. Law. This agreement is governed by the law of Germany.
+answers:
+  - { step: ask-lawyer, by: role:lawyer, value: { decision: "no", note: The supplier has to be liable. }, after: 1d }
+expect:
+  result: has-to-change
+  output: ["${output.for_lawyer} == 'liability'"]

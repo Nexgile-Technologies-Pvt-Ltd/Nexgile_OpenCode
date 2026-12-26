@@ -1,8 +1,8 @@
 /**
  * Runs once before the web suite (WEB-11 step 1). Playwright's `webServer` has started (or reused)
  * `bun run cloud:dev` and seen the web app answer; this waits up to 120 s for platform-api's
- * `GET /healthz`, waits for the seeds, then asks `bun run cloud:status` for up to 120 s and fails
- * with its table when a service stays unhealthy, so tests start only on a whole stack.
+ * `GET /healthz`, then runs `bun run cloud:status` and fails with its table when a service is
+ * unhealthy, and waits for the seeds, so tests start only on a whole stack.
  *
  * Then each seeded person (`infra/dev/seed/users.json`) accepts the current legal documents (OPS-14)
  * in a session it signs out again, so tests that sign them in through the provider's page land on
@@ -18,7 +18,6 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { signedInRequestContext } from './people.ts'
 import { stack } from './stack.ts'
-import { waitForWholeStack } from './whole-stack.ts'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const REPO_ROOT = join(here, '..', '..', '..', '..')
@@ -74,6 +73,17 @@ export default async function globalSetup(): Promise<void> {
   const deadline = Date.now() + 120_000
   while (!seedsDone() && Date.now() < deadline) await new Promise(r => setTimeout(r, 1000))
   if (!seedsDone()) throw new Error('The local stack has not seeded its people and organisations (infra/.data/seeded.json): see bun run cloud:status and infra/.data/logs/')
-  await waitForWholeStack(() => spawnSync('bun', ['run', 'cloud:status'], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60_000 }))
+  // A development server that has just started compiles whole areas of the app at once and answers nobody for some seconds
+  // meanwhile, so a service counts as not healthy only when it stays so.
+  const cloudStatus = () => spawnSync('bun', ['run', 'cloud:status'], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60_000 })
+  const settled = Date.now() + 60_000
+  let status = cloudStatus()
+  while (status.status !== 0 && Date.now() < settled) {
+    await new Promise(r => setTimeout(r, 2000))
+    status = cloudStatus()
+  }
+  if (status.status !== 0) {
+    throw new Error(`bun run cloud:status says a service of the local stack is not healthy:\n${status.stdout}${status.stderr}`)
+  }
   await seededPeopleAccept()
 }

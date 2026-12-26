@@ -1,0 +1,13 @@
+id: one-person
+title: One person, who can go on working
+workflow: sort-ticket
+start:
+  desk:
+    incident:
+      - { number: INC0020001, short_description: "Second screen flickers", description: "My second screen flickers now and then. I use the laptop until somebody has time.", caller_id: rita.requester }
+input: { number: INC0020001 }
+expect:
+  result: sorted
+  actions: [{ action: set-priority, times: 1, with: { category: hardware, impact: "3", urgency: "3" } }]
+  systems:
+    - { read: get-ticket, with: { number: INC0020001 }, expect: "not is_missing(${output}) and ${output.impact} == '3' and ${output.urgency} == '3'" }

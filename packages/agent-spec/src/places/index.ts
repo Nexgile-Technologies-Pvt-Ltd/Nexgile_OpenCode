@@ -44,7 +44,8 @@ export type Place = PlaceBase &
     /** `result`: what the place needs. */
     /** `most`: how many items the list may have here. */
     | { form: 'expression'; text: string; result: ReadonlyArray<ExprType['kind']>; currency?: string; most?: number }
-    | { form: 'template'; text: string; result: ReadonlyArray<ExprType['kind']> }
+    /** `mayLack`: without a value the field is left out, and nothing stops. */
+    | { form: 'template'; text: string; result: ReadonlyArray<ExprType['kind']>; mayLack?: true }
     /** `into`: the shape of the one who receives it. */
     /** `kinds`: what each field can be alone, where no schema says it. */
     | { form: 'value'; value: Json; into?: DataSchema; kinds?: ReadonlyArray<ExprType['kind']> }
@@ -395,6 +396,10 @@ export function placesOfRead(read: Read): Place[] {
   const types: ExprTypes = { input: typeOfData(read.input), hasNoRun: true }
   if ('method' in call) return placesOfHttp(call, types, read.output)
   if ('search' in call) return [{ form: 'template', path: ['call', 'search'], text: call.search, types, result: ONE_VALUE }]
+  if ('facts' in call) {
+    const one = (name: 'facts' | 'to', text: string): Place => ({ form: 'template', path: ['call', name], text, types, result: ONE_VALUE, ...(name === 'to' && { mayLack: true }) })
+    return [one('facts', call.facts), ...(call.to === undefined ? [] : [one('to', call.to)])]
+  }
   if (!('columns' in call)) return []
   return (call.where ?? []).flatMap((condition, index): Place[] => (condition.value === undefined ? [] : [{ form: 'value', path: ['call', 'where', index, 'value'], value: condition.value, types }]))
 }
@@ -522,7 +527,8 @@ export function checkPlace(place: Place): PlaceCheck {
       return { errors: at(errors), warnings: at(warnings), references, checked: expression && errors.length === 0 ? { form: 'expression', checked: expression } : null }
     }
     case 'template': {
-      const { errors, warnings, references, template, type } = checkTemplate(place.text, place.types)
+      const { errors, warnings: all, references, template, type, mayBeMissing } = checkTemplate(place.text, place.types)
+      const warnings = place.mayLack ? all.filter((warning) => warning !== mayBeMissing) : all
       if (template && type && !place.result.includes(type.kind)) {
         errors.push({ code: 'wrong_type', message: 'A text or a single value is needed here, not a list or an object. Use one of its fields.', from: 0, to: place.text.length })
       }

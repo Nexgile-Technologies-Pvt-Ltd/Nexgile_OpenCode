@@ -119,6 +119,25 @@ describe('an answer', () => {
     expect(said!.text).toContain('skills/c/SKILL.md: this file is too long for you')
   })
 
+  test('reads a long document of the project in parts, and nothing of it is missing', async () => {
+    const lines = Array.from({ length: 3_000 }, (_, at) => `Line ${at} of the handbook, with some words more.`)
+    const content = `---\nid: handbook\ntitle: Handbook\n---\n\n# Handbook\n\n${lines.join('\n')}\n`
+    const id = await world.project([...REFUND, { path: 'documents/handbook.md', content }])
+    const said: ToolSaid[] = []
+    await world.ask(editor, id, 'Read it.', async (turn) => {
+      for (const path of ['documents/handbook.md', 'documents/handbook.md#2', 'documents/handbook.md#3', 'documents/handbook.md#4']) said.push(await turn.call('read_package', { paths: [path] }))
+      said.push(await turn.call('read_package', { paths: ['documents/handbook.md', 'documents/handbook.md#2'] }))
+      turn.done()
+    })
+    const [first, second, third, beyond, both] = said.map(({ text }) => text)
+    expect(first).toStartWith('documents/handbook.md, part 1 of 3\n')
+    expect(first).toEndWith('\nIt goes on in documents/handbook.md#2.')
+    expect(lines.filter((line) => ![first, second, third].some((text) => text!.includes(`${line}\n`)))).toEqual([])
+    expect(third).not.toContain('It goes on')
+    expect(beyond).toBe('documents/handbook.md#4: this document has 3 parts.')
+    expect(both).toContain('Ask for them in another call:\n- documents/handbook.md#2')
+  })
+
   test('hears what was said before, and what the person did with a draft', async () => {
     const id = await world.project()
     const { chatId } = await world.ask(editor, id, 'Give the first step a better name.', drafting([TITLE]))

@@ -1,0 +1,9 @@
+id: two-orders-wait
+title: Two orders of two customers wait, and the planner buys elsewhere
+workflow: delay
+input: { messageId: d-1, agreed: 2027-02-01, message: "Dear customer, we are sorry: a machine of ours is broken, and your valves V-7 will not arrive before 22 February. Kind regards, Alder Metal" }
+answers:
+  - { step: ask-planner, by: role:planner, value: { decision: elsewhere }, after: 1h }
+expect:
+  result: buy-elsewhere
+  output: ["not is_missing(${output.orders}) and ${output.orders} == '7001, 7002'", "not is_missing(${output.customers}) and ${output.customers} == 'Harbour Works, Northern Mills'", "not is_missing(${output.days}) and ${output.days} == 21"]

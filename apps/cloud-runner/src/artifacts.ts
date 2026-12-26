@@ -44,7 +44,7 @@ import type { ThumbnailCapture, ThumbnailOutcome } from '@nexgile/server-core/ar
 import { ThumbnailQueue } from '@nexgile/server-core/artifacts/capture/thumbnail-queue'
 import type { ArtifactVisualExporter } from '@nexgile/server-core/artifacts/export'
 import type { ArtifactRenderChecker } from '@nexgile/server-core/artifacts/render-check'
-import { notifyArtifactThumbnail, setArtifactRenderChecker, setArtifactThumbnailer, setArtifactVisualExporter } from '@nexgile/server-core/handlers/rpc/artifacts'
+import { notifyArtifactThumbnail, notifyPagePoster, setArtifactRenderChecker, setArtifactThumbnailer, setArtifactVisualExporter } from '@nexgile/server-core/handlers/rpc/artifacts'
 import type { RpcServer } from '@nexgile/server-core/transport'
 import { runtimeMaxMessageBytes } from '@nexgile/shared/protocol/message-limits'
 import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
@@ -213,7 +213,10 @@ export function installRunnerArtifactHosts(sessions: ArtifactHostSessions, seale
     queue: thumbnails,
     capture: timedCapture,
     onOutcome,
-    onCaptured: ({ workspaceRootPath, slug }) => sessions.notifyConfigFileChange(workspaceRootPath, `artifacts/${slug}/page.json`),
+    onCaptured: (req) => {
+      sessions.notifyConfigFileChange(req.workspaceRootPath, `artifacts/${req.slug}/page.json`)
+      void notifyPagePoster(req)
+    },
   })
   sessions.setPageThumbnailer((req) => pageThumbnailer.enqueue(req))
   const artifactThumbnailer = new ArtifactThumbnailer({

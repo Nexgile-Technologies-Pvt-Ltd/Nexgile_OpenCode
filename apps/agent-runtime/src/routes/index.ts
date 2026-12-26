@@ -11,6 +11,7 @@ import { healthRoutes } from './health.ts'
 import { identityRoutes } from './identities.ts'
 import { inboxRoutes } from './inbox.ts'
 import { meRoutes } from './me.ts'
+import { memoryRoutes } from './memory.ts'
 import { myConnectionRoutes } from './my-connections.ts'
 import { pageRoutes } from './pages.ts'
 import { peopleRoutes } from './people.ts'
@@ -47,6 +48,7 @@ export const ROUTES: readonly Route[] = [
   ...studioRoutes,
   ...sourceRoutes,
   ...pageRoutes,
+  ...memoryRoutes,
   ...toolRoutes,
   ...startRoutes,
   ...runRoutes,

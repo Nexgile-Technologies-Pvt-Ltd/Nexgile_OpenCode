@@ -13,6 +13,7 @@ import { Download, GitPullRequestArrow } from 'lucide-react'
 import { formatNumber } from '../../format'
 import { PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
 import { saveBlobAs } from '../../settings/audit-export'
+import { useFlag } from '../../shell/flags'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -132,6 +133,17 @@ export function UrgentFixesBeside({ fixes, at }: { fixes: readonly ChangeRequest
   )
 }
 
+/**
+ * Whether reopening needs a request, as it holds now. While the kill switch is off the page is still read at its address,
+ * and reopening asks for no request then: it says that, not the project's setting.
+ */
+export function RequiredNote({ required, hasFrozen, on }: { required: boolean; hasFrozen: boolean; on: boolean }) {
+  const { t } = useTranslation()
+  if (!on) return <p className="max-w-3xl text-label-sm font-medium" data-change-off="">{t('specs.changes.offNote')}</p>
+  if (!required) return null
+  return <p className="max-w-3xl text-label-sm font-medium" data-change-required-on="">{t(hasFrozen ? 'specs.changes.requiredOn' : 'specs.changes.requiredLater')}</p>
+}
+
 type List = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; value: ChangeRequestList; loadingMore: boolean; moreError: unknown }
 
 const searchNow = () => (typeof window === 'undefined' ? '' : window.location.search)
@@ -145,6 +157,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
   const [said, setSaid] = useState('')
   const csv = useOneAction(changeProblem)
   const reads = useRef(0)
+  const on = useFlag('specs.change_requests', org.orgId)
   const at: Place = { orgSlug: org.slug, projectKey: project.key }
 
   const read = useCallback(
@@ -203,7 +216,7 @@ function Changes({ org, project, client }: { org: CurrentOrg; project: SpecProje
           <div className="flex min-w-0 flex-1 basis-80 flex-col gap-1">
             <h2 id={`${id}-title`} className="text-xl font-semibold tracking-tight">{t('specs.changes.title')}</h2>
             <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.changes.intro')}</p>
-            {value?.settings.required && <p className="max-w-3xl text-label-sm font-medium" data-change-required-on="">{t(value.hasFrozen ? 'specs.changes.requiredOn' : 'specs.changes.requiredLater')}</p>}
+            {value && <RequiredNote required={value.settings.required} hasFrozen={value.hasFrozen} on={on} />}
           </div>
           {value && (
             <div className="flex min-w-0 flex-wrap gap-2">

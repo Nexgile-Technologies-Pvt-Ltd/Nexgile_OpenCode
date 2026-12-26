@@ -1,0 +1,95 @@
+id: contract
+title: Check a contract
+time_zone: Europe/Berlin
+case:
+  key: ${input.contractId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    contractId: { type: string, minLength: 1, maxLength: 80, title: Number of the contract }
+    contract: { type: string, minLength: 1, maxLength: 200000, title: The text of the contract }
+  required: [contractId, contract]
+steps:
+  - id: find
+    title: Find the five points
+    kind: agent
+    agent: clause-finder
+    with: { contract: "${input.contract}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: points
+    title: Look at each point
+    kind: each
+    items: ${steps.find.output.points}
+    at_once: 5
+    max: 20
+    steps:
+      - { id: quote, title: Does the quote stand there?, kind: rule, rule: quote-stands, with: { contract: "${input.contract}", word: "${item.word}", quote: "${item.quote}" } }
+      - { id: fits, title: Does it fit our rules?, kind: rule, rule: point-fits, with: { point: "${item.point}", word: "${item.word}", number: "${item.number}", stands: "${steps.quote.output.stands}" } }
+    output: { point: "${item.point}", verdict: "${steps.fits.output.verdict}", why: "${steps.fits.output.why}", quote: "${item.quote}" }
+  - id: together
+    title: Put them together
+    kind: rule
+    rule: sum-up
+    with: { points: "${steps.points.output}" }
+  - id: result
+    title: What is the result?
+    kind: choose
+    branches:
+      - id: missing
+        title: A point is missing
+        when: not ${steps.together.output.all_there}
+        steps:
+          - { id: read-again, title: A lawyer reads the contract, kind: end, result: to-a-lawyer, message: "Not every point of ${input.contractId} was found. A lawyer reads the whole contract." }
+      - id: fits
+        title: Everything fits
+        when: ${steps.together.output.for_lawyer} == '' and ${steps.together.output.to_talk} == ''
+        steps:
+          - { id: can-sign, title: It fits our rules, kind: end, result: fits, message: "The contract ${input.contractId} fits our rules in all five points." }
+      - id: talk
+        title: Somebody talks about it again
+        when: ${steps.together.output.for_lawyer} == ''
+        steps:
+          - { id: talk-again, title: Talk about it again, kind: end, result: talk-again, message: "Talk with the supplier of ${input.contractId} about: ${steps.together.output.to_talk}." }
+    otherwise: { steps: [] }
+  - id: ask-lawyer
+    title: Ask a lawyer
+    kind: ask
+    to: role:lawyer
+    question: "Contract ${input.contractId}: please look at ${steps.together.output.for_lawyer}. May we sign it?"
+    form:
+      - id: decision
+        label: May we sign it?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: "Yes, as it is" }
+          - { value: "no", label: "No, it has to change" }
+      - { id: note, label: What has to change?, kind: text, max_length: 2000 }
+    deadline: 3d
+    stand_in: role:legal-lead
+    give_up: 14d
+    on_failure:
+      steps:
+        - { id: open, title: Nobody has looked, kind: end, result: open, message: "No lawyer has looked at ${input.contractId} yet." }
+      then: stop
+  - id: said
+    title: What the lawyer said
+    kind: choose
+    branches:
+      - id: said-yes
+        title: "Yes"
+        when: ${steps.ask-lawyer.output.decision} == 'yes'
+        steps:
+          - { id: lawyer-agrees, title: The lawyer agrees, kind: end, result: lawyer-agrees, message: "The lawyer agrees with ${input.contractId} as it is." }
+    otherwise:
+      steps:
+        - { id: has-to-change, title: It has to change, kind: end, result: has-to-change, message: "The contract ${input.contractId} has to change before we sign it." }
+output:
+  points: ${steps.points.output}
+  for_lawyer: ${steps.together.output.for_lawyer}
+  to_talk: ${steps.together.output.to_talk}
+deadline: 21d
+budget: { money: { amount: "0.70", currency: EUR } }

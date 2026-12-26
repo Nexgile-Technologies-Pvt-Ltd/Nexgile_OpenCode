@@ -107,26 +107,59 @@ export const whiteboardContentSchema = z.object({
 
 export type WhiteboardParseResult = { ok: true; content: WhiteboardContent; laidOut?: boolean } | { ok: false; error: string }
 
-function withSize(node: z.output<typeof nodeSchema>): WhiteboardNode {
-  const fallback = WHITEBOARD_DEFAULT_SIZE[node.kind]
-  const { w = fallback.w, h = fallback.h, ...rest } = node
-  // A text has no border that shows it goes on: it is never lower than its words
-  return { ...rest, w, h: node.kind === 'text' ? Math.max(h, textHeight(node.text, w)) : h }
+/** What a node's words need to know about it. */
+type Worded = Pick<WhiteboardNode, 'kind' | 'text' | 'w' | 'shape'>
+
+/** Room left and right of a node's words: more in an ellipse and a diamond, whose corners are cut away. */
+export function whiteboardTextInset(node: Omit<Worded, 'text'>): number {
+  if (node.kind === 'frame') return 12
+  const cut = node.kind !== 'shape' ? 0 : node.shape === 'diamond' ? 1 / 4 : node.shape === 'ellipse' ? (1 - Math.SQRT1_2) / 2 : 0
+  return Math.max(10, node.w * cut)
 }
 
-/** About how high `text` is in a text node of width `w`: 18 px letters, 10 px around them. */
-function textHeight(text: string, w: number): number {
-  const perLine = Math.max(1, Math.floor((w - 20) / 9.2))
-  const lines = text.split('\n').reduce((sum, line) => {
+/** About how high a node must be to show all its words: 18 px letters in a text, 15 px in a sticky or a shape. */
+function wordsHeight(node: Worded): number {
+  if (!node.text || node.kind === 'frame') return 0
+  const [letter, line] = node.kind === 'text' ? [9.2, 25] : [8.6, 21]
+  const lines = lineCount(node.text, Math.max(1, Math.floor((node.w - 2 * whiteboardTextInset(node)) / letter)))
+  // The middle of an ellipse and of a diamond is as wide as the words only for a part of the height
+  const share = node.kind !== 'shape' ? 1 : node.shape === 'diamond' ? 1 / 2 : node.shape === 'ellipse' ? Math.SQRT1_2 : 1
+  return Math.ceil((lines * line) / share) + 20
+}
+
+function lineCount(text: string, perLine: number): number {
+  return text.split('\n').reduce((sum, line) => {
     let [rows, used] = [1, 0]
     for (const word of line.split(' ')) {
-      if (used > 0 && used + 1 + word.length > perLine) [rows, used] = [rows + 1, 0]
-      rows += Math.max(0, Math.ceil(word.length / perLine) - 1)
-      used += (used > 0 ? 1 : 0) + Math.min(word.length, perLine)
+      // Chinese, Japanese and Korean letters and pictures take the room of two others
+      const length = [...word].reduce((width, letter) => width + (/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]|\p{Extended_Pictographic}/u.test(letter) ? 2 : 1), 0)
+      if (used > 0 && used + 1 + length > perLine) [rows, used] = [rows + 1, 0]
+      rows += Math.max(0, Math.ceil(length / perLine) - 1)
+      used += (used > 0 ? 1 : 0) + Math.min(length, perLine)
     }
     return sum + rows
   }, 0)
-  return text ? lines * 25 + 20 : 0
+}
+
+/** The node, higher when its words need it: after its text changed. */
+export function withRoomForWords<T extends WhiteboardNode>(node: T): T {
+  const h = wordsHeight(node)
+  return h > node.h ? { ...node, h } : node
+}
+
+/** A long text gets a wider sticky or shape before it gets a tower. */
+const WIDEST_DEFAULT = 400
+
+function withSize(node: z.output<typeof nodeSchema>): WhiteboardNode {
+  const fallback = WHITEBOARD_DEFAULT_SIZE[node.kind]
+  const { w: givenW, h: givenH, ...rest } = node
+  let w = givenW ?? fallback.w
+  if (givenW === undefined && givenH === undefined && (node.kind === 'sticky' || node.kind === 'shape')) {
+    while (w < WIDEST_DEFAULT && wordsHeight({ ...rest, w }) > w * 1.25) w += 40
+  }
+  const sized = { ...rest, w, h: givenH ?? fallback.h }
+  // A text has no border that shows it goes on: it is never lower than its words, whatever somebody asked for
+  return givenH === undefined || node.kind === 'text' ? withRoomForWords(sized) : sized
 }
 
 /** A sticky colour for the guide's `tone` words (good, problem, idea …); unknown tones get none. */
@@ -372,11 +405,38 @@ function stackedRoutes(from: Box, to: Box, turn: EdgeTurn): Point[][] {
   return sideRoutes(turned(from), turned(to), turn).map((route) => route.map(({ x, y }) => ({ x: y, y: x })))
 }
 
+/** How far from a box a line runs that goes around it: half the room between two boxes of a layout. */
+const AROUND = 24
+
+/**
+ * Ways from the top of `from` to the top of `to`, or from bottom to bottom, over or under what
+ * stands between them: the boxes `inWay` alone, else every box between the two.
+ */
+function routesAround(from: Box, to: Box, inWay: readonly Box[], others: readonly Box[]): Point[][] {
+  const [a, b] = [from.x + from.w / 2, to.x + to.w / 2]
+  const between = others.filter((box) => box.x < Math.max(a, b) && box.x + box.w > Math.min(a, b))
+  return [inWay, between].flatMap((boxes) => {
+    const all = [from, to, ...boxes]
+    const over = Math.min(...all.map((box) => box.y)) - AROUND
+    const under = Math.max(...all.map((box) => box.y + box.h)) + AROUND
+    return [
+      [{ x: a, y: from.y }, { x: a, y: over }, { x: b, y: over }, { x: b, y: to.y }],
+      [{ x: a, y: from.y + from.h }, { x: a, y: under }, { x: b, y: under }, { x: b, y: to.y + to.h }],
+    ]
+  })
+}
+
+/** The same left and right of the boxes between, for two that stand one above the other. */
+function stackedRoutesAround(from: Box, to: Box, inWay: readonly Box[], others: readonly Box[]): Point[][] {
+  const turned = (box: Box): Box => ({ x: box.y, y: box.x, w: box.h, h: box.w })
+  return routesAround(turned(from), turned(to), inWay.map(turned), others.map(turned)).map((route) => route.map(({ x, y }) => ({ x: y, y: x })))
+}
+
 /**
  * The points an edge is drawn through, from the side of `from` to the side of `to`: straight
  * when the boxes line up, else one elbow at the middle (horizontal first when they sit side by
  * side, vertical first when one is above the other). When that runs through one of `others`, the
- * way through the fewest of them: a line behind a box looks like an arrow of that box. Recomputed
+ * way through the fewest of them, or around them: a line behind a box looks like an arrow of that box. Recomputed
  * from the boxes on every draw, so an edge stays attached when a node moves.
  */
 export function edgeRoute(from: Box, to: Box, others: readonly Box[] = [], turn: EdgeTurn = 'middle'): Point[] {
@@ -394,6 +454,12 @@ export function edgeRoute(from: Box, to: Box, others: readonly Box[] = [], turn:
   let best = routes[0]!
   let fewest = Infinity
   for (const route of routes) {
+    const crossed = boxesCrossed(route, others)
+    if (crossed < fewest) [best, fewest] = [route, crossed]
+    if (crossed === 0) return best
+  }
+  const inWay = others.filter((box) => boxesCrossed(best, [box]) > 0)
+  for (const route of [...(sideBySide ? routesAround(from, to, inWay, others) : []), ...(stacked ? stackedRoutesAround(from, to, inWay, others) : [])]) {
     const crossed = boxesCrossed(route, others)
     if (crossed < fewest) [best, fewest] = [route, crossed]
     if (crossed === 0) break
@@ -767,7 +833,8 @@ export function applyWhiteboardEdits(content: WhiteboardContent, edits: readonly
       case 'update_node': {
         const i = nodes.findIndex((n) => n.id === edit.id)
         if (i < 0) return { ok: false, error: `no node "${edit.id}"` }
-        nodes[i] = { ...nodes[i]!, ...Object.fromEntries(Object.entries(edit.set).filter(([, v]) => v !== undefined)) }
+        const next = { ...nodes[i]!, ...Object.fromEntries(Object.entries(edit.set).filter(([, v]) => v !== undefined)) }
+        nodes[i] = edit.set.text !== undefined && edit.set.h === undefined ? withRoomForWords(next) : next
         changed.add(edit.id)
         break
       }

@@ -4,9 +4,9 @@ import { PACKAGE_PARTS, filePath, toolOf, type ActionCall, type ConnectionKind, 
 import { HERE, listed, type Add } from './finding.ts'
 import type { Known } from './known.ts'
 
-type FilePart = 'agents' | 'workflows' | 'objects' | 'reads' | 'rules' | 'actions' | 'skills'
+type FilePart = 'agents' | 'workflows' | 'objects' | 'links' | 'reads' | 'rules' | 'actions' | 'skills'
 
-const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill' }
+const WORDS: Record<FilePart, string> = { agents: 'agent', workflows: 'workflow', objects: 'object', links: 'link', reads: 'read', rules: 'rule', actions: 'action', skills: 'skill' }
 const OF_TOOL = { read: 'reads', action: 'actions', rule: 'rules', object: 'objects' } as const
 
 const a = (word: string) => `${/^[aeio]/.test(word) ? 'an' : 'a'} ${word}`
@@ -162,6 +162,7 @@ export function checkNames(known: Known, add: Add): void {
     if (test.workflow !== undefined) file(from, ['workflow'], 'workflows', test.workflow)
     if (test.agent !== undefined) file(from, ['agent'], 'agents', test.agent)
     if (test.rule !== undefined) file(from, ['rule'], 'rules', test.rule)
+    test.memory?.forEach(({ agent }, index) => file(from, ['memory', index, 'agent'], 'agents', agent))
     if (test.action !== undefined) file(from, ['action'], 'actions', test.action)
     const { systems, actions, output, judge, result, state } = test.expect
     systems?.forEach(({ read }, index) => file(from, ['expect', 'systems', index, 'read'], 'reads', read))
@@ -243,6 +244,7 @@ function kindsFor(call: ReadCall | ActionCall): ConnectionKind[] {
   if ('tool' in call) return ['mcp']
   if ('function' in call) return ['worker']
   if ('search' in call) return ['documents', 'sharepoint']
+  if ('facts' in call) return ['documents']
   if ('change' in call) return ['servicenow']
   if ('query' in call) return ['sql']
   return ['sql', 'servicenow']
@@ -255,5 +257,5 @@ const CALL_OF: Record<ConnectionKind, string> = {
   sharepoint: '"search"',
   servicenow: '"table" with "columns" for a read, or with "change" and "values" for an action,',
   worker: '"function" and "version"',
-  documents: '"search"',
+  documents: '"search" or "facts"',
 }

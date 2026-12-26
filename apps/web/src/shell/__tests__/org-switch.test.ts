@@ -14,9 +14,9 @@ describe('orgSwitchPath', () => {
     expect(orgSwitchPath('/o/acme-dev/specs/NEX/settings/members', 'beta')).toBe('/o/beta/specs')
   })
 
-  test('from anywhere else: the Agents home', () => {
+  test('from anywhere else: the destination organisation chooses its last available product', () => {
     for (const path of ['/', '/o/acme-dev/agents', '/o/acme-dev/settings/members', '/account', '/o/acme-dev/specsheet', '/specs']) {
-      expect(orgSwitchPath(path, 'beta')).toBe('/o/beta/agents')
+      expect(orgSwitchPath(path, 'beta')).toBe('/o/beta')
     }
   })
 

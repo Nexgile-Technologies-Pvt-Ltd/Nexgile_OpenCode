@@ -85,6 +85,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       if (where === 'model') return models(here)
       if (/^(?:tools|knows|team\.tools)\.\*$/.test(where)) return tools(here)
       if (where === 'skills.*') return things(here, 'skills')
+      if (where === 'memory.about') return fieldsOf(at(file, ['input']))
       if (where === 'team.helpers.*.agent') return things(here, 'agents').filter(({ name }) => name !== here.id)
       return where === 'team.helpers.*.hands_over.*' ? things(here, 'objects') : null
     case 'workflows': {
@@ -100,6 +101,11 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
     }
     case 'objects':
       return where === 'key.*' ? Object.entries(fieldsAt(file, ['fields'])).map(([name, value]) => ({ name, ...(isFields(value) && about(value)) })).filter(({ name }) => !listAt(file, ['key']).includes(name)) : null
+    case 'facts': {
+      if (path.length === 3 && path[0] === 'things' && last === 'kind') return things(here, 'objects')
+      if (where === 'facts.*.link') return things(here, 'links')
+      return where === 'facts.*.from' || where === 'facts.*.to' ? Object.entries(fieldsAt(file, ['things'])).map(([name, value]) => ({ name, ...(isFields(value) && textAt(value, ['name']) !== '' && { title: textAt(value, ['name']) }) })) : null
+    }
     case 'models': return path.length === 3 && last === 'reserve' ? models(here).filter(({ name }) => name !== path[1]) : null
     case 'reads':
       return where === 'object' ? things(here, 'objects') : where === 'connection' ? connections(here) : null
@@ -119,6 +125,7 @@ export function namesAt(here: Here, path: ProblemPath): Name[] | null {
       return where === 'when.field' ? fieldsOfObject(here, textAt(file, ['from', 'object'])) : null
     case 'tests': {
       if (path.length === 1 && ['workflow', 'agent', 'rule', 'action'].includes(String(last))) return things(here, PART_OF[last!]!)
+      if (where === 'memory.*.agent') return things(here, 'agents').filter(({ name }) => isFields(at(here.value('agents', name), ['memory'])))
       if (where === 'expect.systems.*.read') return things(here, 'reads')
       if (where === 'expect.actions.*.action') return things(here, 'actions')
       if (where === 'faults.*.connection' || where === 'expect.other_changes.*.connection') return connections(here)

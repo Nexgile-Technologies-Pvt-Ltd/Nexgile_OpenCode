@@ -1,0 +1,8 @@
+id: nobody-decides
+title: Nobody decides within two days
+workflow: delay
+input: { messageId: d-4, agreed: 2027-02-01, message: "The motor M-3 is delayed, new date: 15 February 2027. Birch Motors" }
+answers:
+  - { step: ask-planner, answer: none }
+expect:
+  result: open

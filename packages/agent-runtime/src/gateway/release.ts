@@ -92,7 +92,7 @@ export class PreparedRelease {
 
   constructor(private readonly pkg: AgentPackage) {
     this.name = pkg.manifest.name
-    this.ownDocuments = createOwnDocuments(pkg.documents)
+    this.ownDocuments = createOwnDocuments(pkg)
     this.ownConnections = Object.entries(pkg.connections?.connections ?? {}).flatMap(([name, { kind }]) => (kind === OWN_DOCUMENTS ? [name] : []))
   }
 

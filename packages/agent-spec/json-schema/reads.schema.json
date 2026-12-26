@@ -390,6 +390,41 @@
         {
           "type": "object",
           "properties": {
+            "facts": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "The name of a thing: \"${input.thing}\"."
+            },
+            "to": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 10000,
+              "description": "The name of another thing. Then the answer is the shortest way from one to the other."
+            },
+            "steps": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4,
+              "description": "How many links it goes from the thing: 1 gives only what is joined to it directly."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200,
+              "description": "The most facts."
+            }
+          },
+          "required": [
+            "facts",
+            "steps",
+            "limit"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
             "function": {
               "type": "string",
               "minLength": 1,

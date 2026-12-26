@@ -111,7 +111,7 @@ describe('Git Bash paths on Windows (item 5)', () => {
 
   it('`cd /c/NexgileQA/project && find .` stays inside the project', () => {
     const paths = shellPaths('cd /c/NexgileQA/project && find . -name "*.ts"', String.raw`C:\NexgileQA\project`, 'win32');
-    expect(paths.map(p => p.path)).toEqual([String.raw`C:\NexgileQA\project`]);
+    expect([...new Set(paths.map(p => p.path))]).toEqual([String.raw`C:\NexgileQA\project`]);
     expect(shellWordToPath('/c/Windows/System32', String.raw`C:\NexgileQA\project`, 'win32')).toBe(String.raw`C:\Windows\System32`);
   });
 

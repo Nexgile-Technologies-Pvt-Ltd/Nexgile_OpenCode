@@ -32,6 +32,14 @@ export const PACKAGE_LIMITS = {
   /** Documents that agents search, and the characters of one of them: about 300 pages. */
   documents: 500,
   documentBody: 900_000,
+  /** Facts of all documents together, and those of one of them. Its things are as many at the most. */
+  facts: 10_000,
+  factsOfDocument: 2_000,
+  /** Other names of one thing. */
+  otherNames: 20,
+  /** What one read of the facts gives, and how many links it goes from one thing to another. */
+  factsOfRead: 200,
+  factSteps: 4,
   tests: 1_000,
 
   /** Characters of an id. */
@@ -94,6 +102,9 @@ export const PACKAGE_LIMITS = {
   expectations: 100,
   /** Characters of one text that a test brings along: a document with which it begins, a file that a person gives, a text of its input. */
   documentText: 100_000,
+  /** The longest text that an agent remembers as one entry, and the most entries about one subject. */
+  memoryText: 2_000,
+  memoryEntries: 200,
   /** The longest duration, in days. */
   days: 3_650,
   /** The longest time for the answer of a person, in days. The shortest is a minute. */

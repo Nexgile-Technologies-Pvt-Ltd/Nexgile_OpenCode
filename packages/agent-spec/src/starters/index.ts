@@ -173,6 +173,10 @@ description: Write here when an agent should read this.
 
 Write here what an agent has to know.
 `,
+  facts: ({ id }) => `id: ${id}
+things: {}
+facts: []
+`,
   documents: ({ id, title }) => `---
 id: ${id}
 title: ${title}

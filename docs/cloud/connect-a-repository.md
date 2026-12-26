@@ -37,6 +37,13 @@ In a personal space, choose **Connect GitHub** on **New workspace** or in **Sett
 If GitHub shows **Configure** beside your own account, choose **Connect my existing personal installation**.
 Authorize Nexgile on GitHub if asked. Nexgile checks the owner and syncs the repositories you already selected.
 
+In a team, an owner or admin can choose **Connect existing GitHub App** on **New workspace** or in
+**Settings → Git**. Enter the exact GitHub username or organisation login beside **Configure**.
+Review the installation's repository access first. The team gets access to every repository the installation
+covers, including private ones. Choose **Continue to GitHub** and sign in as that user or a GitHub organisation
+owner. Nexgile returns to the team's Git page and syncs its repositories. An installation already attached to
+another space stays there.
+
 For a new installation, follow these steps.
 
 1. Choose **Install the Nexgile GitHub App**. Your browser goes to GitHub.

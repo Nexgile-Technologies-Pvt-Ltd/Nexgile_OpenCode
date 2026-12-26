@@ -55,8 +55,11 @@ import {
   lockOrgLimits,
   lockWorkspace,
   orgSuspended,
+  PERSONAL_CREATED,
+  personalWorkspaceId,
   repositoriesOf,
   setDesiredState,
+  transition,
   updateWorkspace,
   workspaceView,
   type WorkspaceChanges,
@@ -81,9 +84,10 @@ const WRITES: RateLimitRule = { key: 'user', limit: 60, windowSeconds: 60 }
 
 const iso = (d: Date) => d.toISOString()
 
-export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel) {
+export function workspaceJson(v: WorkspaceView, myAccess: WorkspaceAccessLevel, canRun = false) {
   return {
     id: v.id,
+    ...(v.personal ? { cowork: { canRun } } : {}),
     name: v.name,
     kind: v.kind,
     state: v.state,
@@ -173,6 +177,14 @@ export function workspaceHandlers(deps: AppDeps): {
   'workspaces.transfer': HandlerDef<Routes['workspaces.transfer']>
 } {
   const runners = (): RunnerServices => deps.runners
+  const coworkEnabled = () => !!(runners().provider || runners().config.sharedFly)
+  // Only the signed-in owner of a private, repo-free reservation can use
+  // the local API to request work from staging. It has no provider credentials.
+  const requireRunner = (ctx: RequestContext, view: WorkspaceView) => {
+    if (runners().config.sharedFly && ctx.principal.kind === 'user' && view.personal &&
+        view.myAccess === 'owner' && view.ownerUserId === ctx.principal.userId && !view.repositories.length) return
+    runners().require()
+  }
 
   const rateLimited = (route: string, resetAt: number) => {
     const retryAfter = Math.max(1, Math.ceil((resetAt - deps.now()) / 1000))
@@ -192,7 +204,7 @@ export function workspaceHandlers(deps: AppDeps): {
   const reread = async (tx: OrgTx, ctx: RequestContext, workspaceId: string, access: WorkspaceAccessLevel) => {
     const view = await workspaceView(tx, workspaceId, actorOf(ctx).userId, roleOf(ctx))
     if (!view) throw new ApiError('not_found')
-    return workspaceJson(view, view.myAccess ?? access)
+    return workspaceJson(view, view.myAccess ?? access, coworkEnabled())
   }
 
   const startStopLimit = async (workspaceId: string) => {
@@ -216,7 +228,9 @@ export function workspaceHandlers(deps: AppDeps): {
       rateLimit: CREATES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const { provider } = runners().require()
+        const personal = body.personal === true
+        if (personal && ctx.principal.kind !== 'user') throw new ApiError('forbidden')
+        const provider = personal ? runners().provider : runners().require().provider
         const actor = actorOf(ctx)
         const limits = runners().config
         await createLimit(params.orgId)
@@ -241,10 +255,15 @@ export function workspaceHandlers(deps: AppDeps): {
             await lockOrgLimits(tx)
             // A suspension that committed since the route's authorization (it takes this lock first, OPS-13).
             if (await orgSuspended(tx)) throw new ApiError('org_suspended')
-            await runners().quota.beforeCreate(tx, body.resourceClass)
-            // A new workspace starts at once: the environment's cap too (OPS-13).
-            await checkCapacity(tx, limits.maxRunningRunners, deps.metrics.capacityRejected)
+            if (personal) {
+              const existing = await personalWorkspaceId(tx, actor.userId)
+              if (existing) return reread(tx, ctx, existing, 'owner')
+            }
+            await runners().quota.beforeCreate(tx, body.resourceClass, !personal)
+            // A personal workspace starts through the normal start checks on first use.
+            if (!personal) await checkCapacity(tx, limits.maxRunningRunners, deps.metrics.capacityRejected)
             const at = new Date(deps.now())
+            const reason = personal ? PERSONAL_CREATED : 'created'
             await insertWorkspace(tx, {
               id,
               name: body.name,
@@ -254,13 +273,14 @@ export function workspaceHandlers(deps: AppDeps): {
               resourceClass: body.resourceClass,
               idleStopMinutes: body.idleStopMinutes,
               timeZone: body.timeZone,
-              provider: provider.name,
+              provider: provider?.name ?? 'unassigned',
+              initiallyStopped: personal,
               repositoryIds: body.repositoryIds.map((r) => r.toLowerCase()),
               ownerAccess: true,
-              desiredReason: 'created',
+              desiredReason: reason,
               at,
             })
-            await insertEvent(tx, id, null, 'pending', 'created', { type: 'user', id: actor.userId }, at)
+            await insertEvent(tx, id, null, personal ? 'stopped' : 'pending', reason, { type: 'user', id: actor.userId }, at)
             await deps.auditSink.record(
               {
                 ...auditEvent(ctx, params.orgId, id),
@@ -273,7 +293,7 @@ export function workspaceHandlers(deps: AppDeps): {
           },
           { userId: actor.userId, name: 'workspaces.create' },
         )
-        await runners().kick(params.orgId, id)
+        if (!personal) await runners().kick(params.orgId, id)
         return new WithStatus(201, { workspace })
       },
     },
@@ -289,7 +309,7 @@ export function workspaceHandlers(deps: AppDeps): {
         }
         const page = await listWorkspaceViews(tx, { kind: query.kind, viewerId: actorOf(ctx).userId, orgRole: role, limit: query.limit, cursor: decodeCursor(query.cursor) })
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { items: page.items.filter((v) => v.myAccess !== null).map((v) => workspaceJson(v, v.myAccess as WorkspaceAccessLevel)), nextCursor: page.nextCursor }
+        return { items: page.items.filter((v) => v.myAccess !== null).map((v) => workspaceJson(v, v.myAccess as WorkspaceAccessLevel, coworkEnabled())), nextCursor: page.nextCursor }
       },
     },
 
@@ -303,7 +323,7 @@ export function workspaceHandlers(deps: AppDeps): {
         if (!view) throw new ApiError('not_found')
         const access = allowed(view, 'any')
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return { workspace: workspaceJson(view, access) }
+        return { workspace: workspaceJson(view, access, coworkEnabled()) }
       },
     },
 
@@ -362,13 +382,13 @@ export function workspaceHandlers(deps: AppDeps): {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        runners().require()
         const actor = actorOf(ctx)
         const workspace = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
             const { ws, view } = await locked(tx, ctx, params.workspaceId)
             const access = allowed(view, 'any')
+            requireRunner(ctx, view)
             await startStopLimit(ws.id)
             let changed: boolean
             try {
@@ -376,6 +396,11 @@ export function workspaceHandlers(deps: AppDeps): {
             } catch (err) {
               if (err instanceof WorkspaceUnavailableError) throw err.reason === 'owner_left' ? ownerLeftConflict() : deletedConflict()
               throw err
+            }
+            // Start from the standard provisioning path exactly once. A worker
+            // on an earlier release also creates the volume and protector key.
+            if (changed && view.personal && ws.state === 'stopped' && !ws.volumeRef && !ws.providerRef) {
+              await transition(tx, ws, 'pending', 'api_start', { type: 'user', id: actor.userId }, new Date(deps.now()))
             }
             if (changed) await deps.auditSink.record({ ...auditEvent(ctx, params.orgId, ws.id), action: 'workspace.started', details: { reason: 'api_start', from_state: ws.state } }, tx)
             return reread(tx, ctx, ws.id, access)
@@ -392,13 +417,13 @@ export function workspaceHandlers(deps: AppDeps): {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params }) {
-        runners().require()
         const actor = actorOf(ctx)
         const workspace = await deps.db.withOrg(
           params.orgId,
           async (tx) => {
             const { ws, view } = await locked(tx, ctx, params.workspaceId)
             const access = allowed(view, 'operate')
+            requireRunner(ctx, view)
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
             await startStopLimit(ws.id)
             if (await runners().requestStop(tx, ws, 'api_stop')) {
@@ -501,6 +526,7 @@ export function workspaceHandlers(deps: AppDeps): {
             allowed(view, 'any')
             if (isAgentWorkspace(ws.kind)) throw agentConflict(ws.kind)
             ownerOnly(view)
+            if (view.personal) throw new ApiError('forbidden', 'Personal workspaces cannot be shared.')
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()
             if (userId === ws.ownerUserId) throw new ApiError('conflict', "The owner's access cannot be changed.", { details: { reason: 'owner' } })
             if (!orgRole) throw notMember()
@@ -570,6 +596,7 @@ export function workspaceHandlers(deps: AppDeps): {
             const orgRole = await lockMembership(tx, toUserId)
             const { ws, view } = await locked(tx, ctx, params.workspaceId)
             const access = allowed(view, 'own')
+            if (view.personal) throw new ApiError('forbidden', 'Personal workspaces cannot be transferred.')
             if (ws.kind === 'studio_agent') throw new ApiError('conflict', "The workspace of Studio's assistant belongs to an owner of the organisation, and changes with them.", { details: { reason: 'studio_agent' } })
             if (ws.kind === 'specs_agent') throw new ApiError('conflict', "A project agent's workspace changes owner with its spec project.", { details: { reason: 'specs_agent' } })
             if (ws.desiredState === 'deleted' || ws.state === 'deleting') throw deletedConflict()

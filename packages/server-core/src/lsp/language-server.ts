@@ -150,6 +150,10 @@ export class LanguageServer {
   private sync = { kind: SYNC_NONE, openClose: false, save: false }
   /** Documents the server has been told about (uri → version sent) */
   private readonly opened = new Map<string, number>()
+  /** Documents it has open for a question only (their uris): no editor shows them */
+  private readonly lent = new Set<string>()
+  /** The paths of all that were lent, whose problems nobody asked for; the editor may open one later */
+  private readonly onceLent = new Set<string>()
   /** Files with diagnostics, so they can be cleared when the server stops */
   private readonly withDiagnostics = new Set<string>()
   private starting: Promise<void> | null = null
@@ -281,10 +285,25 @@ export class LanguageServer {
   open(document: OpenDocument): void {
     if (this.state !== 'running' || !this.connection || this.opened.has(document.uri)) return
     this.opened.set(document.uri, document.version)
+    this.onceLent.delete(uriToPath(document.uri) ?? document.path)
+    if (this.lent.delete(document.uri)) {
+      // It has the file open already, with the text on disk
+      this.change(document, [{ text: document.text }])
+      return
+    }
+    this.notifyOpen(document)
+  }
+
+  private notifyOpen(document: OpenDocument): void {
     if (!this.sync.openClose && this.sync.kind === SYNC_NONE) return
-    this.connection.notify('textDocument/didOpen', {
+    this.connection?.notify('textDocument/didOpen', {
       textDocument: { uri: document.uri, languageId: lspLanguageId(document.languageId, document.path), version: document.version, text: document.text },
     })
+  }
+
+  private notifyClose(uri: string): void {
+    if (!this.sync.openClose && this.sync.kind === SYNC_NONE) return
+    this.connection?.notify('textDocument/didClose', { textDocument: { uri } })
   }
 
   change(document: OpenDocument, changes: readonly LspContentChange[]): void {
@@ -305,9 +324,7 @@ export class LanguageServer {
 
   close(document: OpenDocument): void {
     if (!this.opened.delete(document.uri)) return
-    if (this.state !== 'running' || !this.connection) return
-    if (!this.sync.openClose && this.sync.kind === SYNC_NONE) return
-    this.connection.notify('textDocument/didClose', { textDocument: { uri: document.uri } })
+    if (this.state === 'running') this.notifyClose(document.uri)
   }
 
   /** Files are other ones on disk: a server sees another text in a file that is not open only when it is told. */
@@ -324,16 +341,28 @@ export class LanguageServer {
     }
   }
 
-  /** Asks about an open document, once the server runs. Null: it does not, or cannot be asked for this. */
-  async ask(document: OpenDocument, request: LspAskRequest): Promise<LspAnswer | null> {
+  /**
+   * Asks about an open document, once the server runs. Null: it does not, or cannot be asked for this. `also` are files
+   * that it has to have open to know them: it gets those that no editor has open, for this question only.
+   */
+  async ask(document: OpenDocument, request: LspAskRequest, also: readonly OpenDocument[] = []): Promise<LspAnswer | null> {
     await this.starting
     if (this.state !== 'running' || !this.connection || !this.opened.has(document.uri) || !this.features.includes(request.feature)) return null
     const wire = toWireRequest(request, document.uri)
     if (!wire) return null
+    const lent = also.filter(each => !this.opened.has(each.uri) && !this.lent.has(each.uri))
+    for (const each of lent) {
+      this.lent.add(each.uri)
+      this.onceLent.add(uriToPath(each.uri) ?? each.path)
+      this.notifyOpen(each)
+    }
     try {
       return toAnswer(request.feature, document.path, await this.connection.request(wire.method, wire.params, ASK_TIMEOUT_MS))
     } catch (error) {
       return { error: error instanceof Error ? error.message : String(error) }
+    } finally {
+      // One that the editor opened meanwhile stays open
+      for (const each of lent) if (this.lent.delete(each.uri)) this.notifyClose(each.uri)
     }
   }
 
@@ -376,6 +405,8 @@ export class LanguageServer {
     }
     this.child = null
     this.opened.clear()
+    this.lent.clear()
+    this.onceLent.clear()
     for (const path of this.withDiagnostics) this.events.onDiagnostics(path, [])
     this.withDiagnostics.clear()
   }
@@ -385,7 +416,7 @@ export class LanguageServer {
       const { uri, diagnostics } = (params ?? {}) as PublishDiagnosticsParams
       const path = typeof uri === 'string' ? uriToPath(uri) : null
       if (!path) return
-      const list = Array.isArray(diagnostics) ? diagnostics.slice(0, MAX_DIAGNOSTICS_PER_FILE).map(toDiagnostic) : []
+      const list = Array.isArray(diagnostics) && !this.onceLent.has(path) ? diagnostics.slice(0, MAX_DIAGNOSTICS_PER_FILE).map(toDiagnostic) : []
       if (list.length > 0) this.withDiagnostics.add(path)
       else if (!this.withDiagnostics.delete(path)) return
       this.events.onDiagnostics(path, list)

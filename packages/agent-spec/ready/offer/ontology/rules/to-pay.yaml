@@ -1,0 +1,19 @@
+id: to-pay
+title: What the customer pays
+input:
+  type: object
+  properties:
+    sum: { type: string, format: decimal, currency: EUR }
+    percent: { type: integer }
+  required: [sum, percent]
+output:
+  type: object
+  properties:
+    pays: { type: string, format: decimal, currency: EUR }
+  required: [pays]
+expressions:
+  pays: round(decimal(${input.sum}) * (100 - ${input.percent}) / 100, 2)
+state: approved
+source: { kind: document, ref: how-we-sell.pdf, place: page 3 }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

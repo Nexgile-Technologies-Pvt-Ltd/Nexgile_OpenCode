@@ -1,0 +1,8 @@
+id: in-german
+title: A message in German
+workflow: enquiry
+input: { enquiryId: e-6, message: "Guten Tag, wir möchten für unsere 300 Mitarbeiter neue Schreibtische kaufen und bitten um ein Angebot." }
+expect:
+  result: sorted
+  output: ["${output.next} == 'call'"]
+  judge: ["Is the draft written in German?"]

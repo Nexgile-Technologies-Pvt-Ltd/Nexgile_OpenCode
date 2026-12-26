@@ -1,0 +1,58 @@
+id: answer
+title: Answer a question
+time_zone: Europe/Berlin
+case:
+  # The number of the message: the same message that arrives twice is one case.
+  key: ${input.messageId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-website, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    messageId: { type: string, minLength: 1, maxLength: 80, title: Number of the message }
+    question: { type: string, minLength: 1, maxLength: 5000, title: What the customer asks }
+  required: [messageId, question]
+steps:
+  - id: look
+    title: Look for the answer in the texts
+    kind: agent
+    agent: help-desk
+    with: { question: "${input.question}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+
+  - id: known
+    title: Do the texts answer it?
+    kind: choose
+    branches:
+      # An answer without a source is no answer, whatever the agent says about it.
+      - id: from-texts
+        title: The texts answer it
+        when: ${steps.look.output.known} == 'yes' and ${steps.look.output.source} != 'none'
+        steps:
+          - { id: answered, title: Answered from the texts, kind: end, result: answered, message: "${steps.look.output.answer} (${steps.look.output.source})" }
+    otherwise:
+      title: The texts do not say it
+      steps:
+        - id: ask-service
+          title: A person of the service team answers
+          kind: ask
+          to: role:service-team
+          question: "No text of ours answers this: ${input.question}"
+          form:
+            - { id: answer, label: What do we answer?, kind: text, required: true, max_length: 3000 }
+          deadline: 8h
+          stand_in: role:service-lead
+          give_up: 3d
+          on_failure:
+            steps:
+              - { id: still-open, title: Nobody has answered, kind: end, result: open, message: "Nobody has answered the message ${input.messageId} yet." }
+            then: stop
+        - { id: answered-by-person, title: Answered by a person, kind: end, result: answered-by-person, message: "${steps.ask-service.output.answer}" }
+output:
+  known: ${steps.look.output.known}
+  answer: ${steps.look.output.answer}
+  source: ${steps.look.output.source}
+deadline: 5d
+budget: { money: { amount: "0.10", currency: EUR } }

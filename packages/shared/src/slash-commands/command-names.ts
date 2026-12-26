@@ -10,6 +10,7 @@
 
 import { BUILTIN_SLASH_COMMAND_NAMES, EDITOR_COMMAND_IDS } from './editor-commands.ts';
 import { PROMPT_COMMAND_IDS } from './prompt-commands.ts';
+import { plainLetters } from '../utils/slug.ts';
 
 export type CommandFileLocation = 'project' | 'global';
 
@@ -49,9 +50,9 @@ export function isWindowsDeviceName(name: string): boolean {
   return /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i.test(name.trim());
 }
 
-/** What the name box keeps of a keystroke: lower case, a space becomes a dash, only `a-z 0-9 _ -`. */
+/** What the name box keeps of a keystroke: lower case, a letter without its accent, a space becomes a dash, only `a-z 0-9 _ -`. */
 export function normalizeCommandNameInput(value: string): string {
-  return value.toLowerCase().replace(/\s/g, '-').replace(/[^a-z0-9_-]/g, '');
+  return plainLetters(value).replace(/\s/g, '-').replace(/[^a-z0-9_-]/g, '');
 }
 
 /**
@@ -61,8 +62,7 @@ export function normalizeCommandNameInput(value: string): string {
 export function commandFileName(name: string): string {
   let clean = name.trim().replace(/^\/+/, '');
   if (clean.toLowerCase().endsWith('.md')) clean = clean.slice(0, -3);
-  return clean
-    .toLowerCase()
+  return plainLetters(clean)
     .replace(/\s+/g, '-')
     .replace(/[^a-z0-9_-]/g, '')
     .replace(/-+/g, '-')

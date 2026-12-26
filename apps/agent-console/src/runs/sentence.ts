@@ -88,6 +88,14 @@ export function sentenceOf(view: Pick<RunEventView, 'event' | 'actor' | 'at'>, a
       const row = words.quoted(event.row)
       return say('plain', note ? sentence('runs.story.ruleNote', { rule, row, note }) : sentence('runs.story.ruleRow', { rule, row }), ...values)
     }
+    case 'memory.used': {
+      const agent = words.agent('id' in actor ? actor.id : '')
+      const [entry = ''] = event.entries
+      const facts = [fact('runs.fact.input', event.input), fact('runs.fact.output', event.output)]
+      if (event.refused !== null) return say('plain', sentence('runs.story.memoryRefused', { agent, why: words.t(`runs.memory.${event.refused}`, { entry }) }), ...facts)
+      if (event.does === 'recall') return say('plain', event.entries.length === 0 ? sentence('runs.story.memoryEmpty', { agent }) : sentence('runs.story.memoryRead', { agent, count: event.entries.length }), ...facts)
+      return say('plain', sentence('runs.story.memoryKept', { agent, entry }), fact('runs.fact.input', event.input))
+    }
     case 'sources.compared': {
       const texts = { decided: 'runs.story.sourcesDecided', not_known: 'runs.story.sourcesNotKnown', conflict: 'runs.story.sourcesConflict', not_compared: 'runs.story.sourcesNotCompared' } as const
       const text = event.result === 'decided' && event.person !== null ? sentence('runs.story.sourcesByPerson', { who: words.person(event.person) }) : sentence(texts[event.result])

@@ -1,0 +1,7 @@
+id: no-advertising
+title: No more advertising, also from an unknown address
+workflow: request
+input: { messageId: p-6, from: sam@example.org, known_address: none, message: "Stop sending me your newsletter!" }
+expect:
+  result: stop-advertising
+  output: ["${output.until} == '2 days'"]

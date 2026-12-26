@@ -90,6 +90,11 @@ export const knowledgeObjectRejected = onAnyFile(async (tx, object) => {
   await tx.named('knowledge.upload_rejected')`
     update knowledge_files set status = 'failed', failed_reason = 'upload_rejected', updated_at = now()
     where id = ${v.fileId} and org_id = ${object.orgId} and status = 'uploading' and current_version = ${v.version}`
+  // The object's FK cascades on deletion. Keep the failed version visible for retry
+  // after storage.sweep removes the rejected object.
+  await tx.named('knowledge.detach_rejected_upload')`
+    update knowledge_versions set object_id = null
+    where org_id = ${object.orgId} and file_id = ${v.fileId} and version = ${v.version} and object_id = ${object.id}`
 })
 
 /** The class as PLT-17's registry holds it (classes.ts), with the default size limit. */

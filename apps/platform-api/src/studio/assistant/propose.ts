@@ -2,15 +2,16 @@
  * What becomes of the files that a model proposes (STU-3): they are laid over the newest version of the project, and the whole package is
  * checked (PKG-4). Nothing here saves. Pure: it runs in a process of its own (`../reading`).
  *
- * Two things stay with a person, whatever a model writes or was told in a document:
+ * Three things stay with a person, whatever a model writes or was told in a document:
  *
  * - **A limit of "none".** A file that sets one where there was a limit is not taken.
  * - **The approval of an entry of the map.** What the assistant changes is a draft again, and an approval that it wrote is taken out.
+ * - **The approval of a fact out of a document.** A fact that the project does not have in exactly this form is a draft.
  */
 import * as cedar from '@cedar-policy/cedar-wasm/nodejs'
 import { checkPackage, WAITS_FOR_A_PERSON, type Finding } from '@nexgile/agent-spec/check'
 import { bytesOfDraft, unreadableBecause, valueOfFile } from '@nexgile/agent-spec/files'
-import { partOfPath, type PartName } from '@nexgile/agent-spec/schema'
+import { type Json, partOfPath, type PartName } from '@nexgile/agent-spec/schema'
 import { STUDIO_ASSISTANT_LIMITS as L, type StudioFinding } from '@nexgile/platform-client'
 import type { Texts } from '../reading/tasks.ts'
 
@@ -63,15 +64,32 @@ const read = (path: string, content: string | null | undefined): Fields | null =
 const hasNoLimit = (action: Fields | null): boolean => [action?.limit].flat().some((limit) => fieldsOf(limit)?.max === 'none')
 const NO_LIMIT = 'Only a person may set a limit to "none", by hand and with a reason. Write a limit. When you do not know which one, ask the person.'
 
+/** The facts of the file, each a draft again unless a person has approved the same one: with the same words, about the same things. Null: nothing is different. */
+function draftsOfFacts(was: Fields | null, is: Fields): Fields | null {
+  const list = (file: Fields | null): unknown[] => (Array.isArray(file?.facts) ? file.facts : [])
+  const known = new Map(list(was).map((fact) => [fieldsOf(fact)?.id, fact]))
+  const things = (file: Fields | null, fact: Fields) => ['from', 'to'].map((side) => fieldsOf(file?.things)?.[String(fact[side])])
+  const maySay = (fact: Fields): boolean => fact.state !== 'approved' || (Bun.deepEquals(known.get(fact.id), fact) && Bun.deepEquals(things(was, fact), things(is, fact)))
+  const facts = list(is).map((one) => {
+    const fact = fieldsOf(one)
+    return fact === null || maySay(fact) ? one : { ...fact, state: 'draft' }
+  })
+  return facts.every((fact, index) => fact === list(is)[index]) ? null : { ...is, facts }
+}
+
 /** The text as it is kept, or why it is not. `before` is the file in the project's version. */
 function take(path: string, content: string, before: string | undefined): { content: string } | { refused: Refused[] } {
   if (!content.isWellFormed() || content.includes('\0')) return { refused: [{ file: path, message: 'This is not a text: it has a character that no text has.' }] }
   const unreadable = unreadableBecause(path, encoder.encode(content))
   if (unreadable.length > 0) return { refused: unreadable.map(({ line, message }) => ({ file: path, ...(line !== undefined && { line }), message })) }
   const part = partOfPath(path)!.part
-  if (!ENTRIES.has(part)) return { content }
+  if (!ENTRIES.has(part) && part !== 'facts') return { content }
   const [was, is] = [read(path, before), read(path, content)]
   if (is === null) return { content }
+  if (part === 'facts') {
+    const drafts = draftsOfFacts(was, is)
+    return { content: drafts === null ? content : decoder.decode(bytesOfDraft(path, drafts as Record<string, Json>, encoder.encode(content))) }
+  }
   if (part === 'actions' && hasNoLimit(is) && !hasNoLimit(was)) {
     return { refused: [{ file: path, message: NO_LIMIT }] }
   }

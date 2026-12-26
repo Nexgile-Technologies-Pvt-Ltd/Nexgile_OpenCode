@@ -1,0 +1,28 @@
+id: add-up
+title: Add up the lines
+input:
+  type: object
+  properties:
+    lines:
+      type: array
+      maxItems: 20
+      items:
+        type: object
+        properties:
+          together: { type: string, format: decimal, currency: EUR }
+          words: { type: string }
+        required: [together, words]
+  required: [lines]
+output:
+  type: object
+  properties:
+    sum: { type: string, format: decimal, currency: EUR }
+    words: { type: string }
+  required: [sum, words]
+expressions:
+  sum: sum(${input.lines}, "together")
+  words: join(pick(${input.lines}, "words"), ", ")
+state: approved
+source: { kind: document, ref: price-list.pdf, place: page 1 }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

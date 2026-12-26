@@ -2,10 +2,10 @@
 import { memo, useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { TFunction } from 'i18next'
-import { ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, Hourglass, LoaderCircle, Redo2, type LucideIcon } from 'lucide-react'
+import { Brain, ChevronDown, ChevronRight, CircleAlert, CircleCheck, CircleDashed, CircleSlash, Hourglass, LoaderCircle, Redo2, type LucideIcon } from 'lucide-react'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { STEP_KINDS, type ObjectData, type StepKind } from '@nexgile/agent-spec/schema'
-import type { TryStep, TryTool } from '@nexgile/agent-spec/studio-link'
+import type { TryMemory, TryStep, TryTool } from '@nexgile/agent-spec/studio-link'
 import { fieldPlaces } from '@nexgile/agent-spec/make-tests'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -23,7 +23,7 @@ import { Refused, Shown } from './parts'
 import { fieldsOfStep, isOfInterest, needsSomebody, tookMs, wordsOfRule, wordsOfTool, type StepName } from './steps'
 import type { SaidToTry } from './try-store'
 import { useSaying, type Say } from './use-saying'
-import { lineOf, modelWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
+import { lineOf, memoryWhy, modelWords, STEP_STATES, stepTitle, TOOL_STATES, tookWords } from './words'
 
 const ICONS: Readonly<Record<TryStep['state'], LucideIcon>> = { running: LoaderCircle, waiting: Hourglass, done: CircleCheck, failed: CircleAlert, skipped: CircleSlash, canceled: CircleSlash, taken_over: Redo2 }
 
@@ -99,7 +99,8 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
   const [open, over] = [step.asks.filter(({ state }) => state === 'open'), step.asks.filter(({ state }) => state !== 'open')]
   // an approval says what the action would get
   const isInputInAsk = step.kind === 'action' && step.asks.some(({ about }) => about.kind === 'approval')
-  const nothing = !step.problem && step.input === null && step.output === null && step.tools.length + step.models.length + step.rules.length + step.asks.length === 0 && step.waits === null
+  const memory = step.memory ?? []
+  const nothing = !step.problem && step.input === null && step.output === null && step.tools.length + step.models.length + step.rules.length + step.asks.length + memory.length === 0 && step.waits === null
   return (
     <div id={id} className="flex min-w-0 flex-col gap-3 border-t border-border p-3" data-step-details="">
       {step.state === 'taken_over' && <p className="text-secondary">{t('studio.try.step.takenOverAbout')}</p>}
@@ -120,6 +121,14 @@ function Details({ tryId, step, name, model, said, onSay, againHref, onMove, id 
         <ul role="list" className="flex min-w-0 flex-col gap-1.5" aria-label={t('studio.try.step.tools')}>
           {tools.map((tool) => <Tool key={tool.key} tool={tool} model={model} />)}
         </ul>
+      )}
+      {memory.length > 0 && (
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <ul role="list" className="flex min-w-0 flex-col gap-1.5" aria-label={t('studio.try.step.memory.label')}>
+            {memory.map((used, index) => <Memory key={index} used={used} />)}
+          </ul>
+          <p className="text-label-sm text-secondary">{t('studio.try.step.memory.ownOfTry')}</p>
+        </div>
       )}
       {step.models.length > 0 && <p className="text-secondary" data-step-models={step.models.length}>{modelWords(t, step.models)}{step.models.some(({ failure }) => failure !== null) && ` ${t('studio.try.step.modelFailures', { count: step.models.filter(({ failure }) => failure !== null).length })}`}</p>}
       <Shown label={t('studio.try.step.output')} value={step.output} fields={fields.output} name="output" />
@@ -146,6 +155,27 @@ function Tool({ tool, model }: { tool: TryTool; model: PackageModel }) {
           {tool.problem && <p dir="auto" className="text-destructive wrap-anywhere">{tool.problem.message}</p>}
           <Shown label={t('studio.try.step.input')} value={tool.input} fields={words.input} name="tool-input" />
           <Shown label={t('studio.try.step.output')} value={tool.output} fields={words.output} name="tool-output" />
+        </div>
+      </details>
+    </li>
+  )
+}
+
+/** What an agent looked for in its memory, or kept in it. */
+function Memory({ used }: { used: TryMemory }) {
+  const { t } = useTranslation()
+  const isRefused = used.refused !== null && used.refused !== 'known'
+  const title = used.does === 'recall'
+    ? used.entries.length > 0 ? t('studio.try.step.memory.recalled', { count: used.entries.length }) : t('studio.try.step.memory.recalledNothing')
+    : used.refused === null ? t('studio.try.step.memory.kept') : used.refused === 'known' ? t('studio.try.step.memory.known') : t('studio.try.step.memory.refused')
+  return (
+    <li className="min-w-0" data-try-memory={used.does} data-memory-refused={used.refused ?? undefined}>
+      <details open={isRefused || undefined} className="rounded-md bg-sunken px-2 py-1.5">
+        <summary className={SUMMARY}><Brain aria-hidden="true" className="me-1 inline size-3.5 text-secondary" /><span className="wrap-anywhere">{title}</span></summary>
+        <div className="mt-2 flex min-w-0 flex-col gap-2">
+          {isRefused && <p className="wrap-anywhere">{memoryWhy(t, used.refused!)}</p>}
+          <Shown label={t('studio.try.step.input')} value={used.input} fields={[]} name="memory-input" />
+          {used.does === 'recall' && used.entries.length > 0 && <Shown label={t('studio.try.step.output')} value={used.output} fields={[]} name="memory-output" />}
         </div>
       </details>
     </li>

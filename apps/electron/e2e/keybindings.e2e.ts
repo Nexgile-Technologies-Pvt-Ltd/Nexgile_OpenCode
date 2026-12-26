@@ -152,3 +152,33 @@ test('rebinds New Chat, keeps it after a restart, applies hand edits live, and r
 
   expect(second.pageErrors).toEqual([])
 })
+
+test('a shortcut of one letter works outside text fields, and the letter can still be typed in them (#1807)', async ({ launch }) => {
+  const { window, pageErrors } = await launch()
+  await setUpFakeModel(window, llm)
+  await openShortcuts(window)
+  const dialog = window.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Change shortcut for New Chat', exact: true }).click()
+  await window.keyboard.press('m')
+  await expect(dialog.getByText('Works outside text fields only, where this key goes on writing. Enter to save, Esc to cancel')).toBeVisible()
+  await window.keyboard.press('Enter')
+  await expect(shortcutCell(window, 'app.newChat')).toContainText('M')
+  // In a field of the settings too
+  await dialog.getByRole('textbox', { name: 'Search' }).first().click()
+  await window.keyboard.type('mm')
+  await expect(dialog.getByRole('textbox', { name: 'Search' }).first()).toHaveValue('mm')
+  await dialog.getByRole('textbox', { name: 'Search' }).first().fill('')
+  await closeSettings(window)
+
+  const before = await sessionIds(window)
+  const field = window.locator('[contenteditable="true"]').last()
+  await field.click()
+  await window.keyboard.type('mmm hello m')
+  await expect(field).toHaveText('mmm hello m')
+  expect(await sessionIds(window)).toEqual(before)
+
+  // Outside a field it does what the person set
+  await window.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+  await expectShortcutCreatesSession(window, 'm')
+  expect(pageErrors).toEqual([])
+})

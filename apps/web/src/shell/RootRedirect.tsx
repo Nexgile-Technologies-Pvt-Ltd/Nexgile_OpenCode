@@ -1,20 +1,21 @@
 /**
- * `/` (WEB-03 step 3): signed out, the sign-in page; signed in with no organisation, `/welcome`;
- * else the Agents home of the session's current organisation, or of the first one by name, or its Specs home when the
- * person last used Specs there (ACC-1, `product-area.ts`); signed in with the legal
- * documents still to accept (OPS-14), the acceptance screen, then the same. When
- * the platform does not answer, the error screen (a development build adds a link to the
- * development runner, `/__dev/runner`).
+ * Ordinary sign-ins pass required legal acceptance, then reopen the last
+ * product, a guest share or a new personal Cowork space. Explicit return
+ * links go to their own routes. Welcome remains available for manual setup.
  */
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
+import { guestOrgs } from '../guest/orgs'
+import { needsPersonalSpace, PersonalSpaceStarter, spaceHomePath } from '../pages/personal-space'
+import { platform } from './platform'
 import { LoadingScreen } from './LoadingScreen'
 import { rootPathFor } from './product-area'
 import { navigateShell } from './router'
-import { useSession } from './session'
+import { sessionStore, useSession } from './session'
 import { AcceptScreen, SessionErrorScreen } from './SignedInRoute'
 
 export default function RootRedirect() {
   const { state, session, error, refresh } = useSession()
+  const [starter] = useState(() => new PersonalSpaceStarter({ client: platform, setCurrentOrg: id => sessionStore.setCurrentOrg(id) }))
   useEffect(() => {
     if (state === 'signed-out') {
       navigateShell('/sign-in', { replace: true })
@@ -22,14 +23,22 @@ export default function RootRedirect() {
     }
     if (state !== 'signed-in' || !session) return
     let live = true
-    void rootPathFor(session).then((path) => {
-      // Only while `/` still shows: the person may have followed a link meanwhile
-      if (live && window.location.pathname === '/') navigateShell(path, { replace: true })
+    // Only a normal sign-in visits this route. Invitations and return links
+    // keep their destination. A failed setup falls back to the manual choices.
+    const atRoot = () => live && window.location.pathname === '/' && sessionStore.snapshot().session?.user.id === session.user.id
+    void rootPathFor(session).then(async path => {
+      if (!atRoot()) return
+      if (path === '/welcome' && needsPersonalSpace(session.memberships, guestOrgs.snapshot())) {
+        const result = await starter.start()
+        if (!atRoot() || result.kind === 'busy' || result.kind === 'handled') return
+        if (result.kind === 'opened') path = spaceHomePath(result.slug)
+      }
+      if (atRoot()) navigateShell(path, { replace: true })
     })
     return () => {
       live = false
     }
-  }, [state, session])
+  }, [state, session, starter])
   if (state === 'error') return <SessionErrorScreen error={error} onRetry={() => void refresh()} />
   if (state === 'legal') return <AcceptScreen />
   return <LoadingScreen />

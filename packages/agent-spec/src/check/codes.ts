@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'documents' | 'given'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'memory' | 'documents' | 'given'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -27,6 +27,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   texts: { title: 'Texts with values', about: 'A reference is filled in only where [the guide of the expressions](expressions.md#texts-with-values) says it. Everywhere else it stays in the text.' },
   tables: { title: 'Decision tables', about: 'What the rows of a rule forget together. A rule with several inputs is seldom complete at the first try, and a run finds out only when such a case comes.' },
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
+  memory: { title: 'What agents remember', about: 'What an agent knows of one customer never stands in the case of another one.' },
   given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
 }
@@ -279,6 +280,12 @@ export const CODES = codes({
     why: 'Who reads the file takes the team for more dangerous than it is, and the next helper gets the right without a decision.',
   },
 
+  MEMORY_WITHOUT_SUBJECT: {
+    group: 'memory', severity: 'error',
+    says: 'The memory of an agent is about a field that is not in every input as a text or a whole number.',
+    why: 'Nobody could say whose memory it is. What the agent knows of one customer could stand in the case of another one.',
+  },
+
   NO_DOCUMENTS: {
     group: 'documents', severity: 'error',
     says: 'A read searches in the documents of the package, and the package has none.',
@@ -288,6 +295,41 @@ export const CODES = codes({
     group: 'documents', severity: 'error',
     says: 'A read for a decision searches in the documents of the package.',
     why: 'For a decision, the owner of a document approves its version in the document system. The documents of a package have no owner there, so the Runtime would refuse the read.',
+  },
+  FACTS_WITHOUT_DOCUMENT: {
+    group: 'documents', severity: 'error',
+    says: 'A file with facts belongs to a document that is not in the package.',
+    why: 'Nobody could look up whether the facts are true, so no agent hears of them.',
+  },
+  FACT_DOES_NOT_FIT: {
+    group: 'documents', severity: 'error',
+    says: 'A fact joins two things whose kinds are not those of its link in the business map.',
+    why: 'An agent would read that an invoice supplies a customer. Mostly the two sides are the wrong way round.',
+  },
+  THING_OF_TWO_KINDS: {
+    group: 'documents', severity: 'error',
+    says: 'Two documents use one name of a thing for two different kinds.',
+    why: 'The same name is the same thing, so what is said about a supplier would also be said about a place.',
+  },
+  NO_FACTS: {
+    group: 'documents', severity: 'error',
+    says: 'A read asks for the facts of the documents, and no fact is approved whose words stand in its document.',
+    why: 'It would find nothing, and an agent would answer that it does not know.',
+  },
+  FACT_GONE: {
+    group: 'documents', severity: 'warning',
+    says: 'The words of a fact do not stand in its document any more.',
+    why: 'The document was changed, and the fact may be wrong now. No agent hears of it until somebody has looked.',
+  },
+  FACT_NOT_APPROVED: {
+    group: 'documents', severity: 'warning',
+    says: 'A fact is a draft that nobody has approved.',
+    why: 'No agent hears of it.',
+  },
+  FACTS_CONTRADICT: {
+    group: 'documents', severity: 'warning',
+    says: 'Two approved facts cannot both be true, because their link joins a thing to only one other.',
+    why: 'An agent gives both and says that they contradict each other. A person has to find out which one is right.',
   },
   DECISION_NOT_COMPARED: {
     group: 'documents', severity: 'warning',

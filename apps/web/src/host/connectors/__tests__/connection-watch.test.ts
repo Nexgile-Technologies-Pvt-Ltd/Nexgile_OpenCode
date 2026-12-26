@@ -26,6 +26,7 @@ function fakeClient() {
       }
     },
     reconnectNow: () => log.push('reconnectNow'),
+    pauseSocket: () => log.push('pauseSocket'),
     destroy: () => log.push('destroy'),
     hold: () => {
       holds += 1
@@ -142,6 +143,30 @@ function setup(answers: Parameters<typeof fakePlatform>[0] = {}) {
   const screen = () => watch.getSnapshot().screen
   return { watch, client, clock, platform, reports, crumbs, seen, screen }
 }
+
+test('short product switches keep the connection and longer pauses do not count as transport failures', () => {
+  const { watch, client, clock, screen } = setup()
+  client.connected()
+  const resume = watch.pauseForProductSwitch()
+  expect(client.holds).toBe(1)
+  clock.advance(1000)
+  resume()
+  clock.advance(5000)
+  expect(client.holds).toBe(0)
+  expect(client.count('pauseSocket')).toBe(0)
+  for (let n = 0; n <= ERROR_AFTER_CLOSES; n++) {
+    const show = watch.pauseForProductSwitch()
+    clock.advance(5000)
+    expect(client.count('pauseSocket')).toBe(n + 1)
+    client.closed(1006, true, 'product switch')
+    expect(watch.getSnapshot().closesInRow).toBe(0)
+    show()
+    expect(client.holds).toBe(0)
+    client.connected()
+  }
+  expect(screen()).toBe('none')
+  watch.dispose()
+})
 
 describe('ConnectionWatch: close codes', () => {
   test('4101: Waking the workspace; Retry after 3 minutes; connected clears it', () => {

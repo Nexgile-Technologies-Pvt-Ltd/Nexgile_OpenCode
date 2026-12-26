@@ -143,6 +143,18 @@ test('a work item with everything it can have', async () => {
   expect(JSON.stringify(tickets)).not.toMatch(/@fabrikam/)
 })
 
+test('a state that the type no longer has: the work item says it, with an id of its own and no category', async () => {
+  const id = project('Changed process')
+  boards.state('Changed process', 'User Story', 'Wartet auf 望 🎁', 'InProgress')
+  const story = boards.add('Changed process', { title: 'Waits', state: 'Wartet auf 望 🎁' })
+  const before = (await all(clientOf(), { project: id })).find((t) => t.key === `#${story}`)!
+  expect([before.category, (await clientOf().shape(id)).statuses.some((s) => s.id === before.statusId)]).toEqual(['doing', true])
+  boards.dropState('Changed process', 'User Story', 'Wartet auf 望 🎁')
+  const after = (await all(clientOf(), { project: id })).find((t) => t.key === `#${story}`)!
+  expect({ status: after.status, category: after.category, id: after.statusId }).toEqual({ status: 'Wartet auf 望 🎁', category: null, id: expect.stringMatching(/^[0-9a-f]{20}$/) })
+  expect(after.statusId).not.toBe(before.statusId)
+})
+
 test('the text of a bug is its steps; a field that was turned to Markdown is read as it is', async () => {
   const id = project('Texts')
   const bug = boards.add('Texts', { title: 'Bug', type: 'Bug', text: '<div>1. Pay<br>2. See 500</div>' })

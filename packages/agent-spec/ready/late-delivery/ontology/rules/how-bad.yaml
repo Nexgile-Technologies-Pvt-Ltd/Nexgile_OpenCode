@@ -1,0 +1,27 @@
+id: how-bad
+title: How bad the delay is
+description: How long it takes, and how many orders wait for it.
+input:
+  type: object
+  properties:
+    days: { type: integer, title: Days later than agreed }
+    orders: { type: integer, title: Orders that wait for it }
+  required: [days, orders]
+output:
+  type: object
+  properties:
+    level: { type: string, enum: [none, small, ask] }
+    why: { type: string }
+  required: [level, why]
+table:
+  fits: first
+  rows:
+    - { id: nobody-waits, when: { orders: 0 }, then: { level: none, why: No order needs this part now. } }
+    - { id: not-later, when: { days: { at_most: 0 } }, then: { level: none, why: It comes in time. } }
+    - { id: long, when: { days: { more: 5 } }, then: { level: ask, why: It takes more than five days longer. } }
+    - { id: many, when: { orders: { more: 3 } }, then: { level: ask, why: More than three orders wait for it. } }
+  otherwise: { level: small, why: "It is five days or less, and at most three orders wait." }
+state: approved
+source: { kind: document, ref: planning-rules.pdf, place: page 1 }
+owner: role:operations-lead
+valid: { from: 2026-01-01, until: null }

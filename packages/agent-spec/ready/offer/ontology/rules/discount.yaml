@@ -1,0 +1,27 @@
+id: discount
+title: The discount
+description: Known customers get more. An offer of 10000 euros or more needs the yes of a person.
+input:
+  type: object
+  properties:
+    sum: { type: string, format: decimal, currency: EUR, title: The sum of the goods }
+    customer: { type: string, enum: [new, known], title: New or known }
+  required: [sum, customer]
+output:
+  type: object
+  properties:
+    percent: { type: integer }
+    needs_yes: { type: boolean }
+  required: [percent, needs_yes]
+table:
+  fits: first
+  rows:
+    - { id: large-known, when: { sum: { at_least: "10000.00" }, customer: known }, then: { percent: 12, needs_yes: true } }
+    - { id: large-new, when: { sum: { at_least: "10000.00" }, customer: new }, then: { percent: 8, needs_yes: true } }
+    - { id: middle-known, when: { sum: { at_least: "2000.00" }, customer: known }, then: { percent: 5, needs_yes: false } }
+    - { id: middle-new, when: { sum: { at_least: "2000.00" }, customer: new }, then: { percent: 3, needs_yes: false } }
+  otherwise: { percent: 0, needs_yes: false }
+state: approved
+source: { kind: document, ref: how-we-sell.pdf, place: page 3, quote: "From 10000 euros on, the head of sales says yes to every offer." }
+owner: role:sales-lead
+valid: { from: 2026-01-01, until: null }

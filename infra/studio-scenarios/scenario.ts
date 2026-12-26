@@ -15,6 +15,7 @@ export const AREAS = {
   runtimes: 'Connected Runtimes',
   tries: 'Trying a draft',
   ground: 'Ground: documents, facts and company context',
+  memory: 'Memory of agents',
   guard: 'Guard: words, patterns and topics',
   assistant: 'Assistant',
   git: 'Git',
@@ -22,6 +23,7 @@ export const AREAS = {
   console: 'Console',
   kit: 'Kit and command line',
   pages: 'Pages in the browser',
+  store: 'App store and ready projects',
   journeys: 'Whole journeys',
   operation: 'Speed, load and faults',
 } as const

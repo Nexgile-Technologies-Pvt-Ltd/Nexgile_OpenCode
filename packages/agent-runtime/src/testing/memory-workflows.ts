@@ -13,6 +13,7 @@ import { MemoryQuestions } from './memory-people.ts'
 import { MemoryRecord } from './memory-record.ts'
 import { MemoryRules } from './memory-rules.ts'
 import { MemoryCaseFiles } from './memory-files.ts'
+import { MadeUpAgentMemory } from './made-up-agent-memory.ts'
 import { MemorySourceAnswers } from './memory-sources.ts'
 import { MemoryBudgets, MemoryRights } from './memory-teams.ts'
 import { ScriptedModel } from './scripted-model.ts'
@@ -49,6 +50,7 @@ export class MemoryWorkflows {
   readonly rights = new MemoryRights()
   readonly budgets = new MemoryBudgets(this.clock)
   readonly sources = new MemorySourceAnswers()
+  readonly memory = new MadeUpAgentMemory()
   readonly files: MemoryCaseFiles
   readonly questions = new MemoryQuestions(() => this.engine)
   readonly gateway: ActionGateway
@@ -85,6 +87,7 @@ export class MemoryWorkflows {
       budgets: this.budgets,
       sources: this.sources,
       files: this.files,
+      memory: this.memory,
       record: this.record,
       journal: this.journal,
       runs: this.innerRuns(),

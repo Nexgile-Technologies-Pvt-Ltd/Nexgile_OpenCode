@@ -1,0 +1,13 @@
+id: cannot-work
+title: One person who cannot work
+workflow: sort-ticket
+start:
+  desk:
+    incident:
+      - { number: INC0020001, short_description: "Laptop does not start", description: "My laptop stays black since this morning, and I have no other one. I cannot do anything.", caller_id: rita.requester }
+input: { number: INC0020001 }
+expect:
+  result: sorted
+  actions: [{ action: set-priority, times: 1, with: { category: hardware, impact: "3", urgency: "1" } }]
+  systems:
+    - { read: get-ticket, with: { number: INC0020001 }, expect: "not is_missing(${output}) and ${output.impact} == '3' and ${output.urgency} == '1'" }

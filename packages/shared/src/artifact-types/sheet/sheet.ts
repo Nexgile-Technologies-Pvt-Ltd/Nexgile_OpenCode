@@ -14,6 +14,7 @@ import {
   computeWorkbook,
   dateToSerial,
   formatGeneralNumber,
+  formulaForFile,
   isBrokenFormula,
   isSheetError,
   serialToDate,
@@ -750,7 +751,7 @@ export function sheetToXlsxSpec(content: SheetContent): { sheets: Array<Record<s
       for (const [key, cell] of Object.entries(sheet.cells)) {
         const style = !cell.fmt || cell.fmt === 'general' ? {}
           : { number_format: cell.fmt === 'currency' && cell.cur ? currencyFormatCode(cell.cur) : XLSX_NUMBER_FORMATS[cell.fmt] }
-        if (cell.f !== undefined) cells[key] = isBrokenFormula(cell.f) ? { value: `=${cell.f}`, type: 'text' } : { value: `=${cell.f}`, type: 'formula', ...style }
+        if (cell.f !== undefined) cells[key] = isBrokenFormula(cell.f) ? { value: `=${cell.f}`, type: 'text' } : { value: `=${formulaForFile(cell.f)}`, type: 'formula', ...style }
         else if (cell.fmt === 'date' && typeof cell.v === 'number') cells[key] = { value: formatCellValue(cell.v, 'date'), type: 'date' }
         else if (cell.fmt === 'text') cells[key] = { value: cell.v === null || cell.v === undefined ? '' : String(cell.v), type: 'text' }
         else if (cell.v !== undefined && cell.v !== null) cells[key] = { value: cell.v, ...(typeof cell.v === 'string' ? { type: 'string' } : {}), ...style }

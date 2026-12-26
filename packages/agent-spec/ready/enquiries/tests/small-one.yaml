@@ -1,0 +1,8 @@
+id: small-one
+title: A small one gets an offer within two days
+workflow: enquiry
+input: { enquiryId: e-4, message: "Dear team, please make us an offer for 12 lamps for our 12 people in the office. We need them in about two months." }
+expect:
+  result: sorted
+  output: ["${output.next} == 'offer'"]
+  judge: ["Does the draft leave out every price and every discount?"]

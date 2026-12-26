@@ -833,6 +833,31 @@
       },
       "private": "AAGPYG3UReVg/0+zJXD5TD4LxyIq/3ukNnHXPu6RBABq78uX1ngTvoVpfE4IIs/91wuSJVf7A5iaPSpm7eJyZDQYIGG+PB1gr8FMFah4rY5bbW6ewfHa/hQol+BqmpjUUVVVvRGdRPP+gM3le4CIfTdApiBY49mHsZYqiw1jCL75viiU8Ry7ShcAU+OV+o7r3Z+yy8FVJcBwkBwBy88c8SsSbUkalh6FiSjJs3CeNnBFBa+mceOkaCXrzaAvrS+5EutQpN1jsP4zNd+TM8vmynSWXDQF1uephzP4PvDvtTTUobq8+1IXVKle+qs3t+r4LkLXAQKScd5lCN50w8nnJbjTspWOcFey8CJBzGZ6TzYoXjuHsskS9u61OwK9E6/ns4jxBWWFqmYnVeAlFhvdFwlgEYJtvlzQHH5L1WarntHZ9ahk3txeWWkbPvhYag==",
       "digest": "c328668f6912c5f5143276d39c7786db4fbee4ac4af2204d5f90a2e8683238c1"
+    },
+    {
+      "number": 34,
+      "key": "example-34",
+      "at": "2026-12-04T10:00:34.000Z",
+      "actor": {
+        "kind": "agent",
+        "id": "refund-agent"
+      },
+      "type": "memory.used",
+      "v": 1,
+      "previousDigest": "c328668f6912c5f5143276d39c7786db4fbee4ac4af2204d5f90a2e8683238c1",
+      "details": {
+        "type": "memory.used",
+        "v": 1,
+        "step": "decide",
+        "does": "recall",
+        "memory": "memory-1",
+        "entries": [
+          "3.1"
+        ],
+        "refused": null
+      },
+      "private": "AAHoAPMmlZy0NJrsmIRtv17/I5h+7EBtNws9JeMgcmpJpeW6rlA4pEIpog/B5vAP7kH2oMakXBL26sGpx++CN4EHoiVQP4hifxFqwGJSS+JnLop0wIvmmuAcQLG3/TA7cpaZa9x3s5mykIYt+L5L1aNWKu20CvRmo7Msxcdha8RlHLo99i80Ko50QnBg0A==",
+      "digest": "12e4b2a2de990370442d104b9ef13e02f52b5c55a1f37f1ac35a549dd47df5ea"
     }
   ]
 }

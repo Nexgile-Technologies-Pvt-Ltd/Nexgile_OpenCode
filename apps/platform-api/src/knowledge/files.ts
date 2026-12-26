@@ -103,6 +103,7 @@ export interface FileRow extends RecordingColumn, StateRow, WithdrawnRow, Validi
   name: string
   kind: 'file' | 'note'
   status: KnowledgeFile['status'] | 'deleted'
+  uploadLost: boolean
   currentVersion: number
   /** The rows of `knowledge_versions` it has: fewer than `currentVersion` once the oldest went (`pruneVersions`). */
   keptVersions: number
@@ -196,6 +197,13 @@ function sourceOf(r: FileRow): KnowledgeFile['source'] {
   }
 }
 
+// Show expired reservations as failed even before the hourly storage sweep runs.
+// Only check the current version of a manual file.
+const UPLOAD_LOST = (tx: OrgTx) => tx.fragment`case when f.status = 'uploading' and f.kind = 'file' and f.source_id is null
+  then not exists (select 1 from objects o where o.org_id = v.org_id and o.id = v.object_id
+    and (o.state in ('verifying', 'ready') or (o.state = 'pending' and o.expires_at > now())))
+  else false end`
+
 export function fileJson(r: FileRow): KnowledgeFile {
   const validity = validityJson(r)
   const owner = ownerJson(r)
@@ -207,14 +215,14 @@ export function fileJson(r: FileRow): KnowledgeFile {
     projectId: r.projectId,
     name: r.name,
     kind: r.kind,
-    status: r.status === 'deleted' ? 'failed' : r.status,
+    status: r.uploadLost || r.status === 'deleted' ? 'failed' : r.status,
     currentVersion: r.currentVersion,
     keptVersions: Math.max(1, r.keptVersions),
     contentType: r.contentType,
     sizeBytes: Number(r.sizeBytes),
     description: r.description,
     refused: r.status === 'refused' ? refusedOf(r.refusedReason) : null,
-    failedReason: r.status === 'failed' ? r.failedReason : null,
+    failedReason: r.uploadLost ? 'upload_rejected' : r.status === 'failed' ? r.failedReason : null,
     reading: r.reading,
     readingReport: r.status === 'ready' ? parseReadingReport(r.readingReport) : [],
     pictures: r.status === 'ready' && r.documentId === null ? Number(r.pictures) : 0,
@@ -254,6 +262,7 @@ export async function findFile(tx: OrgTx, fileId: string, opts: { lock?: boolean
   if (rows.length === 0) return null
   const found = await tx.named('knowledge.files.get')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
+      ${UPLOAD_LOST(tx)} as "uploadLost",
       (select count(*)::int from knowledge_versions k where k.org_id = f.org_id and k.file_id = f.id) as "keptVersions",
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.uploaded_by as "addedBy", v.uploaded_at as "addedAt",
@@ -685,6 +694,7 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const further = after ? tx.fragment`and (f.name, f.id) > (${after.name}, ${after.id}::uuid)` : tx.fragment``
   const rows = await tx.named('knowledge.files.list')<FileRow>`
     select f.id, f.project_id as "projectId", f.name, f.kind, f.status, f.current_version as "currentVersion", f.description,
+      ${UPLOAD_LOST(tx)} as "uploadLost",
       (select count(*)::int from knowledge_versions k where k.org_id = f.org_id and k.file_id = f.id) as "keptVersions",
       f.refused_reason as "refusedReason", f.failed_reason as "failedReason", f.created_by as "createdBy",
       f.created_at as "createdAt", f.updated_at as "updatedAt", v.uploaded_by as "addedBy", v.uploaded_at as "addedAt",

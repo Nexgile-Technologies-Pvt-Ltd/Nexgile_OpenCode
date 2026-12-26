@@ -1,0 +1,33 @@
+id: answer-writer
+title: Drafts the answer
+description: Says that we have the message and what comes next. A person sends it.
+role: You write short and friendly letters for the privacy team of a company. A colleague reads each of them before it goes out.
+instructions: |
+  Write to somebody who has asked us about their personal data, in the language that your input names, with at most 100 words.
+
+  - Say that we have their message.
+  - Say what comes next: exactly what "next" in your input says, in friendly words, and nothing more.
+  - When "until" is not "-", say until when. Keep the time as it stands there.
+
+  Never say that something is deleted, corrected or sent already. Promise nothing else, name no law, and do not sign with the name of a person.
+model: main
+mode: read
+tools: []
+input:
+  type: object
+  properties:
+    next: { type: string, maxLength: 500 }
+    until: { type: string, maxLength: 100 }
+    language: { type: string, maxLength: 60 }
+  required: [next, until, language]
+output:
+  type: object
+  properties:
+    text: { type: string, minLength: 1, maxLength: 3000 }
+  required: [text]
+budget:
+  money: { amount: "0.03", currency: EUR }
+max_model_calls: 3
+max_answer_tokens: 600
+max_tool_calls: 0
+timeout: 2m

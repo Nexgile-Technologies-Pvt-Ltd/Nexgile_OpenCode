@@ -61,8 +61,9 @@ Cloud runner image, Web end-to-end and Security cancel only on pull requests: on
 finishes and the newest push waits for it (Web end-to-end takes up to an hour and Tests
 longer, so with several people pushing a cancelling run never finished, and the trend
 report had no `main` baseline). GitHub keeps only one
-waiting run per concurrency group and cancels the older one, so Cloud CI gives each push
-to `main` a group of its own commit and runs every one of them.
+waiting run per concurrency group and cancels the older one, so not every push to `main` has a
+Cloud CI run of its own; the next one that runs holds its code. A Cloud CI run by hand
+has a group of its own and is never replaced.
 
 ## Validate (`validate.yml`)
 

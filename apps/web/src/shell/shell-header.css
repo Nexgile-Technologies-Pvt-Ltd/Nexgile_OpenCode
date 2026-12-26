@@ -1,0 +1,133 @@
+/* Keep the shell independent of the desktop app's breakpoints and button styles. */
+.shell-bar, .shell-brand, .shell-tools, .shell-header [data-product-link] {
+  display: flex;
+  align-items: center;
+}
+
+.shell-bar {
+  min-height: 3.75rem;
+  flex-wrap: wrap;
+  column-gap: clamp(1rem, 2vw, 2rem);
+  padding-inline: clamp(1rem, 2vw, 2rem);
+}
+
+.shell-brand { gap: .5rem; }
+.shell-brand a { gap: .45rem; }
+.shell-name {
+  font-size: 1rem;
+  font-weight: 650;
+  letter-spacing: -.035em;
+  max-width: 13rem;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.shell-header .product-nav {
+  padding: 3px;
+  border-radius: .875rem;
+  border: 1px solid var(--border);
+  background: var(--surface-sunken);
+}
+.shell-tools nav::before {
+  content: "";
+  height: 1.5rem;
+  border-inline-start: 1px solid var(--border);
+}
+.shell-header .product-nav ul { gap: .25rem; }
+.shell-header .product-nav li { display: flex; }
+.shell-header [data-product-link] {
+  justify-content: center;
+  min-height: 2.125rem;
+  padding-inline: 1rem;
+  gap: .5rem;
+  border-radius: .625rem;
+  text-decoration: none;
+  color: var(--text-secondary);
+  font-size: .875rem;
+  font-weight: 550;
+  transition: color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+.shell-header [data-product-link]:hover {
+  color: var(--foreground);
+  background: var(--surface-raised);
+  box-shadow: 0 1px 3px rgb(0 0 0 / .06);
+}
+.shell-header [data-product-link]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.shell-header [data-product-link][aria-current] {
+  background: var(--accent-solid);
+  color: var(--on-accent);
+  font-weight: 650;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 1px 3px rgb(0 70 66 / .16);
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell-header [data-product-link] { transition: none; }
+}
+@media (forced-colors: active) {
+  .shell-header [data-product-link][aria-current] { outline: 2px solid Highlight; }
+}
+
+.shell-tools {
+  margin-inline-start: auto;
+  min-width: 0;
+  gap: .5rem;
+}
+.shell-tools [data-notification-bell], .shell-tools [data-help-menu] {
+  flex: none;
+  height: 2.375rem;
+  min-width: 2.375rem;
+  width: auto;
+  padding-inline: .625rem;
+}
+.shell-tools [data-help-menu] span { display: inline; }
+.shell-tools nav {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.shell-tools [data-org-switcher] {
+  display: inline-flex;
+  width: auto;
+  min-width: 0;
+  max-width: min(15rem, 22vw);
+  gap: .5rem;
+  padding-inline: .75rem;
+  height: 2.375rem;
+  border-radius: .75rem;
+}
+.shell-tools [data-org-switcher] > svg:first-child { display: block; color: var(--accent); }
+.shell-tools [data-org-switcher] > span { text-align: start; }
+
+/* The shell already identifies the product. Keep the sidebar's controls. */
+.shell-header ~ main [data-workspace-app] [data-sidebar-brand] { display: none; }
+.shell-header ~ main [data-workspace-app] [data-sidebar-brand] + div { width: 100%; }
+.shell-header ~ main [data-workspace-app] [data-sidebar-brand] + div > :nth-last-child(2) { margin-inline-start: auto; }
+
+@media (max-width: 56rem) {
+  .shell-bar { padding-inline: .75rem; column-gap: .75rem; }
+  .shell-header [data-product-link] { padding-inline: .625rem; }
+  .shell-tools { gap: .25rem; }
+  .shell-tools nav { gap: .625rem; }
+  .shell-tools [data-help-menu] span, .shell-header [data-product-link] svg { display: none; }
+}
+
+@media (max-width: 43rem) {
+  .shell-bar { row-gap: .25rem; padding: .5rem .75rem; min-height: 3rem; }
+  .shell-header .product-nav { order: 1; width: 100%; }
+  .shell-header .product-nav ul { width: 100%; }
+  .shell-header .product-nav li { flex: 1; min-width: 0; }
+  .shell-header [data-product-link] { flex: 1; min-width: 0; padding-inline: .125rem; justify-content: center; font-size: .85rem; }
+  .shell-header [data-product-link] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shell-header [data-product-link] svg { display: block; flex: none; }
+  .shell-tools nav::before { display: none; }
+  .shell-name { font-size: .925rem; }
+  .shell-tools [data-org-switcher] { max-width: 30vw; gap: .25rem; padding-inline: .5rem; }
+  .shell-tools [data-org-switcher] > span span + span { display: none; }
+}
+
+@media (max-width: 24rem) {
+  .shell-tools [data-org-switcher] > span, .shell-header [data-product-link] svg { display: none; }
+  .shell-bar { padding-inline: .5rem; column-gap: .25rem; }
+  .shell-brand:has([data-beta-badge]) .shell-name { display: none; }
+}

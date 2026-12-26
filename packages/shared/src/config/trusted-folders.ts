@@ -151,6 +151,20 @@ export function setHostFolderTrustRule(rule: ((target: string) => boolean) | nul
 }
 
 /**
+ * Where a host lets only some folders be trusted (the cloud runner: connected repositories), whether somebody can trust
+ * the one a session works in. It decides nothing but the words: a question does not advise what nobody can do.
+ */
+let hostTrustableRule: ((folder: string) => boolean) | null = null;
+
+export function setHostTrustableRule(rule: ((folder: string) => boolean) | null): void {
+  hostTrustableRule = rule;
+}
+
+export function mayFolderBeTrusted(folder: string): boolean {
+  return hostTrustableRule?.(folder) ?? true;
+}
+
+/**
  * Whether a folder is trusted: inside a trusted folder, or one of the app's own
  * folders. No folder (null/undefined/empty) means the session's own folder: trusted.
  */

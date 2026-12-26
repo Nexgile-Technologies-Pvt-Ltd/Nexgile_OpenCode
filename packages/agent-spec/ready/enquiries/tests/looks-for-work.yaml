@@ -1,0 +1,7 @@
+id: looks-for-work
+title: Somebody looks for work
+workflow: enquiry
+input: { enquiryId: e-8, message: "Dear Sir or Madam, I have sold furniture for eight years and would like to work in your sales team. May I send my papers?" }
+expect:
+  result: passed-on
+  output: ["${output.next} == 'people-team'"]

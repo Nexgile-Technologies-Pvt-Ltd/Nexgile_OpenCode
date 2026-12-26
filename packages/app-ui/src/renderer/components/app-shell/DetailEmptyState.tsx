@@ -47,7 +47,7 @@ export function DetailEmptyState({ message }: { message: string }) {
  * Sessions: no session selected. With sessions it invites picking one up; in a workspace without
  * any it asks the new-chat question instead.
  */
-export function SessionsEmptyState({ hasSessions }: { hasSessions: boolean }) {
+export function SessionsEmptyState({ hasSessions, noWorkspace = false }: { hasSessions: boolean; noWorkspace?: boolean }) {
   const { t } = useTranslation()
   const newChatHotkey = useActionLabel('app.newChat').hotkey
 
@@ -56,7 +56,7 @@ export function SessionsEmptyState({ hasSessions }: { hasSessions: boolean }) {
       <h2 className="font-serif text-display text-foreground text-balance">
         {hasSessions ? t('session.emptyTitle') : t('session.emptyTitleFirst')}
       </h2>
-      {newChatHotkey && (
+      {noWorkspace ? <p className="text-copy text-secondary">{t('cloud.cowork.chooseWorkspace')}</p> : newChatHotkey && (
         <p className="text-copy text-secondary">
           <Trans
             i18nKey={hasSessions ? 'session.emptyHint' : 'session.emptyHintFirst'}

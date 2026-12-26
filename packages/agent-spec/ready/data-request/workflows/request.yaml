@@ -1,0 +1,106 @@
+id: request
+title: Work on a request
+time_zone: Europe/Berlin
+case:
+  key: ${input.messageId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    messageId: { type: string, minLength: 1, maxLength: 80, title: Number of the message }
+    from: { type: string, maxLength: 320, title: The address that the message came from }
+    known_address: { type: string, maxLength: 320, title: "The address of this customer that we know, or none" }
+    message: { type: string, minLength: 1, maxLength: 20000, title: What the person writes }
+  required: [messageId, from, known_address, message]
+steps:
+  - id: read
+    title: Read the message
+    kind: agent
+    agent: request-reader
+    with: { message: "${input.message}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: same
+    title: Is it the address that we know?
+    kind: rule
+    rule: same-address
+    with: { from: "${input.from}", known_address: "${input.known_address}" }
+  - id: plan
+    title: What has to be done?
+    kind: rule
+    rule: what-to-do
+    with: { wants: "${steps.read.output.wants}", known: "${steps.same.output.same}", somebody_else: "${steps.read.output.for_somebody_else}" }
+  - id: ours
+    title: Is it about privacy?
+    kind: choose
+    branches:
+      - id: not-ours
+        title: Another team answers
+        when: ${steps.plan.output.path} == 'none'
+        steps:
+          - { id: other-team, title: Another team answers, kind: end, result: other-team, message: "The message ${input.messageId} is not about privacy. ${steps.plan.output.tasks}" }
+    otherwise: { steps: [] }
+  - id: write
+    title: Draft the answer
+    kind: agent
+    agent: answer-writer
+    with: { next: "${steps.plan.output.next}", until: "${steps.plan.output.until}", language: "${steps.read.output.language}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+    on_failure: continue
+  - id: who
+    title: Do we know who it is?
+    kind: choose
+    branches:
+      - id: show-who
+        title: They have to show it first
+        when: ${steps.plan.output.path} == 'show-who'
+        steps:
+          - { id: waiting, title: They have to show who they are, kind: end, result: show-who, message: "${steps.plan.output.next}" }
+      - id: stop
+        title: No more advertising
+        when: ${steps.plan.output.path} == 'stop'
+        steps:
+          - { id: stopped, title: No more advertising, kind: end, result: stop-advertising, message: "${steps.plan.output.tasks}" }
+    otherwise: { steps: [] }
+  # A model has read the message, so a person looks at it before anything is deleted or sent.
+  - id: ask-privacy
+    title: The privacy team takes it
+    kind: ask
+    to: role:privacy-team
+    question: "${input.messageId}: somebody wants to ${steps.read.output.wants} their data. ${steps.plan.output.tasks} Is this done?"
+    form:
+      - id: done
+        label: Is this done?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: "Yes, everything" }
+          - { value: "no", label: "No, we refuse it" }
+      - { id: note, label: What did you do?, kind: text, required: true, max_length: 2000 }
+    deadline: 14d
+    stand_in: role:privacy-lead
+    give_up: 28d
+    on_failure:
+      steps:
+        - { id: too-late, title: The month is nearly over, kind: end, result: too-late, message: "Nobody has worked on ${input.messageId}, and the month is nearly over." }
+      then: stop
+  - id: said
+    title: What the team said
+    kind: choose
+    branches:
+      - id: said-yes
+        title: Done
+        when: ${steps.ask-privacy.output.done} == 'yes'
+        steps:
+          - { id: done, title: It is done, kind: end, result: done, message: "${steps.ask-privacy.output.note}" }
+    otherwise:
+      steps:
+        - { id: refused, title: It was refused, kind: end, result: refused, message: "${steps.ask-privacy.output.note}" }
+output:
+  wants: ${steps.read.output.wants}
+  tasks: ${steps.plan.output.tasks}
+  until: ${steps.plan.output.until}
+  draft: ${steps.write.output.text}
+deadline: 30d
+budget: { money: { amount: "0.10", currency: EUR } }

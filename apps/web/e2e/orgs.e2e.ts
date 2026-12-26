@@ -38,12 +38,12 @@ function countCreates(page: Page): { readonly count: number } {
   return counter
 }
 
-test('a new person lands on /welcome, creates an organisation with one request and lands on its Agents home; the same URL name again is taken', async ({ page, signInNew, consoleGuard }) => {
+test('the explicit welcome link can create a team once and open Cowork, and a duplicate slug is refused', async ({ page, signInNew, consoleGuard }) => {
   const hex = randomBytes(4).toString('hex')
   const email = `new-${hex}@example.test`
   const calls = recordUnsafeApiCalls(page.context())
   const creates = countCreates(page)
-  await signInNew(page, email)
+  await signInNew(page, email, '/welcome')
   await expect(page).toHaveURL(`${stack.web}/welcome`)
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(`${en('web.welcome.titleNamed')} new-${hex}`)
   await expect(page.getByText(en('web.welcome.invitationHint'))).toBeVisible()
@@ -54,11 +54,10 @@ test('a new person lands on /welcome, creates an organisation with one request a
   await page.getByLabel(en('web.orgs.create.name'), { exact: true }).fill(`Example Team ${hex}`)
   await expect(page.getByLabel(en('web.orgs.create.slug'), { exact: true })).toHaveValue(`example-team-${hex}`)
   await page.getByRole('button', { name: en('web.orgs.create.submit') }).dblclick()
-  await expect(page).toHaveURL(`${stack.web}/o/example-team-${hex}/agents`)
+  await expect(page).toHaveURL(`${stack.web}/o/example-team-${hex}/agents/open`)
   expect(creates.count, 'a double click sends one POST /api/v1/orgs').toBe(1)
   await expect(page.getByRole('button', { name: `Organisation: Example Team ${hex}, Owner` })).toContainText(`Example Team ${hex} · Owner`)
-  // The Agents home's own code has loaded: leaving before it does is an uncaught import error in WebKit and Firefox
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(page.locator('[data-workspace-app]')).toBeVisible()
   const me = (await (await page.request.get('/api/v1/me')).json()) as { currentOrgId: string; memberships: Array<{ orgId: string; slug: string }> }
   const created = me.memberships.find(m => m.slug === `example-team-${hex}`)!
   expect(me.currentOrgId).toBe(created.orgId)
@@ -165,7 +164,7 @@ test('with two organisations, the switcher changes the URL and the current organ
   await expect(trigger).toBeVisible()
 
   // Tab from the page's start to the switcher, open it with Enter
-  for (let i = 0; i < 6 && !(await trigger.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab')
+  for (let i = 0; i < 10 && !(await trigger.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('Tab')
   await expect(trigger).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(trigger).toHaveAttribute('aria-expanded', 'true')
@@ -180,7 +179,7 @@ test('with two organisations, the switcher changes the URL and the current organ
   for (let i = 0; i < 40 && !(await target.evaluate(el => el === document.activeElement)); i++) await page.keyboard.press('ArrowDown')
   await expect(target).toBeFocused()
   await page.keyboard.press('Enter')
-  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/agents`)
+  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/agents/open`)
   await expect(page.getByRole('button', { name: `Organisation: ${org.name}, Owner` })).toBeVisible()
   await expect.poll(async () => ((await (await page.request.get('/api/v1/me')).json()) as { currentOrgId: string }).currentOrgId).toBe(org.id)
 
@@ -213,7 +212,7 @@ test('beside a long organisation name the switcher still shows the role of each 
 
 test('the short addresses of an organisation lead on: its own to the product last used there, its settings to the first page', async ({ page, org, signInAs }) => {
   await signInAs(page, 'owner@acme.test', `/o/${org.slug}`)
-  await expect(page).toHaveURL(`${stack.web}/o/${org.slug}/agents`)
+  await expect(page).toHaveURL(url => url.pathname === `/o/${org.slug}/agents/open`)
   await page.goto(`/o/${org.slug}/specs`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await page.goto(`/o/${org.slug}/`)

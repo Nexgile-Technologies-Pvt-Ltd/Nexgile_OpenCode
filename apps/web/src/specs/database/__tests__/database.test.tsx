@@ -145,7 +145,7 @@ describe('sending it', () => {
     }
     const { client: c, calls } = client()
     await expect(uploadDatabaseExport({ client: c, hash: async () => 'b'.repeat(64), put: async () => { throw new SignedPutError(0) } }, { orgId: 'org', projectId: 'p1' }, FILE)).rejects.toBeInstanceOf(SignedPutError)
-    expect(calls.map(([id]) => id)).toEqual(['specs.codeImports.create'])
+    expect(calls.map(([id]) => id)).toEqual(['specs.codeImports.create', 'objects.complete'])
   })
 })
 

@@ -255,6 +255,14 @@ describe('install', () => {
     expect(existsSync(getUserMcpConfigPath(configDir))).toBe(false);
   });
 
+  it('refuses a header value that no request can carry, and says which one (#1803)', async () => {
+    const outcome = await installMcpFromCatalog({ ...TICKETS, scope: 'global', values: { 'X-Api-Key': '“tk-secret”' } }, context());
+    expect(outcome.ok).toBe(false);
+    expect(outcome.error).toStartWith('X-Api-Key: Character 1 of this key cannot be sent');
+    expect(outcome.error).not.toContain('tk-secret');
+    expect(existsSync(getUserMcpConfigPath(configDir))).toBe(false);
+  });
+
   it('installs to the project file and keeps the folder approved, since the app wrote it', async () => {
     const install = await installWeather('project');
     expect(install.configPath).toBe(getProjectMcpConfigPath(projectRoot));

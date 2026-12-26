@@ -12,7 +12,7 @@ from nexgile_adk.entries import Action, BusinessObject, Read, Rule
 from nexgile_adk.part import Duration, Money, Part, Used, checked_id, maybe_duration, money_fields, place_of_caller, title_from, written
 from nexgile_adk.resources import Model, Skill
 
-__all__ = ["Agent", "Helper", "Team", "agent", "helper", "team"]
+__all__ = ["Agent", "Helper", "Memory", "Team", "agent", "helper", "memory", "team"]
 
 
 class Agent(Part):
@@ -58,6 +58,20 @@ def team(*helpers: Helper | Agent | str, tools: Sequence[Read | Action | Rule | 
     return Team(value, (*(part for one in all for part in one.uses), *used.parts))
 
 
+@dataclass(frozen=True, slots=True)
+class Memory:
+    value: Mapping[str, Json]
+
+
+def memory(what: str, *, keep: Duration, about: str | None = None) -> Memory:
+    """What an agent keeps from one case for the next one: ``memory("How the customer wants letters.", about="customerId", keep="180d")``.
+
+    ``about`` is the needed field of ``input`` that says whom or what the memory is about: each customer has a memory of their own, and the model
+    cannot ask for that of another one. Without it, all cases of the area share one memory.
+    """
+    return Memory(written(about=about, what=what, keep=maybe_duration(keep)))
+
+
 def agent(
     id: str,
     *,
@@ -70,6 +84,7 @@ def agent(
     tools: Sequence[Read | Action | Rule | str] = (),
     knows: Sequence[BusinessObject | Rule | str] | None = None,
     skills: Sequence[Skill | str] | None = None,
+    memory: Memory | None = None,
     input: Fields | None = None,
     output: Fields,
     team: Team | None = None,
@@ -93,13 +108,15 @@ def agent(
 
     With the ``mode`` ``read`` it can only look, with ``act`` it may also use the actions in its ``tools``. It is told about the objects and
     rules that it ``knows``. An answer of another shape than ``output`` is refused. ``budget``, ``max_model_calls`` and ``timeout`` are for one
-    step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask.
+    step; the step ends before the call that would pass the budget, which is also for its helpers. ``team`` says whom it can ask, and
+    ``memory`` what it remembers from one case for the next one.
     """
     used = Used()
     value = written(
         id=checked_id(id, "an agent"), title=title_from(id, title), description=description, role=role, instructions=instructions, model=used.id(model),
         mode=mode, tools=[used.ref(tool) for tool in tools], knows=None if knows is None else [used.ref(entry) for entry in knows],
-        skills=None if skills is None else [used.id(one) for one in skills], input=maybe_shape(input), output=shape_of(output),
+        skills=None if skills is None else [used.id(one) for one in skills], memory=None if memory is None else memory.value,
+        input=maybe_shape(input), output=shape_of(output),
         team=None if team is None else team.value, budget=written(money=money_fields(budget), tokens=budget_tokens), max_model_calls=max_model_calls, max_answer_tokens=max_answer_tokens,
         max_tool_calls=max_tool_calls, timeout=maybe_duration(timeout),
     )  # fmt: skip

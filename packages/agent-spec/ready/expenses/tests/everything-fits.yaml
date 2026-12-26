@@ -1,0 +1,12 @@
+id: everything-fits
+title: Three receipts that fit are paid
+workflow: report
+input:
+  reportId: x-1
+  items:
+    - { item: Hotel, claimed: "129.00", receipt: "HOTEL AM MARKT  Bill 4711  1 night, single room 129.00 EUR incl. tax  Paid by card" }
+    - { item: Dinner, claimed: "24.50", receipt: "Trattoria Sole  Receipt no. 88  1 Pasta 14.50  1 Water 4.00  1 Coffee 3.50  Sum 22.00 EUR  Tip 2.50  Paid 24.50 EUR" }
+    - { item: Train, claimed: "79.90", receipt: "Railway ticket No. RT-20331  Berlin - Hamburg and back  79.90 EUR" }
+expect:
+  result: paid
+  output: ["${output.pays} == 233.40", "${output.open} == 0"]

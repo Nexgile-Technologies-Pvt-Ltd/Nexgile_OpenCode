@@ -5,6 +5,7 @@ import type { JsonObject, ToolCall } from '../../../contracts/index.ts'
 import { createOwnDocuments } from '../index.ts'
 
 const doc = (id: string, body: string, more: Partial<PackageDocument> = {}): PackageDocument => ({ id, title: id, body, ...more })
+const source = (documents: Record<string, PackageDocument>) => ({ documents, facts: {}, links: {}, objects: {} })
 const all = (...documents: PackageDocument[]) => Object.fromEntries(documents.map((one) => [one.id, one]))
 const SHOP = all(
   doc('returns', '# Returns\n\n## Time\n\nA lamp can be returned within 30 days.\n\n## Exceptions\n\nCandles are not taken back.\n', { title: 'Returns of the shop', source: 'returns.pdf', date: '2027-01-02' }),
@@ -17,7 +18,7 @@ const call = (question: string, more: Partial<ToolCall> = {}): ToolCall => ({
 const NOW = () => new Date('2027-02-03T10:00:00Z')
 
 describe('a search in the documents of a package', () => {
-  const shop = createOwnDocuments(SHOP, { now: NOW })
+  const shop = createOwnDocuments(source(SHOP), { now: NOW })
   const ask = async (question: string, more?: Partial<ToolCall>) => {
     const outcome = await shop.read(call(question, more))
     if (outcome.kind !== 'done') throw new Error(JSON.stringify(outcome))
@@ -70,7 +71,7 @@ describe('a search in the documents of a package', () => {
 
   test('another text is another version, and the same text in another package is the same one', async () => {
     const version = async (documents: Record<string, PackageDocument>) => {
-      const outcome = await createOwnDocuments(documents).document!({ areaId: 'a', connection: 'b', forPerson: null, timeoutMs: 1000, page: 'documents/returns', withText: false })
+      const outcome = await createOwnDocuments(source(documents)).document!({ areaId: 'a', connection: 'b', forPerson: null, timeoutMs: 1000, page: 'documents/returns', withText: false })
       return outcome.kind === 'done' && outcome.document!.version
     }
     expect(await version(SHOP)).toBe(await version({ returns: SHOP.returns! }))
@@ -81,7 +82,7 @@ describe('a search in the documents of a package', () => {
 test('the largest package answers in seconds, and everything else goes on meanwhile', async () => {
   const words = ['lamp', 'glass', 'order', 'invoice', 'parcel', 'customer', 'number', 'return', 'street', 'window', 'winter', 'office', 'letter', 'answer', 'doctor', 'garden']
   const text = Array.from({ length: 9_000 }, (_, i) => `${i % 40 === 0 ? `\n## Chapter ${i}\n\n` : ''}${words[(i * 7) % 16]} ${words[(i * 3) % 16]} ${words[(i * 11 + 5) % 16]} are kept with the ${words[(i * 5) % 16]} of the year ${1900 + (i % 100)}.`).join('\n')
-  const many = createOwnDocuments(all(...Array.from({ length: 35 }, (_, i) => doc(`d${i}`, `${text}\n\nThis is number ${i}.${i === 20 ? '\n\n# Rare\n\nThe quokka lives here.' : ''}`))))
+  const many = createOwnDocuments(source(all(...Array.from({ length: 35 }, (_, i) => doc(`d${i}`, `${text}\n\nThis is number ${i}.${i === 20 ? '\n\n# Rare\n\nThe quokka lives here.' : ''}`)))))
   let longest = 0
   let last = performance.now()
   const beat = setInterval(() => { longest = Math.max(longest, performance.now() - last); last = performance.now() }, 5)

@@ -329,6 +329,34 @@ describe('what a contract says', () => {
     expect(await clause(at, '4.5')).toMatchObject({ change: 'new', dueOn: null })
   })
 
+  test('#1118: an amendment that comes as a further file changes the clause it says again, instead of adding a second one', async () => {
+    const reworded = contractClauses(2).find((c) => c.number === '3.1')!.text
+    const further = `# Amendment 1\n\n3.1 ${reworded}\n\n4.5 ${contractClauses(2).find((c) => c.number === '4.5')!.text}`
+    const amended = async () => {
+      const at = await aContract()
+      await saved(at, '3.1', { state: 'met', reason: 'Measured every day.', accepted: { on: '2026-12-01', proof: 'Protocol 7' } })
+      const amendment = await aFile(at.projectId, further)
+      expect((await w.call(P.editor, 'POST', `${at.path}/editions`, { fileIds: [at.fileId, amendment], revision: (await listOf(at)).revision })).status).toBe(200)
+      await agentReads(at, 2)
+      return { at, amendment }
+    }
+    const { at, amendment } = await amended()
+    // the chapters of the contract stayed as they were and were not read again: only the amendment was
+    expect((await listOf(at)).comparison).toMatchObject({ ready: true, same: contractClauses().length - 1, changed: 1, added: 1, dropped: 0 })
+    expect((await clauses(at, 'view=waiting')).map((d) => `${d.number} ${d.pending}`).sort()).toEqual(['3.1 change', '4.5 add'])
+    await acceptAll(at)
+    expect((await clauses(at)).filter((d) => d.number === '3.1')).toHaveLength(1)
+    expect(await clause(at, '3.1')).toMatchObject({ text: reworded, fileId: amendment, change: 'changed', state: 'open', note: 'demand_changed', noteDetail: '2026-12-01 Protocol 7', clause: { accepted: null } })
+    expect(await clause(at, '4.5')).toMatchObject({ change: 'new', fileId: amendment })
+
+    // "Keep the old words": the clause stays as it was, in the contract, and is not doubled
+    const kept = await amended()
+    const change = (await clauses(kept.at, 'view=waiting')).find((d) => d.pending === 'change')!
+    expect((await w.call(P.editor, 'POST', `${kept.at.path}/decisions`, { decision: 'decline', demandIds: [change.id] })).status).toBe(200)
+    expect((await clauses(kept.at)).filter((d) => d.number === '3.1')).toHaveLength(1)
+    expect(await clause(kept.at, '3.1')).toMatchObject({ text: contractClauses().find((c) => c.number === '3.1')!.text, fileId: kept.at.fileId, state: 'met', note: null, clause: { accepted: { on: '2026-12-01', proof: 'Protocol 7' } } })
+  })
+
   test('the export of a contract has what its clauses name, and one of a tender has not', async () => {
     const at = await aContract()
     await saved(at, '2.1', { accepted: { on: '2026-12-01', proof: '=Protocol 7' }, ownerUserId: P.lena.userId })

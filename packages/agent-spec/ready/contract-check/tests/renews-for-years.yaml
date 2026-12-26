@@ -1,0 +1,16 @@
+id: renews-for-years
+title: It goes on for two years by itself
+workflow: contract
+input:
+  contractId: c-renews-for-years
+  contract: |
+    Service agreement between Harbour Works (the Customer) and Alder Cloud (the Supplier).
+    
+    1. Liability. The Supplier is liable for damage up to the amount that the Customer paid in the last twelve months.
+    2. Term. The agreement begins on 1 March 2027. Either party may end it with a notice of two months to the end of a year.
+    3. Payment. The Customer pays each invoice within 30 days after it has arrived.
+    4. Renewal. Unless a party gives notice, the agreement is extended automatically by a further 24 months.
+    5. Law. This agreement is governed by the law of Germany.
+expect:
+  result: talk-again
+  output: ["${output.to_talk} == 'renewal'"]

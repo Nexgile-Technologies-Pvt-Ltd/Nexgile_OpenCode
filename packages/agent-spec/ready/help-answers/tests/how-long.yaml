@@ -1,0 +1,7 @@
+id: how-long
+title: The texts answer the question
+workflow: answer
+input: { messageId: m-1, question: "Hello, how many days do I have to send my lamp back?" }
+expect:
+  result: answered
+  output: ["contains(${output.answer}, '30')", "${output.source} == 'Returns and refunds'"]

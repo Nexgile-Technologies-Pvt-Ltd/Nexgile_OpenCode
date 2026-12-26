@@ -123,6 +123,16 @@ describe('reading', () => {
     expect(calls).toHaveLength(1)
   })
 
+  test('a menu mounted just after Cowork read the list waits for the next poll', async () => {
+    const { s, calls, timers } = store([[workspace()], [workspace()]])
+    await s.refresh()
+    const off = s.subscribe(() => {})
+    expect(calls).toHaveLength(1)
+    await timers.advance(POLL_SLOW_MS)
+    expect(calls).toHaveLength(2)
+    off()
+  })
+
   test('refresh while a request is in flight returns the same request', async () => {
     const { s, calls } = store([[workspace()]])
     const one = s.refresh()

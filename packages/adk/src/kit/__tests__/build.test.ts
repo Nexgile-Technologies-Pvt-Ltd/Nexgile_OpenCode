@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { checkPackage } from '@nexgile/agent-spec/check'
 import { readPackage } from '@nexgile/agent-spec/files'
-import { action, agent, agentPackage, build, decimal, DescriptionError, fields, link, list, money, object, oneOf, optional, person, policy, read, role, rule, skill, text, type BuildProblem, type Built, type ActionEntry, type Contents } from '@nexgile/adk'
+import { action, agent, agentPackage, build, decimal, DescriptionError, fields, link, list, money, object, oneOf, optional, person, policy, read, role, rule, skill, testCase, text, type BuildProblem, type Built, type ActionEntry, type Contents } from '@nexgile/adk'
 
 const ENTRY = { state: 'approved', source: { kind: 'service', ref: 'ledgerly' }, owner: role('finance-head'), valid: { from: '2026-01-01', until: null } } as const
 const HEAD = { name: 'refund', version: '1.0.0', title: 'Refund a customer', description: 'A customer asks for money back.', owner: role('finance-head') } as const
@@ -583,6 +583,20 @@ describe('an agent', () => {
     expect(team({ helpers: [{ agent: reader, handsOver: [getInvoice] }] })).toEqual(['The agent "a": "team.helpers[0].handsOver[0]" needs an object, and "get-invoice" is a read.'])
     expect(team({ helpers: [reader], tools: [bookRefund] })).toEqual(['The agent "a": This agent can only look ("mode: \'read\'"), and it lets its helpers do "book-refund". Write "mode: \'act\'", or take the action out.'])
     expect(problems([agent('a', { ...base, team: { helpers: [reader, reader], atOnce: 0 } })]).map(({ path }) => path.join('.'))).toEqual(['team.helpers.1.agent', 'team.at_once'])
+  })
+  test('an agent and a test say what is remembered', () => {
+    const memory = { about: 'customerId', what: 'How the customer wants letters.', keep: '180d' } as const
+    const reader = agent('reader', { ...base, input: { customerId: 'text' }, memory })
+    const remembers = testCase('remembers', { agent: reader, memory: [{ agent: reader, about: 'C-1', text: 'Wants letters on paper.' }], input: { customerId: 'C-1' }, expect: { state: 'done' } })
+    const { agents, tests } = built([reader, remembers], { models: { main: {} } }).package
+    expect(agents.reader!.memory).toEqual(memory)
+    expect(tests.remembers!.memory).toEqual([{ agent: 'reader', about: 'C-1', text: 'Wants letters on paper.' }])
+    // @ts-expect-error: the input has no such field
+    const wrong = agent('a', { ...base, input: { letter: 'text' }, memory: { ...memory, about: 'customerId' } })
+    const checked = checkPackage(readPackage(built([wrong], { models: { main: {} } }).files)).findings
+    expect(checked).toContainEqual(expect.objectContaining({ code: 'MEMORY_WITHOUT_SUBJECT', file: 'agents/a.yaml', path: ['memory', 'about'] }))
+    expect(messages([agent('a', { ...base, memory: { ...memory, for: '180d' } as never })])).toEqual(['The agent "a": "memory" has no field "for". Its fields are: about, what, keep.'])
+    expect(messages([agent('a', { ...base, memory: 'everything' as never })])[0]).toStartWith('The agent "a": "memory" says what the agent keeps for the next case:')
   })
   test('a skill and a policy say what they need', () => {
     expect(messages([skill('s', { description: 'x' } as never)])).toEqual(['The skill "s": "body" is missing. Every one of them has to be said, also when the answer is "none".'])

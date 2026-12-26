@@ -1,5 +1,6 @@
 id: one-agent
 title: The agent alone
 agent: helper
-input: {}
+memory: [{ agent: helper, about: o-1, text: Pack it in one box. }]
+input: { orderId: o-1 }
 expect: { state: done }

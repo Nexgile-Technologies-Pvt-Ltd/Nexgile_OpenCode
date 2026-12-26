@@ -163,7 +163,7 @@ const FUNCTION: Shape = { name: 'call', fields: { function: value(unclear), vers
 /** What a read gives at most, and how old it may be. */
 const rows = { limit: value(more(count)), behind: time(more(level((old) => (old === undefined ? 0 : durationMs(old as string)!))), optional) } satisfies Shape['fields']
 
-const callForm = (call: JsonObject): string => ('method' in call ? 'http' : 'tool' in call ? 'tool' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'change' in call ? 'record' : 'table')
+const callForm = (call: JsonObject): string => ('method' in call ? 'http' : 'tool' in call ? 'tool' : 'function' in call ? 'function' : 'query' in call ? 'query' : 'search' in call ? 'search' : 'facts' in call ? 'facts' : 'change' in call ? 'record' : 'table')
 
 const READ_CALL: Shape = {
   name: 'call',
@@ -187,6 +187,7 @@ const READ_CALL: Shape = {
       },
       query: { name: 'call', fields: { query: value(unclear), person: value(guards(), optional), ...rows } },
       search: { name: 'call', fields: { search: value(unclear), limit: rows.limit } },
+      facts: { name: 'call', fields: { facts: value(unclear), to: value(unclear, optional), steps: value(more(count)), limit: rows.limit } },
       function: FUNCTION,
     },
   },
@@ -354,6 +355,7 @@ const AGENT: Shape = {
     tools: { as: 'set', one: more(writes) },
     knows: { as: 'set', one: neutral, optional: true },
     skills: { as: 'set', one: neutral, optional: true },
+    memory: { as: 'group', optional: true, shape: { name: 'agent.memory', fields: { about: value(more(level((field) => (field === undefined ? 1 : 0))), optional), what: text, keep: time(more(duration)) } } },
     input: { as: 'data', in: 'input', optional: true },
     output: { as: 'data', in: 'output' },
     team: {
@@ -534,12 +536,16 @@ const WORKFLOW: Shape = {
   },
 }
 
-// --- The files that a package has once, skills, documents and tests --------------------------------------------------------------------------------
+// --- The files that a package has once, skills, documents with their facts, and tests --------------------------------------------------------------------------------
 
 const MANIFEST: Shape = { name: 'manifest', fields: { format: id, name: value(), version: value(), title: value(), description: text, owner: value() } }
 const CONNECTION: Shape = { name: 'connection', what: 'connection', fields: { kind: value(unclear), title: value(neutral, optional), description: optionalText, access: value(more(rank('person', 'itself'))) } }
 const MODEL: Shape = { name: 'model', what: 'model', fields: { description: optionalText, tested_with: value(neutral, optional), reserve: value(neutral, optional) } }
 const SKILL: Shape = { name: 'skill', fields: { name: id, description: text, body: text } }
+const THING: Shape = { name: 'thing', what: 'thing', fields: { kind: value(), name: value(), also: { as: 'set', one: neutral, optional: true }, about: value(neutral, optional) } }
+/** Agents only hear of what is approved. */
+const FACT: Shape = { name: 'fact', what: 'fact', fields: { id, from: value(unclear), link: value(unclear), to: value(unclear), words: text, state: value(more(level((state) => (state === 'approved' ? 1 : 0)))) } }
+const FACTS: Shape = { name: 'facts', fields: { id, things: { as: 'things', by: 'name', shape: THING, one: neutral }, facts: { as: 'things', by: 'id', shape: FACT, one: unclear } } }
 /** An agent answers out of it, and it gives no right. */
 const DOCUMENT: Shape = { name: 'document', fields: { id, title: value(), source: value(neutral, optional), date: value(neutral, optional), body: text } }
 
@@ -577,6 +583,7 @@ const TEST: Shape = {
     at: value(neutral, optional),
     person: value(neutral, { ...optional, covers: ['account', 'roles'] }),
     start: { as: 'values', one: neutral, optional: true },
+    memory: value(neutral, { ...optional, covers: ['agent', 'about', 'text'] }),
     input: { as: 'values', one: neutral },
     answers: value(neutral, { ...optional, covers: ['step', 'by', 'answer', 'value', 'reason', 'after'] }),
     faults: { as: 'items', covers: ['connection', 'fault', 'tool', 'times', 'delay'], like: (item) => `${item.connection} ${item.fault} ${item.tool ?? ''}`, one: guards('neutral'), optional: true },
@@ -600,6 +607,7 @@ export const FILES = {
   models: { shape: { name: 'models', fields: { models: { as: 'things', by: 'name', shape: MODEL, one: neutral } } }, one: neutral },
   skills: { shape: SKILL, one: neutral },
   documents: { shape: DOCUMENT, one: neutral },
+  facts: { shape: FACTS, one: neutral },
   tests: { shape: TEST, one: guards() },
 } satisfies Record<string, { shape: Shape; one: RiskRule }>
 

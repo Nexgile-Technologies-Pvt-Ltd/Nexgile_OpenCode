@@ -1,0 +1,13 @@
+id: with-wine
+title: Wine is not paid after a no, and the rest is
+workflow: report
+input:
+  reportId: x-3
+  items:
+    - { item: Dinner, claimed: "31.00", receipt: "Weinstube  Bill 77  1 Soup 9.00  1 Riesling 0.2l 7.00  1 Main dish 15.00  Total 31.00 EUR" }
+    - { item: Taxi, claimed: "18.20", receipt: "Taxi receipt 9913  Station - Hotel  18.20 EUR" }
+answers:
+  - { step: ask-finance, by: role:finance-lead, value: { decision: "no" }, after: 4h }
+expect:
+  result: paid-in-part
+  output: ["${output.look_at} == 'Dinner'", "${output.pays} == 18.20"]

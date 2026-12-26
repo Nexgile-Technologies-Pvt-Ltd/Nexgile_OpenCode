@@ -5,6 +5,20 @@
 
 import type { WorkbenchFileList } from "@nexgile/shared/protocol"
 
+let showQuickOpen: ((query: string) => void) | null = null
+
+/** Called by the palette: how others open it with something to look for already in it. */
+export function setQuickOpen(show: ((query: string) => void) | null): void {
+  showQuickOpen = show
+}
+
+/** Opens Quick Open with `query` (`Program.cs`, `Program.cs:12`). False where no palette is shown. */
+export function openQuickOpen(query: string): boolean {
+  if (!showQuickOpen) return false
+  showQuickOpen(query)
+  return true
+}
+
 /** `root` joined with a `/`-separated relative path, with the root's own separators. */
 export function joinPath(root: string, relative: string): string {
   const windows = root.includes("\\") && !root.includes("/")

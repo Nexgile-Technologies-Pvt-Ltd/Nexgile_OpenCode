@@ -22,6 +22,7 @@ import {
   isActionHidden,
   hotkeyFromKeyboardEvent,
   useActionRegistry,
+  writesInTextFields,
   type ActionId,
 } from '@/actions'
 import { ACTION_LABEL_KEYS } from '@/actions/labels'
@@ -161,7 +162,7 @@ function ShortcutRecorder({ actionId, onDone }: { actionId: ActionId; onDone: ()
         <span className="text-info" role="status">
           {t('settings.shortcuts.conflict', { actions: conflicts.map(id => actionLabel(t, id)).join(', ') })}
         </span>
-      ) : t('settings.shortcuts.recorderHint')}
+      ) : captured && writesInTextFields(captured) ? t('settings.shortcuts.recorderHintOutsideFields') : t('settings.shortcuts.recorderHint')}
       className={SHORTCUT_ROW_CLASS}
     >
       <div

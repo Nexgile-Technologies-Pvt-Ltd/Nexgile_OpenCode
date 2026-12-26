@@ -1,0 +1,16 @@
+id: long-notice
+title: A long notice and a short time to pay are talked about again
+workflow: contract
+input:
+  contractId: c-long-notice
+  contract: |
+    Service agreement between Harbour Works (the Customer) and Alder Cloud (the Supplier).
+    
+    1. Liability. The Supplier is liable for damage up to the amount that the Customer paid in the last twelve months.
+    2. Term. Either party may end the agreement with a notice of six months.
+    3. Payment. Invoices are due within 14 days.
+    4. Renewal. After the first year, the agreement goes on by itself for twelve months at a time.
+    5. Law. This agreement is governed by the law of Germany.
+expect:
+  result: talk-again
+  output: ["${output.to_talk} == 'notice, payment'"]

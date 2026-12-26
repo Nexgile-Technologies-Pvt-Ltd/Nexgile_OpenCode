@@ -987,6 +987,20 @@ describe('bulk decisions', () => {
     expect((await decide(P.owner, person.body.id, 'accept')).body).toMatchObject({ error: { code: 'suggestion_outdated' } })
   })
 
+  // "Accepted 2 suggestions" was said of words that went with the line they were typed into
+  test('words suggested inside a line that another suggestion takes away: a bulk accept takes neither; after the line’s they wait on', async () => {
+    const doc = await newDoc('Send the mail at seven. Log every mail.')
+    const agent = await createSuggestion(agentEnv(), agentOf('run_around'), A, doc.id, { kind: 'replace', anchor: { quote: { exact: 'Send the mail at seven.' } }, text: kept('Send the mail at eight.') })
+    const person = await create(P.commenter, doc, { kind: 'insert', anchor: { quote: { exact: 'seven' } }, text: ' sharp' })
+    const all = await bulk(P.owner, doc, { decision: 'accept' })
+    expect([all.status, all.body.decided]).toEqual([200, []])
+    expect([...all.body.skipped].sort((x, y) => (x.id < y.id ? -1 : 1))).toEqual([agent.id, person.body.id].sort().map((id) => ({ id, reason: 'same_text' })))
+    expect(await markdownOf(doc.id)).toContain('Send the mail at seven. Log every mail.')
+    expect((await decide(P.owner, agent.id, 'accept')).status).toBe(200)
+    expect(await markdownOf(doc.id)).toContain('Send the mail at eight. Log every mail.')
+    expect(await statusOf(person.body.id)).toBe('pending')
+  })
+
   test('a chat of the agent that writes other words for the text of its own pending suggestion takes that one’s place; another chat’s stays', async () => {
     const doc = await newDoc('Name the totals. Add the date.')
     const chat = (agentChatId: string): SuggestionActor => ({ userId: P.editor.userId, source: 'agent', sourceRef: `chat:${agentChatId}`, sourceDetails: { agentChatId, model: 'test-model' } })

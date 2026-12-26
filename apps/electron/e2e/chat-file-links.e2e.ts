@@ -5,9 +5,9 @@
  * The paths use the platform's own form, so on Windows this covers drive letters and
  * backslashes.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { expect, test } from './support/fixtures'
 import { sendMessage, setUpCustomEndpoint } from './support/custom-endpoint'
@@ -60,6 +60,49 @@ test('file links in a reply open the file, with either path separator (F12)', as
   await bare.click()
   await window.getByRole('menuitem', { name: 'Preview here' }).click()
   await expect(window.getByText('server file for the link test').first()).toBeVisible({ timeout: 15_000 })
+
+  expect(pageErrors).toEqual([])
+})
+
+test('a file name that several files have offers them, and part of a path finds its file (#1799)', async ({ launch }) => {
+  folder = mkdtempSync(join(tmpdir(), 'nexgile-file-names-'))
+  for (const project of ['Ordering.API', 'Catalog.API', 'Basket.API']) {
+    const file = join(folder, 'src', project, 'Extensions', 'Extensions.cs')
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, `// the extensions of ${project}\n`)
+  }
+  llm = await startFakeLlmServer({ reply: 'I changed Extensions.cs today.\n\nBefore that it was Ordering.API/Extensions.cs alone.' })
+
+  const { window, pageErrors } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl)
+  await sendMessage(window, 'hello')
+  const links = window.getByRole('link', { name: 'Extensions.cs', exact: true })
+  await expect(links.first()).toBeVisible({ timeout: 60_000 })
+  await window.evaluate(async (dir) => {
+    const api = (globalThis as unknown as { electronAPI: { getSessions(): Promise<Array<{ id: string }>>; sessionCommand(id: string, command: unknown): Promise<unknown> } }).electronAPI
+    const [session] = await api.getSessions()
+    await api.sessionCommand(session!.id, { type: 'updateWorkingDirectory', dir })
+  }, folder)
+
+  await expect(window.getByRole('button', { name: basename(folder) }).last()).toBeVisible()
+  await sendMessage(window, 'which files?')
+  await expect(links).toHaveCount(2, { timeout: 60_000 })
+
+  // Part of its path: one file goes through it
+  await window.getByRole('link', { name: 'Ordering.API/Extensions.cs', exact: true }).last().click()
+  await window.getByRole('menuitem', { name: 'Preview here' }).click()
+  await expect(window.getByText('// the extensions of Ordering.API').first()).toBeVisible({ timeout: 15_000 })
+  await window.keyboard.press('Escape')
+  await expect(window.getByText('// the extensions of Ordering.API')).toHaveCount(0)
+
+  // The bare name: the person chooses
+  await links.last().click()
+  const palette = window.getByTestId('command-palette')
+  await expect(palette.getByRole('combobox')).toHaveValue('Extensions.cs')
+  await expect(window.getByText('Several files are called Extensions.cs. Choose the one you mean.')).toBeVisible()
+  await expect(palette.getByRole('option')).toHaveCount(3)
+  await palette.getByRole('option', { name: /Catalog\.API/ }).click()
+  await expect(window.locator('.monaco-editor').getByText('the extensions of Catalog.API')).toBeVisible({ timeout: 30_000 })
 
   expect(pageErrors).toEqual([])
 })

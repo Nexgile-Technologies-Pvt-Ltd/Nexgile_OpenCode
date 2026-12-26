@@ -1,0 +1,9 @@
+id: large-yes
+title: A large offer goes out after a yes
+workflow: make-offer
+input: { requestId: r-4, customer: known, message: "Dear team, we move in spring and need 25 desks whose height can be changed with a motor, and 25 chairs." }
+answers:
+  - { step: ask-lead, by: role:sales-lead, value: { decision: "yes" }, after: 3h }
+expect:
+  result: written
+  output: ["not is_missing(${output.percent}) and ${output.percent} == 12", "not is_missing(${output.pays}) and ${output.pays} == 19107.00"]

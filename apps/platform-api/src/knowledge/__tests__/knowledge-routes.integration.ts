@@ -33,6 +33,7 @@ import { join } from 'node:path'
 import { KnowledgeFileDetail, KnowledgeSearchResult, KnowledgeUploadResult } from '@nexgile/platform-client'
 import { addMember, BASE, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
+import { sweepStorage } from '../../modules/storage/lifecycle.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../specs/store.ts'
 import { processExtractor } from '../extractor.ts'
 import { unbreakTags } from '../../text-search/breaks.ts'
@@ -165,6 +166,48 @@ async function auditRows(fileId: string, action: string) {
 const search = (who: Person, q: string, projectId = projectA) => w.call(who, 'GET', `${projectFiles(projectId)}/search?q=${encodeURIComponent(q)}`)
 
 describe('upload, ready and search', () => {
+  test('an Editor uploads a small Markdown and text batch, both are verified, indexed and searchable', async () => {
+    const samples = [
+      { name: 'MRB-Business-Brief.md', bytes: text('# Brief\n\nAmber telescope schedule.\n'.padEnd(2253, ' ')), type: 'text/markdown', query: 'amber telescope' },
+      { name: 'Mission_Summary_Report.txt', bytes: text('Violet satellite schedule.'.padEnd(92, ' ')), type: 'text/plain', query: 'violet satellite' },
+    ]
+    const res = await w.call(P.editor, 'POST', projectFiles(), { files: samples.map((s) => describeFile(s.name, s.bytes, s.type)) })
+    expect(res.status).toBe(201)
+    for (const [i, sample] of samples.entries()) {
+      const upload = res.body.uploads[i] as Upload
+      expect(res.body.files[i].status).toBe('uploading')
+      await send(P.editor, upload, sample.bytes)
+      expect(await status(upload.fileId)).toBe('processing')
+      expect(await runIngest(upload.fileId)).toEqual(['ready'])
+      expect((await search(P.editor, sample.query)).body.hits[0]).toMatchObject({ fileId: upload.fileId, name: sample.name })
+    }
+  })
+
+  test('a missing PUT fails verification, and an expired or swept upload stops polling even after refresh', async () => {
+    const name = 'interrupted.md'
+    const bytes = text('# Interrupted')
+    const start = async () => (await w.call(P.editor, 'POST', projectFiles(), { files: [describeFile(name, bytes, 'text/markdown')] })).body.uploads[0] as Upload
+    const first = await start()
+    const detail = async () => (await w.call(P.editor, 'GET', file(first.fileId))).body.file
+    const failed = { status: 'failed', failedReason: 'upload_rejected' }
+    expect((await w.call(P.editor, 'POST', `${org()}/objects/${first.objectId}/complete`)).status).toBe(200)
+    await w.deps.objects.verify(A, first.objectId)
+    expect(await detail()).toMatchObject(failed)
+    const next = await start()
+    expect(await detail()).toMatchObject({ status: 'uploading', failedReason: null })
+    await w.t.admin`update objects set expires_at = now() - interval '1 minute' where id = ${next.objectId}`
+    expect(await detail()).toMatchObject(failed)
+    const swept = await sweepStorage({ db: w.t.db, store: w.deps.objectStore, replica: null, classes: w.deps.objects.classes }, { now: new Date() })
+    expect(swept.deleted).toBeGreaterThanOrEqual(2)
+    expect(await status(next.fileId)).toBe('failed')
+    const listed = (await w.call(P.editor, 'GET', `${projectFiles()}?limit=100`)).body.items
+    expect(listed.find((f: { id: string }) => f.id === first.fileId)).toMatchObject(failed)
+    const retry = await start()
+    await send(P.editor, retry, bytes)
+    expect(await runIngest(retry.fileId)).toEqual(['ready'])
+    expect(await detail()).toMatchObject({ status: 'ready', failedReason: null })
+  })
+
   test('a file says who added its current version and when, also after somebody else filed it', async () => {
     const add = async (who: Person, body: string) => {
       const upload = await uploaded(who, projectFiles(), 'who-added.md', text(body), 'text/markdown')

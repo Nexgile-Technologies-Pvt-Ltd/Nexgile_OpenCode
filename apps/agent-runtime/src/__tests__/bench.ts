@@ -8,6 +8,7 @@
  */
 import { cpSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
@@ -334,6 +335,22 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     await installation.owner`update triggers set next_at = ${new Date(heldSince)} where area_id = ${area} and kind = 'schedule'`
   },
   /** `document` and `approvedPage` of approved-page.ts: a document that nobody has approved, and one that somebody has. */
+  /** What an agent has kept in runs before: `{ value, texts, field, agent }`. Gives the id of the memory. */
+  async remembered({ value = null, field = 'customer_id', agent = 'letter-reader', texts, days = 90, replaces }) {
+    const { runtime } = program!
+    const { store, clock, content, settings } = runtime
+    const options = { store, clock, content, keys: settings.encryptionKeys }
+    const memory = new StoredAgentMemory(options)
+    let id = ''
+    const scope = await scopeOf(program!, await openRun(program!, {}))
+    for (const [index, text] of (texts as string[]).entries()) {
+      const place = { scope, package: 'refund', agent, about: value === null ? null : { field, value } }
+      const done = await memory.remember(place, { text, replaces: replaces ?? null, keepMs: days * 86_400_000, requestKey: `remember/${index}`, observationIds: [], personalReads: [] })
+      if (done.kind !== 'kept') throw new Error(JSON.stringify(done))
+      id = done.memory
+    }
+    return { id, run: scope.runId }
+  },
   async document(options) {
     return document(program!, options)
   },

@@ -86,6 +86,15 @@ export const TestSchema = z
       .describe('The person for whom the run works. Without this field, the agents work as themselves.')
       .optional(),
     start: z.record(IdSchema, BroughtJsonSchema).describe('What each business system holds at the start, by the name of its connection. For a connection to documents, a list of them.').optional(),
+    memory: list(
+      z.strictObject({
+        agent: IdSchema.describe('A file in agents/ with "memory".'),
+        about: text({ max: PACKAGE_LIMITS.title, lines: 'one' }).describe('Whom or what it is about: the value of the field that "about" names there, such as the number of the customer.').optional(),
+        text: text({ max: PACKAGE_LIMITS.memoryText }).describe('What the agent remembers.'),
+      }),
+    )
+      .describe('What agents remember when the test begins. Without it, they remember nothing.')
+      .optional(),
     input: z.record(FieldNameSchema, BroughtJsonSchema).describe('The input of what is tested. For a file that a person gave, its name and its text, as in an answer.'),
     answers: list(AnswerSchema).describe('What people answer.').optional(),
     faults: list(

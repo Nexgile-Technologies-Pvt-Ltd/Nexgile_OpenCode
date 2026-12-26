@@ -20,6 +20,7 @@ import { basename, join } from 'path';
 import { homedir } from 'os';
 import { randomUUID } from 'crypto';
 import { expandPath, toPortablePath } from '../utils/paths.ts';
+import { plainLetters } from '../utils/slug.ts';
 import { WORKSPACE_DATA_DIR } from '../utils/workspace-slug.ts';
 import { atomicWriteFileSync, readJsonFileSync } from '../utils/files.ts';
 import { CONFIG_DIR, PREVIOUS_CONFIG_DIR_NAME } from '../config/paths.ts';
@@ -291,8 +292,7 @@ export function getWorkspaceSummary(rootPath: string): WorkspaceSummary | null {
  * Generate URL-safe slug from name
  */
 export function generateSlug(name: string): string {
-  let slug = name
-    .toLowerCase()
+  let slug = plainLetters(name)
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
     .substring(0, 50);

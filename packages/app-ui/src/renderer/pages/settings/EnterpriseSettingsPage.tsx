@@ -30,7 +30,6 @@ import { MANAGED_SETTING_KEYS, type ManagedSettingKey, type ManagedSettings } fr
 import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSettings'
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
 import { managedArtifactsEntries } from '@nexgile/shared/artifacts/policy'
-import { refusedByNetworkRules, unreachableBehindProxy } from '@nexgile/shared/utils/network-refusal'
 import { useHostCapabilities, useProviderHost } from '@/host'
 import type { ProviderHostKind } from '@config/provider-availability'
 
@@ -45,6 +44,8 @@ import {
   SettingsTextarea,
   SettingsSegmentedControl,
 } from '@/components/settings'
+import { exportErrorText } from './otel-error-text'
+import { parseLines, unreadableLine, unsendableHeader } from './otel-lines'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -71,30 +72,6 @@ const EMPTY_OTEL_FORM: OtelForm = {
   headers: '',
   includeContent: false,
   resourceAttributes: '',
-}
-
-/** What went wrong with an export, for the page: a refusal of the network rules or an address where nobody answers in words, anything else as it was reported. */
-export function exportErrorText(t: (key: string) => string, error: string): string {
-  if (refusedByNetworkRules(error)) return t('settings.enterprise.otel.errorNetworkRules')
-  return unreachableBehindProxy(error) ? t('settings.enterprise.otel.errorUnreachable') : error
-}
-
-/** The name and the value of a line, or null for one that has no name before the separator. */
-function parseLine(line: string, separator: ':' | '='): [string, string] | null {
-  const at = line.indexOf(separator)
-  const key = at < 0 ? '' : line.slice(0, at).trim()
-  return key ? [key, line.slice(at + 1).trim()] : null
-}
-
-/** "Key: value" lines (headers) or "key=value" lines (attributes) into a record. */
-export function parseLines(text: string, separator: ':' | '='): Record<string, string> {
-  return Object.fromEntries(text.split('\n').flatMap((line) => { const read = parseLine(line, separator); return read ? [read] : [] }))
-}
-
-/** The number of the first line that `parseLines` would leave out although something is written there; null when it reads all. */
-export function unreadableLine(text: string, separator: ':' | '='): number | null {
-  const at = text.split('\n').findIndex((line) => line.trim() !== '' && !parseLine(line, separator))
-  return at < 0 ? null : at + 1
 }
 
 function formatLines(record: Record<string, string> | undefined, separator: ': ' | '='): string {
@@ -374,6 +351,11 @@ export default function EnterpriseSettingsPage() {
       setOtelError(header !== null ? t('settings.enterprise.otel.errorHeaderLine', { line: header }) : t('settings.enterprise.otel.errorAttributeLine', { line: attribute }))
       return
     }
+    const unsendable = unsendableHeader(otelForm.headers)
+    if (unsendable) {
+      setOtelError(t(unsendable.character === 0 ? 'settings.enterprise.otel.errorHeaderName' : 'settings.enterprise.otel.errorHeaderValue', unsendable))
+      return
+    }
     setOtelError(undefined)
     setIsSavingOtel(true)
     try {
@@ -394,14 +376,14 @@ export default function EnterpriseSettingsPage() {
       const result = await window.electronAPI.sendOpenTelemetryTest()
       setTestMessage(result.ok
         ? { ok: true, text: t('settings.enterprise.otel.testSuccess') }
-        : { ok: false, text: t('settings.enterprise.otel.testFailed', { error: exportErrorText(t, result.error ?? '') }) })
+        : { ok: false, text: t('settings.enterprise.otel.testFailed', { error: exportErrorText(t, result.error ?? '', { endpoint: savedOtelForm.endpoint, host }) }) })
     } catch (error) {
-      setTestMessage({ ok: false, text: t('settings.enterprise.otel.testFailed', { error: exportErrorText(t, error instanceof Error ? error.message : String(error)) }) })
+      setTestMessage({ ok: false, text: t('settings.enterprise.otel.testFailed', { error: exportErrorText(t, error instanceof Error ? error.message : String(error), { endpoint: savedOtelForm.endpoint, host }) }) })
     } finally {
       setIsTesting(false)
       await refreshStatus()
     }
-  }, [refreshStatus, t])
+  }, [refreshStatus, savedOtelForm.endpoint, host, t])
 
   const statusText = useMemo(() => {
     if (!otelStatus?.enabled) return t('settings.enterprise.otel.statusOff')
@@ -411,10 +393,10 @@ export default function EnterpriseSettingsPage() {
       metrics: otelStatus.exported.metricPoints,
     })]
     if (otelStatus.lastError && (otelStatus.lastErrorAt ?? 0) > (otelStatus.lastSuccessAt ?? 0)) {
-      parts.push(t('settings.enterprise.otel.statusLastError', { error: exportErrorText(t, otelStatus.lastError) }))
+      parts.push(t('settings.enterprise.otel.statusLastError', { error: exportErrorText(t, otelStatus.lastError, { endpoint: savedOtelForm.endpoint, host }) }))
     }
     return parts.join(' · ')
-  }, [otelStatus, t])
+  }, [otelStatus, savedOtelForm.endpoint, host, t])
 
   return (
     <SettingsPage

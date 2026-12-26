@@ -3,7 +3,7 @@
  * versions of it.
  */
 import { describe, expect, test } from 'bun:test';
-import { compareDemands, demandFinder, demandKindOf, demandNumberKey, demandPlaces, demandSections, missedPlaces, splitDemandNumber, type ComparedDemand, type DemandSourcePiece } from '../demands.ts';
+import { compareDemands, restatedDemands, demandFinder, demandKindOf, demandNumberKey, demandPlaces, demandSections, missedPlaces, splitDemandNumber, type ComparedDemand, type DemandSourcePiece } from '../demands.ts';
 
 const short = (text: string, path: string[] = []) => demandPlaces(text, path).map((p) => [p.number, p.kind, p.text]);
 
@@ -344,6 +344,23 @@ describe('two versions of a source', () => {
   test('another demand under the same number is a new one, and the old one is dropped', () => {
     const result = compareDemands([demand('a', '7', 'The supplier shall train twenty people in Berlin.')], [demand('b', '7', 'Invoices are paid after thirty days.')]);
     expect(result).toEqual({ same: [], changed: [], added: ['b'], dropped: ['a'] });
+  });
+
+  test('#1118: a further file that says a kept demand again in other words is a change of it, by its number', () => {
+    const kept = [demand('k4', '1.4', 'The supplier shall deliver the map by 31 December 2027. It is accepted without a failure of class 1.'), demand('k5', '1.5', 'The supplier shall deliver the search by 31 March 2027.'), demand('k7', '7', 'The supplier shall train twenty people in Berlin.')];
+    const found = [
+      demand('f4', '1.4.', 'The supplier shall deliver the map by 31 October 2027. It is accepted without a failure of class 1 or 2.', 'Amendment'),
+      // new, the same words again, and another demand that only took the number
+      demand('f6', '2.6', 'The supplier shall hand over the source code with each delivery.', 'Amendment'),
+      demand('f5', '1.5', 'The supplier shall deliver the search by 31 March 2027', 'Amendment'),
+      demand('f7', '7', 'Invoices are paid after thirty days.', 'Amendment'),
+      demand('f0', null, 'The supplier shall deliver the map by 31 October 2027.', 'Amendment'),
+    ];
+    expect(restatedDemands(kept, found)).toEqual([{ before: 'k4', after: 'f4' }]);
+    // two that name the same clause: the more alike one is the change, the other stays a new demand
+    const twice = [demand('g1', '1.4', 'The supplier shall deliver the map and its legend by 30 November 2027, tested by the office.', 'B'), found[0]!];
+    expect(restatedDemands(kept, twice)).toEqual([{ before: 'k4', after: 'f4' }]);
+    expect(restatedDemands([], found)).toEqual([]);
   });
 
   test('2,000 demands with 200 changes are compared in good time', () => {

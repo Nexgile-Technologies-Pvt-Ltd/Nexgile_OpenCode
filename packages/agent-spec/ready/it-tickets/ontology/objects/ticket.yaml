@@ -1,0 +1,18 @@
+id: ticket
+title: Ticket
+description: Something that somebody cannot do, or asks the IT desk for.
+key: [number]
+fields:
+  id: { type: string, title: Id in the service desk }
+  number: { type: string, title: Number }
+  title: { type: string, title: Title }
+  text: { type: string, title: What the person writes }
+  state: { type: string, title: State }
+  category: { type: string, title: Category }
+  impact: { type: string, title: "Impact, 1 is the highest" }
+  urgency: { type: string, title: "Urgency, 1 is the highest" }
+  priority: { type: string, title: Priority }
+state: approved
+source: { kind: service, ref: desk, place: incident }
+owner: role:it-lead
+valid: { from: 2026-01-01, until: null }

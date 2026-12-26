@@ -1,0 +1,11 @@
+id: solved-already
+title: A ticket that is solved stays as it is
+workflow: sort-ticket
+start:
+  desk:
+    incident:
+      - { number: INC0020001, short_description: Printer is empty, description: The printer has no paper., caller_id: rita.requester, state: "6", close_code: solved, close_notes: Filled it. }
+input: { number: INC0020001 }
+expect:
+  result: nothing-to-do
+  actions: [{ action: set-priority, times: 0 }]

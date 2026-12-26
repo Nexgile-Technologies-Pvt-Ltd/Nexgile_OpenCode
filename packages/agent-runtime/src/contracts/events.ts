@@ -18,6 +18,7 @@ export type RunEvent =
   | StepRetried
   | HelperAsked
   | RuleDecided
+  | MemoryUsed
   | SourcesCompared
   | ModelCalled
   | ActionAsked
@@ -131,6 +132,23 @@ interface RuleDecided {
   /** Who decided, for a rule that a person decides. */
   person: string | null
   input: JsonObject
+  output: JsonObject
+}
+
+/** An agent looked into its memory, or kept something in it for a later case (#1773). */
+interface MemoryUsed {
+  type: 'memory.used'
+  v: 1
+  step: string
+  does: 'recall' | 'remember'
+  /** The number of the memory. Null when it is empty, or nothing was kept. */
+  memory: string | null
+  /** The entries that the model got or wrote: `3.1` is the first version of the third one. */
+  entries: string[]
+  /** Why nothing was kept, or null. `known`: the same text stood there already. */
+  refused: 'known' | 'not_there' | 'full' | 'hidden' | 'marked' | 'of_a_person' | 'changed' | null
+  input: JsonObject
+  /** `texts`: what the model got. */
   output: JsonObject
 }
 
@@ -447,6 +465,7 @@ export const RUN_EVENTS = {
   'step.retried': [1],
   'helper.asked': [1],
   'rule.decided': [1],
+  'memory.used': [1],
   'sources.compared': [1],
   'model.called': [1],
   'action.asked': [1],

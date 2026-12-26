@@ -1,0 +1,11 @@
+id: order-book
+things:
+  order-7001: { kind: order, name: Order 7001, also: ["7001"] }
+  order-7002: { kind: order, name: Order 7002, also: ["7002"] }
+  order-7003: { kind: order, name: Order 7003, also: ["7003"] }
+  harbour-works: { kind: customer, name: Harbour Works }
+  northern-mills: { kind: customer, name: Northern Mills }
+facts:
+  - { id: 7001-harbour, from: order-7001, link: ordered-by, to: harbour-works, words: The order 7001 is for Harbour Works., state: approved }
+  - { id: 7002-northern, from: order-7002, link: ordered-by, to: northern-mills, words: The order 7002 is for Northern Mills., state: approved }
+  - { id: 7003-harbour, from: order-7003, link: ordered-by, to: harbour-works, words: The order 7003 is for Harbour Works., state: approved }

@@ -2,6 +2,7 @@
  * Connects the interpreter of workflows with the other parts of the program. It has to happen before the engine opens, because that lets
  * open runs go on at once.
  */
+import { StoredAgentMemory } from '@nexgile/agent-runtime/agent-memory'
 import { agentRequests, type CaseFiles } from '@nexgile/agent-runtime/agent-step'
 import type { ActionGateway, Approvals, Clock, ContentChecks, ModelClient, Questions, Stops } from '@nexgile/agent-runtime/contracts'
 import type { PostgresEngine } from '@nexgile/agent-runtime/engine'
@@ -63,6 +64,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
     budgets: new StoredBudgets({ store, clock }),
     sources: new StoredSourceAnswers({ store, clock }),
     files: base.aroundFiles?.(files) ?? files,
+    memory: new StoredAgentMemory({ store, clock, content: base.content, keys: base.settings.encryptionKeys }),
     journal, events, runs: base.around?.runs(runs) ?? runs,
     tries: new StoredTrySupport({ store, releases, content: base.content }),
   }

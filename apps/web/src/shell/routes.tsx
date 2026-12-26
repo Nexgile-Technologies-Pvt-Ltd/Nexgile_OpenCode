@@ -42,6 +42,7 @@ export type ShellRouteName =
   | 'unsubscribe'
   | 'orgHome'
   | 'agents'
+  | 'cowork'
   | 'agentsNew'
   | 'workspace'
   | 'workspaceCreation'
@@ -97,19 +98,33 @@ function placeholder(name: ShellRouteName, pattern: string, owner: string, signI
 const AccountLayout = lazy(() => import('../account/AccountLayout'))
 const AgentsHomePage = lazy(() => import('../cloud/agents/AgentsHomePage'))
 const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
+const loadCowork = () => import('../cloud/agents/CoworkPage')
+const CoworkPage = lazy(loadCowork)
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
 const WorkspaceCreationPage = lazy(() => import('../cloud/agents/WorkspacePage').then(module => ({ default: module.WorkspaceCreationPage })))
 
 /** The Specs area with its strings, which the build keeps out of the shell's (build/locale-split.ts). */
-const SpecsArea = lazy(async () => {
+async function loadSpecs() {
   const [page] = await Promise.all([import('../specs/routes'), loadSpecsStrings(i18n)])
   return page
-})
+}
+const SpecsArea = lazy(loadSpecs)
 /** The Studio area (STU-1) with its strings: neither is in what the shell loads at its start (build/guards.ts holds that). */
-const StudioArea = lazy(async () => {
+async function loadStudio() {
   const [page] = await Promise.all([import('../studio/routes'), loadStudioStrings(i18n)])
   return page
-})
+}
+const StudioArea = lazy(loadStudio)
+
+// Code and translations only. No project reads, workspace creation or runner
+// connections until the chosen product actually renders.
+const productLoaders = { agents: loadCowork, specs: loadSpecs, studio: loadStudio }
+const warmed = new Set<keyof typeof productLoaders>()
+export function warmProduct(area: keyof typeof productLoaders): void {
+  if (warmed.has(area)) return
+  warmed.add(area)
+  void productLoaders[area]().catch(() => warmed.delete(area))
+}
 /** A guest's pages show documents with the Specs area's parts, and need its strings. */
 const GuestPages = lazy(async () => {
   const [page] = await Promise.all([import('../guest/GuestPages'), loadSpecsStrings(i18n)])
@@ -154,11 +169,13 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'unsubscribe', pattern: '/unsubscribe', page: lazy(() => import('../notifications/UnsubscribePage')), signIn: false, area: 'account' },
   // The organisation's own address, as its General settings show it: the product the person last used there
   { name: 'orgHome', pattern: '/o/:orgSlug', page: lazy(() => import('./OrgRedirect').then(module => ({ default: module.OrgHomeRedirect }))), signIn: true, area: 'shell' },
+  // Cowork opens the personal app. The switcher and old links still reach the workspace list.
   { name: 'agents', pattern: '/o/:orgSlug/agents', page: AgentsHomePage, signIn: true, area: 'agents' },
+  { name: 'cowork', pattern: '/o/:orgSlug/agents/open', page: CoworkPage, signIn: true, area: 'workspace' },
   // OPS-16: creating a workspace and the Specs area each have their flag
   { name: 'agentsNew', pattern: '/o/:orgSlug/agents/new', page: NewWorkspacePage, signIn: true, area: 'agents', flag: 'cloud.workspace.create' },
-  // WEB-05: the shared app on the workspace's runner (the start-up view draws its own frame)
-  { name: 'workspace', pattern: '/o/:orgSlug/agents/w/:workspaceId', page: WorkspacePage, signIn: true, area: 'workspace', fullScreen: true },
+  // WEB-05: both startup and the connected app stay under the product header
+  { name: 'workspace', pattern: '/o/:orgSlug/agents/w/:workspaceId', page: WorkspacePage, signIn: true, area: 'workspace' },
   // A creation's own tab (WEB-09's Open in browser): the workspace page above with only the creation's view, on the
   // same runner connection (on the development server: /__dev/runner/creation)
   { name: 'workspaceCreation', pattern: '/o/:orgSlug/agents/w/:workspaceId/creation', page: WorkspaceCreationPage, signIn: true, area: 'frames', fullScreen: true },

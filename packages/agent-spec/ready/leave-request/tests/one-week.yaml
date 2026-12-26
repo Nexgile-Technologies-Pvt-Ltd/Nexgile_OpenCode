@@ -1,0 +1,7 @@
+id: one-week
+title: A week that is asked for early enough
+workflow: leave
+input: { requestId: l-1, today: 2027-05-03, left: 20, message: "Hi, I would like to go on holiday from 5 July to 11 July. Thanks!" }
+expect:
+  result: agreed
+  output: ["${output.from} == 2027-07-05", "${output.to} == 2027-07-11", "${output.days} == 7"]

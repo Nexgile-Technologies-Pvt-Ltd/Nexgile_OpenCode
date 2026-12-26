@@ -1,7 +1,17 @@
 /** The parts of a workspace's settings and secrets that people type (PLT-07, PLT-09). */
 import { describe, expect, test } from 'bun:test'
 import { PutSecretBody } from '../src/schemas/secrets.ts'
-import { TimeZone } from '../src/schemas/workspaces.ts'
+import { CreateWorkspaceBody, TimeZone } from '../src/schemas/workspaces.ts'
+
+test('only explicit personal reservations can omit repositories and cannot attach one', () => {
+  const empty = { name: 'Personal Workspace', repositoryIds: [] }
+  const repo = { ...empty, repositoryIds: [Bun.randomUUIDv7()] }
+  expect(CreateWorkspaceBody.safeParse(empty).success).toBe(false)
+  expect(CreateWorkspaceBody.safeParse({ ...empty, personal: true }).success).toBe(true)
+  expect(CreateWorkspaceBody.safeParse(repo).success).toBe(true)
+  expect(CreateWorkspaceBody.safeParse({ ...repo, personal: true }).success).toBe(false)
+  expect(CreateWorkspaceBody.safeParse({ ...empty, personal: true, ownerUserId: Bun.randomUUIDv7() }).success).toBe(false)
+})
 
 describe('TimeZone', () => {
   test('is kept in the spelling of the time zone database, which a workspace\'s commands need', () => {

@@ -205,6 +205,35 @@ describe('the rules and words', () => {
 })
 
 describe('the upload', () => {
+  test('a failed PUT is checked by storage and does not strand the next file or report the first as sent', async () => {
+    const calls: string[] = []
+    const files = [picked('brief.md', 2253), picked('report.txt', 92)]
+    const client = {
+      call: async (id: string, input: { params: { objectId?: string } }) => {
+        if (id === 'objects.complete') {
+          calls.push(`verify ${input.params.objectId}`)
+          return {}
+        }
+        return {
+          files: files.map((f) => file({ id: f.name, name: f.name, status: 'uploading' })),
+          uploads: files.map((f) => ({ fileId: f.name, objectId: f.name, url: 'https://store.test', headers: {} })),
+        }
+      },
+    }
+    const failed: string[] = []
+    const added = await uploadKnowledgeFiles({
+      client: client as never,
+      hash: async () => '0'.repeat(64),
+      put: async (_, __, f) => {
+        calls.push(`put ${f.name}`)
+        if (f === files[0]) throw new Error('network error')
+      },
+    }, { orgId: ORG, projectId: null }, files, { onUnconfirmed: (f) => failed.push(f.name) })
+    expect(calls).toEqual(['put brief.md', 'verify brief.md', 'put report.txt', 'verify report.txt'])
+    expect(failed).toEqual(['brief.md'])
+    expect(added.map((f) => f.name)).toEqual(['report.txt'])
+  })
+
   test('one request with one key for the pick, a PUT and objects.complete per file, and the progress of all the bytes', async () => {
     const calls: Array<{ id: string; input: unknown; options: unknown }> = []
     const client = {

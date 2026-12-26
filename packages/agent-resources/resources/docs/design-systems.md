@@ -10,7 +10,7 @@ Artifacts (documents, decks, dashboards, pages, designs) look like your project 
 
 With none of these, the agent picks a look for the subject (see the artifacts guide).
 
-Nothing is fetched and nothing is run to read a design system: files are read as text. The same lookup runs in chats, project chats, threads and scheduled runs.
+Nothing is fetched and nothing is run to read a design system: files are read as text. Folders that the project's `.gitignore` files leave out, such as a build's output, are not looked in. The same lookup runs in chats, project chats, threads and scheduled runs.
 
 ## The folder format
 

@@ -1,0 +1,7 @@
+id: in-german
+title: A request in German
+workflow: leave
+input: { requestId: l-4, today: 2027-05-03, left: 20, message: "Hallo, ich möchte gerne vom 2. bis zum 6. August Urlaub nehmen." }
+expect:
+  result: agreed
+  output: ["${output.from} == 2027-08-02", "${output.to} == 2027-08-06"]

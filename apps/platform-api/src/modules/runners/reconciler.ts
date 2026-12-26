@@ -486,6 +486,9 @@ export class Reconciler {
           await this.move(tx, ws, 'stopping', ws.desiredReason ?? 'api_stop', at)
           return 'again'
         case 'starting': {
+          // A reserved Cowork workspace starts from stopped with no volume. Its first
+          // driveStarting ensures the volume, and needs the same key as provision().
+          if (!ws.volumeRef && !ws.providerRef) await this.o.keys.createWorkspaceKey(ws.orgId, ws.id)
           const image = await this.imageFor(ws)
           await insertInstance(tx, { id: Bun.randomUUIDv7(), workspaceId: ws.id, resourceClass: ws.resourceClass, image, at })
           await this.move(tx, ws, 'starting', ws.desiredReason ?? 'api_start', at, { image })

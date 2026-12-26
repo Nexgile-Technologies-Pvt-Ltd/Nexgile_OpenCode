@@ -223,6 +223,25 @@ describe('the copy', () => {
     // the key of a ticket says which of the two it is of
     expect(textOf(await turn.call('read_tracker_item', { project: 'SHO', tracker: 'Shop', ticket }))).toContain('Pay with a voucher')
   })
+
+  test('a work item in a state that its type no longer has: the mapping names the state, and a person can decide it', async () => {
+    const externalId = azureProject('Web shop')
+    boards.process('Web shop', 'Agile')
+    boards.state('Web shop', 'User Story', 'Wartet 🎁', 'InProgress')
+    boards.add('Web shop', { title: 'Pay later', state: 'Wartet 🎁' })
+    boards.add('Web shop', { title: 'Pay now' })
+    boards.dropState('Web shop', 'User Story', 'Wartet 🎁')
+    const { id } = await add(await connect('azure'), externalId)
+    await drain(id)
+    const found = (await mappingOf(id)).statuses.find((s) => s.name === 'Wartet 🎁')!
+    expect(found).toMatchObject({ category: null, tickets: 1, decided: false })
+    const { fields, notChangedSince, groupBy, resolutions } = await mappingOf(id)
+    const kept = await call(P.owner, 'PUT', `${one(id)}/mapping`, { mapping: { types: [], statuses: [{ id: found.id, name: found.name, to: 'in_review' }], resolutions: resolutions.map(({ name, dropped }) => ({ name, dropped })), fields, notChangedSince, groupBy } })
+    expect([kept.status, (await mappingOf(id)).statuses.find((s) => s.id === found.id)]).toMatchObject([200, { to: 'in_review', decided: true }])
+    // one that was copied before it had an id does not close the page
+    await w.t.admin`update tracker_items set status_id = '' where tracker_id = ${id} and status = 'Wartet 🎁'`
+    expect((await mappingOf(id)).numbers.read).toBe(2)
+  })
 })
 
 describe('from Azure DevOps to a work item', () => {

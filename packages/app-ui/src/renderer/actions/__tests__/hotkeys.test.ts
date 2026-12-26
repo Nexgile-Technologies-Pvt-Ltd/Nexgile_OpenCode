@@ -7,6 +7,7 @@ import {
   matchesHotkey,
   platformHotkey,
   type HotkeyEvent,
+  writesInTextFields,
 } from '../hotkeys'
 import { actions } from '../definitions'
 import { normalizeHotkey } from '@nexgile/shared/keybindings'
@@ -77,6 +78,20 @@ describe('hotkeyFromKeyboardEvent', () => {
     for (const event of events) {
       const hotkey = hotkeyFromKeyboardEvent(event, false)!
       expect(matchesHotkey(event, hotkey, false)).toBe(true)
+    }
+  })
+})
+
+describe('writesInTextFields (#1807)', () => {
+  it('is true for the keys that write, delete or move the cursor, alone or with Shift', () => {
+    for (const hotkey of ['m', 'shift+m', '7', ',', 'space', 'enter', 'backspace', 'shift+left', 'home']) {
+      expect({ hotkey, writes: writesInTextFields(hotkey) }).toEqual({ hotkey, writes: true })
+    }
+  })
+
+  it('is false with Ctrl, Cmd or Alt, and for keys that write nothing', () => {
+    for (const hotkey of ['mod+m', 'ctrl+m', 'alt+m', 'mod+shift+m', 'f5', 'shift+f5', 'escape', 'shift+tab', 'pagedown']) {
+      expect({ hotkey, writes: writesInTextFields(hotkey) }).toEqual({ hotkey, writes: false })
     }
   })
 })

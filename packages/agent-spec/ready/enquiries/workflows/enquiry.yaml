@@ -1,0 +1,58 @@
+id: enquiry
+title: Sort an enquiry
+time_zone: Europe/Berlin
+case:
+  key: ${input.enquiryId}
+  keep: 30d
+triggers:
+  - { id: by-hand, kind: manual }
+  - { id: from-website, kind: api, limit: { at_once: 20 } }
+input:
+  type: object
+  properties:
+    enquiryId: { type: string, minLength: 1, maxLength: 80, title: Number of the enquiry }
+    message: { type: string, minLength: 1, maxLength: 20000, title: What they write }
+  required: [enquiryId, message]
+steps:
+  - id: read
+    title: Read the message
+    kind: agent
+    agent: enquiry-reader
+    with: { message: "${input.message}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: decide
+    title: What happens next?
+    kind: rule
+    rule: next-step
+    with:
+      wants: ${steps.read.output.wants}
+      people: ${steps.read.output.people}
+      when: ${steps.read.output.when}
+      budget: ${steps.read.output.budget}
+  - id: ours
+    title: Does the sales team answer?
+    kind: choose
+    branches:
+      - id: not-ours
+        title: Somebody else, or nobody
+        when: one_of(${steps.decide.output.next}, 'service', 'people-team', 'nothing')
+        steps:
+          - { id: passed-on, title: The sales team has nothing to do, kind: end, result: passed-on, message: "${steps.decide.output.why}" }
+    otherwise: { steps: [] }
+  - id: write
+    title: Draft the answer
+    kind: agent
+    agent: answer-writer
+    with: { message: "${input.message}", next: "${steps.decide.output.next}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+    # Without a draft, the next step is known all the same.
+    on_failure: continue
+  - { id: sorted, title: The enquiry is sorted, kind: end, result: sorted, message: "${steps.decide.output.why}" }
+output:
+  next: ${steps.decide.output.next}
+  within: ${steps.decide.output.within}
+  why: ${steps.decide.output.why}
+  summary: ${steps.read.output.summary}
+  draft: ${steps.write.output.text}
+deadline: 1d
+budget: { money: { amount: "0.15", currency: EUR } }

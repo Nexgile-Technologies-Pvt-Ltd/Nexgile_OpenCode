@@ -556,3 +556,35 @@ export function compareDemands(before: readonly ComparedDemand[], after: readonl
   out.dropped = [...openBefore.keys()];
   return out;
 }
+
+/**
+ * Demands found in a part of the source that was read, which say a demand of a part that stayed as it was once more in
+ * other words: an amendment that comes as a further file names the clause it changes by its number. Pairs each found
+ * demand with the kept demand of the same number that shares enough of its words, the most alike first, each once.
+ */
+export function restatedDemands(kept: readonly ComparedDemand[], found: readonly ComparedDemand[]): Array<{ before: string; after: string }> {
+  const byNumber = new Map<string, ComparedDemand[]>();
+  for (const a of kept) {
+    const key = demandNumberKey(a.number);
+    if (key) byNumber.set(key, [...(byNumber.get(key) ?? []), a]);
+  }
+  const pairs: Array<{ a: ComparedDemand; b: ComparedDemand; score: number }> = [];
+  for (const b of found) {
+    const key = demandNumberKey(b.number);
+    for (const a of key ? (byNumber.get(key) ?? []) : []) {
+      // the same words under the same number are no change: the source says it twice
+      if (demandTextKey(a.text) === demandTextKey(b.text)) continue;
+      const score = ruleSimilarity(a.text, b.text);
+      if (score >= SAME_NUMBER) pairs.push({ a, b, score });
+    }
+  }
+  const [before, after] = [new Set<string>(), new Set<string>()];
+  const out: Array<{ before: string; after: string }> = [];
+  for (const { a, b } of pairs.sort((x, y) => y.score - x.score)) {
+    if (before.has(a.id) || after.has(b.id)) continue;
+    out.push({ before: a.id, after: b.id });
+    before.add(a.id);
+    after.add(b.id);
+  }
+  return out;
+}

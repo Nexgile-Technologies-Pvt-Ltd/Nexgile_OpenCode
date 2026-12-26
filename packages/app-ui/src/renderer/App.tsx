@@ -811,6 +811,12 @@ export default function App() {
         // Get this window's workspace ID (passed via URL query param from main process)
         const wsId = await window.electronAPI.getWindowWorkspace()
         setWindowWorkspaceId(wsId)
+        // The signed-in web app can open before a cloud workspace is selected.
+        // Provider setup belongs to a workspace, never to the organisation menu.
+        if (!wsId && peekAppHost()?.workspaceMenu) {
+          setAppState('ready')
+          return
+        }
 
         const needs = await askSetupNeeds(() => window.electronAPI.getSetupNeeds(), providerHost)
         // the workspace did not answer: it opens, and catches up once it is connected again
@@ -1948,6 +1954,10 @@ export default function App() {
   // Used by components via AppShellContext and for programmatic navigation
   const openNewChat = useCallback(async (params: NewChatActionParams = {}) => {
     if (!windowWorkspaceId) {
+      if (peekAppHost()?.workspaceMenu) {
+        navigate(routes.action.newSession())
+        return
+      }
       console.warn('[App] Cannot open new chat: no workspace ID')
       return
     }

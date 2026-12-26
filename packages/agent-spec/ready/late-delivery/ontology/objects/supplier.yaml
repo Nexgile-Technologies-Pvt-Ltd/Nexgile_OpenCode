@@ -1,0 +1,10 @@
+id: supplier
+title: Supplier
+description: Who sells parts to us.
+key: [number]
+fields:
+  number: { type: string, title: Its name or number }
+state: approved
+source: { kind: document, ref: documents/, place: suppliers }
+owner: role:operations-lead
+valid: { from: 2026-01-01, until: null }

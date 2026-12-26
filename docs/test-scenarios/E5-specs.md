@@ -259,6 +259,7 @@ Test scenarios for issues #36 to #44. See [README.md](README.md) for how to run 
 |---|---|---|---|
 | 44.1 | Generate property-based tests from a spec's requirements | Tests written and runnable | e2e spec-property-tests |
 | 44.2 | Corner: requirements with no testable property | Says so instead of writing empty tests | unit property-tests.test.ts |
+| 44.3 | Corner: a .NET solution (`.slnx`, code in `src/`) with a `package.json` for its browser tests | The library of the code the spec names, else of most of the code: FsCheck, with the package for the test framework in use | unit property-tests.test.ts |
 
 **End-to-end tests (real app)**
 
@@ -266,4 +267,4 @@ Test scenarios for issues #36 to #44. See [README.md](README.md) for how to run 
 
 **Unit and integration tests**
 
-- `packages/shared/src/specs/__tests__/property-tests.test.ts` (10 tests): reads requirements, user stories and multi-line acceptance criteria; accepts EARS lists directly under a heading and ignores non-EARS bullets there; classifies EARS patterns; restates each criterion as a universally quantified property; picks fast-check for JS/TS with the right package manager, Hypothesis for Python, proptest for Rust; writes properties.md for the spec and returns the agent prompt; explains what is missing; reads back the properties as written, not yet tested; reads the test and result the agent recorded; is included in the spec detail once properties.md exists
+- `packages/shared/src/specs/__tests__/property-tests.test.ts` (16 tests): reads requirements, user stories and multi-line acceptance criteria; accepts EARS lists directly under a heading and ignores non-EARS bullets there; classifies EARS patterns; restates each criterion as a universally quantified property; picks fast-check for JS/TS with the right package manager, Hypothesis for Python, proptest for Rust; takes the language of the files the spec names, else of most of the code, not the package.json beside it (#1797); writes properties.md for the spec and returns the agent prompt; explains what is missing; reads back the properties as written, not yet tested; reads the test and result the agent recorded; is included in the spec detail once properties.md exists

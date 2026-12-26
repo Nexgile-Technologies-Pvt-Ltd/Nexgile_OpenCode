@@ -259,6 +259,39 @@ export const theme = createTheme({
 
 		expect(found).toBeUndefined()
 	})
+
+	it("looks past what a build leaves behind: folders the .gitignore files name, bin and obj", async () => {
+		// A .NET solution built once with the artifacts layout, as dotnet/eShop has it
+		const built: Record<string, string> = {}
+
+		for (let i = 0; i < 40; i++)
+			for (let j = 0; j < 40; j++) built[`artifacts/obj/Service${i}/File${j}.css`] = ":root { --primary: #FF0000; }\n"
+		for (let j = 0; j < 1500; j++) built[`src/Web/obj/file${j}.css`] = ":root { --primary: #00FF00; }\n"
+
+		await write({
+			...built,
+			".gitignore": "# Build results\n[Aa]rtifacts/\n",
+			"src/Web/wwwroot/css/app.css": ":root { --primary: #0F766E; }\n",
+		})
+
+		const found = extractDesignSystem(root)
+
+		expect(found?.system.tokens.themes?.light).toEqual({ primary: "#0F766E" })
+		expect(found?.system.manifest.builtFrom).toEqual(["src/Web/wwwroot/css/app.css"])
+	})
+
+	it("keeps to a .gitignore in a folder of the project, and to an exception from one above it", async () => {
+		await write({
+			".gitignore": "generated/\n",
+			"brand/.gitignore": "!generated/\n",
+			"brand/generated/brand.css": ":root { --primary: #0F766E; }\n",
+			"site/generated/site.css": ":root { --accent: #FF0000; }\n",
+			"site/.gitignore": "/old\n",
+			"site/old/old.css": ":root { --border: #FF0000; }\n",
+		})
+
+		expect(extractDesignSystem(root)?.system.tokens.themes?.light).toEqual({ primary: "#0F766E" })
+	})
 })
 
 describe("readJsObjects", () => {

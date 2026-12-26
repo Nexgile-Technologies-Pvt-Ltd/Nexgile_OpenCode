@@ -153,6 +153,7 @@ function fields(name: string): string {
     'table-call': format.TableReadCallSchema,
     'query-call': format.QueryReadCallSchema,
     'search-call': format.SearchReadCallSchema,
+    'facts-call': format.FactsReadCallSchema,
     'record-call': format.RecordActionCallSchema,
     'function-call': format.FunctionCallSchema,
     table: format.TableSchema,

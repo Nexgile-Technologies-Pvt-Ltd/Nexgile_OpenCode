@@ -1,0 +1,15 @@
+id: whole-site
+title: A whole site, and somebody is called
+workflow: sort-ticket
+start:
+  desk:
+    incident:
+      - { number: INC0020001, short_description: "No internet in Hamburg", description: "The internet is gone in the whole building in Hamburg. Nobody of the 200 people here can work.", caller_id: rita.requester }
+input: { number: INC0020001 }
+answers:
+  - { step: ask-on-call, by: role:it-on-call, value: { who: Sam from the network team }, after: 5m }
+expect:
+  result: taken
+  actions: [{ action: set-priority, times: 1, with: { category: network, impact: "1", urgency: "1" } }]
+  systems:
+    - { read: get-ticket, with: { number: INC0020001 }, expect: "not is_missing(${output}) and ${output.impact} == '1' and ${output.urgency} == '1'" }

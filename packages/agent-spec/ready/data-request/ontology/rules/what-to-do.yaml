@@ -1,0 +1,46 @@
+id: what-to-do
+title: What has to be done
+description: Whoever writes from an address that we do not know has to show first who they are. Only the wish to get no more advertising is done for everybody.
+input:
+  type: object
+  properties:
+    wants: { type: string, enum: [see, delete, correct, stop, other], title: What they want }
+    known: { type: boolean, title: The message comes from the address that we know }
+    somebody_else: { type: boolean, title: It is about somebody else }
+  required: [wants, known, somebody_else]
+output:
+  type: object
+  properties:
+    path: { type: string, enum: [none, stop, show-who, do] }
+    until: { type: string }
+    next: { type: string }
+    tasks: { type: string }
+  required: [path, until, next, tasks]
+table:
+  fits: first
+  rows:
+    - id: other
+      when: { wants: other }
+      then: { path: none, until: "-", next: A colleague of another team answers., tasks: Give the message to the service team. }
+    - id: stop
+      when: { wants: stop }
+      then: { path: stop, until: 2 days, next: You get no more advertising from us., tasks: Take the address out of every list for advertising. }
+    - id: somebody-else
+      when: { somebody_else: true }
+      then: { path: show-who, until: "-", next: Please send us the signed consent of the person whose data it is., tasks: Wait for the consent. }
+    - id: not-known
+      when: { known: false }
+      then: { path: show-who, until: "-", next: Please write to us from the address that you use with us. Then we know that it is you., tasks: Wait for a message from the known address. }
+    - id: see
+      when: { wants: see }
+      then: { path: do, until: one month, next: You get a copy of your data., tasks: "Collect the data from the shop, the service desk and the lists for advertising. Take out what is about other people." }
+    - id: delete
+      when: { wants: delete }
+      then: { path: do, until: one month, next: We look at what we may delete. What the law tells us to keep stays until then., tasks: "Delete the account and the lists. Keep the invoices for as long as the law says, and close them for everything else." }
+    - id: correct
+      when: { wants: correct }
+      then: { path: do, until: one month, next: We look at it and correct what is wrong., tasks: Compare what we have with what the person says. }
+state: approved
+source: { kind: document, ref: privacy-handbook.pdf, place: page 5, quote: Every request is answered within one month. }
+owner: role:privacy-lead
+valid: { from: 2026-01-01, until: null }

@@ -8,7 +8,7 @@ import { fetchRegistryDocument } from '../../catalog/registry.ts'
 import { fetchLiveEntry } from '../../catalog/live.ts'
 import { gitErrorText } from '../../plugins/git.ts'
 import { fetchRawFile } from '../../skills/marketplace/github.ts'
-import { networkProblemText, networkRefusalText, refusedByNetworkRules } from '../network-refusal.ts'
+import { networkProblemText, networkRefusalText, onClosedCloudPort, refusedByNetworkRules } from '../network-refusal.ts'
 
 const realFetch = globalThis.fetch
 afterEach(() => {
@@ -23,8 +23,13 @@ const words = (host: string) => `The network rules do not let Nexgile reach ${ho
 
 describe('an address the network rules refuse', () => {
   it('names the host, with its port, and whatever is not an address as it is', () => {
-    expect(networkRefusalText('https://registry.alpine.test:8443/a/b?c=d')).toBe(words('registry.alpine.test:8443'))
+    expect(networkRefusalText('https://registry.alpine.test/a/b?c=d')).toBe(words('registry.alpine.test'))
     expect(networkRefusalText('nonsense')).toBe(words('nonsense'))
+  })
+
+  it('says that the port is the reason where the cloud opens it for no host (#1792)', () => {
+    expect(networkRefusalText('https://registry.alpine.test:8443/a/b?c=d')).toBe('The network rules do not let Nexgile reach registry.alpine.test:8443. A cloud workspace reaches ports 80 and 443 only. Elsewhere, ask an admin to allow this address.')
+    expect(['http://a.test:4318', 'https://a.test:80', 'https://a.test:443', 'http://a.test', 'nonsense'].map(onClosedCloudPort)).toEqual([true, false, false, false, false])
   })
 
   it("a registry's file", async () => {

@@ -181,6 +181,7 @@ export default function SignInPage() {
   const [emailStep, setEmailStep] = useState<EmailSignInStep>('email')
   const atCode = emailStep === 'code'
   const byAccount = !!methods?.account && !(again && methods.email)
+  const AccountButton = methods?.email ? SecondaryButton : PrimaryButton
   const [accountDeleted] = useState(() => accountDeletedNoticeOf(window.location.search))
   // Shown once: the date leaves the address, so a reload or Back does not repeat it
   useEffect(() => {
@@ -195,7 +196,7 @@ export default function SignInPage() {
   }, [state, errorKey, returnTo, again])
 
   return (
-    <AuthCard title={t('web.signIn.title')} description={t('web.signIn.description')}>
+    <AuthCard title={t('web.signIn.title')} description={t('web.signIn.description')} verifying={atCode}>
       {accountDeleted && (
         <Notice tone="info">
           {accountDeleted.until
@@ -207,18 +208,18 @@ export default function SignInPage() {
       {notInBeta && !atCode && <WaitlistForm />}
       {again && !atCode && !errorKey && <Notice tone="info">{t('web.signIn.again')}</Notice>}
       {invitedKey && !atCode && !errorKey && <Notice tone="info">{t(invitedKey)}</Notice>}
+      {methods?.email && <EmailSignIn returnTo={returnTo} primary knownEmail={again ? session?.user.email ?? null : null} hint={t('web.signIn.email.hint')} onStep={setEmailStep} />}
+      {byAccount && methods?.email && !atCode && <OrDivider>{t('web.signIn.or')}</OrDivider>}
       {byAccount && !atCode && (
         <div className="flex flex-col gap-2">
-          <PrimaryButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo))}>
+          <AccountButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo))}>
             {t('web.signIn.continue')}
-          </PrimaryButton>
-          <SecondaryButton className="auth-button" onClick={() => window.location.assign(signInStartUrl(returnTo, 'select_account'))}>
+          </AccountButton>
+          <button type="button" className="min-h-10 rounded-md text-label-sm font-medium text-accent hover:underline" onClick={() => window.location.assign(signInStartUrl(returnTo, 'select_account'))}>
             {t('web.signIn.anotherAccount')}
-          </SecondaryButton>
+          </button>
         </div>
       )}
-      {byAccount && methods?.email && !atCode && <OrDivider>{t('web.signIn.or')}</OrDivider>}
-      {methods?.email && <EmailSignIn returnTo={returnTo} primary={!byAccount} knownEmail={again ? session?.user.email ?? null : null} hint={t('web.signIn.email.hint')} onStep={setEmailStep} />}
       {methods?.account && !methods.email && <WorkEmailForm returnTo={returnTo} />}
       {!atCode && (
         <p className="auth-alternate text-label-sm">

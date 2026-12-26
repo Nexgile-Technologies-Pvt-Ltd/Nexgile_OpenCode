@@ -33,7 +33,7 @@ import { useAppShellContext } from "@/context/AppShellContext"
 import { comparePathMatches, fuzzyMatch, fuzzyMatchPath, highlightRuns, type PathMatch } from "@/lib/fuzzy-match"
 import { requestReveal } from "@/lib/editor-status"
 import { focusEditorWhenReady, getActiveEditor } from "@/lib/workbench-bridge"
-import { joinPath, mergeFileLists } from "./quick-open-files"
+import { joinPath, mergeFileLists, setQuickOpen } from "./quick-open-files"
 
 export type CommandPaletteMode = "files" | "commands" | "line"
 
@@ -100,6 +100,12 @@ export function CommandPalette() {
   useAction("app.commandPalette", () => show(COMMAND_PREFIX))
   useAction("app.quickOpen", () => show(""))
   useAction("editor.goToLine", () => show(LINE_PREFIX))
+  const showRef = React.useRef(show)
+  showRef.current = show
+  React.useEffect(() => {
+    setQuickOpen(query => showRef.current(query))
+    return () => setQuickOpen(null)
+  }, [])
 
   /** Close, then run `fn` once focus is back where it was (actions act on the focused panel). */
   const runAfterClose = React.useCallback((fn: () => void) => {

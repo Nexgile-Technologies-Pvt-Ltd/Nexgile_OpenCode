@@ -83,6 +83,7 @@ export class WorkspacesStore {
   private snapshot: WorkspacesSnapshot = { status: 'loading', items: [], retrying: false, error: null }
   private readonly listeners = new Set<() => void>()
   private failures = 0
+  private lastListAt = -Infinity
   private timer: unknown = null
   private inFlight: Promise<void> | null = null
   private stopVisibility: (() => void) | null = null
@@ -124,6 +125,7 @@ export class WorkspacesStore {
     const run = (async () => {
       try {
         const items = await listAllWorkspaces(this.deps.client, this.deps.orgId)
+        this.lastListAt = Date.now()
         this.failures = 0
         this.set({ status: 'ready', items, retrying: false, error: null })
       } catch (error) {
@@ -170,7 +172,12 @@ export class WorkspacesStore {
       if (this.visibility.hidden()) this.cancelTimer()
       else void this.refresh()
     })
-    if (!this.visibility.hidden()) void this.refresh()
+    if (this.visibility.hidden()) return
+    // Opening Cowork has just read the full list. The switcher can use the
+    // rest of that polling interval, but an upsert alone is never a full list.
+    const remaining = this.nextDelay() - (Date.now() - this.lastListAt)
+    if (remaining > 0 && this.failures === 0) this.plan(remaining)
+    else void this.refresh()
   }
 
   private stop(): void {
@@ -179,13 +186,13 @@ export class WorkspacesStore {
     this.stopVisibility = null
   }
 
-  private plan(): void {
+  private plan(delay = this.nextDelay()): void {
     this.cancelTimer()
     if (this.listeners.size === 0 || this.visibility.hidden()) return
     this.timer = this.setTimer(() => {
       this.timer = null
       void this.refresh()
-    }, this.nextDelay())
+    }, delay)
   }
 
   private cancelTimer(): void {

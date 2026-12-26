@@ -1,0 +1,19 @@
+id: same-address
+title: Is it the address that we know?
+input:
+  type: object
+  properties:
+    from: { type: string }
+    known_address: { type: string }
+  required: [from, known_address]
+output:
+  type: object
+  properties:
+    same: { type: boolean }
+  required: [same]
+expressions:
+  same: ${input.known_address} != 'none' and lower(trim(${input.from})) == lower(trim(${input.known_address}))
+state: approved
+source: { kind: document, ref: privacy-handbook.pdf, place: page 4 }
+owner: role:privacy-lead
+valid: { from: 2026-01-01, until: null }

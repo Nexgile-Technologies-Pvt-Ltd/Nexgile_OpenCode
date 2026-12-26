@@ -20,6 +20,7 @@ import {
 } from '@nexgile/ui/artifacts'
 import type { ArtifactTheme } from '@nexgile/shared/artifacts/design-tokens'
 import { themedFrameKey } from '@nexgile/shared/artifacts/frame-theme'
+import { isPersonNameFit } from '@nexgile/shared/artifacts/name-words'
 import { ARTIFACT_LIMITS } from '@nexgile/core'
 import { useTheme } from '@/context/ThemeContext'
 import { Info_Alert } from '@/components/info'
@@ -247,6 +248,10 @@ export function PageView({ pageSlug }: PageViewProps) {
     const next = (nameDraft ?? '').trim()
     setNameDraft(null)
     if (!activeWorkspaceId || !page || !next || next === page.config.name) return
+    if (!isPersonNameFit(next)) {
+      toast.error(t('artifacts.viewer.renameFailed'), { description: t('artifacts.viewer.renameRule') })
+      return
+    }
     try {
       await window.electronAPI.updatePage(activeWorkspaceId, page.config.slug, { name: next })
     } catch (err) {

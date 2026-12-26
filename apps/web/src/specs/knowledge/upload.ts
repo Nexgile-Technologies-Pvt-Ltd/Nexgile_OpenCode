@@ -10,8 +10,9 @@
  */
 import { createIdempotencyKey, isKnowledgeImageType, KNOWLEDGE_FILES_PER_REQUEST, KNOWLEDGE_IMAGE_MAX_BYTES, knowledgeNameProblem, type KnowledgeFile, type KnowledgeUploadResult, type PlatformClient } from '@nexgile/platform-client'
 import { hashInWorker } from '../../host/files/hash'
-import { xhrPut, type PutOptions, type UploadFile } from '../../host/files/large-files'
+import type { PutOptions, UploadFile } from '../../host/files/large-files'
 import { detailNumber } from '../../shell/errors'
+import { uploadVersion } from '../upload-object'
 import { knowledgeContentTypeOf, type KnowledgeScope } from './model'
 import { recordingTypeOf } from './recordings-model'
 
@@ -89,7 +90,7 @@ export function sortPick(files: readonly PickedFile[], { recordings = false, upl
   return sorted
 }
 
-/** Uploads `files` to the scope; answers their rows as the platform made them (status `uploading`). */
+/** Returns only the rows handed off for verification without a transfer error. */
 export async function uploadKnowledgeFiles(
   deps: KnowledgeUploadDeps,
   scope: KnowledgeScope,
@@ -99,12 +100,18 @@ export async function uploadKnowledgeFiles(
    * that everyone in the recordings of the pick agreed; without it no recording is sent. `onRefused`: a file the platform
    * refuses for what it is (its size, its type) is told here, and the others are sent; without it the refusal is thrown.
    */
-  options: { onProgress?: (progress: KnowledgeUploadProgress) => void; onRefused?: (file: PickedFile, error: unknown) => void; signal?: AbortSignal; folderId?: string | null; recordingsAgreed?: boolean } = {},
+  options: {
+    onProgress?: (progress: KnowledgeUploadProgress) => void
+    onRefused?: (file: PickedFile, error: unknown) => void
+    onUnconfirmed?: (file: KnowledgeFile) => void
+    signal?: AbortSignal
+    folderId?: string | null
+    recordingsAgreed?: boolean
+  } = {},
 ): Promise<KnowledgeFile[]> {
   const recordings = options.recordingsAgreed === true
   checkPick(files, { recordings })
   const hash = deps.hash ?? ((file: UploadFile) => hashInWorker(file))
-  const put = deps.put ?? ((url, headers, file, putOptions) => xhrPut(url, headers, file, putOptions))
   options.onProgress?.({ phase: 'hashing', percent: 0 })
   let left: { file: PickedFile; sha256: string }[] = []
   for (const file of files) left.push({ file, sha256: await hash(file) })
@@ -136,16 +143,24 @@ export async function uploadKnowledgeFiles(
   }
   const total = left.reduce((sum, { file }) => sum + file.size, 0)
   let sent = 0
+  const failed = new Map<string, unknown>()
   options.onProgress?.({ phase: 'uploading', percent: 0 })
   for (const [i, upload] of answer.uploads.entries()) {
     const { file } = left[i]!
-    await put(upload.url, upload.headers, file, {
-      signal: options.signal,
-      onProgress: (done) => options.onProgress?.({ phase: 'uploading', percent: total > 0 ? Math.min(100, Math.floor(((sent + done) / total) * 100)) : 100 }),
-    })
+    try {
+      await uploadVersion(deps, scope.orgId, upload, file, {
+        signal: options.signal,
+        onProgress: (done) => options.onProgress?.({ phase: 'uploading', percent: total > 0 ? Math.min(100, Math.floor(((sent + done) / total) * 100)) : 100 }),
+      })
+    } catch (error) {
+      if (options.signal?.aborted) throw error
+      // Every file in the batch already has a reservation. Finish the others.
+      failed.set(upload.fileId, error)
+    }
     sent += file.size
-    await deps.client.call('objects.complete', { params: { orgId: scope.orgId, objectId: upload.objectId } }, { signal: options.signal })
   }
+  if (failed.size && !options.onUnconfirmed) throw failed.values().next().value
+  for (const file of answer.files) if (failed.has(file.id)) options.onUnconfirmed?.(file)
   options.onProgress?.({ phase: 'uploading', percent: 100 })
-  return answer.files
+  return answer.files.filter((file) => !failed.has(file.id))
 }

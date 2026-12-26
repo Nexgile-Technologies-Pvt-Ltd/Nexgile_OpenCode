@@ -45,7 +45,7 @@ together and asks to save again. A change of the rules counts from then on. A fi
 A file with personal data shows **Waiting for a decision** in the list, with what was found. The people who may change
 the place's files (a project's Editors, Admins and Owners; the organisation's Owners and Admins for its own files) press
 **Decide…**. Everyone else reads only that personal data was found. The dialog names each kind with its number, the
-columns or lines it stands in, and up to five examples that are partly covered (`a•••@m•••.net`). For each kind:
+columns or lines it stands in, and up to three examples that are partly covered (`a•••@m•••.net`). For each kind:
 
 - **Hide the values** puts a mark such as `[name hidden]` in place of each one. The formats, the formulas and the other
   columns of the file stay as they are.

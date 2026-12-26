@@ -156,6 +156,7 @@ exports[`a field with several forms each of them is recognised again, everywhere
     "table",
     "query",
     "search",
+    "facts",
     "function",
   ],
   "reads call.person": [

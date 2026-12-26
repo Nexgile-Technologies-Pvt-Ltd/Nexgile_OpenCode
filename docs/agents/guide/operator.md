@@ -69,6 +69,10 @@ An action was sent, and the business system did not say whether it happened. The
 
 After "It did not happen" it can be sent again. If you are wrong, it happens twice, so say "I cannot tell" when you are not sure.
 
+## What agents remember
+
+An agent can keep something from one case for the next one, such as how a customer wants to get letters. Open **Memory** and search by the number of the customer. Is an entry wrong? Press **Correct** or **Delete** and say why. Does a customer want that you forget them? Press **Delete everything**, once for each agent that is in the list. The record of their cases is another matter, and an administrator deletes it. More: [What agents remember](../memory.md).
+
 ## Stop
 
 The red button **Stop** stands on every page about agents, releases, runs, cost and problems.

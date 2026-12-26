@@ -5,7 +5,7 @@
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
 import { deleteOldObservations } from '@nexgile/agent-runtime/observations'
-import { deleteOldGroupRoles, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
+import { deleteOldGroupRoles, deleteOldMemory, deleteOldSignIns, deleteOldStudioDays, deleteOldTriggerEvents, deleteOldTroubles, listAreas, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
 import type { Settings } from './settings.ts'
@@ -35,14 +35,16 @@ export function cleaning({ settings, store, clock, log }: { settings: Settings; 
     const done = await store.asAdministrator(async (tx) => ({ sessions: await deleteOldSignIns(tx, before(KEEP_SESSIONS_MS)), roles: await deleteOldGroupRoles(tx, before(KEEP_GROUP_ROLES_MS)), studioDays: await deleteOldStudioDays(tx, before(KEEP_STUDIO_DAYS_MS).toISOString().slice(0, 10)) }), 'cleaning')
     let troubles = 0
     let eventNames = 0
+    let memories = 0
     for (const { id } of settings.areas) {
       troubles += await store.inArea(id, (tx) => deleteOldTroubles(tx, before(KEEP_TROUBLES_MS)), 'cleaning')
+      memories += await store.inArea(id, (tx) => deleteOldMemory(tx, clock.now()), 'cleaning')
       eventNames += await store.inArea(id, (tx) => deleteOldTriggerEvents(tx, before(KEEP_EVENT_NAMES_MS)), 'cleaning')
     }
     let observations = 0
     // also of the closed areas: what they have read has an end too
     for (const { id } of await store.asAdministrator((tx) => listAreas(tx), 'cleaning')) observations += await deleteOldObservations({ store, clock }, id)
-    return { ...done, troubles, eventNames, observations }
+    return { ...done, troubles, eventNames, memories, observations }
   }
 
   const run = async (): Promise<void> => {

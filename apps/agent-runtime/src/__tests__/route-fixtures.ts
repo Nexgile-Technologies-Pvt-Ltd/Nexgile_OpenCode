@@ -5,6 +5,7 @@
  * A new route: `request` makes what the route acts on in the area `finance` and returns the call. It runs before every call, so each has
  * fresh things, or things that the call before has not changed. `status` is what somebody gets who may.
  */
+import { fillMemory } from '@nexgile/agent-runtime/agent-memory'
 import { activateRelease, addTrouble, beginRecoveries, getActiveRelease, getRelease, listPeopleFor, markRecoveryTold, putConnection, putPersonAccess, type Role } from '@nexgile/agent-runtime/store'
 import type { Program } from '../program.ts'
 import { addKey, addPerson } from './callers.ts'
@@ -88,6 +89,14 @@ async function decidedRun(program: Program, reviewer = 'finance-head'): Promise<
   decidesFor.set(program, made)
   if (!made.has(reviewer)) made.set(reviewer, installedRelease(program, { change: { 'workflows/refund.yaml': ['    by: role:finance-head', `    by: role:${reviewer}`] } }))
   return recordedRun(program, { release: { id: await made.get(reviewer)!, package: 'refund' } })
+}
+
+/** What an agent remembers about somebody, by its id. */
+async function rememberedIn({ runtime }: Program): Promise<string> {
+  const { store, clock, content, settings } = runtime
+  const value = crypto.randomUUID()
+  await fillMemory({ store, clock, content, keys: settings.encryptionKeys }, 'finance', [{ package: 'refund', agent: 'letter-reader', about: { field: 'customerId', value }, text: 'Wants letters on paper.', keepMs: 86_400_000 }])
+  return (await runtime.memory.list('finance', { text: value, package: null, agent: null, after: null, limit: 1 })).memories[0]!.id
 }
 
 export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
@@ -269,6 +278,11 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
   // the route itself lets in who sees the values of the cases, and who has the role for the review: here every role that calls has it
   'runs.decision': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision` }) },
   'runs.decision_page': { who: 'any_role', status: 200, request: async (program, roles) => ({ path: `/api/v1/areas/finance/runs/${await decidedRun(program, roles[0])}/decision/page?language=de` }) },
+  'memory.list': { who: ['operator', 'auditor'], status: 200, request: at('/api/v1/areas/finance/memory') },
+  'memory.get': { who: ['operator', 'auditor'], status: 200, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}` }) },
+  'memory.correct': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1`, body: { version: 1, text: 'By mail.', reason: 'She called.' } }) },
+  'memory.delete_entry': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/entries/1/delete`, body: { version: 1, reason: 'It is wrong.' } }) },
+  'memory.delete': { who: ['operator'], keys: false, status: 204, request: async (program) => ({ path: `/api/v1/areas/finance/memory/${await rememberedIn(program)}/delete`, body: { reason: 'She asked for it.' } }) },
   'pages.list': { who: 'any_role', keys: false, status: 200, request: at('/api/v1/areas/finance/pages') },
   // looking and approving is for the roles that the settings name: here for each of them
   'pages.find': { who: 'any_role', keys: false, status: 200, request: async (program, owners) => ({ path: '/api/v1/areas/finance/pages/find', body: { connection: (await document(program, { owners })).connection, question: 'returns' } }) },

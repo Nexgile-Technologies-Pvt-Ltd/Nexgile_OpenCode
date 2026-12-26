@@ -17,6 +17,7 @@ import { getDecisionLayerSettings, getLlmConnection } from '../config/storage.ts
 import { SystemOneClient } from './client.ts';
 import { DECISION_PROVIDER_PRESETS, decisionProviderForConnection } from './providers.ts';
 import { resolveDecisionEndpoint, type DecisionLayerFeature, type DecisionLayerSettings, type ResolvedDecisionEndpoint } from './settings.ts';
+import { headerValueProblem } from '../sources/header-value.ts';
 import { isDecisionError, type DecisionFailure, type DecisionProviderId } from './types.ts';
 
 export interface ResolvedDecisionClient {
@@ -107,6 +108,10 @@ export async function resolveDecisionClient(options: ResolveDecisionClientOption
       });
     }
   }
+
+  // Said here: a request with it would only answer "Header 'Authorization' has invalid value" (#1803)
+  const keyProblem = apiKey ? headerValueProblem(apiKey) : null;
+  if (keyProblem) return fail({ kind: 'unconfigured', message: `Decision model: ${keyProblem}` });
 
   let endpoint: ResolvedDecisionEndpoint;
   try {

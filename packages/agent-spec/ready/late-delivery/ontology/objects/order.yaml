@@ -1,0 +1,10 @@
+id: order
+title: Order
+description: What a customer has ordered from us.
+key: [number]
+fields:
+  number: { type: string, title: Its name or number }
+state: approved
+source: { kind: document, ref: documents/, place: order-book }
+owner: role:operations-lead
+valid: { from: 2026-01-01, until: null }

@@ -39,8 +39,9 @@ async function foundOf(tx: OrgTx, tracker: TrackerRow): Promise<{ found: Found; 
     from tracker_items where org_id = ${tx.orgId} and tracker_id = ${tracker.id} and state = 'here'
     group by grouping sets ((type_id), (status_id), (facts->>'resolution'))`
   const mostUsed = (a: { name: string; tickets: number }, b: { name: string; tickets: number }) => b.tickets - a.tickets || (a.name < b.name ? -1 : 1)
-  const types = used.flatMap((u) => (u.typeId !== null ? [{ id: u.typeId, name: u.type, tickets: u.tickets }] : [])).sort(mostUsed)
-  const statuses = used.flatMap((u) => (u.statusId !== null ? [{ id: u.statusId, name: u.status, category: u.category, tickets: u.tickets }] : [])).sort(mostUsed)
+  // a ticket that was copied without the id of its type or status (Azure DevOps, before #1809) gets it when it is read again
+  const types = used.flatMap((u) => (u.typeId ? [{ id: u.typeId, name: u.type, tickets: u.tickets }] : [])).sort(mostUsed)
+  const statuses = used.flatMap((u) => (u.statusId ? [{ id: u.statusId, name: u.status, category: u.category, tickets: u.tickets }] : [])).sort(mostUsed)
   const resolutions = used.flatMap((u) => (u.resolution !== null ? [{ name: u.resolution, tickets: u.tickets }] : [])).sort(mostUsed)
   const [listedTypes, listedStatuses] = [tracker.shape.types ?? [], tracker.shape.statuses ?? []]
   return {

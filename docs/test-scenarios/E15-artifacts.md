@@ -897,6 +897,7 @@ The sidebar row Artifacts sits where Pages was; the Pages home (`PagesHome`) is 
 | 261.2 | A doc card shows its real title and first lines; renaming changes the caption, not the doc title. | ✅ `gallery-card.test.ts`, `artifacts-gallery-cards.e2e.ts` |
 | 261.2a | Corner: a doc's card with escaped characters (`&lt;b&gt;`) and a `<NAME>` in a code span. | ✅ `gallery-card.test.ts` › shows escaped characters as the doc does, and a code span letter for letter |
 | 261.3 | Updating a page produces a new thumbnail within 5 s; an unchanged update does not recapture. | ✅ `artifacts-gallery-cards.e2e.ts`, `thumbnails.test.ts` |
+| 261.3a | Corner: the creation is a page (an interactive one with approvals or live data). Its new version asks for the picture at once, and the open gallery shows it when it is drawn, on the desktop and in a cloud workspace. | ✅ `artifacts-page-poster.test.ts`, `artifact-hosts.test.ts` (cloud runner); found by hand (#1795) |
 | 261.4 | 100 cards in view queue captures one at a time; scrolling stays smooth. | ✅ `artifacts-gallery-cards.e2e.ts` (100 cards: 200 captures, at most one capture window open at a time, no long task over 50 ms while scrolling), `artifact-thumbnailer.test.ts` |
 | 261.5 | Every card has an accessible name ("Launch plan, Doc, updated 2 days ago"). | ✅ `artifacts-gallery-cards.e2e.ts` |
 
@@ -937,6 +938,7 @@ The search palette (`SearchPalette.tsx`) has an **Artifacts** tab and lists arti
 | 263.4 | Pinning moves the card to the front; it survives restart. | ✅ e2e: Pin from the chat card's menu puts it first in the gallery and in the palette's Pinned group; both after a restart |
 | 263.5 | Open in chat on a thread's artifact opens the thread pane at the right turn. | ✅ e2e: a thread writes v1, then v2 on a second message, then a long answer; from the viewer, Open in chat opens the project with the thread's pane, v2's card in view (the later answer out of view). In a chat: the v1 card comes back into view past three long answers |
 | 263.6 | Open in chat for a project chat or a scheduled run lands in that place. | ✅ unit (`artifactChatTarget`): project chat → the project chat, scheduled → the run's session, a version from another chat → that chat, saved from an answer (also when saved again) → the answer, an agent's later update of it → that turn, none known → a message instead. e2e `artifacts-save-from-chat` (ART-31) still returns to the saved answer |
+| 263.7 | Corner: a page the agent made is a creation too. All lists it once, as the creation; the tab Pages lists it as a page. Rename in the page view keeps the rule for names (80 characters, one line). | ✅ unit `search-palette-model.test.ts`; by hand in a cloud workspace (#1793) |
 
 ## #264 ART-31: Save a long answer as an artifact, and open earlier inline output as one
 
@@ -974,6 +976,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 265.6 | The `create_artifact` guide of html, slides, design and data names the design system with a starter; doc, code and the rest get none. | ✅ `design-system-tools.test.ts`, e2e |
 | 265.7 | A deck with its own `"theme"`, a Markdown deck, or a folder without a system is kept as written; the added theme keeps the rest of the agent's text so its edits still apply. | ✅ `design-system-tools.test.ts` |
 | 265.8 | The render check names a colour the page uses that the system lacks; none when no system is in force; the theme the app gives a deck counts as the system. | ✅ `design-system-tools.test.ts`, e2e (`#e11d48`) |
+| 265.9 | Corner: a solution that was built. Folders the `.gitignore` files leave out (`artifacts/`, `TestResults/`), `bin` and `obj` are not looked in, so the look its CSS defines is still found; an exception in a nearer `.gitignore` counts. | ✅ `extract.test.ts` ("looks past what a build leaves behind", "keeps to a .gitignore in a folder of the project"); found by hand with dotnet/eShop (#1794) |
 | 265.9 | Corner: a theme file that keeps weights or sizes under `fonts` (`bold: '800'`), and a project with one folder for each component (`Button/Button.tsx`, `Select/index.tsx`). | ✅ `extract.test.ts` › takes no weight for a font family, and finds a component in the folder of its name |
 
 **Tests that name this issue**
@@ -1235,6 +1238,8 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 276.20 | A comment on a cell | Says "B5", not `<div>`, and the agent is told the cell and its tab | e2e artifacts-sheet › a comment on a cell names the cell and its tab… |
 | 276.21 | Typing `=TODAY()` or `=TODAY()+14` | Shows a date, as in Excel | unit sheet.test.ts |
 | 276.22 | Corner: the agent counts names with `COUNT`, which counts numbers only | The write answers with what each formula shows, and the check names the `COUNT` over text and `COUNTA`; the agent no longer says "10 products" where the sheet shows 0 | unit sheet.test.ts › names a COUNT over names…, › describeFormulaResults; tool-callbacks.test.ts › each write says what the formulas show… |
+| 276.24 | In a browser: type in a sheet and reload the page, or close the tab, within ten seconds of the last change: what was typed is there afterwards, as a version by the person (#1789). | ✅ `packages/ui/src/components/artifacts/renderers/__tests__/use-save-on-leave.test.ts`; by hand in a cloud workspace |
+| 276.25 | Type `=SUM(B2;B5)` as a German Excel shows it, and `=10 EUR`; export as an Excel workbook | The file holds `SUM(B2,B5)` and the words `=10 EUR` as text; it opens without a repair question (#1790) | unit sheet-xlsx.test.ts; opened in LibreOffice by hand |
 
 **Known flake:** the 5,000-row scroll check has been seen to fail in long full runs and pass alone (project notes, 19 Nov). Not filed as an issue.
 
@@ -1419,6 +1424,9 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 283.7 | Corner: the guide's `items` form (frames, `tone`, connectors, `layout`) is read and stored as nodes and edges, title kept. | ✅ `whiteboard.test.ts` › reads the guide's items form; `tool-callbacks.test.ts` › whiteboard artifacts (ART-50) |
 | 283.8 | Corner: sticky colours come from the artifact tokens and keep text contrast at 4.5:1 in light and dark. | ✅ `tool-edits.test.ts` › whiteboard palette (ART-12 tokens); `no-raw-colours.test.ts` |
 | 283.9 | Corner: a system with labelled calls (eleven services). An arrow runs behind no other box, where it would look like an arrow of that box; the labels of arrows that leave one box together stand on the part of the line that is their own, over no box and no other label; a text is never cut off at its default height. | ✅ `whiteboard.test.ts` › go around the boxes between; a laid out system keeps every line off the other boxes and every label readable; a text is never lower than its words; the largest board is drawn while a node is dragged |
+| 283.10 | In a browser: move a node and reload the page within ten seconds: it stays where it was put (#1789). | ✅ `packages/ui/src/components/artifacts/renderers/__tests__/use-save-on-leave.test.ts` |
+| 283.11 | A shape or a sticky whose words need more than the size of its kind is as high as its words, also after a person or the agent changed the text; one that somebody made smaller starts at its first line; words stay inside an ellipse and a diamond (#1791). | ✅ `whiteboard.test.ts` › a sticky and a shape have room for their words; `whiteboard-svg.test.ts` |
+| 283.12 | A connector between two boxes with a third one between them on the same line goes over or under it (#1791). | ✅ `whiteboard.test.ts` › go over or under a box |
 
 **Tests that name this issue**
 

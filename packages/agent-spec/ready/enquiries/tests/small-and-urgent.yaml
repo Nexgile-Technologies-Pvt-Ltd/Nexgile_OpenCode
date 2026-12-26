@@ -1,0 +1,7 @@
+id: small-and-urgent
+title: A small one that is in a hurry is called today
+workflow: enquiry
+input: { enquiryId: e-3, message: "Hi, our team of 5 moves on Monday and we need five desks this week. What do they cost?" }
+expect:
+  result: sorted
+  output: ["${output.next} == 'call'", "${output.why} == 'They need it now.'"]

@@ -86,6 +86,26 @@ afterEach(() => {
 })
 
 describe('CloudRpcClient', () => {
+  test('returning to Cowork resumes once even before the old socket acknowledges close', () => {
+    const c = client(onlineSource().source)
+    c.connect()
+    const previous = FakeSocket.last
+    previous.accept('first')
+    c.hold()
+    c.pauseSocket()
+    expect(previous.readyState).toBe(3)
+    expect(c.isConnected).toBe(false)
+    expect(c.waitingToConnect).toBe(true)
+    expect(FakeSocket.made).toHaveLength(1)
+    c.release()
+    expect(FakeSocket.made).toHaveLength(2)
+    FakeSocket.last.accept('second')
+    expect(JSON.parse(FakeSocket.last.sent[0]!).reconnectClientId).toBe('first')
+    previous.onclose?.({ code: 1000, reason: '', wasClean: true })
+    expect(c.isConnected).toBe(true)
+    expect(FakeSocket.made).toHaveLength(2)
+  })
+
   test('online and not held: connect opens a socket to the gateway URL', () => {
     const c = client(onlineSource().source)
     c.connect()

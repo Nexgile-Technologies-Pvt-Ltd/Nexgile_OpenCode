@@ -158,12 +158,12 @@ export async function placesOfReceipts(tx: AreaTx, runId: string, receipts: read
   )
 }
 
-/** The steps that decided by a rule, are over, and rest on none of these observations. */
+/** The steps that decided by a rule or used a memory, are over, and rest on none of these observations. */
 export async function rulesWithout(tx: AreaTx, runId: string, observationIds: readonly string[]): Promise<Set<string>> {
   const rows = await sqlOf(tx)<{ step: string }>`
     select r.details->>'step' as step
     from run_events r join run_events f on f.area_id = r.area_id and f.run_id = r.run_id and f.type = 'step.finished' and f.details->>'step' = r.details->>'step'
-    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type = 'rule.decided'
+    where r.area_id = ${tx.area} and r.run_id = ${runId} and r.type in ('rule.decided', 'memory.used')
     group by r.details->>'step'
     having not bool_or(case when f.details->'observationIds' is not null then exists (
       select from jsonb_array_elements_text(f.details->'observationIds') one where jsonb_exists((select ${namesOf(observationIds)}::text::jsonb), one)) end)`
@@ -238,7 +238,7 @@ export async function askedAfter(tx: AreaTx, runId: string, receipts: readonly s
 
 /**
  * What in this run rests on these reads alone. `steps`: they are over, and whatever they have read is one of `own`. `before`: the number of the
- * first event that brings something which is no read (`reads` are all of the run), such as the answer of an action or of anybody but `person`. A
+ * first event that brings something which is no read (`reads` are all of the run), such as the answer of an action or of anybody but `person`, or what an agent remembers from other cases. A
  * step says on which reads it rests, and does not name those others: the kinds of steps below bring what a system, a person, an event, a function
  * or another run has answered. Null: there is none.
  */
@@ -252,6 +252,7 @@ export async function restingOn(tx: AreaTx, runId: string, { own, reads, person 
       ) theirs)::text as steps,
       (select min(e.number) from run_events e where e.area_id = ${tx.area} and e.run_id = ${runId} and (
         e.type in ('approval.said', 'approval.decided', 'action.looked_for')
+        or (e.type = 'memory.used' and (e.details->>'does' = 'recall' or e.details->>'refused' = 'changed') and e.details->'entries' <> '[]'::jsonb)
         or (e.type = 'question.answered' and e.details->>'person' is distinct from ${person}::text)
         or (e.type = 'action.done' and not coalesce(jsonb_exists((select ${namesOf(reads)}::text::jsonb), e.details->>'receipt'), false))
         or (e.type = 'step.finished' and e.details->>'step' in (select details->>'step' from run_events where area_id = ${tx.area} and run_id = ${runId} and type = 'step.started'

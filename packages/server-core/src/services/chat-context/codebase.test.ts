@@ -65,7 +65,7 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
 
   it('shows a specification and its body as related, and a trigger with its table', async () => {
     const { body } = await resolveCodebaseContext('settle_overtime', undefined, oracle)
-    expect(body).toContain('### hr/pay_api.pkb:1-5 (line 1: pay_api, line 2: settle_overtime)\nThe specification of pay_api: hr/pay_api.pks:1\n```sql\nCREATE OR REPLACE PACKAGE BODY')
+    expect(body).toContain('### hr/pay_api.pkb:1-5 (line 1: pay_api, line 2: settle_overtime)\nThe specification of pay_api: hr/pay_api.pks:1\n```sql\n1: CREATE OR REPLACE PACKAGE BODY')
     expect(body).toContain('### hr/pay_api.pks:1-4 (line 1: pay_api, line 2: settle_overtime)\nThe body of pay_api: hr/pay_api.pkb:1\n```sql\n')
     expect((await resolveCodebaseContext('overtime_hours', undefined, oracle)).body).toContain('### hr/hours_bi.trg:1-3 (line 1: hours_bi on overtime_hours)\n```sql')
   })
@@ -142,12 +142,26 @@ describe('#codebase in an Oracle repository (CIX-4)', () => {
     const large = largeSource('java', 900_000, 300)
     writeFileSync(join(old, 'Large.java'), large)
     const { body } = await resolveCodebaseContext('Größe', undefined, old)
-    expect(body).toContain('### Maße.vb:1-5 (line 1: Maße, line 2: Größe)\nThe file is in Windows-1252, not in UTF-8. Keep that when you change it.\n```vb\nPublic Class Maße')
+    expect(body).toContain('### Maße.vb:1-5 (line 1: Maße, line 2: Größe)\nThe file is in Windows-1252, not in UTF-8. Keep that when you change it.\n```vb\n1: Public Class Maße\n2:   Public Function Größe() As Integer')
     expect((await resolveCodebaseContext('Weight', undefined, old)).body).not.toContain('UTF-8')
     const line = large.split('\n').findIndex(l => l.includes('premiumOfTariff291x(')) + 1
     expect(line).toBeGreaterThan(5_000)
     const found = (await resolveCodebaseContext('premiumOfTariff291x', undefined, old)).body
     expect(found).toMatch(new RegExp(`### Large\\.java:${line}-\\d+ \\(line ${line}: premiumOfTariff291x\\)\\n`))
+  })
+
+  it('gives each line its number in the file, also where lines are left out, and none to words', async () => {
+    const folder = join(base, 'pictures')
+    mkdirSync(folder, { recursive: true })
+    const picture = '<data name="Logo" type="System.Drawing.Bitmap, System.Drawing" mimetype="application/x-microsoft.net.object.bytearray.base64">'
+    const file = ['<root>', picture, '<value>', 'iVBORw0KGgoAAAANSUhEUgAA', 'AABJRU5ErkJggg==', '</value>', '</data>', '<data name="LogoText" xml:space="preserve">', '<value>Our shop</value>', '</data>', '</root>']
+    writeFileSync(join(folder, 'Texts.resx'), file.join('\r\n'))
+    const { body } = await resolveCodebaseContext('LogoText', undefined, folder)
+    expect(body).toContain('The number before each line of code is its line in the file')
+    // the picture's own lines are not shown, and the lines after it keep their numbers
+    expect(body).toContain(`\n2: ${picture}\n8: <data name="LogoText" xml:space="preserve">\n9: <value>Our shop</value>\n`)
+    const rules = (await resolveCodebaseContext('framework contract platinum', undefined, join(import.meta.dir, '../../../../../infra/dev/fixtures/rules-demo'))).body
+    expect(rules).not.toMatch(/^\d+: /m)
   })
 
   it('does not name a half that the ignore rules hide', async () => {

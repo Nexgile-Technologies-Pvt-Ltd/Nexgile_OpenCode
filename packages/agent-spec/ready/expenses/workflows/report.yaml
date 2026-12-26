@@ -1,0 +1,104 @@
+id: report
+title: Check a report
+time_zone: Europe/Berlin
+case:
+  key: ${input.reportId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    reportId: { type: string, minLength: 1, maxLength: 80, title: Number of the report }
+    items:
+      type: array
+      title: The receipts
+      minItems: 1
+      maxItems: 100
+      items:
+        type: object
+        properties:
+          item: { type: string, minLength: 1, maxLength: 80, title: What it is called in the report }
+          claimed: { type: string, format: decimal, currency: EUR, minimum: "0.01", title: What the person wants back }
+          receipt: { type: string, minLength: 1, maxLength: 5000, title: The text of the receipt }
+        required: [item, claimed, receipt]
+  required: [reportId, items]
+steps:
+  - id: receipts
+    title: Look at each receipt
+    kind: each
+    items: ${input.items}
+    at_once: 5
+    max: 100
+    steps:
+      - id: read
+        title: Read the receipt
+        kind: agent
+        agent: receipt-reader
+        with: { receipt: "${item.receipt}" }
+        retry: { attempts: 2, wait: 10s, errors: any_error }
+      - id: fits
+        title: Does it fit the limits?
+        kind: rule
+        rule: item-fits
+        with: { kind: "${steps.read.output.kind}", amount: "${steps.read.output.amount}", claimed: "${item.claimed}", euros: "${steps.read.output.euros}", alcohol: "${steps.read.output.alcohol}" }
+    output: { item: "${item.item}", claimed: "${item.claimed}", decision: "${steps.fits.output.decision}", why: "${steps.fits.output.why}", number: "${steps.read.output.number}" }
+  - id: total
+    title: Add them up
+    kind: rule
+    rule: add-up
+    with: { items: "${steps.receipts.output}" }
+  - id: all-fine
+    title: Does everything fit?
+    kind: choose
+    branches:
+      - id: twice
+        title: One receipt stands there twice
+        when: ${steps.total.output.twice}
+        steps:
+          - { id: same-receipt, title: Nothing is paid before somebody has looked, kind: end, result: same-receipt-twice, message: "Two items of the report ${input.reportId} have the same number. Nothing is paid before somebody has looked." }
+      - id: fine
+        title: Everything fits
+        when: ${steps.total.output.look_at} == ''
+        steps:
+          - { id: paid, title: Everything is paid, kind: end, result: paid, message: "${steps.total.output.pays} euros are paid for the report ${input.reportId}." }
+    otherwise: { steps: [] }
+  - id: ask-finance
+    title: Ask finance about the rest
+    kind: ask
+    to: role:finance-lead
+    question: "Report ${input.reportId}: ${steps.total.output.pays} euros fit the limits. ${steps.total.output.look_at} with ${steps.total.output.open} euros do not. Are these paid too?"
+    form:
+      - id: decision
+        label: Are these paid too?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: "Yes, everything" }
+          - { value: "no", label: "No, only what fits" }
+    deadline: 48h
+    stand_in: role:finance-head
+    give_up: 10d
+    on_failure:
+      steps:
+        - { id: open, title: Nobody has decided, kind: end, result: open, message: "Nobody has decided about ${steps.total.output.look_at} of the report ${input.reportId}." }
+      then: stop
+  - id: said
+    title: What finance said
+    kind: choose
+    branches:
+      - id: said-yes
+        title: Everything
+        when: ${steps.ask-finance.output.decision} == 'yes'
+        steps:
+          - { id: paid-by-finance, title: Everything is paid, kind: end, result: paid, message: "The report ${input.reportId} is paid with every item." }
+    otherwise:
+      steps:
+        - { id: part, title: Only what fits is paid, kind: end, result: paid-in-part, message: "${steps.total.output.pays} euros are paid for the report ${input.reportId}. ${steps.total.output.look_at} are not." }
+output:
+  items: ${steps.receipts.output}
+  pays: ${steps.total.output.pays}
+  open: ${steps.total.output.open}
+  look_at: ${steps.total.output.look_at}
+deadline: 14d
+budget: { money: { amount: "1.00", currency: EUR } }

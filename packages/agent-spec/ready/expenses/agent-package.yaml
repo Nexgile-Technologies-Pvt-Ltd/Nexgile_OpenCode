@@ -1,0 +1,6 @@
+format: nexgile.agents/v1
+name: expenses
+version: "1.0.0"
+title: Check an expense report
+description: Somebody comes back from a journey and hands in their receipts. An agent reads each receipt, and code holds it against the limits of the company. What fits is added up, and a person in finance looks only at what does not.
+owner: role:finance-head

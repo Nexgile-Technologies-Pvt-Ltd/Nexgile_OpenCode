@@ -1,28 +1,20 @@
 /**
- * The product switch in the shell's header (ACC-1): **Agents**, **Specs** and **Studio**, after the product name, on every
- * page of an organisation or personal space (`/o/<slug>/…`) the person belongs to. The link of the page's own product
- * has `aria-current="page"`; on a page of none (the organisation's settings) none is current. Specs shows only while
- * `specs.enabled` is on for the organisation (a flag not read yet counts as on, `flags.ts`), Studio only once the platform
- * said that `studio.enabled` is on (it is off by default, STU-1); Agents always shows.
- *
- * It reads the organisation from the page's address and the session the tab already has (as `OrgSwitcher` does), so
- * it asks for nothing but the organisation's flags, which the page's own `FlagGate` and badge read too. It also keeps
- * the product shown as the person's last one in that organisation (`product-area.ts`), which `/` returns to.
- *
- * A plain click moves without a reload; Ctrl, Cmd, Shift or a middle click open a tab. On a narrow phone all links
- * stay: the organisation switcher's name gives way first (WEB-12), and below 360 px the links stand closer together, so that
- * three of them fit into 320 px.
+ * The shell's switcher follows the current organisation and its feature flags.
+ * Inside the web app Cowork uses the existing agents routes. All products
+ * remember the last visit per person and organisation in this browser.
  */
-import { useEffect, type MouseEvent } from 'react'
+import { Bot, FileText, MessagesSquare } from 'lucide-react'
+import { useEffect, useRef, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useFlag, useSetFlag } from './flags'
+import { useProductFlags } from './flags'
 import { orgSlugOfPath, productAreaOf, rememberArea, type ProductArea } from './product-area'
-import { navigateShell, useShellPath } from './router'
+import { currentPath, navigateShell, useShellPath, useShellSearch, workspaceReturnUrl } from './router'
+import { warmProduct } from './routes'
 import { useKnownSession, type Membership, type SessionSnapshot } from './session'
 
 export function ProductNav() {
   const target = productNavTarget(useShellPath(), useKnownSession())
-  return target ? <ProductNavFor {...target} /> : null
+  return target ? <ProductNavFor key={target.userId + '/' + target.org.orgId} {...target} /> : null
 }
 
 /**
@@ -32,47 +24,67 @@ export function ProductNav() {
 export function productNavTarget(path: string, snap: SessionSnapshot): { org: Membership; userId: string; area: ProductArea | null } | null {
   const slug = orgSlugOfPath(path)
   if (slug === null || snap.state !== 'signed-in' || !snap.session) return null
-  const org = snap.session.memberships.find(m => m.slug === slug)
+  const org = snap.session.memberships.find(m => m.slug === slug && !m.suspended)
   return org ? { org, userId: snap.session.user.id, area: productAreaOf(path) } : null
 }
 
 function ProductNavFor({ org, userId, area }: { org: Membership; userId: string; area: ProductArea | null }) {
-  const specsOn = useFlag('specs.enabled', org.orgId)
-  const studioOn = useSetFlag('studio.enabled', org.orgId)
+  const { pending, specsOn, studioOn } = useProductFlags(org.orgId)
+  const path = useShellPath()
+  const search = useShellSearch()
+  // In-memory only. A new member or organisation starts with fresh links.
+  const screens = useRef<Partial<Record<ProductArea, string>>>({})
   useEffect(() => {
     if (area) rememberArea(userId, org.orgId, area)
-  }, [userId, org.orgId, area])
-  return <ProductLinks slug={org.slug} current={area} specsOn={specsOn} studioOn={studioOn} />
+    if (area === 'specs' || area === 'studio') screens.current[area] = path + search
+  }, [userId, org.orgId, area, path, search])
+  useEffect(() => {
+    if (!area || !window.requestIdleCallback) return
+    const idle = window.requestIdleCallback(() => {
+      if (area !== 'agents') warmProduct('agents')
+      if (area !== 'specs' && specsOn) warmProduct('specs')
+      if (area !== 'studio' && studioOn) warmProduct('studio')
+    })
+    return () => window.cancelIdleCallback(idle)
+  }, [area, specsOn, studioOn])
+  if (pending) return null
+  return <ProductLinks slug={org.slug} current={area} specsOn={specsOn} studioOn={studioOn} screens={screens.current} />
 }
 
-const LINK_CLASS = 'block h-7 max-w-18 truncate rounded-md px-2 text-label-sm font-medium leading-7 no-underline max-[22.5rem]:px-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:h-8 sm:max-w-40 sm:px-3 sm:leading-8'
+const PRODUCT_ICONS = { agents: MessagesSquare, specs: FileText, studio: Bot }
 
 /** The links themselves, for an organisation slug, the current product and the answers of the flags. */
-export function ProductLinks({ slug, current, specsOn, studioOn = false }: { slug: string; current: ProductArea | null; specsOn: boolean; studioOn?: boolean }) {
+export function ProductLinks({ slug, current, specsOn, studioOn = false, screens }: { slug: string; current: ProductArea | null; specsOn: boolean; studioOn?: boolean; screens?: Partial<Record<ProductArea, string>> }) {
   const { t } = useTranslation()
   const products: { area: ProductArea; label: string }[] = [{ area: 'agents', label: t('web.shell.products.agents') }]
   if (specsOn) products.push({ area: 'specs', label: t('web.shell.products.specs') })
   if (studioOn) products.push({ area: 'studio', label: t('web.shell.products.studio') })
   return (
-    <nav aria-label={t('web.shell.products.label')} className="product-nav shrink-0 rounded-lg border border-border bg-sunken p-0.5" data-product-nav="">
+    <nav aria-label={t('web.shell.products.label')} className="product-nav" data-product-nav="">
       <ul className="flex items-center gap-0.5">
         {products.map(({ area, label }) => {
-          const href = `/o/${encodeURIComponent(slug)}/${area}`
+          const href = `/o/${encodeURIComponent(slug)}/${area === 'agents' ? 'agents/open' : area}`
           const isCurrent = area === current
+          const Icon = PRODUCT_ICONS[area]
           return (
             <li key={area}>
               <a
                 href={href}
                 aria-current={isCurrent ? 'page' : undefined}
                 data-product-link={area}
-                className={`${LINK_CLASS} ${isCurrent ? 'bg-accent-tint text-accent' : 'text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+                onPointerEnter={() => warmProduct(area)}
+                onFocus={() => warmProduct(area)}
                 onClick={(event: MouseEvent<HTMLAnchorElement>) => {
                   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
                   event.preventDefault()
-                  navigateShell(href)
+                  // The workspace list and repository setup still lead into Cowork.
+                  if (isCurrent && (area !== 'agents' || /\/agents\/(?:open|w\/[^/]+)$/.test(currentPath()))) return
+                  const previous = area === 'agents' ? workspaceReturnUrl() : screens?.[area]
+                  navigateShell(previous ?? href)
                 }}
               >
-                {label}
+                <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+                <span>{label}</span>
               </a>
             </li>
           )

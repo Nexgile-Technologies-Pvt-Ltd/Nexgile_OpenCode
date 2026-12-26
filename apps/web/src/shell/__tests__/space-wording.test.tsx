@@ -97,6 +97,8 @@ describe('the words of a cloud workspace', () => {
     const keeps: Record<string, string> = {
       'cloud.agents.group.other': 'the list of the organisation\'s workspaces',
       'cloud.agents.switcher.all': 'the link to that list',
+      'cloud.agents.title': 'the title of that list',
+      'cloud.newWorkspace.back': 'the link back to that list',
       'cloud.workspace.startup.allWorkspaces': 'the link to that list',
       'dialog.reset.workspaces': 'the reset of the desktop app',
       'sendToWorkspace.noRemoteWorkspaces': 'about the person\'s other workspaces',

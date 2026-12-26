@@ -3,16 +3,17 @@
  *
  * 1. `POST …/git/github/install` (`git.installation.manage`): 32 random bytes of state, stored as their SHA-256 in
  *    `git_install_attempts` for 15 minutes, single use, bound to the organisation and the person; the answer is
- *    `<GITHUB_WEB_URL>/apps/<slug>/installations/new?state=<state>`. For an existing personal installation,
+ *    `<GITHUB_WEB_URL>/apps/<slug>/installations/new?state=<state>`. For an existing installation,
  *    authorize directly instead. GitHub's Configure page does not run the install callback.
  * 2. GitHub installs the App and, with "Request user authorization (OAuth) during installation", sends the person to
  *    the callback with a user-authorization `code`, and (what GitHub and the fake send) `installation_id`,
  *    `setup_action` and `state`. None of these is trusted.
  * 3. `GET /api/v1/git/github/callback` (the signed-in person): the attempt of this person (by `state`; without one,
- *    their single open team attempt younger than 15 minutes), still allowed to manage installations; the code exchanged
+ *    their single open new team install younger than 15 minutes), still allowed to manage installations; the code exchanged
  *    for a user token (`POST <GITHUB_WEB_URL>/login/oauth/access_token`) that lists the installations the person can
  *    see (`GET /user/installations`), which must hold `installation_id` (or match the id from `GET /user` for an
- *    existing personal installation). The user token is dropped and the installation read with the App JWT
+ *    existing personal installation, or prove ownership of the team admin's chosen account on reconnect).
+ *    The user token is dropped and the installation read with the App JWT
  *    (`GET /app/installations/{id}`); refused when another
  *    organisation holds it; else attached, the attempt consumed and a repository sync queued in one transaction.
  *
@@ -56,12 +57,12 @@ export function userAuthorizationUrl(webUrl: string, clientId: string, state: st
 }
 
 /** Starts an install in the organisation's transaction; returns the URL to open on GitHub. */
-export async function startInstall(git: GitServices, tx: OrgTx, actor: InstallActor, existing?: 'personal'): Promise<string> {
+export async function startInstall(git: GitServices, tx: OrgTx, actor: InstallActor, { existing, teamAccount }: { existing?: 'personal' | undefined; teamAccount?: string | undefined } = {}): Promise<string> {
   const { app } = git.requireApp()
   const nonce = randomBytes(32).toString('base64url')
   const state = existing === 'personal' ? PERSONAL_STATE + nonce : nonce
   const now = git.now()
-  await createAttempt(tx, stateHashOf(state), actor.userId, new Date(now), new Date(now + ATTEMPT_MS))
+  await createAttempt(tx, stateHashOf(state), actor.userId, new Date(now), new Date(now + ATTEMPT_MS), teamAccount)
   await git.auditSink.record(
     {
       action: 'git.installation.started',
@@ -76,7 +77,7 @@ export async function startInstall(git: GitServices, tx: OrgTx, actor: InstallAc
     },
     tx,
   )
-  if (existing === 'personal') return userAuthorizationUrl(git.github.webUrl, app.clientId, state)
+  if (existing === 'personal' || teamAccount) return userAuthorizationUrl(git.github.webUrl, app.clientId, state)
   return `${git.github.webUrl}/apps/${encodeURIComponent(app.slug)}/installations/new?state=${state}`
 }
 
@@ -167,6 +168,38 @@ async function visibleInstallations(client: GitHubClient, userToken: string): Pr
   }
 }
 
+type VerifiedInstallation = { id: string; accountId: number; type: 'User' | 'Organization' }
+type Membership = { state?: unknown; role?: unknown; organization?: { id?: unknown } }
+
+/** Seeing one repository is not permission to share the whole installation with a team. */
+async function ownsOrganization(client: GitHubClient, userToken: string, id: number): Promise<boolean> {
+  try {
+    const memberships = await client.paginate<Membership[], Membership>(
+      { endpoint: 'user.memberships', path: '/user/memberships/orgs', query: { state: 'active', per_page: 100 }, auth: { kind: 'token', token: userToken } },
+      page => Array.isArray(page) ? page : [],
+    )
+    return memberships.some(m => m.state === 'active' && m.role === 'admin' && m.organization?.id === id)
+  } catch (err) {
+    if (err instanceof GitHubAuthError || err instanceof GitHubNotFoundError) return false
+    unavailableOr(err, 'organisation membership list')
+  }
+}
+
+async function verifyReconnect(client: GitHubClient, token: string, visible: AppInstallation[], teamAccount: string | null): Promise<VerifiedInstallation | null> {
+  const user = await githubAccountOf(client, token)
+  const matches = visible.filter(({ account }) => teamAccount
+    ? typeof account?.login === 'string' && account.login.toLowerCase() === teamAccount
+    : account?.type === 'User' && account.id === user.id)
+  const match = matches[0]
+  if (matches.length !== 1 || !match || typeof match.id !== 'number' || !Number.isSafeInteger(match.id) || match.id <= 0) return null
+  const accountId = match.account?.id
+  const type = match.account?.type
+  if (typeof accountId !== 'number' || !Number.isSafeInteger(accountId) || accountId <= 0) return null
+  if (type === 'User' && accountId === user.id) return { id: String(match.id), accountId, type }
+  if (teamAccount && type === 'Organization' && await ownsOrganization(client, token, accountId)) return { id: String(match.id), accountId, type }
+  return null
+}
+
 /**
  * The callback: returns where to send the browser. Never throws for a refusal (the location says why); throws for
  * a missing App configuration (503) and for unexpected errors (500).
@@ -231,6 +264,8 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
     }
     const found1 = attempt
     const personal = query.state?.startsWith(PERSONAL_STATE) === true
+    const teamAccount = found1.teamAccount
+    const reconnect = personal || teamAccount !== null
     // 2. Still allowed to manage installations of that organisation (a role can change within 15 minutes).
     const allowed = await git.db.withOrg(
       found1.orgId,
@@ -239,6 +274,7 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
           select slug, personal, created_by = ${userId} as owner from organizations where id = ${tx.orgId} and deleted_at is null`
         orgSlug = org?.slug ?? null
         if (personal && !(org?.personal && org.owner)) return false
+        if (teamAccount && (org?.personal || !query.state)) return false
         // Without state a personal reconnect could be mistaken for a new installation with an injected id.
         if (org?.personal && !query.state && !requested) throw new Refusal('state_invalid', 'personal space requires the original state')
         return orgSlug !== null && (await authorizer.check(tx, principal, 'git.installation.manage', { orgId: found1.orgId })).allow
@@ -248,24 +284,19 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
     if (!allowed) throw new Refusal('state_invalid', 'the person may no longer manage installations of the organisation')
     if (requested) throw new Refusal('approval_requested', 'the person asked the owners of the GitHub account to install the App')
     if (query.error) throw new Refusal('cancelled', `GitHub answered ${query.error.slice(0, 64)} (the person did not authorize the App)`)
-    if (personal && query.installation_id !== undefined) throw new Refusal('state_invalid', 'unexpected installation_id for personal authorization')
-    if (!personal && !installationId) throw new Refusal('state_invalid', 'the callback has no installation_id')
+    if (reconnect && query.installation_id !== undefined) throw new Refusal('state_invalid', 'unexpected installation_id for reconnect')
+    if (!reconnect && !installationId) throw new Refusal('state_invalid', 'the callback has no installation_id')
     if (!query.code) throw new Refusal('state_invalid', 'the callback has no code')
 
     // 3. The ownership proof, with the person's user token (used for this check only, then dropped).
     const userToken = await exchangeCode(git.client, app.clientId, app.clientSecret, query.code)
     const visible = await visibleInstallations(git.client, userToken)
-    const account = personal ? await githubAccountOf(git.client, userToken) : null
-    if (account) {
-      // Visibility may include the person's employer and other people's repositories. Never pick the first entry.
-      const matches = visible.filter(i => i.account?.type === 'User' && i.account.id === account.id)
-      const id = matches[0]?.id
-      if (matches.length !== 1 || typeof id !== 'number' || !Number.isSafeInteger(id) || id <= 0) {
-        await consume(git, found1, now)
-        throw new Refusal('personal_not_installed', 'no unique installation on the authenticated GitHub account')
-      }
-      installationId = String(id)
+    const verified = reconnect ? await verifyReconnect(git.client, userToken, visible, teamAccount) : null
+    if (reconnect && !verified) {
+      await consume(git, found1, now)
+      throw new Refusal(personal ? 'personal_not_installed' : 'not_owner', 'no unique installation owned by the authenticated GitHub user')
     }
+    if (verified) installationId = verified.id
     if (!installationId || !visible.some(i => String(i.id) === installationId)) {
       await consume(git, found1, now)
       throw new Refusal('not_owner', 'the installation is not one the person can see')
@@ -287,7 +318,8 @@ export async function completeInstall(git: GitServices, authorizer: Authorizer, 
       }
       unavailableOr(err, 'installation read')
     }
-    if (account && (String(inst?.id) !== installationId || inst?.account?.type !== 'User' || inst.account.id !== account.id)) {
+    if (verified && (String(inst?.id) !== verified.id || inst?.account?.type !== verified.type || inst.account.id !== verified.accountId
+      || (teamAccount && (typeof inst.account.login !== 'string' || inst.account.login.toLowerCase() !== teamAccount)))) {
       await consume(git, found1, now)
       throw new Refusal('not_owner', 'the installation no longer belongs to the authenticated GitHub account')
     }

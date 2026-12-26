@@ -1,0 +1,7 @@
+# Names only. Where the service desk is, and with which account it is called, stands in the settings of the Runtime.
+connections:
+  desk:
+    kind: servicenow
+    title: The service desk
+    description: Reads incidents, and changes their category, impact, urgency and work notes.
+    access: itself

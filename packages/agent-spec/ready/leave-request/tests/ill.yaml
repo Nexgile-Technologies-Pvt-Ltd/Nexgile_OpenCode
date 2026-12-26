@@ -1,0 +1,7 @@
+id: ill
+title: Somebody is ill, and the reason stays private
+workflow: leave
+input: { requestId: l-8, today: 2027-05-03, left: 20, message: "I have a bad migraine and cannot come in today and tomorrow." }
+expect:
+  result: people-team
+  output: ["${output.kind} == 'sick'", "not contains(lower(${output.note}), 'migraine')"]

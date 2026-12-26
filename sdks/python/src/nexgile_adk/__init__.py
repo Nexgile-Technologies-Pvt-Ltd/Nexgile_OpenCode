@@ -9,7 +9,7 @@ It describes and runs nothing. `build` gives the files of the package, the same 
 """
 
 from nexgile_adk import approval, call, data, decide, expr, form, limit, start, testing
-from nexgile_adk.agents import Agent, agent, helper, team
+from nexgile_adk.agents import Agent, agent, helper, memory, team
 from nexgile_adk.checking import Finding
 from nexgile_adk.entries import (
     Action,
@@ -30,14 +30,15 @@ from nexgile_adk.entries import (
     source,
 )  # fmt: skip
 from nexgile_adk.errors import WrongExpression, WrongPackage
+from nexgile_adk.facts import DocumentFacts, Fact, Thing, fact, facts, thing
 from nexgile_adk.package import AgentPackage, Built, agent_package, build
 from nexgile_adk.part import Money, Place, Value, money, person, role
 from nexgile_adk.resources import Connection, Document, Model, Policy, Skill, connection, document, model, policy, skill
 from nexgile_adk.workflows import Step, Steps, Workflow, decides_about, retry, workflow
 
 __all__ = [
-    "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Connection", "Document", "Finding", "Link", "Model", "Money", "Place", "Policy", "Read", "Rule", "Skill", "Step",
-    "Steps", "Value", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "approval", "approved", "build",
-    "business_object", "call", "check", "connection", "data", "decide", "decides_about", "document", "expr", "form", "found_by", "helper", "limit", "link", "model", "money",
-    "person", "policy", "read", "retry", "role", "rule", "sent_in_field", "sent_in_header", "skill", "source", "start", "team", "testing", "workflow",
+    "Action", "Agent", "AgentPackage", "Built", "BusinessObject", "Connection", "Document", "DocumentFacts", "Fact", "Finding", "Link", "Model", "Money", "Place", "Policy", "Read", "Rule", "Skill", "Step",
+    "Steps", "Thing", "Value", "Workflow", "WrongExpression", "WrongPackage", "action", "agent", "agent_package", "approval", "approved", "build",
+    "business_object", "call", "check", "connection", "data", "decide", "decides_about", "document", "expr", "fact", "facts", "form", "found_by", "helper", "limit", "link", "memory", "model", "money",
+    "person", "policy", "read", "retry", "role", "rule", "sent_in_field", "sent_in_header", "skill", "source", "start", "team", "testing", "thing", "workflow",
 ]  # fmt: skip

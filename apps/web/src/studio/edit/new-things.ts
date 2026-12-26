@@ -57,6 +57,7 @@ export function newThing(part: PartName, id: string, { title, files, day, workfl
     case 'models': return title === id ? {} : { description: title }
     case 'skills': return { description: title, body: '' }
     case 'documents': return { title, body: '' }
+    case 'facts': return { things: {}, facts: [] }
     case 'tests': return { title, ...(workflow !== undefined && { workflow }), input: {}, expect: {} }
     // A text of its own kind, which names an agent and a read that are there
     case 'policies': return newFile('policies', id, files, day)

@@ -1,0 +1,35 @@
+id: add-up
+title: Add up the report
+input:
+  type: object
+  properties:
+    items:
+      type: array
+      maxItems: 100
+      items:
+        type: object
+        properties:
+          item: { type: string }
+          claimed: { type: string, format: decimal, currency: EUR }
+          decision: { type: string, enum: [pay, look] }
+          why: { type: string }
+          number: { type: string }
+        required: [item, claimed, decision, why, number]
+  required: [items]
+output:
+  type: object
+  properties:
+    pays: { type: string, format: decimal, currency: EUR }
+    open: { type: string, format: decimal, currency: EUR }
+    look_at: { type: string }
+    twice: { type: boolean }
+  required: [pays, open, look_at, twice]
+expressions:
+  pays: sum(where(${input.items}, "decision", "==", "pay"), "claimed")
+  open: sum(where(${input.items}, "decision", "==", "look"), "claimed")
+  look_at: join(pick(where(${input.items}, "decision", "==", "look"), "item"), ", ")
+  twice: len(unique(where(${input.items}, "number", "!=", "none"), "number")) != len(where(${input.items}, "number", "!=", "none"))
+state: approved
+source: { kind: document, ref: travel-policy.pdf, place: page 3, quote: Nobody is paid twice for one receipt. }
+owner: role:finance-head
+valid: { from: 2026-01-01, until: null }

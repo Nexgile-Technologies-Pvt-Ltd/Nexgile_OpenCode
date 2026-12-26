@@ -1,6 +1,6 @@
 /**
- * The documents of a package (`documents/<id>.md`), for a read with `search` whose connection is of the kind `documents`. They came with the
- * release and are signed with it, so there is no address, no account and no network here. What is in them is a text from outside all the same:
+ * The documents of a package (`documents/<id>.md`) and the facts out of them (`facts/<id>.yaml`), for a read with `search` or with `facts`
+ * whose connection is of the kind `documents`. They came with the release and are signed with it, so there is no address, no account and no network here. What is in them is a text from outside all the same:
  * it passes the checks of the content like every other answer, and gives no right. (docs/agents/knowledge.md)
  */
 import { createHash } from 'node:crypto'
@@ -11,6 +11,7 @@ import { CallFailure, outcomeOf } from '../failure.ts'
 import { answerOf, type Document, foundOf, type ReadDocument } from '../found-documents.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { operationOf, questionOf } from '../search.ts'
+import { answerFacts, type FactSource } from './facts.ts'
 
 export const OWN_DOCUMENTS = 'documents'
 const SYSTEM = 'the documents of this package'
@@ -18,7 +19,8 @@ const SYSTEM = 'the documents of this package'
 /** The number of a document: it stays the same when a new release brings a new text of it. */
 const pageOf = (id: string): string => `${OWN_DOCUMENTS}/${id}`
 
-export function createOwnDocuments(documents: Readonly<Record<string, PackageDocument>>, { now = () => new Date() }: { now?: () => Date } = {}): ToolConnector {
+export function createOwnDocuments(source: FactSource, { now = () => new Date() }: { now?: () => Date } = {}): ToolConnector {
+  const { documents } = source
   /** The parts of each document are made at the first search and kept: what is behind a release never changes. */
   const shelf = new Map<string, Document>()
   const documentOf = (id: string): Document => {
@@ -49,12 +51,16 @@ export function createOwnDocuments(documents: Readonly<Record<string, PackageDoc
   return {
     kind: OWN_DOCUMENTS,
     read(call, outer) {
-      const { search, limit } = operationOf(call.operation)
       const schema = outputSchemaOf(call.outputSchema)
       const signal = AbortSignal.any([AbortSignal.timeout(call.timeoutMs), ...(outer ? [outer] : [])])
       return answered(async () => {
         // no owner approves them one by one: what decides stands in a rule of the business map
         if (call.onlyPages !== undefined) throw new CallFailure('refused', 'only_explains', 'The documents of a package explain, and nothing is decided by them.')
+        if ('facts' in call.operation) {
+          const { documents: said, ...answer } = answerFacts(source, call.operation, call.input, schema, documentOf)
+          return { kind: 'done', at: now().toISOString(), version: null, ...answer, output: fitted(schema, answer.output, SYSTEM), documents: said.map((id) => foundOf(documentOf(id), null)) }
+        }
+        const { search, limit } = operationOf(call.operation)
         const words = searchWords(questionOf(search, call.input))
         if (words.length === 0) throw new CallFailure('refused', 'bad_input', 'There is no word in what is searched.')
         const at = now().toISOString()

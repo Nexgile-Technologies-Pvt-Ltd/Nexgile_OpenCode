@@ -204,6 +204,10 @@ Once every other section is read, the demands are compared:
 | Only in the new version | A new demand waits |
 | Only in the old version | It waits to be dropped. Declined, it stays in the list |
 
+A further file can say a demand again whose own section stayed as it was, as an amendment does with a clause of the
+contract. When it has the same number and enough of the same words, it is a change of that demand; otherwise it waits as a
+new one. Declined ("Keep the old words"), the demand stays where it stands.
+
 A declined demand can be taken back in the view **Declined**.
 
 Accept or decline what waits before you start the next version. A version that nobody finished reading gives way to the next.

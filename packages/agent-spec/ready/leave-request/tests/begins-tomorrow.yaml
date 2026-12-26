@@ -1,0 +1,9 @@
+id: begins-tomorrow
+title: It begins tomorrow, and nobody answers
+workflow: leave
+input: { requestId: l-7, today: 2027-05-03, left: 20, message: "I need a holiday tomorrow and the day after tomorrow." }
+answers:
+  - { step: ask-manager, answer: none }
+expect:
+  result: open
+  output: ["${output.from} == 2027-05-04", "${output.to} == 2027-05-05"]

@@ -1,0 +1,7 @@
+id: over-new-year
+title: A holiday over New Year
+workflow: leave
+input: { requestId: l-3, today: 2027-11-02, left: 12, message: "I would like to be away from 27 December to 3 January." }
+expect:
+  result: agreed
+  output: ["${output.from} == 2027-12-27", "${output.to} == 2028-01-03", "${output.days} == 8"]

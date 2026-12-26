@@ -23,10 +23,13 @@ from nexgile_adk import (
     decide,
     decides_about,
     document,
+    fact,
+    facts,
     form,
     found_by,
     limit,
     link,
+    memory,
     model,
     money,
     person,
@@ -41,6 +44,7 @@ from nexgile_adk import (
     source,
     start,
     testing,
+    thing,
     workflow,
 )  # fmt: skip
 from nexgile_adk.expr import decimal, is_missing, length, none_of
@@ -156,6 +160,12 @@ by_own_documents = read(
     input={"question": data.text(optional=True)}, output=data.list(data.text()),
     state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
 )  # fmt: skip
+by_facts = read(
+    "by-facts", title="By the facts of the documents", connection=papers,
+    call=call.facts(lambda c: c.input.question, to=lambda c: c.input.question, steps=4, limit=200),
+    input={"question": data.text(optional=True)}, output=data.list(data.text()),
+    state="tested", source=SHOP, owner=LEAD, valid_from=FROM, valid_until=UNTIL,
+)  # fmt: skip
 by_search = read(
     "by-search", title="By a search", connection=handbook, call=call.search(lambda c: c.input.question, limit=5), use="decide",
     input={"question": data.text(optional=True)}, output=data.list(data.text()),
@@ -266,8 +276,9 @@ helper = agent(
     tools=[one_order, close_order, may_close],
     knows=[order, may_close],
     skills=[skill("tidy-desk", "How to keep a desk tidy.", "Put things back.\n")],
+    memory=memory("How the order is packed.", about="orderId", keep="90d"),
     input=data.object(
-        {"orderId": data.text(title="Number", description="The number of the order.", min=1, max=20, optional=True)},
+        {"orderId": data.text(title="Number", description="The number of the order.", min=1, max=20)},
         title="What it gets",
         description="One order.",
     ),
@@ -400,6 +411,25 @@ def about_a_person(w: Steps) -> None:
     w.end("closed", id="over", message="Your order is closed.")
 
 
+closing_orders = document(
+    "closing-orders", "Closing orders", source="closing-orders.pdf", date="2026-11-02",
+    body="# Closing orders\n\n## When an order is closed\n\nAn order is closed when it was paid and sent. Until then it stays open.\n\n"
+    "## An example\n\nMia ordered number 7. Tom paid for it.\n",
+)  # fmt: skip
+closing_facts = facts(
+    closing_orders,
+    things={
+        "order-7": thing(order, "Order 7", also=["The order of May"], about="The one that was sent twice."),
+        "mia": thing("person", "Mia"),
+        "tom": thing("person", "Tom"),
+    },
+    facts=[
+        fact("mia-ordered", "order-7", order_buyer, "mia", "Mia ordered number 7.", state="approved"),
+        fact("not-read-yet", "order-7", order_buyer, "tom", "Tom paid for it."),
+    ],
+)
+
+
 package = agent_package(
     "everything",
     version="2.0.0-draft.1",
@@ -407,11 +437,7 @@ package = agent_package(
     description="Every field of the format at least once.\nIt is no sensible process.\n",
     owner=MIA,
     parts=[
-        everything, about_a_person, order_buyer, by_table, by_query, by_search, by_own_documents, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
-        document(
-            "closing-orders", "Closing orders", source="closing-orders.pdf", date="2026-11-02",
-            body="# Closing orders\n\n## When an order is closed\n\nAn order is closed when it was paid and sent. Until then it stays open.\n",
-        ),
+        everything, about_a_person, order_buyer, by_table, by_query, by_search, by_own_documents, by_facts, closing_facts, look_by_tool, look_by_function, by_words, by_person, open_order, by_tool, by_function,
         policy("all", 'permit (principal == Agent::"helper", action, resource);\n'),
         testing.package_test(
             "all", everything, title="Everything that a test can say", description="It would not pass.", must=False, at="2027-03-28T01:59:00+01:00",
@@ -428,7 +454,7 @@ package = agent_package(
                 other_changes=[testing.other_change(finance, "orders.last_seen", "The system sets it at each read.")],
             ),
         ),
-        testing.package_test("one-agent", helper, title="The agent alone", input={}, expect=testing.expect(state="done")),
+        testing.package_test("one-agent", helper, title="The agent alone", memory=[testing.remembered(helper, "Pack it in one box.", about="o-1")], input={"orderId": "o-1"}, expect=testing.expect(state="done")),
         testing.package_test(
             "one-rule", may_close, title="The rule alone", input={"country": "DE", "amount": "9.99", "days": 3}, made_from=testing.made_from(DIGEST, DIGEST),
             expect=testing.expect(output=[lambda c: c.output.yes == True]),  # noqa: E712

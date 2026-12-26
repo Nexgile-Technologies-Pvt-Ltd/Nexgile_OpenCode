@@ -24,6 +24,7 @@ import { Panel } from './Panel'
 import { MultiSelectPanel } from './MultiSelectPanel'
 import { DetailEmptyState, SessionsEmptyState, StartNewSession } from './DetailEmptyState'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { peekAppHost } from '@/host'
 import { sessionMetaMapAtom, type SessionMeta } from '@/atoms/sessions'
 import { StoplightProvider } from '@/context/StoplightContext'
 import {
@@ -576,9 +577,12 @@ export function MainContentPanel({
     }
     // No session selected. Desktop history view (sessions live in the sidebar): start a new
     // session. Filtered list views and compact show the empty state.
+    const menu = !activeWorkspaceId ? peekAppHost()?.workspaceMenu : undefined
     return wrapWithStoplight(
       <Panel variant="grow" className={className}>
-        {!isCompactMode && navState.filter.kind === 'allSessions'
+        {menu?.Composer ? <menu.Composer /> : menu
+          ? <SessionsEmptyState hasSessions={false} noWorkspace />
+          : !isCompactMode && navState.filter.kind === 'allSessions'
           ? <StartNewSession />
           : <SessionsEmptyState hasSessions={sessionMetaMap.size > 0} />}
       </Panel>

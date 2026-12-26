@@ -275,6 +275,18 @@ export function isValidHeaderName(name: string): boolean {
   return /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name)
 }
 
+/** What HTTP lets a header's value hold: Latin-1 without the control characters, but with a tab. */
+const NOT_IN_A_HEADER = /[^\t\x20-\x7e\x80-\xff]/u
+
+/**
+ * The place (from 1) of the first character that no header's value can hold, such as a curly quote, an emoji or a line
+ * break; null when it can be sent. A request with one fails before it leaves, in words that name no header (#1803).
+ */
+export function unsendableHeaderCharacter(value: string): number | null {
+  const at = value.search(NOT_IN_A_HEADER)
+  return at < 0 ? null : [...value.slice(0, at)].length + 1
+}
+
 /**
  * Headers of an endpoint: the custom headers plus the Host header when one is
  * set. Names that are not header names and values with line breaks are left out.

@@ -17,9 +17,10 @@ export function planRunnerQuota(quotas: QuotaService): RunnerQuota {
     await quotas.enforce(tx, 'runner.seconds.monthly', { adding: 1 })
   }
   return {
-    async beforeCreate(tx, resourceClass) {
+    async beforeCreate(tx, resourceClass, start = true) {
       await quotas.enforce(tx, 'workspaces.max', { adding: 1 })
-      await canRun(tx, resourceClass, undefined)
+      if (start) await canRun(tx, resourceClass, undefined)
+      else await quotas.enforce(tx, 'runner.resource_classes', { resourceClass })
     },
     async beforeRun(tx, ws) {
       await canRun(tx, ws.resourceClass, ws.id)

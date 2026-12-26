@@ -1,0 +1,7 @@
+id: large-company
+title: An enquiry for many people is called today
+workflow: enquiry
+input: { enquiryId: e-1, message: "Hello, we are looking for new chairs for all of our 450 employees and would like an offer. We plan it for the next quarter." }
+expect:
+  result: sorted
+  output: ["${output.next} == 'call'", "${output.within} == 'today'", "not is_missing(${output.draft}) and len(${output.draft}) > 20"]

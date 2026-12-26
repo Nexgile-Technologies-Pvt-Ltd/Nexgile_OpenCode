@@ -99,10 +99,20 @@ export const TryStep = z.object({
     row: z.string().max(300).nullable(),
     output: TryValue,
   })),
+  /** How an agent used what it remembers from one case for the next one. A Runtime from before #1773 does not say it. */
+  memory: list(z.object({
+    does: z.enum(['recall', 'remember']),
+    /** Of the entries that it got or wrote, as `3.1`. */
+    entries: z.array(z.string().max(30)).max(L.perStep),
+    /** Why nothing was kept, or null. */
+    refused: z.string().max(40).nullable(),
+    input: TryValue,
+    output: TryValue,
+  })).optional(),
   models: list(z.object({ role: Name, model: z.string().max(2_100).nullable(), inputTokens: z.int().min(0), outputTokens: z.int().min(0), costUsd: Usd.nullable(), failure: z.string().max(100).nullable() })),
   tools: list(tool),
   asks: list(asked),
-  /** How many of `rules`, `models`, `tools` and `asks` are left out. */
+  /** How many of `rules`, `memory`, `models`, `tools` and `asks` are left out. */
   leftOut: z.int().min(0),
   /** What it waits for beside people. Somebody who tries a draft can say "go on now". */
   waits: z.discriminatedUnion('for', [
@@ -112,6 +122,7 @@ export const TryStep = z.object({
 })
 export type TryStep = z.infer<typeof TryStep>
 export type TryAsk = TryStep['asks'][number]
+export type TryMemory = NonNullable<TryStep['memory']>[number]
 export type TryTool = TryStep['tools'][number]
 
 export const TRY_ENDS = ['done', 'failed', 'overdue', 'canceled'] as const

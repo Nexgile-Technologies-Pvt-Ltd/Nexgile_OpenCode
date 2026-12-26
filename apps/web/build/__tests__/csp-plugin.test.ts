@@ -11,9 +11,21 @@ import { join, resolve } from 'node:path'
 import { build } from 'vite'
 import { cssExternalUrls, DEFAULT_FRAMES_ORIGIN, inlineScriptHashes, inspectIndexHtml, isExternalUrl, isScriptUrl, webSecurity, webSecurityOptionsFromEnv } from '../csp-plugin'
 import { webHeadersTable, type HeadersTable } from '../security-headers'
+import { readWebEnv, resolveWebEnv } from '../../../../scripts/deploy/web-env'
 
 const FIXTURES = resolve(import.meta.dir, 'fixtures', 'csp')
 const sha = (text: string) => `sha256-${createHash('sha256').update(text, 'utf8').digest('base64')}`
+
+test('the deployed staging policy allows signed uploads to the API’s public storage endpoint', () => {
+  const api = readFileSync(resolve(import.meta.dir, '../../../../infra/fly/staging/api/fly.toml'), 'utf8')
+  const endpoint = api.match(/^\s*OBJECT_STORAGE_PUBLIC_ENDPOINT\s*=\s*"([^"]+)"/m)?.[1]
+  expect(endpoint).toBeDefined()
+  const env = resolveWebEnv(readWebEnv('staging'), { release: 'a'.repeat(40), domain: 'staging.example.org', frames_domain: 'frames.example.org' })
+  const headers = webHeadersTable(webSecurityOptionsFromEnv(env, { dev: false }))
+  const policy = headers['/*']!['Content-Security-Policy']!
+  const connect = policy.split('; ').find((directive) => directive.startsWith('connect-src '))
+  expect(connect?.split(' ')).toContain(new URL(endpoint!).origin)
+})
 
 describe('inspectIndexHtml', () => {
   test('finds each inline script exactly as written, not a script with src, nor one inside a comment', () => {

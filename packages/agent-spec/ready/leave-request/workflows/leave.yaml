@@ -1,0 +1,94 @@
+id: leave
+title: Decide about a leave
+time_zone: Europe/Berlin
+case:
+  key: ${input.requestId}
+  keep: 90d
+triggers:
+  - { id: by-hand, kind: manual }
+input:
+  type: object
+  properties:
+    requestId: { type: string, minLength: 1, maxLength: 80, title: Number of the request }
+    today: { type: string, format: date, title: The day on which it was written }
+    left: { type: integer, minimum: 0, maximum: 400, title: Days that this person has left }
+    message: { type: string, minLength: 1, maxLength: 5000, title: What the person writes }
+  required: [requestId, today, left, message]
+steps:
+  - id: read
+    title: Read the message
+    kind: agent
+    agent: request-reader
+    with: { message: "${input.message}", today: "${input.today}" }
+    retry: { attempts: 2, wait: 10s, errors: any_error }
+  - id: count
+    title: Count the days
+    kind: rule
+    rule: count-days
+    with: { today: "${input.today}", from: "${steps.read.output.from}", to: "${steps.read.output.to}" }
+  - id: decide
+    title: Who says yes?
+    kind: rule
+    rule: leave
+    with: { kind: "${steps.read.output.kind}", days: "${steps.count.output.days}", ahead: "${steps.count.output.ahead}", left: "${input.left}" }
+  - id: clear
+    title: Is it decided?
+    kind: choose
+    branches:
+      - id: yes-at-once
+        title: "Yes"
+        when: ${steps.decide.output.decision} == 'yes'
+        steps:
+          - { id: agreed, title: The leave is agreed, kind: end, result: agreed, message: "You are away from ${steps.read.output.from} to ${steps.read.output.to}, which are ${steps.count.output.days} days. ${steps.decide.output.why}" }
+      - id: for-the-team
+        title: The people team goes on
+        when: ${steps.decide.output.decision} == 'people-team'
+        steps:
+          - { id: team, title: The people team goes on, kind: end, result: people-team, message: "The people team answers you. ${steps.decide.output.why}" }
+    otherwise: { steps: [] }
+  - id: ask-manager
+    title: Ask the manager
+    kind: ask
+    to: role:manager
+    question: "Leave from ${steps.read.output.from} to ${steps.read.output.to}, ${steps.count.output.days} days, and ${input.left} are left. ${steps.decide.output.why} ${steps.read.output.note}"
+    form:
+      - id: decision
+        label: Is it possible?
+        kind: choice
+        required: true
+        options:
+          - { value: "yes", label: "Yes" }
+          - { value: "no", label: "No" }
+      - { id: reason, label: "Why, in words for the person who asked", kind: text, max_length: 500 }
+    deadline: 48h
+    stand_in: role:people-lead
+    give_up: 7d
+    on_failure:
+      steps:
+        - { id: open, title: Nobody has decided, kind: end, result: open, message: "Nobody has decided about your request yet. Please ask the people team." }
+      then: stop
+  - id: said
+    title: What the manager said
+    kind: choose
+    branches:
+      - id: manager-yes
+        title: "Yes"
+        when: ${steps.ask-manager.output.decision} == 'yes'
+        steps:
+          - { id: agreed-by-manager, title: The manager agrees, kind: end, result: agreed, message: "You are away from ${steps.read.output.from} to ${steps.read.output.to}. Your manager agrees." }
+    otherwise:
+      steps:
+        - { id: refused, title: The manager does not agree, kind: end, result: refused, message: "Your manager does not agree with the leave from ${steps.read.output.from} to ${steps.read.output.to}." }
+output:
+  kind: ${steps.read.output.kind}
+  from: ${steps.read.output.from}
+  to: ${steps.read.output.to}
+  days: ${steps.count.output.days}
+  note: ${steps.read.output.note}
+deadline: 14d
+budget: { money: { amount: "0.06", currency: EUR } }
+decides_about:
+  person: the person who wants to be away
+  review:
+    by: role:people-lead
+    how: Write to the people team within 14 days and say why you think that the decision is wrong.

@@ -1,0 +1,7 @@
+id: in-german
+title: A question in German gets its answer in German
+workflow: answer
+input: { messageId: m-3, question: "Guten Tag, wie kann ich bei Ihnen bezahlen?" }
+expect:
+  result: answered
+  output: ["${output.source} == 'Payment'", "contains(lower(${output.answer}), 'karte') or contains(lower(${output.answer}), 'überweisung')"]

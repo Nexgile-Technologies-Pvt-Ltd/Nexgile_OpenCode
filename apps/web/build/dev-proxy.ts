@@ -13,6 +13,57 @@
  */
 import type { ProxyOptions } from 'vite'
 
+const id = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+// createWebHost adds a fresh W3C traceparent on every handshake. Permit
+// only this optional query and remove it for the local workspace lookup.
+const sharedRpc = `^/api/v1/orgs/${id}/workspaces/${id}/rpc(?:[?]traceparent=00-[0-9a-f]{32}-[0-9a-f]{16}-[01][0-9a-f])?$`
+const sharedTarget = 'https://app.staging.nexgileaidynamics.com'
+
+/**
+ * Opt-in development gateway for a shared, running Cowork workspace. Both
+ * servers authenticate the same session in the shared DB. Enforce same origin
+ * here, before Vite maps the local origin and cookie name to the TLS upstream.
+ * Never forward arbitrary cookies, bearer credentials or a client-selected URL.
+ */
+export function sharedFlyProxyEntry(port: number, api: string): Record<string, ProxyOptions> {
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(api)) throw new Error('Expected a loopback platform API')
+  return {
+    [sharedRpc]: {
+      target: sharedTarget,
+      changeOrigin: true,
+      secure: true,
+      ws: true,
+      rewriteWsOrigin: true,
+      async bypass(req, res) {
+        const { host, origin, cookie, upgrade } = req.headers
+        if (res || req.method !== 'GET' || upgrade?.toLowerCase() !== 'websocket' ||
+          req.socket.remoteAddress !== '127.0.0.1' ||
+          (host !== `localhost:${port}` && host !== `127.0.0.1:${port}`) || origin !== `http://${host}` ||
+          !req.url || !new RegExp(sharedRpc).test(req.url)) return false
+        const site = req.headers['sec-fetch-site']
+        if (site && site !== 'same-origin') return false
+        const sessions = cookie?.split(';').map(c => c.trim()).filter(c => c.startsWith('nexgile_session='))
+        if (sessions?.length !== 1 || !/^nexgile_session=[\w-]{43}$/.test(sessions[0]!)) return false
+        const session = sessions[0]!
+        try {
+          const response = await fetch(api + req.url.slice(0, req.url.lastIndexOf('/rpc')), {
+            headers: { cookie: session }, signal: AbortSignal.timeout(15_000), redirect: 'error',
+          })
+          if (!response.ok) return false
+          const { workspace } = await response.json()
+          if (workspace?.myAccess !== 'owner' || !workspace.cowork?.canRun || workspace.owner?.left ||
+            workspace.state !== 'running' || workspace.desiredState !== 'running' || workspace.repositories?.length !== 0) return false
+        } catch {
+          return false
+        }
+        const allowed = ['host', 'origin', 'upgrade', 'connection', 'sec-websocket-key', 'sec-websocket-version', 'sec-websocket-extensions', 'user-agent', 'sec-fetch-site']
+        for (const key of Object.keys(req.headers)) if (!allowed.includes(key)) delete req.headers[key]
+        req.headers.cookie = `__Host-${session}`
+      },
+    },
+  }
+}
+
 /** `/api` and `/mcp`: the word itself, then the end, a slash or a query (not `/apix`, `/mcpx`). */
 const PLATFORM_WORD_PATHS = /^\/(?:api|mcp)(?:[/?#]|$)/
 

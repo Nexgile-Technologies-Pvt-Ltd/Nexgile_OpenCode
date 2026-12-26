@@ -1,0 +1,13 @@
+id: bill-of-materials
+things:
+  order-7001: { kind: order, name: Order 7001, also: ["7001"] }
+  order-7002: { kind: order, name: Order 7002, also: ["7002"] }
+  order-7003: { kind: order, name: Order 7003, also: ["7003"] }
+  valve-v7: { kind: part, name: Valve V-7, also: [V-7] }
+  motor-m3: { kind: part, name: Motor M-3, also: [M-3] }
+  seal-s9: { kind: part, name: Seal S-9, also: [S-9] }
+facts:
+  - { id: 7001-valve, from: order-7001, link: needs, to: valve-v7, words: The order 7001 is one pump P-100 and needs the valve V-7., state: approved }
+  - { id: 7001-motor, from: order-7001, link: needs, to: motor-m3, words: The order 7001 needs the motor M-3., state: approved }
+  - { id: 7002-valve, from: order-7002, link: needs, to: valve-v7, words: The order 7002 needs the valve V-7., state: approved }
+  - { id: 7003-seal, from: order-7003, link: needs, to: seal-s9, words: The order 7003 needs the seal S-9., state: approved }

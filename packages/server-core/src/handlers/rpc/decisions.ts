@@ -9,6 +9,7 @@
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { isDecisionProviderId, type DecisionProviderId } from '@nexgile/shared/decisions/types'
 import type { RpcServer } from '@nexgile/server-core/transport'
+import { headerValueProblem } from '@nexgile/shared/sources'
 import type { HandlerDeps } from '../handler-deps'
 
 export const HANDLED_CHANNELS = [
@@ -55,6 +56,9 @@ export function registerDecisionsHandlers(server: RpcServer, _deps: HandlerDeps)
     if (typeof apiKey !== 'string' || !apiKey.trim()) {
       throw new Error('API key must not be empty')
     }
+    // Said here: a request with it would only answer "Header 'Authorization' has invalid value" (#1803)
+    const problem = headerValueProblem(apiKey.trim())
+    if (problem) throw new Error(problem)
     const { getCredentialManager } = await import('@nexgile/shared/credentials')
     await getCredentialManager().setDecisionApiKey(provider, apiKey.trim())
   })

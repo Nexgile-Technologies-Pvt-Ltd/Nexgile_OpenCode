@@ -522,6 +522,8 @@ export interface AbuseConfig {
 
 /** Workspaces and runners (PLT-07 step 5). */
 export interface RunnersConfig {
+  /** Local API only. The existing staging worker owns all Fly operations. */
+  sharedFly?: boolean
   /**
    * RUNNER_PROVIDER: who runs the runners. `docker` by default in development, `fake` in test; null in staging and
    * production until one is set, and anywhere with `RUNNER_PROVIDER=none` (the workspace routes then answer 503
@@ -1429,6 +1431,7 @@ const EnvSchema = z.object({
   GITHUB_APP_WEBHOOK_SECRET: z.string().max(4096).optional(),
   GITHUB_APP_WEBHOOK_SECRET_PREVIOUS: z.string().max(4096).optional(),
   RUNNER_PROVIDER: z.string().max(100).optional(),
+  NEXGILE_DEV_SHARED_FLY: z.enum(['0', '1']).optional(),
   RUNNER_K8S_RUNTIME_CLASS: z.string().max(100).optional(),
   RUNNER_IMAGE: z.string().max(512).default(DEFAULT_RUNNER_IMAGE),
   RUNNER_START_TIMEOUT_SECONDS: int(1, 3600).default(120),
@@ -1736,6 +1739,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   return {
     provider,
     image,
+    ...(e.NEXGILE_DEV_SHARED_FLY === '1' ? { sharedFly: true } : {}),
     startTimeoutSeconds: e.RUNNER_START_TIMEOUT_SECONDS,
     stopGraceSeconds: e.RUNNER_STOP_GRACE_SECONDS,
     reconcileIntervalSeconds: e.RUNNER_RECONCILE_INTERVAL_SECONDS,
@@ -3022,6 +3026,10 @@ export function loadConfig(rawEnv: Env = process.env): PlatformConfig {
   const keys = parseKeys(e, problems)
   const github = parseGitHub(e, strict, problems)
   const runners = parseRunners(e, strict, problems, process.cwd(), cloudDefaults)
+  if (runners.sharedFly && (e.NEXGILE_ENV !== 'development' || e.PLATFORM_HOST !== '127.0.0.1' ||
+      roles.size !== 1 || !roles.has('api') || runners.provider !== null || !e.PLATFORM_MAX_RUNNING_RUNNERS)) {
+    problems.push('NEXGILE_DEV_SHARED_FLY requires a loopback development API, the shared capacity limit and RUNNER_PROVIDER=none')
+  }
   const abuse = parseAbuse(e, strict, problems, runners.provider)
   const storage = parseStorage(e, problems)
   const email = parseEmail(e, problems, process.cwd())

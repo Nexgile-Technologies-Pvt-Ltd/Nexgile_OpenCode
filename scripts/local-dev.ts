@@ -84,6 +84,7 @@ export const LOCAL_DEV_USAGE = `Usage:
 
 The database is staging's (infra/dev/staging-db.env). With --local-db it is a PostgreSQL of this machine.
 With --workspaces (which implies --local-db) workspaces run on Fly.io, in the developers' apps (infra/dev/fly-workspaces.env).
+With --shared-fly, personal Cowork uses staging's database, worker and gateway. Starting a workspace uses paid resources.
 Set NEXGILE_DEV_SMTP_URL_FILE to use SMTP with staging's database. Otherwise mail is written to files.
 Where port 5432 is closed (a Claude Code web session), staging's database is reached through its relay on port 443.`
 
@@ -105,6 +106,7 @@ export interface LocalDevArgs {
   localDb: boolean
   /** `--workspaces`: workspaces as Fly Machines of the developers' apps; implies `localDb`. */
   workspaces: boolean
+  sharedFly?: true
 }
 
 export function parseLocalDevArgs(argv: readonly string[]): LocalDevArgs {
@@ -112,10 +114,12 @@ export function parseLocalDevArgs(argv: readonly string[]): LocalDevArgs {
   let detach = false
   let localDb = false
   let workspaces = false
+  let sharedFly = false
   for (const arg of argv) {
     if (arg === '--detach') detach = true
     else if (arg === '--local-db') localDb = true
     else if (arg === '--workspaces') workspaces = true
+    else if (arg === '--shared-fly') sharedFly = true
     else if (arg === '--help' || arg === '-h') command = 'help'
     else if ((COMMANDS as readonly string[]).includes(arg) && command === null) command = arg as LocalDevCommand
     else throw new Error(`unknown argument "${arg.slice(0, 40)}"`)
@@ -124,8 +128,9 @@ export function parseLocalDevArgs(argv: readonly string[]): LocalDevArgs {
   if (detach && command !== 'start') throw new Error('--detach goes with a start')
   if (localDb && command !== 'start') throw new Error('--local-db goes with a start (a start with --local-db seeds its own database)')
   if (workspaces && command !== 'start') throw new Error('--workspaces goes with a start')
-  // With staging's database the local API runs no reconciler, and must not: workspaces need a database of this machine
-  return { command, detach, localDb: localDb || workspaces, workspaces }
+  if (sharedFly && (command !== 'start' || localDb || workspaces)) throw new Error('--shared-fly requires a start with the shared database')
+  // Only the isolated developer stack ever runs its own reconciler.
+  return { command, detach, localDb: localDb || workspaces, workspaces, ...(sharedFly ? { sharedFly: true as const } : {}) }
 }
 
 export interface LocalDatabase {
@@ -964,6 +969,13 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     if (!(await waitFor(local(ep.azureDevOps, '/healthz'), 30_000))) return fail(`the made-up Azure DevOps did not answer (see ${join(paths.logsDir, 'local-azure-devops.log')})`)
     if (!(await waitFor(local(ep.bitbucket, '/healthz'), 30_000))) return fail(`the made-up Bitbucket did not answer (see ${join(paths.logsDir, 'local-bitbucket.log')})`)
   }
+  if (parsed.sharedFly) {
+    const { env } = Bun.TOML.parse(await Bun.file(join(paths.repoRoot, 'infra/fly/staging/api/fly.toml')).text()) as { env: Record<string, string> }
+    apiEnv.PLATFORM_MAX_RUNNING_RUNNERS = env.PLATFORM_MAX_RUNNING_RUNNERS!
+    apiEnv.PLATFORM_HOST = '127.0.0.1'
+    io.out('Cowork uses the shared Fly.io worker and gateway. Starting a workspace uses paid resources.')
+  }
+  apiEnv.NEXGILE_DEV_SHARED_FLY = parsed.sharedFly ? '1' : '0'
   start('api', apiWatchCommand(BUN, paths.repoRoot), paths.repoRoot, { ...apiEnv, PLATFORM_PORT: String(ep.api), PLATFORM_INTERNAL_PORT: String(ep.apiInternal) })
   if (!(await waitFor(local(ep.api, '/healthz'), 90_000))) return fail(`platform-api did not answer (see ${join(paths.logsDir, 'local-api.log')})`)
   start('web', [BUN, 'run', 'dev'], join(paths.repoRoot, 'apps', 'web'), {
@@ -971,6 +983,7 @@ export async function runLocalDev(argv: readonly string[], io: { out(line: strin
     NEXGILE_WEB_HOST: '127.0.0.1',
     NEXGILE_FRAMES_PORT: String(ep.frames),
     NEXGILE_WEB_PLATFORM_URL: local(ep.api),
+    NEXGILE_WEB_SHARED_FLY: parsed.sharedFly ? '1' : '0',
   })
   if (!(await waitFor(local(ep.web, '/'), 120_000))) return fail(`the web app did not answer (see ${join(paths.logsDir, 'local-web.log')})`)
   writeFileSync(stateFile, JSON.stringify(state, null, 2))

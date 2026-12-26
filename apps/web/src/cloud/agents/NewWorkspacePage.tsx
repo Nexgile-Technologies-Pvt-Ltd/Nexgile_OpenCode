@@ -453,7 +453,7 @@ export default function NewWorkspacePage(props: ShellPageProps & { client?: Agen
                     </div>
                   </div>
                   {mayInstall ? (
-                    <InstallButton orgId={org.orgId} personal={org.personal} client={client} label={t('cloud.github.install')} className={`${ACTION_SIZE} font-semibold enabled:hover:brightness-95`} />
+                    <InstallButton orgId={org.orgId} personal={org.personal} teamName={org.personal ? undefined : org.name} client={client} label={t('cloud.github.install')} className={`${ACTION_SIZE} font-semibold enabled:hover:brightness-95`} />
                   ) : <CopyLinkButton />}
                 </div>
               )}

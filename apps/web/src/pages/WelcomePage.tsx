@@ -159,11 +159,11 @@ export default function WelcomePage() {
               return (
                 <li key={space.orgId}>
                   <a
-                    href={spaceHomePath(space.slug)}
+                    href={`/o/${encodeURIComponent(space.slug)}`}
                     onClick={event => {
                       if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
                       event.preventDefault()
-                      navigateShell(spaceHomePath(space.slug))
+                      navigateShell(`/o/${encodeURIComponent(space.slug)}`)
                     }}
                     data-personal-space={space.personal ? '' : undefined}
                     className="group flex items-center gap-3 rounded-xl p-4 text-foreground no-underline transition-colors hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-accent sm:gap-4 sm:px-5"

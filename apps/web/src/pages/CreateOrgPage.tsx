@@ -17,6 +17,7 @@ import { useErrorSummary } from './error-summary'
 import { RequestError } from '../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 import { platform } from '../shell/platform'
+import { spaceHomePath } from './personal-space'
 
 const ORG_URL_PREFIX = '/o/'
 const NAME_FAULT_KEYS: Record<NameFault, string> = {
@@ -82,7 +83,7 @@ export default function CreateOrgPage() {
     const outcome = await form.submit({ name, slug })
     setBusy(false)
     if (outcome.kind === 'created') {
-      navigateShell(`/o/${encodeURIComponent(outcome.slug)}/agents`)
+      navigateShell(spaceHomePath(outcome.slug))
       return
     }
     if (outcome.kind === 'failed') {

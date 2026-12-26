@@ -1,0 +1,7 @@
+id: advertising
+title: Somebody wants to sell something to us
+workflow: enquiry
+input: { enquiryId: e-9, message: "Boost your sales! We bring your website to the first place of every search for only 99 euros a month. Book a call with our 200 experts today!" }
+expect:
+  result: passed-on
+  output: ["${output.next} == 'nothing'"]

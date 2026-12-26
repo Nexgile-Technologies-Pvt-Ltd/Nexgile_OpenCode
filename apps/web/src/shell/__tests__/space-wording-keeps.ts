@@ -62,6 +62,10 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'cloud.errors.domainTaken': 'team',
   'cloud.errors.ssoRequired': 'team',
   'cloud.github.installError.already_attached': 'otherSpace',
+  'cloud.github.team.access': 'team',
+  'cloud.github.team.account': 'team',
+  'cloud.github.team.hint': 'team',
+  'cloud.github.team.title': 'team',
   'cloud.workspace.reason.owner_left': 'team',
   'cloud.workspace.startup.ownerLeft': 'team',
 
@@ -176,7 +180,6 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.privacy.crashReports.description': 'organisations',
   'web.privacy.delete.soleOwner': 'organisations',
   'web.settings.general.personal.onlyYou': 'organisations',
-  'web.signUp.descriptionEmail': 'organisations',
   'web.titles.newOrg': 'organisations',
   'web.welcome.createOrg': 'organisations',
   'web.welcome.org.description': 'organisations',
@@ -185,7 +188,6 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   // Before sign-in
   'web.browser.unsupported.report': 'signedOut',
   'web.signIn.company.again': 'signedOut',
-  'web.signIn.description': 'signedOut',
   'web.signIn.error.seats_full': 'signedOut',
   'web.signIn.error.sso_unavailable': 'signedOut',
   'web.signIn.error.token_invalid': 'signedOut',

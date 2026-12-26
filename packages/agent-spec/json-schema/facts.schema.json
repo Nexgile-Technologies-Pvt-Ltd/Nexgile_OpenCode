@@ -1,0 +1,136 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "facts/<id>.yaml of the format nexgile.agents/v1. Made by packages/agent-spec/scripts/json-schema.ts, do not edit.",
+  "$ref": "#/$defs/Facts",
+  "$defs": {
+    "Facts": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "The document that says all of this: the same as the name of the file, and of the file in documents/."
+        },
+        "things": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/Thing"
+          },
+          "description": "The things by a name of your choice. The same name in the file of another document is the same thing."
+        },
+        "facts": {
+          "maxItems": 2000,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Fact"
+          },
+          "description": "What the document says about them."
+        }
+      },
+      "required": [
+        "id",
+        "things",
+        "facts"
+      ],
+      "additionalProperties": false,
+      "title": "Facts of a document"
+    },
+    "Thing": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "What it is: an object of the business map, such as \"supplier\"."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "How the document calls it."
+        },
+        "also": {
+          "maxItems": 20,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "A short name for people, in any language."
+          },
+          "description": "Other names of the same thing in this document."
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "What tells it from another thing with the same name: \"the branch in Hamburg\"."
+        }
+      },
+      "required": [
+        "kind",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "Fact": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "A short name that no other fact of this file has."
+        },
+        "from": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "A thing of this file, on the side \"from\" of the link."
+        },
+        "link": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "How they belong together: a link of the business map."
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$",
+          "maxLength": 64,
+          "description": "A thing of this file, on the side \"to\" of the link."
+        },
+        "words": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000,
+          "description": "The words of the document that say it, exactly as they stand there. When they are no longer in the document, nobody hears of the fact."
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "draft",
+            "approved"
+          ],
+          "description": "\"approved\": a person has compared it with the document. Agents only hear of these."
+        }
+      },
+      "required": [
+        "id",
+        "from",
+        "link",
+        "to",
+        "words",
+        "state"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

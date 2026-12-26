@@ -21,10 +21,14 @@ import type { ArtifactProvenance } from '@nexgile/core/types'
 import { createBrowserRenderChecker, createBrowserVisualExporter, keepBunChildPipes, SealedBusyError, SealedPageLost, SILENT_LOG, type SealedPages } from '@nexgile/browser-host'
 import { buildArtifactExportFiles, hasArtifactVisualExporter } from '@nexgile/server-core/artifacts/export'
 import { getArtifactRenderChecker } from '@nexgile/server-core/artifacts/render-check'
+import { getArtifactService } from '@nexgile/server-core/artifacts/service'
+import type { HandlerDeps } from '@nexgile/server-core/handlers'
+import { registerArtifactsHandlers } from '@nexgile/server-core/handlers/rpc/artifacts'
+import type { RpcServer } from '@nexgile/server-core/transport'
 import { createArtifact } from '@nexgile/shared/artifacts/store'
 import { readArtifactThumbnailRecord } from '@nexgile/shared/artifacts/thumbnails'
 import { createPage, loadPageConfig } from '@nexgile/shared/pages'
-import { CodedError } from '@nexgile/shared/protocol'
+import { CodedError, RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { builtKitReader } from '../../../../packages/shared/src/artifacts/__tests__/kit-source.ts'
 import { artifactJobReason, createRunnerSealedPages, installRunnerArtifactHosts, logArtifactJob, THUMBNAILS_MAX_WAITING, type ArtifactHostSessions } from '../artifacts.ts'
 import { resetDisabledFeatures, setDisabledFeatures } from '../disabled-features.ts'
@@ -44,6 +48,10 @@ function logged(lines: readonly string[], event: string): Array<Record<string, u
     if (at >= 0) out.push(JSON.parse(line.slice(at + event.length + 2)) as Record<string, unknown>)
   }
   return out
+}
+
+async function waitFor(done: () => boolean): Promise<void> {
+  for (let n = 0; n < 100 && !done(); n++) await Bun.sleep(10)
 }
 
 function fakeSessions() {
@@ -247,17 +255,26 @@ describe.skipIf(!probe.available)('the installed hooks on the runner\'s sealed p
     expect(lines.some(line => line.includes(MARK))).toBe(false)
   }, 60_000)
 
-  it('posters of an artifact and of a page through the installed thumbnailers; the page pushes notifyConfigFileChange', async () => {
+  it('posters of an artifact and of a page through the installed thumbnailers; the page pushes notifyConfigFileChange and the gallery\'s event', async () => {
+    const pushed: unknown[][] = []
+    registerArtifactsHandlers(
+      { handle() {}, push: (channel: string, _target: unknown, ...args: unknown[]) => { pushed.push([channel, ...args]) } } as unknown as RpcServer,
+      { sessionManager: { notifyConfigFileChange() {}, enqueuePageThumbnail() {} } } as unknown as HandlerDeps,
+    )
     const id = (await createArtifact(root, { type: 'html', name: `Poster ${MARK}`, description: 'A page.', icon: 'page', content: `<!doctype html><body style="background:#c33"><h1>${MARK}</h1></body>`, provenance, owner })).config.id
     hosts.artifactThumbnailer.enqueue({ workspaceId: 'w', workspaceRootPath: root, id })
     await hosts.artifactThumbnailer.idle()
     expect(readArtifactThumbnailRecord(root, id)).toMatchObject({ version: 1, schemes: ['light', 'dark'] })
 
     const slug = createPage(root, { name: `Board ${MARK}`, content: '<!doctype html><p>Board</p>' }).slug
+    await getArtifactService().syncPage({ id: 'w', rootPath: root }, slug)
     fake.enqueuePage({ workspaceId: 'w', workspaceRootPath: root, slug })
     await hosts.pageThumbnailer.idle()
+    await waitFor(() => pushed.some(([channel, , event]) => channel === RPC_CHANNELS.artifacts.THUMBNAIL_CHANGED && (event as { id: string }).id === slug))
     expect(loadPageConfig(root, slug)?.thumbnail?.width).toBe(800)
     expect(fake.changes).toEqual([`artifacts/${slug}/page.json`])
+    // The card in Creations draws its picture again at this event only (#1795)
+    expect(pushed).toContainEqual([RPC_CHANNELS.artifacts.THUMBNAIL_CHANGED, 'w', { id: slug, version: 1 }])
 
     const jobs = logged(lines, 'artifact.job')
     expect(jobs.map(j => [j.kind, j.type, j.result])).toEqual([['thumbnail', 'html', 'ok'], ['thumbnail', 'html', 'ok'], ['thumbnail', 'page', 'ok']])

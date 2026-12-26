@@ -467,6 +467,27 @@ describe('two suggestions for the same text (#1345)', () => {
     expect(overtakenBy(marks(doc), new Set(['i1', 'r1']))).toEqual([])
   })
 
+  it('words written inside a line that another one takes away compete with it, words beside it and words it is about do not', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    const at = range(doc, 'WHEN the link is ').to
+    propose(doc, { id: 'line', kind: 'replace', exact: LINE, text: 'WHEN the link is old THEN the system SHALL refuse it' })
+    // what a person types in Suggesting mode into the line that is struck through
+    A.edit(doc, KIND, (tr) => proposeSuggestion(tr, { id: 'typed', kind: 'insert', from: at, to: at, text: 'much ' }), 'test')
+    propose(doc, { id: 'beside', kind: 'insert', exact: 'SHALL keep it', text: ' as it is' })
+    expect([...rivalsAmong(marks(doc), marks(doc).keys())].sort()).toEqual(['line', 'typed'])
+    expect([...rivalsAmong(marks(doc), ['typed', 'beside'])]).toEqual([])
+    propose(doc, { id: 'not-that', kind: 'delete', exact: ' as it is' })
+    expect([...rivalsAmong(marks(doc), ['beside', 'not-that'])]).toEqual([])
+  })
+
+  it('words written into a paragraph that goes as a whole compete with it', () => {
+    const doc = A.fromMarkdown(REQUIREMENTS, KIND)
+    const start = range(doc, 'Sign-in links for ')
+    A.edit(doc, KIND, (tr) => tr.setNodeAttribute(start.from - 1, 'suggestion', 'delete:paragraph'), 'test')
+    A.edit(doc, KIND, (tr) => proposeSuggestion(tr, { id: 'typed', kind: 'insert', from: start.from, to: start.from, text: 'Since 2027: ' }), 'test')
+    expect([...rivalsAmong(marks(doc), marks(doc).keys())].sort()).toEqual(['paragraph', 'typed'])
+  })
+
   it('a suggestion that also writes somewhere else is not overtaken', () => {
     const doc = A.fromMarkdown(REQUIREMENTS, KIND)
     propose(doc, { id: 'both', kind: 'replace', exact: '15 minutes', prefix: 'older than ', text: 'an hour' })
