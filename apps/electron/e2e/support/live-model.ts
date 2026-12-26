@@ -69,10 +69,14 @@ export function textOf(ws: WorkspaceRef, id: string, content: string): string {
     .replace(/\s+/g, ' ')
 }
 
-/** The facts the text does not show. Commas in numbers are optional, and `a|b` is met by either. */
+/**
+ * The facts the text does not show. Commas in numbers are optional, spaces do not count (a tile may set its unit in
+ * a tag of its own: `3.2<small>%</small>`), and `a|b` is met by either.
+ */
 export function missingFacts(text: string, facts: string[]): string[] {
-  const plain = text.replace(/(\d),(\d)/g, '$1$2').toLowerCase()
-  const shows = (f: string) => text.includes(f) || plain.includes(f.replace(/(\d),(\d)/g, '$1$2').toLowerCase())
+  const plain = (value: string) => value.replace(/(\d),(\d)/g, '$1$2').replace(/\s+/g, '').toLowerCase()
+  const shown = plain(text)
+  const shows = (f: string) => shown.includes(plain(f))
   return facts.filter(f => !f.split('|').some(shows))
 }
 
