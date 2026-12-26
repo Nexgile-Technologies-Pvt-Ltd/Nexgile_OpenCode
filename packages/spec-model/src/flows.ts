@@ -179,6 +179,23 @@ export function isApprovalReply(text: string): boolean {
   return APPROVAL_RE.test(t) || BARE_APPROVAL_RE.test(t);
 }
 
+/** Longest reply read as an approval that names changes: they take words. */
+const MAX_APPROVAL_WITH_CHANGES_CHARS = 1_500;
+const APPROVES_FIRST_RE = /^(?:(?:ok|okay|yes|great|good|thanks|thank you)[,.! ]+)?(?:i approve|approved?|lgtm)\b/;
+const GOES_ON_RE = /\b(?:go on|go ahead|carry on|continue|proceed|move on|(?:then|and|now) (?:write|do|start|draft)|next (?:document|step))\b/;
+const HOLDS_BACK_RE = /\?|\b(?:wait|hold|stop|show me|let me|tell me|ask me|again|(?:not|\w+n't|dont|never|nothing)(?: yet)?(?: \w+)? (?:approv\w*|go|continue|proceed|move|carry|write|start|draft))\b/;
+
+/**
+ * Whether a chat reply approves the document under review with changes and says to go on
+ * ("Approved with one change: at most ten, not five. Then go on with the design."). The
+ * approval opens the reply, the word to go on is there, and nothing asks to see it again.
+ */
+export function isApprovalWithChanges(text: string): boolean {
+  const t = text.trim().toLowerCase().replace(/[’`]/g, "'").replace(/\s+/g, ' ');
+  if (t.length > MAX_APPROVAL_WITH_CHANGES_CHARS) return false;
+  return APPROVES_FIRST_RE.test(t) && GOES_ON_RE.test(t) && !HOLDS_BACK_RE.test(t);
+}
+
 /** Phase after `phase` in the flow, or null. */
 export function nextPhase(flow: SpecFlow, phase: SpecDocKind): SpecDocKind | null {
   const phases = flowPhases(flow);
@@ -200,7 +217,7 @@ export function gateBlockReason(specName: string, state: SpecWorkflowState, doc:
   return [
     `Spec "${specName}" is waiting for the user to approve ${SPEC_DOC_FILES[cur]} before ${SPEC_DOC_FILES[doc]} can be written.`,
     `Stop here: in Spec mode, call spec_checkpoint with spec ${specName} and phase ${cur} so the user reviews it; otherwise summarise ${SPEC_DOC_FILES[cur]} and ask the user to review it and approve it (the "Approve" button on the spec, or by replying that they approve).`,
-    'Do not write the next document until they do.',
+    'Do not write the next document until they do. Only the user can record the approval: no file, command or tool of yours does, so do not look for one.',
   ].join(' ');
 }
 

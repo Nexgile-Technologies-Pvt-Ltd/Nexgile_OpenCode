@@ -29,6 +29,7 @@ import {
   currentPhase,
   findSpecForSession,
   isApprovalReply,
+  isApprovalWithChanges,
   isGatedFlow,
   nextAvailableSpecName,
   parseSpecMentions,
@@ -253,7 +254,9 @@ export function prepareSpecWorkflowTurn(
       bindSpecSession(projectRoot, mentions[0]!, managed.id)
       return null
     }
-    if (!isApprovalReply(message) || !lastReplyAskedForReview(managed)) return null
+    // "Approved with one change: … Then go on" is the approval too: read as mere feedback it left the gate shut,
+    // and the agent searched the whole disk for a way to record what the user had just said
+    if (!(isApprovalReply(message) || isApprovalWithChanges(message)) || !lastReplyAskedForReview(managed)) return null
     return approveCurrentSpecPhase.call(this, managed, projectRoot, 'message')
   } catch (error) {
     sessionLog.warn(`Session ${managed.id}: spec workflow update failed:`, error)
@@ -287,6 +290,7 @@ function approveCurrentSpecPhase(
   return [
     `<spec_gate spec="${escapeAttr(spec.name)}" approved="${SPEC_DOC_FILE_NAMES[phase]}"${next ? ` next="${SPEC_DOC_FILE_NAMES[next]}"` : ''}>`,
     `The user's ${by} approves ${SPEC_DOC_FILE_NAMES[phase]}; the approval is recorded in the spec's workflow.json.`,
+    `When it also names changes to ${SPEC_DOC_FILE_NAMES[phase]}, make those there first, and nothing else.`,
     next
       ? buildPhasePrompt({ specName: spec.name, specDir, state: approved }, next)
       : `Every document of the spec is approved. Do not start implementing tasks unless the user asks.`,
@@ -329,7 +333,7 @@ export function settleSpecApprovalAnswer(
     const isSpecSession = !!specAgentIdForMode(managed.modeSlug) || isSpecWritingAgentId(managed.agentId)
     if (!isSpecSession || !ASKS_FOR_REVIEW_RE.test(question.question)) return undefined
     const picked = question.suggestions.some(s => s.answer === text)
-    const agrees = isApprovalReply(text) || (picked && AFFIRMATIVE_SUGGESTION_RE.test(text.trim()) && !RESERVATION_RE.test(text))
+    const agrees = isApprovalReply(text) || isApprovalWithChanges(text) || (picked && AFFIRMATIVE_SUGGESTION_RE.test(text.trim()) && !RESERVATION_RE.test(text))
     if (!agrees) return undefined
     return approveCurrentSpecPhase.call(this, managed, sessionProjectRoot(managed), 'answer') ?? undefined
   } catch (error) {

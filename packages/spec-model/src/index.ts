@@ -146,6 +146,7 @@ export {
   buildApprovalMessage,
   describeWorkflow,
   isApprovalReply,
+  isApprovalWithChanges,
   type SpecFlow,
   type DesignLevel,
   type PhaseApproval,

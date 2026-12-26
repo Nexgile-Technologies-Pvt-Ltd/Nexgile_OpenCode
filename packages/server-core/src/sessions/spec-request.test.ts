@@ -142,6 +142,20 @@ describe('spec workflow turns (E5-2: approval gates)', () => {
     expect(pushed).toEqual([{ channel: 'specs:changed', args: ['ws1', workspaceRoot] }])
   })
 
+  // Seen with a real model: the reply counted as feedback only, design.md was refused, and the agent searched the disk for a way to approve
+  it('takes "approved with a change, go on" as the approval, and has the change made first', () => {
+    const { workspaceRoot, managed, run } = setup('spec', 1)
+    run('Dark mode toggle for the editor')
+    const messages = managed.messages as Array<Record<string, unknown>>
+    messages.push({ role: 'assistant', content: 'Please review requirements.md.' }, { role: 'user', content: '' })
+    const context = run('Approved with one change: keep at most ten searches, not five. Then go on with the design.')
+    expect(context).toContain('approved="requirements.md" next="design.md"')
+    expect(context).toContain('names changes to requirements.md, make those there first')
+    expect(context!.indexOf('make those there first')).toBeLessThan(context!.indexOf('Write .nexgile/specs/dark-mode-toggle-for-the-editor/design.md'))
+    const state = JSON.parse(readFileSync(join(workspaceRoot, '.nexgile', 'specs', 'dark-mode-toggle-for-the-editor', 'workflow.json'), 'utf-8'))
+    expect(Object.keys(state.approvals)).toEqual(['requirements'])
+  })
+
   it('does not treat feedback, or a reply to a question that asked for no review, as an approval', () => {
     const { workspaceRoot, managed, run } = setup('spec', 1)
     run('Dark mode toggle for the editor')
@@ -184,6 +198,9 @@ describe('spec workflow turns (E5-2: approval gates)', () => {
       const other = bugfixSpec()
       other.written('bugfix.md')
       expect(other.answer('Approved, go ahead')).toContain('approved="bugfix.md"')
+      const changed = bugfixSpec()
+      changed.written('bugfix.md')
+      expect(changed.answer('Approved. Say "at least 50 dollars" in the expected behaviour, then continue')).toContain('names changes to bugfix.md, make those there first')
     })
 
     it('is no approval with a reservation, an unrelated question, or nothing written to approve', () => {

@@ -11,6 +11,7 @@ import {
   describeWorkflow,
   flowPhases,
   isApprovalReply,
+  isApprovalWithChanges,
   parseWorkflowState,
   reopenPhase,
   SpecGateError,
@@ -106,6 +107,35 @@ describe('isApprovalReply', () => {
   it('does not read feedback, questions or long replies as approvals', () => {
     for (const t of ['Looks good but change 2.1', 'no', 'not yet', 'Is this approved?', 'wait', 'approve after you fix the typo', `looks good ${'x'.repeat(130)}`, 'Add a requirement for offline mode']) {
       expect(isApprovalReply(t)).toBe(false);
+    }
+  });
+});
+
+describe('isApprovalWithChanges', () => {
+  it('reads an approval that names its changes and says to go on', () => {
+    for (const t of [
+      'Approved with one change: keep at most ten searches, not five. Then go on with the design.',
+      'OK, approved. Rename "slot" to "place" everywhere and continue.',
+      'LGTM, but drop requirement 4 — then write the design.md',
+      `Approved. ${'Add what we said about the footer. '.repeat(20)}Go ahead.`,
+    ]) {
+      expect([t, isApprovalWithChanges(t)]).toEqual([t, true]);
+    }
+  });
+  it('is not one without the word to go on, when it asks to see the document again, or when it withholds the approval', () => {
+    for (const t of [
+      'Approved with one change: keep at most ten searches, not five.',
+      'Approved with one change, then show me the document again before you continue',
+      "Approved in principle, but don't go on yet",
+      'Approved for requirement 1 only. Do not write the design, continue with requirement 2',
+      'Approved? Then why go on with five',
+      'Change it to ten, then go on with the design',
+      "It isn't approved, go on with the changes",
+      'go on',
+      `Approved, ${'x'.repeat(1_500)} go on`,
+      '',
+    ]) {
+      expect([t.slice(0, 80), isApprovalWithChanges(t)]).toEqual([t.slice(0, 80), false]);
     }
   });
 });
