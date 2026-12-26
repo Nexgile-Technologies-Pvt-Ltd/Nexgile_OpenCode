@@ -79,8 +79,10 @@ const HEADINGS: ReadonlyArray<{ kind: PersonalDataKind; words: RegExp }> = [
   { kind: 'ip_address', words: words(String.raw`(?:\p{L}+ )?ip(?: (?:address|adresse))?|remote addr(?:ess)?`) },
   { kind: 'address', words: words(String.raw`(?:\p{L}+ )?address(?: (?:line )?\d)?|street(?: address)?|(?:post|wohn|liefer|rechnungs|privat)?(?:anschrift|adresse)|stra(?:ss|ß)e|rue|domicile`) },
 ];
+/** Whose name it is: `Child's name`, `Name of the mother`. A parent is left out, since a tree of categories has parents too. */
+const RELATIVES = 'child|baby|newborn|daughter|mother|father|spouse|husband|wife|guardian|informant|deceased|bride|groom|witness';
 const PERSON_HEADING = words(
-  String.raw`(?:first|last|given|family|middle|full|sur|maiden|customer|client|contact|patient|employee|applicant|member|holder|cardholder|guest|passenger|student|tenant|policyholder) ?names?|surname|(?:contact|responsible) person|patient|employee|applicant|cardholder|passenger|(?:vor|nach|familien|kunden|ruf|geburts)name|vor und nachname|ansprechpartner(?:in)?|kontoinhaber(?:in)?|mitarbeiter(?:in)?|versicherungsnehmer(?:in)?|pr[ée]noms?|nom(?: de famille| du client| complet)?|titulaire`,
+  String.raw`(?:${RELATIVES})(?:s| s)? ?(?:full )?names?|names? of (?:the |a )?(?:${RELATIVES}|customer|client|patient|employee|applicant|passenger|student|tenant)|name (?:des|der|eines|einer) (?:kindes|neugeborenen|mutter|vaters|ehe\p{L}+|vormunds?|verstorbenen|braut|zeugen|kunden|patienten|antragstellers)|(?:kindes|mutter|vater|ehegatten)name|(?:first|last|given|family|middle|full|sur|maiden|customer|client|contact|patient|employee|applicant|member|holder|cardholder|guest|passenger|student|tenant|policyholder) ?names?|surname|(?:contact|responsible) person|patient|employee|applicant|cardholder|passenger|(?:vor|nach|familien|kunden|ruf|geburts)name|vor und nachname|ansprechpartner(?:in)?|kontoinhaber(?:in)?|mitarbeiter(?:in)?|versicherungsnehmer(?:in)?|pr[ée]noms?|nom(?: de famille| du client| complet)?|titulaire`,
 );
 const MAYBE_PERSON_HEADING = words(String.raw`names?|customers?|clients?|owners?|users?|persons?|contacts?|kunden?|kundin|inhaber|clients?`);
 

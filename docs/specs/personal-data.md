@@ -91,7 +91,7 @@ a value ([audit-log.md](../cloud/audit-log.md)).
 
 | Kind | In a sentence | In a column of a table |
 | --- | --- | --- |
-| Names of people | No | Under a heading such as First name, Vorname, Prénom or 姓名. Under Name, Customer, Owner or 客户 only when the values look like a first name and a surname and the table has another personal column. |
+| Names of people | No | Under a heading such as First name, Child's name, Vorname, Prénom or 姓名. Under Name, Customer, Owner or 客户 only when the values look like a first name and a surname and the table has another personal column. |
 | Email addresses | Yes, except the domains kept for examples (`example.com`, `.test`), names that hold only inside a network (`.local`, `.internal`), shared mailboxes (`support@`, `info@`) and logins in web addresses | Yes, under any heading |
 | Telephone numbers | With their country (`+49`, `0049`), in the American form, or behind a word such as Tel., Phone or 手机 | With their country under any heading; every other form under Phone, Telefon, Mobile, 手机号 and the like |
 | Street addresses | No | Under a heading such as Address, Straße or 收货地址, when the values hold a street and a number |

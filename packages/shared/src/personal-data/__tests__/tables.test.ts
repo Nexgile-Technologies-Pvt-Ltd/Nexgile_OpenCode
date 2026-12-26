@@ -22,10 +22,10 @@ describe('headings', () => {
       phone: ['Phone', 'Telefon', 'Mobile', 'Handynummer', 'home_phone', 'Téléphone'],
       ip_address: ['IP', 'Client IP', 'remote_addr'],
       address: ['Address', 'Straße', 'Lieferanschrift', 'Street', 'billing address'],
-      person_name: ['First name', 'lastName', 'Vorname', 'Nachname', 'Ansprechpartner', 'Prénom', 'Kundenname'],
+      person_name: ['First name', 'lastName', 'Vorname', 'Nachname', 'Ansprechpartner', 'Prénom', 'Kundenname', "Child's name", 'mother_name', "Father's full name", 'Name of the child', 'Name of deceased', 'Name des Kindes', 'Name der Mutter', "Nom de l'enfant"],
     };
     for (const [kind, headings] of Object.entries(kinds)) expect(headings.map(h => `${h}: ${headingKind(h)?.kind}`)).toEqual(headings.map(h => `${h}: ${kind}`));
-    expect(['Name', 'Customer', 'Owner', 'Kunde'].map(h => headingKind(h))).toEqual(Array(4).fill({ kind: null, maybePerson: true }));
+    expect(['Name', 'Customer', 'Owner', 'Kunde', 'Parent name', 'Name of the office'].map(h => headingKind(h))).toEqual(Array(6).fill({ kind: null, maybePerson: true }));
     expect(['Status', 'Order number', 'Filename', 'Hostname', 'Cardinality', 'Description', 'Emailing is not a column of this table but a sentence that says something', ''].map(h => headingKind(h))).toEqual(Array(8).fill(null));
   });
 });
@@ -139,6 +139,8 @@ describe('one column of a file that may have no personal data', () => {
     // the same few words again and again are no people
     expect(personalColumn('Shipping', Array.from({ length: 1000 }, (_, n) => ['Standard Parcel', 'Express Parcel', 'Bulky Goods'][n % 3]!))).toBeNull();
     expect(personalColumn('Name', ['Basic', 'Premium', 'Basic'])).toBeNull();
+    // one word is enough under a heading that says whose name it is
+    expect(personalColumn('Name of the child', ['Banda', 'BANDA'])).toBe('person_name');
   });
   it('finds what has a shape of its own, and leaves amounts and codes alone', () => {
     expect(personalColumn('old', ['a@web-post.net', 'b@web-post.net', 'c@web-post.net'])).toBe('email');
