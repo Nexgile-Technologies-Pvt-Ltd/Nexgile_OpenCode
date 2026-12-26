@@ -332,6 +332,24 @@ function pickableAt(root: HTMLElement, target: EventTarget | null): Element | nu
 }
 
 /**
+ * The picture under the pointer that is drawn in a frame of its own (an svg). Its frame runs no script that could point
+ * in it, and it would keep the pointer: `data-commenting` on `root` takes that away, and the picture is picked whole.
+ */
+function pictureAt(root: HTMLElement, x: number, y: number): Element | null {
+  return Array.from(root.querySelectorAll('iframe')).find(frame => {
+    const box = frame.getBoundingClientRect()
+    return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+  }) ?? null
+}
+
+/** What a comment on `element` says it is on: a picture's frame is the picture, by its name. */
+function elementTarget(element: Element, root: HTMLElement): { selector: string; text: string; tag: string } {
+  if (element instanceof HTMLIFrameElement) return { selector: 'svg', text: element.title, tag: 'svg' }
+  const words = element instanceof HTMLImageElement ? element.alt : element.textContent ?? ''
+  return { selector: cssPath(element, root), text: words.replace(/\s+/g, ' ').trim().slice(0, 300), tag: element.tagName.toLowerCase() }
+}
+
+/**
  * Comment mode, as the Nexgile Coding Agent's (AR-9): the part under the pointer is boxed in teal, a
  * click picks it (the card says `<p> “its words”`), a drag picks an area ("A region, 300 × 120"),
  * and the creation's own clicks do nothing meanwhile. A page or an app is drawn in its own frame, so
@@ -477,6 +495,8 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
     const root = contentRef.current
     if (!root) return
     let drag: { start: { x: number; y: number }; element: Element | null; moved: boolean } | null = null
+    root.setAttribute('data-commenting', '')
+    const elementAt = (e: PointerEvent) => pictureAt(root, e.clientX, e.clientY) ?? pickableAt(root, e.target)
 
     const swallow = (e: Event) => {
       if ((e.target as Element | null)?.closest?.(PIN)) return
@@ -493,7 +513,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
       }
       // While the card stands beside a part, that part stays boxed
       if (pickRef.current) return
-      const element = pickableAt(root, e.target)
+      const element = elementAt(e)
       setHover(element ? contentBox(root, element.getBoundingClientRect()) : null)
     }
     const onUp = (e: PointerEvent) => {
@@ -516,9 +536,10 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
         setPick({ target: { kind: 'part', selection: cell }, at: contentBox(root, element.getBoundingClientRect()) })
         return
       }
+      const { tag, ...target } = elementTarget(element, root)
       setPick({
-        target: { kind: 'element', selector: cssPath(element, root), text: (element instanceof HTMLImageElement ? element.alt : element.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 300) },
-        tag: element.tagName.toLowerCase(),
+        target: { kind: 'element', ...target },
+        tag,
         at: contentBox(root, element.getBoundingClientRect()),
       })
     }
@@ -527,7 +548,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
       e.preventDefault()
       e.stopPropagation()
       window.getSelection()?.removeAllRanges()
-      drag = { start: contentPoint(root, e.clientX, e.clientY), element: pickableAt(root, e.target), moved: false }
+      drag = { start: contentPoint(root, e.clientX, e.clientY), element: elementAt(e), moved: false }
       window.addEventListener('pointermove', onMove, true)
       window.addEventListener('pointerup', onUp, true)
     }
@@ -539,6 +560,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
     const swallowed = ['mousedown', 'mouseup', 'click', 'dblclick', 'auxclick', 'selectstart', 'submit'] as const
     for (const name of swallowed) root.addEventListener(name, swallow, true)
     return () => {
+      root.removeAttribute('data-commenting')
       root.removeEventListener('pointerdown', onDown, true)
       root.removeEventListener('pointermove', onMove, true)
       root.removeEventListener('pointerleave', onLeave)

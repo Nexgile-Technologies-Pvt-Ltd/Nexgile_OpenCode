@@ -13,10 +13,12 @@ export interface ArtifactSourceEditorProps {
   language?: string
   isDark: boolean
   label: string
+  /** Read once when it mounts */
+  autoFocus?: boolean
   onChange: (text: string) => void
 }
 
-export default function ArtifactSourceEditor({ initial, type, language, isDark, label, onChange }: ArtifactSourceEditorProps) {
+export default function ArtifactSourceEditor({ initial, type, language, isDark, label, autoFocus, onChange }: ArtifactSourceEditorProps) {
   const containerRef = React.useRef<HTMLDivElement>(null)
   const editorRef = React.useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const onChangeRef = React.useRef(onChange)
@@ -40,7 +42,7 @@ export default function ArtifactSourceEditor({ initial, type, language, isDark, 
     })
     editorRef.current = editor
     const sub = editor.onDidChangeModelContent(() => onChangeRef.current(model.getValue()))
-    editor.focus()
+    if (autoFocus) editor.focus()
     return () => {
       sub.dispose()
       editor.dispose()

@@ -258,7 +258,7 @@ test('ART-29: Blank makes an empty doc in edit mode, and an empty or starter art
   const ws = await currentWorkspace(window)
   const home = await openArtifactsHome(window)
 
-  // Doc: empty, open in edit mode; what is typed saves as version 2
+  // Doc: empty, open in edit mode with the keyboard in it; what is typed saves as version 2 with Ctrl+S
   await home.getByTestId('artifacts-make-new-doc').click()
   await dialog(window).getByTestId('artifacts-make-new-blank').click()
   const view = window.getByTestId('artifact-view')
@@ -268,9 +268,10 @@ test('ART-29: Blank makes an empty doc in edit mode, and an empty or starter art
   await expect(view).toHaveAttribute('data-artifact-id', doc.id)
   await expect(view.getByTestId('artifact-edit-bar')).toBeVisible({ timeout: 15_000 })
   const editor = view.getByTestId('artifact-editor')
-  await editor.locator('[contenteditable="true"]').first().click()
+  await expect(editor.locator('[contenteditable="true"]').first()).toBeFocused()
   await window.keyboard.type('Notes from the kickoff')
-  await view.getByTestId('artifact-edit-save').click()
+  await expect(view.getByTestId('artifact-edit-bar')).toHaveAttribute('data-dirty', 'true')
+  await window.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s')
   await expect.poll(() => readVersionFromDisk(ws, doc.id).meta.n, { timeout: 15_000 }).toBe(2)
   expect(readVersionFromDisk(ws, doc.id).content).toContain('Notes from the kickoff')
   await shot(window, 'art29-4-blank-doc')

@@ -38,6 +38,8 @@ export interface ArtifactEditorProps {
    * lets the editor mount again anywhere (fullscreen) without losing what was typed.
    */
   start: string
+  /** Read once when it mounts, too: the keyboard goes into the editor */
+  takesKeyboard?: boolean
   theme: 'light' | 'dark'
   isDark: boolean
   surface: 'viewer' | 'panel'
@@ -53,7 +55,7 @@ export function ArtifactEditor(props: ArtifactEditorProps) {
   return null
 }
 
-function DocEditor({ artifact, start, theme, onChange }: ArtifactEditorProps) {
+function DocEditor({ artifact, start, takesKeyboard, theme, onChange }: ArtifactEditorProps) {
   const { t } = useTranslation()
   // What the editor writes for `start` before any edit: blocks of the edited text equal to one of
   // these are the person's untouched blocks, written back from `start` as they were.
@@ -74,6 +76,7 @@ function DocEditor({ artifact, start, theme, onChange }: ArtifactEditorProps) {
                 onReady={onReady}
                 markdownEngine="official"
                 tables
+                autoFocus={takesKeyboard}
                 placeholder={t('artifacts.edit.placeholder')}
                 className="artifact-doc-editor min-h-[320px] focus:outline-none"
               />
@@ -85,7 +88,7 @@ function DocEditor({ artifact, start, theme, onChange }: ArtifactEditorProps) {
   )
 }
 
-function SourceEditor({ workspaceId, artifact, version, start, theme, isDark, surface, Renderer, onChange }: ArtifactEditorProps) {
+function SourceEditor({ workspaceId, artifact, version, start, takesKeyboard, theme, isDark, surface, Renderer, onChange }: ArtifactEditorProps) {
   const { t } = useTranslation()
   const [preview, setPreview] = React.useState(start)
   const timer = React.useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -107,6 +110,7 @@ function SourceEditor({ workspaceId, artifact, version, start, theme, isDark, su
           language={artifact.language}
           isDark={isDark}
           label={t('artifacts.edit.sourceLabel', { name: artifact.name })}
+          autoFocus={takesKeyboard}
           onChange={change}
         />
       </React.Suspense>

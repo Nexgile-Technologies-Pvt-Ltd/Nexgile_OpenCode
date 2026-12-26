@@ -112,6 +112,7 @@ export {
   resolveMarkdownFilePath,
   CodeBlock,
   InlineCode,
+  TextWithCode,
   CollapsibleMarkdownProvider,
   useCollapsibleMarkdown,
   MarkdownDatatableBlock,

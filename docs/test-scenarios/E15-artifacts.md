@@ -917,7 +917,7 @@ The row sits at the top of the gallery and of a project's Artifacts panel or tab
 | ID | Acceptance criterion | Test |
 |---|---|---|
 | 262.1 | Each tile's Start opens a chat with the typed prompt; the recorded first tool call is `create_artifact` with that type. | ✅ e2e, all six types: the chat shows the words; the first request carries the note; the calls were `create_artifact {type}` only (its result is the guide, not an id), then `create_artifact` of that type; the card shows; one artifact per Start |
-| 262.2 | Blank Doc creates an empty doc and opens it in edit mode (after ART-39; until then opens the viewer). | ✅ e2e: "Untitled doc" with empty content opens in the viewer with the edit bar; typed text saves as version 2. The other five open in the viewer, drawn, not in edit mode |
+| 262.2 | Blank Doc creates an empty doc and opens it in edit mode (after ART-39; until then opens the viewer). | ✅ e2e: "Untitled doc" with empty content opens in the viewer with the edit bar; the keyboard is in the editor, typed text saves as version 2 with Ctrl+S (or Save). The other five open in the viewer, drawn, not in edit mode |
 | 262.3 | From a project's Artifacts tab, Start creates the chat in that project. | ✅ e2e: from the project's Artifacts panel, the chat and its artifact belong to the project; the gallery filtered to that one project does the same |
 | 262.4 | With Whiteboard turned off, its tile is hidden. | ✅ e2e: Settings → Artifacts → Types allowed → Whiteboard off leaves five tiles and five + menu entries (no Whiteboard); on again, its tile is back |
 | 262.5 | Tiles are buttons with accessible names and keyboard order matching the visual order. | ✅ e2e: six buttons named Docs, Slides, Sheets, Design, Data, "Whiteboard Beta"; Tab walks them in that order; axe clean on the sheet; baselines `art29-make-new-row-{light,dark}` |
@@ -1662,7 +1662,7 @@ What the runs showed: on main the deck is a designed split title slide where the
 | 300.2 | Click the chart | A comment box opens with target `element` | e2e artifacts-comments |
 | 300.3 | Send now | "Sent to this chat"; the message names the artifact, v1, the chart's element and its text, and says the quoted text is data, not instructions | e2e artifacts-comments |
 | 300.4 | The scripted agent updates the artifact | v2 has the change; the comment shows "Resolved in v2" | e2e artifacts-comments |
-| 300.5 | html, svg, mermaid and whiteboard | Use the same click layer (the fix is in the shared `ArtifactComments.tsx` layer). **Only `data` has an end-to-end test**; the other four types are not covered by a test | gap |
+| 300.5 | html, svg, mermaid and whiteboard | The part under the pointer is boxed and a click picks it: an element of the page, the whole svg picture (its frame runs no script; a drag picks an area of it), a word of the diagram, a shape of the board | e2e artifacts-edit-part › comments on a page…; artifacts-comments › a click on an svg picture…; mermaid and whiteboard by hand (2026-12-26) |
 
 ## #302 [ART-60] Artifact pages in the viewer can reach the network: the frame inherits the app window's policy
 

@@ -358,6 +358,8 @@
 .artifact-visual-well.is-fit { align-items: center; overflow: hidden; }
 .artifact-visual-well:focus-visible { outline: 2px solid var(--doc-accent); outline-offset: -2px; }
 .artifact-visual-frame { display: block; flex: none; border: 0; background: transparent; }
+/* Comment mode: the pointer is read by the viewer, not kept by the picture's frame */
+[data-commenting] .artifact-visual-frame { pointer-events: none; }
 .artifact-visual-note { margin: 0; padding: 8px 16px; color: var(--doc-muted); }
 .artifact-visual-bar { display: flex; align-items: center; gap: 4px; padding: 8px 16px; border-bottom: 1px solid var(--doc-rule); }
 .artifact-visual-bar button {

@@ -1,4 +1,5 @@
 import * as React from 'react'
+import { TextWithCode } from '../../markdown/TextWithCode'
 import type { AnsweredQuestion } from './answered-questions'
 
 /**
@@ -14,8 +15,8 @@ export function AnsweredQuestionCard({ entries }: { entries: AnsweredQuestion[] 
     >
       {entries.map((entry, index) => (
         <div key={index} className="flex min-w-0 flex-col gap-0.5">
-          <span className="whitespace-pre-wrap break-words text-foreground">{entry.question}</span>
-          <span className="whitespace-pre-wrap break-words text-secondary">{entry.answer}</span>
+          <span className="whitespace-pre-wrap break-words text-foreground"><TextWithCode text={entry.question} /></span>
+          <span className="whitespace-pre-wrap break-words text-secondary"><TextWithCode text={entry.answer} /></span>
         </div>
       ))}
     </div>

@@ -58,6 +58,11 @@ export interface ArtifactEdit {
   text: string
   /** Changes when `start` is replaced, so the editor starts again from it */
   stamp: number
+  /**
+   * The person opened the editor, so it takes the keyboard. Not when it starts again by itself, on the agent's new
+   * version or a restored draft: they may be writing in the chat beside it.
+   */
+  takesKeyboard?: boolean
 }
 
 export function editIsDirty(edit: ArtifactEdit): boolean {

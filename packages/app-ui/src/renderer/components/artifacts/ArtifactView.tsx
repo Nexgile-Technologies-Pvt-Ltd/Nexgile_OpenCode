@@ -64,6 +64,7 @@ import {
   StyledDropdownMenuItem,
   StyledDropdownMenuSeparator,
 } from '@/components/ui/styled-dropdown'
+import { isMac } from '@/lib/platform'
 import { cn } from '@/lib/utils'
 import { formatShortAge } from '@/utils/session'
 import {
@@ -630,7 +631,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     setTab('preview')
     setChosen(null)
     setConfirmingCancel(false)
-    setEdit({ base: current, baseText: content, baseDigest: shownDigest, start: content, text: content, stamp: Date.now() })
+    setEdit({ base: current, baseText: content, baseDigest: shownDigest, start: content, text: content, stamp: Date.now(), takesKeyboard: true })
   }, [content, shownVersionN, shownDigest, current])
 
   const onEditorChange = React.useCallback((text: string) => {
@@ -702,6 +703,13 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     if (!editIsDirty(now)) { await leaveEditing(); return }
     await saveVersion(now.base)
   }, [leaveEditing, saveVersion])
+
+  // Ctrl/Cmd+S saves, as in the code editor beside it
+  const onSaveKey = (e: React.KeyboardEvent) => {
+    if (!edit || !(isMac ? e.metaKey : e.ctrlKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return
+    e.preventDefault()
+    if (!editBusy && !confirmingCancel && afterNewVersion !== 'conflict') void saveEdit()
+  }
 
   const cancelEdit = React.useCallback(() => {
     const now = editRef.current
@@ -1032,6 +1040,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
             artifact={config}
             version={shown.version}
             start={edit.text}
+            takesKeyboard={edit.takesKeyboard}
             theme={artifactTheme}
             isDark={isDark}
             surface={inPanel ? 'panel' : 'viewer'}
@@ -1212,7 +1221,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const togglePermissions = () => setTab(tab === 'permissions' ? 'preview' : 'permissions')
 
   return (
-    <div className="flex h-full min-w-0 flex-col" data-testid="artifact-view" data-surface={surface} data-tab-scope="local" data-artifact-id={config.id} data-renderer={renderer ? 'registered' : 'none'}>
+    <div className="flex h-full min-w-0 flex-col" onKeyDown={onSaveKey} data-testid="artifact-view" data-surface={surface} data-tab-scope="local" data-artifact-id={config.id} data-renderer={renderer ? 'registered' : 'none'}>
       {/* Header: back, icon, name, versions, byline, actions (the browser view: its own toolbar) */}
       {inBrowser ? (
         <ArtifactBrowserToolbar

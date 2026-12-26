@@ -19,6 +19,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowRightLeft, FileText, ListChecks, MessageCircleQuestion, ShieldAlert, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { TextWithCode } from '@nexgile/ui'
 import { useOneAnswer, type AnswerSent } from '@/lib/request-answer'
 import { cn } from '@/lib/utils'
 import type { UserQuestionAnswer, UserQuestionRequest as UserQuestionRequestData } from '@nexgile/shared/protocol'
@@ -92,7 +93,7 @@ function FollowupQuestion({
           />
           <DecisionDetails>
             {spec && <SpecCheckpointSummary spec={spec} title={specTitle} />}
-            <p className={cn('whitespace-pre-wrap text-label text-foreground', spec && 'mt-3')} data-user-question-text>{request.question}</p>
+            <p className={cn('whitespace-pre-wrap text-label text-foreground', spec && 'mt-3')} data-user-question-text><TextWithCode text={request.question} /></p>
             {approval && <p className="mt-2 text-label-sm text-secondary">{t('userQuestion.approvalNote')}</p>}
             {request.suggestions.length > 0 && (
               <div className="mt-3 flex flex-col gap-1.5">
@@ -110,7 +111,7 @@ function FollowupQuestion({
                     data-user-question-suggestion={index}
                     data-spec-checkpoint-choice={spec ? specCheckpointChoiceOf(suggestion.answer) : undefined}
                   >
-                    <span className="min-w-0 flex-1 whitespace-pre-wrap">{label(suggestion.answer)}</span>
+                    <span className="min-w-0 flex-1 whitespace-pre-wrap"><TextWithCode text={label(suggestion.answer)} /></span>
                     {suggestion.mode && (
                       <span className="flex shrink-0 items-center gap-1 text-label-sm text-tertiary" data-user-question-mode={suggestion.mode}>
                         <ArrowRightLeft className="size-3.5" aria-hidden />
@@ -253,7 +254,7 @@ function QuestionSet({
               {request.questions.map((question, index) => (
                 <fieldset key={index} className="space-y-1.5" data-user-question-item={index}>
                   {question.header && <legend className="text-label-sm font-medium text-tertiary">{question.header}</legend>}
-                  <p className="whitespace-pre-wrap text-label text-foreground">{question.question}</p>
+                  <p className="whitespace-pre-wrap text-label text-foreground"><TextWithCode text={question.question} /></p>
                   {question.options.map(option => {
                     const checked = picked[index]?.includes(option.label) ?? false
                     return (
@@ -267,8 +268,8 @@ function QuestionSet({
                           onChange={() => toggle(index, option.label, question.multiple === true)}
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="block text-label text-foreground">{option.label}</span>
-                          {option.description && <span className="block whitespace-pre-wrap text-label-sm text-tertiary">{option.description}</span>}
+                          <span className="block text-label text-foreground"><TextWithCode text={option.label} /></span>
+                          {option.description && <span className="block whitespace-pre-wrap text-label-sm text-tertiary"><TextWithCode text={option.description} /></span>}
                         </span>
                       </label>
                     )

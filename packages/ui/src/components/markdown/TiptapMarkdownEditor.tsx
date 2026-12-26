@@ -212,6 +212,8 @@ export interface TiptapMarkdownEditorProps {
   markdownEngine?: MarkdownEngine
   /** GFM tables as editable tables (official engine only); off, a table is read as text */
   tables?: boolean
+  /** The keyboard starts in the editor, at the start of the text */
+  autoFocus?: boolean
   /** Called once with the editor's Markdown for `content` before any edit (ART-39 round trip) */
   onReady?: (markdown: string) => void
 }
@@ -224,6 +226,7 @@ export function TiptapMarkdownEditor({
   editable = true,
   markdownEngine = 'legacy',
   tables = false,
+  autoFocus = false,
   onReady,
 }: TiptapMarkdownEditorProps) {
   const onUpdateRef = React.useRef(onUpdate)
@@ -317,6 +320,7 @@ export function TiptapMarkdownEditor({
     content: initialContent,
     ...(useOfficialMarkdown ? { contentType: 'markdown' as const } : {}),
     editable,
+    autofocus: autoFocus ? 'start' : false,
     editorProps: {
       attributes: {
         class: 'tiptap-prose outline-none',

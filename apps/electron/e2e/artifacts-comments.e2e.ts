@@ -466,3 +466,56 @@ test('ART-51 (284.7): a comment on a chart is sent, the agent updates it and the
     await llm.close()
   }
 })
+
+// An svg is drawn in a frame that runs no script: a click on it did nothing in comment mode (300.5)
+test('ART-40: a click on an svg picture picks the picture, a drag an area of it', async ({ launch }) => {
+  test.setTimeout(180_000)
+  const badge = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><circle cx="100" cy="100" r="90" fill="#0b6e62"/><text x="100" y="105" text-anchor="middle" fill="#fff">Star</text></svg>'
+  let badgeId = ''
+  llm = await startFakeLlmServer({
+    reply: 'Noted.',
+    respond: (body: any): FakeTurn | undefined => {
+      if (lastMessageRole(body) === 'user' && lastUserText(body).includes('MAKE_BADGE')) {
+        return { toolCalls: [{ name: T('create_artifact'), arguments: { type: 'svg', name: 'Star badge', description: 'The badge of the shop.', icon: 'star', content: badge } }] }
+      }
+      return undefined
+    },
+  })
+  try {
+    const { app, window, pageErrors } = await launch()
+    await app.evaluate(({ BrowserWindow }) => { BrowserWindow.getAllWindows()[0]!.setSize(1440, 900) })
+    await setUpFakeModel(window, llm)
+    await composer(window).click()
+    await window.keyboard.type('Draw our badge MAKE_BADGE')
+    await window.keyboard.press('Enter')
+    const panel = window.getByTestId('artifact-side-panel')
+    await expect(panel).toBeVisible({ timeout: 90_000 })
+    badgeId = (await panel.getAttribute('data-artifact-id'))!
+    const picture = panel.locator('.artifact-visual-frame')
+    await expect(picture).toBeVisible({ timeout: 30_000 })
+
+    await panel.getByTestId('artifact-comments-toggle').click()
+    const at = (await picture.boundingBox())!
+    const middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 }
+    await window.mouse.move(middle.x, middle.y)
+    await expect(panel.getByTestId('artifact-comment-box')).toBeVisible()
+    await window.mouse.click(middle.x, middle.y)
+    const box = panel.getByTestId('artifact-comment-composer')
+    await expect(box).toHaveAttribute('data-target-kind', 'element')
+    await expect(box).toContainText('<svg> “Star badge”')
+    await box.getByRole('button', { name: 'Cancel' }).click()
+
+    await window.mouse.move(middle.x - 40, middle.y - 30)
+    await window.mouse.down()
+    await window.mouse.move(middle.x + 40, middle.y + 30, { steps: 5 })
+    await window.mouse.up()
+    await expect(box).toHaveAttribute('data-target-kind', 'region')
+    await box.getByTestId('artifact-comment-input').fill('Make the word larger')
+    const before = llm.requests.length
+    await box.getByTestId('artifact-comment-send').click()
+    await expect.poll(() => llm.requests.slice(before).some(r => lastUserText(r.body).includes(`(id ${badgeId})`) && lastUserText(r.body).includes('Make the word larger')), { timeout: 60_000 }).toBe(true)
+    expect(pageErrors).toEqual([])
+  } finally {
+    await llm.close()
+  }
+})
