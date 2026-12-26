@@ -14,7 +14,7 @@ import { FIELD } from '../demands/parts'
 import { dayWords } from '../deputies/model'
 import { useOneAction } from '../hooks/useOneAction'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
-import { changeProblem, DECISION_KEYS } from './model'
+import { changeProblem, DECISION_KEYS, sendProblem } from './model'
 import type { ChangesClient } from './parts'
 
 const L = CHANGE_REQUEST_LIMITS
@@ -106,7 +106,7 @@ export function SendDialog({ detail, onClose, onSend }: SendDialogProps) {
           </div>
         )}
       </fieldset>
-      <SpecsProblemNotice problem={problem} />
+      <SpecsProblemNotice problem={sendProblem(problem, who === 'outside')} />
     </SettingsDialog>
   )
 }

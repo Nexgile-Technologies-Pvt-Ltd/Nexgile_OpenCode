@@ -5,7 +5,7 @@
  *   demand. Whoever reads the file (the agent, or a person) is measured against them: a section with 14 demands and 15
  *   places shows that one may be missed.
  * - `demandPlaces` finds those places: a row of a table with a number, a paragraph or a list item with "shall", "must" or
- *   "should" in the five writing languages, a line with a number such as `3.2.1` or `REQ-012`.
+ *   "should" in the five writing languages or in Chinese, a line with a number such as `3.2.1` or `REQ-012`.
  * - `compareDemands` tells what changed between two versions of the source, by number and text.
  *
  * Everything here reads text only: a place is never an instruction, whatever it says. Pure and browser-safe.
@@ -68,17 +68,31 @@ const MUST = word(
 );
 const SHOULD = word('should|recommended|desirable|soll|sollen|sollte|sollten|wünschenswert|devrait|devraient|souhaitable|debería|deberían|recomendable|deveria|deveriam|desejável|recomendável');
 
+/**
+ * The same in Chinese (and the plain "must" of Japanese), which has no edges between words: a word counts unless it is part of
+ * another one, such as 应 in 应用 (application) and 供应商 (supplier), 须 in 须知 (notice), 不可 in 不可抗力 (force majeure).
+ */
+const MUST_WIDE =
+  /必须|必須|必需|务必|務必|不得|禁止|严禁|嚴禁|不允许|不允許|不准|不能|不可(?![抗逆避或]|分割)|强制|強制|只能|(?<![供响響对對适適反相感效呼顺順答因])[应應](?![用收付届急聘变變邀激])|(?<![无無毋必])[须須](?!知)|(?<![无無按所急内供必不])需(?!求)|なければならない/;
+const SHOULD_WIDE = /建议|建議|推荐|推薦|尽量|盡量|尽可能|盡可能|最好|优先|優先|(?<![适適便合相权權时時事])宜/;
+
 /** Must or should, by the words of a sentence; null when it asks for nothing. */
 export function demandKindOf(text: string): Exclude<DemandKind, 'information'> | null {
-  if (MUST.test(text)) return 'must';
-  return SHOULD.test(text) ? 'should' : null;
+  if (MUST.test(text) || MUST_WIDE.test(text)) return 'must';
+  return SHOULD.test(text) || SHOULD_WIDE.test(text) ? 'should' : null;
 }
 
 /** `3.2.1`, `REQ-012`, `Requirement 3`, `A.1.4`, `§ 5`, `(b)`, `iv)` at the start of a line. */
-const NUMBER = /^\[?((?:\p{L}{1,12}[-_ .]?)?\d+(?:[.\-/]\d+)*(?:\.?\p{Ll}(?![\p{L}\p{N}]))?|\p{Lu}{1,6}(?:[-.]\p{Lu}{1,6})*(?:[-.]\d+)+(?:\.\d+)*|§ ?\d+\p{Ll}?|\([\p{L}\p{N}]{1,5}\)|(?:[ivxl]{1,6}|\p{Ll})\))\]?([.:)]?)(?:\s+[-\u2013\u2014])?\s+(?=\S)/u;
+const NUMBER = /^\[?((?:(?:(?!\p{Script=Han})\p{L}){1,12}[-_ .]?)?\d+(?:[.\-/]\d+)*(?:\.?\p{Ll}(?![\p{L}\p{N}]))?|\p{Lu}{1,6}(?:[-.]\p{Lu}{1,6})*(?:[-.]\d+)+(?:\.\d+)*|§ ?\d+\p{Ll}?|\([\p{L}\p{N}]{1,5}\)|(?:[ivxl]{1,6}|\p{Ll})\))\]?([.:)]?)(?:\s+[-\u2013\u2014])?\s+(?=\S)/u;
+/** The same as Chinese writes it, often without a space after it: `第三条`, `条款 3.2`, `（一）`, `一、`, `3、`, `2.1系统`. */
+const HAN_DIGITS = '[\\d〇零一二三四五六七八九十百]{1,5}';
+const WIDE_NUMBER = new RegExp(
+  `^((?:第 ?${HAN_DIGITS}(?:[.．]\\d+)* ?[章节節条條款项項](?![件例约約目])|(?:需求|要求|条款|條款|条目) ?\\d+(?:[.．-]\\d+)*|[（(]${HAN_DIGITS}[）)]|${HAN_DIGITS}(?=、)|\\d+(?:[.．]\\d+)+(?=[、 \\p{Script=Han}])))[、：:．.]?\\s*(?=\\S)`,
+  'u',
+);
 const DATE = /^\d{1,2}[./-]\d{1,2}[./-](?:\d{2}|\d{4})$/;
-/** What follows an amount, not a number: `99.9 %`, `1.5 GB`. */
-const UNIT = /^(?:[%‰€$£]|(?:[KMGT]i?B|[KMG]?bit|GHz|MHz|k?W|k?V|ms|min|km|cm|mm|kg|EUR|USD|days?|hours?|minutes?|seconds?|Tage?n?|Stunden?|Minuten?|Sekunden?)(?![\p{L}\p{N}]))/u;
+/** What follows an amount, not a number: `99.9 %`, `1.5 GB`, `500.00 元`. */
+const UNIT = /^(?:[%‰€$£]|元|[万萬](?!能)|[亿億]|倍|天(?!气|氣|然)|个月|個月|个工作日|個工作日|小[时時]|分[钟鐘]|秒|米|公里|千克|吨|(?:[KMGT]i?B|[KMG]?bit|GHz|MHz|k?W|k?V|ms|min|km|cm|mm|kg|EUR|USD|days?|hours?|minutes?|seconds?|Tage?n?|Stunden?|Minuten?|Sekunden?)(?![\p{L}\p{N}]))/u;
 /** A number that is a name of its own in the document: `3.2.1`, `REQ-12`; not `3.` or `(b)`, which every list has. */
 const OWN_NUMBER = /^(?=.*\d)(?:.*\p{L}.*|\d+[.\-/]\d+.*)$/u;
 /** The number of a whole document or a month, as in its title: `Tender 2027-04`, `2027/12`; not `REQ-2027-04`. */
@@ -95,6 +109,9 @@ const plain = (line: string) =>
 /** A line's number and the rest of it; a number needs a mark after it, a capital, or parts of its own: "14 days after" has none. */
 export function splitDemandNumber(line: string): { number: string | null; text: string } {
   const text = plain(line);
+  const wide = WIDE_NUMBER.exec(text);
+  const after = wide === null ? '' : text.slice(wide[0].length);
+  if (wide && !UNIT.test(after) && !DATE.test(wide[1]!) && !YEAR_NUMBER.test(wide[1]!) && /\p{Script=Han}/u.test(after)) return { number: wide[1]!, text: after };
   const found = NUMBER.exec(text);
   if (!found) return { number: null, text };
   const [all, number, mark] = found as unknown as [string, string, string];
@@ -122,19 +139,19 @@ export function tableCells(line: string): string[] {
   return inside.split(/(?<!\\)\|/).map((cell) => cell.replace(/\\\|/g, '|').replace(/<br\s*\/?>/gi, ' ').trim());
 }
 
-const NUMBER_HEADING = /^(?:(?:req(?:uirement)?|demand|item|clause|control|anforderungs?|lfd|exigence|requisito)?[\s.\-_]*(?:no|nr|nº|n°|n|num|number|nummer|numéro|número|id|ref|reference|referenz|référence|referencia|pos|position|ziffer|key|code)\.?|#|item|clause|control)$/i;
-const TEXT_HEADING = /require|demand|descri|obligation|clause text|control text|anforderung|beschreib|forderung|exigence|requisito|exigência|text$|^text/i;
-const KIND_HEADING = /priorit|must|mandatory|^kind$|^type$|muss|verbindlich|obligat|moscow|wichtigkeit|obligatorio|obrigat/i;
+const NUMBER_HEADING = /^(?:(?:需求|要求|条款|條款|条目|控制项)?(?:编号|編號|序号|序號|号|號)|(?:req(?:uirement)?|demand|item|clause|control|anforderungs?|lfd|exigence|requisito)?[\s.\-_]*(?:no|nr|nº|n°|n|num|number|nummer|numéro|número|id|ref|reference|referenz|référence|referencia|pos|position|ziffer|key|code)\.?|#|item|clause|control)$/i;
+const TEXT_HEADING = /require|demand|descri|obligation|clause text|control text|anforderung|beschreib|forderung|exigence|requisito|exigência|text$|^text|需求|要求|描述|内容|內容|条款|條款|说明|說明/i;
+const KIND_HEADING = /priorit|must|mandatory|^kind$|^type$|muss|verbindlich|obligat|moscow|wichtigkeit|obligatorio|obrigat|优先级|優先級|必要性|是否必|强制|強制/i;
 const NUMBER_CELL = /^(?=.*\p{N})[\p{L}\p{N}§#][\p{L}\p{N}.\-_/§# ()]{0,59}$/u;
 
 /** Must or should as a table's own column says it. */
 function kindInCell(cell: string): DemandKind | null {
   const text = cell.trim().toLowerCase();
   if (!text) return null;
-  if (/^(?:m|must(?: have)?|mandatory|shall|required|yes|ja|oui|sí|sim|a|muss|high|pflicht|obligatoire|obligatorio|obrigatório)$/.test(text)) return 'must';
-  if (/^(?:s|c|should(?: have)?|could(?: have)?|may|can|optional|desirable|nice to have|no|nein|non|não|b|soll|kann|darf|peut|puede|pode|medium|low|wunsch)$/.test(text)) return 'should';
+  if (/^(?:m|must(?: have)?|mandatory|shall|required|yes|ja|oui|sí|sim|a|muss|high|pflicht|obligatoire|obligatorio|obrigatório|必须|必須|必需|强制|強制|是|高)$/.test(text)) return 'must';
+  if (/^(?:s|c|should(?: have)?|could(?: have)?|may|can|optional|desirable|nice to have|no|nein|non|não|b|soll|kann|darf|peut|puede|pode|medium|low|wunsch|应该|應該|建议|建議|推荐|推薦|可选|可選|否|中|低)$/.test(text)) return 'should';
   // MoSCoW's last word is for what nobody asks for this time
-  return /^(?:i|info|information|note|hinweis|w|won['\u2019]?t(?: have)?|will not have)$/.test(text) ? 'information' : null;
+  return /^(?:i|info|information|note|hinweis|w|won['\u2019]?t(?: have)?|will not have|信息|資訊|说明|說明|仅供参考|僅供參考)$/.test(text) ? 'information' : null;
 }
 
 interface Table {
@@ -166,7 +183,7 @@ function placesInTable({ headings: written, rows }: Table): DemandPlace[] {
     const number = numbers === -1 ? '' : plain(r[numbers] ?? '');
     const asks = demandKindOf(text);
     if ((text.match(/\p{L}/gu)?.length ?? 0) < 5 || (!number && !asks)) return [];
-    const isGroup = !asks && text.split(/\s+/).length < 6 && (saysMore ? others.every((i) => i === texts || (r[i] ?? '') === '') : false);
+    const isGroup = !asks && wordsIn(text) < 6 && (saysMore ? others.every((i) => i === texts || (r[i] ?? '') === '') : false);
     if (isGroup) return [];
     // a table of names with numbers (a list of ports, of people) asks for nothing
     if (!asks && kinds === undefined && !TEXT_HEADING.test(headings[texts]!)) return [];
@@ -182,6 +199,9 @@ const HEADING = /^\s{0,3}#{1,6}\s+(.*)$/;
 const ITEM = /^\s*(?:[-*+]|\d{1,9}[.)])\s+/;
 /** What the converter of Excel files writes about a sheet: its formulas and rules are no demands. */
 export const NOT_DEMAND_HEADINGS: readonly string[] = ['Formulas on this sheet', 'What can be entered on this sheet', 'Drawn on this sheet', 'Named ranges'];
+
+/** How many words a text has; in Chinese two characters count as one. */
+const wordsIn = (text: string): number => text.replace(/\p{Script=Han}{1,2}/gu, ' x ').trim().split(/\s+/).length;
 
 /** The places of a section's text that look like a demand, in its order. */
 export function demandPlaces(text: string, headingPath: readonly string[] = []): DemandPlace[] {
@@ -199,7 +219,7 @@ export function demandPlaces(text: string, headingPath: readonly string[] = []):
   const add = (source: string, isHeading = false) => {
     const { number, text: words } = splitDemandNumber(source);
     const asks = demandKindOf(words);
-    const isNamed = number !== null && OWN_NUMBER.test(number) && !YEAR_NUMBER.test(number) && !isHeading && words.split(/\s+/).length >= 3;
+    const isNamed = number !== null && OWN_NUMBER.test(number) && !YEAR_NUMBER.test(number) && !isHeading && wordsIn(words) >= 3;
     if (!asks && !isNamed) return;
     const place: DemandPlace = { number, text: words, kind: asks ?? 'must', row: null };
     out.push(place);
@@ -388,8 +408,9 @@ export function demandFinder(section: Pick<DemandSection, 'headingPath' | 'text'
     find(quote, number = null) {
       const found = index.find(quote);
       if (typeof found === 'string') return found;
-      // the words may begin with the number itself
-      const own = splitDemandNumber(found.exact);
+      // the words may begin with the number itself; those of a whole place have lost theirs, and may begin with an amount
+      const isPlace = places.some((p) => p.key === demandTextKey(found.exact) && p.place.text === found.exact.trim());
+      const own = isPlace ? { number: null, text: found.exact } : splitDemandNumber(found.exact);
       const text = own.number !== null && own.text !== '' ? own.text : found.exact;
       const key = demandTextKey(text);
       const at = lineOf(found.passage, key, demandNumberKey(number === null ? null : plain(number)));
@@ -405,7 +426,7 @@ export function demandFinder(section: Pick<DemandSection, 'headingPath' | 'text'
 // ── found and missed ────────────────────────────────────────────────────────
 
 /** A demand's words as two are compared: without spaces, marks, capitals and the full stop at the end. */
-export const demandTextKey = (text: string): string => quoteKey(text).replace(/[.;,]+$/, '');
+export const demandTextKey = (text: string): string => quoteKey(text).replace(/[.;,。；，]+$/, '');
 /** A number as two are compared: `3.2.1.` is `3.2.1`, `Req 12` is `REQ-12`. */
 export const demandNumberKey = (number: string | null): string =>
   (number ?? '')

@@ -301,6 +301,13 @@ const CONFLICT_KEYS: Readonly<Record<string, string>> = {
   not_accepted: 'specs.changes.errors.notAccepted',
 }
 
+/**
+ * What the dialog for sending says: only its own check of the person from outside asks for words that the page did not miss
+ * (`canReadTheChange`), since they see none of the suggestions.
+ */
+export const sendProblem = (problem: ChangeProblem | null, toOutside: boolean): SpecsProblem | null =>
+  problem?.missing?.length === 1 && problem.missing[0] === 'what' && toOutside ? { key: 'specs.changes.errors.whatForOutside' } : problem
+
 export function changeProblem(error: unknown): ChangeProblem {
   const code = codeOf(error)
   if (code === 'version_conflict') return { key: 'specs.changes.errors.changed', stale: true }

@@ -10562,6 +10562,7 @@
   "specs.changes.errors.tooFew_other": "Too few people can decide this request: {{count}} are needed. Ask an Admin or Owner of the project.",
   "specs.changes.errors.tooFew_personalSpace_one": "Nobody can decide this request yet: the rule asks for {{count}} person. Choose who decides in the settings.",
   "specs.changes.errors.tooFew_personalSpace_other": "The rule asks for {{count}} people, and nobody else is here. Choose who decides in the settings.",
+  "specs.changes.errors.whatForOutside": "This person sees none of the documents whose suggestions the request takes over. Choose Cancel, and write under “What should change” what changes.",
   "specs.changes.export.askedBy": "Asked by",
   "specs.changes.export.cost": "Cost",
   "specs.changes.export.currency": "Currency",

@@ -9,7 +9,7 @@ import { matchSpecsRoute, newChangePath } from '../../paths'
 import { asksForRequest } from '../WriteRequestLink'
 import { suggestionErrorKey } from '../../suggestions/errors'
 import {
-  aboutOf, anchorName, changedValues, changeProblem, costWords, countOf, documentTitle, EMPTY_FORM, faultsOf, fieldOfNeed, firstOf, followed, formOf, needsChangeRequest, numberOf, shownState, stateFilterOf, stateFilterSearch, valuesOf, withPlace,
+  aboutOf, anchorName, changedValues, changeProblem, sendProblem, costWords, countOf, documentTitle, EMPTY_FORM, faultsOf, fieldOfNeed, firstOf, followed, formOf, needsChangeRequest, numberOf, shownState, stateFilterOf, stateFilterSearch, valuesOf, withPlace,
   withSuggestions, type FormPlace, type RequestForm,
 } from '../model'
 import { CHECKOUT, FULL, id, request, sent } from './fixtures'
@@ -157,6 +157,14 @@ describe('refusals', () => {
     expect(said(refused('not_enough_approvers', 409, { required: 1, step: 'Finance' }))).toContain('Finance')
     expect(said(refused('limit_reached', 409, { max: 5000 }))).toContain('5000')
     expect(said(refused('feature_disabled', 403))).toBe(en('specs.changes.errors.off'))
+  })
+
+  test('#1117: sending to a person from outside who sees none of its documents says where to write what changes', () => {
+    const incomplete = (...missing: string[]) => changeProblem(refused('change_request_incomplete', 422, { missing }))
+    expect(sendProblem(incomplete('what'), true)).toEqual({ key: 'specs.changes.errors.whatForOutside' })
+    expect(sendProblem(incomplete('what'), false)?.key).toBe('specs.changes.errors.incomplete')
+    expect(sendProblem(incomplete('what', 'why'), true)?.key).toBe('specs.changes.errors.incomplete')
+    expect(sendProblem(null, true)).toBeNull()
   })
   test('a field the server refuses is named by what it is', () => {
     const invalid = (path: string) => changeProblem(refused('validation_failed', 400, [{ path, message: 'no' }] as never)).key

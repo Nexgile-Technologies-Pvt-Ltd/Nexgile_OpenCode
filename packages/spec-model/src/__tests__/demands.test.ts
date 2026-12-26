@@ -23,7 +23,19 @@ describe('must and should', () => {
     ['O sistema deveria avisar.', 'should'],
   ] as const)('%s', (text, kind) => expect(demandKindOf(text)).toBe(kind));
 
+  // #1117: Chinese has no edges between words
+  test.each([
+    ['站内消息和通知不得包含会员的完整手机号。', 'must'],
+    ['系统应支持导出为 Excel。', 'must'],
+    ['投标人须提供营业执照。', 'must'],
+    ['系統應當在 2 秒內回應。', 'must'],
+    ['供应商需在 30 天内交付。', 'must'],
+    ['建议使用中文界面。', 'should'],
+    ['密码长度宜大于 12 位。', 'should'],
+  ] as const)('%s', (text, kind) => expect(demandKindOf(text)).toBe(kind));
+
   test('a sentence that asks for nothing, and words that only hold one', () => {
+    for (const text of ['本应用由供应商维护。', '响应时间见附件。', '投标人须知', '需求说明', '无须登录即可浏览。', '不可抗力条款见第九章。', '合适的场所便宜。']) expect(demandKindOf(text)).toBeNull();
     for (const text of ['The office is open on weekdays.', 'This document will describe the process.', 'Mustard is a plant.', 'Die Musterfirma ist groß.', 'Le devoir est fait.']) expect(demandKindOf(text)).toBeNull();
   });
 });
@@ -44,8 +56,19 @@ describe('the number of a line', () => {
     ['12a. Every invoice must', '12a'],
   ])('%s', (line, number) => expect(splitDemandNumber(line).number).toBe(number));
 
+  test.each([
+    ['第三条 供应商应当提供培训', '第三条', '供应商应当提供培训'],
+    ['第3.2条供应商应当提供培训', '第3.2条', '供应商应当提供培训'],
+    ['（一）系统须支持导出', '（一）', '系统须支持导出'],
+    ['一、系统须支持导出', '一', '系统须支持导出'],
+    ['3、系统应支持导出', '3', '系统应支持导出'],
+    ['2.1系统应支持导出', '2.1', '系统应支持导出'],
+    ['4.1 个人信息应加密', '4.1', '个人信息应加密'],
+    ['需求 12：系统应支持导出', '需求 12', '系统应支持导出'],
+  ])('%s', (line, number, text) => expect(splitDemandNumber(line)).toEqual({ number, text }));
+
   test('an amount, a date or a year at the start is no number', () => {
-    for (const line of ['14 days after the order the supplier shall', '12.05.2026 The work must start', '99.9 % of all calls must', '1.5 GB of memory must', 'The system shall']) {
+    for (const line of ['单笔退款超过 500.00 元时，财务人员必须复核', '500.00 元以上的退款须复核', '2.5万元以上的订单须复核', '3天内供应商须答复', '第三方接口必须加密', '版本 3.1 的系统必须加密', '12.05.2026 前须交付', '14 days after the order the supplier shall', '12.05.2026 The work must start', '99.9 % of all calls must', '1.5 GB of memory must', 'The system shall']) {
       expect(splitDemandNumber(line)).toEqual({ number: null, text: line });
     }
   });
@@ -70,6 +93,17 @@ describe('the places that look like a demand', () => {
       ['3.1.3', 'should', 'The system should tell the person how many tries are left.'],
       ['REQ-7', 'must', 'Support of the browsers Firefox and Safari'],
     ]);
+  });
+
+  test('a policy in Chinese: each clause with its number, also one that asks without a word for it; a table with Chinese headings (#1117)', () => {
+    const text = ['1.1 本政策适用于商城的所有订单、退款与会员资料。', '2.2 单笔退款超过 500.00 元时，财务人员必须在 24 小时内复核。', '3.1 站内消息和通知不得包含会员的完整手机号。', '3.2 登录', '商城每天营业。'].join('\n\n');
+    expect(short(text)).toEqual([
+      ['1.1', 'must', '本政策适用于商城的所有订单、退款与会员资料。'],
+      ['2.2', 'must', '单笔退款超过 500.00 元时，财务人员必须在 24 小时内复核。'],
+      ['3.1', 'must', '站内消息和通知不得包含会员的完整手机号。'],
+    ]);
+    const table = ['| 编号 | 需求描述 | 优先级 |', '| --- | --- | --- |', '| F-1 | 支持导出为 Excel 文件 | 必须 |', '| F-2 | 支持按地区统计报表 | 可选 |', '| F-3 | 联系方式见附件四 | 说明 |'].join('\n');
+    expect(short(table)).toEqual([['F-1', 'must', '支持导出为 Excel 文件'], ['F-2', 'should', '支持按地区统计报表'], ['F-3', 'information', '联系方式见附件四']]);
   });
 
   test('the only demand under a numbered heading has the number of the heading; two have none', () => {
@@ -220,6 +254,12 @@ describe('a demand somebody names', () => {
     expect(demandFinder(sheet!).find('Report per region', 'F-2')).toMatchObject({ number: 'F-2', row: 8 });
     expect(demandFinder(sheet!).find('Report per region', 'F-3')).toMatchObject({ number: 'F-3', line: 6, row: 9 });
     expect(demandFinder(sheet!).find('Report per region', 'F-4')).toBe('number_not_found');
+  });
+
+  test('a whole place that begins with an amount keeps its first words (#1117)', () => {
+    const [policy] = demandSections([{ headingPath: ['Refunds'], headings: [], text: '2.2 Above 500.00 the accountant must check a refund.\n\n2.3 单笔退款超过 800.00 元时，财务人员必须复核。' }]);
+    for (const place of policy!.places) expect(demandFinder(policy!).find(place.text)).toMatchObject({ number: place.number, text: place.text });
+    expect(policy!.places.map((p) => p.number)).toEqual(['2.2', '2.3']);
   });
 
   test('a demand longer than a source may quote is taken whole', () => {
