@@ -593,7 +593,7 @@ describe('a source that cannot be read is no change', () => {
     expect(await w.troubles()).toMatchObject([{ code: 'map.unclear', times: 1, message: expect.stringContaining('"read/sums" of the package "refunds"') }])
     // a failure between two looks that both say the same is no news
     for (const port of [1, w.shop.settings.port]) {
-      w.shop.connections.erp = { settings: { ...w.shop.settings, port: port! }, password: 'x' }
+      w.shop.connections.erp = { settings: { ...w.shop.settings, port: port! }, password: SECRET }
       w.clock.forward(DAY)
       expect(await w.round()).toMatchObject({ failed: port === 1 ? 1 : 0 })
     }

@@ -8,6 +8,7 @@ import { PostgresLedger } from '../../ledger/index.ts'
 import {
   addApproval,
   addDecision,
+  addMemoryEntry,
   addNotices,
   addObservation,
   addQuestion,
@@ -25,6 +26,7 @@ import {
   getRun,
   hideValues,
   holdBudget,
+  holdMemory,
   type InboxTimes,
   keepTriggerEvent,
   listCleanUps,
@@ -148,6 +150,9 @@ async function fullRun(): Promise<RunScope> {
     await addNotices(tx, { about: 'approval', id: `approval-${runId}` }, 'asked', ['sam'], at)
     const asked = { id: `call-${runId}`, runId, question: 'tax', step: 'tax', connection: 'prices', name: 'computeTax', version: '1', kind: 'read', input: { ciphertext: new TextEncoder().encode(ADA), keyId: 'k' }, outputSchema: null, endsWithRun: true, at } as const
     await askWorkers(tx, asked, { repeatKey: ADA, timeoutMs: 1_000, beginBy: null })
+    // both cases write into one memory, each an entry of its own
+    const memory = await holdMemory(tx, { package: 'refunds', agent: 'reader', field: 'customer', subjects: ['c-17'], tryCase: null }, `memory-${runId}`)
+    await addMemoryEntry(tx, memory!.id, { text: `${ADA} wants letters on paper`, by: { runId, requestKey: 'remember/1' }, at, until: new Date(at.getTime() + 1000 * DAY_MS) }, null)
   })
   await end(scope)
   return scope
@@ -167,6 +172,7 @@ const TABLES: Record<string, string> = {
   action_attempts: 'x.run_id = $run',
   observations: 'x.run_id = $run',
   worker_calls: 'x.run_id = $run',
+  agent_memory_entries: 'x.run_id = $run',
   approvals: 'x.run_id = $run',
   questions: 'x.run_id = $run',
   trigger_events: 'x.run_id = $run',
@@ -311,6 +317,7 @@ describe('the personal data of a case', () => {
     expect(rows.hidden_values).toEqual([])
     expect(rows.question_files).toEqual([])
     expect(rows.worker_calls).toEqual([])
+    expect(rows.agent_memory_entries).toEqual([])
     const files = await filesWith('Ada')
     expect(files.filter((file) => file.includes(scope.runId))).toEqual([])
     expect(await readdir(join(w.t.folder, 'finance', 'runs'))).toEqual([other.runId])
@@ -346,8 +353,8 @@ describe('the personal data of a case', () => {
 
     /** What a search for a person looks for (../find.ts): a word that only this column has. */
     const words = new Map<string, string>()
-    // the rows of these three go as a whole
-    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'worker_calls'].includes(table))
+    // the rows of these four go as a whole
+    const marked = columns.filter(({ table, column }) => table in TABLES && !isKept(table, column) && !['hidden_values', 'question_files', 'worker_calls', 'agent_memory_entries'].includes(table))
     for (const { table, column } of marked) words.set(`${table}.${column}`, `q${words.size}q`)
     /** A value lies in the row, or its digest and size do. */
     const markAll = (where: RunScope, asDigests: boolean) =>
@@ -501,9 +508,12 @@ describe('the time that records stay', () => {
 
     const rows = await rowsOf(old)
     const left = Object.entries(rows).filter(([, found]) => found.length > 0).map(([table]) => table)
-    expect(left.sort()).toEqual(['action_attempts', 'case_signs', 'cases', 'record_list_runs', 'runs', 'source_answers', 'starts'])
+    expect(left.sort()).toEqual(['action_attempts', 'agent_memory_entries', 'case_signs', 'cases', 'record_list_runs', 'runs', 'source_answers', 'starts'])
+    // what an agent remembers stays for the time that its package says (docs/agents/memory.md), and the texts of the others are gone
+    const { agent_memory_entries: remembered, ...others } = rows
+    expect(remembered).toHaveLength(1)
     // an id or a digest can have these three letters by chance
-    expect(JSON.stringify(rows).replaceAll(/[0-9a-f-]{32,}/g, '')).not.toMatch(/ada/i)
+    expect(JSON.stringify(others).replaceAll(/[0-9a-f-]{32,}/g, '')).not.toMatch(/ada/i)
     expect(JSON.parse(rows.cases![0]!)).toMatchObject({ data_key: null, key: `case of ${old.runId}` })
     expect(forgotten).toEqual([old.runId])
     for (const folder of ['runs', 'records']) expect((await readdir(join(w.t.folder, 'finance', folder))).filter((name) => name.includes(old.runId))).toEqual([])
