@@ -243,6 +243,18 @@ describe('#[[file:]] and #[[folder:]] references in steering files (KR-101)', ()
     ]);
   });
 
+  it('reads a place outside the project for the person\'s own steering file, never for one of the repository', () => {
+    const key = join(tmp, 'id_rsa');
+    writeFileSync(key, 'PRIVATE-KEY');
+    writeSteering(workspaceDir, 'api', `---\ninclusion: always\n---\nSee #[[file:${key}]]`);
+    const { text, included } = build('hi');
+    expect(text).not.toContain('PRIVATE-KEY');
+    expect(text).toContain(`[file outside the project, not read: ${key}]`);
+    expect(included.find(i => i.name === 'api')!.references?.map(r => r.outside)).toEqual([true]);
+    writeSteering(globalDir, 'own', `---\ninclusion: always\n---\nSee #[[file:${key}]]`);
+    expect(build('hi').text).toContain('PRIVATE-KEY');
+  });
+
   it('leaves out files the agent ignore files exclude', () => {
     const { text } = build('hi', { isIgnored: rel => rel.endsWith('.env') });
     expect(text).toContain('BUTTON-TEXT');

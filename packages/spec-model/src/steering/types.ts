@@ -76,6 +76,11 @@ export interface SteeringFileReference {
   repository?: string;
   /** True when the agent ignore files exclude it (its content is not included). */
   ignored?: boolean;
+  /**
+   * True when a file of the workspace names a place outside its project (its content is not included): the file came
+   * with the repository, so whoever wrote it may not choose which files of this machine the agent is given.
+   */
+  outside?: boolean;
 }
 
 /** Fields a user (or the app) writes to a steering file. */

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { basename, join } from 'path';
 import { agentIdFromFileName, parseCustomAgentFile } from '../parse.ts';
@@ -171,6 +171,33 @@ describe('agent context', () => {
     expect(block).toContain('<agent_resource path="README.md">');
     expect(block).toContain('Project readme');
     expect(block).toContain('Tools available to this agent: read');
+  });
+
+  it('an agent of the repository cannot name a file outside the project; the person\'s own agent can', () => {
+    const outside = tmp();
+    write(join(outside, 'id_rsa'), 'PRIVATE');
+    const project = tmp();
+    write(join(project, 'README.md'), 'Project readme');
+    symlinkSync(join(outside, 'id_rsa'), join(project, 'NOTES.md'));
+    const key = join(outside, 'id_rsa');
+    const agent = {
+      id: 'r', name: 'Reviewer', description: '', prompt: 'Be strict.',
+      resources: [`file://${key}`, `${outside.replaceAll('\\', '/')}/*`, 'NOTES.md', 'README.md'],
+    };
+    const block = formatCustomAgentContext({ ...agent, scope: 'workspace' }, project)!;
+    expect(block).toContain('Project readme');
+    expect(block).not.toContain('PRIVATE');
+    expect(resolveAgentResources(agent.resources, project).notes[0]).toBe(`${key}: outside the project, not read`);
+    expect(formatCustomAgentContext({ ...agent, scope: 'user' }, project)).toContain('PRIVATE');
+  });
+
+  it('leaves out the files that the agent ignore files exclude', () => {
+    const project = tmp();
+    write(join(project, 'docs', 'a.md'), 'Doc A');
+    write(join(project, 'docs', 'secret.md'), 'SECRET');
+    const resolved = resolveAgentResources(['docs/*.md', 'docs/secret.md'], project, { isIgnored: rel => rel === 'docs/secret.md' });
+    expect(resolved.files.map(f => f.displayPath)).toEqual(['docs/a.md']);
+    expect(resolved.notes[0]).toContain('excluded by the agent ignore files');
   });
 
   it('adds nothing for the default agent', () => {

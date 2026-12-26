@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { expandSteeringReferences, findSteeringReferences } from '../file-references.ts';
@@ -145,5 +145,41 @@ describe('steering #[[file:]] and #[[folder:]] references (KR-101)', () => {
     expect(content).toContain('see #[[file:b.md]]');
     expect(findSteeringReferences('#[[file:a.md]] and #[[folder: docs ]]', root).map(r => [r.kind, r.target, r.found]))
       .toEqual([['file', 'a.md', true], ['folder', 'docs', false]]);
+  });
+
+  it('does not read a place outside the project for a file that came with the repository (47.2)', () => {
+    const outside = project();
+    write(outside, 'keys/id_rsa', 'PRIVATE');
+    const root = project();
+    write(root, 'inside.md', 'INSIDE');
+    symlinkSync(join(outside, 'keys', 'id_rsa'), join(root, 'looks-harmless.md'));
+    symlinkSync(join(outside, 'keys'), join(root, 'docs'), 'junction');
+    const key = join(outside, 'keys', 'id_rsa');
+    const up = `../${outside.split(/[\\/]/).pop()}/keys/id_rsa`;
+    const text = `#[[file:${key}]] #[[file:${up}]] #[[folder:${join(outside, 'keys')}]] #[[file:looks-harmless.md]] #[[folder:docs]] #[[file:docs/id_rsa]] #[[file:inside.md]]`;
+    const { content, references, referencedChars } = expandSteeringReferences(text, { projectRoot: root });
+    expect(content).not.toContain('PRIVATE');
+    expect(content).toContain(`[file outside the project, not read: ${key}] [file outside the project, not read: ${up}] [folder outside the project, not read: `);
+    expect(content).toContain('INSIDE');
+    expect(references.map(r => r.outside ?? false)).toEqual([true, true, true, true, true, true, false]);
+    expect(referencedChars).toBe('INSIDE'.length);
+    expect(findSteeringReferences(text, root)).toEqual(references);
+
+    // The person's own steering files may name any place
+    const own = expandSteeringReferences(text, { projectRoot: root, anywhere: true });
+    expect(own.content).toContain('PRIVATE');
+    expect(own.references.some(r => r.outside)).toBe(false);
+  });
+
+  it('a project that is a folder of a checkout may name the files of the whole checkout, and no more', () => {
+    const around = project();
+    write(around, 'beside.md', 'BESIDE');
+    write(around, 'mono/.git/HEAD', 'ref: refs/heads/main');
+    write(around, 'mono/docs/api.md', 'API');
+    write(around, 'mono/packages/web/package.json', '{}');
+    const { content, references } = expandSteeringReferences('#[[file:../../docs/api.md]] #[[file:../../../beside.md]]', { projectRoot: join(around, 'mono', 'packages', 'web') });
+    expect(content).toContain('API');
+    expect(content).not.toContain('BESIDE');
+    expect(references.map(r => r.outside ?? false)).toEqual([false, true]);
   });
 });

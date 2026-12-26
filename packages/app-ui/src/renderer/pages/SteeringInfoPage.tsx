@@ -288,8 +288,8 @@ export default function SteeringInfoPage({ workspaceId, workingDirectory, scope,
                           {t('steering.referenceOtherRepository', { repository: ref.repository })}
                         </span>
                       ) : (
-                        <span className={ref.found && !ref.ignored ? 'text-label-sm text-success' : 'text-label-sm text-destructive'}>
-                          {!ref.found ? t('steering.referenceMissing') : ref.ignored ? t('steering.referenceIgnored') : t('steering.referenceFound')}
+                        <span className={ref.found && !ref.ignored && !ref.outside ? 'text-label-sm text-success' : 'text-label-sm text-destructive'}>
+                          {!ref.found ? t('steering.referenceMissing') : ref.outside ? t('steering.referenceOutside') : ref.ignored ? t('steering.referenceIgnored') : t('steering.referenceFound')}
                         </span>
                       )}
                     </div>

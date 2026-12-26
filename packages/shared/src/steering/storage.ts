@@ -26,6 +26,7 @@ import {
 } from '@nexgile/spec-model/steering/front-matter';
 import { getRuntimeManagedSettings } from '../managed-settings/runtime.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
+import { isWindowsDeviceName } from '../slash-commands/command-names.ts';
 import type { ManagedSettings } from '../managed-settings/types.ts';
 
 export {
@@ -242,6 +243,7 @@ function validateInput(input: SteeringFileInput): void {
 export function createSteeringFile(dirs: SteeringDirs, scope: SteeringScope, input: SteeringFileInput): SteeringFile {
   assertWritableScope(scope);
   validateInput(input);
+  if (isWindowsDeviceName(input.name)) throw new Error(`Windows keeps the name "${input.name}" for itself. Choose another name.`);
   const dir = scope === 'global' ? (dirs.globalDir ?? getGlobalSteeringDir()) : getProjectSteeringDir(dirs.projectRoot);
   const existing = loadSteeringDir(dir, scope);
   if (existing.some(f => f.name.toLowerCase() === input.name.toLowerCase())) {

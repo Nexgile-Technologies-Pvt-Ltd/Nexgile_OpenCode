@@ -338,6 +338,8 @@ export function renderSteeringFileForPrompt(
     const expanded = expandSteeringReferences(body, {
       projectRoot: options.references.projectRoot,
       ...(options.references.isIgnored ? { isIgnored: options.references.isIgnored } : {}),
+      // The workspace's files come with the repository; the person's own and the team's do not
+      anywhere: file.scope !== 'workspace',
       limits: { maxTotalBytes: Math.max(0, room) },
     });
     body = expanded.content;

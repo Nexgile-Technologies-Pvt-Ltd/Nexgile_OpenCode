@@ -130,6 +130,9 @@ describe('create, save, delete', () => {
     expect(saved.fileMatchPattern).toEqual(['**/*.test.ts']);
     expect(saved.body).toBe('Colocate tests.\n');
 
+    // A repository with `con.md` cannot be checked out on Windows
+    for (const name of ['con', 'NUL.v2']) expect(() => createSteeringFile(dirs, 'workspace', { name, inclusion: 'always', body: '' })).toThrow('Windows keeps the name');
+
     const global = createSteeringFile(dirs, 'global', { name: 'tone', inclusion: 'manual', body: 'Be brief.' });
     expect(global.path).toBe(join(globalDir, 'tone.md'));
 

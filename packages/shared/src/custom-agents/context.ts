@@ -7,6 +7,7 @@ import { existsSync, readFileSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { isAbsolute, relative, resolve } from 'path';
 import { globSync } from 'glob';
+import { placeOutsideProject } from '../config/project-boundary.ts';
 import { escapePromptXmlAttr, sanitizePromptBody } from '../prompts/prompt-sanitize.ts';
 import type { CustomAgentDefinition } from './types.ts';
 
@@ -40,14 +41,22 @@ function expandEntry(entry: string): { pattern: string; isGlob: boolean } {
   return { pattern: target, isGlob: GLOB_CHARS.test(target) };
 }
 
+export interface AgentResourceOptions {
+  /** Read places outside the project too: for an agent that did not come with the repository. */
+  anywhere?: boolean;
+  /** The agent ignore files: a file they exclude is left out (project-relative path). */
+  isIgnored?: (relativePath: string) => boolean;
+}
+
 /** Resolve `resources` entries to file contents, in order, within the limits. */
-export function resolveAgentResources(resources: readonly string[] | undefined, projectRoot: string): ResolvedAgentResources {
+export function resolveAgentResources(resources: readonly string[] | undefined, projectRoot: string, options: AgentResourceOptions = {}): ResolvedAgentResources {
   const files: AgentResourceFile[] = [];
   const notes: string[] = [];
   if (!resources?.length) return { files, notes };
 
   const seen = new Set<string>();
   let totalBytes = 0;
+  const isOutside = options.anywhere ? () => false : placeOutsideProject(projectRoot);
 
   for (const entry of resources) {
     const { pattern, isGlob } = expandEntry(entry);
@@ -72,6 +81,16 @@ export function resolveAgentResources(resources: readonly string[] | undefined, 
     for (const path of paths) {
       if (seen.has(path)) continue;
       seen.add(path);
+      const rel = relative(projectRoot, path);
+      const inProject = rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel.replace(/\\/g, '/') : null;
+      if (isOutside(path)) {
+        notes.push(`${path}: outside the project, not read`);
+        continue;
+      }
+      if (inProject && options.isIgnored?.(inProject)) {
+        notes.push(`${path}: excluded by the agent ignore files`);
+        continue;
+      }
       if (files.length >= AGENT_RESOURCE_LIMITS.maxFiles) {
         notes.push(`${entry}: more than ${AGENT_RESOURCE_LIMITS.maxFiles} files; the rest are left out`);
         break;
@@ -94,9 +113,7 @@ export function resolveAgentResources(resources: readonly string[] | undefined, 
         truncated = true;
       }
       totalBytes += content.length;
-      const rel = relative(projectRoot, path);
-      const displayPath = rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel.replace(/\\/g, '/') : path;
-      files.push({ path, displayPath, content, truncated });
+      files.push({ path, displayPath: inProject ?? path, content, truncated });
     }
   }
   return { files, notes };
@@ -108,9 +125,10 @@ const AGENT_BLOCK_TAGS = ['custom_agent', 'agent_instructions', 'agent_resources
  * The `<custom_agent>` block added to the stable context while an agent is
  * selected. Returns null for the built-in default agent (nothing to add).
  */
-export function formatCustomAgentContext(agent: CustomAgentDefinition | null, projectRoot: string): string | null {
+export function formatCustomAgentContext(agent: CustomAgentDefinition | null, projectRoot: string, options: Pick<AgentResourceOptions, 'isIgnored'> = {}): string | null {
   if (!agent) return null;
-  const resources = resolveAgentResources(agent.resources, projectRoot);
+  // The workspace's agents come with the repository; the person's own do not
+  const resources = resolveAgentResources(agent.resources, projectRoot, { ...options, anywhere: agent.scope !== 'workspace' });
   if (!agent.prompt.trim() && resources.files.length === 0 && !agent.tools && !agent.permissions?.deny?.length) return null;
 
   const lines: string[] = [];

@@ -10,7 +10,12 @@
  * When the steering file is added to the agent's context, each reference is
  * replaced by the referenced content: a file's text, or a folder's file list
  * followed by the text of its files (within limits). Paths are relative to the
- * project root; absolute paths and `~/` also work. A line anchor
+ * project root; absolute paths and `~/` also work. A steering file of the
+ * workspace comes with the repository, so what it names has to be inside the
+ * project, or inside the checkout the project is a folder of: a place elsewhere
+ * on the machine (`#[[file:~/.ssh/id_rsa]]`, a link that leads out) is named but
+ * not read. The person's own and the team's steering files may name any place
+ * (`anywhere`). A line anchor
  * (`#[[file:src/orders.ts#L10-L20]]`) points at lines of the file; its whole text
  * is added. References are expanded one level deep (a referenced file's own
  * references stay as written).
@@ -28,6 +33,7 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { isAbsolute, join, relative, resolve } from 'path';
 import { CODE_REFERENCE_PATTERN, codeReferenceTarget } from '@nexgile/spec-model/code-reference';
+import { placeOutsideProject } from '../config/project-boundary.ts';
 import type { SteeringFileReference } from './types.ts';
 
 /** Matches `#[[file:path]]` and `#[[folder:path]]`: the form the platform's documents are read with too. */
@@ -68,6 +74,8 @@ export interface ExpandSteeringOptions {
    * relative to the project root; paths outside the project are not checked.
    */
   isIgnored?: (relativePath: string) => boolean;
+  /** Read places outside the project too: for a steering file that did not come with the repository. */
+  anywhere?: boolean;
 }
 
 export interface ExpandSteeringResult {
@@ -95,12 +103,14 @@ function isExcluded(path: string, projectRoot: string, isIgnored?: (rel: string)
 }
 
 /** List the references in a steering file without reading them. */
-export function findSteeringReferences(content: string, projectRoot: string, isIgnored?: (relativePath: string) => boolean): SteeringReference[] {
+export function findSteeringReferences(content: string, projectRoot: string, options: Pick<ExpandSteeringOptions, 'isIgnored' | 'anywhere'> = {}): SteeringReference[] {
   const refs: SteeringReference[] = [];
   const root = resolve(projectRoot);
+  const isOutside = options.anywhere ? () => false : placeOutsideProject(root);
   for (const match of content.matchAll(STEERING_REFERENCE_PATTERN)) {
     const { ref } = locate(match[1] as 'file' | 'folder', match[2]!.trim(), root);
-    refs.push({ ...ref, ...(ref.found && isExcluded(ref.path, root, isIgnored) ? { ignored: true } : {}) });
+    const left = !ref.found ? {} : isOutside(ref.path) ? { outside: true } : isExcluded(ref.path, root, options.isIgnored) ? { ignored: true } : {};
+    refs.push({ ...ref, ...left });
   }
   return refs;
 }
@@ -260,10 +270,15 @@ export function expandSteeringReferences(content: string, options: ExpandSteerin
   const budget = new Budget(limits.maxTotalBytes);
   const references: SteeringReference[] = [];
   const projectRoot = resolve(options.projectRoot);
+  const isOutside = options.anywhere ? () => false : placeOutsideProject(projectRoot);
 
   const expanded = content.replace(STEERING_REFERENCE_PATTERN, (_whole, kind: 'file' | 'folder', rawTarget: string) => {
     const { ref, inRepository } = locate(kind, rawTarget.trim(), projectRoot);
     const { target, path, found } = ref;
+    if (found && isOutside(path)) {
+      references.push({ ...ref, outside: true });
+      return `[${kind} outside the project, not read: ${target}]`;
+    }
     if (found && isExcluded(path, projectRoot, options.isIgnored)) {
       references.push({ ...ref, ignored: true });
       return `[${kind} excluded by the agent ignore files: ${target}]`;

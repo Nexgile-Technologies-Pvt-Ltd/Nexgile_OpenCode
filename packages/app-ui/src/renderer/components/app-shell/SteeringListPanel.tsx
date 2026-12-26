@@ -17,6 +17,7 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { Building2, Compass, FileText, Globe, Plus, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
+import { isWindowsDeviceName } from '@nexgile/shared/slash-commands/command-names'
 import { EntityList, type EntityListGroup } from '@/components/ui/entity-list'
 import { EntityRow } from '@/components/ui/entity-row'
 import { EntityListEmptyScreen } from '@/components/ui/entity-list-empty'
@@ -225,7 +226,9 @@ function NewSteeringFileDialog({
   const nameInvalid = trimmedName.length > 0 && !isValidSteeringName(trimmedName)
   const missingPattern = inclusion === 'fileMatch' && !pattern.trim()
   const missingDescription = inclusion === 'auto' && !description.trim()
-  const canCreate = !!trimmedName && !nameInvalid && !missingPattern && !missingDescription && !saving
+  // `con.md` could not be checked out on Windows
+  const nameDevice = isWindowsDeviceName(trimmedName)
+  const canCreate = !!trimmedName && !nameInvalid && !nameDevice && !missingPattern && !missingDescription && !saving
 
   const handleCreate = async () => {
     if (!canCreate) return
@@ -273,10 +276,11 @@ function NewSteeringFileDialog({
               onChange={(e) => setName(e.target.value)}
               placeholder="api-style"
               aria-label={t('steering.field.name')}
-              aria-invalid={nameInvalid || undefined}
+              aria-invalid={nameInvalid || nameDevice || undefined}
               autoFocus
             />
             {nameInvalid && <span className="text-destructive">{t('steering.invalidName')}</span>}
+            {nameDevice && <span className="text-destructive">{t('steering.nameDevice', { name: trimmedName })}</span>}
           </label>
           <label className="flex flex-col gap-1 text-label-sm text-secondary">
             {t('steering.field.inclusion')}

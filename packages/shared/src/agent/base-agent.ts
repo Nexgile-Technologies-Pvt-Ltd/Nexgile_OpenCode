@@ -1440,7 +1440,11 @@ export abstract class BaseAgent implements AgentBackend {
   /** The `<custom_agent>` context block for this turn, or null. */
   protected getCustomAgentContext(): string | null {
     if (!this.getCustomAgentId()) return null;
-    return formatCustomAgentContext(this.resolveCustomAgent(), this.getNexgileProjectRoot());
+    const projectRoot = this.getNexgileProjectRoot();
+    const ignoreChecker = this.getAgentIgnoreChecker();
+    return formatCustomAgentContext(this.resolveCustomAgent(), projectRoot, ignoreChecker
+      ? { isIgnored: (relativePath) => ignoreChecker.isIgnored(relativePath, { cwd: projectRoot }) }
+      : {});
   }
 
   /**

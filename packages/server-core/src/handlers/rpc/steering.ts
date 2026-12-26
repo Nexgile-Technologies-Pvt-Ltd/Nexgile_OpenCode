@@ -72,7 +72,7 @@ export function registerSteeringHandlers(server: RpcServer, deps: HandlerDeps): 
     if (!file) return null
     // #[[file:]] / #[[folder:]] references, so the page can show which ones resolve (E6-3)
     const isIgnored = await projectIgnoreFilter(workspace.rootPath, dirs.projectRoot)
-    return { ...file, references: findSteeringReferences(file.body, dirs.projectRoot, isIgnored) }
+    return { ...file, references: findSteeringReferences(file.body, dirs.projectRoot, { isIgnored, anywhere: file.scope !== 'workspace' }) }
   })
 
   server.handle(RPC_CHANNELS.steering.CREATE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, input: SteeringFileInput): Promise<SteeringFile> => {
@@ -98,7 +98,7 @@ export function registerSteeringHandlers(server: RpcServer, deps: HandlerDeps): 
     log?.info(`STEERING_SAVE: ${scope} ${saved.name}`)
     broadcastChanged(workspace.id)
     const isIgnored = await projectIgnoreFilter(workspace.rootPath, dirs.projectRoot)
-    return { ...saved, references: findSteeringReferences(saved.body, dirs.projectRoot, isIgnored) }
+    return { ...saved, references: findSteeringReferences(saved.body, dirs.projectRoot, { isIgnored, anywhere: saved.scope !== 'workspace' }) }
   })
 
   server.handle(RPC_CHANNELS.steering.DELETE, async (_ctx, workspaceId: string, workingDirectory: string | null | undefined, scope: SteeringScope, name: string): Promise<void> => {
