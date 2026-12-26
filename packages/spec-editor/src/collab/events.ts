@@ -14,6 +14,11 @@
  *   times (the page, approvals, comments, versions), and with the notifications stream and an agent chat's answer that
  *   made six open requests to one host: Chrome's limit over HTTP/1.1, so the chat's Cancel was queued and never sent.
  *   A subscriber that resumes from its own `lastEventId` keeps a stream of its own.
+ * - Only a page that somebody sees holds a stream. The limit of six open requests counts for all tabs of a browser
+ *   together: with six tabs of the Specs area open, every further page and click waited for good. So a tab that stays
+ *   hidden for `HIDDEN_CLOSE_MS` closes its stream, one that was opened in the background makes none, and when the tab is
+ *   shown the stream resumes from the last event seen. Its subscribers hear `reconnecting` and then `open`, as after any
+ *   other drop, and read again what they show.
  */
 import { backoffDelay } from './backoff.ts'
 
@@ -41,6 +46,15 @@ export interface EventSourceLike {
 
 export type EventSourceFactory = new (url: string, init: { withCredentials: boolean }) => EventSourceLike
 
+/** Whether somebody sees the page, and when that changes (the browser's `document`; tests pass a fake). */
+export interface PageVisibility {
+  hidden(): boolean
+  onChange(listener: () => void): () => void
+}
+
+/** How long a tab may be hidden before its stream is closed: a look at another tab and back changes nothing. */
+export const HIDDEN_CLOSE_MS = 5_000
+
 export interface SubscribeProjectEventsOptions {
   /** The API's origin (default: the page's own, a relative URL). */
   baseUrl?: string
@@ -57,6 +71,21 @@ export interface SubscribeProjectEventsOptions {
   /** Backoff between new connections after an error (default 1 s to 30 s, with jitter). */
   backoff?: { minMs: number; maxMs: number }
   random?: () => number
+  /** Default: `globalThis.document`; without one the page counts as seen. */
+  visibility?: PageVisibility
+  /** Default `HIDDEN_CLOSE_MS`. */
+  hiddenCloseMs?: number
+}
+
+function documentVisibility(): PageVisibility {
+  const doc = (globalThis as { document?: { visibilityState?: string; addEventListener(type: string, listener: () => void): void; removeEventListener(type: string, listener: () => void): void } }).document
+  return {
+    hidden: () => doc?.visibilityState === 'hidden',
+    onChange(listener) {
+      doc?.addEventListener('visibilitychange', listener)
+      return () => doc?.removeEventListener('visibilitychange', listener)
+    },
+  }
 }
 
 const CLOSED = 2
@@ -106,15 +135,22 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
   let timer: ReturnType<typeof setTimeout> | null = null
   let attempt = 0
   let stopped = false
+  const visibility = opts.visibility ?? documentVisibility()
+  let hiding: ReturnType<typeof setTimeout> | null = null
+  /** No stream, because nobody sees the page. */
+  let asleep = visibility.hidden()
+  /** Events may have been missed since the page read what it shows. */
+  let missed = asleep
 
   const connect = () => {
     timer = null
     if (stopped) return
-    to.onStatus(attempt === 0 ? 'connecting' : 'reconnecting')
+    to.onStatus(attempt === 0 && !missed ? 'connecting' : 'reconnecting')
     const es = new ES(projectEventsUrl(opts.baseUrl ?? '', orgId, projectId, lastId), { withCredentials: true })
     source = es
     es.onopen = () => {
       attempt = 0
+      missed = false
       to.onStatus('open')
     }
     es.onmessage = (m) => {
@@ -135,11 +171,37 @@ function openStream(ES: EventSourceFactory, orgId: string, projectId: string, op
       to.onStatus('reconnecting')
     }
   }
-  connect()
+
+  const sleep = () => {
+    hiding = null
+    if (stopped || !visibility.hidden()) return
+    asleep = true
+    missed = true
+    if (timer) clearTimeout(timer)
+    timer = null
+    source?.close()
+    source = null
+  }
+  const offVisibility = visibility.onChange(() => {
+    if (visibility.hidden()) {
+      if (!asleep && !hiding) hiding = setTimeout(sleep, opts.hiddenCloseMs ?? HIDDEN_CLOSE_MS)
+      return
+    }
+    if (hiding) clearTimeout(hiding)
+    hiding = null
+    if (!asleep) return
+    asleep = false
+    connect()
+  })
+
+  if (asleep) to.onStatus('connecting')
+  else connect()
   return {
     close() {
       if (stopped) return
       stopped = true
+      offVisibility()
+      if (hiding) clearTimeout(hiding)
       if (timer) clearTimeout(timer)
       source?.close()
       source = null

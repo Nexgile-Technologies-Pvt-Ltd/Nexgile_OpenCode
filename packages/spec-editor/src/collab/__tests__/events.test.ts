@@ -231,6 +231,98 @@ describe('one stream per project on a page (SAG-09 follow-up: six open requests 
   })
 })
 
+describe('a tab nobody sees holds no stream (six open tabs took all six connections a browser gives one host over HTTP/1.1)', () => {
+  const tab = (state: 'visible' | 'hidden') => {
+    const listeners = new Set<() => void>()
+    return {
+      listeners,
+      hidden: () => state === 'hidden',
+      onChange: (l: () => void) => {
+        listeners.add(l)
+        return () => void listeners.delete(l)
+      },
+      turn: (to: 'visible' | 'hidden') => {
+        state = to
+        for (const l of [...listeners]) l()
+      },
+    }
+  }
+  const openNow = () => FakeEventSource.made.filter((e) => !e.closed)
+
+  test('a hidden tab closes its stream after a while; shown again, it resumes from the last event and its pages read again', async () => {
+    FakeEventSource.made = []
+    const seen: string[] = []
+    const statuses: ProjectEventsStatus[] = []
+    const visibility = tab('visible')
+    const sub = subscribeProjectEvents(ORG, PROJECT, (e) => seen.push(e.id), { EventSource: FakeEventSource, visibility, hiddenCloseMs: 20, onStatus: (s) => statuses.push(s) })
+    const first = FakeEventSource.made[0] as FakeEventSource
+    first.open()
+    first.send(JSON.stringify(event('41')))
+    visibility.turn('hidden')
+    expect(openNow()).toHaveLength(1)
+    await tick(40)
+    expect(openNow()).toHaveLength(0)
+    visibility.turn('visible')
+    expect(openNow().map((e) => e.url)).toEqual([`/api/v1/orgs/${ORG}/spec-projects/${PROJECT}/events?lastEventId=41`])
+    const second = openNow()[0] as FakeEventSource
+    second.open()
+    second.send(JSON.stringify(event('42')))
+    expect(seen).toEqual(['41', '42'])
+    expect(statuses).toEqual(['connecting', 'open', 'reconnecting', 'open'])
+    sub.close()
+    expect(openNow()).toHaveLength(0)
+    expect(visibility.listeners.size).toBe(0)
+  })
+
+  test('a look at another tab and back keeps the stream', async () => {
+    FakeEventSource.made = []
+    const visibility = tab('visible')
+    const sub = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, visibility, hiddenCloseMs: 20 })
+    visibility.turn('hidden')
+    visibility.turn('visible')
+    await tick(40)
+    expect(FakeEventSource.made).toHaveLength(1)
+    expect(openNow()).toHaveLength(1)
+    sub.close()
+  })
+
+  test('a tab opened in the background makes its first stream when it is shown, and its pages read what they missed', () => {
+    FakeEventSource.made = []
+    const statuses: ProjectEventsStatus[] = []
+    const later: ProjectEventsStatus[] = []
+    const visibility = tab('hidden')
+    const sub = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, visibility, onStatus: (s) => statuses.push(s) })
+    const subLater = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, visibility, onStatus: (s) => later.push(s) })
+    expect(FakeEventSource.made).toHaveLength(0)
+    visibility.turn('visible')
+    expect(FakeEventSource.made).toHaveLength(1)
+    ;(FakeEventSource.made[0] as FakeEventSource).open()
+    expect(statuses).toEqual(['connecting', 'reconnecting', 'open'])
+    expect(later).toEqual(['connecting', 'reconnecting', 'open'])
+    sub.close()
+    subLater.close()
+    expect(openNow()).toHaveLength(0)
+  })
+
+  test('a hidden tab does not go on trying after an error answer, and a closed one opens nothing when it is shown', async () => {
+    FakeEventSource.made = []
+    const visibility = tab('visible')
+    const sub = subscribeProjectEvents(ORG, PROJECT, () => undefined, { EventSource: FakeEventSource, visibility, hiddenCloseMs: 5, backoff: { minMs: 30, maxMs: 30 }, random: () => 0 })
+    ;(FakeEventSource.made[0] as FakeEventSource).fail()
+    visibility.turn('hidden')
+    await tick(60)
+    expect(FakeEventSource.made).toHaveLength(1)
+    visibility.turn('visible')
+    expect(FakeEventSource.made).toHaveLength(2)
+    visibility.turn('hidden')
+    sub.close()
+    await tick(20)
+    visibility.turn('visible')
+    expect(FakeEventSource.made).toHaveLength(2)
+    expect(openNow()).toHaveLength(0)
+  })
+})
+
 describe('parseProjectEvent and projectEventsUrl', () => {
   test('an event has string fields and a decimal id; documentId is optional', () => {
     expect(parseProjectEvent(JSON.stringify(event('1')))).toEqual(event('1'))

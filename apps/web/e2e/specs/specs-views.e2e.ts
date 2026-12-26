@@ -11,6 +11,8 @@
  *   2 s; with the API answering 503 the cell goes back and "Your change was not saved" offers Try again, which saves
  *   it once the API answers again; Blocked asks for its reason; a dropped stream says "Live updates paused" and the
  *   rows catch up when it is back.
+ * - Eight tabs of one person: a browser has six connections to one host over HTTP/1.1, and an open event stream holds
+ *   one. Every tab still loads, and one that was hidden shows what changed meanwhile as soon as it is shown.
  * - AC4 in the page: Shift+click selects a range; one bulk change sets assignee and priority on all of them; when one
  *   was changed meanwhile nothing changes and its key is named.
  * - AC10: "My work" lists the person's open items of every project they can view, with the project's heading, and none
@@ -431,6 +433,38 @@ test('live updates and failed writes: another browser within 2 s; a 503 puts the
   await page.unroute(stream)
   await expect(page.locator('[data-live-paused]')).toHaveCount(0, { timeout: 45_000 })
   await expect(row(page, 'LV-1')).toContainText('Alpha, renamed while away', { timeout: 10_000 })
+})
+
+test('eight open tabs: each still loads, since a hidden one holds no event stream; shown again, it has what changed meanwhile', async ({ browser, page, specsTeam }) => {
+  test.setTimeout(180_000)
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Tabs', key: 'TB' })
+  await createItems(team, project.id, [{ title: 'Alpha', status: 'ready' }, { title: 'Beta', status: 'ready' }])
+  // Playwright shows every tab of a context at once, a person's browser shows one: the page is told that it was hidden
+  const show = (tab: Page, state: 'visible' | 'hidden') =>
+    tab.evaluate((to) => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => to })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, state)
+  const tabs: Page[] = [page]
+  await open(page, itemsPath(team, 'TB'), rows(page).first())
+  for (let i = 1; i < 8; i++) {
+    await show(tabs.at(-1)!, 'hidden')
+    const tab = await page.context().newPage()
+    tabs.push(tab)
+    await open(tab, itemsPath(team, 'TB'), rows(tab).first())
+    await expect(rows(tab)).toHaveCount(2)
+  }
+
+  // the first tab, hidden since the start, missed this one; it reads it when it is shown, and it can still be used
+  await clientOf(team).call('specs.workItems.update', { params: { orgId: team.orgId, key: 'TB-1' }, body: { title: 'Alpha, renamed while hidden', version: (await itemOf(team, 'TB-1')).version } })
+  await expect(row(tabs.at(-1)!, 'TB-1')).toContainText('renamed while hidden', { timeout: 5_000 })
+  await show(tabs.at(-1)!, 'hidden')
+  await show(page, 'visible')
+  await expect(row(page, 'TB-1')).toContainText('renamed while hidden', { timeout: 10_000 })
+  await cell(page, 'TB-2', 'priority').selectOption('high')
+  await expect.poll(async () => (await itemOf(team, 'TB-2')).priority, { timeout: 10_000 }).toBe('high')
+  for (const tab of tabs.slice(1)) await tab.close()
 })
 
 test('AC4 in the page: Shift+click selects a range, one change sets assignee and priority on all; a stale one changes nothing and is named', async ({ browser, page, specsTeam, consoleGuard }) => {

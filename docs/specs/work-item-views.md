@@ -75,7 +75,8 @@ signing in again shows the same rows. A part of a link that can no longer be rea
   them all at once (see "Changing many items at once").
 - **Live updates**: other people's changes appear within a couple of seconds, in their place (a row that no longer
   matches the filters leaves; one that now does comes in). When the connection drops, the page says **Live updates
-  paused** and reads the rows again once it is back.
+  paused** and reads the rows again once it is back. A browser tab that you do not look at gets no live updates; when you
+  come back to it, it reads what changed meanwhile.
 
 Viewers and Commenters see the same table without the edit controls and checkboxes.
 

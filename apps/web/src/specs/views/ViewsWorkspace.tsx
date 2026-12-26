@@ -58,6 +58,8 @@ import { isStatusId, statusChange, statusChoices } from '../items/statuses'
 
 /** How often "My work" reads its rows again (and on focus). */
 export const MY_WORK_REFRESH_MS = 60_000
+/** How long the stream is down before the page says so. */
+export const PAUSED_AFTER_MS = 1_000
 
 const ALL_EDITS: ReadonlySet<CellEdit> = new Set(['status', 'priority', 'type', 'assignee', 'phase', 'labels', 'startDate', 'dueDate'])
 /** "My work" edits what belongs to the item itself (people and phases are each project's). */
@@ -379,6 +381,12 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
       if (batch.phases || batch.reload) latest.current.onPhasesChanged?.()
     })
     let dropped = false
+    // The tab that was hidden has no stream and opens one when it is shown again: a moment later nothing is paused
+    let telling: ReturnType<typeof setTimeout> | null = null
+    const quiet = () => {
+      if (telling) clearTimeout(telling)
+      telling = null
+    }
     const stop = onProjectEvent(
       org.orgId,
       projectId,
@@ -397,14 +405,16 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
         if (status === 'open') {
           if (dropped) batcher.reload()
           dropped = false
+          quiet()
           setPaused(false)
         } else if (status === 'reconnecting' || status === 'closed') {
           dropped = true
-          setPaused(true)
+          telling ??= setTimeout(() => setPaused(true), PAUSED_AFTER_MS)
         }
       },
     )
     return () => {
+      quiet()
       batcher.stop()
       stop()
     }
