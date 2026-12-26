@@ -171,6 +171,8 @@ test.describe('shell pages at each width', () => {
 
   test('signed in: every page of the shell fits, with its primary button in the window', async ({ page, org, consoleGuard }) => {
     test.setTimeout(600_000)
+    // The pages that name no organisation show the one that the shared session used last. It may be another worker's, deleted meanwhile
+    consoleGuard.allow(new RegExp(`/api/v1/orgs/(?!${org.id})[0-9a-f-]{36}/flags$`))
     const pages: ShellPage[] = [
       { path: '/orgs/new', primary: en('web.orgs.create.submit') },
       { path: '/account/profile' },

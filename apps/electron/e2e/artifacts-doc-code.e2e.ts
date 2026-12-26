@@ -178,7 +178,7 @@ test('ART-17: the agent makes a doc and a code artifact; the doc opens fast with
   // The code: highlighted, then 2,000 lines scroll with no long task over 50 ms
   await openArtifact(window, code.id, '[data-artifact-code][data-highlighted="true"]')
   await expect(content.locator('.artifact-code-language')).toHaveText('bash')
-  await expect(content.getByText('2000 lines')).toBeVisible()
+  await expect(content.getByText('2,000 lines')).toBeVisible()
   const longTasks = await content.evaluate(async (box) => {
     const seen: number[] = []
     const observer = new PerformanceObserver(list => { for (const entry of list.getEntries()) seen.push(Math.round(entry.duration)) })

@@ -101,12 +101,22 @@ test('no answer comes: when nothing arrived the dialog stays and says so, and wh
   await bench.tell('refuses', { invoiceId: 'INV-delta' })
   const page = await open(bench, context, 'delta', runId)
   let isLost = true
+  let isSent = false
   await page.route('**/retry-step', async (route) => {
+    isSent = true
     if (!isLost) await route.fetch()
     await route.abort()
   })
+  // the page asks at once what holds. A slow computer that draws both answers together never shows the sentence of the time between them
+  const asked = Promise.withResolvers<void>()
+  await page.route(`**/api/v1/areas/delta/runs/${runId}`, async (route) => {
+    if (isSent) await asked.promise
+    await route.continue()
+  })
   await tryAgain(page, 'It is back')
   await expect(dialog(page).getByRole('alert')).toContainText('nobody knows whether the step runs again')
+  asked.resolve()
+  await expect(dialog(page).getByRole('alert')).toContainText('it was not done')
   await expect(dialog(page).getByLabel('Why?')).toHaveValue('It is back')
   await expect(state(page)).toHaveText('Failed')
   isLost = false
