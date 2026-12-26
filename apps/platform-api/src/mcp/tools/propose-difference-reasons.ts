@@ -69,7 +69,7 @@ export const proposeDifferenceReasonsTool = defineSpecsTool('propose_difference_
         const groups = d.groups.map((g) => `${g.name ?? 'no group'} ${g.rows}`).join(', ')
         return `- ${oneLine(d.field)}: ${oneLine(d.what)}. ${many(d.cases, 'case')} on ${d.lastDay} (${groups}). difference ${d.difference}${d.note ? `. Note: ${oneLine(d.note)}` : ''}${d.suggested ? `. Suggested: ${d.suggested.state}, ${oneLine(d.suggested.reason)}` : ''}`
       }),
-      ...(expected.length > 0 ? ['', 'Expected differences, with the reasons people gave:', ...expected.map((r) => `- ${oneLine(r.field)}: ${oneLine(r.when)}${r.groups ? ` (only ${r.groups.map(oneLine).join(', ')})` : ''}${r.until ? `, until ${r.until}` : ''}: ${oneLine(r.reason)}`)] : []),
+      ...(expected.length > 0 ? ['', 'Expected differences, with the reasons people gave. None of them covered a difference above, so where one is about the same field, look at what does not fit it:', ...expected.map((r) => `- ${oneLine(r.field)}: ${oneLine(r.when)}${r.groups ? ` (only ${r.groups.map(oneLine).join(', ')})` : ''}${r.until ? `, until ${r.until}` : ''}: ${oneLine(r.reason)}`)] : []),
     ].map(escapeUntrustedData),
     '</untrusted_run_differences>',
     ...(done ? [] : [url]),
