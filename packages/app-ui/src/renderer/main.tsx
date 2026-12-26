@@ -4,9 +4,12 @@
 // import('./AppRoot') resolves to the module already loaded.
 import './AppRoot'
 import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
+import { installInputMethodKeys } from '@nexgile/ui/input-method'
 import { mountApp } from './mount'
 import { createDesktopHost } from './host/desktop'
 
 // A button is locked while its press is answered; who works with the keyboard goes on from it afterwards
 installFocusAfterLock()
+// The Enter that picks a Japanese, Chinese or Korean word is not the one that saves a field
+installInputMethodKeys()
 void mountApp(createDesktopHost(), document.getElementById('root')!)

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { hashTrigger, isInputMethodKey, mentionTrigger, slashTrigger } from '../menu-trigger'
+import { hashTrigger, mentionTrigger, slashTrigger } from '../menu-trigger'
 
 describe('what is searched after @, # and /', () => {
   test('a name in any script', () => {
@@ -38,10 +38,4 @@ describe('what is searched after @, # and /', () => {
     expect(hashTrigger('fix #2fa')).toEqual({ start: 4, query: '2fa' })
     expect(hashTrigger('a#b')).toBeNull()
   })
-})
-
-test('Enter that chooses a Chinese character is not the menu\'s', () => {
-  expect(isInputMethodKey({ isComposing: true, keyCode: 13 })).toBe(true)
-  expect(isInputMethodKey({ isComposing: false, keyCode: 229 })).toBe(true)
-  expect(isInputMethodKey({ isComposing: false, keyCode: 13 })).toBe(false)
 })

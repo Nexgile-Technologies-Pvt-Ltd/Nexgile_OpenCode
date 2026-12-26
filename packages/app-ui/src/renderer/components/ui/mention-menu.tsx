@@ -16,7 +16,8 @@ import {
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
 import { answersFor, fileItems, filterSections, type FileAnswer } from './mention-search'
-import { isInputMethodKey, mentionTrigger } from './menu-trigger'
+import { isInputMethodKey } from '@nexgile/ui/input-method'
+import { mentionTrigger } from './menu-trigger'
 import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 
 // ============================================================================

@@ -56,6 +56,12 @@ Nexgile is in English. Chrome's and Edge's own "Translate to …" can be used on
 the page is translated again, and the page goes on working (`apps/web/src/translated-page.ts`). Documents and code in an
 editor are left as they were written, so a translation never becomes part of them.
 
+## Japanese, Chinese, Korean
+
+A name, a comment or a message can be written with an input method, on the web and in the desktop app. While it is open,
+Enter, the arrow keys and Escape are its own: Enter picks the word and saves or sends nothing. The next Enter does what
+the field does (`packages/ui/src/lib/input-method.ts`).
+
 ## Printing
 
 Ctrl+P (⌘P), or "Save as PDF" in the browser's print window, puts a page of Specs or of the settings on paper as a whole:

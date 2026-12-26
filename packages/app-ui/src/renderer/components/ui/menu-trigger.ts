@@ -57,8 +57,3 @@ export function slashTrigger(textBeforeCursor: string): { start: number; query: 
   const query = SLASH.exec(textBeforeCursor)?.[1]
   return query === undefined ? null : { start: textBeforeCursor.length - query.length - 1, query }
 }
-
-/** A key that belongs to an input method (choosing Chinese characters, say), not to the menu under it. */
-export function isInputMethodKey(event: Pick<KeyboardEvent, 'isComposing' | 'keyCode'>): boolean {
-  return event.isComposing || event.keyCode === 229
-}

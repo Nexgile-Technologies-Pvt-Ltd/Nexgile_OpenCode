@@ -7,7 +7,8 @@ import { LabelIcon } from './label-icon'
 import { extractLabelId, flattenLabels, type LabelConfig } from '@nexgile/shared/labels'
 import { createLabelMenuItems, filterItems, segmentScore, type LabelMenuItem } from './label-menu-utils'
 import { mentionTextFor, type MentionItemType } from './mention-menu'
-import { hashTrigger, isInputMethodKey } from './menu-trigger'
+import { isInputMethodKey } from '@nexgile/ui/input-method'
+import { hashTrigger } from './menu-trigger'
 import { getStatusIconStyle, type SessionStatus } from '@/config/session-status-config'
 import {
   INLINE_MENU_ITEM,

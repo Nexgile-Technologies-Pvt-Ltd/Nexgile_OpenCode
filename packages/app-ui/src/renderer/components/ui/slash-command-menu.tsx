@@ -16,7 +16,8 @@ import {
   INLINE_MENU_SURFACE,
 } from './inline-menu-styles'
 import { Kbd, KbdGroup } from './kbd'
-import { isInputMethodKey, slashTrigger } from './menu-trigger'
+import { isInputMethodKey } from '@nexgile/ui/input-method'
+import { slashTrigger } from './menu-trigger'
 import { DEFAULT_PERMISSION_MODES, PERMISSION_MODE_CONFIG, PERMISSION_MODE_ORDER, isPermissionMode, type PermissionMode } from '@nexgile/shared/agent/modes'
 import { permissionLevelLabelKey } from '../../lib/permission-labels'
 import { EDITOR_SLASH_COMMANDS, PROMPT_SLASH_COMMANDS, isCommandNameSteeringCannotTake, type EditorCommandId, type PromptCommandId } from '@nexgile/shared/slash-commands'

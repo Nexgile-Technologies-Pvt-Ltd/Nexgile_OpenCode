@@ -33,7 +33,7 @@ import {
 } from './inline-menu-styles'
 import { inlineMenuBox, inlineMenuPosition, type InlineMenuPosition } from './inline-menu-position'
 import type { InlineContextProviderItem } from './label-menu'
-import { isInputMethodKey } from './menu-trigger'
+import { isInputMethodKey } from '@nexgile/ui/input-method'
 
 const CONTEXT_MENU_WIDTH = 360
 
