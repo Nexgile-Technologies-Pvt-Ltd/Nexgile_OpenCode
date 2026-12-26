@@ -19,7 +19,7 @@ import { signedInRequestContext } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
 import { en } from './support/session-checks.ts'
-import { asOwner, createReadyWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { asOwner, createReadyWorkspace, createSettledWorkspace, deleteWorkspaces } from './support/workspace.ts'
 import { holds } from './support/waits.ts'
 
 const settings = (org: TestOrg) => `/o/${org.slug}/settings/workspaces`
@@ -29,7 +29,7 @@ const entry = (page: Page, userId: string) => accessDialog(page).locator(`[data-
 const workspaceAddress = (org: TestOrg, workspaceId: string, route: string) => `/o/${org.slug}/agents/w/${workspaceId}?route=${encodeURIComponent(route)}`
 
 async function createWorkspace(org: TestOrg, installed: InstalledApp, name = 'hello-world'): Promise<Workspace> {
-  return asOwner(org, async client => (await client.call('workspaces.create', { params: { orgId: org.id }, body: { name, repositoryIds: [installed.repositories[0]!.id] } })).workspace)
+  return createSettledWorkspace(org, { name, repositoryIds: [installed.repositories[0]!.id] })
 }
 
 /** The workspace's access list on the server: user id → role. */
