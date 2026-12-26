@@ -139,6 +139,13 @@ test('item 14: the Specs panel keeps its own folder when the focused chat has no
   await expect(specs.locator('[data-spec-name="checkout"]')).toBeVisible()
   await expect(folderName).toHaveText('shop')
 
+  // A page loaded again on a spec has no focused chat: it opens the same spec, not "Spec not found"
+  await specs.locator('[data-spec-name="checkout"]').click()
+  await expect(window.getByRole('paragraph').filter({ hasText: 'Pay for the cart.' })).toBeVisible()
+  await window.reload()
+  await expect(window.getByRole('paragraph').filter({ hasText: 'Pay for the cart.' })).toBeVisible({ timeout: 30_000 })
+  await expect(folderName).toHaveText('shop')
+
   // Pick another folder in the panel: it stays there, whatever chat is focused
   await pickFolder(otherDir)
   await window.getByRole('button', { name: 'Change the folder these specs come from' }).click()

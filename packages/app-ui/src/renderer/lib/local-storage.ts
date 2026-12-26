@@ -53,6 +53,8 @@ export const KEYS = {
   recentWorkingDirs: 'recent-working-dirs',
   // Folder chosen in the Specs navigator (workspace-scoped via suffix); unset = follow the focused chat
   specsFolder: 'specs-folder',
+  // The last focused chat's folder, which the Specs navigator shows without a focused chat (workspace-scoped)
+  specsLastChatFolder: 'specs-last-chat-folder',
 
   // TurnCard expansion state (persisted across session switches)
   turnCardExpansion: 'turncard-expansion',

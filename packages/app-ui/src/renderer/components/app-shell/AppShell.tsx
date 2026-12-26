@@ -1569,18 +1569,20 @@ function AppShellContent({
   useSpecs(activeWorkspaceId, selectedChat?.workingDirectory)
   // The Specs navigator keeps a folder of its own: the one picked in the panel, else the focused
   // chat's, else the last chat folder seen (QA: a chat without a folder emptied the panel)
-  const specsFolder = useSpecsFolder(activeWorkspaceId, selectedChat?.workingDirectory)
+  // (it remembers that folder for the workspace, so a chat of the workspace just left does not count)
+  const specsFolder = useSpecsFolder(activeWorkspaceId, selectedChat?.workspaceId === activeWorkspaceId ? selectedChat?.workingDirectory : undefined)
   const specsWorkingDirectory = specsFolder.folder
   const specsState = useSpecsList(isSpecsNavigation(navState) ? activeWorkspaceId : null, specsWorkingDirectory)
-  // A folder picked in the panel that is gone (a finished thread's): say so and follow the chat again, instead of
-  // showing the default folder's specs under its name
-  const chosenFolderGone = specsFolder.source === 'chosen' && specsState.missingFolder === specsFolder.folder ? specsFolder.folder : undefined
-  const chooseSpecsFolder = specsFolder.choose
+  // A remembered folder that is gone (a finished thread's): follow the chat again, instead of showing the default
+  // folder's specs under its name, and say so for one picked in the panel
+  const specsFolderSource = specsFolder.source
+  const goneSpecsFolder = (specsFolderSource === 'chosen' || specsFolderSource === 'lastChat') && specsState.missingFolder === specsFolder.folder ? specsFolder.folder : undefined
+  const forgetSpecsFolder = specsFolder.forget
   useEffect(() => {
-    if (!chosenFolderGone) return
-    toast.error(t('specs.folder.gone', { folder: folderName(chosenFolderGone) }))
-    chooseSpecsFolder(null)
-  }, [chosenFolderGone, chooseSpecsFolder, t])
+    if (!goneSpecsFolder) return
+    if (specsFolderSource === 'chosen') toast.error(t('specs.folder.gone', { folder: folderName(goneSpecsFolder) }))
+    forgetSpecsFolder()
+  }, [goneSpecsFolder, specsFolderSource, forgetSpecsFolder, t])
   const specActions = useSpecActions(activeWorkspaceId, specsWorkingDirectory)
   const specsRecentFolders = React.useMemo(() => {
     if (!isSpecsNavigation(navState) || !activeWorkspaceId) return []

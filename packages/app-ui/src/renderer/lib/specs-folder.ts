@@ -7,7 +7,8 @@
  *
  *   1. the folder the user chose in the panel (remembered per workspace), else
  *   2. the focused chat's folder, else
- *   3. the last folder a focused chat had (a chat without a folder keeps the panel where it was), else
+ *   3. the last folder a focused chat had (remembered per workspace: a chat without a folder, and a page loaded
+ *      again, keep the panel where it was), else
  *   4. nothing: the server picks the workspace's default folder, or the workspace folder.
  */
 
