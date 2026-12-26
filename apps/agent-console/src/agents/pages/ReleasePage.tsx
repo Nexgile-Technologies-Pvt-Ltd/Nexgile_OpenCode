@@ -73,8 +73,12 @@ export function ReleasePage({ area, me, id }: { area: AreaOfMe; me: { id: string
             </div>
           )}
           <Section title={t(release.isActive ? 'agents.changes.ofActive' : 'agents.changes')}>
-            {/* another comparison as soon as another one is active */}
-            <Comparison key={active?.id} area={area.id} release={id} from={release.isActive ? undefined : active?.id} />
+            {/* a comparison takes the Runtime seconds: it waits until it is known which one is active, and another one comes only when that changes */}
+            {release.isActive || others.data || others.error ? (
+              <Comparison key={release.isActive ? 'the one before' : active?.id} area={area.id} release={id} from={release.isActive ? undefined : active?.id} />
+            ) : (
+              <KnownPart known={others}>{null}</KnownPart>
+            )}
           </Section>
           {release.tests?.result != null && <Report area={area.id} release={id} />}
           <p className="border-t border-subtle pt-4">

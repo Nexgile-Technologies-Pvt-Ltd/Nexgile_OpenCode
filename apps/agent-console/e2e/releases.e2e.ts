@@ -65,6 +65,31 @@ test('a new limit is read before it is activated, open runs stay with the old on
   expect(((await (await page.request.get(`${at}?only=active`)).json()) as { releases: unknown[] }).releases).toMatchObject([{ id: first, before: { id: second }, activated: { reason: 'It was too much' } }])
 })
 
+test('the page of a release asks for its comparison once, whether it is the active one or not', async ({ context, bench }) => {
+  const { releaseId: first } = await bench.tell('bookings', { area: 'dale', limit: LIMIT('5000.00') })
+  const { releaseId: second } = await bench.tell('bookingRelease', { area: 'dale', limit: LIMIT('8000.00') })
+  const asked: string[] = []
+  context.on('request', (request) => {
+    const { pathname, search } = new URL(request.url())
+    if (pathname.endsWith('/changes')) asked.push(`${pathname.split('/').at(-2)}${search}`)
+  })
+  // the list that says which one is active comes last
+  await context.route(/\/releases\?only=active/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 700))
+    await route.continue()
+  })
+  const page = await open(bench, context, 'dale', `/${second}`)
+  await expect(region(page, 'What it does that the active one does not')).toContainText('Limit')
+  expect(asked).toEqual([`${second}?from=${first}`])
+  await page.goto(`${bench.address}/areas/dale/releases/${first}`)
+  const before = region(page, 'What it does that the one before did not')
+  await expect(before).toContainText('nothing to compare it with')
+  // the list is there now too
+  await page.waitForResponse(/\/releases\?only=active/)
+  await expect(before).toContainText('nothing to compare it with')
+  expect(asked.slice(1)).toEqual([first])
+})
+
 test('a release that only gives an action another name: the page says that what was paid before can be paid again', async ({ context, bench }) => {
   await bench.tell('bookings', { area: 'shed', limit: LIMIT('5000.00') })
   const { releaseId } = await bench.tell('bookingRelease', { area: 'shed', limit: LIMIT('5000.00'), action: 'pay-back' })
