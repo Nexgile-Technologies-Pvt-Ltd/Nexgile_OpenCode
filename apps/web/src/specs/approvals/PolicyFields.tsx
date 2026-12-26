@@ -29,7 +29,7 @@ const FAULT_KEYS: Record<StepFault, string> = {
   nameEmpty: 'specs.approvals.policy.steps.nameEmpty',
   nameTwice: 'specs.approvals.policy.steps.nameTwice',
   nameTooLong: 'specs.approvals.policy.steps.nameTooLong',
-  nameTurned: 'specs.errors.nameTurned',
+  nameTurned: 'specs.project.errors.nameTurned',
   nobody: 'specs.approvals.policy.steps.nobody',
   required: 'specs.approvals.policy.requiredFault',
 }
