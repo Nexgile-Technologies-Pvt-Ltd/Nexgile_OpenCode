@@ -9,6 +9,7 @@ import { ApiError } from '../../http/errors.ts'
 import { ChecksStopped, ChecksUnavailable, createThreadRunner, type RunnerWorker } from '../../specs/checks/runner.ts'
 import type { Proposed, ProposeTask } from '../assistant/propose.ts'
 import type { Compared, ComparisonTask } from '../comparison/compare.ts'
+import type { Shelved, ShelveTask } from '../store/shelve.ts'
 import { hasPlace, needPlace } from './places.ts'
 import { closePackageProcesses, packageProcesses, type PackageProcesses } from './pool.ts'
 import { runReading, type ReadingResult, type ReadingTask, type Texts } from './tasks.ts'
@@ -43,6 +44,8 @@ export interface PackageReading {
   pack(files: ReadonlyArray<{ path: string; content: string }>): Promise<Uint8Array>
   /** What the assistant proposed, over the newest version and checked, or null when the package is too large for it. */
   propose(task: ProposeTask): Promise<Proposed | null>
+  /** What somebody puts in the app store, or why it cannot be there. Null when the package is too large for it. */
+  shelve(task: ShelveTask): Promise<Shelved | null>
   close(): void
 }
 
@@ -108,6 +111,7 @@ export function createPackageReading({ timeoutMs = TIMEOUT_MS, createWorker = ()
       const changed = [...task.draft, ...task.changes].reduce((sum, [, content]) => sum + (content?.length ?? 0), 0)
       return run({ task: 'propose', ...task }, size(task.package) + changed, 'process')
     },
+    shelve: (task) => run({ task: 'shelve', ...task }, size(task.files), 'process'),
     close: () => threads.close(),
   }
 }

@@ -3,6 +3,7 @@ import { unreadableBecause, valueOfFile, type FileProblem } from '@nexgile/agent
 import { joinPackages, type JoinedPackage } from '@nexgile/agent-spec/merge'
 import { packPackage } from '@nexgile/agent-spec/release'
 import { propose, type Proposed, type ProposeTask } from '../assistant/propose.ts'
+import { shelve, type Shelved, type ShelveTask } from '../store/shelve.ts'
 import { compareVersions, type Compared, type ComparisonTask } from '../comparison/compare.ts'
 
 export type Texts = Array<[path: string, content: string]>
@@ -20,6 +21,8 @@ export type ReadingTask =
   | { task: 'pack'; files: Texts }
   /** What the assistant proposed, over the newest version and checked (STU-3). */
   | ({ task: 'propose' } & ProposeTask)
+  /** What somebody puts in the app store: checked, and without what must not be in it (#1775). */
+  | ({ task: 'shelve' } & ShelveTask)
 
 export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' }
   ? FileProblem[]
@@ -31,12 +34,14 @@ export type ReadingResult<T extends ReadingTask> = T extends { task: 'problems' 
         ? Uint8Array | null
         : T extends { task: 'propose' }
           ? Proposed
-          : Compared
+          : T extends { task: 'shelve' }
+            ? Shelved
+            : Compared
 
 const encoder = new TextEncoder()
 
 export function runReading<T extends ReadingTask>(task: T): ReadingResult<T>
-export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | Proposed | null {
+export function runReading(task: ReadingTask): FileProblem[] | unknown[] | JoinedPackage | Compared | Uint8Array | Proposed | Shelved | null {
   switch (task.task) {
     case 'problems':
       return task.files.flatMap(([path, content]) => unreadableBecause(path, encoder.encode(content)))
@@ -52,5 +57,7 @@ export function runReading(task: ReadingTask): FileProblem[] | unknown[] | Joine
     }
     case 'propose':
       return propose(task)
+    case 'shelve':
+      return shelve(task)
   }
 }

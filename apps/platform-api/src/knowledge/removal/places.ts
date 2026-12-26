@@ -424,6 +424,16 @@ export const SCANS: readonly Scan[] = [
     ).map(({ map, out, ...row }) => ({ ...row, text: [row.text, (map ?? []).map((entry): unknown => JSON.parse(entry))], old: [row.old, (out ?? []).map((entry): unknown => JSON.parse(entry))] })),
   },
   {
+    // #1775: what is in the app store is a copy, and stays when the project that it comes from changes
+    kind: 'studio_store',
+    tables: ['studio_store_versions'],
+    rows: 5,
+    read: (tx, after, limit) => tx.named('knowledge.places.studio_store')<ScanRow>`
+      select v.entry_id::text as id, v.entry_id::text as object, null::uuid as "projectId", null::uuid as "documentId",
+        jsonb_agg(jsonb_build_array(v.title, v.description, v.note, v.reason, v.summary, v.files::jsonb)) as text
+      from studio_store_versions v where v.org_id = ${tx.orgId} and v.entry_id > ${after}::uuid group by v.entry_id order by v.entry_id limit ${limit}`,
+  },
+  {
     kind: 'project_request',
     tables: ['project_requests'],
     rows: 200,

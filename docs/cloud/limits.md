@@ -1416,6 +1416,18 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `studio.signing.get` (GET /api/v1/orgs/:orgId/studio/signing) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.signing.setKey` (POST /api/v1/orgs/:orgId/studio/signing/key) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
 | `studio.signing.update` (PATCH /api/v1/orgs/:orgId/studio/signing) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | STU-8 |
+| `studio.store.bringBack` (POST /api/v1/orgs/:orgId/studio/store/:entryId/bring-back) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.store.compare` (GET /api/v1/orgs/:orgId/studio/store/:entryId/compare) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.store.decide` (POST /api/v1/orgs/:orgId/studio/store/:entryId/versions/:number/decide) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.store.delete` (DELETE /api/v1/orgs/:orgId/studio/store/:entryId) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.store.list` (GET /api/v1/orgs/:orgId/studio/store) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.store.origin` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/store) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.store.package` (GET /api/v1/orgs/:orgId/studio/store/:entryId/versions/:number/package) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.store.putIn` (POST /api/v1/orgs/:orgId/studio/store) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.store.take` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/store/take) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.store.takeBack` (DELETE /api/v1/orgs/:orgId/studio/store/:entryId/versions/:number) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.store.use` (POST /api/v1/orgs/:orgId/studio/store/use) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
+| `studio.store.withdraw` (POST /api/v1/orgs/:orgId/studio/store/:entryId/withdraw) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | #1775 |
 | `studio.tests.cases` (GET /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/cases) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.createSet` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
 | `studio.tests.decide` (POST /api/v1/orgs/:orgId/studio/projects/:projectId/tests/sets/:setId/cases/:caseId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | EVL-4 |
@@ -2511,6 +2523,11 @@ STU-2: projects, and the packages of agents in them. STU-3: the assistant that w
 | Test reports of a project that are kept | project | 20 | — | the oldest one that belongs to no release goes | STU-8 |
 | Sign-in before a person approves or signs a release, makes a signing key or allows an exception | person | not older than 15 minutes | — | 401 `reauth_required` | STU-8 |
 | Days that a test report counts at most, when an organisation says so, and that an exception from a rule of the tests lasts | organisation; exception | 1 to 3,650; 366 | — | 400 `validation_failed` | STU-8 |
+| Projects in the app store, those that were taken out too | organisation | 200 | — | 422 `limit_reached` (`details.limit`: `studio_store_entries`) | #1775 |
+| What all versions in the app store have together | organisation | 500 MiB | — | 422 `limit_reached` (`details.limit`: `studio_store_bytes`) | #1775 |
+| Approved versions of a project in the app store that are kept | project in the store | 30 | — | the oldest one goes. What was made from it stays, and nobody can compare it with a newer one | #1775 |
+| Characters of what is new in a version of the app store, and of the reason of a refusal | version | 2,000 and 1,000 | — | 400 `validation_failed` | #1775 |
+| Places in the files that a refusal of the app store names | answer | 100 | — | the answer counts all of them | #1775 |
 | Models that work on the same input side by side | request | 4 | — | 400 `validation_failed` | STU-10 |
 | Tries in the list | project | 50 | — | the newest ones are there, and the page says that there are more | STU-10 |
 | What people say to a try while it runs, and one answer | try | 100 and 1 MiB | — | 422 `limit_reached` (`details.limit`: `studio_try_answers` or `studio_try_answer_bytes`) | STU-10 |

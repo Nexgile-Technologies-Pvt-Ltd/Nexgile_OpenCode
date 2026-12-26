@@ -180,6 +180,7 @@ import {
   STUDIO_PROJECT_LIMITS,
   STUDIO_RELEASE_LIMITS,
   STUDIO_RUNTIME_LIMITS,
+  STUDIO_STORE_LIMITS,
   STUDIO_TEST_RUNTIME_LIMITS,
   FIGMA_LIMITS,
   PUBLISHING_LIMITS,
@@ -493,6 +494,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['studio.git.*', 'STU-11'],
   ['studio.home.get', 'STU-1'],
   ['studio.map.*', 'ONT-6'],
+  ['studio.store.*', '#1775'],
   ['studio.tests.*', 'EVL-4'],
   ['studio.tries.*', 'STU-10'],
   ['studio.releases.*', 'STU-8'],
@@ -1789,6 +1791,7 @@ function studioArea(): LimitArea {
   const t = STUDIO_TESTS_LIMITS
   const a = STUDIO_ASSISTANT_LIMITS
   const e = STUDIO_RELEASE_LIMITS
+  const o = STUDIO_STORE_LIMITS
   const row = (what: string, key: string, limit: string, over: string): Limit => ({ what, key, limit, window: '—', over, owner: 'STU-2' })
   const reached = (limit: string) => `422 \`limit_reached\` (\`details.limit\`: ${code(limit)})`
   const files = '400 `validation_failed` naming each file'
@@ -1833,6 +1836,11 @@ function studioArea(): LimitArea {
       { what: 'Test reports of a project that are kept', key: 'project', limit: num(e.reports), window: '—', over: 'the oldest one that belongs to no release goes', owner: 'STU-8' },
       { what: 'Sign-in before a person approves or signs a release, makes a signing key or allows an exception', key: 'person', limit: `not older than ${num(e.recentMinutes)} minutes`, window: '—', over: '401 `reauth_required`', owner: 'STU-8' },
       { what: 'Days that a test report counts at most, when an organisation says so, and that an exception from a rule of the tests lasts', key: 'organisation; exception', limit: `1 to ${num(e.reportDays)}; ${num(e.exceptionDays)}`, window: '—', over: '400 `validation_failed`', owner: 'STU-8' },
+      { what: 'Projects in the app store, those that were taken out too', key: 'organisation', limit: num(o.entries), window: '—', over: reached('studio_store_entries'), owner: '#1775' },
+      { what: 'What all versions in the app store have together', key: 'organisation', limit: bytes(o.storedBytes), window: '—', over: reached('studio_store_bytes'), owner: '#1775' },
+      { what: 'Approved versions of a project in the app store that are kept', key: 'project in the store', limit: num(o.versions), window: '—', over: 'the oldest one goes. What was made from it stays, and nobody can compare it with a newer one', owner: '#1775' },
+      { what: 'Characters of what is new in a version of the app store, and of the reason of a refusal', key: 'version', limit: `${num(o.note)} and ${num(o.reason)}`, window: '—', over: '400 `validation_failed`', owner: '#1775' },
+      { what: 'Places in the files that a refusal of the app store names', key: 'answer', limit: num(o.places), window: '—', over: 'the answer counts all of them', owner: '#1775' },
       ...tryRows(),
       ...runtimeRows(),
     ],

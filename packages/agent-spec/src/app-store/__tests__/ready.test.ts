@@ -3,11 +3,11 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { filesOf } from '../../../scripts/check-folder.ts'
-import { moduleOf, modulePath } from '../../../scripts/templates.ts'
+import { moduleOf, modulePath, SUMMARIES, summariesModule } from '../../../scripts/templates.ts'
 import { checkPackage } from '../../check/index.ts'
 import { readPackage } from '../../files/index.ts'
 import { TEMPLATE_IDS } from '../../templates/index.ts'
-import { filesOfReady, isReadyId, OWN_READY_IDS, privatePlaces, READY, READY_IDS, type ReadyId, STORE_AREAS, summaryOf } from '../index.ts'
+import { filesOfReady, isReadyId, OWN_READY_IDS, privatePlaces, READY, READY_IDS, type ReadyId, STORE_AREAS, summariesOfReady, summaryOf } from '../index.ts'
 
 const root = join(import.meta.dir, '../../..')
 const text = (value: Uint8Array | undefined) => new TextDecoder().decode(value)
@@ -65,4 +65,11 @@ test('every folder is in the list, and nothing is in it twice', () => {
   expect(new Set(READY_IDS).size).toBe(READY.length)
   expect(TEMPLATE_IDS.every(isReadyId)).toBeTrue()
   expect(isReadyId('toString')).toBeFalse()
+})
+
+test('what the page says about them is what their files say', async () => {
+  expect(readFileSync(SUMMARIES, 'utf8') === summariesModule(), 'Run bun packages/agent-spec/scripts/templates.ts and commit the result.').toBeTrue()
+  const said = await summariesOfReady()
+  expect(Object.keys(said).sort()).toEqual([...READY_IDS].sort())
+  expect(said.offer).toEqual(summaryOf(await open('offer')))
 })

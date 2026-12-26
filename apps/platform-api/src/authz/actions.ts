@@ -50,7 +50,7 @@ export const ROLE_ACTION_NAMES = [
   'skills.review',
   'skills.install',
   // STU-1: Studio. Every member sees its projects; editors and above create and edit; owners and admins approve entries of
-  // the business map and releases, and connect Runtimes. Who edited a version does not approve its release (src/studio/rights.ts).
+  // the business map, releases and what goes into the app store, and connect Runtimes. Who edited a version does not approve its release (src/studio/rights.ts).
   'studio.project.view',
   'studio.project.create',
   'studio.package.edit',
@@ -58,6 +58,7 @@ export const ROLE_ACTION_NAMES = [
   'studio.release.approve',
   'studio.runtime.manage',
   'studio.git.manage',
+  'studio.store.approve',
 ] as const
 
 /**

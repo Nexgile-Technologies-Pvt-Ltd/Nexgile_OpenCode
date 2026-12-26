@@ -3,7 +3,7 @@ import { type KnownPerson, MOST_PRIVATE_PLACES, privatePlaces, withoutApprovals 
 
 const encoder = new TextEncoder()
 const files = (texts: Record<string, string>) => new Map(Object.entries(texts).map(([path, text]) => [path, encoder.encode(text)]))
-const PEOPLE: KnownPerson[] = [{ name: 'Mia Berg', email: 'mia@northwind.com' }, { name: 'May', email: 'may@northwind.com' }, { name: 'José  Núñez', email: null }, { name: null, email: null }]
+const PEOPLE: KnownPerson[] = [{ name: 'Mia Berg', email: 'mia@northwind.com' }, { name: 'May', email: 'may@northwind.com' }, { name: 'José  Núñez', email: null }, { name: "Anne-Marie O'Neil", email: null }, { name: '王小明', email: null }, { name: null, email: null }]
 const found = (text: string, file = 'agents/reader.md') => privatePlaces(files({ [file]: text }), PEOPLE).places.map(({ what, text: words }) => `${what}: ${words}`)
 
 describe('an address', () => {
@@ -34,6 +34,10 @@ describe('a person', () => {
     ['Ask Mia Berg first.', 'person: Mia Berg'],
     ['ask MIA  BERG', 'person: MIA BERG'],
     ['José Núñez knows', 'person: José Núñez'],
+    ['José Núñez, written in another way'.normalize('NFD'), `person: ${'José Núñez'.normalize('NFD')}`],
+    ['Anne-Marie O’Neil', 'person: Anne-Marie O’Neil'],
+    ['Mia\n  Berg signs', 'person: Mia Berg'],
+    ['请联系王小明处理', 'person: 王小明'],
     ['owner: person:mia@northwind.com', 'person: person:mia@northwind.com'],
     ['owner: person:mia', 'person: person:mia'],
     ['write to somebody.else@gmail.com', 'person: somebody.else@gmail.com'],
@@ -41,8 +45,12 @@ describe('a person', () => {
     expect(found(text)).toEqual([wanted])
   })
 
-  test.each(['It may rain in May.', 'Mia', 'Mia Bergmann', 'Lamia Berg', 'person: person:mia@acme.test', 'write to help@example.com', 'role:finance-head', 'the person: a customer'])('%s is none', (text) => {
+  test.each(['It may rain in May.', 'Mia', 'Mia Bergmann', 'Mia, Berg', 'Mia is on the Berg', 'Lamia Berg', 'person: person:mia@acme.test', 'write to help@example.com', 'role:finance-head', 'the person: a customer'])('%s is none', (text) => {
     expect(found(text)).toEqual([])
+  })
+
+  test('a document may name a service desk, and nobody who works here', () => {
+    expect(found('Write to help@northwind.com or mia@northwind.com', 'documents/help.md')).toEqual(['person: mia@northwind.com'])
   })
 
   test('a member with an address of an example is still a member', () => {
@@ -68,8 +76,8 @@ test('of very many places the first hundred are named, and the others are counte
   expect(rest).toBe(150)
 })
 
-test('a large file with thousands of near misses and 500 people is read at once', () => {
-  const people = Array.from({ length: 500 }, (_, n) => ({ name: `Person Number${n}`, email: `p${n}@northwind.com` }))
+test('a large file with thousands of near misses and 20,000 people is read at once', () => {
+  const people = Array.from({ length: 20_000 }, (_, n) => ({ name: `Person Number${n}`, email: `p${n}@northwind.com` }))
   const start = performance.now()
   privatePlaces(files({ 'documents/large.md': 'a.b-c.d1.2.3.4x person of Person Number '.repeat(20_000), 'documents/dots.md': `${'a.'.repeat(300_000)}` }), people)
   privatePlaces(files({ 'documents/mails.md': 'kim@northwind.com 10.0.0.1\n'.repeat(35_000) }), people)

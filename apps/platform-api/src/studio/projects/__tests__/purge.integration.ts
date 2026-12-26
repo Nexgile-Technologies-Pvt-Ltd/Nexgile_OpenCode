@@ -30,7 +30,11 @@ const many = Object.fromEntries(PARTS.map(({ table, rows }) => [table, rows * 2 
 /** The most rows that one statement may take of a table. What has no part goes along with its project, so there it is what one project may have. */
 const most = (table: string): number => Math.max(100, ...PARTS.filter((part) => part.table === table).map((part) => part.rows))
 /** What hangs on a project and has no part, because a project has few of them. */
-const FEW: Record<string, string> = { studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project' }
+const FEW: Record<string, string> = {
+  studio_git_links: 'one for each project', studio_maps: 'one for each project', studio_test_sets: 'at most 100 for each project', studio_project_origins: 'one for each project', 
+  // what is in the app store stays there, and forgets the project
+  studio_store_entries: 'at most 200 in an organisation', studio_store_versions: 'they stay with their entry',
+}
 const PROJECT_TABLES = [...new Set([...PARTS.map(({ table }) => table), ...Object.keys(FEW)])]
 
 async function emptyProject(org: string, title: string, deletedAt: Date | null): Promise<string> {
@@ -56,6 +60,11 @@ async function fullProject(org: string, owner: string, title: string, deletedAt:
     values (${repository}, ${org}, ${installation}, 'github', ${external}, ${`acme/${external}`}, 'main', true, 'https://github.com/acme/agents', 'https://github.com/acme/agents.git', ${at})`
   await s`insert into studio_git_links (org_id, project_id, repository_id, folder, branch, mode, connected_at, place) values (${org}, ${id}, ${repository}, 'agents', 'main', 'branch', ${at}, '{}')`
 
+  const inStore = Bun.randomUUIDv7()
+  await s`insert into studio_store_entries (id, org_id, project_id, last_number) values (${inStore}, ${org}, ${id}, 1)`
+  await s`insert into studio_store_versions (org_id, entry_id, number, state, title, description, area, project_version, files, file_count, size_bytes, digest, summary, put_in_at)
+    values (${org}, ${inStore}, 1, 'waiting', 'x', 'x', 'it', 1, '[]', 1, 0, ${sum}, '{}', ${at})`
+  await s`insert into studio_project_origins (org_id, project_id, ready_id) values (${org}, ${id}, 'offer')`
   await s`insert into studio_maps (org_id, project_id) values (${org}, ${id})`
   await s`insert into studio_map_entries (org_id, project_id, kind, entry_id, in_package, state, content, about, title, risk, rank) select ${org}, ${id}, 'read', 'read-' || i, true, 'draft', '{}', '[]', 'Read', 'low', 1 from generate_series(1, ${n('studio_map_entries')}::int) i`
   await s`insert into studio_map_decisions (id, org_id, project_id, kind, entry_id, decision, revision) select gen_random_uuid(), ${org}, ${id}, 'read', 'read-' || i, 'approve', 1 from generate_series(1, ${n('studio_map_decisions')}::int) i`
@@ -106,6 +115,7 @@ async function rowsOf(id: string): Promise<Record<string, number>> {
     studio_drafts: sql()`chat_id in (select id from studio_chats where project_id = ${id})`,
     studio_try_steps: sql()`try_id in (select id from studio_tries where project_id = ${id})`,
     studio_try_said: sql()`try_id in (select id from studio_tries where project_id = ${id})`,
+    studio_store_versions: sql()`entry_id in (select id from studio_store_entries where project_id = ${id})`,
     studio_release_files: sql()`release_id in (select id from studio_releases where project_id = ${id})`,
   }
   const counts: Record<string, number> = {}
@@ -305,7 +315,7 @@ describe('the deletion of an organisation', () => {
     // once more, as after a stop
     expect(await run()).toEqual({ projects_deleted: 0 })
     const left = Object.entries(await orgRows(B)).filter(([, n]) => n > 0).map(([table]) => table)
-    expect(left).toEqual(['studio_runtimes', 'studio_signing_keys'])
+    expect(left).toEqual(['studio_runtimes', 'studio_signing_keys', 'studio_store_entries'])
     expect(await run('rows')).toMatchObject({ organizations: 1 })
     expect(Object.values(await orgRows(B)).every((n) => n === 0)).toBe(true)
     expect(await orgRows(A)).toEqual(others)

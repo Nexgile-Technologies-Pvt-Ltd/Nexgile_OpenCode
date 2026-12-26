@@ -7,7 +7,7 @@
  */
 import type { PackageFiles } from '../files/index.ts'
 import { isTemplateId, newPackage, TEMPLATE_IDS, templateFiles, type TemplateId } from '../templates/index.ts'
-import type { StoreArea } from './summary.ts'
+import type { StoreArea, StoreSummary } from './summary.ts'
 
 /** Those that are no templates. The folder of each is `packages/agent-spec/ready/<id>`. */
 export const OWN_READY_IDS = ['help-answers', 'enquiries', 'offer', 'leave-request', 'expenses', 'it-tickets', 'late-delivery', 'contract-check', 'data-request'] as const
@@ -130,3 +130,6 @@ export async function filesOfReady(id: ReadyId, name: string = id): Promise<Pack
   const { default: files } = await FILES[id]()
   return newPackage(files, id, name)
 }
+
+/** What a page says about each of them, without reading their files. */
+export const summariesOfReady = async (): Promise<Readonly<Record<ReadyId, StoreSummary>>> => (await import('./files/summaries.ts')).default as Readonly<Record<ReadyId, StoreSummary>>

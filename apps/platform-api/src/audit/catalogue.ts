@@ -6164,6 +6164,56 @@ export const AUDIT_ACTIONS = {
     description: 'A person stopped a try or a test run that a Runtime had not ended.',
     sample: { kind: 'tests', orderId: '01934f5e-7a1b-7c3d-8e9f-000000000f01' },
   },
+
+  // #1775: the app store (ids and numbers; never a title, a reason or a text of the package).
+  'studio.store.put_in': {
+    targetType: 'studio_store_entry',
+    details: z.strictObject({ number: Count, projectId: Uuid, version: Count, files: Count, sizeBytes: Bytes }),
+    description: 'A person put a version of a project in the app store of the organisation, where it waits for its approval.',
+    sample: { number: 2, projectId: '0192f0c1-1111-7000-8000-000000000001', version: 7, files: 12, sizeBytes: 48_211 },
+  },
+  'studio.store.decided': {
+    targetType: 'studio_store_entry',
+    details: z.strictObject({ number: Count, decision: z.enum(['approve', 'refuse']) }),
+    description: 'An owner or admin approved a version in the app store, so that everybody in the organisation sees it, or refused it.',
+    sample: { number: 2, decision: 'approve' },
+  },
+  'studio.store.taken_back': {
+    targetType: 'studio_store_entry',
+    details: z.strictObject({ number: Count }),
+    description: 'A person took a version that was not approved out of the app store again.',
+    sample: { number: 2 },
+  },
+  'studio.store.withdrawn': {
+    targetType: 'studio_store_entry',
+    details: z.strictObject({}),
+    description: 'An owner or admin took a project out of the app store. The projects that were made from it stay.',
+    sample: {},
+  },
+  'studio.store.brought_back': {
+    targetType: 'studio_store_entry',
+    details: z.strictObject({}),
+    description: 'An owner or admin brought a project back into the app store.',
+    sample: {},
+  },
+  'studio.store.deleted': {
+    targetType: 'studio_store_entry',
+    details: z.strictObject({ uses: Count }),
+    description: 'An owner or admin deleted a withdrawn project of the app store for good. `uses`: projects that were made from it, which stay.',
+    sample: { uses: 3 },
+  },
+  'studio.store.used': {
+    targetType: 'studio_store_entry',
+    details: z.strictObject({ number: Count, projectId: Uuid }),
+    description: 'A person made a project (`projectId`) from a version of a project in the app store of the organisation.',
+    sample: { number: 2, projectId: '0192f0c1-1111-7000-8000-000000000002' },
+  },
+  'studio.store.newer_taken': {
+    targetType: 'studio_store_entry',
+    details: z.strictObject({ projectId: Uuid, from: Count, number: Count, version: Count }),
+    description: 'A person took the changes of a newer version from the app store into a project that was made from an older one (`from`). `version`: that of the project.',
+    sample: { projectId: '0192f0c1-1111-7000-8000-000000000002', from: 1, number: 2, version: 9 },
+  },
   // STU-3: ids, counts and cost, and never a word of the chat or of a file
   'studio.assistant.answered': {
     targetType: 'studio_project',
