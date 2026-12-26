@@ -459,9 +459,10 @@
       "at": "2026-12-26T12:09:20.967Z"
     },
     "specs/skills": {
-      "outcome": "pass",
-      "checked": "New skill: the name follows the title, umlauts and an emoji included; a title only in Chinese leaves the name empty. Upload of eight files at once: four became skills (one named after its front matter), and a file over 256 KB, a file name without letters, broken front matter and an HTML file were each refused with a sentence. The Skill tab writes quotes and a percent sign correctly into the front matter. Rename refuses a taken and a wrong name; the writing rules have no Delete. Update of Get started to its newer version. A skill tied to designs was followed by the agent: its table of error answers has the last row the skill asks for, and it named the skills it used. Shared through the library, added in a second project, a newer version merged there as a suggestion with a note where both had changed the passage. A viewer sees the list without buttons. Then also: a built-in skill deleted and added back, Keep mine and Update for a newer built-in version, a skill published to the library, added in two other projects, version 2 published: one project kept its own, the other took the new one (its old text stays in the history). Not looked at: the ratings with a rated comment, the import from a repository.",
-      "at": "2026-12-26T05:13:08.573Z"
+      "outcome": "fixed",
+      "checked": "New skill: the name follows the title, umlauts and an emoji included; a title only in Chinese leaves the name empty. Upload of eight files at once: four became skills (one named after its front matter), and a file over 256 KB, a file name without letters, broken front matter and an HTML file were each refused with a sentence. The Skill tab writes quotes and a percent sign correctly into the front matter. Rename refuses a taken and a wrong name; the writing rules have no Delete. Update of Get started to its newer version. A skill tied to designs was followed by the agent: its table of error answers has the last row the skill asks for, and it named the skills it used. Shared through the library, added in a second project, a newer version merged there as a suggestion with a note where both had changed the passage. A viewer sees the list without buttons. Then also: a built-in skill deleted and added back, Keep mine and Update for a newer built-in version, a skill published to the library, added in two other projects, version 2 published: one project kept its own, the other took the new one (its old text stays in the history). Then also: Review requirements goes through every figure and every name that somebody asks for, and says which criterion answers it: in three of three new projects with the first text of the service it asked what two waits at the same time give; with the skill as it was before, it did not (one try).",
+      "commit": "878b503c56",
+      "at": "2026-12-26T12:58:28.195Z"
     },
     "specs/skills-library": {
       "outcome": "pass",
@@ -596,9 +597,10 @@
       "at": "2026-12-26T03:46:42.285Z"
     },
     "specs/missing-topics": {
-      "outcome": "pass",
-      "checked": "Topics of the change calendar: the kind of system set to internal tool and API, one topic set to Not relevant with a reason, an own topic of the organisation (a kind of system is needed, said in words). Check with the agent went through all of them against 14 documents: 9 covered with words that stand in the documents, 5 partly with what stays open, 8 missing with the words it looked for, 1 perhaps not relevant. A Viewer reads and has no button. Then also: leaving a topic out and taking it in again, an open point made from a topic, topics of our own added, renamed and deleted. Then also: the topics of the new service: which were open after the requirements, and what the agent wrote for them. Not looked at: the notice in the Approve dialog, a topic whose words were deleted.",
-      "at": "2026-12-26T12:09:15.928Z"
+      "outcome": "fixed",
+      "checked": "Topics of the change calendar: the kind of system set to internal tool and API, one topic set to Not relevant with a reason, an own topic of the organisation (a kind of system is needed, said in words). Check with the agent went through all of them against 14 documents: 9 covered with words that stand in the documents, 5 partly with what stays open, 8 missing with the words it looked for, 1 perhaps not relevant. A Viewer reads and has no button. Then also: leaving a topic out and taking it in again, an open point made from a topic, topics of our own added, renamed and deleted. Then also: the topics of the new service: which were open after the requirements, and what the agent wrote for them. Then also: the notice in the Approve dialog names the missing topics with the day of the check; a topic whose words were taken out of the document is To check again. A repair: the check took \"the sum of the durations\" as the answer to what two waits at the same time give. That is a topic of its own now, and the server wants words that speak of the case before it is covered: tried in two new projects with the first text of the service, both name it as open.",
+      "commit": "cfa2593680",
+      "at": "2026-12-26T12:58:07.371Z"
     },
     "specs/past-versions": {
       "outcome": "pass",
