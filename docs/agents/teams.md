@@ -145,3 +145,6 @@ The page of a run has the depth **Agents and costs**, and `GET /api/v1/areas/<ar
 
 In the [record](record.md) itself, every event has its agent in `actor`, with `calledBy` for a helper, and `helper.asked` says what the helper
 was given and what it may change. The name comes from the Runtime: whatever a model says it is, it cannot write under another name.
+
+`src/teams/__tests__/any-order.integration.ts` plays made-up teams in any order, while people answer late, somebody stops an agent, the program
+ends and answers get lost. `team-rules.ts` beside it holds each of them against what this page says. Who changes a rule here changes both.

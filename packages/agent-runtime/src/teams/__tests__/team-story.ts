@@ -66,8 +66,8 @@ export class TeamStory {
   private booked = 0
   /** The stops that hold, and since when. */
   private readonly stops = new Map<string, { covers: 'agent' | 'run' | 'tool'; id: string; since: number }>()
-  /** How many programs there were. */
-  private programs = 0
+  /** What each call of a model did cost, and the most that it can have cost. */
+  private readonly paid = new Map<string, { cost: number; most: number }>()
   /** How often something happened, to see that a play was worth it. */
   readonly counts: Record<string, number> = {}
   private readonly model = new ScriptedModel((request) => answerOf(this.at().name, request))
@@ -168,17 +168,19 @@ export class TeamStory {
     ]
     const highest = await this.model.highestCost(request)
     const most = highest.kind === 'cost' ? Number(highest.usd) : 0
+    // who asks the same once more never got the answer: nobody knows what it cost
+    const lost = this.paid.get(`${runId} ${key}`)
+    this.paid.delete(`${runId} ${key}`)
     const purses = budgets.map(([whose, dollars]) => {
       const purse = this.purses.get(whose) ?? { spent: 0, open: 0 }
       this.purses.set(whose, purse)
+      if (lost) purse.spent += lost.most - lost.cost
       purse.open += most
       if (dollars !== undefined && purse.spent + purse.open > Number(dollars) + 1e-9) this.wrong.push(`${name} can cost ${most}, and ${purse.spent} of ${dollars} are spent for ${whose} and ${purse.open - most} may be`)
       return purse
     })
-    const { programs } = this
     return (cost) => {
-      // the program that asked is gone, and with it the answer: nobody knows what it cost
-      if (programs !== this.programs) return
+      this.paid.set(`${runId} ${key}`, { cost, most })
       for (const purse of purses) {
         purse.open -= most
         purse.spent += cost
@@ -274,7 +276,6 @@ export class TeamStory {
         lastCrash = now.steps
         this.count('crashed')
         await w.restart()
-        this.programs++
         this.connect()
       }
       const state = JSON.stringify(now)
