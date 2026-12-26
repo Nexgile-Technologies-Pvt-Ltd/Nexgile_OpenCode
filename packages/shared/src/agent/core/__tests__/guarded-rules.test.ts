@@ -129,6 +129,14 @@ describe('screenShellCommand', () => {
     }
   });
 
+  it('reads what a relative symbolic link points at from the folder of the link', () => {
+    const outside = (command: string) => screenShellCommand(command, '/w/app').includes('outside_workspace');
+    expect(outside('ln -sfn ../../../toolkit packages/web/node_modules/toolkit')).toBe(false);
+    expect(outside('ln -sfn ../../../../../toolkit packages/web/node_modules/toolkit')).toBe(true);
+    expect(outside('ln -s ../secrets')).toBe(true);
+    expect(outside('ln -s /srv/registry/secrets docs/rules')).toBe(true);
+  });
+
   it('flags deletion and other hard-to-undo actions', () => {
     for (const command of ['rm -rf build', 'rm a.txt', 'find . -name "*.log" -delete', 'git reset --hard HEAD~1', 'git clean -fd',
       'git checkout -- .', 'git branch -D old', 'git stash drop', 'shred secret.key', 'truncate -s 0 data.db', 'kill -9 123',

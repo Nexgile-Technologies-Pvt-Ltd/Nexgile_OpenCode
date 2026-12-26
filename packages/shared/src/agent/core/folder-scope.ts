@@ -28,7 +28,7 @@
  * which covers that folder for the rest of the session.
  */
 
-import { realpathSync } from 'node:fs';
+import { realpathSync, statSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, posix, resolve, win32 } from 'node:path';
 import { DEFAULT_CONFIG_DIR_NAME, resolveConfigDir } from '../../config/paths.ts';
@@ -244,6 +244,7 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     }
     const copyTarget = name === 'cp' ? copyDestination(argv.slice(1)) : undefined;
     const readByOption = name === 'curl' || name === 'wget' ? filesDownloaderReads(name, argv.slice(1)) : undefined;
+    const symlink = name === 'ln' ? symlinkTargets(argv.slice(1), base, platform) : undefined;
     for (const [index, word] of argv.slice(1).entries()) {
       if (scripts?.has(index)) continue;
       // Only words that look like paths: `src/a.ts`, `~/x`, `/etc/hosts`, `../y`
@@ -252,7 +253,7 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
       if (!/^(?:~|\/|\.{1,2}\/|[A-Za-z]:[\\/])|[\\/]/.test(candidate) || /\s/.test(candidate)) continue;
       // Escape sequences (`tr ':' '\n'`, `'\t'`) are no paths: `\n` read as C:\n on Windows
       if (/^(?:\\.)+$/.test(candidate)) continue;
-      const abs = shellWordToPath(candidate, base, platform);
+      const abs = shellWordToPath(candidate, symlink?.targets.has(index) ? symlink.folder : base, platform);
       // `cp` reads what it copies and writes only its destination
       const access: ScopeAccess = readOnly || (copyTarget !== undefined && index !== copyTarget) || readByOption?.has(index)
         ? 'read' : 'write';
@@ -336,6 +337,60 @@ function copyDestination(args: string[]): number | undefined {
     operands.push(i);
   }
   return operands.length >= 2 ? operands[operands.length - 1] : undefined;
+}
+
+/**
+ * What `ln -s` points at, by position, and the folder its relative targets start from: the link's own
+ * folder, not the one the command runs in. `ln -sfn ../../../toolkit packages/app/node_modules/@org/toolkit`
+ * in a worktree asked "Writes outside the connected folders" for a path three folders above the worktree
+ * (dev170, 26 Dec 2026). Undefined for a hard link, whose names both start from the command's folder.
+ */
+export function symlinkTargets(
+  args: string[], base: string, platform: NodeJS.Platform = process.platform,
+): { targets: Set<number>; folder: string } | undefined {
+  const pathApi = platform === 'win32' ? win32 : posix;
+  const operands: number[] = [];
+  let symbolic = false;
+  let linkIsNoFolder = false;
+  let into: string | undefined;
+  let options = true;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i]!;
+    if (options && arg === '--') { options = false; continue; }
+    if (options && arg.startsWith('--')) {
+      if (arg === '--symbolic') symbolic = true;
+      else if (arg === '--no-dereference' || arg === '--no-target-directory') linkIsNoFolder = true;
+      else if (arg.startsWith('--target-directory=')) into = arg.slice('--target-directory='.length);
+      else if (arg === '--target-directory') into = args[++i];
+      else if (arg === '--suffix') i++;
+      continue;
+    }
+    if (options && arg.startsWith('-') && arg !== '-') {
+      if (arg.includes('s')) symbolic = true;
+      if (/[nhT]/.test(arg)) linkIsNoFolder = true;
+      if (/t$/.test(arg)) into = args[++i];
+      else if (/S$/.test(arg)) i++;
+      continue;
+    }
+    operands.push(i);
+  }
+  if (!symbolic || operands.length === 0) return undefined;
+  if (into !== undefined) return { targets: new Set(operands), folder: shellWordToPath(into, base, platform) ?? base };
+  // `ln -s target`: the link is made in the command's folder
+  if (operands.length === 1) return { targets: new Set(operands), folder: base };
+  const last = operands.pop()!;
+  const link = shellWordToPath(args[last]!, base, platform);
+  if (!link) return undefined;
+  const inFolder = operands.length > 1 || /(?:^|[\\/])\.{0,2}$/.test(args[last]!) || (!linkIsNoFolder && isFolder(link));
+  return { targets: new Set(operands), folder: inFolder ? link : pathApi.dirname(link) };
+}
+
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /** The folder `cd <dir>` / `pushd <dir>` moves to, or null for any other command (and for `cd -`, `cd $X`). */

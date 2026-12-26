@@ -189,6 +189,20 @@ describe('folder confinement (CW-41)', () => {
 
   // Found in a cloud run: `sed -i '/OLD_LIMIT/d' src/constants.ts` in the thread's own checkout asked
   // "Writes outside the connected folders (/OLD_LIMIT/d)", and nobody was there to answer.
+  it('reads what a relative symbolic link points at from the folder of the link', () => {
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    const violation = (command: string) => getFolderScopeViolation('Bash', { command }, ctx);
+    for (const inside of ['ln -sfn ../../../toolkit packages/app/node_modules/@org/toolkit', 'ln -s ../shared/rules docs/rules',
+      'ln -s ../../a/x ../../a/y packages/app/', 'ln -s -t packages/app ../../shared/a', 'ln --symbolic --force ../a.ts src/b.ts', 'ln -s ./a.ts']) {
+      expect({ inside, violation: violation(inside) }).toEqual({ inside, violation: null });
+    }
+    // Out of the project from the link's own folder, an absolute target, the link itself, and a hard link's names
+    for (const outside of ['ln -s ../../../../toolkit packages/app/toolkit', 'ln -s /srv/registry/secrets docs/rules', 'ln -s ./a.ts /srv/registry/link',
+      'ln -s ../secrets', 'ln ../../../toolkit/a.ts packages/app/src/lib/a.ts']) {
+      expect({ outside, access: violation(outside)?.access }).toEqual({ outside, access: 'write' });
+    }
+  });
+
   it('takes no pattern for a file: a sed script, what git searches for, the sign sort separates by', () => {
     const ctx = { workingDirectory: project, workspaceRootPath };
     const command = (line: string) => getFolderScopeViolation('Bash', { command: line }, ctx);

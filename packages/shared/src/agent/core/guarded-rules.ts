@@ -22,6 +22,7 @@
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { sedScriptArguments } from '../bash-validator.ts';
+import { symlinkTargets } from './folder-scope.ts';
 import type { GuardedModeCall, GuardedModeRisk } from './guarded-mode.ts';
 import { collectShellCommands, commandBaseName, isDeviceTarget, optionLength, plainCommand, shellPathToNative, unwrapCommand, type ShellCommand } from './shell-commands.ts';
 
@@ -139,7 +140,9 @@ function writesOutside(cmd: ShellCommand, argv: string[], workingDirectory: stri
   }
   const name = commandBaseName(argv[0] ?? '');
   if (PATH_WRITERS.has(name)) {
-    return argv.slice(1).some(word => outside(pathArgument(word, workingDirectory)));
+    // What a relative symbolic link points at starts from the link's folder, not from the command's
+    const symlink = name === 'ln' ? symlinkTargets(argv.slice(1), workingDirectory) : undefined;
+    return argv.slice(1).some((word, index) => outside(pathArgument(word, symlink?.targets.has(index) ? symlink.folder : workingDirectory)));
   }
   if ((name === 'sed' || name === 'gsed' || name === 'perl') && argv.some(word => /^-[a-zA-Z]*i/.test(word))) {
     const scripts = name === 'perl' ? undefined : sedScriptArguments(argv.slice(1));
