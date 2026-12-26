@@ -827,6 +827,13 @@
       "issue": 1757,
       "commit": "af4ff2ccb6",
       "at": "2026-12-26T15:36:08.873Z"
+    },
+    "specs/platform-upgrades": {
+      "outcome": "fixed",
+      "checked": "A made-up repository with 15 Salesforce and 5 SAP components: read, sorted and compared right by hand count; a changed risk, what a person knows, the agent's five findings with passages (all right), next upgrade with new, changed and gone, test plan with a feature and a run, delete, roles, kill switch, phone; SAP's words eliminated, replaced by, not available left Touched empty (repaired); not checked: a host that does not answer, the limit of 20 readings an hour",
+      "issue": 1759,
+      "commit": "5abd00fe4f",
+      "at": "2026-12-26T15:46:47.830Z"
     }
   },
   "unreachable": {
@@ -1661,6 +1668,16 @@
       "specs.phases.update",
       "specs.phases.withdrawApproval",
       "specs.places.ofFeature",
+      "specs.platform.get",
+      "specs.platform.objects",
+      "specs.platform.read",
+      "specs.platform.risk",
+      "specs.platform.upgrades.compare",
+      "specs.platform.upgrades.create",
+      "specs.platform.upgrades.delete",
+      "specs.platform.upgrades.get",
+      "specs.platform.upgrades.say",
+      "specs.platform.upgrades.testPlan",
       "specs.programmes.list",
       "specs.projectDocs.create",
       "specs.projectDocs.delete",

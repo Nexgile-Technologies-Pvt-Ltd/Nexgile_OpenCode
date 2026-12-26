@@ -488,7 +488,9 @@ and ask it to fill the mapping. The agent:
 2. reads the export to its end. Without one it asks for the structure only and stops; it never asks for records, and
    repeats no value of a file that holds some;
 3. suggests the mapping at the end of the design (`suggest_spec_change` with `at: end`): a row for each old field, the
-   new side only from the design's own tables, and a `?` on each field the documents do not settle. A large export
+   new side from the design's own tables, and a `?` on each field the documents do not settle. When the design lists no
+   tables yet, name the code that makes them ("the tables are in `src/Catalog.API`") or an
+   [imported database](../cloud/database-export.md#import-it), and the agent reads them there. A large export
    becomes several suggestions, each with whole tables, at most 100 rows. A field that already has a row is left out;
 4. suggests the checks at the end of the requirements: a count for each table that moves, the sum of each money field
    by year, open items and a sample, each with no allowed difference unless the requirements name one;

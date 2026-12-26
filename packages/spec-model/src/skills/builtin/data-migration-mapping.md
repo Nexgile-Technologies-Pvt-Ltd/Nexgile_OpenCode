@@ -2,7 +2,7 @@
 name: data-migration-mapping
 description: "Use when the person asks to fill, draft or finish the mapping of a data migration, or to propose the counts and sums that must match after it: reads the export of the old tables and the spec's requirements and design, and suggests the mapping table (every old field with its new one, unclear fields marked with a question mark) and the checks that must hold. Never moves data and never asks for records."
 category: design
-version: 1
+version: 2
 ---
 
 # Data migration mapping
@@ -20,7 +20,9 @@ The spec is the one of the document this chat is on, or the one the person names
 - in the requirements: what moves and what does not, the cut-off date and the years of history, the cleaning rules, and the checks already written;
 - in the design: the new tables with their fields and types, and the rows of the mapping already written.
 
-When the spec has no design document, or the design does not say what the new tables are, say so and stop: a mapping needs both sides.
+A mapping needs both sides. The new side is in the design, or where the person says: a folder of the code, an imported database (`database/<name>`), a second list. When the spec has no design document, or neither the design nor the person says what the new tables are, say so and stop.
+
+A document that is still the empty template settles nothing. It is no reason to stop: map every table of the export, and mark what the requirements have to say with `?`.
 
 ## 2. Read the old tables
 
@@ -40,7 +42,7 @@ One row for each old field, in the export's order, with exactly these columns:
 | orders.lock_flag | | char(1) | Does not move: a lock of the old screens | | |
 
 - **Every old field has a row**, also one that does not move: it has no new field, and its Rule says why, as the requirements say it. Fields that are joined into one new field are in one row, separated by commas. For a table that does not move, write a row for each of its fields all the same.
-- **The new side comes from the design only.** Match by meaning, not only by name. Never invent a new field, a table or a type.
+- **The new side comes from the design.** When the design does not list the new tables and the person names the code that makes them, take them from there: read the entities, the settings of their columns and the newest state of the migrations with your file tools, and say in your answer which files you read. Of a length or a rule that you did not read there, say nothing. Match by meaning, not only by name. Never invent a new field, a table or a type.
 - **Type** is the old type, an arrow and the new type, then `required` when the new field may not be empty.
 - **Mark what is unclear with `?`.** When the design does not settle where a field goes, or two new fields would fit, end New table and field with `?` after your best guess, or write only `?` there when you have none; write `?` as the Rule when the way the value is made is open. Never decide such a field yourself, and never leave it out.
 - **A new type that holds less than the old one** says in Wrong values what the requirements do with a value that does not fit. When they do not say, mark the Rule with `?`.
@@ -58,8 +60,8 @@ One table of checks with exactly these columns:
 | --- | --- | --- | --- | --- |
 | Number of orders | rows of orders | rows of orders | 0 | |
 
-- **A count for each old table that moves**: its rows, less those the requirements leave out.
-- **The sum of each money field by year**: one row for each year of the history that moves.
+- **A count for each old table that moves**: its rows, less those the requirements leave out. While they do not say which tables move, take each table that has a new one.
+- **The sum of each money field by year**: one row for each year of the history that moves. While the requirements name no years, one row for the whole sum. Prices of articles have no year.
 - **Open items**: the count, and the sum when they hold money, of what is still open at the cut-off date (unpaid invoices, open orders).
 - **Samples**: one row for each important table, such as "Fields that differ in 50 customers picked at random", with 0 on both sides of the comparison.
 - **Allowed difference** is `0`. Only write another number when the requirements name it, with their reason. Never write what a count or a sum is: a rehearsal gives the values.

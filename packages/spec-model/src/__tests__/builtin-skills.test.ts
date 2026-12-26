@@ -73,6 +73,15 @@ describe('the catalogue', () => {
     expect(says).toContain('Say from which day to which day the code counts');
   });
 
+  it('data migration mapping: the new tables may stand in the code the person names, and an empty template is no reason to stop', () => {
+    const skill = builtinSkillOf('builtin/data-migration-mapping')!.markdown;
+    const stop = skill.split('\n').find((l) => l.includes('say so and stop'))!;
+    // before, it stopped whenever the design listed no tables, also when the person had named the folder of the code
+    expect(stop).toContain('neither the design nor the person says what the new tables are');
+    expect(skill).toContain('A document that is still the empty template settles nothing. It is no reason to stop');
+    expect(skill.split('**The new side comes from the design.**')[1]!.split('\n')[0]).toContain('take them from there: read the entities');
+  });
+
   it('refuses a file that is not a usable skill, saying why', () => {
     const cases: Array<[string, string, RegExp]> = [
       ['plan.md', plan(null), /no `version`/],

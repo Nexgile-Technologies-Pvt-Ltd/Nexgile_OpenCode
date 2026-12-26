@@ -6,7 +6,9 @@
  *   @@ {…}   JSON: first who wrote it, then one record before each object, the counts, and `{"end":true}` as the last
  *   |        a line of the object's text
  *   +        the rest of the line before, where a command line tool cannot print it at once
- *   other    a message of the command line tool, such as Db2's "SQL0551N … does not have the required authorization"
+ *   other    a message of the command line tool, such as Db2's "SQL0551N … does not have the required authorization".
+ *            The scripts write an object with one statement, so no message stands between two lines of its text: a line
+ *            without a mark there is one that an editor or a mail program broke in two, and the export is refused.
  *
  * One text instead of one file for each object, because a script of SQL can neither make folders nor write a name such as
  * `Größe/Länge` as a file on every system. `layout.ts` does that, in one place for the five databases.
@@ -115,9 +117,15 @@ export function readDbExport(source: string): DbExport {
   let lines: string[] = []
   /** A message of the tool that says that a statement failed, while its further lines come. */
   let failed: string[] | undefined
+  /** The last line without a mark since the object began. */
+  let unmarked = 0
   let ended = false
 
+  const checkText = () => {
+    if (unmarked > 0) throw new DbExportError('damaged', `Line ${unmarked} stands in the text of an object and has no mark.`)
+  }
   const closeObject = () => {
+    unmarked = 0
     if (!object) return
     object.text = lines.join('\n').replace(/\s+$/, '')
     objects.push(object)
@@ -137,11 +145,13 @@ export function readDbExport(source: string): DbExport {
     from = to + 1
 
     if (line.startsWith('|')) {
+      checkText()
       closeMessage()
       if (object) lines.push(line.slice(1))
       continue
     }
     if (line.startsWith('+')) {
+      checkText()
       if (object && lines.length > 0) lines[lines.length - 1] += line.slice(1)
       continue
     }
@@ -150,7 +160,9 @@ export function readDbExport(source: string): DbExport {
         closeMessage()
         failed = [line]
       } else if (line.trim() === '' || line.startsWith('DB20000I')) closeMessage()
-      else if (failed && failed.length < 10) failed.push(line)
+      else if (failed) {
+        if (failed.length < 10) failed.push(line)
+      } else if (object) unmarked = at
       if (!head && at > 200) break
       continue
     }

@@ -82,6 +82,16 @@ describe('reading', () => {
     expect(problem(exportOf('@@ {"kind":"table"}'))).toBe('damaged')
   })
 
+  test('a line of an object’s text without its mark, as a mail program leaves it, is never left out in silence', () => {
+    const table = '@@ {"kind":"table","schema":"S","name":"A"}'
+    expect(problem(exportOf(table, '|create table a (', 'b int,', '|c int);'))).toBe('damaged')
+    expect(problem(exportOf(table, 'create table a (', '|b int);'))).toBe('damaged')
+    expect(problem(exportOf(table, '|create table a (b', 'int', '+eger);'))).toBe('damaged')
+    // what a tool prints between two statements stays a message, also one that nobody knows
+    const { objects } = readDbExport(exportOf(table, '|create table a (', '', '|b int);', '', '(2 rows affected)', '@@ {"kind":"view","schema":"S","name":"V"}', '|create view v'))
+    expect(objects.map(({ text }) => text)).toEqual(['create table a (\nb int);', 'create view v'])
+  })
+
   test('a long text of something else is given up on early', () => {
     const started = performance.now()
     expect(problem('select 1;\n'.repeat(3_000_000))).toBe('not_an_export')
