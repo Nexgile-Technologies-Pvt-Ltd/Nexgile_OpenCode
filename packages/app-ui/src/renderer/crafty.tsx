@@ -13,6 +13,7 @@ import { setupI18n } from '@nexgile/shared/i18n'
 import { TooltipProvider } from '@nexgile/ui'
 import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
+import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { CraftyApp } from './crafty/CraftyApp'
 import './index.css'
 import './crafty/crafty.css'
@@ -21,6 +22,7 @@ import './crafty/crafty.css'
 setupI18n([LanguageDetector, initReactI18next])
 installFocusAfterLock()
 installInputMethodKeys()
+silenceBehind()
 
 // The model menu (shared with the composer) has tooltips
 ReactDOM.createRoot(document.getElementById('root')!).render(

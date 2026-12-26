@@ -37,7 +37,9 @@ export function silenceBehind(): () => void {
     for (const { target } of records) {
       if (!(target instanceof Element)) continue
       if (target.matches('dialog:modal')) {
-        for (const place of document.querySelectorAll(SPEAKS)) if (!target.contains(place)) silence(place)
+        document.querySelectorAll(SPEAKS).forEach((place) => {
+          if (!target.contains(place)) silence(place)
+        })
       } else if (target.matches(IS_BEHIND)) {
         if (target.matches(SPEAKS)) silence(target)
         target.querySelectorAll(SPEAKS).forEach(silence)

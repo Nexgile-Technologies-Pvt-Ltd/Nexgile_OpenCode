@@ -44,7 +44,7 @@ describe('the permission card (#1113)', () => {
 
   it('cuts a long rule inside its button, which stays in the card, and writes it out in full below', () => {
     const rule = `node scripts/release.ts ${'--exclude=packages/a-long-name '.repeat(8)}`.trim()
-    const html = card({ toolName: 'Bash', command: rule, description: '', allowRule: { capability: 'bash', match: rule } } as Partial<Request>)
+    const html = card({ toolName: 'Bash', command: rule, description: '', allowRule: { capability: 'shell', match: rule, effect: 'allow' } })
     const button = [...html.matchAll(/<button[^>]*class="([^"]*)"[^>]*>(.*?)<\/button>/gs)].find((m) => m[2]!.includes('--exclude='))!
     expect(button[1]).toContain('max-w-full')
     expect(button[2]).toMatch(/<span class="truncate">[^<]*--exclude=/)
