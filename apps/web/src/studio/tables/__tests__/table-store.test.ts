@@ -26,7 +26,7 @@ class Keeper implements DraftKeeper {
   close() {}
 }
 
-const version = (number: number) => ({ version: number, madeBy: 'person', author: null, at: '2026-12-25T09:00:00.000Z', message: '', basedOn: number - 1 || null, joined: false, restoredFrom: null, files: 1, sizeBytes: 1, changedFiles: 1, previous: number - 1 || null, standsFor: 1 })
+const version = (number: number) => ({ version: number, madeBy: 'person', author: null, at: '2026-12-25T09:00:00.000Z', message: '', basedOn: number - 1 || null, joined: false, restoredFrom: null, files: 1, sizeBytes: 1, changedFiles: 1, previous: number - 1 || null, standsFor: 1, withOthers: false })
 const JOINED = { from: 2, to: 2, files: [PATH] }
 const saved = (number: number, joined: object | null = null): Answer => ({ status: 201, body: { saved: true, version: version(number), joined } })
 const conflict = (currentVersion: number) => errorAnswer(409, 'conflict', { reason: 'same_place_changed', currentVersion, conflicts: [] })

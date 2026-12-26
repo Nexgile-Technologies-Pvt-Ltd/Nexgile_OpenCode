@@ -119,8 +119,10 @@ export const StudioVersion = z.strictObject({
   changedFiles: Count,
   /** The version before it that the project still has; null for the first one. */
   previous: VersionNumber.nullable(),
-  /** How many versions it stands for: more than 1 after versions from the middle of an old sitting were put into it. */
+  /** How many versions it stands for: more than 1 after older ones were put into it, because the project had no room. */
   standsFor: z.number().int().min(1),
+  /** Not all of these are by `author`: what other people changed was put into it too. */
+  withOthers: z.boolean(),
 })
 export type StudioVersion = z.infer<typeof StudioVersion>
 

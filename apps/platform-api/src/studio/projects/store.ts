@@ -137,6 +137,7 @@ export interface VersionRow {
   changedCount: number
   previous: number | null
   standsFor: number
+  withOthers: boolean
 }
 
 export const versionJson = (v: VersionRow): StudioVersion => ({
@@ -153,11 +154,13 @@ export const versionJson = (v: VersionRow): StudioVersion => ({
   changedFiles: v.changedCount,
   previous: v.previous,
   standsFor: v.standsFor,
+  withOthers: v.withOthers,
 })
 
 export const versionsWith = (tx: OrgTx) => tx.fragment`
   v.version, v.made_by as "madeBy", v.created_by as "createdBy", u.display_name as "createdByName", v.created_at as "createdAt", v.message, v.based_on as "basedOn",
   v.joined, v.restored_from as "restoredFrom", v.file_count as "fileCount", v.size_bytes as "sizeBytes", v.changed_count as "changedCount", v.stands_for as "standsFor",
+  v.stands_for > 1 and cardinality(array_remove(v.written_by, v.created_by)) > 0 as "withOthers",
   (select max(b.version) from studio_versions b where b.org_id = v.org_id and b.project_id = v.project_id and b.version < v.version) as previous
   from studio_versions v left join users u on u.id = v.created_by`
 
@@ -180,7 +183,7 @@ export async function findVersion(tx: OrgTx, projectId: string, version: number)
   return row ?? null
 }
 
-export interface NewVersion extends Omit<VersionRow, 'createdByName' | 'previous' | 'standsFor'> {
+export interface NewVersion extends Omit<VersionRow, 'createdByName' | 'previous' | 'standsFor' | 'withOthers'> {
   /** Everybody beside `createdBy` whose words this version brings in. */
   writtenBy?: readonly string[]
   /** A person wrote `message`. */

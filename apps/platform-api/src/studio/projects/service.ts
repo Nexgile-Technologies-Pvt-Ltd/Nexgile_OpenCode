@@ -19,7 +19,7 @@ import { ApiError } from '../../http/errors.ts'
 import { askGit } from '../git/links.ts'
 import { packageReading } from '../reading/index.ts'
 import { checkPackage, packageFile, readSent, refuseLimit, type PackageFile } from './files.ts'
-import { countVersions, makeRoom, putInto, SITTING_IS_OLD_AFTER_MS } from './sittings.ts'
+import { countVersions, makeRoom, putInto, SITTING_IS_OLD_AFTER_MS, WAYS_TO_MAKE_ROOM } from './sittings.ts'
 import {
   advanceProject, countProjects, describeProject, filesOf, findProject, findVersion, insertProject, insertVersion, isInUse, lockProject, markDeleted, projectJson, readFiles, takeAgain, versionJson, writeFiles,
   type NewVersion, type ProjectRow,
@@ -214,10 +214,13 @@ async function nextVersion(
 ): Promise<NewVersion> {
   const size = checkPackage(after)
   const room = { versions: 0, bytes: 0 }
+  const ways = [...WAYS_TO_MAKE_ROOM]
   for (let full; (full = await isFull(tx, { ...project, storedBytes: project.storedBytes - room.bytes }, storedBytes)) !== null; ) {
-    const { versions, bytes } = await makeRoom(tx, project.id, new Date(env.now() - SITTING_IS_OLD_AFTER_MS), [about.basedOn, about.restoredFrom].filter((version) => version !== null))
-    if (versions === 0 && full === 'versions') refuseLimit('versions', `A project can have at most ${L.versions} versions. Make a new project from this one.`)
-    if (versions === 0) refuseLimit('storedBytes', `All versions of a project can take at most ${L.storedBytes / 1024 / 1024} MB. Make a new project from this one.`)
+    const way = ways[0]
+    if (way === undefined && full === 'versions') refuseLimit('versions', `A project can have at most ${L.versions} versions, and none of these can be put together with others now. Those of the last 24 hours, releases and restored versions always stay.`)
+    if (way === undefined) refuseLimit('storedBytes', `All versions of a project can take at most ${L.storedBytes / 1024 / 1024} MB, and none of these can be put together with others now. Those of the last 24 hours, releases and restored versions always stay.`)
+    const { versions, bytes } = await makeRoom(tx, project.id, new Date(env.now() - SITTING_IS_OLD_AFTER_MS), [about.basedOn, about.restoredFrom].filter((version) => version !== null), way)
+    if (versions === 0) ways.shift()
     room.versions += versions
     room.bytes += bytes
   }

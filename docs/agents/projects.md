@@ -42,12 +42,33 @@ behind a click. The canvas writes its messages itself, and those do not count.
 ## Room for new versions
 
 A project has at most 5,000 versions and 500 MB. Before a save is refused for one of the two, the project makes room, up to 500 versions at a
-time and the oldest ones first: versions from the middle of sittings that ended more than 24 hours ago go into the next version that stays.
-That one then has all their changes, and `standsFor` says of how many versions. Numbers count on, up to 1,000,000, and none is given twice.
+time and the oldest ones first: old versions go into the next version that stays. That one then has all their changes, and `standsFor` says of
+how many versions. Numbers count on, up to 1,000,000, and none is given twice.
 
-The first and the last version of a sitting always stay, and so does everything that something points to: a release, a test report, a state in
-Git, a comparison that somebody opened, words that a person wrote for it, a decision about the business map, an order to a Runtime, a try, a draft or an answer of the assistant,
-and the base of a version that was joined or restored. If nothing can go, the save is refused as before.
+There are five ways, and the project takes the next one only when the ones before it give nothing more:
+
+| Way | What goes | What stays beside what always stays |
+| --- | --- | --- |
+| 1 | the middle of sittings | everything that something points to: a state in Git, a comparison that somebody opened, words that a person wrote for it, a decision about the business map, an order to a Runtime, a try, an answer of the assistant, the base of a version that was joined |
+| 2 | all but the last version of each hour | the same, but not the versions of decisions about the map: a map with thousands of approvals has one for each |
+| 3 | all but the last version of each day | the same as in way 2 |
+| 4 | all but the last version of each day | words that a person wrote, and the end of each merged pull request |
+| 5 | all but the last version of each month | nothing else |
+
+These always stay:
+
+- the first and the newest version, and each version of the last 24 hours;
+- a version with a release, or with a report of its tests;
+- a version that was restored, and the one that did it;
+- where the branch and the pull request stand in Git now;
+- what a draft of the assistant, or an order that a Runtime has not finished, works with;
+- the last version in which an entry of the business map stood that somebody took out, and the one that brought it back.
+
+Hours, days and months are those of UTC. The save is refused only if all 5,000 versions, or all 500 MB, are of these kinds.
+
+A version that is left of an hour, a day or a month has the changes of several sittings, also those of other people. It has a line of its own in
+the list, and `withOthers` says that not all of it is by its `author`. The project remembers everybody who wrote something in it, so the rule
+of the [second person](studio-releases.md#the-second-person) holds for it as before: none of them approves the release.
 
 The audit log says how many versions went, how many are left and how many bytes it freed (`studio.versions.put_together`). A request for a
 version that went answers 404 with `reason: put_together` and the version that has its changes now (`into`). A page that was open all the

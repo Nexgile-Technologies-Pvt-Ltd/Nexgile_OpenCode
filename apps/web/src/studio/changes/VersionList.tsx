@@ -61,7 +61,7 @@ function Ways({ of, before, last, words, newest, pathOf, children }: RowContext 
 
 function VersionRow({ one, marks = [], ...context }: RowContext & { one: StudioVersion; marks?: readonly StudioVersionMark[] }) {
   const { t } = useTranslation()
-  const { version, message, restoredFrom, joined, basedOn, changedFiles, previous, standsFor } = one
+  const { version, message, restoredFrom, joined, basedOn, changedFiles, previous, standsFor, withOthers } = one
   return (
     <li className={ROW} data-version={version}>
       <Head title={t('studio.changes.version', { version })} isNewest={version === context.newest} marks={marks} time={formatDateTime(one.at)} />
@@ -69,7 +69,7 @@ function VersionRow({ one, marks = [], ...context }: RowContext & { one: StudioV
       {message && <p dir="auto" className="wrap-anywhere">{message}</p>}
       {restoredFrom !== null && <p className="text-label-sm text-secondary">{t('studio.changes.versions.restored', { version: restoredFrom })}</p>}
       {joined && basedOn !== null && <p className="text-label-sm text-secondary">{t('studio.changes.versions.joined', { version: basedOn })}</p>}
-      {standsFor > 1 && <p className="text-label-sm text-secondary" data-stands-for={standsFor}>{t('studio.changes.versions.standsFor', { count: standsFor })}</p>}
+      {standsFor > 1 && <p className="text-label-sm text-secondary" data-stands-for={standsFor}>{t(withOthers ? 'studio.changes.versions.standsForOthers' : 'studio.changes.versions.standsFor', { count: standsFor })}</p>}
       <Ways {...context} of={String(version)} before={previous} last={version} words={{ what: t('studio.changes.versions.whatOf', { version }), since: t('studio.changes.versions.sinceOf', { version }) }}>
         {t('studio.changes.versions.files', { count: changedFiles })}
       </Ways>

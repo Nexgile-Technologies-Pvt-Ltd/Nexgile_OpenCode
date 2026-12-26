@@ -22,7 +22,7 @@ export class Keeper implements DraftKeeper {
   close() {}
 }
 
-const version = (number: number, message: string) => ({ version: number, madeBy: 'person', author: null, at: '2026-12-25T09:00:00.000Z', message, basedOn: number - 1 || null, joined: false, restoredFrom: null, files: 1, sizeBytes: 1, changedFiles: 1, previous: number - 1 || null, standsFor: 1 })
+const version = (number: number, message: string) => ({ version: number, madeBy: 'person', author: null, at: '2026-12-25T09:00:00.000Z', message, basedOn: number - 1 || null, joined: false, restoredFrom: null, files: 1, sizeBytes: 1, changedFiles: 1, previous: number - 1 || null, standsFor: 1, withOthers: false })
 
 export class Service {
   readonly versions: Map<string, string>[]

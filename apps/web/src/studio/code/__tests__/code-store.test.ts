@@ -32,7 +32,7 @@ class Keeper implements DraftKeeper {
   close() { this.isClosed = true }
 }
 
-const version = (number: number, more: object = {}) => ({ version: number, madeBy: 'person', author: null, at: AT, message: '', basedOn: number - 1 || null, joined: false, restoredFrom: null, files: 1, sizeBytes: 1, changedFiles: 1, previous: number - 1 || null, standsFor: 1, ...more })
+const version = (number: number, more: object = {}) => ({ version: number, madeBy: 'person', author: null, at: AT, message: '', basedOn: number - 1 || null, joined: false, restoredFrom: null, files: 1, sizeBytes: 1, changedFiles: 1, previous: number - 1 || null, standsFor: 1, withOthers: false, ...more })
 const saved = (number: number, more: object = {}): Answer => ({ status: 201, body: { saved: true, version: version(number), joined: null, ...more } })
 
 function setUp({ save = () => saved(2), packages = {} as Record<number, Record<string, string>>, files = OLD as Record<string, string>, keeper = new Keeper(), flush = () => {} } = {} as { flush?: () => void; save?: (body: StudioSave) => Answer | Promise<Answer>; packages?: Record<number, Record<string, string> | Answer>; files?: Record<string, string>; keeper?: Keeper }) {

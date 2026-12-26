@@ -22,7 +22,7 @@ const words = (text: string) => text.replaceAll(/<[^>]+>/g, ' ').replaceAll('&qu
 const ID = '01a2a000-0000-7000-8000-000000000001'
 const version = (number: number, more: Partial<StudioVersion> = {}): StudioVersion => ({
   version: number, madeBy: 'person', author: { id: ID, name: 'Olivia Owner' }, at: '2026-12-25T10:00:00.000Z', message: '', basedOn: number > 1 ? number - 1 : null, joined: false, restoredFrom: null,
-  files: 1, sizeBytes: 1, changedFiles: 1, previous: number > 1 ? number - 1 : null, standsFor: 1, ...more,
+  files: 1, sizeBytes: 1, changedFiles: 1, previous: number > 1 ? number - 1 : null, standsFor: 1, withOthers: false, ...more,
 })
 const change = (more: Partial<StudioChange> = {}): StudioChange => ({
   key: 'action.title', kind: 'changed', risk: 'neutral', file: 'ontology/actions/a.yaml', part: 'actions', id: 'a', title: 'Book', inside: [], before: 'Old', after: 'New', line: { before: 2, after: 3 }, by: [2], sure: true, touches: 0, ...more,
@@ -157,7 +157,9 @@ test('a version is compared with the one before it that is left, and says how ma
   const text = html(<VersionRows versions={[version(9, { previous: 2, standsFor: 7 }), version(2)]} newest={10} pathOf={({ from, to }) => `/${from}-${to}`} />)
   expect([...text.matchAll(/href="\/([^"]+)"/g)].map(([, path]) => path)).toEqual(['2-9', '1-2', '2-10'])
   expect(text.match(/data-stands-for/g)).toHaveLength(1)
-  expect(words(text)).toContain('7 changes of one sitting were put together here.')
+  expect(words(text)).toContain('7 changes were put together here.')
+  const several = html(<VersionRows versions={[version(9, { previous: 2, standsFor: 7, withOthers: true })]} newest={9} pathOf={() => '/'} />)
+  expect(words(several)).toContain('7 changes were put together here, also of other people.')
 })
 
 describe('the sittings', () => {
@@ -187,7 +189,7 @@ describe('the sittings', () => {
     const alone = rows(sitting(9, 9, { changes: 5, before: 2, marks: ['release'], last: version(9, { previous: 2, standsFor: 5 }) }))
     expect(alone).toContain('data-version="9"')
     expect(alone).not.toContain('data-sitting="')
-    expect(words(alone)).toContain('5 changes of one sitting were put together here.')
+    expect(words(alone)).toContain('5 changes were put together here.')
     const text = rows(sitting(3, 3), sitting(2, 2, { last: version(2, { restoredFrom: 1 }) }))
     expect(text).not.toContain('data-sitting="')
     expect(text).not.toContain('aria-expanded')
