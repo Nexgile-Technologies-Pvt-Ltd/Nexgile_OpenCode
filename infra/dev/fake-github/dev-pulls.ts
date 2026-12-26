@@ -9,7 +9,7 @@
  * | `POST /_dev/pulls/:owner/:repo/:number/ready`              | draft off                       | `pull_request` `ready_for_review`    |
  * | `POST /_dev/pulls/:owner/:repo/:number/labels` `{ labels }` | its labels, by name (IMP-5)     | `pull_request` `labeled` (`unlabeled` when one went) |
  * | `POST /_dev/pulls/:owner/:repo/:number/checks` `{ conclusion: 'pending' \| 'success' \| 'failure' }` | the check run `ci` on the head | `check_suite` `completed` (`requested` for pending) |
- * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED' }` | a review of the first fixture user | `pull_request_review` `submitted` |
+ * | `POST /_dev/pulls/:owner/:repo/:number/reviews` `{ state: 'APPROVED' \| 'CHANGES_REQUESTED', body?, login? }` | a review (of the first fixture user by default) | `pull_request_review` `submitted` |
  * | `POST /_dev/pulls/:owner/:repo/:number/close`              | closed, not merged              | `pull_request` `closed`, `merged: false` |
  * | `POST /_dev/pulls/:owner/:repo/:number/merge` `{ method?: 'merge' \| 'squash' \| 'rebase' }` | merged; the base branch moves to a merge commit, to one commit with all changes, or to a copy of each commit (SPC-13) | `pull_request` `closed`, `merged: true` |
  * | `POST /_dev/pulls/:owner/:repo/:number/push` `{ files?: { [path]: text \| null }, message? }` | one commit on the head branch (null deletes a path); `refs/pull/<n>/head` follows (SAG-06) | `pull_request` `synchronize` |
@@ -227,7 +227,7 @@ export async function devPullsRoute(ctx: DevPullsContext, req: Request, seg: str
   if (what === 'reviews') {
     const state = body.state
     if (state !== 'APPROVED' && state !== 'CHANGES_REQUESTED') return json({ message: "state must be 'APPROVED' or 'CHANGES_REQUESTED'" }, 400)
-    const review = { id: s.id(), author: ctx.author, state, body: '', submittedAt: s.iso() } as const
+    const review = { id: s.id(), author: ctx.author, state, body: typeof body.body === 'string' ? body.body : '', submittedAt: s.iso() } as const
     p.reviews.push({ ...review })
     p.updatedAt = s.iso()
     return send(ctx, 'pull_request_review', reviewPayload(s, p, review, b), p.number)

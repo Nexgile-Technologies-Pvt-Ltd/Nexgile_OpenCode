@@ -182,6 +182,15 @@ export function pushCommitFiles(s: FakeState, fullName: string, sha: string, par
   return out
 }
 
+/** How much a pull request changes, as GitHub counts it (`changed_files`, `additions`, `deletions`, `commits`). */
+export function pullCounts(s: FakeState, p: Pull, b: Bases): { changed_files: number; additions: number; deletions: number; commits: number } {
+  const files = pullFilesJson(s, p, b) as Array<{ additions: number; deletions: number }>
+  const head = s.headSha(p)
+  const base = s.baseSha(p)
+  const commits = head && base ? Number(git(['rev-list', '--count', `${base}..${head}`], { cwd: s.gitDir(p.repo) }).stdout.trim()) || 0 : 0
+  return { changed_files: files.length, additions: files.reduce((n, f) => n + f.additions, 0), deletions: files.reduce((n, f) => n + f.deletions, 0), commits }
+}
+
 export function pullJson(s: FakeState, p: Pull, b: Bases) {
   const mergeable = s.mergeable(p)
   return {

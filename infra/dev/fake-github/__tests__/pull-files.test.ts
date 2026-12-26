@@ -44,6 +44,20 @@ const files = async (n: number | string) => {
 const blob = (ref: string, path: string) => git(['rev-parse', `${ref}:${path}`], { cwd: join(gh.gitRoot, `${REPO}.git`) }).stdout.trim()
 
 describe('GET /repos/:owner/:repo/pulls/:n/files', () => {
+  it('the pull request itself says how much it changes, by REST and by GraphQL, and a review has its words', async () => {
+    const { number } = await post(`/_dev/pulls/${REPO}`, { title: 'Counts', head: 'pull-counts' })
+    await post(`/_dev/pulls/${REPO}/${number}/push`, { files: { 'src/one.ts': 'export const a = 1\n', 'src/two.ts': 'export const b = 2\nexport const c = 3\n' }, message: 'Two files' })
+    await post(`/_dev/pulls/${REPO}/${number}/reviews`, { state: 'CHANGES_REQUESTED', body: 'Name them better' })
+    const headers = { authorization: `token ${await token()}`, accept: 'application/vnd.github+json' }
+    const pull = (await (await fetch(`${gh.apiUrl}/repos/${REPO}/pulls/${number}`, { headers })).json()) as Record<string, number>
+    expect([pull.changed_files, pull.additions, pull.deletions]).toEqual([2, 3, 0])
+    expect(pull.commits).toBeGreaterThan(0)
+    const [owner, name] = REPO.split('/')
+    const query = 'query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) { changedFiles additions deletions reviews(first: 5) { nodes { body state } } } } }'
+    const asked = await fetch(`${gh.apiUrl}/graphql`, { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ query, variables: { owner, name, number } }) })
+    expect(((await asked.json()) as any).data.repository.pullRequest).toEqual({ changedFiles: 2, additions: 3, deletions: 0, reviews: { nodes: [{ body: 'Name them better', state: 'CHANGES_REQUESTED' }] } })
+  })
+
   it('lists added, modified, removed and renamed files with their line counts and blobs', async () => {
     const { number } = await post(`/_dev/pulls/${REPO}`, { title: 'Files', head: 'pull-files-1' })
     await post(`/_dev/pulls/${REPO}/${number}/push`, {

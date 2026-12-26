@@ -30,7 +30,7 @@ import { handleGraphql } from './graphql.ts'
 import { INSTALL_PAGE_HEADERS, accountLoginProblem, installRedirect, renderInstallPage, suggestedAccount, type InstallPageRepository } from './install-page.ts'
 import { ensureAppKey, publicKeyOf, verifyAppJwt } from './keys.ts'
 import { ensureFixtureRepos, git } from './repos.ts'
-import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullJson, pushCommitFiles, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
+import { apiRootJson, appJson, authorJson, botJson, checkRunJson, installationJson, loginJson, paginate, pullFilesJson, pullCounts, pullJson, pushCommitFiles, repoJson, reviewCommentJson, statusJson, userJson, type Bases } from './rest.ts'
 import { newPageValues, renderNewPage } from './new-page.ts'
 import { FakeGitHubError, FakeState, tokenSecret, type Actor, type InstallationToken, type PageInstalls, type Pull, type SavedWork } from './state.ts'
 import { ensureTlsCert } from './tls.ts'
@@ -685,7 +685,7 @@ export async function startFakeGitHub(opts: StartFakeGitHubOptions): Promise<Fak
         const p = /^[1-9]\d*$/.test(rest[1]!) ? state.pull(fullName, Number(rest[1])) : undefined
         // SAG-06: refs/pull/<n>/head follows a push made through Git too
         if (p && p.state === 'open') state.syncPullRef(p)
-        return p ? json(pullJson(state, p, b)) : notFound()
+        return p ? json({ ...pullJson(state, p, b), ...pullCounts(state, p, b) }) : notFound()
       }
       if (method === 'PATCH' && rest[0] === 'pulls' && rest.length === 2) {
         // SPC-13: an export's next commit updates its pull request's description

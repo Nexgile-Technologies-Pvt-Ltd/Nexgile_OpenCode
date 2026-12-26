@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { buildSchema, graphql, type GraphQLError, type GraphQLSchema } from 'graphql'
 import type { FixtureRepository } from './fixtures.ts'
 import { mergeIntoBase } from './git-data.ts'
-import type { Bases } from './rest.ts'
+import { pullCounts, type Bases } from './rest.ts'
 import { FakeGitHubError, type Actor, type CheckRun, type CommitStatus, type FakeState, type Pull } from './state.ts'
 
 export const SCHEMA_FILE = join(import.meta.dir, 'schema.graphql')
@@ -192,7 +192,7 @@ export async function handleGraphql(
       mergeStateStatus: p.state !== 'open' ? 'UNKNOWN' : p.draft ? 'DRAFT' : mergeable === 'CONFLICTING' ? 'DIRTY' : rollup?.state === 'FAILURE' ? 'UNSTABLE' : rollup?.state === 'PENDING' ? 'BLOCKED' : 'CLEAN',
       reviewDecision: reviewDecision(p), autoMergeRequest: p.autoMerge ? { mergeMethod: p.autoMerge, enabledAt: p.updatedAt, enabledBy: actorNode(viewerLogin) } : null,
       viewerCanEnableAutoMerge: p.state === 'open' && !p.autoMerge, viewerCanDisableAutoMerge: !!p.autoMerge, viewerCanMergeAsAdmin: false,
-      viewerCanUpdate: state.canWrite(actor, p.repo), additions: 0, deletions: 0, changedFiles: 0, totalCommentsCount: p.comments.length,
+      viewerCanUpdate: state.canWrite(actor, p.repo), additions: () => pullCounts(state, p, b).additions, deletions: () => pullCounts(state, p, b).deletions, changedFiles: () => pullCounts(state, p, b).changed_files, totalCommentsCount: p.comments.length,
       mergeCommit: p.mergeCommitSha ? commitNode(p.repo, p.mergeCommitSha) : null, potentialMergeCommit: null,
       commits: (args: Args) => connection(headCommit ? [{ id: `PRC_fake${p.id}_${headSha}`, commit: headCommit, url: `${b.web}/${p.repo}/pull/${p.number}/commits/${headSha}` }] : [], args),
       comments: (args: Args) => connection(p.comments.map(c => ({
