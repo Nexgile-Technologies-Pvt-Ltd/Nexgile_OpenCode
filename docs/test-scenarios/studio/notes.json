@@ -1,0 +1,7 @@
+[
+ "Pass: what was expected was seen. Fail: something else was seen. Not run: the scenario needs something this machine did not have, and the row says what. It is neither a pass nor a fail.",
+ "Priority: P0 loses or shows data, or stops the work. P1 breaks a main feature. P2 breaks a corner of one. P3 is a blemish.",
+ "Real model: played with DeepSeek (deepseek-flash, deepseek-v4-pro). A model can answer another way next time, so such a row says how often it was asked.",
+ "Everything ran on one Linux machine with made-up people and made-up business systems, never on real data. Not covered here: macOS, Windows, real SAP, ServiceNow or SharePoint, and other model vendors.",
+ "Defects lists what these scenarios found, with the issue and the fix. Automated suites lists the repository's own tests that were run in the same round."
+]

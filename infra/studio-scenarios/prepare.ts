@@ -1,0 +1,123 @@
+/**
+ * Prepares the local stacks for the scenarios of Studio (docs/test-scenarios/studio/README.md):
+ *
+ *   bun infra/studio-scenarios/prepare.ts          turns Studio on for acme-dev, starts a Runtime with an area for tests, and connects the two
+ *   bun infra/studio-scenarios/prepare.ts stop     stops that Runtime
+ *
+ * `cloud:dev` and `agents:dev` have to run. The Runtime here is a second one, beside that of agents:dev: it has a database of its own in the same
+ * cluster, the same made-up business systems, and as models the scripted one and, with DEEPSEEK_API_KEY, two real ones of DeepSeek.
+ */
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { setFlag } from '../../apps/web/e2e/support/admin.ts'
+import { agentsPorts, CONNECTION_SECRETS, RELEASE_KEY_FILE, RUNTIME_KEY_FILE, RUNTIME_LOGIN, signInClient } from '../../scripts/agents-dev.ts'
+import { clusterUrl, connectOnly, ensureDatabases } from '../../scripts/agents-dev/cluster.ts'
+import { endTree, processMark, stillOurs, type Started } from '../../scripts/agents-dev/processes.ts'
+import { API, owner, viewer } from './people.ts'
+import { must } from './scenario.ts'
+import { ORG, ROOT, studio } from './studio.ts'
+
+const DATA = join(ROOT, 'infra/.data')
+const FOLDER = join(DATA, 'scenarios')
+const STATE = join(FOLDER, 'runtime.json')
+export const RUNTIME_NAME = 'Scenarios'
+const PORT = Number(process.env.NEXGILE_SCENARIOS_RUNTIME_PORT ?? 4160)
+const ports = agentsPorts(process.env, existsSync(join(ROOT, 'infra/.env.local')) ? readFileSync(join(ROOT, 'infra/.env.local'), 'utf8') : null)
+/** The names of the databases: the Runtime's, and the one beside which it makes those for the tests of a draft. */
+const DATABASE = 'scenario_runtime'
+
+function settings(clientId: string): string {
+  const real = Boolean(process.env.DEEPSEEK_API_KEY)
+  const authority = process.env.NODE_EXTRA_CA_CERTS
+  const scripted = (name: string) => `{ connection: scripted, model: ${name}, prices: { input: "0", output: "0" } }`
+  const deepseek = (name: string, more = '') => `{ connection: deepseek, model: ${name}${more} }`
+  const ledgerly = (test: string) => `{ kind: http, settings: { url: http://127.0.0.1:${ports.business}/ledgerly, sign_in: { header: X-Api-Key } }, secret: { env: AGENTS_LEDGERLY_KEY }${test} }`
+  const worlds = `, test: { worlds: http://127.0.0.1:${ports.business}/_dev/worlds, system: ledgerly }`
+  const roles = `{ administrator: { people: [owner@acme.test] }, operator: { people: [owner@acme.test, admin@acme.test] }, approver: { people: [owner@acme.test] }, finance-lead: { people: [owner@acme.test] }, finance-head: { people: [admin@acme.test] } }`
+  return `# Written by infra/studio-scenarios/prepare.ts at each start
+address: http://127.0.0.1:${PORT}
+listen: 127.0.0.1:${PORT}
+database: { url: { env: SCENARIO_DATABASE_URL }, ownerUrl: { env: SCENARIO_OWNER_URL } }
+objects: { folder: ./objects }
+encryptionKeys: [{ id: dev-1, key: { file: ../${RUNTIME_KEY_FILE} } }]
+signIn: { issuer: http://127.0.0.1:${ports.signIn}, clientId: ${clientId}, clientSecret: { env: SCENARIO_CLIENT_SECRET } }
+mail: { folder: ./mail }
+network:
+  noProxy: [127.0.0.1, localhost]
+${authority ? `  certificates: [${authority}]\n` : ''}studio:
+  address: ${API}
+  orders: [releases, try, tests]
+  testDatabase: { url: { env: SCENARIO_TESTS_URL }, ownerUrl: { env: SCENARIO_TESTS_OWNER_URL } }
+releases: { keys: [{ name: This machine, publicKey: { file: ../${RELEASE_KEY_FILE}.pub } }] }
+models:
+  exchangeRates: { EUR: "1.10" }
+  connections:
+    scripted: { kind: openai-compatible, address: http://127.0.0.1:${ports.model}/v1, key: none }
+${real ? '    deepseek: { kind: openai-compatible, address: https://api.deepseek.com/v1, key: { env: DEEPSEEK_API_KEY } }\n' : ''}  areas:
+    work: { main: ${scripted('scripted')}, reserve: ${scripted('scripted-reserve')} }
+    try-out: { main: ${scripted('scripted')}, reserve: ${scripted('scripted-reserve')}${real ? `, flash: ${deepseek('deepseek-flash')}, pro: ${deepseek('deepseek-v4-pro', ', thinking: low')}` : ''} }
+    no-tests: { main: ${scripted('scripted')} }
+areas:
+  work: { name: Work, timeZone: Europe/Berlin, roles: ${roles}, connections: { ledgerly: ${ledgerly('')} } }
+  try-out: { name: Try out, timeZone: Europe/Berlin, forTests: true, roles: ${roles}, connections: { ledgerly: ${ledgerly(worlds)} } }
+  no-tests: { name: Tests without a system for tests, timeZone: America/New_York, forTests: true, roles: ${roles}, connections: { ledgerly: ${ledgerly('')} } }
+`
+}
+
+const read = (): (Started & { startedAt: string }) | null => (existsSync(STATE) ? JSON.parse(readFileSync(STATE, 'utf8')) : null)
+async function stop(): Promise<void> {
+  const known = read()
+  if (known && stillOurs(known, known.startedAt)) await endTree(known.pid, 40_000)
+}
+
+if (process.argv[2] === 'stop') {
+  await stop()
+  process.exit(0)
+}
+mkdirSync(FOLDER, { recursive: true })
+await stop()
+
+await setFlag('studio.enabled', '--allow-org', ORG)
+for (let i = 0; (await (await viewer()).ask(`${await studio()}/projects`)).status !== 200; i++) {
+  must(i < 60, `Studio is not on for ${ORG} after a minute`)
+  await Bun.sleep(1_000)
+}
+
+const client = signInClient(readFileSync(join(DATA, 'logs/agents-signin.log'), 'utf8'))
+must(client, 'agents:dev does not run: its sign-in named no client')
+await ensureDatabases(ports.postgres, [DATABASE])
+await connectOnly(ports.postgres, DATABASE, [RUNTIME_LOGIN])
+const file = join(FOLDER, 'runtime.yaml')
+writeFileSync(file, settings(client.id))
+const env = {
+  ...process.env, ...CONNECTION_SECRETS, SCENARIO_CLIENT_SECRET: client.secret,
+  SCENARIO_DATABASE_URL: clusterUrl(ports.postgres, DATABASE, RUNTIME_LOGIN), SCENARIO_OWNER_URL: clusterUrl(ports.postgres, DATABASE),
+  SCENARIO_TESTS_URL: clusterUrl(ports.postgres, 'postgres', RUNTIME_LOGIN), SCENARIO_TESTS_OWNER_URL: clusterUrl(ports.postgres, 'postgres'),
+}
+const main = join(ROOT, 'apps/agent-runtime/src/main.ts')
+const log = openSync(join(DATA, 'logs/scenarios-runtime.log'), 'w')
+const program = Bun.spawn({ cmd: [process.execPath, '--no-env-file', main, 'run', '--settings', file], cwd: ROOT, env, stdin: 'ignore', stdout: log, stderr: log, detached: true })
+closeSync(log)
+program.unref()
+writeFileSync(STATE, JSON.stringify({ name: 'runtime', pid: program.pid, mark: processMark(program.pid), startedAt: new Date().toISOString() }))
+for (let i = 0; !(await fetch(`http://127.0.0.1:${PORT}/health/ready`).then(answer => answer.ok, () => false)); i++) {
+  must(i < 240 && program.exitCode === null, 'the Runtime did not start: infra/.data/logs/scenarios-runtime.log')
+  await Bun.sleep(250)
+}
+
+// A Runtime of an earlier start is removed: a new pairing is a new key
+const by = await owner()
+const runtimes = `${await studio()}/runtimes`
+const known = await by.take<{ runtimes: Array<{ id: string; name: string }> }>(runtimes)
+for (const { id } of known.runtimes.filter(({ name }) => name === RUNTIME_NAME)) await by.take(`${runtimes}/${id}`, { method: 'DELETE' })
+const { runtime, pairing } = await by.take(runtimes, { method: 'POST', body: { name: RUNTIME_NAME } })
+const run = (...args: string[]) => Bun.spawnSync({ cmd: [process.execPath, '--no-env-file', main, 'studio', ...args, '--settings', file], cwd: ROOT, env, stdout: 'pipe', stderr: 'pipe' })
+run('leave')
+const paired = run('pair', '--code', pairing.code)
+must(paired.exitCode === 0, `the Runtime was not paired: ${paired.stdout}${paired.stderr}`)
+for (let i = 0; !(await by.take(`${runtimes}/${runtime.id}`)).areas?.length; i++) {
+  must(i < 120, 'nothing was heard of the Runtime in a minute')
+  await Bun.sleep(500)
+}
+console.log(`Studio is on for ${ORG}, and the Runtime "${RUNTIME_NAME}" (http://127.0.0.1:${PORT}) is connected.${process.env.DEEPSEEK_API_KEY ? '' : ' Without DEEPSEEK_API_KEY it has the scripted model alone.'}`)
+process.exit(0)
