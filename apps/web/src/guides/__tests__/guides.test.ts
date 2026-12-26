@@ -8,6 +8,9 @@ import { describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { API_CALLER_LIMITS, KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS } from '@nexgile/platform-client'
+import { ACCOUNT_FIELDS, browserEnvironmentKinds, parseBrowserProjectFile } from '@nexgile/shared/config/browser-project-file'
+import { isCloudSecretKey } from '@nexgile/shared/config/browser-secret-key'
+import { environmentForUrl, listFillNames } from '@nexgile/shared/config/browser-test-accounts'
 import { inlineText, parseMarkdown, type Block } from '../../legal/markdown'
 import { COMPANY_RIGHT_KEYS, PLACE_RIGHT_KEYS, READER_PLACE_RIGHT_KEYS, READER_RIGHT_KEYS, RIGHT_KEYS } from '../../settings/pages/connection-model'
 import { rightsOf } from '../../settings/pages/publish-model'
@@ -164,6 +167,28 @@ describe('the texts', () => {
       const ids = new Set(guide(id).blocks.flatMap((b) => (b.type === 'heading' ? [b.id] : [])))
       for (const [, at] of source(id).matchAll(/\]\(#([^)]+)\)/g)) expect({ id, at, there: ids.has(at!) }).toEqual({ id, at, there: true })
     }
+  })
+})
+
+describe("the file with the test agent's accounts (#1740)", () => {
+  const blocks = guide('test-accounts').blocks
+  const examples = blocks.flatMap((b) => (b.type === 'pre' ? [b.text] : []))
+
+  test('each example is read by the app without a problem, and signs in with what it shows', () => {
+    const files = examples.map((text) => parseBrowserProjectFile(text))
+    expect(files.length).toBe(2)
+    for (const file of files) expect({ valid: file.valid, errors: file.errors, warnings: file.warnings }).toEqual({ valid: true, errors: [], warnings: [] })
+    expect(listFillNames(files[0]!).flatMap((e) => e.names.map((n) => n.name))).toEqual(['STAGING_CUSTOMER_EMAIL', 'STAGING_CUSTOMER_PASSWORD', 'STAGING_ADMIN_USERNAME', 'STAGING_ADMIN_PASSWORD'])
+    expect(environmentForUrl(files[1]!, 'https://login.contoso.com/signin')?.name).toBe('staging')
+    expect(environmentForUrl(files[0]!, 'https://login.contoso.com/signin')).toBeNull()
+    // a password goes under a key that the cloud keeps
+    for (const file of files) for (const e of file.environments) for (const a of Object.values(e.accounts)) expect(isCloudSecretKey(a.password!.slice('secret:'.length))).toBe(true)
+  })
+
+  test('its table names every field of an account, and the kinds are those of the file', () => {
+    const fields = blocks.flatMap((b) => (b.type === 'table' && inlineText(b.head[0]!) === 'Field' ? b.rows.map((row) => inlineText(row[0]!)) : []))
+    expect(fields.sort()).toEqual([...ACCOUNT_FIELDS].sort())
+    for (const kind of browserEnvironmentKinds) expect(source('test-accounts')).toContain(`\`${kind}\``)
   })
 })
 

@@ -8,7 +8,8 @@
  *   commands, and where it stands: approved, not approved, changed since the approval, nothing to approve, no file,
  *   no repository, or no agent workspace yet. **Approve this file** sends the digest of what the admin read: a file
  *   that changed meanwhile is refused (409 `test_accounts_file_changed`) and read again. **Revoke approval** after a
- *   confirmation. Until a file is approved the agent types only values that are not secret.
+ *   confirmation. Until a file is approved the agent types only values that are not secret. **How to write this file**
+ *   opens the guide with examples (docs/specs/test-accounts-file.md, #1740).
  * - **Secret values**: the values the file's `secret:<key>` entries name. Write-only: set (a password field, cleared
  *   after it is saved), replace and delete (after a confirmation). The keys the file names without a value are listed
  *   with **Set value**. At most 200 values of at most 4 KB each.
@@ -29,6 +30,7 @@ import {
 } from '@nexgile/platform-client'
 import { cloudSecretKeyFor, isCloudSecretKey } from '@nexgile/shared/config/browser-secret-key'
 import { formatNumber } from '../../format'
+import { guidePath } from '../../guides/guides'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { formatShortDateTime } from '../../settings/format'
@@ -39,6 +41,8 @@ import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { useFocusWhenFree } from '../knowledge/useRowForm'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
+
+const LINK = 'rounded-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
 /** Where the file stands, as this tab says it. */
 export const FILE_STATE_KEYS: Readonly<Record<TestAccountsFileState, string>> = {
@@ -267,6 +271,11 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
           )}
         </div>
         {file.status === 'idle' && <p className="text-label-sm text-foreground/70">{t('specs.tests.accounts.checkHint')}</p>}
+        <p className="text-label-sm">
+          <a href={guidePath('test-accounts')} target="_blank" rel="noreferrer noopener" className={LINK} data-test-accounts-guide="">
+            {t('specs.tests.accounts.guide')}
+          </a>
+        </p>
         {file.status === 'loading' && <p role="status" className="text-label-sm text-foreground/70">{t('specs.tests.accounts.checkingHint')}</p>}
         {file.status === 'error' && <SpecsProblemNotice problem={testAccountsProblem(file.error)} />}
         {read && (

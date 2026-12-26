@@ -806,6 +806,9 @@ repositories; until a project admin approves that file, the agent types only val
 or user name, a `seed` or `generate` password) and records a case that needs another sign-in **Blocked**, saying the
 test accounts are not approved ([ADR 0016](../adr/0016-test-accounts-for-the-test-agent.md)).
 
+How the file is written, with examples to copy, is in [Write the file with your test accounts](test-accounts-file.md). The app shows
+the same guide at `/guides/test-accounts`, without signing in, and links it from **Test accounts**.
+
 - **Check the file** reads the file from the project's agent workspace and shows where it stands: approved, not approved
   yet, changed since the approval, nothing to approve (no environment, site or vault, or not valid), no file in the
   repositories, no repository, or no agent workspace yet (it starts with the first agent job or Run with agent). It
