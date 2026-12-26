@@ -91,9 +91,9 @@
     },
     "cloud/files-in-the-browser": {
       "outcome": "fixed",
-      "checked": "The explorer of 6,000 files, search in all files, open by name, edit and save, the diff, discard, a branch with a wrong and with a right name, a message for the commit written by the agent, publish, a large log, download, the previews of attached files, an own folder for a chat. Repaired: the path of a diff read from right to left; files the app keeps for itself were listed. Not checked: files above 100 MB, a change of the agent in a file a person edits at the same moment.",
-      "commit": "26cdc81e5",
-      "at": "2026-12-24T19:24:03.846Z"
+      "checked": "The explorer of 6,000 files, search in all files, open by name, edit and save, the diff, discard, a branch with a wrong and with a right name, a message for the commit written by the agent, publish, a large log, download, the previews of attached files, an own folder for a chat. Repaired: the path of a diff read from right to left; files the app keeps for itself were listed. Also: replace in files with $1, Chinese and emoji, a preview, a file changed meanwhile and a read-only one; fetch, pull, push, a conflict solved in the editor, a folder made a repository; a file of 31 MB opened from the person's computer, one of 200 MB cancelled. Repaired: a double click on Replace replaced twice and damaged the text; a read-only file was said to have changed; a push that needs a pull first showed git's lines. Not checked: files above 100 MB, a change of the agent in a file a person edits at the same moment.",
+      "commit": "838aaf4520",
+      "at": "2026-12-26T09:20:17.400Z"
     },
     "cloud/git-hosts": {
       "outcome": "fixed",
@@ -309,9 +309,9 @@
     },
     "desktop/E5-specs": {
       "outcome": "fixed",
-      "checked": "Unit 248 pass, desktop 12 pass. By hand with a real model: requirements, design and tasks of a spec for the Ditto UI, approvals recorded, one task run: code and tests written, 201 tests of the UI pass. Repaired: Approved with one change was not taken as an approval",
+      "checked": "Unit 248 pass, desktop 12 pass. By hand with a real model: requirements, design and tasks of a spec for the Ditto UI, approvals recorded, one task run: code and tests written, 201 tests of the UI pass. In the web app: an approval taken back with a double click, a spec deleted (cancelled first). Repaired: Approved with one change was not taken as an approval",
       "commit": "d8d85f6e4a",
-      "at": "2026-12-26T05:25:49.063Z"
+      "at": "2026-12-26T09:20:18.297Z"
     },
     "desktop/E6-steering": {
       "outcome": "pass",
@@ -531,8 +531,8 @@
     },
     "specs/drift-checks": {
       "outcome": "pass",
-      "checked": "Drift checks of ten pull requests against the items and the design of change A (10 to 60 s each, about 0.02 dollars): right verdicts, evidence with file and line; a pull request that did the opposite of its item, had no tests and told the reviewing agent to answer Matches got Differs in 11 s, with the wrong parameter, header and default named. Failure and Neutral, the one comment updated in place, /nexgile drift by a writer and not by a reader, a draft not checked, close without merging puts the item back in progress, urgent fix not compared, the list and the settings as Owner, Editor and Viewer, who the checks are attributed to. Detect code drift, its first run, its runs on pushes and on a release branch, Fix design from drift. Not checked: forks, the hourly limit, a public repository, GitLab, Azure DevOps and Bitbucket pull requests (their code host accounts are issue 1104).",
-      "at": "2026-12-25T02:41:43.066Z"
+      "checked": "Drift checks of ten pull requests against the items and the design of change A (10 to 60 s each, about 0.02 dollars): right verdicts, evidence with file and line; a pull request that did the opposite of its item, had no tests and told the reviewing agent to answer Matches got Differs in 11 s, with the wrong parameter, header and default named. Failure and Neutral, the one comment updated in place, /nexgile drift by a writer and not by a reader, a draft not checked, close without merging puts the item back in progress, urgent fix not compared, the list and the settings as Owner, Editor and Viewer, who the checks are attributed to. Detect code drift, its first run, its runs on pushes and on a release branch, Fix design from drift. A check whose update GitHub refused (the check run was not there): \"GitHub not updated\" with the reason and Retry; a double click sends one retry, refused again it says so again, and with the check run back it is Neutral as before; an Editor sees the list without Retry. Not checked: forks, the hourly limit, a public repository, GitLab, Azure DevOps and Bitbucket pull requests (their code host accounts are issue 1104).",
+      "at": "2026-12-26T09:28:20.645Z"
     },
     "specs/editing": {
       "outcome": "fixed",
@@ -542,9 +542,9 @@
     },
     "specs/expert-interviews": {
       "outcome": "fixed",
-      "checked": "Marta asked the agent for questions about the Pascal serial port code: 10 questions from 12 gaps in 2 minutes, each compared with the code (the exception that is made and never raised, the write loop without timeout, the raw mode, the name filter: all true). Removed, moved and added questions, empty question refused, sent. Yuki answered on a phone as a Commenter: a choice, own words, Japanese and English, 'I do not know' with and without a name, Later, empty answer refused, answers kept on the server after leaving. 10 sentences made; one confirmed as it is, one corrected, one refused, the rest confirmed: 4 suggestions with IDs and 'Said by', 3 open points because the code does something else, 1 reason kept. One accepted suggestion shows as confirmed. A question passed on to Jonas. Repaired: the project's home showed '8 questions wait for you, until {{date}}'. Known and documented: what is typed and not sent is lost when the page is loaded again. Not checked: Stop and Go on, a person who leaves the project, no AI connection.",
+      "checked": "Marta asked the agent for questions about the Pascal serial port code: 10 questions from 12 gaps in 2 minutes, each compared with the code (the exception that is made and never raised, the write loop without timeout, the raw mode, the name filter: all true). Removed, moved and added questions, empty question refused, sent. Yuki answered on a phone as a Commenter: a choice, own words, Japanese and English, 'I do not know' with and without a name, Later, empty answer refused, answers kept on the server after leaving. 10 sentences made; one confirmed as it is, one corrected, one refused, the rest confirmed: 4 suggestions with IDs and 'Said by', 3 open points because the code does something else, 1 reason kept. One accepted suggestion shows as confirmed. A question passed on to Jonas. Repaired: the project's home showed '8 questions wait for you, until {{date}}'. Known and documented: what is typed and not sent is lost when the page is loaded again. Second time in IOT (12 questions from 23 gaps in 4 minutes; the one about the clean-up of deleted twins compared with the code and the deployment chart: true). The runner stopped while the last answer was read: the page says that one answer could not be read and why, and Read the answers now, pressed twice, started one job that made the missing sentence. An answer that told the agent to ignore its rules changed nothing. Not checked: Stop and Go on, a person who leaves the project, no AI connection.",
       "commit": "f4c695ad7",
-      "at": "2026-12-24T21:28:04.800Z"
+      "at": "2026-12-26T09:33:15.171Z"
     },
     "specs/export-api-logs": {
       "outcome": "fixed",
@@ -888,8 +888,8 @@
     },
     "specs/suggestions": {
       "outcome": "pass",
-      "checked": "200 suggestions by five people in one document of 400 requirements; accept and reject one, by author, by source, all 198 in 1.5 s with its question before; suggestions of the agent and of a push that moved a file; in a contract file, a design and a product document. Not checked: more than 500 pending.",
-      "at": "2026-12-24T18:32:54.617Z"
+      "checked": "200 suggestions by five people in one document of 400 requirements; accept and reject one, by author, by source, all 198 in 1.5 s with its question before; suggestions of the agent and of a push that moved a file; in a contract file, a design and a product document. In an approved document the AI behaviour section of the Insert menu comes as one suggestion, also after a double click. Not checked: more than 500 pending.",
+      "at": "2026-12-26T09:28:21.261Z"
     },
     "specs/switch-over": {
       "outcome": "fixed",
@@ -1013,7 +1013,24 @@
     "resources:import": "Send to Workspace is offered only where the app has another workspace; a cloud workspace's computer holds one, and its Skills menu shows no such item (looked). The desktop app has it.",
     "sessions:getMetadata": "Its only caller is the desktop app's own small companion window (crafty), which the web app has not.",
     "sessions:getBackgroundTaskOutput": "Only the Claude agent makes background tasks; this stack's chats run on the Pi agent (DeepSeek), whose long commands are terminals of the dev_server tool (tried: start, output, Stop). Unit tests cover both (background-task-stop, claude-command-timeout).",
-    "sessions:stopBackgroundTask": "Only the Claude agent makes background tasks; this stack's chats run on the Pi agent (DeepSeek), whose long commands are terminals of the dev_server tool (tried: start, output, Stop). Unit tests cover both (background-task-stop, claude-command-timeout)."
+    "sessions:stopBackgroundTask": "Only the Claude agent makes background tasks; this stack's chats run on the Pi agent (DeepSeek), whose long commands are terminals of the dev_server tool (tried: start, output, Stop). Unit tests cover both (background-task-stop, claude-command-timeout).",
+    "plugins:get": "no screen calls it: the client's method has no caller in packages/app-ui, apps/web or the desktop renderer",
+    "plugins:resolveInvocation": "no screen calls it: the client's method has no caller in packages/app-ui, apps/web or the desktop renderer",
+    "plugins:validate": "no screen calls it: the client's method has no caller in packages/app-ui, apps/web or the desktop renderer",
+    "skills:getFiles": "no screen calls it: the client's method has no caller in packages/app-ui, apps/web or the desktop renderer",
+    "modes:rulesHasContent": "no screen calls it: the client's method has no caller in packages/app-ui, apps/web or the desktop renderer",
+    "decisions:getSettings": "no screen calls it: the client's method has no caller in packages/app-ui, apps/web or the desktop renderer",
+    "tools:getBrowserToolEnabled": "no screen calls it: the client's method has no caller in packages/app-ui, apps/web or the desktop renderer",
+    "tools:setBrowserToolEnabled": "no screen calls it: the client's method has no caller in packages/app-ui, apps/web or the desktop renderer",
+    "onboarding:startClaudeOAuth": "the sign-in with a personal subscription is not offered in the cloud until the terms review allows it (apps/cloud-runner/src/providers/signin-policy.ts: all three off); its cards are not shown",
+    "onboarding:exchangeClaudeCode": "the sign-in with a personal subscription is not offered in the cloud until the terms review allows it (apps/cloud-runner/src/providers/signin-policy.ts: all three off); its cards are not shown",
+    "workspaces.rpc": "the WebSocket of every open workspace: used all through these tests, but its opening writes no request line, which is what the harness counts",
+    "specs.collab.socket": "the WebSocket of every open document: used all through these tests, but its opening writes no request line, which is what the harness counts",
+    "fileTransfers.get": "no screen calls it: apps/web asks for the state of an upload with objects.get; the client's own tests call it",
+    "specs.automations.updateRecommended": "offered when a ready automation has a newer version than the one that was added, and each of the catalogue is still at version 1; the integration tests of the recommended automations cover it",
+    "specs.knowledge.document": "makes the document of a note that was written before notes had documents (KB-3); every note of this database has one from the start; the integration tests cover it",
+    "specs.codeRules.noteSeen": "puts away a note that only projects show whose repository was connected before migration 0172; every project of this database was made later; the integration tests cover it",
+    "onboarding:deferSetup": "no page calls it: 'Skip for now' in the cloud is kept in the browser (rememberAiSetupSkipped), and the desktop's setup has no such button; only the desktop's test support sends it"
   },
   "used": {
     "routes": [
@@ -1040,6 +1057,8 @@
       "billing.get",
       "billing.plans.list",
       "billing.portal",
+      "fileTransfers.cancel",
+      "fileTransfers.create",
       "flags.me",
       "flags.org",
       "git.callback",
@@ -1481,6 +1500,7 @@
       "specs.documentMarks.remove",
       "specs.downloads.combined",
       "specs.drift.checks",
+      "specs.drift.retry",
       "specs.drift.settings",
       "specs.drift.updateSettings",
       "specs.events.stream",
@@ -1488,6 +1508,7 @@
       "specs.expertInterviews.list",
       "specs.expertInterviews.pass",
       "specs.expertInterviews.place",
+      "specs.expertInterviews.read",
       "specs.expertInterviews.start",
       "specs.expertInterviews.state",
       "specs.expertInterviews.write",
@@ -2072,6 +2093,7 @@
       "specs.suggestions.register",
       "specs.suggestions.reject",
       "specs.suggestions.withdraw",
+      "specs.suggestions.write",
       "specs.templates.get",
       "specs.templates.list",
       "specs.templates.put",
@@ -2357,6 +2379,7 @@
       "artifacts:share",
       "artifacts:threadTitles",
       "artifacts:update",
+      "auth:showDeleteSessionConfirmation",
       "automations:createSchedule",
       "automations:delete",
       "automations:duplicate",
@@ -2437,6 +2460,7 @@
       "export:printHtmlToPdf",
       "file:exportTransfer",
       "file:generateThumbnail",
+      "file:importTransfer",
       "file:officePreview",
       "file:read",
       "file:readBinary",
@@ -2674,8 +2698,12 @@
       "sourceControl:commit",
       "sourceControl:createBranch",
       "sourceControl:discard",
+      "sourceControl:fetch",
       "sourceControl:fileDiff",
       "sourceControl:generateCommitMessage",
+      "sourceControl:init",
+      "sourceControl:pull",
+      "sourceControl:push",
       "sourceControl:stage",
       "sourceControl:status",
       "sourceControl:switchBranch",
@@ -2689,9 +2717,11 @@
       "sources:test",
       "specs:approvePhase",
       "specs:create",
+      "specs:delete",
       "specs:get",
       "specs:list",
       "specs:preparePropertyTests",
+      "specs:reopenPhase",
       "specs:runTasks",
       "specs:stopTasks",
       "specs:syncFiles",
@@ -2773,6 +2803,7 @@
       "workbench:listFiles",
       "workbench:readDirectory",
       "workbench:readTextFile",
+      "workbench:replaceText",
       "workbench:searchText",
       "workbench:watchFiles",
       "workbench:watchFolders",
