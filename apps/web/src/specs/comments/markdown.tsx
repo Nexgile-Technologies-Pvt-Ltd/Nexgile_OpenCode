@@ -2,13 +2,14 @@
  * A comment body as React elements (SPC-05 step 6). The body is Markdown, read with a small reader of its own and
  * drawn as elements, never as HTML: raw HTML (`<script>`, `<img onerror=…>`) shows as the text it is.
  *
- * What it reads: paragraphs and line breaks, `#` headings, `>` quotes, `-` and `1.` lists, an item's box (`- [ ]`, `- [x]`), a backslash that takes a sign as it is (`\\<`),
+ * What it reads: paragraphs and line breaks, `#` headings, `>` quotes, `-` and `1.` lists with lists in them, an item's box (`- [ ]`, `- [x]`), tables, a backslash that takes a sign as it is (`\\<`),
  * fenced code blocks, `` `code` `` (in the words of a link too), `**bold**`, `*italic*`, links `[text](href)` (a link only when SPC-15's `isSafeHref` allows its target: otherwise the text
  * alone), images `![alt](src)` (never drawn: their alt text, as attachments are SPC-17's) and mentions
  * `@[Name](user:<id>)` (the name, marked as a mention).
  */
 import type { ReactNode } from 'react'
 import { isSafeHref } from '@nexgile/spec-editor'
+import { isListLine, listFrom, tableFrom, type ItemBox, type LineList, type LineTable } from './line-blocks'
 
 export type CommentInline =
   | { type: 'text'; text: string }
@@ -21,10 +22,7 @@ export type CommentInline =
   | { type: 'mention'; name: string; userId: string }
   | { type: 'break' }
 
-/** The box in front of an item (`- [x] a step`): whether it is ticked; null for an item without one. */
-export type ItemBox = boolean | null
-
-export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { type: 'heading'; level: number; content: CommentInline[] } | { type: 'quote'; blocks: CommentBlock[] } | { type: 'list'; ordered: boolean; items: CommentInline[][]; /** Each item's box, when one has a box. */ boxes?: ItemBox[] } | { type: 'code'; text: string }
+export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { type: 'heading'; level: number; content: CommentInline[] } | { type: 'quote'; blocks: CommentBlock[] } | LineList<CommentInline> | LineTable<CommentInline> | { type: 'code'; text: string }
 
 // a link's target may hold one level of parentheses (`javascript:alert(1)` is read whole, then refused); bold may hold italics
 // (`**Section 5 (*Shops*)**`) and italics bold; a star with a space behind it is a star (`5 * 3 * 2`)
@@ -68,16 +66,7 @@ export function parseCommentInline(text: string): CommentInline[] {
 }
 
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/
-const BULLET = /^\s{0,3}[-*+]\s+(.*)$/
-const NUMBERED = /^\s{0,3}\d{1,9}[.)]\s+(.*)$/
 const QUOTED = /^\s{0,3}>\s?(.*)$/
-const BOXED = /^\[([ xX])\]\s+(.*)$/
-
-/** An item's box and its words. */
-export function boxOf(item: string): { box: ItemBox; words: string } {
-  const m = BOXED.exec(item)
-  return m ? { box: m[1] !== ' ', words: m[2]! } : { box: null, words: item }
-}
 
 /** A quote in a quote in a quote; the signs of a deeper one are text. */
 const MAX_QUOTES = 3
@@ -115,24 +104,18 @@ export function parseCommentMarkdown(body: string, quotes = 0): CommentBlock[] {
       blocks.push({ type: 'quote', blocks: parseCommentMarkdown(quoted.join('\n'), quotes + 1) })
       continue
     }
-    const bullet = BULLET.exec(line)
-    const numbered = bullet ? null : NUMBERED.exec(line)
-    if (bullet || numbered) {
+    const table = tableFrom(lines, i, parseCommentInline)
+    if (table) {
       flush()
-      const ordered = numbered !== null
-      const items: CommentInline[][] = []
-      const boxes: ItemBox[] = []
-      let j = i
-      while (j < lines.length) {
-        const m = (ordered ? NUMBERED : BULLET).exec(lines[j]!)
-        if (!m) break
-        const { box, words } = boxOf(m[1]!)
-        items.push(parseCommentInline(words))
-        boxes.push(box)
-        j++
-      }
-      blocks.push({ type: 'list', ordered, items, ...(boxes.some((box) => box !== null) ? { boxes } : {}) })
-      i = j - 1
+      blocks.push(table.table)
+      i = table.next - 1
+      continue
+    }
+    if (isListLine(line)) {
+      flush()
+      const { list, next } = listFrom(lines, i, parseCommentInline)
+      blocks.push(list)
+      i = next - 1
       continue
     }
     if (line.trim() === '') flush()
@@ -215,6 +198,20 @@ export function ListItem({ box, ordered, words, children }: { box: ItemBox; orde
 
 type DrawnLinks = { mentionLabel: (name: string) => string; mayFollow?: (href: string) => boolean }
 
+/** A list, each item with the list nested under it, further in at each level. */
+function List({ list, depth, ...links }: { list: LineList<CommentInline>; depth: number } & DrawnLinks) {
+  const Tag = list.ordered ? 'ol' : 'ul'
+  return (
+    <Tag className={`${list.ordered ? 'list-decimal' : depth % 2 === 1 ? 'list-disc' : 'list-[circle]'} pl-4`}>
+      {list.items.map((item, j) => (
+        <ListItem key={j} box={item.box} ordered={list.ordered} words={<Inline parts={item.content} {...links} />}>
+          {item.list && <List list={item.list} depth={depth + 1} {...links} />}
+        </ListItem>
+      ))}
+    </Tag>
+  )
+}
+
 function Blocks({ blocks, ...links }: { blocks: CommentBlock[] } & DrawnLinks): ReactNode {
   return blocks.map((b, i) => {
     switch (b.type) {
@@ -242,16 +239,36 @@ function Blocks({ blocks, ...links }: { blocks: CommentBlock[] } & DrawnLinks): 
             <code>{b.text}</code>
           </pre>
         )
-      case 'list': {
-        const Tag = b.ordered ? 'ol' : 'ul'
+      case 'list':
+        return <List key={i} list={b} depth={1} {...links} />
+      case 'table':
         return (
-          <Tag key={i} className={`${b.ordered ? 'list-decimal' : 'list-disc'} pl-4`}>
-            {b.items.map((item, j) => (
-              <ListItem key={j} box={b.boxes?.[j] ?? null} ordered={b.ordered} words={<Inline parts={item} {...links} />} />
-            ))}
-          </Tag>
+          // wider than its place: the table scrolls, not the page, and with the keyboard too
+          <div key={i} className="overflow-x-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" tabIndex={0} data-comment-table="">
+            <table className="border-collapse text-start">
+              <thead>
+                <tr>
+                  {b.head.map((cell, j) => (
+                    <th key={j} scope="col" className="border border-border px-2 py-1 text-start font-semibold">
+                      <Inline parts={cell} {...links} />
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {b.rows.map((row, r) => (
+                  <tr key={r}>
+                    {row.map((cell, j) => (
+                      <td key={j} className="border border-border px-2 py-1 align-top">
+                        <Inline parts={cell} {...links} />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )
-      }
     }
   })
 }

@@ -18,32 +18,20 @@ import { isSafeHref } from '@nexgile/spec-editor'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { citedLinksAsCitations, codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { boxOf, emphasisOf, parseCommentInline, type CommentInline, type ItemBox } from '../../comments/markdown'
+import { isListLine, listFrom, tableFrom, type LineList, type LineTable } from '../../comments/line-blocks'
+import { emphasisOf, parseCommentInline, type CommentInline } from '../../comments/markdown'
 import { knowledgeFilePath, ownDocPath, specPartPath, workItemPath } from '../../paths'
 
 export type AnswerInline = CommentInline | { type: 'citation'; index: number }
 
 /** A list: each item with the list nested under it (GRN-5.1: a feature tree's next level), if any. */
-export interface AnswerList {
-  type: 'list'
-  ordered: boolean
-  items: AnswerListItem[]
-}
-export interface AnswerListItem {
-  content: AnswerInline[]
-  box: ItemBox
-  list: AnswerList | null
-}
-
-/** The deepest a list nests: an item indented further stays at this depth (an answer is the model's text). */
-export const ANSWER_LIST_MAX_DEPTH = 8
+export type AnswerList = LineList<AnswerInline>
 
 export type AnswerBlock =
   | { type: 'heading'; level: number; content: AnswerInline[] }
   | { type: 'paragraph'; content: AnswerInline[] }
   | AnswerList
-  /** A table: its header cells, and rows with as many cells as the header. */
-  | { type: 'table'; head: AnswerInline[][]; rows: AnswerInline[][][] }
+  | LineTable<AnswerInline>
   /** A fenced block: its language (`mermaid`, …; null without one), and whether its closing fence came (a streaming answer's may not yet). */
   | { type: 'code'; text: string; lang: string | null; closed: boolean }
 
@@ -83,61 +71,6 @@ export function visibleAnswerText(text: string, streaming: boolean): string {
 }
 
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/
-const BULLET = /^\s{0,3}[-*+]\s+(.*)$/
-const NUMBERED = /^\s{0,3}\d{1,9}[.)]\s+(.*)$/
-/** The line under a table's header: `| --- | :--: |`, with or without the outer bars. */
-const TABLE_RULE = /^\s{0,3}\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/
-/** Stands for an escaped bar (`\|`) while a row is split into its cells. */
-const BAR = '\u0001'
-/** A list item at any indent: its indent, its marker and its text. */
-const ITEM = /^([ \t]*)([-*+]|\d{1,9}[.)])[ \t]+(.*)$/
-
-/**
- * The list that starts at `lines[start]` (an item indented at most 3 spaces) and the index after it. An item indented
- * at least 2 more than the items of its level nests under the item before it (two spaces a level, as a feature tree is
- * written; four work too); one indented less goes back to the level it lines up with. The list ends at the first line
- * that is not an item, or at an item of the other kind (numbered or not) at the first level.
- */
-function listFrom(lines: readonly string[], start: number): { list: AnswerList; next: number } {
-  const indentOf = (raw: string) => raw.replace(/\t/g, '    ').length
-  const first = ITEM.exec(lines[start]!)!
-  const root: AnswerList = { type: 'list', ordered: /\d/.test(first[2]!), items: [] }
-  const stack: Array<{ indent: number; list: AnswerList }> = [{ indent: indentOf(first[1]!), list: root }]
-  let i = start
-  for (; i < lines.length; i++) {
-    const m = ITEM.exec(lines[i]!)
-    if (!m) break
-    const indent = indentOf(m[1]!)
-    const ordered = /\d/.test(m[2]!)
-    while (stack.length > 1 && indent < stack.at(-1)!.indent - 1) stack.pop()
-    let level = stack.at(-1)!
-    const last = level.list.items.at(-1)
-    if (indent >= level.indent + 2 && last && stack.length < ANSWER_LIST_MAX_DEPTH) {
-      last.list ??= { type: 'list', ordered, items: [] }
-      level = { indent, list: last.list }
-      stack.push(level)
-    } else if (stack.length === 1 && ordered !== root.ordered) break
-    const { box, words } = boxOf(m[3]!)
-    level.list.items.push({ content: inline(words), box, list: null })
-  }
-  return { list: root, next: i }
-}
-
-/** The cells of a line of a table, without the outer bars; `\|` is a bar inside a cell. */
-function cellsOf(line: string): string[] {
-  return line
-    .replaceAll('\\|', BAR)
-    .trim()
-    .replace(/^\||\|$/g, '')
-    .split('|')
-    .map((cell) => cell.replaceAll(BAR, '|').trim())
-}
-
-/** Whether a table starts at `lines[at]`: a line with bars over a rule of as many columns. */
-function tableAt(lines: readonly string[], at: number): boolean {
-  const [line, rule] = [lines[at]!, lines[at + 1]]
-  return line.includes('|') && rule !== undefined && rule.includes('|') && TABLE_RULE.test(rule) && cellsOf(line).length === cellsOf(rule).length
-}
 
 function inline(text: string): AnswerInline[] {
   const out: AnswerInline[] = []
@@ -191,16 +124,11 @@ export function answerBlocks(text: string, citations: readonly Pick<AgentChatCit
       blocks.push({ type: 'code', text: code.join('\n').replace(SLOT, ''), lang, closed: i < lines.length })
       continue
     }
-    if (tableAt(lines, i)) {
+    const found = tableFrom(lines, i, inline)
+    if (found) {
       flush()
-      const head = cellsOf(line).map(inline)
-      const rows: AnswerInline[][][] = []
-      for (i += 2; i < lines.length && lines[i]!.includes('|'); i++) {
-        const row = cellsOf(lines[i]!)
-        rows.push(head.map((_, column) => inline(row[column] ?? '')))
-      }
-      i--
-      blocks.push({ type: 'table', head, rows })
+      blocks.push(found.table)
+      i = found.next - 1
       continue
     }
     const heading = HEADING.exec(line)
@@ -209,11 +137,9 @@ export function answerBlocks(text: string, citations: readonly Pick<AgentChatCit
       blocks.push({ type: 'heading', level: heading[1]!.length, content: inline(heading[2]!) })
       continue
     }
-    const bullet = BULLET.exec(line)
-    const numbered = bullet ? null : NUMBERED.exec(line)
-    if (bullet || numbered) {
+    if (isListLine(line)) {
       flush()
-      const { list, next } = listFrom(lines, i)
+      const { list, next } = listFrom(lines, i, inline)
       blocks.push(list)
       i = next - 1
       continue

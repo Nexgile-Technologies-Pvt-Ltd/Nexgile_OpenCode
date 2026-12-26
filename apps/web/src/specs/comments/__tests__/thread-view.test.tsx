@@ -139,6 +139,19 @@ describe('comment bodies are safe Markdown', () => {
     expect(body('>'.repeat(50_000) + ' deep').match(/<blockquote/g)).toHaveLength(3)
     expect(parseCommentMarkdown('>')).toEqual([{ type: 'quote', blocks: [] }])
   })
+
+  // the text of a ticket has them, and it is a work item's purpose when the tracker sets that field
+  test('a table is drawn as one, and a list keeps the list in it', () => {
+    const markup = body('Prices:\n| Card | Costs |\n| :-- | --: |\n| **Small** | 10 \\| 25 |\n| <script> |\n\n- one\n  - two\n    1. three\n- four')
+    expect(markup).toContain('<p><span>Prices:</span></p>')
+    expect(markup.match(/<th [^>]*>.*?<\/th>/g)?.map(textOf)).toEqual(['Card', 'Costs'])
+    expect(markup.match(/<td [^>]*>.*?<\/td>/g)?.map(textOf)).toEqual(['Small', '10 | 25', '&lt;script&gt;', ''].map(textOf))
+    expect(markup).not.toContain('<script>')
+    expect(textOf(markup)).not.toContain('---')
+    expect(markup).toMatch(/<li><span>one<\/span><ul [^>]*><li><span>two<\/span><ol [^>]*><li><span>three<\/span><\/li><\/ol><\/li><\/ul><\/li><li><span>four<\/span><\/li>/)
+    // a line with a bar over a line of dashes is no table without as many columns
+    expect(parseCommentMarkdown('a | b\n---').map((b) => b.type)).toEqual(['paragraph'])
+  })
 })
 
 describe('who wrote it', () => {

@@ -11,7 +11,8 @@ import type { AgentChatCitation } from '@nexgile/platform-client'
 import { render } from '../../../__tests__/fixtures'
 import { AnswerMarkdown } from '../AnswerMarkdown'
 import { AnswerWaiting } from '../AnswerWaiting'
-import { ANSWER_LIST_MAX_DEPTH, answerBlocks, citationHref, citationLabel, sentencesOf, visibleAnswerText, type AnswerList } from '../answer'
+import { answerBlocks, citationHref, citationLabel, sentencesOf, visibleAnswerText, type AnswerList } from '../answer'
+import { LIST_MAX_DEPTH } from '../../../comments/line-blocks'
 
 const DOC = '01a2273d-97a2-7000-9e62-0000000000d1'
 const SPEC = '01a2273d-97a2-7000-9e62-0000000000c1'
@@ -118,7 +119,7 @@ describe('the Markdown of an answer', () => {
     const deep = answerBlocks(Array.from({ length: 12 }, (_, n) => `${' '.repeat(n * 2)}- level ${n + 1}`).join('\n'))[0] as AnswerList
     let depth = 1
     for (let list = deep; list.items[0]!.list; list = list.items[0]!.list!) depth++
-    expect(depth).toBe(ANSWER_LIST_MAX_DEPTH)
+    expect(depth).toBe(LIST_MAX_DEPTH)
     const html = render(createElement(AnswerMarkdown, { text: '- **Checkout**\n  - **Card payments**\n    - **Saved cards**', citations: [], place }))
     expect(html).toContain('<li><strong>Checkout</strong><ul class="list-[circle] pl-4" data-answer-list-depth="2"><li><strong>Card payments</strong><ul class="list-disc pl-4" data-answer-list-depth="3"><li><strong>Saved cards</strong></li></ul></li></ul></li>')
   })
