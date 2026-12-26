@@ -26,7 +26,7 @@ let values: MadeUpValues
 let worker: RunningWorker
 let microsoft: MadeUpMicrosoft
 let doorKey: string
-type Name = 'mia' | 'otto' | 'olga' | 'max' | 'lea' | 'rita' | 'ada' | 'key of an operator' | 'key of an auditor' | 'key of a builder'
+type Name = 'mia' | 'otto' | 'nora' | 'olga' | 'max' | 'lea' | 'rita' | 'ada' | 'key of an operator' | 'key of an auditor' | 'key of a builder'
 const who = {} as Record<Name, TestCaller>
 
 beforeAll(async () => {
@@ -57,14 +57,15 @@ ${microsoft.network}`)
 
   who.mia = await addPerson(program, 'Mia', { finance: ['builder', 'staff'] }) // starts runs, and has no role for values
   who.otto = await addPerson(program, 'Otto', { finance: ['operator', 'staff'] }) // starts runs, and is an operator
+  who.nora = await addPerson(program, 'Nora', { finance: ['staff'] }) // starts what is open to her role, and sees nothing else (#1617)
   who.olga = await addPerson(program, 'Olga', { finance: ['operator'] })
   who.max = await addPerson(program, 'Max', { finance: ['builder', 'administrator'] })
   who.lea = await addPerson(program, 'Lea', { finance: ['shop-lead'] }) // says yes and no, and answers
   who.rita = await addPerson(program, 'Rita', { finance: ['reviewer'] }) // looks at decisions again
   who.ada = await addPerson(program, 'Ada', { finance: ['auditor'] })
   for (const role of ['operator', 'auditor', 'builder'] as const) who[`key of ${role === 'builder' ? 'a' : 'an'} ${role}` as Name] = await addKey(program, 'finance', role)
-  for (const name of ['mia', 'otto'] as const) await connect(name)
-  for (const name of ['mia', 'otto', 'lea'] as const) await microsoft.connect(program, who[name], 'books', ACCOUNTS[name])
+  for (const name of ['mia', 'otto', 'nora'] as const) await connect(name)
+  for (const name of ['mia', 'otto', 'nora', 'lea'] as const) await microsoft.connect(program, who[name], 'books', ACCOUNTS[name])
   await approvePages()
   const { headers } = await addKey(program, 'finance', 'worker', { worker: { connection: 'far', functions: FUNCTIONS } })
   const made = await call(program, admin, 'POST', `${AREA}/access-keys`, { name: 'Another kit', role: 'agent', agent: { package: 'orders', agent: 'clerk', workflow: DOOR }, endsAt: `${until}T00:00:00.000Z` })
@@ -82,7 +83,7 @@ afterAll(async () => {
 const get = (name: Name, path: string) => call(program, who[name], 'GET', `${AREA}${path}`)
 
 /** The person agrees at the made-up system. */
-async function connect(name: 'mia' | 'otto'): Promise<void> {
+async function connect(name: 'mia' | 'otto' | 'nora'): Promise<void> {
   const { headers } = await call(program, who[name], 'POST', `${AREA}/my-connections/mine/connect`)
   const state = new URL(headers.get('location')!).searchParams.get('state')!
   const attempt = headers.getSetCookie().map((line) => line.split(';')[0]).join('; ')
@@ -149,7 +150,7 @@ async function answerAll(): Promise<number> {
   const { status, body } = await call(program, who.olga, 'POST', `${AREA}/events`, { event: 'something-came', key: 'all', value: { text: values.mark('came-') } })
   if (status !== 200) throw new Error(`${status} ${JSON.stringify(body)}`)
   let count = body.heard as number
-  for (const name of ['lea', 'mia', 'otto'] as const) {
+  for (const name of ['lea', 'mia', 'otto', 'nora'] as const) {
     const { body } = await get(name, '/inbox')
     for (const { kind, id } of body.entries as Array<{ kind: string; id: string }>) {
       const path = kind === 'approval' ? `/approvals/${id}/decide` : `/questions/${id}/answer`
@@ -184,7 +185,7 @@ function marksAt(body: unknown, at = ''): Array<{ mark: string; at: string }> {
 const OPERATORS: ReadonlySet<Name> = new Set(['otto', 'olga', 'key of an operator'])
 const AUDITORS: ReadonlySet<Name> = new Set(['ada', 'key of an auditor'])
 /** Whom a question names. The last one is of the Runtime itself: which of two approved documents is right. No package has decided what stands in it. */
-const ASKED: Readonly<Record<string, readonly Name[]>> = { 'role:shop-lead': ['lea'], 'role:staff': ['mia', 'otto'], 'shop-lead': ['lea'] }
+const ASKED: Readonly<Record<string, readonly Name[]>> = { 'role:shop-lead': ['lea'], 'role:staff': ['mia', 'otto', 'nora'], 'shop-lead': ['lea'] }
 /** What an action was called with, which whoever approves it and operators have to know: in the record of the run, and on the page of the approval, of the action, and of a result that nobody knows. */
 const CALLED_WITH = /^\/runs\/\S+ .*<(action\.asked of a action>\.input|approval\.said>\.saw|approval\.decided>\.(saw|decisions\.saw))\b|^\/approvals\/\S+ (.*<(action\.asked of a action>\.input|approval\.said>\.saw|approval\.decided>\.(saw|decisions\.saw))|\.(earlier\.)?decisions\.saw|\.input|\.changes)\b|^\/actions\/\S+ \.(undo\.)?input\b|^\/unknown-results\/\S+ \.(input|key)\b/
 /** What a run is called by, which the package chooses: a name for lists, for everybody with a role in the area. */
@@ -250,7 +251,7 @@ const undone: string[] = []
 test.skipIf(!hasOpenssl)('nobody reads a value that is not for them', async () => {
   const runs: string[] = []
   for (let index = 0; index < WORKFLOWS; index++) {
-    const name = index % 2 === 0 ? 'mia' : 'otto'
+    const name = (['mia', 'otto', 'nora'] as const)[index % 3]!
     const input: JsonObject = { case: `case-${index}`, text: values.mark(`in-${name}`) }
     const { status, body } = await call(program, who[name], 'POST', `${AREA}/workflows/flow-${index}/runs`, { input, inMyName: true })
     if (status !== 201) throw new Error(`flow-${index}: ${status} ${JSON.stringify(body)}`)
@@ -275,6 +276,12 @@ test.skipIf(!hasOpenssl)('nobody reads a value that is not for them', async () =
   const all = new Set(runs)
   for (const { id, caseKey } of (await get('ada', '/runs?limit=100')).body.runs) if (caseKey.startsWith('door-')) all.add(id)
   for (const run of all) for (const { id } of (await get('ada', `/runs/${run}`)).body.children) all.add(id)
+  // of the runs, Nora finds what she has started and what that has started, and nothing else
+  const hers = new Set(runs.filter((_, index) => index % 3 === 2))
+  for (const run of hers) for (const { id } of (await get('ada', `/runs/${run}`)).body.children) hers.add(id)
+  const answers = await Promise.all([...all].map(async (run) => [run, (await get('nora', `/runs/${run}`)).status] as const))
+  expect(answers.filter(([run, status]) => status !== (hers.has(run) ? 200 : 404))).toEqual([])
+  expect(new Set((await get('nora', '/runs?limit=100')).body.runs.map(({ id }: { id: string }) => id))).toEqual(hers)
   for (const run of all) await takeBack(run)
   for (const run of all) await lookAt(run)
   for (const name of Object.keys(who) as Name[]) for (const path of AREA_PAGES) await look(name, path)
@@ -282,7 +289,7 @@ test.skipIf(!hasOpenssl)('nobody reads a value that is not for them', async () =
   const states = await Promise.all(runs.map(stateOf))
   console.log(`runs ${all.size}, done ${states.filter((state) => state === 'done').length} of ${runs.length}, marks ${values.count}, taken back ${undone.filter((outcome) => outcome === 'done').length}, by documents: ${[...compared].map(([result, steps]) => `${steps.size} ${result}`).join(', ')}, at the door: ${[...doorSaid].map(([state, count]) => `${count} ${state}`).join(', ')}`)
   const everywhere = ['/runs/…/events', '/runs/…/export', '/runs/…/decision', '/runs/…/decision/page', '/approvals/…', '/approvals/…/steps', '/questions/…', '/actions/…', '/unknown-results/…', '/pages', '/pages/answers'].map((page) => `ada ${page}`)
-  const inPlaces = ['otto /runs/…/decision', 'olga /runs/…/events', 'olga /actions/…', 'olga /unknown-results/…', 'key of an operator /runs/…/export', 'mia /runs/…/events', 'mia /runs/…/export', 'lea /approvals/…', 'rita /runs/…/decision']
+  const inPlaces = ['otto /runs/…/decision', 'olga /runs/…/events', 'olga /actions/…', 'olga /unknown-results/…', 'key of an operator /runs/…/export', 'mia /runs/…/events', 'mia /runs/…/export', 'nora /runs/…/events', 'nora /runs/…/export', 'lea /approvals/…', 'rita /runs/…/decision']
   expect([...everywhere, ...inPlaces].filter((page) => !read.has(page))).toEqual([])
   expect([...compared.keys()]).toEqual(expect.arrayContaining(['conflict', 'decided']))
   expect([...found].map(([key, example]) => `${key} (${example})`)).toEqual([])

@@ -52,7 +52,7 @@ const ACTIONS = [
 /** Where the documents are. */
 export const SITE = 'https://fabrikam.sharepoint.com/sites/procedures'
 /** The accounts of these people at the made-up Microsoft. */
-export const ACCOUNTS = { mia: 'member@acme.test', otto: 'viewer@acme.test', lea: 'owner@acme.test' } as const
+export const ACCOUNTS = { mia: 'member@acme.test', otto: 'viewer@acme.test', nora: 'editor@acme.test', lea: 'owner@acme.test' } as const
 /** What a document says about the one field that can be compared. */
 const SAYS = /own-[a-z.]*-\d+z gives \d+ days/g
 /** The functions of the worker, for its key. */
@@ -182,7 +182,7 @@ class Maker {
     const message = random.below(3) === 0 ? 'It is done.' : random.below(3) === 0 ? 'Done: ${input.text}' : `Done: ${this.text(seen)}`
     const isInner = id.startsWith('inner')
     const file = {
-      id, title: id, time_zone: 'Europe/Berlin', case: { key: isInner && random.below(2) === 0 ? '${input.text}' : '${input.case}' }, triggers: isInner ? [] : [{ id: 'by-hand', kind: 'manual' }],
+      id, title: id, time_zone: 'Europe/Berlin', case: { key: isInner && random.below(2) === 0 ? '${input.text}' : '${input.case}' }, triggers: isInner ? [] : [{ id: 'by-hand', kind: 'manual', open_to: ['role:staff'] }],
       ...(DECIDES.test(id) && { decides_about: { person: 'whoever has asked', review: { by: 'role:reviewer', how: 'Ask us.' } } }),
       input: { type: 'object', properties: { case: { type: 'string', maxLength: 100 }, text: { type: 'string', maxLength: 200_000 } }, required: ['case', 'text'] },
       steps: [...steps, { id: 'end', title: 'End', kind: 'end', result: 'over', message }],
@@ -223,11 +223,11 @@ export class MadeUpValues {
     this.writeDocuments()
   }
 
-  /** Three documents that only this person may read, and three that Lea may read and approve too, for each of the two. Some of those say different things. */
+  /** Three documents that only this person may read, and three that Lea may read and approve too, for each of the three. Some of those say different things. */
   private writeDocuments(): void {
     const { graphPeople } = this.microsoft.docs
     this.library.permissions('', [])
-    for (const person of ['mia', 'otto'] as const) for (let number = 0; number < 6; number++) {
+    for (const person of ['mia', 'otto', 'nora'] as const) for (let number = 0; number < 6; number++) {
       const readers: ReadonlyArray<keyof typeof ACCOUNTS> = number < 3 ? [person] : [person, 'lea']
       const path = `${this.mark(`own-${readers.join('.')}`)}.md`
       // of the three for a decision, two never agree
