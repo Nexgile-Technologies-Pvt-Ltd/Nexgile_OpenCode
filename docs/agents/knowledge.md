@@ -203,7 +203,7 @@ An agent finds documents only when this read is one of its `tools` and a policy 
 | --- | --- |
 | Files that Studio takes | PDF, Word, HTML, Markdown and text, up to 20 MB each. Scanned pages have no text: Studio says how many of them there are, and nothing of them is found |
 | Size | At most 500 documents of 900,000 characters each. A longer one is divided into two documents |
-| How it is searched | By words, in every language, with the usual endings of a word. Words that every text has, such as "the" or "der", do not count. There is no search by meaning: who asks for "vacation" does not find "holiday". An agent that finds nothing may ask again with other words |
+| How it is searched | By words, in every language, with the usual endings of a word. Words that every text has, such as "the" or "der", do not count. There is no search by meaning: who asks for "vacation" does not find "holiday". An agent that finds nothing is told to ask again with other words and with the words translated, so that a German question finds an English document |
 | What comes back | The best parts, at most `limit` of them, each with the title of its document and the headings above it, so that an answer can name the place |
 | Nothing fits | The agent hears that nothing was found, and never gets the next best text |
 | Who may read them | Everybody for whom the agent works. A text that only some people may see stays in the [document system](sharepoint.md), where each person has their own rights |

@@ -42,7 +42,7 @@ describe('a search in the documents of a package', () => {
     for (const question of ['Which museum is open on Sunday?', 'Wie ist das mit der Garantie?', 'zebra']) {
       const { output, documents, notes } = await ask(question)
       expect([question, output, documents]).toEqual([question, [], []])
-      expect(notes).toEqual(['Nothing was found in the documents of this package. Search with other words, or say that you do not know.'])
+      expect(notes).toEqual([expect.stringMatching(/^Nothing was found in the documents of this package\. .* say that you do not know\.$/)])
     }
   })
 

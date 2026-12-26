@@ -62,7 +62,7 @@ export function createOwnDocuments(documents: Readonly<Record<string, PackageDoc
         const found = await answerOf(telling.join(' '), await fitting(telling, shelved(), signal), limit, schema, { signal })
         return {
           kind: 'done', at, version: null, output: fitted(schema, found.output, SYSTEM), more: found.more,
-          notes: found.shown.size === 0 ? ['Nothing was found in the documents of this package. Search with other words, or say that you do not know.'] : found.notes,
+          notes: found.shown.size === 0 ? ['Nothing was found in the documents of this package. The search compares words, not meanings. Search once more with other words for the same thing, and once with the words translated (try English), because the documents can be in another language than the question. When that finds nothing either, say that you do not know.'] : found.notes,
           documents: [...found.shown].map((one) => foundOf(one, null)),
         }
       }, outer, signal)
