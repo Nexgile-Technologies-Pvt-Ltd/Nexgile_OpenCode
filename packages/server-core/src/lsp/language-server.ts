@@ -99,9 +99,13 @@ function endOf(child: ChildProcess): Promise<void> {
   })
 }
 
+/** Node.js warns about itself at the start ("(node:9) ExperimentalWarning: …"): never the reason why a server ended. */
+const NODE_WARNING = /^\(node:\d+\) (?:\[\S+\] )?\w*Warning: |^\(Use `node --trace-/
+
 /** What a server that ended wrote last, without the lines of a stack trace: Ruby and Node.js name the reason above them. */
 export function lastWords(stderr: string): string {
-  const lines = stderr.split('\n').map(line => line.trim()).filter(line => line !== '' && !/^(?:from|at) \S/.test(line))
+  const lines = stderr.split('\n').map(line => line.trim())
+    .filter(line => line !== '' && !/^(?:from|at) \S/.test(line) && !NODE_WARNING.test(line))
   return lines.slice(-3).join(' ').slice(0, 500)
 }
 

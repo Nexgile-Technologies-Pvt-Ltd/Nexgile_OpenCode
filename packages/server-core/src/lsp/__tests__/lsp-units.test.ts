@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream'
 import { FramedMessageReader, StreamMessageTransport, encodeFramedMessage } from '../../debug/dap-protocol'
 import { JsonRpcConnection, type JsonRpcMessage } from '../jsonrpc'
 import { featuresOf, joinAnswers, toAnswer, toFileEdits, toWireRequest } from '../features'
-import { settingsSection, toDiagnostic } from '../language-server'
+import { lastWords, settingsSection, toDiagnostic } from '../language-server'
 import { fileUri, uriToPath } from '../uri'
 import { DOCUMENT_TOO_LARGE, exceedsBytes, LspManager } from '../lsp-manager'
 import { customServer, lspLanguageId, resolveServerSpecs, serverHandles, typescriptOptions } from '../servers'
@@ -311,5 +311,18 @@ describe('what the editor asks a server', () => {
     expect(joinAnswers([{ places: [place] }, { places: [place, { ...place, line: 2 }] }, { error: 'busy' }])).toEqual({ places: [place, { ...place, line: 2 }] })
     expect(joinAnswers([{ error: 'busy' }, {}])).toEqual({ error: 'busy' })
     expect(joinAnswers([])).toEqual({})
+  })
+})
+
+describe('lastWords', () => {
+  const nodeWarnings = "(node:9) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+
+  it("leaves out what Node.js warns about itself: a server that was killed has no reason of its own", () => {
+    expect(lastWords(nodeWarnings)).toBe('')
+    expect(lastWords("(node:12) ExperimentalWarning: Type Stripping is an experimental feature\n")).toBe('')
+  })
+
+  it('keeps the reason that stands after them, without its stack trace', () => {
+    expect(lastWords(`${nodeWarnings}Error: Cannot find module 'typescript'\n    at Module.load (node:internal:1:2)\n`)).toBe("Error: Cannot find module 'typescript'")
   })
 })
