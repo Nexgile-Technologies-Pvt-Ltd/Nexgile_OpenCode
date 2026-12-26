@@ -280,6 +280,9 @@ describe("the agent's progress", () => {
       ['agent_not_ready', 'notReady'],
       ['not_allowed', 'notAllowed'],
       ['runner_unavailable', 'runnerUnavailable'],
+      ['running_limit', 'runningLimit'],
+      ['runner_time_limit', 'runnerTimeLimit'],
+      ['plan_limit', 'planLimit'],
       ['lost', 'lost'],
       ['turn_failed', 'turnFailed'],
     ]

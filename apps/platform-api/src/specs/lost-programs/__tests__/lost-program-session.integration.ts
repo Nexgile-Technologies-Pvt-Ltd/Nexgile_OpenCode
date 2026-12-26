@@ -30,7 +30,9 @@ import { createAuditSink } from '../../../audit/sink.ts'
 import { changeFlag } from '../../../flags/store.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../../modules/oauth/internal-agent.ts'
+import { ApiError } from '../../../http/errors.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
+import { WorkspaceUnavailableError } from '../../../modules/runners/errors.ts'
 import { createRunnerServices, type RunnerServices } from '../../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
 import { configureTestAgent, testAgentWaitsIdle, type TestAgentEnv } from '../../../testing/agent-run.ts'
@@ -69,7 +71,7 @@ interface Agent {
   over: () => boolean
 }
 interface Play {
-  start?: 'no_tools' | 'unreachable' | 'old' | 'error'
+  start?: 'no_tools' | 'unreachable' | 'old' | 'error' | { limitKey: string }
   run?: (agent: Agent) => Promise<void>
   /** How the turn ends; null: it runs until it is told to stop. */
   end?: { kind: 'done' | 'error'; error?: string; costUsd?: number } | null
@@ -224,6 +226,7 @@ beforeAll(async () => {
   runner.onCall('specs:runTestExecution', (args) => {
     const req = args[1] as SpecTestExecutionRequest
     requests.push(req)
+    if (typeof play.start === 'object') throw new RunnerCallError('workspace_unavailable', "The workspace's runner is not available: quota", 'quota', { cause: new WorkspaceUnavailableError('quota', 'The limit is reached', { cause: new ApiError('quota_exceeded', 'The limit is reached', { details: play.start }) }) })
     if (play.start === 'unreachable') throw new RunnerCallError('workspace_unavailable', 'the workspace is starting', 'failed')
     if (play.start === 'old') throw new RunnerCallError('runner_error', 'Invalid request: unknown field: program', 'handler_error')
     if (play.start === 'error') throw new RunnerCallError('runner_error', 'the session could not be made', 'handler_error')
@@ -644,6 +647,17 @@ describe('how a session ends', () => {
     }
     expect([tries, ...outcome(await get(main.id, at.programId))]).toEqual([4, 'failed', 'runner_unavailable'])
     expect(await liveTokens()).toBe(0)
+  })
+
+  test('#1120: a limit of the plan that stays for the month ends the session at once and says which', async () => {
+    for (const [limitKey, error] of [['runner.seconds.monthly', 'runner_time_limit'], ['runners.max', 'plan_limit']] as const) {
+      const at = await here()
+      play = { start: { limitKey } }
+      good(await start(at), 201)
+      expect(await runQueued()).toEqual([null])
+      expect(outcome(await get(main.id, at.programId))).toEqual(['failed', error])
+      expect(await liveTokens()).toBe(0)
+    }
   })
 
   test('#1288: a database that does not answer for a moment ends no session: what it found is kept, and its cost counts once', async () => {

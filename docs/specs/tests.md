@@ -748,7 +748,8 @@ recorded **Blocked**, "stopped at the time limit" or "cost limit", and the agent
 takes at most 100 executions and 20 USD ([limits.md](../cloud/limits.md)). **Stop** (by whoever started it, the run's
 owner or a project admin) stops the running turn within seconds; what it had not reached stays Untested, and what it
 recorded stays. A turn that fails, or a runner without its browser or the Specs tools, ends the agent run there and
-leaves that execution Untested.
+leaves that execution Untested. So does a limit of the organisation's plan that keeps the agent's workspace from starting: the time
+that workspaces may run in a month ends the run at once, too many running workspaces after four tries; the page names the limit.
 
 On the run's page (TST-4.3) **Run with agent** sits in the run's header for people who may write tests while
 `specs.tests_agent` is on. It is turned off, with the reason as its tooltip (and read out to a screen reader), while the

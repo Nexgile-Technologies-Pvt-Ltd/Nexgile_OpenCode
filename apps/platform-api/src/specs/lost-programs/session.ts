@@ -72,7 +72,7 @@ import { projectRunnerFacts } from '../agent-jobs/dispatcher.ts'
 import { narrowFacts, type PersonScope } from '../agent-jobs/person-scope.ts'
 import { opensOnDemand } from '../agent-jobs/project-repositories.ts'
 import { agentReadiness, refuseWhenNotReady } from '../agent-jobs/readiness.ts'
-import { forgetRunnerWorkspace, runnerWorkspaceId } from '../agent-jobs/runner-workspace.ts'
+import { forgetRunnerWorkspace, isUnreachableForGood, runnerWorkspaceId, unreachableCode } from '../agent-jobs/runner-workspace.ts'
 import { addServerPicture, readyAttachmentsOf } from '../attachments.ts'
 import { allowedSpecsActions, findOpenProject } from '../authz.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
@@ -239,10 +239,9 @@ async function runSession(payload: Record<string, unknown>, ctx: JobContext): Pr
   await runTurn(env, ctx, next.go)
 }
 
-/** Ends the session on the last attempt, or when the runner refuses for good; else the job is tried again. */
+/** Ends the session on the last attempt, or at once when no other try can help; else the job is tried again. */
 async function unreachable(env: TestAgentEnv, ctx: JobContext, turn: Turn, err: unknown, detail: string): Promise<void> {
-  const permanent = err instanceof ApiError || (err instanceof RunnerCallError && err.reason === 'refused')
-  if (permanent || ctx.attempt >= ctx.maxAttempts) return finish(env, turn.session, { status: 'failed', error: 'runner_unavailable' }, detail)
+  if (isUnreachableForGood(err) || ctx.attempt >= ctx.maxAttempts) return finish(env, turn.session, { status: 'failed', error: unreachableCode(err) }, detail)
   ctx.log.warn('Lost program session: the runner could not be reached, the job is tried again', { event: 'specs.lost_program.runner_retry', session_id: turn.session.id, org_id: turn.session.orgId, attempt: ctx.attempt, detail })
   throw err
 }

@@ -34,6 +34,7 @@
  * `specs:runTestExecution` with the turn's limits (`SPECS_TEST_AGENT_EXECUTION_TIMEOUT_MS` and
  * `SPECS_TEST_AGENT_EXECUTION_MAX_COST_USD`, the cost capped by what the run has left). A runner that cannot be reached
  * fails the PLT-02 job (retried with backoff); after the 4th attempt the agent run ends `failed` / `runner_unavailable`.
+ * A limit of the organisation's plan ends it `runner_time_limit` or `plan_limit` at once, and `running_limit` after the 4th.
  *
  * The wait, in this process: the `specs:testExecutionFinished` push, the agent run's row every 2 seconds (Stop, the
  * test run deleted or ended: the turn is stopped) and the kill switch every 10. When the turn ends:
@@ -120,7 +121,7 @@ import { opensOnDemand } from '../specs/agent-jobs/project-repositories.ts'
 import { narrowFacts, personScopeCheck, type PersonScope, type PersonScopeCheck } from '../specs/agent-jobs/person-scope.ts'
 import type { PersonAccessDeps } from '../modules/git/person-access.ts'
 import { agentReadiness, refuseWhenNotReady } from '../specs/agent-jobs/readiness.ts'
-import { forgetRunnerWorkspace, runnerWorkspaceId, type RunnerWorkspace } from '../specs/agent-jobs/runner-workspace.ts'
+import { forgetRunnerWorkspace, isUnreachableForGood, runnerWorkspaceId, unreachableCode, type RunnerWorkspace } from '../specs/agent-jobs/runner-workspace.ts'
 import { projectVariants, variantWords } from '../specs/variants/store.ts'
 import { mayOnTests } from './authz.ts'
 import { readExecution, readRun, type ExecutionRow, type RunRow } from './run-store.ts'
@@ -721,11 +722,10 @@ export async function runTestsInstructions(tx: OrgTx, projectId: string): Promis
   return own || skillInstructionsOf(shippedSkillOf(RUN_TESTS_SOURCE)?.markdown ?? '')
 }
 
-/** Ends the agent run `runner_unavailable` on the last attempt (or a refusal), else fails the PLT-02 job to be tried again. */
+/** Ends the agent run on the last attempt, or at once when no other try can help; else fails the PLT-02 job to be tried again. */
 async function unreachable(env: TestAgentEnv, ctx: JobContext, turn: Turn, err: unknown, detail: string): Promise<void> {
-  const permanent = err instanceof ApiError || (err instanceof RunnerCallError && err.reason === 'refused')
-  if (permanent || ctx.attempt >= ctx.maxAttempts) {
-    await endRun(env, turn.row.orgId, turn.row.id, 'failed', 'runner_unavailable', detail)
+  if (isUnreachableForGood(err) || ctx.attempt >= ctx.maxAttempts) {
+    await endRun(env, turn.row.orgId, turn.row.id, 'failed', unreachableCode(err), detail)
     return
   }
   ctx.log.warn('Agent run: the runner could not be reached, the job is tried again', { event: 'tests.agent_run.runner_retry', agent_run_id: turn.row.id, org_id: turn.row.orgId, attempt: ctx.attempt, detail })

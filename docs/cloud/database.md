@@ -1386,6 +1386,8 @@ The base tables:
   when the case was linked to it (`rule_key`) and the limit and side of the case. The new table `rule_sightings` is on the tenant
   convention: what a result on the old system showed of a rule, and the open point about it. The cases of a part of a project
   (`area_cases_of`) are now also those of its rules. Expand only.
+- `0377_agent_run_limits.sql` (#1120) lets `test_agent_runs.error_code` say which limit of the plan kept the agent's workspace from
+  starting (`running_limit`, `runner_time_limit`, `plan_limit`; [../specs/tests.md](../specs/tests.md#running-cases-with-the-agent)).
 - `0327_knowledge_recordings.sql` (DRD-14, [../adr/0029-recorded-meetings.md](../adr/0029-recorded-meetings.md)) adds two tables on the
   tenant convention for recorded meetings. `knowledge_recordings`: a row for each version of a knowledge file that was made from a
   recording, with who said that everyone in it agreed, how much of it is written down, and where the recording is after its

@@ -63,7 +63,7 @@ import { holdReply } from './held-reply.ts'
 import { activeRunningJobs, lockOrgAgentJobs } from './limits.ts'
 import { narrowFacts, type PersonScope } from './person-scope.ts'
 import { agentReadiness } from './readiness.ts'
-import { forgetRunnerWorkspace, runnerWorkspaceId, unreachableCode, type RunnerWorkspace } from './runner-workspace.ts'
+import { forgetRunnerWorkspace, isUnreachableForGood, runnerWorkspaceId, unreachableCode, type RunnerWorkspace } from './runner-workspace.ts'
 import {
   actingForOf,
   agentJobKind,
@@ -582,10 +582,9 @@ async function revokeJobToken(env: AgentJobsEnv, job: Pick<AgentJobRow, 'id' | '
   }
 }
 
-/** Ends the job `runner_unavailable` on the last attempt, else puts it back and fails the PLT-02 job (retried with backoff). */
+/** Ends the job on the last attempt, or at once when no other try can help; else puts it back and fails the PLT-02 job (retried with backoff). */
 async function unreachable(env: AgentJobsEnv, ctx: JobContext, job: AgentJobRow, err: unknown, detail: string): Promise<void> {
-  const permanent = err instanceof ApiError || (err instanceof RunnerCallError && err.reason === 'refused')
-  if (permanent || ctx.attempt >= ctx.maxAttempts) {
+  if (isUnreachableForGood(err) || ctx.attempt >= ctx.maxAttempts) {
     await endJob(env, job.orgId, job.id, { status: 'failed', errorCode: unreachableCode(err), errorDetail: detail })
     ctx.log.warn('Agent job: the runner could not be reached', { event: 'specs.agent_job.runner_unavailable', job_id: job.id, org_id: job.orgId, attempt: ctx.attempt, detail })
     return

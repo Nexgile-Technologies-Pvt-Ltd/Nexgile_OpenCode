@@ -1124,8 +1124,8 @@ export const TEST_AGENT_LIMITS = {
 export const TEST_AGENT_RUN_STATUSES = ['queued', 'running', 'finished', 'stopped', 'failed'] as const
 export type TestAgentRunStatus = (typeof TEST_AGENT_RUN_STATUSES)[number]
 
-/** Why an agent run stopped or failed: a person pressed Stop, the kill switch, the run left In progress, a limit, the AI connection, the person who started it lost the right to record (or their account), the runner, or its turn. */
-export const TEST_AGENT_RUN_ERRORS = ['stopped', 'feature_disabled', 'run_not_in_progress', 'run_cost_limit', 'agent_not_ready', 'not_allowed', 'runner_unavailable', 'lost', 'turn_failed', 'production_environment'] as const
+/** Why an agent run stopped or failed: a person pressed Stop, the kill switch, the run left In progress, a limit, the AI connection, the person who started it lost the right to record (or their account), the runner, a limit of the organisation's plan, or its turn. */
+export const TEST_AGENT_RUN_ERRORS = ['stopped', 'feature_disabled', 'run_not_in_progress', 'run_cost_limit', 'agent_not_ready', 'not_allowed', 'runner_unavailable', 'lost', 'turn_failed', 'production_environment', 'running_limit', 'runner_time_limit', 'plan_limit'] as const
 export type TestAgentRunError = (typeof TEST_AGENT_RUN_ERRORS)[number]
 
 /**

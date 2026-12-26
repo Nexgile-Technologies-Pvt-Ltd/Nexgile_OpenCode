@@ -91,6 +91,10 @@ export const PROGRAM_SESSION_ERRORS = [
   'agent_not_ready',
   'not_allowed',
   'runner_unavailable',
+  /** The agent's machine could not start because of a limit of the organisation's plan. */
+  'running_limit',
+  'runner_time_limit',
+  'plan_limit',
   /** The agent's machine is of an earlier release and does not know these sessions. */
   'runner_old',
   'turn_failed',

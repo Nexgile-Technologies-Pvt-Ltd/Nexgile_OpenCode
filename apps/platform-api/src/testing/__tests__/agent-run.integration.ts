@@ -33,7 +33,9 @@ import type { SpecsTestAgentConfig } from '../../config.ts'
 import { changeFlag } from '../../flags/store.ts'
 import { JobRegistry, type JobContext } from '../../jobs/registry.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../../modules/oauth/internal-agent.ts'
+import { ApiError } from '../../http/errors.ts'
 import { RunnerCallError } from '../../modules/runners/call-runner.ts'
+import { WorkspaceUnavailableError } from '../../modules/runners/errors.ts'
 import { createRunnerServices, type RunnerServices } from '../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../modules/runners/providers/fake.ts'
 import { TESTS_AGENT_OFF } from '../../mcp/test-turn.ts'
@@ -83,7 +85,7 @@ type ToolAnswer = { isError?: boolean; structuredContent?: Record<string, unknow
 /** What the turn's agent does. */
 interface Plan {
   /** How the start answers: as a runner whose Specs tools could not be reached, or one that cannot be reached at all. */
-  start?: 'no_tools' | 'unreachable' | 'runner_error'
+  start?: 'no_tools' | 'unreachable' | 'runner_error' | { limitKey: string }
   /** MCP calls before the result (their answers are kept in `answers`). */
   before?: (client: Client, req: SpecTestExecutionRequest) => Promise<void>
   record?: { result: string; comment?: string; evidence?: string[] }
@@ -347,6 +349,7 @@ beforeAll(async () => {
     requests.push(req)
     // the turn's number in its agent run (1 for the first execution)
     const p = plan(req, requests.filter((r) => r.runId === req.runId).length)
+    if (typeof p.start === 'object') throw new RunnerCallError('workspace_unavailable', "The workspace's runner is not available: quota", 'quota', { cause: new WorkspaceUnavailableError('quota', 'The limit is reached', { cause: new ApiError('quota_exceeded', 'The limit is reached', { details: p.start }) }) })
     if (p.start === 'unreachable') throw new RunnerCallError('workspace_unavailable', 'the workspace is starting', 'failed')
     if (p.start === 'runner_error') throw new Error('the session could not be made')
     turns.set(req.runId, { req, plan: p, recorded: false, finished: false })
@@ -1099,6 +1102,22 @@ describe("the runner's failures", () => {
     expect(await runQueued()).toEqual([null])
     expect(await agentRow(agent.id)).toMatchObject({ status: 'failed', errorCode: 'runner_unavailable' })
     expect((await getExec(executions[0]!.id)).result).toBe('untested')
+  })
+
+  test('#1120: a limit of the plan that stays for the month ends the agent run at once and says which; one that a stopped workspace lifts is tried again', async () => {
+    for (const [limitKey, errorCode, attempts] of [['runner.seconds.monthly', 'runner_time_limit', 1], ['runners.max', 'plan_limit', 1], ['runners.running.max', 'running_limit', 4]] as const) {
+      const { run, executions } = await aRun(1)
+      plan = () => ({ start: { limitKey } })
+      const agent = await started(P.editor, run.id)
+      if (attempts > 1) {
+        expect((await runQueued())[0]).toBeInstanceOf(RunnerCallError)
+        expect(await agentRow(agent.id)).toMatchObject({ status: 'running' })
+        await w.t.admin`update jobs set run_at = now() - interval '1 second', attempts = ${attempts - 1} where kind = ${EXECUTION_JOB} and payload->>'agentRunId' = ${agent.id}`
+      }
+      expect(await runQueued()).toEqual([null])
+      expect(await agentRow(agent.id)).toMatchObject({ status: 'failed', errorCode })
+      expect((await getExec(executions[0]!.id)).result).toBe('untested')
+    }
   })
 
   test('#1288: a database that does not answer for a moment ends no turn; the result is recorded, its cost once, and the run goes on', async () => {

@@ -5,6 +5,7 @@
  * (in every platform service's list) and kept for 10 minutes per platform workspace.
  */
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
+import { ApiError } from '../../http/errors.ts'
 import { planLimitOf } from '../../modules/runners/errors.ts'
 import { RunnerCallError, type RunnerCallDeps, type RunnerCallTarget } from '../../modules/runners/call-runner.ts'
 
@@ -30,6 +31,15 @@ export function unreachableCode(err: unknown): 'running_limit' | 'runner_time_li
   const limit = planLimitOf(err)
   if (limit === null) return 'runner_unavailable'
   return limit === 'runners.running.max' ? 'running_limit' : limit === 'runner.seconds.monthly' ? 'runner_time_limit' : 'plan_limit'
+}
+
+/**
+ * Whether trying the runner again in a minute cannot help: it refused, or a limit of the plan did that only the next month,
+ * an Admin or a deleted workspace changes. As many workspaces running as the plan allows is none: one may stop meanwhile.
+ */
+export function isUnreachableForGood(err: unknown): boolean {
+  if (err instanceof ApiError || (err instanceof RunnerCallError && err.reason === 'refused')) return true
+  return ['runner_time_limit', 'plan_limit'].includes(unreachableCode(err))
 }
 
 /** The first engine workspace the runner lists, or `runner_error` / `no_workspace` when it lists none. */

@@ -48783,7 +48783,10 @@
                                     "runner_unavailable",
                                     "lost",
                                     "turn_failed",
-                                    "production_environment"
+                                    "production_environment",
+                                    "running_limit",
+                                    "runner_time_limit",
+                                    "plan_limit"
                                   ]
                                 },
                                 {
@@ -49087,7 +49090,10 @@
                                     "runner_unavailable",
                                     "lost",
                                     "turn_failed",
-                                    "production_environment"
+                                    "production_environment",
+                                    "running_limit",
+                                    "runner_time_limit",
+                                    "plan_limit"
                                   ]
                                 },
                                 {
@@ -49434,7 +49440,10 @@
                                     "runner_unavailable",
                                     "lost",
                                     "turn_failed",
-                                    "production_environment"
+                                    "production_environment",
+                                    "running_limit",
+                                    "runner_time_limit",
+                                    "plan_limit"
                                   ]
                                 },
                                 {

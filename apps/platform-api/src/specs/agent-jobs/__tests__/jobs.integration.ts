@@ -46,6 +46,7 @@ import { createAuditSink } from '../../../audit/sink.ts'
 import type { SpecsAgentConfig, SpecsCollabConfig } from '../../../config.ts'
 import { FlagService, staticFlagSource } from '../../../flags/flags.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
+import { ApiError } from '../../../http/errors.ts'
 import { RunnerCallError } from '../../../modules/runners/call-runner.ts'
 import { createRunnerServices, type RunnerServices } from '../../../modules/runners/index.ts'
 import { FakeRunnerProvider } from '../../../modules/runners/providers/fake.ts'
@@ -1486,6 +1487,22 @@ describe("the runner's failures", () => {
     }
   })
 
+  test('#1120: a limit of the plan that stays for the month ends the job at the first attempt and says which', async () => {
+    const spec = await newSpec()
+    try {
+      for (const [limitKey, errorCode] of [['runner.seconds.monthly', 'runner_time_limit'], ['runners.max', 'plan_limit']] as const) {
+        runner.onCall('specs:runAgentJob', () => {
+          throw new RunnerCallError('workspace_unavailable', "The workspace's runner is not available: quota", 'quota', { cause: new ApiError('quota_exceeded', 'The limit is reached', { details: { limitKey } }) })
+        })
+        const id = await created(P.editor2, { kind: 'draft', target: 'requirements', specId: spec.specId })
+        expect(await runQueued()).toEqual([null])
+        expect(await jobRow(id)).toMatchObject({ status: 'failed', errorCode })
+      }
+    } finally {
+      restoreRunAgentJob()
+    }
+  })
+
   test('failed jobs are counted by error code, with no id in a label', () => {
     const text = w.deps.metrics.registry.render()
     for (const code of ['no_document', 'cost_limit', 'timeout', 'turn_failed', 'runner_unavailable']) {
@@ -1662,7 +1679,6 @@ describe("the day's cost and the person's hour", () => {
     env.quotas = {
       check: async () => ({ allowed: false }) as never,
       refusal: async () => {
-        const { ApiError } = await import('../../../http/errors.ts')
         return new ApiError('quota_exceeded', undefined, { details: { limitKey: 'specs.agent_jobs.daily' } })
       },
     }
