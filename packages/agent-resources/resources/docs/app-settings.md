@@ -58,7 +58,7 @@ Errors, **Go to Definition**, uses and renames in the code editor come from lang
 ```json
 {
   "languageServers.servers": [
-    { "command": "csharp-ls", "languages": ["csharp"], "extensions": [".cs"] }
+    { "command": "csharp-ls", "args": ["server", "--stdio"], "languages": ["csharp"], "extensions": [".cs"] }
   ]
 }
 ```

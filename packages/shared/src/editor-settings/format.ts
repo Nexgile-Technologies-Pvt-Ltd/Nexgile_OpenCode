@@ -402,7 +402,7 @@ export function mergeEditorSettings(raw: Record<string, unknown>, imported: Edit
 }
 
 /** One more language server in editor-settings.json, as the file's head and Settings > Editor show it */
-export const LANGUAGE_SERVERS_EXAMPLE = '"languageServers.servers": [{ "command": "csharp-ls", "languages": ["csharp"], "extensions": [".cs"] }]'
+export const LANGUAGE_SERVERS_EXAMPLE = '"languageServers.servers": [{ "command": "csharp-ls", "args": ["server", "--stdio"], "languages": ["csharp"], "extensions": [".cs"] }]'
 
 const FILE_HEADER = [
   '// Nexgile Code editor and terminal settings, with VS Code\'s setting names:',

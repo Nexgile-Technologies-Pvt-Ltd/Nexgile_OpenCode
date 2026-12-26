@@ -162,7 +162,7 @@ describe('the head of the file', () => {
     const line = text.split('\n').find(each => each.includes('languageServers.servers'))!
     const { values, issues } = parseEditorSettingsJson(`{ ${line.replace(/^\/\/\s*/, '')} }`)
     expect(issues).toEqual([])
-    expect(values['languageServers.servers']).toEqual([{ command: 'csharp-ls', languages: ['csharp'], extensions: ['.cs'] }])
+    expect(values['languageServers.servers']).toEqual([{ command: 'csharp-ls', args: ['server', '--stdio'], languages: ['csharp'], extensions: ['.cs'] }])
   })
 })
 
