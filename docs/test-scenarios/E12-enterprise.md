@@ -58,6 +58,7 @@ Test scenarios for issues #79 to #82. See [README.md](README.md) for how to run 
 **End-to-end tests (real app)**
 
 - exports agent activity to an OpenTelemetry collector over OTLP/protobuf without prompt content (CW-72) (`e2e/enterprise.e2e.ts`)
+- in a cloud workspace, a collector on another port than 80 and 443 (its usual one is 4318) is refused with the port as the reason, not the list of allowed hosts (#1792) (`otel-error-text.test.ts`, `network-refusal.test.ts`)
 - exports prompt content over OTLP/JSON only when content capture is turned on (CW-72) (`e2e/enterprise.e2e.ts`)
 
 **Unit and integration tests**

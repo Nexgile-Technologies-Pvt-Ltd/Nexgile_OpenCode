@@ -33,9 +33,25 @@ function hostOf(url: string): string {
   }
 }
 
+/**
+ * Whether the address names a port that a cloud workspace reaches at no host: its egress gateway opens 80 and 443 only,
+ * so there the port is the reason of the refusal, and no entry in the network access list helps.
+ */
+export function onClosedCloudPort(url: string): boolean {
+  try {
+    // Empty for 80 with http and 443 with https
+    return !['', '80', '443'].includes(new URL(url).port)
+  } catch {
+    return false
+  }
+}
+
 /** What a person reads instead of the proxy's words: which address, and who can allow it. */
 export function networkRefusalText(url: string): string {
-  return `The network rules do not let Nexgile reach ${hostOf(url)}. Ask an admin to allow this address.`
+  const refused = `The network rules do not let Nexgile reach ${hostOf(url)}.`
+  return onClosedCloudPort(url)
+    ? `${refused} A cloud workspace reaches ports 80 and 443 only. Elsewhere, ask an admin to allow this address.`
+    : `${refused} Ask an admin to allow this address.`
 }
 
 /**

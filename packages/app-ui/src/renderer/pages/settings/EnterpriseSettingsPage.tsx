@@ -30,7 +30,6 @@ import { MANAGED_SETTING_KEYS, type ManagedSettingKey, type ManagedSettings } fr
 import { refreshManagedSettings, useManagedSettings } from '@/hooks/useManagedSettings'
 import { permissionLevelLabelKey } from '@/lib/permission-labels'
 import { managedArtifactsEntries } from '@nexgile/shared/artifacts/policy'
-import { refusedByNetworkRules, unreachableBehindProxy } from '@nexgile/shared/utils/network-refusal'
 import { useHostCapabilities, useProviderHost } from '@/host'
 import type { ProviderHostKind } from '@config/provider-availability'
 
@@ -45,6 +44,7 @@ import {
   SettingsTextarea,
   SettingsSegmentedControl,
 } from '@/components/settings'
+import { exportErrorText } from './otel-error-text'
 
 export const meta: DetailsPageMeta = {
   navigator: 'settings',
@@ -71,12 +71,6 @@ const EMPTY_OTEL_FORM: OtelForm = {
   headers: '',
   includeContent: false,
   resourceAttributes: '',
-}
-
-/** What went wrong with an export, for the page: a refusal of the network rules or an address where nobody answers in words, anything else as it was reported. */
-export function exportErrorText(t: (key: string) => string, error: string): string {
-  if (refusedByNetworkRules(error)) return t('settings.enterprise.otel.errorNetworkRules')
-  return unreachableBehindProxy(error) ? t('settings.enterprise.otel.errorUnreachable') : error
 }
 
 /** The name and the value of a line, or null for one that has no name before the separator. */
@@ -394,14 +388,14 @@ export default function EnterpriseSettingsPage() {
       const result = await window.electronAPI.sendOpenTelemetryTest()
       setTestMessage(result.ok
         ? { ok: true, text: t('settings.enterprise.otel.testSuccess') }
-        : { ok: false, text: t('settings.enterprise.otel.testFailed', { error: exportErrorText(t, result.error ?? '') }) })
+        : { ok: false, text: t('settings.enterprise.otel.testFailed', { error: exportErrorText(t, result.error ?? '', { endpoint: savedOtelForm.endpoint, host }) }) })
     } catch (error) {
-      setTestMessage({ ok: false, text: t('settings.enterprise.otel.testFailed', { error: exportErrorText(t, error instanceof Error ? error.message : String(error)) }) })
+      setTestMessage({ ok: false, text: t('settings.enterprise.otel.testFailed', { error: exportErrorText(t, error instanceof Error ? error.message : String(error), { endpoint: savedOtelForm.endpoint, host }) }) })
     } finally {
       setIsTesting(false)
       await refreshStatus()
     }
-  }, [refreshStatus, t])
+  }, [refreshStatus, savedOtelForm.endpoint, host, t])
 
   const statusText = useMemo(() => {
     if (!otelStatus?.enabled) return t('settings.enterprise.otel.statusOff')
@@ -411,10 +405,10 @@ export default function EnterpriseSettingsPage() {
       metrics: otelStatus.exported.metricPoints,
     })]
     if (otelStatus.lastError && (otelStatus.lastErrorAt ?? 0) > (otelStatus.lastSuccessAt ?? 0)) {
-      parts.push(t('settings.enterprise.otel.statusLastError', { error: exportErrorText(t, otelStatus.lastError) }))
+      parts.push(t('settings.enterprise.otel.statusLastError', { error: exportErrorText(t, otelStatus.lastError, { endpoint: savedOtelForm.endpoint, host }) }))
     }
     return parts.join(' · ')
-  }, [otelStatus, t])
+  }, [otelStatus, savedOtelForm.endpoint, host, t])
 
   return (
     <SettingsPage
