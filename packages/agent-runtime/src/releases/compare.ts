@@ -6,9 +6,9 @@ import { fileURLToPath } from 'node:url'
 import { type OwnProcessOptions, ownProcess } from '../own-process/index.ts'
 import type { ReleaseChanges } from './changes.ts'
 
-/** Twice what the check of a package may take, because here are two. */
+/** Twice the time of the check of a package, because here are two. They are not in the memory at the same moment as a whole. */
 const MOST_MS = 60_000
-const MOST_MEMORY = 2 * 768 * 1024 * 1024
+const MOST_MEMORY = 1536 * 1024 * 1024
 const CHILD = fileURLToPath(new URL('./compare-child.ts', import.meta.url))
 
 export interface ReleaseFile {

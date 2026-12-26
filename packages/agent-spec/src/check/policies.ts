@@ -70,7 +70,9 @@ export function checkPolicies(known: Known, files: readonly PolicyFile[], cedar:
   const inputs = new Map<string, DataSchema>([...Object.values(pkg.reads), ...Object.values(pkg.actions)].map(({ id, input }) => [id, input]))
   for (const policy of policies) checkNamesIn(policy, [...inputs].flatMap(([id, input]) => (isAboutAction(policy.head, id) ? [{ id, input }] : [])))
 
-  const findings = compareWithSchema(cedar, cedarSchemaOf(pkg), Object.fromEntries(policies.map(({ name, text }) => [name, text])))
+  const schema = cedarSchemaOf(pkg)
+  const there = { types: Object.keys(schema[''].entityTypes), actions: Object.keys(schema[''].actions) }
+  const findings = compareWithSchema(cedar, schema, policies)
   const byName = new Map(policies.map((policy) => [policy.name, policy]))
   // Cedar compares a policy with each action that it is about, and says the same for each
   const same = new Map<string, { policy: Policy; problem: CedarProblem; actions: string[] }>()
@@ -85,7 +87,7 @@ export function checkPolicies(known: Known, files: readonly PolicyFile[], cedar:
   }
   const already = new Set(wrong)
   for (const { policy, problem, actions } of same.values()) {
-    const found = inWords(problem, actions.sort())
+    const found = inWords(problem, actions.sort(), there)
     if ((found.isAbout === 'field' && already.has(policy.name)) || (found.isAbout === 'action' && isAboutNothing(policy.head))) continue
     say(policy, placeOf(policy, problem), found.code ?? 'POLICY_DOES_NOT_FIT', found.message, found.fix)
   }
@@ -159,11 +161,12 @@ interface InWords {
   fix: (where: string) => string
 }
 
-/** A sentence of Cedar, for somebody who does not know Cedar. What has no words here is said as Cedar says it. */
-function inWords({ message, help }: CedarProblem, actions: readonly string[]): InWords {
+/**
+ * A sentence of Cedar, for somebody who does not know Cedar. What has no words here is said as Cedar says it. Which name was meant is asked
+ * here: Cedar names one in any case, and of several that are equally far away it takes another one each time.
+ */
+function inWords({ message, help }: CedarProblem, actions: readonly string[], names: { types: readonly string[]; actions: readonly string[] }): InWords {
   const of = `the input of ${listed(actions, 3)}`
-  const near = /did you mean `(?:Action::")?([^`"]+)"?`/.exec(help ?? '')?.[1]
-  const write = (near === undefined ? null : (where: string) => `Write "${near}" into ${where}.`)
   const match = (pattern: RegExp) => pattern.exec(message)?.slice(1)
   const has = /`(.+) && \.\.`/.exec(help ?? '')?.[1]
 
@@ -192,9 +195,15 @@ function inWords({ message, help }: CedarProblem, actions: readonly string[]): I
   const pair = match(/^the types (.+) and (.+) are not compatible/)
   if (pair) return { message: `${kindOf(pair[0]!)[0]!.toUpperCase()}${kindOf(pair[0]!).slice(1)} and ${kindOf(pair[1]!)} are never equal.`, fix: (where) => `Compare two values of the same kind in ${where}.` }
   const type = match(/unrecognized entity type `(.+)`/)
-  if (type) return { message: `There is no type "${type[0]}".${near === undefined ? '' : ` Did you mean "${near}"?`} A policy knows Agent, Workflow, Person, Role and the objects of the package, with "_" for "-".`, fix: write ?? ((where) => `Write one of these types into ${where}.`) }
+  if (type) {
+    const near = closest(type[0]!, names.types)
+    return { message: `There is no type "${type[0]}".${near === null ? '' : ` Did you mean "${near}"?`} A policy knows Agent, Workflow, Person, Role and the objects of the package, with "_" for "-".`, fix: (where) => (near === null ? `Write one of these types into ${where}.` : `Write "${near}" into ${where}.`) }
+  }
   const action = match(/unrecognized action `Action::"(.+)"`/)
-  if (action) return { isAbout: 'action', message: `There is no action or read "${action[0]}" in this package.${near === undefined ? '' : ` Did you mean "${near}"?`}`, fix: write ?? ((where) => `Write the name of an action or read that is there into ${where}.`) }
+  if (action) {
+    const near = closest(action[0]!, names.actions)
+    return { isAbout: 'action', message: `There is no action or read "${action[0]}" in this package.${near === null ? '' : ` Did you mean "${near}"?`}`, fix: (where) => (near === null ? `Write the name of an action or read that is there into ${where}.` : `Write "${near}" into ${where}.`) }
+  }
   const value = match(/failed to parse as an? (\w+) value: `(.+)`/)
   if (value) return { message: `${value[1]} is no ${value[0]}.`, fix: (where) => `Correct it in ${where}: ${help}.` }
   return { message: `${message[0]!.toUpperCase()}${message.slice(1)}.`, fix: (where) => `Correct ${where}.${help === null ? '' : ` Cedar says: ${help}.`}` }

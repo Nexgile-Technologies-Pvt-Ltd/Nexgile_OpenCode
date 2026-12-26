@@ -20,8 +20,11 @@ export interface OwnProcessOptions {
 
 export type OwnProcessAnswer =
   | { ok: true; said: string }
-  /** `too_much`: it was ended. `broken`: it has ended by itself, and not as a program that is done. */
-  | { ok: false; why: 'too_much' | 'broken' }
+  /**
+   * `too_much`: it was ended, because it took more than one may. `no_room`: the machine or the container had no memory left for it, also when
+   * it was alone. `broken`: it has ended by itself, and not as a program that is done.
+   */
+  | { ok: false; why: 'too_much' | 'no_room' | 'broken' }
 
 export interface OwnProcess {
   /** Rejects only when the signal ends it. */
@@ -100,7 +103,7 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
     else open--
   }
 
-  async function start(bytes: Uint8Array, args: readonly string[], signal: AbortSignal | undefined): Promise<OwnProcessAnswer | { ok: false; why: 'no_room' }> {
+  async function start(bytes: Uint8Array, args: readonly string[], signal: AbortSignal | undefined): Promise<OwnProcessAnswer> {
     signal?.throwIfAborted()
     const process = Bun.spawn([globalThis.process.execPath, child, ...args], {
       // away from the settings of the program for Bun, and without anything that the program knows
@@ -142,10 +145,9 @@ export function ownProcess({ child, atOnce, mostMs, mostMemory, room = roomInCon
       await enter(signal)
       try {
         const answer = await start(bytes, args, signal)
-        if (answer.ok || answer.why !== 'no_room') return answer as OwnProcessAnswer
+        if (answer.ok || answer.why !== 'no_room') return answer
         // others may have filled the container
-        const again = await alone(() => start(bytes, args, signal))
-        return again.ok || again.why !== 'no_room' ? (again as OwnProcessAnswer) : { ok: false, why: 'too_much' }
+        return await alone(() => start(bytes, args, signal))
       } finally {
         leave()
       }

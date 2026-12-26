@@ -9,6 +9,7 @@ import {
 import type { PackageMemory } from './memory.ts'
 import { pathProblem, samePaths } from './paths.ts'
 import { decode, placesOf } from './text.ts'
+import { between } from './tidy.ts'
 import { offsetOf, quotesHint, readYaml, type YamlFile } from './yaml.ts'
 
 /** The files of a package: from the path, with "/" between folders, to the bytes. */
@@ -102,6 +103,7 @@ function sourceOf(files: PackageFiles, file: string): { at: ReturnType<typeof pl
 export function placesOfAll(files: PackageFiles, spots: ReadonlyArray<Pick<PackageProblem, 'file' | 'path' | 'code'>>): Array<{ line: number; column: number } | undefined> {
   const places = new Map<object, { line: number; column: number } | undefined>()
   for (const [file, some] of Map.groupBy(spots, (spot) => spot.file)) {
+    between()
     const of = placesIn(files, file)
     for (const spot of some) places.set(spot, of?.(spot))
   }
@@ -155,6 +157,7 @@ export function readPackage(files: PackageFiles, memory?: PackageMemory): ReadRe
   }
   const known = new Set<unknown>()
   for (const path of paths) {
+    between()
     const wrong = pathProblem(path)
     if (wrong) {
       refuse(path, 'wrong_value', wrong)
@@ -199,6 +202,7 @@ export function readPackage(files: PackageFiles, memory?: PackageMemory): ReadRe
   const spot = ({ file, path }: PackageProblem) => JSON.stringify([file, path])
   const said = new Set(problems.map(spot))
   const checked = readPackageParts(value as unknown as AgentPackage, known)
+  between()
   const found: Array<{ problem: FileProblem; hasSource: boolean }> = []
   for (const problem of checked.ok ? [] : checked.problems) {
     const whole = problem.path.length === 0 && problem.code === 'missing' && problem.file === filePath('manifest')

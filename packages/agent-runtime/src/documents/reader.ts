@@ -34,7 +34,7 @@ export function createDocumentReader({ mostMs = MOST_MS, mostMemory = MOST_MEMOR
       const answer = await readers.run(bytes, { args: [form], ...(signal && { signal }) })
       if (answer.ok) return JSON.parse(answer.said) as ReadFile
       // it says itself when a file is damaged; when it ends in another way, the file has brought it down
-      return unreadable(answer.why === 'too_much' ? 'too_much' : 'damaged')
+      return unreadable(answer.why === 'broken' ? 'damaged' : 'too_much')
     },
   }
 }

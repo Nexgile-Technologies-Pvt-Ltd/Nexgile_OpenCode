@@ -1,4 +1,5 @@
 import { placesOfAll, readPackage, type PackageFiles, type PackageMemory, type ReadResult } from '../files/index.ts'
+import { between } from '../files/tidy.ts'
 import { checkExpressions } from '../places/index.ts'
 import type { CedarEngine } from '../policy/index.ts'
 import type { Problem } from '../schema/index.ts'
@@ -74,6 +75,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const unsent = new Unsent(known, add)
   const unfilled = new Unfilled(known, add)
   const inExpressions = checkExpressions(pkg, (place, check) => {
+    between()
     conditions.see(place, check)
     writes.see(place, check)
     unsent.see(place, check)
@@ -91,15 +93,19 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     if (isLeftOut(severity)) continue
     addUnplaced({ code, severity, file, path, message, fix: fixOf(problem) })
   }
+  between()
   writes.check()
   writes.checkKeys()
   unsent.check()
   unfilled.check()
   checkTimes(known, brokenOrders, add)
+  between()
   checkTables(known, add)
+  between()
   checkTeams(known, add)
   checkDocuments(known, add)
   checkRights(known, cedar, add)
+  between()
   checkPeople(known, add)
   checkSecrets(files, known, add, memory)
   checkSigns(files, add, memory)

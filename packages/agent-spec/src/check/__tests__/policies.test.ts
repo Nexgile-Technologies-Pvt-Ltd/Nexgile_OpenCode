@@ -57,6 +57,11 @@ describe('a name that is not there', () => {
     for (const [index, sentence] of said.sort().entries()) expect(found.sort()[index]).toMatch(new RegExp(`^POLICY_DOES_NOT_FIT 1:\\d+ ${RegExp.escape(sentence)}`))
   })
 
+  test('a name that is like no other one: nothing is proposed, whatever Cedar proposes', () => {
+    expect(when('resource is warehouse')).toEqual(['POLICY_DOES_NOT_FIT 1:79 There is no type "warehouse". A policy knows Agent, Workflow, Person, Role and the objects of the package, with "_" for "-". Write one of these types into line 1 of policies/x.cedar.'])
+    expect(when('action == Action::"send-everything"')).toEqual(['POLICY_DOES_NOT_FIT 1:77 There is no action or read "send-everything" in this package. Write the name of an action or read that is there into line 1 of policies/x.cedar.'])
+  })
+
   test('is said once for a policy, at its place, also behind letters of other languages', () => {
     const text = `// 日本 — für “Ärzte” 😀
 permit (${PAY}) when { context.input.amount.lessThan(decimal("1.0")) };

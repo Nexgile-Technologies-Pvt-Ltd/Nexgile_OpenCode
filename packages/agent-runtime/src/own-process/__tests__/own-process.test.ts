@@ -54,10 +54,10 @@ describe.skipIf(process.platform !== 'linux')('the memory of the container', () 
     expect(begun()).toHaveLength(3)
   }, 20_000)
 
-  test('one that has no room alone either is too much, and the next one can work', async () => {
+  test('one that has no room alone either is said to have none, and the next one can work', async () => {
     const { child, begun } = grows('done')
     const { run } = ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB, room: async () => 100 * MB })
-    expect(await run(work(300, 5_000))).toEqual({ ok: false, why: 'too_much' })
+    expect(await run(work(300, 5_000))).toEqual({ ok: false, why: 'no_room' })
     expect(begun()).toHaveLength(2)
     expect(await run(work(20))).toEqual({ ok: true, said: 'done 2\n' })
   })

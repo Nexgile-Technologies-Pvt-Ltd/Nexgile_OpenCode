@@ -9,9 +9,10 @@ import { sha256 } from '../store/index.ts'
 import type { ReleaseProblem } from './types.ts'
 
 const MOST_MS = 30_000
-const MOST_MEMORY = 768 * 1024 * 1024
+/** Studio gives the same check as much, and needs more (`platform-api/src/studio/reading/pool.ts`): what it releases can be installed. */
+const MOST_MEMORY = 1024 * 1024 * 1024
 /** The codes of an answer that says nothing about the package. */
-const NOT_DONE = new Set(['takes_too_long', 'not_checked'])
+const NOT_DONE = new Set(['takes_too_long', 'no_memory', 'not_checked'])
 /** Archives whose answer is remembered. */
 const MOST_KEPT = 100
 const CHILD = fileURLToPath(new URL('./check-child.ts', import.meta.url))
@@ -31,7 +32,10 @@ export function createArchiveCheck({ child = CHILD, atOnce = 1, mostMs = MOST_MS
       const message = `The check of this package was ended, because it took more than ${mostMs / 1000} seconds or too much memory. Make its largest files smaller, and let its steps hand on less.`
       return [{ file: '', code: 'takes_too_long', message }]
     }
-    // also when the system has ended it, because the whole machine had no memory left
+    if (answer.why === 'no_room') {
+      const message = 'This Runtime has too little memory for the check of this package, which may be right. Give the container of the Runtime more memory, or make the package smaller.'
+      return [{ file: '', code: 'no_memory', message }]
+    }
     return [{ file: '', code: 'not_checked', message: 'The check of this package has ended before it was done. Try it once more. When it happens again, this package needs more memory than this Runtime has.' }]
   }
 

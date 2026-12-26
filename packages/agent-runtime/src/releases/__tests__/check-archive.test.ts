@@ -62,6 +62,11 @@ deadline: 1d
     expect(turns).toBeGreaterThan(20)
   })
 
+  test.skipIf(process.platform !== 'linux')('a container without memory for it: the sentence says what helps, and nothing is said about the package', async () => {
+    const check = createArchiveCheck({ child: child('const all = Array.from({ length: 30 }, () => new Uint8Array(10 * 1024 * 1024).fill(1)); await Bun.sleep(5_000); console.log(all.length)'), room: async () => 50 * 1024 * 1024 })
+    expect((await check(bytes('x'))).map(({ file, code, message }) => [file, code, message])).toEqual([['', 'no_memory', 'This Runtime has too little memory for the check of this package, which may be right. Give the container of the Runtime more memory, or make the package smaller.']])
+  })
+
   test('the same package is checked once, and again when it was not done', async () => {
     const [ran, fails] = [join(folder, 'ran'), join(folder, 'fails')]
     const count = () => readFileSync(ran, 'utf8').length
@@ -74,6 +79,13 @@ deadline: 1d
     expect([await check(bytes('one')), count()]).toEqual([[], 2])
     expect([await check(bytes('two')), count()]).toEqual([[], 3])
   })
+
+  test('a package of 12 MB needs less memory than it may have, because its check tidies up on the way', async () => {
+    const steps = JSON.stringify(Array.from({ length: 200 }, (_, at) => ({ id: `s${at}`, title: 'Wait', kind: 'wait', for: '1m', ...(at > 0 && { after: Array.from({ length: at }, (_, before) => `s${before}`) }) })))
+    const workflows = Array.from({ length: 90 }, (_, one): [string, string] => [`workflows/w${one}.yaml`, `{ id: w${one}, title: Large, time_zone: Europe/Berlin, case: { key: "\${run.id}" }, triggers: [], input: { type: object, properties: {} }, deadline: 30d, steps: ${steps} }`])
+    // it took 930 MB when it kept until the end what it had used
+    expect(await createArchiveCheck({ mostMs: 150_000, mostMemory: 850 * 1024 * 1024 })(await archive(...workflows))).toEqual([])
+  }, 180_000)
 
   test('that breaks down is said too', async () => {
     expect(await createArchiveCheck({ child: child('process.exit(3)') })(bytes('x'))).toMatchObject([{ file: '', code: 'not_checked' }])

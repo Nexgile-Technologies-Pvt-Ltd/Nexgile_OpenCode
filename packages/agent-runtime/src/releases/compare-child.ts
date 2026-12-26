@@ -4,11 +4,12 @@
  * `compare.ts` starts it and ends it when it takes too long or too much memory.
  */
 import type { Version } from '@nexgile/agent-spec/changes'
-import { readPackage } from '@nexgile/agent-spec/files'
+import { readPackage, tidiesUp } from '@nexgile/agent-spec/files'
 import { unpackPackage } from '@nexgile/agent-spec/release'
 import { asTried } from '../tries/draft.ts'
 import { changesBetween } from './changes.ts'
 
+tidiesUp(() => process.memoryUsage.rss(), () => Bun.gc(true))
 const [length, isDraftBefore, isDraftAfter] = process.argv.slice(2)
 const bytes = new Uint8Array(await Bun.stdin.arrayBuffer())
 

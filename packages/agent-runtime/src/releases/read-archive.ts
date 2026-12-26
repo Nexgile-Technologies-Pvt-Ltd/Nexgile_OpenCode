@@ -11,7 +11,8 @@ import { type OwnProcessOptions, ownProcess } from '../own-process/index.ts'
 import { sha256 } from '../store/index.ts'
 
 const MOST_MS = 30_000
-const MOST_MEMORY = 768 * 1024 * 1024
+/** As much as the check of the package had (`check-archive.ts`). */
+const MOST_MEMORY = 1024 * 1024 * 1024
 /** Unpacked bytes. Reading so many takes about 0.15 seconds, and a process of its own needs that to begin. */
 const LARGE = 512 * 1024
 /** Archives that are known again. What they said goes when nobody has it any more, but for the last one. */

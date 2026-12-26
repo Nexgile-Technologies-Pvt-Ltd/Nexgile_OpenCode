@@ -17,10 +17,13 @@ export const TIMEOUT_MS = 25_000
 /** More than one organisation has places (`places.ts`), so that none of them can keep the others waiting. */
 const AT_ONCE = 6
 const MAX_QUEUED = 64
-/** What a Runtime gives the same work, so that it can install what was released here (`agent-runtime/src/releases`). */
-const CHECK_MEMORY = 768 * 1024 * 1024
+/**
+ * What a Runtime gives the same work (`agent-runtime/src/releases/check-archive.ts`). It needs 60 to 100 MB less for it, because it gets the
+ * package as one small file: so it can install what was released here.
+ */
+const CHECK_MEMORY = 1024 * 1024 * 1024
 /** For what reads more than one version of a package. */
-const VERSIONS_MEMORY = 2 * CHECK_MEMORY
+const VERSIONS_MEMORY = 1.5 * CHECK_MEMORY
 
 export interface PoolOptions {
   timeoutMs?: number

@@ -129,8 +129,8 @@ describe.skipIf(process.platform !== 'linux')('its memory', () => {
 })
 
 describe('the processes of Studio', () => {
-  test('what reads more than one version of a package may have twice the memory of a check', () => {
-    expect((['look', 'propose', 'compare', 'join'] as const).map((task) => mostMemoryOf({ task }))).toEqual([768 * MB, 768 * MB, 1536 * MB, 1536 * MB])
+  test('what reads more than one version of a package may have more memory than a check', () => {
+    expect((['look', 'propose', 'compare', 'join'] as const).map((task) => mostMemoryOf({ task }))).toEqual([1024 * MB, 1024 * MB, 1536 * MB, 1536 * MB])
   })
 
   test('each part of Studio gets its answer from the same process', async () => {
