@@ -33,6 +33,7 @@ import { execFile, spawn } from 'node:child_process'
 import { chmodSync, closeSync, cpSync, existsSync, lstatSync, mkdirSync, openSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { CONFIG_DIR } from '@nexgile/shared/config/paths'
+import { CO_AUTHOR_TRAILER, getCoAuthorPreference } from '@nexgile/shared/config'
 import { getCommandLauncher, type LaunchPlan } from '@nexgile/shared/sandbox/command-launcher'
 import { commandSecrets } from '@nexgile/shared/agent/secret-output'
 import { childStartFailure } from '@nexgile/shared/utils/child-command-wrapper'
@@ -42,7 +43,6 @@ import {
   MAX_SNAPSHOT_UNTRACKED_BYTES,
   MAX_THREAD_WORKTREES_PER_REPO,
   THREAD_SETUP_TIMEOUT_MS,
-  THREAD_TRAILER,
   outputTail,
   threadBranch,
   threadIdKey,
@@ -523,11 +523,12 @@ export class ThreadWorktrees {
     mkdirSync(dir, { recursive: true })
     const existing = Number.parseInt(env.GIT_CONFIG_COUNT ?? '', 10)
     const index = Number.isFinite(existing) && existing > 0 ? existing : 0
-    const trailer = threadTrailer(projectId, threadId)
+    // The co-author line too: an agent that forgot it would amend its commit, which waits on the person
+    const trailers = [...(getCoAuthorPreference() ? [CO_AUTHOR_TRAILER] : []), threadTrailer(projectId, threadId)]
     for (const name of THREAD_HOOK_NAMES) {
       const lines = [
         '#!/bin/sh',
-        `# Nexgile thread ${threadId}: runs the repository's own ${name} hook${TRAILER_HOOKS.has(name) ? `, then adds "${THREAD_TRAILER}:"` : ''}.`,
+        `# Nexgile thread ${threadId}: runs the repository's own ${name} hook${TRAILER_HOOKS.has(name) ? ', then adds the trailers' : ''}.`,
         `hooks_dir=$(GIT_CONFIG_COUNT=${index} git rev-parse --git-path hooks 2>/dev/null)`,
       ]
       if (TRAILER_HOOKS.has(name)) {
@@ -535,7 +536,7 @@ export class ThreadWorktrees {
           `if [ -n "$hooks_dir" ] && [ -x "$hooks_dir/${name}" ]; then`,
           `  "$hooks_dir/${name}" "$@" || exit $?`,
           'fi',
-          `git interpret-trailers --in-place --if-exists addIfDifferent --trailer '${trailer}' "$1" || exit $?`,
+          `git interpret-trailers --in-place --if-exists addIfDifferent ${trailers.map(trailer => `--trailer '${trailer}'`).join(' ')} "$1" || exit $?`,
           'exit 0',
         )
       } else {

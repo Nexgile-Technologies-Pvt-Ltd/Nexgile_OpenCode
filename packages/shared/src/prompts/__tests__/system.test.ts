@@ -248,6 +248,7 @@ describe('includeCoAuthoredBy handling', () => {
 
     expect(prompt).toContain(GIT_CONVENTIONS_HEADING)
     expect(prompt).toContain(CO_AUTHOR_TRAILER)
+    expect(prompt).toContain('never amend a commit just for it')
   })
 
   it('omits the Git Conventions block when the arg is explicitly false', () => {

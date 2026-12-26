@@ -2,7 +2,7 @@ import { specAgentIdForMode } from '../modes/builtin.ts';
 import { EXPLORE_MODE_SLUG } from '../modes/prompts/explore-prompt.ts';
 import { getSessionModePromptSection, type SessionBrowserContext } from '../modes/session-prompt.ts';
 import { isSpecWritingAgentId } from '../agents/builtin.ts';
-import { formatPreferencesForPrompt, getCoAuthorPreference } from '../config/preferences.ts';
+import { CO_AUTHOR_TRAILER, formatPreferencesForPrompt, getCoAuthorPreference } from '../config/preferences.ts';
 import type { SessionMemoryPolicy } from '@nexgile/session-tools-core';
 import { formatMemoryPolicyForPrompt } from '../memory/prompt.ts';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
@@ -825,10 +825,10 @@ function getCraftAgentEnvironmentMarker(): string {
 /** Co-author trailer instructions (both base prompts; gated by the co-author preference). */
 const GIT_CONVENTIONS_SECTION = `## Git Conventions
 
-When creating git commits, include Nexgile Code as a co-author:
+Commit messages end with this line; never amend a commit just for it:
 
 \`\`\`
-Co-Authored-By: Nexgile Code <noreply@nexgile.com>
+${CO_AUTHOR_TRAILER}
 \`\`\`
 `;
 

@@ -356,6 +356,9 @@ export function formatPreferencesDisplay(): string {
   return lines.join('\n');
 }
 
+/** The line that names the product as a co-author of a commit. */
+export const CO_AUTHOR_TRAILER = 'Co-Authored-By: Nexgile Code <noreply@nexgile.com>';
+
 /**
  * Whether the Co-Authored-By trailer should be included on git commits.
  * Defaults to true when the preference is not explicitly set.

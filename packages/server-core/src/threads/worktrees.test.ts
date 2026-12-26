@@ -231,6 +231,11 @@ describe('ThreadWorktrees', () => {
     expect(first).toContain('Checked-By: repo-hook')
     expect(first).toContain('Nexgile-Thread: 1a2b3c4d/ffffffff')
     expect(first.match(/Nexgile-Thread:/g)).toHaveLength(1)
+    // The co-author line comes by itself too, so no agent amends its commit for it, and never twice
+    expect(first.match(/Co-Authored-By: Nexgile Code <noreply@nexgile\.com>/g)).toHaveLength(1)
+    sh(place.worktree, ['commit', '-q', '--allow-empty', '-m', 'third', '-m', 'Co-Authored-By: Nexgile Code <noreply@nexgile.com>'], env)
+    expect(sh(place.worktree, ['log', '-1', '--format=%B']).match(/co-authored-by/gi)).toHaveLength(1)
+    sh(place.worktree, ['reset', '-q', '--hard', 'HEAD~1'])
     // --no-verify skips commit-msg but not prepare-commit-msg: the trailer is still there.
     expect(sh(place.worktree, ['log', '-1', '--format=%B'])).toContain('Nexgile-Thread: 1a2b3c4d/ffffffff')
     // A commit outside the thread's commands carries none.
