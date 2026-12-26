@@ -9,8 +9,9 @@
  *    A comment behind the code of a line does not count either (`withoutEndComment`), nor do the columns of a card that
  *    hold no code: the numbers of the lines of COBOL, JCL and the other languages of old systems.
  * 3. **Format**: lines that were taken out and lines that came at one place with the same signs are the same code. In
- *    JavaScript and TypeScript the kind of quotes and a semicolon at a line's end are format too. Where the indentation
- *    says what belongs together (Python, YAML), two lines that follow each other as before keep their steps.
+ *    JavaScript and TypeScript the kind of quotes and a semicolon at a line's end are format too, in Python the kind of
+ *    quotes. Where the indentation says what belongs together (Python, YAML), two lines that follow each other as before
+ *    keep their steps.
  * 4. **Moves**: a run of lines that was taken out in one place and put in at another, in any of the files, is the same
  *    code when it says enough (`MOVED_SIGNS`): `return false` alone stands everywhere. Every line is used once, so of two
  *    equal blocks that became one the second counts as taken out. A run ends where a line ends on both sides: of a line
@@ -183,13 +184,16 @@ function isImport(lines: readonly string[], at: number): boolean {
 const VISIBILITY = /^\s*(?:(?:export(?:\s+default)?|public|private|protected|internal)\s+)+/
 /** Where `"a"` and `'a'` are the same text, and a formatter writes or leaves out the semicolon at a line's end. */
 const LOOSE = languages('js jsx mjs cjs ts tsx mts cts vue svelte')
+/** Where only the first holds: Black and Ruff write the quotes of Python anew. */
+const QUOTES = languages('py pyi pyw')
 /** What is compared of a line: who may call it, spaces, and a comma before a closing bracket do not matter. */
 const signsOf = (line: string): string => codeSigns(line.replace(VISIBILITY, ''))
-function looseSignsOf(line: string): string {
-  const signs = signsOf(line).replace(/;$/, '')
+function quotesAsOne(signs: string): string {
   // a text that holds the other kind of quotes is left as it is written
   return signs.includes("'") || signs.includes('`') ? signs : signs.replaceAll('"', "'")
 }
+const looseSignsOf = (line: string): string => quotesAsOne(signsOf(line).replace(/;$/, ''))
+const quotedSignsOf = (line: string): string => quotesAsOne(signsOf(line))
 const same = (a: string, b: string): boolean => a === b || a.replace(/,(?=[)\]}])/g, '') === b.replace(/,(?=[)\]}])/g, '')
 
 // ── one file ────────────────────────────────────────────────────────────────
@@ -246,7 +250,7 @@ function sideOf(lines: readonly string[] | null, path: string): Side {
   const ending = endingOf(path)
   const { code, old } = codeOf(all, path)
   const comment = old ? old.begins : END_COMMENTS.find((c) => c.of.has(ending))?.begins
-  const signs = LOOSE.has(ending) ? looseSignsOf : signsOf
+  const signs = LOOSE.has(ending) ? looseSignsOf : QUOTES.has(ending) ? quotedSignsOf : signsOf
   return { lines: all, signs: code.map((line) => signs(withoutEndComment(line, comment))), states: silent.map((s) => (s ? 'silent' : 'same')), depths: INDENTED.has(ending) ? depthsOf(all, silent) : null }
 }
 

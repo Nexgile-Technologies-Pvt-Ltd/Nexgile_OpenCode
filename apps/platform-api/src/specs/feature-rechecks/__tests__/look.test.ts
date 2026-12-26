@@ -148,9 +148,11 @@ describe('evidence that a push marked as changed and that is only written differ
     expect(isWrittenDifferently(piece('}', '  }'))).toBe(false)
   })
 
-  test('where the indentation says what belongs together, a line in another block is another line; other quotes count outside JavaScript', () => {
+  test('where the indentation says what belongs together, a line in another block is another line; other quotes count where they say something else', () => {
     expect(isWrittenDifferently(piece('if a:\n    b()\nc()', 'if a:\n    b()\n    c()', 'pay/late.py'))).toBe(false)
-    expect(isWrittenDifferently(piece('x = "a"', "x = 'a'", 'pay/late.py'))).toBe(false)
+    expect(isWrittenDifferently(piece('x = "a"', "x = 'a'", 'pay/late.py'))).toBe(true)
+    // in a shell and in Go they do, and in YAML they can
+    for (const path of ['pay/late.sh', 'pay/late.go', 'pay/late.yaml']) expect(isWrittenDifferently(piece('x = "a"', "x = 'a'", path))).toBe(false)
   })
 
   test('only what a push marked as changed, with lines in its place', () => {

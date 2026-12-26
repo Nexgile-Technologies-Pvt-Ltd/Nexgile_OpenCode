@@ -118,6 +118,16 @@ export function refund(
     expect(said(differencesOf([same('src/a.ts', "say('late')", 'say("too late")')]))).toHaveLength(2)
   })
 
+  test('quotes are format in Python too, semicolons and the text between the quotes are not', () => {
+    const before = ["TRIGGER = 'core.st2.webhook'", 'def payload(rule):', "    return {'rule': rule.ref, 'text': f'{rule.pack} fired', 'doc': '''night'''}"]
+    const now = before.map((line) => line.replaceAll("'", '"'))
+    expect(differencesOf([same('st2reactor/rules/engine.py', before.join('\n'), now.join('\n'))])).toMatchObject({ changed: [], lines: 0 })
+    expect(said(differencesOf([same('a.py', "say('late')", 'say("too late")')]))).toHaveLength(2)
+    expect(said(differencesOf([same('a.py', "say('it is \"late\"')", 'say("it is \'late\'")')]))).toHaveLength(2)
+    // in YAML `"\\n"` is a line end and `'\\n'` is two signs
+    expect(said(differencesOf([same('rule.yaml', "text: 'a\\n'", 'text: "a\\n"')]))).toHaveLength(2)
+  })
+
   test('a value changed while the file was formatted is still seen', () => {
     const now = REFUND.replace("  if (amount > limit) {\n    log('a second", "  if (\n    amount >= limit\n  ) {\n    log('a second")
     expect(said(differencesOf([same('src/refund.ts', REFUND, now)]))).toEqual(['src/refund.ts -if (amount > limit) {', 'src/refund.ts +if (', 'src/refund.ts +amount >= limit'])
