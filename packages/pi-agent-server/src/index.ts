@@ -126,6 +126,7 @@ import {
   type SystemPromptOverride,
 } from './system-prompt-override.ts';
 import { askForMoreOutput, AssumedOutputLimits } from './output-limit.ts';
+import { keepSummariesShort } from './summary-length.ts';
 import { createRequestBodyExtension, type RequestBodyContext } from './request-body-extras.ts';
 import { createProviderWaitExtension, type ProviderWaitEvent } from './provider-wait.ts';
 import type { ProviderOptions } from '../../shared/src/config/provider-options.ts';
@@ -659,6 +660,7 @@ async function createAuthenticatedRuntime(): Promise<{
       });
       hideBlockedProviders(modelRuntime, credentials);
       askForMoreOutput(modelRuntime, assumedOutputLimits, debugLog);
+      keepSummariesShort(modelRuntime, model => Math.min(model.contextWindow, initConfig?.autoCompactWindow ?? Infinity), debugLog);
       const modelRegistry = new PiModelRegistry(modelRuntime);
 
       // A regional preset: the provider's built-in models, all at the region's API (a

@@ -114,10 +114,9 @@ export function outputLimitIsAssumed(
  * query the endpoint for its actual capabilities. Image support must be
  * explicitly enabled either at the connection level or per-model.
  *
- * `maxTokens` is the model's output cap. Pi also bounds compaction summaries by
- * it (`min(0.8 × reserveTokens, model.maxTokens)`), so the connection-level
- * `customEndpoint.maxTokens` override is what lets long-session summaries exceed
- * the default. See craft-agents-oss#1100.
+ * `maxTokens` is the model's output cap, also of the summary that shortens a long
+ * conversation: a summary that is cut off there is thrown away. How long a summary
+ * should be is said in its request (summary-length.ts). See craft-agents-oss#1100.
  *
  * For `openai-completions` endpoints we set `compat.supportsStore = false` so the
  * pi-ai driver omits the OpenAI-platform-specific `store` param entirely. Third-party
