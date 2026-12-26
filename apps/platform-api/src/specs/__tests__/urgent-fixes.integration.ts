@@ -834,6 +834,32 @@ describe('after the merge the agent writes the draft', () => {
     }
   })
 
+  test('a new rule gets the next number of its feature, a removed one never comes back under its own, and a feature without numbers gets none', async () => {
+    const project = await aLabelledProject()
+    const numbered = await aFeature(project.id)
+    const plain = await aFeature(project.id, FEATURE.replace(/REQ-PAY-\d+ /g, ''), 'cash-desk')
+    const number = await open('No payment under one euro', { labels: [project.label] })
+    script = () =>
+      answer({
+        behaviour: ['Payments under 1 euro are refused now.'],
+        changes: [
+          { action: 'remove', rule: 'REQ-PAY-002', why: 'cheques are gone' },
+          { action: 'add', feature: 'checkout', section: 'requirements', text: 'The system shall refuse a payment under 1 euro.', why: 'new check' },
+          { action: 'add', feature: 'cash-desk', section: 'requirements', text: 'The system shall refuse coins of other countries.', why: 'new check' },
+        ],
+        tests: [],
+      })
+    await dev(`/${number}/merge`)
+    await settle()
+    expect((await list(project.id)).items[0]!.draft).toMatchObject({ state: 'ready' })
+    await decide(numbered, 'accept')
+    await decide(plain, 'accept')
+    const textOf = async (id: string) => ((await w.t.admin`select markdown from spec_documents where id = ${id}`) as Array<{ markdown: string }>)[0]!.markdown
+    expect(await textOf(numbered)).toMatch(/^[-*] REQ-PAY-003: The system shall refuse a payment under 1 euro\.$/m)
+    expect(await textOf(numbered)).not.toContain('REQ-PAY-002')
+    expect(await textOf(plain)).toMatch(/^[-*] The system shall refuse coins of other countries\.$/m)
+  })
+
   test('an approved feature takes no suggestion: the report names the rule, and the debt can be closed', async () => {
     const project = await aLabelledProject()
     const featureId = await aFeature(project.id)

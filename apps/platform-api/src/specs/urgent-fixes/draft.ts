@@ -34,6 +34,7 @@ import { authorizeSpecs, type SpecsCheck } from '../authz.ts'
 import { readProject } from '../design-docs/coverage.ts'
 import { reasonOfRefusal } from '../feature-updates.ts'
 import { isConnectedHost } from '../repo-sync/host-error-types.ts'
+import { settledFeatureText } from '../rule-ids.ts'
 import { readChangedFiles, readPullRequest, withWholeFiles, type HostRepository, type UrgentFixHost } from './host.ts'
 import { namesOf, type UrgentFixWrites } from './service.ts'
 import { lockFix, readFix, URGENT_FIXES_FLAG, type UrgentFixRow } from './store.ts'
@@ -49,7 +50,7 @@ const REPORT_MAX_BYTES = 250_000
 export interface UrgentFixesEnv extends UrgentFixWrites {
   db: Db
   logger: Logger
-  flagEnabled: (key: typeof URGENT_FIXES_FLAG | 'specs.agent_drafting', ctx: { orgId: string; userId?: string }) => boolean
+  flagEnabled: (key: typeof URGENT_FIXES_FLAG | 'specs.agent_drafting' | 'specs.rule_evidence', ctx: { orgId: string; userId?: string }) => boolean
   check: SpecsCheck
   host: UrgentFixHost
   notifier: SpecsNotifier
@@ -277,7 +278,11 @@ export function urgentFixKind(envOf: () => UrgentFixesEnv | null): AgentJobKind 
       for (const [i, f] of c.features.entries()) {
         const changes = draft.changes.filter((change) => change.feature === i)
         if (changes.length === 0 || f.approved) continue
-        const plan = planSuggestions({ base: f.markdown, reply: applyUrgentFixChanges(f.markdown, changes), kind: 'feature' })
+        const edited = applyUrgentFixChanges(f.markdown, changes)
+        // RUL-1: a new rule gets the next number where the feature's rules have ids: without one, no line of code can stand behind it
+        const gone = changes.flatMap((change) => (change.action === 'remove' ? [{ ref: change.rule.ref, text: change.rule.text }] : []))
+        const reply = env.flagEnabled('specs.rule_evidence', { orgId: job.orgId }) ? await settledFeatureText(env.db, job.orgId, f.documentId, f.markdown, edited, gone) : edited
+        const plan = planSuggestions({ base: f.markdown, reply, kind: 'feature' })
         const { outcome } = await writeBlockSuggestions(jobs, job, result, f.documentId, plan)
         made += outcome.suggestionCount ?? 0
         skipped += outcome.skippedCount ?? 0
