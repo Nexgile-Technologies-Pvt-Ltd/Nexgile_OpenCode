@@ -10,6 +10,10 @@ export interface Block {
   line?: number
   /** The document quotes it from elsewhere: what it says is not what this document says. */
   isQuoted?: boolean
+  /** The row of a table: its number in `tables`. */
+  table?: number
+  /** It is one of the rows that `tables` has for this table. */
+  isHead?: boolean
 }
 
 /**
@@ -27,8 +31,10 @@ export type Unreadable = (typeof UNREADABLE)[number]
 export interface FileText {
   kind: 'text'
   blocks: Block[]
-  /** The first line of a table, without which no other line can be understood. */
+  /** The first line of a file that is a table, without which no other line can be understood. */
   head?: string
+  /** The same for each table in the document: its first rows. Empty: there is nothing to repeat. */
+  tables?: string[]
   /** What of the file is not in the blocks, in plain words. */
   notes: string[]
 }
@@ -39,10 +45,16 @@ export const unreadable = (why: Unreadable): Converted => ({ kind: 'unreadable',
 /** More text than this is not kept: about 2,000 pages. */
 export const MOST_CHARACTERS = 6_000_000
 
+/** What stands again at the beginning of each part of a table. */
+const MOST_HEAD = 400
+
 /** Two signs without a meaning of their own, in the text of a reader only: what stands between them is struck out. */
 const [STRUCK, STRUCK_END] = ['\uE000', '\uE001']
 /** A person sees the line through the words; without it they would hold. */
 export const struck = (text: string): string => STRUCK + text + STRUCK_END
+
+/** For a text that was cut: what is struck out in it stays so. */
+export const halfStruck = (text: string): string => (text.lastIndexOf(STRUCK) > text.lastIndexOf(STRUCK_END) ? text + STRUCK_END : text)
 
 const written = (text: string): string => text
   .replace(/\uE001(\s*)\uE000/g, '$1')
@@ -52,6 +64,8 @@ const written = (text: string): string => text
 /** Collects the text, and stops when it is enough. */
 export class Blocks {
   readonly all: Block[] = []
+  /** The first rows of each table, by its number. */
+  private readonly tables: string[] = []
   private characters = 0
   isFull = false
 
@@ -64,9 +78,20 @@ export class Blocks {
     this.all.push({ ...block, text: this.isFull ? text.slice(0, free).toWellFormed() : text })
   }
 
+  /** The number of a table that begins. */
+  addTable(): number {
+    return this.tables.push('') - 1
+  }
+
+  /** The first rows of a table, unless they are as long as a text. */
+  setHead(table: number, head: string): void {
+    if (head.length <= MOST_HEAD) this.tables[table] = head
+  }
+
   /** `notes`: what else is to be said about it. */
   result(notes: string[] = []): Converted {
     if (this.all.length === 0) return unreadable('empty')
-    return { kind: 'text', blocks: this.all, notes: this.isFull ? [...notes, 'The document is very long. Only its first 6 million characters were read.'] : notes }
+    const tables = this.tables.map((head) => written(head).replace(/[^\S\n]+/g, ' '))
+    return { kind: 'text', blocks: this.all, ...(tables.some((head) => head !== '') ? { tables } : {}), notes: this.isFull ? [...notes, 'The document is very long. Only its first 6 million characters were read.'] : notes }
   }
 }

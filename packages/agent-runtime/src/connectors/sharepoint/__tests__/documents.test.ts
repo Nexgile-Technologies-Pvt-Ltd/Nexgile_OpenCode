@@ -39,6 +39,17 @@ describe('a part of a document', () => {
     expect(parts[0]!.address).toMatch(/\/SitePages\/.+\.aspx$/)
   })
 
+  test('of a long table says what its columns are, and to whom each row belongs', async () => {
+    const [head, who] = [['Country', 'Up to', 'Who decides'], ['clerk', 'lead']]
+    const rows = Array.from({ length: 90 }, (_, i) => who.map((name, j) => [`Lantern land ${i}`, `${(i + 1) * (j + 1) * 100} EUR`, name])).flat()
+    const cells = (texts: string[], isBelow: boolean) => texts.map((text, i) => (i > 0 ? `<td><p>${text}</p></td>` : isBelow ? '' : `<td rowspan="2"><p>${text}</p></td>`)).join('')
+    w.site.page('Lantern limits', { parts: [{ html: `<h2>Limits</h2><table><tr>${head.map((text) => `<td><p>${text}</p></td>`).join('')}</tr>${rows.map((row, i) => `<tr>${cells(row, i % 2 === 1)}</tr>`).join('')}</table>` }] }).permissions([{ everyoneExceptExternal: true }])
+    const parts = partsOf(await w.ask('lantern', 'mia', {}, 100))
+    expect(parts.length).toBeGreaterThan(2)
+    for (const { text, place } of parts) expect([text.split('\n')[0], place]).toEqual([head.join(' | '), 'Limits'])
+    expect(parts.flatMap(({ text }) => text.split('\n').slice(1)).toSorted()).toEqual(rows.map((row) => row.join(' | ')).toSorted())
+  })
+
   test('is one text each when the package asks for texts, and stands in the fields that it names', async () => {
     w.library.addFile('Lamps.md', '# Lamps\n\nThe lantern is green.')
     const texts = await w.ask('lantern', 'mia', { outputSchema: { type: 'array', items: { type: 'string' } } })

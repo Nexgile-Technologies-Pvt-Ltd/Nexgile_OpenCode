@@ -19,6 +19,9 @@ export function decoded(bytes: Uint8Array, named?: string): { text: string; isGu
   return { text: new TextDecoder('windows-1252').decode(bytes), isGuessed: true }
 }
 
+/** The line of Markdown between the first row of a table and the others: `|---|:-:|`. */
+const isUnderHead = (line: string): boolean => line.length < 2_000 && line.includes('|') && /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/.test(line)
+
 /** `markdown`: a line with `#` is a heading. `table`: the first line belongs to every other one. */
 export function convertPlain(bytes: Uint8Array, form: 'text' | 'markdown' | 'table'): Converted {
   const read = decoded(bytes)
@@ -26,25 +29,39 @@ export function convertPlain(bytes: Uint8Array, form: 'text' | 'markdown' | 'tab
   const lines = read.text.split(/\r\n|\r|\n/)
   const blocks = new Blocks()
   if (form === 'table') {
-    const first = lines.findIndex((line) => line.trim() !== '')
-    for (const [i, line] of lines.entries()) if (i > first) blocks.add({ text: line, line: i + 1 })
-    const head = lines[first]?.trim() ?? ''
+    const [first = { text: '', line: 1 }, ...rows] = rowsOf(lines)
+    for (const row of rows) blocks.add(row)
     const hasLines = blocks.all.length > 0
-    if (!hasLines) blocks.add({ text: head, line: first + 1 })
+    if (!hasLines) blocks.add(first)
     const result = blocks.result(read.isGuessed ? [GUESSED] : [])
-    return result.kind === 'text' && hasLines ? { ...result, head } : result
+    return result.kind === 'text' && hasLines ? { ...result, head: first.text } : result
   }
   let from = 0
   let paragraph: string[] = []
   let isCode = false
+  /** The table that is read, and the line of its first row. */
+  let table: { number: number; from: number } | undefined
   const flush = () => {
     blocks.add({ text: paragraph.join('\n'), line: from + 1 })
     paragraph = []
   }
   for (const [i, line] of lines.entries()) {
-    if (form === 'markdown' && /^\s*(?:```|~~~)/.test(line)) isCode = !isCode
+    const isFence = form === 'markdown' && /^\s*(?:```|~~~)/.test(line)
+    if (isFence) isCode = !isCode
     const heading = form === 'markdown' && !isCode ? /^(#{1,6})\s+(.+?)\s*#*$/.exec(line) : null
     if (heading || (line.trim() === '' && !isCode)) flush()
+    if (heading || line.trim() === '' || isFence) table = undefined
+    if (table) {
+      if (i > table.from + 1) blocks.add({ text: line, line: i + 1, table: table.number })
+      continue
+    }
+    if (form === 'markdown' && !isCode && line.includes('|') && isUnderHead(lines[i + 1] ?? '')) {
+      flush()
+      table = { number: blocks.addTable(), from: i }
+      blocks.setHead(table.number, line)
+      blocks.add({ text: `${line}\n${lines[i + 1]}`, line: i + 1, table: table.number, isHead: true })
+      continue
+    }
     if (heading) blocks.add({ text: heading[2]!, level: heading[1]!.length, line: i + 1 })
     else if (line.trim() !== '') {
       if (paragraph.length === 0) from = i
@@ -53,4 +70,50 @@ export function convertPlain(bytes: Uint8Array, form: 'text' | 'markdown' | 'tab
   }
   flush()
   return blocks.result(read.isGuessed ? [GUESSED] : [])
+}
+
+/** A cell in quotation marks goes on in the next line. Without its end in so many lines or characters, its first mark was only a sign. */
+const MOST_LINES = 200
+const MOST_CELL = 20_000
+/** After so many of them, the file does not write its cells so. */
+const MOST_WITHOUT_END = 100
+
+/** The rows of a table with something in them, each as one line. */
+function rowsOf(lines: readonly string[]): Array<{ text: string; line: number }> {
+  const rows: Array<{ text: string; line: number }> = []
+  let withoutEnd = 0
+  for (let i = 0; i < lines.length; i++) {
+    const parts = [lines[i]!.trim()]
+    if (parts[0] === '') continue
+    let last = i
+    if (withoutEnd < MOST_WITHOUT_END) {
+      let characters = 0
+      let end = endOf(lines[i]!, false)
+      while (end === 'in_cell' && last + 1 < lines.length && last - i < MOST_LINES && characters < MOST_CELL) {
+        const next = lines[++last]!
+        characters += next.length
+        if (next.trim() !== '') parts.push(next.trim())
+        end = endOf(next, true)
+      }
+      if (last > i && end !== 'in_row') withoutEnd++
+      if (end !== 'in_row') last = i
+    }
+    rows.push({ text: last === i ? parts[0]! : parts.join(' '), line: i + 1 })
+    i = last
+  }
+  return rows
+}
+
+/** Where a line of a table ends: behind a cell, or in the middle of one in quotation marks. `isInside`: it began in one. */
+function endOf(line: string, isInside: boolean): 'in_row' | 'in_cell' | 'unclear' {
+  let isQuoted = isInside
+  for (const { 0: marks, index } of line.matchAll(/"+/g)) {
+    // two marks are one that belongs to the text, or an empty cell
+    if (marks.length % 2 === 0) continue
+    if (isQuoted) {
+      if (!/^\s*(?:[,;\t|]|$)/.test(line.slice(index + marks.length, index + marks.length + 20))) return 'unclear'
+      isQuoted = false
+    } else if (/(?:^|[,;\t|])\s*$/.test(line.slice(Math.max(0, index - 20), index))) isQuoted = true
+  }
+  return isQuoted ? 'in_cell' : 'in_row'
 }

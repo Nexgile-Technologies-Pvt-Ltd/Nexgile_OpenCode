@@ -8,6 +8,7 @@
 import { strFromU8, unzipSync } from 'fflate'
 import { Parser } from 'htmlparser2'
 import { Blocks, struck, unreadable, type Converted } from './blocks.ts'
+import { Tables } from './tables.ts'
 
 const MOST_XML_BYTES = 200_000_000
 const STYLES = 'word/styles.xml'
@@ -78,7 +79,7 @@ function stylesOf(styles: string): Styles {
 }
 
 /** Deleted, moved to another place, and the older form of a drawing that stands beside its new one. */
-const LEFT = new Set(['del', 'moveFrom', 'Fallback'])
+const LEFT = new Set(['del', 'moveFrom', 'Fallback', 'pPrChange', 'rPrChange', 'tblPrChange', 'tblPrExChange', 'trPrChange', 'tcPrChange'])
 
 const markOf = (attributes: Attributes) => `[footnote ${valueOf(attributes, 'id')}]`
 
@@ -86,16 +87,16 @@ const markOf = (attributes: Attributes) => `[footnote ${valueOf(attributes, 'id'
 interface Paragraph {
   text: string
   level: number | undefined
-  isInCell: boolean
   isQuoted: boolean
 }
 
 function addDocument(xml: string, { headings, quotes }: Styles, blocks: Blocks): void {
   const paragraphs: Paragraph[] = []
-  /** The rows of tables that are open, one in another. */
-  const rows: string[][] = []
+  const tables = new Tables(blocks)
   /** How deep it is in something that is not on the page. */
   let left = 0
+  /** What is said about a row, before its first cell. */
+  let isAboutRow = false
   let isRun = false
   let isText = false
   let isHidden = false
@@ -106,12 +107,13 @@ function addDocument(xml: string, { headings, quotes }: Styles, blocks: Blocks):
 
   read(xml, {
     open(name, attributes) {
+      if (isAboutRow && left === 0 && name === 'del') tables.setRow({ isGone: true })
       if (LEFT.has(name)) left++
       if (left > 0) return
       const paragraph = paragraphs.at(-1)
       switch (name) {
         case 'p':
-          paragraphs.push({ text: mark, level: undefined, isInCell: rows.length > 0, isQuoted: false })
+          paragraphs.push({ text: mark, level: undefined, isQuoted: false })
           mark = ''
           return
         case 'pPr':
@@ -141,11 +143,29 @@ function addDocument(xml: string, { headings, quotes }: Styles, blocks: Blocks):
         case 'dstrike':
           if (isRun && !isProperties) isStruck = isOn(attributes)
           return
+        case 'tbl':
+          tables.openTable()
+          return
         case 'tr':
-          rows.push([])
+          tables.openRow()
+          return
+        case 'trPr':
+          isAboutRow = true
+          return
+        case 'tblHeader':
+          tables.setRow({ isHead: isOn(attributes) })
+          return
+        case 'gridBefore':
+          tables.setRow({ before: Number(valueOf(attributes, 'val')) || 0 })
           return
         case 'tc':
-          rows.at(-1)?.push('')
+          tables.openCell()
+          return
+        case 'gridSpan':
+          tables.setCell({ across: Number(valueOf(attributes, 'val')) || 1 })
+          return
+        case 'vMerge':
+          tables.setCell({ merged: valueOf(attributes, 'val') === 'restart' ? 'first' : 'below' })
           return
         case 'footnote':
           // the line above the footnotes stands among them
@@ -169,22 +189,17 @@ function addDocument(xml: string, { headings, quotes }: Styles, blocks: Blocks):
       if (LEFT.has(name)) left--
       if (left > 0) return
       if (name === 'pPr') isProperties = false
+      else if (name === 'trPr') isAboutRow = false
       else if (name === 'r') isRun = false
       else if (name === 't') isText = false
       else if (name === 'p') {
         const done = paragraphs.pop()
         if (!done) return
-        const row = rows.at(-1)
         const text = done.text === '- ' ? '' : done.text
-        if (done.isInCell && row && row.length > 0) row[row.length - 1] += `${row.at(-1) === '' ? '' : ' '}${text.replaceAll('\n', ' ').trim()}`
-        else blocks.add({ text: done.level === undefined ? text : text.replace(/^- /, ''), ...(done.level === undefined ? {} : { level: done.level }), ...(done.isQuoted ? { isQuoted: true } : {}) })
-      } else if (name === 'tr') {
-        const cells = rows.pop() ?? []
-        const line = cells.map((cell) => cell.trim()).join(' | ')
-        const outer = rows.at(-1)
-        if (outer && outer.length > 0) outer[outer.length - 1] += ` ${line}`
-        else if (/[^\s|]/.test(line)) blocks.add({ text: line })
-      }
+        tables.add({ text: done.level === undefined ? text : text.replace(/^- /, ''), ...(done.level === undefined ? {} : { level: done.level }), ...(done.isQuoted ? { isQuoted: true } : {}) })
+      } else if (name === 'tc') tables.closeCell()
+      else if (name === 'tr') tables.closeRow()
+      else if (name === 'tbl') tables.closeTable()
     },
   })
 }

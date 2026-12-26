@@ -121,6 +121,8 @@ The [notes](gateway.md#notes) stand in the record of the run, and an agent takes
 
 **What is missing in a text that was read:** the numbers that Word gives to headings by itself, headers, footers and comments. What somebody deleted while changes are recorded is left out, and so is hidden text. A text that is only struck through comes as `[struck out: …]`. What a document quotes from elsewhere begins its lines with `> `. White letters on white paper are read like all others: the [content checks](content-checks.md) look at every text before a model sees it.
 
+**How a table is read:** each row is one line with a bar between its cells: `Austria | 500 EUR | clerk`. An empty cell keeps its place, and a cell over several rows or columns stands in each of them, so that a line can be understood alone. The first row of a table, or the rows that the document marks as its head, stand again at the beginning of each part that begins in the middle of the table. A table that only puts texts beside each other, with chapters or long texts in its cells, is read cell by cell.
+
 ## Who else sees the text
 
 - What was read for a person is written down in the run as an [observation](observations.md), because a decision has to show on what it rests. The person and the auditors of the area see it, and operators do not ([the rule](database.md#who-reads-what-was-read)). **An auditor can so read a part of a document that SharePoint would not show them.** Give this role only to people who may see that, and take a connection only into areas where this is right.

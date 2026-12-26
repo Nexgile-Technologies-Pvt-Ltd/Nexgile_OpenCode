@@ -13,7 +13,7 @@ export interface Part {
   text: string
 }
 
-export function partsOf({ blocks, head }: Pick<FileText, 'blocks' | 'head'>): Part[] {
+export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' | 'head' | 'tables'>): Part[] {
   const parts: Part[] = []
   const headings: Array<{ level: number; text: string }> = []
   let text = ''
@@ -36,7 +36,12 @@ export function partsOf({ blocks, head }: Pick<FileText, 'blocks' | 'head'>): Pa
     for (const words of piecesOf(block.text)) {
       const piece = block.isQuoted ? words.replace(/^(?!> )/gm, '> ') : words
       if (text !== '' && text.length + piece.length > PART_CHARACTERS) flush()
-      if (text === '') place = here
+      if (text === '') {
+        place = here
+        // a part that begins inside of a table says first what the columns are
+        const columns = block.table === undefined || block.isHead ? '' : (tables[block.table] ?? '')
+        if (columns !== '') text = block.isQuoted ? columns.replace(/^/gm, '> ') : columns
+      }
       text += text === '' ? piece : `\n${piece}`
     }
   }
