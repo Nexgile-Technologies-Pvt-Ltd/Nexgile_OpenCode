@@ -271,7 +271,7 @@ export function handleLine(this: PiAgent, line: string): void {
       } else {
         this.eventQueue.enqueue({
           type: 'error',
-          message: `Pi subprocess error: ${rawMessage}`,
+          message: `The agent stopped with an error: ${rawMessage}`,
         });
       }
 

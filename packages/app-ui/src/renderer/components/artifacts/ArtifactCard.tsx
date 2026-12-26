@@ -55,6 +55,7 @@ import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
 import { useArtifactRights } from '@/hooks/useArtifactRights'
 import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
 import { artifactFileName, cardLeftFindings } from './artifact-view-model'
+import { isValidArtifactName } from './save-as-artifact-model'
 import { ArtifactPanelContext, openArtifact, openArtifactInBrowser, openArtifactPage } from './artifact-open'
 
 /** The version a card shows, read once per artifact and version, and again when a fix pass replaced it. */
@@ -507,6 +508,7 @@ export function RenameArtifactDialog({ workspaceId, artifact, onClose }: { works
   const save = async () => {
     const next = draft.trim()
     if (!next || next === artifact.name) return onClose()
+    if (!isValidArtifactName(next)) { toast.error(t('artifacts.viewer.renameFailed'), { description: t('artifacts.viewer.renameRule') }); return }
     setSaving(true)
     try {
       await window.electronAPI.renameArtifact(workspaceId, artifact.id, next)
