@@ -497,11 +497,14 @@ export function analyzeRequirements(
   }
 
   // --- ambiguity ---
+  // SCP-10: the name of a value (`{Most items}`) is no wording of the rule: the reader sees the value in its place
+  const valueNames = new Set(allCriteria.flatMap(({ req, c }) => [...(req.values ?? []), ...(c.values ?? [])]).map((v) => variantKey(v.name)));
+  const withoutNames = (text: string) => (valueNames.size === 0 ? text : text.replace(/\{([^{}\n]{1,200})\}/g, (whole, name: string) => (valueNames.has(variantKey(name)) ? '{}' : whole)));
   for (const { req, c } of allCriteria) {
     if (unfilled(c)) continue;
     const hits = new Set<string>();
     const { checks } = EARS_LANGUAGES[c.language ?? documentLanguage];
-    for (const { kind, word } of vagueWords(c.text, c.language ?? documentLanguage)) {
+    for (const { kind, word } of vagueWords(withoutNames(c.text), c.language ?? documentLanguage)) {
       if (!hits.has(word.toLowerCase())) {
         hits.add(word.toLowerCase());
         const qualityTopic = qualityTopicOfVague(kind, word);

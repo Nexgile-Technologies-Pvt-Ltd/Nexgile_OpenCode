@@ -28,7 +28,7 @@ other.
 
 ## A rule for some only
 
-Put the cursor in a rule and choose **Variants and values** in the toolbar. **This rule is** says for whom:
+Put the cursor in a rule and choose **Variants and values** in the toolbar, under **Insert**. **This rule is** says for whom:
 
 | Choice | What it means |
 |---|---|
@@ -41,7 +41,9 @@ counts for all under it, and a requirement's for all its criteria. A rule inside
 
 **What differs in it** gives a number or a few words another value for some. Choose the words, such as "14", give the value
 a name, such as "Days to return", then the value for everybody else and one for each variant that has another. The rule then
-has the name in place of the number, and the values are listed under it. Change one there later, or in the text.
+has the name in place of the number, and the values are listed under it. Change one there later, or in the text. When the
+rule says the same number more than once, such as a limit and the message that names it, the value takes all these places:
+untick **Also here** at one that means something else.
 
 In Suggesting, the same dialog makes a suggestion. A Commenter does not have it: they can suggest other words in a line, but
 not a line of its own, so they say in a comment for whom a rule should be.
@@ -131,6 +133,8 @@ with the copy that was made for one variant, also when the copy is in another pr
 - what was only corrected or written better in one of the two, which it suggests for all;
 - what means the same;
 - what it cannot tell, which it asks.
+
+A number that the common document has as a value already, with the same values, takes that value's name.
 
 All of it comes as suggestions in the common document. Nothing changes until a person accepts them, and the copy is never
 changed: compare **Show for** that variant with it, then archive it yourself. The agent takes one copy after the other.

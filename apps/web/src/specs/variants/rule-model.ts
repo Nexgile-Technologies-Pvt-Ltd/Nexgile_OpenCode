@@ -19,6 +19,8 @@ export interface RulePlace {
   from: number
   to: number
   text: string
+  /** The words with those around them, for a number that the rule says more than once: "at most 60 different". */
+  around: string
 }
 
 export interface ValueRow {
@@ -37,6 +39,8 @@ export interface ValueForm {
   old: VariantValue | null
   /** A new one: the words of the rule that its name takes the place of; null: it stands under the rule alone. */
   place: RulePlace | null
+  /** The same words elsewhere in the rule that its name takes the place of too: a limit, and the message that says it. */
+  also: RulePlace[]
 }
 export interface RuleForm {
   mark: MarkForm
@@ -57,7 +61,13 @@ function choicesOf(entry: VariantValueEntry, index: VariantIndex): string[][] {
 }
 const rowsOf = (value: VariantValue, index: VariantIndex): ValueRow[] => value.entries.flatMap((e) => choicesOf(e, index).map((codes) => newValueRow(codes, e.text)))
 
-export const newValue = (place: RulePlace | null, name = ''): ValueForm => ({ key: ++keys, name, base: place?.text ?? '', rows: [newValueRow()], old: null, place })
+export const newValue = (place: RulePlace | null, name = '', also: RulePlace[] = []): ValueForm => ({ key: ++keys, name, base: place?.text ?? '', rows: [newValueRow()], old: null, place, also })
+
+/** The places that no value took yet. */
+export const freePlaces = (places: readonly RulePlace[], values: readonly ValueForm[]): RulePlace[] => {
+  const taken = values.flatMap((v) => (v.place ? [v.place, ...v.also] : []))
+  return places.filter((p) => !taken.some((v) => v.from < p.to && p.from < v.to))
+}
 
 export type RuleAt =
   | { status: 'none' }
@@ -81,12 +91,20 @@ function waits({ node, top }: VariantRule): boolean {
 /** A number that stands alone: not `001` of an id, nor a part of one. */
 const NUMBER = /(?<![\p{L}\p{N}_{.,:-])\d+(?:[.,:]\d+)*(?![\p{L}\p{N}_}-])/gu
 const PLACES = 8
+/** How many words before and after a place say which one it is. */
+const WORDS_AROUND = 2
+/** For a language without spaces between its words. */
+const SIGNS_AROUND = 24
 
 /** What a value can take the place of: the words that are selected in the rule, then its numbers. */
 function placesIn({ node, pos }: VariantRule, selection: { from: number; to: number }): RulePlace[] {
   const out: RulePlace[] = []
-  const add = (place: RulePlace) => {
-    if (!out.some((p) => p.from < place.to && place.from < p.to)) out.push(place)
+  /** `text` of the block's part, and where the words begin in it. */
+  const add = (text: string, start: number, place: Omit<RulePlace, 'around'>) => {
+    if (out.some((p) => p.from < place.to && place.from < p.to)) return
+    const before = text.slice(0, start).split('\n').at(-1)!.split(/(?<=\s)/).slice(-WORDS_AROUND).join('').slice(-SIGNS_AROUND)
+    const after = text.slice(start + place.text.length).split('\n')[0]!.split(/(?=\s)/).slice(0, WORDS_AROUND).join('').slice(0, SIGNS_AROUND)
+    out.push({ ...place, around: `${before}${place.text}${after}`.trim() })
   }
   const free = (child: ProseMirrorNode) => child.isText && !child.marks.some((m) => m.type.name === N.suggestionInsert || m.type.name === N.suggestionDelete || m.type.name === N.code)
   const [from, to] = [selection.from - pos - 1, selection.to - pos - 1]
@@ -95,13 +113,13 @@ function placesIn({ node, pos }: VariantRule, selection: { from: number; to: num
     const text = child.text!.slice(from - offset, to - offset)
     const [start, end] = [text.length - text.trimStart().length, text.trimEnd().length]
     const words = text.trim()
-    if (words !== '' && !/[{}\n]/.test(words) && words.length <= VARIANT_LIMITS.valueChars) add({ from: from + start, to: from + end, text: words })
+    if (words !== '' && !/[{}\n]/.test(words) && words.length <= VARIANT_LIMITS.valueChars) add(child.text!, from - offset + start, { from: from + start, to: from + end, text: words })
   })
   node.forEach((child, offset) => {
     if (!free(child)) return
     let at = 0
     for (const line of child.text!.split(/(\n)/)) {
-      if (!isMark(line)) for (const m of line.matchAll(NUMBER)) add({ from: offset + at + m.index, to: offset + at + m.index + m[0].length, text: m[0] })
+      if (!isMark(line)) for (const m of line.matchAll(NUMBER)) add(child.text!, at + m.index, { from: offset + at + m.index, to: offset + at + m.index + m[0].length, text: m[0] })
       at += line.length
     }
   })
@@ -115,7 +133,7 @@ export function ruleAt(state: EditorState, kind: SpecDocumentKind, variants: Pro
   const { rules, rule } = found
   if (waits(rule)) return { status: 'waiting', rule }
   const index = new VariantIndex(variants)
-  const values = rule.unit.values.map(({ value }) => ({ key: ++keys, name: value.name, base: value.base ?? '', rows: rowsOf(value, index), old: value, place: null }))
+  const values = rule.unit.values.map(({ value }) => ({ key: ++keys, name: value.name, base: value.base ?? '', rows: rowsOf(value, index), old: value, place: null, also: [] }))
   // a name in braces that nobody gave a value for yet
   const defined = new Set(rules.units.flatMap((u) => u.values).map((v) => variantKey(v.value.name)))
   const open = [...new Set(placeholdersIn(rule.node.textBetween(0, rule.node.content.size, '\n', ' ')))].filter((name) => !defined.has(variantKey(name)) && isValueName(name))
@@ -218,7 +236,7 @@ export function faultsOf(form: RuleForm, rules: VariantRules, rule: VariantRule,
  */
 export function writeRule(state: EditorState, kind: SpecDocumentKind, rules: VariantRules, rule: VariantRule, form: RuleForm, variants: ProjectVariants, options: { language: SpecLanguage; suggestion?: string }): Transaction | null {
   const tr = state.tr
-  const texts: TextChange[] = form.values.flatMap((v) => (v.old === null && v.place ? [{ from: v.place.from, to: v.place.to, text: `{${markText(v.name)}}` }] : []))
+  const texts: TextChange[] = form.values.flatMap((v) => (v.old === null && v.place ? [v.place, ...v.also].map(({ from, to }) => ({ from, to, text: `{${markText(v.name)}}` })) : []))
   // a value that goes leaves what holds for all in the text
   for (const value of form.removed) {
     if (value.base === null) continue

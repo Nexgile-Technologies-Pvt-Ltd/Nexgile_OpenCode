@@ -80,7 +80,7 @@ describe('the fields of a rule', () => {
   test('every input has a label; each fault stands at its field', () => {
     const found = ruleAt(stateAt(RETURNS, 'customer asks'), 'requirements', COUNTRIES)
     if (found.status !== 'ready') throw new Error(found.status)
-    const form = { ...found.form, values: [{ key: 700, name: '', base: '', rows: [{ key: 701, codes: [], text: '' }], old: null, place: found.places[0]! }] }
+    const form = { ...found.form, values: [{ key: 700, name: '', base: '', rows: [{ key: 701, codes: [], text: '' }], old: null, place: found.places[0]!, also: [] }] }
     const html = render(
       <RuleFields variants={COUNTRIES} form={form} places={found.places} faults={[{ field: 'name700', key: 'specs.variants.rule.nameMissing' }, { field: 'codes701', key: 'specs.variants.rule.whom' }]} onChange={noop} onAdded={noop} />,
     )
@@ -90,6 +90,20 @@ describe('the fields of a rule', () => {
     // 14 is taken: 5 is left
     expect(at(html, 'data-variant-place')).toEqual(['5'])
     expect(textOf(html)).toContain('In the place of: 14')
+  })
+  test('a number that stands there twice: the words around tell which one, and a value of it takes both unless one is unticked', () => {
+    const found = ruleAt(stateAt(RETURNS.replace('within 14 days', 'within 14 days, "at most 14 days"'), 'customer asks'), 'requirements', COUNTRIES)
+    if (found.status !== 'ready') throw new Error(found.status)
+    const fields = (form: typeof found.form) => render(<RuleFields variants={COUNTRIES} form={form} places={found.places} faults={[]} onChange={noop} onAdded={noop} />)
+    const before = fields(found.form)
+    expect(at(before, 'data-variant-place')).toEqual(['14', '14', '5'])
+    expect(at(before, 'aria-label').filter((l) => l.startsWith('Make a value'))).toEqual(['Make a value of back within 14 days, &quot;at', 'Make a value of &quot;at most 14 days&quot; for', 'Make a value of 5'])
+    const withValue = (also: typeof found.places) => fields({ ...found.form, values: [{ key: 700, name: 'Days', base: '14', rows: [], old: null, place: found.places[0]!, also }] })
+    expect(textOf(withValue([found.places[1]!]))).toContain('Also here: "at most 14 days" for')
+    expect(at(withValue([found.places[1]!]), 'data-variant-place')).toEqual(['5'])
+    expect(/data-variant-also="\d+"[^>]*checked/.test(withValue([found.places[1]!])) || /checked=""[^>]*data-variant-also/.test(withValue([found.places[1]!]))).toBe(true)
+    // unticked, it can become a value of its own
+    expect(at(withValue([]), 'data-variant-place')).toEqual(['14', '5'])
   })
 })
 

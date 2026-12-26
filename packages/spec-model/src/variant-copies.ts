@@ -477,10 +477,14 @@ class Copies {
       if (!isValue(old)) return null;
       const named = names?.[n];
       if (named === undefined && !(NUMBER.test(old) && NUMBER.test(said))) return null;
-      const name = this.freeName(tidy(named ?? nameFor(a, h)), fresh);
-      fresh.add(variantKey(name));
       const edit = editOf(at);
-      edit.values.push({ name, base: tidy(old), entries: [{ codes: [this.code], text: said }] });
+      const proposed = tidy(named ?? nameFor(a, h));
+      const same = this.sameValue(proposed, at, tidy(old), said, edit.values.filter((v) => fresh.has(variantKey(v.name))));
+      const name = same ?? this.freeName(proposed, fresh);
+      if (same === null) {
+        fresh.add(variantKey(name));
+        edit.values.push({ name, base: tidy(old), entries: [{ codes: [this.code], text: said }] });
+      }
       edit.texts.push({ old, ...placesOf(own, mine[0]!.line, old, mine[0]!.from), text: `{${name}}` });
       values.push({ name, base: tidy(old), copy: said });
     }
@@ -502,6 +506,18 @@ class Copies {
       return others.length === 0 ? [] : [{ ...e, codes: others }];
     });
     return value.base !== null && keyOf(value.base) === keyOf(text) && entries.length > 0 ? { ...value, entries } : { ...value, entries: [...entries, { codes: [this.code], text }] };
+  }
+
+  /**
+   * The value with this name when it says the same for everybody and for the variant: one the rule just got, as for a limit
+   * and the message that names it, or one the document has. Then its name stands in this place too. One that has another
+   * text for a third variant would change this rule for that one.
+   */
+  private sameValue(name: string, at: number, base: string, text: string, made: readonly VariantValue[]): string | null {
+    const value = made.find((v) => variantKey(v.name) === variantKey(name)) ?? this.finder.find(name, at)?.value;
+    if (!value || value.base === null || keyOf(value.base) !== keyOf(base) || value.entries.length !== 1) return null;
+    const { codes, text: said } = value.entries[0]!;
+    return codes.length === 1 && variantKey(codes[0]!) === variantKey(this.code) && keyOf(said) === keyOf(text) ? value.name : null;
   }
 
   private freeName(name: string, fresh: ReadonlySet<string>): string {

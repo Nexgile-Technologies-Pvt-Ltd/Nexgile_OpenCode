@@ -4,7 +4,7 @@ import { EditorState } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
 import { decideSuggestion, suggestionsIn } from '@nexgile/spec-editor/suggestions'
 import { hasVariantMarks, variantView } from '@nexgile/spec-model/variant-view'
-import { faultsOf, newValue, newValueRow, ruleAt, writeRule, type RuleForm } from '../rule-model'
+import { faultsOf, freePlaces, newValue, newValueRow, ruleAt, writeRule, type RuleForm } from '../rule-model'
 import { COUNTRIES, EDITIONS, markdownOf, RETURNS, stateAt } from './fixtures'
 
 const readyAt = (state: EditorState, variants = COUNTRIES) => {
@@ -59,6 +59,28 @@ describe('the document that a form makes', () => {
     expect(['DE', 'AT', 'FR', 'CH'].map((code) => /within (\d+) days/.exec(viewOf(markdown, [code]).markdown)?.[1])).toEqual(['30', '30', '14', '14'])
     // everything else is as it was
     expect(markdown.split('\n').filter((line) => !line.includes('Days to return')).join('\n').trimEnd()).toBe(RETURNS.split('\n').filter((line) => !line.includes('14 days')).join('\n').trimEnd())
+  })
+  test('a number that the rule says twice is one value in both places, or in one of them', () => {
+    const twice = RETURNS.replace('take goods back within 14 days for 5 EUR', 'refuse more than 14 days with "at most 14 days", for 5 EUR')
+    const state = stateAt(twice, 'customer asks')
+    const { places } = readyAt(state)
+    expect(places.map((p) => p.around)).toEqual(['more than 14 days with', '"at most 14 days", for', 'days", for 5 EUR'])
+    const days = (also: typeof places) => (form: RuleForm): RuleForm => ({ ...form, values: [{ ...newValue(places[0]!, 'Days', also), rows: [newValueRow(['DE'], '30')] }] })
+    expect(freePlaces(places, [newValue(places[0]!, '', [places[1]!])])).toEqual([places[2]!])
+    const both = markdownOf(written(state, days([places[1]!]))!)
+    expect(both).toContain('refuse more than {Days} days with "at most {Days} days"')
+    expect(viewOf(both, ['DE']).markdown).toContain('refuse more than 30 days with "at most 30 days"')
+    expect(markdownOf(written(state, days([]))!)).toContain('refuse more than {Days} days with "at most 14 days"')
+    // rejected, a suggestion for both leaves the text as it was
+    const id = '01a2273d-97a2-7000-9e62-918f72541c92'
+    const suggested = written(state, days([places[1]!]), { suggestion: id })!
+    const decided = (decision: 'accept' | 'reject') => {
+      const tr = suggested.tr
+      expect(decideSuggestion(tr, id, decision)).toBe(true)
+      return markdownOf(suggested.apply(tr))
+    }
+    expect(decided('reject')).toBe(markdownOf(state))
+    expect(decided('accept')).toBe(both)
   })
   test('for some only, for all but some, and for all again', () => {
     const only = written(stateAt(RETURNS, 'receipt'), (form) => ({ ...form, mark: { kind: 'only', codes: ['DE', 'AT'] } }))!

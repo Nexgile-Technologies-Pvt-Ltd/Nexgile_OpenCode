@@ -31,6 +31,13 @@ Users upload files to share them.
 `;
 
 describe('analyzeRequirements', () => {
+  it('reads the name of a value as no wording of the rule', () => {
+    const vague = (criterion: string) => analyzeRequirements(`### Requirement 1: Orders\n#### Acceptance Criteria\n${criterion}`).findings.flatMap((f) => /uses the vague term "(.+)"\.$/.exec(f.message)?.[1] ?? []);
+    expect(vague('1. IF an order has more than {Most items} items THEN THE shop SHALL refuse the order\n\n   _Value: Most items: 60; DE: 80_')).toEqual([]);
+    // a name that nobody gave a value for stays in the text the reader gets
+    expect(vague('1. IF an order has more than {Most items} items THEN THE shop SHALL refuse the order')).toEqual(['Most']);
+    expect(vague('1. IF most orders have more than {Most items} items THEN THE shop SHALL refuse the order\n\n   _Value: Most items: 60; DE: 80_')).toEqual(['most']);
+  });
   const a = analyzeRequirements(DOC);
   const msgs = a.findings.map((f) => `${f.category}|${f.criterionId ?? f.requirementId ?? ''}|${f.message}`);
 

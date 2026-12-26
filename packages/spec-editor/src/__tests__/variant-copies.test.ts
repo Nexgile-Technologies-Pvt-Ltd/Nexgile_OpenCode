@@ -194,6 +194,22 @@ describe('what the comparison says', () => {
     expect(found.differences).toMatchObject([{ kind: 'value', values: [{ name: 'Days 2' }] }])
   })
 
+  test('a value that says the same already stands in this place too: in one rule, and in another one', () => {
+    const limit = (n: number) => `THE shop SHALL refuse more than ${n} items with "at most ${n} items"`
+    const once = together(one(limit(60)), one(limit(80)), 'requirements', 'AT')
+    expect(once).toContain('refuse more than {Items} items with "at most {Items} items"')
+    expect(once.match(/_Value: /g)).toHaveLength(1)
+    // as the agent names it, and a value of the document
+    const base = one('THE shop SHALL refuse more than {Most} different items\n   _Value: Most: 60; AT: 80_', 'THE shop SHALL accept 60 different items')
+    const copy = one('THE shop SHALL refuse more than 80 different items', 'THE shop SHALL accept 80 different items')
+    const [found] = compare(base, copy).differences
+    const named = (text: string) => compare(text, copy, { names: new Map([[found!.id, ['Most']]]) }).differences[0]!
+    expect(named(base)).toMatchObject({ values: [{ name: 'Most', base: '60', copy: '80' }], edits: [{ values: [], texts: [{ text: '{Most}' }] }] })
+    // a third variant has another number there, which this rule does not have
+    expect(named(base.replace('AT: 80_', 'AT: 80; DE: 90_'))).toMatchObject({ values: [{ name: 'Most 2' }] })
+    expect(named(base.replace('Most: 60; AT: 80_', 'Most: 50; AT: 80_'))).toMatchObject({ values: [{ name: 'Most 2' }] })
+  })
+
   test('another variant has the rule already: it is added to its mark', () => {
     const base = one('THE shop SHALL a', 'THE shop SHALL deliver on Sundays\n   _Variants: DE_', 'THE shop SHALL ask the owner\n   _Variants: not AT, FR_')
     const copy = one('THE shop SHALL a', 'THE shop SHALL deliver on Sundays', 'THE shop SHALL ask the owner')

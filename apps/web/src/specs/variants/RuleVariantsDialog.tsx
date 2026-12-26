@@ -18,7 +18,7 @@ import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { quoteOf } from '../suggestions/suggest-plugin'
 import { MarkFields, VariantSelects } from './fields'
-import { faultsOf, newValue, newValueRow, ruleAt, writeRule, type RuleAt, type RuleFault, type RuleForm, type RulePlace, type ValueForm, type ValueRow } from './rule-model'
+import { faultsOf, freePlaces, newValue, newValueRow, ruleAt, writeRule, type RuleAt, type RuleFault, type RuleForm, type RulePlace, type ValueForm, type ValueRow } from './rule-model'
 
 export interface RuleFieldsProps {
   variants: ProjectVariants
@@ -43,12 +43,15 @@ export function RuleFields({ variants, form, places, faults, onChange, onAdded }
   const put = (key: number, patch: Partial<ValueForm>) => onChange({ ...form, values: form.values.map((v) => (v.key === key ? { ...v, ...patch } : v)) })
   const putRow = (value: ValueForm, key: number, patch: Partial<ValueRow>) => put(value.key, { rows: value.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) })
   const remove = (value: ValueForm) => onChange({ ...form, values: form.values.filter((v) => v.key !== value.key), removed: value.old ? [...form.removed, value.old] : form.removed })
+  const free = freePlaces(places, form.values)
   const add = (place: RulePlace | null) => {
-    const value = newValue(place)
+    // a limit and the message that says it are one number: the value takes every place with the same words, until somebody unticks one
+    const value = newValue(place, '', free.filter((p) => p !== place && p.text === place?.text))
     onChange({ ...form, values: [...form.values, value] })
     onAdded(value)
   }
-  const free = places.filter((p) => !form.values.some((v) => v.place && v.place.from < p.to && p.from < v.place.to))
+  /** The other places with the words of a value: those it takes, and those that are free. */
+  const samePlaces = (value: ValueForm) => places.filter((p) => p !== value.place && p.text === value.place?.text && (value.also.includes(p) || free.includes(p)))
   return (
     <>
       <MarkFields variants={variants} form={form.mark} onChange={(mark) => onChange({ ...form, mark })} empty={faultOf('mark') !== undefined} legend={t('specs.variants.rule.whomFor')} />
@@ -66,7 +69,13 @@ export function RuleFields({ variants, form, places, faults, onChange, onAdded }
               <div className="flex min-w-0 flex-col gap-1">
                 <label htmlFor={`${id}-name-${value.key}`} className="text-label-sm font-medium">{t('specs.variants.rule.name')}</label>
                 <input id={`${id}-name-${value.key}`} value={value.name} maxLength={VARIANT_LIMITS.valueNameChars} placeholder={t('specs.variants.rule.nameExample')} dir="auto" onChange={(event) => put(value.key, { name: event.target.value })} className={SPECS_FIELD} data-variant-name={value.key} {...aria(`name${value.key}`)} />
-                {value.place && <p className="text-label-sm text-foreground/70 wrap-anywhere">{t('specs.variants.rule.takesPlace', { words: value.place.text })}</p>}
+                {value.place && <p className="text-label-sm text-foreground/70 wrap-anywhere">{t('specs.variants.rule.takesPlace', { words: samePlaces(value).length > 0 ? value.place.around : value.place.text })}</p>}
+                {samePlaces(value).map((place) => (
+                  <label key={place.from} className="flex min-w-0 items-start gap-2 text-label-sm">
+                    <input type="checkbox" checked={value.also.includes(place)} onChange={(event) => put(value.key, { also: event.target.checked ? [...value.also, place] : value.also.filter((p) => p !== place) })} className="mt-0.5 shrink-0" data-variant-also={place.from} />
+                    <span className="min-w-0 wrap-anywhere">{t('specs.variants.rule.alsoHere', { words: place.around })}</span>
+                  </label>
+                ))}
                 {said(`name${value.key}`)}
               </div>
             )}
@@ -96,11 +105,15 @@ export function RuleFields({ variants, form, places, faults, onChange, onAdded }
         ))}
         <div className="flex min-w-0 flex-wrap items-center gap-2" data-variant-places={free.length}>
           {free.length > 0 && <span className="text-label-sm">{t('specs.variants.rule.make')}</span>}
-          {free.map((place) => (
-            <SecondaryButton key={place.from} onClick={() => add(place)} aria-label={t('specs.variants.rule.makeOf', { words: place.text })} className="max-w-full" data-variant-place={place.text}>
-              <span className="max-w-64 truncate" dir="auto">{place.text}</span>
-            </SecondaryButton>
-          ))}
+          {free.map((place) => {
+            // two equal numbers are told apart by the words around them
+            const words = free.some((p) => p !== place && p.text === place.text) ? place.around : place.text
+            return (
+              <SecondaryButton key={place.from} onClick={() => add(place)} aria-label={t('specs.variants.rule.makeOf', { words })} className="max-w-full" data-variant-place={place.text}>
+                <span className="max-w-64 truncate" dir="auto">{words}</span>
+              </SecondaryButton>
+            )
+          })}
           <SecondaryButton onClick={() => add(null)} data-variant-value-add="">{t(free.length > 0 ? 'specs.variants.rule.addOther' : 'specs.variants.rule.addValue')}</SecondaryButton>
         </div>
       </div>
