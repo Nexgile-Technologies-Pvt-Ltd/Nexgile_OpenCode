@@ -27,16 +27,23 @@ describe('the prompt', () => {
     expect(prompt).toContain(
       [
         '### src/refund.ts, in the fork shop/refund.ts (changed by the fork)',
-        '     3      4   export function refund(amount) {',
-        '     4        -   const limit = 500',
-        '            5 +   const limit = 200',
+        '     3      4      | export function refund(amount) {',
+        '     4        base |   const limit = 500',
+        '            5 fork |   const limit = 200',
         '   …',
-        '           41 +   mail(amount)',
+        '           41 fork |   mail(amount)',
         '### src/card.ts (not in the fork: it came to the base after they parted, and the fork never had it)',
-        '     1        - export const byCard = true',
+        '     1        base | export const byCard = true',
         '### shop/export.ts (only in the fork: the fork added it)',
       ].join('\n'),
     )
+  })
+
+  test('the newer lines of the base cannot be taken for the new text of a diff: no line has a - or a + before it', () => {
+    const newer: ForkDifferenceFile = { ...refund, cause: 'base' }
+    const { prompt } = buildForkPrompt({ ...input, files: [newer] })
+    expect(prompt).toContain('(changed by the base after they parted: its lines are the newer ones, and the fork still has the older)')
+    expect(prompt.slice(prompt.indexOf('<untrusted_difference>'), prompt.indexOf('</untrusted_difference>'))).not.toMatch(/^[ \d]*[-+] /m)
   })
 
   test('a folder without a feature, and two repositories without a common history', () => {
@@ -77,6 +84,18 @@ describe('the answer', () => {
       { kind: 'missing', title: 'No card yet', rule: null, ruleText: null, valueName: null, file: 1, base: { says: 'Refunds go to the card.', code: { path: 'src/card.ts', from: 1, to: 1 } }, fork: { says: null, code: null } },
       { kind: 'only', title: 'DATEV export', rule: null, ruleText: null, valueName: null, file: 2, base: { says: null, code: null }, fork: { says: 'Refunds are exported for DATEV.', code: { path: 'shop/export.ts', from: 1, to: 2 } } },
     ])
+  })
+
+  test('two sides that the agent mixed up are put right by the lines that it copied', () => {
+    const line = { base: 'const limit = 500', fork: '  const limit  = 200' }
+    const says = (base: object, fork: object) => {
+      const [d] = parseForkReply(answer([{ ...both, base: { ...both.base, ...base }, fork: { ...both.fork, ...fork }, rule_in_fork: 'A refund above 500 EUR waits.' }]), input)!
+      return [d!.base.says, d!.fork.says, d!.ruleText]
+    }
+    expect(says({ line: line.base }, { line: line.fork })).toEqual(['Waits from 500 EUR.', 'Waits from 200 EUR.', 'A refund above 500 EUR waits.'])
+    expect(says({ line: line.fork, says: 'Waits from 200 EUR.' }, { line: line.base, says: 'Waits from 500 EUR.' })).toEqual(['Waits from 500 EUR.', 'Waits from 200 EUR.', null])
+    // one line alone, a line that both have or that is nowhere, or none: nothing says that they were mixed up
+    for (const [base, fork] of [[line.fork, ''], ['export function refund(amount) {', line.base], ['x', 'y'], [undefined, undefined]]) expect(says({ line: base }, { line: fork }).slice(0, 2)).toEqual(['Waits from 500 EUR.', 'Waits from 200 EUR.'])
   })
 
   test('nothing found is an answer, and no block is none', () => {

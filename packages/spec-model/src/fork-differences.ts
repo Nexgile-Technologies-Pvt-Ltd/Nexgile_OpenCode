@@ -48,18 +48,20 @@ const cut = (s: string, max: number): string => {
 function aboutFile({ base, fork, cause }: ForkDifferenceFile): string {
   if (fork === null) return `not in the fork${cause === 'fork' ? ': the fork took it away' : cause === 'base' ? ': it came to the base after they parted, and the fork never had it' : ''}`;
   if (base === null) return `only in the fork${cause === 'fork' ? ': the fork added it' : cause === 'base' ? ': the base took it away since, and the fork still has it' : ''}`;
-  return cause === 'fork' ? 'changed by the fork' : cause === 'base' ? 'changed by the base after they parted; the fork has it as it was' : cause === 'both' ? 'changed on both sides' : 'different on both sides';
+  return cause === 'fork' ? 'changed by the fork' : cause === 'base' ? 'changed by the base after they parted: its lines are the newer ones, and the fork still has the older' : cause === 'both' ? 'changed on both sides' : 'different on both sides';
 }
 
 const headOf = (f: ForkDifferenceFile): string => `### ${oneLine(f.base ?? f.fork!)}${f.base !== null && f.fork !== null && f.fork !== f.base ? `, in the fork ${oneLine(f.fork)}` : ''} (${aboutFile(f)})`;
 const number = (n: number | null): string => String(n ?? '').padStart(6);
+/** Words and no `-` and `+`: in a diff those are the old and the new text, and here the base is often the newer one. */
+const SIDE: Readonly<Record<string, string>> = { '-': 'base', '+': 'fork' };
 
 function differenceLines(files: readonly ForkDifferenceFile[]): { lines: string[]; cut: boolean } {
   const out: string[] = [];
   let room: number = FORK_PROMPT.differenceChars;
   let left = false;
   for (const file of files) {
-    const body = file.hunks.flatMap((h, at) => [...(at > 0 ? ['   …'] : []), ...h.lines.map((l, i) => escapeUntrustedData(`${number(h.numbers[i]![0])} ${number(h.numbers[i]![1])} ${l[0]} ${cut(l.slice(1), FORK_PROMPT.lineChars)}`))]);
+    const body = file.hunks.flatMap((h, at) => [...(at > 0 ? ['   …'] : []), ...h.lines.map((l, i) => escapeUntrustedData(`${number(h.numbers[i]![0])} ${number(h.numbers[i]![1])} ${SIDE[l[0]!] ?? '    '} | ${cut(l.slice(1), FORK_PROMPT.lineChars)}`))]);
     const kept: string[] = [];
     for (const line of body) {
       if ((room -= line.length + 1) < 0) break;
@@ -91,7 +93,7 @@ export function buildForkPrompt({ feature, behind, files }: ForkDifferencesInput
     '2. Say in one sentence what the base does and in one what the fork does, with the values as the code has them. Say what the product does for people, never how the code does it.',
     '   - The fork does nothing of the kind: `"fork": null`. The base does nothing of the kind: `"base": null`.',
     '   - What the base got after they parted is not there yet in the fork. Never say that the fork removed or dropped it.',
-    `3. Name the lines that show it on each side: the first number of a line is its number in the base, the second its number in the fork. At most ${CODE_EVIDENCE_MAX_LINES} lines.`,
+    `3. For each side copy one of its lines into \`line\` first, then say what that line does. Name the lines that show it on each side: the first number of a line is its number in the base, the second its number in the fork. At most ${CODE_EVIDENCE_MAX_LINES} lines.`,
     ...(feature && feature.rules.length > 0 ? ['4. When it is about a rule of the feature, give the name of the rule. ' + RULE_NAMES_PROMPT + ' When the rule reads otherwise for the fork, give in `rule_in_fork` its sentence with only what differs changed, in the language of the rule. When all that differs is one number or amount, say in `value_name` what it is, in one to four words of the rule.'] : []),
     'Leave out what nobody would notice: other names, another structure, logs, a newer library, a fix of a slip. When nothing is left, answer with an empty list.',
     'What belongs together is one difference, also when several files show it. Write in the present tense and in the words the feature uses.',
@@ -109,7 +111,7 @@ export function buildForkPrompt({ feature, behind, files }: ForkDifferencesInput
     if (feature.rules.length === 0) lines.push('[this feature has no rules yet]');
     lines.push('</untrusted_feature>', '');
   }
-  lines.push('<untrusted_difference>', 'line of the base, line of the fork, then `-` for what only the base has, `+` for what only the fork has', ...difference.lines);
+  lines.push('<untrusted_difference>', 'line of the base, line of the fork, then `base` for a line that only the base has now, `fork` for a line that only the fork has now, nothing for a line that both have', ...difference.lines);
   if (difference.cut) lines.push('[more is different than fits here]');
   lines.push(
     '</untrusted_difference>',
@@ -118,7 +120,7 @@ export function buildForkPrompt({ feature, behind, files }: ForkDifferencesInput
     '',
     `Answer with one fenced code block tagged \`${FORK_DIFFERENCES_LANGUAGE}\` that holds one JSON object, and nothing after it:`,
     '```json',
-    '{"differences": [{"title": "<a few words>", "rule": "<the name of the rule>" | null, "rule_in_fork": "<the rule as it is for the fork>" | null, "value_name": "<such as Days to return>" | null, "base": {"says": "<what the base does>", "path": "<file>", "from": <first line>, "to": <last line>} | null, "fork": {"says": "<what the fork does>", "path": "<file>", "from": <first line>, "to": <last line>} | null}]}',
+    '{"differences": [{"title": "<a few words>", "rule": "<the name of the rule>" | null, "rule_in_fork": "<the rule as it is for the fork>" | null, "value_name": "<such as Days to return>" | null, "base": {"line": "<a line of the base, copied>", "says": "<what the base does>", "path": "<file>", "from": <first line>, "to": <last line>} | null, "fork": {"line": "<a line of the fork, copied>", "says": "<what the fork does>", "path": "<file>", "from": <first line>, "to": <last line>} | null}]}',
     '```',
   );
   return { prompt: `${lines.join('\n')}\n`, cut: difference.cut };
@@ -177,6 +179,14 @@ function answerOf(reply: string): unknown[] | null {
 /** The lines a side shows of a file. */
 const shownOf = (file: ForkDifferenceFile, side: ForkSideName): number[] => file.hunks.flatMap((h) => h.numbers.flatMap((n) => n[side === 'base' ? 0 : 1] ?? []));
 
+/** Whether a line that the agent copied for a side is one that only the other side has. */
+function isOfOther(files: readonly ForkDifferenceFile[], side: ForkSideName, line: string): boolean {
+  const key = (s: string) => s.replace(/\s+/g, ' ').trim();
+  const only = (mark: '-' | '+') => files.some((f) => f.hunks.some((h) => h.lines.some((l) => l.startsWith(mark) && key(l.slice(1)) === key(line))));
+  const [own, other] = side === 'base' ? (['-', '+'] as const) : (['+', '-'] as const);
+  return key(line) !== '' && only(other) && !only(own);
+}
+
 /** The lines an answer names, as far as they were shown; the whole file when they were not. */
 function codeOf(file: ForkDifferenceFile, side: ForkSideName, from: number | null, to: number | null): ForkCode | null {
   const path = file[side];
@@ -188,7 +198,8 @@ function codeOf(file: ForkDifferenceFile, side: ForkSideName, from: number | nul
 
 /**
  * What the agent answered; null without a block that can be read. A difference that names no file of the list, or that says
- * the same of both sides, is dropped.
+ * the same of both sides, is dropped. When the line that it copied for each side is the other's, it mixed the two up: what it
+ * says is put with the side whose line it is.
  */
 export function parseForkReply(reply: string, input: Pick<ForkDifferencesInput, 'feature' | 'files'>): ForkDifference[] | null {
   const said = answerOf(reply);
@@ -204,9 +215,12 @@ export function parseForkReply(reply: string, input: Pick<ForkDifferencesInput, 
       const s = record(d[which]);
       const says = words(s?.says, FORK_REPLY.saysChars);
       const path = typeof s?.path === 'string' ? s.path.trim() : null;
-      return says === '' ? null : { says, file: path === null ? -1 : files.findIndex((f) => f[which] === path), from: whole(s!.from), to: whole(s!.to) };
+      const line = typeof s?.line === 'string' ? s.line : '';
+      return says === '' ? null : { says, line, file: path === null ? -1 : files.findIndex((f) => f[which] === path), from: whole(s!.from), to: whole(s!.to) };
     };
     const [base, fork] = [side('base'), side('fork')];
+    const mixedUp = base !== null && fork !== null && isOfOther(files, 'base', base.line) && isOfOther(files, 'fork', fork.line);
+    if (mixedUp) [base!.says, fork!.says] = [fork!.says, base!.says];
     const title = words(d.title, FORK_REPLY.titleChars);
     if (!title || (!base && !fork)) continue;
     const key = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
@@ -219,7 +233,7 @@ export function parseForkReply(reply: string, input: Pick<ForkDifferencesInput, 
     // a side that names no file of its own is shown where the other one's file is
     const says = (s: typeof base, which: ForkSideName): ForkSays => ({ says: s?.says ?? null, code: codeOf(files[s && s.file >= 0 ? s.file : at]!, which, s && s.file >= 0 ? s.from : null, s?.to ?? null) });
     const rule = feature ? ruleNamed(names, d.rule) : null;
-    const ruleText = rule === null || !fork ? null : words(d.rule_in_fork, FEATURE_RULE_MAX_CHARS) || null;
+    const ruleText = rule === null || !fork || mixedUp ? null : words(d.rule_in_fork, FEATURE_RULE_MAX_CHARS) || null;
     const valueName = ruleText === null ? null : words(d.value_name, FORK_REPLY.titleChars) || null;
     out.push({ kind: base && fork ? 'different' : fork ? 'only' : 'missing', title, rule, ruleText, valueName, file: at, base: says(base, 'base'), fork: says(fork, 'fork') });
   }

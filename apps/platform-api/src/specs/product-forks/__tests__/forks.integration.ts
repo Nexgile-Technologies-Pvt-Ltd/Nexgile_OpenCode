@@ -458,7 +458,7 @@ test('a second comparison keeps what was read, and only what changed is read aga
   expect(now.forks[0]!.compared).toMatchObject({ behind: 1, ahead: 5, estimate: { items: 1, files: 1 } })
   const done = await read(s)
   expect(prompts.slice(asked).map((p) => /^<untrusted_feature name="(\S+)"/m.exec(p.prompt)?.[1])).toEqual(['refunds'])
-  expect(prompts.at(-1)!.prompt).toContain('### src/refunds/refund.ts (changed by the base after they parted; the fork has it as it was)')
+  expect(prompts.at(-1)!.prompt).toContain('### src/refunds/refund.ts (changed by the base after they parted: its lines are the newer ones, and the fork still has the older)')
   expect(prompts.at(-1)!.prompt).toContain('The base has 1 commit that the fork does not have.')
   expect(column(done, SUEDHAFEN).flatMap((c) => c.titles)).toEqual(expect.arrayContaining(['Lower limit for refunds', 'Export for DATEV', 'Monthly report']))
 })

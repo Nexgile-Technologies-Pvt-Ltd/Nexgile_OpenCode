@@ -434,7 +434,7 @@ test.describe('the code index of a workspace', () => {
     await page.getByRole('button', { name: en('shortcuts.sendMessage') }).click()
     const sent = () => model.requests.filter(r => Array.isArray((r.body as { tools?: unknown } | null)?.tools)).map(r => lastUserText(r.body)).find(text => text.includes('<context provider="codebase"')) ?? ''
     await expect.poll(sent, { timeout: 120_000, intervals: [1_000] }).toContain('Only managers can approve an order.')
-    expect(sent()).toMatch(/### src\/main\/webapp\/WEB-INF\/views\/orders\/approve\.jsp:\d+-\d+ \(if hasRole\('MANAGER'\), form \/orders\/\{order\.id\}\/approve/)
+    expect(sent()).toMatch(/### src\/main\/webapp\/WEB-INF\/views\/orders\/approve\.jsp:\d+-\d+ \((?:line \d+: [^,\n]+, )*line \d+: if hasRole\('MANAGER'\), line \d+: form \/orders\/\{order\.id\}\/approve/)
     expect(sent()).toContain('```html\n')
     expect(sent()).not.toContain('push constant')
   })
@@ -588,7 +588,7 @@ test.describe('the code index of a workspace', () => {
     expect(sent()).toMatch(/### host\/ueberstunden\.sql:1-\d+ [^\n]*\nThe file is in [^\n]*IBM-273[^\n]*, not in UTF-8\./)
     expect(sent()).toContain('VERGÜTUNG INTEGER')
     expect(at).toBeGreaterThan(5_000)
-    expect(sent()).toMatch(new RegExp(`### engine/PremiumEngine\\.java:${at}-\\d+ \\(premiumOfTariff291x\\)\\n`))
+    expect(sent()).toMatch(new RegExp(`### engine/PremiumEngine\\.java:${at}-\\d+ \\(line ${at}: premiumOfTariff291x\\)\\n`))
   })
 
   test('CIX-8: an order desk whose rules are drawn: a value finds its row of the decision table and a question the way of the process, in words; two diagrams are searched as plain text and named', async ({ page, browser, org, addMember, signInAs, fakeGithub, scriptedModel }, testInfo) => {
@@ -966,7 +966,7 @@ test.describe('the code index of a workspace', () => {
     const own = model.requests.map(r => r.body as { tools?: unknown[] } | null).filter(b => (b?.tools?.length ?? 0) > 0 && lastUserText(b).includes('CIX6_JOB'))
     // the paragraph at its own line, with the numbers of the cards as the file has them; the member of code page 1141 with its umlauts
     const attached = lastUserText(own[0])
-    expect(attached).toMatch(/### cobol\/INTCALC\.cbl:43-\d+ \(2100-CALC-INTEREST\)\n/)
+    expect(attached).toMatch(/### cobol\/INTCALC\.cbl:43-\d+ \(line 43: 2100-CALC-INTEREST\)\n/)
     expect(attached).toContain('004300 2100-CALC-INTEREST.')
     expect(attached).toMatch(/### cobol\/GEBUEHR:1-\d+ [^\n]*\nThe file is in [^\n]*IBM-1141[^\n]*, not in UTF-8\./)
     expect(attached).toContain('EINE GEBÜHR FÜR ÜBERWEISUNGEN.')

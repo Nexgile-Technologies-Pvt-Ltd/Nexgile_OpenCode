@@ -245,7 +245,7 @@ function linesIn(prompt: string): Line[] {
       file = { base: head[3]!.startsWith('only in the fork') ? null : head[1]!, fork: head[3]!.startsWith('not in the fork') ? null : (head[2] ?? head[1]!) }
       return []
     }
-    const code = /^([ \d]{6}) ([ \d]{6}) ([ +-]) (.*)$/.exec(line)
+    const code = /^([ \d]{6}) ([ \d]{6}) (base|fork| {4}) \| (.*)$/.exec(line)
     if (!code) return []
     const number = (s: string) => (s.trim() === '' ? null : Number(s))
     return [{ ...file, baseLine: number(code[1]!), forkLine: number(code[2]!), mark: code[3]!, text: code[4]! }]
@@ -257,17 +257,17 @@ const SAYS_NOTHING = /^[\s{}()\];,]*$|^\s*import |^\s*\/\//
  * other line that it is shown a difference of its own.
  */
 export function scriptedModel(prompt: string): string {
-  const shown = linesIn(prompt).filter((l) => l.mark !== ' ')
+  const shown = linesIn(prompt).filter((l) => l.mark.trim() !== '')
   const rules = [...(/<untrusted_feature [^>]*>\n([\s\S]*?)<\/untrusted_feature>/.exec(prompt)?.[1] ?? '').matchAll(/^(REQ-[\w-]+|#\d+): (.*)$/gm)].map((m) => ({ name: m[1]!, text: m[2]! }))
   const known = KNOWS.flatMap(({ title, lines, says, rule, value }) => {
-    const [base, fork] = (['-', '+'] as const).map((mark) => shown.filter((l) => l.mark === mark && lines.test(l.text)))
+    const [base, fork] = (['base', 'fork'] as const).map((mark) => shown.filter((l) => l.mark === mark && lines.test(l.text)))
     if (base!.length + fork!.length === 0) return []
-    const side = (of: Line[], which: 'base' | 'fork') => (of.length === 0 ? null : { says: says(of[0]!.text), path: of[0]![which], from: of[0]![`${which}Line`], to: of.at(-1)![`${which}Line`] })
+    const side = (of: Line[], which: 'base' | 'fork') => (of.length === 0 ? null : { line: of[0]!.text, says: says(of[0]!.text), path: of[0]![which], from: of[0]![`${which}Line`], to: of.at(-1)![`${which}Line`] })
     const about = rule && rules.find((r) => rule.test(r.text))
     return [{ title, rule: about?.name ?? null, rule_in_fork: about && fork!.length > 0 ? about.text.replace(/\d+(?= EUR)/, /\d+/.exec(fork![0]!.text)?.[0] ?? '$&') : null, value_name: value ?? null, base: side(base!, 'base'), fork: side(fork!, 'fork') }]
   })
   // a line it cannot place is something that a person would have to look at
   const other = shown.filter((l) => !SAYS_NOTHING.test(l.text) && !KNOWS.some((k) => k.lines.test(l.text)))
-  const strange = other.map((l) => ({ title: `Unknown: ${l.text}`, base: l.mark === '-' ? { says: l.text, path: l.base, from: l.baseLine, to: l.baseLine } : null, fork: l.mark === '+' ? { says: l.text, path: l.fork, from: l.forkLine, to: l.forkLine } : null }))
+  const strange = other.map((l) => ({ title: `Unknown: ${l.text}`, base: l.mark === 'base' ? { line: l.text, says: l.text, path: l.base, from: l.baseLine, to: l.baseLine } : null, fork: l.mark === 'fork' ? { line: l.text, says: l.text, path: l.fork, from: l.forkLine, to: l.forkLine } : null }))
   return `\`\`\`fork-differences\n${JSON.stringify({ differences: [...known, ...strange] })}\n\`\`\`\n`
 }

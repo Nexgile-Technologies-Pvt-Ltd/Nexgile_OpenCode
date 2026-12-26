@@ -117,6 +117,12 @@ describe('the table', () => {
     const rows = [row('A', [same, cell()]), row('B', [cell({ verdict: 'different' }), null]), row('C', [null, null])]
     expect([rowsShown(rows, 'all').length, rowsShown(rows, 'different').map((r) => r.feature!.title)]).toEqual([3, ['B']])
   })
+  test('code that the fork never had is not called unchanged there, when some of its lines stand elsewhere in the fork', () => {
+    const says = (files: Partial<ForkCell['files']>, cause: 'fork' | 'base' = 'base') => notesOf(cell({ verdict: 'different', cause, files: { same: 0, changed: 0, missing: 0, only: 0, ...files } })).map((n) => n.key.split('.').at(-1))
+    expect([says({ missing: 1 }), says({ missing: 2 }, 'fork'), says({ only: 1 }, 'fork')]).toEqual([['missingBase'], ['missingFork'], ['onlyFork']])
+    // one file of several: the code is there, and changed
+    expect([says({ same: 3, missing: 1 }), says({ missing: 1, only: 1 }), says({ changed: 1 })]).toEqual([['differentBase'], ['differentBase'], ['differentBase']])
+  })
   test('every verdict and cause has words', () => {
     for (const verdict of FORK_VERDICTS) for (const cause of [...FORK_CAUSES, null]) for (const state of ['waiting', 'reading', 'done', 'failed', null] as const) for (const n of notesOf(cell({ verdict, cause, state }))) expect(en(n.key, n.values)).not.toMatch(/\{\{|^specs\./)
   })

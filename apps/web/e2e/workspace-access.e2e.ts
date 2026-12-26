@@ -192,7 +192,7 @@ test.describe('who can open a workspace', () => {
     await expectNoSeriousViolations(page)
     await openAccess(page, ws)
     await add(page, 'Eddie Editor', 'editor')
-    await expect(accessDialog(page).getByRole('alert')).toHaveText(en('web.settings.workspaces.accessListFull', { max: 1000 }))
+    await expect(accessDialog(page).getByRole('alert')).toHaveText(en('web.settings.workspaces.accessListFull', { max: '1,000' }))
     await expect(accessDialog(page)).toBeVisible()
     await expectNoSeriousViolations(page)
   })

@@ -275,9 +275,9 @@ test.describe('with agent machines', () => {
       const prompt = lastUserText(body)
       if (!prompt.includes('what does this fork of a product do differently?')) return undefined
       prompts.push(prompt)
-      const line = (mark: string, text: string) => Number(new RegExp(`^ *(\\d+)? +(\\d+)? +\\${mark} .*${text}`, 'm').exec(prompt)?.[mark === '-' ? 1 : 2] ?? 0)
+      const line = (side: 'base' | 'fork', text: string) => Number(new RegExp(`^ *(\\d+)? +(\\d+)? +${side} \\| .*${text}`, 'm').exec(prompt)?.[side === 'base' ? 1 : 2] ?? 0)
       const differences = prompt.includes('MAX_PER_LINE = 25')
-        ? [{ title: 'More of one product', rule: 1, rule_in_fork: RULE.replace('10', '25'), value_name: 'Most of one product', base: { says: 'A cart holds at most 10 of one product.', path: CART, from: line('-', 'MAX_PER_LINE = 10'), to: line('-', 'MAX_PER_LINE = 10') }, fork: { says: 'A cart holds at most 25 of one product.', path: CART, from: line('+', 'MAX_PER_LINE = 25'), to: line('+', 'MAX_PER_LINE = 25') } }]
+        ? [{ title: 'More of one product', rule: 1, rule_in_fork: RULE.replace('10', '25'), value_name: 'Most of one product', base: { says: 'A cart holds at most 10 of one product.', path: CART, from: line('base', 'MAX_PER_LINE = 10'), to: line('base', 'MAX_PER_LINE = 10') }, fork: { says: 'A cart holds at most 25 of one product.', path: CART, from: line('fork', 'MAX_PER_LINE = 25'), to: line('fork', 'MAX_PER_LINE = 25') } }]
         : [{ title: 'Paying by invoice', rule: null, base: null, fork: { says: 'Business customers pay within 30 days.', path: 'src/invoicing/invoice.ts', from: 2, to: 2 } }]
       return { content: `\`\`\`fork-differences\n${JSON.stringify({ differences })}\n\`\`\`\n` }
     }, { reply: 'ok' })

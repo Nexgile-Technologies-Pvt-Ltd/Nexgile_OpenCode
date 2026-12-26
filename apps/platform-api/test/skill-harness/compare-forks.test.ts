@@ -99,6 +99,6 @@ describe('a product and three forks of it', () => {
     const { prompt } = compared.get('Nordwind')!.cells.find((c) => c.row === 'refunds')!
     expect(prompt).toContain('### src/refunds/refund.ts (changed by the fork)')
     expect(prompt).not.toContain('src/refunds/mail.ts')
-    expect(prompt.split('\n').filter((l) => /^[ \d]{13} [+-] /.test(l))).toHaveLength(4)
+    expect(prompt.split('\n').filter((l) => /^[ \d]{13} (base|fork) \| /.test(l))).toHaveLength(4)
   })
 })

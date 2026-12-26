@@ -27,12 +27,17 @@ const CAUSES: Readonly<Partial<Record<ForkVerdict, Record<ForkCause, string>>>> 
   missing: { fork: 'specs.forks.cause.missingFork', base: 'specs.forks.cause.missingBase', both: 'specs.forks.cause.missingBoth' },
   only: { fork: 'specs.forks.cause.onlyFork', base: 'specs.forks.cause.onlyBase', both: 'specs.forks.cause.differentBoth' },
 }
+/** Code that one side has not at all, but with lines that stand elsewhere there, is different; who made it so did not change it. */
+function kindOf({ verdict, files }: Pick<ForkCell, 'verdict' | 'files'>): ForkVerdict {
+  if (verdict !== 'different' || files.same + files.changed > 0 || (files.missing > 0) === (files.only > 0)) return verdict
+  return files.missing > 0 ? 'missing' : 'only'
+}
 const STATES = { waiting: 'specs.forks.state.waiting', reading: 'specs.forks.state.reading', failed: 'specs.forks.state.failed' } as const
 
 /** What stands below the word of a cell: who changed it, why nothing can be said, and whether the agent has read it. */
 export function notesOf(c: ForkCell): Words[] {
   if (c.rewritten) return [{ key: 'specs.forks.rewritten' }]
-  const cause = c.cause === null ? undefined : CAUSES[c.verdict]?.[c.cause]
+  const cause = c.cause === null ? undefined : CAUSES[kindOf(c)]?.[c.cause]
   return [
     ...(cause ? [{ key: cause }] : []),
     ...(c.reason === 'too_many_files' ? [{ key: 'specs.forks.reason.tooManyFiles', values: { max: FORK_LIMITS.filesPerItem } }] : c.reason === 'no_code' ? [{ key: 'specs.forks.reason.noCode' }] : []),
