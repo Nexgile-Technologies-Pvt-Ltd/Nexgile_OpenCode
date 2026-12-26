@@ -62,6 +62,11 @@ const LOOKS_ONCE = {
   refuse: lookingText('refuse', 'Say no', 'amount: { type: string, maxLength: 40 }', '  - { id: refused, title: Nothing is paid, kind: end, result: refused, state: failed }'),
 }
 
+/** Reads one invoice after the other: two steps that can fail for the same reason. */
+const LOOKS_TWICE = lookingText('twice', 'Look at two', 'other: { type: string, maxLength: 40 }', `  - { id: first, title: Read the first one, kind: read, read: get-invoice, with: { invoiceId: "\${input.invoiceId}" } }
+  - { id: second, title: Read the second one, kind: read, read: get-invoice, with: { invoiceId: "\${input.other}" } }
+  - { id: seen, title: Both are seen, kind: end, result: seen }`).replace('required: [invoiceId]', 'required: [invoiceId, other]')
+
 /** Workflows that pay by themselves: once, the same in two branches at the same time, each of a list, and because the invoice LOST could not be read. Above 500 euros a person has to say yes. */
 const payingText = (id: string, title: string, steps: string) =>
   lookingText(id, title, 'amount: { type: string, format: decimal, currency: EUR }, others: { type: array, maxItems: 9, items: { type: string, maxLength: 40 } }', `${steps}\n  - { id: paid, title: It is paid, kind: end, result: paid }`).replace('required: [invoiceId]', 'required: [invoiceId, amount]')
@@ -90,25 +95,30 @@ export interface BookingOptions {
   looks?: boolean
   /** With the workflows `peek`, `pair` and `refuse`. */
   looksOnce?: boolean
+  /** With the workflow `twice`. */
+  looksTwice?: boolean
   /** With the workflows `pay`, `twins`, `list` and `amends`. */
   pays?: boolean
   /** Another name for the action `book-refund`, wherever it stands. */
   action?: string
+  /** How long the finance system may need until a read shows a refund, in place of 5 minutes. */
+  late?: string
   /** The last day of everything in the business map. Without it nothing ends. */
   until?: string
 }
 
 /** The example "refund", from today on, with `refund-booker` and its three workflows. */
-export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 0, limit, looks = false, looksOnce = false, pays = false, action, until }: BookingOptions = {}): Map<string, Uint8Array> {
+export function bookingFiles({ name = 'bookings', title = 'Bookings', readers = 0, limit, looks = false, looksOnce = false, looksTwice = false, pays = false, action, late, until }: BookingOptions = {}): Map<string, Uint8Array> {
   const files = new Map([...refundFiles()].map(([path, bytes]) => [path, encoder.encode(decoder.decode(bytes).replaceAll('from: 2027-01-01', 'from: 2026-01-01'))]))
   const change = (path: string, how: (text: string) => string) => files.set(path, encoder.encode(how(decoder.decode(files.get(path)))))
   change('agent-package.yaml', (text) => text.replace(/^name: .*$/m, `name: ${name}`).replace(/^title: .*$/m, `title: ${title}`))
   if (limit !== undefined) change('ontology/actions/book-refund.yaml', (text) => text.replace(/^limit: .*$/m, `limit: ${limit}`))
+  if (late !== undefined) change('ontology/actions/book-refund.yaml', (text) => text.replace(/^(check: .*) }$/m, `$1, late: ${late} }`))
   if (until !== undefined) for (const path of files.keys()) if (path.startsWith('ontology/')) change(path, (text) => text.replace(/^valid: .*$/m, `valid: { from: 2026-01-01, until: ${until} }`))
   const agents = ['refund-booker', ...Array.from({ length: readers }, (_, index) => `reader-${index + 1}`)]
   for (const id of agents) files.set(`agents/${id}.yaml`, encoder.encode(agentText(id, id === 'refund-booker' ? 'Books refunds' : `Reader number ${id.slice('reader-'.length)}`, id === 'refund-booker')))
   for (const [id, called] of Object.entries(BOOKING_WORKFLOWS)) files.set(`workflows/${id}.yaml`, encoder.encode(workflowText(id, called)))
-  const looking = { ...(looks && { look: LOOK }), ...(looksOnce && LOOKS_ONCE) }
+  const looking = { ...(looks && { look: LOOK }), ...(looksOnce && LOOKS_ONCE), ...(looksTwice && { twice: LOOKS_TWICE }) }
   const paying = pays ? PAYS : {}
   for (const [id, text] of Object.entries({ ...looking, ...paying })) files.set(`workflows/${id}.yaml`, encoder.encode(text))
   change('policies/refund.cedar', (text) => `${text}
@@ -151,6 +161,8 @@ export interface OutsideOfBookings {
   refuses: Map<string, number>
   /** The same for the model alone. */
   modelRefuses: Map<string, number>
+  /** While it is set, the finance system answers everything with this status, and books nothing. */
+  says: number | null
   stop(): Promise<void>
 }
 
@@ -169,6 +181,7 @@ export function startOutsideOfBookings(): OutsideOfBookings {
         const refused = [...refuses, ...modelRefuses].find(([invoiceId]) => JSON.stringify(asked).includes(invoiceId))
         return refused ? Response.json({ error: { message: 'made up' } }, { status: refused[1] }) : modelAnswer(asked)
       }
+      if (outside.says !== null) return Response.json({ error: 'made up' }, { status: outside.says })
       if (pathname === '/ledgerly/refunds' && request.method === 'POST') {
         const { invoiceId, amount } = (await request.json()) as { invoiceId: string; amount: string }
         booked.set(invoiceId, amount)
@@ -176,14 +189,14 @@ export function startOutsideOfBookings(): OutsideOfBookings {
         await outside.holdAnswer
         return Response.json({ refundId: `R-${invoiceId}` }, { status: 201 })
       }
-      const invoiceId = searchParams.get('invoiceId') ?? pathname.split('/').at(-1)!
+      const invoiceId = searchParams.get('invoiceId') ?? decodeURIComponent(pathname.split('/').at(-1)!)
       const status = refuses.get(invoiceId)
       if (status) return Response.json({ error: 'made up' }, { status })
       if (pathname === '/ledgerly/refunds') return Response.json(booked.has(invoiceId) ? { refundId: `R-${invoiceId}`, status: 'booked' } : { status: 'none' })
       return Response.json({ invoiceId, amount: '900.00', status: 'paid' })
     },
   })
-  const outside: OutsideOfBookings = { origin: server.url.origin, booked, holdAnswer: null, arrived: 0, refuses, modelRefuses, stop: () => server.stop(true) }
+  const outside: OutsideOfBookings = { origin: server.url.origin, booked, holdAnswer: null, arrived: 0, refuses, modelRefuses, says: null, stop: () => server.stop(true) }
   return outside
 }
 

@@ -427,6 +427,22 @@ export class PostgresEngine implements DurableEngine {
   }
 
   /**
+   * How each of these runs stands, in one look at the database. `step`: at which one it failed, or null when the program itself threw. A run
+   * that the engine has forgotten is not among them.
+   */
+  async standOf(runIds: readonly string[]): Promise<Map<string, { state: RunResult['status'] | 'open'; step: string | null }>> {
+    this.mustBeOpen()
+    if (runIds.length === 0) return new Map()
+    const found = await this.outside(() => DBOS.listWorkflows({ workflowIDs: [...runIds], loadInput: false }))
+    return new Map(
+      found.map(({ workflowID, status, error }) => {
+        const state = OVER.get(status) ?? 'open'
+        return [workflowID, { state, step: state === 'failed' ? failureOf(error).step : null }]
+      }),
+    )
+  }
+
+  /**
    * Lets the step at which a run failed run again, and the program go on after it. What the program did because the step had failed does
    * not count any more; steps in other branches stay as they are. The person and the reason go to `onRetry`.
    *

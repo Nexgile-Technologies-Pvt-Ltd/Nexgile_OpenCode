@@ -48,6 +48,8 @@ const BOOKING_AREAS = ['north', 'south', 'east', 'west', 'harbour', 'airport', '
 BOOKING_AREAS.push('gate', 'ferry')
 // and those of the access keys (#1485)
 BOOKING_AREAS.push('dock', 'pier', 'tower')
+// and those of the runs that go on together (#1706)
+BOOKING_AREAS.push('fjord', 'fen', 'tundra', 'ledge')
 // and those of the starts by hand (#1485)
 BOOKING_AREAS.push('cellar', 'attic', 'porch', 'yard', 'barn')
 // for releases.e2e.ts again: another name of an action, and two releases that are too large to be compared
@@ -423,7 +425,7 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     if (sponsor) {
       const { id } = await addPerson(program!, sponsor, { [area]: ['approver'] })
       const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-      const workflows = [...(options.looks ? ['look'] : []), ...(options.looksOnce ? ['peek', 'pair'] : [])].map((workflow) => ({ kind: 'workflow' as const, id: workflow }))
+      const workflows = [...(options.looks ? ['look'] : []), ...(options.looksOnce ? ['peek', 'pair'] : []), ...(options.pays ? ['pay', 'list'] : [])].map((workflow) => ({ kind: 'workflow' as const, id: workflow }))
       for (const who of [{ kind: 'agent' as const, id: 'refund-booker' }, ...workflows]) {
         const result = await program!.runtime.identities.put(area, { ...who, package: options.name ?? 'bookings', sponsor: id, until, connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'mia' })
         if (result.kind === 'refused') throw new Error(result.message)
@@ -516,6 +518,22 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const refuses = isModel ? bookings.modelRefuses : bookings.refuses
     if (status) refuses.set(invoiceId, status)
     else refuses.delete(invoiceId)
+  },
+  /**
+   * The finance system is away while these runs of `workflow` ask it: `{ area, workflow, invoices, others }`, `peek` when it is left out. Gives their
+   * ids when all of them have failed. `stays`: it is away for these invoices afterwards too, until `refuses` says otherwise.
+   */
+  async outage({ area, workflow = 'peek', invoices, others, stays }: { area: string; workflow?: string; invoices: string[]; others?: string[]; stays?: boolean }) {
+    for (const invoiceId of invoices) bookings.refuses.set(invoiceId, 503)
+    const runIds: string[] = []
+    for (const invoiceId of invoices) runIds.push(((await DEEDS.book!({ area, workflow, invoiceId, others, waits: true })) as { runId: string }).runId)
+    for (const runId of runIds) await hasEnded(area, runId)
+    if (!stays) for (const invoiceId of invoices) bookings.refuses.delete(invoiceId)
+    return { runIds }
+  },
+  /** With which status the finance system answers everything from now on, without doing anything. Without `status` it works again. */
+  async financeSays({ status = null }) {
+    bookings.says = status
   },
   /** An entry for the operators, as the Runtime writes them: `{ area, code, about, message }`. */
   async trouble({ area, ...trouble }) {

@@ -181,6 +181,9 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   },
   getRun: { call: (tx, ids) => store.getRun(tx, ids.runId), answer: null },
   listRuns: { call: (tx) => store.listRuns(tx), answer: [] },
+  listFailedRuns: { call: (tx) => store.listFailedRuns(tx, { endedAfter: new Date(0), at, limit: 10 }), answer: [] },
+  // the run stands there as the one that its step may have started, too
+  stepsThatFailed: { call: async (tx, ids) => (await store.stepsThatFailed(tx, [{ runId: ids.runId, key: 'read', inside: ids.runId }])).map(({ runId: _, ...rest }) => rest), answer: [{ step: null, code: null, hasUnknownResult: false, inside: null }] },
   restsOfRun: { call: (tx, ids) => store.restsOfRun(tx, ids.runId), answer: [] },
   moveRun: { call: (tx, ids) => store.moveRun(tx, ids.runId, { from: ['running'], to: 'canceled', at }), answer: false },
   countOpenRuns: { call: (tx, ids) => store.countOpenRuns(tx, ids.releaseId), answer: 0 },

@@ -1161,6 +1161,71 @@ export interface ApiRoutes {
     }
     answer: null
   }
+  /** Runs that failed and can go on, together where they failed at the same step for the same reason, the largest group first. Of each group the first 200 by name. */
+  'runs.failed': {
+    params: {
+      area: string
+    }
+    query: {
+      endedWithinHours?: number
+    }
+    body: undefined
+    answer: {
+      groups: Array<{
+        package: string
+        workflow: string
+        workflowTitle: string | null
+        step: {
+          id: string
+          title: string | null
+          isAgent: boolean
+        }
+        code: string
+        isOneByOne: boolean
+        count: number
+        firstAt: string
+        lastAt: string
+        runs: Array<{
+          id: string
+          caseKey: string
+          subject: string | null
+          isTest: boolean
+          endedAt: string
+          after: {
+            id: string
+            workflow: string
+            state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+            workflowTitle: string | null
+          } | null
+          isUnknown: boolean
+        }>
+      }>
+      cannot: number
+      more: boolean
+    }
+  }
+  /** Lets many runs that failed go on, 200 at most, each at the step at which it failed, as `runs.retry_step` does for one. The answer says what became of each. When no answer comes, send the same again: a run that goes on already stays as it is. */
+  'runs.retry_steps': {
+    params: {
+      area: string
+    }
+    query: undefined
+    body: {
+      runs: Array<string>
+      reason: string
+    }
+    answer: {
+      results: Array<{
+        id: string
+        outcome: "goes_on" | "not_failed" | "run_inside" | "overdue" | "data_deleted" | "one_by_one" | "result_unknown" | "no_such_run" | "not_tried"
+        after: {
+          id: string
+          workflow: string
+          state: "queued" | "running" | "waiting" | "paused" | "done" | "failed" | "canceled" | "overdue"
+        } | null
+      }>
+    }
+  }
   /** What somebody has to repair in this area beside its runs, the newest first, 100 at most. */
   'troubles.list': {
     params: {
@@ -3909,6 +3974,8 @@ export const API_ROUTES: { readonly [Id in RouteId]: { method: 'GET' | 'POST' | 
   'releases.delete': { method: 'POST', path: '/api/v1/areas/{area}/releases/{release}/delete', roles: ['operator'] },
   'runs.in_trouble': { method: 'GET', path: '/api/v1/areas/{area}/runs/in-trouble', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'runs.retry_step': { method: 'POST', path: '/api/v1/areas/{area}/runs/{run}/retry-step', roles: ['operator'] },
+  'runs.failed': { method: 'GET', path: '/api/v1/areas/{area}/runs/failed', roles: ['builder', 'operator', 'auditor', 'administrator'] },
+  'runs.retry_steps': { method: 'POST', path: '/api/v1/areas/{area}/runs/retry-steps', roles: ['operator'] },
   'troubles.list': { method: 'GET', path: '/api/v1/areas/{area}/troubles', roles: ['builder', 'operator', 'auditor', 'administrator'] },
   'troubles.note': { method: 'POST', path: '/api/v1/areas/{area}/troubles/{trouble}/note', roles: ['operator'] },
   'stops.list': { method: 'GET', path: '/api/v1/areas/{area}/stops', roles: ['*'] },

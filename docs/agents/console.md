@@ -74,6 +74,19 @@ There is no button where it would not help, and the page says why:
 
 Two operators at the same moment: the step runs once more, and the second one reads that somebody was faster.
 
+### Many failed runs at once
+
+When a business system was away for two hours, a hundred runs fail for the same reason. The page `areas/<area>/problems/failed` (`src/runs/pages/FailedTogether.tsx`) puts them together: one part for each step of a workflow and each kind of error, with how many there are, from when to when, and their names. **Problems** and the list of the runs that failed lead there. An operator presses **Let 100 runs go on**, writes one reason, and each of them goes on as it does from its own page: with the same checks, and with the name and the reason in its own record.
+
+- **Take some out.** Each run has a box, and all are ticked. Whoever has done one by hand in the meantime takes it out, because the Runtime does not know of it. The dialog asks for that.
+- **Not together:** runs to which somebody has said no. Going on would ask them once more, and that is decided for each one on its own page.
+- **Not yet:** a run whose step has started another one that is not done, and one of whose action nobody knows whether it has happened. They stand there with the way to what comes first, without a box, and get one by themselves when that is done.
+- **200 at a time**, those that failed first. The next ones come when these are gone. 200 take about a second. How many of them work at the same time, the workers decide as for every run, and a business system that gets [too many calls](gateway.md#when-a-system-takes-no-more-calls) says so.
+- **Afterwards** the page says how many go on, and names each one that does not, with the reason: somebody else was faster, its time is over, its data was deleted. When the answer gets lost, the page finds out by itself. A second press does no harm: a run that goes on already stays as it is.
+- **The cause is still there?** Then they fail again and stand there again, with the new time. The page advises to let one go on first.
+
+It looks at the 5,000 that failed last in the last 24 hours, 7 or 30 days. Those that never go on are only counted.
+
 ### Taking an action back
 
 Below the sentence about an action that its package can [take back](gateway.md#taking-an-action-back) stands the link "Can this be taken back?", for operators and auditors. It opens `runs/<run>/actions/<receipt>` (`src/runs/pages/ActionPage.tsx`):
@@ -134,7 +147,7 @@ The page **Problems** (`areas/<area>/problems`), for the same people, is the one
 | Part | What is in it | What somebody does |
 | --- | --- | --- |
 | Runs that hang | Open runs that nobody works on, with a step that fails and is tried again, or with one that takes more than 10 minutes, and what the system said last | [engine.md](engine.md#for-the-operator) has it for each |
-| Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago: 20 of them, and the way to all | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
+| Runs that failed in the last 24 hours | Those that failed or became overdue in this time, the last one first, also when they began weeks ago: 20 of them, the way to all, and the way to [many at once](#many-failed-runs-at-once) | Opens the run, where an operator can [try its step again](#trying-a-failed-step-again) |
 | Results that nobody knows | How many | [Looks at the business system](#a-result-that-nobody-knows) |
 | Agents | Those that nobody answers for, without access or model, or near a limit | Opens the agent, which says it in full |
 | What the Runtime has noticed | A connection that fails, a key that is refused, an [access key](runtime.md#access-keys) or a [release key](releases.md#when-the-time-of-a-key-ends) that ends soon, a release that was taken back, and all else that the Runtime writes down for operators, in its own English words below a title | Repairs it, on the page that a link leads to when the person may open it, and an operator presses **I have seen it**. When it happens again, it is new again. What happened again while somebody read stays |

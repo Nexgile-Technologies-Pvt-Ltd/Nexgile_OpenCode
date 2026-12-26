@@ -248,6 +248,50 @@ export async function listRuns(tx: AreaTx, filter: RunFilter = {}): Promise<RunS
   return rows.map(toSummary)
 }
 
+export interface RunThatFailed extends Pick<RunSummary, 'id' | 'package' | 'workflow' | 'releaseId'> {
+  /** Of its error. */
+  code: string
+  endedAt: Date
+  /** Its time is over, or its data was deleted: it never goes on. */
+  isOver: boolean
+}
+
+/** The runs that failed after `endedAfter` and whose record is still there, the latest first: only what is needed to put many of them together. */
+export async function listFailedRuns(tx: AreaTx, { endedAfter, at, limit }: { endedAfter: Date; at: Date; limit: number }): Promise<RunThatFailed[]> {
+  const rows = await sqlOf(tx)<{ id: string; package: string; workflow: string; release_id: string; code: string | null; ended_at: Date; is_over: boolean }>`
+    select r.id, r.package, r.workflow, r.release_id, r.error ->> 'code' as code, r.ended_at, (r.deadline_at <= ${at}) is true or c.data_key_destroyed_at is not null as is_over
+    from runs r join cases c on c.area_id = r.area_id and c.id = r.case_id
+    where r.area_id = ${tx.area}
+      ${runsThatFit(tx, { states: ['failed'], endedAfter })}
+    order by r.ended_at desc, r.id desc limit ${limit}`
+  return rows.map((row) => ({ id: row.id, package: row.package, workflow: row.workflow, releaseId: row.release_id, code: row.code ?? '', endedAt: row.ended_at, isOver: row.is_over }))
+}
+
+export interface StepThatFailed {
+  runId: string
+  /** The id of the step in the workflow, and the code of its error. Null for what has no row of its own, such as the output of a run. */
+  step: string | null
+  code: string | null
+  /** Nobody knows yet whether an action of this run has happened. */
+  hasUnknownResult: boolean
+  /** The run `inside`, when it is there. */
+  inside: Pick<RunSummary, 'id' | 'workflow' | 'state'> | null
+}
+
+/** What each of these runs failed at. `key`: of the step in the run, such as `look/2`. `inside`: the id of the run that this step may have started. */
+export async function stepsThatFailed(tx: AreaTx, steps: ReadonlyArray<{ runId: string; key: string; inside: string }>): Promise<StepThatFailed[]> {
+  const rows = await sqlOf(tx)<{ run_id: string; step: string | null; code: string | null; has_unknown: boolean; inside_id: string | null; inside_workflow: string; inside_state: RunState }>`
+    select wanted."runId" as run_id, s.step, s.code, i.id as inside_id, i.workflow as inside_workflow, i.state as inside_state,
+      exists (select 1 from action_attempts a where a.area_id = ${tx.area} and a.run_id = wanted."runId" and a.state = 'unknown') as has_unknown
+    from jsonb_to_recordset(${JSON.stringify(steps)}::text::jsonb) as wanted("runId" text, key text, inside text)
+      left join lateral (
+        select t.step, t.error ->> 'code' as code from run_steps t
+        where t.area_id = ${tx.area} and t.run_id = wanted."runId" and t.key = wanted.key and t.state = 'failed' order by t.attempt desc limit 1
+      ) s on true
+      left join runs i on i.area_id = ${tx.area} and i.id = wanted.inside`
+  return rows.map((row) => ({ runId: row.run_id, step: row.step, code: row.code, hasUnknownResult: row.has_unknown, inside: row.inside_id === null ? null : { id: row.inside_id, workflow: row.inside_workflow, state: row.inside_state } }))
+}
+
 /** Moves a run from one of the states `from` to `to`. A final state sets the end and keeps the output or the error; a run that goes on has neither. `observationIds`: what the output rests on, or the failure. */
 export async function moveRun(tx: AreaTx, runId: string, change: { from: readonly RunState[]; to: RunState; at: Date; output?: Kept; observationIds?: readonly string[]; error?: RunError }): Promise<boolean> {
   const output = toColumns(change.output, `runs/${runId}`)

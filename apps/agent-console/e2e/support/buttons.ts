@@ -255,6 +255,23 @@ export const BUTTONS: Record<string, PressedButton> = {
       return { page, ...form, shows: says(page, / let .* try again\./), count: again }
     },
   },
+  'many runs that go on together': {
+    route: 'runs.retry_steps',
+    hears: /^2 runs go on\.|^No answer came, but they go on\./,
+    async open(bench, context) {
+      await bench.tell('bookings', { area: AREA, sponsor: 'Paula Sponsor', looksOnce: true })
+      const { runIds } = await bench.tell('outage', { area: AREA, invoices: [unique('INV'), unique('INV')] })
+      const { page, get } = await at(bench, context, AREA, 'problems/failed', ['operator', 'auditor'])
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Let 2 runs go on' }), 'Why?', 'Go on now')
+      const again = async (): Promise<number> => (await get(`runs/${runIds[0]}/events`)).events.filter(({ event }: { event: { type: string } }) => event.type === 'step.retried').length
+      const shows = async (): Promise<void> => {
+        await says(page, /^2 runs go on\.|^No answer came, but they go on\./)()
+        // the record says it as soon as a worker has the run, and that can be after the answer
+        await expect.poll(async () => (await get(`runs/${runIds[0]}`)).state).toBe('done')
+      }
+      return { page, ...form, shows, count: again }
+    },
+  },
   'a run by hand': {
     route: 'runs.start',
     hears: /^The run has been started\.|^This case has a run already/,

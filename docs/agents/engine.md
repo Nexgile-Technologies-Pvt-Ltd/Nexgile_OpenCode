@@ -76,6 +76,8 @@ A run keeps the name of its program, such as `workflow@2`. The part after `@` is
 
 Over HTTP, for one area each: `GET /api/v1/areas/{area}/runs/in-trouble`, and `POST /api/v1/areas/{area}/runs/{run}/retry-step` with `{ step, reason }` for a person with the role operator.
 
+For many at once there are `GET /api/v1/areas/{area}/runs/failed` and `POST /api/v1/areas/{area}/runs/retry-steps` with `{ runs, reason }`, behind the page for [many failed runs](console.md#many-failed-runs-at-once). The first puts the runs together that failed at the same step with the same code, the second lets up to 200 go on and says of each what became of it. `standOf(runIds)` is what it asks the engine: how each of many runs stands, and at which step it failed, in one look.
+
 `GET /api/v1/areas/{area}/runs/{run}` says from where a run that failed can go on: `goesOnFrom` has the `step` to name, and in `after` the run that this step has started, while that one is not done. Without a step that can run again it is null. `isSettled` is false for a moment after a run has failed and after its step was let run again: ask again soon. The page of the run in the [Console](console.md#trying-a-failed-step-again) has a button for it. A refusal (409) names its `reason`:
 
 | `reason` | Means |

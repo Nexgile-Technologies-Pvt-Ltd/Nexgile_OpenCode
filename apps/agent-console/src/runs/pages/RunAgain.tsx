@@ -20,7 +20,7 @@ import { placeOf, Words } from '../words.ts'
 type Run = Answer<'runs.get'>
 
 /** What is different from "the step is done once more", by the code of the error. */
-const EFFECTS: Record<string, TextKey> = {
+export const EFFECTS: Record<string, TextKey> = {
   action_unknown: 'runs.again.action_unknown',
   approval_refused: 'runs.again.approval_refused',
   budget_reached: 'runs.again.budget_reached',

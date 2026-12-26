@@ -1,6 +1,6 @@
 /** The runs of an area, the newest first, with their search. The address has the search in it, so that "back" and a link come to the same list. */
 import type { TextKey } from '../../i18n/index.ts'
-import { seesAllRuns, type ConsolePageProps } from '../../pages/index.ts'
+import { maySee, seesAllRuns, type ConsolePageProps } from '../../pages/index.ts'
 import { areaPath } from '../../state/address.ts'
 import { useAnswer, useConsole, usePlace, useTexts } from '../../state/console.tsx'
 import { FIELD } from '../../ui/field.ts'
@@ -17,12 +17,13 @@ import { useTimes } from './useTimes.ts'
 import { Waits } from './Waits.tsx'
 
 const EVERY_MS = 5000
+const FAILED = 'failed,overdue'
 /** What people look for: several states stand together. */
 const CHOICES = [
   ['', 'runs.list.any'],
   ['queued,running,waiting,paused', 'runs.list.open'],
   ['waiting', 'runs.state.waiting'],
-  ['failed,overdue', 'runs.list.bad'],
+  [FAILED, 'runs.list.bad'],
   ['done', 'runs.state.done'],
   ['canceled', 'runs.state.canceled'],
 ] as const satisfies ReadonlyArray<readonly [string, TextKey]>
@@ -84,6 +85,13 @@ export function RunList({ area }: Pick<ConsolePageProps, 'area'>) {
         </ListField>
       </ListForm>
       <KnownPart known={known}>
+        {state === FAILED && runs.length > 0 && maySee({ needs: 'runs.retry_steps' }, area.roles) && (
+          <p className="mb-4 text-label">
+            <Link to={areaPath(area.id, 'problems', 'failed')} className="font-medium underline underline-offset-2">
+              {t('problems.failed.together')}
+            </Link>
+          </p>
+        )}
         {runs.length === 0 ? (
           <Notice>{nothing}</Notice>
         ) : (

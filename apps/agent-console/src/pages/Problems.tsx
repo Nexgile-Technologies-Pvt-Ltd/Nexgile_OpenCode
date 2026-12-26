@@ -1,6 +1,7 @@
 /**
  * `areas/<area>/problems`: everything that somebody has to look at, in one place: runs that hang, results that nobody knows, agents without a
  * person, what the Runtime has noticed, such as a connection that fails, and entries that are not as they were approved (docs/agents/console.md).
+ * `problems/failed`: the runs that failed, to let many of them go on at once.
  */
 import { useState, type ReactNode } from 'react'
 import { pageOf, titleOf, type Trouble } from '../agents/troubles.ts'
@@ -11,6 +12,7 @@ import { ApiError, type Answer } from '../api/client.ts'
 import { API_ROUTES } from '../api/routes.ts'
 import { Section } from '../inbox/pages/parts.tsx'
 import { nameOfRun } from '../runs/name.ts'
+import { FailedTogether } from '../runs/pages/FailedTogether.tsx'
 import { PartOf } from '../runs/pages/PartOf.tsx'
 import { StateMark } from '../runs/pages/StateMark.tsx'
 import { useTimes } from '../runs/pages/useTimes.ts'
@@ -36,7 +38,11 @@ type FailedRun = Answer<'runs.list'>['runs'][number]
 
 const mayNote = (roles: readonly string[]): boolean => (API_ROUTES['troubles.note'].roles as readonly string[]).some((role) => roles.includes(role))
 
-export function Problems({ area, me }: ConsolePageProps) {
+export function Problems(props: ConsolePageProps) {
+  return props.rest[0] === 'failed' ? <FailedTogether area={props.area} /> : <AllProblems {...props} />
+}
+
+function AllProblems({ area, me }: ConsolePageProps) {
   const { t } = useTexts()
   const { address, voice } = useConsole()
   usePlace()
@@ -92,7 +98,8 @@ export function Problems({ area, me }: ConsolePageProps) {
               <OneFailed key={run.id} area={area.id} run={run} />
             ))}
           </List>
-          <p className="mt-2 text-label">
+          <p className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-label">
+            <Go to={areaPath(area.id, 'problems', 'failed')}>{t(maySee({ needs: 'runs.retry_steps' }, area.roles) ? 'problems.failed.together' : 'problems.failed.byCause')}</Go>
             <Go to={`${areaPath(area.id, 'runs')}?${new URLSearchParams({ state: FAILED.state, ended: String(FAILED_HOURS) }).toString()}`}>{t('problems.failed.all')}</Go>
           </p>
         </Part>

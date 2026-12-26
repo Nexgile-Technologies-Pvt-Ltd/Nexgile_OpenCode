@@ -213,6 +213,13 @@ export const ROUTE_FIXTURES: Record<string, RouteFixture> = {
     status: 204,
     request: async (program) => ({ path: `/api/v1/areas/finance/runs/${await failedTestRun(program)}/retry-step`, body: { step: 'book', reason: 'The bank answers again' } }),
   },
+  'runs.failed': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/runs/failed') },
+  'runs.retry_steps': {
+    who: ['operator'],
+    keys: false,
+    status: 200,
+    request: async (program) => ({ path: '/api/v1/areas/finance/runs/retry-steps', body: { runs: [await failedTestRun(program)], reason: 'The bank answers again' } }),
+  },
   'troubles.list': { who: ['builder', 'operator', 'auditor', 'administrator'], status: 200, request: at('/api/v1/areas/finance/troubles?withNoted=true') },
   'troubles.note': {
     who: ['operator'],
