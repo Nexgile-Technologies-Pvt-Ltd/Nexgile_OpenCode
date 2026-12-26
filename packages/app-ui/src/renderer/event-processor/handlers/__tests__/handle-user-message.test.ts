@@ -174,4 +174,16 @@ describe('two people who send in the same moment', () => {
     state = handleUserMessage(state, processingEvent(500)).state
     expect(state.session.messages.at(-1)).toMatchObject({ isQueued: false, timestamp: 500 })
   })
+  it('shows both messages when they sent the same words', () => {
+    const mine = { id: 'optimistic-follow-up', role: 'user', content: 'follow up', timestamp: 100, isPending: true, isQueued: false }
+    const theirs: UserMessageEvent = { type: 'user_message', sessionId: 'session-1', status: 'accepted', message: { id: 'theirs', role: 'user', content: 'follow up', timestamp: 101 }, optimisticMessageId: 'made-on-another-page' }
+    let { state } = handleUserMessage(makeState([mine]), theirs)
+    state = handleUserMessage(state, { ...processingEvent(102), status: 'queued' }).state
+    expect(state.session.messages.map(message => [message.id, message.serverId])).toEqual([['theirs', undefined], ['optimistic-follow-up', 'backend-follow-up']])
+    // A later event that names the server's message alone finds the bubble of this page
+    state = handleUserMessage(state, { ...processingEvent(500), optimisticMessageId: undefined }).state
+    expect(state.session.messages).toHaveLength(2)
+    // A message that no page named is still recognised by its words
+    expect(handleUserMessage(makeState([mine]), { ...theirs, optimisticMessageId: undefined }).state.session.messages).toHaveLength(1)
+  })
 })

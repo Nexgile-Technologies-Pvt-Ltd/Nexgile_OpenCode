@@ -615,12 +615,15 @@ export function handleUserMessage(
   const { session, streaming } = state
   const { message, status } = event
 
-  // Find existing message by ID match (backend ID, optimistic ID, or content+timestamp fallback)
+  // Find existing message by ID match (backend ID, optimistic ID, or content+timestamp fallback). The fallback is for a
+  // message that no page named: one that another page sent is no message of this page, though a colleague used the
+  // same words in the same moment ("continue"): it took the place of this person's own, and one of the two was gone.
   const existingIndex = session.messages.findIndex(m =>
     m.role === 'user' && (
-      m.id === message.id ||
-      (event.optimisticMessageId && m.id === event.optimisticMessageId) ||
-      (m.content === message.content && Math.abs(m.timestamp - message.timestamp) < 5000)
+      m.id === message.id || m.serverId === message.id ||
+      (event.optimisticMessageId
+        ? m.id === event.optimisticMessageId
+        : m.content === message.content && Math.abs(m.timestamp - message.timestamp) < 5000)
     )
   )
 
