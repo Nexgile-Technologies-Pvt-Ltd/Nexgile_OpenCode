@@ -5,6 +5,7 @@
  * `this: SessionManager` are the bodies of SessionManager methods; the class delegates to them.
  */
 
+import type { Message } from '@nexgile/core/types'
 import type { ExecutePromptAutomationInput } from '@nexgile/server-core/handlers'
 import { resolveSessionConnection } from '@nexgile/shared/agent/backend'
 import { getWorkspaceByNameOrId } from '@nexgile/shared/config'
@@ -88,6 +89,12 @@ async function archivedProjectSkipReason(workspaceRootPath: string, projectId: s
   const { loadProjectById } = await import('@nexgile/shared/projects')
   const project = loadProjectById(workspaceRootPath, projectId)
   return project?.config.archivedAt ? 'project archived' : null
+}
+
+/** What the last turn of a chat ended with when that was an error, or null when it ended with an answer. */
+function turnError(messages: readonly Message[] | undefined): string | null {
+  const last = messages?.findLast(message => message.role === 'user' || message.role === 'assistant' || message.role === 'error')
+  return last?.role === 'error' ? last.content : null
 }
 
 /**
@@ -182,8 +189,12 @@ export async function runReadyPrompts(this: SessionManager, workspaceId: string,
         triggerEvent: pending.event,
         chainDepth: guard.depth,
       })
-      if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: true, sessionId, prompt: pending.prompt })
-      sessionLog.info(`[Automations] Created session ${sessionId} from prompt action`)
+      // The turn has ended: one that ended in an error (a key that was revoked, a service that does not answer) is a
+      // failed run in the history, since nobody was there to read it in the chat
+      const error = turnError(this.sessions.get(sessionId)?.messages)
+      if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: error === null, sessionId, prompt: pending.prompt, ...(error === null ? {} : { error }) })
+      if (error === null) sessionLog.info(`[Automations] Created session ${sessionId} from prompt action`)
+      else sessionLog.warn(`[Automations] Session ${sessionId} from prompt action ended in an error: ${error}`)
     } catch (error) {
       if (pending.matcherId) void writeHistory({ matcherId: pending.matcherId, ok: false, prompt: pending.prompt, error: String(error) })
       sessionLog.error(`[Automations] Failed to execute prompt action ${idx + 1}:`, error)

@@ -18,6 +18,7 @@ import { useRoleAllows } from '@/host'
 import { automationsAtom, automationLoadIssuesAtom } from '@/atoms/automations'
 import { useKeptRead } from './useKeptRead'
 import { parseAutomationsConfig, getUnattachedLoadIssues, type AutomationListItem, type TestResult, type ExecutionEntry } from '@/components/automations/types'
+import { historyRowText } from '@/components/automations/utils'
 
 async function loadAutomationsFromServer(workspaceId: string): Promise<{ items: AutomationListItem[]; fileIssues: string[] }> {
   const json = await window.electronAPI.getAutomations(workspaceId)
@@ -176,13 +177,7 @@ export function useAutomations(
         duration: e.webhook?.durationMs ?? e.script?.durationMs ?? 0,
         timestamp: e.ts,
         sessionId: e.sessionId,
-        actionSummary: e.skipped
-          ? t('automations.skippedSummary', { reason: e.skipped })
-          : e.webhook
-          ? `Webhook ${e.webhook.method} ${e.webhook.url}${e.webhook.attempts && e.webhook.attempts > 1 ? ` (${e.webhook.attempts} attempts)` : ''}`
-          : e.script
-          ? `Script ${e.script.script}${e.script.exitCode !== null && e.script.exitCode !== 0 ? ` (exit ${e.script.exitCode})` : ''}`
-          : e.prompt,
+        actionSummary: historyRowText(e, t),
         error: e.webhook?.error ?? e.script?.error ?? e.error,
         webhookDetails: e.webhook ? {
           method: e.webhook.method,

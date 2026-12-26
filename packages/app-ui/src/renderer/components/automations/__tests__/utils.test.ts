@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { computeNextRuns, cronProblem, describeCron, editedAutomationNote, upcomingRuns, weekdayNames } from '../utils'
+import { computeNextRuns, cronProblem, describeCron, editedAutomationNote, historyRowText, upcomingRuns, weekdayNames } from '../utils'
 
 // `/schedule mon and wed at 14:30 …` showed "At 14:30 (weekday: 1,3)" and a Sunday task
 // "At 08:00 (weekday: 0)": the days are now named.
@@ -91,5 +91,21 @@ describe('editedAutomationNote', () => {
     const note = editedAutomationNote({ id: 'f5fbef', name: 'Count "services" Copy', event: 'SchedulerTick', matcherIndex: 2 })
     expect(note).toContain('"Count \\"services\\" Copy"')
     expect(note).toContain('id "f5fbef", entry 3 under "SchedulerTick"')
+  })
+})
+
+describe('historyRowText', () => {
+  const t = (key: string, values: Record<string, unknown>) => `${key} ${values.reason}`
+
+  it('says why a prompt failed, and which prompt ran when it did not', () => {
+    expect(historyRowText({ ok: false, prompt: 'Say OK.', error: 'Connection Error: Could not reach the AI service.' }, t)).toBe('Connection Error: Could not reach the AI service.')
+    expect(historyRowText({ ok: false, prompt: 'Say OK.' }, t)).toBe('Say OK.')
+    expect(historyRowText({ ok: true, prompt: 'Say OK.' }, t)).toBe('Say OK.')
+    expect(historyRowText({ ok: true, prompt: 'Say OK.', skipped: 'project archived' }, t)).toBe('automations.skippedSummary project archived')
+  })
+
+  it('names the webhook or the script of a run', () => {
+    expect(historyRowText({ ok: false, webhook: { method: 'POST', url: 'https://hooks.example.test/a', attempts: 3 } }, t)).toBe('Webhook POST https://hooks.example.test/a (3 attempts)')
+    expect(historyRowText({ ok: false, script: { script: 'check.sh', exitCode: 2 } }, t)).toBe('Script check.sh (exit 2)')
   })
 })
