@@ -388,7 +388,7 @@ decides_about:
 | `description` |  | text | What it is for, in a few sentences. |
 | `time_zone` | yes | text | The time zone, by its place: Europe/Berlin. |
 | `case` | yes | fields | One piece of business work. The same case is not started twice. |
-| `case.key` | yes | text | What makes two starts the same case: "${input.invoiceId}". |
+| `case.key` | yes | text | What makes two starts the same case: "${input.invoiceId}". One value, because an expression does not put texts together. |
 | `case.keep` |  | text | For this time, the same key gives the run that is there. 30 days when nothing is written. |
 | `triggers` | yes | list: fields | What starts it. An empty list for a workflow that only other workflows use. |
 | `input` | yes | [shape](#shapes-of-data) of the type `object` | What is known at the start. |

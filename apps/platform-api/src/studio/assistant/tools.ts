@@ -55,6 +55,8 @@ interface Said<T> {
 /** Characters of files in one answer: what a model can take in at once. */
 const SHOWN = 60_000
 const ENTRIES_SHOWN = 300
+/** Of the words of an unreadable line, so that the model finds it. */
+const LINE_CHARS = 200
 /** How often a proposal is laid over anew because somebody saved, or a second call was faster. */
 const TRIES = 5
 
@@ -337,16 +339,22 @@ export async function proposeChange(env: ToolsEnv, turn: StudioTurnRef, input: S
     const { outdated } = kept
     return {
       result: { round: kept.round, roundsLeft, taken: taken.filter((path) => !outdated.includes(path)), refused: over.refused, outdated, ok: check?.ok === true && over.refused.length === 0, draftFiles: kept.files.length },
-      text: proposedText({ taken, refused: over.refused, outdated, moved: kept.moved, check, files: kept.files, roundsLeft }),
+      text: proposedText({ given, taken, refused: over.refused, outdated, moved: kept.moved, check, files: kept.files, roundsLeft }),
     }
   }
   throw new ToolRefusal('unavailable', 'The project changes too fast at the moment. Try again.')
 }
 
-function proposedText({ taken, refused, outdated, moved, check, files, roundsLeft }: { taken: string[]; refused: Refused[]; outdated: string[]; moved: string[]; check: DraftCheck | null; files: Changes; roundsLeft: number }): string {
+/** The words of a line. A model finds a line by its words: it miscounts lines. */
+function wordsOfLine(content: string | null | undefined, line: number | undefined): string {
+  const words = line === undefined ? '' : (content?.split('\n')[line - 1]?.trim() ?? '')
+  return words === '' ? '' : ` The line: ${words.length > LINE_CHARS ? `${words.slice(0, LINE_CHARS - 1)}…` : words}`
+}
+
+function proposedText({ given, taken, refused, outdated, moved, check, files, roundsLeft }: { given: ReadonlyMap<string, string | null>; taken: string[]; refused: Refused[]; outdated: string[]; moved: string[]; check: DraftCheck | null; files: Changes; roundsLeft: number }): string {
   const isRight = check?.ok === true && refused.length === 0 && outdated.length === 0
   return [
-    ...(refused.length > 0 ? [`These files were not taken. The draft has them as they were before:\n${list(refused.map(({ file, line, message }) => `${file}${line === undefined ? '' : `, line ${line}`}: ${message}`))}`] : []),
+    ...(refused.length > 0 ? [`These files were not taken. The draft has them as they were before:\n${list(refused.map(({ file, line, message }) => `${file}${line === undefined ? '' : `, line ${line}`}: ${message}${wordsOfLine(given.get(file), line)}`))}`] : []),
     ...overtaken(outdated),
     ...(moved.length > 0 ? [`Somebody saved a newer version meanwhile, in which these files are different. Your draft lies over it now:\n${list(moved.slice(0, 50))}`] : []),
     taken.length === 0 ? 'Nothing of this call is in your draft.' : files.length === 0 ? 'Your draft is empty: the files are as in the project.' : `The person sees your draft now. It changes:\n${list(files.map(([path, content]) => (content === null ? `${path} (deleted)` : path)))}`,

@@ -89,7 +89,7 @@ const sentence: z.core.$ZodErrorMap = (issue) => {
     case 'unrecognized_keys': {
       const known = Object.keys((issue.inst as unknown as { _zod: { def: { shape?: object } } } | undefined)?._zod.def.shape ?? {})
       // One line for each field: `collect` makes one problem of each.
-      return issue.keys.slice(0, MOST_PROBLEMS).map((name) => unknownFieldSentence(name, known)).join('\n')
+      return issue.keys.slice(0, MOST_PROBLEMS).map((name) => unknownFieldSentence(name, known, (input as Record<string, unknown>)[name])).join('\n')
     }
     case 'invalid_value':
       return issue.values.length === 1 ? `Write ${quoted(issue.values)} here, not ${describeInput(input)}.` : `Write one of ${quoted(issue.values)}, not ${describeInput(input)}.`
@@ -104,7 +104,10 @@ const sentence: z.core.$ZodErrorMap = (issue) => {
   }
 }
 
-function unknownFieldSentence(name: string, known: readonly string[]): string {
+function unknownFieldSentence(name: string, known: readonly string[], value: unknown): string {
+  // `{ label: Yes, it is there }`: YAML ends the label at the comma, and makes a field without a value of the rest
+  if (value === null && /\s/.test(name)) return unknownField(name, known, 'Inside { } a comma ends a text. Put the whole text in quotes, as in { label: "Yes, it is there" }.')
+  if (name === 'then' && known.length === 1 && known[0] === 'steps') return unknownField(name, known, 'The "on_failure" of the whole workflow has only "steps": after them the run has ended.')
   return unknownField(name, known, Object.hasOwn(UNKNOWN_FIELD_HINTS, name) ? UNKNOWN_FIELD_HINTS[name] : undefined)
 }
 
@@ -115,6 +118,8 @@ function distance(issues: readonly Issue[]): number {
   return issues.reduce((sum, issue) => {
     if (issue.path.length === 0 && (issue.code === 'invalid_type' || issue.code === 'invalid_value')) return sum + 1_000
     if (issue.path.length === 0 && issue.code === 'invalid_union' && issue.errors.length > 0) return sum + Math.min(...issue.errors.map(distance))
+    // A form that is only the empty list, and here stands something: the list with things in it was meant, and what is wrong in them has to be said.
+    if (issue.path.length === 0 && issue.code === 'too_big' && issue.maximum === 0) return sum + 1_000
     if (issue.code === 'unrecognized_keys') return sum + 10 * issue.keys.length
     // A fixed word that is not there decides which form was meant: `max: none`, `when: never`.
     if (issue.code === 'invalid_value') return sum + 5

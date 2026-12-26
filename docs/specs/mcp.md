@@ -2281,9 +2281,9 @@ already; `part` gives the next part of a long list. `document` gives the text of
 
 Only in such an answer. It is a read tool, because it changes nothing of the project: `files` (each with its whole new
 text), `found` (entries of `read_documents`, which go in with their sentences, with the `owner` and the day `valid_from`
-for those that name none) and `deleted` go into the draft that the person sees beside the chat and takes or throws away. `summary` says what
-the whole draft does. A file that sets a limit to `none` where there was one is not taken, whatever the model was told, and an approval
-that the model wrote is taken out of an entry of the map. The answer says what was `taken`, what was `refused` with the line and the reason, whether the check
+for those that name none) and `deleted` go into the draft that the person sees beside the chat and takes or throws away. Each of the three may be
+an empty list, but not all of them. `summary` says what the whole draft does. A file that sets a limit to `none` where there was one is not taken, whatever the model was told, and an approval
+that the model wrote is taken out of an entry of the map. The answer says what was `taken`, what was `refused` with the line, its words and the reason, whether the check
 finds nothing more to repair (`ok`), the `round` and how many are left (`roundsLeft`; five in one answer). Errors: `forbidden`,
 `invalid_input`, `limit_reached` (no round left), `unavailable` (others change the project at this moment).
 

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test'
+import { parse } from 'yaml'
 import { checkData } from '../data-check.ts'
 import { RuleSchema } from '../rules.ts'
 import { readPart } from '../problems.ts'
@@ -30,4 +31,31 @@ test('"otherwise" and "then" at the wrong level: where they stand', () => {
   expect(said(workflow({ id: 'which', title: 'Which', kind: 'choose', branches: [{ id: 'yes', title: 'Yes', when: branch.when, steps: [end] }], otherwise: { steps: [], then: 'stop' } })).map(([path]) => path)).toEqual(['steps.0.otherwise.then'])
   const rule = { id: 'r', title: 'R', input: INPUT, output: INPUT, table: { fits: 'one', rows: [{ id: 'a', when: {}, then: {}, otherwise: {} }] } }
   expect(said(rule, RuleSchema)[0]![1]).toContain('beside the "rows" of a table')
+})
+
+const problemsOf = (value: unknown) => { const read = readPart(WorkflowSchema, value); return read.ok ? [] : read.problems.map(({ path, message }) => [path.join('.'), message]) }
+const END = { id: 'over', title: 'Over', kind: 'end', result: 'done' }
+const LATE = { ...END, id: 'late' }
+const flow = (steps: object[], more: object = {}) => ({ id: 'w', title: 'W', time_zone: 'Europe/Berlin', case: { key: '${input.a}' }, triggers: [{ id: 'by-hand', kind: 'manual' }], input: { type: 'object', properties: { a: { type: 'string' } } }, steps, deadline: '1d', ...more })
+
+test('a comma in a text without quotes, which makes a field of the rest', () => {
+  const written = parse('{ value: yes, label: Yes, the access is there }') as object
+  const ask = { id: 'ask', title: 'Ask', kind: 'ask', to: 'role:lead', question: 'Is it there?', form: [{ id: 'there', title: 'There', kind: 'choice', options: [written] }], deadline: '1d' }
+  const said = problemsOf(flow([ask, END])).find(([path]) => path!.endsWith('the access is there'))
+  expect(said![1]).toBe('There is no field "the access is there" here. Inside { } a comma ends a text. Put the whole text in quotes, as in { label: "Yes, it is there" }.')
+  // a name of two words with a value was meant as a field
+  expect(problemsOf(flow([END], { 'what for': 'x' })).map(([, message]) => message)).toEqual([expect.not.stringContaining('comma')])
+})
+
+test('"then" beside the steps of the whole workflow: there is nothing after them', () => {
+  expect(problemsOf(flow([END], { on_failure: { steps: [LATE], then: 'stop' } }))).toEqual([['on_failure.then', 'There is no field "then" here. The "on_failure" of the whole workflow has only "steps": after them the run has ended.']])
+})
+
+test('a mistake in the steps of "otherwise" is said, and not that the list should be empty', () => {
+  const choose = (steps: unknown[]) => flow([{ id: 'which', title: 'Which', kind: 'choose', branches: [{ id: 'yes', title: 'Yes', when: "${input.a} == 'x'", steps: [END] }], otherwise: { steps } }])
+  expect(problemsOf(choose([]))).toEqual([])
+  expect(problemsOf(choose([LATE]))).toEqual([])
+  const { result: _, ...without } = LATE
+  expect(problemsOf(choose([without])).map(([path]) => path)).toEqual(['steps.0.otherwise.steps.0.result'])
+  expect(problemsOf(choose([{ id: 'go-on', title: 'Go on', kind: 'nothing' }])).map(([, message]) => message)).toEqual([expect.stringContaining('The kind of a step is one of')])
 })

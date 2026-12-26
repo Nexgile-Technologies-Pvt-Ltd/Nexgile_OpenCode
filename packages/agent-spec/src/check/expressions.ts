@@ -12,7 +12,7 @@ const FIXES: Record<ExprCode, string> = {
   empty: 'write an expression, or take the field out',
   too_long: 'move a part of the expression into a rule, and use what the rule gives',
   too_deep: 'move the inner brackets into a rule, and use what the rule gives',
-  unexpected: 'write the expression as docs/agents/expressions.md shows it',
+  unexpected: 'write one value or one comparison, such as ${input.amount} > 500 or ${input.country} == "DE", and join two with "and" or "or"',
   unfinished: 'close the bracket, the quotation mark or the "${"',
   bad_number: 'write the number with digits and one point, such as 500 or 12.50',
   bad_text: "write the text in one line between quotation marks, such as 'paid'",
@@ -132,6 +132,9 @@ function whatIsAlways(message: string): string | null {
   return field === undefined ? null : `name "${field}" under "required" in the schema that it comes from, or take it out of "required" in the schema that takes it`
 }
 
+/** Two values after each other, or with a line between them, are meant as one text. An expression makes no text. */
+const ONE_KEY = 'write one value that names the case alone, such as "${input.requestId}", because an expression does not put texts together. When the input has no such field, add one to it, and to the start and the tests'
+
 /** One sentence about the place, and what to write there. */
 export function fixOf({ code, file, path, message }: PackageExprProblem): string {
   const at = path.length === 0 ? `In ${file}` : `At "${pathText(path)}" in ${file}`
@@ -147,6 +150,9 @@ export function fixOf({ code, file, path, message }: PackageExprProblem): string
       : `name ${value} under "required" in the schema that it comes from`
     if (message.includes('Ask first')) return `${at}: begin the expression with "not is_missing(${value}) and", or ${sure}.`
     return file.startsWith('workflows/') ? `${at}: add "when: not is_missing(${value})" to this step or to the branch around it, or ${sure}.` : `${at}: ${sure}.`
+  }
+  if (/^(case\.key|triggers\[\d+\]\.case_key)$/.test(pathText(path)) && (/without a sign between them\.$/.test(message) || /^"[-+*/]" needs numbers/.test(message))) {
+    return `${at}: ${ONE_KEY}.`
   }
   const needed = /^The field "([^"]+)" is needed here/.exec(message)?.[1]
   return `${at}: ${needed === undefined ? (askedIn(message) ?? FIXES[code]) : `add the field "${needed}"`}.`

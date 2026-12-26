@@ -364,7 +364,7 @@ export const WorkflowSchema: z.ZodType<Workflow> = z
     time_zone: TimeZoneSchema,
     case: z
       .strictObject({
-        key: ExpressionSchema.describe('What makes two starts the same case: "${input.invoiceId}".'),
+        key: ExpressionSchema.describe('What makes two starts the same case: "${input.invoiceId}". One value, because an expression does not put texts together.'),
         keep: DurationSchema.describe('For this time, the same key gives the run that is there. 30 days when nothing is written.').optional(),
       })
       .describe('One piece of business work. The same case is not started twice.'),

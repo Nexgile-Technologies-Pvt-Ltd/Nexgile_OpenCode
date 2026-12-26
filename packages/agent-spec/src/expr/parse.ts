@@ -34,6 +34,7 @@ function readReference(inside: string, from: number, to: number): Reference {
   const wrong = (message: string): never => {
     throw new ExprError('bad_reference', message, from, to)
   }
+  if (/^(['"]).*\1$/.test(written)) wrong(`A reference stands without quotes inside "\${ }": write \${${written.slice(1, -1).trim()}}.`)
   if (written === '') wrong(`"\${}" names nothing. References are ${FORMS}.`)
   const [root = '', ...rest] = written.split('.')
   const fields = (names: string[]): string[] => {

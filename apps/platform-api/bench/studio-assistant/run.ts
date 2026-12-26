@@ -11,7 +11,7 @@
  *   --at-once 3              how many at the same time
  *   --most-usd 30            begins no further description once this was spent
  *   --thinking medium        how much the model thinks: off, low, medium, high
- *   --keep <folder>          writes each conversation and each draft into the folder, to look at
+ *   --keep <folder>          writes each conversation, each proposal with what the check said, and each draft into the folder
  *   --prices 4,20,0.2,5      US dollars for a million tokens: in, out, and in from the cache and into it. For a model that the program does not know
  *   --address https://...    another address with the API of Anthropic
  *   --kind openai-compatible --key OTHER_API_KEY   another kind of vendor (docs/agents/models.md) and the variable with its key
@@ -31,7 +31,7 @@ import { DESCRIPTIONS } from './descriptions.ts'
 import { isMet, measureAssistant, sayMeasured, sayMeasurement, type Measured } from './measure.ts'
 
 const text = (value?: string) => ({ type: 'string' as const, ...(value !== undefined && { default: value }) })
-const { values } = parseArgs({ options: { model: text('claude-opus-5-6'), only: text(), 'at-once': text('3'), 'most-usd': text('30'), thinking: text('medium'), keep: text(), prices: text(), address: text(), kind: text('anthropic'), key: text('ANTHROPIC_API_KEY') } })
+const { values } = parseArgs({ options: { model: text('claude-opus-5-6'), only: text(), 'at-once': text('3'), 'most-usd': text('30'), thinking: text('medium'), keep: text(), prices: text(), address: text(), kind: text('anthropic'), key: { type: 'string', default: 'ANTHROPIC_API_KEY' } } })
 
 const [input, output, cacheRead, cacheWrite] = values.prices?.split(',') ?? []
 const reading = readModelSettings({
@@ -64,9 +64,10 @@ if (wrong !== null || !reading.ok) {
   process.exit(2)
 }
 
-function keep(folder: string, { id, conversation, draft }: Measured): void {
+function keep(folder: string, { id, conversation, proposals, draft }: Measured): void {
   const files = [
     ['conversation.md', conversation.map(({ role, text, questions }) => `## ${role}\n\n${text}${questions ? `\n\n\`\`\`json\n${JSON.stringify(questions, null, 2)}\n\`\`\`` : ''}\n`).join('\n')],
+    ['proposals.md', proposals.map(({ input, text }, index) => `## Proposal ${index + 1}\n\n${text}\n\n\`\`\`json\n${JSON.stringify(input, null, 2)}\n\`\`\`\n`).join('\n')],
     ['findings.json', `${JSON.stringify(draft?.check ?? null, null, 2)}\n`],
     ...(draft?.files ?? []).flatMap(({ path, content }) => (content === null ? [] : [[`package/${path}`, content]])),
   ] as Array<[string, string]>

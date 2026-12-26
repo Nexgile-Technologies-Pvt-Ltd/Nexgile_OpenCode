@@ -10,7 +10,7 @@ import type { AgentChatQuestion, StudioChatMessage, StudioDraft } from '@nexgile
 import type { ModelClient } from '@nexgile/agent-runtime/contracts'
 import type { AssistantWorld } from '../../src/studio/assistant/__tests__/assistant-world.ts'
 import { asksAbout, DESCRIPTIONS, KINDS, saysNumber, type Description, type Kind } from './descriptions.ts'
-import { realModel, type Used } from './real-model.ts'
+import { realModel, type Proposal, type Used } from './real-model.ts'
 
 /** The targets of the plan. */
 export const TARGET = { clean: 24, asked: 8 }
@@ -44,6 +44,8 @@ export interface Measured {
   rounds: number
   seconds: number
   conversation: StudioChatMessage[]
+  /** What was proposed in all answers, and what the check said each time. */
+  proposals: Proposal[]
   draft: StudioDraft | null
 }
 
@@ -108,6 +110,7 @@ export async function measureAssistant({ world, model, areaId, role, description
     let chatId: string | undefined
     let [failure, messages, rounds]: [string | null, number, number] = [null, 0, 0]
     let first: { questions: string[]; rounds: number } | undefined
+    const proposals: Proposal[] = []
     for (const words of [text, knows, GO_ON[language]]) {
       const sent = await world.send(person, project, words, chatId)
       chatId = sent.chatId
@@ -116,6 +119,7 @@ export async function measureAssistant({ world, model, areaId, role, description
       await player.finished(sent.answerId)
       const answer = await world.ended(person, project, chatId, sent.answerId)
       rounds += answer.rounds
+      proposals.push(...(player.proposals.get(answer.id) ?? []))
       first ??= { questions: questionsOf(answer), rounds: answer.rounds }
       if (answer.status !== 'done') {
         failure = player.problems.get(answer.id) ?? answer.error ?? answer.status
@@ -125,7 +129,7 @@ export async function measureAssistant({ world, model, areaId, role, description
     }
     const draft = await world.draft(person, project, chatId!)
     return {
-      id, kind, messages, rounds, draft,
+      id, kind, messages, rounds, proposals, draft,
       ...(failure === null ? judge(draft, description) : { result: 'failed' as const, why: [failure] }),
       questions: first!.questions,
       asked: gap ? first!.rounds === 0 && first!.questions.some((question) => asksAbout(gap, question)) : null,
@@ -149,7 +153,7 @@ export async function measureAssistant({ world, model, areaId, role, description
 
 /** What was measured until then cost money, so one description that breaks does not end the run. */
 const broken = ({ id, kind, gap }: Description, error: unknown): Measured => ({
-  id, kind, result: 'failed', why: [error instanceof Error ? error.message : String(error)], questions: [], asked: gap ? false : null, messages: 0, rounds: 0, seconds: 0, conversation: [], draft: null,
+  id, kind, result: 'failed', why: [error instanceof Error ? error.message : String(error)], questions: [], asked: gap ? false : null, messages: 0, rounds: 0, seconds: 0, conversation: [], proposals: [], draft: null,
 })
 
 const RESULTS: Record<Result, string> = {

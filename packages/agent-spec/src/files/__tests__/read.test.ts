@@ -67,6 +67,15 @@ describe('a problem has its file, its line and its column', () => {
     expect(onlyMessage(smallest({ 'agents/reader.yaml': 'id: reader\ntitle: Reader: the first\n' }))).toContain('second ": "')
   })
 
+  test('a value from the case in "{ }" or "[ ]" without quotes: at its "$"', () => {
+    const quotes = 'Inside "{ }" or "[ ]" a value from the case stands in quotes: "${…}". Put quotes around it.'
+    const said = (text: string) => { const files = smallest({ 'agents/reader.yaml': text }); return [spotsOf(files), onlyMessage(files)] }
+    expect(said('id: reader\nbudget: { rounds: ${input.rounds}, money: 1 }\n')).toEqual([['agents/reader.yaml:2:19 wrong_value'], quotes])
+    expect(said('id: reader\ntools: [rule:a, ${input.tool}]\n')).toEqual([['agents/reader.yaml:2:17 wrong_value'], quotes])
+    // another bracket too many keeps the words of the library
+    expect(onlyMessage(smallest({ 'agents/reader.yaml': 'id: reader\nbudget: {a}{b}\n' }))).toStartWith('This is no YAML: ')
+  })
+
   test('blanks and quotation marks that a web page or Word has made: at the sign, by its name', () => {
     const blank = (code: string) => `Here stands ${code}, which looks like a blank or like nothing and is none for a program. Write the blank again with the keyboard.`
     const said = (text: string) => { const files = smallest({ 'agents/reader.yaml': text }); return [spotsOf(files), onlyMessage(files)] }
