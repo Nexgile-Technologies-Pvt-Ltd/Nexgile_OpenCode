@@ -1532,6 +1532,26 @@ export function agentChatOf(run: Pick<AutomationRun, 'threadRef' | 'effectivePer
 /** Whether `name` can be an action's skill (SSK-1's names; a project's other skills are not offered). */
 export const isSkillName = (name: string): boolean => AgentPromptSkill.safeParse(name).success
 
+/** A skill of the project an agent prompt may follow. `source`: where a copy comes from (`builtin/<name>`), if it is one. */
+export interface AutomationSkill {
+  name: string
+  title: string
+  source?: string | null
+}
+
+/**
+ * The skill of the project a run finds for the name an action holds, or null: the one of that name, else the copy of
+ * that built-in skill under another name (`decision-log-2`), which a team gets that deleted it and added it back. The
+ * same rule as the service's `projectSkillBody`.
+ */
+export function followedSkill(name: string, skills: readonly AutomationSkill[]): AutomationSkill | null {
+  return (
+    skills.find((s) => s.name === name) ??
+    skills.find((s) => s.source === `builtin/${name}` && s.name.startsWith(`${name}-`) && /^[2-9]$/.test(s.name.slice(name.length + 1))) ??
+    null
+  )
+}
+
 // ── AUTO-2.2: the Recommended automations ───────────────────────────────────
 
 /**

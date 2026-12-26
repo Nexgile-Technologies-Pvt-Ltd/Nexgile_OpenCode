@@ -183,8 +183,9 @@ export async function startFirstRun(tx: OrgTx, env: AutomationsEnv, callerId: st
 /**
  * SYNC-1.2: the built-in skill an entry follows, for a project that has no live skill of that name: one made before the
  * skill shipped (new projects get every built-in skill), or whose team deleted its copy. Add gives it the copy as **Add
- * built-in skill** does (the same event, by the person); when there is no room for it, or its name is taken, the
- * automation is added all the same and its runs say the skill is missing.
+ * built-in skill** does (the same event, by the person), which the runs find also when its name had to be another one
+ * (`projectSkillBody`); when there is no room for it the automation is added all the same and its runs say the skill is
+ * missing.
  */
 async function addSkillCopy(tx: OrgTx, env: AutomationsEnv, callerId: string, projectId: string, name: string): Promise<void> {
   const skill = shippedSkills().find((s) => s.name === name)

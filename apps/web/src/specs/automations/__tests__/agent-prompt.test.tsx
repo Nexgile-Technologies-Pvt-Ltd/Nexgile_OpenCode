@@ -44,6 +44,7 @@ import {
   defaultToolPolicy,
   draftOf,
   fieldOfPath,
+  followedSkill,
   pendingCallProblem,
   permissionLines,
   toolAlwaysAsks,
@@ -396,6 +397,20 @@ describe('the editor of an agent prompt', () => {
     expect(html).toMatch(/<option value="old-review-rules" selected="">old-review-rules \(no longer in this project\)<\/option>/)
     // while the skills are read, the chosen one shows by its name only
     expect(form({ agentSkill: 'old-review-rules' }, { skills: null })).toMatch(/<option value="old-review-rules" selected="">old-review-rules<\/option>/)
+  })
+
+  test('a built-in skill that was deleted and added back is chosen under the name the automation holds, not called missing; a skill of exactly that name comes first', () => {
+    const copy = { name: 'decision-log-2', title: 'Decision log', source: 'builtin/decision-log' }
+    const html = form({ agentSkill: 'decision-log' }, { skills: [copy, { name: 'api-errors', title: 'api-errors', source: null }] })
+    expect(html).toContain('<option value="decision-log" selected="">Decision log (decision-log-2)</option>')
+    expect(html).not.toContain('no longer in this project')
+    // chosen for nothing, the copy is offered under its own name
+    expect(form({ agentSkill: '' }, { skills: [copy] })).toContain('<option value="decision-log-2">Decision log (decision-log-2)</option>')
+    const own = { name: 'decision-log', title: 'Our log', source: null }
+    expect(followedSkill('decision-log', [copy, own])).toBe(own)
+    // another skill's copy, a skill the team wrote, and a copy the team renamed are not taken for it
+    for (const other of [{ ...copy, source: 'builtin/decision' }, { ...copy, source: null }, { ...copy, name: 'our-decisions' }, { ...copy, name: 'decision-log-23' }]) expect(followedSkill('decision-log', [other])).toBeNull()
+    expect(followedSkill('', [copy])).toBeNull()
   })
 
   test('over-long instructions say so beside the count; the text is never cut (no maxlength)', () => {

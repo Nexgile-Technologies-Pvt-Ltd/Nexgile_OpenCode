@@ -63,6 +63,7 @@ import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
 import type { NewCode } from '@nexgile/platform-client'
 import type { SpecAgentChatEvent, SpecAgentChatRequest } from '@nexgile/shared/specs/agent-chat-runner'
+import { projectSkillBody } from '../actions/run.ts'
 import { shareAiConnection } from '../../../test/helpers/ai-connection.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
 import { newCodeFolder } from '../../../test/helpers/new-code.ts'
@@ -1786,6 +1787,28 @@ describe('Recommended knowledge automations (KB-5)', () => {
     await ended(second.messageId)
     await answerCheck(second.runId)
     expect((await runRow(second.runId)).status).toBe('succeeded')
+
+    // added back: the deleted copy keeps its name for 30 days, so the new one has another, and the run finds it all the same
+    const back = await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.id}/skills/builtin`, { source: 'builtin/decision-log' })
+    expect([back.status, back.body.name, back.body.source]).toEqual([201, 'decision-log-2', 'builtin/decision-log'])
+    const third = await started((await testRun(a.id)).body.run.id)
+    const [found] = await messagesOf(third.chatId)
+    expect(found!.text).toContain('The instructions follow the project\'s skill "decision-log". Its text')
+    expect(found!.text).toContain('## 1. Find the log')
+    finish(third.turn, { done: true, costUsd: 0.01 })
+    await ended(third.messageId)
+    await answerCheck(third.runId)
+
+    // the project's own skill of exactly that name comes first; a copy the team gave a name of its own is not looked for
+    const body = () => w.t.db.withOrg(A, (tx) => projectSkillBody(tx, p.id, 'decision-log'), { userId: P.owner.userId })
+    expect(await body()).toContain('## 1. Find the log')
+    await w.t.admin`update spec_documents set name = 'given-up' where project_id = ${p.id} and kind = 'skill' and name = 'decision-log' and deleted_at is not null`
+    await w.t.admin`update spec_documents set name = 'decision-log', markdown = ${`---\nname: decision-log\n---\n\n${SKILL_TEXT}\n`} where project_id = ${p.id} and kind = 'skill' and name = 'release-notes'`
+    expect((await body())?.trim()).toBe(SKILL_TEXT)
+    await w.t.admin`update spec_documents set name = 'our-notes' where project_id = ${p.id} and kind = 'skill' and name = 'decision-log'`
+    expect(await body()).toContain('## 1. Find the log')
+    await w.t.admin`update spec_documents set name = 'our-decisions' where project_id = ${p.id} and kind = 'skill' and name = 'decision-log-2'`
+    expect(await body()).toBeNull()
   })
 
   test('a note too full for the section (its 200 KB): the suggestion is refused too_large and nothing is kept, so it is never accepted and lost; a section that fits is suggested', async () => {

@@ -48,6 +48,7 @@ import {
   draftOf,
   filledForm,
   formAfterRead,
+  type AutomationSkill,
   isSkillName,
   isTurnedOn,
   mayTakeOver,
@@ -230,7 +231,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
   // RPO-14: the branches of the project's releases (null until read, and while release branches are not offered)
   const [releaseBranches, setReleaseBranches] = useState<ReleaseBranch[] | null>(null)
   // AUTO-1.3: the skills an agent prompt may follow (null until read, and when they cannot be)
-  const [skills, setSkills] = useState<Array<{ name: string; title: string }> | null>(null)
+  const [skills, setSkills] = useState<AutomationSkill[] | null>(null)
   // SYNC-5: the knowledge files an agent prompt may check against (null until read, and when they cannot be)
   const [knowledgeFiles, setKnowledgeFiles] = useState<KnowledgeFileOption[] | null>(null)
   useEffect(() => {
@@ -255,7 +256,7 @@ function useProjectChoices(client: SpecsClient, orgId: string, projectId: string
       )
     } else setReleaseBranches(null)
     client.call('specs.skills.list', { params }).then(
-      (list) => live && setSkills(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title })).sort((a, b) => a.name.localeCompare(b.name))),
+      (list) => live && setSkills(list.items.filter((sk) => isSkillName(sk.name)).map((sk) => ({ name: sk.name, title: sk.title, source: sk.source })).sort((a, b) => a.name.localeCompare(b.name))),
       () => undefined,
     )
     void loadKnowledgeFileOptions(client, orgId, projectId).then((files) => live && setKnowledgeFiles(files))

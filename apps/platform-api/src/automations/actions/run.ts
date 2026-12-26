@@ -45,6 +45,7 @@ import { isApiError, type ApiError } from '../../http/errors.ts'
 import type { SpecsActivityEntry } from '../../specs/activity.ts'
 import type { CreateAgentJobInput } from '../../specs/agent-jobs/service.ts'
 import { readJob, type AgentJobRow } from '../../specs/agent-jobs/store.ts'
+import { copyNames, shippedSkills } from '../../specs/builtin-skills.ts'
 import { projectRoleOf } from '../authz.ts'
 import { endRun, knowledgeFileReadable, type AutomationsEnv } from '../service.ts'
 import type { AgentChatTurnStart } from '../../specs/agent-chat/service.ts'
@@ -248,12 +249,17 @@ export function triggerContextOf(summary: RunRow['triggerSummary']): AgentChatCo
 
 /**
  * AUTO-2: the project's live skill of a name, for a run's first message: its text without front matter (null: the
- * project has no live skill of that name, deleted or renamed since the automation was saved).
+ * project has no live skill of that name, deleted or renamed since the automation was saved). A built-in skill a team
+ * deleted and added back is found too: the deleted copy keeps its name for 30 days, so the new copy is `decision-log-2`
+ * while the automation still names `decision-log`. The project's own skill of exactly that name comes first.
  */
 export async function projectSkillBody(tx: OrgTx, projectId: string, name: string): Promise<string | null> {
+  const source = shippedSkills().find((s) => s.name === name)?.source ?? null
   const [doc] = await tx.named('automations.skill_text')<{ markdown: string }>`
     select markdown from spec_documents
-    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and name = ${name} and deleted_at is null
+    where org_id = ${tx.orgId} and project_id = ${projectId} and spec_id is null and kind = 'skill' and deleted_at is null
+      and (name = ${name} or (skill_source = ${source}::text and name = any(${`{${copyNames(name).join(',')}}`}::text[])))
+    order by (name = ${name}) desc
     limit 1`
   return doc ? bodyOfMarkdown(doc.markdown) : null
 }

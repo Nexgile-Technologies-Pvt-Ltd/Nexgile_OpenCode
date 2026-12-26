@@ -62,7 +62,9 @@ import {
   type HeaderDraft,
   type KnowledgeFileOption,
   type TriggerDraft,
+  type AutomationSkill,
   type TriggerField,
+  followedSkill,
   hostToAllow,
   isEmptyField,
   webhookIpAddress,
@@ -98,7 +100,7 @@ export interface AutomationFormProps {
   /** RPO-14: the branches the project's releases name; null when release branches are not offered (its kill switch). */
   releaseBranches?: readonly ReleaseBranch[] | null
   /** AUTO-1.3: the project's skills an agent prompt may follow (null while they are read, or when they could not be). */
-  skills?: readonly { name: string; title: string }[] | null
+  skills?: readonly AutomationSkill[] | null
   /** SYNC-5: the knowledge files an agent prompt may check against (null while they are read, or when they could not be). */
   knowledgeFiles?: readonly KnowledgeFileOption[] | null
   /** AUTO-1.3: the tool the server refused at Allow (the person it runs as may not make that write). */
@@ -368,6 +370,7 @@ export function AutomationForm(p: AutomationFormProps) {
   const uid = useId()
   const d = p.draft
   const off = !p.canManage || p.busy
+  const followed = followedSkill(p.draft.agentSkill, p.skills ?? [])
   const risky = off || !p.canSetRisky
   // what fires a schedule, a push or a bug names no spec or document, so an agent job on one is given its own
   const needs = draftJobNeeds(d)
@@ -522,11 +525,12 @@ export function AutomationForm(p: AutomationFormProps) {
             })()}
             <Select id={`${uid}-skill`} field="agentSkill" label={t('specs.automations.editor.agentSkill')} hint={t('specs.automations.editor.agentSkillHint')} value={d.agentSkill} disabled={off} error={problem('agentSkill')} onChange={(v) => set({ agentSkill: v })}>
               <option value="">{t('specs.automations.editor.agentSkillNone')}</option>
-              {d.agentSkill && !(p.skills ?? []).some((s) => s.name === d.agentSkill) && (
+              {d.agentSkill && !followed && (
                 <option value={d.agentSkill}>{p.skills == null ? d.agentSkill : t('specs.automations.editor.agentSkillMissing', { name: d.agentSkill })}</option>
               )}
               {(p.skills ?? []).map((s) => (
-                <option key={s.name} value={s.name}>{s.title && s.title !== s.name ? t('specs.automations.editor.agentSkillOption', { title: s.title, name: s.name }) : s.name}</option>
+                // the followed skill keeps the name the automation holds, also when its copy has another one
+                <option key={s.name} value={s === followed ? d.agentSkill : s.name}>{s.title && s.title !== s.name ? t('specs.automations.editor.agentSkillOption', { title: s.title, name: s.name }) : s.name}</option>
               ))}
             </Select>
             <Select
