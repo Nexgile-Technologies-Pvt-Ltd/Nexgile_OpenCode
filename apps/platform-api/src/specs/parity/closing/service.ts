@@ -32,10 +32,13 @@ import {
   type UpdateClosingPointBody,
 } from '@nexgile/platform-client'
 import { CLOSING_TEMPLATE_KINDS, CLOSING_TEXTS, nextDue, yearsLater, type ClosingTexts } from '@nexgile/spec-model/closing'
+import { planOf as nightOf } from '@nexgile/spec-model/job-plan'
 import { ApiError } from '../../../http/errors.ts'
 import { eventActor, recordSpecsEvent } from '../../activity.ts'
 import { readyAttachmentsOf } from '../../attachments.ts'
 import { allowedSpecsActions, effectiveRole, findLiveProject, heldActionsOn } from '../../authz.ts'
+import { jobsOf, mapOf } from '../../config-tables/jobs.ts'
+import { tablesOf } from '../../config-tables/store.ts'
 import { componentDefinitions, listComponents } from '../../design-docs/registry.ts'
 import { limitReached, type SpecsChangeActor, type SpecsContext } from '../../store.ts'
 import { writingStandardOf } from '../../templates.ts'
@@ -110,12 +113,12 @@ const fitted = (text: string | null | undefined, max: number) => chars((text ?? 
 // ---- the list ----
 
 /** What the old system's documents say in a form that is read: the sheets of the systems it talks to (DSI-3). */
-async function knownPoints(tx: OrgTx, plan: PlanRow, texts: ClosingTexts): Promise<PointRow[]> {
+async function knownPoints(tx: OrgTx, plan: PlanRow, texts: ClosingTexts, others: number): Promise<PointRow[]> {
   if (!plan.oldProjectId) return []
   const sheets = (await listComponents(tx, plan.oldProjectId, { integrations: true })).filter((c) => c.kind === 'integration')
   const seen = new Set<string>()
   const out: PointRow[] = []
-  for (const { name, documentId } of sheets.slice(0, CLOSING_LIMITS.points - CLOSING_TEMPLATE_KINDS.length)) {
+  for (const { name, documentId } of sheets.slice(0, CLOSING_LIMITS.points - CLOSING_TEMPLATE_KINDS.length - others)) {
     if (seen.has(name.toLowerCase())) continue
     seen.add(name.toLowerCase())
     const sheet = (await componentDefinitions(tx, plan.oldProjectId, name, { integrations: true })).find((d) => d.documentId === documentId)?.details
@@ -136,15 +139,38 @@ async function knownPoints(tx: OrgTx, plan: PlanRow, texts: ClosingTexts): Promi
   return out
 }
 
+/** Points that the night of the old system starts with; a night of more chains has one point for each plan. */
+const JOB_POINTS = 50
+
+/** The jobs of the old system's imported plans (DBR-6): a point for each chain, and one for the jobs that stand alone. */
+async function knownJobs(tx: OrgTx, plan: PlanRow): Promise<PointRow[]> {
+  if (!plan.oldProjectId) return []
+  const out: PointRow[] = []
+  for (const table of (await tablesOf(tx, plan.oldProjectId)).filter((t) => t.kind === 'jobs')) {
+    const { jobs, chains } = nightOf(await jobsOf(tx, table))
+    const alone = jobs.filter((job) => job.chain === null).map((job) => job.name)
+    const groups = [...chains.map((chain) => chain.jobs), alone].filter((names) => names.length > 0)
+    const map = await mapOf(tx, table)
+    for (const names of out.length + groups.length <= JOB_POINTS ? groups : [jobs.map((job) => job.name)]) {
+      if (out.length === JOB_POINTS) break
+      const some = names.length > 3 ? [...names.slice(0, 3), '…'] : names
+      const name = fitted(oneLine(`${table.name}: ${some.join(', ')}`), CLOSING_LIMITS.nameChars)
+      if (name) out.push(newPoint({ kind: 'job', madeBy: 'project', name, note: fitted(names.join(', '), CLOSING_LIMITS.noteChars), sources: map ? [{ documentId: map.id, quote: '' }] : [] }))
+    }
+  }
+  return out
+}
+
 /** Starts the list with the usual points, and what the old system's project knows. Pressed twice, it starts once. */
-export async function startClosing(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, opts: { sheets: boolean }): Promise<void> {
+export async function startClosing(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, planId: string, opts: { sheets: boolean; jobs: boolean }): Promise<void> {
   const plan = await planOf(tx, projectId, planId)
   const at = new Date(ctx.now())
   const closing = { id: Bun.randomUUIDv7(), projectId, planId: plan.id }
   if (!(await store.insertClosing(tx, closing, actor.userId, at))) return
   const texts = await textsOf(tx, projectId)
   const { old } = await viewerOf(tx, plan, { userId: actor.userId }, true)
-  const known = old && opts.sheets ? await knownPoints(tx, plan, texts) : []
+  const jobs = old && opts.jobs ? await knownJobs(tx, plan) : []
+  const known = old && opts.sheets ? [...jobs, ...(await knownPoints(tx, plan, texts, jobs.length))] : jobs
   const points = CLOSING_TEMPLATE_KINDS.flatMap((kind) => {
     const mine = known.filter((p) => p.kind === kind)
     return mine.length > 0 ? mine : [newPoint({ kind, madeBy: 'template', name: texts.points[kind].name })]

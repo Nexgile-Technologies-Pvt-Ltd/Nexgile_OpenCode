@@ -232,6 +232,29 @@ describe('the list', () => {
     expect(good(await call(P.newOnly, 'specs.closing.start', blind)).list.points.filter((x) => x.kind === 'interface').map((x) => x.madeBy)).toEqual(['template'])
   })
 
+  test('holds the jobs of the old project from its imported plan: a point for each chain, and one for the jobs that stand alone', async () => {
+    const p = await aPlan({ newOnly: true })
+    const plan = async (name: string, rows: string[][]) => {
+      const file = { name: 'night.csv', content: Buffer.from([['Job', 'Starts', 'Waits for jobs'], ...rows].map((r) => r.join(',')).join('\n')).toString('base64') }
+      const made = await w.call(P.owner, 'POST', `${org()}/spec-projects/${p.oldId}/config-tables`, { file, name, system: 'Control-M', key: ['job'], takenOn: today(), jobs: {} })
+      if (made.status >= 300) throw new Error(made.text.slice(0, 400))
+    }
+    await plan('Night of the Kassa', [['CLOSEALL', '22:00', ''], ['POSTING', '', 'CLOSEALL'], ['INTEREST', '', 'POSTING'], ['BACKUP', '', 'INTEREST'], ['CLEANLOG', '03:00', ''], ['STATS', '04:00', '']])
+    // 60 chains of two are too many points: one for the plan
+    await plan('Weekend', Array.from({ length: 60 }, (_, n) => [[`FIRST${n}`, '01:00', ''], [`THEN${n}`, '', `FIRST${n}`]]).flat())
+    const jobs = (points: readonly ClosingPoint[]) => points.filter((x) => x.kind === 'job').map((x) => [x.madeBy, x.name, x.note?.slice(0, 40)])
+    const list = (await start(p)).list
+    expect(jobs(list.points)).toEqual([
+      ['project', 'Night of the Kassa: CLOSEALL, POSTING, INTEREST, …', 'CLOSEALL, POSTING, INTEREST, BACKUP'],
+      ['project', 'Night of the Kassa: CLEANLOG, STATS', 'CLEANLOG, STATS'],
+      ['project', 'Weekend: FIRST0, THEN0, FIRST1, …', 'FIRST0, THEN0, FIRST1, THEN1, FIRST2, TH'],
+    ])
+    expect(list.points).toHaveLength(CLOSING_TEMPLATE_KINDS.length - 1 + 3)
+    // who does not see the old project starts with the usual point
+    const other = good(await w.call(P.editor, 'POST', `${org()}/spec-projects/${p.projectId}/parity`, { name: 'Shop again', old: { projectId: p.oldId, folderId: null }, new: { folderId: null } }) as Answer, 201) as unknown as { id: string }
+    expect(jobs(good(await call(P.newOnly, 'specs.closing.start', { ...p, planId: other.id })).list.points)).toEqual([['template', CLOSING_TEXTS.en.points.job.name, undefined]])
+  })
+
   test('points are added, changed and deleted; who changes an older version is refused', async () => {
     const p = await aList([])
     const added = good(await call(P.editor, 'specs.closing.addPoint', p, { ...KEEP, note: '  Paper too\nin the cellar ', ownerId: P.viewer.userId, details: { ...KEEP.details, otherSide: 'dropped' } }), 201).list.points[0]!

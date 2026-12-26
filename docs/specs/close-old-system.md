@@ -17,7 +17,8 @@ project's documents.
 
 What the old system's project already knows takes the place of the usual point: each of its
 [integration sheets](design-documents.md#integrations) becomes an interface with the other side, the contract and its end. An interface whose sheet names no
-contact says so.
+contact says so. Each chain of an imported [plan of batch jobs](batch-jobs.md) becomes a point with its jobs, and the jobs that
+stand alone share one; a plan with more than 50 chains is one point.
 
 A point has a name, a note and somebody who looks after it. Data that is kept also says **for how many years, why, where and who can read
 it**; an interface says who is on **the other side**. **What nobody knows yet** has a field of its own, so that a question is not lost in a note.

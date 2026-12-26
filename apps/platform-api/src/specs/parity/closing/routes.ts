@@ -11,6 +11,7 @@ import { orgScope } from '../../../authz/authorize.ts'
 import type { Handlers } from '../../../http/bind-routes.ts'
 import type { RequestContext } from '../../../http/context.ts'
 import type { AppDeps } from '../../../http/deps.ts'
+import { jobPlansOn } from '../../config-tables/jobs.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../../http.ts'
 import type { SpecsChangeActor, SpecsContext } from '../../store.ts'
 import { workItemsContext } from '../../work-items/routes.ts'
@@ -46,7 +47,12 @@ export function closingHandlers(deps: AppDeps): Handlers<R> {
     'specs.closing.start': {
       ...write,
       handle: (ctx, { params }) =>
-        change(ctx, params, (tx, sctx, actor) => service.startClosing(tx, sctx, actor, params.projectId, params.planId, { sheets: deps.flags.isEnabled('specs.integration_sheets', { orgId: params.orgId, userId: actor.userId }) })),
+        change(ctx, params, (tx, sctx, actor) =>
+          service.startClosing(tx, sctx, actor, params.projectId, params.planId, {
+            sheets: deps.flags.isEnabled('specs.integration_sheets', { orgId: params.orgId, userId: actor.userId }),
+            jobs: jobPlansOn(deps.flags, params.orgId, actor.userId),
+          }),
+        ),
     },
     'specs.closing.addPoint': { ...write, handle: (ctx, { params, body }) => change(ctx, params, (tx, sctx, actor) => service.addPoint(tx, sctx, actor, params.projectId, params.planId, body)) },
     'specs.closing.updatePoint': { ...write, handle: (ctx, { params, body }) => change(ctx, params, (tx, sctx, actor) => service.updatePoint(tx, sctx, actor, params.projectId, params.planId, params.pointId, body)) },

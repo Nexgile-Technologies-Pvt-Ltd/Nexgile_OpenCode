@@ -53,6 +53,13 @@ function offsetAt(ms: number, zone: string): number {
 /** What the clock in `zone` says at `ms`: `2027-03-28T01:30`. */
 export const localAt = (ms: number, zone: string): string => new Date(ms + offsetAt(ms, zone)).toISOString().slice(0, 16)
 
+/** The same with how far that clock is ahead of UTC: `2027-10-31T02:30+02:00`, for a night in which a time alone may come twice. */
+export function zonedAt(ms: number, zone: string): string {
+  const minutes = Math.round(offsetAt(ms, zone) / MINUTE)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${localAt(ms, zone)}${minutes < 0 ? '-' : '+'}${two(Math.trunc(Math.abs(minutes) / 60))}:${two(Math.abs(minutes) % 60)}`
+}
+
 /** Whether the clock in `zone` is changed between two moments, so that a time alone may not say which one it is. */
 export const clockChanges = (from: number, to: number, zone: string): boolean => offsetAt(from, zone) !== offsetAt(to, zone)
 

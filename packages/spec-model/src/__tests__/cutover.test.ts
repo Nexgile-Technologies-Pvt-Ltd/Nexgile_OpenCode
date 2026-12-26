@@ -1,6 +1,6 @@
 /** RPL-5: the times of a switch-over plan, also over the night of a clock change, its longest chain, and what a run has reached. */
 import { describe, expect, test } from 'bun:test'
-import { circleOf, clockChanges, cutoverFindings, forecastOf, instantOf, localAt, MINUTE, openBefore, partsOf, runOf, scheduleOf, toUndo, type CutoverEntryLike, type CutoverKind, type CutoverPlanLike, type CutoverStepLike } from '../cutover'
+import { circleOf, clockChanges, cutoverFindings, forecastOf, instantOf, localAt, MINUTE, openBefore, partsOf, runOf, scheduleOf, toUndo, zonedAt, type CutoverEntryLike, type CutoverKind, type CutoverPlanLike, type CutoverStepLike } from '../cutover'
 
 const step = (id: string, waitsFor: string[] = [], minutes = 10, over: Partial<CutoverStepLike> = {}): CutoverStepLike => ({ id, kind: 'work' as CutoverKind, startsAt: null, minutes, waitsFor, owned: true, undo: true, conditions: 0, ...over })
 const plan = (steps: CutoverStepLike[], over: Partial<CutoverPlanLike> = {}): CutoverPlanLike => ({ timeZone: 'Europe/Berlin', startsAt: '2027-05-01T22:00', endsAt: '2027-05-02T06:00', steps, ...over })
@@ -39,6 +39,11 @@ describe('the times', () => {
     expect(within('2027-03-28T01:00Z', '2027-03-28T04:00Z')).toBe(false)
     expect(within('2027-03-27T20:00Z', '2027-03-28T04:00Z', 'Asia/Kolkata')).toBe(false)
     expect(within('2027-03-27T20:00Z', '2027-03-27T20:00Z')).toBe(false)
+  })
+
+  test('a time with its distance from UTC tells the two half past twos of the night in October apart', () => {
+    expect(['2027-10-31T00:30Z', '2027-10-31T01:15Z'].map((t) => zonedAt(at(t), 'Europe/Berlin'))).toEqual(['2027-10-31T02:30+02:00', '2027-10-31T02:15+01:00'])
+    expect(['Asia/Kolkata', 'America/St_Johns', 'UTC'].map((zone) => zonedAt(at('2027-01-10T12:00Z'), zone))).toEqual(['2027-01-10T17:30+05:30', '2027-01-10T08:30-03:30', '2027-01-10T12:00+00:00'])
   })
 
   test('a length is days, hours and minutes, and days only from two on', () => {

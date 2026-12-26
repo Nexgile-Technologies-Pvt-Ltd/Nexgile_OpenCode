@@ -10,7 +10,7 @@
 import type { OrgTx } from '@nexgile/db'
 import type { CutoverProposedStep } from '@nexgile/platform-client'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
-import { circleOf, localAt, MINUTE, scheduleOf, type CutoverPlanLike } from '@nexgile/spec-model/cutover'
+import { circleOf, clockChanges, localAt, MINUTE, scheduleOf, zonedAt, type CutoverPlanLike } from '@nexgile/spec-model/cutover'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
 import { CUTOVER_FLAG, planJson, propose } from '../../specs/cutover/plans.ts'
 import { modelOf } from '../../specs/cutover/record.ts'
@@ -102,11 +102,14 @@ export const proposeCutoverTool = defineSpecsTool('propose_cutover', async (deps
   const own = modelOf(plan)
   const schedule = scheduleOf(steps ? withProposed(own, steps) : own)
   const spareMinutes = Math.round((schedule.windowEnd - schedule.end) / MINUTE)
-  const ends = localAt(schedule.end, plan.timeZone)
+  // in the night in which the clock is changed a step may "end" before it starts, so each time says its distance from UTC
+  const changes = clockChanges(schedule.start, Math.max(schedule.windowEnd, schedule.end), plan.timeZone)
+  const timeAt = (ms: number) => (changes ? zonedAt : localAt)(ms, plan.timeZone)
+  const ends = timeAt(schedule.end)
   const number = new Map(plan.steps.map((s, i) => [s.id, i + 1]))
   const listed = plan.steps.map((s, i) => {
     const at = schedule.steps.get(s.id)!
-    return { n: i + 1, name: s.name, kind: s.kind, startsAt: localAt(at.start, plan.timeZone), endsAt: localAt(at.end, plan.timeZone), waitsFor: s.waitsFor.map((id) => number.get(id)!), owner: s.owner?.name ?? null }
+    return { n: i + 1, name: s.name, kind: s.kind, startsAt: timeAt(at.start), endsAt: timeAt(at.end), waitsFor: s.waitsFor.map((id) => number.get(id)!), owner: s.owner?.name ?? null }
   })
   const url = `${projectUrl(deps, place.org.slug, key)}/switch-over?plan=${plan.id}`
   const fits = spareMinutes >= 0 ? `${spareMinutes} minutes are left in the window` : `that is ${-spareMinutes} minutes longer than the window`
@@ -114,6 +117,7 @@ export const proposeCutoverTool = defineSpecsTool('propose_cutover', async (deps
     steps
       ? `Proposed ${steps.length} step${steps.length === 1 ? '' : 's'}. With them the last step ends at ${ends}: ${fits}. Nothing is in the plan until a person accepts it: ${url}`
       : `The plan as it is: ${plan.steps.length} step${plan.steps.length === 1 ? '' : 's'}${plan.steps.length > 0 ? `; the last one ends at ${ends}: ${fits}` : ''}.${plan.proposal ? ` A proposal of ${plan.proposal.steps.length} steps waits for a person.` : ''} ${url}`,
+    ...(changes ? ['The clock is changed in this night, so each time stands with its distance from UTC.'] : []),
     `<untrusted_cutover plan="${untrustedAttr(plan.name)}" window="${plan.startsAt} to ${plan.endsAt}" time_zone="${untrustedAttr(plan.timeZone)}">`,
     ...(listed.length === 0
       ? ['No steps yet.']
