@@ -624,8 +624,11 @@ export interface SkillChatOptions {
   store?: SkillProjectStore
   /** WI-1: work items the project has beyond the fixture's, such as those an earlier chat created (`chat.workItems`). */
   workItems?: readonly ExtractedWorkItem[]
-  /** BRN-1.2: the code index of the fixture's repository, as `get_code_index_status` answers (default `ready`). */
-  codeIndex?: 'ready' | 'indexing'
+  /**
+   * BRN-1.2: the code index of the fixture's repository, as `get_code_index_status` answers (default `ready`);
+   * `other_failed`: it is ready, and a second repository that cannot be checked out is connected too.
+   */
+  codeIndex?: 'ready' | 'indexing' | 'other_failed'
   /** RPL-4: the day each folder of the fixture's repository was last changed (`get_code_coverage` with `lastChanged`). */
   lastChanged?: Readonly<Record<string, string>>
   /** KB-4: the chat's moment now (`list_done_work_items` without `to`; today's date in the prompt); default `SKILL_CHAT_NOW`. */
@@ -2774,7 +2777,8 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           lastError: null,
           indexedAt: indexing ? null : STAMP,
         }))
-        return { project: projectOut(), ready: indexed.length > 0 && !indexing, paused: false, cached: false, repositories: indexed }
+        const failed = options.codeIndex === 'other_failed' ? [{ ...indexed[0]!, repositoryId: fixtureId(fixture.folder, 'other-repository'), fullName: `${fixture.org.slug}/not-checked-out`, state: 'error' as const, filesIndexed: 0, filesTotal: 0, commit: null, lastError: { code: 'no_checkout', message: 'The repository is not checked out on the runner yet.' }, indexedAt: null }] : []
+        return { project: projectOut(), ready: indexed.length > 0 && !indexing && failed.length === 0, paused: false, cached: false, repositories: [...indexed, ...failed] }
       }
       // FB-3: the fixture's feedback inbox (feedback/feedback.json), read as the server's tools answer it
       case 'list_feedback_themes': {

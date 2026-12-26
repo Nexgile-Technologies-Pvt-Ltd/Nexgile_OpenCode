@@ -161,7 +161,7 @@ describe('the shipped rubrics', () => {
 
   it("Link design to code's rubric as written (BRN-3.3): 8 criteria, 18 points, 14 to pass, three Musts, one for the judge, a second run", () => {
     const rubric = parseSkillRubric(readFileSync(join(RUBRICS_DIR, 'link-design-to-code.rubric.md'), 'utf8'));
-    expect(rubric).toMatchObject({ skill: 'builtin/link-design-to-code', version: 3, points: 18, pass: 14, title: 'Rubric: Link design to code (BRN-3.3, #714)' });
+    expect(rubric).toMatchObject({ skill: 'builtin/link-design-to-code', version: 4, points: 18, pass: 14, title: 'Rubric: Link design to code (BRN-3.3, #714)' });
     expect(rubric.criteria.map((c) => c.n)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(rubric.criteria.filter((c) => c.must).map((c) => c.n)).toEqual([2, 3, 4]);
     expect(RUBRIC_CHECKS['builtin/link-design-to-code']!.judged).toEqual([8]);

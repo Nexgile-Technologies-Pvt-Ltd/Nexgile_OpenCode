@@ -410,7 +410,8 @@ system design document or a feature document to the code that implements it, as 
 1. It reads the document and its links: the links people wrote are kept, and no path one of them points at is
    suggested again.
 2. It checks the [code index](../cloud/code-index.md) with `get_code_index_status`, and stops with the reason when no
-   repository is connected or one is still indexing.
+   repository is connected or none is indexed. When only some are, it goes on with those and names the others at the
+   end, with the reason.
 3. For each part the document names (a module, a service, a function of its interface, a module it is used by), it
    finds the folder and the main files that implement it in the repository's checkout: not every file of the folder
    (no helper the document does not name, no `index.ts` that only re-exports, no generated code), a test only from a

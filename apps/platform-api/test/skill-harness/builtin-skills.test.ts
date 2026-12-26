@@ -5121,7 +5121,7 @@ const LINK_SUMMARY = [
 const linkReads: SkillModelStep = { calls: [call('read_spec_document', { document: billingDoc.id }), call('get_code_index_status', { project: 'BIL' })] }
 const linkScript = (edits: ReturnType<typeof call>[] = Object.values(LINK_EDITS), summary = LINK_SUMMARY): SkillModelStep[][] => [[linkReads, { calls: edits }, { text: summary }]]
 
-async function runLink(script = linkScript(), fixture: SkillFixture = billing, options: { contextDocumentId?: string | null; codeIndex?: 'ready' | 'indexing' } = {}): Promise<SkillChat> {
+async function runLink(script = linkScript(), fixture: SkillFixture = billing, options: { contextDocumentId?: string | null; codeIndex?: 'ready' | 'indexing' | 'other_failed' } = {}): Promise<SkillChat> {
   const chat = startSkillChat({ fixture, contextDocumentId: options.contextDocumentId === undefined ? billingDoc.id : options.contextDocumentId, ...(options.codeIndex ? { codeIndex: options.codeIndex } : {}) })
   await chat.ask(LINK_QUESTION, scriptedSkillModel(script), { chosen: 'link-design-to-code' })
   return chat
@@ -5209,6 +5209,17 @@ describe('Link design to code (BRN-3.3)', () => {
       expect(refusedCalls(chat.turns)).toEqual([])
       expect([chat.turns[0]!.card, chat.turns[0]!.suggestions, chat.turns[0]!.comments, chat.turns[0]!.proposals]).toEqual([null, [], [], []])
     }
+  })
+
+  test('one repository that cannot be read does not keep it from the others: it links what is ready, and names the one that is not', async () => {
+    const chat = await runLink(linkScript(undefined, `${LINK_SUMMARY}\nacme-dev/not-checked-out could not be read (no_checkout), so nothing is linked there.`), billing, { codeIndex: 'other_failed' })
+    expect(chat.turns[0]!.calls[1]!.result).toMatchObject({ ready: false, repositories: [{ fullName: 'acme-dev/billing-demo', state: 'ready' }, { state: 'error', lastError: { code: 'no_checkout' } }] })
+    expect(refusedCalls(chat.turns)).toEqual([])
+    expect(chat.turns[0]!.suggestions).toHaveLength(3)
+    // what the model is told: to stop only when nothing can be read
+    const told = chat.turns[0]!.prompt.replace(/\s+/g, ' ')
+    expect(told).toContain('**None of them ready:** stop and suggest nothing.')
+    expect(told).toContain('**Some ready and some not:** go on with the ones that are ready')
   })
 
   test('on the Billing document: every call is accepted, and once accepted the links are the folder and main files, each ok; the link a person wrote is kept', async () => {

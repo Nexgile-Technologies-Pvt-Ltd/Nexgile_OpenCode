@@ -2,7 +2,7 @@
 name: link-design-to-code
 description: "Use when the person asks to link a design, system design or feature document to the code that implements it, or presses Link to code with agent: checks the code is indexed, finds the folders and main files of each part the document names, and suggests code links next to them or in its code section, never removing a link."
 category: design
-version: 3
+version: 4
 ---
 
 # Link design to code
@@ -21,10 +21,11 @@ Then list the parts it names: the headings, the items of its interface, the modu
 
 ## 2. Check the code can be read
 
-Call `get_code_index_status` with the project. When `ready` is false, stop, suggest nothing, and say why in a few lines, as its text says:
+Call `get_code_index_status` with the project. `ready` is true only when every connected repository can be read. When it is false, look at each repository:
 
-- **No repository connected:** a project admin connects one under **Settings**, **Repositories** (give the link the tool gives).
-- **A repository not ready:** name each one that is still indexing, not indexed, failed or removed, and say to ask again once it is indexed.
+- **No repository connected:** stop and suggest nothing. A project admin connects one under **Settings**, **Repositories** (give the link the tool gives).
+- **None of them ready:** stop and suggest nothing. Name each one that is still indexing, not indexed, failed or removed, and say to ask again once it is indexed.
+- **Some ready and some not:** go on with the ones that are ready, also when the tool's text says that work on the whole codebase waits: links are for the parts whose code you can read. Suggest no link into the others. Name them at the end with the reason the tool gives, and say of a part without code that it was not found in the repositories you could read, not that it has none.
 
 ## 3. Find the code of each part
 
