@@ -39,12 +39,13 @@ Thumbs.db
 # CI/CD
 .github/
 
-# Tests
-**/*.test.ts
-**/*.spec.ts
+# Tests. A folder `tests` in a package's `src` is part of the program (Studio's saved tests): its tests are in `__tests__`
 **/tests/
+!**/src/**/tests/
 **/test/
 **/__tests__/
+**/*.test.ts
+**/*.spec.ts
 
 # Top-level docs (not resource docs used by server). LICENSE, NOTICE and TRADEMARK.md stay: every image
 # carries them (plan section 9).

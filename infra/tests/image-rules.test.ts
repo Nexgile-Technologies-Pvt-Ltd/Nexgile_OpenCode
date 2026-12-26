@@ -16,7 +16,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { workspaceManifests } from '../dockerfile-rules.ts'
-import { checkBudget, dockerfileProblems, entryFolders, inspectProblems, labelPairs, platformOf, readImageList, ROOT, sourceCopyProblems, SOURCE_URL, workspaceFoldersLoadedBy, type InspectedImage } from '../image-rules.ts'
+import { checkBudget, dockerfileProblems, entryFolders, importsLeftOut, inspectProblems, labelPairs, leftOutBy, platformOf, readImageList, ROOT, sourceCopyProblems, SOURCE_URL, workspaceFoldersLoadedBy, type InspectedImage } from '../image-rules.ts'
 import { sumLayerSizes } from '../runner/check-image-size.ts'
 
 const images = readImageList()
@@ -78,6 +78,17 @@ describe('the Dockerfile of each image', () => {
     expect(sourceCopyProblems(api.replace('COPY packages/curry/src packages/curry/src\n', ''), 'apps/platform-api')).toEqual(['apps/platform-api loads packages/curry, but the final stage does not copy packages/curry/src'])
     // A COPY in an earlier stage does not reach the final image.
     expect(sourceCopyProblems(`FROM x AS a\nCOPY packages/db/src packages/db/src\nFROM y\n`, 'packages/db')).toContain('packages/db loads packages/db, but the final stage does not copy packages/db/src')
+  })
+
+  test('.dockerignore leaves out tests only, and no file that a program of an image imports', () => {
+    const ignore = readFileSync(join(ROOT, '.dockerignore'), 'utf8')
+    const programs = ['apps/platform-api', 'apps/cloud-runner', 'packages/agent-runtime']
+    const folders = [...new Set(programs.flatMap((p) => [p, ...workspaceFoldersLoadedBy(p)]))]
+    expect(importsLeftOut(folders, ignore)).toEqual([])
+    const isOut = leftOutBy(ignore)
+    expect(['apps/platform-api/src/studio/tests/threads.ts', 'apps/platform-api/src/http/__tests__/app.test.ts', 'apps/platform-api/src/config.test.ts', 'apps/platform-api/test/helpers/db.ts', 'infra/tests/image-rules.test.ts', 'docs/agents/runtime.md', 'docs/agents/expressions.md', 'node_modules/x/index.js'].map(isOut)).toEqual([false, true, true, true, true, true, false, true])
+    // What broke the image on main: Studio keeps its saved tests in a folder called tests, and the service stopped at its first import.
+    expect(importsLeftOut(['apps/platform-api'], ignore.replace('!**/src/**/tests/\n', ''))).toContain('apps/platform-api/src/main.ts imports apps/platform-api/src/studio/tests/threads.ts, which .dockerignore leaves out')
   })
 
   test('SHP-1: the image of the agent Runtime copies the sources of every workspace package that the program loads', () => {

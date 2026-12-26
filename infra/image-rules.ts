@@ -8,7 +8,7 @@
  *   revision (the one CI built, when NEXGILE_IMAGE_REVISION is set), and no larger than its budget.
  */
 import { existsSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { join, posix, resolve } from 'node:path'
 import { manifestProblems, parseDockerfile, safetyProblems, workspaceManifests, type Instruction } from './dockerfile-rules.ts'
 import { compareSize, formatBytes, readRecord } from './runner/check-image-size.ts'
 
@@ -148,6 +148,41 @@ export function entryFolders(folder: string, root = ROOT): string[] {
     if (first && !first.includes('*') && !first.includes('.')) out.add(first)
   }
   return [...out].sort()
+}
+
+/** What a `.dockerignore` leaves out of the build: the last pattern that names the file, or a folder it is in, decides, as BuildKit reads it. */
+export function leftOutBy(ignore: string): (path: string) => boolean {
+  const rules = ignore
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l !== '' && !l.startsWith('#'))
+    .map((l) => {
+      const pattern = l.replace(/^!/, '').replace(/^\/+|\/+$/g, '')
+      const source = pattern.replace(/\*\*\/|\*\*|\*|\?|[.+^${}()|[\]\\]/g, (m) => (m === '**/' ? '(?:.*/)?' : m === '**' ? '.*' : m === '*' ? '[^/]*' : m === '?' ? '[^/]' : `\\${m}`))
+      return { isBack: l.startsWith('!'), names: new RegExp(`^${source}(?:/|$)`) }
+    })
+  return (path) => {
+    const rule = rules.findLast(({ names }) => names.test(path))
+    return rule !== undefined && !rule.isBack
+  }
+}
+
+/** Files that a program of the image imports and that the `.dockerignore` leaves out: it stops at its first import then. */
+export function importsLeftOut(folders: readonly string[], ignore: string, root = ROOT): string[] {
+  const isOut = leftOutBy(ignore)
+  const [ts, tsx] = [new Bun.Transpiler({ loader: 'ts' }), new Bun.Transpiler({ loader: 'tsx' })]
+  const missing = new Set<string>()
+  for (const folder of folders) {
+    for (const file of new Bun.Glob(`${folder}/src/**/*.{ts,tsx}`).scanSync({ cwd: root, onlyFiles: true })) {
+      if (isOut(file)) continue
+      for (const { path } of (file.endsWith('x') ? tsx : ts).scanImports(readFileSync(join(root, file), 'utf8').replace(/^#!.*/, ''))) {
+        if (!path.startsWith('.')) continue
+        const target = posix.join(posix.dirname(file), path)
+        if (existsSync(join(root, target)) && isOut(target)) missing.add(`${file} imports ${target}, which .dockerignore leaves out`)
+      }
+    }
+  }
+  return [...missing].sort()
 }
 
 /**
