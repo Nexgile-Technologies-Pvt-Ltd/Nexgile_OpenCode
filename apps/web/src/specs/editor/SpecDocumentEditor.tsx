@@ -17,7 +17,8 @@
  *   how much of it reaches a chat (`SteeringPromptNotice`).
  * - Access lost (`denied`: the project archived, the person removed, the spec deleted) gives no rights here. When the
  *   person had edits the server never got, the page stays on the document, read-only, with "Copy my unsent text",
- *   and reads the project again only once they dismiss it (so the page does not turn to "Page not found" first).
+ *   and reads the project again only once they dismiss it (so the page does not turn to "Page not found" first;
+ *   `onUnsent` tells it, because it hears of a deletion from the project's events too).
  * - A document shared with the person (EDT-7, `shared`): `allowed` is what the share gives; only the panels and
  *   actions made for it show, and nothing of the project is read (its checks, links, members and events answer 404).
  * - A guest (SGN-2.2, `guest` with `shared`) has rather less: the comments and the text. No versions, suggestions,
@@ -131,6 +132,8 @@ export interface SpecDocumentEditorProps {
    * project's `allowed` again, so the modes follow the new role and not only the socket's read-only.
    */
   onRightsChanged?: () => void
+  /** True while the editor holds words of this person that the server does not have (`unsent-hold.ts`). */
+  onUnsent?: (unsent: boolean) => void
   /** EDT-7: the document is shared with this person (see the header). */
   shared?: boolean
   /** SGN-2.2: the person is a guest of the organisation (with `shared`; see the header). */
@@ -154,7 +157,7 @@ const SELECTION_TEXT_MAX = 20_000
 const NO_RIGHTS: readonly string[] = []
 
 export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
-  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, shared = false, guest = false, part = false, agentLabel, mentionPeople, projectEvents = false, above, instead } = props
+  const { orgId, projectId, allowed: projectAllowed, specId, document: documentInfo, approvedAt, approvedBy = [], user, orgSlug, projectKey, onRightsChanged, onUnsent, shared = false, guest = false, part = false, agentLabel, mentionPeople, projectEvents = false, above, instead } = props
   const { t, i18n } = useTranslation()
   const collab = useCollabDocument({ orgId, documentId: documentInfo.id, kind: documentInfo.kind, userId: user.id })
   const denied = collab.status === 'denied'
@@ -234,6 +237,15 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
     heldReload.current = false
     rightsChanged.current?.()
   }, [holdReload])
+
+  // typed and not sent, or refused by the server and offered to copy: the page does not let the document go
+  const holdsUnsent = unsent !== null || (!denied && collab.pending > 0)
+  const tellUnsent = useRef(onUnsent)
+  tellUnsent.current = onUnsent
+  useEffect(() => {
+    tellUnsent.current?.(holdsUnsent)
+  }, [holdsUnsent])
+  useEffect(() => () => tellUnsent.current?.(false), [])
 
   const announce = useCallback((text: string) => {
     // the same words twice in a row are still read: clear first

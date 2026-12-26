@@ -26,6 +26,7 @@ import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useOpenAtText } from '../editor/open-at-text'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
+import { useUnsentHold } from '../editor/unsent-hold'
 import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { PointsOfDocument } from '../open-points/PointsOfDocument'
@@ -77,6 +78,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
   const { session } = useSession()
   const [doc, setDoc] = useState<Loaded<ProjectDocumentSummary>>({ status: 'loading' })
   const round = useRef(0)
+  const hold = useUnsentHold()
 
   const load = useCallback(
     async (quiet: boolean) => {
@@ -88,15 +90,18 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
         const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: kind === 'feature' ? { kind, retired: 'include' } : kind ? { kind } : {} })
         if (mine !== round.current) return
         const found = list.items.find(item => item.name === name)
-        setDoc(found ? { status: 'ready', value: found } : { status: 'notFound' })
+        if (!found) return hold.leave('document', () => setDoc({ status: 'notFound' }))
+        hold.stay('document')
+        setDoc({ status: 'ready', value: found })
       } catch (error) {
         if (mine !== round.current) return
         // a quiet read that fails keeps what is shown
         if (quiet && specsProblem(error).retryable) return
-        setDoc(specsProblem(error).gone ? { status: 'notFound' } : { status: 'error', error })
+        if (specsProblem(error).gone) hold.leave('document', () => setDoc({ status: 'notFound' }))
+        else setDoc({ status: 'error', error })
       }
     },
-    [client, name, org.orgId, project.id, tab],
+    [client, hold, name, org.orgId, project.id, tab],
   )
 
   useEffect(() => {
@@ -183,6 +188,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
                 onRightsChanged?.()
                 void load(true)
               }}
+              onUnsent={hold.onUnsent}
             />
           )}
         </div>

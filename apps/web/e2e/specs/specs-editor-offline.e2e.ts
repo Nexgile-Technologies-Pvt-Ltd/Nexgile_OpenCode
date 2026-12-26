@@ -13,13 +13,15 @@
  *   person it is stored; another person signing in in that browser removes the first one's offline copies.
  * - #1116: a paragraph somebody removed while the person typed in it offline: the banner offers those words, and the rest
  *   is stored.
+ * - #1120: a spec or a feature that somebody deletes while the person types in it offline: the page stays, offers those
+ *   words, and is "Page not found" once the person let them go.
  */
 import type { Page } from '@playwright/test'
 import { stack } from '../support/stack.ts'
 import { en } from '../support/session-checks.ts'
 import { signInAs } from '../support/people.ts'
 import { OFFLINE_ERRORS } from '../support/guards.ts'
-import { addProjectMember, expect, test } from './support/specs-fixtures.ts'
+import { addProjectMember, clientOf, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 import { holds } from '../support/waits.ts'
 import { caretAtEndOf, collabStatus, databases, editorContent, editorSpec, offlineCopySaved, openDocument, seedDocument, storedMarkdown, untilStored } from './support/spec-editor.ts'
 
@@ -176,6 +178,46 @@ test('AC13: demoted to Commenter while offline with unsent edits: Copy my unsent
   await banner.locator('[data-dismiss-unsent]').click()
   await expect(banner).toHaveCount(0)
 })
+
+for (const what of ['spec', 'feature'] as const) {
+  test(`a ${what} deleted by somebody else while a person types offline: the page stays with their words until they let it go`, async ({ browser, specsTeam }) => {
+    const team = await specsTeam(browser, [{ email: EDITOR, orgRole: 'editor' }])
+    const target = await editorSpec(team, { [EDITOR]: 'editor' })
+    const client = clientOf(team)
+    const orgId = team.orgId
+    const person = team.people[EDITOR]!
+    const editor = person.page
+    person.consoleGuard.allow(OFFLINE_ERRORS)
+    // the page reads what is gone once more
+    person.consoleGuard.allow(/status of 404/)
+    if (what === 'spec') await openDocument(editor, team, target, 'requirements')
+    else {
+      await client.call('specs.projectDocs.create', { params: { orgId, projectId: target.project.id }, body: { kind: 'feature', title: 'Parcels', name: 'parcels' } })
+      await openShown(editor, team, `${specsPaths.project(team.orgSlug, target.project.key)}/features/parcels`, editorContent(editor))
+      await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'synced')
+    }
+    await editorContent(editor).click()
+    await editor.keyboard.press('Control+End')
+    await person.context.setOffline(true)
+    await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'offline')
+    await editor.keyboard.type(' WORDS-NOBODY-ELSE-HAS')
+    if (what === 'spec') await client.call('specs.specs.delete', { params: { orgId, specId: target.spec.id } })
+    else {
+      const { items } = await client.call('specs.projectDocs.list', { params: { orgId, projectId: target.project.id }, query: { kind: 'feature' } })
+      await client.call('specs.projectDocs.delete', { params: { orgId, documentId: items.find((d) => d.name === 'parcels')!.id } })
+    }
+    await person.context.setOffline(false)
+
+    const banner = editor.locator('[data-unsent-banner="noAccess"]')
+    await expect(banner).toBeVisible({ timeout: BACK_WITHIN })
+    await expect(banner).toContainText(en('specs.editor.status.unsentNoAccess'))
+    await expect(editorContent(editor)).toContainText('WORDS-NOBODY-ELSE-HAS')
+    const notFound = editor.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })
+    await holds(() => notFound.count(), 0, 2_000, 'the page with the words')
+    await banner.locator('[data-dismiss-unsent]').click()
+    await expect(notFound).toBeVisible()
+  })
+}
 
 /** What the person was shown once the page found out that its session is gone (`sessionEnded`). */
 interface SessionEndSeen {

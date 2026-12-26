@@ -66,6 +66,7 @@ import { flowWords, phaseOf, TYPE_KEYS, workflowState } from '../phase'
 import { specsProblem } from '../specs-errors'
 import { toTop, useCurrentTabInSight, useOpenAtText } from './open-at-text'
 import { SpecDocumentEditor } from './SpecDocumentEditor'
+import { useUnsentHold } from './unsent-hold'
 // every tab, button and bar of a document
 import './document-parts'
 
@@ -120,6 +121,7 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   const [doc, setDoc] = useState<Loaded<SpecDocument>>({ status: 'loading' })
   const specRound = useRef(0)
   const documentRound = useRef(0)
+  const hold = useUnsentHold()
 
   const loadSpec = useCallback(async (quiet: boolean) => {
     const mine = ++specRound.current
@@ -129,15 +131,17 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
       if (mine !== specRound.current) return
       const own = moveOn.current
       moveOn.current = false
+      hold.stay('spec')
       setShownKind((shown) => shownDocumentKind(shown, value, own))
       setSpec({ status: 'ready', value })
     } catch (error) {
       if (mine !== specRound.current) return
       // A quiet read that fails keeps what is shown
       if (quiet && specsProblem(error).retryable) return
-      setSpec(specsProblem(error).gone ? { status: 'notFound' } : { status: 'error', error })
+      if (specsProblem(error).gone) hold.leave('spec', () => setSpec({ status: 'notFound' }))
+      else setSpec({ status: 'error', error })
     }
-  }, [client, org.orgId, project.id, specSlug])
+  }, [client, hold, org.orgId, project.id, specSlug])
 
   useEffect(() => {
     void loadSpec(false)
@@ -177,17 +181,24 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   /** The person pressed **+ API contract** while the approved design keeps it from being added: the page says so. */
   const [sayLocked, setSayLocked] = useState(false)
   const contractsRound = useRef(0)
+  const openContract = useRef(contractId)
+  openContract.current = contractId
   const loadContracts = useCallback(async () => {
     if (!specId) return
     const mine = ++contractsRound.current
     try {
       const value = await client.call('specs.contracts.list', { params: { orgId: org.orgId, specId } })
-      if (mine === contractsRound.current) setContracts({ status: 'ready', value })
+      if (mine !== contractsRound.current) return
+      const show = () => setContracts({ status: 'ready', value })
+      const open = openContract.current
+      if (open !== null && !value.items.some((c) => c.id === open)) return hold.leave('contract', show)
+      hold.stay('contract')
+      show()
     } catch (error) {
       // what is shown stays; the next event of the project, or Retry on a contract's page, reads them again
       if (mine === contractsRound.current) setContracts((now) => (now.status === 'ready' ? now : { status: 'error', error }))
     }
-  }, [client, org.orgId, specId])
+  }, [client, hold, org.orgId, specId])
   useEffect(() => {
     void loadContracts()
   }, [loadContracts])
@@ -223,6 +234,12 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
   const addLocked = contractsOn && !part && projectAllows(project, 'document.edit')
     && contracts.status === 'ready' && !contracts.value.mayEdit
     && approvals?.status === 'ready' && approvals.value.phases.some(p => p.phase === 'design' && p.state === 'approved')
+  // the room refused: read the spec again as well, which may be gone for this person while the project is not. The events
+  // of the project say so too, but a stream that is not there at that moment (another network, too many tabs) does not
+  const rightsChanged = () => {
+    onRightsChanged?.()
+    void loadSpec(true)
+  }
   const [acted, setActed] = useState(0)
   const afterApproval = useCallback((own: boolean) => {
     if (own) moveOn.current = true
@@ -445,7 +462,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                             approvedAt: ready.workflow.approvals.design?.approvedAt ?? null,
                             approvedBy,
                             user: { id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' },
-                            onRightsChanged,
+                            onRightsChanged: rightsChanged,
+                            onUnsent: hold.onUnsent,
                             part,
                           }}
                           onChanged={keepContract}
@@ -477,7 +495,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, cl
                           approvedBy={approvedBy}
                           part={part}
                           user={{ id: session.user.id, name: session.user.displayName ?? session.user.email ?? '' }}
-                          onRightsChanged={onRightsChanged}
+                          onRightsChanged={rightsChanged}
+                          onUnsent={hold.onUnsent}
                         />
                         <DocumentSignatures key={`signatures-${doc.value.id}`} client={client} orgId={org.orgId} documentId={doc.value.id} refreshKey={`${eventsSeen}:${acted}`} />
                       </div>
