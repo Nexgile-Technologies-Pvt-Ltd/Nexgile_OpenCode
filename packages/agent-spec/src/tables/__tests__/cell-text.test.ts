@@ -146,6 +146,30 @@ describe('a condition', () => {
     expect(cell('> 5', text)).toBe('> 5')
   })
 
+  test('quotation marks count where a value begins with them: elsewhere they are inches, and two values stay two', () => {
+    expect(cell('12" pipe, 19" rack', text)).toEqual(['12" pipe', '19" rack'])
+    expect(cell('12"; 19"; 24"', text)).toEqual(['12"', '19"', '24"'])
+    expect(cell('not (12" pipe, 19" rack)', text)).toEqual({ expr: `not one_of(\${input.x}, '12" pipe', '19" rack')` })
+    // what is typed in quotation marks is written without them, and means the same
+    expect(writeCondition('x', cell('"12"" pipe", "19"" rack"', text) as Cell, text)).toBe('12" pipe, 19" rack')
+    expect(cell('„a, b“, c, “d; e”', text)).toEqual(['a, b', 'c', 'd; e'])
+    expect(cell('a, "b; c", d', text)).toEqual(['a', 'b; c', 'd'])
+    // one that is never closed is a sign like others
+    expect(cell('„a, b', text)).toEqual(['„a', 'b'])
+    expect(cell('"a, b', text)).toEqual(['"a', 'b'])
+    // a reference in quotation marks is a text, also beside others
+    expect(cell('"${input.y}", b', text)).toEqual(['${input.y}', 'b'])
+    expect(readCondition('x', '"${input.y}" == "b"', text)).toEqual({ ok: true, cell: { expr: '"${input.y}" == "b"' } })
+  })
+
+  test('a blank that keeps a line together is one like others, and in quotation marks it is itself', () => {
+    expect(cell('5\u00a0000,00', euro, GERMAN)).toBe('5000.00')
+    expect(cell('Zone\u00a01', text)).toBe('Zone 1')
+    expect(cell('"Zone\u00a01"', text)).toBe('Zone\u00a01')
+    expect(writeCondition('x', 'Zone\u00a01', text)).toBe('"Zone\u00a01"')
+    expect(value('["Zone\u00a01"]', { type: 'array', items: text })).toEqual(['Zone\u00a01'])
+  })
+
   test('an expression is one with a reference in it, or behind "expr:"', () => {
     expect(cell('${input.x} > 3 and ${input.x} != 7', whole)).toEqual({ expr: '${input.x} > 3 and ${input.x} != 7' })
     expect(cell('expr: true', whole)).toEqual({ expr: 'true' })
@@ -211,6 +235,22 @@ describe('what is written is read again as the same', () => {
     expect(writeCondition('x', { at_least: '1000', less: '5000' }, euro)).toBe('>= 1000 and < 5000')
     expect(writeCondition('x', { expr: 'not one_of(${input.x}, "DE", "AT")' }, text)).toBe('not (DE, AT)')
     expect(writeCondition('x', { expr: '${input.y} != "DE"' }, text)).toBe('${input.y} != "DE"')
+  })
+
+  test('random values and lists of them, out of the signs that mean something', () => {
+    const signs = ['DE', ' ', ',', ';', '"', "'", '(', ')', 'not ', 'any', '-', '>', '=', '!=', '5', '1.234', '\n', '${', '}', 'expr:', '“', '”', '„', '..', ' to ', '[', ']', '\\', '\u00a0', '*']
+    let seed = 7
+    const random = (max: number) => (seed = (seed * 48_271) % 2_147_483_647) % max
+    const one = () => Array.from({ length: 1 + random(4) }, () => signs[random(signs.length)]!).join('')
+    const list: DataSchema = { type: 'array', items: text }
+    for (let i = 0; i < 5_000; i++) {
+      const values = [...new Set(Array.from({ length: 1 + random(3) }, one))]
+      const wanted = values.length === 1 ? values[0]! : values
+      const written = writeCondition('x', wanted, text)
+      expect([written, readCondition('x', written, text)]).toEqual([written, { ok: true, cell: wanted }])
+      const result = writeResult(values, list)
+      expect([result, readResult(result, list)]).toEqual([result, { ok: true, value: values }])
+    }
   })
 
   test('results', () => {

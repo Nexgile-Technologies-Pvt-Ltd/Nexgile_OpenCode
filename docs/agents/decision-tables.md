@@ -58,6 +58,7 @@ can stand in it: a text, one of a few values, an amount, a whole number, a day, 
 - **A formula stays a text.** `=1+1` from a spreadsheet is the text `=1+1`. Nothing calculates it, here or in a run.
 - A result that is a list is written with commas between its values. A text with a comma in it stands in quotation marks:
   `ann, "Lee, Jo"`.
+- **Quotation marks count at the beginning of a value.** In `12" pipe, 19" rack` they stand for inches, and there are two values.
 
 ## Two ways to read a table
 

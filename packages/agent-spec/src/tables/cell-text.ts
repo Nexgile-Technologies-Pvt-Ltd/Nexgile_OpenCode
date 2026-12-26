@@ -118,15 +118,29 @@ function writeScalar(value: Scalar, schema: DataSchema): string {
 
 // --- Several values ---------------------------------------------------------------------------------------------------------------------
 
-/** Cuts a text at one of the signs, but not inside quotation marks. Empty pieces are left out. */
+/** The marks that end a text in quotation marks, by the one that begins it. */
+const CLOSING: Readonly<Record<string, string>> = { '"': '"', '“': '“”', '„': '“”' }
+
+/**
+ * Cuts a text at one of the signs, but not inside quotation marks. They count where a value begins with one that is closed later: in
+ * `12" pipe, 19" rack` they stand for inches, and there are two values. Empty pieces are left out.
+ */
 function pieces(text: string, isCut: (sign: string, next: string) => boolean): string[] {
   const all = ['']
-  let isOpen = false
+  let closing = ''
   for (let at = 0; at < text.length; at++) {
-    const sign = text[at]!
-    if (sign === '"') isOpen = !isOpen
-    if (!isOpen && isCut(sign, text[at + 1] ?? '')) all.push('')
-    else all[all.length - 1] += sign
+    const [sign, next] = [text[at]!, text[at + 1] ?? '']
+    if (closing === '' && isCut(sign, next)) {
+      all.push('')
+      continue
+    }
+    if (closing === '"' && sign === '"' && next === '"') all[all.length - 1] += text[at++]!
+    else if (closing.includes(sign)) closing = ''
+    else if (closing === '' && /(?:^|[,;\n])\s*$/.test(all.at(-1)!)) {
+      const marks = CLOSING[sign] ?? ''
+      if ([...marks].some((mark) => text.includes(mark, at + 1))) closing = marks
+    }
+    all[all.length - 1] += sign
   }
   return all.map((piece) => piece.trim()).filter((piece) => piece !== '')
 }
@@ -141,18 +155,21 @@ function listOf(text: string, schema: DataSchema): string[] {
 
 // --- Conditions -------------------------------------------------------------------------------------------------------------------------
 
+/** A blank that keeps a line together is a blank like others, but in quotation marks every sign counts. */
+const plainOf = (text: string): string => text.replaceAll(/"(?:[^"]|"")*"|\u00a0/g, (one) => (one === '\u00a0' ? ' ' : one)).trim()
+
 const ANY = new Set(['any', '*', '-', '–', '—'])
 const NOT = /^not\s*\(([\s\S]*)\)$/i
 const NOT_EQUAL = /^(?:!=|<>|≠)\s*([\s\S]+)$/
 
 /** A condition of a row. An empty cell is a mistake until the person says "any". */
 export function readCondition(name: string, text: string, schema: DataSchema, { writing = {} }: ReadCellOptions = {}): ReadCondition {
-  const plain = text.replaceAll('\u00a0', ' ').trim()
+  const plain = plainOf(text)
   if (plain === '') return wrong('Write a condition, or "any" when this input can be anything.', 'empty')
   if (ANY.has(plain.toLowerCase())) return { ok: true, cell: null }
   const formula = /^expr:\s*([\s\S]*)$/i.exec(plain)
   if (formula) return formula[1] === '' ? wrong('Write an expression after "expr:".') : { ok: true, cell: { expr: formula[1]! } }
-  if (plain.includes('${') && !QUOTED.test(plain)) return { ok: true, cell: { expr: plain } }
+  if (plain.includes('${') && listOf(plain, schema).some((piece) => piece.includes('${') && !QUOTED.test(piece))) return { ok: true, cell: { expr: plain } }
   if (schema.type === 'array' || schema.type === 'object') return wrong(`Only an expression can ask about a ${schema.type === 'array' ? 'list' : 'group of fields'}, such as "${schema.type === 'array' ? `contains(\${input.${name}}, 'x')` : `\${input.${name}.field} == 'x'`}".`)
 
   const except = NOT.exec(plain)?.[1] ?? NOT_EQUAL.exec(plain)?.[1]
@@ -272,13 +289,17 @@ export function writeCondition(name: string, cell: Cell | null | undefined, sche
     if ('expr' in cell) return exceptOf(name, cell.expr, schema) ?? (cell.expr.includes('${') ? cell.expr : `expr: ${cell.expr}`)
     return ENDS.flatMap(([end, sign]) => (cell[end] === undefined ? [] : [`${sign} ${writeScalar(cell[end], schema)}`])).join(' and ')
   }
-  const write = (value: Scalar): string => {
-    const plain = writeScalar(value, schema)
-    if (typeof value !== 'string' || lineOf(schema)) return plain
-    const read = readCondition(name, plain, schema)
-    return read.ok && read.cell === value && !value.startsWith('"') ? plain : `"${value.replaceAll('"', '""')}"`
+  const isRead = (text: string, as: Cell): boolean => {
+    const read = readCondition(name, text, schema)
+    return read.ok && JSON.stringify(read.cell) === JSON.stringify(as)
   }
-  return Array.isArray(cell) ? cell.map(write).join(', ') : write(cell)
+  const isText = schema.type === 'string' && lineOf(schema) === null
+  const inQuotes = (value: Scalar): string => (typeof value === 'string' && isText ? `"${value.replaceAll('"', '""')}"` : writeScalar(value, schema))
+  const write = (value: Scalar): string => (isText && typeof value === 'string' && (value.startsWith('"') || !isRead(value, value)) ? inQuotes(value) : writeScalar(value, schema))
+  if (!Array.isArray(cell)) return write(cell)
+  const list = cell.map(write).join(', ')
+  // "!=" and "b;" are only themselves, and at the beginning or in the middle of a list they mean something for all of it
+  return !isText || cell.length < 2 || isRead(list, cell) ? list : cell.map(inQuotes).join(', ')
 }
 
 /** `not one_of(${input.country}, 'DE', 'AT')` is `not (DE, AT)`. Null for every other expression. */
@@ -289,29 +310,30 @@ function exceptOf(name: string, text: string, schema: DataSchema): string | null
   const isInput = (one: Expr | undefined) => one?.kind === 'reference' && writeReference(one.reference) === `\${input.${name}}`
   const values = expr.kind === 'compare' && expr.op === '!=' && isInput(expr.left) ? [expr.right] : expr.kind === 'not' && expr.of.kind === 'call' && expr.of.name === 'one_of' && isInput(expr.of.args[0]) ? expr.of.args.slice(1) : null
   if (!values) return null
-  const cells = values.flatMap((one) => (one.kind === 'literal' ? [writeCondition(name, one.type === 'whole' && schema.type === 'integer' ? Number(one.value) : one.value, schema)] : []))
+  const cells = values.flatMap((one) => (one.kind === 'literal' ? [one.type === 'whole' && schema.type === 'integer' ? Number(one.value) : one.value] : []))
   if (cells.length < values.length) return null
-  return cells.length === 1 ? `!= ${cells[0]}` : `not (${cells.join(', ')})`
+  return cells.length === 1 ? `!= ${writeCondition(name, cells[0]!, schema)}` : `not (${writeCondition(name, cells, schema)})`
 }
 
 // --- Results ----------------------------------------------------------------------------------------------------------------------------
 
 /** What a row gives for one field. An empty cell gives nothing. A text with `${…}` in it takes the values of the case. */
 export function readResult(text: string, schema: DataSchema, { writing = {} }: ReadCellOptions = {}): ReadResult {
-  const plain = text.replaceAll('\u00a0', ' ').trim()
+  const plain = plainOf(text)
   if (plain === '') return { ok: true, value: undefined }
   if (plain === 'null' && schema.nullable) return { ok: true, value: null }
-  if (schema.type === 'array') return readList(plain, schema, writing)
-  if (schema.type === 'object') return readJson(plain, 'a group of fields as JSON, such as { "name": "x" }')
-  if (plain.includes('${')) return { ok: true, value: plain }
+  if (schema.type === 'array') return readList(plain, text.trim(), schema, writing)
+  if (schema.type === 'object') return readJson(text.trim(), 'a group of fields as JSON, such as { "name": "x" }')
+  if (plain.includes('${')) return { ok: true, value: text.trim() }
   // the whole cell is the text: a comma or a sign in it means nothing
   if (schema.type === 'string' && lineOf(schema) === null && !schema.enum) return fitting(unprotected(text.trim()), schema)
   return readValue(plain, schema, writing)
 }
 
-function readList(text: string, schema: ListData, writing: Partial<Writing>): ReadResult {
-  if (/^[[{]/.test(text)) {
-    const read = readJson(text, 'a list as JSON, such as ["a", "b"]')
+/** `json`: the text with every sign as it was typed. */
+function readList(text: string, json: string, schema: ListData, writing: Partial<Writing>): ReadResult {
+  if (/^[[{]/.test(json)) {
+    const read = readJson(json, 'a list as JSON, such as ["a", "b"]')
     if (read.ok) return read
   }
   if (schema.items.type === 'object' || schema.items.type === 'array') return wrong('Write this list as JSON, such as [{ "name": "x" }].')
