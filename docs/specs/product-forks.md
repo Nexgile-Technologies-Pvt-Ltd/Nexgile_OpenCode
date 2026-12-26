@@ -65,6 +65,7 @@ The agent gets the rules of the feature and the lines that are different, and no
 the product does and what the fork does, with the lines of both. Its answers stand in the table:
 
 - **Different**, "Refunds from 100 euros instead of 50": a rule of the feature with its number, when it is about one.
+- Where both sides changed something, each difference says who made it: the fork, or the product since.
 - **The code is written differently and does the same** counts as **Same**.
 - When it could not read a feature, the cell says why, and the next start reads it again.
 - Text that looks like a password or a key is taken out before the agent sees the code. No line of code is kept with the result.

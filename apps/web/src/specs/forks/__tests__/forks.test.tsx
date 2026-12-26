@@ -150,6 +150,16 @@ describe('the evidence of a cell', () => {
     // the agent's answer comes first, the places are closed below it
     expect(html).toContain('<details')
   })
+  test('where both changed something, each difference says who made it; elsewhere the first line says it for all', () => {
+    const findings = [found({ title: 'Lower limit', cause: 'fork' }), found({ title: 'Blocked customers', kind: 'missing', cause: 'base', fork: { text: null, code: folder } }), found({ title: 'Retries', cause: 'both' }), found({ title: 'A mail', cause: null })]
+    const both = shown(detail({ cell: cell({ verdict: 'different', cause: 'both', state: 'done', findings: 4 }), findings }))
+    expect([...both.matchAll(/data-fork-cause="(\w+)">([^<]*)</g)].map((m) => [m[1], m[2]])).toEqual([
+      ['fork', en('specs.forks.cause.differentFork')],
+      ['base', en('specs.forks.cause.missingBase')],
+      ['both', en('specs.forks.cause.differentBoth')],
+    ])
+    expect(shown(detail({ findings }))).not.toContain('data-fork-cause')
+  })
   test('without an answer the places are open; more than fit are counted; the root of a repository is a place', () => {
     const html = shown(detail({ cell: cell({ verdict: 'missing', cause: 'base' }), places: [{ kind: 'missing', cause: 'base', base: side('src/cards/card.ts', null, null), fork: { folder: '', url: null } }], morePlaces: 12 }))
     expect(html).not.toContain('<details')

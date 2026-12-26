@@ -1,5 +1,5 @@
 /** RPO-15: the words of **Forks**, which rows of its table are shown, and what its two forms hold. Apart from React and requests. */
-import { AGENT_JOB_ERRORS, FORK_LIMITS, type ForkCause, type ForkCell, type ForkError, type ForkRefusal, type ForkRow, type ForkCellDetail, type ForkSuggestion, type ForkSuggestRefusal, type ForkVerdict, type ProductFork, type ProductForks, type SetForksBody } from '@nexgile/platform-client'
+import { AGENT_JOB_ERRORS, FORK_LIMITS, type ForkCause, type ForkCell, type ForkError, type ForkFinding, type ForkRefusal, type ForkRow, type ForkCellDetail, type ForkSuggestion, type ForkSuggestRefusal, type ForkVerdict, type ProductFork, type ProductForks, type SetForksBody } from '@nexgile/platform-client'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { agentProblem } from '../agent/model'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
@@ -27,6 +27,12 @@ const CAUSES: Readonly<Partial<Record<ForkVerdict, Record<ForkCause, string>>>> 
   missing: { fork: 'specs.forks.cause.missingFork', base: 'specs.forks.cause.missingBase', both: 'specs.forks.cause.missingBoth' },
   only: { fork: 'specs.forks.cause.onlyFork', base: 'specs.forks.cause.onlyBase', both: 'specs.forks.cause.differentBoth' },
 }
+const causeOf = (verdict: ForkVerdict, cause: ForkCause | null): Words[] => {
+  const key = cause === null ? undefined : CAUSES[verdict]?.[cause]
+  return key ? [{ key }] : []
+}
+/** Who made a difference that the agent found, where the cell can only say that both changed something. */
+export const findingNotes = ({ kind, cause }: Pick<ForkFinding, 'kind' | 'cause'>, cell: Pick<ForkCell, 'cause'>): Words[] => (cell.cause === 'both' ? causeOf(kind, cause) : [])
 /** Code that one side has not at all, but with lines that stand elsewhere there, is different; who made it so did not change it. */
 function kindOf({ verdict, files }: Pick<ForkCell, 'verdict' | 'files'>): ForkVerdict {
   if (verdict !== 'different' || files.same + files.changed > 0 || (files.missing > 0) === (files.only > 0)) return verdict
@@ -41,9 +47,8 @@ const tooMany = ({ files }: Pick<ForkCell, 'files'>): Words =>
 /** What stands below the word of a cell: who changed it, why nothing can be said, and whether the agent has read it. */
 export function notesOf(c: ForkCell): Words[] {
   if (c.rewritten) return [{ key: 'specs.forks.rewritten' }]
-  const cause = c.cause === null ? undefined : CAUSES[kindOf(c)]?.[c.cause]
   return [
-    ...(cause ? [{ key: cause }] : []),
+    ...causeOf(kindOf(c), c.cause),
     ...(c.reason === 'too_many_files' ? [tooMany(c)] : c.reason === 'no_code' ? [{ key: 'specs.forks.reason.noCode' }] : []),
     ...(c.state === null || c.state === 'done' ? [] : [{ key: STATES[c.state] }]),
   ]

@@ -11,7 +11,7 @@ import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { shortSha } from '../design-docs/links-model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { VerdictBadge } from './ForksTable'
-import { codeWords, forksProblem, hasSuggestions, notesOf, type ForksPlace } from './model'
+import { codeWords, findingNotes, forksProblem, hasSuggestions, notesOf, type ForksPlace } from './model'
 import { Suggest, SuggestHelp, type SuggestProps } from './Suggest'
 
 /** Lines of a file, or the folder that a file would be in, opened at the commit that was compared. */
@@ -41,6 +41,7 @@ function Finding({ finding: f, at, ...suggest }: SuggestProps & { finding: ForkF
   return (
     <li className="flex min-w-0 flex-col gap-2 border-s-2 border-border ps-3" data-fork-finding={f.kind}>
       <h4 className="min-w-0 font-medium wrap-anywhere">{f.ref && <span className="font-mono text-foreground/70">{f.ref} </span>}<span dir="auto">{f.title}</span></h4>
+      {findingNotes(f, detail.cell).map((n) => <p key={n.key} className="min-w-0 text-foreground/70 wrap-anywhere" data-fork-cause={f.cause}>{t(n.key, n.values)}</p>)}
       <dl className="grid min-w-0 gap-3 sm:grid-cols-2">
         {sides.map((s) => (
           <div key={s.side} className="flex min-w-0 flex-col gap-1" data-fork-said={s.side}>
