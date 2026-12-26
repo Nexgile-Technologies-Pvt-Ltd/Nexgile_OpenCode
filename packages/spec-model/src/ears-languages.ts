@@ -319,7 +319,7 @@ const en: EarsLanguage = {
   checks: {
     vague: {
       // Some are part of a thing's name: a clean-up, a fast-forward merge, a many-to-many relation, a best-before date
-      speed: /\b(fast(?![- ]forward)|quick(?![- ]start\b)(ly)?|rapid(ly)?|slow(?![- ]query log)(ly)?|responsive|real[- ]time(?![- ]clock)|instant(?![- ]messag)(ly)?|immediately|promptly|timely|without (?:undue )?delay|in good time|as soon as possible|asap|(?:short|long) (?:time|timeout|period|while|delay))\b/i,
+      speed: /\b(fast(?![- ]forward)|quick(?![- ]start\b)(ly)?|rapid(ly)?|slow(?![- ]query log)(ly)?|responsive|real[- ]time(?![- ]clock)|(?<!\b(?:UTC|same|that|this|given|each) )instant(?! (?:of|in|at)\b)(?![- ]messag)(ly)?|immediately|promptly|timely|without (?:undue )?delay|in good time|as soon as possible|asap|(?:short|long) (?:time|timeout|period|while|delay))\b/i,
       usability: /\b(user[- ]friendly|easy|easily|simple|simply|intuitive(ly)?|seamless(ly)?|(?<!\b(?:shall|to|not) )clean(?![- ]?up\b)|nice|modern|clear (?:message|text|error|feedback|hint|explanation|wording))\b/i,
       suitability: /\b(appropriate(ly)?|adequate(ly)?|reasonable|reasonably|suitable|sufficient(ly)?|proper(ly)?|correct(ly)?|relevant|enough|useful|meaningful|important|usual|(?:un)?necessarily|unnecessary|as needed|as required|if necessary|(?:if|when|where) (?:possible|applicable)|as (?:applicable|appropriate)|as far as (?:possible|practicable|feasible|reasonable))\b/i,
       quality: /\b(robust|flexible|scalable|efficient(ly)?|reliable|secure(ly)?|optimal|optimi[sz]ed?|best(?![- ]before\b)|as [\w-]+ as possible|good(?! time\b)|high[- ]quality|highly available|maintainable|performs? well|state[- ]of[- ]the[- ]art)\b|(?<=\bshall )(?:improve|minimi[sz]e(?! the (?:window|dialog|panel|pane)\b)|maximi[sz]e(?! the (?:window|dialog|panel|pane)\b)|(?:try|attempt) to)\b/i,
@@ -371,7 +371,7 @@ const en: EarsLanguage = {
       },
       permissions: {
         when: /\b(admin|administrator|role|roles|permission|permissions|owner|authori[sz]ed|signed[- ]in|logged[- ]in|(?<!\bbank )account|private(?! (?:and business|or business|customers?|subscribers?|contracts?|persons?|people|individuals?|households?)\b)|access)\b/i,
-        covered: /\b(not (?:theirs|his|hers|their own|one's own)|(?:belongs?|belonging) to (?:another|someone else|somebody else)|(?:another|someone else's|somebody else's) (?:user|person|customer|member)'s|unauthori[sz]ed|not (signed|logged) in|without (the |a |an |any )?(?:[\w-]+ ){0,3}?(permissions?|access|right|rights|role)|(does|do) not have (the |a |an |any )?(?:[\w-]+ ){0,3}?(permissions?|access|right|rights|role)|who (is|are) not|forbidden|denied|deny|not allowed|lacks?|anonymous|guest)\b/i,
+        covered: /\b(not (?:theirs|his|hers|their own|one's own)|(?:any(?:one|body)|some(?:one|body)|users?|persons?|people|members?|customers?) (?:other than|except|besides)|signed[- ]out|logged[- ]out|(?:belongs?|belonging) to (?:another|someone else|somebody else)|(?:another|someone else's|somebody else's) (?:user|person|customer|member)'s|unauthori[sz]ed|not (signed|logged) in|without (the |a |an |any )?(?:[\w-]+ ){0,3}?(permissions?|access|right|rights|role)|(does|do) not have (the |a |an |any )?(?:[\w-]+ ){0,3}?(permissions?|access|right|rights|role)|who (is|are) not|forbidden|denied|deny|not allowed|lacks?|anonymous|guest)\b/i,
         suggestion: 'IF a user without <permission> attempts <action> THEN THE system SHALL <deny it and explain why>',
       },
       concurrency: {

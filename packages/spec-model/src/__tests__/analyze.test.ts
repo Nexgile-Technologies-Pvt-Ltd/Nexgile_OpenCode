@@ -38,6 +38,15 @@ describe('analyzeRequirements', () => {
     expect(vague('1. IF an order has more than {Most items} items THEN THE shop SHALL refuse the order')).toEqual(['Most']);
     expect(vague('1. IF most orders have more than {Most items} items THEN THE shop SHALL refuse the order\n\n   _Value: Most items: 60; DE: 80_')).toEqual(['most']);
   });
+  it('reads "UTC instant" as a point in time, and "anyone other than the author" as somebody without the right', () => {
+    const messages = (criterion: string) => analyzeRequirements(`### Requirement 1: Posts\n#### Acceptance Criteria\n${criterion}`).findings.map((f) => f.message);
+    expect(messages('1. WHEN a time is chosen THEN THE system SHALL store it as the equivalent UTC instant').filter((m) => m.includes('vague term'))).toEqual([]);
+    expect(messages('1. WHEN a time is chosen THEN THE system SHALL give an instant answer').filter((m) => m.includes('vague term "instant"'))).toHaveLength(1);
+    const noDenial = (criteria: string) => messages(criteria).filter((m) => m.includes('a user without permission'));
+    expect(noDenial('1. WHILE a post is private THE system SHALL show it')).toHaveLength(1);
+    for (const who of ['WHEN anyone other than the author asks for the post', 'IF a user other than the author asks for the post', 'IF a signed-out visitor asks for the post'])
+      expect(noDenial(`1. WHILE a post is private THE system SHALL show it\n2. ${who} THEN THE system SHALL answer "Post not found"`)).toEqual([]);
+  });
   const a = analyzeRequirements(DOC);
   const msgs = a.findings.map((f) => `${f.category}|${f.criterionId ?? f.requirementId ?? ''}|${f.message}`);
 
