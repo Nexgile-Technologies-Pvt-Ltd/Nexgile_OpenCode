@@ -72,6 +72,13 @@ export const DEFAULT_CONSOLE_ALLOW: ReadonlyArray<{ pattern: RegExp; where?: Reg
     reason: 'Firefox reports a lazily loaded module that a navigation cancelled as an uncaught error',
   },
   {
+    // The styles of such a module, which Vite loads before it: a navigation cuts them off too, and Vite rejects the
+    // import with its own error, which React logs. Styles that are really missing are reported by Chromium and WebKit
+    // as well (`Failed to load resource: …` with the status), and that stays caught. Only the app's own files.
+    pattern: /^(?:Error: )?Unable to preload CSS for https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?\/\S+\.css$/,
+    reason: 'Vite reports the styles of a lazily loaded module that a navigation cancelled as an error',
+  },
+  {
     // The same in WebKit: a navigation (the `signInNew` fixture opening its page again, a reload, a 401 sending the
     // tab to sign in) cancels the lazy imports still loading ("Load request cancelled") and WebKit rejects each with
     // "Importing a module script failed.". WebKit says nothing else about a cancelled load, and always logs the
@@ -171,10 +178,10 @@ export const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|ne
 
 /**
  * A project's event stream that the server refuses, because the project is archived or the person lost it: Firefox says
- * so in its own words, with the address in the sentence and without the status (the others log the 404). A test that
- * allows the 404 allows this too.
+ * so in its own words, with the address in the sentence and without the status (the others log the 403 or the 404). A
+ * test that allows one of these, or the address, allows this too.
  */
-export const EVENTS_REFUSED = /^\[JavaScript Error: "Firefox can.t establish a connection to the server at https?:\/\/[^"\s]+\/spec-projects\/[^/"\s]+\/events(\?[^"\s]*)?\." /
+const EVENTS_REFUSED = /^\[JavaScript Error: "Firefox can.t establish a connection to the server at (https?:\/\/[^"\s]+\/spec-projects\/[^/"\s]+\/events(?:\?[^"\s]*)?)\." /
 
 /**
  * React's note about an error an error boundary caught ("The above error occurred in the <X> component" or "in one of
@@ -202,6 +209,14 @@ interface RequestLike {
 
 export interface RequestSource {
   on(event: 'request', listener: (request: RequestLike) => void): unknown
+}
+
+const REFUSALS = ['403 (Forbidden)', '404 (Not Found)'].map(status => `Failed to load resource: the server responded with a status of ${status}`)
+
+/** What the other browsers would have logged for Firefox's sentence about a refused event stream, and its address. */
+function inOtherWords(text: string): string[] {
+  const address = EVENTS_REFUSED.exec(text)?.[1]
+  return address === undefined ? [] : [address, ...REFUSALS]
 }
 
 const matches = (pattern: Pattern, text: string): boolean => (typeof pattern === 'string' ? text.includes(pattern) : pattern.test(text))
@@ -243,7 +258,7 @@ export class ConsoleGuard {
   /** The problems no allowed pattern covers. */
   problems(): ConsoleProblem[] {
     const isAllowed = (p: ConsoleProblem) =>
-      this.allowed.some(a => matches(a, p.text) || (p.where !== undefined && matches(a, p.where)))
+      [p.text, ...(p.where === undefined ? [] : [p.where]), ...inOtherWords(p.text)].some(text => this.allowed.some(a => matches(a, text)))
       || this.allowedAt.some(a => a.pattern.test(p.text) && p.where !== undefined && a.where!.test(p.where))
     const isNote = (p: ConsoleProblem) => p.kind === 'console.error' && REACT_BOUNDARY_NOTE.test(p.text)
     // React's note goes with the error next to it: WebKit reports that error first, Firefox after the note

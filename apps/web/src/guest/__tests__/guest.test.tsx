@@ -10,7 +10,7 @@ import { isGuestsPage, projectKeyOfPath } from '../../shell/OrgRoute'
 import { guestSlugHere } from '../../shell/product-area'
 import type { SessionSnapshot } from '../../shell/session'
 import { en, render, textOf } from '../../specs/__tests__/fixtures'
-import { DocumentList } from '../GuestHomePage'
+import { DocumentList, GuestHomePage } from '../GuestHomePage'
 import { guestProblemKey, SharedAlready, takeGuestToken } from '../GuestInvitePage'
 import { GuestSigning, sendBackKeys } from '../GuestSigning'
 import { blockedKey, guestApprovalProblem, guestInviteRefusal, guestInviteTitleKey, lastDay, LIST_STATE_KEYS, splitDocuments } from '../model'
@@ -151,6 +151,13 @@ describe('the list', () => {
 
   test("a last day is that day in every zone west of Greenwich, in the person's language", () => {
     expect([lastDay('2027-03-23', 'en'), lastDay('2027-03-23', 'de'), lastDay('nonsense', 'en')]).toEqual(['March 23, 2027', '23. März 2027', 'nonsense'])
+  })
+
+  test('while the documents are read, the projects stand above the place where they come, so that none moves away under a press', () => {
+    const html = render(<GuestHomePage org={{ ...ACME, projects: [{ id: id(80), key: 'SHOP', name: 'Shop', role: 'editor', endsOn: '2027-03-23' }] }} />)
+    const [project, reading] = [html.indexOf('data-guest-project="SHOP"'), html.indexOf(en('web.guest.home.loading'))]
+    expect(project).toBeGreaterThan(0)
+    expect(reading).toBeGreaterThan(project)
   })
 })
 

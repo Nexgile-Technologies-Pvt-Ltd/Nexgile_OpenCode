@@ -29,6 +29,7 @@ import { platform } from '../../../shell/platform'
 import { shownText } from '../../editor/shown-text'
 import { useKnownSession } from '../../../shell/session'
 import type { AgentChat } from '@nexgile/platform-client'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { AskAgent } from './AskAgentPanel'
 import { ChatTabs } from './ChatHistory'
 import { DrawerGetStartedStrip } from './GetStarted'
@@ -264,8 +265,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
     question.current = node
     if (node || !was || typeof document === 'undefined' || document.activeElement !== was) return
     queueMicrotask(() => {
-      const now = document.activeElement
-      if (aside.current?.isConnected && (now === null || now === document.body || !now.isConnected)) aside.current.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
+      if (aside.current?.isConnected && isFocusLost()) aside.current.querySelector<HTMLElement>('[data-agent-drawer-title]')?.focus()
     })
   }, [])
   const titleId = useId()

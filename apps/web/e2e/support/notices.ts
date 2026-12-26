@@ -1,5 +1,5 @@
 /** The notices in the corner of the window (sonner). */
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 /**
  * Closes the messages that come while a test runs. One about another test of the same person covers the buttons of a phone, or those of the
@@ -7,6 +7,9 @@ import type { Page } from '@playwright/test'
  * focus alone.
  */
 export async function closeMessages(page: Page): Promise<void> {
+  const close = (message: Locator) =>
+    // One that goes by itself just now has no button any more: the test does not wait for it
+    message.locator('[data-close-button]').dispatchEvent('click', undefined, { timeout: 1_000 }).catch(() => {})
   // The next one can be there before this one is gone
-  await page.addLocatorHandler(page.locator('[data-sonner-toast]').first(), (message) => message.locator('[data-close-button]').dispatchEvent('click'), { noWaitAfter: true })
+  await page.addLocatorHandler(page.locator('[data-sonner-toast]').first(), close, { noWaitAfter: true })
 }

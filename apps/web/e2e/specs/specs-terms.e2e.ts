@@ -12,6 +12,7 @@
  *   it too; Terms turns the underlines off, also after a reload.
  * - Two meanings of one word in two documents stand side by side, and Use this meaning puts one on the list; the other
  *   document then has a hint.
+ * - By keyboard, Agree leads to the next term that waits, also when the news of the change arrives while its list is read.
  * - Corner cases: the longest word and other scripts, a term somebody else changed meanwhile, one deleted meanwhile, a
  *   double click on Save, the kill switch, 320 px and axe on each page.
  */
@@ -233,6 +234,36 @@ test('the list: add, refuse, change, define an organisation term for the project
     await editor.page.locator('[data-term-save="add"]').click()
     await expect(row(page, 'customer')).toContainText('Typed while it was deleted.')
   })
+})
+
+test('by keyboard: the news of the own change that arrives while the list is read does not take the focus from the next term', async ({ page, browser, specsTeam }) => {
+  const team = await specsTeam(browser, [])
+  const project = await createProject(team, { name: 'Words', key: 'WRN' })
+  for (const term of ['basket', 'courier']) await addTerm(team, project.id, { term, meaning: 'A word.', state: 'proposed' })
+  await openTerms(page, team, 'WRN')
+
+  // As on a slow computer: the page asks for the list once more for the news, before it has the list it reads after Agree
+  let asked = 0
+  let askedAgain = () => {}
+  const again = new Promise<void>((resolve) => (askedAgain = resolve))
+  let mayAnswerAgain = () => {}
+  const answered = new Promise<void>((resolve) => (mayAnswerAgain = resolve))
+  await page.route(`**/spec-projects/${project.id}/terms`, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    asked++
+    if (asked === 1) await again
+    else {
+      askedAgain()
+      await answered
+    }
+    await route.continue()
+  })
+  await page.locator('[data-term-agree="basket"]').press('Enter')
+  await expect(page.locator('[data-term-agree="courier"]')).toBeFocused()
+  await expect(row(page, 'basket')).toHaveAttribute('data-term-state', 'agreed')
+  mayAnswerAgain()
+  await holds(() => page.locator('[data-term-agree="courier"]').evaluate((el) => el === document.activeElement), true, 1500, 'the focus after the second answer')
+  expect(asked).toBeGreaterThanOrEqual(2)
 })
 
 test('a word not to use is a hint, Replace makes one suggestion, and accepting it changes the document', async ({ page, browser, specsTeam }) => {

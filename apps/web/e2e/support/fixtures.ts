@@ -41,6 +41,7 @@ import { DEEPSEEK_BASE_URL, DEEPSEEK_MODEL, startRealModelProxy, type RealModelP
 import { signAppJwt } from '../../../../infra/dev/fake-github/keys.ts'
 import type { LoggedRequest } from '../../../../infra/dev/fake-llm-front.ts'
 import { enterTest, leaveTest } from './alone.ts'
+import { withErrorsInWords } from './firefox.ts'
 import { ConsoleGuard, CspGuard, defaultAllowedOrigins, RequestGuard } from './guards.ts'
 import { rescueCutLoads } from './load.ts'
 import { recordOrg, REPO_ROOT, signedInRequestContext, signInAs, signInNew, STAGING_DIR } from './people.ts'
@@ -440,7 +441,7 @@ export async function startScriptedModel(respond: FakeResponder, options: Script
 
 export const test = base.extend<Fixtures, { browser: Browser }>({
   // NEXGILE_E2E_LATE_DRAWING: the web app on a slow computer (@nexgile/ui/late-drawing)
-  browser: [async ({ browser }, use) => use(withLateDrawing(browser, lateDrawing())), { scope: 'worker' }],
+  browser: [async ({ browser }, use) => use(withErrorsInWords(withLateDrawing(browser, lateDrawing()))), { scope: 'worker' }],
 
   machineShare: [async ({}, use, testInfo) => {
     const waited = await enterTest()

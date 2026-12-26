@@ -19,7 +19,7 @@ test('no page asks the body whether the focus is lost', async () => {
     files++
     const lines = (await Bun.file(join(SRC, file)).text()).split('\n')
     lines.forEach((line, i) => {
-      if (/activeElement\)? *[!=]==? *document\.body\b|\bdocument\.body *[!=]==? *document\.activeElement/.test(line)) asks.push(`${file}:${i + 1}`)
+      if (/[!=]==? *document\.body\b|\bdocument\.body *[!=]==?/.test(line)) asks.push(`${file}:${i + 1}`)
     })
   }
   expect(asks).toEqual([])

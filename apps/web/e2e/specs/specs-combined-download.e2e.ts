@@ -16,7 +16,6 @@ import { readFileSync } from 'node:fs'
 import type { Download, Page } from '@playwright/test'
 import { marked } from 'marked'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { EVENTS_REFUSED } from '../support/guards.ts'
 import { signedInRequestContext } from '../support/people.ts'
 import { newRequestContext, platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
@@ -235,8 +234,7 @@ test('corner cases: slow, double click, keyboard, refusals, a project archived m
   consoleGuard.allow(combinedRoute)
   // once the project is archived, the open Design page's own reads (the list, the event stream, whether to offer
   // the drift check) get 404 too; the stream reconnects with `?lastEventId=` once it has had an event (#814)
-  consoleGuard.allow(/\/spec-projects\/[^/]+\/(design-documents|events|code-drift-offer|code-imports|new-code)(\?|$)|\/spec-projects\/by-key\/CE$/)
-  consoleGuard.allow(EVENTS_REFUSED)
+  consoleGuard.allow(/\/spec-projects\/[^/]+\/(design-documents|design-components|events|code-drift-offer|code-imports|new-code)(\?|$)|\/spec-projects\/by-key\/CE$/)
   const team = await specsTeam(browser, [])
   const project = await createProject(team, { name: 'Edge', key: 'CE', visibility: 'private' })
   await designDocs(team, project.id)

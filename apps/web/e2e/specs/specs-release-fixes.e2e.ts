@@ -179,7 +179,7 @@ test('a new release says that the repository has no branch, tag or commit of the
   await expect(missing).toHaveText(en('specs.releases.form.branchMissing'))
   await expectNoSeriousViolations(page)
   await name.fill(repo.main)
-  await expect(missing).toBeHidden()
+  await expect(missing).toBeEmpty()
   await page.locator('[data-release-ref-type]').selectOption('tag')
   await name.fill('v1.0')
   await expect(missing).toHaveCount(0)
@@ -189,7 +189,7 @@ test('a new release says that the repository has no branch, tag or commit of the
   await name.fill('deadbeefdeadbeef')
   await expect(code).toHaveText(en('specs.releases.form.commitMissing'))
   await name.fill((await repo.push(repo.main, { 'src/a.ts': 'export {}\n' }, 'A commit')).slice(0, 12))
-  await expect(code).toBeHidden()
+  await expect(code).toBeEmpty()
 })
 
 test('RPO-14: a fix on a release branch is listed once until main has it; the box in the automation form; a work item; not needed and open again; the branch deleted', async ({ browser, specsTeam, fakeGithub }) => {

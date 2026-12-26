@@ -96,6 +96,8 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
   /** Raised after each change: the meanings are compared with the list, so they are read again. */
   const [changes, setChanges] = useState(0)
   const round = useRef(0)
+  /** The question whose answer is on the page. The list that a change reads again is drawn also when the news of the change asked once more meanwhile. */
+  const drawn = useRef(0)
   /** Others changed the list while a term was being edited: read when its form closes. */
   const missed = useRef(false)
   const formHeading = useRef<HTMLHeadingElement>(null)
@@ -107,7 +109,10 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     const mine = ++round.current
     try {
       const list = scope === 'organisation' ? await client.call('specs.orgTerms.list', { params: { orgId } }) : await client.call('specs.terms.list', { params: { orgId, projectId } })
-      if (mine === round.current) setState({ status: 'ready', list })
+      if (mine > drawn.current) {
+        drawn.current = mine
+        setState({ status: 'ready', list })
+      }
       return list
     } catch (error) {
       if (mine === round.current) setState((before) => (before.status === 'ready' ? before : { status: 'error', error }))
@@ -115,6 +120,8 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
     }
   }, [client, orgId, projectId, scope])
   useEffect(() => {
+    // no answer about the other list
+    drawn.current = round.current
     setState({ status: 'loading' })
     void load()
   }, [load])

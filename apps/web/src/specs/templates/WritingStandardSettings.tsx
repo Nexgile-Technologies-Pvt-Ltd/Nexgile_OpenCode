@@ -21,7 +21,8 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { REQUIREMENT_ID_STYLES, SPEC_LANGUAGES, type SpecProjectDetail, type WritingStandard } from '@nexgile/platform-client'
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
-import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { LOCKED, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { saveSettings } from '../../settings/merge-settings'
 import { useFlag } from '../../shell/flags'
 import { rememberStandard } from '../checks/id-style'
@@ -79,10 +80,9 @@ export function WritingStandardSettings({
   useEffect(() => {
     if (!refocus || busy) return
     setRefocus(false)
-    const active = document.activeElement
-    const lost = active === null || active === document.body || (sectionRef.current?.contains(active) === true && (active as HTMLButtonElement).disabled === true)
-    if (!lost) return
-    const target = saveRef.current && !saveRef.current.disabled ? saveRef.current : sectionRef.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')
+    // a button that is locked keeps the focus, and counts as lost
+    if (!isFocusLost()) return
+    const target = saveRef.current?.matches(LOCKED) === false ? saveRef.current : sectionRef.current?.querySelector<HTMLInputElement>('input[type="radio"]:checked')
     target?.focus()
   }, [refocus, busy])
 

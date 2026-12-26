@@ -74,9 +74,10 @@ export function GuestHomePage({ org, client = platform }: { org: GuestOrg; clien
         <h1 ref={heading} tabIndex={-1} className="break-words text-title font-semibold outline-none">{t('web.guest.home.title')}</h1>
         <p className="text-label-sm text-foreground/70">{t('web.guest.home.description', { org: org.name })}</p>
       </div>
+      {/* known at once: what is still being read stands below, or a project would move away under a press */}
+      {(org.projects?.length ?? 0) > 0 && <ProjectList items={org.projects!} org={org} />}
       {list.status === 'loading' && <SkeletonRows rows={3} label={t('web.guest.home.loading')} />}
       {list.status === 'error' && <SpecsProblemNotice problem={specsProblem(list.error)} onRetry={() => void load()} />}
-      {(org.projects?.length ?? 0) > 0 && <ProjectList items={org.projects!} org={org} />}
       {list.status === 'ready' && list.items.length === 0 && !org.projects?.length && questions.length === 0 && (
         <div data-guest-empty="">
           <Notice tone="info">{t('web.guest.home.empty', { org: org.name })}</Notice>

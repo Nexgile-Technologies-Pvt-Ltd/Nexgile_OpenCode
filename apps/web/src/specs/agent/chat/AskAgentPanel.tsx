@@ -46,6 +46,7 @@ import { useTranslation } from 'react-i18next'
 import { ArrowUp, Bot, ChevronDown, Info, Paperclip } from 'lucide-react'
 import { AGENT_CHAT_LIMITS, externalUrlHost, testCaseKey, type AgentChat, type AgentChatCitation, type AgentChatDelivery, type AgentChatMessage, type AgentChatModelChoice, type AgentChatProposal, type MentionTargetKind, type PlatformClient, type SkillCategoryName } from '@nexgile/platform-client'
 import { agentChatProposalLinks } from '@nexgile/shared/specs/agent-chat-prompt'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatNumber } from '../../../format'
 import { useFlag } from '../../../shell/flags'
 import { MentionPickerDialog, type MentionPerson } from '../../design-docs/MentionPicker'
@@ -1606,8 +1607,7 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
           return
         }
         setSaid(t(ACTION_SAID[action], { title }))
-        const now = document.activeElement
-        if (view?.isConnected && (now === null || now === document.body || !now.isConnected)) view.querySelector<HTMLElement>('[data-chat-new]')?.focus()
+        if (view?.isConnected && isFocusLost()) view.querySelector<HTMLElement>('[data-chat-new]')?.focus()
       })
     },
     [store, t, clearActionProblem, showActionProblem],

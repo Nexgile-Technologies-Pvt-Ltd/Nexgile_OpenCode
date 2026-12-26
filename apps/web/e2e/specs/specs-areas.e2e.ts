@@ -15,7 +15,6 @@
  */
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
-import { EVENTS_REFUSED } from '../support/guards.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { goToProjectTab, projectTabs } from './support/project-tabs.ts'
@@ -60,7 +59,6 @@ test('the Owner gives a member the part Shipping; they find no trace of Pricing,
   const base = specsPaths.project(team.orgSlug, 'SHOP')
   // what is not theirs answers 404, and the browser logs it
   supplier.consoleGuard.allow(/status of 404/)
-  supplier.consoleGuard.allow(EVENTS_REFUSED)
   supplier.consoleGuard.allow(/WebSocket/)
 
   // Settings › Parts, empty; the dialog by keyboard
