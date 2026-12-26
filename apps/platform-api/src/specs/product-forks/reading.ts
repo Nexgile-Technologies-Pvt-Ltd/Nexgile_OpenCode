@@ -33,6 +33,7 @@ import { PRODUCT_FORKS_FLAG, said, type ForkEvents } from './events.ts'
 import { signOfRules, toldRules } from './fitting.ts'
 import { beforeReader, pairReader, sideAt } from './look.ts'
 import { lockForks, readCell, readCells, readComparison, readComparisons, readForks, writeCell, writeComparison, type CellRow, type ComparisonRow, type StoredFinding, type WholeCell } from './store.ts'
+import { usesOfChanged } from './uses.ts'
 
 export const FORK_DIFFERENCE_KIND = 'fork_difference'
 export const FORK_READ_JOB = 'specs.forks.read'
@@ -183,10 +184,21 @@ async function readDifferences(env: ForkReadEnv, { orgId, userId }: { orgId: str
 /** What the agent reads of the files of a cell; `cut`: a file without text, or one that is too long to read, differs too. */
 export async function differencesOfCell(pairs: readonly ReadPair[], cell: Pick<WholeCell, 'files'>, before: ReadBefore | null): Promise<Pick<ForkContext, 'files' | 'pairs' | 'cut'>> {
   const readable = pairs.filter((p) => !p.unread)
-  const changed = await changesOf(differencesWith(readable.filter((p) => !p.file.other), readable.filter((p) => p.file.other)).changed, before, readable.length)
+  const different = differencesWith(readable.filter((p) => !p.file.other), readable.filter((p) => p.file.other)).changed
+  const changed = await changesOf(different, before, readable.length)
   const mask = (line: string) => line[0]! + redactSecretsInText(line.slice(1))
   return {
-    files: changed.map(({ file, difference, changers }) => ({ base: file.base, fork: file.fork, cause: file.cause, hunks: difference.hunks.map((h, i) => ({ lines: h.lines.map(mask), numbers: h.numbers, ...(changers ? { changers: changers[i]! } : {}) })) })),
+    files: changed.map(({ file, difference, changers }, at) => {
+      const { pair } = different[at]!
+      const uses = pair.before && pair.after ? usesOfChanged(pair.before, pair.after, difference.hunks) : []
+      return {
+        base: file.base,
+        fork: file.fork,
+        cause: file.cause,
+        hunks: difference.hunks.map((h, i) => ({ lines: h.lines.map(mask), numbers: h.numbers, ...(changers ? { changers: changers[i]! } : {}) })),
+        ...(uses.length > 0 ? { uses: uses.map((u) => ({ ...u, line: redactSecretsInText(u.line) })) } : {}),
+      }
+    }),
     pairs: changed.map((c) => c.file),
     cut: cell.files.changed + cell.files.missing + cell.files.only > changed.filter((c) => !c.file.other).length,
   }

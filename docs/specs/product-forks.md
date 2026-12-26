@@ -63,8 +63,9 @@ A changed file does not say yet what a customer notices. **Let the agent read th
 each fork, from its number of features and files and from what reading cost here before. Choose the forks and press **Start**.
 Nothing is read before that.
 
-The agent gets the rules of the feature and the lines that are different, and nothing else. It answers in plain words what
-the product does and what the fork does, with the lines of both. Its answers stand in the table:
+The agent gets the rules of the feature and the lines that are different, and below a value that is different the lines of
+the same file that use its name: `MAX_WAITING = 40` alone does not say what the 40 counts. It gets nothing else. It answers
+in plain words what the product does and what the fork does, with the lines of both. Its answers stand in the table:
 
 - **Different**, "Refunds from 100 euros instead of 50": a rule of the feature with its number, when it is about one.
 - Where both sides changed something, each difference says who made it: the fork, or the product since.

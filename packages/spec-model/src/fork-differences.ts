@@ -30,6 +30,12 @@ export interface ForkHunk {
   changers?: ReadonlyArray<ForkSideName | null>;
 }
 
+/** A line that is the same on both sides and uses a name whose value is different: it says what the value counts. */
+export interface ForkUse {
+  line: string;
+  numbers: readonly [base: number, fork: number];
+}
+
 /** A file that is different, or that one side does not have (null). */
 export interface ForkDifferenceFile {
   base: string | null;
@@ -37,6 +43,7 @@ export interface ForkDifferenceFile {
   /** The side that changed it since they parted; null when nobody can tell. */
   cause: ForkSideName | 'both' | null;
   hunks: readonly ForkHunk[];
+  uses?: readonly ForkUse[];
 }
 
 export interface ForkDifferencesInput {
@@ -81,13 +88,17 @@ function hunkLines({ lines, numbers, changers }: ForkHunk, said: { by: ForkSideN
   });
 }
 
+/** Below the lines that differ. */
+const USED = '[the same on both sides: it uses a name whose value is different above]';
+const useLines = ({ uses = [] }: ForkDifferenceFile): string[] => (uses.length === 0 ? [] : [USED, ...hunkLines({ lines: uses.map((u) => ` ${u.line}`), numbers: uses.map((u) => u.numbers) }, { by: null })]);
+
 function differenceLines(files: readonly ForkDifferenceFile[]): { lines: string[]; cut: boolean } {
   const out: string[] = [];
   let room: number = FORK_PROMPT.differenceChars;
   let left = false;
   for (const file of files) {
     const said = { by: null };
-    const body = file.hunks.flatMap((h, at) => [...(at > 0 ? ['   …'] : []), ...hunkLines(h, said)]);
+    const body = file.hunks.flatMap((h, at) => [...(at > 0 ? ['   …'] : []), ...hunkLines(h, said)]).concat(useLines(file));
     const kept: string[] = [];
     for (const line of body) {
       if ((room -= line.length + 1) < 0) break;
@@ -119,6 +130,7 @@ export function buildForkPrompt({ feature, behind, files }: ForkDifferencesInput
     '2. Say in one sentence what the base does and in one what the fork does, with the values as the code has them. Say what the product does for people, never how the code does it.',
     '   - A person reads each sentence below the name of its side, and does not know what "the base" is. Leave the side out: write "Waits 5 seconds", not "The base waits 5 seconds". The title names no side either.',
     '   - Give a number only when a line below has it on that side. A line that uses a name, such as `MAX_DAYS`, does not say what its value is: it stands in a file that is not at hand, and the two can have another one. Then say what it limits, and that its value is set elsewhere in the code. A rule of the feature is no proof of a value: it was written for the base, perhaps long ago.',
+    '   - A line that gives a name a value, such as `MAX_OPEN = 40`, does not say what the 40 counts: days, orders, money. Take it from a line that uses the name, never from the name alone. When no line below uses it, say the value and that these lines do not show what it counts.',
     '   - The fork does nothing of the kind: `"fork": null`. The base does nothing of the kind: `"base": null`.',
     '   - What the base got after they parted is not there yet in the fork. Never say that the fork removed or dropped it.',
     `3. For each side copy one of its lines into \`line\` first, then say what that line does. Name the lines that show it on each side: the first number of a line is its number in the base, the second its number in the fork. At most ${CODE_EVIDENCE_MAX_LINES} lines.`,
