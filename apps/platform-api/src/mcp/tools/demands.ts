@@ -296,7 +296,7 @@ const clauseLine = (c: NonNullable<ReturnType<typeof clauseRef>>) =>
     c.due === null ? null : `due ${c.due}`,
     c.acceptance === null ? null : `accepted by: ${flat(c.acceptance)}`,
     c.penalty === null ? null : c.penalty ? 'with a penalty' : 'without a penalty',
-    c.accepted === null ? (c.deliverable === null && c.delivery === 'not_started' ? null : `delivery: ${c.delivery.replace('_', ' ')}`) : `accepted on ${c.accepted}`,
+    c.accepted === null ? (c.deliverable === null && c.delivery === 'not_started' ? null : `delivery: ${c.delivery.replace('_', ' ')}`) : `the customer accepted it on ${c.accepted}`,
   ]
     .filter((s) => s !== null)
     .join('; ')
@@ -331,7 +331,9 @@ export function demandsAnswer(
     requirements: d.requirements.filter((r) => !r.isGone).map((r) => ({ document: r.documentId, title: r.title, place: r.anchor, text: r.text, status: r.status })),
   }))
   const lines = demands.flatMap((d) => [
-    `- id ${d.id} ${d.number === null ? '' : `[${flat(d.number)}] `}(${d.kind}, ${d.state}) ${flat(d.text)}`,
+    // Of a clause two things are asked: what the project answered, and how far the delivery is. "open" alone read as if
+    // the customer had not accepted it yet.
+    `- id ${d.id} ${d.number === null ? '' : `[${flat(d.number)}] `}(${d.kind}, ${d.clause ? `our answer: ${d.state}` : d.state}) ${flat(d.text)}`,
     ...(d.clause && clauseLine(d.clause) !== '' ? [`  - ${clauseLine(d.clause)}`] : []),
     ...d.requirements.map((r) => `  - ${r.status === 'accepted' ? 'answered by' : 'proposed, waits for a person'}: ${flat(r.title)}, ${r.place}: ${flat(r.text)}`),
   ])

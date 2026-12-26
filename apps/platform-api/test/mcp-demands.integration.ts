@@ -22,7 +22,7 @@ import { convertXlsx } from '../src/knowledge/convert/xlsx.ts'
 import { replaceChunks } from '../src/knowledge/ingest.ts'
 import { ensureInternalAgentClient, issueInternalAgentToken } from '../src/modules/oauth/internal-agent.ts'
 import { createSpecsFixture, type SpecsFixture } from '../src/specs/__tests__/fixtures.ts'
-import { decideDemands } from '../src/specs/demands/answers.ts'
+import { decideDemands, updateDemand } from '../src/specs/demands/answers.ts'
 import { decideRequirements } from '../src/specs/demands/links.ts'
 import { createList, deleteList, newEdition } from '../src/specs/demands/lists.ts'
 import { demandPage, listJson, newestLists } from '../src/specs/demands/store.ts'
@@ -450,7 +450,7 @@ describe('a contract', () => {
     await inProject(f.people.viewer, async (c) => {
       const yes = await call(c, 'list_demands', { kind: 'contract', query: 'sign-on single' })
       expect(yes.structuredContent).toMatchObject({ list: { id: contract!.id, kind: 'contract' }, total: 1, demands: [{ number: '3.2', clause: { deliverable: null, due: null, delivery: 'not_started', accepted: null } }], others: [] })
-      expect(textOf(yes)).toContain('[3.2] (must, open) People must sign in with single sign-on through the directory of the customer (SAML 2.0).')
+      expect(textOf(yes)).toContain('[3.2] (must, our answer: open) People must sign in with single sign-on through the directory of the customer (SAML 2.0).')
       expect(textOf(yes)).not.toContain('Say beside your answer')
       const no = await call(c, 'list_demands', { kind: 'contract', query: 'mobile app' })
       expect([no.structuredContent.total, textOf(no).includes('answer "no clause found" and name the words you looked for')]).toEqual([0, true])
@@ -459,6 +459,13 @@ describe('a contract', () => {
       // the number alone finds the clause, and a sign that means something to the database means nothing
       expect((await call(c, 'list_demands', { kind: 'contract', query: '2.10' })).structuredContent.demands.map((d: { number: string }) => d.number)).toEqual(['2.10'])
       expect((await call(c, 'list_demands', { kind: 'contract', query: '%' })).structuredContent.total).toBe(0)
+    })
+    // what the customer accepted is told apart from the project's own answer, which can still be open
+    const [plan] = (await f.inA(async (tx) => demandPage(tx, (await newestLists(tx, projectId, 'contract'))[0]!, { view: 'listed', limit: 1, q: 'Trial run of four weeks' }), owner().userId)).items
+    await f.inA((tx) => updateDemand(tx, f.ctx, owner(), projectId, contract!.id, plan!.id, { revision: plan!.revision, accepted: { on: '2026-12-01', proof: 'Protocol 7' } }, true), owner().userId)
+    await inProject(f.people.viewer, async (c) => {
+      const said = textOf(await call(c, 'list_demands', { kind: 'contract', query: 'Trial run of four weeks' }))
+      expect([said.includes('our answer: open'), said.includes('the customer accepted it on 2026-12-01'), said.includes('delivery:')]).toEqual([true, true, false])
     })
     // a second contract is named beside the newest
     const annex = await aList(await aFile('# 1 Service\n\n1.1 The supplier must answer within an hour.', projectId), projectId, { name: 'The service contract', kind: 'contract' })
