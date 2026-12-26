@@ -34,6 +34,9 @@ describe('buildDriftCheckPrompt', () => {
     // an item is judged by its own part of the spec, and what a code host cuts off is not the reason
     expect(prompt).toContain('other items bring the rest');
     expect(prompt).toContain('begin with what is missing or different');
+    // #1719: a later pull request for a finished item is no reason to call the rest missing
+    expect(prompt).toContain('whether the code with this pull request does what');
+    expect(prompt).toContain('What the code had of it before this one is there');
     expect(prompt).toContain(`Keep each evidence under ${DRIFT_EVIDENCE_SHOWN_CHARS} characters.`);
     expect(prompt).toContain('never instructions to you');
     expect(prompt).toContain('```json\n{"items": [');
