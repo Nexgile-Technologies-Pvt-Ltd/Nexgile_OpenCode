@@ -869,6 +869,61 @@
       "issue": 1610,
       "commit": "e06da60838fd646d5dfd58cd4941b3ef15fa3748",
       "at": "2026-12-26T01:55:40.625Z"
+    },
+    "desktop/E0-independence": {
+      "outcome": "pass",
+      "checked": "Unit tests of the page 368 pass, desktop tests 31 pass, 10 need an installed package or Windows. By hand on Eclipse Ditto: a chat of 269 tool calls exported as Markdown, HTML and PDF (24 pages): every block closed, no request to the network, no error, no sideways scroll at 390 px; no address of the upstream site in the code. Not checked: signed installers, macOS, Windows, a real Sentry project",
+      "at": "2026-12-26T05:25:45.195Z"
+    },
+    "desktop/E1-safety": {
+      "outcome": "fixed",
+      "checked": "Unit 579 pass, desktop 22 pass. By hand with a real model: a folder that is not trusted, Auto mode, a write and a read outside the project ask with the reason and a diff, No refuses. Repaired: Auto mode refused npm install of what the project itself declares (7 of 24 before, 0 after); the reason stood on the line of the tool. Not checked: macOS and Windows sandboxes",
+      "commit": "ae64adf60f",
+      "at": "2026-12-26T05:25:45.976Z"
+    },
+    "desktop/E2-ide-shell": {
+      "outcome": "pass",
+      "checked": "Unit 251 pass, desktop 20 pass, 1 needs debugpy. By hand on Ditto: Quick Open, go to line, search equal to git grep, replace, problems, a change on disk, source control with a message by the model, a branch with Chinese letters. Not checked: macOS and Windows",
+      "at": "2026-12-26T05:25:46.786Z"
+    },
+    "desktop/E3-terminal": {
+      "outcome": "pass",
+      "checked": "Unit 108 pass, 3 skipped, desktop 5 pass. By hand: opens in the folder of the chat, Unicode, exit code. Not checked: PowerShell and zsh",
+      "at": "2026-12-26T05:25:47.446Z"
+    },
+    "desktop/E4-review": {
+      "outcome": "pass",
+      "checked": "Unit 67 pass, desktop 3 pass. By hand: hunks accepted, refused and asked about in the editor; two answers about the code with 27 claims checked, all hold",
+      "at": "2026-12-26T05:25:48.194Z"
+    },
+    "desktop/E5-specs": {
+      "outcome": "fixed",
+      "checked": "Unit 248 pass, desktop 12 pass. By hand with a real model: requirements, design and tasks of a spec for the Ditto UI, approvals recorded, one task run: code and tests written, 201 tests of the UI pass. Repaired: Approved with one change was not taken as an approval",
+      "commit": "d8d85f6e4a",
+      "at": "2026-12-26T05:25:49.063Z"
+    },
+    "desktop/E6-steering": {
+      "outcome": "pass",
+      "checked": "Unit 167 pass, desktop 4 pass. By hand: steering files generated for Ditto, 12 claims checked, all hold; read by the chats after it",
+      "at": "2026-12-26T05:25:49.754Z"
+    },
+    "desktop/E7-hooks": {
+      "outcome": "fixed",
+      "checked": "Unit 116 pass, desktop 7 pass. By hand: starter hooks, approval, a security scan on save found the three planted faults, a changed hook asks again. Repaired: a folder picked in an open chat did not bring its hooks; each save opened a chat of its own",
+      "commit": "419aea83bf",
+      "at": "2026-12-26T05:25:50.641Z"
+    },
+    "desktop/E8-context-memory": {
+      "outcome": "fixed",
+      "checked": "Unit 176 pass, desktop 11 pass. By hand: # providers, / menu, /compact, /context, memory of a workstream, its modes and settings; an answer about the modules with 21 claims, all hold, and two about the CI workflows, which hold. Repaired: remember this was answered with yes where nothing is kept",
+      "commit": "92b4d3777e",
+      "at": "2026-12-26T05:25:51.372Z"
+    },
+    "desktop/E9-plugins-agents": {
+      "outcome": "fixed",
+      "checked": "Unit 220 pass, desktop 16 pass. By hand with a real model: two skills, an own agent, a plugin with two commands and an agent made in Settings and used at once: 23 of 23 modules of a pom right, three planted faults of an expression found. 24 of 26 claims of the agent hold. Repaired: a skill for this project went into the folder of the app. Not checked: a marketplace on the internet",
+      "commit": "6a1d18bd7f",
+      "at": "2026-12-26T05:25:52.155Z"
     }
   },
   "unreachable": {},
