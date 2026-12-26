@@ -1,0 +1,147 @@
+/**
+ * What a person does with a project as a whole (#1684): name it, begin another one with its files, delete it. A project that is full goes on
+ * as a new one, and an organisation that has all the projects it can have deletes one that nobody needs.
+ */
+import { useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Copy, Ellipsis, Pencil, Trash2 } from 'lucide-react'
+import { DropdownMenuItem } from '@radix-ui/react-dropdown-menu'
+import { STUDIO_PROJECT_LIMITS as L, type StudioProject } from '@nexgile/platform-client'
+import { RequestError } from '../../notifications/RequestError'
+import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
+import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { navigateShell } from '../../shell/router'
+import { focusMenuButton, menuRow, SpecMenu } from '../../specs/components/SpecMenu'
+import type { StudioClient } from '../home-store'
+import { usePress } from '../meanwhile'
+import { useOnce } from '../once'
+import { studioProjectPath } from '../paths'
+import { WordsField } from '../release/parts'
+import { studioProblem, untilGone } from '../studio-errors'
+
+export type ProjectAction = 'describe' | 'copy' | 'delete'
+
+export interface ProjectMenuProps {
+  client: StudioClient
+  orgId: string
+  orgSlug: string
+  project: StudioProject
+  /** The version that the page shows: the copy begins with it. */
+  version: number
+  /** The project is another one now, or gone: the page reads it again. */
+  onChanged(): Promise<void>
+}
+
+/** The name and the description, for a project that is there or for its copy. */
+function AboutDialog({ name, heading, text, button, title: first, description: before, send, onClose }: {
+  name: string; heading: string; text?: string; button: string; title: string; description: string; send(about: { title: string; description: string }): Promise<void>; onClose(): void
+}) {
+  const { t } = useTranslation()
+  const [title, setTitle] = useState(first)
+  const [description, setDescription] = useState(before)
+  const [isMissing, setIsMissing] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const field = useRef<HTMLInputElement>(null)
+  const press = usePress()
+  const submit = async () => {
+    const wanted = title.trim()
+    if (busy) return
+    setIsMissing(wanted === '')
+    if (wanted === '') return field.current?.focus()
+    const now = press()
+    setBusy(true)
+    setError(null)
+    try {
+      await send({ title: wanted, description: description.trim() })
+    } catch (caught) {
+      setError(caught)
+      setBusy(false)
+      now.failed(caught)
+    }
+  }
+  const problem = error === null ? null : studioProblem(error)
+  return (
+    <SettingsDialog
+      name={name} title={heading} wide busy={busy} onClose={onClose} onSubmit={() => void submit()}
+      actions={<><SecondaryButton onClick={onClose} disabled={busy}>{t('common.cancel')}</SecondaryButton><PrimaryButton type="submit" disabled={busy}>{button}</PrimaryButton></>}
+    >
+      {text && <p className="text-label-sm text-secondary">{text}</p>}
+      <TextField
+        ref={field} id="studio-project-title" label={t('studio.projects.title')} hint={t('studio.projects.titleHint')} value={title} maxLength={L.title} autoFocus autoComplete="off"
+        error={isMissing ? t('studio.projects.titleMissing') : null} onChange={(event) => { setTitle(event.target.value); setIsMissing(false) }}
+      />
+      <WordsField name="project-description" label={t('studio.project.about.description')} hint={t('studio.project.about.descriptionHint')} value={description} maxLength={L.description} onChange={setDescription} disabled={busy} />
+      {problem && !problem.silent && <RequestError problem={problem} />}
+    </SettingsDialog>
+  )
+}
+
+export function ProjectDialog({ action, onClose, client, orgId, orgSlug, project, version, onChanged }: ProjectMenuProps & { action: ProjectAction; onClose(): void }) {
+  const { t } = useTranslation()
+  const once = useOnce()
+  const press = usePress()
+  const params = { orgId, projectId: project.id }
+  const { title, description } = project
+  switch (action) {
+    case 'describe':
+      return (
+        <AboutDialog
+          name="studio-describe-project" heading={t('studio.project.about.heading')} button={t('studio.project.about.save')} title={title} description={description} onClose={onClose}
+          send={async (about) => {
+            if (about.title !== title || about.description !== description) {
+              await client.call('studio.projects.update', { params, body: about })
+              await onChanged()
+            }
+            onClose()
+          }}
+        />
+      )
+    case 'copy':
+      return (
+        <AboutDialog
+          name="studio-copy-project" heading={t('studio.project.copy.heading')} text={t('studio.project.copy.text', { version })} button={t('studio.projects.make')}
+          title={t('studio.project.copy.name', { name: title }).slice(0, L.title)} description={description} onClose={onClose}
+          send={async (about) => {
+            const body = { ...about, message: t('studio.project.copy.message', { name: title, version }), from: { projectId: project.id, version } }
+            const { id } = await once(body, (idempotencyKey) => client.call('studio.projects.create', { params: { orgId }, body }, { idempotencyKey }))
+            onClose()
+            navigateShell(studioProjectPath(orgSlug, id))
+          }}
+        />
+      )
+    case 'delete':
+      return (
+        <ConfirmDialog
+          name="studio-delete-project" title={t('studio.project.delete.heading', { name: title })} description={t('studio.project.delete.text')} confirmLabel={t('studio.project.delete.button')} busyLabel={t('studio.project.delete.busy')} danger
+          describe={studioProblem} onClose={onClose}
+          onConfirm={() => press().watch((async () => {
+            await untilGone(client.call('studio.projects.delete', { params }))
+            onClose()
+            await onChanged()
+          })())}
+        />
+      )
+  }
+}
+
+export function ProjectMenu(props: ProjectMenuProps) {
+  const { t } = useTranslation()
+  const [action, setAction] = useState<ProjectAction | null>(null)
+  const entry = (name: ProjectAction, Icon: typeof Copy, label: string, colour = '') => (
+    <DropdownMenuItem className={`${menuRow} ${colour}`} data-project-action={name} onSelect={(event) => { focusMenuButton(event); setAction(name) }}>
+      <Icon aria-hidden="true" className="size-4" />{label}
+    </DropdownMenuItem>
+  )
+  return (
+    <>
+      <SpecMenu label={t('studio.project.menu')} icon={Ellipsis} align="end">
+        {entry('describe', Pencil, t('studio.project.about.heading'))}
+        {entry('copy', Copy, t('studio.project.copy.heading'))}
+        {entry('delete', Trash2, t('studio.project.delete.menu'), 'text-danger')}
+      </SpecMenu>
+      {action && <ProjectDialog {...props} action={action} onClose={() => setAction(null)} />}
+    </>
+  )
+}

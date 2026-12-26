@@ -4,8 +4,9 @@
  * a view that is live has it after a few seconds.
  */
 import { LoadingRows } from '../../shell/LoadingState'
-import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { roleAllows } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { RequestError } from '../../notifications/RequestError'
@@ -25,13 +26,14 @@ import { PROJECT_VIEWS, studioPath, studioProjectPath, type ProjectView } from '
 import { studioProblem } from '../studio-errors'
 import { checkFiles } from './check'
 import { leadsNowhere } from './link'
+import { ProjectMenu } from './ProjectMenu'
 import { ProjectStore, type OpenProject } from './project-store'
 import { TitleOfView, titleOfView, useViewTitle } from './title'
 import { VIEWS } from './views'
 
 const LINK = 'text-label-sm font-medium text-accent underline-offset-2 hover:underline'
 
-export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, history }: { open: OpenProject; view: ProjectView; orgSlug: string; mayEdit: boolean; onReload(): Promise<void>; history: UndoHistory }) {
+export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, history, menu }: { open: OpenProject; view: ProjectView; orgSlug: string; mayEdit: boolean; onReload(): Promise<void>; history: UndoHistory; menu?: ReactNode }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { project, version, files } = open
@@ -51,6 +53,7 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, histor
             {by ? t('studio.project.versionBy', { version, name: by, time: formatDateTime(project.updatedAt) }) : t('studio.project.version', { version, time: formatDateTime(project.updatedAt) })}
           </p>
         </div>
+        {menu}
         {PROJECT_VIEWS.length > 1 && (
           <nav aria-label={t('studio.project.views.label')} className="flex min-w-0 flex-wrap gap-1">
             {PROJECT_VIEWS.map((name) => {
@@ -84,6 +87,11 @@ export function DeletedProject({ error, orgSlug, onBringBack }: { error: unknown
   const { by, goneAt } = (detailsOf(error).deleted ?? {}) as { by?: { name?: string | null } | null; goneAt?: string }
   const failed = problem === null ? null : studioProblem(problem)
   useShellTitle('studio.project.deleted.title')
+  // whoever deleted it here pressed a button that is gone with the project
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => {
+    if (isFocusLost()) heading.current?.focus()
+  }, [])
   const bringBack = async () => {
     setBusy(true)
     setProblem(null)
@@ -96,7 +104,7 @@ export function DeletedProject({ error, orgSlug, onBringBack }: { error: unknown
   }
   return (
     <div className="flex flex-col items-start gap-3" data-project-deleted="">
-      <h1 className="text-label-lg font-semibold">{t('studio.project.deleted.title')}</h1>
+      <h1 ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t('studio.project.deleted.title')}</h1>
       <p className="max-w-xl text-label">{by?.name ? t('studio.project.deleted.by', { name: by.name }) : t('studio.project.deleted.bySomebody')} {goneAt && t('studio.project.deleted.until', { time: formatDateTime(goneAt) })}</p>
       {failed && !failed.silent && <RequestError problem={failed} />}
       <div className="flex flex-wrap items-center gap-3">
@@ -146,6 +154,7 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
   }, [switchedOff, org.orgId])
   if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
 
+  const mayEdit = roleAllows(org.role, 'studio.package.edit')
   const isDeleted = reasonOf(error) === 'project_deleted'
   const bringBack = async () => {
     await client.call('studio.projects.bringBack', { params: { orgId: org.orgId, projectId } })
@@ -164,7 +173,12 @@ export default function ProjectPage({ projectId, view, client = platform }: { pr
         </div>
       )}
       {!open && error === null && <LoadingRows label={t('studio.project.loading')} className="p-4 sm:p-6" />}
-      {open && !isDeleted && <OpenProjectView open={open} view={view} orgSlug={org.slug} mayEdit={roleAllows(org.role, 'studio.package.edit')} onReload={() => store.read()} history={history} />}
+      {open && !isDeleted && (
+        <OpenProjectView
+          open={open} view={view} orgSlug={org.slug} mayEdit={mayEdit} onReload={() => store.read()} history={history}
+          menu={mayEdit && <ProjectMenu client={client} orgId={org.orgId} orgSlug={org.slug} project={open.project} version={open.version} onChanged={() => store.read()} />}
+        />
+      )}
     </div>
   )
 }

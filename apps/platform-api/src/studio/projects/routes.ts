@@ -12,6 +12,7 @@ import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
 import { compareProject } from '../comparison/service.ts'
+import { copyProject } from './copy.ts'
 import { bringBackProject, createProject, deleteProject, knownVersion, openProject, restoreVersion, saveVersion, updateProject, type StudioActor, type StudioEnv } from './service.ts'
 import { keepVersions, listSittings } from './sittings.ts'
 import { changesOf, filesOf, listProjects, listVersions, projectJson, readFiles, versionJson } from './store.ts'
@@ -59,7 +60,7 @@ export function studioProjectHandlers(deps: AppDeps): Handlers<typeof STUDIO_PRO
       authz: CREATE,
       rateLimit: CHANGES,
       audit: OWN_ROWS,
-      handle: (ctx, { body }) => createProject(env, orgScope(ctx).tx, actorOf(ctx), body),
+      handle: (ctx, { body: { from, ...input } }) => (from ? copyProject(env, orgScope(ctx).tx, actorOf(ctx), from, input) : createProject(env, orgScope(ctx).tx, actorOf(ctx), input)),
     },
     'studio.projects.get': {
       authz: VIEW,

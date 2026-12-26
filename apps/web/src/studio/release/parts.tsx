@@ -68,8 +68,8 @@ export function Refused({ error }: { error: unknown }) {
   return problem.silent ? null : <RequestError problem={problem} />
 }
 
-/** What a person has to write before a step. `isMissing`: they pressed the button without it. */
-export function WordsField({ label, hint, value, onChange, isMissing, disabled, name }: { label: string; hint: string; value: string; onChange(text: string): void; isMissing: boolean; disabled: boolean; name: string }) {
+/** What a person writes in several lines. `isMissing`: they pressed the button without it. Without `isMissing` it may stay empty. */
+export function WordsField({ label, hint, value, onChange, isMissing, disabled, name, maxLength = STUDIO_RELEASE_LIMITS.words }: { label: string; hint: string; value: string; onChange(text: string): void; isMissing?: boolean; disabled: boolean; name: string; maxLength?: number }) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -77,7 +77,7 @@ export function WordsField({ label, hint, value, onChange, isMissing, disabled, 
       <label htmlFor={id} className={LABEL}>{label}</label>
       <p id={`${id}-hint`} className="text-label-sm text-secondary">{hint}</p>
       <textarea
-        id={id} rows={3} dir="auto" value={value} maxLength={STUDIO_RELEASE_LIMITS.words} disabled={disabled} aria-required="true" aria-invalid={isMissing || undefined} aria-describedby={`${id}-hint${isMissing ? ` ${id}-missing` : ''}`}
+        id={id} rows={3} dir="auto" value={value} maxLength={maxLength} disabled={disabled} aria-required={isMissing !== undefined || undefined} aria-invalid={isMissing || undefined} aria-describedby={`${id}-hint${isMissing ? ` ${id}-missing` : ''}`}
         onChange={(event) => onChange(event.target.value)} className={`${FIELD} w-full py-1.5`} data-release-words={name}
       />
       {isMissing && <p id={`${id}-missing`} className="text-label-sm text-destructive" data-words-missing="">{t('studio.releases.wordsMissing')}</p>}

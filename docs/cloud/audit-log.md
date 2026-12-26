@@ -1025,7 +1025,7 @@ audit rows until retention or OPS-07 removes them.
 | `skills.settings_changed` | `organization` | `from`, `to` |  | The Skills Library settings changed: whether Admins approve new skills and versions, and the scan level (loosening either needs an Owner who signed in within 10 minutes). |
 | `skills.installed` | `library_skill` | `scope`, `workspaceId` |  | A skill was installed in a cloud workspace, or for the actor's own desktop apps (`person`). |
 | `skills.uninstalled` | `library_skill` | `scope`, `workspaceId` |  | A skill was uninstalled from a cloud workspace, or from the actor's own desktop apps (`person`). |
-| `studio.project.created` | `studio_project` | `files`, `sizeBytes` |  | A person made a project in Studio, empty or with the files of its first version. |
+| `studio.project.created` | `studio_project` | `files`, `sizeBytes`, `copiedFrom` |  | A person made a project in Studio, empty, with the files of its first version, or as a copy of a version of another project (`copiedFrom`). |
 | `studio.project.described` | `studio_project` | `changed` |  | A person changed a project's title or its description. |
 | `studio.project.deleted` | `studio_project` | `version` |  | A person deleted a project. It can be brought back for 30 days, then `studio.projects.purge` deletes it with all its versions. |
 | `studio.project.brought_back` | `studio_project` | `version` |  | A person brought a deleted project back. |

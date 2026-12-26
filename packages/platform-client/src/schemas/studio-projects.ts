@@ -156,13 +156,17 @@ const Path = z.string().min(1).max(1_000)
 export const StudioFileInput = z.strictObject({ path: Path, content: z.string() })
 export type StudioFileInput = z.infer<typeof StudioFileInput>
 
-export const StudioProjectCreate = z.strictObject({
-  title: StudioProjectTitle,
-  description: StudioProjectDescription.default(''),
-  /** The files of version 1. An empty package is a valid beginning. */
-  files: z.array(StudioFileInput).max(L.files).default([]),
-  message: StudioMessage.default(''),
-})
+export const StudioProjectCreate = z
+  .strictObject({
+    title: StudioProjectTitle,
+    description: StudioProjectDescription.default(''),
+    /** The files of version 1. An empty package is a valid beginning. */
+    files: z.array(StudioFileInput).max(L.files).default([]),
+    message: StudioMessage.default(''),
+    /** Begins with the files of this version of another project instead. Those who changed them since its last release count as writers here too. */
+    from: z.strictObject({ projectId: Id, version: VersionNumber }).optional(),
+  })
+  .refine((body) => body.from === undefined || body.files.length === 0, 'give the files or the project to begin with, not both')
 export type StudioProjectCreate = z.input<typeof StudioProjectCreate>
 
 export const StudioProjectUpdate = z

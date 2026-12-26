@@ -8,7 +8,7 @@
  * read again, which takes Studio out of the product switch.
  */
 import { LoadingRows } from '../shell/LoadingState'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, Check, Minus } from 'lucide-react'
 import { roleAllows, type StudioAction, type StudioHome } from '@nexgile/platform-client'
@@ -22,6 +22,7 @@ import { platform } from '../shell/platform'
 import { navigateShell, useShellSearch } from '../shell/router'
 import { ShellLink } from '../shell/ShellLink'
 import { Problem } from './changes/parts'
+import { DeletedProjects } from './project/DeletedProjects'
 import { NewProjectDialog } from './project/NewProjectDialog'
 import { ProjectList } from './project/ProjectList'
 import { studioRuntimesPath, studioSearchPath } from './paths'
@@ -49,6 +50,8 @@ export interface StudioHomeViewProps {
   /** The words that are searched among the projects. */
   search: string
   onSearch(words: string): void
+  /** Below the projects: those that somebody deleted, for whoever may bring one back. */
+  deleted?: ReactNode
 }
 
 function Rights({ home }: { home: StudioHome }) {
@@ -91,7 +94,7 @@ function ApprovalNote({ home, orgSlug, mayInvite }: { home: StudioHome; orgSlug:
   )
 }
 
-export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, search, onSearch }: StudioHomeViewProps) {
+export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, search, onSearch, deleted }: StudioHomeViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
   const { home, projects, error, reading } = snapshot
@@ -127,6 +130,7 @@ export function StudioHomeView({ snapshot, orgSlug, mayInvite, onRetry, onNew, s
               {mayCreate && <PrimaryButton onClick={onNew} data-studio-new="">{t('studio.projects.new')}</PrimaryButton>}
             </section>
           )}
+          {mayCreate && deleted}
           <ApprovalNote home={home} orgSlug={orgSlug} mayInvite={mayInvite} />
           <Rights home={home} />
         </>
@@ -149,7 +153,10 @@ export default function StudioHomePage({ client = platform }: { client?: StudioC
   if (switchedOff) return <FeatureDisabledPage flag="studio.enabled" />
   return (
     <>
-      <StudioHomeView snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words), { replace: true })} />
+      <StudioHomeView
+        snapshot={snapshot} orgSlug={org.slug} mayInvite={!org.personal && roleAllows(org.role, 'member.invite')} onRetry={() => void store.read()} onNew={() => setIsMaking(true)} search={search} onSearch={(words) => navigateShell(studioSearchPath(org.slug, words), { replace: true })}
+        deleted={<DeletedProjects client={client} orgId={org.orgId} orgSlug={org.slug} />}
+      />
       {isMaking && <NewProjectDialog client={client} orgId={org.orgId} orgSlug={org.slug} onClose={() => setIsMaking(false)} />}
     </>
   )
