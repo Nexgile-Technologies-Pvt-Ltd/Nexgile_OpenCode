@@ -6,6 +6,7 @@ This page helps you to choose the size of an installation: how many programs of 
 - [What a case was](#what-a-case-was)
 - [What takes the time](#what-takes-the-time)
 - [The database](#the-database)
+- [How far away the database is](#how-far-away-the-database-is)
 - [Many cases that wait](#many-cases-that-wait)
 - [Bad days](#bad-days)
 - [Weeks](#weeks)
@@ -78,6 +79,22 @@ A container with 1 GiB, whose Runtime has 350 MB, leaves about 580 MB for them. 
 
 Our PostgreSQL 16 had its settings as they come: `shared_buffers` 128 MB and 100 connections. Never switch `fsync` or `synchronous_commit` off to make it faster: after a loss of power, the Runtime would no longer know what it has already done.
 
+## How far away the database is
+
+A case asks the database about 380 times, one question after the other, and the Runtime waits for each answer. So the way to the database counts more than its processors. One program with one processor, measured one after the other on the same day:
+
+| A question and its answer take | 0.05 ms, on the same machine | 1.2 ms, as between two zones of a cloud | 5.2 ms, as between two places |
+| --- | --- | --- | --- |
+| What the gateway adds to a read, for 95 of 100 | 13 ms | 24 ms | 96 ms |
+| What the gateway adds to an action, for 95 of 100 | 29 ms | 68 ms | 281 ms |
+| Half of the cases were over after | 3.2 s | 3.6 s | 4.9 s |
+| **Cases in an hour**, with the gateway under 100 ms | **68,344** | **45,563** | none: it is never under 100 ms |
+| Cases of the day that were right | 1,000 of 1,000 | 1,000 of 1,000 | 1,000 of 1,000 |
+
+- **To see yours**, open `psql` on a machine where the Runtime will run, switch on `\timing`, and send `select 1;` ten times. Take the usual number, not the first.
+- **Put both into the same region**, and the database into a zone that also has a program of the Runtime. A second zone for safety costs little.
+- **If yours is as far away as 5 ms, give the program more connections:** `database.connections: 30`. With the usual 10, work piled up at 28,800 cases in an hour. With 30, 40,320 went through, and on the quiet day of the table an action took 237 ms longer in place of 281. Between two zones, 20 connections were no better than 10. PostgreSQL has to allow them: twice the number for each program, and one more (`max_connections`).
+
 ## Many cases that wait
 
 A case that waits for a person can wait for weeks. After a minute it leaves the memory of the program and is only in the database ([engine](engine.md#runs-that-wait)).
@@ -128,6 +145,8 @@ export AGENTS_LOAD_DATABASE_URL=postgres://<administrator>@127.0.0.1:5432/postgr
 AGENTS_LOAD_PROCESSORS="0" bun run load:run --scenario A1 --env local --scale 1 --duration 12m
 # Two programs
 AGENTS_LOAD_PROGRAMS=2 AGENTS_LOAD_PROCESSORS="0;1" bun run load:run --scenario A1 --env local --scale 1 --duration 10m
+# The database as far away as yours: each answer comes 1 ms later
+AGENTS_LOAD_DATABASE_AWAY_MS=1 bun run load:run --scenario A1 --env local --scale 0.1 --duration 3m
 # 100,000 cases that wait, a rush, a slow system, a week
 bun run load:run --scenario A4 --env local --scale 1
 bun run load:run --scenario A3 --env local --scale 1
@@ -148,6 +167,7 @@ One machine with 4 processors (Intel Xeon, 2.30 GHz) and 16 GB of memory, Linux 
 | Small | `1c765f3d4d` | `2026-12-25-A1-local-small.json` |
 | Medium | `1c765f3d4d` | `2026-12-25-A1-local-medium.json` |
 | Medium, a day later | `248d00fd98` | `2026-12-26-A1-local-medium.json` |
+| The database on the same machine, in another zone, 5 ms away, and that with 30 connections | `c413c858cc` | `2026-12-26-A1-local-database-….json`, four files |
 | Large | `1c765f3d4d` | `2026-12-25-A1-local-large.json` |
 | Two programs, one processor for PostgreSQL | `1c765f3d4d` | `2026-12-25-A1-local-two-programs-small-database.json` |
 | A slower disk | `e8f481237f` | `2026-12-25-A1-local-slower-disk.json` |
@@ -163,7 +183,7 @@ Beside each `.json` is a `.log` of the same name. It has the command and the way
 ## What was not measured
 
 - **More than two programs**, and a PostgreSQL with more than two processors. The machine had four.
-- **A database on another machine.** Programs and database were on one, so no network was between them. Each trip through a network comes on top of every step.
+- **A real network between the programs and the database.** For [the distances](#how-far-away-the-database-is), a piece between the two held each answer back for the time that it says. It lost nothing and was never full.
 - **Seven days.** See [weeks](#weeks) for what was measured, and the command above for the whole week.
 - **Real models and real business systems.** The made-up ones answer after a fixed time.
 - **Large documents.** The letters of the cases had a few lines. A document of many pages is kept in the object store. What it costs in memory while it is read was not measured, only that it [cannot end the Runtime](#a-package-or-a-document-that-needs-much-memory).

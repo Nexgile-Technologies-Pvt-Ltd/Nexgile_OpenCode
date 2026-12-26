@@ -1,0 +1,139 @@
+{
+  "scenario": "A1",
+  "env": "local",
+  "scale": 0.1,
+  "durationSeconds": 180,
+  "release": {
+    "sha": "c413c858ccd6d85217ee35ac26bb7717b5ebb9bb",
+    "manifest": "local checkout"
+  },
+  "run": {
+    "link": "https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/blob/main/infra/load/results/2026-12-26-A1-local-database-another-zone.log",
+    "startedAt": "2026-12-26T04:50:49.278Z",
+    "finishedAt": "2026-12-26T05:01:00.380Z",
+    "localLink": "file:///tmp/w/dist/a1-1-10/2026-12-26T04-50-49-278Z-A1.log"
+  },
+  "environment": {
+    "installation": "its own, on this machine",
+    "postgres": "16.16 (Ubuntu 16.16-0ubuntu0.24.04.1)",
+    "tripToTheDatabaseMs": 1.16,
+    "company": {
+      "ledgerMs": 20,
+      "archiveMs": 20,
+      "modelMs": 1000,
+      "model429": 0
+    },
+    "approverWaitsMs": 2000,
+    "ratePerSecond": 5.555555555555555,
+    "steps": [
+      {
+        "ratePerSecond": 5,
+        "gatewayP95Ms": 66.72,
+        "open": 19,
+        "notTaken": 0,
+        "holds": true
+      },
+      {
+        "ratePerSecond": 7.5,
+        "gatewayP95Ms": 68.7,
+        "open": 29,
+        "notTaken": 0,
+        "holds": true
+      },
+      {
+        "ratePerSecond": 11.25,
+        "gatewayP95Ms": 74.75,
+        "open": 44,
+        "notTaken": 0,
+        "holds": true
+      },
+      {
+        "ratePerSecond": 16.88,
+        "gatewayP95Ms": 273.72,
+        "open": 67,
+        "notTaken": 0,
+        "holds": false
+      },
+      {
+        "ratePerSecond": 16.88,
+        "gatewayP95Ms": 256.69,
+        "open": 69,
+        "notTaken": 0,
+        "holds": false
+      },
+      {
+        "ratePerSecond": 14.06,
+        "gatewayP95Ms": 102.71,
+        "open": 55,
+        "notTaken": 0,
+        "holds": false
+      },
+      {
+        "ratePerSecond": 14.06,
+        "gatewayP95Ms": 104.61,
+        "open": 56,
+        "notTaken": 0,
+        "holds": false
+      },
+      {
+        "ratePerSecond": 12.66,
+        "gatewayP95Ms": 78.73,
+        "open": 49,
+        "notTaken": 0,
+        "holds": true
+      }
+    ],
+    "machine": {
+      "cpus": 4,
+      "cpuModel": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+      "memoryGiB": 15.7,
+      "os": "linux 6.18.44-fc-v5705",
+      "docker": "29.10.2",
+      "bun": "1.4.5"
+    },
+    "metricsStore": "none (the scenario measures its own installation)"
+  },
+  "limits": {
+    "gatewayP95Ms": 100,
+    "programs": 1,
+    "processorsOfEachProgram": "1",
+    "databaseConnectionsOfEachProgram": 10
+  },
+  "load": {
+    "cases": 1000,
+    "stepsOfACase": 8,
+    "modelCallsOfACase": 3,
+    "readsOfACase": 2,
+    "actionsOfACase": 1,
+    "waitForAPersonPercent": 10
+  },
+  "metrics": {
+    "agents.cases": 1000,
+    "agents.right": 1000,
+    "agents.wrong": 0,
+    "agents.repeated_calls": 0,
+    "agents.not_paid": 0,
+    "agents.open_at_the_end": 0,
+    "agents.not_taken": 0,
+    "agents.wrong_in_the_search": 0,
+    "agents.gateway.p95_ms": 67.97,
+    "agents.gateway_read.p50": 17.91,
+    "agents.gateway_read.p95": 23.9,
+    "agents.gateway_action.p50": 57.69,
+    "agents.gateway_action.p95": 67.97,
+    "agents.start.p95_ms": 23.07,
+    "agents.case.p50_s": 3.56,
+    "agents.case.p95_s": 3.61,
+    "agents.cases_per_hour": 45563,
+    "agents.memory_mib": 347,
+    "agents.processors": 0.312,
+    "agents.postgres_processors": 0.24,
+    "agents.database_mib_per_1000_cases": 58.58,
+    "agents.objects_mib_per_1000_cases": 0.16
+  },
+  "notes": [
+    "started: 1000",
+    "was there already: 50",
+    "the person: yes: 540"
+  ]
+}
