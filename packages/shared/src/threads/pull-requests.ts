@@ -38,6 +38,17 @@ export function projectLanding(config: Parameters<typeof threadLanding>[0]): { l
   return { landing }
 }
 
+/**
+ * A thread's landing: the project's, but **Open a pull request** where the cloud run it was started for has "Open a pull
+ * request when done" on (`opensPullRequest`): what the person chose for this run comes before what the project does
+ * without a word. **My own landing prompt** stays beside it, since it also says how (one commit, draft, labels).
+ */
+export function landingOfThread(config: Parameters<typeof threadLanding>[0], thread: Pick<ThreadRecord, 'opensPullRequest'>): Pick<ThreadLandingContext, 'landing' | 'landingPrompt' | 'opensPullRequest'> {
+  const own = projectLanding(config)
+  if (!thread.opensPullRequest) return own
+  return { ...(own.landing === 'custom' ? own : { landing: 'pr' as const }), opensPullRequest: true }
+}
+
 /** The line that ends a PR body or a GitHub comment a thread writes. */
 export const THREAD_PR_SIGNATURE = 'Written by Nexgile OpenCode.'
 
@@ -48,6 +59,8 @@ export interface ThreadLandingContext {
   base: string
   landing: ThreadLanding
   landingPrompt?: string
+  /** HND-02: "Open a pull request when done" of the run the thread was started for is on. With `pr` and `custom` only (`landingOfThread`). */
+  opensPullRequest?: boolean
   /** HND-02: the PR title must start with this (`NEX-12: ` for a work item thread). */
   titlePrefix?: string
   /**
@@ -67,10 +80,12 @@ export function prBaseBranch(base: string): string {
 
 const NEVER = (base: string) => `never merge a pull request on your own, never force-push, and never push to \`${base}\` or the repository's default branch`
 
+const STARTED_TO_OPEN_ONE = 'person started this run with "Open a pull request when done"'
+
 /** The rules under "## Pull requests" in a thread's first message. */
-export function threadPullRequestRules({ branch, base, landing, landingPrompt, titlePrefix, requests }: ThreadLandingContext): string {
+export function threadPullRequestRules({ branch, base, landing, landingPrompt, opensPullRequest, titlePrefix, requests }: ThreadLandingContext): string {
   if (requests === 'none') return readOnlyCopyRules(branch)
-  if (requests && requests !== 'agent') return hostRequestRules({ branch, base, landing, ...(landingPrompt ? { landingPrompt } : {}) }, requests)
+  if (requests && requests !== 'agent') return hostRequestRules({ branch, base, landing, ...(landingPrompt ? { landingPrompt } : {}), ...(opensPullRequest ? { opensPullRequest } : {}) }, requests)
   const target = prBaseBranch(base)
   const when = (() => {
     switch (landing) {
@@ -83,8 +98,10 @@ export function threadPullRequestRules({ branch, base, landing, landingPrompt, t
           '- How your work lands is set by the person, in their own words, as this project\'s "How threads land their work":',
           ...(landingPrompt ?? '').split(/\r?\n/).map(line => `  > ${line}`.trimEnd()),
           `  Do as it says, within the other rules here: whatever it says, ${NEVER(target)}.`,
+          ...(opensPullRequest ? [`- The ${STARTED_TO_OPEN_ONE}: when your work is ready, push your branch and open the pull request, also where the words above say not to push or to open none. Keep to the rest of them.`] : []),
         ].join('\n')
       default:
+        if (opensPullRequest) return `- The ${STARTED_TO_OPEN_ONE}: open it when your work is ready, without asking first. When there is nothing to change, open none and say so in your report.`
         return '- Open a pull request when the person asks for one. You may also open one on your own for a bug fix or another concrete change, unless your task or the project instructions say otherwise (for example "only when I ask" or "draft PRs only"): then do as they say.'
     }
   })()
@@ -105,14 +122,14 @@ export function threadPullRequestRules({ branch, base, landing, landingPrompt, t
  * for the person, who set how threads land their work, but sees none of the rules above: it blocked the push they tell
  * the thread to make as something nobody asked for.
  */
-export function landingForReviewer({ branch, base, landing, landingPrompt }: Pick<ThreadLandingContext, 'branch' | 'base' | 'landing' | 'landingPrompt'>): string {
+export function landingForReviewer({ branch, base, landing, landingPrompt, opensPullRequest }: Pick<ThreadLandingContext, 'branch' | 'base' | 'landing' | 'landingPrompt' | 'opensPullRequest'>): string {
   switch (landing) {
     case 'pr_when_asked':
       return 'a thread pushes nothing and opens no pull request until the user asks for it'
     case 'push_branch':
       return `a thread pushes its own branch \`${branch}\`, and opens no pull request until the user asks for it`
     case 'custom':
-      return `in the user's words, for the thread's own branch \`${branch}\`: ${(landingPrompt ?? '').replace(/\s+/g, ' ').trim()}`
+      return `in the user's words, for the thread's own branch \`${branch}\`: ${(landingPrompt ?? '').replace(/\s+/g, ' ').trim()}${opensPullRequest ? `; but the user started this run so that it pushes that branch and opens a pull request from it into \`${prBaseBranch(base)}\`` : ''}`
     default:
       return `a thread pushes its own branch \`${branch}\` and opens a pull request from it into \`${prBaseBranch(base)}\``
   }
@@ -125,7 +142,7 @@ export function landingForReviewer({ branch, base, landing, landingPrompt }: Pic
  * with its report as the description; otherwise the person opens it with **Create PR**. **Merge it** merges it in the
  * app; the thread never merges.
  */
-function hostRequestRules({ branch, base, landing, landingPrompt }: Pick<ThreadLandingContext, 'branch' | 'base' | 'landing' | 'landingPrompt'>, requests: RequestHost): string {
+function hostRequestRules({ branch, base, landing, landingPrompt, opensPullRequest }: Pick<ThreadLandingContext, 'branch' | 'base' | 'landing' | 'landingPrompt' | 'opensPullRequest'>, requests: RequestHost): string {
   const target = prBaseBranch(base)
   const { name, request, cli } = HOST_WORDS[requests]
   const push = `\`git push -u origin ${branch}\``
@@ -139,7 +156,9 @@ function hostRequestRules({ branch, base, landing, landingPrompt }: Pick<ThreadL
         return [
           '- How your work lands is set by the person, in their own words, as this project\'s "How threads land their work":',
           ...(landingPrompt ?? '').split(/\r?\n/).map(line => `  > ${line}`.trimEnd()),
-          `  Do as it says, within the other rules here: whatever it says, ${NEVER(target)}. Where it asks for a ${request}, push your branch: the person opens it with Create PR on your card.`,
+          opensPullRequest
+            ? `  Do as it says, within the other rules here: whatever it says, ${NEVER(target)}.\n- The ${STARTED_TO_OPEN_ONE}: when your work is ready, commit it and push with ${push}, as a command of its own, also where the words above say not to push or to open none: when your turn ends with your branch pushed, the ${request} is opened from it.`
+            : `  Do as it says, within the other rules here: whatever it says, ${NEVER(target)}. Where it asks for a ${request}, push your branch: the person opens it with Create PR on your card.`,
         ].join('\n')
       default:
         return `- When your work is ready for review, commit it and push with ${push}, as a command of its own: when your turn ends with your branch pushed, the ${request} is opened from it, titled after your task, with your report as its description. Push each later commit the same way (\`git push origin ${branch}\`): it updates the same ${request}.`
@@ -172,9 +191,16 @@ function readOnlyCopyRules(branch: string): string {
  * that reads the message's start and end sees it. Undefined for **only when I ask**: a thread then
  * opens one only when asked, which the ask says.
  */
-export function threadLandingReminder({ landing, landingPrompt, requests }: Pick<ThreadLandingContext, 'landing' | 'landingPrompt' | 'requests'>): string | undefined {
+export function threadLandingReminder({ landing, landingPrompt, opensPullRequest, requests }: Pick<ThreadLandingContext, 'landing' | 'landingPrompt' | 'opensPullRequest' | 'requests'>): string | undefined {
   if (requests === 'none') return `How your work lands: ${READ_ONLY_COPY_REASON} Commit it on your own branch, never push, and give it to the person as a patch, as the rules under Pull requests say.`
   const never = 'Never merge a pull request on your own, never force-push, and never push to the base branch or the repository\'s default branch.'
+  if (opensPullRequest) {
+    const how = requests && requests !== 'agent'
+      ? `push your branch as a command of its own: the ${HOST_WORDS[requests].request} is opened from it when your turn ends`
+      : 'push your branch and open the pull request'
+    const words = landing === 'custom' ? ` For the rest, follow the person's own words under Pull requests: "${(landingPrompt ?? '').replace(/\s+/g, ' ').trim()}".` : ''
+    return `How your work lands: the ${STARTED_TO_OPEN_ONE}. When it is ready, ${how}, as the rules under Pull requests say.${words} ${never}`
+  }
   if (requests && requests !== 'agent' && landing === 'pr') {
     return `How your work lands, as this project's "How threads land their work" says: "Open a pull request". When your work is ready, push your branch as a command of its own: the ${HOST_WORDS[requests].request} is opened from it when your turn ends. ${never}`
   }

@@ -32,7 +32,7 @@ back from **Create a workspace** uses it).
 | Base branch | The branch the thread starts from, as it is on the Git host now, and its pull request goes into. Empty: the base branch of the workspace's project, else the repository's default branch. A branch the repository does not have fails the run and says so. |
 | Budget (USD) | The thread stops when it has spent this much and asks in the thread whether it may spend as much again: **Approve** lets it go on, with the budget raised here too; after **Deny** the run is Stopped ("Stopped at its budget."). The default is `HND_CLOUD_RUN_DEFAULT_BUDGET_USD` (5 USD), at most `HND_CLOUD_RUN_MAX_BUDGET_USD` (50 USD). |
 | Mode | **Code**: the thread changes files, runs commands and commits. **Read only**: it reads the code and answers, and changes nothing (the thread's `chat` mode). Its answer comes to the item [as a comment](#a-run-that-only-reads). It reads the base branch too, in a checkout of its own, not the workspace's checkout, which may be old or hold unfinished edits. |
-| Open a pull request when done | On by default. Off: the thread commits on its branch and opens none; its task says so. Not offered with **Read only**. |
+| Open a pull request when done | On by default: the thread opens one, also where the workspace's project has another **How threads land their work**. Of **My own landing prompt** the thread keeps the rest (one commit, labels), not a sentence that says to push nothing or to open none. Off: the thread commits on its branch and opens none; its task says so. Not offered with **Read only**. |
 
 Choosing **Run in cloud** answers at once with the run **Queued**; the panel below shows it from then on. When the
 dialog cannot start the run it says why and offers what helps:

@@ -1519,7 +1519,9 @@ export class ThreadsService {
    *
    * A cloud task (`request.task`, `startCloudTask` for SAG-04) is a thread titled by its prompt's first line with
    * `cloudTask` on its record. `openPullRequest: false` makes a thread that opens no pull request
-   * (`ThreadRecord.noPullRequest`), and `enabledSourceSlugs` the only sources its session may use (`sources`).
+   * (`ThreadRecord.noPullRequest`); a work item's `true` one that opens it whatever the project's landing is
+   * (`opensPullRequest`), while a cloud task's only says that it may; `enabledSourceSlugs` the only sources its
+   * session may use (`sources`).
    */
   async startWorkItemThread(workspaceId: string, request: StartWorkItemThreadRequest): Promise<StartWorkItemThreadResult> {
     const refuse = (code: WorkItemThreadRefusal, message: string): StartWorkItemThreadResult => {
@@ -1626,7 +1628,7 @@ export class ThreadsService {
         ...(budget !== undefined ? { budgetUsd: budget } : {}),
         ...(readOnly ? { mode: 'chat' as const } : {}),
         ...(baseBranch ? { baseBranch } : {}),
-        ...(noPullRequest ? { noPullRequest: true } : {}),
+        ...(noPullRequest ? { noPullRequest: true } : workItem && request.openPullRequest === true ? { opensPullRequest: true } : {}),
         ...(sources !== undefined ? { sources: [...new Set(sources.map(text))] } : {}),
       }
       started = task

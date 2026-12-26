@@ -670,6 +670,17 @@ describe('RUN-19: a host that opens the merge requests', () => {
     expect(host.mrs).toEqual([expect.objectContaining({ number: 1, head: started.branch, base: 'main' })])
   })
 
+  it('a run started with "Open a pull request when done" gets it, also where the project waits for Create PR', async () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: repo })
+    updateProject(root, project.slug, { threadSettings: { landing: 'push_branch' } } as never)
+    const th = add(project.slug, 'Fix logout', { opensPullRequest: true })
+    await hostRunner.schedule('ws', project.id)
+    commitAndPush(get(project.slug, th.id))
+    sessions.end('s1', 'Logout works.')
+    await hostRunner.settled()
+    expect(host.mrs).toEqual([expect.objectContaining({ number: 1, head: get(project.slug, th.id).branch, state: 'open' })])
+  })
+
   it('Merge it merges in the app at the head read then, with the project\'s method; the thread is not asked', async () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: repo })
     const th = add(project.slug, 'Fix search')

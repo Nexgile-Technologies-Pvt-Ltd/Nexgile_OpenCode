@@ -14,6 +14,7 @@ import {
   THREAD_PR_BUTTON_KEYS,
   THREAD_PR_BUTTONS,
   landingForReviewer,
+  landingOfThread,
   threadLandingReminder,
   threadPrBody,
   threadPrButtons,
@@ -134,6 +135,52 @@ describe('threadPullRequestRules', () => {
     expect(chat).not.toContain('## Pull requests')
     expect(folder).not.toContain('## Pull requests')
     expect(folder).not.toContain('How your work lands')
+  })
+})
+
+describe('landingOfThread: a run started with "Open a pull request when done"', () => {
+  const where = { branch: 'nexgile/thread-abcd1234/fix-login', base: 'origin/main' }
+  const settings = (landing: string, landingPrompt?: string) => ({ threadSettings: { landing, ...(landingPrompt ? { landingPrompt } : {}) } }) as never
+  const asked = { opensPullRequest: true } as const
+
+  it("is the project's landing for a thread whose run did not ask for one", () => {
+    expect(landingOfThread(settings('push_branch'), {})).toEqual({ landing: 'push_branch' })
+    expect(landingOfThread(settings('custom', 'Draft PRs only.'), {})).toEqual({ landing: 'custom', landingPrompt: 'Draft PRs only.' })
+  })
+
+  it('opens one where the project waits to be asked or only pushes, and says why', () => {
+    for (const landing of ['pr', 'pr_when_asked', 'push_branch']) {
+      const mine = landingOfThread(settings(landing), asked)
+      expect(mine).toEqual({ landing: 'pr', opensPullRequest: true })
+      const rules = threadPullRequestRules({ ...where, ...mine })
+      expect(rules).toContain('The person started this run with "Open a pull request when done": open it when your work is ready, without asking first.')
+      expect(rules).toContain('gh pr create --base main')
+      expect(threadLandingReminder(mine)).toStartWith('How your work lands: the person started this run with "Open a pull request when done". When it is ready, push your branch and open the pull request')
+      expect(landingForReviewer({ ...where, ...mine })).toContain('opens a pull request from it into `main`')
+    }
+    expect(landingOfThread({ threadsOpenPullRequests: false }, asked).landing).toBe('pr')
+  })
+
+  it("keeps the person's own words, but not where they say to push nothing or to open none", () => {
+    const mine = landingOfThread(settings('custom', 'One commit that starts with "FREEZE: ".\nDo not push and open no pull request.'), asked)
+    expect(mine.landing).toBe('custom')
+    for (const requests of [undefined, 'gitlab'] as const) {
+      const rules = threadPullRequestRules({ ...where, ...mine, ...(requests ? { requests } : {}) })
+      expect(rules).toContain('  > One commit that starts with "FREEZE: ".')
+      expect(rules).toContain('The person started this run with "Open a pull request when done": when your work is ready,')
+      expect(rules).toContain('also where the words above say not to push or to open none')
+      expect(rules).not.toContain('with Create PR on your card')
+      const reminder = threadLandingReminder({ ...mine, ...(requests ? { requests } : {}) })!
+      expect(reminder).toContain(requests ? 'the merge request is opened from it when your turn ends' : 'open the pull request')
+      expect(reminder).toContain('"One commit that starts with "FREEZE: ". Do not push and open no pull request."')
+    }
+    expect(landingForReviewer({ ...where, ...mine })).toEndWith('; but the user started this run so that it pushes that branch and opens a pull request from it into `main`')
+  })
+
+  it('still hands over a patch where nothing can be pushed', () => {
+    const mine = { ...landingOfThread(settings('push_branch'), asked), requests: 'none' } as const
+    expect(threadPullRequestRules({ ...where, ...mine })).toContain(READ_ONLY_COPY_REASON)
+    expect(threadLandingReminder(mine)).toContain(READ_ONLY_COPY_REASON)
   })
 })
 

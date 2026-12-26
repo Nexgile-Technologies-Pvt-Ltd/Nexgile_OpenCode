@@ -1411,6 +1411,7 @@ export class ProjectCoordinator {
       baseBranch?: string
       /** It opens no pull request. */
       noPullRequest?: boolean
+      opensPullRequest?: boolean
       /** The only sources its session may use. */
       sources?: readonly string[]
       /** The display name of the person who asked for the run. */
@@ -1455,6 +1456,7 @@ export class ProjectCoordinator {
       cloudTask?: ThreadRecord['cloudTask']
       baseBranch?: string
       noPullRequest?: boolean
+      opensPullRequest?: boolean
       sources?: readonly string[]
     },
     fromEntryId?: string,
@@ -1513,6 +1515,7 @@ export class ProjectCoordinator {
       ...(fields.cloudTask ? { cloudTask: fields.cloudTask } : {}),
       ...(fields.baseBranch ? { baseBranch: fields.baseBranch } : {}),
       ...(fields.noPullRequest ? { noPullRequest: true as const } : {}),
+      ...(fields.opensPullRequest ? { opensPullRequest: true as const } : {}),
       ...(fields.sources ? { sources: [...fields.sources] } : {}),
     }
     const refused = waitRefusal(record, waitsFor, readThreadsIndex(root, config.slug).threads)

@@ -152,7 +152,7 @@ test('the list: made, wrong codes named, changed by two people at once, and a re
     await expect(code(eddie, 1)).toBeFocused()
     await code(eddie, 1).fill('nicht')
     await eddie.keyboard.press('Enter')
-    await expect(eddie.locator('[data-variants-fault]').first()).toHaveText(en('specs.variants.form.code'))
+    await expect(eddie.locator('[data-variants-fault]').first()).toHaveText(en('specs.variants.form.codeWord', { code: 'nicht' }))
     await code(eddie, 1).fill('AT')
     await name(eddie, 1).fill('Austria')
     await save(eddie).dblclick()

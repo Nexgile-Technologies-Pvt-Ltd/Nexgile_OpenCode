@@ -348,15 +348,18 @@ test('ART-29: a real model (DeepSeek) reads the slides guide first, then makes t
     const ws = await currentWorkspace(window)
     const home = await openArtifactsHome(window)
     await startFromTile(window, home, 'slides', 'a 5-slide intro to our product')
-    // The guide says to ask what the deck is about when nothing says: answer with a suggested
-    // answer when the question has some, else in words
+    // The guide says to ask what the deck is about when nothing says: answer in words. A suggested answer may hold
+    // nothing yet ("Paste a short description here"), and the question then comes again
+    const about = 'It is Nexgile Code, a desktop AI coding assistant for developers and small product teams. Make the deck now.'
     const deckMade = async () => (await listArtifactsViaRpc(window, ws)).some(a => a.type === 'slides')
     for (let round = 0; round < 3 && !(await deckMade()); round++) {
       await expect.poll(deckMade, { timeout: 150_000 }).toBe(true).catch(() => {})
       if (await deckMade()) break
-      const suggested = window.getByRole('button', { name: /^.{40,}$/ })
-      if ((await suggested.count()) > 0) await suggested.first().click()
-      else await sendPrompt(window, 'It is Nexgile Code, a desktop AI coding assistant for developers and small product teams. Make the deck now.')
+      const own = window.getByRole('textbox', { name: 'Type your own answer' })
+      if ((await own.count()) > 0) {
+        await own.first().fill(about)
+        await window.locator('[data-user-question-send]').first().click()
+      } else await sendPrompt(window, about)
     }
     const deck = await waitForArtifact(window, ws, a => a.type === 'slides', 300_000)
     await expect(artifactCard(window, deck.id)).toBeVisible({ timeout: 60_000 })

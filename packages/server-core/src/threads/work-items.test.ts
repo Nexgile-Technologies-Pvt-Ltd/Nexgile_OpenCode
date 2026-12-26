@@ -272,6 +272,26 @@ describe('startWorkItemThread: the thread', () => {
     expect(used).toMatchObject({ ok: true, projectId: mine.id })
   })
 
+  it('openPullRequest true opens one in a project whose threads push nothing; without a word the project decides', async () => {
+    const mine = createProject(root, { name: 'Shop', workingDirectory: folder })
+    updateProject(root, mine.slug, { threadSettings: { landing: 'custom', landingPrompt: 'One commit. Do not push and open no pull request.' } } as never)
+    const asked = await start({ openPullRequest: true })
+    const silent = await start({ input: input({ item: { ...ITEM, id: 'wi_4', key: 'NEX-4', runId: 'run_2' } }) })
+    if (!asked.ok || !silent.ok) throw new Error('refused')
+    const messageOf = (id: string) => {
+      const thread = allThreads().find(th => th.id === id)!
+      return { thread, text: sessions.sent.find(s => s.sessionId === thread.sessionId)!.text }
+    }
+    const first = messageOf(asked.threadId)
+    expect(first.thread.opensPullRequest).toBe(true)
+    expect(first.text).toContain('> One commit. Do not push and open no pull request.')
+    expect(first.text).toContain('The person started this run with "Open a pull request when done": when your work is ready, push your branch and open the pull request')
+    expect(first.text.trim().split('\n').at(-1)).toContain('the person started this run with "Open a pull request when done"')
+    const second = messageOf(silent.threadId)
+    expect(second.thread.opensPullRequest).toBeUndefined()
+    expect(second.text).not.toContain('Open a pull request when done')
+  })
+
   it('keeps a budget on the thread, and a read-only run is a Chat thread', async () => {
     const result = await start({ budgetUsd: 5, mode: 'chat' })
     if (!result.ok) throw new Error(result.code)

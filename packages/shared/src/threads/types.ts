@@ -640,6 +640,11 @@ export const threadRecordSchema = z.object({
    */
   noPullRequest: z.literal(true).optional().catch(undefined),
   /**
+   * HND-02: its cloud run was started with "Open a pull request when done": it opens one, also where the project's "How
+   * threads land their work" waits to be asked. A landing prompt of the person's own still says how.
+   */
+  opensPullRequest: z.literal(true).optional().catch(undefined),
+  /**
    * HND-02: the only sources its session may use (`enabledSourceSlugs` of its session, an automation's restrictions);
    * absent: the session's own default.
    */

@@ -109,7 +109,7 @@ import {
   requestName,
   prBaseBranch,
   landingForReviewer,
-  projectLanding,
+  landingOfThread,
   THREAD_PR_INSTRUCTIONS,
   threadPrBody,
   threadPrButtons,
@@ -2012,7 +2012,7 @@ export class ThreadRunner {
       ...(own
         // THR-17: an attempt leaves its work uncommitted and opens no pull request: no landing for it.
         // HND-02: a work item thread's PR title starts with the item's key; a cloud run without a PR has no landing.
-        ? { worktree: { branch: own.branch, base: own.base, trailer: threadTrailer(config.id, thread.id), ...(place.kind === 'folder' ? { first: true } : {}) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...projectLanding(config), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests !== 'agent' ? { requests } : {}) } }) }
+        ? { worktree: { branch: own.branch, base: own.base, trailer: threadTrailer(config.id, thread.id), ...(place.kind === 'folder' ? { first: true } : {}) }, ...(thread.attempt || thread.noPullRequest ? {} : { landing: { ...landingOfThread(config, thread), ...(thread.workItem ? { titlePrefix: `${thread.workItem.key}: ` } : {}), ...(requests !== 'agent' ? { requests } : {}) } }) }
         : { plainFolder: place.kind === 'folder' && place.plain }),
       verify: (this.host.checks?.(project).verify ?? false) && thread.doneWhen.length > 0,
       waitedFor,
@@ -2096,7 +2096,7 @@ export class ThreadRunner {
       ...(person ? { person } : {}),
       ...(thread.personSaid?.length ? { personSaid: thread.personSaid.map(said => said.text) } : {}),
       ...(current.branch && current.base && !thread.attempt && !thread.noPullRequest
-        ? { landing: landingForReviewer({ ...projectLanding(config), branch: current.branch, base: current.base }) }
+        ? { landing: landingForReviewer({ ...landingOfThread(config, thread), branch: current.branch, base: current.base }) }
         : {}),
     }
   }
@@ -2628,12 +2628,13 @@ export class ThreadRunner {
 
   /**
    * RUN-19: whether the host opens this thread's merge request now: its host opens them (`requestsBy` names a host), the
-   * project's landing is **Open a pull request**, and the thread is one that lands (not an attempt, not a cloud run
+   * landing is **Open a pull request** (the project's, or its run asked for one), and the thread is one that lands (not an attempt, not a cloud run
    * without one). Other landings wait for the person's Create PR.
    */
   private async hostOpensRequest(project: LoadedProject, thread: ThreadRecord, cwd: string): Promise<boolean> {
     if (thread.attempt || thread.noPullRequest || !thread.branch) return false
-    if (projectLanding(project.config).landing !== 'pr') return false
+    const { landing, opensPullRequest } = landingOfThread(project.config, thread)
+    if (landing !== 'pr' && !opensPullRequest) return false
     const by = await requestsByOf(this.github, cwd)
     return by !== 'agent' && by !== 'none'
   }
