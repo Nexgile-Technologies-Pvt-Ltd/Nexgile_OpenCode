@@ -8,7 +8,7 @@
  *   - its title is the bug's title ending "stays fixed", for the person to rewrite as the correct behaviour;
  *   - found in an execution, it gets the preconditions and steps of the execution's copy of the case, and the last
  *     step expects what the bug's description says was expected (`expectedOfBug`; the step's own expected result
- *     when it says nothing), and the criteria the case checks now (of live specs);
+ *     when it says nothing), and the criteria (of live specs) and the rules the case checks now;
  *   - without an execution, one step that is empty (its expected result filled in when the description says what was
  *     expected), for the person to fill in: TST-1's create allows it for this Draft case only, and the case cannot be
  *     made Active until every step has its action and expected result.
@@ -22,6 +22,7 @@ import type { OrgTx } from '@nexgile/db'
 import { criterionRef, testBugKey, testBugTitle, TEST_BUG_LIMITS, TEST_LIMITS, type TestBugCaseOrigin, type TestStepView } from '@nexgile/platform-client'
 import { ApiError } from '../http/errors.ts'
 import type { BugRow } from './bug-store.ts'
+import { copyRules } from './rules.ts'
 import { createTestCase, projectKeyOf, type TestsActor, type TestsEnv } from './service.ts'
 import type { CaseRow } from './store.ts'
 
@@ -170,6 +171,7 @@ export async function createRegressionCase(tx: OrgTx, env: TestsEnv, actor: Test
     },
     { blankSteps: true },
   )
+  if (bug.caseId) await copyRules(tx, env, actor, bug.caseId, row)
   await linkBugCase(tx, bug, row.id, 'created', actor, new Date(env.now()))
   return row
 }

@@ -118,6 +118,29 @@ const names = (l: TestRuleLinkList) => l.items.map((i) => `${i.rule.feature} ${i
 
 // ---- proposals ----
 
+describe('a regression test that is made from a bug (TST-7)', () => {
+  test('checks the rules of the case that found it, with their limits; not what waits, nor a rule that is gone', async () => {
+    const project = await aProject()
+    const limits = ['REQ-SHP-001 The system shall take one gift voucher for each order.', 'REQ-SHP-002 The system shall refuse a voucher of more than 50 EUR.', 'REQ-SHP-003 The system shall keep a cart for a day.']
+    const vouchers = await aFeature(project, limits)
+    const [found] = await cases(project, ['A voucher of 50 EUR'], { status: 'active' })
+    good(await w.call(P.editor, 'PUT', `${org()}/test-cases/${found}/rules/${await ruleId(project, 'REQ-SHP-002')}`, { limit: '50 EUR', side: 'at' }))
+    good(await link(found!, await ruleId(project, 'REQ-SHP-003')))
+    await propose(project, [{ number: 1, documentId: vouchers, rule: 'REQ-SHP-001' }])
+    const { run } = good<{ run: { id: string } }>(await w.call(P.editor, 'POST', `${org()}/spec-projects/${project}/test-runs`, { name: 'Release 3', caseIds: [found] }), 201)
+    const [execution] = good<{ items: Array<{ id: string; version: number }> }>(await w.call(P.editor, 'GET', `${org()}/test-runs/${run.id}/executions`)).items
+    const { filedBug } = good<{ filedBug: { id: string } }>(await w.call(P.editor, 'PATCH', `${org()}/test-executions/${execution!.id}`, { version: execution!.version, result: 'fail', comment: 'It was refused.', fileBug: { description: 'A voucher of 50 EUR is refused.' } }))
+    await write(vouchers, limits.slice(0, 2))
+
+    const regress = () => w.call(P.editor, 'POST', `${org()}/test-bugs/${filedBug.id}/regression-case`)
+    const made = good<{ testCase: { id: string; status: string } }>(await regress(), 201).testCase
+    expect(made.status).toBe('draft')
+    expect((await ofCase(made.id)).map((l) => [l.status, l.rule.ref, l.limit, l.side, l.changed])).toEqual([['accepted', 'REQ-SHP-002', '50 EUR', 'at', false]])
+    // the case that found the bug keeps what it had
+    expect((await ofCase(found!)).map((l) => [l.status, l.rule.ref])).toEqual(expect.arrayContaining([['accepted', 'REQ-SHP-002'], ['proposed', 'REQ-SHP-001']]))
+  })
+})
+
 describe('links that the agent proposed', () => {
   test('wait by feature, rule and case, with what they rest on; a person decides many at once', async () => {
     const project = await aProject()

@@ -35,7 +35,7 @@ import { syncFeatureRules, syncProjectRules } from '../specs/feature-rules.ts'
 import { pickRule } from '../specs/open-points/behaviour.ts'
 import { checkableRules, type CheckableRule } from '../specs/rule-certainty.ts'
 import { FITS, IS_THERE, RULE_OF, WITHOUT_RULE } from './rule-rows.ts'
-import { requireRuleCases, requireRuleTests } from './rule-tests.ts'
+import { caseRulesOn, requireRuleCases, requireRuleTests, ruleTestsOn } from './rule-tests.ts'
 import { clientRefOf, type TestsActor, type TestsEnv } from './service.ts'
 import { uuidArray } from './store.ts'
 
@@ -318,6 +318,23 @@ export async function linkDraftedRules(tx: OrgTx, env: TestsEnv, actor: TestsAct
   if (named.length === 0) return
   requireRuleCases(env, tx.orgId, actor.userId)
   await linkToCase(tx, env, actor, of, named, new Date(env.now()))
+}
+
+/**
+ * TST-7: a case that is made from another one checks the same rules, at the same side of their limits. What waits for a
+ * person, and a rule that is gone, stay with the other case; nothing is linked while the switch of the links is off.
+ */
+export async function copyRules(tx: OrgTx, env: TestsEnv, actor: TestsActor, fromCaseId: string, to: CaseOf): Promise<void> {
+  if (!caseRulesOn(env, tx.orgId, actor.userId)) return
+  const at = new Date(env.now())
+  const { items } = await rulesOfCase(tx, fromCaseId, at)
+  if (!items.some((l) => l.status === 'accepted' && !l.rule.gone)) return
+  const rows = await tx.named('tests.rules_to_copy')<{ ruleId: string; limit: string | null; side: TestLimitSide | null; key: string | null }>`
+    select l.rule_id as "ruleId", l.limit_value as "limit", l.side, l.rule_key as key from test_case_rules l ${RULE_OF(tx)}
+    where l.org_id = ${tx.orgId} and l.case_id = ${fromCaseId} and l.status = 'accepted' and ${IS_THERE(tx)} order by f.document_id, f.position, l.rule_id limit ${L.rulesPerCase}`
+  const withLimits = ruleTestsOn(env, tx.orgId, actor.userId)
+  const named = rows.map(({ ruleId, limit, side, key }): RuleToLink => ({ ruleId, ...(key === null ? {} : { key }), ...(withLimits && limit !== null ? { limit, ...(side === null ? {} : { side }) } : {}) }))
+  await linkToCase(tx, env, actor, to, named, at)
 }
 
 /** A person says that a case does not check a rule, whether the link waits or was accepted; the agent does not propose it again. */

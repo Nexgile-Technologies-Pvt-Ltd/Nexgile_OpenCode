@@ -643,12 +643,12 @@ it guards under **Guards against bugs**. For people who may write tests (`tests.
     ending): rewrite it as the behaviour the case checks ("Keeps dark mode after a reload");
   - its description links back to the bug and quotes the bug's description;
   - a bug filed from an execution gets the preconditions and steps of the case **as they were run** (the execution's
-    copy, not the case as it is now) and the criteria the case checks now (of specs that still exist). The last step's
-    expected result becomes the bug's **expected behaviour**, read from its description: the text under an "Expected"
-    heading or bold line (`## Expected result`, `**Expected**`), or after an "Expected:" label (also `**Expected
-    result:**` and `- Expected: …` in a list), up to the next heading, label or blank line, at most 4,000 characters.
-    A description that says nothing of the kind keeps the step's own expected result. "Expected the page to…" in a
-    sentence is not a label and is not read;
+    copy, not the case as it is now), the criteria the case checks now (of specs that still exist) and the rules it
+    checks now, with their limits. The last step's expected result becomes the bug's **expected behaviour**, read
+    from its description: the text under an "Expected" heading or bold line (`## Expected result`, `**Expected**`), or
+    after an "Expected:" label (also `**Expected result:**` and `- Expected: …` in a list), up to the next heading,
+    label or blank line, at most 4,000 characters. A description that says nothing of the kind keeps the step's own
+    expected result. "Expected the page to…" in a sentence is not a label and is not read;
   - a bug with no execution (filed with **+ Bug**) gets **one empty step**, its expected result filled in when the
     description has one. Such a case stays Draft until every step has its action and expected result: making it
     Active (on its page or in a bulk change) answers 422 `invalid_test_case` with the rule `step_incomplete` ("Fill
