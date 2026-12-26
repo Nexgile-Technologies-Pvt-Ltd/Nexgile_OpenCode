@@ -28,7 +28,7 @@ export function ConnectionCredential({ connection, kind, now, scoped = false }: 
       <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-label-sm sm:grid-cols-3">
         <Fact label={t('web.settings.connections.credentialLabel')}>{ends ? t('web.settings.connections.credentialEnds', { kind, date: ends }) : kind}</Fact>
         <Fact label={t('web.settings.connections.lastCheck')}>{formatShortDateTime(connection.validatedAt, locale)}</Fact>
-        <Fact label={t('web.settings.git.credential.rights')}>{t(!connection.canPush ? 'web.settings.git.credential.readsOnly' : scoped ? 'web.settings.git.azure.pushesWithScope' : 'web.settings.git.credential.canPush')}</Fact>
+        <Fact label={t('web.settings.git.credential.rights')}>{t(state === 'expired' || state === 'refused' ? 'web.settings.git.credential.none' : !connection.canPush ? 'web.settings.git.credential.readsOnly' : scoped ? 'web.settings.git.azure.pushesWithScope' : 'web.settings.git.credential.canPush')}</Fact>
       </dl>
     </section>
   )

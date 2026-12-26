@@ -36,9 +36,10 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { externalUrlHost, type SpecProjectDetail, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemPhase, type WorkItemStatus, type WorkItemStatusList, type WorkItemTicketField } from '@nexgile/platform-client'
+import { EXTERNAL_URL_MAX, ExternalUrl, externalUrlHost, type SpecProjectDetail, type WorkItemComment, type WorkItemDetail, type WorkItemEvent, type WorkItemLink, type WorkItemPhase, type WorkItemStatus, type WorkItemStatusList, type WorkItemTicketField } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { relativeTime } from '../../cloud/agents/relative-time'
+import { formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { usePagedList } from '../../settings/components/use-paged-list'
@@ -327,7 +328,7 @@ export function WorkItemView(props: WorkItemViewProps) {
   const inJira = (name: WorkItemTicketField) => <SetInJira item={item} field={name} id={id(`${name}-jira`)} />
   const threads = item.links.filter((l): l is Extract<WorkItemLink, { kind: 'thread' }> => l.kind === 'thread')
   const externals = item.links.filter((l): l is Extract<WorkItemLink, { kind: 'external' }> => l.kind === 'external')
-  const linkUrlOk = externalUrlHost(linkUrl.trim()) !== null
+  const linkUrlOk = ExternalUrl.safeParse(linkUrl.trim()).success
   const linkRefused = linkTried && !linkUrlOk && linkUrl.trim() !== ''
 
   const setStatus = (value: string) => {
@@ -353,8 +354,9 @@ export function WorkItemView(props: WorkItemViewProps) {
       {problem && (
         // it stays in sight on this long page: what was refused can be far below
         <div className="sticky top-2 z-20 flex flex-col gap-2 rounded-md border border-border bg-background p-2 shadow-minimal" data-item-problem={problem.conflict ? 'conflict' : 'failed'}>
-          <Notice>
-            {problem.conflict ? t(problem.key, problem.values) : `${t('specs.workItems.errors.notSaved')} ${t(problem.key, problem.values)}`}
+          {/* open sub-tasks are a question with a button for it, not a failure */}
+          <Notice {...(problem.children?.length ? { tone: 'info' as const } : {})}>
+            {problem.conflict || problem.children?.length ? t(problem.key, problem.values) : `${t('specs.workItems.errors.notSaved')} ${t(problem.key, problem.values)}`}
           </Notice>
           <div className="flex flex-wrap gap-2">
             {problem.conflict
@@ -607,14 +609,14 @@ export function WorkItemView(props: WorkItemViewProps) {
           >
             <div className="flex flex-col gap-1">
               <label htmlFor={id('link-url')} className={label}>{t('specs.workItems.page.addExternalLink')}</label>
-              <input id={id('link-url')} type="url" className={`${field} w-80 max-w-full`} value={linkUrl} onChange={event => setLinkUrl(event.target.value)} placeholder={t('specs.workItems.page.externalLinkPlaceholder')} maxLength={2048} aria-invalid={linkRefused || undefined} aria-describedby={`${linkRefused ? `${id('link-refused')} ` : ''}${id('link-hint')}`} data-item-external-url="" />
+              <input id={id('link-url')} type="url" className={`${field} w-80 max-w-full`} value={linkUrl} onChange={event => setLinkUrl(event.target.value)} placeholder={t('specs.workItems.page.externalLinkPlaceholder')} aria-invalid={linkRefused || undefined} aria-describedby={`${linkRefused ? `${id('link-refused')} ` : ''}${id('link-hint')}`} data-item-external-url="" />
             </div>
             <div className="flex flex-col gap-1">
               <label htmlFor={id('link-title')} className={label}>{t('specs.workItems.page.externalLinkTitle')}</label>
               <input id={id('link-title')} className={`${field} w-56 max-w-full`} value={linkTitle} onChange={event => setLinkTitle(event.target.value)} maxLength={200} data-item-external-title="" />
             </div>
             <SecondaryButton type="submit" disabled={saving || !linkUrl.trim()}>{t('specs.workItems.page.add')}</SecondaryButton>
-            {linkRefused && <p id={id('link-refused')} role="alert" className="basis-full text-label-sm text-destructive">{t('specs.workItems.page.externalLinkRefused')}</p>}
+            {linkRefused && <p id={id('link-refused')} role="alert" className="basis-full text-label-sm text-destructive">{t('specs.workItems.page.externalLinkRefused', { max: formatNumber(EXTERNAL_URL_MAX, { locale }) })}</p>}
             <p id={id('link-hint')} className="basis-full text-label-sm text-foreground/70">{t('specs.workItems.page.externalLinkHint')}</p>
           </form>
         )}

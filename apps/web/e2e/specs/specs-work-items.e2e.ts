@@ -297,10 +297,10 @@ test('WI-7: an Editor links a web address with the keyboard; it shows its title 
   const url = form.locator('[data-item-external-url]')
   const add = form.getByRole('button', { name: en('specs.workItems.page.add') })
   await expect(add).toBeDisabled()
-  for (const refused of ['http://example.atlassian.net/browse/ABC-1', 'javascript:alert(1)', 'https://user:pw@example.com/', 'example.com/ABC-1']) {
+  for (const refused of ['http://example.atlassian.net/browse/ABC-1', 'javascript:alert(1)', 'https://user:pw@example.com/', 'example.com/ABC-1', `https://example.com/${'a'.repeat(2_100)}`]) {
     await url.fill(refused)
     await url.press('Enter')
-    await expect(form.getByRole('alert'), refused).toHaveText(en('specs.workItems.page.externalLinkRefused'))
+    await expect(form.getByRole('alert'), refused).toHaveText(en('specs.workItems.page.externalLinkRefused', { max: '2,048' }))
     await expect(url).toHaveValue(refused)
     await expect(url).toHaveAttribute('aria-invalid', 'true')
     await url.fill('')

@@ -38,6 +38,7 @@ import { GUEST_TABS, PART_TABS } from '../areas/places'
 import { seesLess, visibleSettingsTabs } from '../permissions'
 import { PROGRAMMES_FLAG } from '../programmes/model'
 import { SpecsSearchBar } from '../search/SearchBox'
+import { useSpecsTitle } from './page-title'
 import { KeyBadge, RoleBadge, ShellLink, SkeletonRows } from './parts'
 import { SPECS_PAGE } from './SpecsScreen'
 import { SwitchedOffNote } from './SwitchedOff'
@@ -158,6 +159,9 @@ export function ProjectFrame({ orgSlug, project, current, title, children, specD
   // AGT-1: the drawer's project and the list page its chip names
   const page = framePageOf(current)
   const pageLabel = tabs.find(tab => tab.id === current)?.label ?? ''
+  // A page without a tab or a title of its own is the project itself
+  const named = title ?? pageLabel
+  useSpecsTitle(named || project.name, named ? project.name : null)
   const drawer = useAgentDrawer()
   const withDrawer = org !== null && current !== 'ask' && !agentOff
   // AGT-6: a role that may comment may share a chat on a work item

@@ -9,9 +9,10 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft } from 'lucide-react'
-import { WORK_ITEM_TICKET_FIELDS, type SpecProjectDetail, type Tracker, type TrackerSendingBody, type TrackerSync, type TrackerSyncBody } from '@nexgile/platform-client'
+import { TRACKER_SYNC_LIMITS, WORK_ITEM_TICKET_FIELDS, type SpecProjectDetail, type Tracker, type TrackerSendingBody, type TrackerSync, type TrackerSyncBody } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { usePeriodicRefresh } from '../../settings/components/use-periodic-refresh'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -51,6 +52,8 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
   const [notice, setNotice] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
   const [starting, setStarting] = useState(false)
+  /** The question before the webhook, or the sign-in that may write, goes. */
+  const [askingToEnd, setAskingToEnd] = useState<'webhook' | 'writer' | null>(null)
   const [secret, setSecret] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [followUntil, setFollowUntil] = useState(0)
@@ -264,12 +267,28 @@ export function SyncPage({ orgId, orgSlug, project, trackerId, tracker, client, 
           )}
           <p ref={told} tabIndex={-1} role="status" className="text-label-sm outline-none wrap-anywhere" data-sync-notice="">{notice}</p>
 
-          <SyncSending orgId={orgId} orgSlug={orgSlug} projectKey={project.key} view={view} client={client} busy={busy !== null} locale={locale} now={now} readAt={now} onAskStart={() => setStarting(true)} onStop={(forget) => void stop(forget)} onRetry={() => void retry()} />
+          <SyncSending orgId={orgId} orgSlug={orgSlug} projectKey={project.key} view={view} client={client} busy={busy !== null} locale={locale} now={now} readAt={now} onAskStart={() => setStarting(true)} onStop={(forget) => (forget ? setAskingToEnd('writer') : void stop(false))} onRetry={() => void retry()} />
           {said('sending')}
 
-          <SyncWebhook view={view} secret={secret} busy={busy !== null} locale={locale} now={now} onMake={(by) => void make(by)} onRemove={() => void unmake()} />
+          <SyncWebhook view={view} secret={secret} busy={busy !== null} locale={locale} now={now} onMake={(by) => void make(by)} onRemove={() => setAskingToEnd('webhook')} />
           {said('webhook')}
         </>
+      )}
+
+      {askingToEnd && view && (
+        <ConfirmDialog
+          name={`sync-end-${askingToEnd}`}
+          title={t(askingToEnd === 'webhook' ? 'specs.trackers.sync.webhook.removeTitle' : 'specs.trackers.sync.sending.forgetTitle')}
+          description={t(askingToEnd === 'webhook' ? 'specs.trackers.sync.webhook.removeHelp' : 'specs.trackers.sync.sending.forgetHelp', { count: TRACKER_SYNC_LIMITS.everyMinutes })}
+          confirmLabel={t(askingToEnd === 'webhook' ? 'specs.trackers.sync.webhook.remove' : 'specs.trackers.sync.sending.forget')}
+          busyLabel={t('specs.trackers.sync.ending')}
+          danger
+          onConfirm={async () => {
+            await (askingToEnd === 'webhook' ? unmake() : stop(true))
+            setAskingToEnd(null)
+          }}
+          onClose={() => setAskingToEnd(null)}
+        />
       )}
 
       {starting && view && <StartSendingDialog view={view} locale={locale} onStart={start} onClose={() => setStarting(false)} />}

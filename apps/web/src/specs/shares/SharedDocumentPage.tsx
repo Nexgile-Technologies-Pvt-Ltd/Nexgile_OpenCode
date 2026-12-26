@@ -20,6 +20,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
+import { useSpecsTitle } from '../components/page-title'
 import { KeyBadge, ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -78,9 +79,10 @@ export default function SharedDocumentPage({ documentId, client = platform }: { 
     }
   }, [load])
 
-  if (doc.status === 'notFound') return <NotFoundPage />
   const ready = doc.status === 'ready' ? doc.value : null
   const title = ready ? ready.title : doc.status === 'ended' ? doc.title : null
+  useSpecsTitle(title)
+  if (doc.status === 'notFound') return <NotFoundPage />
   const home = specsHomePath(org.slug)
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-4 py-8 font-sans text-foreground" data-shared-document={documentId}>

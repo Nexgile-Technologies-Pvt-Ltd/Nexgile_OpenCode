@@ -203,6 +203,9 @@ describe('the item page', () => {
     expect(page({ problem: { key: 'specs.project.errors.offline' }, onDiscard: noop })).toContain('data-item-discard=""')
     const children = page({ problem: workItemProblem({ status: 409, code: 'conflict', details: { reason: 'has_children', children: ['NEX-3', 'NEX-4'] } }) })
     expect(textOf(children)).toContain('NEX-3, NEX-4')
+    // a question about the sub-tasks, not a failure
+    expect(textOf(children)).not.toContain(en('specs.workItems.errors.notSaved'))
+    expect(children).not.toContain('role="alert"')
     expect(children).toContain('data-item-cancel-children=""')
   })
 

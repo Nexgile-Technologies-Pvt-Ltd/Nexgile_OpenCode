@@ -42,6 +42,12 @@ describe('words', () => {
     }
   })
 
+  test('one file of tests is one', () => {
+    const said = (files: number) => { const { key, values } = leftOutWords({ reason: 'tests', files }); return en(key, values) }
+    expect(said(1)).toBe('1 file of tests and what belongs to them')
+    expect(said(2)).toBe('2 files of tests and what belongs to them')
+  })
+
   test('the time that is left, in a unit that says something', () => {
     const said = (lowMinutes: number, highMinutes: number) => {
       const w = timeWords({ lowMinutes, highMinutes })

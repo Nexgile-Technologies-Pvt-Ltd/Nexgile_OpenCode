@@ -50,8 +50,8 @@ export function statusItems(s: SpecRepoStatus): StatusItem[] {
   const e = s.lastExport
   if (e?.status === 'running') items.push({ kind: 'exporting' })
   else if ((e?.status === 'opened' || e?.status === 'updated') && e.pullRequest) items.push({ kind: 'pullRequest', number: e.pullRequest.number, url: e.pullRequest.url })
-  // a refusal for changed files is said by the item below
-  else if (e?.status === 'failed' && e.error && e.error !== 'repository_changed') items.push({ kind: 'exportFailed', error: e.error, details: e.errorDetails })
+  // a refusal for changed files is said by the item below, and a repository that had it all is no failure: the first items say how it stands now
+  else if (e?.status === 'failed' && e.error && e.error !== 'repository_changed' && e.errorDetails?.reason !== 'already_in_repository') items.push({ kind: 'exportFailed', error: e.error, details: e.errorDetails })
   if (s.changedThere.length > 0) items.push({ kind: 'changedThere', count: s.changedThere.length, importId: s.pendingImport?.id ?? null })
   return items
 }

@@ -25,6 +25,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { useSpecsTitle } from '../components/page-title'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { knowledgeFilePath, knowledgePath, knowledgePlaceOf } from '../paths'
 import { specsProblem } from '../specs-errors'
@@ -64,8 +65,9 @@ export default function KnowledgeFilePage({ projectKey, fileId, client = platfor
   useEffect(() => {
     if (!isOn) navigateShell(back, { replace: true })
   }, [isOn, back])
-  if (problem?.gone) return <NotFoundPage />
   const name = state.status === 'ready' ? state.detail.file.name : null
+  useSpecsTitle(name, projectKey)
+  if (problem?.gone) return <NotFoundPage />
   return (
     <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-knowledge-file-page={fileId}>
       <nav aria-label={t('specs.knowledge.notePage.back')} className="text-label-sm">

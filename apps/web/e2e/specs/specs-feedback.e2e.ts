@@ -283,9 +283,13 @@ test('WI-7: an item and a theme link a web address with its host; http is refuse
   const form = editor.locator('[data-feedback-link-add]')
   await form.getByLabel(en('specs.feedback.links.kind')).selectOption('external')
   const url = form.locator('[data-feedback-link-url-input]')
-  await url.fill('http://support.example.com/case/77')
-  await form.getByRole('button', { name: en('specs.feedback.links.add') }).click()
-  await expect(form).toContainText(en('specs.feedback.links.badUrl'))
+  // an address that is too long stands there whole, and is refused: the end of a cut one would lead nowhere
+  for (const refused of ['http://support.example.com/case/77', `https://support.example.com/${'7'.repeat(2_100)}`]) {
+    await url.fill(refused)
+    await form.getByRole('button', { name: en('specs.feedback.links.add') }).click()
+    await expect(form).toContainText(en('specs.feedback.links.badUrl', { max: '2,048' }))
+    await expect(url).toHaveValue(refused)
+  }
   await expect(editor.locator('[data-feedback-link="external"]')).toHaveCount(0)
   await url.fill('https://support.example.com/case/77')
   await form.locator('[data-feedback-link-title-input]').fill('Case 77')
@@ -296,7 +300,7 @@ test('WI-7: an item and a theme link a web address with its host; http is refuse
   await expect(external.locator('[data-feedback-link-url]')).toHaveAttribute('href', 'https://support.example.com/case/77')
   await expect(external.locator('[data-feedback-link-url]')).toHaveAttribute('rel', 'noopener noreferrer nofollow')
   await expect(external.locator('[data-feedback-link-host]')).toHaveText('support.example.com')
-  await expect(form).not.toContainText(en('specs.feedback.links.badUrl'))
+  await expect(form).not.toContainText(en('specs.feedback.links.badUrl', { max: '2,048' }))
   await expect(url).toHaveValue('')
   // the same address typed another way is the same link, listed once
   await url.fill('HTTPS://SUPPORT.example.com:443/case/77')

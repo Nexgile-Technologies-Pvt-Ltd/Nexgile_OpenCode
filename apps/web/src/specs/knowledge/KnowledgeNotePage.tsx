@@ -24,6 +24,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
+import { useSpecsTitle } from '../components/page-title'
 import { KeyBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { useOpenAtText } from '../editor/open-at-text'
 import { SpecDocumentEditor } from '../editor/SpecDocumentEditor'
@@ -98,10 +99,11 @@ export default function KnowledgeNotePage({ documentId, client = platform }: { d
   const page = useRef<HTMLDivElement>(null)
   useOpenAtText(page, note.status === 'ready' ? documentId : null)
 
-  if (note.status === 'notFound') return <NotFoundPage />
   const ready = note.status === 'ready' ? note.value : null
   const name = ready ? ready.file.name : note.status === 'ended' ? note.name : null
   const project = ready?.project ?? null
+  useSpecsTitle(name, project?.name)
+  if (note.status === 'notFound') return <NotFoundPage />
   const back = ready && project ? knowledgePath(org.slug, project.key) : settingsPath(org.slug, 'knowledge')
   const reason = ready ? reasonWords(ready.file) : null
   return (

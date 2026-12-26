@@ -149,6 +149,7 @@ test('the test says what would be sent, Start asks for a token, a refused change
     await expect(notice).toHaveText(s('started'))
     await inJira(share, { title: 'Said after Stop' })
     await action(page, 'forget').click()
+    await page.locator('[data-settings-dialog="sync-end-writer"]').getByRole('button', { name: s('forget') }).click()
     await expect(notice).toHaveText(s('forgotten'))
     await expect(page.locator('[data-sync-writer]')).toHaveCount(0)
   })

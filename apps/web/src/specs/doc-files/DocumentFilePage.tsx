@@ -9,6 +9,7 @@ import { Notice, PRIMARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
+import { useSpecsTitle } from '../components/page-title'
 import { KeyBadge, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { projectPath } from '../paths'
 import { FileProgress } from './FileProgress'
@@ -20,6 +21,7 @@ export default function DocumentFilePage({ projectKey, fileId, client = platform
   const org = useCurrentOrg()
   const heading = usePageHeadingFocus()
   const { file, problem, retry } = useDocumentFile(client, org.orgId, fileId)
+  useSpecsTitle(t('specs.docFiles.page.title'), projectKey)
   return (
     <div className="flex w-full min-w-0 max-w-full flex-col gap-4 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-document-file-page={fileId}>
       <nav aria-label={t('specs.project.home.title')} className="text-label-sm">

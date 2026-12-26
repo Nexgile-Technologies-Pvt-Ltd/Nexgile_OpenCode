@@ -6,7 +6,8 @@
  */
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, externalUrlHost, type FeedbackLink, type FeedbackLinkFromKind, type Spec } from '@nexgile/platform-client'
+import { createIdempotencyKey, EXTERNAL_URL_MAX, ExternalUrl, externalUrlHost, type FeedbackLink, type FeedbackLinkFromKind, type Spec } from '@nexgile/platform-client'
+import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -81,7 +82,7 @@ export function FeedbackLinksView({ orgSlug, projectKey, links, canTriage, busy,
 
 /** Add a link: a spec of the project, or a work item by its key. */
 export function AddFeedbackLink({ client, orgId, from, specs, onAdded }: { client: SpecsClient; orgId: string; from: { kind: FeedbackLinkFromKind; id: string }; specs: readonly Spec[]; onAdded(link: FeedbackLink): void }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const id = useId()
   const [kind, setKind] = useState<'spec' | 'work_item' | 'external'>('work_item')
   const [specId, setSpecId] = useState('')
@@ -102,8 +103,8 @@ export function AddFeedbackLink({ client, orgId, from, specs, onAdded }: { clien
       setProblem({ key: 'specs.feedback.links.badKey' })
       return
     }
-    if (kind === 'external' && externalUrlHost(address) === null) {
-      setProblem({ key: 'specs.feedback.links.badUrl' })
+    if (kind === 'external' && !ExternalUrl.safeParse(address).success) {
+      setProblem({ key: 'specs.feedback.links.badUrl', values: { max: formatNumber(EXTERNAL_URL_MAX, { locale: i18n.language || 'en' }) } })
       return
     }
     if (kind === 'spec' && !toId) return
@@ -140,7 +141,7 @@ export function AddFeedbackLink({ client, orgId, from, specs, onAdded }: { clien
           <>
             <div className="flex flex-col gap-1">
               <label htmlFor={`${id}-url`} className="text-label-sm font-medium">{t('specs.feedback.links.url')}</label>
-              <input id={`${id}-url`} type="url" value={url} onChange={(event) => setUrl(event.target.value)} autoComplete="off" spellCheck={false} maxLength={2048} placeholder={t('specs.feedback.links.urlPlaceholder')} className={`${SELECT} w-80 max-w-full`} disabled={busy} data-feedback-link-url-input="" />
+              <input id={`${id}-url`} type="url" value={url} onChange={(event) => setUrl(event.target.value)} autoComplete="off" spellCheck={false} placeholder={t('specs.feedback.links.urlPlaceholder')} className={`${SELECT} w-80 max-w-full`} disabled={busy} data-feedback-link-url-input="" />
             </div>
             <div className="flex flex-col gap-1">
               <label htmlFor={`${id}-title`} className="text-label-sm font-medium">{t('specs.feedback.links.urlTitle')}</label>

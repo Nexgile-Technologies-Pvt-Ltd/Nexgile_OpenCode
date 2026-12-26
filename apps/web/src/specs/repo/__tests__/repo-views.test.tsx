@@ -94,6 +94,8 @@ describe('the status line', () => {
     // a refusal for changed files is said once, by the repository item
     expect(statusItems(status({ lastExport: { ...pr, status: 'failed', pullRequest: null, error: 'repository_changed' }, changedThere: ['a'] })).map((i) => i.kind)).toEqual(['inSync', 'changedThere'])
     expect(statusItems(status({ lastExport: { ...pr, status: 'failed', pullRequest: null, error: 'secret_in_export' } }))[1]).toEqual({ kind: 'exportFailed', error: 'secret_in_export', details: null })
+    // nothing to merge: no failure
+    expect(statusItems(status({ lastExport: { ...pr, status: 'failed', pullRequest: null, error: 'conflict', errorDetails: { reason: 'already_in_repository', branch: 'main' } } })).map((item) => item.kind)).not.toContain('exportFailed')
     expect(statusItems(status({ removed: true, changedHere: 2 }))).toEqual([{ kind: 'removed', provider: 'github' }])
   })
 

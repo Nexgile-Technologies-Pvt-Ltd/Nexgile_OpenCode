@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { specsHomePath } from '../paths'
 import { SPECS_PAGE } from './specs-styles'
+import { useSpecsTitle } from './page-title'
 import { ShellLink } from './parts'
 
 export { SPECS_PAGE, SPECS_PANEL, SPECS_CONTROL, SPECS_FIELD } from './specs-styles'
@@ -20,6 +21,8 @@ export function SpecsSectionHeading({ icon: Icon, children, className = '', ...p
 export function SpecsScreen({ orgSlug, title, description, search, children, ...attributes }: HTMLAttributes<HTMLDivElement> & { orgSlug: string; title: string; description?: string; search?: ReactNode }) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
+  // Below the title that a page sets itself (`useShellTitle`)
+  useSpecsTitle(title, null, 0)
 
   return (
     <div className={SPECS_PAGE} {...attributes}>

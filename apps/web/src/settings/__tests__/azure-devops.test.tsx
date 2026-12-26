@@ -178,6 +178,11 @@ describe('the card', () => {
     // GitLab's check says it in part of a sentence
     expect(shown({ credentialState: 'invalid', lastError: 'the token was refused (revoked, expired or wrong)' })).toContain(' The token was refused (revoked, expired or wrong).<')
     expect(shown({ credentialState: 'expired' })).toContain(en('web.settings.git.credential.expired'))
+    // what a credential could do says nothing once it is refused or over
+    for (const credentialState of ['invalid', 'expired'] as const) {
+      expect(shown({ credentialState })).toContain(en('web.settings.git.credential.none'))
+      expect(shown({ credentialState })).not.toContain(en('web.settings.git.credential.canPush'))
+    }
   })
 })
 

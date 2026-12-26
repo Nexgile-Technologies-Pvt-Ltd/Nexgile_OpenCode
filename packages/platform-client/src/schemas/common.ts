@@ -80,7 +80,8 @@ export function externalUrlHost(value: string): string | null {
   return isExternalUrl(value) ? new URL(value).host : null
 }
 
-const EXTERNAL_URL_MAX = 2048
+/** The most characters of an external link's address. */
+export const EXTERNAL_URL_MAX = 2048
 
 /** An external link's address in a request body (see `isExternalUrl`). */
 export const ExternalUrl = z.string().max(EXTERNAL_URL_MAX).refine(isExternalUrl, { message: 'must be an https address with a host' })

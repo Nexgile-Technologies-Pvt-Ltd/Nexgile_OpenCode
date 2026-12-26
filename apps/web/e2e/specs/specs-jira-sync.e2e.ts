@@ -160,8 +160,17 @@ test('an Owner turns it on, a webhook brings the next change to the open page, a
   await test.step('turned off, every field can be changed; a removed webhook is refused', async () => {
     await openShown(page, team, settings(team, trackerId), page.locator('[data-sync-turn="off"]'))
     await expect(page.locator('[data-sync-gone]')).toHaveAttribute('data-sync-gone', '1')
+    // asked first: Cancel leaves the webhook as it is
+    const question = page.locator('[data-settings-dialog="sync-end-webhook"]')
     await page.locator('[data-sync-webhook-action="remove"]').click()
+    await expect(question).toContainText(s('webhook.removeTitle'))
+    await question.getByRole('button', { name: en('cloud.common.cancel') }).click()
+    await expect(question).toHaveCount(0)
+    await expect(page.locator('[data-sync-webhook]')).not.toHaveAttribute('data-sync-webhook', 'none')
+    await page.locator('[data-sync-webhook-action="remove"]').click()
+    await question.getByRole('button', { name: s('webhook.remove') }).click()
     await expect(page.locator('[data-sync-webhook]')).toHaveAttribute('data-sync-webhook', 'none')
+    await expect(question).toHaveCount(0)
     await page.locator('[data-sync-turn="off"]').click()
     await expect(notice).toHaveText(s('turnedOff'))
     await openShown(page, team, item('SHP-1'), field(page, 'title'))
