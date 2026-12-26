@@ -155,7 +155,7 @@ export function withAppCheck(report: ThreadReport, check: ThreadAppCheck): Threa
 }
 
 /** #343: a turn that ended without `report_to_project`. */
-export const NO_REPORT_CHECK_NOTE = 'It ended its turn without calling report_to_project, so nothing it said marks the work done. Its last message is the summary.'
+export const NO_REPORT_CHECK_NOTE = 'It ended its turn without a report, so nothing it said marks the work done. Its last message is the summary.'
 
 /** #344: a Finished report of a thread that edits files, with no change in its worktree. */
 export const NO_CHANGE_CHECK_NOTE = 'It reported Finished, but its worktree holds no change since its base: no file was added, changed or removed.'
