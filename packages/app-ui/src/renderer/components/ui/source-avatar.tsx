@@ -10,10 +10,12 @@
  */
 
 import * as React from 'react'
+import { useAtomValue } from 'jotai'
 import { Globe, HardDrive, Mail, Plug } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { EntityIcon, type IconComponent } from '@/components/ui/entity-icon'
 import { useEntityIcon, logoUrlCache } from '@/lib/icon-cache'
+import { windowWorkspaceIdAtom } from '@/atoms/sessions'
 import { McpIcon } from '@/components/icons/McpIcon'
 import type { LoadedSource } from '@nexgile/shared/sources/types'
 import type { IconSize, ResolvedEntityIcon } from '@nexgile/shared/icons'
@@ -155,8 +157,11 @@ function useFaviconFallback(
 // ============================================================================
 
 export function SourceAvatar({ source, size = 'md', fluid, showStatus, className }: SourceAvatarProps) {
+  // A source names its workspace by the folder's name, which its credentials are kept under. The icon file is asked for by
+  // the workspace's id: under the folder's name the app answers "Workspace not found" and the source has no icon.
+  const workspaceId = useAtomValue(windowWorkspaceIdAtom) ?? source.workspaceId
   const icon = useEntityIcon({
-    workspaceId: source.workspaceId,
+    workspaceId,
     entityType: 'source',
     identifier: source.config.slug,
     iconDir: `sources/${source.config.slug}`,
