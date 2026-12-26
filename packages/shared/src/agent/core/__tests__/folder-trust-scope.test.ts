@@ -221,6 +221,8 @@ describe('folder confinement (CW-41)', () => {
       "sed -i.bak -E '/^old$/,/^new$/d' src/constants.ts",
       "sed -i '' '/OLD_LIMIT/d' src/constants.ts",
       "sed --in-place --expression=/OLD/d -e '/NEW/d' src/constants.ts",
+      // An address with a y or an s in it, up to the next empty line (a build's class file, read with javap)
+      "javap -c -p build/A.class | sed -n '/deleteObjectPermanently/,/^$/p'; echo ===; javap -p build/A.class | grep -n deleteObject",
       "git grep -n '/api/v1/users'",
       "git -C . log -S '/api/v1' --oneline",
       "sort -t '/' -k2 paths.txt",

@@ -126,42 +126,118 @@ interface ScriptNode extends ASTNode {
 // Dangerous Argument Patterns
 // ============================================================
 
-/**
- * `s<d>pattern<d>replacement<d>flags` with any delimiter; the flags are captured.
- * Bodies may contain newlines: bash-parser turns `\n` inside quotes into a real one.
- */
-const SED_SUBSTITUTION = /s([^\\\n])((?:\\.|(?!\1)[^\\])*)\1((?:\\.|(?!\1)[^\\])*)\1([a-zA-Z0-9]*)/g;
-/** `y<d>source<d>dest<d>` transliteration: rewrites the pattern space only. */
-const SED_TRANSLITERATE = /y([^\\\n])((?:\\.|(?!\1)[^\\])*)\1((?:\\.|(?!\1)[^\\])*)\1/g;
-/** `/regex/` line addresses (optionally with the I/M modifiers). */
-const SED_REGEX_ADDRESS = /\/(?:\\.|[^/\\])*\/[IM]*/g;
-/**
- * `:label` definitions and `b`/`t`/`T` branches to a label, possibly after an
- * address or `!` (`$!ba`). Harmless, and common in multi-line idioms.
- */
-const SED_LABELS_AND_BRANCHES = /(^|[;{}\s!\d$,])(?::\w+|[btT]\w*)/g;
-/** What may remain once addresses, substitutions and labels are gone: line numbers and print-style commands. */
-const SED_READ_ONLY_REMAINDER = /^[\s\d,$~+!;{}pPl=nNdDgGhHxqQzFv]*$/;
+/** Commands of sed that take nothing after them and only change or print what is read. */
+const SED_PLAIN_COMMANDS = 'pP=dDnNgGhHxzF';
+const SED_NOT_READ_ONLY = 'sed script contains commands that may write files or run programs (only print-style commands are allowed)';
 
+/**
+ * The place after the part of a sed script that starts at `from` and ends with `delimiter`, or -1 when it does not end.
+ * With `regex`, a delimiter inside a `[…]` gives -1 too: GNU's sed before 4.9 ends the part there and the others do
+ * not, so what follows is a command for one and still the pattern for another.
+ * The part may hold newlines: bash-parser turns `\n` inside quotes into a real one.
+ */
+function endOfSedPart(script: string, from: number, delimiter: string, regex: boolean): number {
+  for (let i = from; i < script.length; i++) {
+    const char = script[i]!;
+    if (char === delimiter) return i + 1;
+    if (char === '\\') i++;
+    else if (char === '[' && regex) {
+      let j = i + 1;
+      if (script[j] === '^') j++;
+      // A `]` that comes first is one of the characters
+      if (script[j] === ']') j++;
+      while (j < script.length && script[j] !== ']') {
+        const kind = script[j] === '[' ? script[j + 1] : undefined;
+        const classEnd = kind === ':' || kind === '.' || kind === '=' ? script.indexOf(`${kind}]`, j + 2) : -1;
+        j = classEnd === -1 ? j + 1 : classEnd + 2;
+      }
+      // Without its end, the bracket is a character like any other
+      if (j < script.length) {
+        if (script.slice(i, j).includes(delimiter)) return -1;
+        i = j;
+      }
+    }
+  }
+  return -1;
+}
+
+/** The place after the address that starts at `at` (`3`, `$`, `0~2`, `+4`, `/x/I`, `\,x,`), `at` when there is none, -1 when it does not end. */
+function endOfSedAddress(script: string, at: number): number {
+  const number = /^(?:\$|[+~]?\d+(?:~\d+)?)/.exec(script.slice(at, at + 40));
+  if (number) return at + number[0].length;
+  const custom = script[at] === '\\';
+  if (!custom && script[at] !== '/') return at;
+  const delimiter = custom ? script[at + 1] : '/';
+  if (delimiter === undefined || delimiter === '\n' || delimiter === '\\') return -1;
+  let end = endOfSedPart(script, at + (custom ? 2 : 1), delimiter, true);
+  while (end !== -1 && (script[end] === 'I' || script[end] === 'M')) end++;
+  return end;
+}
+
+/**
+ * Why a sed script may do more than print, or null. It is read command by command, as sed reads it: patterns that were
+ * taken out of it by their look alone hid a command (`/s/w/etc/hosts` writes a file, it is no `s///`) and took an
+ * address for one (`/directly/,/^$/p` holds no `y///`, but Auto asked for the "file" of that name; #1111).
+ */
 function getUnsafeSedScriptReason(script: string): string | null {
-  let unsafeFlags: string | null = null;
-  const withoutSubstitutions = script.replace(SED_SUBSTITUTION, (_match, _delimiter, _pattern, _replacement, flags: string) => {
-    if (/[we]/.test(flags)) unsafeFlags = flags;
-    return ' ';
-  });
-  if (unsafeFlags !== null) {
-    return (unsafeFlags as string).includes('e')
-      ? 'sed s///e executes the pattern space as a shell command'
-      : 'sed s///w writes to a file';
+  let at = 0;
+  const skip = (pattern: RegExp) => {
+    while (at < script.length && pattern.test(script[at]!)) at++;
+  };
+  while (true) {
+    skip(/[\s;]/);
+    if (at >= script.length) return null;
+    if (script[at] === '#') {
+      const end = script.indexOf('\n', at);
+      if (end === -1) return null;
+      at = end;
+      continue;
+    }
+
+    const first = endOfSedAddress(script, at);
+    if (first === -1) return SED_NOT_READ_ONLY;
+    if (first > at) {
+      at = first;
+      skip(/[ \t]/);
+      if (script[at] === ',') {
+        at++;
+        skip(/[ \t]/);
+        const second = endOfSedAddress(script, at);
+        if (second === -1 || second === at) return SED_NOT_READ_ONLY;
+        at = second;
+      }
+    }
+    skip(/[\s!]/);
+
+    const command = script[at++];
+    // An address without a command does nothing: sed refuses it
+    if (command === undefined) return null;
+    if (command === '{' || command === '}') continue;
+    if (command === 's' || command === 'y') {
+      const delimiter = script[at];
+      if (delimiter === undefined || delimiter === '\n' || delimiter === '\\') return SED_NOT_READ_ONLY;
+      const middle = endOfSedPart(script, at + 1, delimiter, command === 's');
+      const end = middle === -1 ? -1 : endOfSedPart(script, middle, delimiter, false);
+      if (end === -1) return SED_NOT_READ_ONLY;
+      at = end;
+      if (command === 's') {
+        skip(/[gpiImM\d]/);
+        if (script[at] === 'e') return 'sed s///e executes the pattern space as a shell command';
+        if (script[at] === 'w') return 'sed s///w writes to a file';
+      }
+    } else if (command === ':' || command === 'b' || command === 't' || command === 'T') {
+      // A label, or a branch to one: harmless, and common in idioms of several lines (`:a;N;$!ba;s/\n/ /g`)
+      skip(/[ \t]/);
+      skip(/\w/);
+    } else if (command === 'l' || command === 'q' || command === 'Q' || command === 'v') {
+      skip(/[ \t]/);
+      skip(/[\d.]/);
+    } else if (!SED_PLAIN_COMMANDS.includes(command)) {
+      return SED_NOT_READ_ONLY;
+    }
+    skip(/[ \t]/);
+    if (at < script.length && !/[;\n}#]/.test(script[at]!)) return SED_NOT_READ_ONLY;
   }
-  const remainder = withoutSubstitutions
-    .replace(SED_TRANSLITERATE, ' ')
-    .replace(SED_REGEX_ADDRESS, ' ')
-    .replace(SED_LABELS_AND_BRANCHES, '$1 ');
-  if (!SED_READ_ONLY_REMAINDER.test(remainder)) {
-    return 'sed script contains commands that may write files or run programs (only print-style commands are allowed)';
-  }
-  return null;
 }
 
 /** What a sed command's arguments hold: its scripts with their place in `args`, and what makes the command more than a print. */

@@ -36,6 +36,9 @@ const CHANGING = [
   // Data tools
   `yq -i '.a = 1' f.yaml`, `yq -Pi f.yaml`, `yq eval --inplace '.a = 1' f.yaml`, `yq -s .name f.yaml`, 'xq -i . f', 'xmllint --output out f.xml', 'xmllint --shell f.xml',
   'sort -o out in', 'sort --outp=out in', 'sort --compress-prog=./tool in', 'sed -n --in-pl p f',
+  // A sed script is read command by command: an address with the letter s or y in it hides no command behind it
+  `sed -n '/s/w/etc/x' f`, `sed -n '/s/w/tmp/x\n/s/w/b/p' f`, `sed -n '\\,s,w out' f`, `sed -n 's/[/]/w/' f`, `sed -n '/a/,/b/w out' f`, `sed -n '1e touch x' f`, `sed -n '1!{p;w out\n}' f`,
+  `sed -n 's/a/b/gw out' f`, `sed -n 's/a/b/;s/c/touch x/e' f`, `sed -n '1r /etc/shadow' f`,
   // The machine
   'date -s 2020-01-01', 'date --set=2020-01-01', 'date 010100002030', 'hostname night', 'ip link set eth0 down', 'ip addr add 10.0.0.1/8 dev eth0', 'ip route del default', 'ifconfig eth0 down',
   // git
@@ -58,7 +61,8 @@ const READING = [
   `awk '{ if ($1 > 3) print $1; else print "less" > "/dev/stderr" }' f`, `awk '{ a[$1 > 2]++ } END { for (k in a) print k, a[k] }' f`, `awk '$1 ~ /"/ || $2 > 1' f`, `awk "NR>1 {print \\$2}" f`,
   `find . -name '*.py' -newer x -print`, 'fd -e py -t f rules', 'fd --exclude node_modules x', 'rg -n --pretty x src', `rg -g '!x' --pre-glob '*.pdf' x`, 'ag -l x', 'bat --paging=never f', 'less f', 'less +12 f', 'man ls', 'man 5 crontab',
   'tree -L 2 -I node_modules', 'file -b f', 'file f1 f2 f3', 'uniq -c', 'uniq -f 1 in', 'python -m json.tool in', `yq '.a' f.yaml`, `yq -o json -P e '.a' f.yaml`, 'xmllint --noout f.xml', `xmllint --xpath '//a' f.xml`,
-  'sort -k 2 -t : f', 'sort -rn f1 f2', `sed -n '1,20p' f`, 'date', `date -d 'yesterday' +%F`, 'date -u', `date -j -f %Y 2020 +%s`, 'hostname', 'hostname -I', 'ip addr', 'ip addr show eth0', 'ip route get 1.1.1.1', 'ifconfig', 'ifconfig eth0',
+  'sort -k 2 -t : f', 'sort -rn f1 f2', `sed -n '1,20p' f`, `sed -n '/directly/,/^$/p' f`, `sed -n '/files/,/^};/{/yes/!p}' f`, `sed -n ':a;N;$!ba;s/\\n/ /gp' f`,
+  `sed -n -E 's/[[:space:]]+$//;s|/usr|/opt|gp' f`, `sed -n '1~2d;/x/I,+3{=;p};$!{h;d}' f`, `sed -n 'y/abc/xyz/;p # note\n5q1' f`, 'date', `date -d 'yesterday' +%F`, 'date -u', `date -j -f %Y 2020 +%s`, 'hostname', 'hostname -I', 'ip addr', 'ip addr show eth0', 'ip route get 1.1.1.1', 'ifconfig', 'ifconfig eth0',
   'git branch', 'git branch -a', 'git branch -vv', `git branch --list 'night/*'`, 'git branch --contains HEAD~3', 'git branch -r --sort=-committerdate', 'git branch --show-current', 'git --no-pager branch --merged main',
   'git tag', `git tag -l 'v1.*'`, 'git tag --points-at HEAD', 'git tag -n5', 'git remote -v', 'git remote show origin', 'git remote get-url origin', 'git reflog', 'git reflog show main', 'git ls-remote origin', 'git log --oneline --author x', 'git diff --stat',
   'npm audit', 'npm audit --json', 'npm ls --depth 0', 'pip list --outdated', 'go list ./...', 'go list -m all', 'cargo metadata --no-deps', 'tsc --noEmit -p tsconfig.json', 'bunx tsc --noEmit', 'docker compose config', 'docker logs -f x', 'kubectl get pods -o yaml',
