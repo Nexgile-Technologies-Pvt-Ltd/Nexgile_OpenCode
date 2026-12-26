@@ -604,7 +604,7 @@ describe('the brief', () => {
     const main = await make({ requirementIds: ['1.1', '1.2'] })
     const second = await make({})
     const canceled = await make({})
-    await make({ parentId: main.id })
+    await make({ parent: main.key })
     await make({ requirementIds: ['1.2'], specId: undefined })
     await make({}, other)
     expect((await api(P.editor, 'POST', `${item(canceled.key)}/cancel`, {})).status).toBe(200)
@@ -615,6 +615,26 @@ describe('the brief', () => {
     ])
     expect(res.body.brief).toContain(`**1.1 (only this item's part: ${second.key} does the rest)** WHEN a person asks`)
     expect(res.body.brief).toContain('**1.2** THE SYSTEM')
+  })
+
+  test('the brief of an item with sub-items holds what each asks for, at any depth, without the canceled ones', async () => {
+    const p = await aProject()
+    const make = async (body: Record<string, unknown>) => (await create(P.editor, p.id, { specId: p.specId, ...body })).body
+    const parent = await make({ title: 'Sign in by email' })
+    const first = await make({ title: 'Send the link', parent: parent.key, requirementIds: ['1.1'], description: { purpose: 'Queue the email.' } })
+    const second = await make({ title: 'Take the link', parent: parent.key, requirementIds: ['1.1'] })
+    const below = await make({ title: 'Refuse it twice', parent: first.key, requirementIds: ['1.2'] })
+    const canceled = await make({ title: 'Not wanted', parent: parent.key })
+    const outside = await make({ title: 'Log it', requirementIds: ['1.2'] })
+    expect((await api(P.editor, 'POST', `${item(canceled.key)}/cancel`, {})).status).toBe(200)
+    const brief = (await api(P.viewer, 'GET', `${item(parent.key)}?include=brief`)).body.brief as string
+    const tasks = brief.slice(brief.indexOf('## Sub-tasks'), brief.indexOf('## Spec files'))
+    expect([...tasks.matchAll(/^### (.+)$/gm)].map((m) => m[1])).toEqual([`${first.key}: Send the link (Backlog)`, `${below.key}: Refuse it twice (Backlog)`, `${second.key}: Take the link (Backlog)`])
+    expect(tasks).toContain('Queue the email.')
+    // both sub-items are this run's work, so neither is named as doing the rest; the item outside is
+    expect(tasks).toContain('**1.1** WHEN a person asks')
+    expect(tasks).toContain(`**1.2 (only this item's part: ${outside.key} does the rest)**`)
+    expect(brief).not.toContain('Not wanted')
   })
 })
 

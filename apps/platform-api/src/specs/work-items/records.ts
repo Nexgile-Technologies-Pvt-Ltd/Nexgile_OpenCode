@@ -349,6 +349,72 @@ export async function childrenOf(tx: OrgTx, itemId: string): Promise<Array<{ id:
   return rows.map((r) => ({ id: r.id, key: workItemKey(r.projectKey, r.number), title: r.title, status: r.status, statusName: r.statusName }))
 }
 
+/** A sub-item as its parent's brief names it, with what the brief of the sub-item itself would ask for. */
+export interface SubItemView {
+  key: string
+  title: string
+  status: WorkItemStatus
+  statusName: string | null
+  purpose: string
+  acceptance: string[]
+  criteria: WorkItemCriterion[]
+}
+
+/** At most so many sub-items are read for one brief. */
+const BRIEF_SUB_ITEMS = 100
+
+/**
+ * The items under `item`, at any depth, in the order of their numbers with each one's own below it; canceled ones are
+ * left out. A criterion that two of them share names no item of this family as doing the rest: a run of the parent does
+ * them all.
+ */
+export async function subItemsOf(tx: OrgTx, spec: SpecInfo | null, item: Pick<WorkItemRow, 'id'>): Promise<SubItemView[]> {
+  const ids = (
+    await tx.named('specs.work_items.descendants')<{ id: string }>`
+      with recursive down(id, path) as (
+        select id, array[number] from work_items where org_id = ${tx.orgId} and parent_id = ${item.id} and status <> 'canceled'
+        union all
+        select w.id, down.path || w.number from work_items w join down on w.parent_id = down.id
+        where w.org_id = ${tx.orgId} and w.status <> 'canceled' and cardinality(down.path) < 20
+      )
+      select id from down order by path limit ${BRIEF_SUB_ITEMS}`
+  ).map((r) => r.id)
+  if (ids.length === 0) return []
+  const rows = new Map((await readItemsByIds(tx, ids)).map((r) => [r.id, r]))
+  const family = [item.id, ...ids]
+  const specs = new Map<string, SpecInfo | null>(spec ? [[spec.id, spec]] : [])
+  const out: SubItemView[] = []
+  for (const id of ids) {
+    const row = rows.get(id)
+    if (!row) continue
+    if (row.specId && !specs.has(row.specId)) specs.set(row.specId, await specInfo(tx, row.specId))
+    const criteria = await criteriaOfItem(tx, row.specId ? (specs.get(row.specId) ?? null) : null, row, family)
+    out.push({ key: keyOf(row), title: row.title, status: row.status, statusName: row.statusName ?? null, purpose: row.purpose, acceptance: row.acceptance, criteria })
+  }
+  return out
+}
+
+/**
+ * What has to hold for the item to be done, one line each, for the thread that works on it: its linked criteria, its
+ * own lines, then what its open sub-items ask for (a criterion once; a sub-item that asks for nothing by its title).
+ */
+export function acceptanceLines(item: { criteria: readonly WorkItemCriterion[]; acceptance: readonly string[] }, subItems: readonly SubItemView[]): string[] {
+  const named = new Set<string>()
+  const lines = (criteria: readonly WorkItemCriterion[]) =>
+    criteria.flatMap((c) => {
+      if (!c.text || named.has(c.text)) return []
+      named.add(c.text)
+      return [`${criterionName(c)} ${c.text}`]
+    })
+  const out = [...lines(item.criteria), ...item.acceptance]
+  for (const sub of subItems) {
+    if (sub.status === 'done') continue
+    const asks = sub.criteria.some((c) => c.text) || sub.acceptance.length > 0
+    out.push(...lines(sub.criteria), ...sub.acceptance.map((line) => `${sub.key}: ${line}`), ...(asks ? [] : [`${sub.key} is done: ${sub.title}`]))
+  }
+  return out
+}
+
 /** What the brief and the page say about the item's spec: its name, folder and documents. */
 export interface SpecInfo {
   id: string
@@ -395,9 +461,9 @@ export function criteriaText(spec: SpecInfo | null, ids: readonly string[]): Arr
 /**
  * The item's criteria with their texts, and for each the other items of its spec that it is linked on: a criterion
  * such as "keeps its last state for 10 years" is often the work of several tasks, and none of them meets it alone. Its
- * own parent and sub-items are the same work, and a canceled item does nothing for it.
+ * own parent and sub-items are the same work, and a canceled item does nothing for it; nor is an item of `family` named.
  */
-export async function criteriaOfItem(tx: OrgTx, spec: SpecInfo | null, item: Pick<WorkItemRow, 'id' | 'specId' | 'parentId' | 'requirementIds'>): Promise<WorkItemCriterion[]> {
+export async function criteriaOfItem(tx: OrgTx, spec: SpecInfo | null, item: Pick<WorkItemRow, 'id' | 'specId' | 'parentId' | 'requirementIds'>, family: readonly string[] = []): Promise<WorkItemCriterion[]> {
   const criteria = criteriaText(spec, item.requirementIds)
   if (!spec || !item.specId || criteria.length === 0) return criteria
   const rows = await tx.named('specs.work_items.shared_criteria')<{ projectKey: string; number: number; status: WorkItemStatus; requirementIds: string[] }>`
@@ -405,6 +471,7 @@ export async function criteriaOfItem(tx: OrgTx, spec: SpecInfo | null, item: Pic
     from work_items o join spec_projects p on p.id = o.project_id and p.org_id = o.org_id
     where o.org_id = ${tx.orgId} and o.spec_id = ${item.specId} and o.id <> ${item.id} and o.status <> 'canceled'
       and o.id is distinct from ${item.parentId}::uuid and o.parent_id is distinct from ${item.id}::uuid
+      and o.id <> all(${uuidArray(family)}::uuid[])
       and o.requirement_ids && ${textArray(item.requirementIds)}::text[]
     order by o.number limit 1000`
   return criteria.map((c) => {

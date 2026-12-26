@@ -56,7 +56,7 @@ import {
   listEvents,
   readItem,
   requireItem,
-  specInfo,
+  specInfo, subItemsOf,
   type ItemLocation,
   type WorkItemRow,
 } from './records.ts'
@@ -124,7 +124,7 @@ export async function detailJson(tx: OrgTx, row: WorkItemRow, opts: { now?: numb
     ...(assumptions.length > 0 ? { assumptions } : {}),
     ...(oddities.length > 0 ? { oddities } : {}),
   }
-  if (opts.brief) out.brief = await buildBrief(tx, { item, spec, criteria, waitsFor: deps.waitsFor }, opts.brief.viewerId, { logger: opts.brief.logger })
+  if (opts.brief) out.brief = await buildBrief(tx, { item, spec, criteria, waitsFor: deps.waitsFor, subItems: await subItemsOf(tx, spec, row) }, opts.brief.viewerId, { logger: opts.brief.logger })
   return out
 }
 

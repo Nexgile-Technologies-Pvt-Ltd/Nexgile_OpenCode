@@ -2,7 +2,8 @@
  * The brief of a work item (SPC-10 step 6, `GET …/work-items/:key?include=brief`): one Markdown text that HND-01 and
  * HND-02 hand to coding agents. Its own sections: the key and title, status and people, the purpose, the acceptance
  * criteria (each linked criterion with its text in the requirements document now, then the item's own lines), what is
- * out of scope, the spec's name and files (`.nexgile/specs/<slug>/…`, its API contracts among them), and what the item waits for.
+ * out of scope, its sub-tasks with what each asks for (a task with sub-tasks often holds nothing but its title), the
+ * spec's name and files (`.nexgile/specs/<slug>/…`, its API contracts among them), and what the item waits for.
  *
  * Later issues add sections with `registerBriefSection(id, build)` (SAG-02's "Reference files"). They follow the
  * built-in ones in registration order; one that answers null is left out; one that throws or takes longer than 2 s is
@@ -14,7 +15,7 @@ import type { OrgTx } from '@nexgile/db'
 import { WORK_ITEM_LIMITS, type WorkItem, type WorkItemCriterion } from '@nexgile/platform-client'
 import { contractPath } from '@nexgile/spec-model/contracts/files'
 import type { Logger } from '../../observability/logger.ts'
-import { criterionName, type DependencyView, type SpecInfo } from './records.ts'
+import { criterionName, type DependencyView, type SpecInfo, type SubItemView } from './records.ts'
 
 /** A registered section: Markdown (with its own `##` heading) or null to leave it out. */
 export type BriefSectionBuild = (tx: OrgTx, item: WorkItem, viewerId: string) => Promise<string | null>
@@ -60,6 +61,8 @@ export interface BriefInput {
   spec: SpecInfo | null
   criteria: readonly WorkItemCriterion[]
   waitsFor: readonly DependencyView[]
+  /** The items under it, without the canceled ones. */
+  subItems?: readonly SubItemView[]
 }
 
 /** WI-4: a status as the brief says it: the project's own name, with the category when the name is another one. */
@@ -69,8 +72,31 @@ function statusWords(status: WorkItem['status'], name: string | null | undefined
   return own && own !== word ? `${own} (${word.toLowerCase()})` : word
 }
 
+const criterionLine = (c: WorkItemCriterion) => (c.text ? `**${criterionName(c)}** ${oneLine(c.text)}` : `**${c.id}** (not in the requirements document any more)`)
+
+/** The sub-tasks: each one that is left with what it asks for, then the keys of those that are done already. */
+function subTasks(item: WorkItem, subItems: readonly SubItemView[]): string[] {
+  if (subItems.length === 0) return []
+  const open = subItems.filter((s) => s.status !== 'done')
+  const done = subItems.filter((s) => s.status === 'done')
+  const out = ['', '## Sub-tasks', '']
+  if (open.length > 0) {
+    out.push(
+      `${item.key} is done when each of these is. Do them with it, and name the ones you finished in the pull request's description, as in "Closes ${open.slice(0, 2).map((s) => s.key).join(', ')}": their status follows the pull request then.`,
+    )
+    for (const sub of open) {
+      out.push('', `### ${sub.key}: ${oneLine(sub.title)} (${statusWords(sub.status, sub.statusName)})`)
+      if (sub.purpose.trim()) out.push('', sub.purpose.trim())
+      const asks = [...sub.criteria.map((c) => `- ${criterionLine(c)}`), ...sub.acceptance.map((line) => `- ${oneLine(line)}`)]
+      if (asks.length > 0) out.push('', 'Acceptance criteria:', '', ...asks)
+    }
+  }
+  if (done.length > 0) out.push(...(open.length > 0 ? [''] : []), `Done already: ${done.map((s) => s.key).join(', ')}.`)
+  return out
+}
+
 /** The built-in sections, as Markdown. */
-export function briefCore({ item, spec, criteria, waitsFor }: BriefInput): string {
+export function briefCore({ item, spec, criteria, waitsFor, subItems = [] }: BriefInput): string {
   const out: string[] = [`# ${item.key}: ${oneLine(item.title)}`, '']
   const facts = [`Status: ${statusWords(item.status, item.statusName)}`, `Priority: ${PRIORITY_WORDS[item.priority] ?? item.priority}`, `Type: ${TYPE_WORDS[item.type] ?? item.type}`]
   if (item.assigneeId) facts.push(`Assignee: ${item.assigneeFormer ? 'Former member' : oneLine(item.assigneeName || 'Unnamed member')}`)
@@ -82,11 +108,13 @@ export function briefCore({ item, spec, criteria, waitsFor }: BriefInput): strin
 
   out.push('', '## Acceptance criteria', '')
   const lines: string[] = []
-  for (const c of criteria) lines.push(c.text ? `- **${criterionName(c)}** ${oneLine(c.text)}` : `- **${c.id}** (not in the requirements document any more)`)
+  for (const c of criteria) lines.push(`- ${criterionLine(c)}`)
   for (const line of item.description.acceptance) lines.push(`- ${oneLine(line)}`)
   out.push(lines.length > 0 ? lines.join('\n') : '_None listed._')
 
   if (item.description.outOfScope.trim()) out.push('', '## Out of scope', '', item.description.outOfScope.trim())
+
+  out.push(...subTasks(item, subItems))
 
   if (spec) {
     out.push('', '## Spec files', '')

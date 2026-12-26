@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { OrgTx } from '@nexgile/db'
 import type { WorkItem } from '@nexgile/platform-client'
 import { BRIEF_CUT_NOTE, briefCore, briefSectionIds, buildBrief, cutToBytes, registerBriefSection, unregisterBriefSection, type BriefInput } from '../brief.ts'
-import type { SpecInfo } from '../records.ts'
+import { acceptanceLines, type SpecInfo, type SubItemView } from '../records.ts'
 
 const tx = {} as OrgTx
 const VIEWER = '01a2273d-97a2-7000-9e62-0000000000f1'
@@ -72,6 +72,14 @@ const input = (over: Partial<BriefInput> = {}): BriefInput => ({
   ...over,
 })
 
+const sub = (over: Partial<SubItemView> = {}): SubItemView => ({ key: 'NEX-4', title: 'Send the link', status: 'ready', statusName: null, purpose: '', acceptance: [], criteria: [], ...over })
+
+const SUB_ITEMS = [
+  sub({ purpose: 'Queue the email in `mail.ts`.', criteria: [{ id: '1.3', text: 'THE SYSTEM SHALL send the email\nwithin a minute.' }], acceptance: ['A test covers the queue'] }),
+  sub({ key: 'NEX-5', title: 'Show the page', status: 'in_progress' }),
+  sub({ key: 'NEX-6', title: 'Name the setting', status: 'done', acceptance: ['It is named'] }),
+]
+
 function captureWarn() {
   const lines: Array<{ msg: string; fields: Record<string, unknown> }> = []
   return { lines, logger: { warn: (msg: string, fields?: Record<string, unknown>) => void lines.push({ msg, fields: fields ?? {} }) } }
@@ -90,6 +98,30 @@ const register = (id: string, build: Parameters<typeof registerBriefSection>[1])
 }
 afterEach(() => {
   for (const id of registered.splice(0)) unregisterBriefSection(id)
+})
+
+describe('an item with sub-tasks', () => {
+  test('its brief holds what each open sub-task asks for, how the pull request names them, and which are done', () => {
+    const md = briefCore(input({ item: anItem({ description: { purpose: '', acceptance: [], outOfScope: '' } }), criteria: [], subItems: SUB_ITEMS }))
+    expect(md).toContain('## Sub-tasks\n\nNEX-3 is done when each of these is.')
+    expect(md).toContain('"Closes NEX-4, NEX-5"')
+    expect(md).toContain('### NEX-4: Send the link (Ready)\n\nQueue the email in `mail.ts`.\n\nAcceptance criteria:\n\n- **1.3** THE SYSTEM SHALL send the email within a minute.\n- A test covers the queue')
+    expect(md).toContain('### NEX-5: Show the page (In progress)')
+    expect(md).toContain('Done already: NEX-6.')
+    expect(md).not.toContain('It is named')
+    expect(md.indexOf('## Sub-tasks')).toBeLessThan(md.indexOf('## Spec files'))
+  })
+
+  test('one whose sub-tasks are all done says only that; one without sub-tasks has no such section', () => {
+    expect(briefCore(input({ subItems: [sub({ status: 'done' })] }))).toContain('## Sub-tasks\n\nDone already: NEX-4.')
+    expect(briefCore(input())).not.toContain('Sub-tasks')
+  })
+
+  test('it is done when its own criteria and lines hold and what its open sub-tasks ask for; a criterion is asked once', () => {
+    const shared = { id: '1.3', text: 'THE SYSTEM SHALL send the email\nwithin a minute.' }
+    expect(acceptanceLines({ criteria: [], acceptance: [] }, SUB_ITEMS)).toEqual([`1.3 ${shared.text}`, 'NEX-4: A test covers the queue', 'NEX-5 is done: Show the page'])
+    expect(acceptanceLines({ criteria: [shared, { id: '1.9', text: null }], acceptance: ['The link works once'] }, SUB_ITEMS)).toEqual([`1.3 ${shared.text}`, 'The link works once', 'NEX-4: A test covers the queue', 'NEX-5 is done: Show the page'])
+  })
 })
 
 describe('briefCore', () => {

@@ -48,6 +48,12 @@ dialog cannot start the run it says why and offers what helps:
 Starting a run assigns an unassigned item to you. While your run is active, nobody else (and no agent or MCP client
 working for someone else) can move the item to In progress.
 
+An item with **sub-tasks** is done with them: its thread gets what each open sub-task asks for, at any depth, among them
+the acceptance criteria that its **Done when** lines name, and the keys of those that are done already. Canceled ones are
+left out. The thread names the sub-tasks it finished in the pull request's description (`Closes NEX-13, NEX-14`), so they
+move to In review and Done with it ([pull-requests.md](pull-requests.md)). To give them to several threads, run each
+sub-task by itself instead.
+
 ## The Cloud run panel
 
 The item's **Cloud run** panel shows the latest run: its status (read out to screen readers when it changes), the

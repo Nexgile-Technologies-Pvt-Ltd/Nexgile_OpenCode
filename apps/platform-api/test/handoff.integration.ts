@@ -192,7 +192,7 @@ async function workspace(owner: Person, repos: string[], others: Array<[Person, 
 
 let items = 0
 /** A work item of the project (made by the owner through SPC-10's service); returns its key and id. */
-async function newItem(o: { acceptance?: string[]; assignee?: Person; waitsFor?: string; spec?: boolean } = {}): Promise<{ key: string; id: string }> {
+async function newItem(o: { acceptance?: string[]; assignee?: Person; waitsFor?: string; spec?: boolean; parent?: string } = {}): Promise<{ key: string; id: string }> {
   const actor = { userId: P.owner.userId, source: 'person' as const }
   return w.t.db.withOrg(
     A,
@@ -202,6 +202,7 @@ async function newItem(o: { acceptance?: string[]; assignee?: Person; waitsFor?:
         ...(o.spec ? { specId } : {}),
         description: { purpose: 'Make the settings page darker.', ...(o.acceptance ? { acceptance: o.acceptance } : {}) },
         ...(o.assignee ? { assigneeId: o.assignee.userId } : {}),
+        ...(o.parent ? { parent: o.parent } : {}),
       })
       if (o.waitsFor) await addDependency(tx, wctx, actor, made.id, o.waitsFor)
       return { key: `${projectKey}-${made.number}`, id: made.id }
@@ -420,6 +421,22 @@ describe('Run in cloud (happy path)', () => {
 // ── options ─────────────────────────────────────────────────────────────────
 
 // ── DSI-1: the spec's API contracts ─────────────────────────────────────────
+
+describe('Run in cloud of an item with sub-tasks', () => {
+  test('the thread gets what each open sub-task asks for, in its brief and in its Done when lines', async () => {
+    const parent = await newItem()
+    const first = await newItem({ parent: parent.key, acceptance: ['The page is dark'] })
+    const second = await newItem({ parent: parent.key })
+    const res = await create(P.dana, parent.key)
+    expect(res.status, res.text).toBe(202)
+    await runQueued()
+    const { input } = startsOf(res.body.run.id)[0]!
+    await stopActive()
+    expect(input!.brief).toContain(`### ${first.key}: `)
+    expect(input!.brief).toContain(`"Closes ${first.key}, ${second.key}"`)
+    expect(input!.acceptance).toEqual([`${first.key}: The page is dark`, expect.stringMatching(new RegExp(`^${second.key} is done: Cloud item \\d+$`))])
+  })
+})
 
 describe('the API contracts of the item\'s spec', () => {
   const contract = (title: string, ref = '#/components/schemas/Order') => `openapi: 3.1.0\ninfo: { title: ${title}, version: "1" }\npaths:\n  /orders:\n    get:\n      responses:\n        "200": { description: Done, content: { application/json: { schema: { $ref: "${ref}" } } } }\ncomponents:\n  schemas:\n    Order: { type: object }\n`

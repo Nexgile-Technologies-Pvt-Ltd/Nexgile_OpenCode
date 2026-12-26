@@ -178,7 +178,7 @@ then).
 ### `get_work_item`
 
 Read. One item by `item` (key or id), with `organisation` optional: its fields, the Markdown `brief` (what to do, the
-criteria, the spec, the dependencies, the newest comments), `acceptance` (the item's own acceptance lines, then the texts of the
+criteria, its sub-tasks with theirs, the spec, the dependencies, the newest comments), `acceptance` (the item's own acceptance lines, then the texts of the
 requirement criteria it covers), `dependencies` with their status (and `statusName`), `links` (pull requests with their state, cloud
 threads), `context` (WI-3: the documents with their `documentKind`, `spec` slug and linked `heading`, the knowledge
 files, feedback items and themes the item's Context links to, at most 50; read a document with `read_spec_document`
