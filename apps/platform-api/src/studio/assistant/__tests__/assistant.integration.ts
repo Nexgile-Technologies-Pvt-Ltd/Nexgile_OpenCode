@@ -287,6 +287,24 @@ describe('what a real model does (measured, #1404)', () => {
   })
 })
 
+describe('a package without a workflow', () => {
+  test('the answer says so until one is there, and not when no round is left', async () => {
+    const id = await world.project()
+    const said: ToolSaid[] = []
+    const hint = 'The package has no workflow yet, so nothing in it runs.'
+    await world.ask(editor, id, 'Begin anew.', async (turn) => {
+      const without = async (more = '') => said.push(await turn.call('propose_package_change', { summary: 'Begin anew.', deleted: [WORKFLOW], files: [{ path: 'skills/tone/SKILL.md', content: `---\nname: tone\ndescription: How we write${more}\n---\n\nBe short.\n` }] }))
+      await without()
+      said.push(await turn.call('propose_package_change', { summary: 'With it again.', files: [TITLE] }))
+      for (const more of ['.', '..', '...']) await without(more)
+      turn.done('Done.')
+    })
+    expect(said.map(({ text }) => text.includes(hint))).toEqual([true, false, true, true, false])
+    expect(said[0]!.text).toContain('only 4 more calls are possible in this answer.')
+    expect(said[3]!.text).toContain('only 1 more call is possible in this answer.')
+  })
+})
+
 describe('what stays with a person', () => {
   const NONE = edited(ACTION, 'limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }', 'limit: { max: none, reason: The policy says so. }')
 
