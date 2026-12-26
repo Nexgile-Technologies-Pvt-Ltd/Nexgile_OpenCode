@@ -1,6 +1,8 @@
 import * as fs from "fs"
 import * as path from "path"
 
+import ignore, { type Ignore } from "ignore"
+
 import type { DesignSystem, DesignSystemComponent } from "./types"
 
 import { TokenCollector, type Disagreement } from "./collect"
@@ -16,7 +18,11 @@ import { readJsObjects, type JsValue } from "./jsObject"
  * is fetched: the files are read as text, within a bounded walk.
  */
 
-/** Folders never looked in: dependencies, builds, caches and version control. */
+/**
+ * Folders never looked in: dependencies, builds, caches and version control. What the project's `.gitignore` files
+ * leave out is not looked in either (`gitignoreOf`): a .NET solution that was built once has thousands of files in
+ * `artifacts/`, and they would use up the walk's entries before it comes to `src/`.
+ */
 const SKIPPED_DIRS = new Set([
 	"node_modules",
 	"bower_components",
@@ -26,6 +32,8 @@ const SKIPPED_DIRS = new Set([
 	"build",
 	"out",
 	"target",
+	"bin",
+	"obj",
 	"coverage",
 	"storybook-static",
 	"__pycache__",
@@ -115,16 +123,39 @@ const byDepthThenPath = (root: string) => (a: string, b: string) => {
 	return da !== db ? da - db : ra < rb ? -1 : ra > rb ? 1 : 0
 }
 
+/** The patterns of a folder's own `.gitignore`, and the folder they are relative to. */
+interface FolderIgnores {
+	dir: string
+	patterns: Ignore
+}
+
+function gitignoreOf(dir: string, maxBytes: number): FolderIgnores | undefined {
+	const text = readText(path.join(dir, ".gitignore"), maxBytes)
+
+	return text === undefined ? undefined : { dir, patterns: ignore().add(text) }
+}
+
+/** Whether Git leaves a folder out. The `.gitignore` nearest to it that says something about it decides. */
+function isIgnoredFolder(folder: string, ignores: readonly FolderIgnores[]): boolean {
+	for (let i = ignores.length - 1; i >= 0; i--) {
+		const said = ignores[i]!.patterns.test(`${toPosix(path.relative(ignores[i]!.dir, folder))}/`)
+
+		if (said.ignored || said.unignored) return said.ignored
+	}
+
+	return false
+}
+
 /** The files of each kind under `root`, breadth first, within the limits. */
 function findFiles(root: string, limits: ExtractLimits, allows: (file: string) => boolean): Found {
 	const found: Found = { tailwind: [], stylesheets: [], themes: [], logos: [], componentDirs: [] }
-	let queue: { dir: string; depth: number }[] = [{ dir: root, depth: 0 }]
+	let queue: { dir: string; depth: number; ignores: readonly FolderIgnores[] }[] = [{ dir: root, depth: 0, ignores: [] }]
 	let seen = 0
 
 	while (queue.length > 0 && seen < limits.maxEntries) {
 		const next: typeof queue = []
 
-		for (const { dir, depth } of queue) {
+		for (const { dir, depth, ignores: above } of queue) {
 			let entries: import("fs").Dirent[]
 
 			try {
@@ -135,6 +166,11 @@ function findFiles(root: string, limits: ExtractLimits, allows: (file: string) =
 
 			entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
 
+			const own = entries.some((entry) => entry.name === ".gitignore" && entry.isFile())
+				? gitignoreOf(dir, limits.maxFileBytes)
+				: undefined
+			const ignores = own ? [...above, own] : above
+
 			for (const entry of entries) {
 				if (++seen > limits.maxEntries) break
 
@@ -143,9 +179,11 @@ function findFiles(root: string, limits: ExtractLimits, allows: (file: string) =
 				if (entry.isDirectory()) {
 					if (entry.name.startsWith(".") || SKIPPED_DIRS.has(entry.name)) continue
 
+					if (isIgnoredFolder(full, ignores)) continue
+
 					if (entry.name === "components") found.componentDirs.push(full)
 
-					if (depth + 1 <= limits.maxDepth) next.push({ dir: full, depth: depth + 1 })
+					if (depth + 1 <= limits.maxDepth) next.push({ dir: full, depth: depth + 1, ignores })
 
 					continue
 				}

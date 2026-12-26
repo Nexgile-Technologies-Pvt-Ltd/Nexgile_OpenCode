@@ -937,6 +937,7 @@ The search palette (`SearchPalette.tsx`) has an **Artifacts** tab and lists arti
 | 263.4 | Pinning moves the card to the front; it survives restart. | ✅ e2e: Pin from the chat card's menu puts it first in the gallery and in the palette's Pinned group; both after a restart |
 | 263.5 | Open in chat on a thread's artifact opens the thread pane at the right turn. | ✅ e2e: a thread writes v1, then v2 on a second message, then a long answer; from the viewer, Open in chat opens the project with the thread's pane, v2's card in view (the later answer out of view). In a chat: the v1 card comes back into view past three long answers |
 | 263.6 | Open in chat for a project chat or a scheduled run lands in that place. | ✅ unit (`artifactChatTarget`): project chat → the project chat, scheduled → the run's session, a version from another chat → that chat, saved from an answer (also when saved again) → the answer, an agent's later update of it → that turn, none known → a message instead. e2e `artifacts-save-from-chat` (ART-31) still returns to the saved answer |
+| 263.7 | Corner: a page the agent made is a creation too. All lists it once, as the creation; the tab Pages lists it as a page. Rename in the page view keeps the rule for names (80 characters, one line). | ✅ unit `search-palette-model.test.ts`; by hand in a cloud workspace (#1793) |
 
 ## #264 ART-31: Save a long answer as an artifact, and open earlier inline output as one
 
@@ -974,6 +975,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 265.6 | The `create_artifact` guide of html, slides, design and data names the design system with a starter; doc, code and the rest get none. | ✅ `design-system-tools.test.ts`, e2e |
 | 265.7 | A deck with its own `"theme"`, a Markdown deck, or a folder without a system is kept as written; the added theme keeps the rest of the agent's text so its edits still apply. | ✅ `design-system-tools.test.ts` |
 | 265.8 | The render check names a colour the page uses that the system lacks; none when no system is in force; the theme the app gives a deck counts as the system. | ✅ `design-system-tools.test.ts`, e2e (`#e11d48`) |
+| 265.9 | Corner: a solution that was built. Folders the `.gitignore` files leave out (`artifacts/`, `TestResults/`), `bin` and `obj` are not looked in, so the look its CSS defines is still found; an exception in a nearer `.gitignore` counts. | ✅ `extract.test.ts` ("looks past what a build leaves behind", "keeps to a .gitignore in a folder of the project"); found by hand with dotnet/eShop (#1794) |
 | 265.9 | Corner: a theme file that keeps weights or sizes under `fonts` (`bold: '800'`), and a project with one folder for each component (`Button/Button.tsx`, `Select/index.tsx`). | ✅ `extract.test.ts` › takes no weight for a font family, and finds a component in the folder of its name |
 
 **Tests that name this issue**
