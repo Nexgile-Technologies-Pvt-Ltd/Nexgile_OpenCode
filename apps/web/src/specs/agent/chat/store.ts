@@ -56,6 +56,7 @@
  *   starts with it off; set before the first question, it goes with the chat that question starts.
  */
 import { AGENT_CHAT_LIMITS, createIdempotencyKey, type AgentChat, type AgentChatAttachment, type AgentChatContext, type AgentChatDelivery, type AgentChatMessage, type AgentChatMessageContext, type AgentChatModelChoice, type AgentChatProposal, type KnowledgeReadingNote, type PlatformClient, type UpdateAgentChatBody } from '@nexgile/platform-client'
+import { writtenSince } from '@nexgile/ui/after-sending'
 import { hashInWorker } from '../../../host/files/hash'
 import { xhrPut, type PutOptions, type UploadFile } from '../../../host/files/large-files'
 import { readSse, type SseEvent } from '../../../notifications/sse'
@@ -939,8 +940,8 @@ export function createChatStore(o: ChatStoreOptions): ChatStore {
           chatId,
           filesOf(chatId).filter((f) => !taken.has(f.key)),
         )
-        // AGT-3.2: the skill goes with this question only; one chosen while it was sent stays for the next
-        set({ draft: '', references: state.references.filter((r) => !refs.includes(r)), notices: [], ...(state.skill?.id === skill?.id ? { skill: null } : {}) })
+        // AGT-3.2: the skill goes with this question only; one chosen while it was sent stays for the next, as do words
+        set({ draft: writtenSince(text, state.draft), references: state.references.filter((r) => !refs.includes(r)), notices: [], ...(state.skill?.id === skill?.id ? { skill: null } : {}) })
         // the question as it was stored: personal data in it may have been hidden on the way
         added(chatId, sent, chatTitleOf(sent.question.text))
         return true

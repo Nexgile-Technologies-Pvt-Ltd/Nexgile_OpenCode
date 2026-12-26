@@ -364,6 +364,44 @@ test('#1121: Retry sends what stands in the box and empties it; a comment or rep
   expect(await bodies()).toEqual([['Is 15 minutes long enough?', 'I think so.']])
 })
 
+test('#1500: what is written while a reply is sent, and in the moment its answer comes, stays in the box; what was sent goes', async ({ browser, specsTeam }) => {
+  const team = await specsTeam(browser, [{ email: COMMENTER, orgRole: 'editor' }])
+  const { target, documentId } = await setUp(team, { [COMMENTER]: 'commenter' })
+  const { page } = team.people[COMMENTER]!
+  await clientOf(team, team.people[COMMENTER]!).call('specs.comments.createThread', {
+    params: { orgId: team.orgId, documentId },
+    body: { anchor: { type: 'quote', quote: { exact: WORDS, prefix: '', suffix: '' } }, body: 'Too short?' },
+  })
+  await openDocument(page, team, target, 'requirements')
+  await commentsTab(page).click()
+  await page.locator('[data-comment-thread-item] button').first().click()
+  const view = threadView(page)
+  const reply = view.locator('[data-comment-input]').last()
+  const answered = Promise.withResolvers<void>()
+  await page.route(/\/comment-threads\/[^/]+\/comments$/, async (route) => {
+    const answer = await route.fetch()
+    await answered.promise
+    await route.fulfill({ response: answer })
+  })
+
+  await reply.fill('I think so.')
+  await reply.press('Control+Enter')
+  await reply.pressSequentially('And one ')
+  await expect(reply).toHaveValue('I think so.And one ')
+  // the person goes on writing over the moment in which the answer comes
+  const writing = reply.pressSequentially('more thing, which is a little longer', { delay: 20 })
+  answered.resolve()
+  await writing
+  await expect(reply).toHaveValue('And one more thing, which is a little longer')
+  await expect(view.locator('[data-comment-id]')).toHaveCount(2)
+  expect((await threads(team, documentId))[0]!.comments.map((c) => c.body)).toEqual(['Too short?', 'I think so.'])
+  // the caret is behind the last word, and the next reply holds only itself
+  await reply.press('Control+Enter')
+  await expect(view.locator('[data-comment-id]')).toHaveCount(3)
+  await expect(reply).toHaveValue('')
+  expect((await threads(team, documentId))[0]!.comments.map((c) => c.body)).toEqual(['Too short?', 'I think so.', 'And one more thing, which is a little longer'])
+})
+
 test('#1116: Delete asks before the words of a comment are gone for good, and Keep it or Escape keeps them', async ({ browser, specsTeam }) => {
   const team = await specsTeam(browser, [])
   const { target, documentId } = await setUp(team, {})

@@ -39,15 +39,16 @@ export function PersonPicker({ people, exclude, busy, label, addLabel, onAdd }: 
  */
 export function PersonToList({ people, exclude, busy, label, onAdd }: { people: PeopleLoad; exclude: ReadonlySet<string>; busy: boolean; label: string; onAdd(person: Member): void }) {
   const [picked, setPicked] = useState<Member | null>(null)
-  const add = useRef(onAdd)
-  add.current = onAdd
+  // empties the field for the next one
   useEffect(() => {
-    if (!picked) return
-    add.current(picked)
-    // empties the field for the next one
-    setPicked(null)
+    if (picked) setPicked(null)
   }, [picked])
-  return <PersonInput<Member> people={people} exclude={exclude} busy={busy} label={label} value={picked} onChange={setPicked} />
+  // on the list with the press itself, not with a drawing after it: Save pressed at once would go without them
+  const pick = (person: Member | null) => {
+    setPicked(person)
+    if (person) onAdd(person)
+  }
+  return <PersonInput<Member> people={people} exclude={exclude} busy={busy} label={label} value={picked} onChange={pick} />
 }
 
 export interface PersonInputProps<P extends Pickable = Member> {

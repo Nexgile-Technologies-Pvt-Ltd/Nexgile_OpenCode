@@ -42,6 +42,7 @@
     "./context": "./src/context/index.ts",
     "./motion": "./src/motion/index.ts",
     "./utils": "./src/lib/utils.ts",
+    "./after-sending": "./src/lib/after-sending.ts",
     "./focus-soon": "./src/lib/focus-soon.ts",
     "./focus-when-gone": "./src/lib/focus-when-gone.ts",
     "./sanitize-inline-svg": "./src/lib/sanitize-inline-svg.ts",

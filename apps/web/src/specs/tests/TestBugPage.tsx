@@ -22,6 +22,7 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { emptyAtOnce } from '@nexgile/ui/after-sending'
 import {
   TEST_BUG_LIMITS,
   TEST_BUG_STATUSES,
@@ -45,7 +46,7 @@ import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
 import { statusOf } from '../../shell/errors'
 import { CommentMarkdown } from '../comments/markdown'
-import { appendMention, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
+import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
@@ -586,7 +587,7 @@ export function TestBugView(props: TestBugViewProps) {
               event.preventDefault()
               if (!comment.text.trim() || props.commentBusy) return
               void props.onComment(writtenComment(comment).trim()).then((ok) => {
-                if (ok) setComment(NO_COMMENT)
+                if (ok) emptyAtOnce(() => setComment((now) => commentSince(comment, now)))
               })
             }}
           >

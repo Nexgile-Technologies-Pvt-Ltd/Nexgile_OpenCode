@@ -6,13 +6,14 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MutableRefObject } from 'react'
 import { useTranslation } from 'react-i18next'
+import { emptyAtOnce } from '@nexgile/ui/after-sending'
 import { COMMENT_LIMITS, type PlatformClient } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { MentionPeopleFrom } from '../editor/registries'
 import { peopleOf } from '../areas/model'
 import { loadOrgPeople } from '../org-people'
 import { PersonalDataHint } from '../personal-data/PersonalDataHint'
-import { charactersLeft, insertMention, mentionCandidates, mentionTyped, NO_COMMENT, shownComment, writtenComment, type DraftStore, type MentionCandidate, type ShownComment } from './model'
+import { charactersLeft, commentSince, insertMention, mentionCandidates, mentionTyped, NO_COMMENT, shownComment, writtenComment, type DraftStore, type MentionCandidate, type ShownComment } from './model'
 
 export interface MentionPickerProps {
   id: string
@@ -138,6 +139,8 @@ export function CommentComposer(props: CommentComposerProps) {
   const box = useRef<HTMLTextAreaElement>(null)
   const listId = useId()
   const { text } = shown
+  /** What stands in the box now, also between two drawings. */
+  const newest = useRef(shown)
   /** As it is sent, kept and counted. */
   const body = useMemo(() => writtenComment(shown), [shown])
   const query = useMemo(() => mentionTyped(shown, caret), [shown, caret])
@@ -151,6 +154,7 @@ export function CommentComposer(props: CommentComposerProps) {
 
   const update = useCallback(
     (next: ShownComment, at: number) => {
+      newest.current = next
       setShown(next)
       setCaret(at)
       const written = writtenComment(next)
@@ -185,11 +189,12 @@ export function CommentComposer(props: CommentComposerProps) {
     if (props.busy || body.trim() === '' || left < 0) return
     if (sendAgain) sendAgain.current = again
     const sent = await props.onSend(body.trim())
-    if (sent) {
-      drafts.set(draftKey, '')
-      setShown(NO_COMMENT)
-    }
-  }, [again, body, draftKey, drafts, left, props, sendAgain])
+    if (!sent) return
+    // the next comment may be begun by now; an edit closes with the answer
+    const next = props.initial === undefined ? commentSince(shown, newest.current) : NO_COMMENT
+    emptyAtOnce(() => update(next, next.text.length))
+    drafts.set(draftKey, writtenComment(next))
+  }, [again, body, draftKey, drafts, left, props, sendAgain, shown, update])
   useEffect(() => {
     latest.current = () => void send()
   }, [send])

@@ -202,6 +202,8 @@ test('the table and the board offer no change of what Jira sets, and the API ref
     await page.mouse.down()
     await page.mouse.move(from.x + 60, from.y + 20, { steps: 4 })
     await page.mouse.move(to.x + to.width / 2, to.y + 80, { steps: 12 })
+    // a person lets go once the column shows that it would take the card
+    await expect(column('in_review').locator('[data-column-cards]')).toHaveClass(/bg-accent-tint/)
     await page.mouse.up()
     await expect(page.locator('[data-board-refused="SHP-1"]')).toContainText(inJira(share))
     await expect(column('in_progress').locator('[data-board-card="SHP-1"]')).toBeVisible()

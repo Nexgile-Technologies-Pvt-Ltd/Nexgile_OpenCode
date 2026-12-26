@@ -5,6 +5,7 @@
  * link of a thread, the sentence of a failed call, and drafts kept in `sessionStorage` (a convenience: they survive a
  * reload, nothing more).
  */
+import { writtenSince } from '@nexgile/ui/after-sending'
 import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { codeOf, statusOf } from '../../shell/errors'
 import { documentAddress, threadHref } from '../paths'
@@ -136,6 +137,12 @@ function named(person: MentionCandidate, before: NamedPeople): { mention: string
   const name = written.slice(2, written.lastIndexOf(']('))
   if (Object.hasOwn(before, name) && before[name] !== person.userId) return { mention: written, named: before }
   return { mention: `@${name}`, named: { ...before, [name]: person.userId } }
+}
+
+/** What stands in the box once `sent` is away: what was written behind it meanwhile, with its mentions. */
+export function commentSince(sent: ShownComment, now: ShownComment): ShownComment {
+  const text = writtenSince(sent.text, now.text)
+  return text === '' ? NO_COMMENT : { ...now, text }
 }
 
 /** What the box shows of a body: a kept draft, or the comment that is edited. */

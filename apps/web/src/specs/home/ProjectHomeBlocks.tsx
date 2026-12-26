@@ -17,6 +17,7 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
+import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
 import { AGENT_CHAT_LIMITS, type ProjectHome, type ProjectHomePrompt } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { formatNumber } from '../../format'
@@ -113,7 +114,7 @@ export function HomeAsk({ place, prompts, onAsk, onPrompt }: HomeAskProps) {
     try {
       const outcome = await onAsk(text, box.current)
       // sent, or in the drawer's box now: the home's box is free for the next question
-      if (outcome !== 'empty') setText('')
+      if (outcome !== 'empty') emptyAtOnce(() => setText(now => writtenSince(text, now)))
     } finally {
       inFlight.current = false
       setAsking(false)

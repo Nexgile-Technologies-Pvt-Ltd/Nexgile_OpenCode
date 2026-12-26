@@ -8,7 +8,7 @@ import { createElement } from 'react'
 import { COMMENT_LIMITS, commentMentions } from '@nexgile/platform-client'
 import { render, textOf } from '../../__tests__/fixtures'
 import { CommentComposer, MentionPicker, projectMentionPeople } from '../MentionPicker'
-import { appendMention, charactersLeft, insertMention, mentionCandidates, mentionQuery, mentionTyped, NO_COMMENT, shownComment, withAuthors, writtenComment } from '../model'
+import { appendMention, charactersLeft, commentSince, insertMention, mentionCandidates, mentionQuery, mentionTyped, NO_COMMENT, shownComment, withAuthors, writtenComment } from '../model'
 import { ANA, BEN, CHEN, comment, memoryDrafts, thread } from './fixtures'
 
 const PEOPLE = [
@@ -70,6 +70,13 @@ describe('typing a mention', () => {
     expect(writtenComment(shown)).toBe(body)
     // words typed around a name do not change whom it names, a name that is no longer whole names nobody
     expect(writtenComment({ ...shown, text: 'Well, @Ben Ortiz? @Anabel and @Ben' })).toBe(`Well, @[Ben Ortiz](user:${BEN})? @Anabel and @Ben`)
+  })
+
+  test('once a comment is sent, what was written behind it stays, with its mentions; without that the box is empty', () => {
+    const sent = appendMention(NO_COMMENT, PEOPLE[2]!)
+    expect(commentSince(sent, sent)).toEqual(NO_COMMENT)
+    const goneOn = appendMention({ ...sent, text: `${sent.text}And ` }, PEOPLE[1]!)
+    expect(writtenComment(commentSince(sent, goneOn)).trim()).toBe(`And @[Ben Ortiz](user:${BEN})`)
   })
 
   test('one name inside another, two people of one name, and a mention against a word', () => {

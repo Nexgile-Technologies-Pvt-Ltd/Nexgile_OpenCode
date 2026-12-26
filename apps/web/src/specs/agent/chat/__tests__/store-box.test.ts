@@ -156,6 +156,22 @@ describe('chips', () => {
     expect(store.snapshot().draft).toBe('')
   })
 
+  test('what is written while a question is sent stays in the box for the next one', async () => {
+    const answered = Promise.withResolvers<void>()
+    const { store } = setup({
+      'specs.agentChats.send': async () => {
+        await answered.promise
+        return { messageId: A, question: message({ id: Q, role: 'person', status: 'done' }), answer: message() }
+      },
+    })
+    store.setDraft('Why 30 days?')
+    const sent = store.send()
+    store.setDraft('Why 30 days?And who decided it?')
+    answered.resolve()
+    expect(await sent).toBe(true)
+    expect(store.snapshot().draft).toBe('And who decided it?')
+  })
+
   test('an item gone meanwhile: the question stays, its chip is marked, and Ask waits until it is removed', async () => {
     const { store, calls } = setup({ 'specs.agentChats.send': () => apiError(404, 'not_found', { reason: 'reference_not_found', index: 1 }) })
     const keep = refOfItem('workItem', { id: ID(1), key: 'NEX-1', title: 'One' })
