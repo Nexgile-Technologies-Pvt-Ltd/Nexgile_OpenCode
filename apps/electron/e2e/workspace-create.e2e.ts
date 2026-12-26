@@ -40,3 +40,31 @@ test('Create new puts the workspace in the configured workspaces folder', async 
   }).toBe(true)
   expect(pageErrors).toEqual([])
 })
+
+test('each workspace opens on the page it was left on, and a new one on its chats', async ({ launch }) => {
+  const { window, pageErrors } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl)
+  const page = (name: string) => window.getByRole('button', { name, exact: true }).first()
+  const route = () => new URL(window.url()).searchParams.get('route')
+  const switchTo = async (name: string) => {
+    await window.getByRole('button', { name: 'Select Workspace' }).first().click()
+    await window.getByRole('menuitem', { name }).click()
+  }
+  await page('Workstreams').click()
+  await expect.poll(route).toBe('projects')
+
+  await window.getByRole('button', { name: 'Select Workspace' }).first().click()
+  await window.getByRole('menuitem', { name: 'Add Workspace…' }).click()
+  await window.getByRole('button', { name: /^Create new/ }).click()
+  await window.getByPlaceholder(/.+/).first().fill('Second WS')
+  await window.getByRole('button', { name: 'Create', exact: true }).click()
+  await expect.poll(route).toMatch(/^allSessions/)
+
+  await page('Creations').click()
+  await expect.poll(route).toBe('artifacts')
+  await switchTo('My Workspace')
+  await expect.poll(route).toBe('projects')
+  await switchTo('Second WS')
+  await expect.poll(route).toBe('artifacts')
+  expect(pageErrors).toEqual([])
+})

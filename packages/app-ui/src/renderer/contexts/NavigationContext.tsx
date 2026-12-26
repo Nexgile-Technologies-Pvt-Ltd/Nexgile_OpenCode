@@ -233,6 +233,8 @@ export function NavigationProvider({
 
   // Suppress pushState in atom subscriptions during restore/reconciliation
   const suppressPushRef = useRef(false)
+  // The workspace the panels were last loaded for (null before the first)
+  const previousWorkspaceIdRef = useRef<string | null>(null)
 
   // Coalesce compound atom writes (e.g. pushPanelAtom sets both panelStackAtom
   // and focusedPanelIdAtom) into a single pushState via microtask debounce
@@ -286,6 +288,10 @@ export function NavigationProvider({
    * Also persists the URL per-workspace in localStorage for workspace switch restoration.
    */
   const syncUrl = useCallback((push: boolean = false) => {
+    // On a switch the panels are the workspace's before until the effect below has loaded the new one's: writing them
+    // now would store that page as the new workspace's, and each workspace would open where the last one was left
+    if (previousWorkspaceIdRef.current !== null && previousWorkspaceIdRef.current !== workspaceId) return
+
     const panels = store.get(panelStackAtom)
     const focusedIdx = store.get(focusedPanelIndexAtom)
     if (panels.length === 0) return
@@ -341,7 +347,7 @@ export function NavigationProvider({
     if (workspaceSlug && !ARTIFACT_WINDOW) {
       storage.set(storage.KEYS.workspaceUrl, url.search, workspaceSlug)
     }
-  }, [store, workspaceSlug, updateCanGoBackForward])
+  }, [store, workspaceId, workspaceSlug, updateCanGoBackForward])
 
   const syncUrlRef = useRef(syncUrl)
   useEffect(() => { syncUrlRef.current = syncUrl }, [syncUrl])
@@ -1052,8 +1058,6 @@ export function NavigationProvider({
   // =========================================================================
   // WORKSPACE SWITCH
   // =========================================================================
-
-  const previousWorkspaceIdRef = useRef<string | null>(null)
 
   useEffect(() => {
     if (!workspaceId || !workspaceSlug || !isSessionsReady) return

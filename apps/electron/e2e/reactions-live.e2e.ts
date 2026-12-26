@@ -7,6 +7,7 @@
  */
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -16,7 +17,7 @@ import { startLive, turnEnds } from './support/live-model'
 import { currentWorkspace } from './support/artifacts'
 import { normalizeReactionEmoji } from '@nexgile/shared/reactions'
 
-const OUT = process.env.REACTIONS_OUT ?? join(process.cwd(), 'reactions-out')
+const OUT = process.env.REACTIONS_OUT ?? join(tmpdir(), 'reactions-out')
 const REACTION_PROMPT = 'Your reaction:'
 
 /** Varied messages: thanks, good news, a bug report, a plain question, frustration, sad news, a task, a go-ahead. */
