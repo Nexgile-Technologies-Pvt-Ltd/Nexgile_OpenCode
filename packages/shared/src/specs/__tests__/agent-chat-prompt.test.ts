@@ -58,7 +58,6 @@ import {
   AGENT_CHAT_PLANNED_NOTE,
   AGENT_CHAT_TOOLS_UNREACHABLE_NOTE,
   agentChatAllotChars,
-  agentChatChangeForms,
   markdownTextLevels,
   agentChatProposalLinkProblem,
   agentChatProposalLinks,
@@ -306,12 +305,12 @@ describe('withoutAnswerMarkers', () => {
   });
 });
 
-describe('agentChatChangeForms', () => {
+describe('markdownTextLevels', () => {
   it('tries the text as written, then without block markers, then without bold and code markers', () => {
-    expect(agentChatChangeForms({ find: '1. WHEN five sign-ins fail THEN the system SHALL lock for **10** minutes', replace: '1. WHEN five sign-ins fail THEN the system SHALL lock for **15** minutes' })).toEqual([
-      { find: '1. WHEN five sign-ins fail THEN the system SHALL lock for **10** minutes', replace: '1. WHEN five sign-ins fail THEN the system SHALL lock for **15** minutes' },
-      { find: 'WHEN five sign-ins fail THEN the system SHALL lock for **10** minutes', replace: 'WHEN five sign-ins fail THEN the system SHALL lock for **15** minutes' },
-      { find: 'WHEN five sign-ins fail THEN the system SHALL lock for 10 minutes', replace: 'WHEN five sign-ins fail THEN the system SHALL lock for 15 minutes' },
+    expect(markdownTextLevels('1. WHEN five sign-ins fail THEN the system SHALL lock for **10** minutes')).toEqual([
+      '1. WHEN five sign-ins fail THEN the system SHALL lock for **10** minutes',
+      'WHEN five sign-ins fail THEN the system SHALL lock for **10** minutes',
+      'WHEN five sign-ins fail THEN the system SHALL lock for 10 minutes',
     ]);
   });
 
@@ -328,7 +327,7 @@ describe('agentChatChangeForms', () => {
   });
 
   it('knows headings, bullets, task boxes, quotes and numbered items with a parenthesis, on every line', () => {
-    const plain = (find: string) => agentChatChangeForms({ find, replace: 'x' })[1]?.find;
+    const plain = (find: string) => markdownTextLevels(find)[1];
     expect(plain('### Requirement 2: Lockout timer')).toBe('Requirement 2: Lockout timer');
     expect(plain('- [x] Ship the timer')).toBe('Ship the timer');
     expect(plain('* one\n+ two')).toBe('one\ntwo');
@@ -337,19 +336,8 @@ describe('agentChatChangeForms', () => {
     expect(plain('   - indented up to three spaces')).toBe('indented up to three spaces');
   });
 
-  it('leaves out forms that repeat, are empty or change nothing', () => {
-    expect(agentChatChangeForms({ find: 'Plain text', replace: 'Plain words' })).toEqual([{ find: 'Plain text', replace: 'Plain words' }]);
-    expect(agentChatChangeForms({ find: '**Plain**', replace: 'Plain' })).toEqual([{ find: '**Plain**', replace: 'Plain' }]);
-    expect(agentChatChangeForms({ find: '1. ', replace: 'x' })).toEqual([{ find: '1. ', replace: 'x' }]);
-    // a deletion keeps its empty replace
-    expect(agentChatChangeForms({ find: '- Drop this line', replace: '' })).toEqual([
-      { find: '- Drop this line', replace: '' },
-      { find: 'Drop this line', replace: '' },
-    ]);
-  });
-
   it('keeps words that only look like markers in the middle of a line', () => {
-    expect(agentChatChangeForms({ find: 'Retry 3. times - then stop', replace: 'Retry 4 times' })).toEqual([{ find: 'Retry 3. times - then stop', replace: 'Retry 4 times' }]);
+    expect(markdownTextLevels('Retry 3. times - then stop')).toEqual(['Retry 3. times - then stop', 'Retry 3. times - then stop', 'Retry 3. times - then stop']);
   });
 });
 

@@ -5,9 +5,9 @@ import { findQuoteInDoc } from '../collab/adapter.ts'
 import { parseSpecMarkdown, serializeSpecDoc } from '../codec.ts'
 import type { SpecDocumentKind } from '../kinds.ts'
 import { proposeBlocksChange } from '../block-changes.ts'
-import { newLinesPlace, type NewLinesPlace } from '../new-lines.ts'
+import { furtherBlocks, newLinesPlace, type NewLinesPlace } from '../new-lines.ts'
 import { specSchema } from '../schema.ts'
-import { decideSuggestion, proposeBlockSuggestion, proposeSuggestion } from '../suggestions.ts'
+import { decideSuggestion, proposeBlockSuggestion, proposeSuggestion, suggestionsIn } from '../suggestions.ts'
 
 const REQUIREMENTS = `# Requirements Document
 
@@ -375,4 +375,44 @@ describe('the numbers of a list (#1123)', () => {
     expect(place(dates, 'replace', '9. January is a holiday', '10. January is a holiday', 'knowledge')).toBe('inline')
     expect(place(dates, 'replace', 'opens in May', '10. June is the opening', 'knowledge')).toBe('inline')
   })
+})
+
+// Found in #1120: a chat proposed two rows for one table, one of them from inside a code: the second change replaced the table whole, and took the row of the first with it
+test('a row that begins inside a code has both its ticks, and the row that another change adds stays', () => {
+  const table = '# Design Document\n\n| Column | Notes |\n| --- | --- |\n| `window_end` | `start + 60 minutes` |\n| `sent_at` | time it was sent |\n'
+  let state = EditorState.create({ doc: open(table, 'design') })
+  const changes = [
+    ['time it was sent', 'time it was sent |\n| `message_id` | null until sent'],
+    ['start + 60 minutes', 'start + 60 minutes`, the end of the hour |\n| `due_at` | capped at `window_end'],
+  ] as const
+  for (const [i, [exact, text]] of changes.entries()) {
+    const at = newLinesPlace(state.doc, { kind: 'replace', ...find(state.doc, exact), text })
+    if (at === 'inline' || !('markdown' in at)) throw new Error(JSON.stringify(at))
+    const tr = state.tr
+    proposeBlocksChange(tr, { id: `s${i}`, from: at.from, to: at.to, blocks: (parseSpecMarkdown(at.markdown, 'design').doc.content ?? []).map((json) => state.schema.nodeFromJSON(json)) })
+    state = state.apply(tr)
+  }
+  expect([...suggestionsIn(state.doc).values()].map((s) => [s.id, s.kind, s.inserted])).toEqual([
+    ['s1', 'insert', ', the end of the hour\ndue_at | capped at window_end'],
+    ['s0', 'insert', 'message_id | null until sent'],
+  ])
+  for (const id of ['s0', 's1']) {
+    const tr = state.tr
+    decideSuggestion(tr, id, 'accept')
+    state = state.apply(tr)
+  }
+  expect(serializeSpecDoc(state.doc.toJSON()).trimEnd().split('\n').slice(4)).toEqual([
+    '| `window_end` | `start + 60 minutes`, the end of the hour |',
+    '| `due_at` | capped at `window_end` |',
+    '| `sent_at` | time it was sent |',
+    '| `message_id` | null until sent |',
+  ])
+})
+
+test('the blocks a text has after its first words', () => {
+  expect(furtherBlocks('It has no other way.\n\nA screen may come.\n- one')).toEqual({ first: 'It has no other way.', further: 'A screen may come.\n- one' })
+  expect(furtherBlocks('1. WHEN a\n2. WHEN b\r\n')).toEqual({ first: '1. WHEN a', further: '2. WHEN b' })
+  // one line break before plain words is a soft one
+  expect(furtherBlocks('two lines\nof one paragraph')).toBeNull()
+  expect(furtherBlocks('one line\n\n')).toBeNull()
 })

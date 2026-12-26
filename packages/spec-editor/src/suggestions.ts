@@ -498,6 +498,8 @@ export interface ProposedSuggestion {
   to: number
   /** The text to insert (insert and replace); a line break stays in the text (a soft line break in the Markdown). */
   text?: string
+  /** `text` as it is to stand, with its formatting: it takes none of its place then. */
+  nodes?: readonly ProseMirrorNode[]
   /** A program wrote `text` as Markdown: names in backticks become code, a link a link. A person's text stays as typed. */
   markdown?: boolean
 }
@@ -650,7 +652,7 @@ export function proposeSuggestion(tr: Transaction, input: ProposedSuggestion): v
     const mark = suggestionMark(schema, 'insert', id)
     // Text nodes only, line breaks included (a soft line break once accepted): the CRDT keeps marks on text only, so a
     // hard break node would lose its mark and show in the Markdown while the suggestion is pending.
-    const content = Fragment.fromArray(kind === 'replace' ? replacement(tr.doc, { ...input, text }, mark) : inserted($at, { ...input, text }, mark))
+    const content = Fragment.fromArray(input.nodes ? input.nodes.map((node) => node.mark(mark.addToSet(node.marks))) : kind === 'replace' ? replacement(tr.doc, { ...input, text }, mark) : inserted($at, { ...input, text }, mark))
     const index = $at.index()
     if (!$at.parent.canReplace(index, index, content)) throw new SuggestionTargetError('not_text')
     tr.insert(to, content)

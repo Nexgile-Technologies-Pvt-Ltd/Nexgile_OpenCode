@@ -29,6 +29,8 @@ interface WordChange {
   from: number
   to: number
   text: string
+  /** The words as they are to stand, with their formatting; without them they take that of their place. */
+  nodes?: readonly ProseMirrorNode[]
 }
 
 /** A row of a table that goes, or rows that come below the one that ends at `from`. */
@@ -70,15 +72,15 @@ function whileWaiting(block: ProseMirrorNode): Fragment | null {
   return waits ? Fragment.fromArray(words) : null
 }
 
-/** The changed words between two blocks of the same shape, from the first; null when more than words changed. */
-function wordChanges(a: ProseMirrorNode, b: ProseMirrorNode, at: number): WordChange[] | null {
+/** The changed words between two blocks of the same shape, from the first; null when more than words changed. `formatted`: with the formatting they have in `b`. */
+function wordChanges(a: ProseMirrorNode, b: ProseMirrorNode, at: number, formatted = false): WordChange[] | null {
   if (a.type.name !== b.type.name || !sameAttrs(a.attrs, b.attrs)) return null
   if (!a.isTextblock) {
     if (a.childCount !== b.childCount) return null
     const out: WordChange[] = []
     let refused = false
     a.forEach((child, offset, i) => {
-      const inside = refused ? null : wordChanges(child, b.child(i), at + 1 + offset)
+      const inside = refused ? null : wordChanges(child, b.child(i), at + 1 + offset, formatted)
       if (inside) out.push(...inside)
       else refused = true
     })
@@ -101,7 +103,7 @@ function wordChanges(a: ProseMirrorNode, b: ProseMirrorNode, at: number): WordCh
   }
   const added = now.slice(from, toB)
   if (added.includes(OBJECT)) return null
-  return [{ kind: from === toA ? 'insert' : added === '' ? 'delete' : 'replace', from: at + 1 + from, to: at + 1 + toA, text: added }]
+  return [{ kind: from === toA ? 'insert' : added === '' ? 'delete' : 'replace', from: at + 1 + from, to: at + 1 + toA, text: added, ...(formatted ? { nodes: b.content.cut(from, toB).content } : {}) }]
 }
 
 /** A block's Markdown; a table's in the style of the editor, however its columns are spaced in the text it was read from. */
@@ -265,7 +267,7 @@ function cutAlike(old: readonly ProseMirrorNode[], blocks: readonly ProseMirrorN
 const rowText = (row: ProseMirrorNode): string => row.children.map((cell) => textOf(cell.copy(whileWaiting(cell) ?? cell.content))).join(' | ')
 
 /** The changes between two tables with the same columns, row by row; null when a row that goes has a suggestion that waits. */
-function rowChanges(a: ProseMirrorNode, b: ProseMirrorNode, at: number): Change[] | null {
+function rowChanges(a: ProseMirrorNode, b: ProseMirrorNode, at: number, formatted = false): Change[] | null {
   if (a.type.name !== N.specTable || b.type.name !== N.specTable || a.child(0).childCount !== b.child(0).childCount) return null
   const old: Array<{ row: ProseMirrorNode; from: number; end: number }> = []
   a.forEach((row, offset) => {
@@ -293,7 +295,7 @@ function rowChanges(a: ProseMirrorNode, b: ProseMirrorNode, at: number): Change[
       continue
     }
     come(to, i - 1)
-    const words = wordChanges(row, now[to]!, from)
+    const words = wordChanges(row, now[to]!, from, formatted)
     if (!words) return null
     out.push(...words)
   }
@@ -305,7 +307,10 @@ function rowChanges(a: ProseMirrorNode, b: ProseMirrorNode, at: number): Change[
 function changesOf(node: ProseMirrorNode, becomes: Becomes, pos: number, id: string): Change[] | null {
   if (!Array.isArray(becomes)) {
     const found = rowChanges(node, becomes, pos) ?? wordChanges(node, becomes, pos)
-    return found && comesTo(node, found, pos, becomes, id) ? found : null
+    if (found && comesTo(node, found, pos, becomes, id)) return found
+    // words after a code are no code: rather these with their formatting than the table whole, in which others have changes that wait
+    const exact = rowChanges(node, becomes, pos, true)
+    return exact && comesTo(node, exact, pos, becomes, id) ? exact : null
   }
   const changes: WordChange[] = []
   const stay: ProseMirrorNode[] = []

@@ -85,15 +85,16 @@ function criteriaOf(text: string): string[] | null {
   return isBlank(before!) && lines.length > 0 && lines.every((line) => !startsBlock(line) && isCriterion(line)) ? lines : null
 }
 
-/** Whether a text has a further line that begins a block. */
-const hasMoreBlocks = (text: string): boolean => {
+/** The words of a text before the first further line that begins a block, and the text from there; null when it has none. */
+export function furtherBlocks(text: string): { first: string; further: string } | null {
   const lines = text.replace(/\r\n?/g, '\n').split('\n')
-  return lines.some((line, i) => i > 0 && !isBlank(line) && (startsBlock(line) || isBlank(lines[i - 1]!)))
+  const at = lines.findIndex((line, i) => i > 0 && !isBlank(line) && (startsBlock(line) || isBlank(lines[i - 1]!)))
+  return at === -1 ? null : { first: lines.slice(0, at).join('\n').trimEnd(), further: lines.slice(at).join('\n').trimEnd() }
 }
 
 /** Whether the text of a change has lines of its own, wherever it goes, begins with the mark of a block or replaces several lines: only then is `newLinesPlace` worth asking. */
 export const hasNewLines = (kind: 'insert' | 'replace', text: string, quoted: string): boolean =>
-  kind === 'insert' ? newLinesOf(text, true) !== null : startsBlock(text.trimStart()) || hasMoreBlocks(text) || quoted.trim().includes('\n')
+  kind === 'insert' ? newLinesOf(text, true) !== null : startsBlock(text.trimStart()) || furtherBlocks(text) !== null || quoted.trim().includes('\n')
 
 const isPendingInsert = (node: ProseMirrorNode) => typeof node.attrs.suggestion === 'string' && node.attrs.suggestion.startsWith('insert:')
 
@@ -219,6 +220,14 @@ function cellsText(text: string, $from: ResolvedPos, $to: ResolvedPos): string {
   return out.trim()
 }
 
+/** `text` for a quote of the words between the ticks of a code (`quoted` has them): a tick that it closes or opens itself has its other half there. */
+function withTicks(text: string, quoted: string): string {
+  const half = (line: string) => (line.match(/`/g)?.length ?? 0) % 2 === 1
+  const lines = text.split('\n')
+  const [opens, closes] = [/^`+/.exec(quoted)?.[0] ?? '', /`+$/.exec(quoted)?.[0] ?? '']
+  return `${half(lines[0]!) ? opens : ''}${text}${half(lines.at(-1)!) ? closes : ''}`
+}
+
 /** Where a text goes whose quote is in the table at `start`: `inline` while it is about the words of one cell. */
 function tablePlace(doc: ProseMirrorNode, start: number, input: { kind: 'insert' | 'replace'; from: number; to: number; text: string }): NewLinesPlace {
   const [$from, $to] = [doc.resolve(input.kind === 'insert' ? input.to : input.from), doc.resolve(input.to)]
@@ -241,7 +250,9 @@ function tablePlace(doc: ProseMirrorNode, start: number, input: { kind: 'insert'
     markdown = lines.join('\n').replace(QUOTE_FROM, '').replace(QUOTE_TO, '')
   } else {
     const all = lines.join('\n')
-    markdown = `${all.slice(0, all.indexOf(QUOTE_FROM))}${input.kind === 'insert' ? text.trimEnd() : cellsText(text, $from, $to)}${all.slice(all.indexOf(QUOTE_TO) + 1)}`
+    const [from, to] = [all.indexOf(QUOTE_FROM), all.indexOf(QUOTE_TO)]
+    const given = input.kind === 'insert' ? text.trimEnd() : withTicks(cellsText(text, $from, $to), all.slice(from + 1, to))
+    markdown = `${all.slice(0, from)}${given}${all.slice(to + 1)}`
   }
   const made = markdown.split('\n')
   if (made.some((line) => !isRowLine(line) || splitTableRow(line).length !== columns)) return { refused: 'row_cells', columns }
@@ -323,7 +334,7 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
   if (!isList && !TEXTS.includes(block.type.name)) return 'inline'
 
   if (input.kind === 'replace') {
-    if (!hasMoreBlocks(input.text)) {
+    if (furtherBlocks(input.text) === null) {
       const [, ...more] = input.text.trim().split('\n')
       // two criteria in the place of one would be one criterion with two rules
       if (isList && more.some((line) => isCriterion(line.trim())) && !doc.textBetween(input.from, input.to, '\n', '\n').includes('\n')) return { refused: 'part_replaced' }
@@ -341,7 +352,7 @@ export function newLinesPlace(doc: ProseMirrorNode, input: { kind: 'insert' | 'r
   const criteria = isList ? criteriaOf(input.text) : null
   const lines = criteria ? { markdown: '', first: criteria[0]! } : newLinesOf(input.text, block.type.name === N.heading)
   // its first line would go on in the quoted one, and a diagram or a list below it would become words of that line
-  if (!lines) return hasMoreBlocks(input.text.replace(/^\r?\n/, '')) ? { refused: 'part_inserted' } : 'inline'
+  if (!lines) return furtherBlocks(input.text.replace(/^\r?\n/, '')) ? { refused: 'part_inserted' } : 'inline'
   if (isList && indentOf(lines.first) >= 2) return { refused: 'under_item' }
   const number = numberOf(lines.first)
   let place = afterBlock(doc, index, start + block.nodeSize, lines.first)

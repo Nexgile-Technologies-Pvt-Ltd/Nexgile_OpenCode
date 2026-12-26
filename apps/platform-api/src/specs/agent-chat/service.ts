@@ -48,7 +48,6 @@ import {
   type CreateAgentChatBody,
 } from '@nexgile/platform-client'
 import {
-  agentChatChangeForms,
   agentChatProposalLinks,
   extractAgentChatProposals,
   parseAgentChatCitations,
@@ -58,6 +57,7 @@ import {
   withoutProposalIds,
   type AgentChatRawProposal,
 } from '@nexgile/shared/specs/agent-chat-prompt'
+import { furtherBlocks } from '@nexgile/spec-editor'
 import { codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import type { AuditSink } from '../../audit/sink.ts'
 import type { SpecsAgentConfig } from '../../config.ts'
@@ -65,6 +65,7 @@ import { applyFeedbackChange } from '../../feedback/agent-changes.ts'
 import { mayOnFeedback } from '../../feedback/authz.ts'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
+import { firstFoundForm, quoteForms } from '../../mcp/tools/quote-forms.ts'
 import type { UsageRecorder } from '../../modules/usage/record.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
 import type { HostedModelGate } from '../../modules/ai-settings/hosted-model.ts'
@@ -84,7 +85,7 @@ import { RESTRICTED_FLAG } from '../restricted/switch.ts'
 import { SCOPE_FLAG } from '../scope/flag.ts'
 import { refuseNotNow } from '../scope/not-now.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
-import { createSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
+import { createSuggestion, suggestNewLines, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { keyOf } from '../work-items/records.ts'
 import { addLink, createWorkItem, type WorkItemsContext } from '../work-items/service.ts'
 import { addContext } from '../work-items/context.ts'
@@ -1624,7 +1625,9 @@ async function applySuggestionRest(env: AgentChatEnv, input: ApplyInput, chat: A
   try {
     for (const [i, change] of proposal.changes.entries()) {
       try {
-        made.push(await suggestChange(env, actor, input.orgId, proposal.documentId, change))
+        const ids = await suggestChange(env, actor, input.orgId, proposal.documentId, change)
+        if (ids.length === 0) skipped++
+        made.push(...ids)
       } catch (err) {
         if (err instanceof ApiError && (err.code === 'anchor_not_found' || err.code === 'anchor_ambiguous')) {
           firstAnchorError ??= err
@@ -1658,27 +1661,39 @@ async function applySuggestionRest(env: AgentChatEnv, input: ApplyInput, chat: A
   return appliedOut(env, message, input.proposalId)
 }
 
+/** The items of a list that begins with `given`, numbered from `next` on. */
+const numberedFrom = (text: string, given: number, next: number): string => text.replace(/^( ?(?:[-*+] \[[ xX]\] )?)(\d{1,6})(?=[.)][ \t])/gm, (_, before: string, n: string) => `${before}${Number(n) - given + next}`)
+
 /**
- * One change as an SPC-04 suggestion, by the first of its forms (`agentChatChangeForms`) whose text is in the document:
- * as the agent wrote it, else without the Markdown markers the document's text does not hold. A form that is not found
- * tries the next; the last refusal answers.
+ * One change as SPC-04 suggestions, at the first form of its quote that is in the document (`quoteForms`): as the agent
+ * wrote it, else without the Markdown marks that the document's text does not hold. A text with lines of its own (a
+ * further criterion, a row of a table) stands beside what it quotes and never in it (`suggestNewLines`). Where the quote
+ * is a part of its block, its new words are one suggestion and the blocks after them another. The ids; none when the text
+ * has no place there.
  */
-async function suggestChange(env: AgentChatEnv, actor: SuggestionActor, orgId: string, documentId: string, change: { find: string; replace: string }): Promise<string> {
-  let refusal: unknown = null
-  for (const form of agentChatChangeForms(change)) {
-    try {
-      const s = await createSuggestion(env.suggestions, actor, orgId, documentId, {
-        kind: form.replace === '' ? 'delete' : 'replace',
-        anchor: { quote: { exact: form.find } },
-        ...(form.replace !== '' ? { text: form.replace } : {}),
-      })
-      return s.id
-    } catch (err) {
-      if (!(err instanceof ApiError && err.code === 'anchor_not_found')) throw err
-      refusal = err
-    }
-  }
-  throw refusal ?? new ApiError('anchor_not_found', undefined, { details: { reason: 'not_found' } })
+async function suggestChange(env: AgentChatEnv, actor: SuggestionActor, orgId: string, documentId: string, change: { find: string; replace: string }): Promise<string[]> {
+  const { find, replace } = change
+  const forms = quoteForms({ exact: find }, replace)
+  return firstFoundForm(forms.length > 0 ? forms : [{ quote: { exact: find } }], async (form): Promise<string[]> => {
+    const { quote } = form
+    const inQuote = async (text: string) => (await createSuggestion(env.suggestions, actor, orgId, documentId, text === '' ? { kind: 'delete', anchor: { quote } } : { kind: 'replace', anchor: { quote }, text })).id
+    if (replace === '') return [await inQuote('')]
+    const lines = async (kind: 'insert' | 'replace', text: string) => suggestNewLines(env.suggestions, actor, orgId, documentId, { kind, quote, text })
+    // the pipes around the quoted cells are the table's own
+    const made = await lines('replace', form.cells && form.text !== undefined ? form.text : replace)
+    if (made === 'inline') return [await inQuote(form.text ?? replace)]
+    if ('row' in made) return [made.row.id]
+    const parts = 'refused' in made && made.refused === 'part_replaced' ? furtherBlocks(replace) : null
+    if (!parts) return []
+    const own = `\n\n${parts.further}`
+    let further = await lines('insert', own)
+    // an item goes after the last one of its list: the agent counted without what stands there by now
+    if (further !== 'inline' && 'refused' in further && 'next' in further) further = await lines('insert', numberedFrom(own, further.number, further.next))
+    if (further === 'inline' || !('row' in further)) return []
+    // the form of the quote has its lines without their marks, one for one
+    const first = (form.text ?? replace).split('\n').slice(0, parts.first.split('\n').length).join('\n').trimEnd()
+    return first === quote.exact || first === '' ? [further.row.id] : [await inQuote(first), further.row.id]
+  })
 }
 
 /** Takes back a suggestion's mark when nothing was made, so the person may press again. */

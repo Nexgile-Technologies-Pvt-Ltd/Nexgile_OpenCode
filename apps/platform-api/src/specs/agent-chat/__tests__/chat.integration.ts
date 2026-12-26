@@ -1099,6 +1099,72 @@ describe('applying a proposal', () => {
     expect(rows.map((r) => r.text).sort()).toEqual(['Acceptance criteria', 'WHEN the code is wrong THEN the system SHALL say so and ask for a new code'])
   })
 
+  // Found in #1120: a new row of a table, proposed in the chat as `the cell |\n| the next row`, stood in the cell as words with escaped pipes
+  test('a row and a criterion that the agent adds in a replacement are a row and a criterion once accepted, and never words of the quoted ones', async () => {
+    const actor = { userId: P.owner.userId, source: 'person' as const }
+    const documents = await w.t.db.withOrg(
+      A,
+      async (tx) =>
+        (
+          await createSpec(tx, sctx, actor, projectId, {
+            name: 'Notices',
+            type: 'feature',
+            markdown: {
+              requirements: ['# Requirements Document: Notices', '', '### Requirement 1: Send', '', 'The desk reads mail. It has no other way.', '', '#### Acceptance Criteria', '', '1. WHEN a limit is broken THE SYSTEM SHALL send one notice', '2. THE SYSTEM SHALL name the clause', ''].join('\n'),
+              design: ['# Design Document: Notices', '', '| Column | Type | Notes |', '| --- | --- | --- |', '| `window_end` | `TIMESTAMP` | `window_start + 60 minutes` |', '| `sent_at` | `TIMESTAMP` | time the send succeeded |', ''].join('\n'),
+            },
+          })
+        ).documents,
+      { userId: P.owner.userId, name: 'test' },
+    )
+    const idOf = (kind: string) => documents.find((d) => d.kind === kind)!.id
+    const markdownOf = async (kind: string) => ((await w.t.admin`select markdown from spec_documents where id = ${idOf(kind)}`) as Array<{ markdown: string }>)[0]!.markdown
+    const suggested = async (kind: string, changes: Array<{ find: string; replace: string }>) => {
+      const { chatId, messageId } = await answered(P.editor, `Add${proposalsBlock([{ kind: 'suggestion', documentId: idOf(kind), summary: 'Add', changes }])}`)
+      const res = await apply(P.editor, chatId, messageId, 'p1')
+      expect(res.status).toBe(200)
+      const applied = res.body.proposal.applied as { suggestionIds: string[]; skipped: number }
+      for (const id of applied.suggestionIds) expect((await api.call(P.owner, 'POST', `/api/v1/orgs/${A}/suggestions/${id}/accept`)).status).toBe(200)
+      return [applied.suggestionIds.length, applied.skipped]
+    }
+
+    // inside a cell, across the marks of its code, and a whole row quoted with its pipes
+    expect(
+      await suggested('design', [
+        { find: 'time the send succeeded', replace: 'time the send succeeded |\n| `message_id` | `VARCHAR(320)` | null until sent' },
+        { find: 'window_start + 60 minutes', replace: 'window_start + 60 minutes`, the end of the hour |\n| `due_at` | `TIMESTAMP` | capped at `window_end' },
+      ]),
+    ).toEqual([2, 0])
+    expect(await suggested('design', [{ find: '| `message_id` | `VARCHAR(320)` | null until sent |', replace: '| `message_id` | `VARCHAR(320)` | null until sent |\n| `reason` | `TEXT` | why it was not sent |' }])).toEqual([1, 0])
+    expect((await markdownOf('design')).trimEnd().split('\n').slice(2)).toEqual([
+      '| Column | Type | Notes |',
+      '| --- | --- | --- |',
+      '| `window_end` | `TIMESTAMP` | `window_start + 60 minutes`, the end of the hour |',
+      '| `due_at` | `TIMESTAMP` | capped at `window_end` |',
+      '| `sent_at` | `TIMESTAMP` | time the send succeeded |',
+      '| `message_id` | `VARCHAR(320)` | null until sent |',
+      '| `reason` | `TEXT` | why it was not sent |',
+    ])
+    // a row that does not fit the table has no place
+    const { chatId, messageId } = await answered(P.editor, `Add${proposalsBlock([{ kind: 'suggestion', documentId: idOf('design'), summary: 'Add', changes: [{ find: 'why it was not sent', replace: 'why it was not sent |\n| `only` | two' }] }])}`)
+    expect((await apply(P.editor, chatId, messageId, 'p1')).status).toBe(409)
+
+    // a criterion after the first one goes to the end of the list, with the next free number; a paragraph after the quoted sentence's
+    expect(
+      await suggested('requirements', [
+        { find: '1. WHEN a limit is broken THE SYSTEM SHALL send one notice', replace: '1. WHEN a limit is broken THE SYSTEM SHALL send one notice within the hour\n2. THE SYSTEM SHALL send ten notices an hour at most' },
+        { find: 'It has no other way.', replace: 'It has no other way today.\n\nA screen may come later.' },
+      ]),
+    ).toEqual([4, 0])
+    const requirements = await markdownOf('requirements')
+    expect(requirements).toContain('The desk reads mail. It has no other way today.\n\nA screen may come later.\n\n#### Acceptance Criteria')
+    expect(requirements.slice(requirements.indexOf('1. ')).trimEnd().split('\n').filter((line) => line !== '')).toEqual([
+      '1. WHEN a limit is broken THE SYSTEM SHALL send one notice within the hour',
+      '2. THE SYSTEM SHALL name the clause',
+      '3. THE SYSTEM SHALL send ten notices an hour at most',
+    ])
+  })
+
   test('when no change is found the refusal answers and the proposal can be pressed again', async () => {
     const { chatId, messageId } = await answered(P.editor, `Nothing fits${proposalsBlock([{ kind: 'suggestion', documentId: docId, summary: 's', changes: [{ find: 'Nowhere in the text', replace: 'x' }] }])}`)
     const res = await apply(P.editor, chatId, messageId, 'p1')

@@ -443,24 +443,6 @@ export function markdownTextLevels(text: string): [string, string, string] {
   return [text, block, block.replace(INLINE_MARKERS, '').replace(ITALIC_MARKERS, '$2')];
 }
 
-/**
- * The forms of a proposed change to look for in a document's text, in order: as the agent wrote it, then with each
- * line's leading Markdown block marker removed (`1. `, `- `, `### `, `> `) from `find` and `replace` alike, then also
- * without bold markers and code ticks. The agent copies `find` from the Markdown the prompt shows, but a suggestion's
- * anchor is the document's text, where those markers are not (SAG-09 follow-up: a list item's line was never found).
- * A form whose `find` is empty or equals its `replace`, or repeats an earlier form's `find`, is left out.
- */
-export function agentChatChangeForms(change: { find: string; replace: string }): { find: string; replace: string }[] {
-  const find = markdownTextLevels(change.find);
-  const replace = markdownTextLevels(change.replace);
-  const forms: { find: string; replace: string }[] = [];
-  for (const form of [0, 1, 2].map((i) => ({ find: find[i]!, replace: replace[i]! }))) {
-    if (!form.find.trim() || form.find === form.replace || forms.some((f) => f.find === form.find)) continue;
-    forms.push(form);
-  }
-  return forms;
-}
-
 /** An ATX heading line (`## Title`) and its level. */
 const HEADING_LINE = /^ {0,3}(#{1,6})(?:[ \t]+|$)/;
 /** The opening or closing line of a fenced code block, and its fence. */
