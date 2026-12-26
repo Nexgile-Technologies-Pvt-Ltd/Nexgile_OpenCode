@@ -1225,6 +1225,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 276.11 | Number formats | Number, currency, percent, date shown | unit sheet.test.ts › formats values |
 | 276.12 | XLSX export | Reopens in openpyxl with the formula intact; cells, formats, widths and frozen rows mapped | e2e artifacts-sheet; unit sheet-xlsx.test.ts (shared) › maps cells, formats, widths and frozen rows |
 | 276.13 | Corner: XLSX export of content that is not a sheet, or with the tool missing | Refused | unit sheet-xlsx.test.ts (server-core) › refuses content that is not a sheet, and a missing tool |
+| 276.23 | Corner: an exported workbook read by something that never calculates (a mail preview, a phone, a script) | Each formula's result stands beside it, a text, a number, yes or no and an error; a function only Excel knows and a circle stay empty | unit sheet-xlsx.test.ts (server-core) › writes what each formula shows, for the readers that never calculate |
 | 276.14 | CSV export of one sheet | Computed values, correct quoting | e2e artifacts-sheet; unit sheet.test.ts › CSV of one sheet… |
 | 276.15 | Agent edits | Address cells (`old` as a cell, `new` as a person would type); a JSON cell is set exactly; `""` clears and keeps the format; totals update | unit sheet.test.ts › applySheetToolEdits; tool-callbacks.test.ts › sheet artifacts (ART-43) |
 | 276.16 | Corner: text edits mixed with cell edits, an unknown sheet, a bad JSON cell, a stale base | Refused, nothing written (stale base still `stale_base`) | unit sheet.test.ts; tool-callbacks.test.ts |
