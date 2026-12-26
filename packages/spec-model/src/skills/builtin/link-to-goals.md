@@ -2,7 +2,7 @@
 name: link-to-goals
 description: "Use when requirements shall say which goal of the project they serve: proposes for each the goals that would miss something without it, once for all, and names those that serve none. Changes no document and removes nothing."
 category: requirements
-version: 1
+version: 2
 ---
 
 # Link requirements to goals
@@ -18,7 +18,15 @@ Call `propose_goal_links` without `links`. It answers the goals with their numbe
 When it says that no goal has an ID:
 
 1. Read the document **Problem and goals**, or the product document that says what the project is for.
-2. Suggest with `suggest_spec_change` that each goal begins with an ID, in the order of the document: `GOAL-1: Clinics can order by phone`. Change no other word. An ID that stands there already stays, and a number that was taken out is not used again.
+2. Suggest with `suggest_spec_change` that each goal begins with an ID, in the order of the document. Change no other word. An ID that stands there already stays, and a number that was taken out is not used again.
+
+   An ID counts only where a list item, a paragraph or a heading begins with it. Goals that share a sentence ("Goals: to take orders by phone, and to bring each parcel to the right clinic") become a list, each with the words it has:
+
+   ```markdown
+   - GOAL-1: to take orders by phone
+   - GOAL-2: to bring each parcel to the right clinic
+   ```
+
 3. When the document has no goals, or only features written as goals, ask the person what the project is for, with one card. Do not make up a goal.
 4. Say that the links come after somebody accepted the IDs, and stop.
 

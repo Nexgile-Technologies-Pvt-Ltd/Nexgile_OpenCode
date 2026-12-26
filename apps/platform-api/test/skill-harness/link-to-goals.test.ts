@@ -13,6 +13,8 @@ import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { goalsOf } from '@nexgile/spec-model/goals'
 import { LINK_TO_GOALS_SOURCE, RUBRIC_CHECKS, type SkillRun, type SkillRunGoals } from '@nexgile/spec-model/skills/rubric-checks'
 import { parseSkillRubric, scoreRubric } from '@nexgile/spec-model/skills/rubric'
+import en from '../../../../packages/shared/src/i18n/locales/en.json'
+import { NO_GOALS } from '../../src/mcp/tools/goal-links.ts'
 import { loadSkillFixture, type SkillFixture } from './fixtures.ts'
 import { ALL_ON, newSkillProjectStore, offeredTools, refusedCalls, skillRunAnswers, skillRunDocuments, startSkillChat, type SkillModel, type SkillModelStep, type SkillProjectStore } from './harness.ts'
 
@@ -152,6 +154,17 @@ describe('Link requirements to goals with 20 requirements (SCP-14)', () => {
     const line = 'No parcel ends up at the wrong clinic.'
     await chat.ask('Then suggest the IDs.', ({ step }) => (step === 0 ? { calls: [{ name: 'read_spec_document', arguments: { document: problem.id } }, { name: 'suggest_spec_change', arguments: { document: problem.id, kind: 'replace', quote: { exact: line }, text: `GOAL-2: ${line}`, note: 'An ID for the goal' } }] } : { text: 'Suggested.' }))
     expect(chat.turns[1]!.suggestions.map((s) => [s.documentId, s.input.text])).toEqual([[problem.id, `GOAL-2: ${line}`]])
+  })
+
+  test('an ID within a sentence is no goal: the skill, the tool and the question of the page say where one counts', () => {
+    // what a model wrote before the skill said it: the page stayed at "No goal has an ID yet"
+    expect(goalsOf('Goals: GOAL-1: to take orders by phone, and GOAL-2: to bring each parcel to the right clinic.')).toEqual([])
+    const skill = clinics.skills.find((s) => s.name === 'link-to-goals')!.markdown
+    const example = /```markdown\n([\s\S]*?)```/.exec(skill)?.[1] ?? ''
+    expect(goalsOf(example.replace(/^ +/gm, '')).map((g) => [g.number, g.words])).toEqual([[1, 'to take orders by phone'], [2, 'to bring each parcel to the right clinic']])
+    expect(skill).toContain('An ID counts only where a list item, a paragraph or a heading begins with it.')
+    expect(NO_GOALS).toContain('An ID counts only at the beginning of a list item, a paragraph or a heading')
+    expect(en['specs.goals.agent.ids']).toContain('at the beginning of a list item or paragraph of its own')
   })
 
   test('the skill and the prompt say it; with the switch off nothing of it is named; a Viewer may not', async () => {

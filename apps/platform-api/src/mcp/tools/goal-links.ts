@@ -30,7 +30,7 @@ import { changeActorOf } from './services.ts'
 export const GOALS_OFF = 'Goals are turned off for now in this organisation: say in your answer which requirements serve which goal instead.'
 export const GOALS_FORBIDDEN = 'Only people who may edit the documents of this project link requirements to goals: say it in your answer instead.'
 export const NO_GOALS =
-  'No product document of this project has a goal with an ID yet. Suggest the IDs first: read its document "Problem and goals" (list_spec_documents, read_spec_document) and suggest with suggest_spec_change that each goal begins with one, "GOAL-1: Clinics can order by phone". Change no other word, and make up no goal. When a person accepted them, call this tool again.'
+  'No product document of this project has a goal with an ID yet. Suggest the IDs first: read its document "Problem and goals" (list_spec_documents, read_spec_document) and suggest with suggest_spec_change that each goal begins with one, "GOAL-1: Clinics can order by phone". An ID counts only at the beginning of a list item, a paragraph or a heading: goals that share a sentence become a list, one item for each. Change no other word, and make up no goal. When a person accepted them, call this tool again.'
 export const NO_REQUIREMENTS = 'No spec of this project has a requirement yet.'
 
 export const goalsToolOn = (deps: McpToolDeps, ctx: McpToolContext, orgId?: string): boolean => deps.app.flags.isEnabled(GOALS_FLAG, { ...(orgId ? { orgId } : {}), userId: ctx.principal.userId })

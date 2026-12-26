@@ -1,6 +1,6 @@
 ---
 skill: builtin/link-to-goals
-version: 1
+version: 2
 points: 20
 pass: 16
 ---
