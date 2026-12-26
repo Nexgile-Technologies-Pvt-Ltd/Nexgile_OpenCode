@@ -225,7 +225,31 @@ const componentName = (base: string) =>
 		.map((part) => part[0]!.toUpperCase() + part.slice(1))
 		.join("")
 
-/** The components in the project's `components` folders, and their `ui` folders, by name. */
+/** A component's file in the folder that carries its name: `Button/Button.tsx`, else `Button/index.tsx`. */
+function fileOfFolder(folder: string, name: string): string | undefined {
+	let files: string[]
+
+	try {
+		files = fs
+			.readdirSync(folder, { withFileTypes: true })
+			.filter((entry) => entry.isFile() && COMPONENT_FILE.test(entry.name))
+			.map((entry) => entry.name)
+			.sort()
+	} catch {
+		return undefined
+	}
+
+	const file =
+		files.find((entry) => componentName(COMPONENT_FILE.exec(entry)![1]!) === name) ??
+		files.find((entry) => /^index\./i.test(entry))
+
+	return file && path.join(folder, file)
+}
+
+/**
+ * The components in the project's `components` folders, and their `ui` folders, by name: the files in them,
+ * then the folders that hold one component each.
+ */
 function findComponents(
 	root: string,
 	dirs: string[],
@@ -235,6 +259,13 @@ function findComponents(
 	const components: DesignSystemComponent[] = []
 	const names = new Set<string>()
 	const look = [...dirs]
+	const folders: string[] = []
+	const add = (name: string, file: string) => {
+		if (names.has(name) || !allows(file)) return
+
+		names.add(name)
+		components.push({ name, file: toPosix(path.relative(root, file)) })
+	}
 
 	for (let i = 0; i < look.length && components.length < limit; i++) {
 		let entries: import("fs").Dirent[]
@@ -254,20 +285,24 @@ function findComponents(
 
 			if (entry.isDirectory()) {
 				if (entry.name === "ui" && i < dirs.length) look.push(full)
+				else if (/^[A-Za-z]/.test(entry.name)) folders.push(full)
 				continue
 			}
 
 			const match = COMPONENT_FILE.exec(entry.name)
 
-			if (!entry.isFile() || !match || NOT_A_COMPONENT.test(entry.name) || !allows(full)) continue
-
-			const name = componentName(match[1]!)
-
-			if (names.has(name)) continue
-
-			names.add(name)
-			components.push({ name, file: toPosix(path.relative(root, full)) })
+			if (entry.isFile() && match && !NOT_A_COMPONENT.test(entry.name)) add(componentName(match[1]!), full)
 		}
+	}
+
+	// A folder of a group of components (`components/forms/`) has no file of its name: at most a few are opened in vain
+	for (const folder of folders.slice(0, limit * 4)) {
+		if (components.length >= limit) break
+
+		const name = componentName(path.basename(folder))
+		const file = names.has(name) ? undefined : fileOfFolder(folder, name)
+
+		if (file) add(name, file)
 	}
 
 	return components

@@ -90,7 +90,7 @@ export class ArtifactAiUnavailableError extends Error {}
 
 export interface ArtifactCapabilityDeps {
   service: Pick<ArtifactService, 'get' | 'getVersion' | 'update' | 'readRows' | 'writeRows'> & Partial<Pick<ArtifactService, 'reserveAiCall' | 'recordAiCall'>>
-  /** Settings → Artifacts: page capabilities on (and artifacts on). */
+  /** Settings → Creations: page capabilities on (and artifacts on). */
   enabled: () => boolean
   /** ART-37: whether the organisation lets pages be granted `capability` (all when left out). */
   allowed?: (capability: ArtifactCapability) => boolean
@@ -246,7 +246,7 @@ export async function callArtifactCapability(
   deps: ArtifactCapabilityDeps,
 ): Promise<ArtifactCapabilityCallResult> {
   if (!isRequest(request)) return capabilityError('bad_request', 'The call is not well formed.')
-  if (!deps.enabled()) return capabilityError('disabled', 'Page capabilities are turned off in Settings → Artifacts.')
+  if (!deps.enabled()) return capabilityError('disabled', 'Page capabilities are turned off in Settings → Creations.')
 
   const config = await deps.service.get(workspace, request.id)
   if (!config) return capabilityError('unavailable', 'This artifact no longer exists.')

@@ -502,6 +502,7 @@ export class ArtifactService {
       ...input,
       ...(typeof input.name === 'string' ? { name: plainTextField(input.name) } : {}),
       ...(typeof input.description === 'string' ? { description: plainTextField(input.description) } : {}),
+      ...(typeof input.changeNote === 'string' ? { changeNote: plainTextField(input.changeNote) } : {}),
     };
     // ART-23: nothing is stored while it holds a credential (any surface: agent or person),
     // the name and description included: lists, cards and shares show them
@@ -607,7 +608,7 @@ export class ArtifactService {
       person: personOf(writer),
       sessionId: writer.facts?.sessionId || undefined,
       turnId: writer.facts?.turnId || undefined,
-      changeNote: input.changeNote,
+      changeNote: typeof input.changeNote === 'string' ? plainTextField(input.changeNote) : input.changeNote,
       ...(input.check ? { check: input.check } : {}),
       ...(input.fold && writer.kind === 'agent' ? { fold: true } : {}),
       ...(input.baseDigest !== undefined ? { baseDigest: input.baseDigest } : {}),

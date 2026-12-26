@@ -49,7 +49,7 @@ Values are copied exactly as written. Two files that write the same value in ano
 - The design system is looked up in the chat's folder (a project's folder, a thread's worktree, a scheduled run's folder) each time the agent makes or changes an artifact. The guide the agent reads before making a page, a deck, a design or a dashboard names it, with a starter: the CSS variables for a page, the deck or design `"theme"`, the series colours for a dashboard.
 - A deck written without a `"theme"` gets the design system's theme as its first key, so it looks like the project in the viewer and in PowerPoint and PDF exports.
 
-## Settings → Artifacts → Design system
+## Settings → Creations → Design system
 
 Shows the design system in use for the chat's folder (or a folder you choose): each colour with a swatch, each font with the kit face it uses, sizes, and the file every value came from.
 

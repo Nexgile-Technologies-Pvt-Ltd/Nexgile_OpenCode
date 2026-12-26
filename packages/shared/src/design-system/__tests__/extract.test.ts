@@ -71,6 +71,35 @@ describe("extractDesignSystem", () => {
 		expect(found?.disagreements).toEqual([])
 	})
 
+	// The theme of a styled-components shop: weights under `fonts`, one folder for each component
+	it("takes no weight for a font family, and finds a component in the folder of its name", async () => {
+		await write({
+			"src/styles/Theme.ts":
+				'const Theme = {\n\tcolors: { blue: "#5262A8" },\n\tfonts: { bold: "800", regular: "500", big: "1.5rem", brand: "3270 Mono, monospace" },\n}\nexport default Theme\n',
+			"src/components/Field.tsx": "export const Field = 1",
+			"src/components/Button/Button.tsx": "export default 1",
+			"src/components/Button/Button.test.tsx": "",
+			"src/components/Button/index.ts": "",
+			"src/components/date-picker/DatePicker.vue": "",
+			"src/components/Select/index.tsx": "",
+			"src/components/forms/Checkbox.tsx": "",
+			"src/components/__mocks__/index.tsx": "",
+		})
+
+		const found = await extractDesignSystem(root)
+
+		expect(found?.system.tokens).toEqual({
+			themes: { light: { blue: "#5262A8" } },
+			fonts: { brand: ["3270 Mono", "monospace"] },
+		})
+		expect(found?.system.manifest.components).toEqual([
+			{ name: "Field", file: "src/components/Field.tsx" },
+			{ name: "Button", file: "src/components/Button/Button.tsx" },
+			{ name: "Select", file: "src/components/Select/index.tsx" },
+			{ name: "DatePicker", file: "src/components/date-picker/DatePicker.vue" },
+		])
+	})
+
 	it("reads Tailwind 4's @theme block and a dark media query", async () => {
 		await write({
 			"app.css": `@import "tailwindcss";

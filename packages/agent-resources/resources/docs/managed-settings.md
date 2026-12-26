@@ -36,7 +36,7 @@ Team steering works like the steering files in a project's `.nexgile/steering/` 
 
 ### Artifacts
 
-`artifacts` holds these keys; each one set wins over the user's own setting and shows locked in **Settings > Artifacts** with **Set by your organisation**. A key left out keeps the user's choice (or the default in the last column).
+`artifacts` holds these keys; each one set wins over the user's own setting and shows locked in **Settings > Creations** with **Set by your organisation**. A key left out keeps the user's choice (or the default in the last column).
 
 | Key | Value | Effect | Unset |
 |---|---|---|---|

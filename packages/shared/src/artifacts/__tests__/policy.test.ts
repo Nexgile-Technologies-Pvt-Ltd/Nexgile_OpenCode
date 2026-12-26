@@ -28,8 +28,10 @@ describe('resolveArtifactsPolicy', () => {
     const off = resolveArtifactsPolicy({ ...ON, enabled: false })
     expect(off.enabled).toBe(false)
     expect(off.managed).toEqual([])
-    // Off means nothing to export, publish or grant
-    expect(off.exportEnabled).toBe(false)
+    // Off means nothing to make, publish or grant. What is there can still be taken out, as the gallery
+    // says ("You can open, export and delete the ones you have"), unless the organisation closed exports
+    expect(off.exportEnabled).toBe(true)
+    expect(resolveArtifactsPolicy({ ...ON, enabled: false }, { export: { enabled: false } }).exportEnabled).toBe(false)
     expect(off.publishToClaude).toBe(false)
     expect(off.capabilities).toEqual([])
     expect(resolveArtifactsPolicy({ ...ON, capabilities: false }).capabilities).toEqual([])
@@ -87,7 +89,7 @@ describe('what each surface asks', () => {
 
   it('the tools: a type refused when off or not allowed, saying who decided', () => {
     expect(artifactTypeRefusal(resolveArtifactsPolicy(ON), 'doc')).toBeNull()
-    expect(artifactTypeRefusal(resolveArtifactsPolicy({ ...ON, enabled: false }), 'doc')).toBe('Artifacts are turned off in Settings → Artifacts.')
+    expect(artifactTypeRefusal(resolveArtifactsPolicy({ ...ON, enabled: false }), 'doc')).toBe('Artifacts are turned off in Settings → Creations.')
     expect(artifactTypeRefusal(resolveArtifactsPolicy(ON, { enabled: false }), 'doc')).toBe('Artifacts are turned off by your organisation.')
     const limited = resolveArtifactsPolicy(ON, { allowedTypes: ['doc'] })
     expect(isArtifactTypeAllowed(limited, 'doc')).toBe(true)

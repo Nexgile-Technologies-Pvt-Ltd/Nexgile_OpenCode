@@ -513,7 +513,7 @@ describe("renderCheckText", () => {
 
 	it("says why a version was not checked", () => {
 		expect(renderCheckSkippedText(3, "off")).toBe(
-			"Render check of version 3: not checked, because the render check is turned off (Settings, Artifacts, or your organisation's policy). Version 3 is saved as it is.",
+			"Render check of version 3: not checked, because the render check is turned off (Settings, Creations, or your organisation's policy). Version 3 is saved as it is.",
 		)
 		expect(renderCheckSkippedText(1, "unavailable")).toContain("not checked, because the render check is not available where this agent runs")
 		expect(renderCheckSkippedText(1, "unavailable")).not.toContain("desktop")

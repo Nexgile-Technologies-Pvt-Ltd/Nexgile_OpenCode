@@ -894,6 +894,7 @@ The sidebar row Artifacts sits where Pages was; the Pages home (`PagesHome`) is 
 |---|---|---|
 | 261.1 | Visual baseline of a 6-card grid (one per main type) in light and dark matches the screenshot's structure (well, offset paper, serif title, date, name and date below). | ✅ `artifacts-gallery-cards.e2e.ts` (baselines `gallery-cards-{light,dark}-linux.png`) |
 | 261.2 | A doc card shows its real title and first lines; renaming changes the caption, not the doc title. | ✅ `gallery-card.test.ts`, `artifacts-gallery-cards.e2e.ts` |
+| 261.2a | Corner: a doc's card with escaped characters (`&lt;b&gt;`) and a `<NAME>` in a code span. | ✅ `gallery-card.test.ts` › shows escaped characters as the doc does, and a code span letter for letter |
 | 261.3 | Updating a page produces a new thumbnail within 5 s; an unchanged update does not recapture. | ✅ `artifacts-gallery-cards.e2e.ts`, `thumbnails.test.ts` |
 | 261.4 | 100 cards in view queue captures one at a time; scrolling stays smooth. | ✅ `artifacts-gallery-cards.e2e.ts` (100 cards: 200 captures, at most one capture window open at a time, no long task over 50 ms while scrolling), `artifact-thumbnailer.test.ts` |
 | 261.5 | Every card has an accessible name ("Launch plan, Doc, updated 2 days ago"). | ✅ `artifacts-gallery-cards.e2e.ts` |
@@ -972,6 +973,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 265.6 | The `create_artifact` guide of html, slides, design and data names the design system with a starter; doc, code and the rest get none. | ✅ `design-system-tools.test.ts`, e2e |
 | 265.7 | A deck with its own `"theme"`, a Markdown deck, or a folder without a system is kept as written; the added theme keeps the rest of the agent's text so its edits still apply. | ✅ `design-system-tools.test.ts` |
 | 265.8 | The render check names a colour the page uses that the system lacks; none when no system is in force; the theme the app gives a deck counts as the system. | ✅ `design-system-tools.test.ts`, e2e (`#e11d48`) |
+| 265.9 | Corner: a theme file that keeps weights or sizes under `fonts` (`bold: '800'`), and a project with one folder for each component (`Button/Button.tsx`, `Select/index.tsx`). | ✅ `extract.test.ts` › takes no weight for a font family, and finds a component in the folder of its name |
 
 **Tests that name this issue**
 
@@ -1065,6 +1067,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 270.3 | Corner: the person turns artifacts on while the organisation set them off | The organisation wins | unit policy.test.ts › a managed enabled=false wins over the person… |
 | 270.4 | Artifacts off by the organisation: what still works | Every write refused; reading, pinning and deleting stay open | unit artifacts-policy.test.ts › with artifacts off by the organisation, refuses every write… |
 | 270.5 | Artifacts off by the person in Settings | The refusal says so | unit artifacts-policy.test.ts › with artifacts off in Settings, says so |
+| 270.5a | Creations off, by the person or the organisation: the ones there can still be exported and sent, as the gallery's banner says; `export.enabled: false` closes that too | Export and Download stay in the menus | unit policy.test.ts › without a managed value follows the person… |
 | 270.6 | A type the organisation does not allow | Refused, saying who decided | unit artifacts-policy.test.ts › refuses a type the organisation does not allow; policy.test.ts › the tools… |
 | 270.7 | Managed `export.formats=["pdf"]` | Export menus in the viewer, gallery and whiteboard toolbar offer only PDF | e2e artifacts-policy-managed › export.formats=["pdf"]… |
 | 270.8 | Retention of 30 days | An unlinked 40-day-old artifact is removed; one a chat card still shows is kept | e2e artifacts-policy-managed; unit artifacts-policy.test.ts › retention of 30 days… |

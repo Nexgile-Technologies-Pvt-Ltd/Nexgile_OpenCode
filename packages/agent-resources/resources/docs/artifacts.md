@@ -125,7 +125,7 @@ The viewer holds every `html` artifact to this contract, and the app checks each
 - The lint list for an `html` page: overflow past the right edge (naming the elements), text a box cuts off, colours written in place outside the tokens or the same in both themes, contrast below WCAG AA (per theme), console errors, loads that were blocked, `kit:` files the kit does not have, and a render with nothing on it. For the other types the app draws them itself, so only console errors, blocked loads, kit files and an empty render are listed. A `sheet` also lists its formulas that show an error (`#VALUE!`, `#REF!`, `#DIV/0!`, `#NAME?`, `#CIRC!`), naming the cell where each starts.
 - The same one fix pass as the contract: fix every finding in one update. That update is checked too. If it still has low contrast, cut-off text or overflow, the result asks for one more update for only those findings ("This version was your fix pass, and it still has …"). Whatever that update leaves, and any other finding after the fix pass, is only reported ("This version was your fix pass, so these are reported and not sent back …"); contrast, cut-off text or overflow left at the end is shown on the artifact's card. Say what is left in your reply and never update the artifact again only to look at it.
 - A later write of the same artifact in the same turn replaces that turn's version instead of adding one, so the person gets one version per message; the result says so ("the person gets version N for this message. Use base N for any further update.").
-- The check never stops a save. When it is off (Settings → Artifacts → **Look at each artifact before replying**, or the organisation's `artifacts.renderCheck`), when the app is not drawing (outside the desktop app) or when it cannot draw the version, the result says "not checked" and why, and the version is saved as it is.
+- The check never stops a save. When it is off (Settings → Creations → **Look at each creation before replying**, or the organisation's `artifacts.renderCheck`), when the app is not drawing (outside the desktop app) or when it cannot draw the version, the result says "not checked" and why, and the version is saved as it is.
 - A version the person saves is not checked by itself: its Checks tab says "Not checked" with **Run the check**, which draws and lints it as an agent version is.
 - The viewer's **Checks** tab shows each version's render check: the findings and the four pictures.
 - An `app` is drawn from its built page and gets the `html` list, plus what only an app has: **App error** when it stopped with an error as it loaded (its error boundary shows the panel instead of the app; the message is quoted), **Click error** naming each button whose click throws (each button is clicked once in a fresh load at 1280 px; a button that would submit its form is skipped), **Empty app** when `#root` is empty after load, and **React advice** for a list without keys or an input with `value` and no `onChange`. Rows an app writes as it renders (in a component's body or an effect on load) are named too: write rows only from an event handler. The same one fix pass applies.
@@ -580,7 +580,7 @@ A page or app can ask the person's AI model: a summariser, a quiz maker, a rewri
 - Each call's tokens are kept with the artifact; **Permissions** shows the calls, today's count and the tokens in and out.
 - **Only with a person.** A card, an export, the render check, a scheduled run or an automation has no model to ask: `window.nexgile.ai` is missing or answers `unavailable`. Keep the page working without it: show the input and say the answer appears when the page is open in Nexgile Code.
 - The model is told to answer in plain text, without Markdown marks, unless the prompt or `system` asks for another form. The answer is data for the page: show it as text (`textContent`, never `innerHTML`), or parse it as JSON when `system` asked for JSON and handle an answer that is not.
-- Settings → Artifacts → **AI in pages** off, or an organisation's `artifacts.capabilities` without `ai`, refuses every call with `disabled` and hides it from Permissions.
+- Settings → Creations → **AI in pages** off, or an organisation's `artifacts.capabilities` without `ai`, refuses every call with `disabled` and hides it from Permissions.
 
 ### The project's status board
 
@@ -601,22 +601,22 @@ A block that is not valid JSON in its form shows the error over its source. The 
 
 ## The person's settings, and a project's own
 
-Settings → Artifacts holds the person's choices. Your prompt and your tools follow them from the next session:
+Settings → Creations holds the person's choices. Your prompt and your tools follow them from the next session:
 
-- **Create artifacts automatically** off: your prompt keeps only "make one when asked". Answer in chat unless the person asks for an artifact, a page or a document to keep.
-- **Types allowed**: a type the person turned off is refused, naming Settings → Artifacts → Types allowed, and Make something new leaves its tile out. Your prompt lists the types still on. Pick one of them, or answer in chat.
-- **Look at each artifact before replying** off: results say "not checked" and why.
+- **Make creations automatically** off: your prompt keeps only "make one when asked". Answer in chat unless the person asks for an artifact, a page or a document to keep.
+- **Types allowed**: a type the person turned off is refused, naming Settings → Creations → Types allowed, and Make something new leaves its tile out. Your prompt lists the types still on. Pick one of them, or answer in chat.
+- **Look at each creation before replying** off: results say "not checked" and why.
 - **Keep versions** (All, Last 50, Last 20): older versions are pruned on each save. Version 1, the current version, and any version a chat card or thread report shows are always kept.
 - **Thumbnails** off: gallery cards show the type's icon instead of a picture.
-- **Open new artifacts in the side panel** and **Default theme for artifacts** (follow the app, light or dark) change only how the app shows artifacts, never what you write.
+- **Open new creations in the side panel** and **Default theme for creations** (follow the app, light or dark) change only how the app shows artifacts, never what you write.
 
-A project can set its own **Create artifacts automatically** (Project Settings → General: Same as Settings, On or Off). It applies to the project's chats, its coordinator and its threads from their next start. When it is Off, the coordinator is told to brief threads to make an artifact only when the person asked for one. The organisation's managed value wins over both, and shows locked.
+A project can set its own **Make creations automatically** (Project Settings → General: Same as Settings, On or Off). It applies to the project's chats, its coordinator and its threads from their next start. When it is Off, the coordinator is told to brief threads to make an artifact only when the person asked for one. The organisation's managed value wins over both, and shows locked.
 
 ## When your organisation sets a policy
 
-An organisation can turn artifacts or parts of them off with managed settings (`artifacts` in the policy; Settings → Enterprise lists what is set, and Settings → Artifacts shows the switches it decides locked with **Set by your organisation**):
+An organisation can turn artifacts or parts of them off with managed settings (`artifacts` in the policy; Settings → Enterprise lists what is set, and Settings → Creations shows the switches it decides locked with **Set by your organisation**):
 
-- **Off** (`artifacts.enabled: false`, or the person's own **Artifacts** switch): you have no artifact or page tools, and your prompt says so. Answer in chat, or write a file when the person asks for one; never offer or promise an artifact. The person's existing artifacts stay in the gallery, read-only.
+- **Off** (`artifacts.enabled: false`, or the person's own **Creations** switch): you have no artifact or page tools, and your prompt says so. Answer in chat, or write a file when the person asks for one; never offer or promise an artifact. The person's existing artifacts stay in the gallery, read-only.
 - **Some types only** (`artifacts.allowedTypes`): your prompt names the types allowed, and making or changing another type is refused. Pick an allowed type, or answer in chat.
 - **Export formats** (`artifacts.export.formats`): the Export menus and `export_artifact` offer only those formats (a code file by its extension, such as `py`). When the person asks for a format that is not offered, say their organisation does not allow it.
 - **Page capabilities** (`artifacts.capabilities`): a capability the organisation does not allow is refused before the person is asked, with `disabled`. Do not build a page around it. `artifacts.ai` sets the limits of the AI model's calls (`maxPromptBytes`, `maxTokens`, `perMinute`, `perDay`).

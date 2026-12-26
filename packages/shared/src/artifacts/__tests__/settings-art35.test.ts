@@ -1,5 +1,5 @@
 /**
- * ART-35 (#268): Settings → Artifacts beyond ART-37's switches (Types allowed, Keep versions,
+ * ART-35 (#268): Settings → Creations beyond ART-37's switches (Types allowed, Keep versions,
  * Thumbnails) and a project's own Create artifacts automatically, as each surface reads them.
  */
 
@@ -30,7 +30,7 @@ describe('Types allowed', () => {
     expect(policy.allowedTypes.length).toBe(ARTIFACT_TYPES.length - 1)
     expect(policy.typesOff).toEqual(['sheet'])
     expect(isArtifactTypeAllowed(policy, 'sheet')).toBe(false)
-    expect(artifactTypeRefusal(policy, 'sheet')).toContain('Settings → Artifacts → Types allowed')
+    expect(artifactTypeRefusal(policy, 'sheet')).toContain('Settings → Creations → Types allowed')
     expect(artifactTypeRefusal(policy, 'doc')).toBeNull()
     // Nothing is locked: the person decided
     expect(policy.managed).toEqual([])
@@ -72,7 +72,7 @@ describe('Keep versions and Thumbnails', () => {
 describe('the prompt', () => {
   it('names Settings, not the organisation, for the person\'s types', () => {
     const section = getArtifactsPromptSection({ policy: 'auto', place: 'chat', allowedTypes: ['doc', 'slides'], allowedTypesBy: 'settings' })
-    expect(section).toContain('Only these artifact types are turned on in Settings → Artifacts → Types allowed: `doc`, `slides`.')
+    expect(section).toContain('Only these artifact types are turned on in Settings → Creations → Types allowed: `doc`, `slides`.')
     expect(section).not.toContain('Your organisation')
     const org = getArtifactsPromptSection({ policy: 'auto', place: 'chat', allowedTypes: ['doc'] })
     expect(org).toContain('Your organisation allows only these artifact types: `doc`.')

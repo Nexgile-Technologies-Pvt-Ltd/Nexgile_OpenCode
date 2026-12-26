@@ -290,7 +290,7 @@ describe('create_artifact', () => {
   })
 
   it('a policy refusal names the setting and writes nothing', async () => {
-    const ctx = ctxFor(chat, { policy: (type) => (type === 'html' ? 'html artifacts are not allowed (Settings > Artifacts > Allowed types).' : null) })
+    const ctx = ctxFor(chat, { policy: (type) => (type === 'html' ? 'html artifacts are not allowed (Settings > Creations > Allowed types).' : null) })
     const refused = await call(ctx, 'create_artifact', { type: 'html', name: 'Some page', description: 'A page.', icon: 'page', content: SAMPLE.html })
     expect(refused.isError).toBe(true)
     expect(refused.text).toContain('Allowed types')
@@ -1171,7 +1171,7 @@ describe('the render check of a visual artifact (ART-20)', () => {
   it('with the check off, or no host drawing, the version is saved and the result says not checked', async () => {
     const off = checking(() => [overflow], true, false)
     const a = await raw(ctxFor(chat, { renderCheck: off.renderCheck }), 'create_artifact', { type: 'html', name: 'Wide page', description: 'A wide page.', icon: 'page', content: wide })
-    expect(a.json.renderCheck).toBe('Render check of version 1: not checked, because the render check is turned off (Settings, Artifacts, or your organisation\'s policy). Version 1 is saved as it is.')
+    expect(a.json.renderCheck).toBe('Render check of version 1: not checked, because the render check is turned off (Settings, Creations, or your organisation\'s policy). Version 1 is saved as it is.')
     expect(off.asked).toEqual([])
     expect(a.images).toHaveLength(0)
 

@@ -36,16 +36,31 @@ export interface DocPreview {
   lines: string[]
 }
 
-/** Inline Markdown taken off a line: emphasis, code, links, images, HTML tags. */
-export function plainText(line: string): string {
-  return line
+const NAMED_CHARACTERS: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+
+/** Words outside a code span: links, images, HTML tags and emphasis taken off, then escapes read (`&lt;`, `\*`). */
+function plainWords(text: string): string {
+  return text
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-    .replace(/<[^>]+>/g, '')
-    .replace(/`([^`]+)`/g, '$1')
+    .replace(/<\/?[A-Za-z][^>]*>|<!--.*?-->/g, '')
     .replace(/(\*\*|__)(.+?)\1/g, '$2')
-    .replace(/(^|[^\w*])[*_]([^*_]+)[*_](?=[^\w*]|$)/g, '$1$2')
+    .replace(/(^|[^\w*\\])[*_]([^*_]+)[*_](?=[^\w*]|$)/g, '$1$2')
     .replace(/~~(.+?)~~/g, '$1')
+    .replace(/&(?:([a-z]+)|#(\d{1,6})|#x([\da-f]{1,5}));/gi, (whole, name?: string, decimal?: string, hex?: string) => {
+      if (name) return NAMED_CHARACTERS[name.toLowerCase()] ?? whole
+      const code = decimal ? Number(decimal) : parseInt(hex!, 16)
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole
+    })
+    .replace(/\\([!-/:-@[-`{-~])/g, '$1')
+}
+
+/** Inline Markdown taken off a line. What stands in a code span is kept letter for letter (`<NAME>`). */
+export function plainText(line: string): string {
+  const spans: string[] = []
+  const words = line.replace(/(?<!\\)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_whole, _ticks: string, code: string) => `\ue000${spans.push(code.trim()) - 1}\ue000`)
+  return plainWords(words)
+    .replace(/\ue000(\d+)\ue000/g, (_whole, at: string) => spans[Number(at)] ?? '')
     .replace(/\s+/g, ' ')
     .trim()
 }

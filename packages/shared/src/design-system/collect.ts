@@ -36,6 +36,9 @@ export function asColour(value: string): string | undefined {
 	return BARE_HSL.test(value) ? `hsl(${value})` : undefined
 }
 
+/** A weight or a size kept under a theme's `fonts` (`bold: "800"`): no family starts with a number like that. */
+const NOT_A_FAMILY = /^(?:\d+(?:\.\d+)?(?:px|r?em|pt|%)?|normal|bold|bolder|lighter)$/i
+
 /** A font stack written as CSS writes it, as families: quotes and `var()` left out. */
 export function fontStack(value: string): string[] {
 	const parts: string[] = []
@@ -228,7 +231,7 @@ export class TokenCollector {
 					/^var\(/i.test(entry.trim()) ? fontStack(withVariables(entry, this.variables.light)) : [entry],
 				)
 				.map((entry) => entry.trim().replace(/^["']|["']$/g, ""))
-				.filter((entry) => entry !== "" && !/^var\(/i.test(entry))
+				.filter((entry) => entry !== "" && !/^var\(/i.test(entry) && !NOT_A_FAMILY.test(entry))
 
 			if (stack.length > 0) this.set(group, name, stack.join(", "), file, () => (this.tokens.fonts[name] = stack))
 			return

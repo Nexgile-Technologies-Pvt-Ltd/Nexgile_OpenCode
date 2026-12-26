@@ -94,7 +94,7 @@ export function renderCheckHeader(version: number): string {
 export function renderCheckSkippedText(version: number, why: RenderCheckSkip, detail?: string): string {
 	const reason =
 		why === "off"
-			? "the render check is turned off (Settings, Artifacts, or your organisation's policy)"
+			? "the render check is turned off (Settings, Creations, or your organisation's policy)"
 			: why === "unavailable"
 				? "the render check is not available where this agent runs"
 				: `the check could not draw it${detail ? ` (${detail})` : ""}`

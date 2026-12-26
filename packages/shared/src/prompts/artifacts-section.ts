@@ -2,7 +2,7 @@
  * `## Artifacts` (ART-14, #247): when the agent makes an artifact, with or without being asked.
  *
  * One section for both base prompts, in place of `## Pages`. What it says depends on
- * - the policy: `auto` (Settings → Artifacts → Create artifacts automatically, the default) gives
+ * - the policy: `auto` (Settings → Creations → Create artifacts automatically, the default) gives
  *   Claude's table of when to make one unasked; `on_request` keeps only "make one when asked";
  *   `off` (artifacts turned off, ART-37) tells the model it has none, so it promises none;
  * - the place the session runs in: a chat, a project's coordinator, a thread, or a scheduled or
@@ -24,7 +24,7 @@ export interface ArtifactsPromptContext {
   place: ArtifactPlace;
   /** ART-37: the only types the organisation allows (absent: every type). */
   allowedTypes?: readonly string[];
-  /** ART-35: who narrowed them: the organisation (default) or the person's Settings → Artifacts → Types allowed. */
+  /** ART-35: who narrowed them: the organisation (default) or the person's Settings → Creations → Types allowed. */
   allowedTypesBy?: 'organisation' | 'settings';
   /** ART-35: the project's own Create artifacts automatically, when it set one (absent: it inherits). */
   projectAutoCreate?: boolean;
@@ -137,7 +137,7 @@ ${ARTIFACTS_OFF_TEXT}`;
   const types = !context.allowedTypes
     ? ''
     : context.allowedTypesBy === 'settings'
-      ? `\n\nOnly these artifact types are turned on in Settings → Artifacts → Types allowed: ${typeList}. For anything else, answer in chat or write a file.`
+      ? `\n\nOnly these artifact types are turned on in Settings → Creations → Types allowed: ${typeList}. For anything else, answer in chat or write a file.`
       : `\n\nYour organisation allows only these artifact types: ${typeList}. For anything else, answer in chat or write a file.`;
   return `## Artifacts
 

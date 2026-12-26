@@ -3,7 +3,7 @@
  * with artifacts here?". Browser-safe: the server resolves it from config.json and the managed
  * settings, and the renderer gets the same object over RPC (`artifacts:getPolicy`).
  *
- * - The person's switches (Settings → Artifacts): on at all, create unasked, page capabilities.
+ * - The person's switches (Settings → Creations): on at all, create unasked, page capabilities.
  * - The organisation's managed values (`artifacts` in the managed settings, or the flat keys
  *   `artifacts.enabled`, `artifacts.export.formats`, …) win over them, key by key, and lock them.
  * - `enabled: false` means no surface makes one: no artifact tool is offered, the prompt says they
@@ -164,7 +164,8 @@ export function resolveArtifactsPolicy(user: ArtifactsUserSettings, managed?: Ma
     enabled,
     autoCreate,
     allowedTypes: ARTIFACT_TYPES.filter((type) => allowedTypes.includes(type) && !typesOff.includes(type)),
-    exportEnabled: enabled && exportEnabled,
+    // Off means none is made or changed; the ones there are still exported (the gallery's banner says so)
+    exportEnabled,
     exportFormats: exportFormats ? [...exportFormats] : null,
     publishToClaude: enabled && publishToClaude,
     renderCheck,
@@ -196,10 +197,10 @@ export function artifactTypeRefusal(policy: ArtifactsPolicyState, type: string):
   if (!policy.enabled) {
     return policy.managed.includes('enabled')
       ? 'Artifacts are turned off by your organisation.'
-      : 'Artifacts are turned off in Settings → Artifacts.';
+      : 'Artifacts are turned off in Settings → Creations.';
   }
   if ((policy.typesOff as string[]).includes(type)) {
-    return `${type} artifacts are turned off in Settings → Artifacts → Types allowed. Answer in chat or write a file instead, or ask the person to turn ${type} back on there.`;
+    return `${type} artifacts are turned off in Settings → Creations → Types allowed. Answer in chat or write a file instead, or ask the person to turn ${type} back on there.`;
   }
   if (!(policy.allowedTypes as string[]).includes(type)) {
     return `Your organisation does not allow ${type} artifacts here; the types allowed are ${policy.allowedTypes.join(', ') || 'none'}.`;
@@ -391,7 +392,7 @@ export function isManagedArtifactsPolicySet(policy: ManagedArtifactsPolicy | und
 
 /**
  * The keys an organisation set, each with its value as the admin wrote it (`export.formats` =
- * `pdf, png`): what Settings → Enterprise and Settings → Artifacts list.
+ * `pdf, png`): what Settings → Enterprise and Settings → Creations list.
  */
 export function managedArtifactsEntries(policy: ManagedArtifactsPolicy | undefined): Array<{ key: ArtifactsPolicyKey; value: string }> {
   if (!policy) return [];
@@ -414,7 +415,7 @@ export function managedArtifactsEntries(policy: ManagedArtifactsPolicy | undefin
   return entries.filter((entry) => entry.value !== undefined).map(({ key, value }) => ({ key, value: show(value) }));
 }
 
-/** What Settings → Artifacts and every renderer surface read (ART-37). */
+/** What Settings → Creations and every renderer surface read (ART-37). */
 export interface ArtifactsPolicyView {
   policy: ArtifactsPolicyState;
   /** The person's own switches, under any managed value. */

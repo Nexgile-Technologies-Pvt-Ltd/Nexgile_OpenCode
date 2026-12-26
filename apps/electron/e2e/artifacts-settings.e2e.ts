@@ -1,5 +1,5 @@
 /**
- * Settings → Artifacts and a project's own Create artifacts automatically (ART-35, #268), with a
+ * Settings → Creations and a project's own Create artifacts automatically (ART-35, #268), with a
  * scripted model.
  *
  * - Settings search finds Artifacts; every control has a name and the switches work from the
@@ -90,7 +90,7 @@ async function chooseIn(window: Page, scope: ReturnType<Page['getByTestId']>, me
   await window.getByRole('dialog').last().getByRole('button', { name: option, exact: true }).click()
 }
 
-test('Settings → Artifacts: search, labels and keyboard; choices survive a restart and reach the prompt, the tools and the tiles (ART-35)', async ({ launch, profile }) => {
+test('Settings → Creations: search, labels and keyboard; choices survive a restart and reach the prompt, the tools and the tiles (ART-35)', async ({ launch, profile }) => {
   test.setTimeout(300_000)
   let running = await launch()
   await setUpFakeModel(running.window, llm)
@@ -161,11 +161,11 @@ test('Settings → Artifacts: search, labels and keyboard; choices survive a res
   const system = systemPromptText(turnRequests('SHEET_TRY')[0]!.body)
   expect(system).toContain(ON_REQUEST)
   expect(system).not.toContain(TABLE)
-  expect(system).toContain('Only these artifact types are turned on in Settings → Artifacts → Types allowed:')
+  expect(system).toContain('Only these artifact types are turned on in Settings → Creations → Types allowed:')
   expect(system).not.toContain('`sheet`')
   // The sheet is refused, naming the setting
   const refused = toolResultTexts(turnRequests('SHEET_TRY').at(-1)!.body).at(-1) ?? ''
-  expect(refused).toContain('Settings → Artifacts → Types allowed')
+  expect(refused).toContain('Settings → Creations → Types allowed')
   const workspace = await workspaceOf(window)
   expect(await window.evaluate((id) => (window as unknown as { electronAPI: Api }).electronAPI.listArtifacts(id), workspace.id)).toEqual([])
 
@@ -223,7 +223,7 @@ test("a project's Create artifacts automatically: Off reaches its chats and coor
   const quiet = projects.find(p => p.config.name === 'Quiet')!
   expect(quiet.config.artifactsAutoCreate).toBe(false)
 
-  // Project B keeps Settings → Artifacts
+  // Project B keeps Settings → Creations
   const loudId = await createProjectViaRpc(window, workspace, 'Loud')
 
   const ask = async (sessionId: string, marker: string) => {

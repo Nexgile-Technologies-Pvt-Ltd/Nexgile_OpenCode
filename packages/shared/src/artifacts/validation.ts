@@ -73,11 +73,12 @@ export function countSentences(text: string): number {
 const PLAIN_ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', ndash: '–', mdash: '—', hellip: '…', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“' };
 
 /**
- * A name or description as plain text: HTML entities a model escaped out of habit
- * ("Ember &amp; Oak") are decoded, since these fields are never HTML. Unknown entities stay.
+ * ("Ember &amp; Oak") are decoded, and quotes it escaped a second time (`\"Ember\"`) are quotes, since
+ * ("Ember &amp; Oak") are decoded, and quotes it escaped a second time (`\\"Ember\\"`) are quotes, since
+ * these fields are never HTML or JSON. Unknown entities stay.
  */
 export function plainTextField(value: string): string {
-  return value.replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,8});/gi, (whole, code: string) => {
+  return value.replace(/\\+(["'])/g, '$1').replace(/&(#x[0-9a-f]{1,6}|#[0-9]{1,7}|[a-z]{2,8});/gi, (whole, code: string) => {
     if (code[0] === '#') {
       const point = code[1] === 'x' || code[1] === 'X' ? parseInt(code.slice(2), 16) : parseInt(code.slice(1), 10);
       return point > 0 && point <= 0x10ffff && !(point >= 0xd800 && point <= 0xdfff) ? String.fromCodePoint(point) : whole;

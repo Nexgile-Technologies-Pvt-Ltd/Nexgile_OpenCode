@@ -120,7 +120,7 @@ describe('artifacts policy (ART-37)', () => {
   it('with artifacts off in Settings, says so', async () => {
     const call = harness()
     await call(RPC_CHANNELS.artifacts.SET_SETTINGS, { enabled: false })
-    await expect(call(RPC_CHANNELS.artifacts.CREATE, WORKSPACE_ID, doc())).rejects.toThrow('Artifacts are turned off in Settings → Artifacts.')
+    await expect(call(RPC_CHANNELS.artifacts.CREATE, WORKSPACE_ID, doc())).rejects.toThrow('Artifacts are turned off in Settings → Creations.')
     await call(RPC_CHANNELS.artifacts.SET_SETTINGS, { enabled: true })
     expect((await call(RPC_CHANNELS.artifacts.CREATE, WORKSPACE_ID, doc())).name).toBe('Release notes')
   })

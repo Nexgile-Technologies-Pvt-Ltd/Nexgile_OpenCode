@@ -77,6 +77,14 @@ describe('preview per type', () => {
   it('plain text takes inline Markdown off', () => {
     expect(plainText('**Bold** and _italic_ and `code` and ![alt](x.png) <b>tag</b> ~~gone~~')).toBe('Bold and italic and code and alt tag gone')
     expect(plainText('snake_case_name stays')).toBe('snake_case_name stays')
+    expect(plainText('[the *guide*](https://a.example/b) and `[a](b)`')).toBe('the guide and [a](b)')
+  })
+
+  // Found by hand: a runbook's card showed "&lt;b&gt;1&lt;/b&gt;" and `environment variable "" not set`
+  it('shows escaped characters as the doc does, and a code span letter for letter', () => {
+    expect(plainText('On call: Mira 望遠鏡 &lt;b&gt;1&lt;/b&gt; &amp; Co&#46; &#x1F52D;')).toBe('On call: Mira 望遠鏡 <b>1</b> & Co. 🔭')
+    expect(plainText('panics with `environment variable "<NAME>" not set` if **`A_B_C`** is empty')).toBe('panics with environment variable "<NAME>" not set if A_B_C is empty')
+    expect(plainText('2 \\* 3 \\_ 4, 5 < 6 and 7 > 6, &unknown; `` a`b ``')).toBe('2 * 3 _ 4, 5 < 6 and 7 > 6, &unknown; a`b')
   })
 })
 

@@ -441,6 +441,10 @@ describe('names and descriptions are plain text (live-model run, 20 Nov)', () =>
     expect(config.description).toBe('A page for Ember & Oak.')
     // The content is the content: an entity in a doc stays as written
     expect(contentOf((await call(ctx, 'read_artifact', { id })).text)).toBe('# Ember & Oak\n')
+    // So is what a version changed, with the quotes a model escaped twice (found by hand, #1122)
+    const changed = await call(ctx, 'update_artifact', { id, base: 1, content: '# Ember\n', changeNote: 'Title says \\"Ember\\", not \\"Ember &amp; Oak\\"' })
+    expect(changed.isError, changed.text).toBe(false)
+    expect(await service.getVersion(workspace, id)).toMatchObject({ version: { changeNote: 'Title says "Ember", not "Ember & Oak"' } })
     // A rename is plain text too
     expect((await service.rename(workspace, id, 'Ember &amp; Oak Cafe')).name).toBe('Ember & Oak Cafe')
   })

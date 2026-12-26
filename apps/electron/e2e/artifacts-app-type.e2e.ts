@@ -118,11 +118,11 @@ test('the App type: Beta in Settings, turned off through Types allowed, and buil
   await sendPrompt(window, 'make a click counter APP_OFF')
   await expect.poll(() => turnRequests('APP_OFF').length, { timeout: 60_000 }).toBeGreaterThan(1)
   const system = systemPromptText(turnRequests('APP_OFF')[0]!.body)
-  expect(system).toContain('Only these artifact types are turned on in Settings → Artifacts → Types allowed:')
+  expect(system).toContain('Only these artifact types are turned on in Settings → Creations → Types allowed:')
   expect(system).toContain('`html`')
   expect(system).not.toContain('`app`')
   const refused = toolResultTexts(turnRequests('APP_OFF').at(-1)!.body).at(-1) ?? ''
-  expect(refused).toContain('Settings → Artifacts → Types allowed')
+  expect(refused).toContain('Settings → Creations → Types allowed')
   expect(await artifactCount(window)).toBe(0)
 
   // On again (ART-67): the broken app comes back with its line and column, the fix is the one version
