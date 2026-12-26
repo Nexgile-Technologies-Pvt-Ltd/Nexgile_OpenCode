@@ -3,7 +3,7 @@
  * commit, branches, sync) and KR-21 (AI commit message in Conventional Commits format).
  */
 import { execFileSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
@@ -194,6 +194,24 @@ test('KR-12 / KR-21: lists changes, stages, writes an AI commit message, commits
   await pane.getByRole('button', { name: 'Refresh' }).click()
   await pane.getByRole('button', { name: 'Sync changes (0 to pull, 1 to push)' }).click()
   await expect(window.getByText('The remote changed the same lines as you in 1 file.')).toBeVisible()
+  await expect(pane.getByRole('status')).toContainText('A merge is not finished.')
+
+  // The merge is given up: the files are as before it, the own commit and a file that was not committed stay
+  writeFileSync(join(repo, 'later.txt'), 'not committed\n')
+  await pane.getByRole('button', { name: 'Give up the merge' }).click()
+  const giveUp = window.getByRole('dialog', { name: 'Give up the merge?' })
+  await expect(giveUp).toContainText('Your commits stay')
+  await giveUp.getByRole('button', { name: 'Give up the merge' }).click()
+  await expect(window.getByText('The merge was given up')).toBeVisible()
+  await expect(pane.getByRole('status')).toHaveCount(0)
+  expect(readFileSync(join(repo, 'README.md'), 'utf8')).toBe('# Mine\n')
+  expect(readFileSync(join(repo, 'later.txt'), 'utf8')).toBe('not committed\n')
+  expect(git(repo, 'log', '-1', '--format=%s')).toBe('docs: mine')
+  expect(existsSync(join(repo, '.git', 'MERGE_HEAD'))).toBe(false)
+  rmSync(join(repo, 'later.txt'))
+
+  // It can be merged again, and finished this time
+  await pane.getByRole('button', { name: 'Sync changes (1 to pull, 1 to push)' }).click()
   await expect(pane.getByRole('status')).toContainText('A merge is not finished.')
   const commitButton = pane.getByRole('button', { name: 'Commit', exact: true })
   await expect(commitButton).toBeDisabled()
