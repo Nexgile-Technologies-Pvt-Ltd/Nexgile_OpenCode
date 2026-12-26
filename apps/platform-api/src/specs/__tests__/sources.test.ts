@@ -654,6 +654,7 @@ describe('the specs module sources', () => {
         'specs.suggestions.register specs.document.edit spec_document',
         'specs.suggestions.reject specs.suggestion.decide spec_suggestion',
         'specs.suggestions.withdraw specs.document.suggest spec_suggestion',
+        'specs.suggestions.write specs.document.suggest spec_document',
         'specs.templates.get specs.document.read spec_project',
         'specs.templates.list specs.document.read spec_project',
         'specs.templates.put specs.project.manage spec_project',
