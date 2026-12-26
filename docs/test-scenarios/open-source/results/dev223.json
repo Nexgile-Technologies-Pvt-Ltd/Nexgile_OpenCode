@@ -273,9 +273,9 @@
     },
     "specs/search": {
       "outcome": "fixed",
-      "checked": "Found by name and in private projects only by their people; not after archiving",
-      "commit": "8abfd8c7a",
-      "at": "2026-12-24T15:45:27.387Z"
+      "checked": "Found by name and in private projects only by their people; not after archiving. Again on 26 December: words with a soft hyphen, letters written apart, a joined fi, hyphens that do not break, in files and documents",
+      "commit": "0a0ef195ab",
+      "at": "2026-12-26T13:17:26.943Z"
     },
     "specs/recovery-runs": {
       "outcome": "fixed",
@@ -423,9 +423,9 @@
     },
     "specs/knowledge": {
       "outcome": "fixed",
-      "checked": "40 files of 30 types as five people: folders, versions compared, notes, labels, days, similar files, hidden personal data, scans, passwords, transcripts, search by words and by meaning, injection files not obeyed; several repairs",
-      "commit": "48f336653",
-      "at": "2026-12-24T17:29:07.435Z"
+      "checked": "40 files of 30 types as five people: folders, versions compared, notes, labels, days, similar files, hidden personal data, scans, passwords, transcripts, search by words and by meaning, injection files not obeyed; several repairs. Again on 26 December: files and folders whose name a Mac wrote with its letters apart",
+      "commit": "60a916ab2c",
+      "at": "2026-12-26T13:17:28.431Z"
     },
     "cloud/ai-connections": {
       "outcome": "pass",
@@ -619,9 +619,9 @@
     },
     "specs/personal-data": {
       "outcome": "fixed",
-      "checked": "CSV, Excel with a hidden sheet and a comment, Word with a header and split runs, Markdown, email; hide, leave a column out, keep with a reason (refused without and with personal data in it), rules refuse and hide for files, notes, comments and chat, Viewer; a refused file named kinds that would only have been hidden",
-      "commit": "1eec3a410",
-      "at": "2026-12-24T22:03:28.069Z"
+      "checked": "CSV, Excel with a hidden sheet and a comment, Word with a header and split runs, Markdown, email; hide, leave a column out, keep with a reason (refused without and with personal data in it), rules refuse and hide for files, notes, comments and chat, Viewer; a refused file named kinds that would only have been hidden. Again on 26 December: numbers with spaces and hyphens that do not break, full-width digits, marks that nobody sees",
+      "commit": "7b4204a4cb",
+      "at": "2026-12-26T13:17:27.687Z"
     },
     "specs/demands": {
       "outcome": "pass",
@@ -866,9 +866,10 @@
       "at": "2026-12-26T01:41:08.524Z"
     },
     "cloud/supported-browsers": {
-      "outcome": "pass",
-      "checked": "Chromium at five sizes, keyboard, 200 % text; Firefox and Safari not on this machine",
-      "at": "2026-12-26T01:41:09.591Z"
+      "outcome": "fixed",
+      "checked": "Chromium at five sizes, keyboard, 200 % text; Firefox and Safari not on this machine. Again on 26 December, by browser tests: the Enter that only picks a word of a Japanese, Chinese or Korean keyboard, a page that the browser translates, New Zealand's day, printing, a clock 12 minutes fast or slow",
+      "commit": "711a6098f8",
+      "at": "2026-12-26T13:17:26.123Z"
     },
     "cloud/security": {
       "outcome": "pass",
