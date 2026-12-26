@@ -100,7 +100,11 @@ test('every sign that the Runtime puts in place of a hidden value is known to a 
 })
 
 test('the parts of a step belong to it', () => {
-  expect(['book', 'book/3', 'book/3@end', 'read/model-2', 'read/2/attempt-3/tool-1', 'book/approval-1', 'ask/again-2@end', 'model-1', 'a/model'].map(stepOf)).toEqual(['book', 'book/3', 'book/3', 'read', 'read/2', 'book', 'ask', 'model-1', 'a/model'])
+  const steps = (...keys: string[]) => keys.map(stepOf)
+  expect(steps('book', 'book/3', 'book/3@end', 'read/model-2', 'read/2/attempt-3/tool-1', 'book/approval-1', 'ask/again-2@end', 'model-1', 'read/2/1')).toEqual(['book', 'book/3', 'book/3', 'read', 'read/2', 'book', 'ask', 'model-1', 'read/2/1'])
+  expect(steps('read/tool-3/after-stop-1', 'read/2/tool-3/approval-1/after-away-2', 'read/source-1-2', 'read/model-1/content', 'tell/2/back-1/attempt-2/model-1')).toEqual(['read', 'read/2', 'read', 'read', 'tell/2/back-1'])
   // a helper has a step of its own, also after its agent began anew, and whatever its name is
-  expect(['work/clerk/1/model-2/again-2', 'work/2/attempt-2/clerk/1/tool-1/approval-1', 'work/attempt-2/clerk/2@asked', 'work/model-1/3/model-1'].map(stepOf)).toEqual(['work/clerk/1', 'work/2/attempt-2/clerk/1', 'work/attempt-2/clerk/2', 'work/model-1/3'])
+  expect(steps('work/clerk/1/model-2/again-2', 'work/2/attempt-2/clerk/1/tool-1/approval-1', 'work/attempt-2/clerk/12@asked', 'work/model-1/3/model-1', 'work/back-1/clerk/1/tool-1/after-stop-1')).toEqual([
+    'work/clerk/1', 'work/2/attempt-2/clerk/1', 'work/attempt-2/clerk/12', 'work/model-1/3', 'work/back-1/clerk/1',
+  ])
 })
