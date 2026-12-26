@@ -45,7 +45,7 @@ import { devNotify, freshOwner, localStack, NEEDS_LOCAL_STACK } from './support/
 import { recordOrg } from './support/people.ts'
 import { platformClient } from './support/platform.ts'
 import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
-import { askedBy, cardState, lastToolCallName, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
+import { askedBy, cardState, gate, lastToolCallName, personSaid, startThreadsWithoutAsking, threadCard } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { holds } from './support/waits.ts'
@@ -586,6 +586,7 @@ test.describe('the real way', () => {
     const threadTitle = `Tidy the readme ${hex}`
     const cue = `Please tidy the readme ${hex}`
     let started = false
+    const left = gate()
     const model = await scriptedModel((body) => {
       if (askedBy(body) === 'reviewer') return { content: autoModeVerdict('allow') }
       if (!started && askedBy(body) === 'coordinator' && personSaid(body).includes(cue)) {
@@ -594,7 +595,7 @@ test.describe('the real way', () => {
       }
       if (askedBy(body) === 'thread' && allMessagesText(body).includes(threadTitle)) {
         if (lastMessageRole(body) === 'tool' && lastToolCallName(body)?.endsWith('report_to_project')) return { content: 'Reported.' }
-        return { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'finished', summary: 'The README is tidy.', did: 'Tidied the README.' } }] }
+        return { toolCalls: [{ name: offeredToolName(body, /report_to_project$/)!, arguments: { outcome: 'finished', summary: 'The README is tidy.', did: 'Tidied the README.' } }], holdUntil: left.promise }
       }
       return askedBy(body) === 'coordinator' ? { content: 'NO_REPLY' } : undefined
     }, { reply: 'OK.' })
@@ -605,7 +606,11 @@ test.describe('the real way', () => {
       await input.fill(cue)
       await input.press('Enter')
       await expect(threadCard(page, threadTitle)).toBeVisible({ timeout: 60_000 })
-      await expect(cardState(page, threadTitle)).toHaveAttribute('data-thread-state', 'finished', { timeout: 120_000 })
+      // The thread finishes while the person is elsewhere: what the page in front shows is read at once (alerts.test.ts)
+      const project = page.url()
+      await page.evaluate(() => globalThis.dispatchEvent(new CustomEvent('craft-agent-navigate', { detail: { route: 'artifacts' }, bubbles: true })))
+      await expect(page).toHaveURL(/route=artifacts/)
+      left.open()
 
       // PLT-12 made thread.finished from the runner's event; the shared app has the bell at its top right (on the
       // desktop layout in the title-bar controls, in the compact one in the top bar)
@@ -613,6 +618,7 @@ test.describe('the real way', () => {
       const item = (await serverItems(page, org.id)).find(i => i.type === 'thread.finished')!
       expect((item.payload as { workspaceId?: string }).workspaceId).toBe(workspace.id)
       await expect(page.locator('[data-titlebar-host-end] [data-notification-bell]')).not.toHaveAttribute('data-unread', '0', { timeout: 10_000 })
+      await gotoReady(page, project, () => expect(cardState(page, threadTitle)).toHaveAttribute('data-thread-state', 'finished', { timeout: 60_000 }))
       // The shell's bell and the inbox say the same
       await page.goto('/inbox')
       await expect(inboxItems(page).filter({ hasText: title('thread.finished') }).first()).toBeVisible()
@@ -621,6 +627,7 @@ test.describe('the real way', () => {
       // import it cut as an uncaught error
       await expectNoSeriousViolations(page)
     } finally {
+      left.open()
       // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would
       // cancel the code it may still be loading (Firefox reports both as errors, and consoleGuard fails the test)
       await page.close()

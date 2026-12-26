@@ -35,20 +35,30 @@ import { ACCESS_KEYS, panelAccess } from '../product-docs/panel-model'
 import { rulesInOrder, rulesToWrite, SKILL_CATEGORY_KEYS, SKILL_RULE_KEYS } from './skills-model'
 
 /** The document's front matter text, read again after every change of the document (only the first node is read). */
-function useFrontMatterText(editor: Editor | null): string | null {
+function useFrontMatterText(editor: Editor | null): { raw: string | null; isOpen: boolean } {
   const [raw, setRaw] = useState<string | null>(() => (editor && !editor.isDestroyed ? frontMatterOfDoc(editor.state.doc) : null))
+  // until the document has arrived the editor is empty and closed for writing: nothing is said about a text nobody has seen
+  const [isOpen, setOpen] = useState(() => holdsText(editor))
   useEffect(() => {
     if (!editor) return
     const read = () => {
-      if (!editor.isDestroyed) setRaw(frontMatterOfDoc(editor.state.doc))
+      if (editor.isDestroyed) return
+      setRaw(frontMatterOfDoc(editor.state.doc))
+      if (holdsText(editor)) setOpen(true)
     }
     read()
     editor.on('transaction', read)
+    editor.on('update', read)
     return () => {
       editor.off('transaction', read)
+      editor.off('update', read)
     }
   }, [editor])
-  return raw
+  return { raw, isOpen }
+}
+
+function holdsText(editor: Editor | null): boolean {
+  return editor !== null && !editor.isDestroyed && (editor.isEditable || !editor.isEmpty)
 }
 
 /**
@@ -82,7 +92,7 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
   const locale = i18n.language || 'en'
   const id = useId()
   const editor = ctx.editor
-  const raw = useFrontMatterText(editor)
+  const { raw, isOpen } = useFrontMatterText(editor)
   const markdown = raw === null ? '' : `---\n${raw}\n---\n`
   const fm = useMemo(() => readSkillFrontMatter(markdown), [markdown])
   const issues = useMemo(() => skillIssues(fm), [fm])
@@ -145,7 +155,7 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
   const byDefault = fm.rules === null && defaults.length > 0
 
   const chars = [...description].length
-  const descriptionError = issues.includes('description_required') ? t('specs.skills.checks.descriptionRequired') : issues.includes('description_too_long') ? t('specs.skills.checks.descriptionTooLong', { max: formatNumber(MAX_SKILL_DESCRIPTION_CHARS, { locale }) }) : null
+  const descriptionError = !isOpen ? null : issues.includes('description_required') ? t('specs.skills.checks.descriptionRequired') : issues.includes('description_too_long') ? t('specs.skills.checks.descriptionTooLong', { max: formatNumber(MAX_SKILL_DESCRIPTION_CHARS, { locale }) }) : null
 
   return (
     <section className="flex flex-col gap-3 text-label-sm" data-skill-panel="" data-skill-panel-access={access} data-skill-panel-problem={fm.problem ?? ''}>
@@ -168,7 +178,7 @@ export function SkillPanel({ ctx }: { ctx: SpecDocumentContext }) {
           )}
         </div>
       )}
-      {editable && ctx.name && fm.name !== ctx.name && (
+      {isOpen && editable && ctx.name && fm.name !== ctx.name && (
         // a rename changes the skill's folder, not its text: the export writes the right name, and this writes it here
         <div className="flex flex-col items-start gap-2" data-skill-name-differs={fm.name ?? ''}>
           <Notice tone="info">{fm.name ? t('specs.skills.panel.nameDiffers', { written: fm.name, name: ctx.name }) : t('specs.skills.panel.nameMissing', { name: ctx.name })}</Notice>
