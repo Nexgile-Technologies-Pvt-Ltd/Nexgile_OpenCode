@@ -53,7 +53,7 @@ export function contents(over: Partial<ReleaseContents> = {}): ReleaseContents {
 }
 
 export function check(over: Partial<ReleaseCheck> = {}): ReleaseCheck {
-  return { documents: 12, specs: 2, pendingSuggestions: 0, openPoints: 0, unapprovedPhases: 0, blockedBy: [], ...over }
+  return { documents: 12, specs: 2, pendingSuggestions: 0, openPoints: 0, unapprovedPhases: 0, blockedBy: [], secrets: { documents: 0, first: [] }, ...over }
 }
 
 export function documentChange(over: Partial<ReleaseDocumentChange> = {}): ReleaseDocumentChange {

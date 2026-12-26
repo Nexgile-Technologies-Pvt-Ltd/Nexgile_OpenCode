@@ -109,8 +109,8 @@ export function refuseBlocked(policy: ReleasePolicy, counts: WarningCounts): voi
   if (by.length > 0) throw new ApiError('release_blocked', undefined, { details: { blockedBy: by, ...Object.fromEntries(by.map((w) => [w, counts[w]])) } })
 }
 
-/** What the scope holds now, and what a freeze of it would warn about or be stopped by. */
-export async function checkScope(tx: OrgTx, projectId: string, scope: ReleaseScope): Promise<ReleaseCheck> {
+/** What the scope holds now, and what a freeze of it would warn about or be stopped by. The texts are looked at by `checkRelease`. */
+export async function checkScope(tx: OrgTx, projectId: string, scope: ReleaseScope): Promise<Omit<ReleaseCheck, 'secrets'>> {
   await requireKnownScope(tx, projectId, scope)
   const [row] = await tx.named('specs.releases.check')<{ documents: number; specs: number; pendingSuggestions: number; openPoints: number; workflows: unknown[] | null }>`
     ${scopeTables(tx, projectId, scope)}

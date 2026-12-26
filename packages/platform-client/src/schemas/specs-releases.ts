@@ -131,6 +131,7 @@ export const ReleaseRepository = z.strictObject({
 export type ReleaseRepository = z.infer<typeof ReleaseRepository>
 
 const Count = z.number().int().min(0)
+const Title = z.string().max(200)
 
 /** What a freeze would warn about, in its scope. */
 export const RELEASE_WARNINGS = ['pendingSuggestions', 'openPoints', 'unapprovedPhases'] as const
@@ -157,6 +158,23 @@ export const ReleaseCheck = z.strictObject({
   unapprovedPhases: Count,
   /** The warnings that stop the freeze by the project's policy. */
   blockedBy: z.array(z.enum(RELEASE_WARNINGS)).max(RELEASE_WARNINGS.length),
+  /** Documents whose text holds what looks like a credential: a release with such a text is never downloaded (`secret_in_export`). */
+  secrets: z.strictObject({
+    documents: Count,
+    /** The first of them by name, with the first place in each; never the text itself. */
+    first: z
+      .array(
+        z.strictObject({
+          documentId: Id,
+          title: Title,
+          spec: z.strictObject({ id: Id, title: Title }).nullable(),
+          line: z.number().int().min(1).nullable(),
+          /** What it looks like, as the download's refusal says it ("a password or key"). */
+          kind: z.string().max(200),
+        }),
+      )
+      .max(5),
+  }),
 })
 export type ReleaseCheck = z.infer<typeof ReleaseCheck>
 
@@ -272,8 +290,6 @@ export const ReleaseCheckBody = z.strictObject({ scope: ReleaseScope.optional() 
 export type ReleaseCheckBody = z.input<typeof ReleaseCheckBody>
 
 // ---- what a frozen release holds ----
-
-const Title = z.string().max(200)
 
 /** A document in a frozen release, as it was called and where it stood then. */
 export const ReleaseDocument = z.strictObject({

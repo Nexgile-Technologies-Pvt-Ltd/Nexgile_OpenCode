@@ -27,7 +27,8 @@ import { exportRelease } from './export.ts'
 import { createFrozenRelease, freezeRelease, type FreezeEnv } from './freeze.ts'
 import { repoSyncHost } from '../repo-sync/hosts.ts'
 import { keepBranchCommits } from './frozen-commits.ts'
-import { checkScope, cleanScope, readReleasePolicy } from './scope.ts'
+import { cleanScope, readReleasePolicy } from './scope.ts'
+import { checkRelease } from './secrets.ts'
 import { createRelease, deleteRelease, listReleases, readRelease, releaseJson, setReleasePolicy, updateRelease, type ReleaseRow, type ReleasesEnv } from './store.ts'
 import { askBeforeSending, askEnv } from '../restricted/ways-out.ts'
 
@@ -97,7 +98,7 @@ export function releasesHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: 'counts what a freeze would take; changes nothing' },
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
-        return checkScope(orgScope(ctx).tx, params.projectId, cleanScope((body.scope ?? { type: 'project' }) as ReleaseScope))
+        return checkRelease(orgScope(ctx).tx, params.projectId, cleanScope((body.scope ?? { type: 'project' }) as ReleaseScope))
       },
     },
 

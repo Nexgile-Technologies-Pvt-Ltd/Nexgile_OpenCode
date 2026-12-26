@@ -479,6 +479,10 @@ describe('the zip', () => {
     expect(Object.keys(unzipSync(new Uint8Array(await res.arrayBuffer()))).sort()).toEqual(['.nexgile/steering/tech.md', 'CONTENTS.md', 'SHA256SUMS', 'release.json'])
     // made up here, so that no file of the repository holds something that looks like a key
     await setText(tech, `# Tech\n\nkey: ${['AKIA', 'QWERTYUIOPASDFGH'].join('')}\n`)
+    // the check before the freeze says it while the text can still be changed, with the line that the download names
+    const checked = await call(P.projectOwner, 'POST', `/api/v1/orgs/${A}/spec-projects/${p.id}/releases/check`, {})
+    expect(checked.body.secrets).toEqual({ documents: 1, first: [{ documentId: tech, title: 'Tech', spec: null, line: 3, kind: expect.any(String) }] })
+    expect(checked.text).not.toContain('QWERTYUIOP')
     const bad = await freeze(p.id)
     const refused = await call(P.viewer, 'GET', releasePath(bad.id, '/export.zip'))
     expect(errorOf(refused)).toEqual([422, 'secret_in_export'])

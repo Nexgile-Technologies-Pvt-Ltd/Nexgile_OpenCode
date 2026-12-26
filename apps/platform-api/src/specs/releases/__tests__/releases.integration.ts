@@ -500,7 +500,7 @@ describe('warnings, failures and pressing twice', () => {
     const suggested = await call(P.commenter, 'POST', `/api/v1/orgs/${A}/documents/${s.documents.requirements!}/suggestions`, { kind: 'replace_document', markdown: '# Other\n' })
     const pending = suggested.status === 201 ? 1 : 0
     const check = ReleaseCheck.parse((await call(P.admin, 'POST', `${releasesPath(p)}/check`, {})).body)
-    expect(check).toEqual({ documents: 3, specs: 1, pendingSuggestions: pending, openPoints: 1, unapprovedPhases: 3, blockedBy: [] })
+    expect(check).toEqual({ documents: 3, specs: 1, pendingSuggestions: pending, openPoints: 1, unapprovedPhases: 3, blockedBy: [], secrets: { documents: 0, first: [] } })
     expect(await versionsOf(p)).toBe(3)
 
     for (const key of ['openPoints', 'unapprovedPhases'] as const) {

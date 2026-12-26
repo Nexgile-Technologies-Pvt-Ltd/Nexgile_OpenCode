@@ -67,6 +67,21 @@ describe('what a freeze would take', () => {
     expect(stopped).toContain('data-release-warning="openPoints" data-release-warning-stops="false"')
   })
 
+  test('names the texts that hold what looks like a credential, with the line, and how many more there are', () => {
+    const spec = { id: uid(2), title: 'Pay by <b>card</b>' }
+    const html = said({ secrets: { documents: 7, first: [
+      { documentId: uid(10), title: 'Requirements', spec, line: 34, kind: 'a password or key' },
+      { documentId: uid(11), title: 'Tech', spec: null, line: null, kind: 'an AWS access key' },
+    ] } })
+    expect(html).toContain('data-release-check="warned"')
+    expect(html).toContain('data-release-secrets="7"')
+    expect(html).toContain('7 texts hold what looks like a credential')
+    expect(html).toContain('“Requirements” of “Pay by &lt;b&gt;card&lt;/b&gt;”, line 34: a password or key')
+    expect(html).toContain('“Tech”: an AWS access key')
+    expect(html).toContain('and 5 more')
+    expect(said({})).not.toContain('data-release-secrets')
+  })
+
   test('a choice without a document cannot be frozen, and says so', () => {
     expect(said({ documents: 0, specs: 0 })).toContain('data-release-check-empty')
   })

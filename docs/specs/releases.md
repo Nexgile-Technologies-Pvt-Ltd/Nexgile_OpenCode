@@ -53,7 +53,11 @@ Before it, `POST …/releases/check` says what a freeze would hold and what is s
 | Open points | open comment threads on the documents in it |
 | Phases without approval | phases of its specs that need an approval and do not have it (Quick specs have none) |
 
-By default these only warn, and the release keeps the numbers. An Owner or Admin can make each of them a **stop** for
+It also names the texts that hold what looks like a password or a key, with the line, but not the text itself. A
+release with such a text can be frozen, but never [downloaded](#the-download): a frozen text cannot change. So take it out
+of the document first.
+
+By default the three warnings only warn, and the release keeps the numbers. An Owner or Admin can make each of them a **stop** for
 the project; a freeze then answers 409 `release_blocked` and leaves nothing.
 
 What was agreed can still change afterwards: with a [change request](change-requests.md) people see what it touches and costs, and

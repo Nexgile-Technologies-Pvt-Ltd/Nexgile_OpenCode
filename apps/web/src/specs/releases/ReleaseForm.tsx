@@ -12,6 +12,7 @@
  */
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { RELEASE_KINDS, RELEASE_LIMITS, RELEASE_REF_TYPES, codeVersionTag, type CodeImport, type CreateReleaseBody, type Release, type ReleaseAnswer, type ReleaseCheck, type SpecProjectRepository } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
@@ -46,8 +47,9 @@ export function CheckResult({ check, problem, checking }: { check: ReleaseCheck 
   if (problem) return <SpecsProblemNotice problem={problem} />
   if (!check) return <p role="status" className="text-label-sm text-foreground/70">{checking ? t('specs.releases.check.checking') : ''}</p>
   const warnings = warningsOf(check)
+  const secrets = check.secrets
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border bg-sunken p-3 text-label-sm" role="status" aria-busy={checking} data-release-check={check.blockedBy.length > 0 ? 'stopped' : warnings.length > 0 ? 'warned' : 'clear'}>
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-sunken p-3 text-label-sm" role="status" aria-busy={checking} data-release-check={check.blockedBy.length > 0 ? 'stopped' : warnings.length > 0 || secrets.documents > 0 ? 'warned' : 'clear'}>
       <p>{t('specs.releases.check.takes', { documents: t('specs.releases.counts.documents', { count: check.documents }), specs: t('specs.releases.counts.specs', { count: check.specs }) })}</p>
       {check.documents === 0 && <p className="font-medium" data-release-check-empty="">{t('specs.releases.check.nothing')}</p>}
       {warnings.length > 0 && (
@@ -63,8 +65,27 @@ export function CheckResult({ check, problem, checking }: { check: ReleaseCheck 
           </ul>
         </>
       )}
+      {secrets.documents > 0 && (
+        <>
+          <p className="font-medium">{t('specs.releases.check.secretsHeading', { count: secrets.documents })}</p>
+          <ul className="flex list-disc flex-col gap-1 pl-5" data-release-secrets={secrets.documents}>
+            {secrets.first.map((s) => (
+              <li key={s.documentId} className="wrap-anywhere">{secretPlace(t, s)}</li>
+            ))}
+            {secrets.documents > secrets.first.length && <li>{t('specs.releases.check.secretsMore', { count: secrets.documents - secrets.first.length })}</li>}
+          </ul>
+        </>
+      )}
     </div>
   )
+}
+
+/** "“Requirements” of “Pay by card”, line 34: a password or key". Never the text itself: the API does not send it. */
+function secretPlace(t: TFunction, s: ReleaseCheck['secrets']['first'][number]): string {
+  const key = s.spec
+    ? s.line ? 'specs.releases.check.secretsPlaceSpec' : 'specs.releases.check.secretsPlaceSpecNoLine'
+    : s.line ? 'specs.releases.check.secretsPlace' : 'specs.releases.check.secretsPlaceNoLine'
+  return t(key, { document: s.title, spec: s.spec?.title, line: s.line, kind: s.kind })
 }
 
 interface Choice {
