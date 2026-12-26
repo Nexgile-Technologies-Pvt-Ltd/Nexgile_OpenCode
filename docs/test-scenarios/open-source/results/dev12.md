@@ -5,7 +5,7 @@
 The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/mall-swarm) at `04c442fe3183` (Java, with Chinese comments and documents), which replaces
 [macrozheng/mall](https://github.com/macrozheng/mall) (Java). How it is done: [README](../README.md).
 
-109 pages pass, 65 were repaired, 0 are blocked, 1 are not checked yet.
+109 pages pass, 66 were repaired, 0 are blocked, 0 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -14,14 +14,14 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 37 of 40 | 275 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 141 of 141 | 10 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 122 of 124 | 152 of 152 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 123 of 124 | 152 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 96 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
 | From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 110 of 110 | 10 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over (in depth) | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 8 | 72 of 72 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 8 of 8 | 72 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 16 of 16 | 0 of 0 | 120 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -240,6 +240,7 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | Page | Result | What was checked |
 | --- | --- | --- |
 | [specs/tests](../../../../docs/specs/tests.md) | fixed (`1745e528f`) | Import of a qTest file with Chinese, a formula, a secret, doubled and nameless rows, then its next version with cases changed and deleted here; runs by hand, by a script and by the agent (3 of 3 right), stopped, ended and deleted; bugs from results with work item, regression case and resolving by itself; rules proposed by the agent; test accounts approved and revoked; viewer without controls |
+| [specs/test-accounts-file](../../../../docs/specs/test-accounts-file.md) | fixed (`2a05b606d`) | File with customer, administrator with one-time code, staff on a second sign-in address and new customer pushed, checked, values set, approved, also when it changed meanwhile; 8 runs of cases with the real agent: passed, Blocked with the reason for a missing value and for a file not approved; 14 mistakes in the file; phone; editor, commenter, viewer, other organisation refused; no password in any log or transcript |
 | [cloud/billing](../../../../docs/cloud/billing.md) | pass | Lin Wei on the second organisation: bad and good billing address, checkout, paid, payment failed with the date and the mail to the owner, resumed, cancelled at the end of the period; an editor is told that only an owner can open it |
 | [cloud/usage-and-quotas](../../../../docs/cloud/usage-and-quotas.md) | pass | Usage against the plan's limits, day by day by workspace, CSV of 200 rows, wrong dates refused, an invitation above the plan's 10 members refused with the way out, the member count at 90 percent marked |
 | [cloud/limits](../../../../docs/cloud/limits.md) | pass | Read against what was met: the plan's limits, the running workspaces, sizes of files and texts, the answers 429 and 402 with their reason; the rate limits themselves are raised on the harness |

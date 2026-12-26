@@ -961,6 +961,12 @@
       "checked": "The 36 tests of the group pass. The .deb was built from the repository and installed: it starts, chats without writing into its folder, has the Electron switches it must have and opens its licences; that check asked for licences of programs only the cloud image holds, repaired. Not possible here: macOS, Windows, signed installers, the update from the release page.",
       "commit": "4557d9860d",
       "at": "2026-12-26T12:42:35.480Z"
+    },
+    "specs/test-accounts-file": {
+      "outcome": "fixed",
+      "checked": "File with customer, administrator with one-time code, staff on a second sign-in address and new customer pushed, checked, values set, approved, also when it changed meanwhile; 8 runs of cases with the real agent: passed, Blocked with the reason for a missing value and for a file not approved; 14 mistakes in the file; phone; editor, commenter, viewer, other organisation refused; no password in any log or transcript",
+      "commit": "2a05b606d5",
+      "at": "2026-12-26T13:47:43.681Z"
     }
   },
   "unreachable": {
@@ -1187,6 +1193,7 @@
       "secrets.workspace.list",
       "secrets.workspace.put",
       "skills.library.approve",
+      "skills.library.bundle",
       "skills.library.deprecate",
       "skills.library.get",
       "skills.library.list",
