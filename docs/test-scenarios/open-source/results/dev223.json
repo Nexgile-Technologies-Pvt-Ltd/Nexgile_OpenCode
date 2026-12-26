@@ -1068,7 +1068,11 @@
     "specs.knowledge.recording.delete": "Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); the integration tests of the platform cover it.",
     "specs.knowledge.recording.download": "Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); the integration tests of the platform cover it.",
     "specs.knowledge.speakers.list": "Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); the integration tests of the platform cover it.",
-    "specs.knowledge.speakers.name": "Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); the integration tests of the platform cover it."
+    "specs.knowledge.speakers.name": "Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); the integration tests of the platform cover it.",
+    "threads:recordingPreview": "Shows a recording that a thread's own browser tests delivered; no thread of DeathStarBench has a web app with journeys. Called on a thread without one: refused with a clear text; apps.test.ts covers the preview",
+    "skills:marketplaceInstall": "GitHub's limit of anonymous calls for the test machine's shared address was used up at each of five tries over three days, seconds after it was renewed too; the marketplace says so and until when. The tests of packages/shared/src/skills/marketplace cover it",
+    "skills:marketplaceUninstall": "GitHub's limit of anonymous calls for the test machine's shared address was used up at each of five tries over three days, seconds after it was renewed too; the marketplace says so and until when. The tests of packages/shared/src/skills/marketplace cover it",
+    "skills:marketplaceUpdate": "GitHub's limit of anonymous calls for the test machine's shared address was used up at each of five tries over three days, seconds after it was renewed too; the marketplace says so and until when. The tests of packages/shared/src/skills/marketplace cover it"
   },
   "used": {
     "routes": [
@@ -2664,6 +2668,7 @@
       "pi:getApiKeyProviders",
       "pi:getProviderBaseUrl",
       "pi:getProviderModels",
+      "plugins:approveReview",
       "plugins:checkUpdates",
       "plugins:commandsCreate",
       "plugins:commandsDelete",
@@ -2892,6 +2897,7 @@
       "theme:loadPreset",
       "theme:setWorkspaceColorTheme",
       "threads:answerAsk",
+      "threads:answerBudget",
       "threads:answerFolderRequest",
       "threads:applyToFolder",
       "threads:askSideQuestion",
@@ -2924,6 +2930,7 @@
       "threads:resolveThread",
       "threads:restartCoordinator",
       "threads:resumeThreads",
+      "threads:retryCoordinator",
       "threads:retrySetup",
       "threads:rewindThread",
       "threads:runApp",

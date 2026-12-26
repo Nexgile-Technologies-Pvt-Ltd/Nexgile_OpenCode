@@ -34,6 +34,12 @@ const sameWord = (a: string, b: string) => a.trim().toLowerCase() === b.trim().t
 export const withMeaning = (words: readonly StateWord[], word: string, meaning: KnowledgeWordMeaning): StateWord[] =>
   words.map((w) => (w.word === word ? { ...w, meaning, mapped: true } : w))
 
+/** The word of the list that is typed again, or null: Add does nothing for it, and says why. */
+export function knownWord(words: readonly StateWord[], typed: string): string | null {
+  const word = typed.trim().replace(/\s+/g, ' ')
+  return word === '' ? null : (words.find((w) => sameWord(w.word, word))?.word ?? null)
+}
+
 /** What a person typed as a word that no file carries yet; null when it is empty or already in the list. */
 export function newWord(words: readonly StateWord[], typed: string): StateWord | null {
   const word = typed.trim().replace(/\s+/g, ' ')
@@ -94,6 +100,7 @@ export function ConnectionStatesDialog({ connection, onSaved, onClose }: { conne
     setTyped('')
     setAdded(word.word)
   }
+  const known = words ? knownWord(words, typed) : null
   const save = async () => {
     if (!words || busy) return
     setBusy(true)
@@ -170,12 +177,14 @@ export function ConnectionStatesDialog({ connection, onSaved, onClose }: { conne
                   event.preventDefault()
                   add()
                 }}
+                aria-describedby={known ? `${id}-known` : undefined}
                 className="h-9 min-w-0 rounded-md border border-border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent"
                 data-state-word-new=""
               />
             </div>
             <SecondaryButton disabled={busy || full || newWord(words, typed) === null} onClick={add} data-state-word-add="">{t('web.settings.connections.states.add')}</SecondaryButton>
           </div>
+          {known && <p id={`${id}-known`} role="status" dir="auto" className="text-label-sm text-secondary">{t('web.settings.connections.states.already', { word: known })}</p>}
         </>
       )}
       <ProblemNotice problem={problem} />

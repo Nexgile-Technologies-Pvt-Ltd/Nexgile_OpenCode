@@ -91,6 +91,13 @@ export const DRAFT_PART_KEYS: Readonly<Record<Exclude<DraftPart, 'failed' | 'rea
   merged: 'specs.urgentFixes.draft.merged',
 }
 
+/** The sentence in the place of the report. A closed fix waits for nothing more: no draft came, and none will. */
+export const draftPartKey = (fix: Pick<UrgentFix, 'draft' | 'pullRequest' | 'state'>): string | null => {
+  const part = draftPartOf(fix)
+  if (part === 'ready' || part === 'failed') return null
+  return fix.state === 'open' ? DRAFT_PART_KEYS[part] : 'specs.urgentFixes.draft.none'
+}
+
 /** The codes of `urgent-fixes/draft.ts` and `host.ts` that are not an agent job's own. */
 const REASON_KEYS: Readonly<Record<string, string>> = {
   turned_off: 'specs.urgentFixes.reason.turnedOff',

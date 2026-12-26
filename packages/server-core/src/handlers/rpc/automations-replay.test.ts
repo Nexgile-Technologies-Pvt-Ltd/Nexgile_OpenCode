@@ -135,4 +135,13 @@ describe('a webhook sent again', () => {
     const [last] = await fireAndFail()
     expect(last!.webhook).toMatchObject({ statusCode: 403, error: 'No.' })
   })
+
+  it('says that the automation is gone, not which file is missing, when another window took the last one away', async () => {
+    rmSync(join(root, 'automations.json'))
+    const told = async (channel: string, ...args: unknown[]) => call(channel, ...args).then(() => 'done', (error: Error) => error.message)
+    expect(await told(RPC_CHANNELS.automations.REPLAY, WORKSPACE_ID, 'pager1', 'LabelAdd')).toBe('Automation not found')
+    expect(await told(RPC_CHANNELS.automations.DUPLICATE, WORKSPACE_ID, 'LabelAdd', 0)).toBe('Invalid automation reference: LabelAdd[0]')
+    expect(await told(RPC_CHANNELS.automations.DELETE, WORKSPACE_ID, 'LabelAdd', 0)).toBe('Invalid automation reference: LabelAdd[0]')
+    expect(await told(RPC_CHANNELS.automations.UPDATE_SCHEDULE, { workspaceId: WORKSPACE_ID, id: 'pager1' })).toBe('Scheduled task not found')
+  })
 })

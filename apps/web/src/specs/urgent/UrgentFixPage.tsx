@@ -31,7 +31,7 @@ import { WithProject } from '../pages/ProjectHomePage'
 import { featurePath, testCasePath, urgentFixesPath, workItemPath } from '../paths'
 import { EditUrgentFixDialog, WithdrawUrgentFixDialog } from './EditUrgentFix'
 import { FinishForm } from './FinishForm'
-import { CHANGE_KEYS, dayWords, draftPartOf, DRAFT_PART_KEYS, draftSaid, PULL_REQUEST_STATE_KEYS, reasonWords, urgentFixProblem, type OwnerChoice, type UrgentFixProblem } from './model'
+import { CHANGE_KEYS, dayWords, draftPartKey, draftPartOf, draftSaid, PULL_REQUEST_STATE_KEYS, reasonWords, urgentFixProblem, type OwnerChoice, type UrgentFixProblem } from './model'
 import { PullRequestLink, StateBadge } from './parts'
 import { useOwners } from './useOwners'
 
@@ -66,13 +66,14 @@ export function DraftSection({ fix, orgSlug, projectKey, busy, onDraft }: { fix:
   const { t } = useTranslation()
   const id = useId()
   const part = draftPartOf(fix)
+  const sentence = draftPartKey(fix)
   const report = part === 'ready' ? fix.report : null
   const reason = part === 'failed' && fix.draft ? reasonWords(fix.draft) : null
   const again = fix.allowed.includes('draft') && <div><SecondaryButton onClick={onDraft} disabled={busy} data-urgent-draft="">{t(fix.draft ? 'specs.urgentFixes.draft.again' : 'specs.urgentFixes.draft.start')}</SecondaryButton></div>
   return (
     <section aria-labelledby={`${id}-h`} className="flex min-w-0 flex-col gap-4" data-urgent-draft-part={part}>
       <h2 id={`${id}-h`} className="text-label-lg font-semibold">{t('specs.urgentFixes.report.title')}</h2>
-      {part !== 'ready' && part !== 'failed' && <p className="text-label-sm" role={part === 'writing' ? 'status' : undefined}>{t(DRAFT_PART_KEYS[part])}</p>}
+      {sentence && <p className="text-label-sm" role={part === 'writing' ? 'status' : undefined}>{t(sentence)}</p>}
       {reason && <p className="text-label-sm">{t('specs.urgentFixes.draft.failed')} {t(reason.key, reason.values)}</p>}
       {report && (
         <>

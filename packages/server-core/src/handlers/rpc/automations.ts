@@ -38,6 +38,16 @@ async function requireGitHubFolder(project: { config: { name: string; workingDir
 
 // Shared helper: resolve workspace, read automations.json, validate matcher, mutate, write back
 interface AutomationsConfigJson { automations?: Record<string, Record<string, unknown>[]>; [key: string]: unknown }
+/** The automations of a workspace; none when it has no file (yet, or no longer: another window took the last one away). */
+async function readAutomationsConfig<T extends { automations?: unknown } = AutomationsConfigJson>(configPath: string): Promise<T> {
+  try {
+    return JSON.parse(await readFile(configPath, 'utf-8')) as T
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {} as T
+    throw error
+  }
+}
+
 async function withAutomationMatcher(workspaceId: string, eventName: string, matcherIndex: number, mutate: (matchers: Record<string, unknown>[], index: number, config: AutomationsConfigJson, genId: () => string) => void) {
   const workspace = getWorkspaceByNameOrId(workspaceId)
   if (!workspace) throw new Error('Workspace not found')
@@ -46,8 +56,7 @@ async function withAutomationMatcher(workspaceId: string, eventName: string, mat
     const { resolveAutomationsConfigPath, generateShortId } = await import('@nexgile/shared/automations/resolve-config-path')
     const configPath = resolveAutomationsConfigPath(workspace.rootPath)
 
-    const raw = await readFile(configPath, 'utf-8')
-    const config = JSON.parse(raw)
+    const config = await readAutomationsConfig(configPath)
 
     const eventMap = config.automations ?? {}
     const matchers = eventMap[eventName]
@@ -391,7 +400,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
     return withConfigMutex(workspace.rootPath, async () => {
       const { resolveAutomationsConfigPath } = await import('@nexgile/shared/automations/resolve-config-path')
       const configPath = resolveAutomationsConfigPath(workspace.rootPath)
-      const config: AutomationsConfigJson = JSON.parse(await readFile(configPath, 'utf-8'))
+      const config = await readAutomationsConfig(configPath)
       const scheduled = config.automations?.SchedulerTick
       const index = Array.isArray(scheduled) ? scheduled.findIndex(m => m?.id === input.id) : -1
       if (!Array.isArray(scheduled) || index < 0) throw new Error('Scheduled task not found')
@@ -495,8 +504,7 @@ export function registerAutomationsHandlers(server: RpcServer, deps: HandlerDeps
 
     const { resolveAutomationsConfigPath } = await import('@nexgile/shared/automations/resolve-config-path')
     const configPath = resolveAutomationsConfigPath(workspace.rootPath)
-    const raw = await readFile(configPath, 'utf-8')
-    const config = JSON.parse(raw) as { automations?: Record<string, Array<{ id?: string; actions?: Array<{ type: string; [key: string]: unknown }> }>> }
+    const config = await readAutomationsConfig<{ automations?: Record<string, Array<{ id?: string; actions?: Array<{ type: string; [key: string]: unknown }> }>> }>(configPath)
 
     const matchers = config.automations?.[eventName] ?? []
     const matcher = matchers.find(m => m.id === automationId)

@@ -229,6 +229,16 @@ describe('the screens', () => {
     expect(draft({ ...failed, allowed: [] })).not.toContain('data-urgent-draft=""')
   })
 
+  test('a closed fix waits for nothing: neither the reading of its pull request nor a draft is announced any more', () => {
+    const waiting = fix({ report: null, draft: null, pullRequest: { ...fix({}).pullRequest!, state: null } })
+    expect(textOf(draft(waiting))).toContain(en('specs.urgentFixes.draft.reading'))
+    for (const state of ['withdrawn', 'done'] as const) {
+      const text = textOf(draft({ ...waiting, state, allowed: [] }))
+      expect(text).toContain(en('specs.urgentFixes.draft.none'))
+      expect(text).not.toContain(en('specs.urgentFixes.draft.reading'))
+    }
+  })
+
   const finish = (f: UrgentFix, v: Partial<FinishValues> = {}, cases: Parameters<typeof FinishView>[0]['cases'] = { q: '', items: [], status: 'ready' }) =>
     render(<FinishView {...AT} fix={f} values={{ ...EMPTY_FINISH, ...v }} cases={cases} busy={false} onChange={noop} onSearch={noop} onFinish={noop} onWithdraw={noop} />)
   const done = (html: string) => /<button[^>]*data-urgent-done=""[^>]*>/.exec(html)![0]

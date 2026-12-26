@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_WORD_MEANINGS, KnowledgeConnectionStatesBody } from '@nexgile/platform-client'
 import { en } from '../../specs/__tests__/fixtures'
-import { hasStates, helpKey, mapOf, MEANING_KEYS, newWord, withMeaning, type StateWord } from '../pages/ConnectionStatesDialog'
+import { hasStates, helpKey, knownWord, mapOf, MEANING_KEYS, newWord, withMeaning, type StateWord } from '../pages/ConnectionStatesDialog'
 
 const words: StateWord[] = [
   { word: 'Approved, or needs no approval', meaning: 'none', mapped: false, files: 120 },
@@ -32,6 +32,8 @@ describe("what a system's words mean", () => {
   test('a word no file has yet can be added once, whatever its capitals and spaces', () => {
     expect(newWord(words, '  In   review ')).toEqual({ word: 'In review', meaning: 'none', mapped: true, files: 0 })
     for (const typed of ['', '   ', 'PENDING', ' superseded']) expect(newWord(words, typed)).toBeNull()
+    // Add does nothing for a word that is there, and the dialog names it
+    expect(['', 'In review', 'PENDING', ' superseded'].map((typed) => knownWord(words, typed))).toEqual([null, null, 'Pending', 'superseded'])
   })
 
   test('every meaning has its words', () => {
