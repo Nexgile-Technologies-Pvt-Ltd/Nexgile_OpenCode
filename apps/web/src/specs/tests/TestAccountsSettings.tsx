@@ -121,6 +121,14 @@ export function secretKeysOfFile(file: TestAccountsFile | null): string[] {
 }
 
 /**
+ * What stands beside a stored key that no account names. An account with a mistake, or its whole environment, is left
+ * out of what is read: its keys look unused too, and somebody who believes that deletes a password that is needed.
+ */
+export function unnamedKeySentence(file: TestAccountsFile | null): string {
+  return file && file.errors.length > 0 ? 'specs.tests.accounts.notNamedYet' : 'specs.tests.accounts.notNamed'
+}
+
+/**
  * The accounts that an approved file still does not sign in with, as `staging.admin`: a `secret:` without a value, or a
  * value from where a test run in the cloud cannot read it. The agent opens no production environment, and does not reach
  * a `local` one, so theirs are not named.
@@ -319,7 +327,7 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
                     {t('specs.tests.accounts.setBy', { name: person(s.updatedBy), when: formatShortDateTime(s.updatedAt, locale) ?? s.updatedAt })}
                   </span>
                 </div>
-                {read && !named.includes(s.key) && <p className="text-label-sm text-foreground/70" data-test-account-unused="">{t('specs.tests.accounts.notNamed')}</p>}
+                {read && !named.includes(s.key) && <p className="text-label-sm text-foreground/70" data-test-account-unused="">{t(unnamedKeySentence(read.file))}</p>}
                 {replacing === s.key ? (
                   <SecretForm
                     name="replace"
