@@ -22,6 +22,10 @@ const QUIET_MS = 300_000
 const WAITS_MS = [2_000, 10_000, 30_000]
 const LONGEST_WAIT_MS = 120_000
 const MAY_COME_BACK = new Set(['ECONNRESET', 'EPIPE', 'EAI_AGAIN'])
+/** A model may think before it answers, and nearly all services count that against the same maximum. */
+const ROOM_TO_THINK = 16_384
+/** OpenAI's newer models refuse the old name, and other services do not know the new one: they take it for nothing, and the answer has no end. */
+const mostTokens = (host: string, most: number) => ({ [/(^|\.)(openai|azure)\.com$/i.test(host) ? 'max_completion_tokens' : 'max_tokens']: most })
 /** More than any answer has. */
 const MOST_CHARACTERS = 2_000_000
 
@@ -61,8 +65,8 @@ export function openModel({ options }: Call, { env }: Surroundings, pause = (ms:
   if (variable !== undefined && !key) throw wrongUse(`The variable ${variable} is empty or not set. It has your key for ${base.host}.`)
   if (key && /[^\x21-\x7e]/.test(key)) throw wrongUse(`The variable ${variable} holds signs that no key has.`)
   const open = sender(base, env)
-  /** A service can repeat the key in an error. */
-  const said = (text: string): string => (key ? text.replaceAll(key, '…') : text).slice(0, 500)
+  /** A service can repeat the key in an error, or its first and last signs: "****1f2e". */
+  const said = (text: string): string => (key ? text.replaceAll(key, '…').replace(/[\w-]*\*{3,}[\w-]*/g, '…') : text).slice(0, 500)
 
   const send = (body: string): Promise<Answer> =>
     new Promise((resolve, reject) => {
@@ -96,19 +100,26 @@ export function openModel({ options }: Call, { env }: Surroundings, pause = (ms:
     })
 
   const ask: DraftModel['ask'] = async ({ instructions, text, answer: schema, maxOutputTokens }) => {
-    const body = JSON.stringify({
+    const body = (most: number): string => JSON.stringify({
       model: name,
       messages: [{ role: 'system', content: `${instructions}\n\nThe JSON Schema of your answer:\n${JSON.stringify(schema)}` }, { role: 'user', content: text }],
-      max_completion_tokens: maxOutputTokens,
+      ...mostTokens(base.hostname, most),
       stream: true,
       stream_options: { include_usage: true },
     })
+    let most = maxOutputTokens + ROOM_TO_THINK
     for (let attempt = 0; ; attempt++) {
       let wait: number | undefined = WAITS_MS[attempt]
       let failed: CommandError
       try {
-        const { status, retryAfter, isStream, error, ended, model, usage, text: words } = await send(body)
+        const { status, retryAfter, isStream, error, ended, model, usage, text: words } = await send(body(most))
         if (status >= 200 && status < 300 && error === null && ended !== null) return { text: ended === 'length' ? '' : words, model: model ?? name, usage }
+        // a smaller model, which cannot write so much
+        if (status === 400 && most > maxOutputTokens && /max_\w*tokens/i.test(error ?? '')) {
+          most = maxOutputTokens
+          attempt--
+          continue
+        }
         if (status === 401 || status === 403) throw new CommandError(EXIT.notAllowed, 'model_not_allowed', `${base.host} does not let this key use the model "${name}"${error ? `: ${said(error)}` : '.'}`)
         if (status >= 300 && status < 500 && status !== 408 && status !== 409 && status !== 429) throw new CommandError(EXIT.problem, 'model_refused', `${base.host} answers with the status ${status}: ${said(error ?? 'no reason')}`)
         if (status < 300 && !isStream) throw new CommandError(EXIT.problem, 'no_model', `${base.host} gives an answer that is none of a model: ${said(error ?? 'it does not say how it ended')}`)

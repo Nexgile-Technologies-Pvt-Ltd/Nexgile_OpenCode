@@ -54,7 +54,7 @@ test('the same drafts as the Runtime makes with the same answers. The second tim
   expect(out.split('\n')).toContain('shop/ontology/rules/who-approves-a-refund.yaml')
   for (const part of ['Reading the documents: 0 of 1\n', '16 rules: 12 can be computed, and 4 are decided by a person.\n- ', '- Who approves a refund (refunds.txt, page 2)\n    “', '\n    = ', 'Who is responsible for what the map says about this document?', 'answered 2 questions with 2,000 tokens in and 50 out.']) expect(error).toContain(part)
   const [first] = vendors.seen
-  expect(first).toMatchObject({ path: '/v1/chat/completions', body: { model: 'made-up-1', stream: true, max_completion_tokens: 16_000 } })
+  expect(first).toMatchObject({ path: '/v1/chat/completions', body: { model: 'made-up-1', stream: true, max_tokens: 32_384 } })
   expect(first!.headers.authorization).toBe(`Bearer ${KEY}`)
   expect(Object.values(command.files()).join('\n') + out + error).not.toContain(KEY)
   if (process.platform !== 'win32') expect(statSync(join(command.folder, KEPT)).mode & 0o777).toBe(0o600)

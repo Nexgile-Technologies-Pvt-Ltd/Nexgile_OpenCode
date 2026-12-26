@@ -46,13 +46,31 @@ test('a stream in odd pieces: a letter that is cut, other ends of lines, comment
   const cut = bytes.indexOf(0xe2) + 1
   answers.push(stream(': wait\n\n', bytes.slice(0, cut), bytes.slice(cut), event(words('"}', 'stop')), 'event: usage\n', event({ choices: [], usage: { prompt_tokens: 7, completion_tokens: 3 } }), 'data: [DONE]'))
   expect(await ask()).toEqual({ text: '{"a":"5 €"}', model: 'm-2026', usage: { input: 7, output: 3 } })
-  expect(seen).toEqual([{ url: '/v1/chat/completions', headers: expect.not.objectContaining({ authorization: expect.anything() }), body: expect.objectContaining({ model: 'm', stream: true, max_completion_tokens: 100, messages: [{ role: 'system', content: 'Read.\n\nThe JSON Schema of your answer:\n{"type":"object"}' }, { role: 'user', content: 'Größe ≤ 5 €' }] }) }])
+  expect(seen).toEqual([{ url: '/v1/chat/completions', headers: expect.not.objectContaining({ authorization: expect.anything() }), body: expect.objectContaining({ model: 'm', stream: true, max_tokens: 16_484, messages: [{ role: 'system', content: 'Read.\n\nThe JSON Schema of your answer:\n{"type":"object"}' }, { role: 'user', content: 'Größe ≤ 5 €' }] }) }])
 })
 
 test('a service that does not stream, and one that ends a stream only with [DONE]', async () => {
   answers.push(json(200, { choices: [{ message: { content: '{"a":1}' }, finish_reason: 'stop' }], usage: { prompt_tokens: 1, completion_tokens: 2 } }), stream(event(words('{"a":2}')), 'data: [DONE]\n\n'))
   expect(await ask()).toEqual({ text: '{"a":1}', model: 'm', usage: { input: 1, output: 2 } })
   expect((await ask()).text).toBe('{"a":2}')
+})
+
+test('room to think is beside the answer, and a model that cannot write so much is asked for the answer alone', async () => {
+  answers.push(json(400, { error: { message: 'max_tokens is too large: 16484. This model supports at most 8192 completion tokens.' } }), good)
+  expect((await ask()).text).toBe('{"a":1}')
+  expect(seen.map(({ body }) => [body.max_tokens, body.max_completion_tokens])).toEqual([[16_484, undefined], [100, undefined]])
+  expect(waited).toEqual([])
+  // once, and another mistake is no reason to ask again
+  answers.push(json(400, { error: { message: 'max_tokens is too large' } }), json(400, { error: { message: 'max_tokens is too large' } }))
+  await expect(ask()).rejects.toMatchObject({ exit: 1, message: `127.0.0.1:${port} answers with the status 400: max_tokens is too large` })
+  answers.push(json(400, { error: { message: 'no such model' } }))
+  await expect(ask()).rejects.toMatchObject({ message: `127.0.0.1:${port} answers with the status 400: no such model` })
+  expect(answers).toEqual([])
+})
+
+test('the end of the key, as some services show it, is not repeated', async () => {
+  answers.push(json(401, { error: { message: 'Your api key: ****1f2e is invalid (sk-ma***1f2e, a **bold** word)' } }))
+  await expect(ask({ KEY: 'sk-made-up-1f2e' }, 'KEY')).rejects.toMatchObject({ message: `127.0.0.1:${port} does not let this key use the model "m": Your api key: … is invalid (…, a **bold** word)` })
 })
 
 test('an answer that was cut at the most tokens counts as none', async () => {
