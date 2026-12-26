@@ -150,6 +150,7 @@ export default function GitPage() {
   const installedOn = returned.kind === 'installed' ? (installations?.find(i => i.provider === 'github' && i.accountLogin === returned.account)?.accountLogin ?? null) : null
   const Connect = HOSTS[connecting?.host ?? 'azure_devops'].Dialog
   const offerPersonal = org.personal && !installations?.some(i => i.provider === 'github' && i.accountType === 'user')
+  const teamName = org.personal ? undefined : org.name
 
   return (
     <SettingsColumn>
@@ -158,7 +159,7 @@ export default function GitPage() {
         {canManage && installations !== null && (offered.length > 0 || returned.kind !== 'error') && (
           <div className="flex flex-wrap gap-2 max-sm:[&>div]:w-full">
             {offered.map(host => <SecondaryButton key={host} className="min-h-9 max-sm:w-full" onClick={() => setConnecting({ host })} data-host-connect={host}>{t(HOSTS[host].words.connect)}</SecondaryButton>)}
-            {returned.kind !== 'error' && <InstallButton orgId={org.orgId} personal={offerPersonal} client={platform} className="min-h-9 max-sm:w-full" label={installations.some(i => i.provider === 'github') ? t('web.settings.git.installAnother') : t('cloud.github.install')} />}
+            {returned.kind !== 'error' && <InstallButton orgId={org.orgId} personal={offerPersonal} teamName={teamName} client={platform} className="min-h-9 max-sm:w-full" label={installations.some(i => i.provider === 'github') ? t('web.settings.git.installAnother') : t('cloud.github.install')} />}
           </div>
         )}
       </div>
@@ -182,7 +183,7 @@ export default function GitPage() {
             {t(returned.key)}
             {returned.account && <> <span className="font-mono" {...nameProps(returned.account)} /></>}
           </Notice>
-          {canManage && <InstallButton orgId={org.orgId} personal={offerPersonal} client={platform} label={t('cloud.common.tryAgain')} />}
+          {canManage && <InstallButton orgId={org.orgId} personal={offerPersonal} teamName={teamName} client={platform} label={t('cloud.common.tryAgain')} />}
         </div>
       )}
 

@@ -86,6 +86,9 @@ export type GitConnection = z.infer<typeof GitConnection>
 /** How long an install the person started stays usable (step 4). */
 export const GIT_INSTALL_ATTEMPT_MINUTES = 15
 
+/** A GitHub login, never a repository, URL or installation id supplied as a callback parameter. */
+export const GitHubTeamAccount = z.string().regex(/^[A-Za-z0-9-]{1,100}$/)
+
 export const StartInstallAnswer = z.strictObject({
   /** GitHub's installation page or its OAuth authorization page for an existing installation. */
   url: z.string().max(4096),
@@ -148,7 +151,10 @@ export const GIT_ROUTES = {
     method: 'POST',
     path: '/api/v1/orgs/:orgId/git/github/install',
     params: z.strictObject({ orgId: Id }),
-    query: z.strictObject({ existing: z.literal('personal').optional() }),
+    query: z.strictObject({
+      existing: z.literal('personal').optional(),
+      teamAccount: GitHubTeamAccount.optional(),
+    }).refine(q => !(q.existing && q.teamAccount)),
     response: StartInstallAnswer,
     auth: 'session',
     scope: 'org',

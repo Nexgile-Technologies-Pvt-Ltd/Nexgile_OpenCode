@@ -220,14 +220,14 @@ export function gitHandlers(deps: AppDeps): {
         git.requireApp()
         const { tx } = orgScope(ctx)
         const actor = actorOf(ctx)
-        if (query.existing === 'personal') {
-          const own = await tx.named('git.install.personal')`
-            select 1 from organizations where id = ${tx.orgId} and personal and created_by = ${actor.userId} and deleted_at is null`
-          if (!own.length) throw new ApiError('forbidden')
+        if (query.existing || query.teamAccount) {
+          const [space] = await tx.named('git.install.space')<{ personal: boolean; owner: boolean }>`
+            select personal, created_by = ${actor.userId} as owner from organizations where id = ${tx.orgId} and deleted_at is null`
+          if (!space || (query.teamAccount ? space.personal : !space.personal || !space.owner)) throw new ApiError('forbidden')
         }
         const quota = await deps.rateLimitStore.hit(`git.install:${tx.orgId}`, INSTALLS_PER_ORG_HOUR, 3600)
         if (!quota.allowed) throw rateLimited('git.install', quota.resetAt)
-        const url = await startInstall(git, tx, actor, query.existing)
+        const url = await startInstall(git, tx, actor, query)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
         return { url }
       },

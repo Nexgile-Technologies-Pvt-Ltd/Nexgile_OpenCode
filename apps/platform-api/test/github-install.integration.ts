@@ -5,7 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { githubWorld, testFixtures, type GitHubWorld } from './helpers/github-world.ts'
-import { orgsWorld } from './helpers/two-orgs.ts'
+import { addMember, orgsWorld } from './helpers/two-orgs.ts'
 
 let g: GitHubWorld
 beforeAll(async () => {
@@ -13,6 +13,16 @@ beforeAll(async () => {
   fixtures.accounts.push({ login: 'octo-owner', id: 5001, type: 'User' })
   fixtures.installations.push({ id: 45, account: 'octo-owner', repositorySelection: 'selected', repositories: ['octo-owner/personal'] })
   fixtures.repositories.push({ fullName: 'octo-owner/personal', id: 50200, private: true, defaultBranch: 'main' })
+  fixtures.users.push({ login: 'octo-team-admin', id: 5003, name: 'Team Admin', email: 'admin@octo.test' })
+  fixtures.accounts.push({ login: 'octo-team-admin', id: 5003, type: 'User' }, { login: 'octo-team', id: 7004, type: 'Organization' })
+  fixtures.installations.push(
+    { id: 46, account: 'octo-team-admin', repositorySelection: 'all', repositories: ['octo-team-admin/demo'], users: ['octo-team-admin'] },
+    { id: 47, account: 'octo-team', repositorySelection: 'selected', repositories: ['octo-team/code'], users: ['octo-team-admin'] },
+  )
+  fixtures.repositories.push(
+    { fullName: 'octo-team-admin/demo', id: 50201, private: true, defaultBranch: 'main' },
+    { fullName: 'octo-team/code', id: 50202, private: true, defaultBranch: 'main' },
+  )
   g = await githubWorld({ fixtures })
 })
 afterAll(async () => {
@@ -314,6 +324,86 @@ describe('existing personal installation', () => {
     } finally {
       reset()
     }
+  })
+})
+
+describe('reconnect a named installation to a team', () => {
+  async function authorize(account: string, org = g.org, who = g.members.admin) {
+    const start = await g.w.call(who, 'POST', `/api/v1/orgs/${org.id}/git/github/install?teamAccount=${account}`)
+    expect(start.status).toBe(200)
+    const url = new URL(start.body.url)
+    expect(url.pathname).toBe('/login/oauth/authorize')
+    url.searchParams.set('login', 'octo-team-admin')
+    const cb = new URL((await fetch(url, { redirect: 'manual' })).headers.get('location')!)
+    const finish = async () => (await g.w.fetch(cb.toString(), { headers: { cookie: who.cookie } })).headers.get('location')
+    return { cb, finish }
+  }
+
+  test('an admin shares only their named personal account, syncs it once and cannot take it into another team', async () => {
+    const { finish } = await authorize('Octo-Team-Admin')
+    expect(await finish()).toBe(settings(g.org.slug, 'installed=1&account=octo-team-admin'))
+    await g.until(10_000, async () => (await repoNames(g.org.id)).includes('octo-team-admin/demo'), 'team repository sync')
+    expect(await repoNames(g.org.id)).not.toContain('octo-team/code')
+    expect(await finish()).toBe(settings(g.org.slug, 'error=state_invalid'))
+    const { org, owner } = await g.newOrg('otherteam')
+    const other = await authorize('octo-team-admin', org, owner)
+    expect(await other.finish()).toBe(settings(org.slug, 'error=already_attached&account=octo-team-admin'))
+    expect(await installations(org.id)).toEqual([])
+  })
+
+  test('a visible organisation needs an active GitHub owner of that exact organisation', async () => {
+    const { org, owner } = await g.newOrg('orgaccount')
+    for (const [state, role, id] of [['active', 'member', 7004], ['pending', 'admin', 7004], ['active', 'admin', 7001], ['active', 'admin', 7004]] as const) {
+      const reset = g.fake.fault({ method: 'GET', path: '/user/memberships/orgs', status: 200, times: 1,
+        body: [{ state, role, organization: { id } }] })
+      try {
+        const { finish } = await authorize('octo-team', org, owner)
+        if (state === 'active' && role === 'admin' && id === 7004) {
+          expect(await finish()).toBe(settings(org.slug, 'installed=1&account=octo-team'))
+          await g.until(10_000, async () => (await repoNames(org.id, owner)).length === 1, 'organisation repository sync')
+          expect(await repoNames(org.id, owner)).toEqual(['octo-team/code'])
+        } else {
+          expect(await finish()).toBe(settings(org.slug, 'error=not_owner'))
+          expect(await installations(org.id)).toEqual([])
+        }
+      } finally {
+        reset()
+      }
+    }
+  })
+
+  test('a team reconnect cannot fall back to an install without state or take an id from the URL', async () => {
+    const { org, owner } = await g.newOrg('teamstate')
+    const { cb, finish } = await authorize('octo-team-admin', org, owner)
+    cb.searchParams.set('installation_id', '45')
+    expect(await finish()).toBe(settings(org.slug, 'error=state_invalid'))
+    cb.searchParams.delete('state')
+    expect(await finish()).toBe(settings(org.slug, 'error=state_invalid'))
+    expect(await installations(org.id)).toEqual([])
+  })
+
+  test('a team admin removed while authorising cannot finish the connection', async () => {
+    const { org, owner } = await g.newOrg('teamrevoked')
+    const admin = g.members.admin
+    await addMember(g.w, org.id, admin, 'admin')
+    const { finish } = await authorize('octo-team-admin', org, admin)
+    expect((await g.w.call(owner, 'DELETE', `/api/v1/orgs/${org.id}/members/${admin.userId}`)).status).toBe(204)
+    expect(await finish()).toMatch(/\?error=state_invalid$/)
+    expect(await installations(org.id)).toEqual([])
+  })
+
+  test('other users, unknown names and unauthorised callers cannot attach', async () => {
+    const { org, owner } = await g.newOrg('teamdenied')
+    for (const name of ['octo-owner', 'missing-login']) {
+      const { finish } = await authorize(name, org, owner)
+      expect(await finish()).toBe(settings(org.slug, 'error=not_owner'))
+    }
+    expect(await installations(org.id)).toEqual([])
+    const path = (id: string) => `/api/v1/orgs/${id}/git/github/install?teamAccount=octo-team`
+    for (const who of [g.members.editor, g.members.viewer]) expect((await g.w.call(who, 'POST', path(g.org.id))).status).toBe(403)
+    const personal = await g.w.call(owner, 'POST', '/api/v1/me/personal-space')
+    expect((await g.w.call(owner, 'POST', path(personal.body.org.id))).status).toBe(403)
+    expect((await g.w.call(owner, 'POST', path(org.id) + '&existing=personal')).status).toBe(400)
   })
 })
 
