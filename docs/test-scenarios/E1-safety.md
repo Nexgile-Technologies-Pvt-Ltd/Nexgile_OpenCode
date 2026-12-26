@@ -132,6 +132,7 @@ Test scenarios for issues #9 to #17. See [README.md](README.md) for how to run t
 | 12.3 | Corner: deletion hidden in a compound shell command (`a && rm -rf x`, find -delete, git clean) | Detected and asks | unit always-ask.test.ts |
 | 12.4 | Deletion in every mode: Manual, Edit automatically, Plan, Auto, Bypass permissions | Same rule in all | unit always-ask.test.ts |
 | 12.5 | Corner: the message box after "No" to an action | No suggested next message: a guess there was another way to do what was just refused | unit prompt-suggestions, permission-resolution |
+| 12.6 | Corner: the path begins with a variable (`tmp=$(mktemp); …; rm "$tmp"`) | The question names `$tmp` as written, not a file of the project's folder | unit always-ask.test.ts |
 
 **End-to-end tests (real app)**
 

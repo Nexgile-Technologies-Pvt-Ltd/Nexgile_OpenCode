@@ -282,6 +282,9 @@ export function shellDeletionTargets(command: string): { words: string[]; opaque
   }
 }
 
+/** A path that begins with a variable or a command's output (`$tmp`, `${DIR}/x`, `$(mktemp)`), but not `$HOME/…`. */
+const STARTS_WITH_A_VALUE = /^(?!\$HOME\/)[$`]/;
+
 function describeTargets(targets: string[]): string {
   const shown = targets.slice(0, 3).join(', ');
   return targets.length > 3 ? `${shown} and ${targets.length - 3} more` : shown;
@@ -315,7 +318,8 @@ export function getAlwaysAskMatch(toolName: string, input: Record<string, unknow
       for (const cmd of commands) {
         const words: string[] = [];
         if (deletionInCommand(cmd, words)) deletes = true;
-        targets.push(...words.map(word => shellWordToAbsolute(word, { ...ctx, workingDirectory: folder }) ?? word));
+        // `rm "$tmp"`: only the shell knows where that is, so the word stays as written instead of naming a file of the folder
+        targets.push(...words.map(word => (STARTS_WITH_A_VALUE.test(word) ? null : shellWordToAbsolute(word, { ...ctx, workingDirectory: folder })) ?? word));
         folder = changedFolder(cmd, folder) ?? folder;
       }
       if (deletes) {

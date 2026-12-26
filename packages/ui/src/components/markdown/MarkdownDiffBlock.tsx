@@ -16,27 +16,12 @@
 
 import * as React from 'react'
 import { PatchDiff, type PatchDiffProps } from '@pierre/diffs/react'
-import { DIFFS_TAG_NAME } from '@pierre/diffs'
 import { FileDiff } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { CodeBlock } from './CodeBlock'
 import { ensureUnifiedDiffFormat } from './diff-normalize'
 import { countDiffRows, summarizePatch } from './diff-summary'
 import { registerCraftShikiThemes } from '../code-viewer/registerShikiThemes'
-
-// ── Custom element + theme registration (same as ShikiDiffViewer) ──────────
-// Idempotent: safe to run even if ShikiDiffViewer already registered these.
-
-if (typeof HTMLElement !== 'undefined' && !customElements.get(DIFFS_TAG_NAME)) {
-  class FileDiffContainer extends HTMLElement {
-    constructor() {
-      super()
-      if (this.shadowRoot != null) return
-      this.attachShadow({ mode: 'open' })
-    }
-  }
-  customElements.define(DIFFS_TAG_NAME, FileDiffContainer)
-}
 
 // Register custom themes once per runtime.
 registerCraftShikiThemes()

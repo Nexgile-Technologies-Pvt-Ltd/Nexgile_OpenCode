@@ -15,19 +15,6 @@ import { parsePatchFiles, DIFFS_TAG_NAME, registerCustomTheme, resolveTheme, typ
 import { cn } from '../../lib/utils'
 import { diffHeaderCss } from './diff-header-css'
 
-// Register the diffs-container custom element if not already registered
-// (shared with ShikiDiffViewer - safe to call multiple times)
-if (typeof HTMLElement !== 'undefined' && !customElements.get(DIFFS_TAG_NAME)) {
-  class FileDiffContainer extends HTMLElement {
-    constructor() {
-      super()
-      if (this.shadowRoot != null) return
-      this.attachShadow({ mode: 'open' })
-    }
-  }
-  customElements.define(DIFFS_TAG_NAME, FileDiffContainer)
-}
-
 // Custom themes are registered in ShikiDiffViewer and shared across components
 
 export interface UnifiedDiffViewerProps {

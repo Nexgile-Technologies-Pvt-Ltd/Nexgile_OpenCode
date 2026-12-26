@@ -17,19 +17,6 @@ import { diffHeaderCss } from './diff-header-css'
 import { getLanguageFromPath } from './language-map'
 import { registerCraftShikiThemes } from './registerShikiThemes'
 
-// Register the diffs-container custom element if not already registered
-// This is necessary because the React component renders a custom element
-if (typeof HTMLElement !== 'undefined' && !customElements.get(DIFFS_TAG_NAME)) {
-  class FileDiffContainer extends HTMLElement {
-    constructor() {
-      super()
-      if (this.shadowRoot != null) return
-      this.attachShadow({ mode: 'open' })
-    }
-  }
-  customElements.define(DIFFS_TAG_NAME, FileDiffContainer)
-}
-
 // Register custom themes once per runtime.
 registerCraftShikiThemes()
 

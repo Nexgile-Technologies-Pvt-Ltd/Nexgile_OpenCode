@@ -54,6 +54,7 @@ Test scenarios for issues #33 to #35. See [README.md](README.md) for how to run 
 |---|---|---|---|
 | 34.1 | Accept / Reject per hunk, per file, all; ask about a hunk | Rejecting restores that part on disk | e2e review-changes |
 | 34.2 | Corner: hunks next to each other; file edited after the turn | Line diff stays correct | unit line-diff / turn-review |
+| 34.3 | Corner: the production build | The colours, the line numbers and the spacing of a diff are there; a build that leaves out the style sheet of `@pierre/diffs` fails the test | unit diff-styles.test.ts |
 
 **End-to-end tests (real app)**
 

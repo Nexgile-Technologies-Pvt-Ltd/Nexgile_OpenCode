@@ -89,6 +89,15 @@ describe('getAlwaysAskMatch: permanent deletion', () => {
     expect(targets('cd && rm f.txt')).toEqual([join(homedir(), 'f.txt')]);
   });
 
+  // `tmp=$(mktemp); …; rm "$tmp"` said "Permanently deletes <the project>/$tmp"
+  it('leaves a path that begins with a variable as it is written', () => {
+    const match = (command: string) => getAlwaysAskMatch('Bash', { command }, ctx());
+    expect(match('tmp=$(mktemp); echo x > "$tmp"; rm "$tmp"')?.description).toBe('Permanently deletes $tmp');
+    expect(match('rm -rf "${BUILD}/out" kept.txt')?.targets).toEqual(['${BUILD}/out', join(project, 'kept.txt')]);
+    expect(match('rm "$HOME/old.txt"')?.targets).toEqual([join(homedir(), 'old.txt')]);
+    expect(match('rm "dist-$NAME"')?.targets).toEqual([join(project, 'dist-$NAME')]);
+  });
+
   it('leaves commands that do not delete alone', () => {
     for (const command of ['ls -la', 'git rm --cached secrets.env', 'git clean -n', 'npm test', 'mv a b', 'echo rm', 'cat rm.txt', 'git commit -m "rm old"']) {
       expect({ command, match: getAlwaysAskMatch('Bash', { command }, ctx()) }).toEqual({ command, match: null });
