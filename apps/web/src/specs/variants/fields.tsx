@@ -24,23 +24,27 @@ export interface VariantSelectsProps {
   isStacked?: boolean
 }
 
+/** The dimension that a code the project lost is shown in: the first one that no other code names; -1: each has one. */
+export const lostIn = (codes: readonly string[], index: VariantIndex): number => index.variants.findIndex((_, d) => !codes.some((c) => index.find(c)?.dimension === d))
+
 /** A select for each dimension of the project. */
 export function VariantSelects({ variants, codes, onChange, none, disabled = false, label, describedBy, isStacked = false }: VariantSelectsProps) {
   const id = useId()
   const index = new VariantIndex(variants)
+  const lostAt = lostIn(codes, index)
   return (
     <>
       {variants.map((dimension, d) => {
         const code = codes.find((c) => index.find(c)?.dimension === d) ?? ''
         // a code that the project lost since: still what is chosen, until somebody chooses again
-        const lost = variants.length === 1 ? codes.find((c) => !index.find(c)) : undefined
+        const lost = lostAt === d ? codes.find((c) => !index.find(c)) : undefined
         return (
           <span key={dimension.name} className={isStacked ? 'flex min-w-0 flex-col gap-1' : 'flex min-w-0 flex-wrap items-center gap-2'}>
             <label htmlFor={`${id}-${d}`} className={`min-w-0 text-label-sm wrap-anywhere ${isStacked ? 'font-medium' : ''}`} dir="auto">
               <span className="sr-only">{label} </span>
               {dimension.name}
             </label>
-            <select id={`${id}-${d}`} value={code || (lost ?? '')} disabled={disabled} aria-describedby={describedBy} onChange={(event) => onChange(chosenWith(codes.filter((c) => index.find(c)), d, event.target.value || null, variants))} className={VARIANT_SELECT} data-variant-select={d}>
+            <select id={`${id}-${d}`} value={code || (lost ?? '')} disabled={disabled} aria-describedby={describedBy} onChange={(event) => onChange(chosenWith(lost === undefined ? codes : codes.filter((c) => index.find(c)), d, event.target.value || null, variants))} className={VARIANT_SELECT} data-variant-select={d}>
               <option value="">{none}</option>
               {lost !== undefined && <option value={lost}>{lost}</option>}
               {dimension.variants.map((v) => (

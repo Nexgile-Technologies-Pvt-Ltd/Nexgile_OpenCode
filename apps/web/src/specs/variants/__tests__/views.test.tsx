@@ -27,6 +27,10 @@ describe('a choice of variants', () => {
     expect([...html.matchAll(/<option[^>]*selected=""[^>]*>([^<]*)/g)].map((m) => m[1])).toEqual(['Austria (AT)', 'Professional (PRO)'])
     const lost = render(<VariantSelects variants={COUNTRIES} codes={['IT']} onChange={noop} none="Choose" label="Value for" />)
     expect([...lost.matchAll(/<option[^>]*selected=""[^>]*>([^<]*)/g)].map((m) => m[1])).toEqual(['IT'])
+    // with two dimensions it stands where the other code leaves a place
+    const shown = (codes: string[]) => [...render(<VariantSelects variants={EDITIONS} codes={codes} onChange={noop} none="Choose" label="Value for" />).matchAll(/<option[^>]*selected=""[^>]*>([^<]*)/g)].map((m) => m[1])
+    expect(shown(['IT', 'PRO'])).toEqual(['IT', 'Professional (PRO)'])
+    expect(shown(['DE', 'XXL'])).toEqual(['Germany (DE)', 'XXL'])
   })
   test('for whom something is: all, only some, not some; nothing ticked is said at the boxes', () => {
     const all = render(<MarkFields variants={EDITIONS} form={markFormOf(null, EDITIONS)} onChange={noop} empty={false} legend="This rule is" />)

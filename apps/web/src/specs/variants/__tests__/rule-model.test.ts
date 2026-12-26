@@ -150,6 +150,17 @@ describe('the document that a form makes', () => {
     expect(markdownOf(state)).toContain('_Value: Days: 14; DE, AT, PRO: 60; DE: 30_')
     expect([['DE', 'PRO'], ['DE', 'STD'], ['AT', 'STD']].map((codes) => /within (\d+) days/.exec(viewOf(markdownOf(state), codes, EDITIONS).markdown)?.[1])).toEqual(['60', '30', '14'])
   })
+  test('two dimensions: a code that the project lost stays with the one beside it', () => {
+    const rowsOf = (line: string) => readyAt(stateAt(RETURNS.replace('24; DE, AT: 12', `24; ${line}`), 'answer'), EDITIONS).form.values[0]!.rows.map((r) => [...r.codes, r.text])
+    expect(rowsOf('IT, PRO: 0')).toEqual([['IT', 'PRO', '0']])
+    expect(rowsOf('DE, IT: 6')).toEqual([['DE', 'IT', '6']])
+    expect(rowsOf('DE, IT, PRO: 0')).toEqual([['DE', 'PRO', '0'], ['IT', 'PRO', '0']])
+    expect(rowsOf('IT: 6')).toEqual([['IT', '6']])
+    // another value of the rule is changed: this one is still not for everybody with PRO
+    const state = written(stateAt(RETURNS.replace('24; DE, AT: 12', '24; AT: 12; IT, PRO: 0'), 'answer'), (form) => ({ ...form, values: form.values.map((v) => ({ ...v, base: '48' })) }), { variants: EDITIONS })!
+    expect(/within (\d+) hours/.exec(viewOf(markdownOf(state), ['DE', 'PRO'], EDITIONS).markdown)?.[1]).toBe('48')
+    expect(viewOf(markdownOf(state), ['DE', 'PRO'], EDITIONS).unknown).toEqual(['IT'])
+  })
 })
 
 describe('what keeps a form from being written', () => {

@@ -12,7 +12,7 @@ import { isValueName } from '@nexgile/spec-model/variant-copies'
 import { formatVariantValue, markText, readVariantMark, readVariantValue, VARIANT_LIMITS, VariantIndex, variantKey, type ProjectVariants, type VariantValue, type VariantValueEntry } from '@nexgile/spec-model/variant-marks'
 import { placeholdersIn } from '@nexgile/spec-model/variant-view'
 import { SUGGEST_TRACKED_META } from '../suggestions/suggest-plugin'
-import { markFormOf, markOfForm, type MarkForm } from './fields'
+import { lostIn, markFormOf, markOfForm, type MarkForm } from './fields'
 
 /** Words of the rule, from the beginning of its text block. */
 export interface RulePlace {
@@ -54,12 +54,16 @@ export interface RuleForm {
 let keys = 0
 export const newValueRow = (codes: string[] = [], text = ''): ValueRow => ({ key: ++keys, codes, text })
 
-/** Each choice of one variant of each dimension that an entry names: `DE, AT, PRO` is Germany with PRO, and Austria with PRO. */
+/**
+ * Each choice of one variant of each dimension that an entry names: `DE, AT, PRO` is Germany with PRO, and Austria with
+ * PRO. A code that the project lost counts for the first dimension without another one (`lostIn`): `XX, PRO` stays one
+ * choice, and is not a value for everybody with PRO.
+ */
 function choicesOf(entry: VariantValueEntry, index: VariantIndex): string[][] {
-  const known = index.variants.map((_, d) => entry.codes.filter((c) => index.find(c)?.dimension === d))
-  const unknown = entry.codes.filter((c) => !index.find(c)).map((c) => [c])
-  const choices = known.filter((codes) => codes.length > 0).reduce<string[][]>((all, codes) => all.flatMap((a) => codes.map((c) => [...a, c])), [[]])
-  return [...choices.filter((c) => c.length > 0), ...unknown]
+  const named = index.variants.map((_, d) => entry.codes.filter((c) => index.find(c)?.dimension === d))
+  const lost = entry.codes.filter((c) => !index.find(c))
+  if (lost.length > 0) named[Math.max(0, lostIn(entry.codes, index))]!.push(...lost)
+  return named.filter((codes) => codes.length > 0).reduce<string[][]>((all, codes) => all.flatMap((a) => codes.map((c) => [...a, c])), [[]]).filter((c) => c.length > 0)
 }
 const rowsOf = (value: VariantValue, index: VariantIndex): ValueRow[] => value.entries.flatMap((e) => choicesOf(e, index).map((codes) => newValueRow(codes, e.text)))
 
