@@ -18,6 +18,7 @@ import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
 import { knowledgeOriginLine, knowledgeStateLine, knowledgeTrustLabel } from '@nexgile/spec-model'
 import { replacementsOf } from '../../knowledge/copies/store.ts'
 import { folderPathOf } from '../../knowledge/folders.ts'
+import { ownerOfFile } from '../../knowledge/owners/store.ts'
 import { originFields } from '../../knowledge/origins.ts'
 import { noteRead } from '../../knowledge/outline/reads.ts'
 import { sectionOf } from '../../knowledge/outline/sections.ts'
@@ -58,7 +59,7 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
       select f.project_id as "projectId", f.folder_id as "folderId", d.id as "documentId"
       from knowledge_files f left join spec_documents d on d.id = f.document_id and d.org_id = f.org_id and d.deleted_at is null
       where f.id = ${input.fileId} and f.org_id = ${tx.orgId}`
-    return { ...file, projectId: where[0]?.projectId ?? undefined, folderPath: await folderPathOf(tx, where[0]?.folderId ?? null), documentId: where[0]?.documentId ?? null, replacedBy: (await replacementsOf(tx, [input.fileId])).get(input.fileId) }
+    return { ...file, projectId: where[0]?.projectId ?? undefined, folderPath: await folderPathOf(tx, where[0]?.folderId ?? null), documentId: where[0]?.documentId ?? null, replacedBy: (await replacementsOf(tx, [input.fileId])).get(input.fileId), owner: await ownerOfFile(tx, input.fileId) }
   })
   const file = found.hit
   const page = pageOf(file.markdown, Number(input.cursor ?? 0), SPECS_MCP_LIMITS.knowledgePageChars)
@@ -86,6 +87,8 @@ export const readKnowledgeFileTool = defineSpecsTool('read_knowledge_file', asyn
   if (page.offset === 0 && origin) text = `${origin}\n\n${text}`
   // DRD-1: what could not be read in it, on its first page
   if (page.offset === 0 && file.readingNotes.length > 0) text = `_Found while this file was read: ${flat(file.readingNotes.join(' '))}_\n\n${text}`
+  // TRC-5: who keeps the file, on its first page: whoever may read the file sees its owner, and so does the agent that reads for them
+  if (page.offset === 0 && file.owner?.name) text = `_${flat(file.name)} is kept by ${flat(file.owner.name)}, who can say what it means._\n\n${text}`
   // KB-2: where the file is kept, on its first page
   if (page.offset === 0 && file.folderPath.length > 0) text = `_${flat(file.name)} is in the folder ${flat(file.folderPath.join(' / '))}._\n\n${text}`
   // REG-3: it is a draft or replaced, on its first page

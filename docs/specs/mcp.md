@@ -369,7 +369,8 @@ replaced file at the start of the first page's text. TRC-3: `withdrawn` as in `s
 now at the start of the first page's text. TRC-4: `validity` as in `search_knowledge`, and a line with the period at the start of the
 first page's text. JSY-4: `ticketExport` (`name`, `version`, `how`) and a first line, for a list of tickets that
 [ServiceNow or Rally exported](skills.md#an-export-of-servicenow-or-rally). SRC-16: `trust` as in
-`search_knowledge`, and `[trust: working]` at the start of each page's text. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
+`search_knowledge`, and `[trust: working]` at the start of each page's text. TRC-5: a line at the start of the first page's text
+names [who keeps the file](knowledge.md#who-keeps-a-file), when somebody is known to, so that the agent can say whom to ask. A file the person cannot read, a deleted one, and any file while `specs.knowledge` is off answer `not_found`.
 Errors: `not_found`, `ambiguous_item`, `invalid_input`.
 
 ### `list_knowledge_folders`

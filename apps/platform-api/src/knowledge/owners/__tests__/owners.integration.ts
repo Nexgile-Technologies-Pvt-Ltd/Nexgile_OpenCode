@@ -9,9 +9,12 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL. Confluence's owners: `knowledge/__tests__/knowledge-confluence.integration.ts`.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { KnowledgeFileDetail, KnowledgeFilePage, type KnowledgeFileOwner } from '@nexgile/platform-client'
 import { addKnowledgeFile, readByOnly } from '../../../../test/helpers/knowledge-file.ts'
-import { addMember, type Person } from '../../../../test/helpers/two-orgs.ts'
+import { issueTestGrant } from '../../../../test/helpers/oauth.ts'
+import { addMember, BASE, type Person } from '../../../../test/helpers/two-orgs.ts'
 import { closeGraphWorld, connectionId, freshGraph, graph, graphDeps, library, librarySource, openGraphWorld, served, server } from '../../__tests__/graph-world.ts'
 import { A, B, clearSources, converted, log, MANY, P, project, sync, w } from '../../__tests__/sync-world.ts'
 import type { SourceReader } from '../../connectors/connector.ts'
@@ -99,6 +102,29 @@ describe('who a person says', () => {
     const audits = (await w.t.admin`select details from audit_events where org_id = ${A} and action = 'specs.knowledge.owner_set' and target_id = ${id} order by occurred_at, id`).map((a: { details: object }) => a.details)
     const row = { project_id: project, by_person: true, owner_user_id: null, has_label: true }
     expect(audits).toEqual([{ ...row, owner_user_id: P.viewer.userId, has_label: false }, row, row, { ...row, by_person: false, has_label: false }])
+  })
+
+  test('an agent that reads the file for somebody who may see it is told who keeps it; nothing of it while owners are off', async () => {
+    const id = await file()
+    const [{ name }] = (await w.t.admin`select name from knowledge_files where id = ${id}`) as [{ name: string }]
+    const grant = await issueTestGrant({ db: w.t.db, userId: P.viewer.userId, scopes: ['specs:read'], resources: ['/mcp'], now: new Date(w.clock.now) })
+    const client = new Client({ name: 'trc-5-test', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => w.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${grant.accessToken}` } } }))
+    const firstPage = async () => ((await client.callTool({ name: 'read_knowledge_file', arguments: { fileId: id } })) as { isError?: boolean; content: Array<{ text?: string }> }).content[0]!.text!
+    try {
+      expect(await firstPage()).not.toContain('is kept by')
+      await say(P.editor, id, { label: `${ROLE}\nVienna` })
+      expect(await firstPage()).toContain(`_${name} is kept by ${ROLE} Vienna, who can say what it means._\n\n`)
+      await say(P.editor, id, { userId: P.editor.userId })
+      expect(await firstPage()).toContain(`_${name} is kept by ${await nameOf(P.editor)}, who can say what it means._\n\n`)
+      isOn = false
+      expect(await firstPage()).not.toContain('is kept by')
+      isOn = true
+      await say(P.editor, id, null)
+      expect(await firstPage()).not.toContain('is kept by')
+    } finally {
+      await client.close()
+    }
   })
 
   test('a file of the whole organisation may be kept by any member; the same person said twice is written once', async () => {

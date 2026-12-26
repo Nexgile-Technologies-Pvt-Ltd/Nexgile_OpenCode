@@ -1492,7 +1492,8 @@ stored and shown nowhere: neither the app nor an export has it. Somebody who get
 - **When the owner leaves the organisation,** what they keep is passed on with everything else
   ([handover.md](handover.md)). Until then these files have no owner, and are in that list.
 - A new version, another name or another folder changes nothing about the owner.
-- Anybody who may see the file sees its owner. Nobody else does.
+- Anybody who may see the file sees its owner. Nobody else does. An agent that reads the file for somebody is told the owner
+  too, and can say whom to ask.
 - **Ask the owner** is on each source of a requirement ([sources.md](sources.md#ask-who-keeps-the-file)).
 
 The kill switch is `specs.knowledge_owners` ([kill-switches.md](../runbooks/kill-switches.md#specsknowledge_owners)).
