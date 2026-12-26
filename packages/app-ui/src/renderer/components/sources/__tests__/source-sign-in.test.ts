@@ -58,7 +58,7 @@ describe('refusedHosts (cloud-workspace:check-egress)', () => {
   const original = (globalThis as { window?: unknown }).window
   afterEach(() => { (globalThis as { window?: unknown }).window = original })
 
-  function runner(answer: (hosts: string[]) => Promise<{ allowed: string[]; refused: string[]; never?: { host: string; why: 'port' | 'address' }[] }>, offered = true): string[][] {
+  function runner(answer: (hosts: string[]) => Promise<{ allowed: string[]; refused: string[]; never?: { host: string; why: 'port' | 'address' | 'workspace' }[] }>, offered = true): string[][] {
     const asked: string[][] = []
     ;(globalThis as { window?: unknown }).window = {
       electronAPI: {
