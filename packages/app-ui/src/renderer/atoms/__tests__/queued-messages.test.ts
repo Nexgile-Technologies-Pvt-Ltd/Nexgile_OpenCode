@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'bun:test'
-import { enqueueMessage, takeAllQueuedText, takeQueuedMessage, withoutQueuedMessage, type QueuedMessage } from '../queued-messages'
+import { changedQueues, draftWithQueued, enqueueMessage, takeAllQueuedText, takeQueuedMessage, withoutQueuedMessage, type QueuedMessage } from '../queued-messages'
 
 const item = (id: string, text: string): QueuedMessage => ({ id, text })
 
@@ -50,5 +50,31 @@ describe('queued replies', () => {
     expect(taken.text).toBe('first\n\nsecond\n\nthird')
     expect(taken.replyTo).toEqual(reply('m2'))
     expect(takeAllQueuedText(enqueueMessage({}, 's1', item('a', 'x')), 's1').replyTo).toBeUndefined()
+  })
+})
+
+// The queue lives in the page: a reload or a closed tab lost what the person had written
+describe('the kept draft of a chat with queued messages', () => {
+  const pasted = (name: string) => ({ name, path: name, type: 'text' as const, mimeType: 'text/plain', size: 2, text: 'hi' })
+
+  it('holds them after what the box holds, as a Stop puts them back', () => {
+    const queue = [item('a', 'one'), { ...item('b', 'two'), attachments: [pasted('b.txt')] }]
+    expect(draftWithQueued({ text: 'half a sentence ', attachments: [{ path: '/x/a.txt', name: 'a.txt' }] }, queue)).toEqual({
+      text: 'half a sentence\n\none\n\ntwo',
+      attachments: [{ path: '/x/a.txt', name: 'a.txt' }, { path: 'b.txt', name: 'b.txt', content: { type: 'text', mimeType: 'text/plain', size: 2, text: 'hi' } }],
+    })
+    expect(draftWithQueued(undefined, [item('a', 'one')])).toEqual({ text: 'one' })
+  })
+
+  it('is what the box holds once they are sent', () => {
+    expect(draftWithQueued({ text: 'next' }, undefined)).toEqual({ text: 'next' })
+    expect(draftWithQueued(undefined, [])).toEqual({ text: '' })
+  })
+
+  it('is written again for the chats whose queue changed, and only for them', () => {
+    const before = enqueueMessage(enqueueMessage({}, 's1', item('a', 'one')), 's2', item('b', 'two'))
+    expect(changedQueues(before, withoutQueuedMessage(before, 's1', 'a'))).toEqual(['s1'])
+    expect(changedQueues(before, enqueueMessage(before, 's3', item('c', 'three')))).toEqual(['s3'])
+    expect(changedQueues(before, before)).toEqual([])
   })
 })

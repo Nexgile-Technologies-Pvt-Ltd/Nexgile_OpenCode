@@ -8,6 +8,7 @@
  * - The model gets the person's words unchanged plus a note naming the quoted message as data.
  * - A message queued with Ctrl+Enter while the agent works keeps its reply.
  * - The quote is still there after a restart.
+ * - What is queued when the page goes away is in the box of the next one, and no longer once it was sent.
  *
  * The fake model answers; each request it gets is recorded, so the test reads what the model saw.
  */
@@ -195,4 +196,37 @@ test('replies to an answer, to part of it and to the person\'s own message; the 
   await expect(second.window.getByTestId('reply-quote')).toHaveCount(4)
   await expect(second.window.getByTestId('reply-quote').first()).toContainText(FIRST_ANSWER)
   expect(second.pageErrors).toEqual([])
+})
+
+test('a message queued with Ctrl+Enter is in the box after a reload, and not once it was sent', async ({ launch }) => {
+  test.setTimeout(240_000)
+  const { window, pageErrors } = await launch()
+  await setUpFakeModel(window, llm)
+  const box = window.locator('[contenteditable="true"]').first()
+  const queued = window.locator('[data-queued-messages="true"]')
+  const drafts = () => window.evaluate(async () => Object.values(await window.electronAPI.getAllDrafts()).map(draft => draft.text))
+
+  await sendPrompt(window, 'Tell me a long story')
+  await expect.poll(() => !!release).toBe(true)
+  await box.click()
+  await window.keyboard.type('and in production?')
+  await window.keyboard.press('Control+Enter')
+  await expect(queued).toContainText('and in production?')
+  await expect(box).toHaveText('')
+
+  await window.reload()
+  await expect(box).toHaveText('and in production?', { timeout: 60_000 })
+  await expect(queued).toHaveCount(0)
+
+  // Queued again, and sent by the turn's end: nothing of it is left for the next page
+  await box.click()
+  await window.keyboard.press('Control+Enter')
+  await expect(queued).toContainText('and in production?')
+  release!()
+  await expect(transcriptMessage(window, 'In production, Postgres.')).toBeVisible({ timeout: 90_000 })
+  await expect.poll(drafts).not.toContain('and in production?')
+  await window.reload()
+  await expect(transcriptMessage(window, 'In production, Postgres.')).toBeVisible({ timeout: 60_000 })
+  await expect(box).toHaveText('')
+  expect(pageErrors).toEqual([])
 })

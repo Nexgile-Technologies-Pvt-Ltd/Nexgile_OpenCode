@@ -6,9 +6,14 @@
  * Kept here (not in the message box) because the box of a chat that is not on screen is not
  * mounted: the turn's `complete` event (App) sends the next one wherever the person is.
  * Enter still steers a message into the running turn.
+ *
+ * They live in this page only. So that a reload or a closed tab does not lose them, the kept draft
+ * of their chat holds them too (`draftWithQueued`): the next page finds them in the box.
  */
+import type { SessionDraft } from '@nexgile/shared/config'
 import { atom } from 'jotai'
 import type { FileAttachment } from '../../shared/types'
+import { toDraftRef } from '../lib/drafts'
 
 export interface QueuedMessage {
   id: string
@@ -59,4 +64,22 @@ export function takeAllQueuedText(state: Record<string, QueuedMessage[]>, sessio
     ...(replyTo ? { replyTo } : {}),
     state: next,
   }
+}
+
+/** What is kept of a chat's box: what it holds, and after it what waits above it for the turn's end, as a Stop puts it back */
+export function draftWithQueued(draft: SessionDraft | undefined, queue: QueuedMessage[] | undefined): SessionDraft {
+  if (!queue?.length) return draft ?? { text: '' }
+  const attachments = [
+    ...(draft?.attachments ?? []),
+    ...queue.flatMap(m => m.attachments ?? []).map(toDraftRef).filter(ref => ref !== null),
+  ]
+  return {
+    text: [draft?.text?.trimEnd(), ...queue.map(m => m.text)].filter(Boolean).join('\n\n'),
+    ...(attachments.length > 0 ? { attachments } : {}),
+  }
+}
+
+/** The chats whose queue is not the same in the two states */
+export function changedQueues(before: Record<string, QueuedMessage[]>, after: Record<string, QueuedMessage[]>): string[] {
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(sessionId => before[sessionId] !== after[sessionId])
 }

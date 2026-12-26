@@ -82,7 +82,7 @@ import { MarkdownReviewOverlay } from '@/components/markdown-review/MarkdownRevi
 import { OPEN_SPEC_PREVIEW } from '@/components/specs/SpecPreviewPanel'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
 import { withoutRequest } from '@/lib/pending-requests'
-import { queuedMessagesAtom, takeAllQueuedText, takeQueuedMessage, type QueuedMessage } from '@/atoms/queued-messages'
+import { changedQueues, draftWithQueued, queuedMessagesAtom, takeAllQueuedText, takeQueuedMessage, type QueuedMessage } from '@/atoms/queued-messages'
 import { getSessionTitle } from '@/utils/session'
 import { extractBadges } from '@/lib/mentions'
 import { SPEC_AGENT_ID } from '@nexgile/shared/agents'
@@ -1843,13 +1843,26 @@ export default function App() {
   const schedulePersistDraft = useCallback((sessionId: string) => {
     const save = draftSavesRef.current.get(sessionId) ?? createSettledSave(DRAFT_SAVE_DEBOUNCE_MS)
     draftSavesRef.current.set(sessionId, save)
+    // With what waits above the box for the turn's end: a page that goes away before it would lose that
+    const kept = () => draftWithQueued(sessionDraftsRef.current.get(sessionId), store.get(queuedMessagesAtom)[sessionId])
     save.touch(() => {
-      const draft = sessionDraftsRef.current.get(sessionId) ?? { text: '' }
+      const draft = kept()
       // Refused for a person who may only read, and not said: nobody asked for a save. The next change saves again.
       window.electronAPI.setDraft(sessionId, draft).catch(() => {})
       // A pasted file travels with every save: it waits for a real pause (the box hands its text on every 2 s of typing)
-    }, sessionDraftsRef.current.get(sessionId)?.attachments?.some(attachment => attachment.content) ? 3_000 : undefined)
-  }, [])
+    }, kept().attachments?.some(attachment => attachment.content) ? 3_000 : undefined)
+  }, [store])
+
+  // A message queued with Ctrl+Enter, sent, edited or removed: its chat's kept draft holds it, or no longer does
+  useEffect(() => {
+    let known = store.get(queuedMessagesAtom)
+    return store.sub(queuedMessagesAtom, () => {
+      const now = store.get(queuedMessagesAtom)
+      const changed = changedQueues(known, now)
+      known = now
+      changed.forEach(schedulePersistDraft)
+    })
+  }, [store, schedulePersistDraft])
 
   const handleInputChange = useCallback((sessionId: string, value: string) => {
     const text = coerceInputText(value)
@@ -2167,6 +2180,9 @@ export default function App() {
       window.electronAPI.openWorkspace(workspaceId)
     } else {
       // Switch workspace in current window
+      // 0. Keep what is typed or queued in the chats of this one (step 6 forgets it here)
+      draftSavesRef.current.forEach(save => save.flush())
+
       // 1. Update the main process's window-workspace mapping
       await window.electronAPI.switchWorkspace(workspaceId)
 
@@ -2188,8 +2204,11 @@ export default function App() {
       setSessionOptions(new Map())
 
       // 6. Clear message drafts from previous workspace
-      // (prevents memory growth on repeated workspace switches)
+      // (prevents memory growth on repeated workspace switches). Its queued messages too: the turn's
+      // end does not reach this page any more, and the kept drafts hold them
       sessionDraftsRef.current.clear()
+      store.set(queuedMessagesAtom, {})
+      draftSavesRef.current.forEach(save => save.cancel())
 
       // 7. Reset sources and skills atoms to empty
       // (prevents stale data flash during workspace switch - AppShell will reload)
