@@ -6,8 +6,10 @@ import type { StudioReleaseNeed } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { ShellLink } from '../../shell/ShellLink'
 import { FindingLine } from '../canvas/Findings'
+import { InCode } from '../canvas/in-code'
 import { LINK } from '../changes/parts'
 import { studioProjectPath } from '../paths'
+import { SUMMARY } from './parts'
 import { elsewhereWords } from './words'
 
 const TITLES: Readonly<Record<StudioReleaseNeed['code'], string>> = {
@@ -23,6 +25,8 @@ export interface NeedsProps {
   projectId: string
   isPersonal: boolean
   keyHref: string
+  /** Below the check. The page of a request has a part of its own for them. */
+  warnings?: ReactNode
 }
 
 /** Where something is done, and what stands there besides the sentence. */
@@ -51,7 +55,27 @@ function More({ need, orgSlug, projectId, keyHref }: { need: StudioReleaseNeed }
   }
 }
 
-export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref }: NeedsProps) {
+/** What the check warns about: it stops no release, and whoever approves has to know it. Nothing when there is nothing. */
+export function Warnings({ needs, orgSlug, projectId, isOpen = false }: Pick<NeedsProps, 'needs' | 'orgSlug' | 'projectId'> & { isOpen?: boolean }) {
+  const { t } = useTranslation()
+  const check = needs.find((need) => need.code === 'check')
+  if (!check || check.warnings === 0) return null
+  const { warnings, warned } = check
+  return (
+    <details open={isOpen || undefined} className="min-w-0" data-release-warnings={warnings}>
+      <summary className={SUMMARY}>{t('studio.releases.warnings.count', { count: warnings, number: formatNumber(warnings) })}</summary>
+      <div className="mt-2 flex min-w-0 flex-col gap-2">
+        <p>{t('studio.releases.warnings.about')}</p>
+        <InCode hrefOf={(file, line) => studioProjectPath(orgSlug, projectId, 'code', { file, line: line === undefined ? null : String(line) })}>
+          <ul role="list" className="flex min-w-0 flex-col gap-2">{warned.map((finding, index) => <li key={index} className="min-w-0"><FindingLine finding={finding} leadsToCode /></li>)}</ul>
+        </InCode>
+        {warnings > warned.length && <p data-more-warnings="">{t('studio.releases.warnings.first', { shown: formatNumber(warned.length), all: formatNumber(warnings) })}</p>}
+      </div>
+    </details>
+  )
+}
+
+export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref, warnings }: NeedsProps) {
   const { t } = useTranslation()
   const elsewhere = elsewhereWords(t, needs, named?.name ?? '')
   const sentence = (need: StudioReleaseNeed): string => {
@@ -82,6 +106,7 @@ export function Needs({ needs, named, orgSlug, projectId, isPersonal, keyHref }:
             <p dir="auto" className={`wrap-anywhere ${need.ok ? 'text-secondary' : ''}`}>{sentence(need)}</p>
             {need.code === 'number' && elsewhere !== null && <p dir="auto" className="wrap-anywhere" data-elsewhere="">{elsewhere}</p>}
             {!need.ok && <More need={need} orgSlug={orgSlug} projectId={projectId} keyHref={keyHref} />}
+            {need.code === 'check' && warnings}
           </div>
         </li>
       ))}

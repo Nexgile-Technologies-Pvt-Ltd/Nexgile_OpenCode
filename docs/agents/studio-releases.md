@@ -39,7 +39,7 @@ signed before all of it is there, and the server looks again at every step.
 
 | `code` | What it means |
 | --- | --- |
-| `check` | The [check of the package](checks.md) finds no error. Warnings stop nothing |
+| `check` | The [check of the package](checks.md) finds no error. Its warnings stop nothing: `warnings` says how many there are, and `warned` has the first 20 |
 | `map` | Every entry of the [business map](map-review.md) is approved, for exactly what its file says |
 | `tests` | There is a [test report](test-report.md) about exactly these files, it passes the rules of the report, and it is not older than the organisation allows |
 | `number` | The package has a number of three parts that no other files have. A number lower than the newest release is possible, and the page says so: 1.9.1 can come after 1.10.0 |
@@ -60,6 +60,11 @@ cannot hide a failure of today.
 
 **An approval belongs to its report.** When the tests that somebody approved become too old before the signature, or an exception in them
 ends, new tests alone don't help: the second person never saw them. The page says so. Somebody withdraws the request and asks again.
+
+**A warning of the check stops no release, because it may be right.** Whoever approves has to know it all the same: an amount that reads as
+a thousand, a row that no case reaches, an address with a letter of another alphabet that looks like a Latin one. The page of the project has
+the warnings folded in below the check. The page of a request shows them unfolded, above the place where the second person writes their
+sentence, and each leads to its line in the file.
 
 **Two projects can release one name.** A Runtime knows a package by its name and not by its project. When the release that is out now under
 the name came from another project, the page of the project says so, and so does the page of the release, before the second person writes

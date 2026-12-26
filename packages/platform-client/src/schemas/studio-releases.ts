@@ -178,7 +178,11 @@ const need = <C extends StudioReleaseNeedCode, T extends z.ZodRawShape>(code: C,
 
 export const StudioReleaseNeed = z.discriminatedUnion('code', [
   /** The check of the package has no error (docs/agents/checks.md). An entry of the map that waits for its approval is in `map`. */
-  need('check', { errors: Count, findings: z.array(StudioFinding).max(L.findings) }),
+  need('check', {
+    errors: Count, findings: z.array(StudioFinding).max(L.findings),
+    /** They stop nothing, because they may be right. `warned`: the first ones, for whoever approves. */
+    warnings: Count, warned: z.array(StudioFinding).max(L.findings),
+  }),
   /** Every entry of the business map was approved in Studio, for exactly what its file says. */
   need('map', { /** The files of those that wait, the first ones. */ waiting: z.array(z.string()).max(L.entries), left: Count, total: Count }),
   /** The newest test report about these files proves them. */

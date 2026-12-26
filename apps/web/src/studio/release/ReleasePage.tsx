@@ -19,7 +19,7 @@ import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
 import { useKept } from '../tests/use-kept'
 import { Untouched } from '../tests/Untouched'
-import { Needs } from './Needs'
+import { Needs, Warnings } from './Needs'
 import type { ReleasesProps } from './Overview'
 import { LABEL, Marks, Part, Refused, Step, useStep, WordsField } from './parts'
 import { Report } from './Report'
@@ -262,6 +262,9 @@ export function OneRelease({ client, params, orgSlug, isPersonal, heading, hrefO
         <Part title={t('studio.releases.missing.title')} name="missing">
           <Needs needs={needs.filter(({ ok }) => !ok)} named={{ name: release.package, version: release.version }} orgSlug={orgSlug} projectId={params.projectId} isPersonal={isPersonal} keyHref={hrefOf({ page: 'key' })} />
         </Part>
+      )}
+      {isLive && needs.some((need) => need.code === 'check' && need.warnings > 0) && (
+        <Part title={t('studio.releases.warnings.title')} name="warnings"><Warnings needs={needs} orgSlug={orgSlug} projectId={params.projectId} isOpen /></Part>
       )}
       {isLive && !forTests && (
         <Part title={t('studio.releases.editors.title')} name="editors">

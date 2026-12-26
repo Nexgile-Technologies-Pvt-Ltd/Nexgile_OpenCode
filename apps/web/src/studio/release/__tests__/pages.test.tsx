@@ -66,6 +66,19 @@ describe('the next release', () => {
     // each leads to where it is done
     for (const link of ['code', 'map', 'number', 'key']) expect(shown).toContain(`data-need-link="${link}"`)
   })
+  test('warnings of the check stop nothing, and are there to be read, each with the way to its line', () => {
+    const warned = [{ code: 'LOOK_ALIKE_LETTER', severity: 'warning' as const, file: 'agents/a.yaml', path: ['role'], line: 3, message: 'The word "A<b>" is not written in Latin letters alone.', fix: 'Write it again.' }]
+    const shown = show({ needs: needs({ check: { ok: true, message: '', warnings: 30, warned } }) })
+    contains(shown, ['The check found no errors.', 'The check has 30 warnings', 'A warning stops nothing, because it may be right.', 'The word "A<b>" is not written in Latin letters alone.', 'Write it again.', 'These are the first 1 of 30 warnings.'])
+    expect(shown).toMatch(/<details[^>]*data-release-warnings="30"/)
+    expect(shown).not.toMatch(/<details open[^>]*data-release-warnings/)
+    expect(shown).toMatch(/href="[^"]*\/code\?file=agents%2Fa\.yaml&amp;line=3"/)
+    expect(shown).toContain('data-ask-form="real"')
+    contains(show({ needs: needs({ check: { ok: true, message: '', warnings: 1, warned } }) }), ['The check has one warning'])
+    // beside errors too, and nothing where there is none
+    expect(show({ needs: needs({ check: { errors: 1, findings: warned, warnings: 1, warned } }) })).toContain('data-release-warnings="1"')
+    expect(show()).not.toContain('data-release-warnings')
+  })
   test('a missing key alone does not stop the request', () => {
     expect(show({ needs: needs({ key: {} }) })).toContain('data-ask-form="real"')
   })
@@ -205,6 +218,20 @@ describe('one release', () => {
     contains(shown, ['refund 1.4.0', 'asked for it on', 'The limit is lower now.', 'can’t approve this one: Eddie <b>Editor</b>.', 'Compared with release 1.3.0, the last one for the real work.', 'What do you say to it?', 'Approve', 'Refuse', 'Withdraw the request'])
     expect(shown).not.toContain('type="checkbox"')
     expect(shown).not.toMatch(/disabled=""[^>]*data-approve/)
+  })
+  test('whoever approves reads what the check warns about before their sentence, unfolded; afterwards it is history', () => {
+    const warned = [{ code: 'LOOK_ALIKE_LETTER', severity: 'warning' as const, file: 'agents/a.yaml', path: ['role'], line: 3, message: 'The word is not written in Latin letters alone.', fix: 'Write it again.' }]
+    const check = needs({ check: { ok: true, message: '', warnings: 1, warned } })
+    const shown = show({}, { needs: check })
+    expect(parts(shown)).toEqual(['steps', 'warnings', 'editors', 'different', 'report', 'not-tested', 'review'])
+    contains(shown, ['What the check warns about', 'The check has one warning', 'The word is not written in Latin letters alone.'])
+    expect(shown).toMatch(/<details open=""[^>]*data-release-warnings="1"/)
+    expect(shown).not.toMatch(/disabled=""[^>]*data-approve/)
+    // for tests nobody approves, and whoever signs still sees them
+    expect(parts(show({ forTests: true, state: 'approved' }, { needs: check, mayNotReview: 'not_open' }))).toContain('warnings')
+    // once, also when something is missing
+    expect(show({}, { needs: needs({ check: { errors: 1, findings: warned, warnings: 1, warned } }) }).match(/data-release-warnings/g)).toHaveLength(1)
+    expect(parts(show({ state: 'published', reviewed: said(OLIVIA), published: PUBLISHED }, { mayNotReview: 'not_open', needs: [] }))).not.toContain('warnings')
   })
   test('the first release of this project, and not of this name: the second person reads it before they write their sentence', () => {
     const from = (project: string | null) => needs({ number: { ok: true, message: '', elsewhere: { version: '1.0.0', project } } })

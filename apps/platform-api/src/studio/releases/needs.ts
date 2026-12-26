@@ -8,6 +8,8 @@ export interface ReleaseFacts {
   package: { name: string; version: string } | null
   errors: number
   findings: StudioFinding[]
+  warnings: number
+  warned: StudioFinding[]
   /** Errors that only say that the file of an entry does not say `approved`. */
   notApproved: Looked['notApproved']
   /** The entries of the map by their files: approved in Studio for exactly what the file says, or not. */
@@ -44,13 +46,13 @@ export const missingFor = (needs: readonly StudioReleaseNeed[], step: 'ask' | 's
 
 const count = (number: number, one: string, many: string): string => `${number} ${number === 1 ? one : many}`
 
-function checkNeed({ errors: own, findings, notApproved, map }: ReleaseFacts, forTests: boolean): StudioReleaseNeed {
+function checkNeed({ errors: own, findings, warnings, warned, notApproved, map }: ReleaseFacts, forTests: boolean): StudioReleaseNeed {
   // an entry that nobody approved stands under "map". For tests nobody has to approve one, but no Runtime takes a file that does not say it
   const waiting = new Set(forTests ? [] : map.notApproved)
   const more = notApproved.filter(({ file }) => !waiting.has(file)).map(({ finding }) => finding)
   const errors = own + more.length
   const message = errors === 0 ? '' : `The check of the package found ${count(errors, 'error', 'errors')}. Repair ${errors === 1 ? 'it' : 'them'} in the project, on the canvas, in the chat or on the code page.`
-  return { code: 'check', ok: errors === 0, message, errors, findings: [...findings, ...more].slice(0, L.findings) }
+  return { code: 'check', ok: errors === 0, message, errors, findings: [...findings, ...more].slice(0, L.findings), warnings, warned }
 }
 
 function mapNeed({ map: { approved, notApproved } }: ReleaseFacts): StudioReleaseNeed {

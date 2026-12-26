@@ -11,7 +11,7 @@ import type { StudioClient } from '../home-store'
 import { keptCount, useKeepPlace } from '../kept-place'
 import type { TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
-import { Needs } from './Needs'
+import { Needs, Warnings } from './Needs'
 import { Marks, Part, Refused, SUMMARY, useStep, WordsField } from './parts'
 import type { ReleasesPlace } from './place'
 import { Report } from './Report'
@@ -173,7 +173,7 @@ export function Overview({ client, params, orgSlug, isPersonal, heading, hrefOf,
       ))}
       <Part title={named ? t('studio.releases.next.title', { name: named.name, number: named.version, version }) : t('studio.releases.next.titleWithout', { version })} name="next">
         {before && <p className="text-secondary">{t('studio.releases.next.before', { version: before.version, number: before.projectVersion })}</p>}
-        <Needs needs={needs} {...shared} />
+        <Needs needs={needs} {...shared} warnings={<Warnings needs={needs} orgSlug={orgSlug} projectId={params.projectId} />} />
         {!waits(false) && may.ask && (missing.length === 0
           ? <AskForm client={client} params={params} page={page} forTests={false} onAsked={onAsked} onChanged={onChanged} />
           : <p data-not-yet={missing.length}>{t('studio.releases.ask.notYet', { count: missing.length })}</p>)}

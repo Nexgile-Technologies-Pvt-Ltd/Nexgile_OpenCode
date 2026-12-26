@@ -33,6 +33,9 @@ export interface Looked {
   /** Errors of the check. At most `STUDIO_RELEASE_LIMITS.findings` of them are named. */
   errors: number
   findings: StudioFinding[]
+  /** The same for its warnings. */
+  warnings: number
+  warned: StudioFinding[]
   /** Those that only say that an entry of the map is not approved in its file. */
   notApproved: Array<{ file: string; finding: StudioFinding }>
   /** Null: there is no report, or it cannot be read. */
@@ -83,6 +86,7 @@ async function look({ files, digest, report: bytes, locked, now }: Extract<Relea
   const read = readPackage(all)
   const { findings, rest } = checkPackage(read, { cedar })
   const errors = findings.filter(({ severity }) => severity === 'error')
+  const warnings = findings.filter(({ severity }) => severity === 'warning')
   const own = errors.filter(({ code }) => !WAITS_FOR_AN_APPROVAL.has(code))
   const manifest = (read.package.model as PackageModel).manifest
   const base = {
@@ -90,6 +94,8 @@ async function look({ files, digest, report: bytes, locked, now }: Extract<Relea
     // more findings than the check shows: nobody knows what the others are
     errors: own.length + rest,
     findings: own.slice(0, L.findings).map(findingJson),
+    warnings: warnings.length,
+    warned: warnings.slice(0, L.findings).map(findingJson),
     notApproved: errors.filter(({ code }) => WAITS_FOR_AN_APPROVAL.has(code)).slice(0, L.entries).map((one) => ({ file: one.file, finding: findingJson(one) })),
   }
   if (!bytes) return { ...base, report: null, reasons: [] }

@@ -515,6 +515,51 @@ test('two projects with one package name: the editor and the second person read 
   await expect(elsewhere(need(page, 'number'))).toHaveText('refund 2.0.0 was released from the project “Refund a customer”. In a Runtime this version takes its place.')
 })
 
+test('what the check warns about: whoever asks can read it, and whoever approves reads it before their sentence', async ({ page, org, addMember, browser }) => {
+  test.slow()
+  const READER = 'agents/letter-reader.yaml'
+  // an address with a letter of another alphabet: the page of a mail shows it as every other one
+  const project = await readyProject(page, org, addMember, ONE.map((file) => (file.path === READER ? { ...file, content: file.content.replace('Do not promise', 'Ask p\u0430yments@example.com, and do not promise') } : file)))
+  await as(EDITOR, (editor) => addReport(editor, org, project))
+  await makeKey(page.request, org)
+  const warnings = (scope: Page): Locator => scope.locator('[data-release-warnings]')
+  const said = 'The word "p\u0430yments" is not written in Latin letters alone: "\u0430" is U+0430.'
+
+  // With the keyboard. A warning stops nothing
+  await pageOf(browser, EDITOR, releasesPath(org, project), async (theirs) => {
+    await expect(need(theirs, 'check')).toHaveAttribute('data-ok', 'true')
+    const summary = need(theirs, 'check').locator('summary')
+    await expect(summary).toHaveText('The check has one warning')
+    await expect(warnings(theirs).first().getByRole('listitem')).toBeHidden()
+    await summary.focus()
+    await theirs.keyboard.press('Enter')
+    await expect(warnings(theirs).first().getByRole('listitem')).toContainText(said)
+    await expectAccessible(theirs)
+    await shot(theirs, 'warnings')
+    await words(theirs, 'ask').fill('The first one.')
+    await theirs.locator('[data-ask-form="real"]').getByRole('button').click()
+    await expect(state(theirs)).toHaveAttribute('data-state', 'asked')
+  })
+
+  // The second person has it unfolded, on a phone, above the place where they decide
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto(releasesPath(org, project))
+  await page.locator('[data-open-request] [data-open-release]').click()
+  await expect(part(page, 'warnings').getByRole('listitem')).toContainText(said)
+  await expectNoSidewaysScroll(page, 'warnings')
+  await expectAccessible(page)
+  await shot(page, 'warnings-phone')
+  const above = async (name: string) => (await part(page, name).boundingBox())!.y
+  expect(await above('warnings')).toBeLessThan(await above('review'))
+  // the place leads to the line of the file
+  await part(page, 'warnings').getByRole('link').click()
+  await expect(page).toHaveURL(/\/code\?.*file=agents%2Fletter-reader\.yaml/)
+  await page.goBack()
+  await words(page, 'review').fill('I know this text.')
+  await page.locator('[data-approve]').click()
+  await expect(state(page)).toHaveAttribute('data-state', 'approved')
+})
+
 test('a key that stays with the customer signs a file, and a private key does not leave the browser', async ({ page, org, addMember, consoleGuard }) => {
   test.slow()
   consoleGuard.allow(/status of (400|409)/)

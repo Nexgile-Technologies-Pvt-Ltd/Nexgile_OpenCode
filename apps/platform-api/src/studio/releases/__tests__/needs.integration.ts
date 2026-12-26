@@ -52,7 +52,28 @@ describe('each condition', () => {
     const id = await r.ready(without('policies/refund.cedar'))
     await expectMissing(id, 'check', 'The check of the package found 3 errors. Repair them')
     const [need] = (await r.page(id)).needs
-    expect(need).toMatchObject({ errors: 3, findings: [{ code: 'READ_WITHOUT_RULE', file: 'agents/letter-reader.yaml', message: expect.any(String), fix: expect.any(String) }, {}, {}] })
+    expect(need).toMatchObject({ errors: 3, warnings: 0, findings: [{ code: 'READ_WITHOUT_RULE', file: 'agents/letter-reader.yaml', message: expect.any(String), fix: expect.any(String) }, {}, {}] })
+  })
+
+  test('a warning of the check stops nothing, and whoever asks, approves and signs can read it', async () => {
+    const READER = 'agents/letter-reader.yaml'
+    const { content } = REFUND.find(({ path }) => path === READER)!
+    const withReader = (changed: string) => REFUND.map((file) => (file.path === READER ? { path: READER, content: changed } : file))
+    // an address with a letter of another alphabet, which looks right
+    const id = await r.ready(withReader(content.replace('Do not promise anything', 'Ask p\u0430yments@example.com. Do not promise anything')))
+    await r.haveKey()
+    const warned = [{ code: 'LOOK_ALIKE_LETTER', severity: 'warning', file: READER, line: expect.any(Number), message: expect.stringContaining('"\u0430" is U+0430'), fix: expect.any(String) }]
+    const page = await r.page(id)
+    for (const needs of [page.needs, page.needsForTests]) expect(needs[0]).toMatchObject({ code: 'check', ok: true, message: '', errors: 0, findings: [], warnings: 1, warned })
+    const { id: release } = await r.ask(id)
+    expect((await r.get(id, release, A.admin)).needs[0]).toMatchObject({ code: 'check', ok: true, warnings: 1, warned })
+    // more than a page shows
+    const fields = Array.from({ length: L.findings + 3 }, (_, at) => `    f${at}: { type: string, title: "F\u0430" }\n`).join('')
+    const [many] = (await r.page(await r.ready(withReader(content.replace('    amount:', `${fields}    amount:`))))).needs
+    expect(many).toMatchObject({ ok: true, warnings: L.findings + 3 })
+    expect(many!.code === 'check' && many!.warned.length).toBe(L.findings)
+    // and none
+    expect((await r.page(await r.ready())).needs[0]).toMatchObject({ ok: true, warnings: 0, warned: [] })
   })
 
   test('an entry of the map that nobody approved for what it says now, whatever its file says', async () => {

@@ -132,7 +132,7 @@ async function lookAt(env: ReleaseEnv, tx: OrgTx, project: ProjectRow, approvedR
     project, digest, files, looked, editors, others,
     report: newest && { row: newest, shown: looked.report && reportJson(newest, looked.report, reasonsWith(looked, days), days), reasons },
     facts: {
-      digest, package: named, errors: looked.errors, findings: looked.findings, notApproved: looked.notApproved,
+      digest, package: named, errors: looked.errors, findings: looked.findings, warnings: looked.warnings, warned: looked.warned, notApproved: looked.notApproved,
       map: await approvedHere(tx, project), reasons: newest ? reasons : null, numbers: named ? await numbersOf(tx, named.name, project.id) : [],
       isPersonal: personal, others: others.length, isApproved: approvedReport !== null, hasKey: (await activeKey(tx)) !== null,
     },
