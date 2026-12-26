@@ -17,7 +17,6 @@ import { useTranslation } from 'react-i18next'
 import {
   DndContext,
   DragOverlay,
-  PointerSensor,
   pointerWithin,
   rectIntersection,
   useSensor,
@@ -30,6 +29,7 @@ import {
 import type { MoveWorkItemBody, WorkItemListItem } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { BoardPointerSensor } from '../components/board-pointer'
 import { ITEM_TYPE_KEYS, PRIORITY_KEYS, setInJira, STATUS_KEYS } from '../items/model'
 import { CardFace } from './BoardCard'
 import { BoardColumnBox, MoreCards } from './BoardColumn'
@@ -149,7 +149,7 @@ export function BoardView(props: BoardViewProps) {
     found.focus()
     setFollow(null)
   }, [follow, pending, props.sections, props.saving])
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useSensors(useSensor(BoardPointerSensor, { activationConstraint: { distance: 5 } }))
 
   const target = (column: BoardColumn, index: number): MoveTarget => ({ sectionId: column.id, value: column.value, name: column.name, index })
   const send = (item: WorkItemListItem, to: MoveTarget, change: Partial<MoveWorkItemBody>) => {

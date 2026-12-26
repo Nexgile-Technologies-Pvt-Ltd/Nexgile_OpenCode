@@ -26,6 +26,7 @@ import {
   type DropAnimation,
   type MeasuringConfiguration,
   MeasuringStrategy,
+  type PointerSensorProps,
 } from '@dnd-kit/core'
 import {
   SortableContext,
@@ -34,6 +35,7 @@ import {
   arrayMove,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { endsWhenDrawn } from '@nexgile/ui/drop-when-drawn'
 
 // ============================================================
 // Custom PointerSensor — skips drag activation on elements with data-no-dnd
@@ -62,6 +64,11 @@ export class SmartPointerSensor extends PointerSensor {
       },
     },
   ]
+
+  /** A card or a row lands where it is let go, also on a slow computer. */
+  constructor(props: PointerSensorProps) {
+    super(endsWhenDrawn(props))
+  }
 }
 
 // ============================================================

@@ -9,10 +9,11 @@
  */
 import { useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { DndContext, DragOverlay, PointerSensor, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type Announcements, type CollisionDetection } from '@dnd-kit/core'
+import { DndContext, DragOverlay, pointerWithin, rectIntersection, useDraggable, useDroppable, useSensor, useSensors, type Announcements, type CollisionDetection } from '@dnd-kit/core'
 import type { ScopeImportance } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
+import { BoardPointerSensor } from '../components/board-pointer'
 import { ShellLink } from '../components/parts'
 import { BADGE } from '../standards/parts'
 import { COLUMN_KEYS, daysText, effortText, importanceOf, requirementName, titleWords, type ScopeCard, type ScopeColumnId, type ScopeColumnView } from './model'
@@ -157,7 +158,7 @@ export function ScopeColumns(props: ScopeColumnsProps) {
   const { t } = useTranslation()
   const [dragged, setDragged] = useState<ScopeCard | null>(null)
   const region = useRef<HTMLDivElement>(null)
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
+  const sensors = useSensors(useSensor(BoardPointerSensor, { activationConstraint: { distance: 5 } }))
   const cards = new Map(props.columns.flatMap((c) => [...c.cards, ...c.apart].map((card) => [card.requirement.key, card] as const)))
   const nameOf = (id: string | number) => props.names.get(String(id))?.name ?? ''
   const columnName = (data: Record<string, unknown> | undefined) => (data?.column ? t(COLUMN_KEYS[data.column as ScopeColumnId]) : '')
