@@ -66,6 +66,30 @@ describe.skipIf(typeof browser === 'string')('a refusal at the end of a long dia
     expect(await seenAfter(async (page) => (await answers(page, wrong), page.click('#add')))).toBe(false)
   }, 60_000)
 
+  test('a field at the end that the press found wrong gets the focus, with its words in view; one that is seen keeps still', async () => {
+    const after = async (id: string, then?: (page: Page) => Promise<unknown>) => {
+      const page = await (browser as Browser).newPage()
+      try {
+        await page.setContent(PAGE)
+        await answers(page, `const field = document.getElementById('${id}'); field.setAttribute('aria-describedby', 'hint words'); field.insertAdjacentHTML('afterend', '<p id="words" style="margin-top: 60px">Say why it has to stay.</p>'); field.setAttribute('aria-invalid', 'true')`)
+        await page.click('#add')
+        await then?.(page)
+        await page.waitForTimeout(200)
+        return await page.evaluate(() => {
+          const words = document.getElementById('words')!.getBoundingClientRect()
+          const body = document.getElementById('body')!
+          return { focus: document.activeElement!.id, seen: words.bottom <= body.getBoundingClientRect().bottom, scrolled: body.scrollTop > 0 }
+        })
+      } finally {
+        await page.close()
+      }
+    }
+    expect(await after('place')).toEqual({ focus: 'place', seen: true, scrolled: true })
+    expect(await after('title')).toEqual({ focus: 'add', seen: true, scrolled: false })
+    // somebody went on to another field: the one they left does not take the focus back
+    expect(await after('place', (page) => page.focus('#title'))).toMatchObject({ focus: 'title', scrolled: false })
+  }, 60_000)
+
   test('does not move what somebody types in, nor a dialog that is closed', async () => {
     expect(await seenAfter(async (page) => (await page.click('#add'), await page.fill('#title', 'Coupon'), page.evaluate(`window.say()`)))).toBe(false)
     expect(await seenAfter(async (page) => (await page.evaluate(`window.stop()`), await answers(page, 'window.say()'), page.click('#add')))).toBe(false)
