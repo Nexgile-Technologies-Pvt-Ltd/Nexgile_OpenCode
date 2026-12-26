@@ -31594,7 +31594,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "body": {
-          "description": "What happened or what is missing, 1 to 10000 characters of Markdown",
+          "description": "What happened or what is missing, 1 to 10000 characters of plain text: the team reads it as you send it, so marks such as ** and # stay visible",
           "maxLength": 20000,
           "type": "string",
         },

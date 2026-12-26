@@ -2159,8 +2159,8 @@ while its answer streams. Needs the person's right to suggest in the project (Co
 
 Write (SAG-05). Sends feedback to a `project`'s inbox (key or id, with `organisation` optional), where the team triages
 it with what users send through the public form, the API and the app: a bug the agent ran into, something missing in
-the product, a request a person asked it to pass on. Input: `title` (one line, 1 to 200 characters), `body` (Markdown,
-1 to 10,000 characters), `metadata` (optional: a flat object of string, number and boolean values such as the app
+the product, a request a person asked it to pass on. Input: `title` (one line, 1 to 200 characters), `body` (plain text,
+1 to 10,000 characters: the inbox shows feedback as it was sent, so `**` and `#` stay what they are), `metadata` (optional: a flat object of string, number and boolean values such as the app
 version or the environment, at most 4 KB as JSON), `requestId`. The item gets the next `FB-<n>` of the project, source
 MCP, and the submitter is the client's name and the person; the answer is its `id`, `key` and `url`. Needs a role on
 the project (Viewers and above); 120 items an hour per sign-in (a personal API token shares this with the API's
@@ -2542,6 +2542,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1118):** `submit_feedback` describes its `body` as plain text, not as Markdown: the inbox shows every text of feedback as it
+  was sent, so an agent that wrote `**twice**` left the stars for the team to read.
 - **2026-12 (#1751):** the text of every list that goes on names the cursor of the next page, not only the structured answer: `list_work_items`,
   `list_done_work_items`, `list_open_points`, `list_test_cases`, `list_document_comments`, `list_live_features` and `list_parity`. A client that
   gives its model the text alone could not read past the first page.

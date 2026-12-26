@@ -260,7 +260,9 @@ customer before the steps for RPO-9 in [#1104](https://github.com/Nexgile-Techno
 - **When**: the MCP endpoint (HND-01) is abused or broken. Runbook: [specs-mcp.md](specs-mcp.md).
 - **What people see**: the MCP endpoint answers 503 `mcp_disabled` with `Retry-After: 60`; the desktop app shows it as
   turned off for now. **Keeps working**: Specs in the web app.
-- **Command and back on**: `kill specs.mcp`, then `set specs.mcp --enabled true`.
+- **Command and back on**: `kill specs.mcp`, then `set specs.mcp --enabled true`. The endpoint asks before it reads the
+  token, so it knows no organisation and no person: a rule for one of them (`--deny-org`) leaves the endpoint on for
+  that organisation's programs and turns off only the tools of Nexgile's own agent there.
 
 ### specs.oauth_registration
 

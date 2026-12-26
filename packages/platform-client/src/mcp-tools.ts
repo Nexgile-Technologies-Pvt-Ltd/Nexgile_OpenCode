@@ -1724,7 +1724,7 @@ const SubmitFeedbackInput = z.strictObject({
     .min(1)
     .max(SPECS_MCP_LIMITS.feedbackBodyChars * 2)
     .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
-    .describe('What happened or what is missing, 1 to 10000 characters of Markdown'),
+    .describe('What happened or what is missing, 1 to 10000 characters of plain text: the team reads it as you send it, so marks such as ** and # stay visible'),
   metadata: FeedbackMetadata.optional().describe('Flat string, number and boolean values the team can filter by (app version, page, environment), at most 4 KB as JSON'),
   requestId: RequestId.optional(),
 })
