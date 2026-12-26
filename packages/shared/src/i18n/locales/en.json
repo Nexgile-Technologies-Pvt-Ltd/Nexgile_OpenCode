@@ -2077,6 +2077,7 @@
   "cloud.cowork.startFailed": "Couldn’t start the chat. Your message is still here. Please try again.",
   "cloud.cowork.startHere": "Get started",
   "cloud.cowork.starting": "Starting your workspace…",
+  "cloud.cowork.stopped": "Your workspace is stopped. Send a message or open your previous chats to start it, then you find this page here.",
   "cloud.cowork.unavailable": "Couldn’t open your personal workspace",
   "cloud.cowork.write": "Write a specification",
   "cloud.devServers.nothingListens": "Nothing in this workspace's dev servers listens on port {{port}}.",

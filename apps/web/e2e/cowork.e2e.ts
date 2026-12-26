@@ -246,12 +246,14 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
 
 const REASONS = {
   firstMessage: 'Your workspace starts with your first message. After that you find this page here.',
+  stopped: 'Your workspace is stopped. Send a message or open your previous chats to start it, then you find this page here.',
   nothingShared: 'No workspace is shared with you yet. Ask an owner, admin or editor of this organisation to add you to one.',
   choose: 'Choose a workspace first. Chats, creations and tools belong to a workspace.',
 }
 
 for (const [who, role, items, reason] of [
   ['an editor before the first message', 'editor', [workspace({ name: 'Personal Workspace', repositories: [], lastActiveAt: null, cowork: { canRun: true } })], REASONS.firstMessage],
+  ['an editor whose workspace is stopped', 'editor', [workspace({ name: 'Personal Workspace', repositories: [], state: 'stopped', cowork: { canRun: true } })], REASONS.stopped],
   ['a viewer whom nobody has shared a workspace with', 'viewer', [], REASONS.nothingShared],
   ['a viewer who can open one of a colleague', 'viewer', [workspace({ name: 'price-match', myAccess: 'viewer' })], REASONS.choose],
 ] as const) {
@@ -302,6 +304,26 @@ for (const [who, role, items, reason] of [
     expect(errors).toEqual([])
   })
 }
+
+test('the address of a stopped personal workspace offers Start, without the steps of repositories it does not have (#1812)', async ({ page }) => {
+  for (const [ws, steps] of [
+    [workspace({ name: 'Personal Workspace', repositories: [], state: 'stopped', desiredState: 'stopped', cowork: { canRun: true } }), 0],
+    [workspace({ name: 'price-match', state: 'stopped', desiredState: 'stopped' }), 3],
+  ] as const) {
+    await page.unrouteAll()
+    await page.route('**/api/**', async route => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/api/v1/me') return route.fulfill({ json: meBody() })
+      if (path.endsWith('/flags')) return route.fulfill({ json: { flags: { 'cloud.workspace.create': true } } })
+      if (path.endsWith('/workspaces/' + ws.id)) return route.fulfill({ json: { workspace: ws } })
+      return route.fulfill({ json: { items: path.endsWith('/workspaces') ? [ws] : [], nextCursor: null } })
+    })
+    await page.goto('/o/acme-dev/agents/w/' + ws.id)
+    const startup = page.locator('[data-startup=stopped]')
+    await expect(startup.getByRole('button', { name: 'Start', exact: true })).toBeVisible()
+    await expect(startup.getByText(/^Step \d of 3/)).toHaveCount(steps)
+  }
+})
 
 function runnerAnswers(name: string, configured: boolean) {
   const session = { id: 'chat-42', workspaceId: 'engine', name: 'First chat', messages: [], lastMessageAt: Date.now() }

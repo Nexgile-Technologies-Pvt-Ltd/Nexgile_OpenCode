@@ -79,10 +79,12 @@ describe('createWorkspaceMenu', () => {
 
   test('without a running workspace it says why, for the person who looks (#1811)', () => {
     const store = new WorkspacesStore({ client: neverCalled, orgId: IDS.acme })
-    const menuFor = (personal: { cowork: { canRun: boolean } } | null) =>
+    const menuFor = (personal: { cowork: { canRun: boolean }; lastActiveAt: string | null } | null) =>
       createWorkspaceMenu({ orgId: IDS.acme, orgSlug: 'acme-dev', role: 'viewer', currentId: null, notRunning: { personal }, store, translate })
-    expect(menuFor({ cowork: { canRun: true } }).withoutWorkspace?.()).toBe('[cloud.cowork.firstMessage]')
-    expect(menuFor({ cowork: { canRun: false } }).withoutWorkspace?.()).toBe('[cloud.cowork.noRunnerHere]')
+    expect(menuFor({ cowork: { canRun: true }, lastActiveAt: null }).withoutWorkspace?.()).toBe('[cloud.cowork.firstMessage]')
+    expect(menuFor({ cowork: { canRun: false }, lastActiveAt: null }).withoutWorkspace?.()).toBe('[cloud.cowork.noRunnerHere]')
+    // Its earlier chats and creations are only out of reach while it is stopped
+    expect(menuFor({ cowork: { canRun: true }, lastActiveAt: '2026-12-26T23:00:00.000Z' }).withoutWorkspace?.()).toBe('[cloud.cowork.stopped]')
     // Nobody has shared one yet, and one that an admin only manages does not open
     const none = menuFor(null)
     store.upsert(workspace({ myAccess: 'manage' }))
