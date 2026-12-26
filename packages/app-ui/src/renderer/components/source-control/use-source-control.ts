@@ -10,6 +10,9 @@ import { toast } from 'sonner'
 import type { SourceControlStatusResult } from '@nexgile/shared/protocol'
 import { gitErrorKey, readingTime } from './git-error'
 
+/** The notice of the last action git refused: one at a time. */
+const REFUSED_TOAST = 'source-control-refused'
+
 /** How often the status refreshes while the pane is visible and the window focused */
 export const STATUS_POLL_MS = 3_000
 
@@ -110,6 +113,8 @@ export function useSourceControl(dir: string | undefined, onRepositoriesInside?:
     if (busyRef.current) return undefined
     busyRef.current = operation
     setBusy(operation)
+    // The next try answers the last refusal: it does not stand beside "Committed"
+    toast.dismiss(REFUSED_TOAST)
     try {
       return await task()
     } catch (error) {
@@ -117,7 +122,7 @@ export function useSourceControl(dir: string | undefined, onRepositoriesInside?:
       const key = gitErrorKey(message)
       const text = key ? t(key) : message
       // two commands to copy or type: they stay longer than a line that is only read
-      toast.error(text, { duration: key === 'sourceControl.noIdentity' ? 30_000 : readingTime(text) })
+      toast.error(text, { id: REFUSED_TOAST, duration: key === 'sourceControl.noIdentity' ? 30_000 : readingTime(text) })
       return undefined
     } finally {
       busyRef.current = null

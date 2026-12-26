@@ -254,8 +254,8 @@ test('KR-12: initializes a repository in a plain folder and makes its first comm
   await pane.getByRole('button', { name: 'Initialize repository' }).click()
   await expect(pane.getByRole('list', { name: 'Changes', exact: true }).getByRole('listitem', { name: 'index.js' })).toBeVisible()
   expect(existsSync(join(folder, '.git'))).toBe(true)
-  git(folder, 'config', 'user.name', 'E2E Test')
-  git(folder, 'config', 'user.email', 'e2e@example.com')
+  // Without a name for the commits, on each system: git guesses one from the computer's on some
+  git(folder, 'config', 'user.useConfigOnly', 'true')
 
   // Stage everything from the ··· menu, commit from the keyboard
   await pane.getByRole('button', { name: 'More actions' }).click()
@@ -263,8 +263,15 @@ test('KR-12: initializes a repository in a plain folder and makes its first comm
   await expect(pane.getByRole('list', { name: 'Staged Changes', exact: true }).getByRole('listitem', { name: 'index.js' })).toBeVisible()
   await pane.getByRole('textbox', { name: 'Commit message' }).fill('feat: first commit')
   await pane.getByRole('textbox', { name: 'Commit message' }).press('ControlOrMeta+Enter')
+  // Refused in words; the notice goes with the commit that works
+  const refused = window.getByText('Git does not know who you are yet')
+  await expect(refused).toBeVisible()
+  git(folder, 'config', 'user.name', 'E2E Test')
+  git(folder, 'config', 'user.email', 'e2e@example.com')
+  await pane.getByRole('textbox', { name: 'Commit message' }).press('ControlOrMeta+Enter')
   await expect(pane.getByText('No changes')).toBeVisible()
   expect(git(folder, 'log', '-1', '--format=%s')).toBe('feat: first commit')
+  await expect(refused).toHaveCount(0, { timeout: 5_000 })
 
   // A hook of the repository takes its time: the message that is written meanwhile, for the next commit, stays
   const hook = join(folder, '.git', 'hooks', 'pre-commit')
