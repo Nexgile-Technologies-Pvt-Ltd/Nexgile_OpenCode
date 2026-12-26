@@ -77,6 +77,24 @@ export function reworded(source: string, before: string, after: string): string 
   return ruleKey(plainRuleText(out)) === ruleKey(after) ? out : null
 }
 
+const OPEN_MARK = /\[open:[^\][\n]*\]/giu
+const WORD_OR_MARK = /\[open:[^\][\n]*\]|\S+/giu
+
+/**
+ * The rule as the agent says it for the fork, with the open questions that stand in the feature's rule: `[open: which days count,
+ * OP-14]` is no part of what the rule says, so an answer that leaves it out does not take it away. Each goes before the word that
+ * follows it, or to the end.
+ */
+export function withOpenMarks(rule: string, words: string): string {
+  if (!rule.match(OPEN_MARK)) return words
+  const old: string[] = rule.match(WORD_OR_MARK)!
+  const now: string[] = words.match(WORD_OR_MARK) ?? []
+  const shared = alignKeys(old, now)
+  const left = old.flatMap((word, i) => (word.search(OPEN_MARK) === 0 && !shared.some(([a]) => a === i) ? [{ word, to: shared.find(([a]) => a > i)?.[1] ?? now.length }] : []))
+  if (left.length === 0) return words
+  return [...now, null].flatMap((word, i) => [...left.flatMap((mark) => (mark.to === i ? [mark.word] : [])), ...(word === null ? [] : [word])]).join(' ')
+}
+
 type Said = Pick<StoredFinding, 'kind' | 'ref' | 'rule' | 'ruleText' | 'fork'>
 
 /**
@@ -90,7 +108,8 @@ export function forkText(now: string, finding: Said): { text: string } | 'said' 
   const rules = parseFeatureRules(now)
   const reads = (words: string, ref: string | null) => rules.find((r) => r.ref === ref && ruleKey(r.text) === ruleKey(words))
   const units = variantUnits(now, KIND)
-  const words = f.fork.says === null ? null : rightWords((f.rule === null ? null : f.ruleText) ?? f.fork.says, f.ref)
+  const own = f.rule === null ? null : f.ruleText
+  const words = f.fork.says === null ? null : own === null ? rightWords(f.fork.says, f.ref) : withOpenMarks(f.rule!, rightWords(own, f.ref))
   if (f.rule === null) {
     if (words === null || rules.some((r) => ruleKey(r.text) === ruleKey(words))) return 'said'
     // the last rule that is not inside another one

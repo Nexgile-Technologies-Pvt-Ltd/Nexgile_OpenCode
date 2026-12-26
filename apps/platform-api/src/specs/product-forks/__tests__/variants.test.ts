@@ -4,7 +4,7 @@ import { compareCopies } from '@nexgile/spec-model/variant-copies'
 import type { ProjectVariants } from '@nexgile/spec-model/variant-marks'
 import { ApiError } from '../../../http/errors.ts'
 import type { StoredFinding } from '../store.ts'
-import { canBeSaid, forkText, isWithout, reworded, variantOf, whatToSay } from '../variants.ts'
+import { canBeSaid, forkText, isWithout, reworded, variantOf, whatToSay, withOpenMarks } from '../variants.ts'
 
 const VARIANTS: ProjectVariants = [
   { name: 'Customer', variants: [{ code: 'NORD', name: 'Nordwind' }, { code: 'SUED', name: 'Südhafen' }] },
@@ -76,6 +76,17 @@ describe('one difference in the text of the feature', () => {
     expect(named('Refund limit')).toEqual([{ kind: 'value', rule: 'REQ-REF-001', values: [{ name: 'Refund limit', base: '500 EUR', copy: '200 EUR' }], marks: [null], addition: null }])
     // without a name, or with one that no value can have, it is a word of the rule
     for (const m of [marks(DOC, 'NORD', LIMIT), named('Limit: {x}'), named('')]) expect(m).toMatchObject([{ kind: 'value', values: [{ name: 'Waits', base: '500 EUR', copy: '200 EUR' }] }])
+  })
+
+  test('an open question in the rule stays: an answer without it still says one other number', () => {
+    const rule = 'A refund over 500 EUR waits for a manager. [open: which day counts, OP-14]'
+    const doc = DOC.replace('A refund over 500 EUR waits for a manager.', rule)
+    const said = finding({ ref: 'REQ-REF-001', rule, fork: 'It waits from 200 EUR.', ruleText: 'A refund over 200 EUR waits for a manager.', valueName: 'Refund limit' })
+    expect(marks(doc, 'NORD', said)).toEqual([{ kind: 'value', rule: 'REQ-REF-001', values: [{ name: 'Refund limit', base: '500 EUR', copy: '200 EUR' }], marks: [null], addition: null }])
+    // in the middle it goes before the word that follows it; one that the answer has is not there twice
+    expect(withOpenMarks('A refund over 500 [open: or 400?] EUR waits.', 'A refund over 200 EUR waits.')).toBe('A refund over 200 [open: or 400?] EUR waits.')
+    expect(withOpenMarks('[open: who?] A refund waits. [open: how long?]', 'A refund waits a day. [open: how long?]')).toBe('[open: who?] A refund waits a day. [open: how long?]')
+    expect(withOpenMarks('A refund waits.', 'A refund  waits.')).toBe('A refund  waits.')
   })
 
   test('a rule that reads otherwise is not for the customer, and theirs is added', () => {
