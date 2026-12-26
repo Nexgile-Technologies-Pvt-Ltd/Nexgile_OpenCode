@@ -231,6 +231,17 @@ describe('the list', () => {
     expect(section({ status: 'error', error: new Error('x') })).toContain('role="alert"')
   })
 
+  test('after a change of the filters, the answer to those from before is not shown as theirs: "none" would be wrong', () => {
+    const proposed = { ...NO_FILTERS, state: 'proposed' as const }
+    for (const before of [ready([], { asked: NO_FILTERS }), ready([point()], { asked: NO_FILTERS })]) {
+      const markup = section(before, proposed)
+      expect(markup).not.toContain('data-points-empty')
+      expect(markup).not.toContain('data-points-list')
+      expect(textOf(markup)).toContain(en('specs.openPoints.loading'))
+    }
+    expect(section(ready([point()], { asked: proposed }), proposed)).toContain('data-points-list="1"')
+  })
+
   test('the tabs carry their counts; the owner and the spec of the address stay chosen though unknown', () => {
     const markup = render(<PointFiltersBar filters={{ ...NO_FILTERS, owner: id(8), spec: SPEC }} counts={{ open: 3, proposed: 1, decided: 0, confirmed: 0, wrong: 0, dismissed: 0 }} members={[{ userId: ME, displayName: 'Mia Member' }]} specs={[]} me={ME} onFilters={noop} />)
     const text = textOf(markup)

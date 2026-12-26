@@ -17,11 +17,13 @@ import {
   groupCases,
   hasFilters,
   historyLine,
+  isTestEvent,
   labelsOfPage,
   listQuery,
   moveStep,
   NO_FILTERS,
   parseLabelLine,
+  readAsLong,
   reapplyCase,
   removeStep,
   sameSteps,
@@ -280,4 +282,41 @@ test('the filter offers every label of the project, also one that only cases fur
   expect(names({ items, labels: [night, smoke] as never })).toEqual(['night', 'smoke'])
   // a later page has no list of its own
   expect(names({ items })).toEqual(['smoke'])
+})
+
+describe('a list read again because somebody changed something', () => {
+  const rows = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ id: `tc${from + i}` }))
+  const pages = (all: Array<{ id: string }>, size: number) => {
+    const asked: Array<string | null> = []
+    return {
+      asked,
+      read: async (cursor: string | null) => {
+        asked.push(cursor)
+        const at = Number(cursor ?? 0)
+        return { items: all.slice(at, at + size), nextCursor: at + size < all.length ? String(at + size) : null, total: all.length }
+      },
+    }
+  }
+
+  test('is as long as it was, so nobody is taken back to the first page; the totals are those of the first page', async () => {
+    const p = pages(rows(1, 26), 10)
+    const now = await readAsLong(20, p.read)
+    expect([now.items.length, now.next, now.first.total, p.asked]).toEqual([20, '20', 26, [null, '10']])
+    // a first read asks for one page
+    expect((await readAsLong(0, pages(rows(1, 26), 10).read)).items).toHaveLength(10)
+    // what is gone meanwhile is not waited for
+    const fewer = await readAsLong(26, pages(rows(1, 12), 10).read)
+    expect([fewer.items.length, fewer.next]).toEqual([12, null])
+  })
+
+  test('a row that moved to the next page meanwhile is there once', async () => {
+    const answers = [{ items: rows(1, 2), nextCursor: 'b' }, { items: rows(2, 4), nextCursor: null }]
+    const now = await readAsLong(4, async () => answers.shift()!)
+    expect(now.items.map((r) => r.id)).toEqual(['tc1', 'tc2', 'tc3', 'tc4'])
+  })
+
+  test('cases, runs, results and bugs concern the lists; the rest of the project does not', () => {
+    expect(['specs.test_case.created', 'specs.test_cases.bulk_updated', 'specs.test_execution.recorded', 'specs.test_run.started', 'specs.test_bug.updated'].every((verb) => isTestEvent({ verb }))).toBe(true)
+    expect(['specs.document.updated', 'specs.work_item.created', 'specs.comment.added'].some((verb) => isTestEvent({ verb }))).toBe(false)
+  })
 })

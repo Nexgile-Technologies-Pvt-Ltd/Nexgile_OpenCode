@@ -283,6 +283,13 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   await expect(rows(page)).toHaveCount(3)
   await expect(page.locator('[data-tests-total]')).toHaveAttribute('data-tests-total', '3')
 
+  // what somebody else (or the agent beside the list) changes shows without a reload, and what is ticked stays ticked
+  await row(page, 'TC-1').getByRole('checkbox').check()
+  await clientOf(team).call('specs.testCases.update', { params: { orgId: team.orgId, caseId: cart.id }, body: { version: cart.version, title: 'Keep the cart for a day' } })
+  await expect(row(page, 'TC-3')).toContainText('Keep the cart for a day', { timeout: 10_000 })
+  await expect(row(page, 'TC-1').getByRole('checkbox')).toBeChecked()
+  await row(page, 'TC-1').getByRole('checkbox').uncheck()
+
   await expect(page.locator('[data-tests-table] thead [data-tests-tick-all]')).toBeVisible()
   const filters = page.locator('[data-tests-filters]')
   const height = await filters.locator('input[type=search]').evaluate(input => input.getBoundingClientRect().height)
@@ -340,10 +347,19 @@ test('the list: filters in the address, grouping and folding, all-or-nothing bul
   // one of the ticked cases is deleted meanwhile: nothing changes, it is named and unticked; again does the rest
   await page.locator('[data-case-tick="TC-2"]').check()
   await page.locator('[data-case-tick="TC-3"]').check()
+  // the list would drop the case by itself; its read waits here, as on a slow connection, so that the change comes first
+  const reads = /\/test-cases\?limit=100/
+  let connected!: () => void
+  const connection = new Promise<void>((resolve) => (connected = resolve))
+  await page.route(reads, async (route) => {
+    await connection
+    await route.continue()
+  })
   await clientOf(team).call('specs.testCases.delete', { params: { orgId: team.orgId, caseId: cart.id } })
   await page.locator('[data-bulk-labels-add]').fill('regression')
   await page.locator('[data-tests-bulk-apply]').click()
   await expect(page.locator('[data-tests-bulk-result]')).toContainText(en('specs.tests.errors.missing_one', { keys: 'TC-3' }))
+  connected()
   expect((await caseOf(team, voucher.id)).labels.map((l) => l.name)).not.toContain('regression')
   await expect(page.locator('[data-tests-selected]')).toHaveText(en('specs.tests.bulk.selected_one', { count: 1 }))
   await expect(rows(page)).toHaveCount(2)

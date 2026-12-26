@@ -25,7 +25,7 @@ import { PersonalDataHint } from '../personal-data/PersonalDataHint'
 import { Submitter } from '../submission'
 import { BUG_STATUS_KEYS, bugFaults, bugListQuery, fieldMax, hasBugFilters, NO_BUG_FILTERS, type BugFilters } from './bugs-model'
 import { testsProblem, type TestsProblem } from './errors'
-import { faultOf } from './model'
+import { faultOf, readAsLong } from './model'
 import { AREA, FIELD, FieldFault, LABEL, ResultBadge, TestsProblemNotice } from './parts'
 
 const SEARCH_SETTLE_MS = 300
@@ -67,7 +67,7 @@ export const EMPTY_BUGS: BugsList = { status: 'loading', items: [], next: null, 
 
 /**
  * The bugs of a project (or of a run or an execution) with the filters: read again when the filters change (a search
- * after the typing settles) and on `reload`. An answer that comes after a newer read is dropped.
+ * after the typing settles) and on `reload` (as many as are shown, so that nobody is taken back to the first page). An answer that comes after a newer read is dropped.
  */
 export function useBugList({ client, orgId, projectId, filters, scope = {}, enabled = true }: { client: SpecsClient; orgId: string; projectId: string; filters: BugFilters; scope?: { run?: string; execution?: string }; enabled?: boolean }) {
   const [list, setList] = useState<BugsList>(EMPTY_BUGS)
@@ -85,13 +85,13 @@ export function useBugList({ client, orgId, projectId, filters, scope = {}, enab
   const execution = scope.execution
 
   const load = useCallback(
-    async (f: BugFilters) => {
+    async (f: BugFilters, shown = 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
-        const page = await client.call('specs.testBugs.list', { params: { orgId, projectId }, query: bugListQuery(f, { run, execution }) })
+        const { first, items, next } = await readAsLong(shown, (cursor) => client.call('specs.testBugs.list', { params: { orgId, projectId }, query: bugListQuery(f, { run, execution }, cursor) }))
         if (!alive.current || n !== read.current) return
-        setList({ status: 'ready', items: page.items, next: page.nextCursor, total: page.total, allowed: page.allowed, problem: null, more: false })
+        setList({ status: 'ready', items, next, total: first.total, allowed: first.allowed, problem: null, more: false })
       } catch (error) {
         if (!alive.current || n !== read.current) return
         setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
@@ -121,7 +121,9 @@ export function useBugList({ client, orgId, projectId, filters, scope = {}, enab
     }
   }, [client, execution, list.more, list.next, orgId, projectId, run])
 
-  const reload = useCallback(() => void load(filtersRef.current), [load])
+  const shown = useRef(0)
+  shown.current = list.items.length
+  const reload = useCallback(() => void load(filtersRef.current, shown.current), [load])
   return { list, reload, more }
 }
 

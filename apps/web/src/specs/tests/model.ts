@@ -171,6 +171,27 @@ export function listQuery(f: CaseFilters, cursor?: string | null): Record<string
   }
 }
 
+/** Whether an event of the project can change a list of test cases, runs or bugs: a case, a run, a result or a bug, never the rest of a busy project. */
+export function isTestEvent(event: { verb: string }): boolean {
+  return event.verb.startsWith('specs.test_')
+}
+
+/**
+ * A list as it is now, as long as the one on the screen: its pages are read again until they hold `shown` rows, so that
+ * a change of somebody else does not take a person back to the first page. `first`: the answer of the first page (its totals).
+ */
+export async function readAsLong<Page extends { items: Array<{ id: string }>; nextCursor: string | null }>(shown: number, read: (cursor: string | null) => Promise<Page>): Promise<{ first: Page; items: Page['items']; next: string | null }> {
+  const first = await read(null)
+  const items: Page['items'] = [...first.items]
+  let next = first.nextCursor
+  while (next !== null && items.length < shown) {
+    const page = await read(next)
+    items.push(...page.items.filter((row) => !items.some((x) => x.id === row.id)))
+    next = page.nextCursor
+  }
+  return { first, items, next }
+}
+
 export function hasFilters(f: CaseFilters): boolean {
   return f.q.trim() !== '' || f.status !== null || f.result !== null || f.assignee !== null || f.label !== null || f.workItem !== null || f.criterion !== null || f.noRule || f.rule !== null || f.variant !== null
 }

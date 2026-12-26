@@ -7,7 +7,8 @@
  * - The link leads to `<project>/tests?criterion=<spec>:<id>` through the app's router, by mouse and by keyboard: TST-1.2's
  *   list with the criterion's chip and only the cases that check it.
  * - Typing a new criterion gives it "No test" within a few seconds; typing at the end of a counted one keeps its count
- *   after the new words. The Viewer sees the counts too; the design document has none. axe has no serious violation.
+ *   after the new words. Then the criterion has other words than the test was linked to: "1 test, 1 to check", until
+ *   somebody says on the case's page that it still fits. The Viewer sees the counts too; the design document has none. axe has no serious violation.
  * - With the kill switch `specs.tests` off for the organisation, no count shows; on again, they are back.
  */
 import type { Page } from '@playwright/test'
@@ -157,11 +158,19 @@ test('the count leads to the cases of its criterion, by mouse and by keyboard; t
   await expect(editor.locator('[data-filter-chip="criterion"]')).toContainText(`${slug}:1.2`)
   await expect(editor.locator(`[data-case-row="${wrongCode.key}"]`)).toBeVisible({ timeout: 15_000 })
   await expect(editor.locator('[data-case-row]')).toHaveCount(1)
-  // back: the document again, with its counts; then a click
+  // back: the document again, with its counts. The criterion has other words since the case was linked to it: one to check
   await editor.goBack()
-  await expect(countOf(editor, '1.2')).toHaveText(nTests(1), { timeout: 15_000 })
+  const toCheck = en('specs.tests.criterion.toCheck', { tests: nTests(1), n: 1 })
+  await expect(countOf(editor, '1.2')).toHaveText(toCheck, { timeout: 15_000 })
   await countOf(editor, '1.2').click()
   await expect.poll(() => new URL(editor.url()).pathname + new URL(editor.url()).search).toBe(wanted)
+  // the case says it too; once somebody says that it still fits, nothing is left to check
+  await editor.locator(`[data-case-row="${wrongCode.key}"]`).getByRole('link', { name: wrongCode.key }).click()
+  await expect(editor.locator('[data-case-criterion-changed]')).toContainText(en('specs.tests.page.criterionChanged'), { timeout: 15_000 })
+  await editor.locator('[data-case-criterion-fits]').click()
+  await expect(editor.locator('[data-case-criterion-changed]')).toHaveCount(0)
+  await openDocument(editor, team, target, 'requirements')
+  await expect(countOf(editor, '1.2')).toHaveText(nTests(1), { timeout: 15_000 })
 })
 
 test('with the kill switch specs.tests off no count shows; on again they are back', async ({ browser, specsTeam, consoleGuard }) => {

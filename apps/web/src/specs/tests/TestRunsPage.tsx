@@ -25,14 +25,15 @@ import { platform } from '../../shell/platform'
 import { navigateShell } from '../../shell/router'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useProjectEventsOf } from '../design-docs/links-store'
+import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testRunPath } from '../paths'
 import { testsProblem, type TestsProblem } from './errors'
 import { roleThatCounts, seesLess } from '../permissions'
 import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
-import { testsRights, type TestsRights } from './model'
+import { isTestEvent, readAsLong, testsRights, type TestsRights } from './model'
 import { NewTestRunDialog } from './NewTestRunDialog'
 import { RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
 import { SYSTEM_KEYS, SystemTag } from './run-system'
@@ -227,14 +228,14 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
   const rights = testsRights(list.allowed)
 
   const load = useCallback(
-    async (f: RunFilters) => {
+    async (f: RunFilters, shown = 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
         const at = Date.now()
-        const page = await client.call('specs.testRuns.list', { params: { orgId: org.orgId, projectId: project.id }, query: runListQuery(f, at) as unknown as TestRunListQuery })
+        const { first, items, next } = await readAsLong(shown, (cursor) => client.call('specs.testRuns.list', { params: { orgId: org.orgId, projectId: project.id }, query: runListQuery(f, at, cursor) as unknown as TestRunListQuery }))
         if (n !== read.current) return
-        setList({ status: 'ready', items: page.items, next: page.nextCursor, total: page.total, allowed: page.allowed, problem: null, more: false })
+        setList({ status: 'ready', items, next, total: first.total, allowed: first.allowed, problem: null, more: false })
         setNow(at)
       } catch (error) {
         if (n !== read.current) return
@@ -257,8 +258,8 @@ function RunsController({ org, project, client }: { org: CurrentOrg; project: Sp
     return () => window.removeEventListener('popstate', onPop)
   }, [])
 
-  useProjectEvents(org.orgId, project.id, () => {
-    if (!creating) void load(filters)
+  useProjectEventsOf(org.orgId, project.id, isTestEvent, () => {
+    if (!creating) void load(filters, list.items.length)
   })
 
   async function more() {

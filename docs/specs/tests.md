@@ -74,6 +74,8 @@ last run of a test set is a completed test run here, with a test case for each t
   meanwhile, nothing changes, the case is named and unticked, and **Apply** again does the rest. More than 100 cases
   are changed in groups of 100, each all or nothing: when one is refused, the groups before it stay changed, and the
   others stay ticked. Admins and Owners also delete the ticked cases after a confirmation that says how many.
+- What others change, and the cases that the agent makes beside the list, show by themselves. The list stays as long as it
+  was, and ticked cases stay ticked; the same goes for the lists of runs, of a run's executions and of bugs.
 - **+ Test case** opens the create dialog: title, status, default assignee, labels, description, preconditions and at
   least one step, checked as the API checks them before anything is sent (a double click creates one case). The new
   case's key is shown with a link to it.

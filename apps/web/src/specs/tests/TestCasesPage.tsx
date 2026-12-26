@@ -33,6 +33,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { FlaskConical } from 'lucide-react'
 import { ProjectEmpty } from '../components/ProjectEmpty'
+import { useProjectEventsOf } from '../design-docs/links-store'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { testCasePath } from '../paths'
@@ -41,7 +42,7 @@ import { VariantSelects } from '../variants/fields'
 import { markWords } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
 import { testsProblem, type TestsProblem } from './errors'
-import { bulkInGroups, filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, labelsOfPage, listQuery, NO_FILTERS, parseLabelLine, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
+import { bulkInGroups, filtersOf, filtersSearch, GROUP_KEYS, groupCases, hasFilters, isTestEvent, labelsOfPage, listQuery, NO_FILTERS, parseLabelLine, readAsLong, STATUS_KEYS, testsRights, type CaseFilters, type TestsRights } from './model'
 import { ImportCasesDialog } from './ImportCasesDialog'
 import { NewTestCaseDialog } from './NewTestCaseDialog'
 import { DraftFromRequirementsDialog, type DraftableSpec } from './DraftFromRequirementsDialog'
@@ -510,16 +511,19 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
   }
 
   const load = useCallback(
-    async (f: CaseFilters) => {
+    async (f: CaseFilters, shown = 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
-        const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(f) as unknown as TestCaseListFilters })
+        const { first, items, next } = await readAsLong(shown, async (cursor) => {
+          const page = await client.call('specs.testCases.list', { params: { orgId: org.orgId, projectId: project.id }, query: listQuery(f, cursor) as unknown as TestCaseListFilters })
+          remember(page)
+          return page
+        })
         if (n !== read.current) return
-        remember(page)
-        setList({ status: 'ready', items: page.items, next: page.nextCursor, total: page.total, groups: page.groups, allowed: page.allowed, problem: null, more: false })
+        setList({ status: 'ready', items, next, total: first.total, groups: first.groups, allowed: first.allowed, problem: null, more: false })
         setNow(Date.now())
-        setSelected((current) => new Set([...current].filter((id) => page.items.some((c) => c.id === id))))
+        setSelected((current) => new Set([...current].filter((id) => items.some((c) => c.id === id))))
       } catch (error) {
         if (n !== read.current) return
         setList((current) => ({ ...current, status: 'error', problem: testsProblem(error), more: false }))
@@ -542,6 +546,12 @@ function CasesController({ org, project, client }: { org: CurrentOrg; project: S
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
+
+  // somebody changed a case, or the agent made some beside the list: the same list again, as long as it was. A change of
+  // ticked cases reads it itself, and the question before a delete keeps its number
+  useProjectEventsOf(org.orgId, project.id, isTestEvent, () => {
+    if (!bulkBusy && !deleting) void load(filters, list.items.length)
+  })
 
   async function more() {
     if (!list.next || list.more) return

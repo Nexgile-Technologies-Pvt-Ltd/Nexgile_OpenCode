@@ -38,7 +38,7 @@ import { BugLink, RuleWords } from './RuleOfPoint'
 import { OddityCode, PointsNav, ReliedOnBy, untilKey, UntilText } from './oddity-parts'
 import { AssumptionTexts, DueText, FIELD, PointKindBadge, PointStateBadge, SideCards, useLinkWords, useMembers, type Members, type Place } from './parts'
 
-export type PointsList = { status: 'loading' } | { status: 'error'; error: unknown } | ({ status: 'ready'; loadingMore: boolean; moreError: unknown } & OpenPointList)
+export type PointsList = { status: 'loading' } | { status: 'error'; error: unknown } | ({ status: 'ready'; loadingMore: boolean; moreError: unknown; /** What was asked for, to tell an answer to other filters. */ asked?: PointFilters } & OpenPointList)
 
 export function PointRow({ point, at, now }: { point: OpenPoint; at: Place; now: number }) {
   const { t } = useTranslation()
@@ -165,7 +165,8 @@ const WORDS = {
 export function PointsSection({ list, filters, at, now, mayAdd, view = null, onMore, onRetry }: { list: PointsList; filters: PointFilters; at: Place; now: number; mayAdd: boolean; view?: PointView; onMore(): void; onRetry(): void }) {
   const { t } = useTranslation()
   const words = WORDS[view ?? 'points']
-  if (list.status === 'loading') return <SkeletonRows rows={3} label={t('specs.openPoints.loading')} />
+  // the answer to the filters from before says nothing about these: "none" would be wrong until theirs is here
+  if (list.status === 'loading' || (list.status === 'ready' && list.asked && list.asked !== filters)) return <SkeletonRows rows={3} label={t('specs.openPoints.loading')} />
   if (list.status === 'error') return <SpecsProblemNotice problem={pointProblem(list.error)} onRetry={onRetry} />
   if (list.items.length === 0) {
     const none = countOf(list.counts, 'all') === 0 && !hasPointFilters(filters)
@@ -212,7 +213,7 @@ export function Points({ org, project, client, view = null }: { org: CurrentOrg;
       if (!quiet) setList((now) => (now.status === 'ready' ? now : { status: 'loading' }))
       try {
         const page = await client.call('specs.openPoints.list', { params: { orgId: org.orgId, projectId: project.id }, query: pointListQuery(filters, null, view) })
-        if (mine === reads.current) setList({ status: 'ready', ...page, loadingMore: false, moreError: null })
+        if (mine === reads.current) setList({ status: 'ready', ...page, asked: filters, loadingMore: false, moreError: null })
       } catch (error) {
         // a quiet read that failed leaves the list as it is: the next change or a visit reads it again
         if (mine === reads.current && !quiet) setList({ status: 'error', error })

@@ -54,7 +54,7 @@ import { ExecutionPanel, type Recorded } from './ExecutionPanel'
 import { roleThatCounts, seesLess } from '../permissions'
 import { oneName } from '../variants/model'
 import { useProjectVariants } from '../variants/project-variants'
-import { testsRights, type TestsRights } from './model'
+import { readAsLong, testsRights, type TestsRights } from './model'
 import { AgentMark, ResultBadge, RunCounts, RunStatusBadge, TestsNav, TestsProblemNotice } from './parts'
 import {
   countedResults,
@@ -679,14 +679,14 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   }, [client, org.orgId, project.id, runId])
 
   const loadList = useCallback(
-    async (f: ExecutionFilters) => {
+    async (f: ExecutionFilters, shown = 0) => {
       const n = ++read.current
       setList((current) => ({ ...current, status: 'loading', problem: null }))
       try {
-        const page = await client.call('specs.testRuns.executions', { params: { orgId: org.orgId, runId }, query: executionListQuery(f) as unknown as TestExecutionListQuery })
+        const { first, items, next } = await readAsLong(shown, (cursor) => client.call('specs.testRuns.executions', { params: { orgId: org.orgId, runId }, query: executionListQuery(f, cursor) as unknown as TestExecutionListQuery }))
         if (!alive.current || n !== read.current) return
-        setList({ status: 'ready', items: page.items, next: page.nextCursor, total: page.total, groups: page.groups, mayManage: page.mayManage, problem: null, more: false })
-        setSelected((current) => new Set([...current].filter((id) => page.items.some((e) => e.id === id))))
+        setList({ status: 'ready', items, next, total: first.total, groups: first.groups, mayManage: first.mayManage, problem: null, more: false })
+        setSelected((current) => new Set([...current].filter((id) => items.some((e) => e.id === id))))
       } catch (error) {
         if (!alive.current || n !== read.current) return
         const p = testsProblem(error)
@@ -766,7 +766,7 @@ function RunController({ org, project, runId, client }: { org: CurrentOrg; proje
   const refreshResults = () => {
     void loadRun()
     if (view === 'bugs') bugs.reload()
-    else void loadList(filters)
+    else void loadList(filters, list.items.length)
   }
   const refresh = () => {
     refreshResults()
