@@ -322,6 +322,121 @@ describe('retries', () => {
     })
   })
 
+  describe('a system that takes no more calls for now', () => {
+    const BOOK = (amount = '40.00', more = '') => `- { id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: R-1, amount: "${amount}" }${more} }`
+    /** Takes none until this time. `isAsked`: only these requests are sent away. */
+    const busyFor = (ms: number, real = bank(), isAsked: (request: ActionRequest) => boolean = () => true) => {
+      const at: number[] = []
+      const of: { workflows?: MemoryWorkflows } = {}
+      const now = () => of.workflows!.clock.now().getTime()
+      const gateway: ActionGateway = {
+        act: async (request, signal) => {
+          if (!isAsked(request)) return real.act(request, signal)
+          at.push(now())
+          return now() - at[0]! < ms ? { kind: 'failed', code: 'too_many_calls', message: 'Ledgerly takes no more calls for now.' } : real.act(request, signal)
+        },
+      }
+      return { at, real, now, make: (steps: string, more?: string, options: MemoryWorkflowsOptions = {}) => (of.workflows = make(steps, more, { gateway, ...options })) }
+    }
+
+    test('a read and an action wait and are asked for again, also without "retry". Their pages say until when', async () => {
+      const { at, real, make } = busyFor(20 * 60_000)
+      const workflows = make(`- ${read('one')}\n${BOOK()}`)
+      const waited: Array<number | undefined> = []
+      const { stepWaits } = workflows.journal
+      workflows.journal.stepWaits = (scope, name, until) => {
+        waited.push(until && until.getTime() - workflows.clock.now().getTime())
+        return stepWaits.call(workflows.journal, scope, name, until)
+      }
+      expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+      expect(ends(workflows)).toEqual({ one: 'done', book: 'done' })
+      expect(real.calls).toHaveLength(2)
+      expect(at.length).toBeWithin(20, 50)
+      expect(at.slice(1, 1 + waited.length).map((time, before) => time - at[before]!)).toEqual(waited as number[])
+      for (const [nth, most] of [10_000, 20_000, 40_000, 60_000, 60_000].entries()) expect(waited[nth]).toBeWithin(most / 2, most)
+    })
+
+    test('two that were sent away at the same moment do not come back at the same moment', async () => {
+      const { at, make } = busyFor(1)
+      await make(`- { id: both, title: Both, kind: parallel, branches: [{ id: left, title: Left, steps: [${read('one')}] }, { id: right, title: Right, steps: [${read('two')}] }] }`).run('flow')
+      expect(at).toHaveLength(4)
+      expect([at[1]! - at[0]!, at[3]! - at[2]!]).toEqual([0, expect.any(Number)])
+      expect(at[3]).toBeGreaterThan(at[2]!)
+    })
+
+    test('the attempts that the package allows are still there afterwards', async () => {
+      let calls = 0
+      const { make } = busyFor(10 * 60_000, bank({ one: () => (++calls < 3 ? no('away', 'not_sent')() : (undefined as never)) }))
+      expect(await make(`- ${read('one', ', retry: { attempts: 3, wait: 1s }')}`).run('flow')).toMatchObject({ result: 'done' })
+      expect(calls).toBe(3)
+    })
+
+    test('after an hour the step has failed, and "retry" and "on_failure" say what comes next', async () => {
+      const { at, now, make } = busyFor(2 * HOUR, bank(), ({ requestKey }) => requestKey !== 'other')
+      const workflows = make(BOOK('40.00', `, retry: { attempts: 3, wait: 10s, errors: before_effect }, on_failure: { steps: [${read('other')}], then: continue }`))
+      expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+      expect(ends(workflows)).toEqual({ book: 'failed', other: 'done' })
+      expect(problemOf(workflows, 'book')).toMatchObject({ code: 'too_many_calls' })
+      expect(now() - at[0]!).toBeWithin(HOUR, HOUR + 100_000)
+      // the last two are those of "retry"
+      expect([at.at(-2)! - at.at(-3)!, at.at(-1)! - at.at(-2)!]).toEqual([10_000, 20_000])
+    })
+
+    test('the time of the run is over meanwhile: nothing more begins', async () => {
+      const { at, real, now, make } = busyFor(HOUR)
+      expect(await make(BOOK(), 'deadline: 25m').run('flow')).toMatchObject({ result: 'overdue' })
+      expect(now() - at[0]!).toBe(25 * 60_000)
+      expect(real.calls).toEqual([])
+    })
+
+    test('a person stops the action while it waits: it is asked for again when they let it go on, and the time of the stop does not count', async () => {
+      const { at, real, make } = busyFor(5 * HOUR + 60_000)
+      const stop = { stopId: 'stop-1', covers: 'tool' as const, id: 'book-refund', form: 'pause' as const, allowsReserve: false, reason: 'r', by: 'p', at: '' }
+      let isStopped = true
+      const workflows = make(BOOK(), undefined, { stops: { covering: async () => (at.length === 3 && isStopped ? stop : null) } })
+      const letGoOn = async ({ engine, clock }: MemoryWorkflows) => {
+        if (at.length !== 3) return false
+        await clock.advance(5 * HOUR)
+        expect(at).toHaveLength(3)
+        isStopped = false
+        const name = continueSignal('stop-1', 'book')
+        await engine.signal({ runId: RUN, name, signalId: name, value: null })
+        return true
+      }
+      expect(await workflows.run('flow', {}, letGoOn)).toMatchObject({ result: 'done' })
+      expect(at[3]! - at[2]!).toBeGreaterThanOrEqual(5 * HOUR)
+      expect(real.calls).toHaveLength(1)
+    })
+
+    test('a yes that was given still counts, and nobody is asked twice', async () => {
+      const { real, make } = busyFor(5 * 60_000, bank(), ({ approvalId }) => approvalId !== undefined)
+      const yes = async ({ engine }: MemoryWorkflows) => {
+        const open = real.approvals.find(({ state }) => state === 'open')
+        if (!open) return false
+        real.decide(open.approvalId, 'given')
+        const name = approvalSignal(open.approvalId)
+        await engine.signal({ runId: RUN, name, signalId: name, value: 'given' })
+        return true
+      }
+      expect(await make(BOOK('600.00')).run('flow', {}, yes)).toMatchObject({ result: 'done' })
+      expect(real.approvals).toHaveLength(1)
+      expect(real.calls).toHaveLength(1)
+    })
+
+    test('a restart in the middle changes nothing', async () => {
+      const whole = busyFor(3 * 60_000)
+      await whole.make(BOOK()).run('flow')
+      for (const place of ['before', 'during', 'after'] as const) {
+        const { at, real, make } = busyFor(3 * 60_000)
+        const workflows = make(BOOK())
+        workflows.engine.stopAt(3, place)
+        expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
+        expect(real.calls).toHaveLength(1)
+        expect(new Set(at)).toEqual(new Set(whole.at))
+      }
+    })
+  })
+
   test('a step that is done again after a stop: the run goes on with what stands in its record', async () => {
     let calls = 0
     const functions = async () => ({ kind: 'done' as const, output: ++calls })

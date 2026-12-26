@@ -32,13 +32,13 @@ async function rested(amount = '100.00'): Promise<ActionRequest & { observationI
 const read = (invoiceId: string): ActionRequest => ({ scope, requestKey: `read/${invoiceId}`, tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId }, agentId: 'refund-agent', forPerson: null, observationIds: [] })
 const endsOf = async (request: ActionRequest) => (await w.events(scope.runId)).flatMap((event) => (event.type.startsWith('action.') && event.type !== 'action.asked' && 'requestKey' in event && event.requestKey === request.requestKey ? [event.type] : []))
 
-test('an action is proven not to have happened, and the same request may be made again: also with the yes that a person gave', async () => {
+test('an action is proven not to have happened, and the same request may be made again, also with the yes that a person gave. The record says it once', async () => {
   const small = book(scope)
   w.finance.next = ['is_full', 'is_full']
   expect(await w.gateway.act(small)).toEqual({ ...FULL, kind: 'failed' })
   expect(await w.gateway.act(small)).toEqual({ ...FULL, kind: 'failed' })
   expect(await w.gateway.act(small)).toMatchObject({ kind: 'done' })
-  expect(await endsOf(small)).toEqual(['action.failed', 'action.failed', 'action.done'])
+  expect(await endsOf(small)).toEqual(['action.failed', 'action.done'])
 
   const large = await rested('600.00')
   const waiting = await w.gateway.act(large)
@@ -61,7 +61,8 @@ test('a read has failed and was not refused', async () => {
 test('a second look that the system does not take says nothing about the record: nobody hears that it is gone', async () => {
   const request = await rested()
   w.finance.readsFail = FULL
-  expect(await w.gateway.act(request)).toMatchObject({ kind: 'refused', code: 'unavailable' })
+  // it passes by itself: whoever asks waits, and asks again
+  expect(await w.gateway.act(request)).toEqual({ kind: 'refused', code: 'unavailable', message: `${FULL.message} Nothing was done now. Try it again later.`, isAway: true })
   expect(w.finance.writes).toEqual([])
   w.finance.readsFail = null
   expect(await w.gateway.act(request)).toMatchObject({ kind: 'done' })

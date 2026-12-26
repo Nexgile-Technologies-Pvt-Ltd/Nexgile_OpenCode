@@ -26,7 +26,7 @@
 import { evaluate, evaluateCondition, evaluateTemplate, type ExprValues } from '@nexgile/agent-spec/expr'
 import { durationMs, holdsOn, sentData } from '@nexgile/agent-spec/schema'
 import {
-  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, undoKey,
+  type ActionGateway, type ActionRequest, type ActionResult, type Actor, type Approval, type ApprovalRequest, type Change, type Claim, type Comparison, type ContentAnswer, isUndoKey, type Json, type JsonObject, type LimitUse, notJson, type Principal, recordedProblem, type Refusal, type RunScope, type SourceDocument, type Stop, TOO_MANY_CALLS, undoKey,
 } from '../contracts/index.ts'
 import { NO_PERSON_ACCESS, SETTINGS_AWAY, VERSION_CHANGED } from '../connectors/failure.ts'
 import { notPutBack } from '../content-checks/signs.ts'
@@ -736,6 +736,7 @@ export class Gateway implements ActionGateway {
         if (seen.code === NO_WORKER) await this.worker(p, again, question, true)
         // the system says no, or the area lets nobody of this package use it any more
         if (seen.kind === 'refused' || seen.code === 'no_access') return null
+        if (seen.code === TOO_MANY_CALLS) throw notNow(seen.message)
         throw new Error(`The read "${again.id}" gave no answer: ${seen.code}`)
       },
     })
@@ -798,6 +799,7 @@ export class Gateway implements ActionGateway {
     }
     if (seen.code === NO_PERSON_ACCESS) throw new AccessMissing(connection, reader!)
     if (seen.kind === 'refused' || seen.code === 'no_access') return null
+    if (seen.code === TOO_MANY_CALLS) throw notNow(seen.message)
     throw new Error(`The document was not found out: ${seen.code}`)
   }
 

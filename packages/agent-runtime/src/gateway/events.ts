@@ -3,7 +3,7 @@
  * ledger in the transaction that changes the attempt (`attemptEvents`), so that one is never there without the other; the
  * end of a request without an attempt is written here.
  */
-import { type ActionRequest, type Actor, type Json, type Problem, recordedProblem, type RunEvent, type RunScope } from '../contracts/index.ts'
+import { type ActionRequest, type Actor, type Json, type Problem, recordedProblem, type RunEvent, type RunScope, TOO_MANY_CALLS } from '../contracts/index.ts'
 import type { LedgerAttempt, LedgerOptions } from '../ledger/index.ts'
 import type { StoredRunRecord } from '../record/index.ts'
 import type { AttemptRow, Store } from '../store/index.ts'
@@ -80,6 +80,8 @@ export function endOf(requestKey: string, a: Pick<LedgerAttempt, 'attemptId' | '
 
 /** Names the end of an attempt within its run: written once, whoever writes it. */
 export const endKey = (requestKey: string, attemptId: string, state: string): string => `${requestKey}/${state}/${attemptId}`
+/** While a system takes no more calls, the same request makes an attempt every minute. The record says it once. */
+const busyKey = (requestKey: string): string => `${requestKey}/failed/${TOO_MANY_CALLS}`
 
 /**
  * The `onChange` of the ledger: the beginning and the end of an attempt, and the word of a person who could not tell, are in one transaction
@@ -105,7 +107,7 @@ export function attemptEvents(record: Pick<StoredRunRecord, 'appendIn'>, store: 
     }
     if (what !== 'ended' || saidBy(row.problem) === 'gateway') return
     const event = endOf(row.requestKey, { attemptId: row.id, state: row.state, output: row.output && row.state === 'done' ? await store.load(tx.area, row.output) : null, notes: row.notes, problem: row.problem, settledBy: row.said, note: row.note as Partial<AttemptNote> })
-    if (event) await record.appendIn(tx, { scope, eventKey: endKey(row.requestKey, row.id, row.state), actor: actorOf(row), event })
+    if (event) await record.appendIn(tx, { scope, eventKey: row.problem?.code === TOO_MANY_CALLS ? busyKey(row.requestKey) : endKey(row.requestKey, row.id, row.state), actor: actorOf(row), event })
   }
 }
 

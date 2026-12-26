@@ -7,7 +7,7 @@ import { sizeOf } from '@nexgile/agent-spec/expr'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
 import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
 import { notPutBack } from '../content-checks/signs.ts'
-import { type ActionRequest, approvalSignal, type Json, type JsonObject, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, workerSignal } from '../contracts/index.ts'
+import { type ActionRequest, approvalSignal, busyPauseMs, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { spelled } from '../ledger/key.ts'
 import { startOfDay } from '../ledger/window.ts'
@@ -66,8 +66,10 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
     : { message: 'The read took too long.', again: true }
   let approval: { waiting: string; retries: number } | null = null
   let question: string | null = null
-  for (let round = 0, times = 0; times <= MOST_APPROVALS; round++) {
-    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
+  for (let round = 0, times = 0, busy = 0, busyMs = 0; times <= MOST_APPROVALS; round++) {
+    const mayWait = busyMs < LONGEST_BUSY_MS
+    const pauseMs = busyPauseMs(busy + 1, `${run.scope.runId}/${name.key}`)
+    const act = async (signal: AbortSignal): Promise<{ output: Json; rests: string[] } | { waiting: string; retries: number } | { connects: string } | { worker: string } | { busy: true } | { anew: true } | { readAgain: string[]; over: string[]; message: string; retries: number }> => {
       const { value, rests } = input as Extract<typeof input, { value: unknown }>
       const request: ActionRequest = {
         scope: run.scope, requestKey: name.key, tool, input: value, agentId: null, forPerson: run.start.forPerson, observationIds: [...rests], ...run.seen(rests), ...(approval && { approvalId: approval.waiting }),
@@ -99,6 +101,11 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
           if (result.code === 'unavailable' || result.code === 'stopped') throw new Error(`[${result.code}] ${result.message}`)
           throw new StepProblem(result.code, result.message)
         case 'failed':
+          // That a system takes no more calls for now says nothing about this case. It waits, and that is no failed attempt
+          if (result.code === TOO_MANY_CALLS && mayWait) {
+            await journal.stepWaits(run.scope, name, earlier(frame.deadline, later(run.services.clock.now(), pauseMs)))
+            return { busy: true }
+          }
           throw new StepProblem(result.code, result.message, true)
         case 'unknown':
           throw new StepProblem('action_unknown', `Nobody knows whether it happened. A person has to look (attempt ${result.attemptId}).`)
@@ -111,6 +118,12 @@ async function callSystem(run: WorkflowRun, work: Work<ReadStep | ActionStep>): 
       return { kind: 'done', ...begun.value }
     }
     if ('readAgain' in begun.value) return run.sendBack(work, begun.value)
+    if ('busy' in begun.value) {
+      busy++
+      busyMs += pauseMs
+      await run.ctx.sleepUntil(earlier(frame.deadline, later(run.ctx.now(), pauseMs)))
+      continue
+    }
     if ('worker' in begun.value) {
       // no person is asked, so this may take as many rounds as it needs
       if ((await run.ctx.waitFor(workerSignal(begun.value.worker), untilOf(frame.deadline))).kind === 'deadline') return OVERDUE

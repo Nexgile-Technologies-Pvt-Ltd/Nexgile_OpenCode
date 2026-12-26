@@ -12,8 +12,10 @@ import {
   type ActionRequest,
   type ActionResult,
   approvalSignal,
+  busyPauseMs,
   type DurableContext,
   type Json,
+  LONGEST_BUSY_MS,
   NotNow,
   notNowPauseMs,
   questionSignal,
@@ -29,9 +31,6 @@ import { TOOL_OPTIONS } from './steps.ts'
 /** How often one call may go to a person, for example when the data changed after each approval. */
 const MOST_APPROVALS = 5
 
-/** The pauses after which a system that takes no more calls for now is asked again. Then the model hears of it. */
-const FULL_PAUSES_MS: readonly number[] = [10_000, 30_000, 60_000]
-
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
   | { kind: 'told'; text: string; isError: boolean; receipt: string | null; ms: number; /** Of a search for a decision. */ documents?: SourceDocument[] }
@@ -45,8 +44,8 @@ type SavedAct =
   | { kind: 'stopped'; stopId: string; ms: number }
   /** What the gateway needs for its checks is away. The model hears nothing of it: without what it wanted to read, it would decide with less. */
   | { kind: 'away'; ms: number }
-  /** The same for a system that took no more calls: nothing happened. */
-  | { kind: 'full'; ms: number }
+  /** The same for a system that takes no more calls for now. */
+  | { kind: 'busy'; ms: number }
 
 export interface ToolStepInput {
   ctx: DurableContext
@@ -71,15 +70,17 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
     const roundKey = round === 0 ? key : `${key}/approval-${round}`
     let saved = await act(input, asked, roundKey, false)
     ms += saved.ms
-    for (let wait = 1, away = 0, full = 0; saved.kind === 'stopped' || saved.kind === 'away' || saved.kind === 'full'; wait++) {
+    for (let wait = 1, away = 0, busy = 0, busyMs = 0; saved.kind === 'stopped' || saved.kind === 'away' || saved.kind === 'busy'; wait++) {
       const isStopped = saved.kind === 'stopped'
       if (saved.kind === 'stopped') await untilContinued(ctx, saved.stopId, key, until)
       else {
-        const next = new Date(ctx.now().getTime() + (saved.kind === 'full' ? FULL_PAUSES_MS[full++]! : notNowPauseMs(++away)))
+        const pauseMs = saved.kind === 'busy' ? busyPauseMs(++busy, `${request.scope.runId}/${key}`) : notNowPauseMs(++away)
+        if (saved.kind === 'busy') busyMs += pauseMs
+        const next = new Date(ctx.now().getTime() + pauseMs)
         await ctx.sleepUntil(until !== null && until < next ? until : next)
       }
-      if (until !== null && ctx.now() >= until) return { kind: 'told', text: `The time of the run was over while ${isStopped ? 'a person had stopped it' : saved.kind === 'full' ? 'the system took no more calls' : 'a check could not be made'}. Nothing happened.`, isError: true, receipt: null, ms }
-      saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : 'away'}-${wait}`, isStopped, full < FULL_PAUSES_MS.length)
+      if (until !== null && ctx.now() >= until) return { kind: 'told', text: `The time of the run was over while ${isStopped ? 'a person had stopped it' : saved.kind === 'busy' ? 'the system took no more calls' : 'a check could not be made'}. Nothing happened.`, isError: true, receipt: null, ms }
+      saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : 'away'}-${wait}`, isStopped, busyMs < LONGEST_BUSY_MS)
       ms += saved.ms
     }
     if (saved.kind === 'needs_worker') {
@@ -126,7 +127,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false }: 
       // An earlier try of this call may have sent it, and a gateway that can check nothing does not know that. "Nothing happened" could be wrong
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new (result.isAway ? NotNow : Error)(`[${result.code}] ${result.message}`)
       if (result.kind === 'refused' && result.isAway) return { kind: 'away', ms: 0 }
-      if (result.kind === 'failed' && result.code === TOO_MANY_CALLS && mayWait) return { kind: 'full', ms }
+      if (result.kind === 'failed' && result.code === TOO_MANY_CALLS && mayWait) return { kind: 'busy', ms }
       const stop = result.kind === 'refused' && result.code === 'stopped' ? await holding() : null
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
       if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access' || result.kind === 'needs_worker') return { ...result, ms }

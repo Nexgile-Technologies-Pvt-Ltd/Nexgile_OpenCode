@@ -892,16 +892,21 @@ describe('a system that takes no more calls for now', () => {
     return { result, asked, sleeps: parts.ctx.sleeps, told: model.requests[1]?.messages.at(-1), took: parts.ctx.now().getTime() - begun }
   }
 
-  test.each(['get-invoice', 'book-refund'] as const)('%s is asked for again after a pause, and the model hears nothing of it', async (tool) => {
-    expect(await heard(tool, 2)).toMatchObject({ result: { kind: 'done', use: { modelCalls: 2, toolCalls: 1 } }, asked: 3, sleeps: [10_000, 30_000], told: { role: 'tool', isError: false, text: expect.stringContaining('booked') } })
+  test.each(['get-invoice', 'book-refund'] as const)('%s is asked for again after longer and longer pauses, and the model hears nothing of it', async (tool) => {
+    const { sleeps, ...rest } = await heard(tool, 7)
+    expect(rest).toMatchObject({ result: { kind: 'done', use: { modelCalls: 2, toolCalls: 1 } }, asked: 8, told: { role: 'tool', isError: false, text: expect.stringContaining('booked') } })
+    for (const [at, most] of [10_000, 20_000, 40_000, 60_000, 60_000, 60_000, 60_000].entries()) expect(sleeps[at]).toBeWithin(most / 2, most)
   })
 
-  test('after 100 seconds the model hears it, and that nothing happened', async () => {
-    expect(await heard('get-invoice', 9)).toMatchObject({ result: { kind: 'done' }, asked: 4, sleeps: [10_000, 30_000, 60_000], told: { isError: true, text: expect.stringMatching(/^Failed \(too_many_calls\)\. Nothing happened\./) } })
+  test('after an hour the model hears it, and that nothing happened', async () => {
+    const { took, asked, ...rest } = await heard('get-invoice', Infinity)
+    expect(rest).toMatchObject({ result: { kind: 'done' }, told: { isError: true, text: expect.stringMatching(/^Failed \(too_many_calls\)\. Nothing happened\./) } })
+    expect(took).toBeWithin(3_600_000, 3_660_000)
+    expect(asked).toBeWithin(60, 120)
   })
 
   test('the time of the run is over meanwhile: the step ends then', async () => {
-    expect(await heard('get-invoice', 9, 25_000)).toMatchObject({ result: { kind: 'failed', code: 'overdue' }, asked: 2, sleeps: [10_000, 15_000], took: 25_000 })
+    expect(await heard('get-invoice', Infinity, 25_000)).toMatchObject({ result: { kind: 'failed', code: 'overdue' }, took: 25_000 })
   })
 })
 
