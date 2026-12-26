@@ -47,6 +47,13 @@ describe('sheetToXlsxSpec', () => {
     expect((budget.cells as Record<string, unknown>).C2).toEqual({ value: '2026-11-19', type: 'date' })
   })
 
+  it('writes a formula nobody can read as text, so that Excel opens the file', () => {
+    const f = (formula: string) => sheetToXlsxSpec({ sheets: [{ name: 'S', cells: { A1: { f: formula } } }] }).sheets[0]!.cells as Record<string, unknown>
+    for (const broken of ['SUM(B2:B4', 'A1)', '"open', 'A1+', '']) expect(f(broken).A1).toEqual({ value: `=${broken}`, type: 'text' })
+    // A function or a form this engine does not know may be one Excel knows
+    for (const kept of ['SUM(B2:B4)', 'NOSUCH(1)', 'SUM({1,2,3})', "'My sheet'!A1", '"a)"&A1', '50%']) expect(f(kept).A1).toEqual({ value: `=${kept}`, type: 'formula' })
+  })
+
   it.skipIf(!hasTools)('xlsx_tool.py writes a workbook that reopens with formulas intact', () => {
     const dir = mkdtempSync(join(tmpdir(), 'sheet-xlsx-'))
     const specPath = join(dir, 'spec.json')

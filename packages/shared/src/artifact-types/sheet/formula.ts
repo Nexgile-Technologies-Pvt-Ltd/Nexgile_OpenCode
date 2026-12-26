@@ -281,6 +281,24 @@ export interface FormulaSheet {
 export type ComputedSheet = Map<string, CellValue>
 
 /**
+ * True for a formula no spreadsheet program can read: a bracket or a quotation mark is not closed,
+ * or something is missing at its end. A formula only this engine does not know is not one of them.
+ */
+export function isBrokenFormula(formula: string): boolean {
+  if (!(parseFormula(formula) instanceof ParseError)) return false
+  let open = 0
+  let quote = ''
+  for (const ch of formula) {
+    if (quote) {
+      if (ch === quote) quote = ''
+    } else if (ch === '"' || ch === "'") quote = ch
+    else if (ch === '(') open++
+    else if (ch === ')' && --open < 0) return true
+  }
+  return quote !== '' || open > 0 || /^\s*$|[-+*/^&=<>,;:(]\s*$/.test(formula)
+}
+
+/**
  * Computes every formula cell in every sheet. Returns, per sheet name, the value of each
  * cell that has one (plain values copied, formulas evaluated). Circular references
  * evaluate to #CIRC! for every cell on the cycle.

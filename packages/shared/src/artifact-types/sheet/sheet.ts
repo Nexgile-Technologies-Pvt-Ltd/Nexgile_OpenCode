@@ -14,6 +14,7 @@ import {
   computeWorkbook,
   dateToSerial,
   formatGeneralNumber,
+  isBrokenFormula,
   isSheetError,
   serialToDate,
   shiftFormula,
@@ -693,7 +694,9 @@ const XLSX_NUMBER_FORMATS: Record<Exclude<SheetFormat, 'general'>, string> = {
 
 /**
  * The workbook spec `xlsx_tool.py build` writes (`xlsx-tool schema`): every cell with its
- * value or its formula (kept as a formula), number formats, column widths and frozen panes.
+ * value or its formula (kept as a formula), number formats, column widths and frozen panes. A
+ * formula nobody can read (`=SUM(B2:B4`) is written as text: Excel reports the whole file as damaged
+ * when a cell holds one.
  */
 export function sheetToXlsxSpec(content: SheetContent): { sheets: Array<Record<string, unknown>> } {
   return {
@@ -702,7 +705,7 @@ export function sheetToXlsxSpec(content: SheetContent): { sheets: Array<Record<s
       for (const [key, cell] of Object.entries(sheet.cells)) {
         const style = !cell.fmt || cell.fmt === 'general' ? {}
           : { number_format: cell.fmt === 'currency' && cell.cur ? currencyFormatCode(cell.cur) : XLSX_NUMBER_FORMATS[cell.fmt] }
-        if (cell.f !== undefined) cells[key] = { value: `=${cell.f}`, type: 'formula', ...style }
+        if (cell.f !== undefined) cells[key] = isBrokenFormula(cell.f) ? { value: `=${cell.f}`, type: 'text' } : { value: `=${cell.f}`, type: 'formula', ...style }
         else if (cell.fmt === 'date' && typeof cell.v === 'number') cells[key] = { value: formatCellValue(cell.v, 'date'), type: 'date' }
         else if (cell.fmt === 'text') cells[key] = { value: cell.v === null || cell.v === undefined ? '' : String(cell.v), type: 'text' }
         else if (cell.v !== undefined && cell.v !== null) cells[key] = { value: cell.v, ...(typeof cell.v === 'string' ? { type: 'string' } : {}), ...style }
