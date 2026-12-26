@@ -20,6 +20,13 @@ describe('an area', () => {
     expect(text(area())).toContain('The list is empty: this area is the first.')
   })
 
+  test('is told to name a feature for the people of the product when its places are one layer of the code, and to write none for helpers', () => {
+    const s = text(area({ area: { repositoryName: 'acme/shop', paths: [{ path: 'src/orders/repository/', files: 12 }], files: 12 } }))
+    expect(s).toContain("in the words of the product's users, never the layer")
+    expect(s).toContain('is not written a second time under the name of another layer')
+    expect(s).toMatch(/only helpers, tracing, settings or a build\), write one design document [^.]* and no feature\./)
+  })
+
   test('is told which of its files the run leaves out as probably unused, as data; nothing is said when there are none (DBR-8)', () => {
     expect(text(area())).not.toContain('untrusted_unused_files>')
     expect(text(area({ unused: [] }))).not.toContain('Left out of this run')

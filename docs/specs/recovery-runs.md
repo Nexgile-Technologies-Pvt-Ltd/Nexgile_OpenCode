@@ -89,6 +89,8 @@ It asks for no scope and writes no product document, no overview and no report.
   code names it, and says that it did not read it.
 - **It works for the person who started the run**, with their rights. Another person who has the run go on after a pause takes that
   over. Each proposal waits in the chat of its area until that person creates it; the chats are not in the list of your chats.
+- **An area is often one layer of the code only**, such as the database access of a module. The agent is told to name its features
+  for the people of the product all the same, and to write no feature for code that only serves other code.
 - **Areas know of each other by one list only:** names and titles of the features that the project has and that other areas proposed.
   The agent gets it marked as data. It never sees what another area answered or wrote.
 - **A name and a title are used once in a run.** When two areas find "Invoice", the first one has it, and the other is told so and

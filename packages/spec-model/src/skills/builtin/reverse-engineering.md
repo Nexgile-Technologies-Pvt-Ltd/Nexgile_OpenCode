@@ -2,7 +2,7 @@
 name: reverse-engineering
 description: "Use when the person asks to write the project's documents from its existing code, to reverse engineer the product or one area of it, or to carry on such a run (continue reverse engineering): checks that the code is indexed, asks cooperative, autonomous or prototype (code nobody works with yet, which goes on with the skill prototype-to-product), agrees the scope (one area a run, what earlier runs cover) and the feature tree, proposes the steering documents, one feature and one design document per feature, linked to the code, a sheet for each outside system the code calls and an overview of the links between several repositories, and ends with a report note."
 category: general
-version: 33
+version: 34
 ---
 
 # Reverse engineering
@@ -88,6 +88,8 @@ From the areas, write the features as a tree: what the product does, in the word
 - **its title**, in those words ("Billing and plans");
 - **its name**: the name its feature document will have, the title's words in lower case with dashes (`billing-and-plans`), at most 50 characters. This name is the feature's from now on: the tree is saved under it, its feature document is proposed under it, its design document is `<name>-design`, and a child's `parent` is its parent's name. Never shorten it or choose another one later, in this answer or a later one: a feature whose documents have other names counts as not written;
 - **its paths**: the files and folders that implement it, in every repository that holds a part of it. In a project with more than one connected repository, write each path behind its repository's full name and two slashes, as a link names it: `acme/api//src/billing`.
+
+**A title names what people do or what the product keeps for them, never how the code is built.** Somebody who has never seen the code must know from the title alone what is meant. So no title and no name holds the kind of a file or a layer (API, endpoint, controller, repository, schema, migration, seed data, client script, helper, configuration), the name of a library or a protocol (JDBC, REST, Kafka, Redis), or a short name of a module that nothing explains. When an area is only one layer of something, the title says what that layer is about: "Banks, funds and financial years", not "EGF master JDBC repositories"; "Import of old complaints", not "Legacy complaint migration script". Two layers of one thing (its tables, its services, its screens) are one feature with all their paths, never one for each. Code that only serves other code (logging, tracing, a cache, shared helpers, a build) is no feature: it gets one design document, whose title may be technical, and no feature document.
 
 **Names in another language.** Before you write the tree, look at the names and the comments in the area's files. When they are in another language than the project's documents (`KUNDNR` and `BERECHNE-ZUSCHLAG`, or comments in Japanese), a reader must find "customer number" in the documents, and whoever goes to the code must find `KUNDNR`:
 

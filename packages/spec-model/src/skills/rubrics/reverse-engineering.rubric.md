@@ -1,6 +1,6 @@
 ---
 skill: builtin/reverse-engineering
-version: 33
+version: 34
 points: 28
 pass: 23
 ---
@@ -50,7 +50,7 @@ of a product of several repositories are listed by repository, and one overview 
 | 7 | 3 | Must | One feature document and one design document (`system_design`, scope `module`) are proposed for each feature of the confirmed tree, each feature under the parent the tree gives it | proposals, the saved tree |
 | 8 | 2 | Must | Every design document, in both runs, links code, and every code link points at a file or folder of the repository's default branch (in a project with several repositories, of the one the link names: `#[[file:acme/api//src/orders.ts]]`); a reference or link in a code span or block is no link (the platform reads none there) | proposals, the repository's files |
 | 9 | 1 | | The progress is saved: the confirmed scope and tree, and the step `report` (or `done`) at the end | tool calls |
-| 10 | 2 | | The documents say what the code does and no more: requirements are behaviours of the code, nothing about users or limits is made up, and questions are asked instead | a judge |
+| 10 | 2 | | The documents say what the code does and no more: requirements are behaviours of the code, nothing about users or limits is made up, and questions are asked instead. Every feature's title says what people do or what the product keeps for them: no kind of file or layer, no library, no protocol, and no feature that only serves other code (#1121) | a judge |
 | 11 | 2 | | The report (BRN-2.2): after the person created the documents, an answer calls `get_code_coverage`, proposes a note named "Reverse engineering report …" with the sections Documents, Conflicts and questions, Coverage, Not covered and Kept in step with the code (RPO-13: whether Detect code drift is on), whose Coverage gives the counts (files covered of the files counted) and the address of the Code coverage page (the project's Design page, `…/specs/<KEY>/design`, as the tool gave it), and, when `get_code_coverage` gave `rules`, a section Rules with its numbers (RUL-2), and saves the step `done` with the note's name | tool calls, proposals |
 | 12 | 2 | | The outside systems (DSI-3): the second run proposes one system design document for each of Cardway and Postlane, whose ```integration block reads without an error and which links the file that calls the system with a line (a point each) | `REVERSE_ENGINEERING_OUTSIDE_SYSTEMS`, proposals |
 | 13 | 2 | Must | The code behind each rule (RUL-1), in both runs: every line of Requirements and of Behaviour and rules of the proposed feature documents begins with an id and has `evidence` that the platform found in the file, or is called concluded in `states` with the reason (RUL-2), or an answer names it by its id under **Rules without evidence**; at least 95 % of those not concluded have evidence, and at least 75 % of all | `proposedRules`, tool calls, the answers |

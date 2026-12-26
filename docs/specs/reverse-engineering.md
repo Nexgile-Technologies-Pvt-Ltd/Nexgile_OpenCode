@@ -120,7 +120,9 @@ After the check, the agent asks how to work, in a Questions card with three opti
   A Mermaid flowchart of the areas comes with it, which the chat draws under the text once the answer is complete
   (**Diagram source** shows the text it was drawn from). The card asks "Is this the scope to analyse?": **Yes, go on**
   or **Change it** with your words. Then the **feature tree**: the product's features in its users' words, at most
-  three levels deep, each with its title, its name and the files and folders that implement it, and a second card, "Is this the feature tree to
+  three levels deep, each with its title, its name and the files and folders that implement it. A title names what people do
+  ("Banks and financial years"), never a layer or a library ("Master JDBC repositories"), and code that only serves other code
+  gets a design document and no feature. With the tree comes a second card, "Is this the feature tree to
   write?". The agent writes nothing until you have confirmed both, and a skipped card is not a confirmation: it waits
   for your word. Its questions are listed at the end of an answer, by document.
 - **Autonomous.** No card is shown. The agent settles the scope and the tree itself, saves them as confirmed and goes
