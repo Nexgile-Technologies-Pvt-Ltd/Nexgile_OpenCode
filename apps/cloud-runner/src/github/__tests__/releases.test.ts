@@ -160,7 +160,7 @@ async function settled(releases: ReleaseCheckouts, ref: CodeReleaseRef, chat = C
 }
 
 const compare = (r: Runner, over: Partial<Required<CodeReleaseCompareRequest>> = {}) =>
-  r.releases.compare({ repositoryId: 'shop', from: V4, to: V5, session: CHAT, area: '', paths: [], ...over }, r.root)
+  r.releases.compare({ repositoryId: 'shop', from: V4, to: V5, ofDefault: false, session: CHAT, area: '', paths: [], ...over }, r.root)
 
 describe('opening a release', () => {
   test('its files are those of its commit, in a folder of its own, while the default branch stays as it is', async () => {
@@ -463,6 +463,20 @@ describe('comparing two releases', () => {
     // either folder has it
     expect((await compare(r, { from: V5, to: null, area: 'src/auth' })).files).toHaveLength(1)
     expect((await compare(r, { from: V5, to: null, area: 'src/pages' })).files).toHaveLength(0)
+  })
+
+  test('#1325: a release of the default branch that is newer than the clone is not compared the wrong way round', async () => {
+    const r = await runner()
+    const clone = join(r.root, SHOP)
+    const newest = { type: 'commit' as const, name: git(clone, 'rev-parse', 'HEAD') }
+    await open(r, newest)
+    expect(await compare(r, { from: newest, to: null, ofDefault: true })).toMatchObject({ state: 'compared', total: { files: 0 } })
+    // the clone has not heard of the last push yet
+    git(clone, 'checkout', '--quiet', '--detach', 'HEAD~1')
+    const behind = await compare(r, { from: newest, to: null, ofDefault: true })
+    expect(behind).toEqual({ state: 'behind', from: newest.name, to: git(clone, 'rev-parse', 'HEAD'), files: [], areas: [], total: { folder: '', files: 0, added: 0, removed: 0, changed: 0, renamed: 0 }, hidden: 0, differences: [] })
+    // a release branch may have what the default branch does not have
+    expect((await compare(r, { from: newest, to: null })).state).toBe('compared')
   })
 
   test('says so when one of them is not open for the chat', async () => {

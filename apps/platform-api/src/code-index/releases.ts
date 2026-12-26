@@ -99,12 +99,12 @@ const area = (raw: Partial<Record<keyof CodeReleaseArea, unknown>> | null | unde
 })
 
 /** What differs between two releases that `session` has open (`to` null: the default branch as the workspace reads it). */
-export async function compareReleases(env: Env, at: Omit<ReleaseAt, 'ref'>, ask: Pick<CodeReleaseCompareRequest, 'from' | 'to' | 'area' | 'paths'>): Promise<CodeReleaseCompareResult> {
+export async function compareReleases(env: Env, at: Omit<ReleaseAt, 'ref'>, ask: Pick<CodeReleaseCompareRequest, 'from' | 'to' | 'ofDefault' | 'area' | 'paths'>): Promise<CodeReleaseCompareResult> {
   const request: CodeReleaseCompareRequest = { repositoryId: at.repositoryId, session: at.session, ...ask }
   const answer = await callReading<CodeReleaseCompareResult>(env, { orgId: at.orgId, workspaceId: at.workspaceId }, 'codeRelease:compare', request, { userId: at.userId }, COMPARE_TIMEOUT_MS)
   const list = <T>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : [])
   return {
-    state: answer?.state === 'compared' || answer?.state === 'not_open' ? answer.state : 'failed',
+    state: answer?.state === 'compared' || answer?.state === 'not_open' || answer?.state === 'behind' ? answer.state : 'failed',
     from: commitOf(answer?.from),
     to: commitOf(answer?.to),
     files: list(answer?.files).flatMap((f): CodeReleaseChangedFile[] => (path(f?.path) && CHANGES.includes(f.change) ? [{ path: f.path, change: f.change, ...(path(f.was) ? { was: f.was } : {}), added: count(f.added), removed: count(f.removed) }] : [])).slice(0, CODE_RELEASE_LIMITS.comparedFiles),

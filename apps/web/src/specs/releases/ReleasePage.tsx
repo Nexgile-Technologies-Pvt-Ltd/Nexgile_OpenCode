@@ -113,7 +113,7 @@ export function FrozenBanner({ orgSlug, projectKey, orgId, contents, client }: {
       <dl className="flex min-w-0 flex-wrap gap-x-8 gap-y-2">
         <Fact label={t('specs.releases.view.holds')}>{holds(r)}</Fact>
         {r.date && <Fact label={t('specs.releases.form.date')}><time dateTime={r.date}>{day(r.date)}</time></Fact>}
-        {r.repositories.length > 0 && <Fact label={t('specs.releases.form.code')}>{r.repositories.map((g) => `${g.fullName} ${g.ref}`).join(', ')}</Fact>}
+        {r.repositories.length > 0 && <Fact label={t('specs.releases.form.code')}>{r.repositories.map((g) => (g.commit ? t('specs.releases.view.codeAt', { repository: g.fullName, branch: g.ref, commit: g.commit.slice(0, 7) }) : `${g.fullName} ${g.ref}`)).join(', ')}</Fact>}
       </dl>
       <div className="flex min-w-0 flex-wrap gap-2">
         <ShellLink href={releaseComparePath(orgSlug, projectKey, r.id)} className={SECONDARY_BUTTON_CLASS} data-release-compare="">{t('specs.releases.compare.button')}</ShellLink>

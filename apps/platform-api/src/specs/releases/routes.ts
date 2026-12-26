@@ -25,6 +25,8 @@ import { compareReleaseDocument, compareReleases } from './compare.ts'
 import { readFrozen, releaseContents, releaseDocument, releaseStates } from './contents.ts'
 import { exportRelease } from './export.ts'
 import { createFrozenRelease, freezeRelease, type FreezeEnv } from './freeze.ts'
+import { repoSyncHost } from '../repo-sync/hosts.ts'
+import { keepBranchCommits } from './frozen-commits.ts'
 import { checkScope, cleanScope, readReleasePolicy } from './scope.ts'
 import { createRelease, deleteRelease, listReleases, readRelease, releaseJson, setReleasePolicy, updateRelease, type ReleaseRow, type ReleasesEnv } from './store.ts'
 import { askBeforeSending, askEnv } from '../restricted/ways-out.ts'
@@ -50,6 +52,7 @@ export function freezeEnv(deps: AppDeps): FreezeEnv {
     maxDocumentBytes: deps.config.specs.maxDocumentBytes,
     controlsOn: (orgId, userId) => deps.flags.isEnabled(DEMANDS_FLAG, { orgId, ...(userId ? { userId } : {}) }) && controlsOn(deps.flags, orgId, userId ?? undefined),
     onVersionWritten: (kind) => deps.metrics.specsVersionsWritten.inc({ kind }),
+    keepCommits: (orgId, releaseIds) => keepBranchCommits({ db: deps.db, logger: deps.logger, host: repoSyncHost(deps, 'repository_read') }, orgId, releaseIds),
   }
 }
 
@@ -61,7 +64,7 @@ export function releasesHandlers(deps: AppDeps): Handlers<R> {
     return { release: releaseJson(row), allowed: await allowedReleasesActions(tx, ctx.principal, row.projectId) }
   }
   /** The answer of a freeze, read after its transaction. */
-  const frozen = (ctx: RequestContext, orgId: string, row: ReleaseRow) => deps.db.withOrg(orgId, (tx) => answer(ctx, tx, row), { name: 'specs.releases.answer' })
+  const frozen = (ctx: RequestContext, orgId: string, row: ReleaseRow) => deps.db.withOrg(orgId, async (tx) => answer(ctx, tx, (await readRelease(tx, row.id)) ?? row), { name: 'specs.releases.answer' })
   return {
     'specs.releases.list': {
       authz: { action: 'releases.read', orgFrom: 'params.orgId', resource: releasesProjectResource },

@@ -66,7 +66,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   r.id, r.project_id as "projectId", r.name, r.kind, r.state, r.release_date::text as date, r.note, r.scope, r.counts, r.version,
   r.created_at as "createdAt", r.created_by as "createdBy", ${deciderName(tx, tx.fragment`uc.display_name`, tx.fragment`r.created_by`)} as "createdByName", r.updated_at as "updatedAt",
   r.frozen_at as "frozenAt", r.frozen_by as "frozenBy", ${deciderName(tx, tx.fragment`uf.display_name`, tx.fragment`r.frozen_by`)} as "frozenByName",
-  (select coalesce(jsonb_agg(jsonb_build_object('repositoryId', g.repository_id, 'fullName', g.full_name, 'refType', g.ref_type, 'ref', g.ref) order by g.full_name, g.id), '[]'::jsonb)
+  (select coalesce(jsonb_agg(jsonb_build_object('repositoryId', g.repository_id, 'fullName', g.full_name, 'refType', g.ref_type, 'ref', g.ref, 'commit', g.frozen_commit) order by g.full_name, g.id), '[]'::jsonb)
      from spec_release_repositories g where g.org_id = r.org_id and g.release_id = r.id) as repositories`
 
 const FROM = (tx: OrgTx) => tx.fragment`spec_releases r left join users uc on uc.id = r.created_by left join users uf on uf.id = r.frozen_by`

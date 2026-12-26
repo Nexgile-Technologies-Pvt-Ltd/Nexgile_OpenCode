@@ -29812,13 +29812,25 @@
                                 "ref": {
                                   "type": "string",
                                   "maxLength": 255
+                                },
+                                "commit": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "maxLength": 64
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
                                 }
                               },
                               "required": [
                                 "repositoryId",
                                 "fullName",
                                 "refType",
-                                "ref"
+                                "ref",
+                                "commit"
                               ],
                               "additionalProperties": false
                             }
@@ -35924,13 +35936,25 @@
                               "ref": {
                                 "type": "string",
                                 "maxLength": 255
+                              },
+                              "commit": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
                               "repositoryId",
                               "fullName",
                               "refType",
-                              "ref"
+                              "ref",
+                              "commit"
                             ],
                             "additionalProperties": false
                           }
@@ -37701,13 +37725,25 @@
                               "ref": {
                                 "type": "string",
                                 "maxLength": 255
+                              },
+                              "commit": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "maxLength": 64
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
                               }
                             },
                             "required": [
                               "repositoryId",
                               "fullName",
                               "refType",
-                              "ref"
+                              "ref",
+                              "commit"
                             ],
                             "additionalProperties": false
                           }

@@ -38,8 +38,8 @@ describe('the code of a release (RPO-10)', () => {
   test('a comparison names one release, another or the default branch, and files below the root', () => {
     const from = tag('v4')
     const asked = { repositoryId: 'r1', from, to: null, session }
-    expect(checkCodeReleaseCompareRequest(asked)).toEqual({ ...asked, area: '', paths: [] })
-    expect(checkCodeReleaseCompareRequest({ ...asked, to: tag('v5'), area: 'src/api/', paths: ['a.ts', 'a.ts', 'src/b c.ts'] })).toEqual({ ...asked, to: tag('v5'), area: 'src/api', paths: ['a.ts', 'src/b c.ts'] })
+    expect(checkCodeReleaseCompareRequest(asked)).toEqual({ ...asked, ofDefault: false, area: '', paths: [] })
+    expect(checkCodeReleaseCompareRequest({ ...asked, to: tag('v5'), ofDefault: true, area: 'src/api/', paths: ['a.ts', 'a.ts', 'src/b c.ts'] })).toEqual({ ...asked, to: tag('v5'), ofDefault: true, area: 'src/api', paths: ['a.ts', 'src/b c.ts'] })
     const paths = (...p: unknown[]) => ({ ...asked, paths: p })
     for (const bad of [{ ...asked, to: undefined }, { ...asked, to: 'v5' }, { ...asked, from: undefined }, { ...asked, area: '../x' }, { ...asked, area: 7 }, paths('/etc/passwd'), paths('a/../../b'), paths('a//b'), paths(''), paths('a\nb'), paths(7), paths(...Array.from({ length: CODE_RELEASE_LIMITS.comparedPaths + 1 }, (_, i) => `f${i}`)), { ...asked, paths: 'a' }]) {
       expect(() => checkCodeReleaseCompareRequest(bad)).toThrow(TypeError)

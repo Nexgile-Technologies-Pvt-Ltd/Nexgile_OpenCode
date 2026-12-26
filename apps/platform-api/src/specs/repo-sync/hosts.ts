@@ -24,7 +24,7 @@ import { hostFailureOf } from './host-errors.ts'
 import { readsFilesOf, type ConnectedRepository } from './store.ts'
 
 /** What a client needs of a connected repository. */
-type RepositoryPlace = Pick<ConnectedRepository, 'installationId' | 'gitRepositoryId'> & { provider: string }
+export type RepositoryPlace = Pick<ConnectedRepository, 'installationId' | 'gitRepositoryId'> & { provider: string }
 
 /** GitHub through PLT-05's installation tokens of `permissionSet`, narrowed to the repository, asked per call site and never stored. */
 export function githubHost(deps: AppDeps, permissionSet: PermissionSetName): (orgId: string, repo: Pick<RepositoryPlace, 'installationId' | 'gitRepositoryId'>) => GitHostClient {

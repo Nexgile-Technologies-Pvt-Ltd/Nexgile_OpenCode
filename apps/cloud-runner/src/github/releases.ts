@@ -254,10 +254,10 @@ export class ReleaseCheckouts {
     const from = opened(request.from)
     const to = request.to && opened(request.to)
     const until = !from?.commit ? null : request.to ? (to?.commit ?? null) : await this.commitOfRef(from.clone, 'HEAD')
-    if (!from?.commit || !until) {
-      const nothing = { folder: area, files: 0, added: 0, removed: 0, changed: 0, renamed: 0 }
-      return { state: 'not_open', from: from?.commit ?? null, to: until, files: [], areas: [], total: nothing, hidden: 0, differences: [] }
-    }
+    const none = (state: 'not_open' | 'behind'): CodeReleaseCompareResult => ({ state, from: from?.commit ?? null, to: until, files: [], areas: [], total: { folder: area, files: 0, added: 0, removed: 0, changed: 0, renamed: 0 }, hidden: 0, differences: [] })
+    if (!from?.commit || !until) return none('not_open')
+    // a push that has not reached the clone yet: today's code would be compared the wrong way round
+    if (!request.to && request.ofDefault && until !== from.commit && (await this.opts.git(['-C', from.clone, 'merge-base', '--is-ancestor', until, from.commit], { timeoutMs: LOCAL_TIMEOUT_MS })).code === 0) return none('behind')
     // What is hidden from the agent today, or was in one of the two
     const roots = [from.path, to ? to.path : from.clone, from.clone]
     const checkers = [...new Set(roots)].map(root => ({ root, checker: getAgentIgnoreChecker({ workspaceRootPath, workingDirectory: root }) }))

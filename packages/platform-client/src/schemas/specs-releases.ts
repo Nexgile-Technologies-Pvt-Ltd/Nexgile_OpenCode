@@ -125,6 +125,8 @@ export const ReleaseRepository = z.strictObject({
   fullName: z.string().max(300),
   refType: z.enum(RELEASE_REF_TYPES),
   ref: z.string().max(RELEASE_LIMITS.refChars),
+  /** The commit that a branch had when the release was frozen; null for a tag or a commit, while it is planned, and when the Git host did not say it. */
+  commit: z.string().max(64).nullable(),
 })
 export type ReleaseRepository = z.infer<typeof ReleaseRepository>
 

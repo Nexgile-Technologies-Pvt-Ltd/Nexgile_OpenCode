@@ -138,7 +138,7 @@ describe('choosing the release', () => {
   })
 
   test('the list: today first, each release with what it names, names as text, and a chosen one that is no longer offered', () => {
-    const five = aRelease({ id: uid(5), name: '<b>Five</b>', repositories: [{ repositoryId: uid(1), fullName: 'acme/shop', refType: 'tag', ref: 'v5' }, { repositoryId: uid(2), fullName: 'acme/api', refType: 'tag', ref: 'v5' }] })
+    const five = aRelease({ id: uid(5), name: '<b>Five</b>', repositories: [{ repositoryId: uid(1), fullName: 'acme/shop', refType: 'tag', ref: 'v5', commit: null }, { repositoryId: uid(2), fullName: 'acme/api', refType: 'tag', ref: 'v5', commit: null }] })
     const html = render(<ReleaseCodeSelect label="Code" today="Now" value={uid(8)} chosen={{ id: uid(8), name: 'Old' }} releases={[five]} onChange={() => {}} />)
     expect(html).not.toContain('<b>')
     expect([...html.matchAll(/<option value="([^"]*)"/g)].map((m) => m[1])).toEqual(['', uid(8), uid(5)])

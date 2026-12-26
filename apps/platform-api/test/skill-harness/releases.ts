@@ -71,7 +71,7 @@ export const RELEASE_DIFFERENCES: SkillRunReleases = {
   ],
 }
 
-export const releaseCode = (r: FixtureRelease) => ({ repositoryId: fixtureId('releases', 'repository'), fullName: REPOSITORY, ref: r.ref, name: codeReleaseName(REPOSITORY, r.ref) })
+export const releaseCode = (r: FixtureRelease) => ({ repositoryId: fixtureId('releases', 'repository'), fullName: REPOSITORY, ref: r.ref, branch: null, name: codeReleaseName(REPOSITORY, r.ref) })
 
 /** A unified patch of two texts, by their longest common lines, with three lines around each change. */
 function patchOf(a: string, b: string): { patch: string; added: number; removed: number } {

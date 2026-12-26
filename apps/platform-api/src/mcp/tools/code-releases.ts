@@ -183,7 +183,11 @@ function releaseOutput({ release, code, got }: OpenedWanted): ReleaseOutput {
 }
 
 /** `Release 5` of `acme/shop` (tag `v5.0.3`). */
-const what = ({ release, code }: Wanted) => `The code of ${codeSpan(release.name)} in ${codeSpan(code.fullName)} (${code.ref.type} ${codeSpan(code.ref.name)})`
+const what = ({ release, code }: Wanted) => `The code of ${codeSpan(release.name)} in ${codeSpan(code.fullName)} (${code.ref.type} ${codeSpan(code.ref.type === 'commit' ? code.ref.name.slice(0, 12) : code.ref.name)}${code.branch?.at === 'kept' ? `, which its branch ${codeSpan(code.branch.name)} had when the release was frozen` : ''})`
+
+/** #1325: a frozen release whose branch moved on, and nobody knows from where. Null for every other. Pure. */
+const movedOn = ({ release, code }: Wanted) =>
+  code.branch?.at === 'moving' ? `${codeSpan(release.name)} is frozen, but it names the branch ${codeSpan(code.branch.name)}, and which commit that had on that day is not known: this is the branch as it is today, with everything that was changed since. Say so in your answer, and say that a tag or a commit in a new release keeps the code of its day.` : null
 
 /** How far an opening is, or why it failed, as the agent is told it; null: it is open. */
 function notOpenText(o: OpenedWanted, tool: string): string | null {
@@ -203,6 +207,8 @@ export function openCodeReleaseText(o: OpenedWanted, hits: Hits | null, query: s
   const lines = [
     `${what(o)} is open at commit \`${got.commit?.slice(0, 7) ?? '?'}\`: read it in the folder ${codeSpan(`${CODE_RELEASES_FOLDER}/${code.name}`)} of your working folder. The folder ${codeSpan(code.fullName)} is today's code, not this release's. Say in your answer that you read ${codeSpan(release.name)}, at this commit, and link its files as ${citedAs(code.name)}. A question to the code graph names it in \`repository\`: ${codeSpan(code.name)}; its graph is made at the first question, and until it is ready say that you did not use it when callers matter for the answer.`,
   ]
+  const moved = movedOn(o)
+  if (moved) lines.push(moved)
   if (o.closed) lines.push(`${codeSpan(o.closed)} was closed to make room: open it again when you need it.`)
   if (query !== undefined && hits === null) lines.push('Its code could not be searched: look with your file tools in that folder.')
   if (hits !== null && hits.length === 0) lines.push('None of the words is in its index. The code may use another name for it: try one, or look with your file tools, before you say that the release does not have it.')
@@ -265,7 +271,7 @@ const n = (v: number, one: string) => `${v.toLocaleString('en-US')} ${one}${v ==
 const kinds = (c: CompareOutput['total']) => (['added', 'removed', 'changed', 'renamed'] as const).filter((k) => c[k] > 0).map((k) => `${c[k].toLocaleString('en-US')} ${k}`).join(', ')
 
 /** What the agent is told of a comparison. Pure. */
-export function compareCodeReleasesText(result: CompareOutput, area: string | undefined, asked: readonly string[]): string {
+export function compareCodeReleasesText(result: CompareOutput, area: string | undefined, asked: readonly string[], wanted: readonly Wanted[] = []): string {
   const { from, to, total, files, areas, hidden, differences } = result
   const older = `${codeSpan(from.release.name)} (\`${from.commit?.slice(0, 7)}\`)`
   const newer = to ? `${codeSpan(to.release.name)} (\`${to.commit?.slice(0, 7)}\`)` : `the default branch (\`${result.toCommit?.slice(0, 7)}\`)`
@@ -279,6 +285,7 @@ export function compareCodeReleasesText(result: CompareOutput, area: string | un
     const listed = files.length + areas.reduce((sum, a) => sum + a.files, 0)
     if (listed < total.files) lines.push(`${n(total.files - listed, 'more file')} are not listed: ask with area.`)
   }
+  lines.push(...wanted.flatMap((w) => movedOn(w) ?? []))
   if (hidden > 0) lines.push(`${n(hidden, 'more file')} differ${hidden === 1 ? 's' : ''} and may not be read by you: say so when you say what changed.`)
   for (const d of differences) {
     const fence = fenceFor(d.text)
@@ -331,17 +338,18 @@ export const compareCodeReleasesTool = defineSpecsTool(
     }
     const paths = [...new Set(input.paths ?? [])]
     const { ref: _ref, ...session } = at(place, wanted[0]!.code)
-    const found = await compareReleases({ runnerCalls: deps.app.runnerCalls }, session, { from: wanted[0]!.code.ref, to: wanted[1]?.code.ref ?? null, ...(input.area ? { area: input.area } : {}), ...(paths.length > 0 ? { paths } : {}) }).catch(unreachable)
+    const found = await compareReleases({ runnerCalls: deps.app.runnerCalls }, session, { from: wanted[0]!.code.ref, to: wanted[1]?.code.ref ?? null, ...(wanted[0]!.code.branch ? { ofDefault: true } : {}), ...(input.area ? { area: input.area } : {}), ...(paths.length > 0 ? { paths } : {}) }).catch(unreachable)
     const state = found.state === 'compared' ? 'compared' : found.state === 'not_open' ? 'opening' : 'failed'
     logRead(ctx, place, 'compare', state, started, ...opened)
     if (state === 'opening') return { result: answer(state), text: 'One of the two was closed meanwhile, or the repository is being opened. Call compare_code_releases again.' }
+    if (found.state === 'behind') return { result: answer('failed'), text: `The workspace's copy of the default branch is older than ${codeSpan(from.name)}: newer changes have not reached it yet. So the two were not compared, and what is in the folder ${codeSpan(wanted[0]!.code.fullName)} is not the code of today. Tell the person so, and that it is brought up to date within 15 minutes.` }
     if (state === 'failed') return { result: answer(state), text: `Git could not compare them. ${TELL}` }
     const { folder: _folder, ...total } = found.total
     const files = found.files.map((f) => ({ path: f.path, change: f.change, was: f.was ?? null, added: f.added, removed: f.removed }))
     const repositories = found.differences.length > 0 ? await inOrg(deps, ctx, place.org, 'compare_code_releases', (tx) => projectRepositories(tx, place.projectId)) : null
     const differences = withLinks(repositories?.get(wanted[0]!.code.fullName.toLowerCase()), outputs[0]!.commit, found)
     const result: CompareOutput = { ...answer(state), toCommit: found.to, total, files, areas: found.areas, hidden: found.hidden, differences }
-    return { result, text: compareCodeReleasesText(result, input.area, paths) }
+    return { result, text: compareCodeReleasesText(result, input.area, paths, wanted) }
   },
   { timeoutMs: TIMEOUT_MS },
 )

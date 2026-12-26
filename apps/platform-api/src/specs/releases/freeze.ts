@@ -25,7 +25,8 @@
  *
  * Whatever fails on the way, the transaction rolls back: no version, no row and no state of it stays. A deadlock with
  * another change of several documents (an import, reopened phases) runs the whole transaction again, three times at most.
- * After the commit, the new revisions the versions made go to the materialized-document handlers, as everywhere.
+ * After the commit, the new revisions the versions made go to the materialized-document handlers, as everywhere, and the
+ * commits of the branches that the release names are asked for (frozen-commits.ts).
  */
 import { sqlState, type Db, type OrgTx } from '@nexgile/db'
 import { type CreateReleaseBody, type ReleaseCounts } from '@nexgile/platform-client'
@@ -52,6 +53,8 @@ export interface FreezeEnv extends ReleasesEnv {
   /** SCP-7: the controls of a regulation are on (`specs.controls`), so a release of the whole project holds them. */
   controlsOn?: (orgId: string, userId: string | null) => boolean
   onVersionWritten?: (kind: DocumentVersionKind) => void
+  /** After the commit: keeps the commits of the branches that these releases name (frozen-commits.ts). Never throws. */
+  keepCommits?: (orgId: string, releaseIds: readonly string[]) => Promise<void>
   /** Tests: called inside the transaction, before each round and before the last statement. */
   onStep?: (step: 'round' | 'record' | 'end') => Promise<void>
 }
@@ -91,6 +94,8 @@ export interface Written {
   versions: string[]
   materialized: DocumentMaterialized[]
   kinds: DocumentVersionKind[]
+  /** The releases that became frozen. */
+  releases: string[]
 }
 
 /** Step 1 and 2 of the file comment for the documents not locked yet; false when there was none. */
@@ -294,6 +299,7 @@ export async function freezeInTx(tx: OrgTx, env: FreezeEnv, actor: SpecsChangeAc
     data: { projectId: release.projectId, releaseId: release.id, ...counts, versions_written: written.versions.length },
     meta: actor.meta,
   })
+  written.releases.push(release.id)
   await env.onStep?.('end')
   env.logger.info('Release frozen', { event: 'specs.release.frozen', release_id: release.id, project_id: release.projectId, documents: counts.documents, versions_written: written.versions.length, ms: Math.round(performance.now() - started) })
   return (await readRelease(tx, release.id)) as ReleaseRow
@@ -304,7 +310,7 @@ const RETRIED = new Set(['40P01', '40001'])
 /** Runs a transaction that freezes one release or several (SGN-4.2), again after a deadlock; what it wrote is passed on once it is through. */
 export async function inFreezeTransaction<T>(env: FreezeEnv, actor: SpecsChangeActor, orgId: string, run: (tx: OrgTx, written: Written) => Promise<T>): Promise<T> {
   for (let attempt = 1; ; attempt++) {
-    const written: Written = { versions: [], materialized: [], kinds: [] }
+    const written: Written = { versions: [], materialized: [], kinds: [], releases: [] }
     let row: T
     try {
       row = await env.db.withOrg(orgId, (tx) => run(tx, written), { userId: actor.userId, name: 'specs.releases.freeze' })
@@ -320,6 +326,7 @@ export async function inFreezeTransaction<T>(env: FreezeEnv, actor: SpecsChangeA
     }
     for (const kind of written.kinds) env.onVersionWritten?.(kind)
     for (const m of written.materialized) await runMaterializedHandlers(m, env.logger)
+    await env.keepCommits?.(orgId, written.releases)
     return row
   }
 }

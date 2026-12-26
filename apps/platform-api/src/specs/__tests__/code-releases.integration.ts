@@ -397,7 +397,7 @@ describe('open_code_release', () => {
     const t = await heldTurn(P.editor)
     plan = ['waiting', 'cloning', 'cloning', 'open']
     const place = { turn: { orgId: A, chatId: t.chatId, messageId: t.messageId }, userId: P.editor.userId, workspaceId: project.ws }
-    const wanted = [{ release: { id: r5, name: 'Release 5', state: 'planned' as const, code: [] }, code: { repositoryId: repos[0]!.id, fullName: repos[0]!.fullName, ref: V5, name: five() } }]
+    const wanted = [{ release: { id: r5, name: 'Release 5', state: 'planned' as const, code: [] }, code: { repositoryId: repos[0]!.id, fullName: repos[0]!.fullName, ref: V5, branch: null, name: five() } }]
     const [first] = await openReleases(api.deps, place, wanted, { waitMs: 0, pollMs: 1 })
     expect(first!.got.state).toBe('waiting')
     expect((await answerOf(P.editor, t.chatId, t.messageId)).codeRead!.releases).toEqual([expect.objectContaining({ release: 'Release 5', state: 'opening', step: 'waiting', commit: null })])
@@ -532,6 +532,31 @@ describe('compare_code_releases', () => {
     compare = () => result()
     expect(textOf(await call(t.token, 'compare_code_releases', { from: 'Release 4', to: 'Release 5', area: 'docs' }))).toBe(`Nothing differs below \`docs\` in \`${repos[0]!.fullName}\` between \`Release 4\` (\`4444444\`) and \`Release 5\` (\`5555555\`).`)
     await t.end()
+  })
+
+  test('#1325: a frozen release of the default branch is read at the commit of that day, and says so when nobody knows it', async () => {
+    const [day, asked] = ['9'.repeat(40), [] as CodeReleaseCompareRequest[]]
+    const id = await release('Release 9', [{ repo: repos[0]!, ref: { type: 'branch', name: 'main' } }])
+    await w.t.admin`update spec_releases set state = 'frozen', frozen_at = now(), counts = '{}', specs_root = '.nexgile/specs', steering_root = '.nexgile/steering' where id = ${id}`
+    const t = await heldTurn(P.editor)
+    plan = ['open']
+    onRunner.clear()
+    const moving = textOf(await call(t.token, 'open_code_release', { release: 'Release 9' }))
+    expect(moving).toContain('(branch `main`) is open at commit')
+    expect(moving).toContain('`Release 9` is frozen, but it names the branch `main`, and which commit that had on that day is not known')
+    await w.t.admin`update spec_release_repositories set frozen_commit = ${day} where release_id = ${id}`
+    const kept = textOf(await call(t.token, 'open_code_release', { release: 'Release 9' }))
+    expect(kept).toContain('(commit `999999999999`, which its branch `main` had when the release was frozen) is open')
+    expect(kept).not.toContain('is not known')
+    expect((opensAsked().at(-1)!.args[1] as CodeReleaseRequest).ref).toEqual({ type: 'commit', name: day })
+    // the workspace has not heard of the last push: what it calls today is older than the release
+    compare = (req) => (asked.push(req), result({ state: 'behind', from: day, to: TODAY }))
+    const behind = await call(t.token, 'compare_code_releases', { from: 'Release 9' })
+    expect(asked[0]).toMatchObject({ from: { type: 'commit', name: day }, to: null, ofDefault: true })
+    expect(behind.structuredContent).toMatchObject({ state: 'failed', files: [] })
+    expect(textOf(behind)).toContain("The workspace's copy of the default branch is older than `Release 9`")
+    await t.end()
+    await api.call(P.owner, 'DELETE', `${org()}/spec-releases/${id}`, { reason: 'A test' })
   })
 
   test('the same release twice, two without a repository in common, one that cannot be opened, one closed meanwhile, and Git\'s failure', async () => {

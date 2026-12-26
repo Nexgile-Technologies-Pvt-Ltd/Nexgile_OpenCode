@@ -433,9 +433,9 @@ export const SPEC_TABLE_FILES: Record<string, TableFile> = {
         order by t.id limit ${limit}`,
   },
   spec_release_repositories: {
-    columns: ['id', 'org_id', 'release_id', 'repository_id', 'full_name', 'ref_type', 'ref'],
+    columns: ['id', 'org_id', 'release_id', 'repository_id', 'full_name', 'ref_type', 'ref', 'frozen_commit'],
     page: (tx, after, limit) => tx.named('privacy.export_t_spec_release_repositories')<Row>`
-        select t.id, t.org_id, t.release_id, t.repository_id, t.full_name, t.ref_type, t.ref
+        select t.id, t.org_id, t.release_id, t.repository_id, t.full_name, t.ref_type, t.ref, t.frozen_commit
         from spec_release_repositories t
         where t.org_id = ${tx.orgId}
           and (${afterKey(after)}::uuid is null or t.id > ${afterKey(after)}::uuid)

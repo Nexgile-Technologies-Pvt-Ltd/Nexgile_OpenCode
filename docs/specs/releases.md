@@ -156,8 +156,11 @@ release 5?" is answered from the code of release 5, not from today's, and the an
   fetches the commit and makes its index from the one of the default branch, which reads only the files that differ. The chat shows
   how far it is. Under the answer stands "Read for this answer: the code of release Release 5 in acme/shop, at commit abc1234." Links to its code name the
   release.
-- **A branch moves on.** It is read as it is when somebody asks, also for a frozen release, so that the fixes on `release/5` count. A
-  release that names `main` therefore has the code of today's `main`: name a tag or a commit to keep the code of the day.
+- **A branch moves on.** A freeze therefore asks the Git host for the commit of each branch that the release names, and the release's page
+  shows it. A release that names the repository's **default branch** is read at that commit: what is merged into `main` later is not part of it.
+  Any other branch is one of the release itself and is read as it is when somebody asks, so that the fixes on `release/5` count. When the Git
+  host did not answer at the freeze, and for releases frozen before 26 December 2026, the commit is not known: the default branch is then read
+  as it is, and the agent says so. A tag or a commit always keeps the code of its day.
 - **Compare the code** (on **Compare**) asks for the differences between two releases, or between one and the default branch as it
   is now. The guide [Compare releases](skills.md#compare-releases) reports what a user of the product notices: rules, limits and pages that
   were added, changed or removed, each with the line in both releases. The report is a note in the project's knowledge, which you accept as every

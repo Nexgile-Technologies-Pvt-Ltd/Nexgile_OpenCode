@@ -723,6 +723,10 @@ only for the agent, and indexes it. A search of today's code never enters that f
 - **A repository opened on demand** is opened first, as above.
 - **Comparing** two releases asks Git for the files that differ. More than 300 are told by folder, and the agent asks for one after
   the other; the differences of at most 10 files come in one call, 16,000 characters for each and 48,000 in all, each line with its number.
+- **The default branch of a frozen release** is read at the commit that it had at the freeze (`spec_release_repositories.frozen_commit`,
+  kept by `specs/releases/frozen-commits.ts` within 5 s of the freeze, event `specs.release.commits_kept`).
+- **Compared with today.** While a push has not reached the workspace's clone, its default branch can be older than such a release. The
+  two are then not compared, and the agent says why.
 - **What it refuses.** A branch, tag or commit that the Git host does not have any more is `release_not_found`: the agent says so. The other
   errors are those of the table above.
 

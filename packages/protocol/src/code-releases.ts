@@ -98,6 +98,8 @@ export interface CodeReleaseCompareRequest {
   from: CodeReleaseRef
   /** Null: the commit of the default branch that the workspace reads now. */
   to: CodeReleaseRef | null
+  /** `from` is, or was, the default branch itself: with `to` null it can only be older than that is now. */
+  ofDefault?: boolean
   session: string
   /** Only what is below this folder. */
   area?: string
@@ -121,8 +123,11 @@ export interface CodeReleaseChangedFile {
 export type CodeReleaseArea = { folder: string; files: number } & Record<CodeReleaseChange, number>
 
 export interface CodeReleaseCompareResult {
-  /** `not_open`: the session does not have one of the two open; `failed`: Git could not compare them. */
-  state: 'compared' | 'not_open' | 'failed'
+  /**
+   * `not_open`: the session does not have one of the two open; `behind`: with `to` null and `ofDefault`, the clone
+   * has an older default branch than `from`, so it is not the code of today; `failed`: Git could not compare them.
+   */
+  state: 'compared' | 'not_open' | 'behind' | 'failed'
   from: string | null
   to: string | null
   /** The files of the area that differ; with more than `comparedFiles`, those directly in it, and `areas` has the others. */
@@ -205,7 +210,7 @@ export function checkCodeReleaseCompareRequest(raw: unknown): Required<CodeRelea
   }
   const area = typeof r.area === 'string' ? r.area.replace(/\/+$/, '') : (r.area ?? '')
   if (typeof area !== 'string' || (area !== '' && !isRepositoryPath(area))) throw new TypeError('area is not a folder')
-  return { repositoryId, from, to: r.to && { type: r.to.type, name: r.to.name }, session, area, paths: [...new Set(paths)] }
+  return { repositoryId, from, to: r.to && { type: r.to.type, name: r.to.name }, ofDefault: r.ofDefault === true, session, area, paths: [...new Set(paths)] }
 }
 
 /** A path below a repository's root, as Git writes it. */

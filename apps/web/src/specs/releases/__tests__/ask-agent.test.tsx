@@ -9,7 +9,7 @@ import { release, uid } from './fixtures'
 
 const all = () => true
 const without = (off: FlagKey) => (_org: string, key: FlagKey) => key !== off
-const at = (n: number | null, ref = 'v5'): Release['repositories'][number] => ({ repositoryId: n === null ? null : uid(n), fullName: `acme/r${n ?? 0}`, refType: 'tag', ref })
+const at = (n: number | null, ref = 'v5'): Release['repositories'][number] => ({ repositoryId: n === null ? null : uid(n), fullName: `acme/r${n ?? 0}`, refType: 'tag', ref, commit: null })
 
 describe('asking about a release', () => {
   test('for a release that names code in a repository of the project, while each switch is on', () => {

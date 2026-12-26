@@ -1,7 +1,8 @@
 /**
  * RPO-10: the release a project document describes (`spec_documents.code_release_id`, docs/specs/design-documents.md "A
  * document about a release"). The code links of such a document are checked at the branch, tag or commit the release
- * names in each repository, not at the default branch, so a document about release 5 stays right while `main` moves on:
+ * names in each repository, not at the default branch, so a document about release 5 stays right while `main` moves on
+ * (a frozen release that names `main` itself stands for the commit of that moment, ../releases/frozen-commits.ts):
  *
  * - `releaseOfDocument` is what the link check and the coverage read of it (link-check.ts, coverage.ts).
  * - A push to the default branch checks no such document again; a push to a release's branch or tag does, and so does its
@@ -17,6 +18,7 @@ import { createJobQueue, type Db, type OrgTx } from '@nexgile/db'
 import type { DocumentRelease } from '@nexgile/platform-client'
 import { isCodeReleaseRef, type CodeReleaseRef, type CodeReleaseRefType } from '@nexgile/shared/protocol'
 import { ApiError } from '../../http/errors.ts'
+import { readAt } from '../releases/frozen-commits.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { LINK_CHECK_JOB, LINK_CHECK_MAX_ATTEMPTS } from './link-job.ts'
@@ -35,9 +37,12 @@ export async function documentReleaseOf(tx: OrgTx, documentId: string): Promise<
 
 /** The code a release names, by the project's connection; empty for one that is deleted. */
 export async function releaseRefs(tx: OrgTx, releaseId: string): Promise<Map<string, CodeReleaseRef>> {
+  const at = readAt(tx)
   const rows = await tx.named('specs.design_docs.release_refs')<{ repositoryId: string; type: CodeReleaseRefType; name: string }>`
-    select c.repository_id as "repositoryId", c.ref_type as type, c.ref as name
+    select c.repository_id as "repositoryId", ${at.type} as type, ${at.name} as name
     from spec_release_repositories c join spec_releases r on r.org_id = c.org_id and r.id = c.release_id
+    join spec_project_repositories p on p.org_id = c.org_id and p.id = c.repository_id
+    join repositories g on g.org_id = p.org_id and g.id = p.git_repository_id
     where c.org_id = ${tx.orgId} and c.release_id = ${releaseId} and r.deleted_at is null and c.repository_id is not null`
   return new Map(rows.map(({ repositoryId, ...ref }) => [repositoryId, ref] as const).filter(([, ref]) => isCodeReleaseRef(ref)))
 }
@@ -121,13 +126,15 @@ export async function checkDocumentsOfRelease(tx: OrgTx, releaseId: string, at: 
  * to it or its deletion (`commit` null). Once for each commit it came to.
  */
 export async function checkDocumentsOfRef(tx: OrgTx, o: { gitRepositoryId: string; ref: CodeReleaseRef; commit: string | null; at: Date; delivery: string }): Promise<number> {
+  const at = readAt(tx)
   const rows = await tx.named('specs.design_docs.release_ref_documents')<{ id: string }>`
     select distinct d.id
     from spec_project_repositories p
+    join repositories g on g.org_id = p.org_id and g.id = p.git_repository_id
     join spec_release_repositories c on c.org_id = p.org_id and c.repository_id = p.id
     join spec_releases r on r.org_id = c.org_id and r.id = c.release_id and r.deleted_at is null
     join spec_documents d on d.org_id = r.org_id and d.code_release_id = r.id and d.deleted_at is null
-    where p.org_id = ${tx.orgId} and p.git_repository_id = ${o.gitRepositoryId} and c.ref_type = ${o.ref.type} and c.ref = ${o.ref.name}
+    where p.org_id = ${tx.orgId} and p.git_repository_id = ${o.gitRepositoryId} and ${at.type} = ${o.ref.type} and ${at.name} = ${o.ref.name}
     order by d.id`
   // a branch can be deleted, come back and be deleted again: a deletion is known by its delivery
   await queueChecks(tx, rows.map((r) => r.id), o.at, `ref:${o.commit ?? `gone:${o.delivery}`}`)

@@ -28,8 +28,11 @@ import { createWorkItem } from '../../work-items/service.ts'
 import { createTestCase } from '../../../testing/service.ts'
 import { createTestRun, updateTestExecution } from '../../../testing/runs.ts'
 import { createFrozenRelease, freezeRelease, type FreezeEnv } from '../freeze.ts'
+import { checkDocumentsOfRef, releaseRefs } from '../../design-docs/document-release.ts'
+import { releasesWithCode } from '../code.ts'
+import { keepBranchCommits } from '../frozen-commits.ts'
 import { freezeEnv } from '../routes.ts'
-import { registerReleaseGuard } from '../store.ts'
+import { createRelease, registerReleaseGuard } from '../store.ts'
 
 setDefaultTimeout(120_000)
 
@@ -789,6 +792,48 @@ describe('planning', () => {
     return link
   }
 
+  test('#1325: a freeze keeps the commit of each branch; the default branch is then read there, a release branch as it is', async () => {
+    const p = await project()
+    const about = await feature(p, 'about-five')
+    const [shop, web, slow, tagged] = [await connect(p, 'acme/shop'), await connect(p, 'acme/web'), await connect(p, 'acme/slow'), await connect(p, 'acme/tagged')]
+    await w.t.admin`update repositories set default_branch = 'main' where org_id = ${A} and id in (select git_repository_id from spec_project_repositories where project_id = ${p})`
+    const heads: Record<string, string> = { 'acme/shop main': '1'.repeat(40), 'acme/web release/5': '5'.repeat(40) }
+    const asked: string[] = []
+    const keepCommits = (orgId: string, ids: readonly string[]) =>
+      keepBranchCommits({ db: w.t.db, logger: w.deps.logger, waitMs: 300, host: () => ({ getBranchHead: async (r, branch) => {
+        asked.push(`${r.owner}/${r.name} ${branch}`)
+        if (r.name === 'slow') await Bun.sleep(1_000)
+        return { commitSha: heads[`${r.owner}/${r.name} ${branch}`] ?? 'a'.repeat(40), treeSha: 't' }
+      } }) }, orgId, ids)
+    const planned = await inA((tx) => createRelease(tx, freezeEnv(w.deps), actorOf(P.admin), p, { name: 'Five', kind: 'release', repositories: [
+      { repositoryId: shop, refType: 'branch', ref: 'main' }, { repositoryId: web, refType: 'branch', ref: 'release/5' }, { repositoryId: slow, refType: 'branch', ref: 'main' }, { repositoryId: tagged, refType: 'tag', ref: 'v5' },
+    ] }, { freezing: false }))
+    expect(planned.repositories.map((r) => r.commit)).toEqual([null, null, null, null])
+    const codeOf = async () => Object.fromEntries((await inA((tx) => releasesWithCode(tx, p)))[0]!.code.map((x) => [x.fullName, [x.ref.type, x.ref.name, x.branch?.at ?? null]]))
+    expect((await codeOf())['acme/shop']).toEqual(['branch', 'main', 'now'])
+    const started = performance.now()
+    await freezeRelease(env({ keepCommits }), actorOf(P.admin), A, planned.id, planned.version)
+    // a host that does not answer does not hold up the freeze
+    expect(performance.now() - started).toBeLessThan(5_000)
+    expect(asked.sort()).toEqual(['acme/shop main', 'acme/slow main', 'acme/web release/5'])
+    const seen = ReleaseAnswer.parse((await call(P.viewer, 'GET', releasePath(planned.id))).body).release
+    expect(Object.fromEntries(seen.repositories.map((r) => [r.fullName, r.commit]))).toEqual({ 'acme/shop': '1'.repeat(40), 'acme/slow': null, 'acme/tagged': null, 'acme/web': '5'.repeat(40) })
+    expect(await codeOf()).toEqual({ 'acme/shop': ['commit', '1'.repeat(40), 'kept'], 'acme/slow': ['branch', 'main', 'moving'], 'acme/tagged': ['tag', 'v5', null], 'acme/web': ['branch', 'release/5', null] })
+
+    // a document about the release is checked there too, and a push to the default branch says nothing about it
+    await w.t.admin`update spec_documents set code_release_id = ${planned.id} where id = ${about}`
+    const refs = await inA((tx) => releaseRefs(tx, planned.id))
+    expect([refs.get(shop), refs.get(web), refs.get(slow)]).toEqual([{ type: 'commit', name: '1'.repeat(40) }, { type: 'branch', name: 'release/5' }, { type: 'branch', name: 'main' }])
+    const gitOf = async (id: string) => ((await w.t.admin`select git_repository_id as id from spec_project_repositories where id = ${id}`) as Array<{ id: string }>)[0]!.id
+    const checked = async (id: string, name: string) => { const git = await gitOf(id); return inA((tx) => checkDocumentsOfRef(tx, { gitRepositoryId: git, ref: { type: 'branch', name }, commit: 'b'.repeat(40), at: new Date(), delivery: 'd' })) }
+    expect([await checked(shop, 'main'), await checked(web, 'release/5'), await checked(slow, 'main')]).toEqual([0, 1, 1])
+
+    // asked once: a later push is not taken for the commit of that day
+    heads['acme/shop main'] = '2'.repeat(40)
+    await keepCommits(A, [planned.id])
+    expect((await codeOf())['acme/shop']![1]).toBe('1'.repeat(40))
+  })
+
   test('a planned release changes until it is frozen; each repository names a branch, tag or commit and is remembered when it is disconnected', async () => {
     const p = await project()
     await spec(p, 'Planned')
@@ -818,7 +863,7 @@ describe('planning', () => {
     expect(await roots()).toEqual({ specs_root: 'docs/specs', steering_root: '.nexgile/steering' })
     await w.t.admin`delete from spec_project_repositories where id = ${web}`
     expect(await roots()).toEqual({ specs_root: 'docs/specs', steering_root: '.nexgile/steering' })
-    expect((await call(P.viewer, 'GET', path)).body.release.repositories).toEqual([{ repositoryId: api, fullName: 'acme/api', refType: 'commit', ref: 'abcdef1' }, { repositoryId: null, fullName: 'acme/web', refType: 'tag', ref: 'v2.0' }])
+    expect((await call(P.viewer, 'GET', path)).body.release.repositories).toEqual([{ repositoryId: api, fullName: 'acme/api', refType: 'commit', ref: 'abcdef1', commit: null }, { repositoryId: null, fullName: 'acme/web', refType: 'tag', ref: 'v2.0', commit: null }])
   })
 
   test('names, notes and scopes at their limits', async () => {

@@ -124,7 +124,7 @@ export function contentsFile(of: Described): string {
     ['Frozen at', minute(r.frozenAt)],
     ['Frozen by', r.frozenByName ? words(r.frozenByName) : 'An account that is not there any more'],
     ...(r.date ? [['Date', r.date] as [string, string]] : []),
-    ...r.repositories.map((g): [string, string] => ['Repository', `${words(g.fullName)}, ${g.refType} ${words(g.ref)}`]),
+    ...r.repositories.map((g): [string, string] => ['Repository', `${words(g.fullName)}, ${g.refType} ${words(g.ref)}${g.commit ? ` (commit ${g.commit} when it was frozen)` : ''}`]),
     ['Holds', [counted(counts.documents, 'document'), counted(counts.specs, 'spec'), counted(counts.workItems, 'work item'), counted(counts.testCases, 'test case')].join(', ')],
     ['Open when it was frozen', [counted(counts.pendingSuggestions, 'suggestion'), counted(counts.openPoints, 'open point'), counted(counts.unapprovedPhases, 'phase without approval', 'phases without approval')].join(', ')],
   ]
