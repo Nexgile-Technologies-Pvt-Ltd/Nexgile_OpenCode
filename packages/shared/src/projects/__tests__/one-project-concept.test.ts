@@ -164,6 +164,8 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   const isGuestInvitationKey = (key: string) => key.startsWith('web.notifications.email.guest.invitation_received.');
   // #1123: before the workspace of a Specs project's agent is deleted, the web app names that project
   const isAgentWorkspaceKey = (key: string) => key === 'cloud.workspace.delete.ofProject';
+  // #1113: the usage page splits the agent's jobs by the Specs project they were for; only the web app has the page
+  const isUsageSplitKey = (key: string) => key === 'web.settings.usage.daily.groupProject' || key === 'web.settings.usage.daily.deletedProject';
   // STU-1 (#1402), ADR 0033: a project of Studio holds the versions of business agents; only the web app has the area
   const isStudioKey = (key: string) => key.startsWith('studio.');
   /** A sentence that calls something a project (a cloud provider's "project ID" is that provider's word, not ours). */
@@ -193,7 +195,7 @@ describe('the UI says "project" only for an OpenCode Project (NAM-05)', () => {
   it('no other screen calls something a project', () => {
     const offenders = Object.entries(en)
       .filter(([, value]) => saysProject(value))
-      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isAgentWorkspaceKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key))
+      .filter(([key]) => !isProjectArea(key) && !PROJECT_KEYS.has(key) && !key.startsWith('settings.memory.') && !key.startsWith('settings.threads.') && !isSpecsAreaKey(key) && !isStudioKey(key) && !isAgentWorkspaceKey(key) && !isUsageSplitKey(key) && !isJiraKey(key) && !isFigmaKey(key) && !isChatKey(key) && !isPublishingKey(key) && !isGuestInvitationKey(key) && !isAzureKey(key) && !isBitbucketKey(key) && !isGitLabKey(key))
       .map(([key, value]) => `${key}: ${value}`);
     expect(offenders).toEqual([]);
   });

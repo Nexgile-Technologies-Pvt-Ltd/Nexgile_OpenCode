@@ -70,6 +70,11 @@ export function pageAllowed(def: Pick<OrgSettingsPageDef, 'action' | 'minRole' |
   return roleRank(role) >= roleRank(def.minRole ?? 'viewer')
 }
 
+/** What a page says to somebody whose role may not see it: who can open it, so that nobody asks an admin for an owner's page. */
+export function notAllowedKey(def: Pick<OrgSettingsPageDef, 'action' | 'minRole'>): string {
+  return pageAllowed(def, 'admin') ? 'web.settings.notAllowed' : 'web.settings.notAllowedOwner'
+}
+
 export class OrgSettingsRegistry {
   private readonly pages = new Map<string, OrgSettingsPageDef>()
 

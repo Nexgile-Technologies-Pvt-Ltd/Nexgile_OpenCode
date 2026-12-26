@@ -113,9 +113,15 @@ test('Usage as the owner: the plan, every meter as usage.summary has it, the day
   await expect(page.locator('[data-usage-daily], [data-usage-daily-empty]').first()).toBeVisible()
   const asked = daily.length
   await page.locator('[data-usage-daily-meter]').selectOption('members')
-  await page.locator('[data-usage-daily-group]').selectOption('user')
-  await expect.poll(() => daily.at(-1)?.searchParams.get('groupBy')).toBe('user')
-  expect(daily.at(-1)!.searchParams.get('meter')).toBe('members')
+  // Members are recorded by nothing, so nothing is offered to split them by; the agent's jobs are, by member and project
+  await expect(page.locator('[data-usage-daily-group] option')).toHaveText([en('web.settings.usage.daily.groupNone')])
+  await expect.poll(() => daily.at(-1)?.searchParams.get('meter')).toBe('members')
+  await page.locator('[data-usage-daily-meter]').selectOption('specs.agent_jobs')
+  await page.locator('[data-usage-daily-group]').selectOption('project')
+  await expect.poll(() => daily.at(-1)?.searchParams.get('groupBy')).toBe('project')
+  expect(daily.at(-1)!.searchParams.get('meter')).toBe('specs.agent_jobs')
+  await page.locator('[data-usage-daily-meter]').selectOption('members')
+  await expect(page.locator('[data-usage-daily-group]')).toHaveValue('')
   // An end before the start: said, and nothing sent
   const before = daily.length
   expect(before).toBeGreaterThan(asked)

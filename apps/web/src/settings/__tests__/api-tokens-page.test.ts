@@ -103,6 +103,9 @@ describe('creating a service token', () => {
   test('the limit: 402 quota_exceeded for api_tokens.service.max (with Usage), or the older 409 token_limit', async () => {
     const quota = await create(errorAnswer(402, 'quota_exceeded', { limitKey: 'api_tokens.service.max', limit: 50, used: 50, resetsAt: null }))
     expect(quota.result).toEqual({ key: 'web.settings.apiTokens.error.serviceLimit', values: { max: 50 }, usageLink: true })
+    // A plan without service tokens: there is none to revoke
+    const none = await create(errorAnswer(402, 'quota_exceeded', { limitKey: 'api_tokens.service.max', limit: 0, used: 0, resetsAt: null }))
+    expect(none.result).toEqual({ key: 'web.settings.apiTokens.error.serviceLimitNone', usageLink: true })
     const conflict = await create(errorAnswer(409, 'conflict', { reason: 'token_limit' }))
     expect(conflict.result).toEqual({ key: 'web.settings.apiTokens.error.serviceLimit', values: { max: 50 } })
     const other = await create(errorAnswer(402, 'quota_exceeded', { limitKey: 'members.max', limit: 5 }))

@@ -7,7 +7,7 @@
  *   - the meters of the current or previous period (`usage.summary`): used, limit and a bar with its percent as text,
  *     marked at 80% and 100% (PLT-11's warning levels); below them, once there are any, the knowledge files that stay at
  *     their source, with their bytes there and those of their text here (SRC-11, `storage.usage`);
- *   - the daily view (`usage.daily`): a meter, a range of UTC days (at most 400) and a grouping, as a bar chart of the
+ *   - the daily view (`usage.daily`): a meter, a range of UTC days (at most 400) and a grouping the meter is recorded by, as a bar chart of the
  *     day's totals and a table;
  *   - "Export CSV" (`usage.export` through `client.download`) for the range: `day,meter,dimension,quantity`. A failed
  *     export says why and offers Retry.
@@ -223,8 +223,11 @@ function DailySection() {
   const id = useId()
   const [meter, setMeter] = useState('runner.seconds')
   const [range, setRange] = useState(() => defaultDailyRange(Date.now()))
-  const [group, setGroup] = useState<DailyGroup>('')
+  const [split, setSplit] = useState<DailyGroup>('')
   const [exporting, setExporting] = useState<ExportState>({ status: 'idle' })
+  // The split chosen stays while another meter is looked at that is not recorded by it
+  const groups = dailyGroupsOf(meter, org.personal)
+  const group = groups.includes(split) ? split : ''
   const rangeProblem = dailyRangeProblem(range)
   const query = rangeProblem ? null : { meter, from: range.from, to: range.to }
   const { state, reload } = useLoaded(`daily:${org.orgId}:${group}:${JSON.stringify(query)}`, async () => {
@@ -232,8 +235,8 @@ function DailySection() {
     const params = { orgId: org.orgId }
     const total = platform.call('usage.daily', { params, query: query as never })
     if (!group) return total
-    const [split, all] = await Promise.all([platform.call('usage.daily', { params, query: { ...query, groupBy: group } as never }), total])
-    return withRest(split, all)
+    const [parts, all] = await Promise.all([platform.call('usage.daily', { params, query: { ...query, groupBy: group } as never }), total])
+    return withRest(parts, all)
   })
   const names = useGroupNames(org.orgId, group)
 
@@ -267,7 +270,7 @@ function DailySection() {
   }
 
   const groupName = (key: string) => {
-    const words = groupKeyWords(group, meter, key, names)
+    const words = groupKeyWords(group, key, names)
     return 'text' in words ? words.text : t(words.key, words.values)
   }
 
@@ -290,8 +293,8 @@ function DailySection() {
         </label>
         <label className="flex min-w-0 flex-col gap-1.5 text-label-sm">
           <span className="font-medium">{t('web.settings.usage.daily.groupBy')}</span>
-          <select value={group} onChange={e => setGroup(e.target.value as DailyGroup)} className={FIELD} data-usage-daily-group="">
-            {dailyGroupsOf(org.personal).map(g => <option key={g} value={g}>{t(DAILY_GROUP_KEYS[g])}</option>)}
+          <select value={group} onChange={e => setSplit(e.target.value as DailyGroup)} className={FIELD} data-usage-daily-group="">
+            {groups.map(g => <option key={g} value={g}>{t(DAILY_GROUP_KEYS[g])}</option>)}
           </select>
         </label>
         <PrimaryButton onClick={() => void exportCsv()} aria-disabled={exporting.status === 'running' || !!rangeProblem} className="min-h-9 gap-2" data-usage-export="">
@@ -349,8 +352,8 @@ function DailySection() {
 }
 
 /**
- * Names for a grouping's ids: workspaces (`workspaces.list`, those of the Specs agents too) and members (`orgs.members.list`);
- * null while they are read, when they could not be, and with more workspaces than are read here.
+ * Names for a grouping's ids: workspaces (`workspaces.list`, those of the Specs agents too), members (`orgs.members.list`) and
+ * projects (`specs.projects.list`, the archived ones too; an owner or admin reads every one); null while they are read, when they could not be, and with more workspaces than are read here.
  */
 function useGroupNames(orgId: string, group: DailyGroup): Map<string, string> | null {
   const { state } = useLoaded(`names:${orgId}:${group}`, async () => {
@@ -368,6 +371,15 @@ function useGroupNames(orgId: string, group: DailyGroup): Map<string, string> | 
       }
     } else if (group === 'user') {
       for (const member of await allMembers(orgId)) names.set(member.userId, member.displayName || member.email || member.userId)
+    } else if (group === 'project') {
+      for (const route of ['specs.projects.list', 'specs.projects.listArchived'] as const) {
+        let cursor: string | undefined
+        do {
+          const answer: { items: ReadonlyArray<{ id: string; name: string }>; nextCursor: string | null } = await platform.call(route, { params: { orgId }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
+          for (const project of answer.items) names.set(project.id, project.name)
+          cursor = answer.nextCursor ?? undefined
+        } while (cursor)
+      }
     }
     return names
   })

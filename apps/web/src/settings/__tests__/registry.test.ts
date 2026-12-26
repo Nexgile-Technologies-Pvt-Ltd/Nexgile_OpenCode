@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { ORG_ROLES, PERSONAL_SPACE_BLOCKED_ACTIONS, ROLE_ACTIONS, type OrgRole } from '@nexgile/platform-client'
-import { DEFAULT_PAGE_ORDER, KNOWN_PAGE_ORDER, OrgSettingsRegistry, pageAllowed, pageOrder, PENDING_PAGES, roleRank, settingsPath, type OrgSettingsPageDef } from '../registry'
+import { DEFAULT_PAGE_ORDER, KNOWN_PAGE_ORDER, notAllowedKey, OrgSettingsRegistry, pageAllowed, pageOrder, PENDING_PAGES, roleRank, settingsPath, type OrgSettingsPageDef } from '../registry'
 import { orgSettingsRegistry } from '../pages'
 
 const load = async () => ({ default: () => null })
@@ -100,6 +100,15 @@ describe("the web app's pages (pages/index.ts)", () => {
     expect(ids(orgSettingsRegistry.allowedPages('viewer'))).toEqual(readOnly)
     // ADR 0014: the owner of a personal space sees an owner's pages without Members, Guests (SGN-2.2) and Single sign-on
     expect(ids(orgSettingsRegistry.allowedPages('owner', true))).toEqual(owner.filter(id => !['members', 'guests', 'sso'].includes(id)))
+  })
+
+  test('a page only owners may open sends nobody to an admin, who cannot open it either', () => {
+    const said = (id: string) => (en as Record<string, string>)[notAllowedKey(orgSettingsRegistry.page(id)!)]
+    for (const id of ['billing', 'sso']) {
+      expect(said(id), id).toContain('only an owner can')
+      expect(said(id), id).not.toContain('admin')
+    }
+    for (const id of ['secrets', 'audit', 'guests']) expect(said(id), id).toContain('Ask an owner or admin')
   })
 
   test('docs/cloud/organisation-settings.md: its table has a row for each page, in the order of the menu, and says who sees it', () => {

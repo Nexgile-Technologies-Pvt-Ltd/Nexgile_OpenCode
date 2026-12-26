@@ -645,7 +645,7 @@ webhook's endpoint answered. Runs are kept for 90 days.
 | The person this automation runs as, or its restrictions, do not allow this action | The run-as person's role or the restrictions do not cover the action. | Ask an Admin to change the restrictions, or choose another person. |
 | The person this automation runs as has no cloud workspace that holds a repository of this project | A cloud task runs in a workspace of theirs, as its owner or an editor. | They create a cloud workspace with the repository, or an Admin chooses another person. Five such runs in a row pause the automation. |
 | The thread failed | The cloud task's agent said it could not do the task, or its thread broke off. | Read **What the agent reported** on the run's page, or open the thread. |
-| Your organisation reached its cost limit… | The organisation's agent job or cloud task spending for today was used. | Wait for tomorrow, or ask an organisation Owner about its limits (**Settings → Usage**). |
+| Your organisation reached a limit…, used all of today's agent jobs…, or reached today's cost limit | A limit of the organisation's plan, or the spending for today, was used. The run's page names which one. | Wait until it resets, or ask an organisation Owner about its limits (**Settings → Usage and plan**). |
 | The endpoint refused the webhook (4xx) | The receiver answered with a client error. | Check the receiver and the headers. |
 | The endpoint could not be reached in time | Server errors or timeouts on every retry. | Check that the receiver is up. |
 | The webhook was not sent: its address is not https… | The address or a redirect failed the guard. | Use an https address whose host is in the allowed hosts. |

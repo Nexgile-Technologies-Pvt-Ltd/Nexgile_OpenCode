@@ -367,6 +367,14 @@ export const RUN_ERROR_KEYS: Readonly<Record<(typeof AUTOMATION_RUN_ERROR_CODES)
   chat_deleted: 'specs.automations.runErrors.chatDeleted',
 }
 
+/** The limits that keep a run's job or cloud task from starting, by the key the refusal names. */
+const LIMIT_KEYS: Readonly<Record<string, string>> = {
+  'specs.agent.daily_cost': 'specs.agent.errors.dailyCost',
+  'specs.agent_jobs.daily': 'specs.agent.errors.jobsDaily',
+  'runners.running.max': 'specs.agent.errors.runningLimit',
+  'runner.seconds.monthly': 'specs.agent.errors.runnerTimeLimit',
+}
+
 /** A few codes of SAG-01 and HND-02 people meet often, in a sentence. */
 const WORK_ERROR_KEYS: Readonly<Record<string, string>> = {
   budget_reached: 'specs.automations.runErrors.budgetReached',
@@ -386,8 +394,7 @@ const WORK_ERROR_KEYS: Readonly<Record<string, string>> = {
   phase_approved: 'specs.agent.errors.phaseApproved',
   document_too_large: 'specs.agent.errors.documentTooLarge',
   no_repository: 'specs.agent.errors.noRepository',
-  'specs.agent.daily_cost': 'specs.agent.errors.dailyCost',
-  'specs.agent_jobs.daily': 'specs.agent.errors.jobsDaily',
+  ...LIMIT_KEYS,
 }
 
 const STATE_KEYS = {
@@ -584,7 +591,11 @@ const isAgentJobRun = (run: { agentJobId?: AutomationRun['agentJobId'] }): boole
 
 /** Why a run ended as it did (null for one that succeeded or is going). */
 export function runReasonWords(run: Pick<AutomationRun, 'status' | 'skippedReason' | 'errorCode' | 'webhookStatus'> & { threadRef?: AutomationRun['threadRef']; agentJobId?: AutomationRun['agentJobId'] }): Words | null {
-  if (run.status === 'skipped') return run.skippedReason ? { key: SKIP_REASON_KEYS[run.skippedReason] } : null
+  if (run.status === 'skipped') {
+    // The code of a refused quota is the limit's key: what was used up, and when there is room again
+    if (run.skippedReason === 'quota_exceeded' && run.errorCode && Object.hasOwn(LIMIT_KEYS, run.errorCode)) return { key: LIMIT_KEYS[run.errorCode]! }
+    return run.skippedReason ? { key: SKIP_REASON_KEYS[run.skippedReason] } : null
+  }
   if (run.status !== 'failed' && run.status !== 'canceled') return null
   const code = run.errorCode
   if (!code) return null

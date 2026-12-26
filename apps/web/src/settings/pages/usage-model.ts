@@ -25,10 +25,13 @@ export const METER_KEYS: Readonly<Record<string, string>> = {
 
 /**
  * What a meter's row says under its name, or null: with a limit on the AI cost, that use of the organisation's own keys
- * does not count towards it. Without it a row can read "$1.01 of $1.00: 0%".
+ * does not count towards it (without it a row can read "$1.01 of $1.00: 0%"); with one on the agent's jobs, that the limit
+ * and the percentage are of one day, beside what was used in the whole period ("101 of 60: 81%").
  */
 export function meterNoteKey(m: { meter: string; limit: number | null }): string | null {
-  return m.meter === 'ai.cost_estimate_microusd' && m.limit !== null ? 'web.settings.usage.meter.aiCostOfLimit' : null
+  if (m.limit === null) return null
+  if (m.meter === 'ai.cost_estimate_microusd') return 'web.settings.usage.meter.aiCostOfLimit'
+  return m.meter === 'specs.agent_jobs' ? 'web.settings.usage.meter.specsAgentJobsOfLimit' : null
 }
 
 export const LIMIT_KEYS: Readonly<Record<string, string>> = {
@@ -57,29 +60,46 @@ export function shownInSpace(key: string, personal: boolean): boolean {
 }
 
 /** The groupings the daily view offers (PLT-11's `groupBy`); `''` is the day's total. */
-export const DAILY_GROUPS = ['', 'workspace', 'user', 'resourceClass', 'model'] as const
+export const DAILY_GROUPS = ['', 'workspace', 'user', 'project', 'resourceClass', 'model'] as const
 export type DailyGroup = (typeof DAILY_GROUPS)[number]
 
-/** The groupings a page of this kind of space offers: a personal space has one member, so none by member. */
-export function dailyGroupsOf(personal: boolean): readonly DailyGroup[] {
-  return personal ? DAILY_GROUPS.filter(group => group !== 'user') : DAILY_GROUPS
+const AI_GROUPS = ['workspace', 'user', 'model'] as const satisfies readonly DailyGroup[]
+const SPECS_GROUPS = ['user', 'project'] as const satisfies readonly DailyGroup[]
+
+/**
+ * What each meter is recorded by (platform-api's `METERS[…].rollups`), so what its days can be split by. Another split
+ * would hold one row a day that says "Not recorded", or that the members are "Nobody by name".
+ */
+const METER_GROUPS: Readonly<Record<string, readonly DailyGroup[]>> = {
+  'runner.seconds': ['workspace', 'resourceClass'],
+  'ai.tokens.input': AI_GROUPS,
+  'ai.tokens.output': AI_GROUPS,
+  'ai.tokens.cache_read': AI_GROUPS,
+  'ai.tokens.cache_creation': AI_GROUPS,
+  'ai.cost_estimate_microusd': AI_GROUPS,
+  'specs.agent_jobs': SPECS_GROUPS,
+  'specs.agent_chat_turns': SPECS_GROUPS,
+  // Its projects are the Studio's, which this page does not know by name
+  'studio.assistant_answers': ['user'],
+}
+
+/** The groupings offered for a meter on a page of this kind of space: a personal space has one member, so none by member. */
+export function dailyGroupsOf(meter: string, personal: boolean): readonly DailyGroup[] {
+  return ['', ...(METER_GROUPS[meter] ?? []).filter(group => !(personal && group === 'user'))]
 }
 
 export const DAILY_GROUP_KEYS: Readonly<Record<DailyGroup, string>> = {
   '': 'web.settings.usage.daily.groupNone',
   workspace: 'web.settings.usage.daily.groupWorkspace',
   user: 'web.settings.usage.daily.groupUser',
+  project: 'web.settings.usage.daily.groupProject',
   resourceClass: 'web.settings.usage.daily.groupResourceClass',
   model: 'web.settings.usage.daily.groupModel',
 }
 
-/** The meters that are never recorded with a person: a workspace runs for its team, and storage is the organisation's. */
-const NOT_BY_MEMBER: ReadonlySet<string> = new Set(['runner.seconds', 'storage.bytes', 'members'])
-
-/** What the rest of a split of `meter` says (`REST_KEY`). */
-export function restKeyOf(group: DailyGroup, meter: string): string {
-  if (group !== 'user') return 'web.settings.usage.daily.notRecorded'
-  return NOT_BY_MEMBER.has(meter) ? 'web.settings.usage.daily.notByMember' : 'web.settings.usage.daily.noMember'
+/** What the rest of a split says (`REST_KEY`). A meter that is never recorded with a person is not split by member (`METER_GROUPS`). */
+export function restKeyOf(group: DailyGroup): string {
+  return group === 'user' ? 'web.settings.usage.daily.noMember' : 'web.settings.usage.daily.notRecorded'
 }
 
 /** A UTC day as `YYYY-MM-DD`. */
@@ -135,15 +155,15 @@ export function dailyRows(answer: z.infer<typeof UsageDaily>): DailyRow[] {
 /** The key of what the split does not name: a turn that nobody's message started has no member, for example. */
 export const REST_KEY = ''
 
-const GONE_KEYS: Partial<Record<DailyGroup, string>> = { workspace: 'web.settings.usage.daily.deletedWorkspace', user: 'web.settings.usage.daily.formerMember' }
+const GONE_KEYS: Partial<Record<DailyGroup, string>> = { workspace: 'web.settings.usage.daily.deletedWorkspace', user: 'web.settings.usage.daily.formerMember', project: 'web.settings.usage.daily.deletedProject' }
 
 /**
- * What a row of a split is called. `names` are those of what is there now, null while they are not known: a workspace that
- * was deleted and a member who left are said to be that, with the end of their id to tell two apart.
+ * What a row of a split is called. `names` are those of what is there now, null while they are not known: a workspace or
+ * project that was deleted and a member who left are said to be that, with the end of their id to tell two apart.
  */
-export function groupKeyWords(group: DailyGroup, meter: string, key: string, names: ReadonlyMap<string, string> | null): { text: string } | { key: string; values?: { id: string } } {
+export function groupKeyWords(group: DailyGroup, key: string, names: ReadonlyMap<string, string> | null): { text: string } | { key: string; values?: { id: string } } {
   if (key === 'total') return { key: 'web.settings.usage.daily.total' }
-  if (key === REST_KEY) return { key: restKeyOf(group, meter) }
+  if (key === REST_KEY) return { key: restKeyOf(group) }
   const name = names?.get(key)
   const gone = GONE_KEYS[group]
   return name !== undefined ? { text: name } : names && gone ? { key: gone, values: { id: key.slice(-6) } } : { text: key }

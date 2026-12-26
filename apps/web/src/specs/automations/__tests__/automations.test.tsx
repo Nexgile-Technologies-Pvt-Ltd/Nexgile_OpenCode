@@ -204,6 +204,11 @@ describe('state, status and reasons', () => {
     expect(runReasonWords(run({ status: 'running' }))).toBeNull()
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'loop_guard' })))).toContain('three levels deep')
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'daily_limit' })))).toContain('runs for today')
+    // A quota that is used up says which one; a limit without a sentence of its own is not called a cost limit
+    expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'quota_exceeded', errorCode: 'specs.agent_jobs.daily' })))).toContain("all of today's agent jobs")
+    expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'quota_exceeded', errorCode: 'specs.agent.daily_cost' })))).toContain("today's cost limit")
+    expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'quota_exceeded', errorCode: 'runner.seconds.monthly' })))).toContain('in a month')
+    for (const errorCode of [null, 'storage.bytes.max']) expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'quota_exceeded', errorCode })))).toBe('Not run: your organisation reached a limit for agent jobs or cloud tasks.')
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'no_linked_documents' })))).toBe("Not run: the push changed no file that a document's code links point at.")
     expect(words(runReasonWords(run({ status: 'skipped', skippedReason: 'no_workspace' })))).toBe('Not run: the person this automation runs as has no cloud workspace that holds a repository of this project. The next run works once they have one.')
     expect(words(runReasonWords(run({ status: 'failed', errorCode: 'webhook_rejected', webhookStatus: 500 })))).toBe('The endpoint refused the webhook (500).')

@@ -3,7 +3,7 @@
  * left, under 768 px a page picker above the page; both list the pages the person's role may see
  * (`allowedPages`, in `order`). The page itself loads the first time it shows.
  *
- * - A registered page the role may not see (a direct URL): `web.settings.notAllowed`, never the page.
+ * - A registered page the role may not see (a direct URL): who can open it (`notAllowedKey`), never the page.
  * - A page another issue builds and has not registered yet (`PENDING_PAGES`, for example `usage` for WEB-18): WEB-01's
  *   placeholder naming that issue.
  * - Anything else: the not-found page.
@@ -26,7 +26,7 @@ import { useShellTitle } from '../shell/titles'
 import { ScrollDialogBodyContext } from './components/SettingsDialog'
 import { SettingsColumn, SettingsPageHeading } from './components/SettingsPageHeading'
 import { orgSettingsRegistry } from './pages'
-import { pageAllowed, PENDING_PAGES, settingsPath, type OrgSettingsPageDef } from './registry'
+import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsPath, type OrgSettingsPageDef } from './registry'
 
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
@@ -52,11 +52,11 @@ function pageComponent(def: OrgSettingsPageDef): LazyExoticComponent<ComponentTy
 }
 
 /** A page the person's role may not see. */
-export function NotAllowedPage() {
+export function NotAllowedPage({ def }: { def: OrgSettingsPageDef }) {
   const { t } = useTranslation()
   return (
     <SettingsColumn>
-      <SettingsPageHeading title={t('web.settings.notAllowedTitle')}>{t('web.settings.notAllowed')}</SettingsPageHeading>
+      <SettingsPageHeading title={t('web.settings.notAllowedTitle')}>{t(notAllowedKey(def))}</SettingsPageHeading>
     </SettingsColumn>
   )
 }
@@ -80,7 +80,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
     const Page = pageComponent(def)
     content = <Page />
   } else if (def) {
-    content = <NotAllowedPage />
+    content = <NotAllowedPage def={def} />
   } else if (Object.hasOwn(PENDING_PAGES, pageId)) {
     const pattern = `/o/:orgSlug/settings/${pageId}`
     content = <PlaceholderPage params={params} pattern={pattern} owner={PENDING_PAGES[pageId]!} />

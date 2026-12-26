@@ -135,13 +135,16 @@ After every platform AI-cost event and every 5 minutes (`usage.quota_check`), th
 that has one are compared with use:
 
 - **80% and 100%.** The `quota.warning` notification (PLT-12, category billing) goes to owners and admins once per
-  period, limit and threshold. A `quota_notices` row makes sure two instances crossing at once send one. From 100%,
-  no workspace starts or wakes.
+  period, limit and threshold. A `quota_notices` row makes sure two instances crossing at once send one. Use that
+  passes several at once, after a limit was lowered, is told once, with the last of them. From 100%, no workspace
+  starts or wakes.
 - **100% plus `quota.grace_percent`.** A final notice says when running workspaces will stop: 10 minutes later, so a
   running turn can finish. When the 10 minutes are over, `usage.quota_check` checks again and stops every running
   workspace of the organisation with reason `quota` (PLT-07). Each stop logs `quota_stop` (organisation,
   `limit_name`, workspace ids) and adds to `quota_stops_total`.
 - **Calling a stop off.** A limit raised in the meantime, or use falling back under the grace, calls the stop off.
+  When use passes the grace again later, also after a stop that was carried out, the notice comes again and the stop
+  follows 10 minutes later.
 - **Nothing is deleted** because of a quota.
 
 **`PLATFORM_QUOTA_STOPS=off`** keeps the warnings and the start refusals but never stops a running workspace. A due
@@ -161,10 +164,13 @@ start; no deploy is needed.
   a datetime or an unknown field answers 400 `validation_failed`.
 - **`groupBy`.** It takes `workspace`, `user`, `resourceClass`, `model`, `connectionKind`, `class` or `project`.
   Breakdowns per person are visible only through `usage.read`.
+  **Settings, Usage and plan** offers the splits that the chosen meter is recorded by: runner time by workspace and
+  size, the AI meters by workspace, member and model, the agent's jobs and chat turns by member and project.
   The answer holds only what was recorded with that detail. **Settings, Usage and plan** also shows what is in the day's
   total and in no group ("Nobody by name" for tokens of an answer in Specs, of an automation or of other automatic
-  work; "Not counted for each member" for runner time, storage and members), so the rows add up, and it names the workspace of a project's agent with its project. A workspace that was
-  deleted and a member who left read "Deleted workspace" and "Former member", with the end of their id.
+  work), so the rows add up, and it names the workspace of a project's agent with its project. Runner time, storage and
+  members are never counted for one person, so no split by member is offered for them. A workspace or project that was
+  deleted and a member who left read "Deleted workspace", "Deleted project" and "Former member", with the end of their id.
 - **`used` and `percent`.** A counter's `used` is the period's recorded sum, and its `percent` counts as `quotas.check`
   does. The runner time of the current period has the part that is not recorded yet in both. A gauge's `used` is its value now in the current period (the same
   count its limit uses), and the period's latest recorded day for `previous`. `percent` is for the current period only.

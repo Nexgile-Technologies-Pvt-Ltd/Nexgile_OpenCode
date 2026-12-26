@@ -51,6 +51,7 @@ export function serviceTokenProblem(error: unknown): TokenProblem {
   }
   if (code === 'quota_exceeded' || status === 402) {
     const key = detailString(error, 'limitKey') ?? detailString(error, 'limit')
+    if (key === SERVICE_TOKEN_LIMIT_KEY && detailNumber(error, 'limit') === 0) return { key: 'web.settings.apiTokens.error.serviceLimitNone', usageLink: true }
     if (key === SERVICE_TOKEN_LIMIT_KEY) return { key: 'web.settings.apiTokens.error.serviceLimit', values: { max: detailNumber(error, 'limit') ?? detailNumber(error, 'max') ?? 50 }, usageLink: true }
     return { key: 'web.settings.quotaReached', usageLink: true }
   }

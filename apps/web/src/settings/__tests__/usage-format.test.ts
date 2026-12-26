@@ -4,17 +4,22 @@
  * own minor digits (USD 2, JPY 0, KWD 3), and the daily view's range and rows.
  */
 import { describe, expect, test } from 'bun:test'
+import { join } from 'node:path'
 import { USAGE_METERS } from '@nexgile/platform-client'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { barWidth, currencyDigits, formatBytes, formatDay, formatDuration, formatLimitValue, formatMeterValue, formatMicroUsd, formatPrice, meterLevel } from '../usage-format'
 import { chartValue, DAILY_GROUPS, dailyGroupsOf, dailyRangeProblem, dailyRows, dailyTotals, daysOf, defaultDailyRange, groupKeyWords, LIMIT_KEYS, METER_KEYS, meterNoteKey, REST_KEY, restKeyOf, shownInSpace, usageExportFileName, withRest } from '../pages/usage-model'
 
 const words = en as Record<string, string>
+const { METERS } = (await import(join(import.meta.dir, '../../../../platform-api/src/modules/usage/meters.ts'))) as { METERS: Record<string, { rollups: readonly string[] }> }
 
 test("the AI cost says what counts towards its limit, and only when it has one: use of the organisation's own keys does not", () => {
   expect(words[meterNoteKey({ meter: 'ai.cost_estimate_microusd', limit: 1_000_000 })!]).toContain('Use of your own keys is never limited')
   expect(meterNoteKey({ meter: 'ai.cost_estimate_microusd', limit: null })).toBeNull()
   expect(meterNoteKey({ meter: 'runner.seconds', limit: 360_000 })).toBeNull()
+  // The jobs' limit is a day's, beside what the whole period used
+  expect(words[meterNoteKey({ meter: 'specs.agent_jobs', limit: 60 })!]).toContain('for one day')
+  expect(meterNoteKey({ meter: 'specs.agent_jobs', limit: null })).toBeNull()
 })
 
 describe('formatMeterValue', () => {
@@ -69,9 +74,21 @@ describe('shownInSpace', () => {
     expect(keys.filter(key => !shownInSpace(key, true))).toEqual(['members.max', 'guests.max', 'members'])
   })
 
-  test('the daily view of a personal space offers no split by member; an organisation offers every one', () => {
-    expect(dailyGroupsOf(false)).toEqual([...DAILY_GROUPS])
-    expect(dailyGroupsOf(true)).toEqual(['', 'workspace', 'resourceClass', 'model'])
+  test('the daily view offers the splits a meter is recorded by, and only those; a personal space none by member', () => {
+    const dimension: Record<string, string> = { workspace: 'workspaceId', user: 'userId', project: 'projectId', resourceClass: 'resourceClass', model: 'model' }
+    for (const meter of USAGE_METERS) {
+      const offered = dailyGroupsOf(meter, false)
+      expect(offered[0], meter).toBe('')
+      for (const group of offered.slice(1)) expect(METERS[meter]!.rollups, `${meter} by ${group}`).toContain(dimension[group]!)
+      // What is recorded and has a name here is offered: the Studio's projects are not known on this page
+      const named = METERS[meter]!.rollups.filter(name => Object.values(dimension).includes(name) && !(meter === 'studio.assistant_answers' && name === 'projectId'))
+      expect(offered.slice(1).map(group => dimension[group]!).sort(), meter).toEqual([...named].sort())
+    }
+    expect(new Set(USAGE_METERS.flatMap(meter => dailyGroupsOf(meter, false)))).toEqual(new Set(DAILY_GROUPS))
+    expect(dailyGroupsOf('members', false)).toEqual([''])
+    expect(dailyGroupsOf('storage.bytes', false)).toEqual([''])
+    expect(dailyGroupsOf('ai.cost_estimate_microusd', true)).toEqual(['', 'workspace', 'model'])
+    expect(dailyGroupsOf('specs.agent_jobs', true)).toEqual(['', 'project'])
   })
 })
 
@@ -123,17 +140,18 @@ describe('the daily view', () => {
   test('a row of a split has its name; what is gone is said to be, never as a bare id, and not before the names are known', () => {
     const gone = '01a2a7b0-07ba-7336-944b-e132ce7d427c'
     const names = new Map([['w1', 'Firmware contracts']])
-    expect(groupKeyWords('workspace', 'ai.tokens.input', 'w1', names)).toEqual({ text: 'Firmware contracts' })
-    expect(groupKeyWords('workspace', 'ai.tokens.input', gone, names)).toEqual({ key: 'web.settings.usage.daily.deletedWorkspace', values: { id: '7d427c' } })
-    expect(groupKeyWords('user', 'ai.tokens.input', gone, names)).toEqual({ key: 'web.settings.usage.daily.formerMember', values: { id: '7d427c' } })
-    expect(groupKeyWords('workspace', 'ai.tokens.input', gone, null)).toEqual({ text: gone })
+    expect(groupKeyWords('workspace', 'w1', names)).toEqual({ text: 'Firmware contracts' })
+    expect(groupKeyWords('workspace', gone, names)).toEqual({ key: 'web.settings.usage.daily.deletedWorkspace', values: { id: '7d427c' } })
+    expect(groupKeyWords('user', gone, names)).toEqual({ key: 'web.settings.usage.daily.formerMember', values: { id: '7d427c' } })
+    expect(groupKeyWords('project', gone, names)).toEqual({ key: 'web.settings.usage.daily.deletedProject', values: { id: '7d427c' } })
+    expect(groupKeyWords('workspace', gone, null)).toEqual({ text: gone })
     // a model and a size are their own names
-    expect(groupKeyWords('model', 'ai.tokens.input', 'some-model', names)).toEqual({ text: 'some-model' })
-    expect([groupKeyWords('', 'ai.tokens.input', 'total', null), groupKeyWords('user', 'ai.tokens.input', REST_KEY, names)]).toEqual([{ key: 'web.settings.usage.daily.total' }, { key: 'web.settings.usage.daily.noMember' }])
-    // the time of a workspace, storage and members are never one person's: not "automatic work"
-    expect(['runner.seconds', 'storage.bytes', 'members'].map(meter => groupKeyWords('user', meter, REST_KEY, names))).toEqual(Array(3).fill({ key: 'web.settings.usage.daily.notByMember' }))
-    expect(groupKeyWords('workspace', 'storage.bytes', REST_KEY, names)).toEqual({ key: 'web.settings.usage.daily.notRecorded' })
-    for (const key of ['deletedWorkspace', 'formerMember']) expect((en as Record<string, string>)[`web.settings.usage.daily.${key}`]).toContain('{{id}}')
+    expect(groupKeyWords('model', 'some-model', names)).toEqual({ text: 'some-model' })
+    expect([groupKeyWords('', 'total', null), groupKeyWords('user', REST_KEY, names)]).toEqual([{ key: 'web.settings.usage.daily.total' }, { key: 'web.settings.usage.daily.noMember' }])
+    // the time of a workspace, storage and members are never one person's: they are not split by member at all
+    for (const meter of ['runner.seconds', 'storage.bytes', 'members']) expect(dailyGroupsOf(meter, false)).not.toContain('user')
+    expect(groupKeyWords('workspace', REST_KEY, names)).toEqual({ key: 'web.settings.usage.daily.notRecorded' })
+    for (const key of ['deletedWorkspace', 'deletedProject', 'formerMember']) expect((en as Record<string, string>)[`web.settings.usage.daily.${key}`]).toContain('{{id}}')
   })
 
   const NOW = Date.UTC(2026, 11, 1, 15, 0)
@@ -182,7 +200,7 @@ describe('the daily view', () => {
       ['2026-12-01', 'bob', 3],
     ])
     expect(withRest(split, { series: [] })).toBe(split)
-    expect(DAILY_GROUPS.map(group => words[restKeyOf(group, 'ai.tokens.input')])).toEqual(DAILY_GROUPS.map(group => (group === 'user' ? 'Nobody by name: automatic work and answers in Specs' : 'Not recorded')))
+    expect(DAILY_GROUPS.map(group => words[restKeyOf(group)])).toEqual(DAILY_GROUPS.map(group => (group === 'user' ? 'Nobody by name: automatic work and answers in Specs' : 'Not recorded')))
   })
 
   test('a UTC day reads the same in every time zone; the export\'s file name', () => {
