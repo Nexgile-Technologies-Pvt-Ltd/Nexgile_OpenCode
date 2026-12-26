@@ -16,6 +16,7 @@ import {
   BILLING_STATUS_KEYS,
   checkoutKey,
   checkoutReturnOf,
+  hasSubscription,
   mayChoosePlan,
   pastDueWords,
   pollBilling,
@@ -167,6 +168,8 @@ describe('the return from the provider', () => {
   test('the plan of a cancelled subscription can be bought again before it ends; the current one of a running one cannot', () => {
     const team = { purchasable: true, current: true }
     expect(mayChoosePlan(team, view({ status: 'canceled' }))).toBe(true)
+    // Another plan of a subscription that goes on is taken in the billing portal: a checkout would be refused.
+    expect((['active', 'trialing', 'past_due', 'canceled', 'incomplete', null] as const).map(status => hasSubscription({ status }))).toEqual([true, true, true, false, false, false])
     expect(mayChoosePlan(team, view({ status: 'active' }))).toBe(false)
     expect(mayChoosePlan({ purchasable: true, current: false }, view({ status: 'active' }))).toBe(true)
     expect(mayChoosePlan({ purchasable: false, current: false }, view({ status: 'canceled' }))).toBe(false)

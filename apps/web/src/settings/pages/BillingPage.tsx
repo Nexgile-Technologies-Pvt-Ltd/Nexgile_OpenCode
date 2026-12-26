@@ -41,6 +41,7 @@ import {
   checkoutKey,
   checkoutReturnOf,
   forgetBillingLeave,
+  hasSubscription,
   mayChoosePlan,
   pastDueWords,
   pollBilling,
@@ -200,7 +201,7 @@ export default function BillingPage() {
             {plans.state.status === 'ready' && (
               <ul className="grid gap-4 sm:grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]" data-billing-plans="">
                 {plans.state.data.items.map(plan => (
-                  <PlanCard key={plan.id} plan={plan} locale={locale} canBuy={!disabled && mayChoosePlan(plan, view) && !hidden.has(plan.id)} busy={busy} onChoose={() => void go('checkout', plan.id)} />
+                  <PlanCard key={plan.id} plan={plan} locale={locale} canBuy={!disabled && mayChoosePlan(plan, view) && !hidden.has(plan.id)} busy={busy} change={hasSubscription(view)} onChoose={() => void (hasSubscription(view) ? go('portal') : go('checkout', plan.id))} />
                 ))}
               </ul>
             )}
@@ -220,7 +221,7 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function PlanCard({ plan, locale, canBuy, busy, onChoose }: { plan: Plan; locale: string; canBuy: boolean; busy: string | null; onChoose(): void }) {
+function PlanCard({ plan, locale, canBuy, busy, change, onChoose }: { plan: Plan; locale: string; canBuy: boolean; busy: string | null; /** Taken in the billing portal: a subscription goes on. */ change: boolean; onChoose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const price = plan.displayPrice ? formatPrice(plan.displayPrice, locale) : null
@@ -242,8 +243,8 @@ function PlanCard({ plan, locale, canBuy, busy, onChoose }: { plan: Plan; locale
         ))}
       </dl>
       {canBuy && (
-        <PrimaryButton onClick={onChoose} aria-disabled={busy !== null} className="mt-auto min-h-9" aria-label={t('web.settings.billing.chooseOf', { name: plan.name })} data-billing-choose={plan.id}>
-          {busy === plan.id ? t('web.settings.billing.opening') : t('web.settings.billing.choose')}
+        <PrimaryButton onClick={onChoose} aria-disabled={busy !== null} className="mt-auto min-h-9" aria-label={t(change ? 'web.settings.billing.changeOf' : 'web.settings.billing.chooseOf', { name: plan.name })} data-billing-choose={plan.id}>
+          {busy === plan.id ? t('web.settings.billing.opening') : t(change ? 'web.settings.billing.change' : 'web.settings.billing.choose')}
         </PrimaryButton>
       )}
     </li>

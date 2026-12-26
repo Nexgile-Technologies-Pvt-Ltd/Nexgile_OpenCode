@@ -1,6 +1,7 @@
 import i18n, { type i18n as I18nInstance, type InitOptions } from "i18next";
 import { LOCALE_REGISTRY } from "./registry";
 import { SUPPORTED_LANGUAGE_CODES } from "./languages";
+import { quantityFormatter } from "./quantities";
 
 // Build i18next resources from the locale registry.
 const resources = Object.fromEntries(
@@ -22,7 +23,8 @@ export function i18nInitOptions(): InitOptions {
     resources,
     fallbackLng: "en",
     supportedLngs: [...SUPPORTED_LANGUAGE_CODES],
-    interpolation: { escapeValue: false },
+    // `alwaysFormat` lets `quantityFormatter` write a count with its separators.
+    interpolation: { escapeValue: false, alwaysFormat: true },
     initImmediate: false, // synchronous init — resources are bundled inline
     detection: {
       order: ["localStorage", "navigator"],
@@ -50,7 +52,7 @@ export function setupI18n(
 ): I18nInstance {
   if (initialized) return i18n;
 
-  let instance = i18n;
+  let instance = i18n.use(quantityFormatter);
   for (const plugin of plugins) {
     instance = instance.use(plugin);
   }

@@ -209,10 +209,11 @@ describe('nextRunAs', () => {
 })
 
 describe('automationState', () => {
-  test('the organisation pause first, then off, then paused', () => {
+  test('off first, also while the organisation is paused; then the pause of the organisation, then its own', () => {
     expect(automationState({ enabled: true, pausedReason: null }, false)).toBe('active')
     expect(automationState({ enabled: false, pausedReason: 'failing' }, false)).toBe('disabled')
     expect(automationState({ enabled: true, pausedReason: 'run_as_left' }, false)).toBe('paused')
-    expect(automationState({ enabled: false, pausedReason: 'failing' }, true)).toBe('org_paused')
+    expect(automationState({ enabled: false, pausedReason: 'failing' }, true)).toBe('disabled')
+    expect(automationState({ enabled: true, pausedReason: 'failing' }, true)).toBe('org_paused')
   })
 })

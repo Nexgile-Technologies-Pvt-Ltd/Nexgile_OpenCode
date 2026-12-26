@@ -39,6 +39,10 @@ describe('formatMeterValue', () => {
   test('storage.bytes: MB below 1 GB, GB from there (1024-based, so 10 GiB reads "10 GB")', () => {
     expect(formatMeterValue('storage.bytes', 0, 'en')).toBe('0 MB')
     expect(formatBytes(1536 * 1024, 'en')).toBe('1.5 MB')
+    // Little is not nothing.
+    expect(formatBytes(22 * 1024, 'en')).toBe('22 kB')
+    expect(formatBytes(3, 'en')).toBe('1 kB')
+    expect(formatBytes(104858, 'en')).toBe('0.1 MB')
     expect(formatBytes(512 * 1024 ** 2, 'en')).toBe('512 MB')
     expect(formatBytes(1024 ** 3, 'en')).toBe('1 GB')
     expect(formatBytes(1.5 * 1024 ** 3, 'en')).toBe('1.5 GB')

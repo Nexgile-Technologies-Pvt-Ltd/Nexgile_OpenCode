@@ -1,0 +1,67 @@
+/**
+ * Quantities as a language writes them: "20,000 items", not "20000 items".
+ *
+ * Every string whose value is a quantity by its name (`{{count}}`, `{{total}}`, `{{max}}` …) shows a number with the
+ * separators of its language, and so does one that asks for it (`{{size, number}}`). Every other value stays as it was
+ * given: `{{number}}` is a pull request's number, `{{year}}` a year and `{{line}}` a line of a file, and those are never
+ * written with separators. A value that is already text is never touched.
+ */
+import type { FormatterModule } from "i18next";
+
+/** The names whose number is always how many there are of something. */
+export const QUANTITY_NAMES: ReadonlySet<string> = new Set([
+  "all",
+  "calls",
+  "cases",
+  "characters",
+  "count",
+  "documents",
+  "done",
+  "files",
+  "found",
+  "hits",
+  "items",
+  "kept",
+  "left",
+  "limit",
+  "max",
+  "min",
+  "shown",
+  "total",
+  "used",
+  "words",
+]);
+
+const writers = new Map<string, Intl.NumberFormat>();
+
+/** `value` as `lng` writes it; a language Intl does not know reads as English. */
+export function writeQuantity(value: number, lng?: string): string {
+  const key = lng || "en";
+  let writer = writers.get(key);
+  if (!writer) {
+    try {
+      writer = new Intl.NumberFormat(key);
+    } catch {
+      writer = new Intl.NumberFormat("en");
+    }
+    writers.set(key, writer);
+  }
+  return writer.format(value);
+}
+
+/**
+ * The formatter of every i18next instance of the product. It is asked for each value because `i18nInitOptions` sets
+ * `alwaysFormat`: without that, i18next asks only for the values that name a format.
+ */
+export const quantityFormatter: FormatterModule = {
+  type: "formatter",
+  init() {},
+  add() {},
+  addCached() {},
+  format(value, format, lng, options) {
+    if (typeof value !== "number" || !Number.isFinite(value)) return value;
+    const name = (options as { interpolationkey?: string } | undefined)?.interpolationkey;
+    const isQuantity = format === "number" || (!format && name !== undefined && QUANTITY_NAMES.has(name));
+    return isQuantity ? writeQuantity(value, lng) : (value as unknown as string);
+  },
+};

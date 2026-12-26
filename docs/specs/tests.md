@@ -712,7 +712,7 @@ people who may write cases:
 Each opens the agent drawer on a new chat with the request filled in ("Draft acceptance test cases for the spec … from
 its acceptance criteria. Include preconditions, steps and an observable expected result for each step."), the skill
 chosen and the requirements as the question's context (the document's chip, or on the list the document added to the
-question). Nothing is sent until you press Send, so add to the request first if you like ("only requirement 2"); what
+question). Nothing is sent until you press Ask, so add to the request first if you like ("only requirement 2"); what
 you had typed in the box stays after it. A project without its copy of the skill gets the request alone (**Add
 built-in skill** on the Skills tab brings it back). You can also paste or attach cases written elsewhere (text,
 Markdown or CSV) and ask the agent to turn them into cases.

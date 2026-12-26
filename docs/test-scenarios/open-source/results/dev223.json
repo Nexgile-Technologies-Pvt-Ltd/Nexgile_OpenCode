@@ -790,6 +790,17 @@
       "checked": "The migrations from nothing, forward from main's base and their checks, a lock that is held, the scratch databases; the server gone, slow, silent and back through a proxy, for the pools and for the connection that hears notifications; the channels and the settings of the page against the program. Repaired: after a failover that closes nothing an instance waited 15 minutes and now 20 seconds; the listening connection notices a silent server",
       "commit": "6b679a6ee",
       "at": "2026-12-25T04:09:49.628Z"
+    },
+    "cloud/runner-gateway": {
+      "outcome": "pass",
+      "checked": "28 refusals, limits and close codes with a raw client, the live revocations (session, role, access, stop, a killed runner), the wake of a stopped workspace, the probe, 70 unit and 60 integration tests",
+      "at": "2026-12-26T00:19:45.529Z"
+    },
+    "cloud/runner-control-channel": {
+      "outcome": "fixed",
+      "checked": "Every route with a runner's session token, all five refusals of a credential, a register race, a refresh with its overlap, events, a download in parts, limits of size, the public address; 141 integration tests. The page still said that only the test service exists",
+      "commit": "051b3f52b",
+      "at": "2026-12-26T00:19:47.580Z"
     }
   },
   "unreachable": {
@@ -1961,6 +1972,7 @@
       "file:readBinary",
       "file:readDataUrl",
       "file:stat",
+      "file:storeAttachment",
       "fs:listDirectory",
       "fs:search",
       "git:getBranch",

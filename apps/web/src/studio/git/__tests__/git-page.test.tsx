@@ -92,7 +92,7 @@ describe('a connected project', () => {
   })
   test('files that are no part of the project are named, and how many more there are', () => {
     expect(words(show({ others: { total: 1, names: ['README.md'] } }))).toContain('One file in the folder is no part of the project and stays as it is: README.md.')
-    expect(words(show({ others: { total: 1300, names: ['README.md', '.github/x.yml'] } }))).toContain('1300 files in the folder are no part of the project and stay as they are: README.md, .github/x.yml, and 1,298 more.')
+    expect(words(show({ others: { total: 1300, names: ['README.md', '.github/x.yml'] } }))).toContain('1,300 files in the folder are no part of the project and stay as they are: README.md, .github/x.yml, and 1,298 more.')
   })
   test('a repository that is gone has no link, and the whole repository is no empty folder', () => {
     const page = show({ folder: '', connectedBy: null, lookedAt: null, repository: { ...connection().repository, removed: true } })

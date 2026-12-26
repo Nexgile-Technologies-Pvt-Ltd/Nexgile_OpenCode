@@ -19,7 +19,8 @@ runbook [specs-automations.md](../runbooks/specs-automations.md).
   opens the automation.
 
 The list shows each automation's name, its trigger in words ("Every weekday at 09:00 (Europe/London)"), its action,
-who it runs as, its last run and its state: **On**, **Off**, **Paused** (with why) or **Paused for the organisation**.
+who it runs as, its last run and its state: **On**, **Off**, **Paused** (with why) or **Paused for the organisation**. One that is off reads **Off** then
+too: it stays off when the organisation's automations go on.
 
 ## Triggers
 

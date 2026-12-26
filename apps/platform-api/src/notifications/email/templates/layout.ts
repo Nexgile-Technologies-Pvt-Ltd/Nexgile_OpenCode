@@ -10,7 +10,7 @@
  * sentence that names the space has a second wording in en.json, `<key>_personalSpace`, which `inSpaceWording` asks
  * for on every lookup.
  */
-import { i18n, LOCALE_REGISTRY } from '@nexgile/shared/i18n'
+import { i18n, LOCALE_REGISTRY, quantityFormatter } from '@nexgile/shared/i18n'
 import { PERSONAL_SPACE_CONTEXT } from '@nexgile/shared/i18n/contexts'
 import { tHtml, type TranslateFn } from '@nexgile/shared/i18n/html'
 import { html, link, safe, subjectLine, textLine, type SafeHtml } from './html.ts'
@@ -76,14 +76,14 @@ let shared: TranslateFn | null = null
 /** The English translations (the only locale today), as one i18next instance of its own. */
 export function emailTranslator(): TranslateFn {
   if (shared) return shared
-  const instance = i18n.createInstance({
+  const instance = i18n.createInstance().use(quantityFormatter)
+  void instance.init({
     resources: { en: { translation: LOCALE_REGISTRY.en.messages } },
     lng: 'en',
     fallbackLng: 'en',
-    interpolation: { escapeValue: false },
+    interpolation: { escapeValue: false, alwaysFormat: true },
     initAsync: false,
   })
-  void instance.init()
   shared = instance.t.bind(instance) as TranslateFn
   return shared
 }

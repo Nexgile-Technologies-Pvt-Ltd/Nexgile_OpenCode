@@ -148,6 +148,9 @@ export function pastDueWords(view: Pick<BillingViewData, 'graceEndsAt'>, now: nu
   return { key: Date.parse(view.graceEndsAt) > now ? 'web.settings.billing.pastDueUntil' : 'web.settings.billing.pastDueEnded', on: view.graceEndsAt }
 }
 
+/** A subscription that goes on (the API's rule for `already_subscribed`): another plan is taken in the billing portal, not in a checkout. */
+export const hasSubscription = (view: Pick<BillingViewData, 'status'>): boolean => view.status === 'active' || view.status === 'trialing' || view.status === 'past_due'
+
 /** A plan that can be bought: another one, or the one that was cancelled, to go on with it. */
 export const mayChoosePlan = (plan: { purchasable: boolean; current: boolean }, view: Pick<BillingViewData, 'status'>): boolean => plan.purchasable && (!plan.current || view.status === 'canceled')
 

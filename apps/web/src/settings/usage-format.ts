@@ -4,7 +4,7 @@
  *
  * - `runner.seconds`: hours and minutes ("12 hr 5 min"; "45 sec" under a minute).
  * - `ai.cost_estimate_microusd`: US dollars ("$1.23"; "< $0.01" for less than a cent). The page adds "estimate".
- * - `storage.bytes`: MB under 1 GB, else GB, counted in 1024s, so PLT-11's default of 10 GiB reads "10 GB".
+ * - `storage.bytes`: KB under 0.1 MB, MB under 1 GB, else GB, counted in 1024s, so PLT-11's default of 10 GiB reads "10 GB".
  * - Tokens, jobs, chat turns and members: whole numbers in the person's language.
  * - Plan limits by their key (`runner.seconds.monthly`, `storage.bytes.max`, …) in their meter's unit; a list
  *   (`runner.resource_classes`) joined; `quota.grace_percent` as a percent; null is "no limit" (the page's words).
@@ -62,6 +62,8 @@ export function formatMicroUsd(micro: number, locale: string): string {
 /** Bytes as MB below 1 GB, else GB (1024-based): "512 MB", "1.5 GB". */
 export function formatBytes(bytes: number, locale: string): string {
   if (bytes >= GIB) return unit(bytes / GIB, 'gigabyte', locale, bytes >= 100 * GIB ? 0 : 1)
+  // Little is not nothing: 22 KB must not read "0 MB".
+  if (bytes > 0 && bytes < MIB / 10) return unit(Math.max(1, bytes / KIB), 'kilobyte', locale, 0)
   return unit(bytes / MIB, 'megabyte', locale, bytes > 0 && bytes < 10 * MIB ? 1 : 0)
 }
 
