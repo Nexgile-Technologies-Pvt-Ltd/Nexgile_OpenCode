@@ -25,7 +25,7 @@ export function aiBehaviorState(markdown: string, language: SpecLanguage, sets: 
   const section = aiBehaviorOf(markdown)
   const parts = AI_PARTS.map((part) => ({ part, name: AI_WORDS[language].parts[part][0], text: section?.parts[part]?.text || null }))
   const byName = new Map(sets?.map((s) => [testSetKey(s.name), s]))
-  const targets = aiTargetsOf(markdown, { language }).map((target): TargetState => {
+  const targets = aiTargetsOf(markdown, { language, testSets: sets?.map((s) => s.name) }).map((target): TargetState => {
     const name = target.testSet
     if (name === null) return { ...target, set: null }
     const found = byName.get(testSetKey(name))

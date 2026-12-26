@@ -277,13 +277,21 @@ export function readAiTarget(kind: AiTargetKind, text: string): Pick<AiTarget, '
   };
 }
 
-/** The targets about answers of an AI, in the order of the text. */
-export function aiTargetsOf(markdown: string, options: { language?: SpecLanguage; parsed?: ParsedRequirementsMd } = {}): AiTarget[] {
+/** The targets about answers of an AI, in the order of the text. With `testSets`, the names of the project's test sets, a note that holds only such a name (`Measured by: Customer questions`) names it too. */
+export function aiTargetsOf(markdown: string, options: { language?: SpecLanguage; parsed?: ParsedRequirementsMd; testSets?: readonly string[] } = {}): AiTarget[] {
+  const known = new Set(options.testSets?.map(testSetKey));
+  const testSetOf = (measuredBy: string | null) => {
+    const named = testSetNamed(measuredBy);
+    if (named || !measuredBy) return named;
+    const alone = oneLine(measuredBy.normalize('NFC'));
+    const name = plain(QUOTED.exec(alone)?.[1] ?? alone);
+    return known.has(testSetKey(name)) ? name : null;
+  };
   const parsed = options.parsed ?? parseRequirementsMd(markdown, { language: options.language });
   return qualityTargetsOf(markdown, { language: options.language, parsed }).targets.flatMap((target) => {
     const kind = KIND_OF.get(keyOf(target.name));
     if (!kind) return [];
-    return [{ criterionId: target.criterionId, kind, name: target.name, text: target.text, ...readAiTarget(kind, target.text), testSet: testSetNamed(target.measuredBy), line: target.line }];
+    return [{ criterionId: target.criterionId, kind, name: target.name, text: target.text, ...readAiTarget(kind, target.text), testSet: testSetOf(target.measuredBy), line: target.line }];
   });
 }
 
@@ -424,7 +432,7 @@ export const namesModel = (said: string, model: string): boolean => ` ${wordsKey
 /** What is missing in a document that says how an AI behaves, or has a target about its answers. None for every other document. */
 export function aiFindings(markdown: string, testSets: readonly AiTestSetFacts[], options: { language?: SpecLanguage; parsed?: ParsedRequirementsMd } = {}): AiFinding[] {
   const section = aiBehaviorOf(markdown);
-  const targets = aiTargetsOf(markdown, options);
+  const targets = aiTargetsOf(markdown, { ...options, testSets: testSets.map((s) => s.name) });
   if (!section && targets.length === 0) return [];
   const out: AiFinding[] = [];
   const top = section?.line ?? targets[0]!.line;

@@ -61,6 +61,8 @@ describe('what the document says', () => {
       ['1.2', 'dangerous', { name: 'Refunds', is: 'missing' }],
       ['1.3', 'handed_over', null],
     ])
+    // the name of a set is enough, without "test set" before it
+    expect(aiBehaviorState(DOC.replace('test set customer', 'customer'), 'en', [{ id: ID, name: 'Customer questions' }]).targets[0]!.set).toEqual({ name: 'Customer questions', is: 'there', id: ID })
     // while the test sets are not known, nothing is called missing
     expect(aiBehaviorState(DOC, 'en', null).targets.map((t) => t.set?.is)).toEqual(['unknown', 'unknown', undefined])
     expect(aiBehaviorState('', 'de', null)).toMatchObject({ hasSection: false, open: AI_PARTS.length, targets: [] })

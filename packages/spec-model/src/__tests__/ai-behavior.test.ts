@@ -193,6 +193,15 @@ describe('the targets', () => {
     expect(testSetNamed('test set support\\_v1')).toBe('support_v1');
     expect(testSetKey('Fragen  der Kunden.')).toBe(testSetKey('fragen der kunden'));
   });
+
+  test('a test set of the project is named by its name alone too, and nothing else is taken for one', () => {
+    const of = (measured: string, testSets?: string[]) => aiTargetsOf(assistant({ targets: `1. ${RIGHT}\n\n   _Quality target: Right answers. Measured by: ${measured}_` }), { testSets })[0]!.testSet;
+    const known = ['Fragen', 'Questions about the catalog', 'support_v1'];
+    expect(['Questions about the catalog', '"questions  about the Catalog"', 'support\\_v1', 'test set Questions about the catalog', 'test set Other questions'].map((m) => of(m, known))).toEqual(['Questions about the catalog', 'questions about the Catalog', 'support_v1', 'Questions about the catalog', 'Other questions']);
+    expect(['we will look at it', 'the questions about the catalog of last year', 'test set'].map((m) => of(m, known))).toEqual([null, null, null]);
+    expect(of('Questions about the catalog')).toBeNull();
+    expect(aiFindings(assistant({ targets: `1. ${RIGHT}\n\n   _Quality target: Right answers. Measured by: Customer questions_` }), [{ name: 'Customer questions', cases: 500, latest: null }]).map((f) => f.code)).not.toContain('SPEC_AI_NO_TEST_SET');
+  });
 });
 
 describe('a run', () => {

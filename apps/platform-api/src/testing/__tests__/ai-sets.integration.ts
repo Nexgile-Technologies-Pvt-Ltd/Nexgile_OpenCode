@@ -352,6 +352,15 @@ describe('targets that change after the run', () => {
     expect((await detail(projectId, setId!)).targets.map((t) => t.specSlug)).toEqual([two.slug])
   })
 
+  test('a spec that names only the test set, without the words before its name, is counted too', async () => {
+    const projectId = await aProject()
+    const alone = await aSpec(projectId, [{ sentence: RIGHT(90), note: '_Quality target: Right answers. Measured by: customer questions_' }])
+    await aSpec(projectId, [{ sentence: RIGHT(90), note: '_Quality target: Right answers. Measured by: we will look at it_' }])
+    const { setId } = await bring(projectId)
+    const run = await ran(projectId, setId!, runCsv({ Orders: 7 }))
+    expect(run.targets.map((t) => [t.specSlug, t.verdict])).toEqual([[alone.slug, 'reached']])
+  })
+
   test('a case that somebody deleted is made again when the run is counted', async () => {
     const projectId = await aProject()
     const spec = await aSpec(projectId)

@@ -14,7 +14,7 @@ import {
   type AiTestSetSummary,
   type AiTestSetVersion,
 } from '@nexgile/platform-client'
-import { aiBehaviorOf, aiTargetsOf, testSetKey, type AiTarget, type AiTestSetFacts } from '@nexgile/spec-model/ai-behavior'
+import { AI_TARGET_NAMES, aiBehaviorOf, aiTargetsOf, testSetKey, type AiTarget, type AiTestSetFacts } from '@nexgile/spec-model/ai-behavior'
 import { ApiError } from '../../http/errors.ts'
 import { projectWritingStandard } from '../../specs/templates.ts'
 import type { AiCase } from './file.ts'
@@ -225,11 +225,12 @@ export interface SpecTargets {
 
 /** The targets that name this test set, in the project's live specs, by the spec's title. */
 export async function targetsOf(tx: OrgTx, set: Pick<AiSetRow, 'projectId' | 'name'>): Promise<SpecTargets[]> {
-  // a note names its test set in one line; what the words are in each language is for `aiTargetsOf` to say
+  // the names of the targets, as a note may name its test set without the words "test set"; the rest is for `aiTargetsOf` to say
+  const targetNames = `(${Object.values(AI_TARGET_NAMES).flatMap((names) => Object.values(names)).join('|')})`
   const rows = await tx.named('tests.ai_sets.documents')<{ specId: string; specSlug: string; specTitle: string; markdown: string }>`
     select s.id as "specId", s.slug as "specSlug", s.title as "specTitle", d.markdown
     from specs s join spec_documents d on d.org_id = s.org_id and d.spec_id = s.id and d.kind = 'requirements' and d.deleted_at is null
-    where s.org_id = ${tx.orgId} and s.project_id = ${set.projectId} and s.deleted_at is null and d.markdown ~* '(test\\s*set|testsatz|jeu\\s+de\\s+tests?)'
+    where s.org_id = ${tx.orgId} and s.project_id = ${set.projectId} and s.deleted_at is null and (d.markdown ~* '(test\\s*set|testsatz|jeu\\s+de\\s+tests?)' or d.markdown ~* ${targetNames})
     order by lower(s.title), s.id`
   if (rows.length === 0) return []
   const { language } = await projectWritingStandard(tx, set.projectId)
@@ -238,7 +239,7 @@ export async function targetsOf(tx: OrgTx, set: Pick<AiSetRow, 'projectId' | 'na
   let left: number = L.targetsListed
   for (const row of rows) {
     const seen = new Set<string>()
-    const targets = aiTargetsOf(row.markdown, { language }).filter((t) => t.testSet !== null && testSetKey(t.testSet) === key && !seen.has(t.criterionId) && seen.add(t.criterionId)).slice(0, left)
+    const targets = aiTargetsOf(row.markdown, { language, testSets: [set.name] }).filter((t) => t.testSet !== null && testSetKey(t.testSet) === key && !seen.has(t.criterionId) && seen.add(t.criterionId)).slice(0, left)
     if (targets.length === 0) continue
     left -= targets.length
     out.push({ specId: row.specId, specSlug: row.specSlug, specTitle: row.specTitle, model: aiBehaviorOf(row.markdown)?.parts.model?.text ?? '', targets })

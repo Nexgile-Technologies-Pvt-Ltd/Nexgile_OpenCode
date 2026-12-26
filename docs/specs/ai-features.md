@@ -53,7 +53,8 @@ official text. It does not say which of them apply to you: ask somebody who know
 ```
 
 The number of 100 and the smallest number of cases are read from the sentence, the test set from what stands after
-`Measured by:`. The field offers the test sets of the project. A test set that is not there yet can be named already.
+`Measured by:`. The field offers the test sets of the project. The name of one of them counts also without the words "test set"
+before it. A test set that is not there yet can be named already, with these words.
 
 ## Test sets
 
