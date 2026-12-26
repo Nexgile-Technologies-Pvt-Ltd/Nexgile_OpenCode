@@ -39,6 +39,13 @@ describe('markedSnippet', () => {
     expect(shown('𠮷野家の𠮷', '𠮷野').marked).toEqual(['𠮷野'])
   })
 
+  test('a word with a soft hyphen, letters written apart or joined letters is marked whole, at its own characters', () => {
+    expect(shown('Data re\u00ADtention is ten years.', 'retention').marked).toEqual(['re\u00ADtention'])
+    expect(shown('Die U\u0308bersicht der Gro\u0308ßen', 'Übersicht Größen').marked).toEqual(['U\u0308bersicht', 'Gro\u0308ßen'])
+    expect(shown('Please con\uFB01rm ERR\u20114711.', 'confirm ERR-4711').marked).toEqual(['con\uFB01rm', 'ERR', '4711'])
+    expect(shown('Data re\u00ADtention', 'tention').marked).toEqual([])
+  })
+
   test('a match far into the text is shown from its sentence, and two far apart as two pieces', () => {
     const filler = '本書は手順を定める。'.repeat(40)
     const one = shown(`${filler}請求書は十年間保存する。${filler}`, '請求書')

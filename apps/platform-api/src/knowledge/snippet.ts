@@ -8,7 +8,7 @@
  * #1223: of any other passage a hit shows the place that holds the most words of the question, which can be its last line.
  */
 import { foldNumbers } from '../text-search/numbers.ts'
-import { readQuestion } from '../text-search/words.ts'
+import { readQuestion, usualForms } from '../text-search/words.ts'
 import { tableStart } from './chunker.ts'
 
 /** `text` cut to at most `max` characters, at a space when there is one near the end, with an ellipsis. */
@@ -22,7 +22,7 @@ export function cutSnippet(text: string, max: number): string {
 }
 
 /** `1,200` and `1200` are the same word. */
-const wordsIn = (text: string): string[] => foldNumbers(text).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+const wordsIn = (text: string): string[] => foldNumbers(usualForms(text)).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
 
 /** How many words of a question a text holds. A long word also counts with another ending, as the search takes it: "limits", "limit". */
 function counterOf(question: string): (text: string) => number {

@@ -545,3 +545,14 @@ test('a question that needs one of its words: in each language the rarest word c
 test('queriesOf gives PostgreSQL arrays of the same length, and English apart', () => {
   expect(queriesOf([{ config: 'german', query: "'a\"b'" }])).toEqual({ english: null, configs: '{"german"}', queries: '{"\'a\\"b\'"}' })
 })
+
+test('a word is found that a file or a document has in other characters than people type: a soft hyphen, letters written apart, joined letters', async () => {
+  const text = 'The re\u00ADtention of the U\u0308bersicht is con\uFB01rmed in the o\uFB03ce under the number QX\u20119917, as the auditors have asked for it.'
+  await aFile(at.A, 'looks-the-same.md', `# Other characters\n\n${text}`)
+  await writeDocument(at.A, `# Requirements\n\n## Other characters\n\n${text}`)
+  for (const q of ['retention Übersicht', 'confirm office', 'QX-9917', 'U\u0308bersicht con\uFB01rm']) {
+    expect([q, await names(q), (await specs(viewer, q)).length]).toEqual([q, ['looks-the-same.md'], 1])
+  }
+  const [hit] = await knowledge(viewer, 'retention')
+  expect(hit!.snippet.replaceAll('\u00AD', '')).toContain('The retention of')
+})

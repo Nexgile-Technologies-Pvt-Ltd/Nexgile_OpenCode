@@ -7,8 +7,8 @@
  * "求書"), which go beside the words of the text; the run's last character follows alone, so a question of one
  * character finds it anywhere (as the start of a pair or as that last one). `runVector` writes them as a `tsvector`
  * with their positions, so they do not depend on what the database's locale takes for a letter, and `plainWords` is the
- * rest of the text ("APIの設定" has the word API). Half-width katakana and full-width letters and digits are read as
- * their usual forms on both sides.
+ * rest of the text ("APIの設定" has the word API). Half-width katakana, full-width letters and what else looks like the
+ * same word but is written in other characters are read as their usual forms on both sides (`usualForms`).
  *
  * **A question** (`readQuestion`) is read as `websearch_to_tsquery` reads it (every word, "a phrase", `or`,
  * `-excluded`), and taken apart where that function cannot help: the runs of those scripts become pairs, and what is
@@ -27,6 +27,10 @@ const RUN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hang
 /** The same before half-width forms are read as their usual ones: with the half-width long vowel and voicing marks. */
 const RAW_RUN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}ー\uFF70\uFF9E\uFF9F]+/gu
 const FULL_WIDTH = /[\uFF01-\uFF5E]/g
+/** Characters that show nothing and may stand inside a word. The joiners of Persian and Indian scripts are letters' own. */
+const SHOWS_NOTHING = /[\u00AD\u200B\u2060\uFEFF]/g
+const JOINED_LETTERS = /[\uFB00-\uFB06]/g
+const HYPHENS = /[\u2010\u2011]/g
 
 /** Pairs kept of one text: a chunk has at most 2,000 characters, a comment or work item 60,000. */
 const MAX_PAIRS = 40_000
@@ -37,13 +41,28 @@ const MAX_PAIRS = 40_000
 const MAX_POSITION = 16_000
 const MAX_POSITIONS_PER_WORD = 255
 
-/** Full-width letters, digits and signs as ASCII, and the wide space as a space. */
-export const halfWidth = (text: string): string => text.replace(FULL_WIDTH, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)).replaceAll('\u3000', ' ')
+/**
+ * `text` in the forms that people type. PostgreSQL compares characters, not what they look like, so "retention" would not
+ * be found in a text that has it in another form, which nobody sees:
+ * - letters written apart ("U" and two dots), as a Mac and some PDF files have them;
+ * - with a soft hyphen or a space without width in it, where Word or a web page may break the line;
+ * - with "fi" or "ffl" as one character;
+ * - "ERR\u20114711" with the hyphen that does not break;
+ * - in full-width letters, digits and signs, and with the wide space.
+ */
+export const usualForms = (text: string): string =>
+  text
+    .replace(SHOWS_NOTHING, '')
+    .replace(JOINED_LETTERS, (c) => c.normalize('NFKC'))
+    .replace(HYPHENS, '-')
+    .replace(FULL_WIDTH, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+    .replaceAll('\u3000', ' ')
+    .normalize('NFC')
 
 /** The runs of characters written without spaces, half-width katakana as katakana. */
 export function runsOf(text: string): string[] {
   const out: string[] = []
-  for (const m of text.matchAll(RAW_RUN)) out.push(...(m[0].normalize('NFKC').match(RUN) ?? []))
+  for (const m of usualForms(text).matchAll(RAW_RUN)) out.push(...(m[0].normalize('NFKC').match(RUN) ?? []))
   return out
 }
 
@@ -73,9 +92,9 @@ export function runVector(text: string): string | null {
   return [...positions].map(([word, list]) => `${quoted(word)}:${[...list].join(',')}`).join(' ')
 }
 
-/** `text` without its runs and with usual letters and digits for full-width ones; null when that is `text` itself. */
+/** `text` without its runs and in its usual forms; null when that is `text` itself. */
 export function plainWords(text: string): string | null {
-  const plain = halfWidth(text.replace(RAW_RUN, ' '))
+  const plain = usualForms(text).replace(RAW_RUN, ' ')
   return plain === text ? null : breakTags(plain)
 }
 
@@ -147,7 +166,7 @@ const TERM = /(-?)"([^"]*)(?:"|$)|(-?)([^\s"]+)/g
 /** A question as `search_query` takes it (see the file comment). */
 export function readQuestion(typed: string): Question {
   // `<DatePicker>` and `src/UserHandler.h` typed find the words, as the passages hold them
-  const text = breakTags(halfWidth(typed))
+  const text = breakTags(usualForms(typed))
   const groups: QuestionGroup[] = []
   const marks: Question['marks'] = { words: [], runs: [] }
   let words: string[] = []

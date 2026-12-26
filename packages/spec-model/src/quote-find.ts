@@ -48,6 +48,8 @@ const WORD = /[\p{L}\p{M}\p{N}]/u;
 /** Writing without spaces between words: a quote may start anywhere in it. */
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u;
 const HYPHEN = /[\p{Pd}\u2212]/u;
+/** An accent or a voicing mark written after its letter, as a Mac and some PDF files have them. */
+const ACCENT = /[\u0300-\u036F\u3099\u309A]/;
 /** Left out of a comparison: spaces, hyphens and dashes, soft hyphens and joiners, Markdown's marks, table bars. */
 const LEFT_OUT = /[\s\p{Pd}\u00AD\u200B-\u200D\u2060\uFEFF\u2212*_`|\\]/u;
 /** Marks of Markdown only at the start of a line (a heading, a quotation). */
@@ -94,7 +96,8 @@ function signsOf(pieces: readonly string[]): Signs {
         continue;
       }
       lineStart = false;
-      const plain = minus ? '-' : (QUOTES[ch] ?? ch.normalize('NFKC')).toLowerCase();
+      while (ACCENT.test(text[i] ?? '')) i++;
+      const plain = minus ? '-' : (QUOTES[ch] ?? text.slice(at, i).normalize('NFKC')).toLowerCase();
       const digit = DIGIT.test(ch);
       if (digit && lastDigit && skipped) push(BETWEEN, p, at, at);
       for (let u = 0; u < plain.length; u++) push(plain[u]!, p, at, i);
@@ -114,7 +117,8 @@ function readableQuote(text: string): string {
     // an escaped sign is the sign itself: a code of a Word table stands as `NOT\_RECEIVED` in the text
     .replace(/\\([^\w\s]|_)|\*{1,3}|`+|~~/g, (_, sign: string | undefined) => sign ?? '')
     .replace(/\s+/g, ' ')
-    .trim();
+    .trim()
+    .normalize('NFC');
 }
 
 /** The text of a file prepared for several quotes: `find` looks one up. */

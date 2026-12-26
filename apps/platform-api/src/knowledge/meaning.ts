@@ -13,7 +13,7 @@
  */
 import { readVectorSupport, type OrgTx } from '@nexgile/db'
 import type { KnowledgeMatch } from '@nexgile/platform-client'
-import { halfWidth, readQuestion } from '../text-search/words.ts'
+import { usualForms, readQuestion } from '../text-search/words.ts'
 import type { KnowledgeEmbedder } from './embed/embedder.ts'
 
 /** Passages taken from each list before they are merged. */
@@ -35,10 +35,10 @@ const LOOK_MS = 60_000
 /** Whether the question is asked by meaning too (see the file comment). `any`: an agent's text, not typed as a search. */
 export function asksForMeaning(query: string, match: 'all' | 'any'): boolean {
   const codes = codesOf(query)
-  const rest = halfWidth(query).replace(TOKEN, (token) => (codes.includes(token.toLowerCase()) ? ' ' : token))
+  const rest = usualForms(query).replace(TOKEN, (token) => (codes.includes(token.toLowerCase()) ? ' ' : token))
   if (!/\p{L}{2}|[\p{Script=Han}\p{Script=Thai}]/u.test(rest)) return false
   if (match === 'any') return true
-  if (/"[^"]*[\p{L}\p{N}][^"]*"/u.test(halfWidth(query))) return false
+  if (/"[^"]*[\p{L}\p{N}][^"]*"/u.test(usualForms(query))) return false
   return readQuestion(query).groups.every((g) => g.not.length === 0 && g.not_runs.length === 0)
 }
 
@@ -46,7 +46,7 @@ const TOKEN = /[\p{L}\p{N}]+(?:[-_./:#][\p{L}\p{N}]+)*/gu
 
 /** The codes a text names: letters and digits put together as nobody writes a word (ERR-4711, SKU12, v2.4.1, 2026-12-22). */
 export function codesOf(text: string): string[] {
-  const codes = (halfWidth(text).match(TOKEN) ?? []).filter((token) => {
+  const codes = (usualForms(text).match(TOKEN) ?? []).filter((token) => {
     const digits = token.match(/\p{N}/gu)?.length ?? 0
     if (digits === 0) return false
     const separators = token.match(/[-_./:#]/g)?.length ?? 0
@@ -57,7 +57,7 @@ export function codesOf(text: string): string[] {
 
 /** Whether the text holds one of the codes, not as a part of a longer one. */
 export function holdsCode(text: string, codes: readonly string[]): boolean {
-  const lower = halfWidth(text).toLowerCase()
+  const lower = usualForms(text).toLowerCase()
   return codes.some((code) => {
     for (let at = lower.indexOf(code); at >= 0; at = lower.indexOf(code, at + 1)) {
       if (!/[\p{L}\p{N}]$/u.test(lower.slice(Math.max(0, at - 2), at)) && !/^[\p{L}\p{N}]/u.test(lower.slice(at + code.length, at + code.length + 2))) return true

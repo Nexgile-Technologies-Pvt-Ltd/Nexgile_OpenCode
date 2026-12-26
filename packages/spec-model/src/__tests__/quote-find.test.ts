@@ -33,6 +33,15 @@ describe('findQuote (TRC-1)', () => {
     expect(exact(f, 'Price * quantity for 2 [boxes] in C:\\temp')).toBe('Price * quantity for 2 [boxes] in C:\\temp')
   })
 
+  test('letters with their accents written apart are the same letters, on either side', () => {
+    const text = 'Die Übersicht der Größen gilt für jeden Lieferanten.'
+    const quote = 'Übersicht der Größen gilt'
+    expect(exact(file(text.normalize('NFD')), quote)).toBe(quote)
+    expect(exact(file(text), quote.normalize('NFD'))).toBe(quote)
+    expect(exact(file(text.normalize('NFD')), 'Ubersicht der Großen gilt')).toBe('not_found')
+    expect(exact(file(text.normalize('NFD')), 'Die U')).not.toBe('Die U')
+  })
+
   test('a changed number, sign or word is not the quote', () => {
     const f = file('Refund within 14 days. Between 5-10 days for cards. At least 510 days of logs. Keep it at -5 degrees, for loads > 100 kg, and pay 1.5 days late.')
     for (const wrong of ['Refund within 7 days', 'Refund within 1 4 days', 'Between 510 days', 'At least 5-10 days', 'Keep it at 5 degrees', 'for loads 100 kg', 'pay 15 days late', 'Refund in 14 days']) expect([wrong, exact(f, wrong)]).toEqual([wrong, 'not_found'])

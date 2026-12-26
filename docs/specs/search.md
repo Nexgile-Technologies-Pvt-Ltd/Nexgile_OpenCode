@@ -67,6 +67,10 @@ French, Spanish, Italian, Dutch, Portuguese, Japanese, Chinese, Korean and Thai
   indexed in overlapping pairs, so 請求書 is found in the middle of a sentence; every pair of the question must follow the
   one before it. One character alone finds the texts that hold it. Full-width letters and digits (ＡＰＩ２) are read as
   API2, and half-width katakana as full-width.
+- **A word that looks the same is the same word**, though the text has it in other characters than people type: with a
+  soft hyphen inside (Word and web pages mark with it where a line may break), with letters written apart ("U" and two
+  dots, from a Mac), with "fi" or "ffl" as one character, or with a hyphen that does not break (ERR‑4711). A text that
+  was indexed before 26 December 2026 is found so from its next change on, a file from its next version on.
 - A question is asked in every language the organisation's texts use, each chunk in its own. A chunk that matches in two
   languages comes once.
 - English texts, and an organisation that writes only English, are indexed, asked and ranked exactly as before.
