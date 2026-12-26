@@ -131,6 +131,6 @@ repositories on GitHub are not touched.
 | "Nexgile Cloud is at capacity. Try again in a minute." | Wait a minute and open it again. |
 | "This workspace is suspended, so it can't start." | Write to support ([Get help with Cloud](./cloud-help.md)). |
 | The state is **Failed** | Read the reason on its row, then press **Start**. If it fails again, write to support with the workspace's name and the time. |
-| "This cloud workspace is out of disk space." | Delete files you no longer need, such as build output, then try again. |
+| "This cloud workspace is out of disk space." | Delete files you no longer need, such as build output, until less than 90% of the disk is used, then try again (`df -h /data` in a terminal shows how much is used). |
 | "That workspace no longer exists." | Someone deleted it, perhaps in another tab. |
 | A turn stopped at its time limit | Send a message in the same chat: the agent continues from where it stopped. |

@@ -2013,7 +2013,7 @@ infra/runner/security/README.md, "Processes", has the rules and what a command c
 
 Every 30 s the runner reads how full the volume (`NEXGILE_RUNNER_DATA_DIR`) and `/tmp` are (`src/disk-watch.ts`).
 From 95% used on the volume, `sessions:create` and `sessions:import` answer
-`DISK_FULL` ("This cloud workspace is out of disk space. Delete files to make room.", en.json `cloud.errors.diskFull` for clients), and so
+`DISK_FULL` ("This cloud workspace is out of disk space. Delete files until less than 90% of it is used.", en.json `cloud.errors.diskFull` for clients), and so
 do thread starts; every client gets the push `cloud-workspace:status-changed` with `{ "diskFull": true }`
 (`cloud-workspace:get-status` answers it too; the web app shows a notice above the workspace, `DiskFullNotice.tsx`), and
 the log `runner.disk` at error. Below 90% the refusal is lifted (`{ "diskFull": false }`, `runner.disk` at

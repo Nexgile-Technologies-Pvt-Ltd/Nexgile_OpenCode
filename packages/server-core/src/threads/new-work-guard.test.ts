@@ -19,7 +19,7 @@ import { ThreadsService } from './service'
 import { ThreadStartRefusal } from './coordinator'
 import { ThreadWorktrees } from './worktrees'
 
-const DISK_FULL_MESSAGE = 'This cloud workspace is out of disk space. Delete files to make room.'
+const DISK_FULL_MESSAGE = 'This cloud workspace is out of disk space. Delete files until less than 90% of it is used.'
 
 class FakeSessions {
   readonly sent: Array<{ sessionId: string; text: string }> = []

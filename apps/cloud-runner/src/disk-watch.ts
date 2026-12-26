@@ -18,7 +18,7 @@ import type { ChannelOverride } from './channel-guard.ts'
 export const DISK_FULL_AT = 0.95
 export const DISK_CLEAR_BELOW = 0.9
 export const DISK_CHECK_MS = 30_000
-export const DISK_FULL_MESSAGE = 'This cloud workspace is out of disk space. Delete files to make room.'
+export const DISK_FULL_MESSAGE = 'This cloud workspace is out of disk space. Delete files until less than 90% of it is used.'
 /** The words clients show for `DISK_FULL` (packages/shared/src/i18n/locales/en.json; the message above is the same, for logs) */
 export const DISK_FULL_I18N_KEY = 'cloud.errors.diskFull'
 export const STATUS_CHANGED_PUSH = 'cloud-workspace:status-changed'

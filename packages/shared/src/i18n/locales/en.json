@@ -2066,7 +2066,7 @@
   "cloud.errors.confirmMismatch": "That doesn't match. Check what you typed and try again.",
   "cloud.errors.conflict": "Someone else changed this. Reload and try again.",
   "cloud.errors.csrfInvalid": "This page is out of date. Reload it and try again.",
-  "cloud.errors.diskFull": "This cloud workspace is out of disk space. Delete files to make room.",
+  "cloud.errors.diskFull": "This cloud workspace is out of disk space. Delete files until less than 90% of it is used.",
   "cloud.errors.documentUnreadable": "This file could not be read. Save it as a PDF, a Word file or a text and attach it again.",
   "cloud.errors.domainNotAllowed": "Public email domains such as gmail.com can't be verified. Use your company's own domain.",
   "cloud.errors.domainTaken": "Another organisation has already verified this domain.",
