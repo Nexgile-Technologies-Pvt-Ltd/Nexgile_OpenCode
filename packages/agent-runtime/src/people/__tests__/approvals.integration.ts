@@ -1,9 +1,9 @@
 /** Approvals on a real PostgreSQL (GTW-4): used once, bound to one request, decided by who may do it now. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Approval, type ApprovalRequest, undoKey } from '../../contracts/index.ts'
-import { addStop, type AreaTx, endStop, getApproval, getQuestion } from '../../store/index.ts'
+import { addStop, type AreaTx, endStop, getApproval, getQuestion, lockInboxOfRun, putPerson } from '../../store/index.ts'
 import { scopeOf } from '../change.ts'
-import { approvalDigest, SUBJECT_PARTS, type ApprovalSubject, type SubjectPart } from '../index.ts'
+import { approvalDigest, SUBJECT_PARTS, type ApprovalSubject, type SubjectPart, TESTER_ROLE, TESTERS } from '../index.ts'
 import { digestOfText, HOUR, peopleWorld, reasonQuestion, refundRequest, type PeopleWorld } from './world.ts'
 
 let w: PeopleWorld
@@ -452,6 +452,35 @@ describe('taken back', () => {
     expect(before.map(e => e.details.result ?? e.type)).toEqual(['approval.asked', 'approval.asked', 'approval.said', 'given', 'withdrawn', 'withdrawn'])
   })
 
+  test('whose yes let something happen hears once that nothing was done, and nobody else hears it', async () => {
+    const heard = async (id: string) => (await w.notices(id)).filter((line) => line.startsWith('not_done'))
+    const [given, told, half, none] = [await asked(), await asked(), await asked({ twoPeople: true }), await asked()]
+    for (const { id } of [given, told, half]) await decide(id, 'ada')
+    await w.approvals.notDone({ areaId: 'finance', approvalId: told.id, runId: told.runId, requestKey: told.request.requestKey, reason: 'The limit of the day has no room.' })
+    expect(await heard(told.id)).toEqual(['not_done ada'])
+    // an email about it that has left does not leave again
+    await w.sql`delete from notices where about_id = ${told.id}`
+    for (const { runId } of [given, told, half, none]) await w.approvals.withdraw('finance', runId, 'The run was canceled.')
+    expect(await Promise.all([given, told, half, none].map(({ id }) => heard(id)))).toEqual([['not_done ada'], [], [], []])
+  })
+
+  test('waits for a request of the same run that is being written, and takes it back too', async () => {
+    const runId = await w.newRun()
+    const [holds, written] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    const asking = w.deps.store.inArea('finance', async (tx) => {
+      await lockInboxOfRun(tx, runId)
+      holds.resolve()
+      await written.promise
+    })
+    await holds.promise
+    let isOver = false
+    const ending = w.approvals.withdraw('finance', runId, 'The run was canceled.').then(() => void (isOver = true))
+    await Bun.sleep(150)
+    expect(isOver).toBe(false)
+    written.resolve()
+    await Promise.all([asking, ending])
+  })
+
   test('a request that comes after the end of its run is over from the beginning', async () => {
     const runId = await w.newRun()
     await w.sql`update runs set state = 'canceled', ended_at = now() where id = ${runId}`
@@ -485,9 +514,25 @@ test('while its run is stopped, taking an action back can be approved, and nothi
   await stop('of-action-run', 'run', action.runId)
   expect((await decide(undo.id, 'ada')).kind).toBe('taken')
   expect(codeOf(await decide(action.id, 'ada'))).toBe('stopped')
+  // a no changes nothing outside, so nobody has to wait for the end of the stop with it
+  const refused = await asked()
+  await stop('of-refused-run', 'run', refused.runId)
+  expect(await decide(refused.id, 'ada', 'no', 'Not this one.')).toMatchObject({ kind: 'taken', approval: { state: 'refused' } })
   await end('of-undo-run')
   await end('of-action-run')
   expect((await decide(action.id, 'ada')).kind).toBe('taken')
+})
+
+test('in a try of a draft nobody real is asked, not even a stand-in, and the made-up people decide', async () => {
+  const runId = await w.newRun()
+  await w.sql`update cases set is_try = true where id = (select case_id from runs where id = ${runId})`
+  await w.deps.store.asAdministrator((tx) => putPerson(tx, { id: TESTERS[0], issuer: 'nexgile', subject: TESTERS[0], email: null, name: 'Tester 1', at: w.clock.now() }))
+  const { approvalId } = await w.approvals.ask(refundRequest(w, runId))
+  const [row] = await w.sql`select role, stand_in_role from approvals where id = ${approvalId}`
+  expect([row.role, row.stand_in_role, await w.notices(approvalId)]).toEqual([TESTER_ROLE, null, []])
+  for (const person of ['ada', 'cora', 'sam', 'otto']) expect(codeOf(await decide(approvalId, person))).toBe('not_asked')
+  expect(codeOf(await w.approvals.handOver({ ...area, approvalId, person: TESTERS[0] }))).toBe('no_stand_in')
+  expect((await decide(approvalId, TESTERS[0])).kind).toBe('taken')
 })
 
 describe('given to the stand-in before the deadline', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { ObjectDataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
+import { checkData, ObjectDataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
+import { randomFrom } from '../../testing/random.ts'
 import { takesKind } from '../form.ts'
 import { checkAnswer, FORM_LIMITS, formProblem } from '../index.ts'
 
@@ -50,6 +51,9 @@ describe('an answer', () => {
     expect(codes({ ...good, parts: ['lid', 'lid'] })).toEqual(['parts: not_an_option'])
     expect(codes({ ...good, parts: ['lid', 'screw'] })).toEqual(['parts: not_an_option'])
     expect(codes({ ...good, parts: ['lid', 'box', 'cable'] })).toEqual(['parts: too_long'])
+    expect(codes({ ...good, parts: 'lid' })).toEqual(['parts: wrong_kind'])
+    const some: ObjectData = { type: 'object', properties: { parts: { type: 'array', items: { type: 'string', enum: ['lid', 'box', 'cable'] }, minItems: 2 }, stars: { type: 'integer', enum: [1, 3] } } }
+    for (const [sent, wrong] of [[{ parts: ['lid'] }, ['parts: too_short']], [{ parts: ['lid', 'box'], stars: 3 }, []], [{ stars: 2 }, ['stars: not_an_option']]] as const) expect([sent, codes(sent, some)]).toEqual([sent, [...wrong]])
   })
 
   test('a number is decimal text inside its borders, compared without rounding', () => {
@@ -63,6 +67,7 @@ describe('an answer', () => {
 
   test('a whole number and yes or no', () => {
     for (const pieces of [0, 10, 1.5, '3', Number.NaN]) expect(codes({ ...good, pieces })).toHaveLength(1)
+    for (const pieces of [1, 9]) expect(codes({ ...good, pieces })).toEqual([])
     for (const again of ['yes', 0, 1]) expect(codes({ ...good, again })).toEqual(['again: wrong_kind'])
   })
 
@@ -75,6 +80,7 @@ describe('an answer', () => {
     const more: ObjectData = { type: 'object', properties: { at: { type: 'string', format: 'date-time' }, time: { type: 'string', format: 'time' }, mail: { type: 'string', format: 'email' }, page: { type: 'string', format: 'uri' } } }
     expect(codes({ at: '2027-01-31T14:30:00Z', time: '14:30', mail: 'mia@example.com', page: 'https://example.com/a' }, more)).toEqual([])
     expect(codes({ at: '2027-01-31 14:30', time: '25:00', mail: 'mia@example', page: 'example' }, more)).toEqual(['at: not_possible', 'time: not_possible', 'mail: not_possible', 'page: not_possible'])
+    for (const mail of ['mia@example.com.', 'mia@example..com', 'mia@.example.com', 'mia @example.com', `${'m'.repeat(65)}@example.com`]) expect([mail, codes({ mail }, more)]).toEqual([mail, ['mail: not_possible']])
   })
 
   test('a text counts characters as a person does, in every script', () => {
@@ -87,6 +93,8 @@ describe('an answer', () => {
   test('only spaces are no answer, and no text is longer than the most', () => {
     const one: ObjectData = { type: 'object', properties: { note: { type: 'string', minLength: 2 } }, required: ['note'] }
     expect(codes({ note: ' \n ' }, one)).toEqual(['note: missing'])
+    expect(codes({ reason: ' ', share: ' ' })).toEqual(['reason: not_an_option', 'share: not_possible'])
+    for (const { message } of (checkAnswer(one, { note: 7 }) as { problems: { message: string }[] }).problems) expect(message).toBe('This has to be text.')
     expect(codes({ note: 'x' }, one)).toEqual(['note: too_short'])
     expect(codes({ note: 'x'.repeat(FORM_LIMITS.text) }, one)).toEqual([])
     expect(codes({ note: 'x'.repeat(FORM_LIMITS.text + 1) }, one)).toEqual(['note: too_long'])
@@ -126,13 +134,46 @@ describe('an answer', () => {
   })
 })
 
+test('what the form takes, the steps behind it take too: made-up fields with every kind of value', () => {
+  const random = randomFrom(1)
+  const some = <T>(value: T): T | undefined => (random.below(2) === 0 ? value : undefined)
+  const [day, moment] = ['2027-01-31', '2027-01-31T14:30:00Z']
+  const values: unknown[] = [
+    '', ' ', 'a', 'x', 'y', '😀', '😀😀', '😀😀😀', 'a\u0000', 'a\ud83d', 'a\nb', '0', '0.10', '-1', '1e3', '1.1234567', '999999999999999999', '1000000000000000000', day, '2027-02-29', moment, moment.slice(0, -1), '14:30', '24:00',
+    'mia@example.com', 'mia@example.com.', 'mia@example..com', '@example.com', `mia@${'x'.repeat(250)}.com`, 'https://example.com/a', 'example.com', `https://example.com/${'x'.repeat(2_000)}`,
+    0, 1, 5, -1, 1.5, Number.NaN, 2 ** 53, null, true, false, [], ['x'], ['x', 'y'], ['x', 'x'], ['z'], [null], {}, { a: 1 },
+  ]
+  const kinds: Array<() => object> = [
+    () => ({ type: 'string', minLength: some(random.below(3)), maxLength: some(2 + random.below(3)) }),
+    () => ({ type: 'string', enum: ['x', 'y'] }),
+    () => ({ type: 'string', format: 'decimal', minimum: some('0.1'), maximum: some('100') }),
+    () => ({ type: 'string', format: random.pick(['date', 'date-time', 'time', 'email', 'uri']) }),
+    () => ({ type: 'integer', minimum: some(1), maximum: some(4) }),
+    () => ({ type: 'integer', enum: [0, 5] }),
+    () => ({ type: 'boolean' }),
+    () => ({ type: 'array', items: { type: 'string', enum: ['x', 'y'] }, minItems: some(random.below(3)), maxItems: some(2) }),
+  ]
+  let taken = 0
+  for (let round = 0; round < 500; round++) {
+    const made = ObjectDataSchema.parse(JSON.parse(JSON.stringify({ type: 'object', properties: { it: random.pick(kinds)() }, required: some(['it']) })))
+    for (const it of values) {
+      const checked = checkAnswer(made, { it })
+      if (!checked.ok) continue
+      taken++
+      expect([made.properties.it, it, checkData(made, checked.answer)]).toEqual([made.properties.it, it, []])
+    }
+  }
+  expect(taken).toBeGreaterThan(2_000)
+})
+
 describe('a form that nobody could fill in', () => {
   test('is refused before anybody is asked', () => {
     const text = { type: 'string' as const }
-    expect(formProblem(null)).toContain('object with fields')
+    for (const none of [null, undefined, 'text', [], {}, { type: 'array', properties: { a: text } }, { type: 'object' }, { type: 'object', properties: null }, { type: 'object', properties: 'a' }]) expect([none, formProblem(none)]).toEqual([none, 'The form of a question is an object with fields.'])
     expect(formProblem({ type: 'object', properties: {} })).toContain('no field')
     expect(formProblem({ type: 'object', properties: { a: { type: 'object', properties: { b: text } } } })).toContain('flat')
     expect(formProblem({ type: 'object', properties: { a: { type: 'array', items: text } } })).toContain('list of choices')
-    expect(formProblem({ type: 'object', properties: Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`f${i}`, text])) })).toContain('at most 30')
+    const fields = (length: number) => formProblem({ type: 'object', properties: Object.fromEntries(Array.from({ length }, (_, i) => [`f${i}`, text])) })
+    expect([fields(30), fields(31)]).toEqual([null, 'The form of a question has at most 30 fields.'])
   })
 })

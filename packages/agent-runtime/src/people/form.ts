@@ -5,7 +5,7 @@
  *
  * Every problem is found at once, with the field it belongs to: the page shows each sentence beside its field.
  */
-import { compareDecimals, dateProblem, decimalProblem, momentProblem, timeOfDayProblem, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
+import { checkData, compareDecimals, dateProblem, decimalProblem, momentProblem, timeOfDayProblem, type DataSchema, type ObjectData } from '@nexgile/agent-spec/schema'
 import type { Json, JsonObject, QuestionFieldDetails } from '../contracts/index.ts'
 
 export const FORM_LIMITS = {
@@ -114,10 +114,11 @@ function valueProblem(name: string, field: DataSchema, value: unknown, files: Re
       if (field.format === 'date' && details.max !== undefined && value > details.max) return { code: 'too_large', message: `The last possible day is ${details.max}.` }
       return null
     }
+    // as the step sees it that gets the answer, so that no run fails on an address that a person could have corrected
     case 'email':
-      return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) && value.length <= 320 ? null : { code: 'not_possible', message: 'Write an email address, such as mia@example.com.' }
+      return checkData(field, value).length === 0 ? null : { code: 'not_possible', message: 'Write an email address, such as mia@example.com.' }
     case 'uri':
-      return URL.canParse(value) && value.length <= 2000 ? null : { code: 'not_possible', message: 'Write a whole address, such as https://example.com/page.' }
+      return checkData(field, value).length === 0 && value.length <= 2000 ? null : { code: 'not_possible', message: 'Write a whole address, such as https://example.com/page.' }
     case undefined: {
       if (CONTROL.test(value) || HALF.test(value)) return { code: 'bad_character', message: 'This text holds a character that cannot be saved. Write it again.' }
       const most = Math.min(field.maxLength ?? FORM_LIMITS.text, FORM_LIMITS.text)

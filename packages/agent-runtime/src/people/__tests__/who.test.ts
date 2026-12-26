@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { mayDecide, namesOf, whoOf, type Asked, type PersonNow } from '../index.ts'
+import { personIn } from '../who.ts'
 
 const asked: Asked = { role: 'finance-lead', standInRole: 'finance-head', standInAsked: false, excluded: [], ownAllowed: null, wantedBy: [] }
 const person = (id: string, ...roles: string[]): PersonNow => ({ id, email: `${id}@acme.test`, active: true, roles })
@@ -63,6 +64,10 @@ describe('whom a package names', () => {
     expect(whoOf('role:finance-lead')).toBe('finance-lead')
     expect(whoOf('finance-lead')).toBe('finance-lead')
     expect(whoOf('person:Mia@Acme.test')).toBe('person:mia@acme.test')
+    // a role keeps its letters: it has to be the role that somebody has
+    expect(whoOf('role:Finance-Lead')).toBe('Finance-Lead')
+    expect(whoOf('Finance-Lead')).toBe('Finance-Lead')
+    expect(['person:mia', 'finance-lead', null].map(personIn)).toEqual(['mia', null, null])
   })
 
   test('a person by the id or the address, in any case of the letters', () => {
@@ -70,6 +75,10 @@ describe('whom a package names', () => {
       expect(mayDecide({ ...asked, role: whoOf(named) }, person('mia', 'approver')).may).toBe(true)
       expect(mayDecide({ ...asked, role: whoOf(named) }, person('kim', 'approver'))).toEqual({ may: false, why: 'not_asked' })
     }
+  })
+
+  test('a person without an address has only their id', () => {
+    expect(namesOf({ ...person('Mia', 'approver'), email: null })).toEqual(['approver', 'person:mia'])
   })
 
   test('without any role in this area a named person is nobody here', () => {
