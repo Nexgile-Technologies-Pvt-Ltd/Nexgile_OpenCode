@@ -6,7 +6,7 @@
 import { describe, expect, test } from 'bun:test'
 import type { AgentChat } from '@nexgile/platform-client'
 import { titleProblem, chatMenuActions } from '../ChatHistory'
-import { chatFileName, chatGroups, chatMark, chatTabsKey, closeChatTab, dayBefore, MAX_CHAT_TABS, openChatTab, readChatTabs, writeChatTabs } from '../history'
+import { chatFileName, chatGroups, chatMark, chatTabsKey, closeChatTab, dayBefore, chatRows, MAX_CHAT_TABS, openChatTab, readChatTabs, writeChatTabs } from '../history'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const chat = (n: number, updatedAt: string, over: Partial<AgentChat> = {}): AgentChat => ({
@@ -81,6 +81,28 @@ describe('the groups by day', () => {
     const now = new Date('2026-12-19T15:00:00Z')
     expect(shape(chatGroups([chat(1, '2026-12-19T09:00:00Z'), chat(1, '2026-12-19T09:00:00Z')], { now, timeZone: 'UTC' }))).toEqual([['today', '2026-12-19', ['Chat 1']]])
     expect(chatGroups([], { now })).toEqual([])
+  })
+})
+
+describe('the chats of automations', () => {
+  const now = new Date('2026-12-26T12:00:00Z')
+  const run = (n: number, at: string, over: Partial<AgentChat> = {}) => chat(n, at, { automation: { id: 'drift', name: 'Detect code drift', runId: null }, ...over })
+  const rows = (chats: AgentChat[]) => chatGroups(chats, { now, timeZone: 'UTC' }).map((g) => chatRows(g).map((r) => ('chat' in r ? r.chat.title : `${r.name}: ${r.chats.map((c) => c.title)}`)))
+
+  test('the runs of one automation stand in one row of their day, at the place of the newest one', () => {
+    expect(
+      rows([
+        run(4, '2026-12-26T11:00:00Z'),
+        chat(7, '2026-12-26T10:00:00Z'),
+        run(3, '2026-12-26T09:00:00Z'),
+        chat(8, '2026-12-26T08:00:00Z', { automation: { id: 'daily', name: 'Daily', runId: null } }),
+        run(2, '2026-12-25T09:00:00Z'),
+      ]),
+    ).toEqual([['Detect code drift: Chat 4,Chat 3', 'Chat 7', 'Chat 8'], ['Chat 2']])
+  })
+
+  test('a pinned run stands for itself', () => {
+    expect(rows([run(2, '2026-12-26T11:00:00Z', { pinnedAt: '2026-12-26T11:30:00Z' }), run(1, '2026-12-26T09:00:00Z')])).toEqual([['Chat 2'], ['Chat 1']])
   })
 })
 

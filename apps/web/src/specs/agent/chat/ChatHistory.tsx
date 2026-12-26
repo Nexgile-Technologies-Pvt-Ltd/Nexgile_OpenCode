@@ -19,12 +19,12 @@ import { LoadingStatus } from '../../../shell/LoadingState'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AGENT_CHAT_LIMITS, type AgentChat } from '@nexgile/platform-client'
-import { ChevronDown, History, MessageSquare, Plus } from 'lucide-react'
+import { ChevronDown, History, MessageSquare, Plus, Zap } from 'lucide-react'
 import { formatDate, formatNumber } from '../../../format'
 import { PrimaryButton, SecondaryButton } from '../../../pages/page-parts'
 import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import type { AgentProblem } from '../model'
-import { chatGroups, chatMark, type ChatGroup, type ChatMark } from './history'
+import { chatGroups, chatMark, chatRows, type ChatGroup, type ChatMark } from './history'
 
 export type ChatAction = 'rename' | 'pin' | 'unpin' | 'archive' | 'unarchive' | 'download'
 
@@ -369,6 +369,8 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
   const { chats, open } = props
   const sidebar = props.tall
   const [expanded, setExpanded] = useState(true)
+  /** The rows of automations that the person opened. */
+  const [openRows, setOpenRows] = useState<ReadonlySet<string>>(new Set())
   const listId = useId()
   const archivedId = useId()
   const groupId = useId()
@@ -380,6 +382,28 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
     </label>
   )
   const groups = shown ? chatGroups(shown, { now: props.now ?? new Date(), ...(props.timeZone ? { timeZone: props.timeZone } : {}) }) : []
+  const chatItem = (c: AgentChat) => (
+    <li key={c.id} className="flex min-w-0 items-center gap-0.5" data-chat-row={c.id}>
+      <button
+        type="button"
+        onClick={() => props.onOpen(c.id)}
+        aria-current={c.id === open ? 'true' : undefined}
+        title={c.title || undefined}
+        className={`flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-start text-label-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${c.id === open ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-fill-hover'} ${c.unread ? 'font-semibold' : ''}`}
+        data-chat-item={c.id}
+      >
+        <ChatMarkDot chat={c} />
+        <MessageSquare aria-hidden="true" className="size-4 shrink-0" />
+        <span className="min-w-0 truncate">{c.title || t('specs.agent.chat.untitled')}</span>
+        {c.archivedAt && (
+          <span className="shrink-0 rounded border border-border px-1 text-label-sm text-foreground/65" data-chat-archived="">
+            {t('specs.agent.chat.history.archived')}
+          </span>
+        )}
+      </button>
+      {props.onAction && <ChatMenu chat={c} canDownload={props.canDownload} onAction={props.onAction} extraItems={props.extraItems?.(c) ?? []} place="row" />}
+    </li>
+  )
   return (
     <nav aria-label={t('specs.agent.chat.chats')} className={sidebar ? 'flex min-w-0 flex-col gap-3 p-3 sm:p-4' : 'flex min-w-0 flex-col gap-2 rounded-xl border border-border bg-raised p-2.5'} data-chat-list="">
       <div className={sidebar ? 'flex flex-col gap-2.5 border-b border-border pb-3' : 'flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border pb-2.5'}>
@@ -418,28 +442,30 @@ export function ChatHistoryList(props: ChatHistoryListProps) {
                   {groupHeading(g, t, props.locale)}
                 </h3>
                 <ul className="flex flex-col">
-                  {g.chats.map((c) => (
-                    <li key={c.id} className="flex min-w-0 items-center gap-0.5" data-chat-row={c.id}>
-                      <button
-                        type="button"
-                        onClick={() => props.onOpen(c.id)}
-                        aria-current={c.id === open ? 'true' : undefined}
-                        title={c.title || undefined}
-                        className={`flex min-h-9 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1.5 py-1 text-start text-label-sm focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${c.id === open ? 'bg-accent-tint font-medium text-accent' : 'hover:bg-fill-hover'} ${c.unread ? 'font-semibold' : ''}`}
-                        data-chat-item={c.id}
-                      >
-                        <ChatMarkDot chat={c} />
-                        <MessageSquare aria-hidden="true" className="size-4 shrink-0" />
-                        <span className="min-w-0 truncate">{c.title || t('specs.agent.chat.untitled')}</span>
-                        {c.archivedAt && (
-                          <span className="shrink-0 rounded border border-border px-1 text-label-sm text-foreground/65" data-chat-archived="">
-                            {t('specs.agent.chat.history.archived')}
-                          </span>
-                        )}
-                      </button>
-                      {props.onAction && <ChatMenu chat={c} canDownload={props.canDownload} onAction={props.onAction} extraItems={props.extraItems?.(c) ?? []} place="row" />}
-                    </li>
-                  ))}
+                  {chatRows(g).map((row) => {
+                    if ('chat' in row) return chatItem(row.chat)
+                    const key = `${g.key}:${g.day}:${row.automation}`
+                    // the open chat stays in sight
+                    const shows = openRows.has(key) || row.chats.some((c) => c.id === open)
+                    const marks = { streaming: row.chats.some((c) => c.streaming), needsInput: row.chats.some((c) => c.needsInput), unread: row.chats.some((c) => c.unread) }
+                    return (
+                      <li key={row.key} className="flex min-w-0 flex-col" data-chat-automation={row.automation}>
+                        <button
+                          type="button"
+                          aria-expanded={shows}
+                          onClick={() => setOpenRows((was) => (was.has(key) ? new Set([...was].filter((k) => k !== key)) : new Set([...was, key])))}
+                          className={`flex min-h-9 min-w-0 items-center gap-1.5 rounded-md px-1.5 py-1 text-start text-label-sm hover:bg-fill-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent ${marks.unread ? 'font-semibold' : ''}`}
+                        >
+                          <ChatMarkDot chat={marks} />
+                          <Zap aria-hidden="true" className="size-4 shrink-0" />
+                          <span className="min-w-0 truncate">{row.name}</span>
+                          <span className="shrink-0 font-normal text-muted-foreground">{t('specs.agent.chat.history.runs', { count: row.chats.length })}</span>
+                          <ChevronDown aria-hidden="true" className={`ms-auto size-3.5 shrink-0 text-muted-foreground ${shows ? '' : '-rotate-90'}`} />
+                        </button>
+                        {shows && <ul className="ms-3 flex flex-col border-s border-border ps-1">{row.chats.map(chatItem)}</ul>}
+                      </li>
+                    )
+                  })}
                 </ul>
               </section>
             ))}

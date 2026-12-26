@@ -4,6 +4,8 @@
  * - `chatGroups`: the chats in the list's groups: **Pinned** first, then **Today**, **Yesterday** and one group per
  *   earlier day, by each chat's last question or answer (`updatedAt`) in the person's time zone (the browser's).
  *   Within a group, newest first, as the server orders them.
+ * - `chatRows`: a group's rows. The chats that one automation started stand in one row, else an automation that runs
+ *   on every pull request pushes the person's own chats out of sight.
  * - `chatMark`: the one mark a chat shows, the most pressing first: working (an answer is being written), needs your
  *   input (GRN-2's open Questions card), unread (an answer finished since the person last read it).
  * - The drawer's tabs: the chats the person opened there, at most `MAX_CHAT_TABS`, kept per person, organisation and
@@ -56,6 +58,27 @@ export function chatGroups(chats: readonly AgentChat[], opts: { now: Date; timeZ
     else groups.push({ key, day: groupDay, chats: [chat] })
   }
   return groups
+}
+
+/** A row of a group: one chat, or the chats that one automation started that day (two at least, newest first). */
+export type ChatListRow = { key: string; chat: AgentChat } | { key: string; automation: string; name: string; chats: AgentChat[] }
+
+/** The group's rows, each automation at the place of its newest chat. A pinned chat stands for itself. */
+export function chatRows(group: ChatGroup): ChatListRow[] {
+  const byAutomation = new Map<string, AgentChat[]>()
+  if (group.key !== 'pinned') {
+    for (const chat of group.chats) {
+      if (!chat.automation) continue
+      const chats = byAutomation.get(chat.automation.id)
+      if (chats) chats.push(chat)
+      else byAutomation.set(chat.automation.id, [chat])
+    }
+  }
+  return group.chats.flatMap((chat): ChatListRow[] => {
+    const own = chat.automation && byAutomation.get(chat.automation.id)
+    if (!own || own.length < 2) return [{ key: chat.id, chat }]
+    return own[0] === chat ? [{ key: `automation:${chat.automation!.id}`, automation: chat.automation!.id, name: chat.automation!.name, chats: own }] : []
+  })
 }
 
 export type ChatMark = 'working' | 'needsInput' | 'unread'

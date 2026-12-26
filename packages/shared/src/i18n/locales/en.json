@@ -8061,6 +8061,8 @@
   "specs.agent.chat.history.more": "Show more",
   "specs.agent.chat.history.pinned": "Pinned",
   "specs.agent.chat.history.renameTitle": "Rename chat",
+  "specs.agent.chat.history.runs_one": "{{count}} run",
+  "specs.agent.chat.history.runs_other": "{{count}} runs",
   "specs.agent.chat.history.said.archived": "Archived “{{title}}”.",
   "specs.agent.chat.history.said.downloaded": "Downloaded “{{title}}”.",
   "specs.agent.chat.history.said.pinned": "Pinned “{{title}}”.",

@@ -99,6 +99,9 @@ The list of your chats (AGT-5) is the same in the drawer and on the **Agent** pa
 
 - **Groups:** **Pinned** first, then **Today**, **Yesterday** and each earlier day, in your browser's time zone. A
   chat sits on the day of its last question or answer; pinning, renaming or archiving it does not move it.
+- **Automations:** the chats that one automation started stand in one row of their day, with the automation's name, how
+  many runs there are and the most pressing mark among them. Press the row to see each chat. A pinned one stands for
+  itself.
 - **Marks:** a pulsing dot while an answer is being written (**Working on an answer**), and a dot with the title in
   bold once it finished and you have not opened it (**Unread answer**); a Questions card that waits for you keeps its
   own mark. Opening the chat, or watching the answer finish in it, reads it. A canceled answer leaves no mark. The
