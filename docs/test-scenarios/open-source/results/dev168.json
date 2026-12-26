@@ -686,6 +686,13 @@
       "outcome": "pass",
       "checked": "Reader and writer by token and by application, wrong entries refused in clear words, service hook by hand; certificate sign-in was not tried, there is no made-up one",
       "at": "2026-12-26T08:24:22.992Z"
+    },
+    "specs/releases": {
+      "outcome": "fixed",
+      "checked": "Planned, changed, stopped by open suggestions, froze (double click gives one), read in every tab, compared with today, with another release and one document, compared the code with the agent, downloaded with matching sums, deleted with a reason as Owner; Admin, Editor, Commenter, Viewer and another organisation; phone width. The agent gave today's status of a work item as the release's: repaired.",
+      "issue": 1723,
+      "commit": "bd28e69b65",
+      "at": "2026-12-26T09:03:36.117Z"
     }
   },
   "unreachable": {
@@ -1500,10 +1507,20 @@
       "specs.rehearsals.list",
       "specs.releaseFixes.list",
       "specs.releases.check",
+      "specs.releases.compare",
+      "specs.releases.compareDocument",
       "specs.releases.contents",
       "specs.releases.create",
+      "specs.releases.delete",
+      "specs.releases.document",
+      "specs.releases.export",
       "specs.releases.exportControls",
+      "specs.releases.freeze",
+      "specs.releases.get",
       "specs.releases.list",
+      "specs.releases.setPolicy",
+      "specs.releases.states",
+      "specs.releases.update",
       "specs.repoStatus.get",
       "specs.repositories.connect",
       "specs.repositories.disconnect",

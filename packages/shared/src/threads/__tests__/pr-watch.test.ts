@@ -152,6 +152,16 @@ describe('what the thread is told', () => {
     expect(steps.steps.map(s => s.kind)).toEqual(['task', 'github', 'user'])
   })
 
+
+  // #1724: `/nexgile drift` asks for the drift check again; the thread was woken too, and answered in the check's name
+  it('a command to Nexgile is not feedback; what stands below its line is', () => {
+    const by = (id: string, body: string) => ({ id, author: { login: 'dora' }, authorAssociation: 'MEMBER', body })
+    const bodies = (...texts: string[]) => prFeedback(view({ comments: texts.map((body, i) => by(`c${i}`, body)) }), [], 'emil').map(f => f.body)
+    expect(bodies('/nexgile drift', '  /Nexgile   DRIFT \r\n', '/nexgile')).toEqual([])
+    expect(bodies('/nexgile drift\n\nThe price is still wrong.\nSee the test.')).toEqual(['The price is still wrong.\nSee the test.'])
+    expect(bodies('Please write /nexgile drift when you are done.', '/nexgiles is a typo', 'See src/nexgile drift')).toEqual(['Please write /nexgile drift when you are done.', '/nexgiles is a typo', 'See src/nexgile drift'])
+  })
+
   it('passes on only comments of people who can write and review bots, never the person\'s own', () => {
     const feedback = prFeedback(view({
       comments: [

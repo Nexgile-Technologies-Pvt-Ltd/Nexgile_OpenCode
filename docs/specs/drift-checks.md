@@ -42,7 +42,8 @@ do it: Nexgile asks GitHub for the commenter's permission on the repository, and
 re-run the check. Anyone else (Triage, Read, no role), a bot, a comment on an issue, a draft or closed pull request,
 and every comment while drift checks are turned off change nothing, and nothing is written back. A check of the head
 that is still queued or running is left as it is; the rules above (linked items, the project's settings, forks) and the
-repository's hourly limit still apply. The GitHub App must be subscribed to the **Issue comment** event
+repository's hourly limit still apply. The line is for Nexgile alone: a thread that watches the pull request is not
+told it, only what stands below it. The GitHub App must be subscribed to the **Issue comment** event
 ([docs/cloud/github-app.md](../cloud/github-app.md)); an App registered before December 2026 needs it ticked once.
 
 ### On GitLab merge requests

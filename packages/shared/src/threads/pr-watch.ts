@@ -273,11 +273,20 @@ function urlOf(url: string | undefined): { url?: string } {
 }
 
 /**
+ * A comment without its command to Nexgile: `/nexgile drift` on the first line asks for the drift
+ * check again (apps/platform-api/src/drift/command.ts), so it is nothing for the thread. What stands
+ * below that line is.
+ */
+function withoutCommand(body: string): string {
+  return body.trim().replace(/^\/nexgile(?![^\s])[^\r\n]*/i, '').trim()
+}
+
+/**
  * The comments, reviews and inline comments of someone other than the person: people who can
  * write to the repository, and review bots for a review or an inline comment. `person` is the
  * login `gh` is signed in as, which the thread posts with too, so neither the person's own
  * comments nor the thread's replies are news to it. A stranger's comment on a public repository,
- * and a bot's plain comment (deploy previews, coverage), are never passed on.
+ * a bot's plain comment (deploy previews, coverage) and a command to Nexgile are never passed on.
  */
 export function prFeedback(view: PrView, inline: readonly PrInlineComment[], person: string): PrFeedback[] {
   const isPerson = (login: string | undefined) => !!login && !!person && login.toLowerCase() === person.toLowerCase()
@@ -286,7 +295,7 @@ export function prFeedback(view: PrView, inline: readonly PrInlineComment[], per
     const login = comment.author?.login
     if (comment.viewerDidAuthor || isPerson(login) || comment.isMinimized) continue
     if (!trusted(comment.authorAssociation, !!comment.author?.is_bot, false)) continue
-    const body = comment.body?.trim()
+    const body = withoutCommand(comment.body ?? '')
     if (body) feedback.push({ key: `comment:${comment.id}`, author: login ?? '?', body, ...urlOf(comment.url) })
   }
   for (const review of view.reviews ?? []) {
