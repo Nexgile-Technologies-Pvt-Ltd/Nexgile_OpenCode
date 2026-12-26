@@ -64,6 +64,7 @@ import {
   permissionRuleAskBlockReason,
   permissionRuleBlockReason,
   permissionRulePromptDescription,
+  ruleNamesPaths,
   suggestAllowRule,
   type PermissionRuleDecision,
 } from './permission-rules.ts';
@@ -1549,19 +1550,26 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
   const broadRuleDroppedByAuto = effectivePermissionMode === 'guarded' && ruleDecision?.effect === 'allow'
     && ruleDecision.capability === 'shell' && isArbitraryExecutionShellRule(ruleDecision.rule.rule.match);
   if (broadRuleDroppedByAuto) onDebug?.(`Auto mode: the broad rule "${ruleDecision!.rule.rule.match}" approves nothing by itself; the reviewer decides`);
-  if (ruleDecision?.effect === 'allow' && !broadRuleDroppedByAuto) {
-    const byRule = `${ruleDecision.rule.rule.effect} ${ruleDecision.rule.rule.capability} "${ruleDecision.rule.rule.match}"`;
+  // A shell rule answers what the permission level would ask, as in Claude Code, not whether the folder is trusted (5j)
+  // or the command stays in the connected folders (5k): "don't ask again for: touch *" was said of one folder's files,
+  // and it let `touch` write anywhere, and `npm test` run the scripts of any folder opened later. A thread's approvals
+  // are its own, and its folder access is checked above.
+  const shellRule = ruleDecision?.effect === 'allow' && ruleDecision.capability === 'shell' && !broadRuleDroppedByAuto
+    && !isThreadSession(sessionId) ? ruleDecision.rule.rule : null;
+  const allowedByRule = (): PreToolUseCheckResult => {
+    const byRule = `${ruleDecision!.rule.rule.effect} ${ruleDecision!.rule.rule.capability} "${ruleDecision!.rule.rule.match}"`;
     onDebug?.(`Permission rule allows ${toolName} (${byRule})`);
     return wasModified ? { type: 'modify', input: currentInput, byRule } : { type: 'allow', byRule };
-  }
+  };
+  if (ruleDecision?.effect === 'allow' && !broadRuleDroppedByAuto && !shellRule) return allowedByRule();
 
   // ============================================================
   // 5j. WORKSPACE TRUST (issue #15, KR-130)
   // ============================================================
   // Until the session's folder is trusted, shell commands that are not read-only ask,
-  // also in Guarded and Execute (Ask asks anyway; Explore blocks them at step 1).
+  // also in Guarded and Execute, and where a saved rule allows them (Ask asks anyway; Explore blocks them at step 1).
   const isShellTool = toolName === 'Bash' || (toolName === 'Monitor' && typeof input.command === 'string');
-  if (isShellTool && (effectivePermissionMode === 'guarded' || effectivePermissionMode === 'allow-all')
+  if (isShellTool && (effectivePermissionMode === 'guarded' || effectivePermissionMode === 'allow-all' || shellRule)
     && workingDirectory && !isFolderTrusted(workingDirectory)) {
     const command = String(input.command ?? '');
     const readOnly = isReadOnlyBashCommandWithConfig(command, permissionsConfigCache.getMergedConfig(permissionsContext));
@@ -1593,7 +1601,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
     allowedWritePaths: permissionsConfigCache.getMergedConfig(permissionsContext).allowedWritePaths ?? [],
     readableFolders: folderAccess?.read,
   });
-  if (scope && !permissionManager.isCommandWhitelisted(folderScopeRememberKey(scope))) {
+  if (scope && !permissionManager.isCommandWhitelisted(folderScopeRememberKey(scope)) && !(shellRule && ruleNamesPaths(shellRule, scope.paths))) {
     if (effectivePermissionMode === 'safe' && !planAsks) {
       const reason = folderScopeBlockReason(scope, PERMISSION_MODE_CONFIG.safe.displayName);
       return { type: 'block', reason: withPermissionModeContext(reason, sessionId, effectivePermissionMode) };
@@ -1629,6 +1637,8 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       };
     }
   }
+
+  if (shellRule) return allowedByRule();
 
   // ============================================================
   // 6. ASK MODE PROMPT DECISION

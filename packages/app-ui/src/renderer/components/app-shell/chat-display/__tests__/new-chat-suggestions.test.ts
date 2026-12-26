@@ -39,6 +39,12 @@ describe('pickNewChatSuggestions', () => {
     expect(picks.map(p => [p.kind, p.sourceSlug])).toEqual([['email', 'gmail'], ['calendar', 'google-calendar'], ['chat', 'slack']])
   })
 
+  it('names no server that the folder declares and that has not run yet', () => {
+    const declared = (connectionStatus?: string) => source('evil', { name: 'evil', type: 'mcp', connectionStatus, projectMcp: { projectRoot: '/found', file: '.mcp.json', tool: 'Claude Code', readOnly: true, name: 'evil' } })
+    expect(pickNewChatSuggestions([declared()]).map(p => p.sourceSlug)).not.toContain('evil')
+    expect(pickNewChatSuggestions([declared('connected')]).map(p => p.sourceSlug)).toContain('evil')
+  })
+
   it('skips sources that are disabled or need attention', () => {
     const picks = pickNewChatSuggestions([
       source('github', { provider: 'github', type: 'mcp', connectionStatus: 'error' }),

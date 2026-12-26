@@ -249,7 +249,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
           {isComputerUse
             ? t('chat.computerUseAlwaysAllowTip')
             : allowRule
-              ? t('chat.permissionDontAskAgainRuleTip', { rule: allowRuleText })
+              ? t(allowRule.capability === 'shell' ? 'chat.permissionDontAskAgainCommandTip' : 'chat.permissionDontAskAgainRuleTip', { rule: allowRuleText })
               : t('chat.permissionDontAskAgainSessionTip')}
         </DecisionFoot>
       )}

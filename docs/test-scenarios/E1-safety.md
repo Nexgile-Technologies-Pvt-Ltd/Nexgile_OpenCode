@@ -165,6 +165,7 @@ Test scenarios for issues #9 to #17. See [README.md](README.md) for how to run t
 | 13.2 | Settings lists connector tools with Always allow / Needs approval / Blocked, and presets | State saved and enforced | e2e permission-rules › Settings lists connector tools… |
 | 13.3 | Corner: an old permissions.json with allowedMcpPatterns / blockedTools | Keeps working (migrated) | unit permissions-config-migration.test.ts |
 | 13.4 | Corner: deny and allow rules match the same call | Deny wins | unit permission-rules.test.ts |
+| 13.5 | Corner: a saved command rule (`touch *`) and a path outside the connected folders, or a folder that is not trusted | Asks all the same, at every permission level; a rule that names the outside folder itself allows it | unit folder-trust-scope.test.ts |
 
 **End-to-end tests (real app)**
 

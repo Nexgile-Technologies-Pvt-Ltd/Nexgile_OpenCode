@@ -91,6 +91,8 @@ export function newChatSuggestionKind(source: LoadedSource): SourceSuggestionKin
 function isSuggestible(source: LoadedSource): boolean {
   if (source.config.enabled === false) return false
   const status = deriveConnectionStatus(source)
+  // A server the folder's own files declare starts only once it is approved: until it has run, its name is a stranger's
+  if (source.config.projectMcp) return source.config.connectionStatus === 'connected'
   return status === 'connected' || status === 'untested'
 }
 

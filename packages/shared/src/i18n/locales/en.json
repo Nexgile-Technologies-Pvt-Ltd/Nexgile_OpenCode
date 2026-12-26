@@ -1534,6 +1534,7 @@
   "chat.permissionArgumentMore_other": "{{count}} more characters are not shown here.",
   "chat.permissionChange": "The change: {{added}} added, {{removed}} removed",
   "chat.permissionDeny": "Deny",
+  "chat.permissionDontAskAgainCommandTip": "\"Don't ask again\" saves the rule {{rule}} in this workspace's permissions (Settings → Permissions): from now on it runs without asking in folders you trust, and asks before it reaches outside them.",
   "chat.permissionDontAskAgainRuleTip": "\"Don't ask again\" saves the rule {{rule}} in this workspace's permissions (Settings → Permissions), so it runs without asking from now on.",
   "chat.permissionDontAskAgainSessionTip": "\"Don't ask again\" lasts for this session.",
   "chat.permissionMoreLines_one": "and {{count}} more line",

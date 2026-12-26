@@ -49,6 +49,24 @@ describe('project hooks approved while a chat is open', () => {
     session.dispose();
   });
 
+  // Found in the app: the chat was open before the folder was trusted, and its approved hooks ran only after a restart
+  it('run in a chat that was open before the folder was trusted, and stop when the trust is taken away', async () => {
+    removeTrustedFolder(root);
+    writeHooks([{ id: 'mark-prompt', event: 'UserPromptSubmit', command: 'true' }]);
+    const session = new HookSession({ sessionId: 'mid-session-3', projectRoot: root, onRun: () => {} });
+    const ran = async () => (await session.emit('UserPromptSubmit', { fields: {} })).runs.map(run => run.status);
+    expect(await ran()).toEqual([]);
+    addTrustedFolder(root);
+    expect(await ran()).toEqual([]);
+
+    approveListedProjectHooks(root);
+    expect(await ran()).toEqual(['ok']);
+
+    removeTrustedFolder(root);
+    expect(await ran()).toEqual([]);
+    session.dispose();
+  });
+
   it('picks up only the hooks approved as they are now', async () => {
     const session = new HookSession({ sessionId: 'mid-session-2', projectRoot: root, onRun: () => {} });
     session.getSnapshot();

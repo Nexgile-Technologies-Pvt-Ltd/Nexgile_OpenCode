@@ -5,8 +5,9 @@
  *   when it starts, and keeps them to the end: an edit applies to the next
  *   session (or to this one when it is reopened). Taking trust away is the
  *   exception: a project hook checks that its folder is still trusted at
- *   every run, so revoking trust stops it at its next hook. Approving is the
- *   other: a project hook approved while the session runs joins it.
+ *   every run, so revoking trust stops it at its next hook. Trusting the folder
+ *   and approving are the others: a project hook approved while the session
+ *   runs joins it.
  * - **Payload.** Every hook gets the event's envelope (`version`, `event`,
  *   `hook_event_name`, `session`, `workspace`) plus the event's own key.
  * - **Completion budget.** BeforeTaskComplete, SubagentStop, TeammateIdle and
@@ -386,9 +387,17 @@ export class HookSession {
       this.approvalsStamp = this.readApprovalsStamp();
       this.syncFileWatches();
     } else {
+      this.liftUntrusted();
       this.pickUpNewlyApprovedProjectHooks();
     }
     return this.snapshot;
+  }
+
+  /** The folder was trusted while the chat is open: its hooks count from now on (each run still asks for the approval). */
+  private liftUntrusted(): void {
+    if (!this.snapshot?.hooks.some(h => h.untrusted) || !this.isTrusted()) return;
+    this.snapshot = { ...this.snapshot, hooks: this.snapshot.hooks.map(({ untrusted: _, ...loaded }) => loaded) };
+    this.syncFileWatches();
   }
 
   /** When hook-approvals.json last changed, as seen when the snapshot was last brought up to date. */

@@ -419,6 +419,36 @@ describe('folder confinement (CW-41)', () => {
     permissionsConfigCache.clear();
     expect((await decide('Read', { file_path: join(homeOutside, 'notes.txt') }, 'allow-all')).type).toBe('allow');
   });
+
+  // Found in the app: after "don't ask again for: touch *" the agent could write any file of the computer in Manual
+  it('a saved command rule covers the connected folders, and others only where it names them', async () => {
+    const outside = shellWord(systemOutside);
+    const rule = (match: string) => {
+      writeFileSync(join(workspaceRootPath, 'permissions.json'), JSON.stringify({ rules: [{ capability: 'shell', match, effect: 'allow' }] }));
+      permissionsConfigCache.clear();
+    };
+    rule('touch *');
+    for (const mode of ['ask', 'accept-edits', 'guarded', 'allow-all'] as const) {
+      expect({ mode, type: (await decide('Bash', { command: 'touch a.txt' }, mode)).type }).toEqual({ mode, type: 'allow' });
+      const there = await decide('Bash', { command: `touch "${outside}/a.txt"` }, mode);
+      expect({ mode, type: there.type }).toEqual({ mode, type: 'prompt' });
+      if (there.type === 'prompt') expect(there.description).toStartWith('Writes outside the connected folders');
+    }
+    rule(`touch ${outside}/*`);
+    expect((await decide('Bash', { command: `touch ${outside}/a.txt` }, 'ask')).type).toBe('allow');
+  });
+
+  it('a saved command rule does not run commands in a folder that is not trusted', async () => {
+    writeFileSync(join(workspaceRootPath, 'permissions.json'), JSON.stringify({ rules: [{ capability: 'shell', match: 'npm test *', effect: 'allow' }] }));
+    permissionsConfigCache.clear();
+    expect((await decide('Bash', { command: 'npm test' }, 'ask')).type).toBe('allow');
+    removeTrustedFolder(project);
+    for (const mode of ['ask', 'accept-edits', 'guarded', 'allow-all'] as const) {
+      const asked = await decide('Bash', { command: 'npm test' }, mode);
+      expect({ mode, type: asked.type }).toEqual({ mode, type: 'prompt' });
+      if (asked.type === 'prompt') expect(asked.description).toStartWith('Untrusted folder');
+    }
+  });
 });
 
 describe('multi-root sessions (E2-10)', () => {

@@ -42,6 +42,7 @@
 import { homedir, tmpdir } from 'node:os';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { matchesGlob } from '../../utils/glob-match.ts';
+import { expandPath } from '../../utils/paths.ts';
 import type {
   PermissionPreset,
   PermissionRule,
@@ -456,6 +457,15 @@ export function evaluatePermissionRules(
 // ============================================================
 // Messages
 // ============================================================
+
+/** Whether a shell rule itself names where these paths lie (`cp * /srv/exports/*`): then it was meant for them. */
+export function ruleNamesPaths(rule: PermissionRule, paths: readonly string[]): boolean {
+  const slashes = (path: string) => path.replaceAll('\\', '/');
+  const named = rule.match.split(/[\s"'=]+/)
+    .map(word => slashes(expandPath(word.split(/[*?[]/)[0]!)))
+    .filter(word => /^(\/|[A-Za-z]:\/)./.test(word));
+  return paths.every(path => named.some(prefix => slashes(path).startsWith(prefix)));
+}
 
 /**
  * The rule "Yes, and don't ask again" saves for a prompt (Claude Code's): a single plain shell
