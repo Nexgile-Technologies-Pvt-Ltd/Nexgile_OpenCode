@@ -360,7 +360,7 @@ and then to the work item. The page says so before you press **Make a ticket**.
 ### New tickets
 
 With **Make a work item of each new ticket**, a ticket that is made in Jira from then on becomes a work item by itself. You can
-take only some types, and only tickets with one of up to 20 labels. The work item has everything that the ticket says, with the
+take only some types, and only tickets with one of up to 20 labels ("port shop" also finds `port-shop`, because a label in Jira has no spaces). The work item has everything that the ticket says, with the
 type and status under [What the tickets become](#what-the-tickets-become). Types that you left out there, epics and tickets that
 are done make none. A work item that you delete or cancel does not come back. This needs no token that may write. It does not
 fill in fields of your own, such as acceptance criteria; for those, [import](#the-import) the ticket.

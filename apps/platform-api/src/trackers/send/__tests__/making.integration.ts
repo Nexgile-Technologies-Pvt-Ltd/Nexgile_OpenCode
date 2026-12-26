@@ -210,10 +210,16 @@ describe('new tickets become work items', () => {
     cloud.change(late, { labels: ['shop'] })
     await minutes(id, 6)
     expect((await itemsNow()).map((i) => i.title)).toEqual(['Before', 'The voucher is empty', 'No label'])
+    // Found in #1123: a label in Jira has a "-" where one here has a space
+    await set(id, { newTickets: { on: true, types: [], labels: ['Port  shop'] } })
+    w.clock.now += 60_000
+    p.addTicket({ title: 'Printer of the port', type: 'Bug', labels: ['port-shop'] })
+    await minutes(id, 6)
+    expect((await itemsNow()).map((i) => i.title)).toEqual(['Before', 'The voucher is empty', 'No label', 'Printer of the port'])
     await set(id, { newTickets: { on: false, types: [], labels: [] } })
     p.addTicket({ title: 'After', type: 'Bug', labels: ['shop'] })
     await minutes(id, 6)
-    expect(await itemsNow()).toHaveLength(3)
+    expect(await itemsNow()).toHaveLength(4)
   })
 })
 

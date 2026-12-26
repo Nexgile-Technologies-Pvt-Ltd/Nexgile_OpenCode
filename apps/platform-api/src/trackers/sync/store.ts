@@ -266,7 +266,10 @@ export interface Arrival {
   resolution: string | null
 }
 
-/** Tickets that the rule for new ones is for: made in Jira since it is on, of its types and with one of its labels, and in no pair. */
+/**
+ * Tickets that the rule for new ones is for: made in Jira since it is on, of its types and with one of its labels, and in
+ * no pair. A label in Jira has no spaces: "coral shop" here is `coral-shop` there, as in what is sent.
+ */
 export async function arrivals(tx: OrgTx, trackerId: string, rule: Pick<SyncRow, 'newTickets' | 'newSince'>): Promise<Arrival[]> {
   const { types, labels } = rule.newTickets
   return tx.named('trackers.arrivals')<Arrival>`
@@ -274,7 +277,7 @@ export async function arrivals(tx: OrgTx, trackerId: string, rule: Pick<SyncRow,
     from tracker_items i
     where i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId} and i.state = 'here' and i.item_made_at is null and i.created_on >= ${rule.newSince}
       and (${types.length === 0} or i.type_id in (select value from jsonb_array_elements_text(${JSON.stringify(types)}::text::jsonb)))
-      and (${labels.length === 0} or exists (select 1 from jsonb_array_elements_text(coalesce(i.facts->'labels', '[]'::jsonb)) has join jsonb_array_elements_text(${JSON.stringify(labels)}::text::jsonb) wanted on lower(wanted) = lower(has)))
+      and (${labels.length === 0} or exists (select 1 from jsonb_array_elements_text(coalesce(i.facts->'labels', '[]'::jsonb)) has join jsonb_array_elements_text(${JSON.stringify(labels)}::text::jsonb) wanted on regexp_replace(lower(wanted), '\\s+', '-', 'g') = regexp_replace(lower(has), '\\s+', '-', 'g')))
       and not exists (select 1 from tracker_links l where l.org_id = i.org_id and l.tracker_id = i.tracker_id and l.external_id = i.external_id)
     order by i.external_id`
 }
