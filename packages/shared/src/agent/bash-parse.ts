@@ -136,6 +136,37 @@ function fixWords(node: unknown, source: string[], depth: number): void {
   }
 }
 
+/**
+ * bash-parser does not know the `in` of a `case` that stands on the line of the `do`, `then`, `else` or `{` before it
+ * (`for f in *; do case $f in …`), so such a line could not be checked and always asked a person. For the parser the
+ * space before `case` becomes a line break there, which means the same to bash; nothing in quotes and no line with a
+ * comment is touched. Every place in the text stays where it was.
+ */
+function caseOnItsOwnLine(command: string): string {
+  if (!/\b(?:do|then|else)[ \t]+case[ \t]|\{[ \t]+case[ \t]/.test(command) || command.includes('#') || command.includes('<<')) return command;
+  let out = '';
+  let quote = '';
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i]!;
+    if (quote) {
+      if (ch === '\\' && quote === '"') out += ch + (command[++i] ?? '');
+      else {
+        if (ch === quote) quote = '';
+        out += ch;
+      }
+      continue;
+    }
+    if (ch === '\\') {
+      out += ch + (command[++i] ?? '');
+      continue;
+    }
+    if (ch === '\'' || ch === '"' || ch === '`') quote = ch;
+    const before = (ch === ' ' || ch === '\t') && /^case[ \t]/.test(command.slice(i + 1, i + 6)) && /(?:^|[;&|(\n])[ \t]*(?:(?:do|then|else|\{)[ \t]+)*(?:do|then|else|\{)[ \t]*$/.test(out);
+    out += before ? '\n' : ch;
+  }
+  return out;
+}
+
 function parseAt(command: string, depth: number): unknown {
   // bash-parser crashes on a literal trailing $ inside double quotes. For the
   // exact standalone marker probe only, use equivalent single quotes while
@@ -143,7 +174,7 @@ function parseAt(command: string, depth: number): unknown {
   // receive the original command. Never treat a parse error as permission.
   const parserInput = isConflictMarkerSearch(command)
     ? command.replace('"^=======$"', () => "'^=======$'")
-    : command;
+    : caseOnItsOwnLine(command);
   const ast = bashParser(parserInput, { insertLOC: true });
   fixWords(ast, Array.from(command), depth);
   return ast;
