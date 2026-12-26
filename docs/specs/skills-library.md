@@ -25,9 +25,10 @@ and Owners publish; the view-only role cannot.
   organisation**. With more than one organisation, pick which. The app packs the folder and sends it with the cloud
   account's sign-in.
 - **From a cloud workspace in the web app:** open the skill's page from **Toolkit → Skills** and press **Publish to
-  organisation**. A folder skill (in a repository's `.agents/skills` or `.nexgile/skills`) is listed while a chat in
-  that repository's folder is open. What an agent suggested and you kept with **Save for me** is listed always, as
-  **Global**. It goes to the workspace's own organisation; the workspace's runner packs the folder.
+  \<organisation\>** (the button carries the organisation's name). A folder skill (in a repository's `.agents/skills`
+  or `.nexgile/skills`) is listed while a chat in that repository's folder is open. What an agent suggested and you
+  kept with **Save for me** is listed always, as **Global**. It goes to the workspace's own organisation; the
+  workspace's runner packs the folder.
 
 The page answers with the version and whether it waits for review, or why it was refused:
 
@@ -97,7 +98,8 @@ chooses the channels in their [notification settings](../cloud/notifications.md)
 
 **Deprecate this skill** takes it away everywhere: running workspaces stop loading it within minutes, desktop apps at
 their next sync, and it cannot be installed again. Its versions stay on the page for the record. A newer version can still
-be published; approving it brings the skill back.
+be published; approving it, or a version that still waited for its review, brings the skill back with the installs and
+the **For everyone** it had.
 
 ## Installing
 
