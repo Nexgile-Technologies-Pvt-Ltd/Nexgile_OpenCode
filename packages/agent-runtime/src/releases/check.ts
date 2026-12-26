@@ -15,7 +15,7 @@ export const MOST_PROBLEMS = 50
 
 export function problemsOf(opened: OpenPackage<AgentPackage>): ReleaseProblem[] {
   const { model } = opened
-  const problems: ReleaseProblem[] = checkPackage({ ok: true, package: opened, problems: [] }, { cedar }).findings.filter(({ severity }) => severity === 'error')
+  const problems: ReleaseProblem[] = checkPackage({ ok: true, package: opened, problems: [] }, { cedar, only: 'error' }).findings
   if (problems.length > 0) return problems.slice(0, MOST_PROBLEMS)
   // The same words as a run would fail with
   const said = (work: () => string | null): string | null => {

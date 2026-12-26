@@ -80,6 +80,16 @@ deadline: 1d
     expect([await check(bytes('two')), count()]).toEqual([[], 3])
   })
 
+  test('an error is found behind any number of warnings (#1716)', async () => {
+    const same = Array.from({ length: 5 }, (_, group) => `    g${group}: { type: object, properties: { ${Array.from({ length: 51 }, (_, at) => `f${at}: { type: string, title: Same }`).join(', ')} } }\n`).join('')
+    const reader = new TextDecoder().decode(refundFiles().get('agents/letter-reader.yaml')).replace('    amount:', `${same}    amount:`)
+    expect(await problemsInArchive(await archive(['agents/letter-reader.yaml', reader]))).toEqual([])
+    const workflow = new TextDecoder().decode(refundFiles().get('workflows/refund.yaml'))
+    const wrong = workflow.replace(/ {12}on_failure:\n(?: {14}.*\n)+/, '')
+    expect(wrong).not.toBe(workflow)
+    expect(await problemsInArchive(await archive(['agents/letter-reader.yaml', reader], ['workflows/refund.yaml', wrong]))).toContainEqual(expect.objectContaining({ code: 'WRITE_WITHOUT_FAILURE_PATH', file: 'workflows/refund.yaml', line: expect.any(Number) }))
+  })
+
   test('a package of 12 MB needs less memory than it may have, because its check tidies up on the way', async () => {
     const steps = JSON.stringify(Array.from({ length: 200 }, (_, at) => ({ id: `s${at}`, title: 'Wait', kind: 'wait', for: '1m', ...(at > 0 && { after: Array.from({ length: at }, (_, before) => `s${before}`) }) })))
     const workflows = Array.from({ length: 90 }, (_, one): [string, string] => [`workflows/w${one}.yaml`, `{ id: w${one}, title: Large, time_zone: Europe/Berlin, case: { key: "\${run.id}" }, triggers: [], input: { type: object, properties: {} }, deadline: 30d, steps: ${steps} }`])

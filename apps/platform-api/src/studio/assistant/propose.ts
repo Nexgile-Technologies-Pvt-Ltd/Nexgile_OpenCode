@@ -119,19 +119,20 @@ export function propose({ package: files, draft: before, changes }: ProposeTask)
 }
 
 export function checkDraft(files: Texts): DraftCheck {
-  const { findings, rest } = checkPackage(new Map(files.map(([path, content]) => [path, encoder.encode(content)])), { cedar })
-  const waiting = new Set(findings.filter(({ code }) => WAITS_FOR_A_PERSON.has(code)).map(({ file }) => file))
+  const { findings, rest, ...all } = checkPackage(new Map(files.map(([path, content]) => [path, encoder.encode(content)])), { cedar, most: Infinity })
+  const waiting = findings.filter(({ code }) => WAITS_FOR_A_PERSON.has(code))
   const own = findings.filter(({ code }) => !WAITS_FOR_A_PERSON.has(code))
   const inOrder = [...own.filter(({ severity }) => severity === 'error'), ...own.filter(({ severity }) => severity !== 'error')]
-  const errors = own.filter(({ severity }) => severity === 'error').length
+  // those that the check only counts are in it
+  const of = (severity: Finding['severity'], count: number): number => count - waiting.filter((one) => one.severity === severity).length
+  const errors = of('error', all.errors)
   return {
-    // more findings than the check shows: nobody knows what the others are
-    ok: errors === 0 && rest === 0,
+    ok: errors === 0,
     errors,
-    warnings: own.length - errors,
+    warnings: of('warning', all.warnings),
     findings: inOrder.slice(0, L.findings).map(findingJson),
     rest: Math.max(0, own.length - L.findings) + rest,
-    waiting: [...waiting].sort(),
+    waiting: [...new Set(waiting.map(({ file }) => file))].sort(),
   }
 }
 

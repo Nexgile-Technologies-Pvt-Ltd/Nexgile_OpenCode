@@ -124,6 +124,32 @@ deadline: 1d
     expect([more.rest, more.errors, more.warnings]).toEqual([result.rest - 800, result.errors, result.warnings])
   })
 
+  test('warnings do not hide an error, wherever it stands (#1716)', () => {
+    const reader = 'agents/letter-reader.yaml'
+    const files = new Map(good('refund'))
+    // five groups of 51 fields with one title
+    files.set(reader, bytes(text(files.get(reader)).replace('    amount:', `${Array.from({ length: 5 }, (_, group) => `    g${group}: { type: object, properties: { ${Array.from({ length: 51 }, (_, at) => `f${at}: { type: string, title: Same }`).join(', ')} } }\n`).join('')}    amount:`)))
+    const right = checkPackage(files)
+    expect([right.ok, right.errors, right.warnings, right.findings.length, right.rest]).toEqual([true, 0, 250, MOST_FINDINGS, 50])
+
+    const workflow = 'workflows/refund.yaml'
+    files.set(workflow, bytes(text(files.get(workflow)).replace('agent: letter-reader', 'agent: letter-writer').replace('rule: refund-allowed', 'rule: refund-alowed')))
+    const all = checkPackage(files, { most: Infinity })
+    const errors = all.findings.filter(({ severity }) => severity === 'error')
+    expect([all.ok, all.errors, all.warnings, all.rest]).toEqual([false, errors.length, 250, 0])
+    expect(errors.map(({ file }) => file)).toContain(workflow)
+    for (const most of [0, 1, errors.length, errors.length + 1, MOST_FINDINGS, 250 + errors.length]) {
+      const { findings, rest, ...counts } = checkPackage(files, { most })
+      expect(counts).toEqual({ ok: false, errors: errors.length, warnings: 250 })
+      expect([findings.length, rest]).toEqual([most, 250 + errors.length - most])
+      // all errors that there is room for, then the first warnings, and everything in the order of the files
+      const shown = new Set([...errors.slice(0, most), ...all.findings.filter(({ severity }) => severity === 'warning').slice(0, Math.max(0, most - errors.length))])
+      expect(findings).toEqual(all.findings.filter((finding) => shown.has(finding)))
+    }
+    // whoever only asks whether it may be used
+    expect(checkPackage(files, { only: 'error' })).toEqual({ ok: false, findings: errors, rest: 250, errors: errors.length, warnings: 250 })
+  })
+
   test('it is sorted by file and line, and the order of the files does not matter', () => {
     const files = good('everything')
     const { findings } = checkPackage(files)

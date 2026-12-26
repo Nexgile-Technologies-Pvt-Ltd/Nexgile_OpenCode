@@ -85,6 +85,19 @@ describe('the rounds', () => {
     expect(done.why).toEqual([expect.stringContaining(MARK)])
   })
 
+  test('an error behind hundreds of warnings is still an error (#1716)', async () => {
+    const files = new Map(goodPackage('refund'))
+    const textOf = (file: string) => new TextDecoder().decode(files.get(file))
+    const same = Array.from({ length: 5 }, (_, group) => `    g${group}: { type: object, properties: { ${Array.from({ length: 51 }, (_, at) => `f${at}: { type: string, title: Same }`).join(', ')} } }\n`).join('')
+    files.set('agents/letter-reader.yaml', new TextEncoder().encode(textOf('agents/letter-reader.yaml').replace('    amount:', `${same}    amount:`)))
+    files.set('workflows/refund.yaml', new TextEncoder().encode(textOf('workflows/refund.yaml').replace('agent: letter-reader', 'agent: letter-writer')))
+    const model = new ScriptedModel(['done', 'done', 'done'])
+    const done = await repairPackage({ files, model, areaId: 'repair', role: 'main' })
+    expect(done.result).toBe('findings_left')
+    expect(done.why).toContainEqual(expect.stringContaining('UNKNOWN_NAME workflows/refund.yaml'))
+    expect(last(model.requests[0]!)).toContain('error UNKNOWN_NAME')
+  })
+
   test('an answer that was cut changes nothing', async () => {
     const done = await repairWith('only-a-comment', { calls: [LIMIT], cut: true }, calls(LIMIT))
     expect(done).toMatchObject({ result: 'repaired', rounds: 2 })

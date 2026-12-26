@@ -40,6 +40,15 @@ describe('what a model proposes', () => {
     expect(wrong.check).toMatchObject({ ok: false, findings: [{ code: 'UNKNOWN_NAME', severity: 'error', file: WORKFLOW, line: expect.any(Number), message: expect.any(String), fix: expect.any(String) }] })
   })
 
+  test('with more warnings than the check shows without being asked: they are no errors, and hide none (#1716)', () => {
+    const reader = 'agents/letter-reader.yaml'
+    const many = change(reader, '    amount:', `${Array.from({ length: 5 }, (_, group) => `    g${group}: { type: object, properties: { ${Array.from({ length: 51 }, (_, at) => `f${at}: { type: string, title: Same }`).join(', ')} } }\n`).join('')}    amount:`)
+    expect(over(many).check).toMatchObject({ ok: true, errors: 0, warnings: 250, rest: 250 - L.findings })
+    const wrong = over([...many, ...change(WORKFLOW, 'agent: letter-reader', 'agent: letter-writer')]).check
+    expect(wrong).toMatchObject({ ok: false, warnings: 250 })
+    expect(wrong.findings.slice(0, wrong.errors).map(({ severity, file }) => [severity, file])).toContainEqual(['error', WORKFLOW])
+  })
+
   test('with a policy that looks at a field with a wrong name', () => {
     const wrong = over([['policies/large.cedar', 'forbid (principal, action == Action::"book-refund", resource)\nwhen { context.input has amuont };\n']])
     expect(wrong.check).toMatchObject({ ok: false, errors: 1, findings: [{ code: 'POLICY_DOES_NOT_FIT', file: 'policies/large.cedar', line: 2, fix: 'Write "amount" into line 2 of policies/large.cedar.' }] })

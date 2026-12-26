@@ -16,7 +16,7 @@ workflows/refund.yaml:56:21 WRITE_WITHOUT_RULE steps[3].branches[0].steps[0].act
 
 - **An error** stops the build and the signature. **A warning** stops nothing: it may be right, and somebody should look.
 - The findings are sorted by file and line. The same package always gives the same list.
-- The first 200 are shown, with the number of the others. Most of them come from a few mistakes.
+- The first 200 are shown, with the number of the others, and errors before warnings. Most of them come from a few mistakes.
 - What only follows from another mistake is not said. When a file cannot be read, all others are checked anyway.
 - A code never changes. The sentences may get better.
 

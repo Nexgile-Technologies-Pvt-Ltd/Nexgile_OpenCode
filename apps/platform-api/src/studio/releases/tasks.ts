@@ -84,17 +84,18 @@ const findingJson = ({ code, severity, file, line, path, message, fix }: Finding
 async function look({ files, digest, report: bytes, locked, now }: Extract<ReleaseTask, { task: 'look' }>): Promise<Looked> {
   const all = bytesOf(files)
   const read = readPackage(all)
-  const { findings, rest } = checkPackage(read, { cedar })
+  const check = checkPackage(read, { cedar, most: Infinity })
+  const { findings } = check
   const errors = findings.filter(({ severity }) => severity === 'error')
   const warnings = findings.filter(({ severity }) => severity === 'warning')
   const own = errors.filter(({ code }) => !WAITS_FOR_AN_APPROVAL.has(code))
   const manifest = (read.package.model as PackageModel).manifest
   const base = {
     package: manifest ? { name: manifest.name, version: manifest.version } : null,
-    // more findings than the check shows: nobody knows what the others are
-    errors: own.length + rest,
+    // more errors than the check keeps: nobody knows what the others are
+    errors: own.length + check.errors - errors.length,
     findings: own.slice(0, L.findings).map(findingJson),
-    warnings: warnings.length,
+    warnings: check.warnings,
     warned: warnings.slice(0, L.findings).map(findingJson),
     notApproved: errors.filter(({ code }) => WAITS_FOR_AN_APPROVAL.has(code)).slice(0, L.entries).map((one) => ({ file: one.file, finding: findingJson(one) })),
   }

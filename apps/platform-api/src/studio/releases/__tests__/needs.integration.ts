@@ -67,10 +67,10 @@ describe('each condition', () => {
     for (const needs of [page.needs, page.needsForTests]) expect(needs[0]).toMatchObject({ code: 'check', ok: true, message: '', errors: 0, findings: [], warnings: 1, warned })
     const { id: release } = await r.ask(id)
     expect((await r.get(id, release, A.admin)).needs[0]).toMatchObject({ code: 'check', ok: true, warnings: 1, warned })
-    // more than a page shows
-    const fields = Array.from({ length: L.findings + 3 }, (_, at) => `    f${at}: { type: string, title: "F\u0430 ${at}" }\n`).join('')
+    // more than a page shows, and more than the check shows without being asked: a warning is never counted as an error (#1716)
+    const fields = Array.from({ length: 5 }, (_, group) => `    g${group}: { type: object, properties: { ${Array.from({ length: 51 }, (_, at) => `f${at}: { type: string, title: Same }`).join(', ')} } }\n`).join('')
     const [many] = (await r.page(await r.ready(withReader(content.replace('    amount:', `${fields}    amount:`))))).needs
-    expect(many).toMatchObject({ ok: true, warnings: L.findings + 3 })
+    expect(many).toMatchObject({ ok: true, errors: 0, findings: [], warnings: 250 })
     expect(many!.code === 'check' && many!.warned.length).toBe(L.findings)
     // and none
     expect((await r.page(await r.ready())).needs[0]).toMatchObject({ ok: true, warnings: 0, warned: [] })

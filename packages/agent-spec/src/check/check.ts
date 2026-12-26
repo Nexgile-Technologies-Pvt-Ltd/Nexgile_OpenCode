@@ -28,13 +28,13 @@ import { Writes } from './writes.ts'
 
 /** The most findings in one answer, unless somebody asks for more. Nobody reads more, and most of them come from a few mistakes. */
 export const MOST_FINDINGS = 200
-/** More than these are only counted: one mistake can show in millions of places, and nobody looks for the first of them. */
+/** More errors than these, or more warnings, are only counted: one mistake can show in millions of places, and nobody looks for the first of them. */
 const MOST_KEPT = 50_000
 
 export interface PackageCheck {
   /** True when nothing is an error. Only then can a package become a release. */
   ok: boolean
-  /** Sorted by file and line. At most 200, or `most`: `rest` says how many more there are. */
+  /** Sorted by file and line. At most 200, or `most`: `rest` says how many more there are. A warning never takes the place of an error. */
   findings: Finding[]
   rest: number
   /** All of them, with those that are not shown. */
@@ -47,9 +47,10 @@ export interface PackageCheck {
  * a file holds, and the same files always give the same answer. Takes the files, or what `readPackage` made of them.
  *
  * Without `cedar` it reads only the head of each policy: a wrong field in a condition is then not found, and `ok` does not speak of it.
- * An editor asks for `most`, because the file that is open can be the last one in the list.
+ * An editor asks for `most`, because the file that is open can be the last one in the list. Whoever only asks whether a package may be used
+ * takes `only: 'error'`: warnings are counted, and nobody looks for their lines, which takes memory and time.
  */
-export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, most = MOST_FINDINGS, memory }: { cedar?: CedarEngine | null; most?: number; memory?: PackageMemory } = {}): PackageCheck {
+export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, most = MOST_FINDINGS, only, memory }: { cedar?: CedarEngine | null; most?: number; only?: 'error'; memory?: PackageMemory } = {}): PackageCheck {
   const read = 'problems' in source ? source : readPackage(source, memory)
   const { files } = read.package
   const { findings, pkg, broken } = readingOf(read.package, read.problems)
@@ -62,7 +63,13 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   const place = (finding: Finding, spot: { line: number; column: number } | undefined) =>
     Object.assign(finding, { fix: finding.fix.replaceAll(HERE, spot ? `in line ${spot.line} of ${finding.file}` : `in ${finding.file}`) }, spot)
   const left = { error: 0, warning: 0 }
-  const isLeftOut = (severity: Finding['severity']): boolean => findings.length >= MOST_KEPT && ++left[severity] > 0
+  const kept = { error: 0, warning: 0 }
+  for (const { severity } of findings) kept[severity]++
+  const isLeftOut = (severity: Finding['severity']): boolean => {
+    const isKept = (only === undefined || severity === only) && kept[severity] < MOST_KEPT
+    ;(isKept ? kept : left)[severity]++
+    return !isKept
+  }
   const add = ({ spot, ...found }: Found) => {
     const { severity } = CODES[found.code]
     if (isLeftOut(severity)) return
@@ -115,8 +122,17 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
   placesOfAll(files, unplaced).forEach((spot, index) => place(unplaced[index]!.finding, spot))
   const sorted = inOrder(findings)
   const errors = sorted.filter(({ severity }) => severity === 'error').length
-  const shown = sorted.slice(0, most)
+  const shown = firstOf(sorted, most)
   return { ok: errors + left.error === 0, findings: shown, rest: sorted.length - shown.length + left.error + left.warning, errors: errors + left.error, warnings: sorted.length - errors + left.warning }
+}
+
+/** The first ones in their order, and errors before warnings when there is no room for all: whoever sees no error takes the package for right. */
+function firstOf(sorted: readonly Finding[], most: number): Finding[] {
+  if (sorted.length <= most) return [...sorted]
+  const errors = sorted.filter(({ severity }) => severity === 'error').slice(0, most)
+  const warnings = sorted.filter(({ severity }) => severity === 'warning').slice(0, most - errors.length)
+  const first = new Set([...errors, ...warnings])
+  return sorted.filter((finding) => first.has(finding))
 }
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
