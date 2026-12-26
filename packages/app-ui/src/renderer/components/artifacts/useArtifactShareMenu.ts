@@ -9,7 +9,7 @@ import type { ArtifactConfig } from '@nexgile/core/types'
 import { isClaudeAccountConnection } from '@config/llm-connections'
 import { useOptionalAppShellContext } from '@/context/AppShellContext'
 import { useArtifactsPolicy } from '@/hooks/useArtifactsPolicy'
-import { useRoleAllows } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { ARTIFACT_BUNDLE_EXTENSION } from '@nexgile/shared/artifacts/bundle'
 import { isExportFormatAllowed } from '@nexgile/shared/artifacts/policy'
@@ -27,10 +27,11 @@ export function useArtifactShareMenu(
   const mayShare = useRoleAllows(RPC_CHANNELS.artifacts.SHARE)
   const mayPublish = useRoleAllows(RPC_CHANNELS.artifacts.PUBLISH_CLAUDE)
   const shell = useOptionalAppShellContext()
+  const { providerHost } = useHostCapabilities()
   const hasClaudeAccount = React.useMemo(() => (shell?.llmConnections ?? []).some(isClaudeAccountConnection), [shell?.llmConnections])
   return React.useMemo(() => {
     if (!workspaceId || !artifact || !version) return {}
-    const state = claudePublishState(artifact, policy, hasClaudeAccount, t)
+    const state = claudePublishState(artifact, policy, hasClaudeAccount, t, providerHost)
     return {
       // A copy leaves the app, as an export does: offered only when that format is allowed
       ...(mayShare && isExportFormatAllowed(policy, ARTIFACT_BUNDLE_EXTENSION) ? { share: () => requestSendCopy({ workspaceId, artifact, version }) } : {}),
@@ -38,5 +39,5 @@ export function useArtifactShareMenu(
         ? { publish: { ...(state.reason ? { reason: state.reason } : {}), published: Boolean(artifact.claudeArtifact), run: () => void publishToClaude(workspaceId, artifact, version) } }
         : {}),
     }
-  }, [workspaceId, artifact, version, policy, hasClaudeAccount, mayShare, mayPublish, t])
+  }, [workspaceId, artifact, version, policy, hasClaudeAccount, providerHost, mayShare, mayPublish, t])
 }

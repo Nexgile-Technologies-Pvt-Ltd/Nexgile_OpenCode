@@ -11,6 +11,7 @@
 
 import i18n from 'i18next'
 import { toast } from 'sonner'
+import type { ProviderHostKind } from '@config/provider-availability'
 import type { ArtifactConfig, ArtifactImportResult } from '@nexgile/core/types'
 import { ARTIFACT_BUNDLE_EXTENSION, isClaudePublishableType } from '@nexgile/shared/artifacts/bundle'
 import type { ArtifactsPolicyState } from '@nexgile/shared/artifacts/policy'
@@ -171,8 +172,11 @@ export function claudePublishState(
   policy: Pick<ArtifactsPolicyState, 'enabled' | 'publishToClaude'>,
   hasClaudeAccount: boolean,
   t: (key: string) => string,
+  /** Where the agent runs. A cloud workspace takes no sign-in with a Claude account, so without one nobody is asked for it. */
+  host: ProviderHostKind = 'desktop',
 ): { offered: boolean; reason?: string } {
   if (!isClaudePublishableType(artifact.type)) return { offered: false }
+  if (!hasClaudeAccount && host === 'cloud') return { offered: false }
   if (!policy.enabled || !policy.publishToClaude) return { offered: true, reason: t('artifacts.share.publishNotAllowed') }
   if (!hasClaudeAccount) return { offered: true, reason: t('artifacts.share.publishNeedsAccount') }
   return { offered: true }

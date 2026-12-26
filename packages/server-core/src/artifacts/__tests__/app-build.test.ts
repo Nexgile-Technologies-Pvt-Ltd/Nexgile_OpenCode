@@ -121,6 +121,13 @@ describe('buildAppArtifact', () => {
     expect((await buildAppArtifact(`import type { Foo } from 'some-types'\n${COUNTER}`)).ok).toBe(true)
   })
 
+  it('refuses a name that a hook of the page does not give: it would be undefined, and the page would wait for ever', async () => {
+    const errors = failed(await buildAppArtifact(`import { useRows } from '@nexgile/artifact'\n\nexport default function App() {\n  const saved = useRows<{ title: string }>('tasks')\n  if (!saved.ready) return <p>One moment</p>\n  return <p>{saved.rows.length}</p>\n}\n`))
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toMatchObject({ line: 5, column: 14, message: 'useRows gives no "ready", so it is undefined here. It gives rows, loading, error, readOnly, add, set, update, remove.' })
+    expect(errors[0]!.excerpt).toContain('> 5 |   if (!saved.ready)')
+  })
+
   it('refuses an allowed name whose kit module is not in this build yet', async () => {
     for (const name of ['@nexgile/ui', '@nexgile/artifact']) {
       if (artifactKitAppModuleOf(name)) continue

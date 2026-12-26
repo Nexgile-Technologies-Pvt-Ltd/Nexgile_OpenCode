@@ -25,7 +25,7 @@ import { createHash } from 'node:crypto'
 import { ARTIFACT_LIMITS } from '@nexgile/core/types'
 import { ARTIFACT_KIT_APP_LIBRARIES } from '@nexgile/shared/artifacts/kit-catalog'
 import { bundledArtifactKitStore, kitReaderOf, scriptDataIsSafe, type KitReader } from '@nexgile/shared/artifacts/kit'
-import { appCapabilitiesOf, appImportRefusal, appSourceImports, appStyleOf, checkAppSource, type AppHookCapability } from '@nexgile/shared/artifacts/app-source'
+import { appCapabilitiesOf, appHookFaults, appImportRefusal, appSourceImports, appStyleOf, checkAppSource, type AppHookCapability } from '@nexgile/shared/artifacts/app-source'
 import { styleTextOf } from '@nexgile/shared/artifacts/app-tailwind'
 import { CAPABILITY_META_NAME } from '@nexgile/shared/artifacts/capabilities'
 import { APP_ERRORS_KEY } from '@nexgile/shared/artifacts/app-check'
@@ -435,6 +435,9 @@ async function runBuild(tsx: string, kit: KitReader): Promise<AppBuildResult> {
     return message ? [{ message, line: item.line, column: item.column, excerpt: sourceExcerpt(tsx, item.line, item.column) }] : []
   })
   if (refused.length > 0) return { ok: false, errors: refused }
+  // What a hook does not give would be undefined in the page, and nothing would say so
+  const absent = appHookFaults(tsx)
+  if (absent.length > 0) return { ok: false, errors: absent.map(fault => ({ ...fault, excerpt: sourceExcerpt(tsx, fault.line, fault.column) })) }
 
   const started = performance.now()
   let response: AppBuildResponse

@@ -207,6 +207,153 @@ export function appStyleOf(source: string): { ok: true; style: DesignStyleId } |
 }
 
 /**
+ * What each hook of `@nexgile/artifact` gives (`nexgile-artifact.d.ts` of the kit; a test compares the two). The
+ * compiler erases types without reading them, so a name the hook does not give would build, stay undefined and
+ * leave a screen that never fills.
+ */
+export const APP_HOOK_MEMBERS = {
+  useRows: ['rows', 'loading', 'error', 'readOnly', 'add', 'set', 'update', 'remove'],
+  useRow: ['row', 'data', 'loading', 'error', 'readOnly', 'set', 'update', 'remove'],
+  useDownload: ['offer', 'busy', 'error'],
+  useProjectFiles: ['list', 'read', 'readText', 'available', 'error'],
+  useAi: ['complete', 'busy', 'error', 'available'],
+  useCapabilityError: ['code', 'message', 'capability', 'clear'],
+} as const satisfies Record<string, readonly string[]>
+
+type AppHook = keyof typeof APP_HOOK_MEMBERS
+
+/** A name of a hook's answer that the hook does not give, where the source uses it (1-based). */
+export interface AppHookFault {
+  message: string
+  line: number
+  column: number
+}
+
+/** The source with what its strings say blanked too (same length). Of a template only `${…}` stays. */
+function codeOnly(source: string): string {
+  const text = withoutComments(source)
+  let out = ''
+  let i = 0
+  /** The braces open in each `${…}` around this place. */
+  const holes: number[] = []
+  const template = () => {
+    for (; i < text.length; i++) {
+      const char = text[i]!
+      if (char === '\\') {
+        out += '  '
+        i++
+        continue
+      }
+      if (char === '`') {
+        out += ' '
+        i++
+        return
+      }
+      if (char === '$' && text[i + 1] === '{') {
+        out += '  '
+        i += 2
+        holes.push(0)
+        return
+      }
+      out += char === '\n' ? '\n' : ' '
+    }
+  }
+  while (i < text.length) {
+    const char = text[i]!
+    if (char === '`') {
+      out += ' '
+      i++
+      template()
+      continue
+    }
+    if (char === '"' || char === "'") {
+      // A string ends on its line at the latest: an apostrophe of the page's own words opens none that runs on
+      const line = text.indexOf('\n', i)
+      let end = i + 1
+      while (end < text.length && end !== line && text[end] !== char) end += text[end] === '\\' ? 2 : 1
+      const stop = Math.min(text.length, line < 0 ? text.length : line, end + 1)
+      out += ' '.repeat(stop - i)
+      i = stop
+      continue
+    }
+    if (holes.length > 0 && (char === '{' || char === '}')) {
+      if (char === '{') holes[holes.length - 1]!++
+      else if (holes.at(-1) === 0) {
+        holes.pop()
+        out += ' '
+        i++
+        template()
+        continue
+      } else holes[holes.length - 1]!--
+    }
+    out += char
+    i++
+  }
+  return out
+}
+
+/** How often the code gives this name to something: a second one may be another thing, so nothing is said of it. */
+function timesNamed(code: string, name: string): number {
+  const word = name.replace(/\$/g, '\\$&')
+  const places = [
+    `\\b(?:const|let|var|function|class)\\s+${word}(?![\\w$])`,
+    // among what is taken apart, and among a function's parameters
+    `\\b(?:const|let|var)\\s*[{[][^=;]*?(?<![\\w$.])${word}(?![\\w$])[^=;]*?=`,
+    `(?<![\\w$.])${word}\\s*=>`,
+    // not the condition of an `if`
+    `(?<!\\b(?:if|while|for|switch)\\s*)\\((?:[^()]*[\\s,{[:.])?(?<!\\w\\.)${word}\\s*(?:[,)=:}\\]]|\\?\\s*[:,)])[^()]*\\)?\\s*(?::[^=;{]*)?(?:=>|\\{)`,
+  ]
+  return places.reduce((sum, place) => sum + (code.match(new RegExp(place, 'g'))?.length ?? 0), 0)
+}
+
+/** The names that the source reads from a hook's answer and that the hook does not give, in the order written. */
+export function appHookFaults(source: string): AppHookFault[] {
+  const code = codeOnly(source)
+  const text = withoutComments(source)
+  /** The name a hook has here → the hook. */
+  const hooks = new Map<string, AppHook>()
+  ARTIFACT_MODULE_IMPORT.lastIndex = 0
+  for (let match = ARTIFACT_MODULE_IMPORT.exec(text); match; match = ARTIFACT_MODULE_IMPORT.exec(text)) {
+    if (match[1] !== 'import' || match[2]) continue
+    for (const part of (/\{([^}]*)\}/.exec(match[3]!)?.[1] ?? '').split(',')) {
+      const [name, as, alias] = part.trim().split(/\s+/)
+      if (name && Object.prototype.hasOwnProperty.call(APP_HOOK_MEMBERS, name)) hooks.set(as === 'as' && alias ? alias : name, name as AppHook)
+    }
+  }
+  const found = new Map<number, AppHookFault>()
+  const look = (hook: AppHook, member: string, at: number) => {
+    const gives: readonly string[] = APP_HOOK_MEMBERS[hook]
+    if (gives.includes(member) || found.has(at)) return
+    const before = code.slice(0, at)
+    found.set(at, {
+      message: `${hook} gives no "${member}", so it is undefined here. It gives ${gives.join(', ')}.`,
+      line: before.split('\n').length,
+      column: at - before.lastIndexOf('\n'),
+    })
+  }
+  for (const [local, hook] of hooks) {
+    const call = `=\\s*${local.replace(/\$/g, '\\$&')}\\s*(?:<[^()=]*?>)?\\s*\\(`
+    for (const taken of code.matchAll(new RegExp(`\\b(?:const|let|var)\\s*\\{([^{}]*)\\}\\s*${call}`, 'g'))) {
+      let at = taken.index + taken[0].indexOf('{') + 1
+      for (const part of taken[1]!.split(',')) {
+        const member = /^\s*([\w$]+)/.exec(part)
+        // `...rest` takes what is there, and a name with a value of its own is never undefined
+        if (member && !part.includes('=')) look(hook, member[1]!, at + member[0].length - member[1]!.length)
+        at += part.length + 1
+      }
+    }
+    for (const kept of code.matchAll(new RegExp(`\\b(?:const|let|var)\\s+([\\w$]+)\\s*${call}`, 'g'))) {
+      const name = kept[1]!
+      if (timesNamed(code, name) !== 1) continue
+      for (const use of code.matchAll(new RegExp(`(?<![\\w$.])${name.replace(/\$/g, '\\$&')}\\s*\\??\\.\\s*([A-Za-z_$][\\w$]*)`, 'g'))) {
+        look(hook, use[1]!, use.index + use[0].length - use[1]!.length)
+      }
+    }
+  }
+  return [...found].sort(([a], [b]) => a - b).map(([, fault]) => fault)
+}
+
+/**
  * What can be said about an app's source without compiling it: not empty, within 300 KB, a default
  * export, a known style. Syntax and imports are the compiler's, which gives their line and column.
  */

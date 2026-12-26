@@ -102,6 +102,8 @@ An app keeps what people enter, offers files, reads the project's files and asks
 | `useAi()` | `{ complete({ prompt, system, maxTokens }), busy, error, available }`: the answer's text, or `null` when refused | `ai` |
 | `useCapabilityError()` | `{ code, message, capability, clear }`: the app's last refusal | none |
 
+A hook gives these names and no other: an app that reads another one (`rows.ready`) is refused when it is saved.
+
 ```tsx
 import { useState } from 'react'
 import { useCapabilityError, useRows } from '@nexgile/artifact'
