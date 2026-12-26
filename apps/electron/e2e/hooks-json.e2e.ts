@@ -359,6 +359,8 @@ test('a plugin\'s Claude Code hooks refuse rm -rf and a prompt, and stop when th
   await expect(row).toBeVisible({ timeout: 30_000 })
   await expect(row.getByText('Plugin: careful-shell')).toBeVisible()
   await expect(row.getByTestId('hook-claude-badge')).toHaveText('Claude format')
+  // Its badges leave the name its place, also in the narrow list: they go below it when both do not fit
+  expect(await row.locator('[data-hook-name]').evaluate((name) => name.clientWidth >= Math.min(name.scrollWidth, 120))).toBe(true)
 
   await window.locator('[data-tutorial="new-chat-button"]').click()
   await expect(window.getByRole('button', { name: 'Send message' })).toBeVisible()

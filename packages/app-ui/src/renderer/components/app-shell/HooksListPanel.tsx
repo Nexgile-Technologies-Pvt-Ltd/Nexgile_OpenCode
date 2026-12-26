@@ -101,8 +101,9 @@ function HookRow({ icon, title, subtitle, badge, selected, dimmed, onClick, trai
     <>
       <span className={cn('mt-0.5 shrink-0 text-secondary [&>svg]:size-4', dimmed && 'opacity-50')}>{icon}</span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="flex min-w-0 items-center gap-2">
-          <span className={cn('truncate', dimmed ? 'text-tertiary' : 'text-foreground')}>{title}</span>
+        {/* Badges that have no place beside the name go below it: in the narrow list they left one letter of it */}
+        <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <span className={cn('max-w-full truncate', dimmed ? 'text-tertiary' : 'text-foreground')} data-hook-name="">{title}</span>
           {badge}
         </span>
         {subtitle && <span className="truncate text-label-sm text-secondary">{subtitle}</span>}
