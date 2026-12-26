@@ -18,6 +18,7 @@ import type { Logger } from '../../observability/logger.ts'
 import type { ObjectClassRegistry, ObjectState } from './classes.ts'
 import type { StorageMetrics } from './metrics.ts'
 import type { BucketName, ObjectStore } from './object-store.ts'
+import { objectFromRow } from './objects-service.ts'
 import { COUNTED_STATES, countingClasses } from './quota.ts'
 
 export const SWEEP_JOB = 'storage.sweep'
@@ -100,7 +101,10 @@ export async function sweepStorage(deps: LifecycleDeps, opts: { now: Date; batch
             select id from objects where state = 'verifying' and coalesce(verifying_since, created_at) < ${before}
             order by id limit ${batch} for update skip locked)
           update objects o set state = 'rejected', reject_reason = 'verify_timeout' from due where o.id = due.id
-          returning o.id, o.org_id, o.class, o.size_bytes::text as size_bytes`
+          returning o.*, encode(o.sha256, 'hex') as sha256_hex`
+        for (const row of rows) {
+          await deps.classes[row.class as string]?.onRejected?.(tx, objectFromRow({ ...row, sha256: row.sha256_hex }))
+        }
         const freed = new Map<string, number>()
         for (const r of rows) if (r.org_id && counting.has(r.class as string)) freed.set(r.org_id as string, (freed.get(r.org_id as string) ?? 0) + Number(r.size_bytes))
         await releaseBytes(tx, freed)
@@ -135,7 +139,11 @@ export async function sweepStorage(deps: LifecycleDeps, opts: { now: Date; batch
             select id, state from objects where state in ('pending', 'ready') and expires_at <= ${opts.now}
             order by expires_at, id limit ${batch} for update skip locked)
           update objects o set state = 'deleting' from due where o.id = due.id
-          returning o.org_id, o.class, o.size_bytes::text as size_bytes`
+          returning o.*, due.state as previous_state, encode(o.sha256, 'hex') as sha256_hex`
+        // Expiry of a ready object is normal retention. Only abandoned uploads failed.
+        for (const row of rows) {
+          if (row.previous_state === 'pending') await deps.classes[row.class as string]?.onRejected?.(tx, objectFromRow({ ...row, sha256: row.sha256_hex }))
+        }
         const freed = new Map<string, number>()
         for (const r of rows) if (r.org_id && counting.has(r.class as string)) freed.set(r.org_id as string, (freed.get(r.org_id as string) ?? 0) + Number(r.size_bytes))
         await releaseBytes(tx, freed)

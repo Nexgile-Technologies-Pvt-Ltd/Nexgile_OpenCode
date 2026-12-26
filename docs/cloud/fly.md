@@ -697,8 +697,14 @@ With `wrangler` signed in to the Cloudflare account that holds the two zones, fr
 
 ```sh
 # 1. Build, with the values of the environment (cloud-deploy.yml's web job does the same).
-bun scripts/deploy/web-env.ts staging --release "$(git rev-parse HEAD)"   # prints NAME=value lines to export
-bun run web:build
+# Vite needs the staging storage origin when it generates the browser security policy.
+(
+  env_file=$(mktemp) || exit 1
+  trap 'rm -f "$env_file"' EXIT
+  bun scripts/deploy/web-env.ts staging --release "$(git rev-parse HEAD)" \
+    --domain staging.nexgileaidynamics.com --frames-domain staging.nexgileaicore.com > "$env_file" || exit 1
+  bun --env-file="$env_file" run web:build
+) || exit 1
 mkdir -p dist && rm -rf dist/web-staging dist/frames-staging
 mv apps/web/dist dist/web-staging && mv apps/web/dist-frames dist/frames-staging
 

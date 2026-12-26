@@ -5,7 +5,8 @@
  */
 import type { CodeImport, PlatformClient } from '@nexgile/platform-client'
 import { hashInWorker } from '../../host/files/hash'
-import { xhrPut, type PutOptions, type UploadFile } from '../../host/files/large-files'
+import type { PutOptions, UploadFile } from '../../host/files/large-files'
+import { uploadVersion } from '../upload-object'
 import { importContentType, importPickProblem, type ImportPickReason } from './model'
 
 export class ImportPickError extends Error {
@@ -33,7 +34,6 @@ export async function uploadDatabaseExport(
   const fault = importPickProblem(file)
   if (fault) throw new ImportPickError(fault)
   const hash = deps.hash ?? ((f: UploadFile, signal?: AbortSignal) => hashInWorker(f, { signal }))
-  const put = deps.put ?? ((url, headers, f, putOptions) => xhrPut(url, headers, f, putOptions))
   options.onProgress?.({ phase: 'hashing', percent: 0 })
   const name = file.name.trim()
   const body = { fileName: name, contentType: importContentType(name)!, sizeBytes: file.size, sha256: await hash(file, options.signal) }
@@ -45,11 +45,10 @@ export async function uploadDatabaseExport(
   options.onStarted?.(answer.import)
   options.onProgress?.({ phase: 'uploading', percent: 0 })
   try {
-    await put(answer.upload.url, answer.upload.headers, file, {
+    await uploadVersion(deps, to.orgId, answer.upload, file, {
       signal,
       onProgress: (sent, total) => options.onProgress?.({ phase: 'uploading', percent: total > 0 ? Math.min(100, Math.floor((sent / total) * 100)) : 100 }),
     })
-    await deps.client.call('objects.complete', { params: { orgId: to.orgId, objectId: answer.upload.objectId } }, { signal })
   } catch (error) {
     // stopped by the person: a new import has nothing to show then (one that is left behind goes by itself in time)
     if (signal?.aborted && !('importId' in to)) await deps.client.call('specs.codeImports.delete', { params: { orgId: to.orgId, importId: answer.import.id } }).catch(() => undefined)

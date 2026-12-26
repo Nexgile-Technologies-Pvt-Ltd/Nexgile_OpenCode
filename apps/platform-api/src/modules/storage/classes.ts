@@ -123,7 +123,7 @@ export interface ObjectClassSpec {
   canRead(ctx: RequestContext, object: ObjectRow): Promise<boolean>
   /** Called by `storage.verify` in the transaction that makes the object `ready`; a throw rolls it back and retries. */
   onReady?(tx: OrgTx | Tx, object: ObjectRow): Promise<void>
-  /** Called by `storage.verify` in the transaction that marks the object `rejected`; a throw rolls it back and retries. */
+  /** Called when verification rejects an upload or storage.sweep expires a pending or timed-out upload. */
   onRejected?(tx: OrgTx | Tx, object: ObjectRow): Promise<void>
 }
 
