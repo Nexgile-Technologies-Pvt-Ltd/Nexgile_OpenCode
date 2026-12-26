@@ -32,7 +32,7 @@ test('one for some cases asks for them', () => {
 })
 
 test('each kind of value that can be compared', () => {
-  for (const [value, type] of [['120.50', { type: 'string', format: 'decimal' }], ['2027-01-31', { type: 'string', format: 'date' }], [true, { type: 'boolean' }], ['full', { type: 'string' }], [['a', 'b'], { type: 'array', items: { type: 'string' } }]] as const) {
+  for (const [value, type] of [['120.50', { type: 'string', format: 'decimal' }], ['500', { type: 'string', format: 'decimal' }], ['-3', { type: 'string', format: 'decimal' }], ['007', { type: 'string' }], ['2027-01-31T09:00:00Z', { type: 'string', format: 'date-time' }], ['2027-01-31', { type: 'string', format: 'date' }], [true, { type: 'boolean' }], ['full', { type: 'string' }], [['a', 'b'], { type: 'array', items: { type: 'string' } }]] as const) {
     const { rule } = ruleIn(answer({ field: 'order.items[].limit', said: [said({ value: value as never }), said()] }))
     expect(rule.output.properties.limit).toEqual(type as never)
     expect(rule.table!.rows[0]!.then).toEqual({ limit: value as never })

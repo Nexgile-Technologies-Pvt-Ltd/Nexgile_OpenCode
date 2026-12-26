@@ -1,6 +1,7 @@
 /** What a model says about one source, and whether the passage behind it is really there. */
 import { describe, expect, test } from 'bun:test'
 import type { Json } from '../../contracts/index.ts'
+import { randomFrom } from '../../testing/random.ts'
 import type { ComparedField, Source } from '../compare.ts'
 import { instructionsFor, messageFor, readStatements, whyNoQuote } from '../statements.ts'
 
@@ -62,6 +63,31 @@ describe('a passage', () => {
   test('that is too short or too long shows nothing', () => {
     expect([why('14'), why(''), why('  ** ')]).toEqual(Array(3).fill('The quote is too short to show anything. Take the whole passage.'))
     expect(why('Customers have '.repeat(100))).toContain('longer than')
+  })
+  test('that begins or ends inside of a word or a number does not count', () => {
+    const parts = ['Refunds up to 500 EUR need nobody. Orders over 1.500 EUR wait 5-10 days. Whoever is unable to pay writes to ada@acme.test today.']
+    for (const quote of ['Refunds up to 500', 'over 1.500 EUR', 'wait 5-10 days', 'unable to pay', 'writes to [email 1 kfzqt] today']) expect([quote, whyNoQuote(quote, parts)]).toEqual([quote, null])
+    for (const quote of ['Refunds up to 50', '500 EUR wait', 'Orders over 1', '10 days', 'able to pay', 'unable to pa', 'rites to [email 1 kfzqt] today', 'writes to [email 1 kfzqt] tod']) expect([quote, whyNoQuote(quote, parts)]).toEqual([quote, expect.stringContaining('with whole words and numbers')])
+    // the same words are there once more, whole
+    expect(whyNoQuote('Refunds up to 50', [...parts, 'Refunds up to 50 go through.'])).toBeNull()
+    expect(whyNoQuote('Refunds up to 50', ['Refunds up to 500, and refunds up to 50.'])).toBeNull()
+  })
+  test('counts at every place where it is whole, and at no other', () => {
+    // each word is there once, and none is a part of another one
+    const words = ['refunds', 'über', '1.500', 'euro', 'wait', '27', 'days', '3,9', 'percent', '6-8', "o'clock", 'größer', '§', '(4)', 'ok.', '"yes"', '100%', 'a/b', 'приказ']
+    for (let seed = 0; seed < 300; seed++) {
+      const random = randomFrom(seed)
+      const document = random.shuffle(words)
+      const from = random.below(document.length - 5)
+      const taken = document.slice(from, from + 3 + random.below(3))
+      const parts = [document.join(random.pick([' ', '\n', '  ']))]
+      expect([seed, whyNoQuote(taken.join(random.pick([' ', '\n'])), parts)]).toEqual([seed, null])
+      // one letter or digit less at one of its ends
+      const [first, last] = [/^[\p{L}\p{N}]{2}/u.test(taken[0]!), /[\p{L}\p{N}]{2}$/u.test(taken.at(-1)!)]
+      const text = taken.join(' ')
+      if (first) expect([seed, text.slice(1), whyNoQuote(text.slice(1), parts)]).toEqual([seed, text.slice(1), expect.stringContaining('does not stand')])
+      if (last) expect([seed, text.slice(0, -1), whyNoQuote(text.slice(0, -1), parts)]).toEqual([seed, text.slice(0, -1), expect.stringContaining('does not stand')])
+    }
   })
   test('with the sign of a hidden value counts, and only where the rest is right', () => {
     const parts = ['Write to ada@acme.test within 14 days.']

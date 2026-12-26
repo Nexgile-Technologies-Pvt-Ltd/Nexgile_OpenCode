@@ -3,6 +3,7 @@
  * sentence that it comes from. It is only a draft. Somebody puts it into the package and approves it there, and until then it decides nothing.
  */
 import { writeFile } from '@nexgile/agent-spec/files'
+import { DECIMAL_PATTERN } from '@nexgile/agent-spec/schema'
 import type { Json } from '../contracts/index.ts'
 import type { SourceAnswerRow } from '../store/index.ts'
 
@@ -48,6 +49,8 @@ function schemaOf(value: Json): Record<string, unknown> {
   if (typeof value === 'number') return { type: Number.isInteger(value) ? 'integer' : 'number' }
   if (Array.isArray(value)) return { type: 'array', items: schemaOf(value[0] ?? '') }
   if (typeof value === 'object' && value !== null) return { type: 'object', properties: Object.fromEntries(Object.entries(value).map(([name, one]) => [name, schemaOf(one)])) }
-  if (/^-?\d+\.\d+$/.test(String(value))) return { type: 'string', format: 'decimal' }
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(value)) ? { type: 'string', format: 'date' } : { type: 'string' }
+  const text = String(value)
+  // only what can be compared comes here, and no free text: a text of digits is an amount, also without a point
+  const format = DECIMAL_PATTERN.test(text) ? 'decimal' : /^\d{4}-\d{2}-\d{2}$/.test(text) ? 'date' : /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/.test(text) ? 'date-time' : null
+  return { type: 'string', ...(format && { format }) }
 }

@@ -83,7 +83,7 @@ export function whyNoQuote(quote: string, parts: readonly string[]): string | nu
   if (own.some((text) => isIn(plain(text)))) return 'This passage is struck out in the document, so it does not hold any more. Give null if the document does not say it in words that hold.'
   const isInAll = matcherOf(plain(withoutMarks(quote)))
   if (parts.some((part) => isInAll(plain(withoutMarks(part))))) return 'This passage is quoted from another document (">"), so it is not what this document says. Give null if the document does not say it in its own words.'
-  return 'This quote does not stand in the document. Copy the passage word for word.'
+  return 'This quote does not stand in the document. Copy the passage word for word, with whole words and numbers.'
 }
 
 const isFromElsewhere = (line: string): boolean => /^\s*>/.test(line)
@@ -93,11 +93,19 @@ const withoutMarks = (text: string): string => text.replace(/^\s*(?:>[^\S\n]?)+/
 const plain = (text: string): string =>
   text.normalize('NFKC').replace(/[\u200b\u00ad]/g, '').replace(/[“”„«»″]/g, '"').replace(/[‘’‚′`]/g, "'").replace(/[‐‑–—−]/g, '-').replace(/[*_#|\\]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase()
 
-/** The model may have seen a sign in the place of a value, such as `[email 1 kfzqt]`. */
+/** A letter beside which no passage begins or ends. Writing without spaces between words has none: there it may begin anywhere. */
+const LETTER = '(?![\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}])[\\p{L}\\p{M}]'
+
+/**
+ * Finds a passage that begins and ends where a word or a number does: "up to 50" is not in "up to 500", and "500 EUR" is not in "1.500 EUR".
+ * The model may have seen a sign in the place of a value, such as `[email 1 kfzqt]`.
+ */
 function matcherOf(wanted: string): (text: string) => boolean {
   const signs = signsIn(wanted)
-  if (signs.length === 0) return (text) => text.includes(wanted)
   const between = [0, ...signs.map(({ end }) => end)].map((from, at) => wanted.slice(from, signs[at]?.start ?? wanted.length))
-  const pattern = new RegExp(between.map((piece) => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.{1,200}?'), 's')
+  const [first, last] = [between[0]!, between.at(-1)!]
+  const begins = /^\p{N}/u.test(first) ? "(?<!\\p{N}[.,'-]?)" : /^[\p{L}\p{M}]/u.test(first) ? `(?<!${LETTER})` : ''
+  const ends = /\p{N}$/u.test(last) ? "(?![.,'-]?\\p{N})" : /[\p{L}\p{M}]$/u.test(last) ? `(?!${LETTER})` : ''
+  const pattern = new RegExp(begins + between.map((piece) => piece.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.{1,200}?') + ends, 'su')
   return (text) => pattern.test(text)
 }
