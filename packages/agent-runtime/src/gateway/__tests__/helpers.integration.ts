@@ -194,6 +194,31 @@ describe('in one case, one agent changes an object', () => {
     expect((await sql`select step from write_rights where run_id = ${scope.runId} and agent_id = 'second-agent'`).map(({ step }: { step: string }) => step)).toEqual(['three'])
   })
 
+  test('a step that a person lets go again has no right from before: another run of the case can have it by now', async () => {
+    const { sql, clock } = w.people
+    const later = { ...(await w.newRun()), caseId: scope.caseId }
+    await sql`update runs set case_id = ${scope.caseId} where id = ${later.runId}`
+    const begins = (runId: string, attempt = 1) => sql`insert into run_steps (area_id, run_id, key, attempt, step, kind, state, started_at) values ('finance', ${runId}, 'work', ${attempt}, 'work', 'agent', 'running', ${clock.now()})`
+    let calls = 0
+    const changes = async (run: RunScope, agentId: string) => codeOf(await w.gateway.act(book(run, { requestKey: `work/tool-${++calls}`, agentId, amount: '1.00' })))
+    await begins(scope.runId)
+    expect(await changes(scope, 'refund-agent')).toBe('done')
+    clock.forward(1_000)
+    await sql`update run_steps set state = 'failed', ended_at = ${clock.now()} where run_id = ${scope.runId}`
+    await sql`update runs set state = 'failed', ended_at = ${clock.now()} where id = ${scope.runId}`
+
+    clock.forward(31 * 24 * 3_600_000)
+    await begins(later.runId)
+    expect(await changes(later, 'second-agent')).toBe('done')
+    await sql`update runs set state = 'running', ended_at = null where id = ${scope.runId}`
+    await begins(scope.runId, 2)
+    expect([await changes(later, 'second-agent'), await changes(scope, 'refund-agent')]).toEqual(['done', 'refused not_the_writer'])
+    clock.forward(1_000)
+    await sql`update run_steps set state = 'done', ended_at = ${clock.now()} where run_id = ${later.runId}`
+    // now it can take the right again, and has it
+    expect([await changes(scope, 'refund-agent'), await changes(later, 'second-agent')]).toEqual(['done', 'refused not_the_writer'])
+  })
+
   test('two that ask in the same moment: one has it', async () => {
     const results = await Promise.all(['refund-agent', 'second-agent', 'clerk', 'refund-agent', 'second-agent'].map((agentId, index) => w.gateway.act(book(scope, { requestKey: `step-${agentId}/tool-${index}`, agentId, amount: '1.00' }))))
     const done = new Set(results.flatMap((result, index) => (result.kind === 'done' ? [['refund-agent', 'second-agent', 'clerk', 'refund-agent', 'second-agent'][index]!] : [])))

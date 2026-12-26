@@ -58,7 +58,7 @@ whatever a model says.
 
 ### One writer
 
-An agent gets the right to change an object of a case with the first change that it asks for and that the policies allow, and keeps it until its step of the workflow is over. As long
+An agent gets the right to change an object of a case with the first change that it asks for and that the policies allow, and keeps it until its step of the workflow is over. A step that a person lets go again begins without it. As long
 as it has it, every other agent of the case is refused with `not_the_writer`. The right is about the object of the action, such as
 `invoice`, and about the whole case, also for its inner runs.
 

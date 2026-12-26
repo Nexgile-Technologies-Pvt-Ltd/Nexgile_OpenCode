@@ -16,7 +16,10 @@ export interface RightRow {
   givenStep: string | null
 }
 
-/** Who has the right to change an object in a case, and until the transaction ends nobody else takes or gives it. What is over counts no more. */
+/**
+ * Who has the right to change an object in a case, and until the transaction ends nobody else takes or gives it. What is over counts no more,
+ * also when a person lets the step go again: another one can have the right by then.
+ */
 export async function holdRights(tx: AreaTx, caseId: string, object: string): Promise<RightRow[]> {
   const sql = sqlOf(tx)
   await sql`select pg_advisory_xact_lock(hashtextextended(${`write_rights:${tx.area}:${caseId}:${object}`}, 0))`
@@ -26,7 +29,7 @@ export async function holdRights(tx: AreaTx, caseId: string, object: string): Pr
       from write_rights w join runs r on r.area_id = w.area_id and r.id = w.run_id
       where w.area_id = ${tx.area} and w.case_id = ${caseId} and w.object = ${object} and r.ended_at is null
         and not exists (
-          select 1 from run_steps s where s.area_id = w.area_id and s.run_id = w.run_id and s.key = w.step having count(*) > 0 and bool_and(s.ended_at is not null))
+          select 1 from run_steps s where s.area_id = w.area_id and s.run_id = w.run_id and s.key = w.step having count(*) > 0 and (bool_and(s.ended_at is not null) or max(s.ended_at) >= w.since))
       order by w.since, w.run_id, w.step`,
   )
 }
@@ -45,7 +48,7 @@ export async function putRight(tx: AreaTx, caseId: string, object: string, { run
   await sqlOf(tx)`
     insert into write_rights (area_id, case_id, object, run_id, step, agent_id, given_to, given_step, since)
     values (${tx.area}, ${caseId}, ${object}, ${runId}, ${step}, ${agentId}, ${givenTo}, ${givenStep}, ${at})
-    on conflict (area_id, case_id, object, run_id, step) do update set agent_id = excluded.agent_id, given_to = excluded.given_to, given_step = excluded.given_step`
+    on conflict (area_id, case_id, object, run_id, step) do update set agent_id = excluded.agent_id, given_to = excluded.given_to, given_step = excluded.given_step, since = excluded.since`
 }
 
 /** The call for which the rights were given is over. */
