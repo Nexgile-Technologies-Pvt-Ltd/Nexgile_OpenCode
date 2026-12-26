@@ -1,5 +1,6 @@
 /** Files that are text already: how their signs are written, and where the headings of Markdown and the first line of a table are. */
 import { Blocks, unreadable, type Converted } from './blocks.ts'
+import { plainWords, struck } from './struck.ts'
 
 const GUESSED = 'The file does not say how its signs are written. Some of them may be wrong.'
 
@@ -22,11 +23,14 @@ export function decoded(bytes: Uint8Array, named?: string): { text: string; isGu
 /** The line of Markdown between the first row of a table and the others: `|---|:-:|`. */
 const isUnderHead = (line: string): boolean => line.length < 2_000 && line.includes('|') && /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/.test(line)
 
+/** `~~old~~` of Markdown is struck out, and in a piece of code it is only text. */
+const withStruck = (text: string): string => text.replace(/`[^`\n]{0,500}`|~~(?=[^\s~])([^~]*[^\s~])~~(?!~)/g, (all, words?: string) => (words === undefined ? all : struck(words)))
+
 /** `markdown`: a line with `#` is a heading. `table`: the first line belongs to every other one. */
 export function convertPlain(bytes: Uint8Array, form: 'text' | 'markdown' | 'table'): Converted {
   const read = decoded(bytes)
   if (!read) return unreadable('damaged')
-  const lines = read.text.split(/\r\n|\r|\n/)
+  const lines = plainWords(read.text).split(/\r\n|\r|\n/)
   const blocks = new Blocks()
   if (form === 'table') {
     const [first = { text: '', line: 1 }, ...rows] = rowsOf(lines)
@@ -39,20 +43,24 @@ export function convertPlain(bytes: Uint8Array, form: 'text' | 'markdown' | 'tab
   let from = 0
   let paragraph: string[] = []
   let isCode = false
+  /** The paragraph is a piece of code, or has one in it. */
+  let hasCode = false
+  const sayStruck = (text: string): string => (form === 'markdown' && !hasCode ? withStruck(text) : text)
   /** The table that is read, and the line of its first row. */
   let table: { number: number; from: number } | undefined
   const flush = () => {
-    blocks.add({ text: paragraph.join('\n'), line: from + 1 })
+    blocks.add({ text: sayStruck(paragraph.join('\n')), line: from + 1 })
     paragraph = []
+    hasCode = isCode
   }
   for (const [i, line] of lines.entries()) {
     const isFence = form === 'markdown' && /^\s*(?:```|~~~)/.test(line)
-    if (isFence) isCode = !isCode
+    if (isFence) [isCode, hasCode] = [!isCode, true]
     const heading = form === 'markdown' && !isCode ? /^(#{1,6})\s+(.+?)\s*#*$/.exec(line) : null
     if (heading || (line.trim() === '' && !isCode)) flush()
     if (heading || line.trim() === '' || isFence) table = undefined
     if (table) {
-      if (i > table.from + 1) blocks.add({ text: line, line: i + 1, table: table.number })
+      if (i > table.from + 1) blocks.add({ text: sayStruck(line), line: i + 1, table: table.number })
       continue
     }
     if (form === 'markdown' && !isCode && line.includes('|') && isUnderHead(lines[i + 1] ?? '')) {
@@ -62,7 +70,7 @@ export function convertPlain(bytes: Uint8Array, form: 'text' | 'markdown' | 'tab
       blocks.add({ text: `${line}\n${lines[i + 1]}`, line: i + 1, table: table.number, isHead: true })
       continue
     }
-    if (heading) blocks.add({ text: heading[2]!, level: heading[1]!.length, line: i + 1 })
+    if (heading) blocks.add({ text: sayStruck(heading[2]!), level: heading[1]!.length, line: i + 1 })
     else if (line.trim() !== '') {
       if (paragraph.length === 0) from = i
       paragraph.push(line)

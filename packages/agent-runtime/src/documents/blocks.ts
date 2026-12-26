@@ -1,6 +1,8 @@
 /** What a file becomes before anybody chooses from it: its text in the order of reading, with what says where each piece stands. */
+import { written, writtenLength } from './struck.ts'
 
 export interface Block {
+  /** What is struck out in it stands between two signs (`struck.ts`). */
   text: string
   /** A heading: 1 is the highest. */
   level?: number
@@ -48,19 +50,6 @@ export const MOST_CHARACTERS = 6_000_000
 /** What stands again at the beginning of each part of a table. */
 const MOST_HEAD = 400
 
-/** Two signs without a meaning of their own, in the text of a reader only: what stands between them is struck out. */
-const [STRUCK, STRUCK_END] = ['\uE000', '\uE001']
-/** A person sees the line through the words; without it they would hold. */
-export const struck = (text: string): string => STRUCK + text + STRUCK_END
-
-/** For a text that was cut: what is struck out in it stays so. */
-export const halfStruck = (text: string): string => (text.lastIndexOf(STRUCK) > text.lastIndexOf(STRUCK_END) ? text + STRUCK_END : text)
-
-const written = (text: string): string => text
-  .replace(/\uE001(\s*)\uE000/g, '$1')
-  .replace(/\uE000(\s*)([^\uE001]*?)(\s*)\uE001/g, (_, before: string, words: string, after: string) => (words === '' ? before + after : `${before}[struck out: ${words}]${after}`))
-  .replace(/[\uE000\uE001]/g, '')
-
 /** Collects the text, and stops when it is enough. */
 export class Blocks {
   readonly all: Block[] = []
@@ -70,8 +59,8 @@ export class Blocks {
   isFull = false
 
   add(block: Block): void {
-    const text = written(block.text).replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim()
-    if (text === '' || this.isFull) return
+    const text = block.text.replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').trim()
+    if (this.isFull || written(text) === '') return
     const free = MOST_CHARACTERS - this.characters
     this.characters += text.length
     this.isFull = text.length > free
@@ -85,13 +74,12 @@ export class Blocks {
 
   /** The first rows of a table, unless they are as long as a text. */
   setHead(table: number, head: string): void {
-    if (head.length <= MOST_HEAD) this.tables[table] = head
+    if (writtenLength(head) <= MOST_HEAD) this.tables[table] = head
   }
 
   /** `notes`: what else is to be said about it. */
   result(notes: string[] = []): Converted {
     if (this.all.length === 0) return unreadable('empty')
-    const tables = this.tables.map((head) => written(head).replace(/[^\S\n]+/g, ' '))
-    return { kind: 'text', blocks: this.all, ...(tables.some((head) => head !== '') ? { tables } : {}), notes: this.isFull ? [...notes, 'The document is very long. Only its first 6 million characters were read.'] : notes }
+    return { kind: 'text', blocks: this.all, ...(this.tables.some((head) => head !== '') ? { tables: this.tables } : {}), notes: this.isFull ? [...notes, 'The document is very long. Only its first 6 million characters were read.'] : notes }
   }
 }

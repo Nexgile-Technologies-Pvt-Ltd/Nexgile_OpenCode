@@ -77,7 +77,7 @@ The record of the run has every document that was found, with its address, versi
 An agent with a read for `decide` cannot end with what it believes. Its answer counts when the approved sources say it:
 
 1. The approved pages that its searches found, and the rules of the map that it knows, are its sources. A model reads **each one alone**: it sees the case and this one text, and not what another source or the agent says. For each field it gives the value and the passage from which it follows, or nothing.
-2. Code looks whether the passage stands in this document, in its own words. What the document quotes from another one does not count.
+2. Code looks whether the passage stands in this document, in its own words. What the document quotes from another one does not count, and neither does what is struck through in it.
 3. Code compares the values, field by field. Fields that can be compared are numbers, amounts, days, choices, and yes or no, also in a list or in a field of a field. A free text cannot be compared.
 4. The answer of the agent has to have these values. When it does not, the agent hears which source says what, and answers again. After three answers that do not fit, the step fails (`answer_invalid`).
 
@@ -159,7 +159,7 @@ TEST_DATABASE_URL=postgres://… bun packages/agent-runtime/src/knowledge/__test
 
 ## In a document
 
-A paragraph that quotes another document begins with `> `: quotes on web pages and pages of SharePoint, and the styles "Quote" and "Intense Quote" of Word. So an old rule that a new document quotes does not read like a rule.
+A paragraph that quotes another document begins with `> `: quotes on web pages and pages of SharePoint, and the styles "Quote" and "Intense Quote" of Word. So an old rule that a new document quotes does not read like a rule. Words with a line through them come as `[struck out: …]`, in each part for itself. The line is noticed in Word files (also in one of their styles), in pages (the elements `s`, `strike` and `del`, and `text-decoration: line-through` in a `style` or in a class of the page) and in Markdown (`~~…~~`), and not in a PDF, where it is only a drawing.
 
 ## For developers
 

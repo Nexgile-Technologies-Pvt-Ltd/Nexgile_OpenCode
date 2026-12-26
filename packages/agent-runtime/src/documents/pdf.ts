@@ -4,6 +4,7 @@
  */
 import { PDFiumLibrary } from '@hyzyla/pdfium'
 import { Blocks, unreadable, type Converted } from './blocks.ts'
+import { plainWords } from './struck.ts'
 
 /** Letters that a page with a scan on it may have of its own: a stamp, a page number. */
 const SCAN_MOST_LETTERS = 200
@@ -73,7 +74,7 @@ export async function convertPdf(bytes: Uint8Array, { now = () => performance.no
 }
 
 /** PDFium writes a word that is cut at the end of a line with one of two marks. */
-const textOf = (page: Page) => page.getText().replaceAll('\r\n', '\n').replaceAll(/[\u0002\uFFFE]\n?/g, '')
+const textOf = (page: Page) => plainWords(page.getText()).replaceAll('\r\n', '\n').replaceAll(/[\u0002\uFFFE]\n?/g, '')
 
 function isPicture(pdfium: Pdfium, page: Page, letters: number): boolean {
   if (letters > SCAN_MOST_LETTERS) return false

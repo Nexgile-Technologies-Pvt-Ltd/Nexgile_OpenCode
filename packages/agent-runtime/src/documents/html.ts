@@ -3,13 +3,15 @@
  * checks the document would not see it either: an agent must not read a hidden instruction.
  */
 import { Parser } from 'htmlparser2'
-import { Blocks, struck, type Converted } from './blocks.ts'
+import { Blocks, type Converted } from './blocks.ts'
+import { plainWords, struck } from './struck.ts'
 import { Tables } from './tables.ts'
 
 const SKIPPED = new Set(['script', 'style', 'noscript', 'template', 'svg', 'math', 'head', 'select', 'iframe', 'object', 'canvas'])
 /** Elements that run on in the middle of a line. Every other one begins a new one. */
 const IN_LINE = new Set(['a', 'abbr', 'b', 'bdi', 'bdo', 'cite', 'code', 'data', 'del', 'dfn', 'em', 'font', 'i', 'img', 'ins', 'kbd', 'label', 'mark', 'q', 's', 'samp', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'time', 'tt', 'u', 'var', 'wbr'])
 const STRUCK = new Set(['s', 'strike', 'del'])
+const LINE_THROUGH = /(?:^|;)\s*text-decoration(?:-line)?\s*:[^;]*\bline-through\b/i
 const SECTIONS = new Set(['thead', 'tbody', 'tfoot'])
 /** Over how many rows or columns a cell lies. */
 const numberOf = (written: string | undefined): number => Math.max(1, Number.parseInt(written ?? '1', 10) || 1)
@@ -20,10 +22,13 @@ export function addHtml(html: string, blocks: Blocks): void {
   let level: number | undefined
   /** How many of the open elements hide what is in them; each open element says whether it is one. */
   let hidden = 0
-  const open: boolean[] = []
+  const open: Array<{ isHidden: boolean; isStruck: boolean }> = []
   let preformatted = 0
   let quoted = 0
   let struckOut = 0
+  /** The rules of a `<style>`, and the classes that draw a line through words, as Google Docs writes them. */
+  let rules: string | null = null
+  const struckClasses = new Set<string>()
   const tables = new Tables(blocks)
 
   const flush = () => {
@@ -33,11 +38,13 @@ export function addHtml(html: string, blocks: Blocks): void {
   const parser = new Parser({
     onopentag(name, attributes) {
       const isHidden = SKIPPED.has(name) || 'hidden' in attributes || HIDDEN.test(attributes.style ?? '')
-      open.push(isHidden)
+      const isStruck = STRUCK.has(name) || LINE_THROUGH.test(attributes.style ?? '') || (struckClasses.size > 0 && (attributes.class ?? '').split(/\s+/).some((one) => struckClasses.has(one)))
+      open.push({ isHidden, isStruck })
+      if (name === 'style') rules = ''
       if (isHidden) hidden++
       if (hidden > 0) return
       if (name === 'br') text += '\n'
-      else if (name === 'img' && attributes.alt) text += ` [picture: ${attributes.alt}] `
+      else if (name === 'img' && attributes.alt) text += ` [picture: ${plainWords(attributes.alt)}] `
       else if (!IN_LINE.has(name)) flush()
       if (name === 'table') tables.openTable()
       else if (SECTIONS.has(name)) tables.openSection(name === 'thead')
@@ -46,17 +53,22 @@ export function addHtml(html: string, blocks: Blocks): void {
       if (name === 'li') text += '- '
       if (name === 'blockquote') quoted++
       if (name === 'pre') preformatted++
-      if (STRUCK.has(name)) struckOut++
+      if (isStruck) struckOut++
       const heading = /^h([1-6])$/.exec(name)
       if (heading) level = Number(heading[1])
     },
     ontext(part) {
+      if (rules !== null) rules += part
       if (hidden > 0) return
-      const words = preformatted > 0 ? part : part.replace(/\s+/g, ' ')
+      const words = plainWords(preformatted > 0 ? part : part.replace(/\s+/g, ' '))
       text += struckOut > 0 ? struck(words) : words
     },
     onclosetag(name) {
-      const wasHidden = open.pop()
+      const { isHidden: wasHidden = false, isStruck = false } = open.pop() ?? {}
+      if (name === 'style' && rules !== null) {
+        for (const [, names, rule] of rules.matchAll(/([^{}]*)\{([^{}]*)\}/g)) if (LINE_THROUGH.test(rule!)) for (const [, one] of names!.matchAll(/(?:^|,)\s*[a-z]*\.([\w-]+)\s*(?=,|$)/gi)) struckClasses.add(one!)
+        rules = null
+      }
       if (hidden === 0) {
         if (!IN_LINE.has(name) && name !== 'br') flush()
         if (name === 'td' || name === 'th') tables.closeCell()
@@ -65,7 +77,7 @@ export function addHtml(html: string, blocks: Blocks): void {
         else if (SECTIONS.has(name)) tables.openSection()
         if (name === 'blockquote') quoted--
         if (name === 'pre') preformatted--
-        if (STRUCK.has(name)) struckOut--
+        if (isStruck) struckOut--
         if (/^h[1-6]$/.test(name)) level = undefined
       }
       if (wasHidden) hidden--

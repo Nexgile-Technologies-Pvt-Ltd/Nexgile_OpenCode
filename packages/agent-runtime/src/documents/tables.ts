@@ -6,7 +6,8 @@
  * Many old pages use a table only to put things beside each other. A cell that holds a chapter, a long text or a table of its own gives its
  * lines one by one, as they would stand without the table around it.
  */
-import { MOST_CHARACTERS, type Block, type Blocks, halfStruck } from './blocks.ts'
+import { MOST_CHARACTERS, type Block, type Blocks } from './blocks.ts'
+import { eachStruck } from './struck.ts'
 
 /** What stands in a cell again keeps so much of it. */
 const MOST_AGAIN = 200
@@ -225,7 +226,7 @@ const overAt = ({ over, rows }: Table, { places }: Row): Place | undefined => {
   return found && found.last >= rows ? found : undefined
 }
 const lineOf = (inside: readonly Block[]): string => inside.map(({ text }) => text.replace(/\s*\n\s*/g, ' ').trim()).filter((text) => text !== '').join(' ')
-const again = (text: string): string => (text.length <= MOST_AGAIN ? text : `${halfStruck(text.slice(0, MOST_AGAIN).toWellFormed())}…`)
+const again = (text: string): string => (text.length <= MOST_AGAIN ? text : `${eachStruck([text.slice(0, MOST_AGAIN).toWellFormed()])[0]}…`)
 
 /** A cell with a chapter, a long text or a table of its own in it. */
 const isApart = ({ inside }: Cell): boolean =>

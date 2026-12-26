@@ -1,6 +1,7 @@
 /** What a search gives when something is decided with it (KDL-5): only pages that their owner has approved, each in exactly this version. */
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ApprovedVersion, FoundDocument, ToolOutcome } from '../../../contracts/index.ts'
+import { whyNoQuote } from '../../../knowledge/statements.ts'
 import { callOf, closeDocuments, own, partsOf, settingsFor, titlesOf, World } from './world.ts'
 
 let w: World
@@ -208,6 +209,16 @@ describe('one document by its number', () => {
     w.library.remove('Rules.txt')
     expect(await look(file!.page)).toMatchObject(nothing)
   })
+})
+
+test('a rule that is struck out in a page proves nothing, however long it is', async () => {
+  const old = 'A lantern comes back within 60 days, and nobody asks for the bill. '.repeat(40).trim()
+  sitePage('Lantern page', `<p><s>${old}</s></p><p>A lantern comes back <span style="text-decoration:line-through">without a bill,</span> within 14 days.</p>`)
+  const [page] = Object.values(await pages())
+  const parts = found(await decide([page!]))[0]!.parts.map(({ text }) => text)
+  expect(parts.length).toBeGreaterThan(1)
+  for (const quote of ['A lantern comes back within 60 days', 'nobody asks for the bill', 'without a bill']) expect(whyNoQuote(quote, parts)).toContain('struck out')
+  expect(whyNoQuote('A lantern comes back within 14 days.', parts)).toBeNull()
 })
 
 test('what a document quotes from an older one begins with ">"', async () => {

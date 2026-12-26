@@ -51,6 +51,14 @@ describe('a passage', () => {
   })
   test('that begins in what is quoted and ends in the own words does not count', () => expect(why('30 days to send an order back. The fee is')).not.toBeNull())
   test('that goes over two parts does not count', () => expect(why('0.00 EUR. | Country')).toContain('does not stand'))
+  test('that is struck out does not count, and one around struck words counts as it reads without them', () => {
+    const parts = ['Orders come back [struck out: within 60 days, see [1],] within 14 days.', '[struck out: Write to [email 1 kfzqt] within\n60 days.] Write to us.']
+    for (const quote of ['within 60 days', 'within 60 days, see [1]', '[struck out: within 60 days, see [1],]', 'Write to [email 1 kfzqt] within 60 days']) expect([quote, whyNoQuote(quote, parts)]).toEqual([quote, expect.stringContaining('struck out in the document')])
+    for (const quote of ['Orders come back within 14 days', 'Orders come back [struck out: within 60 days, see [1],] within 14 days', 'Write to us.']) expect([quote, whyNoQuote(quote, parts)]).toEqual([quote, null])
+    // quoted from elsewhere, and struck out there
+    expect(whyNoQuote('It was 30 days', ['> It was 30 days.'])).toContain('quoted from another document')
+    expect(whyNoQuote('It was 30 days', ['> [struck out: It was 30 days.]'])).toContain('quoted from another document')
+  })
   test('that is too short or too long shows nothing', () => {
     expect([why('14'), why(''), why('  ** ')]).toEqual(Array(3).fill('The quote is too short to show anything. Take the whole passage.'))
     expect(why('Customers have '.repeat(100))).toContain('longer than')

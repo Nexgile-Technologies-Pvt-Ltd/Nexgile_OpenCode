@@ -1,5 +1,6 @@
 /** A text is cut into parts, each with the place where it stands, and the parts that fit a question best are chosen from several documents. */
 import type { FileText } from './blocks.ts'
+import { eachStruck, written, writtenLength } from './struck.ts'
 import { likeness, wordsOf } from './words.ts'
 
 /** About 300 words: enough to be understood alone, and small enough that ten of them can be read. */
@@ -26,20 +27,20 @@ export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' |
     if (block.level !== undefined) {
       flush()
       while (headings.length > 0 && headings.at(-1)!.level >= block.level) headings.pop()
-      headings.push({ level: block.level, text: block.text.replaceAll('\n', ' ') })
+      headings.push({ level: block.level, text: written(block.text).replaceAll('\n', ' ') })
       continue
     }
     const here = placeOf(headings, block.page, block.line)
     // two pages or two chapters never share a part; lines of one text do, and the first one names it
     const isApart = block.page !== undefined || headings.length > 0 ? here !== place : false
-    if (isApart || text.length + block.text.length > PART_CHARACTERS) flush()
+    if (isApart || text.length + writtenLength(block.text) > PART_CHARACTERS) flush()
     for (const words of piecesOf(block.text)) {
       const piece = block.isQuoted ? words.replace(/^(?!> )/gm, '> ') : words
       if (text !== '' && text.length + piece.length > PART_CHARACTERS) flush()
       if (text === '') {
         place = here
         // a part that begins inside of a table says first what the columns are
-        const columns = block.table === undefined || block.isHead ? '' : (tables[block.table] ?? '')
+        const columns = block.table === undefined || block.isHead ? '' : written(tables[block.table] ?? '')
         if (columns !== '') text = block.isQuoted ? columns.replace(/^/gm, '> ') : columns
       }
       text += text === '' ? piece : `\n${piece}`
@@ -47,7 +48,7 @@ export function partsOf({ blocks, head, tables = [] }: Pick<FileText, 'blocks' |
   }
   flush()
   // headings without a word below them are all that there is
-  if (parts.length === 0 && headings.length > 0) return [{ place: '', text: blocks.map((block) => block.text).join('\n').slice(0, PART_CHARACTERS) }]
+  if (parts.length === 0 && headings.length > 0) return [{ place: '', text: blocks.map((block) => written(block.text)).join('\n').slice(0, PART_CHARACTERS) }]
   return parts
 }
 
@@ -57,22 +58,24 @@ function placeOf(headings: ReadonlyArray<{ text: string }>, page: number | undef
   return line === undefined ? '' : `Line ${line}`
 }
 
-/** A block that is longer than a part, cut at the ends of lines and sentences, or anywhere when there are none. */
+/** What a block says. One that is longer than a part is cut at the ends of lines and sentences, or anywhere when there are none. */
 function piecesOf(text: string): string[] {
-  if (text.length <= PART_CHARACTERS) return [text]
+  if (writtenLength(text) <= PART_CHARACTERS) return [written(text)]
   const pieces: string[] = []
   let rest = text
-  while (rest.length > PART_CHARACTERS) {
-    const first = rest.slice(0, PART_CHARACTERS)
-    const ends = [...first.matchAll(/\n|[.!?](?=\s)|[。！？؟]/g)].map(({ index }) => index + 1)
+  while (writtenLength(rest) > PART_CHARACTERS) {
+    const marks = writtenLength(rest.slice(0, PART_CHARACTERS)) - PART_CHARACTERS
+    const most = Math.max(PART_CHARACTERS / 2, PART_CHARACTERS - Math.max(0, marks))
+    const first = rest.slice(0, most)
+    const ends = [...first.matchAll(/(?:\n|[.!?](?=\uE001?\s)|[。！？؟])\uE001?/g)].map(({ 0: { length }, index }) => index + length)
     const space = first.lastIndexOf(' ')
-    let end = ends.findLast((at) => at > PART_CHARACTERS / 3) ?? (space > PART_CHARACTERS / 3 ? space : PART_CHARACTERS)
+    let end = ends.findLast((at) => at > most / 3) ?? (space > most / 3 ? space : most)
     // the two halves of one sign stay together
     if (/[\uD800-\uDBFF]/.test(rest[end - 1]!)) end--
     pieces.push(rest.slice(0, end).trim())
     rest = rest.slice(end).trim()
   }
-  return rest === '' ? pieces : [...pieces, rest]
+  return eachStruck(rest === '' ? pieces : [...pieces, rest]).map(written)
 }
 
 export interface Chosen<T> extends Part {

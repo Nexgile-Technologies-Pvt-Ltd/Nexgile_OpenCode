@@ -7,7 +7,8 @@
  */
 import { strFromU8, unzipSync } from 'fflate'
 import { Parser } from 'htmlparser2'
-import { Blocks, struck, unreadable, type Converted } from './blocks.ts'
+import { Blocks, unreadable, type Converted } from './blocks.ts'
+import { plainWords, struck } from './struck.ts'
 import { Tables } from './tables.ts'
 
 const MOST_XML_BYTES = 200_000_000
@@ -33,12 +34,21 @@ interface Styles {
   headings: ReadonlyMap<string, number>
   /** Those of a quote. */
   quotes: ReadonlySet<string>
+  /** Those whose words nobody sees, and those with a line through them. */
+  hidden: ReadonlySet<string>
+  struck: ReadonlySet<string>
 }
+
+/** Words that nobody sees, and one or two lines through them. */
+type Look = 'vanish' | 'strike' | 'dstrike'
+type Style = { level?: number; from?: string; isQuote?: boolean } & { [look in Look]?: boolean }
 
 /** A style takes over from the one that it is made from. */
 function stylesOf(styles: string): Styles {
-  const own = new Map<string, { level?: number; from?: string; isQuote?: boolean }>()
+  const own = new Map<string, Style>()
   let id: string | undefined
+  /** The rows and corners of a table have looks of their own. */
+  let isOfTable = false
   read(styles, {
     open(name, attributes) {
       if (name === 'style') {
@@ -46,7 +56,8 @@ function stylesOf(styles: string): Styles {
         own.set(id, {})
       }
       const style = id === undefined ? undefined : own.get(id)
-      if (!style) return
+      if (name === 'tblStylePr') isOfTable = true
+      if (!style || isOfTable) return
       const value = valueOf(attributes, 'val') ?? ''
       if (name === 'name') {
         const heading = /^heading ([1-9])$/i.exec(value)
@@ -56,15 +67,17 @@ function stylesOf(styles: string): Styles {
         else if (/^(?:intense )?quote$/i.test(value)) style.isQuote = true
       } else if (name === 'outlineLvl') style.level = Number(value) + 1
       else if (name === 'basedOn') style.from = value
+      else if (name === 'vanish' || name === 'strike' || name === 'dstrike') style[name] = isOn(attributes)
     },
     close(name) {
       if (name === 'style') id = undefined
+      else if (name === 'tblStylePr') isOfTable = false
     },
   })
   const headings = new Map<string, number>()
-  const quotes = new Set<string>()
+  const [quotes, hidden, struck] = [new Set<string>(), new Set<string>(), new Set<string>()]
   for (const start of own.keys()) {
-    const line: { level?: number; isQuote?: boolean }[] = []
+    const line: Style[] = []
     const seen = new Set<string>()
     for (let at: string | undefined = start; at !== undefined && !seen.has(at); at = own.get(at)?.from) {
       seen.add(at)
@@ -74,8 +87,11 @@ function stylesOf(styles: string): Styles {
     // 10 is the text itself
     if (level !== undefined && level <= 9) headings.set(start, level)
     if (line.some(({ isQuote }) => isQuote)) quotes.add(start)
+    const has = (look: Look) => line.find((style) => style[look] !== undefined)?.[look]
+    if (has('vanish')) hidden.add(start)
+    if (has('strike') || has('dstrike')) struck.add(start)
   }
-  return { headings, quotes }
+  return { headings, quotes, hidden, struck }
 }
 
 /** Deleted, moved to another place, and the older form of a drawing that stands beside its new one. */
@@ -88,9 +104,12 @@ interface Paragraph {
   text: string
   level: number | undefined
   isQuoted: boolean
+  /** What its style says about its words. */
+  isHidden: boolean
+  isStruck: boolean
 }
 
-function addDocument(xml: string, { headings, quotes }: Styles, blocks: Blocks): void {
+function addDocument(xml: string, styles: Styles, blocks: Blocks): void {
   const paragraphs: Paragraph[] = []
   const tables = new Tables(blocks)
   /** How deep it is in something that is not on the page. */
@@ -100,7 +119,8 @@ function addDocument(xml: string, { headings, quotes }: Styles, blocks: Blocks):
   let isRun = false
   let isText = false
   let isHidden = false
-  let isStruck = false
+  /** One line through the words, or two: Word writes about each of them. */
+  let [isStruck, isTwice] = [false, false]
   let isProperties = false
   /** What stands in front of the next paragraph: the mark of a footnote. */
   let mark = ''
@@ -113,7 +133,7 @@ function addDocument(xml: string, { headings, quotes }: Styles, blocks: Blocks):
       const paragraph = paragraphs.at(-1)
       switch (name) {
         case 'p':
-          paragraphs.push({ text: mark, level: undefined, isQuoted: false })
+          paragraphs.push({ text: mark, level: undefined, isQuoted: false, isHidden: false, isStruck: false })
           mark = ''
           return
         case 'pPr':
@@ -122,8 +142,10 @@ function addDocument(xml: string, { headings, quotes }: Styles, blocks: Blocks):
         case 'pStyle':
           if (paragraph) {
             const style = valueOf(attributes, 'val') ?? ''
-            paragraph.level = headings.get(style)
-            paragraph.isQuoted = quotes.has(style)
+            paragraph.level = styles.headings.get(style)
+            paragraph.isQuoted = styles.quotes.has(style)
+            paragraph.isHidden = styles.hidden.has(style)
+            paragraph.isStruck = styles.struck.has(style)
           }
           return
         case 'outlineLvl':
@@ -134,14 +156,26 @@ function addDocument(xml: string, { headings, quotes }: Styles, blocks: Blocks):
           return
         case 'r':
           isRun = true
-          isHidden = isStruck = false
+          isHidden = paragraph?.isHidden ?? false
+          isStruck = paragraph?.isStruck ?? false
+          isTwice = false
           return
+        case 'rStyle': {
+          if (!isRun || isProperties) return
+          // the look of a paragraph and the same look of its words cancel each other out
+          const style = valueOf(attributes, 'val') ?? ''
+          if (styles.hidden.has(style)) isHidden = !isHidden
+          if (styles.struck.has(style)) isStruck = !isStruck
+          return
+        }
         case 'vanish':
           if (isRun && !isProperties) isHidden = isOn(attributes)
           return
         case 'strike':
-        case 'dstrike':
           if (isRun && !isProperties) isStruck = isOn(attributes)
+          return
+        case 'dstrike':
+          if (isRun && !isProperties) isTwice = isOn(attributes)
           return
         case 'tbl':
           tables.openTable()
@@ -183,7 +217,7 @@ function addDocument(xml: string, { headings, quotes }: Styles, blocks: Blocks):
     },
     text(text) {
       const paragraph = paragraphs.at(-1)
-      if (isText && left === 0 && paragraph && !isHidden) paragraph.text += isStruck ? struck(text) : text
+      if (isText && left === 0 && paragraph && !isHidden) paragraph.text += isStruck || isTwice ? struck(plainWords(text)) : plainWords(text)
     },
     close(name) {
       if (LEFT.has(name)) left--
