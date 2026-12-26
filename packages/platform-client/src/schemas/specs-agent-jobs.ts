@@ -338,6 +338,8 @@ export const CheckReport = z.object({
   /** The work items the check reads, by key and by id. */
   items: z.array(z.string().max(64)).max(AGENT_JOB_LIMITS.checkItemsMax),
   itemIds: z.array(Id).max(AGENT_JOB_LIMITS.checkItemsMax),
+  /** The repository whose code was read, by its full name (since 26 December 2026). */
+  repository: z.string().max(512).optional(),
   verdict: z.object({ done: z.array(z.string().max(64)), partial: z.array(z.string().max(64)) }).optional(),
   counts: z.record(z.string(), z.number().int().min(0)),
   cleared: z.literal(true).optional(),

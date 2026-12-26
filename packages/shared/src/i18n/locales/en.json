@@ -8418,6 +8418,7 @@
   "specs.agent.check.cleared": "The verdict of this check was removed after 90 days; its proposals are below.",
   "specs.agent.check.close": "Close",
   "specs.agent.check.commit": "Code at commit {{commit}}.",
+  "specs.agent.check.commitOf": "Read the code of {{repository}} at commit {{commit}}.",
   "specs.agent.check.errors.noOpenItems": "This spec has no open work items to check.",
   "specs.agent.check.errors.noRepository": "No repository is connected, so there is no code to check. Connect one, then try again.",
   "specs.agent.check.errors.partial": "A partly done work item cannot be marked done from a check.",

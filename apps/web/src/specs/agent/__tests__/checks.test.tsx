@@ -286,6 +286,13 @@ describe('the Check against code panel', () => {
     expect(html).toContain('href="/o/acme/specs/NEX/items/NEX-1"')
   })
 
+  test('a check that knows its repository names it beside the commit, also when it found nothing', () => {
+    const none = job(6, { status: 'succeeded', baseCommit: COMMIT, result: checkReport({ repository: 'acme/ticket <b>', verdict: { done: [], partial: [] }, counts: { items: 4, done: 0, partial: 0, notDone: 4 } }) })
+    const html = render(<CheckPanelView {...checkProps({ job: none, proposals: [] })} />)
+    expect(textOf(html)).toContain('Read the code of acme/ticket <b> at commit 0123456789ab.')
+    expect(html).not.toContain('<b>')
+  })
+
   test("A5: a stale proposal's Accept is disabled and names why; C7: evidence with markup is text", () => {
     const html = render(<CheckPanelView {...checkProps({ job: done, proposals: [proposal(1, { state: 'stale', evidence: '<img src=x onerror=alert(1)> reads the timeout' })] })} />)
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-describedby="[^"]+-stale"[^>]*data-proposal-accept="disabled"/)

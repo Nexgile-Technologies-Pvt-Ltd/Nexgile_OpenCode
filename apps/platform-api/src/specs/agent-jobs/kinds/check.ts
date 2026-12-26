@@ -34,6 +34,8 @@ const COMMIT = /^[0-9a-f]{40}([0-9a-f]{24})?$/
 interface CheckContext {
   /** By key: the item's id and its version when the job started. */
   items: Record<string, { id: string; version: number }>
+  /** The repository that the agent reads, by its full name; a job queued before 26 December 2026 has none. */
+  repository?: string
 }
 
 export interface CheckRepository {
@@ -170,7 +172,7 @@ export const checkKind: AgentJobKind = {
     const documents = await promptDocuments(tx, job, spec)
     const prompt = buildCheckAgainstCodePrompt({ specName: spec.title, items: rows.map(checkItemOf), documents })
     if (!prompt) throw new AgentJobTargetGone('no_open_items')
-    const context: CheckContext = { items: Object.fromEntries(rows.map((r) => [keyOf(r), { id: r.id, version: r.version }])) }
+    const context: CheckContext = { items: Object.fromEntries(rows.map((r) => [keyOf(r), { id: r.id, version: r.version }])), repository: repository.fullName }
     return {
       prompt,
       context,
@@ -209,6 +211,7 @@ export const checkKind: AgentJobKind = {
     )
     await saveReport(env, job, (report) => ({
       ...report,
+      ...(context.repository ? { repository: context.repository } : {}),
       verdict: { done, partial },
       counts: { ...((report.counts as Record<string, number> | undefined) ?? {}), done: done.length, partial: partial.length, notDone: keys.size - done.length - partial.length, proposals: made },
     }))

@@ -195,7 +195,7 @@ the panel opens on the spec the list is filtered to.
 
 - The agent reads a read-only checkout of the spec's repository (else the one with the last pull request of its work items, else the project's first connected one) at its
   default branch, and the spec's open work items (at most 100). For each item it judges done or partly done in the
-  code, it makes a **proposal** with its evidence, and the panel names the commit it read. Items it judges not done
+  code, it makes a **proposal** with its evidence, and the panel names the repository and the commit it read. Items it judges not done
   get no proposal.
 - **Nothing changes until a person accepts.** **Accept** on a done proposal moves the item to Done as you, with a
   comment "Marked Done after agent check <job> at <commit>: <evidence>". **Accept all done items** does the same for

@@ -1,9 +1,9 @@
 /**
  * **Check against code** on a project's work item list (SAG-08 step 6): the spec to check, the button that starts the
  * check (people who may change work items), its status as a polite live region, and the proposals of the spec's newest
- * check: per item the verdict (Done or Partly done), the agent's evidence (shown as text), the commit it read, and
- * Accept, Reject and Accept all done. A proposal whose item changed since the check is stale: its Accept shows
- * disabled, with the reason. Viewers see the same results without the buttons.
+ * check: the repository and the commit it read, and per item the verdict (Done or Partly done), the agent's evidence
+ * (shown as text), and Accept, Reject and Accept all done. A proposal whose item changed since the check is stale: its
+ * Accept shows disabled, with the reason. Viewers see the same results without the buttons.
  *
  * Nothing here changes a work item until a person accepts a proposal; the list then reads its rows again.
  */
@@ -60,6 +60,7 @@ export function CheckPanelView(p: CheckPanelViewProps) {
   const job = p.job
   const active = isActive(job ?? null)
   const commit = job?.baseCommit ?? p.proposals[0]?.baseCommit ?? null
+  const repository = job && isCheckReport(job.result) ? job.result.repository : undefined
   const acceptable = acceptableCount(p.proposals)
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-2 rounded-lg border border-border p-3" data-check-panel="">
@@ -105,7 +106,9 @@ export function CheckPanelView(p: CheckPanelViewProps) {
         {commit && !active && job ? (
           <>
             {' '}
-            <span data-check-commit={commit}>{t('specs.agent.check.commit', { commit: shortCommit(commit) })}</span>
+            <span data-check-commit={commit}>
+              {repository ? t('specs.agent.check.commitOf', { repository, commit: shortCommit(commit) }) : t('specs.agent.check.commit', { commit: shortCommit(commit) })}
+            </span>
           </>
         ) : null}
       </p>

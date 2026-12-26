@@ -600,6 +600,8 @@ describe('check against code', () => {
     for (const p of proposals) expect(p).toMatchObject({ baseCommit: COMMIT, itemVersion: items.find((i) => i.key === p.workItemKey)!.version })
     const report = (await api.call(P.viewer, 'GET', jobPath(jobId))).body.job.result
     expect(report.verdict).toEqual({ done: [k1, k2], partial: [k3] })
+    // whose code it was: a project may have many repositories, and "nothing is done" is true of the one that was read
+    expect(report.repository).toBe(repoFullName)
     expect(report.counts).toEqual({ items: 5, done: 2, partial: 1, notDone: 2, proposals: 3 })
   })
 
