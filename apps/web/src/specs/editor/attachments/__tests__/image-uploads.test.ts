@@ -74,7 +74,17 @@ class FakeElement {
   readonly attributes = new Map<string, string>()
   children: FakeElement[] = []
   private readonly listeners = new Map<string, Array<(event: { preventDefault(): void }) => void>>()
+  readonly ownerDocument = { defaultView: { innerHeight: 700 } }
+  /** Where it stands in a window 700 high, and how it was brought into view. */
+  top = 0
+  readonly shown: string[] = []
   constructor(readonly tagName: string) {}
+  getBoundingClientRect() {
+    return { top: this.top, bottom: this.top + 20 }
+  }
+  scrollIntoView({ block }: { block: string }) {
+    this.shown.push(block)
+  }
   setAttribute(name: string, value: string) {
     this.attributes.set(name, value)
   }
@@ -113,6 +123,13 @@ function fakeView(state: EditorState) {
     state,
     editable: true,
     dom: { ownerDocument: fakeDocument },
+    /** The element of each node that was asked for. */
+    nodes: new Map<number, FakeElement>(),
+    nodeDOM(at: number) {
+      const element = view.nodes.get(at) ?? new FakeElement('p')
+      view.nodes.set(at, element)
+      return element
+    },
     dispatch(tr: Transaction) {
       view.state = view.state.apply(tr)
     },
@@ -313,6 +330,26 @@ describe('the upload placeholders', () => {
     expect(w.calls).toEqual(['specs.attachments.create', 'objects.complete', 'specs.attachments.info'])
     expect(placeholderPositions(view.state).size).toBe(0)
     expect(serializeSpecDoc(view.state.doc)).toContain(`The login page.![](${url(ORG, '55555555-5555-4555-8555-555555555551')})`)
+  })
+
+  test('a file that goes to the caret is brought into the window, a prototype to its middle; nobody who scrolled away is moved', async () => {
+    const shownOf = async (file: File, meanwhile: (placeholder: FakeElement) => void, at?: number) => {
+      const { view, uploads } = editor(world())
+      uploads.start([file], at)
+      const [placeholder] = placeholderOf(view)
+      meanwhile(placeholder!)
+      await flush()
+      await flush()
+      expect(placeholderPositions(view.state).size).toBe(0)
+      return [placeholder!.shown, [...view.nodes.values()].flatMap((element) => element.shown)]
+    }
+    const html = new File(['<p>Pay</p>'], 'checkout.html', { type: 'text/html' })
+    expect(await shownOf(png(), () => undefined)).toEqual([['nearest'], ['nearest']])
+    expect(await shownOf(html, () => undefined)).toEqual([['nearest'], ['center']])
+    expect(await shownOf(html, (placeholder) => (placeholder.top = 900))).toEqual([['nearest'], []])
+    expect(await shownOf(html, (placeholder) => (placeholder.top = -40))).toEqual([['nearest'], []])
+    // dropped: it is where the pointer is
+    expect(await shownOf(html, () => undefined, 2)).toEqual([[], []])
   })
 
   test('the placeholder moves with edits made meanwhile', async () => {

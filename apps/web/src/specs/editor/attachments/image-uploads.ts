@@ -188,6 +188,24 @@ export function insertImageAt(state: EditorState, pos: number, attachment: Pick<
   return tr.insert(where, block)
 }
 
+/** Where the picture or the embed of `url` is that was placed last; null when there is none. */
+export function placedAt(doc: EditorState['doc'], url: string): number | null {
+  let at: number | null = null
+  doc.descendants((node, pos) => {
+    if (node.attrs.src === url || node.attrs.href === url) at = pos
+  })
+  return at
+}
+
+function inSight(element: Element): boolean {
+  const { top, bottom } = element.getBoundingClientRect()
+  return bottom > 0 && top < (element.ownerDocument.defaultView?.innerHeight ?? 0)
+}
+
+function bringIntoView(node: Node | null, block: 'nearest' | 'center'): void {
+  if (node && 'scrollIntoView' in node) (node as Element).scrollIntoView({ block })
+}
+
 function placeholderSet(state: EditorState): DecorationSet {
   return imageUploadsKey.getState(state) ?? DecorationSet.empty
 }
@@ -201,6 +219,8 @@ interface Upload {
   element: HTMLElement
   controller: AbortController
   attachmentId?: string
+  /** It goes where the caret is, which may be the last line of the window: the page follows it (`bringIntoView`). */
+  follow: boolean
   /** Why the last try failed: after "Still checking this file", Retry waits for the check again. */
   lastReason?: AttachmentUploadError['reason']
   state: UploadPlaceholderState
@@ -254,6 +274,7 @@ export class ImageUploads {
         id: `upload-${Date.now().toString(36)}-${(this.seq += 1)}`,
         file,
         embed: isEmbedFile(file),
+        follow: pos === undefined && !paste,
         key: createIdempotencyKey(),
         element: view.dom.ownerDocument.createElement('span'),
         controller: new AbortController(),
@@ -266,6 +287,7 @@ export class ImageUploads {
     tr = tr.setMeta(imageUploadsKey, { add: added } satisfies Meta)
     // the placeholders alone are nothing to undo; the text they came with is
     view.dispatch(paste ? tr : tr.setMeta('addToHistory', false))
+    if (pos === undefined && !paste) bringIntoView(added[0]!.element, 'nearest')
     for (const { id } of added) this.queue(this.uploads.get(id)!)
   }
 
@@ -351,7 +373,13 @@ export class ImageUploads {
       return
     }
     const inserted = upload.embed ? insertEmbedAt(view.state, pos, ready, tr) : insertImageAt(view.state, pos, ready, tr)
+    // a person who scrolled away meanwhile stays where they are
+    const follow = upload.follow && inSight(upload.element)
     view.dispatch(inserted ?? tr)
+    if (!follow || !inserted) return
+    const at = placedAt(view.state.doc, ready.url)
+    // an embed grows once its page is read: in the middle there is room for it
+    if (at !== null) bringIntoView(view.nodeDOM(at), upload.embed ? 'center' : 'nearest')
   }
 
   private dropPlaceholder(id: string): void {
