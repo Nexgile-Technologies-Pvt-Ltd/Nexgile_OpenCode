@@ -31,7 +31,8 @@ case,field,old,new,group
   cannot be said.
 - The first line names the columns, in any order. The separator can be a comma, a semicolon or a tab. The file is UTF-8.
 - **Amounts are compared as decimals**, never as floating-point numbers: 0.1 + 0.2 is 0.3 here. `4.9` and `4.90` are equal. Say when the
-  file writes `4,90`. In JSON an amount is a text (`"4.90"`); a number is refused, because a program may have changed it already.
+  file writes `4,90`: the page reads it from the file and you can change it; a script has to say it, or such amounts are compared as text.
+  In JSON an amount is a text (`"4.90"`); a number is refused, because a program may have changed it already.
 - A line whose two values are the same counts as equal and is not kept.
 - **A column or a field that looks like names or email addresses is refused, with its name.** So is a column that is not in the table
   above. The finder can miss something: whoever makes the file leaves out what is about people.
@@ -64,6 +65,7 @@ An expected difference says: in this **field**, when this is true of the two val
 | --- | --- |
 | Both are equal after rounding to 0 to 6 places | 100.004 and 100.00, to 2 places. Half goes away from zero |
 | The difference is below an amount | 1.30 and 1.31, below 0.05. A difference of 0.05 is not below 0.05 |
+| The new value is 0 and the old one is below an amount, or the other way round | 2.30 and 0.00, below 2.50: a small bill that nobody sends any more. 2.30 and 1.30 still waits |
 | The values are in a list | old `OPEN`, new `open` or `Open`; one side can be left open |
 | Both are the same date, written in another way | 2026/12/14 and 2026-12-14, on every day. 03/04/2026 can be two days, so it never counts; neither does another time or time zone |
 | The case is in one of these groups, whatever the values are | the group `Staff`. A group is needed here: a rule for everything would hide what is new |
@@ -110,7 +112,9 @@ everything that only it had.
 
 **Ask the agent for reasons** opens Ask the agent with the request filled in. The agent reads the kinds that wait with their numbers and the
 expected differences, looks for the evidence in the rules of both systems, and suggests for each kind a state and a reason with
-`propose_difference_reasons` ([mcp.md](mcp.md)). It gets no key of a case.
+`propose_difference_reasons` ([mcp.md](mcp.md)). It gets no key of a case. Of a kind of
+amounts without a value in common it sees the first five pairs of values, so that it notices, for example, that the new amount is always
+twice the old one.
 
 A suggestion stands beside the kind, marked as the agent's, and in the form of the decision. **It decides nothing**: a person
 does. It goes once somebody decides; what the agent found is written into the new bug's description or the note, where the person can

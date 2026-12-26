@@ -136,6 +136,8 @@ const distinct = (list: readonly string[]) => new Set(list).size === list.length
 export const RunRuleWhen = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('rounded'), places: z.number().int().min(0).max(6) }),
   z.strictObject({ kind: z.literal('below'), amount: Amount }),
+  /** The new value is 0 (`from_zero`: the old one), and the other is below the amount. */
+  z.strictObject({ kind: z.enum(['to_zero', 'from_zero']), amount: Amount }),
   z.strictObject({
     kind: z.literal('values'),
     old: z.array(cell(PARITY_RUN_LIMITS.valueChars)).min(1).max(PARITY_RUN_LIMITS.ruleValues).refine(distinct, { message: 'names one twice' }).nullable(),

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { AddRunRuleBody, ChangeRunRuleBody, PARITY_RUN_FAULTS, PARITY_RUN_LIMITS, RUN_DIFFERENCE_KINDS, TEST_BUG_LIMITS, type RunRuleWhen } from '@nexgile/platform-client'
 import en from '../../../../../../../packages/shared/src/i18n/locales/en.json'
 import { en as say } from '../../../__tests__/fixtures'
-import { bugDraft, dayOf, groupWords, isOver, kindName, knownFromNow, patternWords, readRule, ruleForm, ruleOver, runsProblem, shortList, whenWords, type RuleForm } from '../model'
+import { bugDraft, dayOf, decimalMark, groupWords, isOver, kindName, knownFromNow, patternWords, readRule, ruleForm, ruleOver, runsProblem, shortList, whenWords, type RuleForm } from '../model'
 import { group } from './fixtures'
 
 const t = (key: string, values?: Record<string, unknown>) => say(key, values)
@@ -38,6 +38,8 @@ describe('in words', () => {
       [{ kind: 'rounded', places: 2 }, 'equal when rounded to 2 places'],
       [{ kind: 'rounded', places: 0 }, 'equal when rounded to whole numbers'],
       [{ kind: 'below', amount: '0.05' }, 'the difference is below 0.05'],
+      [{ kind: 'to_zero', amount: '2.50' }, 'new is 0 and old is below 2.50'],
+      [{ kind: 'from_zero', amount: '2.50' }, 'old is 0 and new is below 2.50'],
       [{ kind: 'date' }, 'the same date, written in another way'],
       [{ kind: 'any' }, 'every value'],
       [{ kind: 'values', old: ['4.90', '5.90'], new: ['0'] }, 'old is 4.90 or 5.90, and new is 0'],
@@ -75,7 +77,7 @@ describe('in words', () => {
 describe('the form of a rule', () => {
   const form = (over: Partial<RuleForm> = {}) => ({ ...ruleForm({ field: 'Total', reason: 'Because.' }), kind: 'below' as const, ...over })
   test('what it is filled with comes back out of it, and the API takes it', () => {
-    const whens: RunRuleWhen[] = [{ kind: 'rounded', places: 0 }, { kind: 'below', amount: '0.05' }, { kind: 'values', old: ['4.90', ''], new: null }, { kind: 'values', old: null, new: ['', 'a, b'].reverse() }, { kind: 'date' }, { kind: 'any' }]
+    const whens: RunRuleWhen[] = [{ kind: 'rounded', places: 0 }, { kind: 'below', amount: '0.05' }, { kind: 'to_zero', amount: '2.50' }, { kind: 'from_zero', amount: '1' }, { kind: 'values', old: ['4.90', ''], new: null }, { kind: 'values', old: null, new: ['', 'a, b'].reverse() }, { kind: 'date' }, { kind: 'any' }]
     for (const when of whens) {
       const given = { field: 'Shipping cost', when, groups: ['AT', 'DE, south'], reason: 'Two\nlines', item: { id: crypto.randomUUID(), name: 'x' }, until: '2027-01-31' }
       const { rule, faults } = readRule(ruleForm(given))
@@ -97,7 +99,7 @@ describe('the form of a rule', () => {
     const L = PARITY_RUN_LIMITS
     expect(faultsOf({ field: ' ' })).toEqual(['field'])
     expect(faultsOf({ field: 'x'.repeat(L.fieldChars + 1) })).toEqual(['field'])
-    for (const amount of ['', '0', '0.00', '-1', '1e3', '1,000.50', 'abc', '0.1234567']) expect(faultsOf({ amount }), amount).toEqual(['amount'])
+    for (const amount of ['', '0', '0.00', '-1', '1e3', '1,000.50', 'abc', '0.1234567']) for (const kind of ['below', 'to_zero', 'from_zero'] as const) expect(faultsOf({ kind, amount }), `${kind} ${amount}`).toEqual(['amount'])
     for (const places of ['', '7', '-1', '1.5', 'x']) expect(faultsOf({ kind: 'rounded', places }), places).toEqual(['places'])
     // a rule for every value needs its groups
     expect(faultsOf({ kind: 'any' })).toEqual(['groups'])
@@ -159,5 +161,21 @@ describe('refusals', () => {
     expect(runsProblem(error('payload_too_large')).key).toBe('specs.parityRuns.errors.tooLarge')
     expect(runsProblem(error('feature_disabled'))).toEqual({ key: 'specs.parityRuns.errors.off', stale: true })
     expect(runsProblem(error('validation_failed', { reason: 'toString' })).key).not.toStartWith('specs.parityRuns.')
+  })
+})
+
+describe('how a file writes its amounts', () => {
+  const head = (separator: string) => ['case', 'field', 'old', 'new', 'group'].join(separator)
+  const marks = (separator: string, lines: string[]) => lines.map((line) => decimalMark(`${head(separator)}\r\n${line}\r\n`))
+  test('with a point or with a comma, whatever separates the values', () => {
+    expect(marks(',', ['1001,Shipping cost,4.90,0.00,AT', '1001,Tax,,"-1.3",'])).toEqual(['point', 'point'])
+    expect(marks(';', ['1001;Shipping cost;4.90;0.00;AT', '1001;Tax;;4.9'])).toEqual(['point', 'point'])
+    expect(marks('\t', ['1001\tTax\t-1.3\t1.31\t', '1001\tTax\t-4,90\t\tAT'])).toEqual(['point', 'comma'])
+    expect(marks(';', ['1001;Shipping cost;4,90;0,00;AT', '1001;Total;1.204,90;1.204,91;AT', '1001;Tax;;4,9'])).toEqual(['comma', 'comma', 'comma'])
+    expect(marks(',', ['1001,Shipping cost,"4,90","0,00",AT'])).toEqual(['comma'])
+    expect(['4,90', '4.90'].map((old) => decimalMark(JSON.stringify([{ case: '1', field: 'Tax', old, new: null }])))).toEqual(['comma', 'point'])
+  })
+  test('nothing is guessed: no amount, both ways of writing, and a comma that only separates', () => {
+    for (const text of ['', head(','), `${head(',')}\n1001,Status,OPEN,open,AT`, `${head(',')}\n1001,Pieces,5,6,12`, `${head(';')}\n1;Tax;4,90;5.00;`, `${head(';')}\n1;Note;about 4,90;5;`]) expect([text, decimalMark(text)]).toEqual([text, null])
   })
 })

@@ -5,8 +5,8 @@
  *
  * - **Amounts are decimals** (`parseDecimal`), never floating point: whole numbers of the smallest place, as BigInt.
  * - **A rule** (`ruleFinder`) names a field and what has to be true of the two values, for all groups of cases or for some.
- *   `rounded`: equal after rounding (half away from zero). `below`: the difference is smaller than an amount. `values`: the
- *   values are in a list; a side without a list takes every value. `date`: both are the same date, written in another way
+ *   `rounded`: equal after rounding (half away from zero). `below`: the difference is smaller than an amount. `to_zero`: the new
+ *   value is 0 and the old one smaller than an amount; `from_zero`: the other way round. `values`: the values are in a list; a side without a list takes every value. `date`: both are the same date, written in another way
  *   (`parseDate`). `any`: every difference of the field, which needs groups.
  *   It holds until its last day, that day included.
  * - **A pattern** (`groupDifferences`) says what rows have in common: the same two values, the same amount more or less, or, for
@@ -129,7 +129,7 @@ export function valueKey(value: string | null): string | null {
 
 export type DifferenceWhen =
   | { kind: 'rounded'; places: number }
-  | { kind: 'below'; amount: string }
+  | { kind: 'below' | 'to_zero' | 'from_zero'; amount: string }
   | { kind: 'values'; old: readonly string[] | null; new: readonly string[] | null }
   | { kind: 'date' }
   | { kind: 'any' };
@@ -162,6 +162,10 @@ function testOf(when: DifferenceWhen): Test {
   }
   if (when.kind === 'rounded') return (a, b) => a.amount !== null && b.amount !== null && compareDecimals(roundDecimal(a.amount, when.places), roundDecimal(b.amount, when.places)) === 0;
   const amount = parseDecimal(when.amount);
+  if (when.kind !== 'below') {
+    const small = (zero: Read, other: Read) => amount !== null && zero.amount?.n === 0n && other.amount !== null && compareDecimals(magnitude(other.amount), amount) < 0;
+    return when.kind === 'to_zero' ? (a, b) => small(b, a) : (a, b) => small(a, b);
+  }
   return (a, b) => amount !== null && a.amount !== null && b.amount !== null && compareDecimals(magnitude(subtract(b.amount, a.amount)), amount) < 0;
 }
 /** Whether the values are what a rule waits for; the field, the group and the day are not looked at. */
@@ -194,9 +198,14 @@ export type DifferencePattern =
 
 export const patternKey = (p: DifferencePattern): string => (p.kind === 'pair' ? JSON.stringify(['pair', valueKey(p.old), valueKey(p.new)]) : p.kind === 'by' ? JSON.stringify(['by', p.by]) : p.kind);
 
-const differenceBy = (row: Difference): string | null => {
+/** How much more the new amount is, with the places it was written with; null when one of the two is none. */
+const moreBy = (row: Pick<Difference, 'old' | 'new'>): Decimal | null => {
   const [a, b] = [row.old === null ? null : parseDecimal(row.old), row.new === null ? null : parseDecimal(row.new)];
-  return a && b ? decimalText(subtract(b, a)) : null;
+  return a && b ? subtract(b, a) : null;
+};
+const differenceBy = (row: Difference): string | null => {
+  const by = moreBy(row);
+  return by && decimalText(by);
 };
 export function kindOfDifference(row: Pick<Difference, 'old' | 'new'>): DifferenceKind {
   if (row.new === null) return 'emptied';
@@ -316,8 +325,8 @@ export function ruleFor(rows: readonly Difference[]): Pick<DifferenceRule, 'when
   if (rows.length > 0 && rows.every((r) => sameDate(r.old, r.new))) return { when: { kind: 'date' }, groups: named };
   const [old, now] = [distinct(rows.map((r) => r.old)), distinct(rows.map((r) => r.new))];
   const amounts = rows.flatMap((r) => {
-    const by = differenceBy(r);
-    return by === null ? [] : [magnitude(parseDecimal(by)!)];
+    const by = moreBy(r);
+    return by === null ? [] : [magnitude(by)];
   });
   if (amounts.length === rows.length && (old.size > 1 || now.size > 1)) {
     // the places of the side that has fewer of them: that system rounds
@@ -328,8 +337,11 @@ export function ruleFor(rows: readonly Difference[]): Pick<DifferenceRule, 'when
   if (old.size <= LISTED.values && now.size <= LISTED.values) return { when: { kind: 'values', old: [...old.values()], new: [...now.values()] }, groups: named };
   if (amounts.length === rows.length) {
     const largest = amounts.reduce((a, b) => (compareDecimals(a, b) < 0 ? b : a));
+    // of small amounts that become 0, any other small difference is none
+    const zero = (value: string | null) => parseDecimal(value!)!.n === 0n;
+    const kind = rows.every((r) => zero(r.new)) ? 'to_zero' : rows.every((r) => zero(r.old)) ? 'from_zero' : 'below';
     // one more of the last place: the largest difference is below it
-    return { when: { kind: 'below', amount: decimalText({ n: largest.n + 1n, s: largest.s }) }, groups: named };
+    return { when: { kind, amount: decimalText({ n: largest.n + 1n, s: largest.s }) }, groups: named };
   }
   if (now.size <= LISTED.values) return { when: { kind: 'values', old: null, new: [...now.values()] }, groups: named };
   if (old.size <= LISTED.values) return { when: { kind: 'values', old: [...old.values()], new: null }, groups: named };

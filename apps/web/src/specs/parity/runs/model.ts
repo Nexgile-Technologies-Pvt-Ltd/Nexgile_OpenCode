@@ -79,6 +79,10 @@ export function whenWords(w: RunRuleWhen, t: Words): string {
       return w.places === 0 ? t('specs.parityRuns.when.whole') : t('specs.parityRuns.when.rounded', { count: w.places, formatted: formatNumber(w.places) })
     case 'below':
       return t('specs.parityRuns.when.below', { amount: w.amount })
+    case 'to_zero':
+      return t('specs.parityRuns.when.toZero', { amount: w.amount })
+    case 'from_zero':
+      return t('specs.parityRuns.when.fromZero', { amount: w.amount })
     case 'date':
       return t('specs.parityRuns.when.date')
     case 'any':
@@ -114,14 +118,19 @@ export function dayOf(now: Date, back = 0): string {
 // ---- the form of a rule ----
 
 export type WhenKind = RunRuleWhen['kind']
-export const WHEN_KINDS = ['values', 'rounded', 'below', 'date', 'any'] as const satisfies readonly WhenKind[]
+export const WHEN_KINDS = ['values', 'rounded', 'below', 'to_zero', 'from_zero', 'date', 'any'] as const satisfies readonly WhenKind[]
 export const WHEN_KEYS = {
   values: 'specs.parityRuns.rule.whenValues',
   rounded: 'specs.parityRuns.rule.whenRounded',
   below: 'specs.parityRuns.rule.whenBelow',
+  to_zero: 'specs.parityRuns.rule.whenToZero',
+  from_zero: 'specs.parityRuns.rule.whenFromZero',
   date: 'specs.parityRuns.rule.whenDate',
   any: 'specs.parityRuns.rule.whenAny',
 } as const satisfies Record<WhenKind, string>
+
+/** The conditions with an amount. */
+export const hasAmount = (kind: WhenKind): kind is 'below' | 'to_zero' | 'from_zero' => kind === 'below' || kind === 'to_zero' || kind === 'from_zero'
 
 export interface RuleForm {
   field: string
@@ -147,7 +156,7 @@ export function ruleForm(from: { field?: string; when?: RunRuleWhen; groups?: re
     field: from.field ?? '',
     kind: when?.kind ?? 'values',
     places: when?.kind === 'rounded' ? String(when.places) : '2',
-    amount: when?.kind === 'below' ? when.amount : '0.05',
+    amount: when && 'amount' in when ? when.amount : '0.05',
     old: linesOf(values?.old ?? null),
     new: linesOf(values?.new ?? null),
     oldNone: values?.old?.includes('') ?? false,
@@ -173,6 +182,24 @@ export function ruleOver(groups: readonly Pick<RunGroup, 'pattern' | 'facts'>[])
   const named = fits.every((f) => f!.groups !== null) ? [...new Set(fits.flatMap((f) => f!.groups!))] : null
   if ((old?.length ?? 0) > PARITY_RUN_LIMITS.ruleValues || (now?.length ?? 0) > PARITY_RUN_LIMITS.ruleValues || (named?.length ?? 0) > PARITY_RUN_LIMITS.ruleGroups) return undefined
   return { when: { kind: 'values', old, new: now }, groups: named }
+}
+
+/** How much of a file is looked at for `decimalMark`. */
+export const DECIMAL_HEAD = 64 * 1024
+/**
+ * How the start of a file writes its amounts, `4.90` or `4,90`; null when it has none, or both. Only a whole value counts, between
+ * the separators or in quotes: in `1001,Tax,1.30` no comma belongs to an amount.
+ */
+export function decimalMark(text: string): 'point' | 'comma' | null {
+  const first = text.slice(0, text.search(/[\r\n]/u) + 1 || undefined)
+  const commas = !/[;\t]/u.test(first) && !/^\s*[[{]/u.test(text)
+  const [start, end] = commas ? ['^|[,"]', '$|[,"\\r]'] : ['^|[;\\t"]', '$|[;\\t"\\r]']
+  const has = (value: string, before = start, after = end) => new RegExp(`(?:${before})[+-]?${value}(?=${after})`, 'mu').test(text)
+  const point = has('\\d+\\.\\d+')
+  const amount = '(?:\\d+|\\d{1,3}(?:\\.\\d{3})+),\\d+'
+  // with commas between the values, an amount with one stands in quotes
+  const comma = commas ? has(amount, '"', '"') : has(amount)
+  return point === comma ? null : point ? 'point' : 'comma'
 }
 
 export type RuleField = 'field' | 'places' | 'amount' | 'old' | 'new' | 'groups' | 'reason'
@@ -201,9 +228,9 @@ export function readRule(f: RuleForm): { rule: AddRunRuleBody; faults: Partial<R
   if (f.kind === 'rounded') {
     if (!PLACES.test(f.places.trim())) faults.places = { key: 'specs.parityRuns.rule.placesWrong' }
     when = { kind: 'rounded', places: Number(f.places) }
-  } else if (f.kind === 'below') {
+  } else if (hasAmount(f.kind)) {
     if (!AMOUNT.test(amount) || !/[1-9]/.test(amount)) faults.amount = { key: 'specs.parityRuns.rule.amountWrong' }
-    when = { kind: 'below', amount }
+    when = { kind: f.kind, amount }
   } else if (f.kind === 'values') {
     list('old', old, L.ruleValues, L.valueChars)
     list('new', now, L.ruleValues, L.valueChars)

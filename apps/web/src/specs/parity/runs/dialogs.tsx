@@ -17,7 +17,7 @@ import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useVersionTimes } from '../../versions/parts'
 import type { ParityProblem } from '../model'
 import { describedBy, Field } from '../parts'
-import { bugDraft, dayOf, DECISION_HINT_KEYS, DECISIONS, kindName, knownFromNow, readRule, ruleForm, ruleOver, runsProblem, STATE_KEYS, WHEN_KEYS, WHEN_KINDS, type Decision, type Fault, type RuleField, type RuleForm, type WhenKind } from './model'
+import { bugDraft, dayOf, DECIMAL_HEAD, decimalMark, DECISION_HINT_KEYS, DECISIONS, hasAmount, kindName, knownFromNow, readRule, ruleForm, ruleOver, runsProblem, STATE_KEYS, WHEN_KEYS, WHEN_KINDS, type Decision, type Fault, type RuleField, type RuleForm, type WhenKind } from './model'
 
 const AREA = `${SPECS_FIELD} min-h-16 py-2`
 const FAULT = 'text-label-sm text-destructive'
@@ -95,7 +95,8 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
   const { busy, problem, run, setProblem } = useSave(onStale)
   const [day, setDay] = useState(() => dayOf(now))
   const [cases, setCases] = useState('')
-  const [decimal, setDecimal] = useState<'point' | 'comma'>('point')
+  /** `read`: from the file. What the person chose stays. */
+  const [decimal, setDecimal] = useState<{ mark: 'point' | 'comma'; by: 'nobody' | 'read' | 'person' }>({ mark: 'point', by: 'nobody' })
   const [file, setFile] = useState<File | null>(null)
   const [touched, setTouched] = useState(false)
   const [asked, setAsked] = useState(false)
@@ -119,7 +120,7 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
         onImported(
           await client.call(
             'specs.parityRuns.import',
-            { params, query: { day, cases: count!, decimal, replace: replace ? 'true' : 'false' } },
+            { params, query: { day, cases: count!, decimal: decimal.mark, replace: replace ? 'true' : 'false' } },
             { rawBody: { contentType: isJson(file!) ? 'application/json' : 'text/csv', bytes } },
           ),
         )
@@ -201,6 +202,14 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
             if (!picked) return
             setFile(picked)
             setProblem(null)
+            void picked.slice(0, DECIMAL_HEAD).text().then(
+              (text) => {
+                const mark = decimalMark(text)
+                setDecimal((now) => (now.by === 'person' ? now : mark ? { mark, by: 'read' } : { mark: 'point', by: 'nobody' }))
+              },
+              // the upload says that the file is gone
+              () => {},
+            )
           }}
           data-runs-file=""
         />
@@ -210,8 +219,8 @@ export function ImportDialog({ client, params, now, onClose, onStale, onImported
         </div>
         {shown('file') && <p id={`${id}-file-fault`} className={FAULT}>{shown('file')}</p>}
       </div>
-      <Field id={`${id}-decimal`} label={t('specs.parityRuns.import.decimal')}>
-        <select id={`${id}-decimal`} className={SPECS_FIELD} value={decimal} disabled={busy} onChange={(event) => setDecimal(event.target.value as 'point' | 'comma')} data-runs-decimal="">
+      <Field id={`${id}-decimal`} label={t('specs.parityRuns.import.decimal')} {...(decimal.by === 'read' ? { hint: t('specs.parityRuns.import.decimalRead') } : {})}>
+        <select id={`${id}-decimal`} className={SPECS_FIELD} value={decimal.mark} disabled={busy} onChange={(event) => setDecimal({ mark: event.target.value as 'point' | 'comma', by: 'person' })} aria-describedby={describedBy(`${id}-decimal`, decimal.by === 'read', false)} data-runs-decimal="">
           <option value="point">{t('specs.parityRuns.import.point')}</option>
           <option value="comma">{t('specs.parityRuns.import.comma')}</option>
         </select>
@@ -323,7 +332,7 @@ function RuleFields({ id, client, params, form, faults, busy, fixed, autoFocus =
           <input {...props('places', false)} type="number" min={0} max={6} className={SPECS_FIELD} value={form.places} onChange={set('places')} />
         </Field>
       )}
-      {form.kind === 'below' && (
+      {hasAmount(form.kind) && (
         <Field id={`${id}-amount`} label={t('specs.parityRuns.rule.amount')} fault={fault('amount')}>
           <input {...props('amount', false)} inputMode="decimal" className={SPECS_FIELD} value={form.amount} onChange={set('amount')} />
         </Field>

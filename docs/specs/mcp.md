@@ -607,8 +607,8 @@ RPL-6: why the old and the new system of a parity plan answered differently for 
 differences of one field) and `reasons` (up to 40; without them the call only reads): each has a `difference` (its id), a `state`
 (`expected`, `new_wrong`, `old_wrong`, `unknown`), a `reason` of 500 characters, and the `item` of `list_parity` it belongs to.
 
-Output: `plan`, `differences` (the 40 largest kinds that nobody decided on: `field`, `what`, `rows`, `cases`, the largest `groups` of
-cases, `lastDay`, what was `suggested` before), `total`, `expected` (the differences people expect, with their reasons), `suggested` (how
+Output: `plan`, `differences` (the 40 largest kinds that nobody decided on: `field`, `what`, for amounts without a value in common up to five `examples`
+of the values, `rows`, `cases`, the largest `groups` of cases, `lastDay`, what was `suggested` before), `total`, `expected` (the differences people expect, with their reasons), `suggested` (how
 many suggestions were kept; null after a call that only read) and `url`.
 
 - **It decides nothing.** A suggestion stands beside the difference on the parity page, marked as the agent's, until a person
@@ -2498,6 +2498,8 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1121):** `propose_difference_reasons` answers `examples` for amounts that differ in more than one way: up to five pairs
+  of values, without the key of a case.
 - **2026-12 (#1121):** `list_parity` with `steps` finds a feature that no step names by `query`, says of what no step changes that it
   holds in every step, and `problems` has `missing` for copies without a delay or a rule for conflicts.
 - **2026-12 (#1123):** `get_test_case` answers of each criterion `changed`: it has other words than when the case was linked to it.

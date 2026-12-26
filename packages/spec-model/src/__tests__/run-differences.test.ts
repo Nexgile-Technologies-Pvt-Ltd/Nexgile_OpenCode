@@ -233,6 +233,18 @@ describe('the rule that is offered for a group', () => {
     const rows = Array.from({ length: 30 }, (_, n) => row('T', `${n}.505`, `${n}.${n % 2 ? '49' : '52'}`, `G${n}`));
     expect(offered(rows)).toEqual({ when: { kind: 'below', amount: '0.016' }, groups: null });
   });
+  test('small amounts that become 0, or come from it: no other small difference is under it', () => {
+    const gone = Array.from({ length: 30 }, (_, n) => row('Total', `2.${n + 10}`, '0.00', n % 2 ? 'North' : 'South'));
+    const lost = offered(gone);
+    expect(lost).toEqual({ when: { kind: 'to_zero', amount: '2.4' }, groups: ['North', 'South'] });
+    // 2.30 is as exact as 2.29: one cent more, not ten
+    expect(ruleFor([...gone.slice(0, 20), row('Total', '2.30', '0.00')]).when).toEqual({ kind: 'to_zero', amount: '2.31' });
+    const holds = (old: string | null, now: string | null) => whenHolds(lost.when, { old, new: now });
+    expect([holds('2.39', '0'), holds('-1.00', '0.00'), holds('2.40', '0.00'), holds('812.50', '0.00'), holds('2.00', '1.00'), holds('0.00', '2.00'), holds('2.00', null), holds('two', '0')]).toEqual([true, true, false, false, false, false, false, false]);
+    const back = offered(gone.map((r) => ({ ...r, old: r.new, new: r.old })));
+    expect(back.when).toEqual({ kind: 'from_zero', amount: '2.4' });
+    expect([whenHolds(back.when, { old: '0', new: '1.5' }), whenHolds(back.when, { old: '1.5', new: '0' })]).toEqual([true, false]);
+  });
   test('the same date, instead of the dates of that day', () => {
     const day = [row('Day', '2026/12/14', '2026-12-14', 'AT'), row('Day', '2026/12/13', '2026-12-13', 'AT')];
     expect(offered(day)).toEqual({ when: { kind: 'date' }, groups: ['AT'] });

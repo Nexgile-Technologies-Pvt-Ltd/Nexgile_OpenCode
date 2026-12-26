@@ -11,7 +11,7 @@ import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import { ApiError } from '../../http/errors.ts'
 import { recordLongTool } from '../../specs/agent-chat/workflow-caps.ts'
 import { allowedSpecsActions, findLiveProject } from '../../specs/authz.ts'
-import { openDifferences, patternWords, suggestReasons, whenWords } from '../../specs/parity/runs/agent.ts'
+import { openDifferences, patternWords, said, suggestReasons, whenWords } from '../../specs/parity/runs/agent.ts'
 import { PARITY_RUNS_FLAG } from '../../specs/parity/runs/service.ts'
 import { McpToolFailure } from '../errors.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
@@ -53,6 +53,7 @@ export const proposeDifferenceReasonsTool = defineSpecsTool('propose_difference_
     difference: g.id,
     field: g.field,
     what: patternWords(g.pattern),
+    ...(open.examples.has(g.id) ? { examples: open.examples.get(g.id)!.map((v) => ({ old: v.old, new: v.new })) } : {}),
     state: g.state === 'unknown' ? ('unknown' as const) : ('open' as const),
     note: g.note,
     rows: g.rows,
@@ -69,7 +70,8 @@ export const proposeDifferenceReasonsTool = defineSpecsTool('propose_difference_
     ...[
       ...differences.map((d) => {
         const groups = d.groups.map((g) => `${g.name ?? 'no group'} ${g.rows}`).join(', ')
-        return `- ${oneLine(d.field)}: ${oneLine(d.what)}. ${many(d.cases, 'case')} on ${d.lastDay} (${groups}). difference ${d.difference}${d.note ? `. Note: ${oneLine(d.note)}` : ''}${d.suggested ? `. Suggested: ${d.suggested.state}, ${oneLine(d.suggested.reason)}` : ''}`
+        const examples = d.examples ? ` Such as ${d.examples.map((v) => `${oneLine(said(v.old))} before, ${oneLine(said(v.new))} now`).join('; ')}.` : ''
+        return `- ${oneLine(d.field)}: ${oneLine(d.what)}.${examples} ${many(d.cases, 'case')} on ${d.lastDay} (${groups}). difference ${d.difference}${d.note ? `. Note: ${oneLine(d.note)}` : ''}${d.suggested ? `. Suggested: ${d.suggested.state}, ${oneLine(d.suggested.reason)}` : ''}`
       }),
       ...(expected.length > 0 ? ['', 'Expected differences, with the reasons people gave. None of them covered a difference above, so where one is about the same field, look at what does not fit it:', ...expected.map((r) => `- ${oneLine(r.field)}: ${oneLine(r.when)}${r.groups ? ` (only ${r.groups.map(oneLine).join(', ')})` : ''}${r.until ? `, until ${r.until}` : ''}: ${oneLine(r.reason)}`)] : []),
     ].map(escapeUntrustedData),

@@ -3,6 +3,9 @@
  * differences that nobody decided on, with their numbers and the expected ones as an example, and for some of them a
  * suggestion with its reason. A suggestion decides nothing and changes no number: it stands beside the kind until a person
  * decides, and a newer one takes its place. No key of a case is read out.
+ *
+ * A kind of amounts without a value in common ("more than before, by different amounts") comes with a few of its values:
+ * that every new amount is twice the old one is in none of the numbers, and without them the agent explained it wrongly.
  */
 import type { OrgTx } from '@nexgile/db'
 import { PARITY_RUN_LIMITS, type RunPattern, type RunRuleWhen, type RunSuggestion } from '@nexgile/platform-client'
@@ -18,11 +21,15 @@ export interface OpenDifferences {
   /** Of the plan, or of the field that was asked for. */
   total: number
   rules: store.RuleRow[]
+  /** Of a kind of amounts that names no value: the first ones it has. */
+  examples: ReadonlyMap<string, store.RunValues[]>
 }
+const AMOUNTS: ReadonlySet<RunPattern['kind']> = new Set(['larger', 'smaller', 'to_zero', 'from_zero'])
 export async function openDifferences(tx: OrgTx, planId: string, field?: string): Promise<OpenDifferences> {
   const { list, total } = await store.readGroups(tx, planId, ['open', 'unknown'], SPECS_MCP_LIMITS.runDifferences, field)
   const rules = await store.readRules(tx, planId)
-  return { differences: list, total, rules: rules.filter((r) => field === undefined || r.field === field).slice(-SPECS_MCP_LIMITS.runDifferences) }
+  const examples = await store.valueExamples(tx, list.filter((g) => AMOUNTS.has(g.pattern.kind)), SPECS_MCP_LIMITS.runDifferenceExamples)
+  return { differences: list, total, examples, rules: rules.filter((r) => field === undefined || r.field === field).slice(-SPECS_MCP_LIMITS.runDifferences) }
 }
 
 export interface SuggestedReason {
@@ -57,7 +64,7 @@ export async function suggestReasons(tx: OrgTx, ctx: SpecsContext, actor: SpecsC
   return { kept: waits.map((g) => g.id), decided: groups.filter((g) => !waits.includes(g)).map((g) => g.id) }
 }
 
-const said = (v: string | null) => (v === null || v === '' ? 'no value' : v)
+export const said = (v: string | null) => (v === null || v === '' ? 'no value' : v)
 /** A pattern as a clause: "4.90 before, 0.00 now". */
 export function patternWords(p: RunPattern): string {
   switch (p.kind) {
@@ -87,6 +94,8 @@ export function whenWords(w: RunRuleWhen): string {
   const list = (values: readonly string[] | null) => (values === null ? 'anything' : values.slice(0, 10).map(said).join(' or ') + (values.length > 10 ? ` or ${values.length - 10} more` : ''))
   if (w.kind === 'rounded') return `equal after rounding to ${w.places} places`
   if (w.kind === 'below') return `the difference is below ${w.amount}`
+  if (w.kind === 'to_zero') return `the new value is 0 and the old one below ${w.amount}`
+  if (w.kind === 'from_zero') return `the old value is 0 and the new one below ${w.amount}`
   if (w.kind === 'values') return `${list(w.old)} before, ${list(w.new)} now`
   if (w.kind === 'date') return 'the same date in another format'
   return 'every difference'

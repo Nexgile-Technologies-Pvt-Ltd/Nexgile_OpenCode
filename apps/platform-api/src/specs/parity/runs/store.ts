@@ -78,6 +78,7 @@ export interface StoredRow {
   new: string | null
   group: string | null
 }
+export type RunValues = Pick<StoredRow, 'old' | 'new'>
 const ROW = (tx: OrgTx) => tx.fragment`n, case_key as case, field, old_value as old, new_value as new, group_name as group`
 /** Rows of a run after `after`; `of`: only those under this rule or in this group, one too many to see whether there are more. */
 export async function readRows(tx: OrgTx, runId: string, of: string | undefined, after: number, limit: number): Promise<StoredRow[]> {
@@ -90,6 +91,18 @@ export async function rowsOfGroups(tx: OrgTx, runId: string, groupIds: readonly 
   if (groupIds.length === 0) return []
   return tx.named('specs.parity_runs.group_rows')<StoredRow & { groupId: string }>`
     select ${ROW(tx)}, group_id as "groupId" from parity_run_rows where org_id = ${tx.orgId} and run_id = ${runId} and rule_id is null and group_id = any(${uuidArray(groupIds)}::uuid[]) order by n`
+}
+/** The first `each` pairs of values of these kinds in the run they were in last, without the case. */
+export async function valueExamples(tx: OrgTx, groups: ReadonlyArray<Pick<GroupRow, 'id' | 'runId'>>, each: number): Promise<Map<string, RunValues[]>> {
+  const inRuns = groups.filter((g) => g.runId !== null)
+  if (inRuns.length === 0) return new Map()
+  const rows = await tx.named('specs.parity_runs.examples')<RunValues & { id: string }>`
+    select id, old, new from (
+      select w.group_id as id, w.old_value as old, w.new_value as new, w.n, row_number() over (partition by w.group_id order by w.n) as k
+      from unnest(${uuidArray(inRuns.map((g) => g.id))}::uuid[], ${uuidArray(inRuns.map((g) => g.runId!))}::uuid[]) as g (id, run_id)
+      join parity_run_rows w on w.org_id = ${tx.orgId} and w.run_id = g.run_id and w.group_id = g.id and w.rule_id is null) x
+    where k <= ${each} order by n`
+  return Map.groupBy(rows, (r) => r.id) as Map<string, RunValues[]>
 }
 export async function putUnderRule(tx: OrgTx, runId: string, ns: readonly number[], ruleId: string): Promise<void> {
   if (ns.length === 0) return
