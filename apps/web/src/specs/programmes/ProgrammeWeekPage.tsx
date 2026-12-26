@@ -6,7 +6,7 @@
  * A text is only stored while each of its sentences has a number or a link: the page names those that have none. Numbers
  * that are none of this week's or the last one's are pointed out before it is sent.
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowLeft } from 'lucide-react'
 import { PROGRAMME_RELEASE_LIMITS, type ProgrammeWeek } from '@nexgile/platform-client'
@@ -37,7 +37,15 @@ interface Refusal extends SpecsProblem {
 }
 const refusalOf = (error: unknown): Refusal => ({ ...programmeProblem(error), sentences: unprovenIn(error) })
 
-export function WeekEditor({ markdown, busy, refusal, onSave, onCancel }: { markdown: string; busy: boolean; refusal: Refusal | null; onSave(markdown: string): void; onCancel(): void }) {
+export function WeekEditor({ markdown, now, busy, refusal, onSave, onCancel }: {
+  markdown: string
+  /** The page as somebody else left it while this person wrote: read above their text, and replaced by the next save. */
+  now?: ReactNode
+  busy: boolean
+  refusal: Refusal | null
+  onSave(markdown: string): void
+  onCancel(): void
+}) {
   const { t } = useTranslation()
   const id = useId()
   const [text, setText] = useState(markdown)
@@ -56,6 +64,12 @@ export function WeekEditor({ markdown, busy, refusal, onSave, onCancel }: { mark
       }}
       data-week-editor=""
     >
+      {now && (
+        <div role="status" className="flex max-w-3xl flex-col gap-2 rounded-md border border-border bg-foreground/[0.03] p-3 text-label-sm" data-week-now="">
+          <p className="font-medium">{t('specs.programmes.weeks.changedMeanwhile')}</p>
+          {now}
+        </div>
+      )}
       <div className="flex flex-col gap-1.5">
         <label htmlFor={id} className="text-label-sm font-medium">{t('specs.programmes.weeks.text')}</label>
         <p id={`${id}-hint`} className="text-label-sm text-foreground/70">{t('specs.programmes.weeks.textHint')}</p>
@@ -73,8 +87,9 @@ export function WeekEditor({ markdown, busy, refusal, onSave, onCancel }: { mark
         />
         {said && <p id={`${id}-fault`} className="text-label-sm text-destructive">{fault}</p>}
       </div>
-      <SpecsProblemNotice problem={refusal} />
-      {refusal && refusal.sentences.length > 0 && (
+      {/* what was refused before is of a text that is not there any more */}
+      {!said && <SpecsProblemNotice problem={refusal} />}
+      {!said && refusal && refusal.sentences.length > 0 && (
         <ul className="flex max-w-3xl list-disc flex-col gap-1 pl-5 text-label-sm wrap-anywhere" data-week-unproven={refusal.sentences.length}>
           {refusal.sentences.map((sentence, i) => <li key={i}>{sentence}</li>)}
         </ul>
@@ -111,6 +126,8 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
   const { state, reload } = useQuietRead<ProgrammeWeek>(read, org.orgId, project.id)
   /** The page as it was when the person began to change it: a save says which version that was. */
   const [editing, setEditing] = useState<ProgrammeWeek | null>(null)
+  /** Somebody else changed it meanwhile: `editing` is their page then. */
+  const [overtaken, setOvertaken] = useState(false)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [said, setSaid] = useState('')
   const saving = useOneAction(refusalOf)
@@ -144,6 +161,7 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
     await reload(true)
     setDialog(null)
     setEditing(null)
+    setOvertaken(false)
     setSaid(words)
   }
   const close = () => {
@@ -171,12 +189,24 @@ function Week({ org, project, weekId, client }: ProgrammePlace & { weekId: strin
       {editing ? (
         <WeekEditor
           markdown={editing.markdown}
+          {...(overtaken ? { now: <WeekText markdown={editing.markdown} base={programmeWeeksPath(org.slug, project.key, week.id)} /> } : {})}
           busy={saving.busy}
           refusal={saving.problem}
-          onCancel={() => setEditing(null)}
+          onCancel={() => {
+            setEditing(null)
+            setOvertaken(false)
+          }}
           onSave={markdown =>
             void saving.run(async () => {
-              if (markdown !== editing.markdown) await client.call('specs.programmeWeeks.edit', { params, body: { version: editing.version, markdown } })
+              try {
+                if (markdown !== editing.markdown) await client.call('specs.programmeWeeks.edit', { params, body: { version: editing.version, markdown } })
+              } catch (error) {
+                if (codeOf(error) !== 'version_conflict') throw error
+                // their page above this person's text, which the next save stores in its place
+                setEditing(await read())
+                setOvertaken(true)
+                return
+              }
               await done(t('specs.programmes.weeks.saidSaved'))
             })
           }

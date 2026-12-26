@@ -20932,6 +20932,7 @@
   "specs.programmes.weeks.againIntro": "The page that waits is replaced, with what a person or the agent changed in it.",
   "specs.programmes.weeks.againTitle": "Write the page again from today's numbers?",
   "specs.programmes.weeks.all": "All weekly states",
+  "specs.programmes.weeks.changedMeanwhile": "Somebody else changed this page while you were writing. Your text is still in the field, and saving it replaces theirs. The page now says:",
   "specs.programmes.weeks.deleteIntro": "The page was not sent to anybody, and is gone for good.",
   "specs.programmes.weeks.deleteTitle": "Delete the state of {{date}}?",
   "specs.programmes.weeks.empty": "No weekly state was written yet.",

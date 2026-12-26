@@ -324,7 +324,7 @@ test('SGN-4.2: a release of a programme: each number leads to its list, projects
 
 test('SGN-4.2: the weekly state is written from the numbers, has no sentence without one, and only a person sends it; 320 px, axe', async ({ browser, specsTeam }) => {
   test.setTimeout(240_000)
-  const { team, org, ann, ben, vera, rol } = await programmeOfThree(browser, specsTeam)
+  const { team, org, ann, ben, vera, rol, programme } = await programmeOfThree(browser, specsTeam)
   // the refused text below
   team.people[ANN]!.consoleGuard.allow(/\/weeks\/[0-9a-f-]+$/)
   await clientOf(team, ben).call('specs.workItems.create', { params: { ...org, projectId: rol.id }, body: { title: 'Secret raise', status: 'blocked', blockedReason: 'Waits for the board' } }, key())
@@ -363,6 +363,20 @@ test('SGN-4.2: the weekly state is written from the numbers, has no sentence wit
   await expect(ann.locator('[data-week-said]')).toHaveText(en('specs.programmes.weeks.saidSaved'))
   await expect(ann.locator('[data-week-unknown-numbers]')).toContainText('47')
   await expect(ann.locator('[data-week-written-by="person"]')).toBeVisible()
+
+  // Ben changes it while Ann writes: his page is above her text, which stays and can be saved in its place
+  const weekId = page.split('/').at(-1)!
+  await ann.locator('[data-week-edit]').click()
+  const benSees = await clientOf(team, ben).call('specs.programmeWeeks.get', { params: { ...org, programmeId: programme.id, weekId } })
+  await clientOf(team, ben).call('specs.programmeWeeks.edit', { params: { ...org, programmeId: programme.id, weekId }, body: { version: benSees.version, markdown: '[Payroll](../../programme) moves on day 3.' } })
+  await area.fill('[Payroll](../../programme) has 1 blocked item. We are 47% there, says Ann.')
+  await ann.locator('[data-week-save]').click()
+  await expect(ann.locator('[data-week-now]')).toContainText('Payroll moves on day 3.')
+  await expect(area).toHaveValue(/says Ann/)
+  await expectNoSeriousViolations(ann)
+  await ann.locator('[data-week-save]').click()
+  await expect(ann.locator('[data-week-said]')).toHaveText(en('specs.programmes.weeks.saidSaved'))
+  await expect(ann.locator('[data-week-text]')).toContainText('says Ann')
 
   // nobody was told so far; Vera reads that it waits, and cannot touch it
   const heard = async () => (await clientOf(team, vera).call('me.notifications.list', { query: { orgId: team.orgId, limit: 50 } })).items.filter((n) => n.type === 'specs.programme.week_sent')

@@ -117,6 +117,8 @@ from the same numbers, and **nobody gets it until a person sends it**.
   one that has neither is not saved, and the page names it. The agent may moreover only write numbers that were counted
   this week or on the page before, or the difference of two of them. What a person writes is not held to that, but such a
   number is pointed out before the page is sent.
+- When somebody else changed the page while you were writing, **Save** shows you their page above your text. Your text
+  stays in the field, and saving it once more puts it in place of theirs.
 - One page waits at a time. **Write it again** replaces it, also a text that a person changed, after a question. The agent
   never replaces a text that a person changed.
 - When a project leaves the programme or publishes no more, a page that waits and counted it is written again without it.

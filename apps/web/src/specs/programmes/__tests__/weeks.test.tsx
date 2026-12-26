@@ -89,7 +89,14 @@ describe('the page', () => {
     expect(textOf(html)).toContain(en('specs.programmes.errors.weekUnproven'))
     expect(html).toContain('<li>All is well.</li>')
     expect(html).toContain('aria-invalid="true"')
+    expect(html).not.toContain('data-week-now')
+  })
 
+  test('the editor of somebody who was overtaken shows the page of the other person above their text', () => {
+    const html = render(<WeekEditor markdown="mine 1" now={<WeekText markdown="theirs 2" base={BASE} />} busy={false} refusal={null} onSave={none} onCancel={none} />)
+    expect(textOf(html)).toContain(en('specs.programmes.weeks.changedMeanwhile'))
+    expect(html.indexOf('theirs 2')).toBeLessThan(html.indexOf('mine 1'))
+    expect(html.indexOf('theirs 2')).toBeGreaterThan(html.indexOf('data-week-now'))
   })
 
   test('the list: the one that waits says so, one that was sent by whom; only who runs the programme writes one', () => {
