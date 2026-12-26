@@ -185,6 +185,8 @@ quote alone, but the paragraph, list item or table row it stands in, sign by sig
 | nothing like it any more | **gone**: it stays at its version, with the words before |
 
 - A change in another chapter leads to no entry. Of two equal sentences in two chapters each is followed on its own.
+- A line that is what became of another line does not stand for one that was taken out. When a tariff of like lines loses the
+  line of class 2 and the line of class 1 gets another number, the source of class 2 is **gone**, and that of class 1 changed.
 - A version that takes the change back closes the entry. When versions follow one another, the last one counts, always compared
   with the version that the requirement was written from.
 - When only the text of the file was read again (a better converter, a corrected scan) and its bytes are the same, the entry says so

@@ -9,7 +9,8 @@
  *   each keeps its own: when the first one changes, the second is not taken for it.
  * - **changed**: the block says something else now, or the quote stands in another paragraph. The answer has the block and
  *   the words that stand in the quote's place.
- * - **gone**: no block says enough of the same.
+ * - **gone**: no block says enough of the same. A block that is what became of another passage does not count: in a
+ *   tariff of like lines, the line of another class is not what a line that was taken out says now.
  *
  * With the text before, blocks are followed through the diff of the two texts. Without it (a note, a file that is only read
  * better now, a version whose text is no longer kept) the passage that was kept with the source has to do.
@@ -78,6 +79,16 @@ function shared(a: Words, b: Words): number {
 }
 /** Two texts of which one shares half of its words with the other: 0.5. */
 const alike = (a: Words, b: Words) => (2 * shared(a, b)) / Math.max(1, size(a) + size(b))
+/** Whether `other` shares with `block` every word that `passage` shares with it, and more. */
+function sharesMore(other: Words, passage: Words, block: Words): boolean {
+  let more = false
+  for (const [word, count] of block) {
+    const [mine, theirs] = [Math.min(count, passage.get(word) ?? 0), Math.min(count, other.get(word) ?? 0)]
+    if (theirs < mine) return false
+    more ||= theirs > mine
+  }
+  return more
+}
 
 interface Place {
   from: number
@@ -290,8 +301,8 @@ export class TextChange {
     if (whole) return { state: 'same', ...kept(after, whole, source.quote) }
     const place = here.find((p) => p.to >= region.from && p.from <= region.to) ?? nearest(after, here, source.headingPath)
     if (place) return this.changed(source, was, place)
-    const inPlace = this.closest(source, was, range(region), ALIKE.inPlace)
-    return this.elsewhere(source, was, inPlace)
+    const inPlace = this.closest(source, was, range(region), ALIKE.inPlace, at)
+    return this.elsewhere(source, was, inPlace, at)
   }
 
   /** The places of the quote in the text before; of several those that are the passage that was kept. */
@@ -328,26 +339,40 @@ export class TextChange {
     return { from: above < 0 ? 0 : moved[above]! + 1, to: below >= moved.length ? this.after.blocks.length - 1 : moved[below]! - 1 }
   }
 
-  /** The block most like the passage among some, when it shares enough. A block of before that stayed is another passage. */
-  private closest(source: QuotedPassage, was: string | null, among: Iterable<number>, least: number): number | null {
+  /**
+   * The block most like the passage among some, when it shares enough. A block of before that stayed is another passage,
+   * and so is one that is what became of another passage that went (`own`: where this one stood before).
+   */
+  private closest(source: QuotedPassage, was: string | null, among: Iterable<number>, least: number, own: Place | null = null): number | null {
     const passage = wordsOf(was ?? source.quote)
     const quote = wordsOf(source.quote)
     const asked = size(quote)
-    let best: number | null = null
-    let most = least
+    const enough: { i: number; score: number }[] = []
     for (const i of among) {
       if (this.stayed[i]) continue
       const words = this.after.wordsAt(i)
       // a quote of a few words is in many blocks; the more of it a block holds, the likelier it is the place
       const score = Math.max(alike(passage, words), asked >= 4 ? (0.9 * shared(quote, words)) / asked : 0)
-      if (score > most || (score === most && best === null)) [best, most] = [i, score]
+      if (score >= least) enough.push({ i, score })
     }
-    return best
+    // the most alike first, of equal ones the first that was looked at
+    return enough.sort((a, b) => b.score - a.score).find(({ i }) => !this.isAnothers(i, passage, own))?.i ?? null
   }
 
-  private elsewhere(source: QuotedPassage, was: string | null, inPlace: number | null): Followed {
+  /**
+   * Whether a block of now is what became of another passage that went: one that shares with it every word this passage
+   * shares, and more. Known only with the text before.
+   */
+  private isAnothers(i: number, passage: Words, own: Place | null): boolean {
+    const { before, moved, after } = this
+    if (!before || !moved || !own) return false
+    const words = after.wordsAt(i)
+    return before.candidates(words).some((b) => moved[b]! < 0 && (b < own.from || b > own.to) && sharesMore(before.wordsAt(b), passage, words))
+  }
+
+  private elsewhere(source: QuotedPassage, was: string | null, inPlace: number | null, own: Place | null = null): Followed {
     const passage = wordsOf(was ?? source.quote)
-    const at = inPlace ?? this.closest(source, was, this.under(source), ALIKE.underHeading) ?? this.closest(source, was, this.after.candidates(passage), ALIKE.anywhere)
+    const at = inPlace ?? this.closest(source, was, this.under(source), ALIKE.underHeading, own) ?? this.closest(source, was, this.after.candidates(passage), ALIKE.anywhere, own)
     if (at === null) return { state: 'gone', was: was && cutAround(was, source.quote) }
     return this.changed(source, was, { from: at, to: at })
   }

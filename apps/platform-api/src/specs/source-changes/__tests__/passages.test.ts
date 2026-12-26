@@ -1,4 +1,4 @@
-/** TRC-2.1: what became of a quoted passage in a new text of its file: 40 pairs of texts, with and without the text before. */
+/** TRC-2.1: what became of a quoted passage in a new text of its file: 46 pairs of texts, with and without the text before. */
 import { describe, expect, test } from 'bun:test'
 import type { QuotePassage } from '@nexgile/spec-model'
 import { chunkMarkdown } from '../../../knowledge/chunker.ts'
@@ -33,6 +33,8 @@ interface Case {
 const POLICY = (days: string, rest = '') => `# Returns\n\nEvery shop follows this page.\n\n## Refunds\n\nA refund is paid within ${days} after the parcel arrived. The customer hears of it by email.\n\n## Exchanges\n\nAn exchange has no fee.\n${rest}`
 const LONG = (n: number) => `The clerk checks the seal, the label and the receipt before anything else happens to the parcel. ${'Every step is written into the log of the shop, with the name of the person who did it. '.repeat(12)}Parcels above ${n} kg go to the depot. ${'Nothing leaves the shop without a second signature on the same day. '.repeat(12)}`.trim()
 const TABLE = (eu: string, us: string, extra = '') => `# Periods\n\n| Region | Period | Fee |\n| --- | --- | --- |\n| EU | ${eu} | none |\n| US | ${us} | 5 dollars |\n${extra}`
+/** A made-up tariff of like lines: [class, fee] under each pier. */
+const TARIFF = (piers: [number, number][][]) => `# Tariff\n\n${piers.map((lines, i) => `## Pier ${i + 1}\n\n${lines.map(([c, fee]) => `A boat of class ${c} that moors at pier ${i + 1} pays ${fee} crowns a night.`).join('\n\n')}\n`).join('\n')}`
 const TWICE = (retail: string, trade: string) => `# Retail\n\nA refund is paid within ${retail}.\n\n# Trade\n\nA refund is paid within ${trade}.\n`
 
 const CASES: Case[] = [
@@ -74,6 +76,8 @@ const CASES: Case[] = [
   { name: 'the sentence was written anew', before: POLICY('14 days'), after: POLICY('14 days').replace('A refund is paid within 14 days after the parcel arrived.', 'We pay a refund as soon as the parcel arrived, at the latest after 7 days.'), quote: 'A refund is paid within 14 days after the parcel arrived.', is: 'changed', now: 'We pay a refund as soon as the parcel arrived, at the latest after 7 days.' },
   { name: 'it moved to another chapter and changed there', before: POLICY('14 days'), after: '# Returns\n\n## Exchanges\n\nAn exchange has no fee.\n\n## Money\n\nA refund is paid within 7 days after the parcel arrived. The customer hears of it by email.\n', quote: 'A refund is paid within 14 days after the parcel arrived.', is: 'changed', now: 'A refund is paid within 7 days after the parcel arrived.', under: ['Returns', 'Money'] },
   { name: 'two sentences that were quoted together', before: POLICY('14 days'), after: POLICY('7 days'), quote: 'A refund is paid within 14 days after the parcel arrived. The customer hears of it by email.', is: 'changed', now: 'A refund is paid within 7 days after the parcel arrived. The customer hears of it by email.' },
+  { name: 'every line of a tariff has another number', before: TARIFF([[[1, 107], [2, 114], [3, 121]]]), after: TARIFF([[[1, 110], [2, 120], [3, 130]]]), quote: 'A boat of class 2 that moors at pier 1 pays 114 crowns a night.', is: 'changed', now: 'A boat of class 2 that moors at pier 1 pays 120 crowns a night.' },
+  { name: 'two lines became one, in other words', before: '# Fees\n\nClass A pays 10 crowns.\n\nClass B pays 20 crowns.\n', after: '# Fees\n\nClass A pays 10 crowns and class B 20.\n', quote: 'Class B pays 20 crowns.', is: 'changed', now: 'Class A pays 10 crowns and class B 20.' },
   { name: 'text without spaces between words', before: '# 返品\n\n返金は到着後14日以内に行います。\n', after: '# 返品\n\n返金は到着後7日以内に行います。\n', quote: '返金は到着後14日以内に行います。', is: 'changed', now: '返金は到着後7日以内に行います。' },
 
   // ── gone ──
@@ -81,6 +85,10 @@ const CASES: Case[] = [
   { name: 'something else stands there', before: POLICY('14 days'), after: POLICY('14 days').replace(/A refund is paid.*email\./, 'See the handbook of the group.'), quote: 'A refund is paid within 14 days after the parcel arrived.', is: 'gone' },
   { name: 'a row of a table was taken out', before: TABLE('14 days', '30 days'), after: '# Periods\n\n| Region | Period | Fee |\n| --- | --- | --- |\n| US | 30 days | 5 dollars |\n', quote: 'EU | 14 days | none', is: 'gone' },
   { name: 'one of two equal sentences was taken out', before: TWICE('14 days', '14 days'), after: '# Retail\n\nAsk the desk.\n\n# Trade\n\nA refund is paid within 14 days.\n', quote: 'A refund is paid within 14 days.', heading: ['Retail'], is: 'gone', alone: 'same' },
+  // without the text before, nothing says that the line that is left was another line's
+  { name: 'a line of a tariff was taken out, and the line before it has another number', before: TARIFF([[[1, 107], [2, 114], [3, 121]]]), after: TARIFF([[[1, 109], [3, 121]]]), quote: 'A boat of class 2 that moors at pier 1 pays 114 crowns a night.', is: 'gone', alone: 'changed' },
+  { name: 'a line of a tariff was taken out, and a line of another chapter has another number', before: TARIFF([[[1, 107], [2, 114]], [[1, 142], [2, 149]]]), after: TARIFF([[[1, 109], [2, 114]], [[1, 142]]]), quote: 'A boat of class 2 that moors at pier 2 pays 149 crowns a night.', is: 'gone', alone: 'changed' },
+  { name: 'a line of a tariff was taken out, and another line moved to another chapter', before: TARIFF([[[1, 107], [2, 114]], [[1, 142], [2, 149]]]), after: `${TARIFF([[[1, 107]], [[2, 149]]])}\n## Moved here\n\nA boat of class 1 that moors at pier 2 pays 142 crowns a night.\n`, quote: 'A boat of class 2 that moors at pier 1 pays 114 crowns a night.', is: 'gone', alone: 'changed' },
   { name: 'the file is about something else', before: POLICY('14 days'), after: '# Canteen\n\nSoup is served at noon.\n', quote: 'A refund is paid within 14 days after the parcel arrived.', is: 'gone' },
 ]
 
