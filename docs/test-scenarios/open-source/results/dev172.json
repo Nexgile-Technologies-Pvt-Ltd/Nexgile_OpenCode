@@ -236,9 +236,9 @@
     },
     "cloud/working-in-a-workspace": {
       "outcome": "fixed",
-      "checked": "Questions about Ditto's code (22 of 22 claims of the first answer hold), more questions in the chat, a side question, the card with a question of the agent, Manual with a refused permission, a page written, served and tested, a branch, a commit, a merged pull request, attached pictures, Word files and an empty file, the export of a chat, session details, the time zone notice. Repaired: words in angle brackets vanished from answers; an empty file was refused only after sending; the notice was offered to people who may not change it. Also: rules of Yes, and don't ask again, listed and removed; a task of two subtasks on the board, whose count agrees with pom.xml; search inside chats with signs, Chinese, emoji and 600 letters; Mark all as read; another model for one chat; a folder no longer trusted asks before each command and is trusted again from its notice; the workspace's icon with six wrong files. Repaired: a context that could not be added did not say why; the menu of a skill that cannot be deleted did not name its source. Known: a workspace's icon can be replaced but not taken away; an empty chat stays in the list after the page is loaded again. Not checked: two people typing in one chat.",
-      "commit": "25693e45ac",
-      "at": "2026-12-26T09:02:43.544Z"
+      "checked": "Questions about Ditto's code (22 of 22 claims of the first answer hold), more questions in the chat, a side question, the card with a question of the agent, Manual with a refused permission, a page written, served and tested, a branch, a commit, a merged pull request, attached pictures, Word files and an empty file, the export of a chat, session details, the time zone notice. Repaired: words in angle brackets vanished from answers; an empty file was refused only after sending; the notice was offered to people who may not change it. Also: rules of Yes, and don't ask again, listed and removed; a task of two subtasks on the board, whose count agrees with pom.xml; search inside chats with signs, Chinese, emoji and 600 letters; Mark all as read; another model for one chat; a folder no longer trusted asks before each command and is trusted again from its notice; the workspace's icon with six wrong files. Repaired: a context that could not be added did not say why; the menu of a skill that cannot be deleted did not name its source. Two people in one workspace, each on their own page: both type, both send in the same moment, with other and with the same words, one stops while the other waits, both answer one permission, Restore, Edit and Undo with a colleague's half-written text and message in between, one file edited and saved by both, a chat deleted under a colleague; and one person with a clock that is minutes or a day wrong. Repaired: an empty chat stayed in everybody's list after a reload, and leaving one took away what a colleague was writing in it; the dot of unread chats followed the last person who looked anywhere; the message that waits lacked its Queued and stood first; of two messages with the same words one was not shown; Restore took a colleague's newest message with it; the answer that came second was dropped without a word; with a wrong clock the answer stood above its question. Known: a workspace's icon can be replaced but not taken away. Not checked: more than two people at once.",
+      "commit": "49729d5cf0",
+      "at": "2026-12-26T10:43:25.457Z"
     },
     "cloud/workspaces-and-runners": {
       "outcome": "fixed",
@@ -373,9 +373,9 @@
     },
     "specs/ask-the-agent": {
       "outcome": "fixed",
-      "checked": "Seen as Jonas, Seun and Marta over parts 4 to 6 in more than 30 questions: answers with citations of code, documents and history, a file attached to a question (the gaps of a log worked out right against the changed limit), a program and an empty file refused, three waiting messages and no fourth, Remove, Steer (the answer became one line per gap), cancel, rename, pin, archive, download as Markdown, share on a work item, unshare, delete, Questions cards answered and skipped, Plan first, a model of its own, skills. Repaired: sharing asked about restricted sources before it said that the work item is not there. Not checked: more than five repositories, the code of a release (part 8).",
+      "checked": "Seen as Jonas, Seun and Marta over parts 4 to 6 in more than 30 questions: answers with citations of code, documents and history, a file attached to a question (the gaps of a log worked out right against the changed limit), a program and an empty file refused, three waiting messages and no fourth, Remove, Steer (the answer became one line per gap), cancel, rename, pin, archive, download as Markdown, share on a work item, unshare, delete, Questions cards answered and skipped, Plan first, a model of its own, skills. Repaired: sharing asked about restricted sources before it said that the work item is not there. Also repaired: on a computer whose clock is wrong, the seconds of a waiting answer count by the server's clock (69880de371). Not checked: more than five repositories, the code of a release (part 8).",
       "commit": "d028f1616",
-      "at": "2026-12-24T22:37:30.081Z"
+      "at": "2026-12-26T11:19:46.313Z"
     },
     "specs/attachments": {
       "outcome": "pass",
@@ -384,9 +384,9 @@
     },
     "specs/automations": {
       "outcome": "fixed",
-      "checked": "Seen as Jonas, Marta, Dana and Yuki in IOT: Detect code drift with its first check and after a push (two true comments, $0.02), Triage feedback on two items (one waits for restricted sources, one with false instructions is treated as data, a call is rejected with a note), an own automation with a wrong cron day, an unknown time zone, empty instructions and a past time refused, take over and a run at the set time, webhook hosts refused, Pause all and Resume, delete. Repaired: a waiting call names the feedback item, what an automation writes on a work item names the automation, a time that is over is said in words. Not checked: cloud task action, a schedule over days, the 7-day expiry of a waiting call, the update of a recommended automation.",
+      "checked": "Seen as Jonas, Marta, Dana and Yuki in IOT: Detect code drift with its first check and after a push (two true comments, $0.02), Triage feedback on two items (one waits for restricted sources, one with false instructions is treated as data, a call is rejected with a note), an own automation with a wrong cron day, an unknown time zone, empty instructions and a past time refused, take over and a run at the set time, webhook hosts refused, Pause all and Resume, delete. Repaired: a waiting call names the feedback item, what an automation writes on a work item names the automation, a time that is over is said in words. The weekly automation of a programme put back to version 1 by hand: the page offers version 2, shows its new instructions, warns that unsaved changes of the form go, and a double click updates it once; it stays off. Not checked: cloud task action, a schedule over days, the 7-day expiry of a waiting call, the update of a recommended automation.",
       "commit": "a9ebaad10",
-      "at": "2026-12-24T22:28:49.970Z"
+      "at": "2026-12-26T09:46:57.886Z"
     },
     "specs/azure-boards": {
       "outcome": "pass",
@@ -729,9 +729,9 @@
     },
     "specs/programmes": {
       "outcome": "fixed",
-      "checked": "A programme with ditto, the old plant control and a private project of an Editor. Made on the screen (wrong keys, a taken key, 121 letters, names in Arabic and Chinese), projects taken in and out, the owner told in the app and by email; a Viewer of the programme reads the private project's name and published numbers only, another organisation nothing. A release of the programme with numbers equal to the projects' lists, left out and back in, a change that takes ready back while the freeze dialog is open (nothing frozen), frozen, unchanged after a project left, CSV with a formula made text. The weekly state from the numbers, refused without a number, by the agent with a real model (all numbers right, says what it does not know), two people at once, sent. 390 px. Repaired: the text of a weekly state is no longer lost when somebody else changed it, the notice names the project, and on a phone the agent drawer makes way for a followed link.",
+      "checked": "A programme with ditto, the old plant control and a private project of an Editor. Made on the screen (wrong keys, a taken key, 121 letters, names in Arabic and Chinese), projects taken in and out, the owner told in the app and by email; a Viewer of the programme reads the private project's name and published numbers only, another organisation nothing. A release of the programme with numbers equal to the projects' lists, left out and back in, a change that takes ready back while the freeze dialog is open (nothing frozen), frozen, unchanged after a project left, CSV with a formula made text. The weekly state from the numbers, refused without a number, by the agent with a real model (all numbers right, says what it does not know), two people at once, sent. 390 px. Repaired: the text of a weekly state is no longer lost when somebody else changed it, the notice names the project, and on a phone the agent drawer makes way for a followed link. Also repaired: the names of the projects in a weekly state are links again (12e1698d28).",
       "commit": "3e112811e8b4ca5a4414e2cd02a1c25f9d74c183",
-      "at": "2026-12-26T01:34:49.142Z"
+      "at": "2026-12-26T11:19:45.631Z"
     },
     "specs/project-requests": {
       "outcome": "pass",
@@ -1040,7 +1040,6 @@
     "skills:getFiles": "no screen calls it: the client's method has no caller in packages/app-ui, apps/web or the desktop renderer",
     "skills:marketplaceScanCancel": "Cancel stands beside the scan of an install, which is over in less than a second here; unit tests stop the downloads and the scan at each request",
     "sources:create": "No screen of the web app calls it: a source is made with Add MCP or by the agent that writes its files (tried: Shift web)",
-    "specs.automations.updateRecommended": "offered when a ready automation has a newer version than the one that was added, and each of the catalogue is still at version 1; the integration tests of the recommended automations cover it",
     "specs.codeRules.noteSeen": "puts away a note that only projects show whose repository was connected before migration 0172; every project of this database was made later; the integration tests cover it",
     "specs.collab.socket": "the WebSocket of every open document: used all through these tests, but its opening writes no request line, which is what the harness counts",
     "specs.knowledge.document": "makes the document of a note that was written before notes had documents (KB-3); every note of this database has one from the start; the integration tests cover it",
@@ -1335,6 +1334,7 @@
       "specs.automations.testRecords",
       "specs.automations.turnOnCodeDrift",
       "specs.automations.update",
+      "specs.automations.updateRecommended",
       "specs.changeRequests.copy",
       "specs.changeRequests.create",
       "specs.changeRequests.decide",
@@ -2688,6 +2688,7 @@
       "sessions:get",
       "sessions:getFiles",
       "sessions:getMessages",
+      "sessions:getMetadata",
       "sessions:getPendingPlanExecution",
       "sessions:getPermissionModeState",
       "sessions:getUnreadSummary",

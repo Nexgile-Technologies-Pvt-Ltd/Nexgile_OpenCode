@@ -234,11 +234,22 @@ test('Files: the sender and an Editor add files to an item on its page; refusals
   await expect(other.locator('[data-feedback-file="refused"]')).toHaveCount(0)
   await expect(other.locator('[data-feedback-add-files]')).toHaveCount(0)
 
-  // an hour later the sender reads only
-  await viewer.clock.install({ time: Date.now() + 61 * 60_000 })
+  // a computer whose clock is an hour ahead takes nothing away: the hour counts by the server's clock
+  const later = Date.now() + 61 * 60_000
+  await viewer.clock.install({ time: later })
+  await viewer.reload()
+  await expect(files(viewer)).toHaveCount(3)
+  await expect(viewer.locator('[data-feedback-add-files]')).toHaveCount(1)
+
+  // an hour later, by the server's clock too, the sender reads only
+  await viewer.route('**/api/v1/**', async (route) => {
+    const answer = await route.fetch()
+    await route.fulfill({ response: answer, headers: { ...answer.headers(), date: new Date(later).toUTCString() } })
+  })
   await viewer.reload()
   await expect(files(viewer)).toHaveCount(3)
   await expect(viewer.locator('[data-feedback-add-files]')).toHaveCount(0)
+  await viewer.unrouteAll({ behavior: 'ignoreErrors' })
 })
 
 test('A4: two Editors change one item at once; the second is told, sees the first change, and nothing is lost', async ({ browser, specsTeam }) => {
