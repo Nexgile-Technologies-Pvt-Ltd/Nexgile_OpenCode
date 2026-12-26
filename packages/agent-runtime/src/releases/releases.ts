@@ -19,7 +19,8 @@ import { readReport, type TestReportFile, withDecisions } from '@nexgile/agent-s
 import { followRelease } from '../triggers/rows.ts'
 import { changesBetween, type ReleaseChanges } from './changes.ts'
 import { asTried, draftDigest } from '../tries/draft.ts'
-import { connectionsOf, modelsOf, problemsOf } from './check.ts'
+import { problemsInArchive, sayProblem } from './check-archive.ts'
+import { connectionsOf, modelsOf } from './check.ts'
 import { holdRuns, letRunsGoOn } from './held-runs.ts'
 import { passedWith, testsOf, type TestsOfRelease, type TestsReason } from './tests-of.ts'
 import type { ActivateResult, By, InstallRefusal, InstallResult, Missing, Refused, ReleasesOptions, RemoveResult, RetireResult } from './types.ts'
@@ -73,8 +74,8 @@ export class StoredReleases implements Releases {
     }
     const { name, version, digest } = read.statement
     if (input.expected !== undefined && input.expected !== digest) return refuse('digest_differs', `This file holds ${name} ${version}, and that is not what was chosen from the list.`, { name, version })
-    const problems = problemsOf(read.package)
-    if (problems.length > 0) return refuse('package_invalid', `This release is signed, but it cannot run here: ${problems[0]!.file}: ${problems[0]!.message}`, { problems, name, version })
+    const problems = await problemsInArchive(archive)
+    if (problems.length > 0) return refuse('package_invalid', `This release is signed, but it cannot run here: ${sayProblem(problems[0]!)}`, { problems, name, version })
 
     for (;;) {
       const there = await store.inArea(areaId, (tx) => findRelease(tx, name, version), 'releases.find')

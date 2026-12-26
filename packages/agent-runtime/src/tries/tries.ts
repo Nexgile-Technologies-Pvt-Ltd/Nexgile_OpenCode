@@ -15,7 +15,7 @@ import type { Approvals, Clock, ContentChecks, Decimal, DurableEngine, Json, Jso
 import { type CancelRequest, checkedWorkflow, eventSignal, goOnSignal, lookAtEvent, PROGRAM, type RunStart } from '../interpreter/index.ts'
 import { type AnswerProblem, TESTERS } from '../people/index.ts'
 import { CaseIsOpen, type DeletionOptions, deletePersonalData } from '../record/index.ts'
-import { connectionsOf, problemsOf } from '../releases/index.ts'
+import { connectionsOf, problemsInArchive, sayProblem } from '../releases/index.ts'
 import { folderOf, openByDigest } from '../releases/releases.ts'
 import { addRelease, addRun, addTryCase, type AreaTx, findReleaseByDigest, forgetHiddenValues, getRun, isTryCase, type Kept, keepTries, listLeftTries, listOldTries, listTryWorlds, putPerson, type RunRow, sha256, shareTryWorlds, type Store } from '../store/index.ts'
 import { OrderFailed, OrderLeft, type OrderInput, type OrderRunner } from '../studio-link/orders.ts'
@@ -158,8 +158,8 @@ export class Tries {
     // Studio gives the number. Of a run that is no try it hears nothing, and it does not stop one
     if (there && !isTry) throw new OrderFailed('input_refused', 'The number of this try belongs to other work of this Runtime. Start a new one.')
     if (there && there.state !== 'queued') return begun
-    const [problem] = problemsOf(opened.package)
-    if (problem) throw new OrderFailed('package_refused', `The check of the package finds an error: ${problem.file}${problem.line === undefined ? '' : `:${problem.line}`}: ${problem.message}`)
+    const [problem] = await problemsInArchive(archive)
+    if (problem) throw new OrderFailed('package_refused', `The check of the package finds an error: ${sayProblem(problem)}`)
     if (!Object.hasOwn(pkg.workflows, workflow)) throw new OrderFailed('package_refused', 'agent' in start ? `The draft has no agent "${start.agent}".` : `The draft has no workflow "${start.workflow}".`)
     if (model !== undefined && !area.models.includes(model)) throw new OrderFailed('input_refused', `The settings of the Runtime name no model "${model}" for the area "${areaId}".`)
 

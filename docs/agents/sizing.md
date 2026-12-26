@@ -49,6 +49,14 @@ So a case took 3.2 seconds, and nearly all of it was the model. Your cases have 
 
 After each run, a program put what the Runtime said about each case beside the books of the finance system. In all runs on this page, no payment was lost, none was made twice, and no case stayed open.
 
+## A package or a document that needs much memory
+
+The Runtime reads the text of a [document](knowledge.md) and [checks a package](releases.md#how-long-the-check-may-take) in a process of its own. Such a process lives in the same container and shares its memory. Most need less than 200 MB. One may take up to 768 MB, and up to three documents are read at the same time.
+
+Kubernetes ends all processes of a container together when they have more than `resources.limits.memory`. So each of these processes is watched. When less than 128 MB of the container are left, the one with the most memory is ended, and it begins once more when no other one is at work. If there is no room for it then either, the document counts as too large to be read, and the release or the draft is refused with a sentence that says so. The Runtime and its runs go on.
+
+A container with 1 GiB, whose Runtime has 350 MB, leaves about 580 MB for them. If people hear that a document is too large which they have to use, give the container more memory. This works on Linux, where the system tells how much memory a container has.
+
 ## What takes the time
 
 - **The model.** The Runtime waits for it without using a processor. That is why one processor can have hundreds of cases at work at once.
@@ -158,5 +166,5 @@ Beside each `.json` is a `.log` of the same name. It has the command and the way
 - **A database on another machine.** Programs and database were on one, so no network was between them. Each trip through a network comes on top of every step.
 - **Seven days.** See [weeks](#weeks) for what was measured, and the command above for the whole week.
 - **Real models and real business systems.** The made-up ones answer after a fixed time.
-- **Large documents.** The letters of the cases had a few lines. A document of many pages is kept in the object store. What it costs in memory while it is read was not measured.
+- **Large documents.** The letters of the cases had a few lines. A document of many pages is kept in the object store. What it costs in memory while it is read was not measured, only that it [cannot end the Runtime](#a-package-or-a-document-that-needs-much-memory).
 - **Cases that ask the customer's own functions**, which run in [action workers](workers.md) beside the Runtime.

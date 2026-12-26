@@ -1,0 +1,128 @@
+/** Processes that share the memory of one container. What else ends one is tested with the readers of documents and of packages. */
+import { afterAll, describe, expect, test } from 'bun:test'
+import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { ownProcess } from '../index.ts'
+import { roomInContainer } from '../memory.ts'
+
+const folder = mkdtempSync(join(tmpdir(), 'own-process-'))
+afterAll(() => rmSync(folder, { recursive: true, force: true }))
+const MB = 1024 * 1024
+let count = 0
+
+/** A process that writes its number into a file when it begins, takes so much memory, and answers when it may. */
+function grows(name: string): { child: string; begun: () => number[] } {
+  const begun = join(folder, `begun-${++count}`)
+  writeFileSync(begun, '')
+  const child = join(folder, `child-${count}.ts`)
+  writeFileSync(child, `import { appendFileSync } from 'node:fs'
+const [most, ms] = (await Bun.stdin.text()).split(' ').map(Number)
+appendFileSync(${JSON.stringify(begun)}, process.pid + '\\n')
+const all: Uint8Array[] = []
+while (all.length * 10 < most!) { all.push(new Uint8Array(10_485_760).fill(1)); await Bun.sleep(1) }
+await Bun.sleep(ms!)
+console.log(${JSON.stringify(name)}, all.length)
+export {}
+`)
+  return { child, begun: () => readFileSync(begun, 'utf8').split('\n').filter(Boolean).map(Number) }
+}
+/** How many of these processes are there. */
+const alive = (pids: readonly number[]): number =>
+  pids.filter((pid) => {
+    try {
+      return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8'))
+    } catch {
+      return false
+    }
+  }).length
+const work = (mb: number, ms = 0) => new TextEncoder().encode(`${mb} ${ms}`)
+
+describe.skipIf(process.platform !== 'linux')('the memory of the container', () => {
+  test('the largest one is ended when there is little left, the other one goes on, and the first is tried once more alone', async () => {
+    const { child, begun } = grows('done')
+    // only two of them together are too much, and not before both have what they want
+    let isFull = false
+    const room = async () => (isFull && alive(begun()) > 1 ? 100 * MB : 500 * MB)
+    const { run } = ownProcess({ child, atOnce: 2, mostMs: 20_000, mostMemory: 1_000 * MB, room })
+    const smaller = run(work(260, 3_000))
+    const larger = run(work(400, 2_500))
+    setTimeout(() => (isFull = true), 1_500)
+    expect(await smaller).toEqual({ ok: true, said: 'done 26\n' })
+    expect(begun()).toHaveLength(2)
+    expect(await larger).toEqual({ ok: true, said: 'done 40\n' })
+    expect(begun()).toHaveLength(3)
+  }, 20_000)
+
+  test('one that has no room alone either is too much, and the next one can work', async () => {
+    const { child, begun } = grows('done')
+    const { run } = ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB, room: async () => 100 * MB })
+    expect(await run(work(300, 5_000))).toEqual({ ok: false, why: 'too_much' })
+    expect(begun()).toHaveLength(2)
+    expect(await run(work(20))).toEqual({ ok: true, said: 'done 2\n' })
+  })
+
+  test('several that have no room wait for each other', async () => {
+    const { child, begun } = grows('done')
+    let most = 0
+    const { run } = ownProcess({
+      child, atOnce: 3, mostMs: 20_000, mostMemory: 1_000 * MB,
+      room: async () => {
+        const now = alive(begun())
+        if (begun().length > 3) most = Math.max(most, now)
+        return now > 1 ? 100 * MB : 500 * MB
+      },
+    })
+    expect(await Promise.all([1, 2, 3].map(() => run(work(250, 400))))).toEqual(Array(3).fill({ ok: true, said: 'done 25\n' }))
+    expect([begun().length >= 5, most]).toEqual([true, 1])
+  }, 20_000)
+
+  test('one that the system has ended is tried once more, and the system ends it before the Runtime', async () => {
+    const path = join(folder, 'ended')
+    const child = join(folder, 'ended.ts')
+    writeFileSync(path, '')
+    writeFileSync(child, `import { appendFileSync, readFileSync } from 'node:fs'
+await Bun.sleep(100)
+appendFileSync(${JSON.stringify(path)}, readFileSync('/proc/self/oom_score_adj', 'utf8'))
+if (readFileSync(${JSON.stringify(path)}, 'utf8').split('\\n').length < 3) process.kill(process.pid, 'SIGKILL')
+console.log('done')
+export {}
+`)
+    expect(await ownProcess({ child, atOnce: 1, mostMs: 20_000, mostMemory: 1_000 * MB }).run(work(0))).toEqual({ ok: true, said: 'done\n' })
+    expect(readFileSync(path, 'utf8')).toBe('1000\n1000\n')
+  })
+
+  test('one that is canceled does not begin once more', async () => {
+    const { child, begun } = grows('done')
+    const canceled = new AbortController()
+    const { run } = ownProcess({ child, atOnce: 2, mostMs: 20_000, mostMemory: 1_000 * MB, room: async () => 100 * MB })
+    const other = run(work(20, 1_500))
+    const large = run(work(300, 5_000), { signal: canceled.signal })
+    large.catch(() => {})
+    await Bun.sleep(1_000)
+    canceled.abort(new Error('canceled'))
+    await expect(large).rejects.toThrow('canceled')
+    await other
+    expect(begun()).toHaveLength(2)
+  })
+})
+
+describe('how much a container can still take', () => {
+  function container(files: Record<string, string>): string {
+    const root = join(folder, `container-${++count}`)
+    mkdirSync(join(root, 'memory'), { recursive: true })
+    for (const [name, text] of Object.entries(files)) appendFileSync(join(root, name), text)
+    return root
+  }
+
+  test.each([
+    ['its limit without what it has, and files that are only kept in memory do not count', { 'memory.max': '1073741824\n', 'memory.current': '900000000\n', 'memory.stat': 'anon 600000000\nfile 300000000\ninactive_file 200000000\nactive_file 50000000\nslab 1\n' }, 1073741824 - 900000000 + 250000000],
+    ['the same on an older system', { 'memory/memory.limit_in_bytes': '1073741824\n', 'memory/memory.usage_in_bytes': '900000000\n', 'memory/memory.stat': 'inactive_file 1\nactive_file 1\ntotal_inactive_file 200000000\ntotal_active_file 50000000\n' }, 1073741824 - 900000000 + 250000000],
+    ['nobody knows without a limit', { 'memory.max': 'max\n', 'memory.current': '900000000\n', 'memory.stat': '' }, null],
+    ['nobody knows without a limit on an older system', { 'memory/memory.limit_in_bytes': '9223372036854771712\n', 'memory/memory.usage_in_bytes': '900000000\n', 'memory/memory.stat': '' }, null],
+    ['nobody knows where no file says it', {}, null],
+    ['nor when a part is missing', { 'memory.max': '1073741824\n' }, null],
+  ])('%s', async (_, files, room) => {
+    expect(await roomInContainer(container(files as Record<string, string>))).toBe(room)
+  })
+})

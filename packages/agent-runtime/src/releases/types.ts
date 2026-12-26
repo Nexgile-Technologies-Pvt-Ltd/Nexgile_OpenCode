@@ -33,7 +33,7 @@ export interface Missing {
 export type InstallResult =
   /** `isNew: false`: exactly this release was there already. */
   | { kind: 'installed'; isNew: boolean; release: ReleaseRow; missing: Missing }
-  | { kind: 'refused'; reason: InstallRefusal; message: string; file?: string; problems?: ReleaseProblem[] }
+  | { kind: 'refused'; reason: InstallRefusal; message: string; file?: string; problems?: readonly ReleaseProblem[] }
 
 export type ChangeRefusal =
   | 'not_found'

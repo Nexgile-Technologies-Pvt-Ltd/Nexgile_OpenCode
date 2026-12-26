@@ -64,7 +64,7 @@ It answers 201 for a new release, and 200 when exactly this release was there, s
 
 | `reason` | Status | What it means |
 | --- | --- | --- |
-| `package_invalid` | 400 | Signed, and it cannot run here all the same. The Runtime checks every package [again](checks.md), because the check on the machine of its builder could be missing or old. `fields` names the files with their lines |
+| `package_invalid` | 400 | Signed, and it cannot run here all the same. The Runtime checks every package [again](checks.md), because the check on the machine of its builder could be missing or old. `fields` names the files with their lines. A package that nobody can check [in time](#how-long-the-check-may-take) is refused with it too |
 | `version_taken` | 409 | This version is installed with other files. A version never changes: give the new one a new number |
 | `missing_connections` | 409, when it is activated | The area has no connection of a name in `connections.yaml`. The message says which |
 | `missing_models` | 409, when it is activated | The settings of the area name no model for a role that an agent uses |
@@ -78,6 +78,14 @@ It answers 201 for a new release, and 200 when exactly this release was there, s
 Of a release that is refused, nothing is kept except the refusal: its digest, its size and the reason, and its name and version when a trusted key has signed it.
 
 Connections and models are asked when a release is **activated**, so it can be installed first and its connections set up after. A role of a model that only stands in for another one (`reserve`) may be missing: the answer names it in `missingReserves`. This also holds for a step back to an old release whose reserve model is gone: it works, and nothing answers when its first model is away.
+
+### How long the check may take
+
+A package comes from somebody else, and it could be made so that a check of it never ends, or by mistake have become so. So the Runtime checks each package in a process of its own, one after the other, beside its work. The process gets the file and nothing else, no setting and no secret. It is ended after 30 seconds, when it has more than 768 MB of memory, or when the machine or the container has [no memory left](sizing.md#a-package-or-a-document-that-needs-much-memory) for it. The release is refused then, or the try of a draft, and the message says why: "The check of this package was ended, because it took more than 30 seconds or too much memory." The runs, the inbox and the health check go on meanwhile.
+
+The check of the example `refund` takes 0.3 seconds. A package at the limits of the [format](package-format.md), with 20 workflows of 200 steps each, takes 3 to 6 seconds. The Runtime remembers the answers for the last 100 files, so the same file is not checked again until the program starts anew.
+
+One thing still happens in the Runtime itself: it reads the files of a package that is right, at its installation and once more for the first run after a start of the program. While it reads, it does nothing else. That takes 0.1 seconds for the example, about 0.6 seconds for each million characters of a large package, and 5 seconds for one of 10 MB.
 
 ## Its tests
 
