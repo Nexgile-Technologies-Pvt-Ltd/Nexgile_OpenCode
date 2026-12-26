@@ -260,10 +260,28 @@ export function toRegistryId(name: string, taken: Iterable<string>): string {
 /** Normalize what the user typed as a registry location */
 export function normalizeRegistryUrl(input: string): string {
   const text = input.trim();
-  if (/^https?:\/\//i.test(text) || /^file:\/\//i.test(text)) return text;
+  if (/^https:\/\//i.test(text) || /^file:\/\//i.test(text)) return text;
+  // Over plain http anybody on the way can change which plugins are offered; only a registry of this computer may use it
+  if (/^http:\/\//i.test(text)) {
+    if (/^http:\/\/(localhost|127(\.\d{1,3}){3}|\[::1\])([:/]|$)/i.test(text)) return text;
+    throw new Error('Enter an address that begins with https://. Over http, somebody on the way could change what the registry offers');
+  }
   if (text === '~' || text.startsWith('~/')) return join(homedir(), text.slice(1));
   if (isAbsolute(text)) return text;
   throw new Error('Enter an https:// URL, a file:// URL or the full path of a registry JSON file');
+}
+
+/** The same address, however its host and a slash at its end are written */
+function sameLocation(a: string, b: string): boolean {
+  const plain = (location: string) => {
+    if (!/^(https?|file):\/\//i.test(location)) return location.replace(/[\\/]+$/, '');
+    try {
+      return new URL(location).href.replace(/\/+$/, '');
+    } catch {
+      return location;
+    }
+  };
+  return plain(a) === plain(b);
 }
 
 /** Add a user registry; fails when an admin turned custom registries off */
@@ -271,6 +289,8 @@ export function addCatalogRegistry(name: string, url: string, configDir: string 
   const view = getCatalogSettingsView(configDir);
   if (!view.allowCustomRegistries) throw new Error('Your organization manages the catalog registries');
   const location = normalizeRegistryUrl(url);
+  const known = [...view.settings.registries, ...(view.managed?.registries ?? [])].find(r => sameLocation(r.url, location));
+  if (known) throw new Error(`This registry is in the list already, as "${known.name}"`);
   const displayName = name.trim() || location;
   const taken = [...view.settings.registries.map(r => r.id), ...(view.managed?.registries ?? []).map(r => r.id)];
   const registry: CatalogRegistryConfig = { id: toRegistryId(displayName, taken), name: displayName, url: location, enabled: true };

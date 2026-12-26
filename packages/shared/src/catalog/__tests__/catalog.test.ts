@@ -147,6 +147,15 @@ describe('registries (KR-120)', () => {
     }
   });
 
+  it('takes a registry once, and over plain http only from this computer', () => {
+    addCatalogRegistry('Acme', 'https://plugins.acme.test/registry.json', configDir);
+    expect(() => addCatalogRegistry('Acme again', ' https://Plugins.acme.test/registry.json/ ', configDir)).toThrow('already, as "Acme"');
+    expect(() => addCatalogRegistry('Open', 'http://plugins.acme.test/registry.json', configDir)).toThrow('https://');
+    expect(() => addCatalogRegistry('Not here', 'http://localhost.acme.test/registry.json', configDir)).toThrow('https://');
+    addCatalogRegistry('Mine', 'http://localhost:4000/registry.json', configDir);
+    expect(getCatalogSettingsView(configDir).settings.registries.map(r => r.name)).toEqual(['Acme', 'Mine']);
+  });
+
   it('applies managed settings from an organization', async () => {
     const { registryPath } = makeRegistry();
     const managedPath = join(tempDir, 'managed.json');
