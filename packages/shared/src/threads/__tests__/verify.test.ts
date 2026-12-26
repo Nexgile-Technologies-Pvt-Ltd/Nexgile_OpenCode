@@ -17,6 +17,8 @@ import {
   secondOpinionMessage,
   secondOpinionQuestion,
   SECOND_OPINION_DIFF_MAX,
+  SECOND_OPINION_SYSTEM,
+  THREAD_VERIFY_SYSTEM,
   verificationLine,
   verifyPullRequest,
   verifyQuestion,
@@ -63,6 +65,10 @@ describe('Done when lines', () => {
 
   // A report said its server was "left running", the app stopped it at the report, and the
   // coordinator linked the dead address
+  it('tells both checks that they cannot build: a claim about code they did not read is no finding', () => {
+    for (const system of [THREAD_VERIFY_SYSTEM, SECOND_OPINION_SYSTEM]) expect(system).toContain('You cannot build or run anything here. Before you say that code does not compile')
+  })
+
   it('tells every thread its dev servers stop when it reports', () => {
     expect(threadReportRules()).toContain('are stopped when you report')
     expect(threadReportRules()).toContain('never write that one is left running')
