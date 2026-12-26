@@ -930,6 +930,80 @@
       "outcome": "pass",
       "checked": "By hand: an automation described in words ran each minute, also with every window closed, counted 46 files right, was disabled, tried and deleted; tray and launch at login only by the desktop suite, on Linux",
       "at": "2026-12-26T22:25:38.334Z"
+    },
+    "desktop/E12-enterprise": {
+      "outcome": "fixed",
+      "checked": "By hand: a policy file with two mistakes named, its level, model list and team rule held in a chat; an audit export of 18 sessions verified, a copy with one changed record refused at its line; telemetry to a collector without the chat's words; a header that cannot be sent is now refused on Save",
+      "issue": 1803,
+      "commit": "768cb501f9",
+      "at": "2026-12-26T22:46:52.923Z"
+    },
+    "desktop/E13-polish": {
+      "outcome": "fixed",
+      "checked": "By hand: a chat with 40 answers as Markdown, HTML and PDF of 153 pages, a shortcut that is taken elsewhere named, one of a single letter repaired, output panel with a tool's error, log export without the made-up password or key, feedback saved without a server; layout, notifications and installers only by the suite",
+      "issue": 1807,
+      "commit": "99816c1ee2",
+      "at": "2026-12-26T22:46:53.685Z"
+    },
+    "desktop/E1-safety": {
+      "outcome": "fixed",
+      "checked": "By hand: deletions and writes outside the folder ask, also hidden in a compound command, No lets the agent go on, a plan is written before any edit and approved step by step, Undo keeps the BOM; a search over the whole disk read the home folder unasked, repaired; sandbox and folder trust by the suite",
+      "issue": 1806,
+      "commit": "82c6a3abd9",
+      "at": "2026-12-26T22:46:54.474Z"
+    },
+    "desktop/E0-independence": {
+      "outcome": "pass",
+      "checked": "By hand: first start with 39 providers, a refused connection and a wrong address in clear words, a second connection added, renamed with emoji and tags and deleted after a question, a chat that is back after a restart; its tests in the desktop suite pass",
+      "at": "2026-12-26T22:48:16.033Z"
+    },
+    "desktop/E2-ide-shell": {
+      "outcome": "fixed",
+      "checked": "By hand on the shop's .NET code: errors of csharp-ls, definition, references and rename, search and replace over files, source control and commit; Replace all skipped files with a byte order mark, repaired and seen; its tests in the desktop suite pass",
+      "issue": 1785,
+      "commit": "335edfb70b",
+      "at": "2026-12-26T22:48:16.841Z"
+    },
+    "desktop/E3-terminal": {
+      "outcome": "pass",
+      "checked": "By hand: exit codes, emoji and Chinese, 200,000 lines in 0.8 s, Ctrl+C, a server the agent started and its stop button, a command that ends at its time limit of 5 s, a failed command explained right by the terminal context; its tests in the desktop suite pass",
+      "at": "2026-12-26T22:48:17.590Z"
+    },
+    "desktop/E4-review": {
+      "outcome": "pass",
+      "checked": "By hand: a change over four files of the shop whose 7 tests pass, one hunk and one file rejected and one accepted in the review, everything returned by the checkpoint, Undo of a turn; its tests in the desktop suite pass",
+      "at": "2026-12-26T22:48:18.291Z"
+    },
+    "desktop/E5-specs": {
+      "outcome": "fixed",
+      "checked": "By hand: a spec from the first sentence to two built tasks whose 15 tests pass in an own run, its gates, delete question and requirements check of 9 findings; property tests asked for a JavaScript library in a .NET shop, repaired",
+      "issue": 1797,
+      "commit": "de7f4a0e17",
+      "at": "2026-12-26T22:48:19.021Z"
+    },
+    "desktop/E6-steering": {
+      "outcome": "fixed",
+      "checked": "By hand: AGENTS.md and a steering file for C# files reach the agent, an ignore file keeps .env.local from it; the app's own guides named old permission levels and had none on project rules, repaired and answered right",
+      "issue": 1786,
+      "commit": "440cc24521",
+      "at": "2026-12-26T22:48:19.863Z"
+    },
+    "desktop/E7-hooks": {
+      "outcome": "pass",
+      "checked": "By hand: a project's hook does not run before it is approved, and after that it blocks the edit of a project file it guards; its tests in the desktop suite pass",
+      "at": "2026-12-26T22:48:30.993Z"
+    },
+    "desktop/E15-artifacts": {
+      "outcome": "fixed",
+      "checked": "By hand on the desktop and in a cloud workspace: pages, an app, sheet, whiteboard, deck, blank document, design system, comments, versions, exports; a built shop lost its design system in new creations, repaired; publishing to Claude not run",
+      "issue": 1794,
+      "commit": "714db86961",
+      "at": "2026-12-26T22:48:31.742Z"
+    },
+    "desktop/E14-quality": {
+      "outcome": "pass",
+      "checked": "The desktop suite of 815 tests once in 16 parts, its six failures pass alone; speed budgets, 100 cards scrolled without a long task, and the accessibility tests alone on a quiet machine; the unit suites only of the packages changed here",
+      "at": "2026-12-26T22:50:44.609Z"
     }
   },
   "unreachable": {
