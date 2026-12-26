@@ -470,6 +470,9 @@ const SUBSTITUTED_DOWNLOAD_POWERSHELL =
 /** `>`, `>>`, `>|`, `&>`, `2>`, with the target attached or not. Input redirects and `>&2` are not writes. */
 const WRITE_REDIRECT = /^(?:\d*|&)>>?\|?(.*)$/;
 
+/** Any redirect, reading or writing, with its target attached or not. `<(…)` and `>(…)` are operands. */
+const ANY_REDIRECT = /^(?:\d*|&)(?:>>?\|?|<>|<{1,3})(?!\()(.*)$/;
+
 /** Programs that write, move, copy, link or delete the paths named alongside them. */
 const WRITE_VERBS = new Set(
   list(
@@ -1623,7 +1626,9 @@ class Reader {
   }
 
   /** Installing a named package. A lockfile restore (`npm ci`, a bare `npm install`) is not one. */
-  private isPackageInstall(key: string, args: string[]): boolean {
+  private isPackageInstall(key: string, words: string[]): boolean {
+    // `npm install 2>&1 | tail` names no package
+    const args = withoutRedirects(words);
     const operandsAfter = (subcommands: readonly string[], valued: readonly string[] = []) => {
       const index = firstOperandIndex(args, valued);
 
@@ -2416,6 +2421,33 @@ function splitBlockBraces(word: string): string[] {
   }
 
   return parts;
+}
+
+/** A command's words without its redirects and what they read or write: `2>&1`, `> log`, `</dev/null`. Not `<(…)`, an operand. */
+function withoutRedirects(words: string[]): string[] {
+  const rest: string[] = [];
+
+  for (let i = 0; i < words.length; i++) {
+    const redirect = ANY_REDIRECT.exec(words[i]!);
+    const target = redirect?.[1] || words[i + 1];
+
+    // Without a target, or before `(`, it is what the parser left of `<(…)`: an operand
+    if (!redirect || !target || target.startsWith('(')) {
+      rest.push(words[i]!);
+      continue;
+    }
+
+    // The parser writes `2> log` as `2 > log`
+    if (/^>/.test(words[i]!) && /^[12]$/.test(rest[rest.length - 1] ?? '')) {
+      rest.pop();
+    }
+
+    if (!redirect[1]) {
+      i++;
+    }
+  }
+
+  return rest;
 }
 
 /** The targets of a command's output redirects (`> x`, `>>x`, `2> x`); `>&2` and input redirects are not. */

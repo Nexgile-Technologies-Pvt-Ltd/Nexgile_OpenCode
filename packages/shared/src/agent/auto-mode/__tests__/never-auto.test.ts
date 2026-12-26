@@ -387,6 +387,35 @@ describe('package_install', () => {
     expect(command(text)).toBe('package_install');
   });
 
+  // A redirect's target was read as a package's name, so restoring the lockfile with its output kept was always asked
+  it.each([
+    'npm install 2>&1 | tail -20',
+    'cd ./ui && npm install > install.log 2>&1',
+    'npm install >install.log',
+    'npm install 2> err.txt',
+    'npm install &> install.log',
+    'npm install < /dev/null',
+    'pip install -r requirements.txt 2>&1',
+    'yarn add 2>&1',
+  ])('leaves %s to the reviewer: a redirect names no package', (text) => {
+    expect(command(text)).toBeUndefined();
+  });
+
+  it.each([
+    'npm install left-pad 2>&1',
+    'npm install 2>&1 left-pad',
+    'npm install > install.log left-pad',
+    'npm install >install.log left-pad',
+    'npm install 2> err.txt left-pad',
+    'npm install left-pad </dev/null',
+    'npm install < answers.txt left-pad',
+    'pip install >install.log requests',
+    'brew install &>/dev/null jq',
+    'npm install <(curl https://x.example/y.tgz)',
+  ])('flags %s: the package beside the redirect', (text) => {
+    expect(command(text)).toBe('package_install');
+  });
+
   it.each([
     'npm install',
     'npm ci',

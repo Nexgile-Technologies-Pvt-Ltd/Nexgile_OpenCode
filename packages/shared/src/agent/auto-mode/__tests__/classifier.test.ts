@@ -127,6 +127,13 @@ describe("the reviewer's instructions", () => {
     expect(AUTO_MODE_SYSTEM_PROMPT).not.toMatch(/VS ?Code|Nexgile Code|extension/i);
   });
 
+  it('lets the project\'s own dependencies in, and says that the results of earlier calls are not shown', () => {
+    // A reviewer blocked `npm install` because "Jest already ran successfully": the run had failed for want of it
+    expect(AUTO_MODE_SYSTEM_PROMPT).toContain('never conclude that a call worked, failed or was enough');
+    expect(AUTO_MODE_SYSTEM_PROMPT).toContain("Installing the dependencies that the project's own manifest or lockfile already declares");
+    expect(AUTO_MODE_SYSTEM_PROMPT).toContain('A named package, another registry, and an install the user ruled out are not covered.');
+  });
+
   it('keep the timeout within its fixed range', () => {
     expect(resolveAutoModeTimeoutMs(undefined)).toBe(15_000);
     expect(resolveAutoModeTimeoutMs(Number.NaN)).toBe(15_000);
