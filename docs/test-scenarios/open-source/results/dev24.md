@@ -5,7 +5,7 @@
 The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `d7293fed0f21` (Python), which replaces
 [IBM/IBM-Z-zOS](https://github.com/IBM/IBM-Z-zOS) (REXX, JCL, assembler, Python). How it is done: [README](../README.md).
 
-62 pages pass, 55 were repaired, 0 are blocked, 57 are not checked yet.
+66 pages pass, 57 were repaired, 0 are blocked, 51 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -13,15 +13,15 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 253 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 138 of 140 | 1 of 10 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 138 of 141 | 1 of 10 |
 | The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 10 of 10 | 123 of 124 | 134 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 96 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 2 of 15 | 80 of 110 | 0 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 8 of 15 | 108 of 110 | 0 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 0 of 12 | 6 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 32 of 72 | 0 of 0 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 0 of 7 | 33 of 72 | 0 of 0 |
 | The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 44 of 122 |
 
 ## Accounts, organisations, roles and sign-in
@@ -170,6 +170,12 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 
 | Page | Result | What was checked |
 | --- | --- | --- |
+| [specs/jira](../../../../docs/specs/jira.md) | fixed (`26c122b3e`) | Copying, mapping with a set, own fields, comments, pause, web hook, sending, refusals, new tickets, viewer and owner; a ticket type without the status repaired; browser tests |
+| [specs/azure-boards](../../../../docs/specs/azure-boards.md) | fixed (`26c122b3e`) | Both ways with 315 tickets, who sets what, refusals, two at once, stop and start, removed and moved tickets, import by the agent; browser tests |
+| [specs/connect-jira](../../../../docs/specs/connect-jira.md) | pass | Wrong token, address, http, past day, project without access, wrong key, a sign-in that may write is warned of, change and replace |
+| [specs/connect-azure-boards](../../../../docs/specs/connect-azure-boards.md) | pass | The guide followed with a reading and a writing token, wrong ones, expired days, web hook by hand with its secret, refusals in plain words |
+| [specs/pull-requests](../../../../docs/specs/pull-requests.md) | pass | Keys in title, branch, description and code blocks, draft, review, failed checks, merged, closed, by hand, unlinked, repository not connected, re-scan, comment; browser tests |
+| [specs/drift-checks](../../../../docs/specs/drift-checks.md) | pass | Mentions, drafts, trap in the text, failure and neutral, comments, re-run by a reader and a writer, two commits at once, GitHub silent then Retry, viewer reads; browser tests |
 | [specs/impact](../../../../docs/specs/impact.md) | pass | Look again, names not found, direct uses compared with the code, looked at, not affected with a reason and with 501 characters, take back, viewer without buttons |
 | [specs/overlaps](../../../../docs/specs/overlaps.md) | pass | Two designs naming one file, agreement written, changed, 1100 characters, taken back, viewer without buttons, notices to both authors, contradictions by the browser tests |
 
