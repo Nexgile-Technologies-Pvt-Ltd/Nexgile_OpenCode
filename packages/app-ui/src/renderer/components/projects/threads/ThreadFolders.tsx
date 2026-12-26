@@ -11,7 +11,7 @@ import { useTranslation } from 'react-i18next'
 import { FolderCheck, FolderGit2, FolderLock, FolderX } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { mayChangeFolder } from '@nexgile/shared/threads/folders'
+import { deniedOnlyChange, mayChangeFolder, mayReadFolder } from '@nexgile/shared/threads/folders'
 import type { ProjectChatEntry, ThreadRecord } from '@nexgile/shared/threads/types'
 
 /** The request waiting on the person, with its three answers. */
@@ -20,6 +20,7 @@ export function ThreadFolderRequest({ thread, workspaceId, projectSlug }: { thre
   const [busy, setBusy] = useState(false)
   const request = thread.folderRequest
   if (!request) return null
+  const mayRead = mayReadFolder(thread, request.path)
   const answer = async (choice: 'read' | 'change' | 'deny') => {
     setBusy(true)
     try {
@@ -41,11 +42,11 @@ export function ThreadFolderRequest({ thread, workspaceId, projectSlug }: { thre
             {t(request.inProject ? 'threads.folders.inProject' : 'threads.folders.notInProject')}
             {request.branch && <> · {t('threads.folders.branch', { branch: request.branch })}</>}
           </div>
-          <div className="text-label-sm text-tertiary">{t('threads.folders.onlyYou')}</div>
+          <div className="text-label-sm text-tertiary">{t(mayRead ? 'threads.folders.onlyYouChange' : 'threads.folders.onlyYou')}</div>
         </div>
       </div>
       <div className="flex flex-wrap gap-2 pl-5">
-        <Button size="sm" variant="secondary" disabled={busy} onClick={() => void answer('read')} data-testid="thread-folder-allow-read">{t('threads.folders.allowRead')}</Button>
+        {!mayRead && <Button size="sm" variant="secondary" disabled={busy} onClick={() => void answer('read')} data-testid="thread-folder-allow-read">{t('threads.folders.allowRead')}</Button>}
         {request.access === 'change' && (
           <Button
             size="sm"
@@ -93,10 +94,10 @@ export function ThreadFolderGrants({ thread }: { thread: ThreadRecord }) {
         </tr>
       </thead>
       <tbody className="text-secondary">
-        {grants.map(grant => (
+        {grants.map((grant, index) => (
           <tr key={`${grant.path}-${grant.at}`} data-testid="thread-folder-grant" data-access={grant.access}>
             <td className="truncate" title={grant.path}>{grant.path}</td>
-            <td>{t(`threads.folders.grants.${grant.access}`)}</td>
+            <td>{t(`threads.folders.grants.${deniedOnlyChange(thread, index) ? 'changeDenied' : grant.access}`)}</td>
             <td className="truncate" title={grant.worktree}>{grant.worktree ? t('threads.folders.grants.onBranch', { worktree: grant.worktree, branch: grant.branch ?? '' }) : '—'}</td>
           </tr>
         ))}
@@ -132,8 +133,8 @@ export function ThreadFoldersLine({ thread }: { thread: ThreadRecord }) {
 /** The person's answer to a folder request, under the thread's card. */
 export function FolderAnswerLine({ entry }: { entry: Extract<ProjectChatEntry, { kind: 'event' }> }) {
   const { t } = useTranslation()
-  const access = entry.detail === 'read' || entry.detail === 'change' ? entry.detail : 'denied'
-  const Icon = access === 'denied' ? FolderX : FolderCheck
+  const access = entry.detail === 'read' || entry.detail === 'change' || entry.detail === 'changeDenied' ? entry.detail : 'denied'
+  const Icon = access === 'denied' || access === 'changeDenied' ? FolderX : FolderCheck
   return (
     <li className="ml-4 flex min-w-0 items-center gap-1.5 px-1 py-0.5 text-label-sm text-secondary" data-chat-kind="folder-answer" data-thread-id={entry.threadId} data-access={access}>
       <Icon className="size-3.5 shrink-0" aria-hidden="true" />

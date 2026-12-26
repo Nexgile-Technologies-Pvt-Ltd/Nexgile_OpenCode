@@ -140,6 +140,7 @@ import {
   foldersBeside,
   foldersToChange,
   linksAll,
+  mayReadFolder,
   normalFolder,
   threadFolderWait,
   threadOwnFolders,
@@ -3623,7 +3624,7 @@ export class ThreadRunner {
     this.fenceFolders(sessionId, project, saved)
     this.host.log?.info(`[threads] ${config.slug}: thread ${thread.id} asks to ${access} ${path}`)
     this.host.changed(live.workspaceId, config.id)
-    return { message: folderRequestWaitText(path) }
+    return { message: folderRequestWaitText(path, mayReadFolder(thread, path)) }
   }
 
   /** The thread's turn ended with its folder request waiting: Needs you, its place freed. */
@@ -3669,6 +3670,7 @@ export class ThreadRunner {
     }
     const at = new Date().toISOString()
     const access = answer === 'deny' ? 'denied' as const : answer
+    const couldRead = mayReadFolder(thread, request.path)
     const saved = this.patch(project, threadId, th => {
       th.folderRequest = undefined
       if (answer !== 'deny' && !repo) th.readFolders = [...new Set([...(th.readFolders ?? []), request.path])].slice(-20)
@@ -3676,13 +3678,13 @@ export class ThreadRunner {
       th.folderGrants = [...(th.folderGrants ?? []), { path: request.path, access, at, ...(given ? { worktree: given.worktree, branch: given.branch } : {}) }].slice(-50)
       th.lastActivityAt = at
     }) ?? thread
-    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'folder_answer', threadId, folder: request.path, detail: access })
+    appendProjectChatEntry(root, config.slug, { id: newThreadsId('msg'), at, kind: 'event', event: 'folder_answer', threadId, folder: request.path, detail: access === 'denied' && couldRead ? 'changeDenied' : access })
     this.host.log?.info(`[threads] ${config.slug}: thread ${threadId} ${access === 'denied' ? 'was denied' : `may ${access}`} ${request.path}`)
     if (saved.sessionId) this.fenceFolders(saved.sessionId, project, saved)
     if (saved.sessionId && answer === 'change' && !repo) this.openToChanges(saved.sessionId, config.slug, threadId, request.path)
     this.host.changed(workspaceId, config.id)
     if (saved.sessionId) {
-      const text = folderAnswerText(request, answer, given)
+      const text = folderAnswerText(request, answer, given, couldRead)
       const sessionId = saved.sessionId
       if (saved.running && this.bySession.has(sessionId)) {
         void Promise.resolve().then(() => this.host.sessions.sendMessage(sessionId, text)).catch((error: unknown) => {

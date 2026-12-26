@@ -338,6 +338,24 @@ describe('a thread that asks for another folder', () => {
     expect(answer?.kind === 'event' && [answer.folder, answer.detail, answer.threadId]).toEqual([normalFolder(lib()), 'read', thread.id])
   })
 
+  it('denying a change leaves the reading allowed before as it was', async () => {
+    const { project, thread, callbacks } = await startOne()
+    const sessionId = thread.sessionId!
+    const answer = async (choice: 'read' | 'deny') => {
+      sessions.end(sessionId)
+      await runner.answerFolderRequest('ws', project.id, thread.id, get(project.slug, thread.id).folderRequest!.id, choice)
+    }
+    await callbacks.requestFolder!({ path: lib(), reason: 'The shop calls its helper.', access: 'read' })
+    await answer('read')
+    const asked = await callbacks.requestFolder!({ path: lib(), reason: 'The helper needs a fix.', access: 'change' })
+    expect(asked.message).toContain('you may read that folder, as before, but not change it')
+    await answer('deny')
+    expect(getThreadFolderAccess(sessionId)!.closed).toEqual([])
+    expect(threadFolderRefusal('Read', { file_path: join(lib(), 'README.md') }, getThreadFolderAccess(sessionId)!, p => p)).toBeNull()
+    expect(sessions.last(sessionId)).toContain(`The person did not allow changes in ${normalFolder(lib())}. You may still read`)
+    expect(readProjectChat(root, project.slug).filter(e => e.kind === 'event' && e.event === 'folder_answer').map(e => e.kind === 'event' && e.detail)).toEqual(['read', 'changeDenied'])
+  })
+
   it('Allow changes gives a worktree and branch in that repository; Deny gives nothing', async () => {
     const { project, thread, callbacks } = await startOne()
     const sessionId = thread.sessionId!
