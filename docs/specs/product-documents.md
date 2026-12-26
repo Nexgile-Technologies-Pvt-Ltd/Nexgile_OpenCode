@@ -46,7 +46,8 @@ starting with a letter or digit (the spec name rule). **New document** makes it 
 your own. It is unique in the project across product and steering documents, and cannot be `design-<name>` while a system
 design document called `<name>` exists, since that is the file the design document exports to. A deleted document keeps
 its name for 30 days. Once the document has been exported, its name cannot change ("This document has been exported, so
-its name is its file name in the repository and cannot change."); its title can.
+its name is its file name in the repository and cannot change."); its title can. When somebody renames a document
+that other people have open, their page follows it to its new name.
 
 ## Front matter: when agents read a document
 

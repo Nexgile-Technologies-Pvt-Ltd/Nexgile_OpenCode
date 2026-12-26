@@ -6,7 +6,8 @@
  * when SPC-02's project event stream says something changed; its text comes from the live connection.
  *
  * A name that cannot exist is WEB-01's not-found page at once (`paths.ts`); a name the project does not have (or no
- * longer has, after a rename or delete) is the same page after the request.
+ * longer has, after a delete) is the same page after the request. A document that somebody else renames while it is
+ * open here is still the project's: the page follows it to its new name (`projectDocOfName`).
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -31,7 +32,7 @@ import { WithFeatureNavigator } from '../features/FeatureNavigator'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { PointsOfDocument } from '../open-points/PointsOfDocument'
 import { WithProject } from '../pages/ProjectHomePage'
-import { designDocPath, designPath, productPath, projectDocPath } from '../paths'
+import { designDocPath, designPath, featurePath, productPath, projectDocPath, skillPath } from '../paths'
 import { seesLess } from '../permissions'
 import { FeaturePlacesPanel } from '../places/FeaturePlacesPanel'
 import { RetirementPanel } from '../retirement/RetirementPanel'
@@ -54,6 +55,21 @@ type Loaded<T> = { status: 'loading' } | { status: 'ready'; value: T } | { statu
 const TAB_KIND = { product: undefined, design: 'system_design', skills: 'skill', features: 'feature' } as const
 
 export type ProjectDocTab = keyof typeof TAB_KIND
+
+/** The page of a document under each tab. */
+const TAB_PATH: Record<ProjectDocTab, (orgSlug: string, key: string, name: string) => string> = { product: projectDocPath, design: designDocPath, skills: skillPath, features: featurePath }
+
+/**
+ * The document a page shows: the one called `name`. When no document has that name any more but the one the page
+ * showed so far (`shownId`) is still in the list, somebody renamed it: `renamedTo` is its name now. Null when the
+ * project has neither (it was deleted, or never was).
+ */
+export function projectDocOfName<T extends { id: string; name: string }>(items: readonly T[], name: string, shownId: string | null): { doc: T } | { renamedTo: string } | null {
+  const doc = items.find(item => item.name === name)
+  if (doc) return { doc }
+  const renamed = shownId === null ? undefined : items.find(item => item.id === shownId)
+  return renamed ? { renamedTo: renamed.name } : null
+}
 
 /** Where a document is exported, as the page shows it. */
 export function projectDocFile(doc: Pick<ProjectDocumentSummary, 'kind' | 'name' | 'design'>): string {
@@ -78,6 +94,8 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
   const { session } = useSession()
   const [doc, setDoc] = useState<Loaded<ProjectDocumentSummary>>({ status: 'loading' })
   const round = useRef(0)
+  // the document shown so far, to follow it when somebody else renames it
+  const shownId = useRef<string | null>(null)
   const hold = useUnsentHold()
 
   const load = useCallback(
@@ -89,10 +107,12 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
         const kind = TAB_KIND[tab]
         const list = await client.call('specs.projectDocs.list', { params: { orgId: org.orgId, projectId: project.id }, query: kind === 'feature' ? { kind, retired: 'include' } : kind ? { kind } : {} })
         if (mine !== round.current) return
-        const found = list.items.find(item => item.name === name)
+        const found = projectDocOfName(list.items, name, shownId.current)
         if (!found) return hold.leave('document', () => setDoc({ status: 'notFound' }))
+        if ('renamedTo' in found) return hold.leave('document', () => navigateShell(TAB_PATH[tab](org.slug, project.key, found.renamedTo), { replace: true }))
         hold.stay('document')
-        setDoc({ status: 'ready', value: found })
+        shownId.current = found.doc.id
+        setDoc({ status: 'ready', value: found.doc })
       } catch (error) {
         if (mine !== round.current) return
         // a quiet read that fails keeps what is shown
@@ -101,7 +121,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
         else setDoc({ status: 'error', error })
       }
     },
-    [client, hold, name, org.orgId, project.id, tab],
+    [client, hold, name, org.orgId, org.slug, project.id, project.key, tab],
   )
 
   useEffect(() => {
@@ -153,7 +173,7 @@ function ProjectDocView({ org, project, name, client, tab, onRightsChanged }: { 
                   project={project}
                   item={{ of: 'document', id: ready.id, title: ready.title, name: ready.name, locked: ready.lock !== 'none' }}
                   onRenamed={(renamed) => {
-                    if (renamed && renamed !== ready.name) navigateShell((tab === 'design' ? designDocPath : projectDocPath)(org.slug, project.key, renamed), { replace: true })
+                    if (renamed && renamed !== ready.name) navigateShell(TAB_PATH[tab](org.slug, project.key, renamed), { replace: true })
                     else void load(true)
                   }}
                   onDeleted={() => navigateShell((tab === 'design' ? designPath : productPath)(org.slug, project.key), { replace: true })}
