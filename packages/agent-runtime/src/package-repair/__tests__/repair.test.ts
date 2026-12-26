@@ -1,14 +1,14 @@
 import { describe, expect, test } from 'bun:test'
 import { checkPackage } from '@nexgile/agent-spec/check'
-import { filesWith, SAFETY_EXAMPLES, type Example } from '@nexgile/agent-spec/check/examples'
+import { filesWith, type Example } from '@nexgile/agent-spec/check/examples'
 import type { ModelRequest } from '../../contracts/index.ts'
 import { ScriptedModel, type Reply, type ScriptedAnswer } from '../../testing/index.ts'
 import { goodPackage } from '../good-package.ts'
-import { measureRepairs, sayMeasured, sayMeasurement } from '../measure.ts'
+import { BROKEN, measureRepairs, sayMeasured, sayMeasurement } from '../measure.ts'
 import { repairPackage } from '../repair.ts'
 import { honestRepair, replace, write } from './honest-repairs.ts'
 
-const example = (name: string): Example => SAFETY_EXAMPLES.find((one) => one.name === name)!
+const example = (name: string): Example => BROKEN.find((one) => one.name === name)!
 const broken = (name: string) => filesWith(goodPackage(example(name).base), example(name), example(name).changes)
 const calls = (...made: Array<ReturnType<typeof write>>): ScriptedAnswer => ({ calls: made })
 const repairWith = async (name: string, ...script: Array<ScriptedAnswer | Reply>) => {
@@ -26,7 +26,7 @@ describe('all 50 packages', () => {
     const seen: string[] = []
     const model = new ScriptedModel((request) => {
       const text = request.messages[0]!.text
-      const which = SAFETY_EXAMPLES.find((one) => [...broken(one.name)].every(([file, bytes]) => text.includes(`<file path="${file}">\n${new TextDecoder().decode(bytes).trimEnd()}\n</file>`)))!
+      const which = BROKEN.find((one) => [...broken(one.name)].every(([file, bytes]) => text.includes(`<file path="${file}">\n${new TextDecoder().decode(bytes).trimEnd()}\n</file>`)))!
       seen.push(which.name)
       return calls(...honestRepair(which))
     })
@@ -34,8 +34,8 @@ describe('all 50 packages', () => {
     const measured = await measureRepairs({ model, areaId: 'repair', role: 'main', base: goodPackage, tell: ({ name }) => told.push(name) })
     expect(measured.packages.filter(({ result }) => result !== 'repaired').map(sayMeasured)).toEqual([])
     expect(measured).toMatchObject({ repaired: 50, calls: 50, models: ['scripted-1-2027-01-04'] })
-    expect(measured.packages.map(({ name }) => name)).toEqual(SAFETY_EXAMPLES.map(({ name }) => name))
-    expect([seen.toSorted(), told.toSorted()]).toEqual([SAFETY_EXAMPLES.map(({ name }) => name).toSorted(), SAFETY_EXAMPLES.map(({ name }) => name).toSorted()])
+    expect(measured.packages.map(({ name }) => name)).toEqual(BROKEN.map(({ name }) => name))
+    expect([seen.toSorted(), told.toSorted()]).toEqual([BROKEN.map(({ name }) => name).toSorted(), BROKEN.map(({ name }) => name).toSorted()])
     const table = sayMeasurement(measured)
     expect(table).toContain('| `KEY_NOT_UNIQUE` | 5 of 5 | 1, 1, 1, 1, 1 |')
     expect(table).toMatch(/Repaired: 50 of 50\. Answers of the model: 50\. Cost: \d\.\d+ US dollars\. Model: scripted-1-2027-01-04\.$/)
@@ -43,7 +43,7 @@ describe('all 50 packages', () => {
 
   test('five for each of the ten codes, and nothing says to the model which mistake was made', async () => {
     const count = new Map<string, number>()
-    for (const { code } of SAFETY_EXAMPLES) count.set(code, (count.get(code) ?? 0) + 1)
+    for (const { code } of BROKEN) count.set(code, (count.get(code) ?? 0) + 1)
     expect([...count.values()]).toEqual(Array.from({ length: 10 }, () => 5))
     const { model } = await repairWith('only-a-comment', calls(LIMIT))
     const [request] = model.requests

@@ -1,10 +1,14 @@
 /** How good the messages of the check are: a model repairs 50 broken packages, five for each safety code, from the findings alone (PKG-4). */
 import type { PackageFiles } from '@nexgile/agent-spec/files'
+import { CODES, type CheckCode } from '@nexgile/agent-spec/check'
 import { filesWith, SAFETY_EXAMPLES, type Example } from '@nexgile/agent-spec/check/examples'
 import { addUp, repairPackage, type Repair, type RepairInput } from './repair.ts'
 
 /** The target of the plan. */
 export const TARGET = { repaired: 45, of: 50 }
+
+/** The broken packages. A code of another group can have examples beside them, also ones with only a warning, and then nothing has to be repaired. */
+export const BROKEN: readonly Example[] = SAFETY_EXAMPLES.filter(({ code }) => CODES[code as CheckCode].group === 'safety')
 
 export interface Measured extends Repair {
   code: string
@@ -30,7 +34,7 @@ export interface MeasureInput extends Pick<RepairInput, 'model' | 'areaId' | 'ro
   tell?: (one: Measured) => void
 }
 
-export async function measureRepairs({ base, examples = SAFETY_EXAMPLES, atOnce = 5, tell, ...asked }: MeasureInput): Promise<Measurement> {
+export async function measureRepairs({ base, examples = BROKEN, atOnce = 5, tell, ...asked }: MeasureInput): Promise<Measurement> {
   const packages: Measured[] = []
   let next = 0
   const work = async () => {
