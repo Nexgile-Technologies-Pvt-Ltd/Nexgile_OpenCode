@@ -72,6 +72,17 @@ export function waitsOnPerson(thread: OverviewThread): boolean {
   }
 }
 
+/**
+ * Whether the same work item runs in a newer thread: nobody has to answer an earlier one that failed or stopped, because
+ * somebody ran its item again.
+ */
+export function isRunAgain<T extends OverviewThread & Partial<Pick<ThreadRecord, 'workItem'>>>(thread: T, threads: readonly T[]): boolean {
+  const item = thread.workItem?.id
+  const state = threadState(thread)
+  if (!item || (state !== 'failed' && state !== 'stopped')) return false
+  return threads.some(other => other.id !== thread.id && other.workItem?.id === item && other.createdAt > thread.createdAt)
+}
+
 /** An error: its latest report says it failed, or it stopped on an error. */
 export function isThreadError(thread: OverviewThread): boolean {
   return threadState(thread) === 'failed' || (threadState(thread) === 'stopped' && thread.stopped?.reason === 'error')

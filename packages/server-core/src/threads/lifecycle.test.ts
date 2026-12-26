@@ -412,6 +412,20 @@ describe('notifications', () => {
     expect(notified.at(-1)).toMatchObject({ kind: 'finished', body: '"Waits" finished its task' })
   })
 
+  it('does not raise a failed thread whose work item runs again in a newer one', () => {
+    const project = createProject(root, { name: 'Shop', workingDirectory: folder })
+    updateProject(root, project.slug, { threadSettings: { notifications: { remindAfterMinutes: 5 } } })
+    const item = (id: string) => ({ id, key: id.toUpperCase(), url: `https://specs.test/${id}`, runId: `run-${newThreadsId('msg')}` })
+    const failed = { at: new Date().toISOString(), report: { outcome: 'failed' as const, summary: 'No such branch', asked: '', did: '', assumed: [], couldNotReach: [], doneWhen: [] } }
+    addThread(root, project.slug, { title: 'Again', sessionId: 'a', workItem: item('shop-1'), lastReport: failed })
+    addThread(root, project.slug, { title: 'Alone', sessionId: 'b', workItem: item('shop-2'), lastReport: failed })
+    const newer = addThread(root, project.slug, { title: 'Again', sessionId: 'c', workItem: item('shop-1'), running: true })
+    updateThreads(root, project.slug, threads => void (threads.find(t => t.id === newer.id)!.createdAt = new Date(Date.now() + 60_000).toISOString()))
+    service.watchProject('ws', project.id)
+    runTimers(5 * 60_000)
+    expect(notified.map(n => [n.kind, n.body])).toEqual([['reminder', '"Alone" has waited on you for 5 minutes']])
+  })
+
   it('raises a thread that waited on the person for its minutes once more, and says nothing with Turn all off', () => {
     const project = createProject(root, { name: 'Shop', workingDirectory: folder })
     updateProject(root, project.slug, { threadSettings: { notifications: { remindAfterMinutes: 5 } } })

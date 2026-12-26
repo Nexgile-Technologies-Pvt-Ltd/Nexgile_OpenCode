@@ -15,7 +15,7 @@ import { i18n } from '@nexgile/shared/i18n'
 import type { LoadedProject } from '@nexgile/shared/projects/types'
 import { readProjectChat, readRemindedWaits, readThreadsIndex, writeRemindedWaits } from '@nexgile/shared/threads'
 import { noticeSnapshot, projectNotices, reminderNotice, type NoticeSnapshot, type NoticeView, type ThreadNotice } from '@nexgile/shared/threads/lifecycle'
-import { needsYouKeys, waitsOnPerson } from '@nexgile/shared/threads/overview'
+import { isRunAgain, needsYouKeys, waitsOnPerson } from '@nexgile/shared/threads/overview'
 import { projectThreadSettings } from '@nexgile/shared/threads/project-settings'
 import { threadState } from '@nexgile/shared/threads/state'
 
@@ -121,7 +121,7 @@ export class ThreadNotifier {
     const reminded = readRemindedWaits(root, config.slug)
     const still = new Map<string, string>()
     for (const thread of threads) {
-      if (thread.resolvedAt || !waitsOnPerson(thread)) continue
+      if (thread.resolvedAt || !waitsOnPerson(thread) || isRunAgain(thread, threads)) continue
       const waitKey = `${key}/${thread.id}`
       waiting.add(waitKey)
       const what = [threadState(thread), ...needsYouKeys(thread)].join('|')
