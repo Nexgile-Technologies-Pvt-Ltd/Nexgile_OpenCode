@@ -1,7 +1,8 @@
 /**
  * Personal data in running text (DSI-6): each kind by its shape, its check digits and, where the shape is weak, a word
  * that stands before it on the same line. Every pattern has bounded repeats and may start only where a word or number
- * starts, so a long hostile text takes time in proportion to its length (`speed.test.ts`).
+ * starts, so a long hostile text takes time in proportion to its length (`speed.test.ts`). A text whose lines end where they are
+ * full is read a second time over its line ends (lines.ts), since a value can go over one.
  *
  * WRONG FINDINGS COST TRUST. A technical document is full of numbers, versions and sample addresses, so these are left
  * out here (a table's column is judged by its heading and its values instead, tables.ts):
@@ -42,6 +43,7 @@ import {
   swissIdValid,
 } from './checks.ts';
 import type { PersonalDataKind } from './kinds.ts';
+import { readOverLines, type ReadLines } from './lines.ts';
 import { readWithoutEscapes } from '../utils/markdown-escapes.ts';
 
 /** One finding in a text, by its characters: `text.slice(start, end)` is the value. */
@@ -346,11 +348,52 @@ const RANK: Readonly<Record<PersonalDataKind, number>> = {
   email: 0, iban: 1, national_id: 2, card: 3, birth_date: 4, phone: 5, ip_address: 6, person_name: 7, address: 8,
 };
 
-/** Every finding in `text`, in its order, without overlaps. Markdown's backslashes before signs are read over: `anna\_lee@…` is one address. */
-export function findInText(text: string): TextHit[] {
-  if (!text.includes('\\')) return hitsIn(text);
+/**
+ * Every finding in `text`, in its order, without overlaps. Markdown's backslashes before signs are read over: `anna\\_lee@…` is one address.
+ * `wrapped`: running text whose lines may end in the middle of a value, which is then found as well.
+ */
+export function findInText(text: string, { wrapped = false }: { wrapped?: boolean } = {}): TextHit[] {
+  const find = wrapped ? hitsOverLines : hitsIn;
+  if (!text.includes('\\')) return find(text);
   const { read, placeOf } = readWithoutEscapes(text);
-  return hitsIn(read).map(hit => ({ ...hit, ...placeOf(hit.start, hit.end) }));
+  return find(read).map(hit => ({ ...hit, ...placeOf(hit.start, hit.end) }));
+}
+
+/** The findings of `text`, and those that show only where a line end is read over. */
+function hitsOverLines(text: string): TextHit[] {
+  const hits = hitsIn(text);
+  if (!text.includes('\n') || !/[\d@]/.test(text)) return hits;
+  const more = [false, true].flatMap(odd => {
+    const lines = readOverLines(text, odd);
+    return lines ? hitsIn(lines.read).flatMap(hit => (isOneValue(lines, hit) ? [{ ...hit, ...lines.placeOf(hit.start, hit.end) }] : [])) : [];
+  });
+  return more.length === 0 ? hits : withoutOverlaps([...hits, ...more]);
+}
+
+/** The numbers of a card in its groups, as they are printed on it. */
+const CARD_GROUPS = /^(?:\d{4}(?:[ -]\d{4}){3}|\d{4}[ -]\d{6}[ -]\d{5})$/;
+/** `+1` at the end of a line and a date at the start of the next one. */
+const BEGINS_WITH_DATE = /^(?:\d{4}[./-]\d{1,2}[./-]\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})(?![./-]?\d)/;
+
+/**
+ * Whether `hit` is a value too when a line end stands in it, or between it and the word that says what it is. Two lines of
+ * numbers make many by chance, so there must be words before it on its line; check digits that hardly any other number has do without.
+ */
+function isOneValue({ read, joinIn }: ReadLines, hit: TextHit): boolean {
+  if (hit.kind === 'email' || hit.kind === 'iban') return true;
+  const join = joinIn(hit.start, hit.end);
+  if (join === -1) {
+    // `Steuer-ID` alone on a line is a heading and says nothing of the next line; `Steuer-ID:` does
+    return hit.kind !== 'national_id' || read[joinIn(Math.max(0, hit.start - CONTEXT_CHARS), hit.start + 1) - 2] === ':';
+  }
+  if (!/\p{L}/u.test(before(read, hit.start))) return false;
+  const value = read.slice(hit.start, hit.end);
+  if (hit.kind === 'card') return CARD_GROUPS.test(value) && !/\d[ -]?$/.test(before(read, hit.start, 3)) && !/^[ -]?\d/.test(read.slice(hit.end, hit.end + 2));
+  if (hit.kind !== 'phone') return true;
+  // `x + 1` and a number on the next line
+  if (BEGINS_WITH_DATE.test(read.slice(join, join + 12)) || value.startsWith('+ ')) return false;
+  // `room 212` and `555-1234` on the next line
+  return /^[+(0]/.test(value) || !/^\d{3} /.test(value) || phoneWordBefore(read, hit.start);
 }
 
 function hitsIn(text: string): TextHit[] {
@@ -364,6 +407,11 @@ function hitsIn(text: string): TextHit[] {
     findPhones(text, found);
     findIpAddresses(text, found);
   }
+  return withoutOverlaps(found);
+}
+
+/** `found` in the order of the text; of two that overlap the surer kind stays, of one kind the one that begins first. */
+function withoutOverlaps(found: TextHit[]): TextHit[] {
   found.sort((a, b) => a.start - b.start || RANK[a.kind] - RANK[b.kind]);
   const out: TextHit[] = [];
   for (const hit of found) {

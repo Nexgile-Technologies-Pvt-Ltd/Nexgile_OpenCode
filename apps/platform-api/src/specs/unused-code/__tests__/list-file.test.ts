@@ -95,6 +95,9 @@ describe('a table of calls', () => {
     const file = read(`Script,Runs\nnightly.sh,30\nmail jane.miller@shop-berlin.de,2\nsync ${key},4\n`)
     const { entries, dropped } = entriesOf(file, 'programs', null)
     expect([entries.map(say), dropped]).toEqual([['nightly.sh 30'], 2])
+    // two names after each other are two texts
+    const lines = entriesOf(read('Script,Runs\ncall +43,30\n660 1234567.sh,2\n'), 'programs', null)
+    expect([lines.entries.map(say), lines.dropped]).toEqual([['call +43 30', '660 1234567.sh 2'], 0])
   })
 })
 

@@ -4,7 +4,7 @@
  * `coverExample` shows enough of a value for a person to see what was meant, and no more.
  */
 
-import { scanPersonalData, type PersonalDataFormat, type PersonalDataScan } from './find.ts';
+import { scanPersonalData, type PersonalDataScan, type PersonalDataScanOptions } from './find.ts';
 import type { PersonalDataKind } from './kinds.ts';
 
 /** What stands in place of a value. English, as the notes of the converter are: it is part of the file's text. */
@@ -30,7 +30,7 @@ export interface PersonalDataMaskChoice {
 /** `text` with the chosen values hidden, and how many of each kind were. */
 export function maskPersonalData(
   text: string,
-  options: { format?: PersonalDataFormat; scan?: PersonalDataScan } & PersonalDataMaskChoice = {},
+  options: { scan?: PersonalDataScan } & PersonalDataScanOptions & PersonalDataMaskChoice = {},
 ): { text: string; hidden: Partial<Record<PersonalDataKind, number>> } {
   const { places } = options.scan ?? scanPersonalData(text, options);
   const kinds = options.kinds ? new Set(options.kinds) : null;

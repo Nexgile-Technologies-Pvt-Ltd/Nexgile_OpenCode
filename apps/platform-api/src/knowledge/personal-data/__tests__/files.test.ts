@@ -83,6 +83,14 @@ describe('texts', () => {
     expect(text(hideInFile(utf8(csv), 'text/csv', { kinds: [], leaveOut: ['0:1'] }).bytes)).toBe('Id;Contact name;Amount\r\n1;;12,50\r\n2;;8,00\r\n')
   })
 
+  test('a value that is broken over a line end is hidden whole, with the line ends of Windows too', () => {
+    const wrapped = 'Mrs Berg called from +43\r\n660 1234567 about the\r\nIBAN DE59 6474 3673\r\n4820 9907 88.\r\n'
+    expect(counts(utf8(wrapped), 'text/plain')).toEqual({ phone: 1, iban: 1 })
+    expect(text(hideInFile(utf8(wrapped), 'text/plain', all).bytes)).toBe('Mrs Berg called from [phone number hidden] about the\r\nIBAN [IBAN hidden].\r\n')
+    // the lines of a CSV file are rows
+    expect(scanFile(utf8('Note;Pieces\r\ncalled from;+43\r\n660 1234567;4\r\n'), 'text/csv')).toEqual([])
+  })
+
   test('only the kinds asked for', () => {
     const both = utf8('anna.brandtner@web-post.net, DE59647436734820990788')
     expect(text(hideInFile(both, 'text/plain', { kinds: ['iban'], leaveOut: [] }).bytes)).toBe('anna.brandtner@web-post.net, [IBAN hidden]')
@@ -103,6 +111,14 @@ describe('a page', () => {
     expect(out).toContain('<td>[name hidden]<i></i></td><td>K&ouml;ln</td>')
     expect(out).toContain('<td>[name hidden]</td><td>Bonn</td>')
     expect(out).toContain('title="J&uuml;rgen"')
+    expect(scanFile(utf8(out), 'text/html')).toEqual([])
+  })
+
+  test('a line end in the source of a page is a space: a value goes over it, and over the tags beside it', () => {
+    const page = '<p>Mrs Berg called from <b>+43\n    660</b> 1234567 and\n    paid with 4006 7346\n    9252 3202.</p>\n<p>Berg +43</p>\n<p>660 1234567 pieces</p>'
+    expect(counts(utf8(page), 'text/html')).toEqual({ phone: 1, card: 1 })
+    const out = text(hideInFile(utf8(page), 'text/html', all).bytes)
+    expect(out).toBe('<p>Mrs Berg called from <b>[phone number hidden]</b> and\n    paid with [card number hidden].</p>\n<p>Berg +43</p>\n<p>660 1234567 pieces</p>')
     expect(scanFile(utf8(out), 'text/html')).toEqual([])
   })
 
@@ -133,6 +149,13 @@ describe('Word and PowerPoint files', () => {
     for (const kept of ['4006734692523203', '& friends', 'Late deliveries', 'paid', 'Status']) expect(words).toContain(kept)
     // the same parts, in a file that every reader of zip files opens
     expect(Object.keys(unzipSync(out.bytes)).sort()).toEqual(Object.keys(unzipSync(letter)).sort())
+  })
+
+  test('two paragraphs are two texts: a number at the end of one and at the start of the next is no value', () => {
+    const letter = wordFile({ body: p(run('Mrs Berg called from +43')) + p(run('660 1234567 pieces')) })
+    expect(scanFile(letter, DOCX)).toEqual([])
+    const one = wordFile({ body: p(run('Mrs Berg called from +43 660 1234567')) })
+    expect(counts(one, DOCX)).toEqual({ phone: 1 })
   })
 
   test('the slides: a table, a text box and the speaker notes', () => {

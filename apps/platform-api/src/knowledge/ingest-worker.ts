@@ -58,8 +58,11 @@ export async function convertFile(bytes: Uint8Array, contentType: string, maxCha
   return resultOf(whole, contentType, own, { isLocked: password !== null })
 }
 
-/** What is looked at in a part's text: a text is its own conversion, so its bytes say it all. */
-const finderOf = (contentType: string, own: PersonalDataFinding[] | null) => (text: string) => (own && isPlainText(contentType) ? [] : findPersonalData(text))
+/**
+ * What is looked at in a part's text: a text is its own conversion, so its bytes say it all. Two lines of a converted Office file can be
+ * two paragraphs, and its values are hidden in one paragraph at a time: there a value that goes over a line end is none.
+ */
+const finderOf = (contentType: string, own: PersonalDataFinding[] | null) => (text: string) => (own && isPlainText(contentType) ? [] : findPersonalData(text, { wrapped: own === null }))
 
 /** The file open to be read part by part; one that is not cut has one part. `isMine`: its bytes are used for nothing else. */
 async function open(bytes: Uint8Array, contentType: string, maxChars: number, password: string | null = null, own: { isMine?: boolean } = {}): Promise<OpenFile> {

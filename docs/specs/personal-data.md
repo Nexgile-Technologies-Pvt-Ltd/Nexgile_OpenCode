@@ -110,6 +110,11 @@ Spaces and dashes inside numbers are allowed. In Chinese, where no space stands 
 beside its word too, as in `手机138…`. A Chinese heading is read by its end: `收货人手机号` is a telephone number,
 `手机品牌` is none.
 
+A PDF, an email or a text with short lines ends a line where it is full, also in the middle of a number: a value that
+goes over one line end is found too, and hidden whole. A telephone, card or national number needs words before it on its
+first line for that, because two lines of numbers would make many by chance. In a table, in a CSV file and between two
+paragraphs of a Word or PowerPoint file, a value ends with its cell, its row or its paragraph.
+
 ## Columns
 
 A column is judged by its heading and a sample of up to 500 values, then counted in full, so the finding is one line:

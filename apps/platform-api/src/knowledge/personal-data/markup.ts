@@ -44,6 +44,8 @@ export interface MarkupProfile {
   span: { attribute?: string; tag?: string }
   /** Whether an edited text tag needs `xml:space="preserve"` to keep its outer spaces. */
   preserveSpaces: boolean
+  /** Whether a line end in a text is a space, so that a value may go over it. */
+  wrapped: boolean
 }
 
 const set = (...names: string[]) => new Set(names)
@@ -61,6 +63,7 @@ export const WORD: MarkupProfile = {
   ignoreCase: false,
   span: { tag: 'w:gridSpan' },
   preserveSpaces: true,
+  wrapped: false,
 }
 
 export const SLIDE: MarkupProfile = {
@@ -76,6 +79,7 @@ export const SLIDE: MarkupProfile = {
   ignoreCase: false,
   span: { attribute: 'gridSpan' },
   preserveSpaces: false,
+  wrapped: false,
 }
 
 export const HTML: MarkupProfile = {
@@ -94,6 +98,7 @@ export const HTML: MarkupProfile = {
   ignoreCase: true,
   span: { attribute: 'colspan' },
   preserveSpaces: false,
+  wrapped: true,
 }
 
 // ── entities ────────────────────────────────────────────────────────────────
@@ -384,16 +389,16 @@ export function scanMarkup(markup: string, profile: MarkupProfile, findings: Fin
   for (const p of page.paragraphs) {
     if (inColumns.has(p)) continue
     const [now, before] = viewsOf(p)
-    for (const hit of findInText(joined(now!))) findings.addValue(hit.kind, () => null)
+    for (const hit of findInText(joined(now!), profile)) findings.addValue(hit.kind, () => null)
     // of the text before the changes, only what is not in the text now
-    if (before) for (const hit of hitsIn(before)) if (hit.pieces.some((x) => x.change === 'gone')) findings.addValue(hit.kind, () => null)
+    if (before) for (const hit of hitsIn(before, profile)) if (hit.pieces.some((x) => x.change === 'gone')) findings.addValue(hit.kind, () => null)
   }
   return page.tables.length
 }
 
 /** The values in the text of `pieces`, each with the pieces it stands in. */
-function hitsIn(pieces: readonly Piece[]): Array<{ kind: PersonalDataKind; pieces: Piece[] }> {
-  return findInText(joined(pieces)).map((h) => {
+function hitsIn(pieces: readonly Piece[], profile: MarkupProfile): Array<{ kind: PersonalDataKind; pieces: Piece[] }> {
+  return findInText(joined(pieces), profile).map((h) => {
     let at = 0
     return {
       kind: h.kind,
@@ -477,7 +482,7 @@ export function hideInMarkup(markup: string, profile: MarkupProfile, choice: Hid
       // what the first text lost, the second one does not hold any more
       const pieces = view.map((piece) => ({ ...piece, text: next.get(piece) ?? piece.text }))
       const all = joined(pieces)
-      const hits = findInText(all).filter((h) => choice.kinds.has(h.kind))
+      const hits = findInText(all, profile).filter((h) => choice.kinds.has(h.kind))
       if (hits.length === 0) continue
       let from = 0
       pieces.forEach((piece, i) => {

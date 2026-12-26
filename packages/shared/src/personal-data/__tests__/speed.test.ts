@@ -32,6 +32,10 @@ const PIECES: Readonly<Record<string, string>> = {
   delimiters: ',;',
   spaces: ' ',
   'line ends': '\n',
+  'numbers over line ends': 'tel 4006 7346\n9252 3202 ',
+  'blanks around line ends': `a1${' '.repeat(50)}\n${' '.repeat(50)}`,
+  'plus over line ends': '+43\n',
+  'born over line ends': 'born on\n3 May\n',
   headings: '# ',
 };
 

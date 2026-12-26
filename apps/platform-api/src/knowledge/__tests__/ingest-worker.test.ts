@@ -21,6 +21,8 @@ import { residentBytes } from '../converter-process.ts'
 import { ExtractError, processExtractor } from '../extractor.ts'
 import { KNOWLEDGE_CONVERTER_VERSION } from '../reading-report.ts'
 import { FIXTURE_TYPES, notesOf } from './fixture-types.ts'
+import { pdfFile } from './pdf-file.ts'
+import { box, powerPointFile } from './powerpoint-file.ts'
 
 const FIXTURES = join(import.meta.dir, 'fixtures')
 const CONVERTERS = join(import.meta.dir, 'converters')
@@ -42,6 +44,22 @@ const gone = async (pid: number) => {
   for (let i = 0; i < 40 && (await residentBytes(pid)) !== null; i++) await Bun.sleep(25)
   return (await residentBytes(pid)) === null
 }
+
+describe('personal data that is broken over a line end', () => {
+  const found = async (file: Uint8Array, type: string) => Object.fromEntries(((await extractor().extract(file, type)).personalData ?? []).map((f) => [f.kind, f.count]))
+
+  test('is found in a PDF, whose lines end where the page is full', async () => {
+    const pdf = pdfFile([{ lines: ['Mrs Berg called again from +43', '660 1234567 and asked where the refund', 'for the card 4006 7346 9252', '3202 is. She was born on', '3 May 1980.'] }])
+    expect(await found(pdf, 'application/pdf')).toEqual({ phone: 1, birth_date: 1, card: 1 })
+  })
+
+  test('is none in two paragraphs of a text box, where nothing could hide it', async () => {
+    const slides = powerPointFile({ slides: [{ shapes: [box(null, ['Mrs Berg called from +43', '660 1234567 pieces'])] }] })
+    const { markdown, personalData } = await extractor().extract(slides, 'application/vnd.openxmlformats-officedocument.presentationml.presentation')
+    expect(markdown).toContain('+43')
+    expect(personalData).toEqual([])
+  })
+})
 
 describe('each fixture type converts', () => {
   for (const f of FIXTURE_TYPES) {

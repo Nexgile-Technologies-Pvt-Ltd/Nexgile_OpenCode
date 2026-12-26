@@ -69,7 +69,16 @@ export class FindingList {
   }
 }
 
-export function scanPersonalData(text: string, options: { format?: PersonalDataFormat } = {}): PersonalDataScan {
+export interface PersonalDataScanOptions {
+  format?: PersonalDataFormat;
+  /**
+   * Whether a value that is broken over a line end counts (`+43` and `660 1234567` on the next line): yes, unless it is a CSV file.
+   * `false` for lines that are texts of their own.
+   */
+  wrapped?: boolean;
+}
+
+export function scanPersonalData(text: string, options: PersonalDataScanOptions = {}): PersonalDataScan {
   const tables: TextTable[] = options.format === 'csv' ? [csvTable(text)] : markdownTables(text);
   const findings = new FindingList();
   const inColumns: PersonalDataPlace[] = [];
@@ -105,7 +114,8 @@ export function scanPersonalData(text: string, options: { format?: PersonalDataF
     }
     return line;
   };
-  for (const hit of findInText(options.format === 'csv' ? cellsApart(text, tables[0]!) : text)) {
+  const hits = options.format === 'csv' ? findInText(cellsApart(text, tables[0]!)) : findInText(text, { wrapped: options.wrapped ?? true });
+  for (const hit of hits) {
     if (hit.kind === 'card' && codes.get(hit.start) === hit.end) continue;
     while (next < inColumns.length && inColumns[next]!.end <= hit.start) places.push(inColumns[next++]!);
     // a value inside a judged cell is that cell's
@@ -118,6 +128,6 @@ export function scanPersonalData(text: string, options: { format?: PersonalDataF
 }
 
 /** The findings alone: kinds, counts and places, never a value. */
-export function findPersonalData(text: string, options: { format?: PersonalDataFormat } = {}): PersonalDataFinding[] {
+export function findPersonalData(text: string, options: PersonalDataScanOptions = {}): PersonalDataFinding[] {
   return scanPersonalData(text, options).findings;
 }

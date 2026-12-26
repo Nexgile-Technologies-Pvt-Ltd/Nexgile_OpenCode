@@ -362,7 +362,7 @@ function personalOf(words: readonly string[]): Set<number> {
   const text = words.join('\n')
   let word = 0
   let end = words[0]?.length ?? 0
-  for (const place of scanPersonalData(text).places) {
+  for (const place of scanPersonalData(text, { wrapped: false }).places) {
     while (end < place.start) end += 1 + words[++word]!.length
     bad.add(word)
   }

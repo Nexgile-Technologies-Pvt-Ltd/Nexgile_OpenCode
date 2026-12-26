@@ -110,7 +110,7 @@ export function judgeFile(table: Pick<ReadTable, 'columns' | 'rows'>, policy: Pe
     const found = new Map<number, string>()
     const text = rows.map((row) => row.cells[column]!).join('\n')
     // the whole column at once first: most hold nothing
-    const mayHold = { secrets: redactSecretsInText(text) !== text, personal: kinds.length > 0 && findPersonalData(text).length > 0 }
+    const mayHold = { secrets: redactSecretsInText(text) !== text, personal: kinds.length > 0 && findPersonalData(text, { wrapped: false }).length > 0 }
     const looked: readonly PersonalDataKind[] = codes.has(column) ? kinds.filter((kind) => kind !== 'card') : kinds
     rows.forEach((row, index) => {
       const cell = row.cells[column]!
