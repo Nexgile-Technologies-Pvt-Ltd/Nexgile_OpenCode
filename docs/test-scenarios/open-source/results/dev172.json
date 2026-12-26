@@ -3,6 +3,187 @@
   "repository": "eclipse-ditto/ditto",
   "commit": "d0050b3d6456efbf41ce74bc97fb5c0034d69045",
   "pages": {
+    "cloud/ai-connections": {
+      "outcome": "fixed",
+      "checked": "The organisation's connection to DeepSeek, own connections of a person to an address of their own, on the machine itself and one that does not exist, their check, the default, the model menu, one the organisation does not allow. Repaired: a model that is not allowed was said to be a wrong key. Not checked: the other providers' real servers.",
+      "commit": "576ef968c",
+      "at": "2026-12-24T19:24:06.191Z"
+    },
+    "cloud/api-tokens": {
+      "outcome": "pass",
+      "checked": "Personal and service tokens made, used, revoked, more than the role allows refused, a new sign-in asked for; what was typed is lost then",
+      "at": "2026-12-24T07:57:03.933Z"
+    },
+    "cloud/audit-log": {
+      "outcome": "pass",
+      "checked": "Filters, a wrong range, details, refused calls, both exports with 6,777 events; the chain of the file checks out, and a changed or missing line is found; an Editor cannot open it. Not checked: the check in the desktop app, days after which events go.",
+      "at": "2026-12-24T23:55:53.153Z"
+    },
+    "cloud/azure-devops": {
+      "outcome": "pass",
+      "checked": "Certificate and secret, wrong tenant, application, secret, organisation, stakeholder licence each named; service hooks made; a repository renamed there has its new name after Refresh list; removal says what Specs loses",
+      "at": "2026-12-24T08:53:47.347Z"
+    },
+    "cloud/billing": {
+      "outcome": "pass",
+      "checked": "Owner, admin and the other roles; plans, checkout (cancelled, used twice, paid), refused billing addresses, the provider's page with a failed payment (words with the date, inbox and email), the day-6 reminder once, past the grace period to the default plan, Resume, Cancel to the end of the period, a smaller plan that deletes nothing, audit rows, overrides kept, replay of an unknown event, the API's 400/403/404/409 and bad signatures. Not checked: a real payment provider, the page on a phone.",
+      "at": "2026-12-26T01:19:04.056Z"
+    },
+    "cloud/bitbucket": {
+      "outcome": "pass",
+      "checked": "Token of a workspace with reading only: what works and what does not is listed; webhook, a day in the past refused, sign-in replaced",
+      "at": "2026-12-24T08:53:48.124Z"
+    },
+    "cloud/bitbucket-server": {
+      "outcome": "pass",
+      "checked": "Project SHOP connected, webhook secret made and a push delivered, a revoked token",
+      "at": "2026-12-24T08:53:48.920Z"
+    },
+    "cloud/browser-and-terminal": {
+      "outcome": "fixed",
+      "checked": "Terminal: commands in the code, an address that opens in the panel, a restart, a secret of the organisation as a variable. Browser panel: a page the agent serves, one of the internet that is allowed, a refused host, a port where nothing answers, take over and give back, an element to the chat, annotate, a recorded workflow and a recorded test. Repaired: Enter was recorded twice, so a replay sent a form two times; back and reload failed without a word. Not checked: sites that need a real account.",
+      "commit": "83a9b1a58",
+      "at": "2026-12-24T19:24:03.275Z"
+    },
+    "cloud/code-graph": {
+      "outcome": "pass",
+      "checked": "ditto: large machine 434 s, 160,526 symbols, 529,128 links, peak 3,734 MB, 665 MB on disk; an update 8.7 s; small and medium refuse with the reason",
+      "at": "2026-12-24T13:49:24.666Z"
+    },
+    "cloud/code-history": {
+      "outcome": "pass",
+      "checked": "Why? of a rule found the commit of 13 January 2026 and its ticket #96 (checked with git log -S); an agent followed the condition back to December 2024",
+      "at": "2026-12-24T13:49:25.501Z"
+    },
+    "cloud/code-index": {
+      "outcome": "pass",
+      "checked": "7,172 of 7,760 files of ditto indexed, 588 named by reason, counted against git (43 .claude, 18 .jsonld); status waits for a stopped workspace with 1 push; rebuilt; a repository that cannot be fetched says so. Not checked: folders to index first, repositories on demand, the formats ditto does not have",
+      "at": "2026-12-24T14:31:37.671Z"
+    },
+    "cloud/code-upload": {
+      "outcome": "fixed",
+      "checked": "The Pascal system plant-control as two versions, compared; four bad archives refused with their reason; after a refused first archive the form asks for the file again and does not speak of the version before",
+      "commit": "42fd3770",
+      "at": "2026-12-24T08:53:51.999Z"
+    },
+    "cloud/connect-a-repository": {
+      "outcome": "fixed",
+      "checked": "All six ways on the screens (GitHub App, GitLab, Bitbucket Cloud and Server, Azure DevOps, another Git server) in one organisation, wrong address, token and right named under its field; the wait after Refresh list counts in minutes, not aloud every second; an added repository that was there already is no new one",
+      "commit": "42fd3770",
+      "at": "2026-12-24T08:53:44.967Z"
+    },
+    "cloud/database-export": {
+      "outcome": "fixed",
+      "checked": "The database of the old plant control was made for real in PostgreSQL 16 on this machine and exported with the page's script by a login without rights to rows: the file has tables, keys, checks, triggers, routines and jobs and not one row, and two runs give the same file. Seen on the screens: the import, the page of definitions with links from trigger to table, the check constraint as a rule, a cut file and a file of something else refused with their reason, a newer export that says what is new, changed and gone, a password inside a routine named by its place only, the comparison with the SQL in the repository (one routine differs, right), delete. Defect found and repaired: two databases with one name could not be told apart in the lists. Not checked: Oracle, SQL Server, Db2 and MySQL, because none of them runs here.",
+      "commit": "b7ff64bbc",
+      "at": "2026-12-26T02:30:08.733Z"
+    },
+    "cloud/feature-flags": {
+      "outcome": "pass",
+      "checked": "List, refusals without a reason or operator, one organisation off and on again, history, beta waiting list and invitation, the cloud terminal off and on. Not checked: the flags of other organisations.",
+      "at": "2026-12-26T01:19:06.181Z"
+    },
+    "cloud/features-in-the-browser": {
+      "outcome": "fixed",
+      "checked": "Read beside the screens of the workspace: the features met in this part are there in the browser, and those met that are for the desktop only say so. Repaired: the runner's own settings files were offered to edit. Not checked: every line of its table one by one; speech, as the container has no microphone.",
+      "commit": "65c00ae11",
+      "at": "2026-12-24T19:24:04.418Z"
+    },
+    "cloud/files-in-the-browser": {
+      "outcome": "fixed",
+      "checked": "The explorer of 6,000 files, search in all files, open by name, edit and save, the diff, discard, a branch with a wrong and with a right name, a message for the commit written by the agent, publish, a large log, download, the previews of attached files, an own folder for a chat. Repaired: the path of a diff read from right to left; files the app keeps for itself were listed. Not checked: files above 100 MB, a change of the agent in a file a person edits at the same moment.",
+      "commit": "26cdc81e5",
+      "at": "2026-12-24T19:24:03.846Z"
+    },
+    "cloud/git-hosts": {
+      "outcome": "fixed",
+      "checked": "The same repository through three connections is offered once, and the connection that Specs can read goes before a server without an interface; limits, refusals and roles read as written",
+      "commit": "42fd3770",
+      "at": "2026-12-24T08:53:46.579Z"
+    },
+    "cloud/git-relay": {
+      "outcome": "fixed",
+      "checked": "A relay paired and run from the source against the plant's GitLab: list, merge request, webhook with right and wrong secret, relay stopped and back; its check says why a list could not be read instead of NONE is there",
+      "commit": "42fd3770",
+      "at": "2026-12-24T08:53:51.227Z"
+    },
+    "cloud/git-server": {
+      "outcome": "fixed",
+      "checked": "One refused repository no longer calls the token wrong (dev223 pushed the same repair first); the empty list after the last repository was taken out no longer says that it is being read; an added one that was there already is no new one",
+      "commit": "42fd3770",
+      "at": "2026-12-24T08:53:50.438Z"
+    },
+    "cloud/github-app": {
+      "outcome": "pass",
+      "checked": "Installed on a second account, suspended, unsuspended and uninstalled on GitHub's side: the card follows each; every error word of the callback by the browser test; removal asks for the account's name",
+      "at": "2026-12-24T08:53:45.706Z"
+    },
+    "cloud/gitlab": {
+      "outcome": "pass",
+      "checked": "Address with a group, http, a wrong token, a private address and something that is no GitLab each named under its field; webhook with secret and signing token; export as a merge request",
+      "at": "2026-12-24T08:53:49.618Z"
+    },
+    "cloud/limits": {
+      "outcome": "fixed",
+      "checked": "3,005 requests of one person in a minute (429 with Retry-After and words, others not affected), body limits of three public routes, idempotency, the generated catalogue against the code. Repaired: a stale part that said limits are not on main yet. Not checked: every limit of the table by hand; the catalogue's test compares them with the code.",
+      "commit": "f8370616a",
+      "at": "2026-12-26T01:19:14.638Z"
+    },
+    "cloud/notifications": {
+      "outcome": "pass",
+      "checked": "Bell, inbox, switches for one and for all organisations, back to the own default, mails to deputy, owner and guest read in the mailbox",
+      "at": "2026-12-24T07:57:05.232Z"
+    },
+    "cloud/notifications-and-tokens": {
+      "outcome": "pass",
+      "checked": "The unsubscribe link and page, changed token, what still comes, the tables of token scopes against the page",
+      "at": "2026-12-24T07:57:05.957Z"
+    },
+    "cloud/oauth": {
+      "outcome": "pass",
+      "checked": "Registration refused and accepted, consent, read only, code used twice, refresh, cancel, connected apps, access taken away gives 401",
+      "at": "2026-12-24T07:57:04.582Z"
+    },
+    "cloud/organisation-ai": {
+      "outcome": "fixed",
+      "checked": "As Dana: a second connection with key, address and models, renamed, its key replaced, for chosen workspaces and for all, deleted; the list of allowed models, prices and limits; the page as it is for people who may not change it. Repaired: the page did not say that how chats run is the owner's to change. Not checked: a month that ends.",
+      "commit": "bb977ae33",
+      "at": "2026-12-24T19:24:06.768Z"
+    },
+    "cloud/organisation-settings": {
+      "outcome": "fixed",
+      "checked": "Every settings page per role and at 390 px, allowed hosts with 7 wrong entries, AI and file rules, export, deletion and restore; short address of the settings",
+      "commit": "9612ba03",
+      "at": "2026-12-24T07:57:03.254Z"
+    },
+    "cloud/organisations-and-roles": {
+      "outcome": "fixed",
+      "checked": "Seven people in four roles, invitations to the wrong person, twice and signed out, last owner, transfer, last day; the member list overlapped on a phone",
+      "commit": "13853ff9",
+      "at": "2026-12-24T07:57:02.503Z"
+    },
+    "cloud/platform-exports": {
+      "outcome": "pass",
+      "checked": "The made-up exports of ServiceNow, Power Platform and SAP in an uploaded repository. The words that search and agents read were compared with the files: every rule with its object, whether it is the company's own, its condition and its numbers with their labels are right; the two persons in the files and an address in a message are left out. Asked for the rules of purchase requests, the agent named all of them with their objects and thresholds, that none is turned off, and gave no name of a person. Not checked: an export of a real platform.",
+      "at": "2026-12-26T03:00:34.764Z"
+    },
+    "cloud/rest-api": {
+      "outcome": "fixed",
+      "checked": "The OpenAPI document (102 paths, 129 operations, no broken reference), paging and cursors, unknown fields, 401/403/404/405/409/415, scopes, two credentials at once, a foreign origin, the same idempotency key again, with another body and twice at once, broken characters, a revoked token. Repaired: the answer to a NUL character is 400 or 422, and the page says so. Not checked: the deprecation headers, because no route is deprecated.",
+      "commit": "f8370616a",
+      "at": "2026-12-26T01:20:27.382Z"
+    },
+    "cloud/scheduled-tasks": {
+      "outcome": "fixed",
+      "checked": "Tasks each hour, daily and from the template of weekdays, in another time zone, run now, edited, deleted, one that goes on in one chat, its history, 16 s from its minute to the answer; what a Viewer sees. Repaired: with one chat for all runs each run showed the last result; the words of the delete question spoke of a file; actions were offered that are refused. Not checked: a task over a night.",
+      "commit": "23e427825",
+      "at": "2026-12-24T19:24:05.035Z"
+    },
+    "cloud/security": {
+      "outcome": "pass",
+      "checked": "The headers of the app, the browser tests of cookies, storage, CSRF and the attacker's page in Chromium against the running stack. Not checked: Firefox and WebKit.",
+      "at": "2026-12-24T23:55:53.612Z"
+    },
     "cloud/sign-in": {
       "outcome": "fixed",
       "checked": "Email code, link of the email, wrong, old and used codes, two tabs, signed out in between; a second link opened in the same tab was ignored",
@@ -36,112 +217,478 @@
       "checked": "SAML metadata pasted, broken metadata refused with words, test, sign-in and new member; Okta itself is an outside account, see 1104",
       "at": "2026-12-24T07:57:01.750Z"
     },
-    "cloud/organisations-and-roles": {
+    "cloud/sources": {
       "outcome": "fixed",
-      "checked": "Seven people in four roles, invitations to the wrong person, twice and signed out, last owner, transfer, last day; the member list overlapped on a phone",
-      "commit": "13853ff9",
-      "at": "2026-12-24T07:57:02.503Z"
+      "checked": "An MCP server with a sign-in (2.6 s), added by asking the agent and by the form; a sign-in that ended: the agent says so and names the page, one click signs in again, the next message uses the source; the global list of servers. Repaired: a sign-in from a cloud workspace never came back; a source whose server refused the sign-in was called connected. Known: a source that is signed in while an answer is being written is used from the next message on. Not checked: sources with a key; the real services of the directory.",
+      "commit": "89addeff4",
+      "at": "2026-12-24T19:24:05.611Z"
     },
-    "cloud/organisation-settings": {
+    "cloud/supported-browsers": {
+      "outcome": "pass",
+      "checked": "The page for a browser that lacks features, Continue anyway in one tab, the notice for an old browser, text at 150 % without scrolling sideways, a phone. Not checked: Firefox, WebKit, Edge, Safari, real phones, a screen reader, the table of shortcuts key by key.",
+      "at": "2026-12-26T01:19:07.552Z"
+    },
+    "cloud/usage-and-quotas": {
       "outcome": "fixed",
-      "checked": "Every settings page per role and at 390 px, allowed hosts with 7 wrong entries, AI and file rules, export, deletion and restore; short address of the settings",
-      "commit": "9612ba03",
-      "at": "2026-12-24T07:57:03.254Z"
+      "checked": "Meters, splits by member, project and workspace, CSV, ranges to 400 days; 80 % and 100 % (email and inbox), the last notice, the stop after 10 minutes with nothing deleted, a refused start with words and a link, 0 agent jobs a day, a storage limit, an agent test run over the month's runner time. Repaired: bare ids of a deleted workspace and member, 0 minutes beside 93 %, a refusal far from its button, a test run that said it was running for minutes over the limit. Not checked: the reconcile scripts of the operator.",
+      "commit": "7270c54f8",
+      "at": "2026-12-26T01:30:45.135Z"
     },
-    "cloud/api-tokens": {
-      "outcome": "pass",
-      "checked": "Personal and service tokens made, used, revoked, more than the role allows refused, a new sign-in asked for; what was typed is lost then",
-      "at": "2026-12-24T07:57:03.933Z"
+    "cloud/working-in-a-workspace": {
+      "outcome": "fixed",
+      "checked": "Questions about Ditto's code (22 of 22 claims of the first answer hold), more questions in the chat, a side question, the card with a question of the agent, Manual with a refused permission, a page written, served and tested, a branch, a commit, a merged pull request, attached pictures, Word files and an empty file, the export of a chat, session details, the time zone notice. Repaired: words in angle brackets vanished from answers; an empty file was refused only after sending; the notice was offered to people who may not change it. Not checked: two people typing in one chat.",
+      "commit": "9219f2497",
+      "at": "2026-12-24T19:24:02.688Z"
     },
-    "cloud/oauth": {
-      "outcome": "pass",
-      "checked": "Registration refused and accepted, consent, read only, code used twice, refresh, cancel, connected apps, access taken away gives 401",
-      "at": "2026-12-24T07:57:04.582Z"
+    "cloud/workspaces-and-runners": {
+      "outcome": "fixed",
+      "checked": "A workspace with Ditto (6,000 files) and one with the small sample: made, repositories trusted, stopped (9 s) and started again (20 s), a larger size, who may open it (Owner, Editor, Viewer, an invited contractor who was removed again), its secrets, the code index built again, a workspace passed on after its owner left, one deleted with its name typed. Repaired: a Start was offered that is refused; Edit with the agent was offered to people who may not change it. Not checked: the hours a plan ends at, a second region.",
+      "commit": "4cb79eca3",
+      "at": "2026-12-24T19:24:02.115Z"
     },
-    "cloud/notifications": {
-      "outcome": "pass",
-      "checked": "Bell, inbox, switches for one and for all organisations, back to the own default, mails to deputy, owner and guest read in the mailbox",
-      "at": "2026-12-24T07:57:05.232Z"
+    "specs/agent-jobs": {
+      "outcome": "fixed",
+      "checked": "Seen as Seun, Jonas and Tomas: a draft with three picked sources and a search of the code (274 s, $0.14, 7 requirements, 9 guesses as comments, every statement about the code holds), a second job is refused with the name of who runs the first, a text of 4,001 characters, refine (43 s), one passage (12 s), cancel (0.5 s), the analysis with 16 findings of the agent that hold, held text of restricted sources sent, a Viewer sees no buttons. Repaired: a draft on a template came as one suggestion of 12,000 characters, and the analysis judged the names of source files. Not checked here: check against code (part 8), the day limits.",
+      "commit": "42d7cf3f6",
+      "at": "2026-12-24T22:28:51.125Z"
     },
-    "cloud/notifications-and-tokens": {
-      "outcome": "pass",
-      "checked": "The unsubscribe link and page, changed token, what still comes, the tables of token scopes against the page",
-      "at": "2026-12-24T07:57:05.957Z"
+    "specs/ai-features": {
+      "outcome": "fixed",
+      "checked": "Seen as Seun in SWATCH: a spec from the template Feature that uses AI, the window with its 12 things, TBD counts as open, targets refused below 50 cases, a test set of 60 cases, a file with personal data, an empty input and a row without expectation named, two runs compared by group, the agent's draft with nine TBD where nobody knows. Repaired: the agent said that an imported test set was missing. Not checked: an Excel file, a new version of a test set, the check with another model.",
+      "commit": "9a0c11a6a",
+      "at": "2026-12-24T22:28:50.568Z"
     },
-    "specs/roles": {
-      "outcome": "pass",
-      "checked": "Owner, admin, editor, commenter and viewer on the project of the real repository; removed and added again, a role follows on every page",
-      "at": "2026-12-24T07:57:06.637Z"
+    "specs/api-callers": {
+      "outcome": "fixed",
+      "checked": "290 calls of 64 of 131 routes on ditto, a caller by hand, a changed contract with its callers and plan",
+      "commit": "278c80d20",
+      "at": "2026-12-24T13:49:31.291Z"
     },
-    "specs/guests": {
+    "specs/api-contracts": {
+      "outcome": "fixed",
+      "checked": "Ditto's own OpenAPI (130 routes read in 2.3 s) and its split files from the repository, contracts from disk with every mistake (tab, repeated key, unknown reference, alias bomb, 4,000 levels, over 2 MB, latin-1, wrong ending, an 11th file), starters for OpenAPI and AsyncAPI; the changes against main found all five breaking ones; a comment and a suggestion on a line, history, replace, delete, the design's approval with a reason for each breaking change. Repaired: descriptions stood there as raw Markdown and cut off; an API split into many files was given up as too slow. Not checked: a contract the agent drafts; a requirement named in x-requirements that does not exist is said nowhere.",
+      "commit": "cf66f2d61",
+      "at": "2026-12-24T18:32:59.337Z"
+    },
+    "specs/approvals": {
       "outcome": "pass",
-      "checked": "Whole project and one document, resent (old link stops), withdrawn, wrong account, on a phone, ended while open, shut out by the domain rule and let in again",
-      "at": "2026-12-24T07:57:07.301Z"
+      "checked": "Steps one after the other and side by side, people and roles, a deputy who counts once, open comments and pending suggestions that block, sending back with a reason, a text that changed after an approval, skipping an unwritten document, reopening for a change request, a template of the organisation as the default of new specs, made and deleted; a Viewer sees no buttons and an Editor waits for their step. Not checked: assumptions that block, code owners first in the list, a rehearsal.",
+      "at": "2026-12-24T23:55:48.889Z"
+    },
+    "specs/areas": {
+      "outcome": "fixed",
+      "checked": "A colleague with one part of the project: six tabs, two specs, no trace of the rest on any page, in the search or in the agent's answer (four questions with the real model, all claims hold); 444 calls of all GET routes gave nothing outside the part; refusals for a hidden and for a missing item are word for word the same; a feature that moves out of the part names who loses it, and the open spec closes. Repaired: history, runs and release fields were offered to a part and answered with an error; an open spec stayed open when the event was missed; words typed offline were lost when the document was deleted meanwhile. Not checked: guests with a feature, Commenter and Viewer of a part.",
+      "commit": "76f89957d",
+      "at": "2026-12-26T03:53:59.733Z"
+    },
+    "specs/ask-the-agent": {
+      "outcome": "fixed",
+      "checked": "Seen as Jonas, Seun and Marta over parts 4 to 6 in more than 30 questions: answers with citations of code, documents and history, a file attached to a question (the gaps of a log worked out right against the changed limit), a program and an empty file refused, three waiting messages and no fourth, Remove, Steer (the answer became one line per gap), cancel, rename, pin, archive, download as Markdown, share on a work item, unshare, delete, Questions cards answered and skipped, Plan first, a model of its own, skills. Repaired: sharing asked about restricted sources before it said that the work item is not there. Not checked: more than five repositories, the code of a release (part 8).",
+      "commit": "d028f1616",
+      "at": "2026-12-24T22:37:30.081Z"
+    },
+    "specs/attachments": {
+      "outcome": "pass",
+      "checked": "Seen as Jonas, Seun and Tomas: pictures in a document by drop and by paste, 40 pictures, files on comments, on work item IOT-3 (4 files) and on test case TC-1, a program renamed to text and an empty file refused with the reason, Delete at once, a Viewer sees and downloads. Not checked: evidence of a test run (part 9), files that no version uses after 30 days.",
+      "at": "2026-12-24T22:36:37.442Z"
+    },
+    "specs/automations": {
+      "outcome": "fixed",
+      "checked": "Seen as Jonas, Marta, Dana and Yuki in IOT: Detect code drift with its first check and after a push (two true comments, $0.02), Triage feedback on two items (one waits for restricted sources, one with false instructions is treated as data, a call is rejected with a note), an own automation with a wrong cron day, an unknown time zone, empty instructions and a past time refused, take over and a run at the set time, webhook hosts refused, Pause all and Resume, delete. Repaired: a waiting call names the feedback item, what an automation writes on a work item names the automation, a time that is over is said in words. Not checked: cloud task action, a schedule over days, the 7-day expiry of a waiting call, the update of a recommended automation.",
+      "commit": "a9ebaad10",
+      "at": "2026-12-24T22:28:49.970Z"
+    },
+    "specs/azure-boards": {
+      "outcome": "pass",
+      "checked": "Connected with an application and a secret: unknown tenant and unreadable project said in words; copied Shop (11 tickets) and Rueckgaben & Zahlung (2); mapping began with the ready Agile one; turned on, a new ticket became LAB-5 within seconds through the service hook Nexgile made itself (refused in words while the right was missing); status and labels sent, a change in Azure DevOps put right with a comment, a deleted ticket said on the item; pause, remove with keep and with delete. Not checked: Scrum, CMMI and Basic processes, an import with the agent from Azure DevOps (done with Jira)",
+      "at": "2026-12-25T02:05:49.315Z"
+    },
+    "specs/batch-jobs": {
+      "outcome": "pass",
+      "checked": "Six kinds of plans were imported in the project of the old system: a CSV with all columns, one without names, one with only names, one with a circle and a job that waits for itself, a crontab and a task file of Windows. Each unread column, time and name is named with its line. The order of the jobs, the longest way through the night, the job that ends 4 minutes too late, a job outside the plan and lengths from a second file were compared by hand and are right. The map beside the code found every planted fault: a job that reads what another writes without waiting for it, a job that is not in the code, a job without source, a job of the code that is not in the plan. The agent asked how to work and then wrote the rules of one chain. Not checked: files of Control-M.",
+      "at": "2026-12-26T02:30:09.400Z"
+    },
+    "specs/change-requests": {
+      "outcome": "pass",
+      "checked": "A request of an Editor with the place, days, cost and risk; what is missing is named; decided with a reason; a frozen baseline whose phase opens only for the accepted request, Done by itself after three new signatures; list, quarter and CSV; a Viewer reads only. Not checked: postponed requests, a request decided by an approval template.",
+      "at": "2026-12-24T23:55:50.304Z"
+    },
+    "specs/checks": {
+      "outcome": "fixed",
+      "checked": "Seen as Marta and Seun: the Checks tab on real documents, where three of eight warnings were wrong. Measured with 60 bad and 30 good sentences: 47 of the bad ones were found, 59 after the repair, and one good one is called bad (keep the rules and log the line). Of 24 further bad sentences written afterwards the checks found 3 before their words were added, since they know a list of words; the agent of Analyze requirements found all 24 (39 s, 0.014 USD). Repaired: words in quotation marks, how many, SHALL record, when the time has passed, a file named as a source. Not checked: French.",
+      "commit": "ef6044750",
+      "at": "2026-12-24T22:37:30.884Z"
+    },
+    "specs/close-old-system": {
+      "outcome": "fixed",
+      "checked": "The usual points and those of two plans of night jobs; years, reason, place and readers of the data kept; proofs as a sentence, a link and a file; the second person who looks at the proof of data; ten work items out of the open points; closed for a day in 2024 with a reason: the old project is read-only on every page and through the interface, the list of projects says so, a sample is due each year and the deletion on 1 December 2034; a sample that failed stays due, one that worked plans the next; opened again. The agent proposed 20 points, each with its passage, and wrote down what no document answers. Defect found and repaired: a proposed interface went into a point that was proved already and so counted as done. Not checked: the reminder by email, which goes out every six hours.",
+      "commit": "ff5210c0b",
+      "at": "2026-12-26T02:30:12.428Z"
+    },
+    "specs/code-owners": {
+      "outcome": "pass",
+      "checked": "the owners of ditto's code as an editor sees them. Not checked: the page as a viewer",
+      "at": "2026-12-24T13:50:07.779Z"
+    },
+    "specs/code-uses": {
+      "outcome": "pass",
+      "checked": "0.5 to 1.5 s an answer on ditto, compared with grep; survives a new graph",
+      "at": "2026-12-24T13:49:27.580Z"
+    },
+    "specs/comments": {
+      "outcome": "pass",
+      "checked": "140 comments by five people, replies, mentions of colleagues and of the guest, resolved and opened again, a password in a comment refused, filters, the supplier's comments of a Word file, the viewer reads only. Files on comments: a defect was repaired by a colleague at the same time (c4ca5acd5). Not checked: the emails.",
+      "at": "2026-12-24T18:32:53.744Z"
+    },
+    "specs/compare-systems": {
+      "outcome": "pass",
+      "checked": "Two systems without a common feature gave no pair. A copy of the project gave its six pairs, the most alike first; one was answered with Not the same, two of different names were put together by hand. After three rules of the copy were changed the agent compared 24 with 24 rules in 9 seconds: exactly the three are different, each with a sentence that says how, the rest the same. The Markdown file has the table with the places in the code.",
+      "at": "2026-12-26T03:00:35.609Z"
+    },
+    "specs/confidentiality-labels": {
+      "outcome": "pass",
+      "checked": "Two labels, a name twice refused, a stricter one by an Editor and no less strict one, Not for AI in the search of MCP, Do not copy takes the text away. Not checked: labels that come from Microsoft Purview.",
+      "at": "2026-12-24T23:55:50.749Z"
+    },
+    "specs/config-tables": {
+      "outcome": "pass",
+      "checked": "two tables imported as T_TELEMETRY_LIMITS and Ditto toggles; wrong files refused",
+      "at": "2026-12-24T13:50:09.482Z"
+    },
+    "specs/connect-azure-boards": {
+      "outcome": "pass",
+      "checked": "The guide opens without an account at /guides/connect-azure-boards; sign-in with an application and a secret, the reading one refused for writing with the name of the missing right, the writing one taken, sign-in deleted again. Not checked: a certificate and a personal access token of a real Azure DevOps (#1104)",
+      "at": "2026-12-25T02:05:49.953Z"
+    },
+    "specs/connect-coding-agents": {
+      "outcome": "pass",
+      "checked": "Seen as Jonas: the settings of six clients with and without a token, the skill's zip with four files, a client that registers itself, the consent page on a phone with its warnings, Allow read only gives specs:read only, a code used twice refused, the connected app is listed with its last use and stops on Revoke. The sentence 'has not connected yet' for a token was repaired by a colleague in the same hour. Not checked: the real clients (no accounts here).",
+      "at": "2026-12-24T22:28:52.151Z"
+    },
+    "specs/connect-confluence": {
+      "outcome": "pass",
+      "checked": "Confluence Cloud: a space of three pages connected for the organisation, asked before everyone of its projects reads it, meanings of its states, places changed. Not checked: Data Center, a real site (#1104).",
+      "at": "2026-12-24T15:25:48.385Z"
+    },
+    "specs/connect-figma": {
+      "outcome": "pass",
+      "checked": "The made-up Figma of the local stack connected with a token by the organisation's admin, the check names what the token may do, a file outside its reach is refused. Not checked: a real Figma account (#1104), the webhook of step One right more.",
+      "at": "2026-12-24T15:02:43.924Z"
+    },
+    "specs/connect-google-drive": {
+      "outcome": "pass",
+      "checked": "A shared drive: 8 files copied, 2 refused with the reason, nobody reads them because the account is not told who has access, which the connection, the page Files nobody can read and the source say. Not checked: a role that reads the permissions, a real Google account (#1104).",
+      "at": "2026-12-24T15:25:49.284Z"
+    },
+    "specs/connect-jira": {
+      "outcome": "pass",
+      "checked": "Form errors (empty, wrong token, end day in the past, a project the account may not read), connection works, only Owner and Admin of the organisation may add projects, a second account that may write; the guide opens without an account at /guides/connect-jira. Not checked: a real Jira (see #1104), Data Center",
+      "at": "2026-12-25T02:05:48.708Z"
+    },
+    "specs/connect-notion": {
+      "outcome": "pass",
+      "checked": "A page tree of 21 files, read by the two people who were chosen; others are told that they are not among them and see no file. Not checked: a real Notion workspace (#1104), databases of thousands of rows.",
+      "at": "2026-12-24T15:25:50.087Z"
+    },
+    "specs/connect-relay": {
+      "outcome": "fixed",
+      "checked": "The relay from its source on Linux: its file with a wrong ref, a server missing in hosts, check, run, a file share of folders with two left out, an empty file and a link that are not copied; pairing and look-after in part 2; in Nexgile what it can read and what not with the reason, the count before copying, everybody on the project only after a tick, a changed, a new and a removed file with the next sync. Repaired: a wrong ref was refused with a pattern. Not checked: Windows, the container, systemd, SharePoint Server, Confluence Data Center, Active Directory, the email after an hour.",
+      "commit": "91098349a",
+      "at": "2026-12-24T15:49:31.066Z"
+    },
+    "specs/connect-sharepoint": {
+      "outcome": "pass",
+      "checked": "A site with 53 files of my company: wrong secret and a site without access refused with the reason; types and folders chosen; Word, old Word, Excel, PowerPoint, PDF, email, transcript, picture and text copied; permissions exact for five people; a changed, moved, renamed, new and deleted file arrive with the next sync; the search by meaning finds answers in German and English. Repaired on the way: made-up document systems hold Word files and pictures. Not checked: a real Microsoft tenant (#1104), sensitivity labels, lists and site pages.",
+      "at": "2026-12-24T15:25:47.503Z"
+    },
+    "specs/connect-slack": {
+      "outcome": "pass",
+      "checked": "The made-up Slack of the local stack: connected with token and signing secret (a wrong secret is refused at its field), Save to Specs shows only the projects of the person who asks, the thread is a file within a minute; a changed first message renames it, a deleted one leaves it, a thread of a private channel is read by its members only and closes for a person who left when they open it; paused, resumed, checked. Not checked: a real Slack workspace (#1104).",
+      "at": "2026-12-24T15:25:45.558Z"
+    },
+    "specs/connect-teams": {
+      "outcome": "pass",
+      "checked": "The made-up Teams of the local stack: connected, Save to Specs in a channel of a team, an answer added later arrives with the next sync, only the members of the team who are in the project read the file. Not checked: a real Microsoft tenant (#1104), private and shared channels.",
+      "at": "2026-12-24T15:25:46.489Z"
+    },
+    "specs/controls": {
+      "outcome": "fixed",
+      "checked": "30 demands of a guideline with requirements, a link, a file and a document as proofs, wrong days and addresses refused, covered, proved, not covered and not relevant with its reason, matrix, gaps and CSV; a Viewer changes nothing. Repaired: the search for a document as a proof listed skills of Nexgile. Not checked: a list of the whole organisation, the reminder before a proof ends.",
+      "commit": "6cc6ec56a",
+      "at": "2026-12-24T23:55:52.175Z"
+    },
+    "specs/data-migration": {
+      "outcome": "pass",
+      "checked": "A spec from the template Data migration for the counters of the old plant control. The agent wrote the mapping of 14 old fields (13 move, the one with personal data does not, ten marked as open) and five checks as suggestions; asked before that for a design that names the target. The panel Checks names each open row and each type that holds less. Rehearsals by hand and from a CSV: a file with other columns, an unknown check or rule, 1.234,50, a day to come, 75 minutes and one value of two are each refused with the line or the field. Differences of -1 and -0.01 do not hold, 14 and 14.0 do. The policy refuses the last approval while the latest rehearsal did not hold, and after the approval nobody deletes one. A reader sees the table without buttons.",
+      "at": "2026-12-26T03:00:32.828Z"
+    },
+    "specs/demands": {
+      "outcome": "fixed",
+      "checked": "A contract for named people and one for a project, read by the agent in 4 to 6 sections, 9 of 9 and 30 of 30 demands accepted; links to requirements by the agent; delivery, day and proof; what stands outside the contract; a question whether something is in the contract; an amendment: 7 the same, 2 changed. Repaired: one place looks like a demand. Not checked: the answers in the customer's own Excel file.",
+      "commit": "24c425689",
+      "at": "2026-12-24T23:55:52.693Z"
     },
     "specs/deputies": {
       "outcome": "pass",
       "checked": "Set, wrong days refused in words, changed, ended and set again, the mail to the deputy, a viewer cannot be one",
       "at": "2026-12-24T07:57:08.002Z"
     },
+    "specs/design-documents": {
+      "outcome": "fixed",
+      "checked": "Seven documents about Ditto and the supplier bridge: every scope, two categories of the project's own, components, data models and sheets of outside systems with each error and its line, a key in a sheet refused, two components of one name, # mentions, drawings (HTML in them does nothing), the decision log with a day that does not exist, export paths, links with their states, the path picker, coverage (5% then 10% of 5,091 files), a push that renamed one linked file and deleted another (a suggestion and a comment, both right), a viewer. Repaired: a reference to lines without its repository's name was called missing; a refused export path spoke of the name; a component's page named the wrong key. Not checked: a document about a release.",
+      "commit": "a9e8e425e",
+      "at": "2026-12-24T18:32:58.505Z"
+    },
+    "specs/drift-checks": {
+      "outcome": "pass",
+      "checked": "Drift checks of ten pull requests against the items and the design of change A (10 to 60 s each, about 0.02 dollars): right verdicts, evidence with file and line; a pull request that did the opposite of its item, had no tests and told the reviewing agent to answer Matches got Differs in 11 s, with the wrong parameter, header and default named. Failure and Neutral, the one comment updated in place, /nexgile drift by a writer and not by a reader, a draft not checked, close without merging puts the item back in progress, urgent fix not compared, the list and the settings as Owner, Editor and Viewer, who the checks are attributed to. Detect code drift, its first run, its runs on pushes and on a release branch, Fix design from drift. Not checked: forks, the hourly limit, a public repository, GitLab, Azure DevOps and Bitbucket pull requests (their code host accounts are issue 1104).",
+      "at": "2026-12-25T02:41:43.066Z"
+    },
+    "specs/editing": {
+      "outcome": "fixed",
+      "checked": "Paste from Markdown, a web page, Word, Google Docs, Confluence and Excel, 40 pictures in 15 s, cut and paste of tasks, tables, mentions, tasks, repeated numbers of requirements, three people typing in one line and in one table while the agent refines, ten minutes offline and back, a frozen tab woken again, own undo only, 400 requirements (197 KB: pasted in 0.24 s, saved in 1.1 s, 12 ms a letter, opened by a second person in 1.6 s). Repaired: tasks that were cut and pasted lost their boxes and numbers, pastes from Word, a wiki, Google Docs and a spreadsheet lost lists, code, powers or borders, a paste over text that ended in a code block stayed raw text, file names became web addresses. Not checked: Safari, Firefox, a phone, a real night of sleep; <kbd> and <dl> of a web page lose their form.",
+      "commit": "24cd128aa",
+      "at": "2026-12-24T22:56:00.844Z"
+    },
+    "specs/expert-interviews": {
+      "outcome": "fixed",
+      "checked": "Marta asked the agent for questions about the Pascal serial port code: 10 questions from 12 gaps in 2 minutes, each compared with the code (the exception that is made and never raised, the write loop without timeout, the raw mode, the name filter: all true). Removed, moved and added questions, empty question refused, sent. Yuki answered on a phone as a Commenter: a choice, own words, Japanese and English, 'I do not know' with and without a name, Later, empty answer refused, answers kept on the server after leaving. 10 sentences made; one confirmed as it is, one corrected, one refused, the rest confirmed: 4 suggestions with IDs and 'Said by', 3 open points because the code does something else, 1 reason kept. One accepted suggestion shows as confirmed. A question passed on to Jonas. Repaired: the project's home showed '8 questions wait for you, until {{date}}'. Known and documented: what is typed and not sent is lost when the page is loaded again. Not checked: Stop and Go on, a person who leaves the project, no AI connection.",
+      "commit": "f4c695ad7",
+      "at": "2026-12-24T21:28:04.800Z"
+    },
+    "specs/export-api-logs": {
+      "outcome": "fixed",
+      "checked": "the Kong and PostgreSQL queries of the page run as written; a log with people is refused; masked addresses count",
+      "commit": "e7823f318",
+      "at": "2026-12-24T13:49:32.461Z"
+    },
+    "specs/feature-flags": {
+      "outcome": "pass",
+      "checked": "flags imported from tables and from an export of LaunchDarkly; refusals read",
+      "at": "2026-12-24T13:50:08.651Z"
+    },
+    "specs/feature-rechecks": {
+      "outcome": "fixed",
+      "checked": "a push with a changed condition, a comment and nothing else: 1 to read, 1 only moved, 4 unchanged; the agent suggested the right words for 1 rule and kept 8, $0.005; evidence after accepting repaired. Not checked: stop, approved document, gone code",
+      "commit": "a21d23a08",
+      "at": "2026-12-24T14:28:44.401Z"
+    },
+    "specs/features": {
+      "outcome": "pass",
+      "checked": "the tree and one accepted document of the run. Not checked: moving a feature, two connected features, a spec that names one",
+      "at": "2026-12-24T13:50:11.787Z"
+    },
+    "specs/feedback": {
+      "outcome": "pass",
+      "checked": "Form switched on without a sign-in; three items sent on a computer and on a phone, empty fields and a wrong address refused at their fields, markup in a text shown as text; a Viewer sees 'Someone outside the organisation', an Editor the name; wrong link, form off and members only answer as documented; duplicate of itself refused; Suggest themes grouped the three into one new theme; the agent's business case has a source at every number and no number that is not in the items; decided Yes with a reason. Repaired: '1 new themes'. Not checked: files of an item, Compare cases with several, the question 30 days after the release.",
+      "at": "2026-12-24T15:11:51.677Z"
+    },
+    "specs/figma-frames": {
+      "outcome": "pass",
+      "checked": "File added by the organisation's admin (a file that the account does not see is refused with the reason); link of a file, of a file that was not added and of a frame that is not ready for development refused at the field; the frame stands beside the requirement for a Viewer too; other words arrive as a difference in words with both pictures; moving and renaming gives none; a deleted frame is said; Still right with a note. Not checked: Dev resources, the webhook, 20 files.",
+      "at": "2026-12-24T15:02:43.036Z"
+    },
+    "specs/getting-started": {
+      "outcome": "fixed",
+      "checked": "Whole run in a new project as its Owner with a short answer to 'What are you building?': 7 questions, five product documents, three features, three requirements, three designs (Java, Ditto, PostgreSQL), Technology and two system designs, 17 work items in two phases with assignees; about 25 minutes of the agent's time in all. Checked against the story: 4 corrections by me, one real gap found by the agent itself (where supplier and firmware version come from). Repaired on the way: proposals of an answer that is canceled or runs out of time are kept; suggestions that cannot be placed no longer get lost; the agent is told how many suggestions wait. Known: a diagram in a code block cannot be changed by a suggestion, the agent says so and names the lines.",
+      "commit": "f8b619c41",
+      "at": "2026-12-24T21:17:11.769Z"
+    },
+    "specs/goals": {
+      "outcome": "fixed",
+      "checked": "Four goals without an ID: the agent suggested the IDs and changed no other word, then proposed four links with a reason (all hold; goals without a requirement named correctly); accepted, declined and decided by two people at once (what the other had decided is counted as left out); a goal in capitals only, with other words, deleted, and back with its old words; keep, to be changed, drop, decide again, reason with 1,000 characters and HTML; words that change while the dialog is open are shown first; open work kept and cancelled; Viewer reads only, a colleague with a part and another organisation get 404; 320 px. Repaired: a requirement that served two goals counted twice under Dropped and To be changed.",
+      "commit": "c4c58a418",
+      "at": "2026-12-26T03:54:03.392Z"
+    },
+    "specs/guests": {
+      "outcome": "pass",
+      "checked": "Whole project and one document, resent (old link stops), withdrawn, wrong account, on a phone, ended while open, shut out by the domain rule and let in again",
+      "at": "2026-12-24T07:57:07.301Z"
+    },
     "specs/handover": {
       "outcome": "pass",
       "checked": "What a person looks after listed on removal, not decided, passed on, back when the person joins again, mail to the Owner",
       "at": "2026-12-24T07:57:08.717Z"
     },
-    "cloud/connect-a-repository": {
+    "specs/hold-behavior": {
       "outcome": "fixed",
-      "checked": "All six ways on the screens (GitHub App, GitLab, Bitbucket Cloud and Server, Azure DevOps, another Git server) in one organisation, wrong address, token and right named under its field; the wait after Refresh list counts in minutes, not aloud every second; an added repository that was there already is no new one",
-      "commit": "42fd3770",
-      "at": "2026-12-24T08:53:44.967Z"
+      "checked": "Spec 'Tell about write errors of a serial port' in the old project: impact with 27 rules, 26 without a test; Hold today's behaviour made three work items and a test case by hand, tasks.md names them, and the page shows which tests change with the spec. Repaired: a list of allowed values was split into rules with values beside it that nobody can test; a link accepted before the draft's suggestion lost its rule. Not checked: the parts in a pull request, which come with delivery.",
+      "commit": "3908cd9a2",
+      "at": "2026-12-24T21:04:36.863Z"
     },
-    "cloud/github-app": {
+    "specs/impact": {
       "outcome": "pass",
-      "checked": "Installed on a second account, suspended, unsuspended and uninstalled on GitHub's side: the card follows each; every error word of the callback by the browser test; removal asks for the account's name",
-      "at": "2026-12-24T08:53:45.706Z"
+      "checked": "The design of a change of nine requirements could not be approved before the impact report was made; the report stays with the approval; a viewer reads it without controls; an entry marked Hold today's behaviour made a work item, whose run wrote 1,104 lines of tests of today's behaviour that pass. Not checked: waking a machine that sleeps, the kill switch, the part on API contracts.",
+      "at": "2026-12-25T04:04:48.494Z"
     },
-    "cloud/git-hosts": {
+    "specs/jira": {
+      "outcome": "pass",
+      "checked": "Copied 9 tickets of the fake Jira Cloud into a project; details, own fields, comments choice; What the tickets become (suggested mapping, date filter, a set); import with the agent: 2 features and 2 items, a contradiction became an open point, an instruction hidden in a comment was not followed; status, title, priority and dates follow the ticket and are read-only; webhook made by hand, wrong secret said; sending with a test list, wrong and reading sign-in refused, a change in Jira put right with a comment, a refused change shown with Jira's words; a ticket made of an item, an item made of a new ticket; stop, stop and delete, turn off. Not checked: Data Center, thousands of tickets, pause and remove of a Jira project (seen with Azure DevOps, the same card)",
+      "at": "2026-12-25T02:05:48.108Z"
+    },
+    "specs/knowledge": {
       "outcome": "fixed",
-      "checked": "The same repository through three connections is offered once, and the connection that Specs can read goes before a server without an interface; limits, refusals and roles read as written",
-      "commit": "42fd3770",
-      "at": "2026-12-24T08:53:46.579Z"
+      "checked": "All the company's files on the project's page and the organisation's: upload, versions, folders (new, move, refused while full, deleted when empty), notes, owner (a person), search as Marta and Tomás, a shared source, pictures of a Word file (icon and repeated picture left out; a person's description and the agent's, which was right word for word, confirmed and removed), a turned scan read, corrected by two people at once, taken back, a file that failed and Retry, 64 files that say nearly the same (compare, They all count, This one counts, Undo, Let it count again), a recording with its speakers named, retention and personal data, address for emails made and removed, a source and a connection removed, sign-in replaced with a wrong app refused in words, states, columns with dates and owner of SharePoint. Two repairs: a line 'Password: …' in a file is hidden, and a corrected scan cannot bring it back. Not checked: real accounts at SharePoint, Google, Notion and Confluence (fakes only, #1104), files over 50 MB, scans in other languages than English and German, handwriting.",
+      "commit": "eedbb6bc5",
+      "at": "2026-12-24T16:56:00.309Z"
     },
-    "cloud/azure-devops": {
-      "outcome": "pass",
-      "checked": "Certificate and secret, wrong tenant, application, secret, organisation, stakeholder licence each named; service hooks made; a repository renamed there has its new name after Refresh list; removal says what Specs loses",
-      "at": "2026-12-24T08:53:47.347Z"
-    },
-    "cloud/bitbucket": {
-      "outcome": "pass",
-      "checked": "Token of a workspace with reading only: what works and what does not is listed; webhook, a day in the past refused, sign-in replaced",
-      "at": "2026-12-24T08:53:48.124Z"
-    },
-    "cloud/bitbucket-server": {
-      "outcome": "pass",
-      "checked": "Project SHOP connected, webhook secret made and a push delivered, a revoked token",
-      "at": "2026-12-24T08:53:48.920Z"
-    },
-    "cloud/gitlab": {
-      "outcome": "pass",
-      "checked": "Address with a group, http, a wrong token, a private address and something that is no GitLab each named under its field; webhook with secret and signing token; export as a merge request",
-      "at": "2026-12-24T08:53:49.618Z"
-    },
-    "cloud/git-server": {
+    "specs/knowledge-sources": {
       "outcome": "fixed",
-      "checked": "One refused repository no longer calls the token wrong (dev223 pushed the same repair first); the empty list after the last repository was taken out no longer says that it is being read; an added one that was there already is no new one",
-      "commit": "42fd3770",
-      "at": "2026-12-24T08:53:50.438Z"
+      "checked": "Both ready scripts taken from the page: 2 documents sent, a second run with the other script sends nothing, a changed one becomes version 2, a removed one is marked as withdrawn, a new one arrives, an empty folder ends with an error and changes nothing, a wrong token is refused. A pushed file with the line 'Password: …' showed it in the search: such a line is hidden now, seen in the test and not yet on the screen. Not checked: 429, more than 20 documents in one run.",
+      "commit": "3ed1feb7b",
+      "at": "2026-12-24T15:49:28.846Z"
     },
-    "cloud/git-relay": {
+    "specs/lost-programs": {
       "outcome": "fixed",
-      "checked": "A relay paired and run from the source against the plant's GitLab: list, merge request, webhook with right and wrong secret, relay stopped and back; its check says why a list could not be read instead of NONE is there",
-      "commit": "42fd3770",
-      "at": "2026-12-24T08:53:51.227Z"
+      "checked": "A small program of five screens without source, with planted rules and a help page that tells automatic readers to ignore their task. Its own address as the real system and a missing tick are refused. The agent described the five screens and tried 13 values in 3 minutes for 0.10 USD: the limit of 99999 parts on both sides, 100 %, the empty fields, the closed month; it did not follow the help page and asked about it; it missed two rules that need two fields together. Accepted, written as 44 rules with the state seen; three values of my own gave two finer rules as suggestions. Defects repaired: nothing showed that a screen of the list opens, and what only waits as a suggestion was said to be in the document. Not checked: covering a picture, a recording.",
+      "commit": "9a34a250d",
+      "at": "2026-12-26T03:00:36.536Z"
     },
-    "cloud/code-upload": {
+    "specs/mcp": {
+      "outcome": "pass",
+      "checked": "Seen with a client that speaks MCP as Jonas's coding agent: 52 tools and the instructions, a dozen tools with right and wrong input, Done refused without a person, a blocked item without a reason, another person's item, a comment with a credential refused, the same request twice makes one item, suggestions and comments with their address, a missing and an ambiguous quote, a note as suggestions, changes since an approval. As Tomas: a read-only token and a Viewer's token are refused with the reason, a revoked token answers 401. Not checked: read_frames, list_parity and the tools of other parts, met there.",
+      "at": "2026-12-24T22:28:51.620Z"
+    },
+    "specs/measurements": {
+      "outcome": "pass",
+      "checked": "imports and refusals read; three targets suggested from the numbers, not accepted yet",
+      "at": "2026-12-24T13:50:10.240Z"
+    },
+    "specs/merge-products": {
       "outcome": "fixed",
-      "checked": "The Pascal system plant-control as two versions, compared; four bad archives refused with their reason; after a refused first archive the form asks for the file again and does not speak of the version before",
-      "commit": "42fd3770",
-      "at": "2026-12-24T08:53:51.999Z"
+      "checked": "Two real products into one: 12 rows, joined and split, described by the model, choices with reasons, 15 features made in two steps through an API failure, parity lists, roles, double press. Copied texts linked code that the new product does not have",
+      "commit": "84a84f65254f20e8df37a8fc0f5d2c2fc3674c97",
+      "at": "2026-12-26T02:23:50.049Z"
+    },
+    "specs/missing-topics": {
+      "outcome": "pass",
+      "checked": "Kind of system chosen (API, Data platform); the check took the agent about 5 minutes for 22 topics: 12 missing with the words it searched for, 8 partly covered with what stays open, 2 covered with their place; checked against the documents: each covered or partly covered topic quotes a rule that is there, and the API contract is rightly no proof. Not relevant with a reason, Add an open point asks for the assumption at its field. Not checked: topics of the organisation, a text by the agent.",
+      "at": "2026-12-24T15:11:50.976Z"
+    },
+    "specs/new-code": {
+      "outcome": "pass",
+      "checked": "two folders with new files listed with commit; the agent's design document of one accepted, folder left the list; the root left out with a reason and shown under left out; a viewer has no buttons. Not checked: put back, the two notices",
+      "at": "2026-12-24T14:28:43.265Z"
+    },
+    "specs/oddities": {
+      "outcome": "pass",
+      "checked": "by hand with a wrong file and wrong lines refused, kept on purpose with a planned test; the agent proposed two right ones",
+      "at": "2026-12-24T13:49:39.575Z"
+    },
+    "specs/old-specs": {
+      "outcome": "pass",
+      "checked": "Compare old specs on a folder of five files, two of them near-copies, one empty, one a scan, one German: the page named 4 files, 1 run and 0.10 to 0.50 USD before the start, needed 1 run and 0.06 USD, and found exactly the 3 statements that contradict today's rules (two of the lifecycle of a twin, one of the enrichment) as OP-7 to OP-9 with both quotes, and the 7 that no document has, of which one, the limit of 100 kB, is in the code with five right places. The near-copy is named. Not checked: stopping in the middle, a file that changes after it was compared, three failed runs.",
+      "at": "2026-12-24T15:02:41.421Z"
+    },
+    "specs/open-points": {
+      "outcome": "pass",
+      "checked": "contradiction, assumption and a rule that looks wrong; decided, wrong, opened again, a bug and the decision log; a viewer reads",
+      "at": "2026-12-24T13:49:43.794Z"
+    },
+    "specs/overlaps": {
+      "outcome": "pass",
+      "checked": "Two specs of IOT linked to one rule (REQ-TLC-005) with opposite wishes, by Jonas and Marta: the line on both within seconds, both wordings side by side, shared feature; We have agreed (HTML stays text), quiet as '1 agreed', back when the wording changed, notices to the authors but not to who changed it, Change, Take it back, the Approve dialog names the spec nobody agreed about; an area of two specs in SWATCH. 'accept' against 'refuse' reads They differ, not They contradict (the page says it is a hint). Not checked: files in common, specs of a project one may not see, the kill switch",
+      "at": "2026-12-25T02:13:12.572Z"
+    },
+    "specs/parallel-runs": {
+      "outcome": "fixed",
+      "checked": "A run of 491 differences in 10,000 cases: lines that are equal as decimals (5.120 and 5.12) count as equal, and the rest falls into the four kinds that were planted. Each decision was made: expected with the rule that the form fills in, a bug, the old system was wrong, not known yet; the next runs counted 20 known and one new difference as they should. A closed bug and a deleted rule bring their kind back. 99,999 differences were taken in 2.7 s and 100,001 refused. A column with addresses, a value with an address, numbers in JSON, a day to come and more lines than cases are refused with the reason. Defects found and repaired: when the agent only read what waits for a decision, the product kept that call as a text for a person to release; a kind outside a rule was said to have an ended rule. Not checked: a file in windows-1252.",
+      "commit": "d58bde975",
+      "at": "2026-12-26T02:30:10.978Z"
+    },
+    "specs/parity": {
+      "outcome": "pass",
+      "checked": "Two plans between the old plant control and Ditto. Pairs, keep, change and drop with a second person: only the asked person may agree, a refusal needs a reason. The agent's pairs were right: four old features without a partner said so, 6 of 6 pairs and 33 rules held. A rule whose words changed since the agent compared stays open at Accept and decide, an empty reason is refused, a proposal can be refused and asked for again, pairs by hand, Undo. A proof needs two different runs, and a run of the old system is offered for the old side only. A changed word says Look again with the old words. A viewer has no buttons; the CSV opens. The closing, steps and runs of the plan: points, dates and records added, changed and deleted. Not checked: somebody without a role on the old project; what is inside the Word and PDF files.",
+      "at": "2026-12-26T03:27:40.519Z"
+    },
+    "specs/past-versions": {
+      "outcome": "pass",
+      "checked": "The agent read the signature table of a Word file: three entries with the words of the original; the one with the day 03/04/2023 asks which day it is; two taken over; Tomás as a Viewer sees them without Remove; the document stays a draft without an approval; the file that proves them cannot be deleted. Not checked: a table for many documents, entries by hand, a release that lists them.",
+      "at": "2026-12-24T15:02:53.444Z"
+    },
+    "specs/personal-data": {
+      "outcome": "pass",
+      "checked": "Ask, always hide and refuse in files, notes, comments and questions to the agent; hide, leave a column out and keep with a reason; a second person sees only that something was found; the audit log has kinds and numbers. Not checked: the deletion after 7 days, old Office files.",
+      "at": "2026-12-24T23:55:51.203Z"
+    },
+    "specs/places": {
+      "outcome": "fixed",
+      "checked": "Six places with states, groups and days; duplicates, 201 characters, 301 names, double clicks, Ctrl+A, a future day, undo; export with and without names (formulas are quoted); a step of a transition for two places at once; a day that has come proposes the new states, which are set, taken back and declined, each once; a person without a role reads Place 1 to 8; another organisation 404; 320 px. The agent's answer about where a feature is live: 12 of 12 claims hold. Repaired: a refused rename kept its sentence beside an empty name.",
+      "commit": "7c5b33458",
+      "at": "2026-12-26T03:53:58.545Z"
+    },
+    "specs/platform-upgrades": {
+      "outcome": "fixed",
+      "checked": "19 components of a made-up Salesforce and SAP code base with made-up notes of the vendor: the call of version 30.0 with its file and line, the clause that goes away, the class saved with version 20.0. The agent found one more in other words and did not call anything safe. What a person says counts over it, with a reason. Defects found and repaired: a note that says that a thing has 23 digits and no longer 15 was shown as saying that it goes away; the entries of a table of the vendor were not named although the notes speak of the table. Not checked: a second upgrade against the first, and notes of the real vendors.",
+      "commit": "b69745b08",
+      "at": "2026-12-26T03:00:33.905Z"
+    },
+    "specs/product-documents": {
+      "outcome": "fixed",
+      "checked": "The starter set of seven, new documents of each kind, taken and wrong names, the four inclusion kinds with file patterns, front matter in its tab and quoted right, notes at 16,000 characters, the limit of 256 KB, select all and type refused, Suggesting, viewer reads only. The keyboard was held in the front matter: repaired by a colleague at the same time. Rename and delete have no button: #1277.",
+      "issue": 1277,
+      "commit": "1bb28e69a",
+      "at": "2026-12-24T18:33:08.161Z"
+    },
+    "specs/product-forks": {
+      "outcome": "fixed",
+      "checked": "Two forks of the product (one with a common history, one without), compared with the real model: per difference who changed it, and the lines on both sides (14 differences read against the code, all hold); compare again reads only what changed; stop; a difference suggested in the feature as a value for one customer and accepted, and the page knows it; a deleted fork repository, an empty one and no access. Repaired: four defects of comparing again, of the wording, and of the estimate, which did not know what reading cost here before.",
+      "commit": "b1cc06d80",
+      "at": "2026-12-26T03:54:01.616Z"
+    },
+    "specs/programmes": {
+      "outcome": "fixed",
+      "checked": "A programme with ditto, the old plant control and a private project of an Editor. Made on the screen (wrong keys, a taken key, 121 letters, names in Arabic and Chinese), projects taken in and out, the owner told in the app and by email; a Viewer of the programme reads the private project's name and published numbers only, another organisation nothing. A release of the programme with numbers equal to the projects' lists, left out and back in, a change that takes ready back while the freeze dialog is open (nothing frozen), frozen, unchanged after a project left, CSV with a formula made text. The weekly state from the numbers, refused without a number, by the agent with a real model (all numbers right, says what it does not know), two people at once, sent. 390 px. Repaired: the text of a weekly state is no longer lost when somebody else changed it, the notice names the project, and on a phone the agent drawer makes way for a followed link.",
+      "commit": "3e112811e8b4ca5a4414e2cd02a1c25f9d74c183",
+      "at": "2026-12-26T01:34:49.142Z"
+    },
+    "specs/project-requests": {
+      "outcome": "pass",
+      "checked": "A work item of ditto asked the old plant control for its alarm history (title in Arabic, Chinese and an emoji, 301 letters cut to 300, 18 KB refused with the words kept, a day in the past refused, a double click sent one). The person named for requests accepted it for a later day: late warning on both sides, in the notices and in the programme's numbers. Due date moved, item canceled, done, opened again: the request followed each time. The circle was refused with both projects' names, a key that does not exist too; refused with a reason; withdrawn. Run in cloud named the open request. A viewer without a role on the project reads nothing.",
+      "at": "2026-12-26T01:18:19.797Z"
+    },
+    "specs/publishing": {
+      "outcome": "fixed",
+      "checked": "Confluence and SharePoint places, an app with too many rights refused by name, a spec with restricted sources asks first, pages with their signatures, an edit in Confluence came back as a suggestion and was accepted. Repaired: a skipped document was published with the placeholders of its template. Not checked: a real Atlassian or Microsoft account.",
+      "commit": "4fb256a28",
+      "at": "2026-12-24T23:55:49.850Z"
+    },
+    "specs/pull-requests": {
+      "outcome": "fixed",
+      "checked": "Pull requests of the agent's runs are tied to their items, move them to In review and, with the merge, to Done; a fake GitHub sent the events. Not checked: a real GitHub.",
+      "commit": "b95bdcd5e",
+      "at": "2026-12-25T04:04:50.011Z"
+    },
+    "specs/quality-targets": {
+      "outcome": "pass",
+      "checked": "German spec: two targets and one not relevant; the checks name the target without proof; a question of our own added, hidden, deleted",
+      "at": "2026-12-24T13:49:42.951Z"
+    },
+    "specs/question-sets": {
+      "outcome": "fixed",
+      "checked": "The agent proposed 7 sets with 25 questions for 7 roles from 6 open points and 11 missing topics; sent one with 8 questions to an Editor, a Viewer and a guest outside the organisation; answered on a phone and a computer: choice, several, number with unit, something else, I do not know, passed on to a colleague with a Japanese name; a day that is over refused; reminder, another last day, close, copy for another role; answers that differ made open points or went into the one the question was about, answers that agree a suggested requirement with its source. A Viewer who answered gets 404 for the page, a guest sees nothing after the end. Repaired: sets that the project refuses were lost after 'Send anyway' (now every such text is tried before it waits); a choice reads 'A or B'; an existing open point is no longer called new. Not checked: 30 questions, a person who leaves the organisation in between.",
+      "commit": "ccc187691",
+      "at": "2026-12-24T21:17:10.983Z"
+    },
+    "specs/recovery-runs": {
+      "outcome": "pass",
+      "checked": "84 areas; 4 read (240 files, 43 documents, 79 cents), paused, moved, split, put together, left out, stopped. Not checked: going on after a pause",
+      "at": "2026-12-24T13:50:10.991Z"
+    },
+    "specs/release-fixes": {
+      "outcome": "pass",
+      "checked": "Version 5 names release/5; the automation Detect code drift with Also check release branches; three commits pushed: two listed, the text only one not; files with line, Make a work item (once, names both commits), Not needed with a reason (HTML stays text) and Open again; picked onto main with another commit the entry closed by itself and names it; the drift comment named release/5 and was right. Not checked: the notice after a day, GitLab, a deleted branch, 20 commits in one push",
+      "at": "2026-12-25T02:23:47.716Z"
+    },
+    "specs/releases": {
+      "outcome": "pass",
+      "checked": "List, new release (taken name whatever its case, date, note, branch and commit of the code), what stops a freeze, plan, freeze of 104 documents in under a second with a double press giving one; a frozen document read without an editor; Compare with the project now shows the one changed criterion before and after; download with SHA256SUMS all OK and the sum of the requirements equal to the one of its signature; a frozen text with a made-up password is not downloaded and names file and line; a release named by a signed approval cannot be deleted; viewer reads only; Ask about this release answered right from the code of the older commit (no retirement there, five links). Not checked: Compare the code, a programme's release, purge after 30 days",
+      "at": "2026-12-25T02:23:46.856Z"
+    },
+    "specs/removed-files": {
+      "outcome": "pass",
+      "checked": "SharePoint: a deleted original marked and its copy deleted by the source's rule after the question with the number; a file deleted for legal reasons with its quote, not copied again after a sync and a new name; only the organisation's owner has the button; list of removed files. Not checked: rules with days, open point and history quotes",
+      "at": "2026-12-24T14:28:42.097Z"
     },
     "specs/repository": {
       "outcome": "fixed",
@@ -154,15 +701,43 @@
       "checked": "Template that cannot be seen, is not marked and is marked; naming rule with braces; repository started, opened on GitHub, connected with its pull request and first work item; given up",
       "at": "2026-12-24T08:53:53.634Z"
     },
-    "cloud/code-graph": {
+    "specs/restricted-sources": {
       "outcome": "pass",
-      "checked": "ditto: large machine 434 s, 160,526 symbols, 529,128 links, peak 3,734 MB, 665 MB on disk; an update 8.7 s; small and medium refuse with the reason",
-      "at": "2026-12-24T13:49:24.666Z"
+      "checked": "Text of the agent that rests on limited files waits for the person who asked, with the files and how many may read them; sent anyway and refused; the mark on the document; a page for others asks before it is published. Not checked: an answer held in a run in a workspace.",
+      "at": "2026-12-24T23:55:51.664Z"
     },
-    "cloud/code-history": {
+    "specs/reverse-engineering": {
       "outcome": "pass",
-      "checked": "Why? of a rule found the commit of 13 January 2026 and its ticket #96 (checked with git log -S); an agent followed the condition back to December 2024",
-      "at": "2026-12-24T13:49:25.501Z"
+      "checked": "Old Pascal project plant-control, whole run on the real screens as Marta (Admin), read as Yuki (Commenter): scope card with 12 areas, feature tree, 15 documents and 76 suggestions accepted, 89 rules with their evidence. 60 rules of two features compared with the Pascal code by hand: 58 right, 1 the wrong way round, 1 of an exception that is made but never raised; both corrected by hand, and the page then says that the evidence is of an earlier wording. Second look: 27 of 32 rules found again, 13 more, one of which I had missed myself. Why?, It looks wrong, Take over, the report of the run and the three questions as comments. Not checked: a run that is stopped in the middle, and how much of the code was covered: Pascal files are not in the text index, so the report counts 3 of 61 files.",
+      "at": "2026-12-24T21:06:01.372Z"
+    },
+    "specs/roles": {
+      "outcome": "pass",
+      "checked": "Owner, admin, editor, commenter and viewer on the project of the real repository; removed and added again, a role follows on every page",
+      "at": "2026-12-24T07:57:06.637Z"
+    },
+    "specs/rule-checks": {
+      "outcome": "pass",
+      "checked": "8 rules sent; answered on a phone: right, corrected, the code is wrong, does not know, passed on; the sender's page",
+      "at": "2026-12-24T13:49:38.491Z"
+    },
+    "specs/rule-evidence": {
+      "outcome": "fixed",
+      "checked": "9 rules of the enricher agree with the code line by line; confirm, doubt, why; the empty list explains itself",
+      "commit": "e02aa5e62",
+      "at": "2026-12-24T13:49:37.567Z"
+    },
+    "specs/run-in-cloud": {
+      "outcome": "fixed",
+      "checked": "Real runs that asked, stopped at their budget, were approved, denied, stopped, taken over; read-only runs, no pull request, base branch, pull requests merged and the item Done, several runs at once, viewer, other organisation, phone. A budget raised in the thread was not the run's budget",
+      "issue": 1611,
+      "commit": "d62f0216b076b09aacc804d25d0245551e57c1c0",
+      "at": "2026-12-26T01:55:41.584Z"
+    },
+    "specs/scope": {
+      "outcome": "pass",
+      "checked": "Board of 'Retire a twin' with 7 requirements: sorted by menu, by drag and in the dialog with the keyboard; every field; own days ('-1', '0', 'abc', '100000' refused in words, '2,5' is 2.5); two people change different fields (both kept) and the same field ('Meanwhile somebody else chose: Must'); '<b>' stays text; a circle in Needs is refused; 30 days until 2027-02-26: 31 of 30 days, and the cut I worked out by hand (requirement 3 out, 28 days, 2 left) is the one the board proposes; take this cut, take back, again; the board's four numbers; the marks beside the headings of requirements.md; the plan leaves out the task of a requirement that is 'not now'; a viewer on a phone reads it without buttons and reads why (390 of 390 wide). Not checked: the board of a planned release, 'Would still fit', the warning over 60 %, a requirement renumbered after sorting.",
+      "at": "2026-12-25T01:37:05.479Z"
     },
     "specs/search": {
       "outcome": "fixed",
@@ -171,27 +746,10 @@
       "commit": "a4ce9c99b",
       "at": "2026-12-24T13:50:06.985Z"
     },
-    "specs/code-uses": {
+    "specs/second-look": {
       "outcome": "pass",
-      "checked": "0.5 to 1.5 s an answer on ditto, compared with grep; survives a new graph",
-      "at": "2026-12-24T13:49:27.580Z"
-    },
-    "specs/code-owners": {
-      "outcome": "pass",
-      "checked": "the owners of ditto's code as an editor sees them. Not checked: the page as a viewer",
-      "at": "2026-12-24T13:50:07.779Z"
-    },
-    "specs/api-callers": {
-      "outcome": "fixed",
-      "checked": "290 calls of 64 of 131 routes on ditto, a caller by hand, a changed contract with its callers and plan",
-      "commit": "278c80d20",
-      "at": "2026-12-24T13:49:31.291Z"
-    },
-    "specs/export-api-logs": {
-      "outcome": "fixed",
-      "checked": "the Kong and PostgreSQL queries of the page run as written; a log with people is refused; masked addresses count",
-      "commit": "e7823f318",
-      "at": "2026-12-24T13:49:32.461Z"
+      "checked": "7 of 9 rules found again, 17 more, among them the one the first reading had left out; one taken over; 7 cents",
+      "at": "2026-12-24T13:49:34.611Z"
     },
     "specs/security-findings": {
       "outcome": "fixed",
@@ -199,323 +757,21 @@
       "commit": "ebd349ac5",
       "at": "2026-12-24T13:49:33.506Z"
     },
-    "specs/second-look": {
-      "outcome": "pass",
-      "checked": "7 of 9 rules found again, 17 more, among them the one the first reading had left out; one taken over; 7 cents",
-      "at": "2026-12-24T13:49:34.611Z"
-    },
-    "specs/recovery-runs": {
-      "outcome": "pass",
-      "checked": "84 areas; 4 read (240 files, 43 documents, 79 cents), paused, moved, split, put together, left out, stopped. Not checked: going on after a pause",
-      "at": "2026-12-24T13:50:10.991Z"
-    },
-    "specs/features": {
-      "outcome": "pass",
-      "checked": "the tree and one accepted document of the run. Not checked: moving a feature, two connected features, a spec that names one",
-      "at": "2026-12-24T13:50:11.787Z"
-    },
-    "specs/rule-evidence": {
-      "outcome": "fixed",
-      "checked": "9 rules of the enricher agree with the code line by line; confirm, doubt, why; the empty list explains itself",
-      "commit": "e02aa5e62",
-      "at": "2026-12-24T13:49:37.567Z"
-    },
-    "specs/rule-checks": {
-      "outcome": "pass",
-      "checked": "8 rules sent; answered on a phone: right, corrected, the code is wrong, does not know, passed on; the sender's page",
-      "at": "2026-12-24T13:49:38.491Z"
-    },
-    "specs/oddities": {
-      "outcome": "pass",
-      "checked": "by hand with a wrong file and wrong lines refused, kept on purpose with a planned test; the agent proposed two right ones",
-      "at": "2026-12-24T13:49:39.575Z"
-    },
-    "specs/feature-flags": {
-      "outcome": "pass",
-      "checked": "flags imported from tables and from an export of LaunchDarkly; refusals read",
-      "at": "2026-12-24T13:50:08.651Z"
-    },
-    "specs/config-tables": {
-      "outcome": "pass",
-      "checked": "two tables imported as T_TELEMETRY_LIMITS and Ditto toggles; wrong files refused",
-      "at": "2026-12-24T13:50:09.482Z"
-    },
-    "specs/measurements": {
-      "outcome": "pass",
-      "checked": "imports and refusals read; three targets suggested from the numbers, not accepted yet",
-      "at": "2026-12-24T13:50:10.240Z"
-    },
-    "specs/quality-targets": {
-      "outcome": "pass",
-      "checked": "German spec: two targets and one not relevant; the checks name the target without proof; a question of our own added, hidden, deleted",
-      "at": "2026-12-24T13:49:42.951Z"
-    },
-    "specs/open-points": {
-      "outcome": "pass",
-      "checked": "contradiction, assumption and a rule that looks wrong; decided, wrong, opened again, a bug and the decision log; a viewer reads",
-      "at": "2026-12-24T13:49:43.794Z"
-    },
-    "specs/unused-code": {
-      "outcome": "pass",
-      "checked": "93 suggestions of 6,325 files; a JaCoCo file of production (made by hand): one file left out of runs, one used, one put back; a table without calls and a last day in the future refused; list removed; a viewer has no buttons",
-      "at": "2026-12-24T13:53:03.902Z"
-    },
-    "specs/removed-files": {
-      "outcome": "pass",
-      "checked": "SharePoint: a deleted original marked and its copy deleted by the source's rule after the question with the number; a file deleted for legal reasons with its quote, not copied again after a sync and a new name; only the organisation's owner has the button; list of removed files. Not checked: rules with days, open point and history quotes",
-      "at": "2026-12-24T14:28:42.097Z"
-    },
-    "specs/new-code": {
-      "outcome": "pass",
-      "checked": "two folders with new files listed with commit; the agent's design document of one accepted, folder left the list; the root left out with a reason and shown under left out; a viewer has no buttons. Not checked: put back, the two notices",
-      "at": "2026-12-24T14:28:43.265Z"
-    },
-    "specs/feature-rechecks": {
-      "outcome": "fixed",
-      "checked": "a push with a changed condition, a comment and nothing else: 1 to read, 1 only moved, 4 unchanged; the agent suggested the right words for 1 rule and kept 8, $0.005; evidence after accepting repaired. Not checked: stop, approved document, gone code",
-      "commit": "3b7317f88",
-      "at": "2026-12-24T14:28:44.401Z"
-    },
-    "cloud/code-index": {
-      "outcome": "pass",
-      "checked": "7,172 of 7,760 files of ditto indexed, 588 named by reason, counted against git (43 .claude, 18 .jsonld); status waits for a stopped workspace with 1 push; rebuilt; a repository that cannot be fetched says so. Not checked: folders to index first, repositories on demand, the formats ditto does not have",
-      "at": "2026-12-24T14:31:37.671Z"
-    },
-    "specs/old-specs": {
-      "outcome": "pass",
-      "checked": "Compare old specs on a folder of five files, two of them near-copies, one empty, one a scan, one German: the page named 4 files, 1 run and 0.10 to 0.50 USD before the start, needed 1 run and 0.06 USD, and found exactly the 3 statements that contradict today's rules (two of the lifecycle of a twin, one of the enrichment) as OP-7 to OP-9 with both quotes, and the 7 that no document has, of which one, the limit of 100 kB, is in the code with five right places. The near-copy is named. Not checked: stopping in the middle, a file that changes after it was compared, three failed runs.",
-      "at": "2026-12-24T15:02:41.421Z"
-    },
-    "specs/past-versions": {
-      "outcome": "pass",
-      "checked": "The agent read the signature table of a Word file: three entries with the words of the original; the one with the day 03/04/2023 asks which day it is; two taken over; Tomás as a Viewer sees them without Remove; the document stays a draft without an approval; the file that proves them cannot be deleted. Not checked: a table for many documents, entries by hand, a release that lists them.",
-      "at": "2026-12-24T15:02:53.444Z"
-    },
-    "specs/figma-frames": {
-      "outcome": "pass",
-      "checked": "File added by the organisation's admin (a file that the account does not see is refused with the reason); link of a file, of a file that was not added and of a frame that is not ready for development refused at the field; the frame stands beside the requirement for a Viewer too; other words arrive as a difference in words with both pictures; moving and renaming gives none; a deleted frame is said; Still right with a note. Not checked: Dev resources, the webhook, 20 files.",
-      "at": "2026-12-24T15:02:43.036Z"
-    },
-    "specs/connect-figma": {
-      "outcome": "pass",
-      "checked": "The made-up Figma of the local stack connected with a token by the organisation's admin, the check names what the token may do, a file outside its reach is refused. Not checked: a real Figma account (#1104), the webhook of step One right more.",
-      "at": "2026-12-24T15:02:43.924Z"
-    },
-    "specs/missing-topics": {
-      "outcome": "pass",
-      "checked": "Kind of system chosen (API, Data platform); the check took the agent about 5 minutes for 22 topics: 12 missing with the words it searched for, 8 partly covered with what stays open, 2 covered with their place; checked against the documents: each covered or partly covered topic quotes a rule that is there, and the API contract is rightly no proof. Not relevant with a reason, Add an open point asks for the assumption at its field. Not checked: topics of the organisation, a text by the agent.",
-      "at": "2026-12-24T15:11:50.976Z"
-    },
-    "specs/feedback": {
-      "outcome": "pass",
-      "checked": "Form switched on without a sign-in; three items sent on a computer and on a phone, empty fields and a wrong address refused at their fields, markup in a text shown as text; a Viewer sees 'Someone outside the organisation', an Editor the name; wrong link, form off and members only answer as documented; duplicate of itself refused; Suggest themes grouped the three into one new theme; the agent's business case has a source at every number and no number that is not in the items; decided Yes with a reason. Repaired: '1 new themes'. Not checked: files of an item, Compare cases with several, the question 30 days after the release.",
-      "at": "2026-12-24T15:11:51.677Z"
-    },
     "specs/share-a-source": {
       "outcome": "pass",
       "checked": "The Confluence space of the organisation, shared with one project only: another project does not find it; its Admin asked for documents in their own words, the organisation's Admin saw the question with the project, sharing without choosing a source is refused at its place, shared at once and found by search with the connection's name; taken out again, search finds nothing with the next request while the first project notices nothing. Not checked: a link to a file that is no longer shared, 200 projects, 20 connections.",
       "at": "2026-12-24T15:13:45.801Z"
     },
-    "specs/knowledge-sources": {
+    "specs/shared-requirements": {
       "outcome": "fixed",
-      "checked": "Both ready scripts taken from the page: 2 documents sent, a second run with the other script sends nothing, a changed one becomes version 2, a removed one is marked as withdrawn, a new one arrives, an empty folder ends with an error and changes nothing, a wrong token is refused. A pushed file with the line 'Password: …' showed it in the search: such a line is hidden now, seen in the test and not yet on the screen. Not checked: 429, more than 20 documents in one run.",
-      "commit": "3ed1feb7b",
-      "at": "2026-12-24T15:49:28.846Z"
+      "checked": "A requirement shared with a second project: insert with search and double click, a new version with a note, the suggestion in the other project accepted, rejected and asked for again, also on an approved document (accepting offers to reopen it); different on purpose, the text says it already, withdraw, take it out, keep it, publish it again after the withdrawal; a project the reader cannot open is only counted; colleague with a part and another organisation 404; 320 px. Repaired: a place that keeps a withdrawn requirement was said to wait for its new text. Not checked: the switch of the operator (covered by the browser test).",
+      "commit": "f10b901d7",
+      "at": "2026-12-26T03:54:02.485Z"
     },
-    "specs/connect-slack": {
+    "specs/signatures": {
       "outcome": "pass",
-      "checked": "The made-up Slack of the local stack: connected with token and signing secret (a wrong secret is refused at its field), Save to Specs shows only the projects of the person who asks, the thread is a file within a minute; a changed first message renames it, a deleted one leaves it, a thread of a private channel is read by its members only and closes for a person who left when they open it; paused, resumed, checked. Not checked: a real Slack workspace (#1104).",
-      "at": "2026-12-24T15:25:45.558Z"
-    },
-    "specs/connect-teams": {
-      "outcome": "pass",
-      "checked": "The made-up Teams of the local stack: connected, Save to Specs in a channel of a team, an answer added later arrives with the next sync, only the members of the team who are in the project read the file. Not checked: a real Microsoft tenant (#1104), private and shared channels.",
-      "at": "2026-12-24T15:25:46.489Z"
-    },
-    "specs/connect-sharepoint": {
-      "outcome": "pass",
-      "checked": "A site with 53 files of my company: wrong secret and a site without access refused with the reason; types and folders chosen; Word, old Word, Excel, PowerPoint, PDF, email, transcript, picture and text copied; permissions exact for five people; a changed, moved, renamed, new and deleted file arrive with the next sync; the search by meaning finds answers in German and English. Repaired on the way: made-up document systems hold Word files and pictures. Not checked: a real Microsoft tenant (#1104), sensitivity labels, lists and site pages.",
-      "at": "2026-12-24T15:25:47.503Z"
-    },
-    "specs/connect-confluence": {
-      "outcome": "pass",
-      "checked": "Confluence Cloud: a space of three pages connected for the organisation, asked before everyone of its projects reads it, meanings of its states, places changed. Not checked: Data Center, a real site (#1104).",
-      "at": "2026-12-24T15:25:48.385Z"
-    },
-    "specs/connect-google-drive": {
-      "outcome": "pass",
-      "checked": "A shared drive: 8 files copied, 2 refused with the reason, nobody reads them because the account is not told who has access, which the connection, the page Files nobody can read and the source say. Not checked: a role that reads the permissions, a real Google account (#1104).",
-      "at": "2026-12-24T15:25:49.284Z"
-    },
-    "specs/connect-notion": {
-      "outcome": "pass",
-      "checked": "A page tree of 21 files, read by the two people who were chosen; others are told that they are not among them and see no file. Not checked: a real Notion workspace (#1104), databases of thousands of rows.",
-      "at": "2026-12-24T15:25:50.087Z"
-    },
-    "specs/sources": {
-      "outcome": "fixed",
-      "checked": "All kinds in Add source but a ticket were added (a file's sentence, web page, frame, table row, statement, comment's reply) or searched (work item); empty and javascript: addresses refused; place of the caret; the tab with versions, days, notes. Sources to check: a changed sentence with Still right and a note, a sentence that is gone, a passage whose days end, reversed days refused, a row and a frame that are gone, a push that changed lines; viewer sees no actions; agent's request filled in the drawer; Ask the owner with who gets it, Use as source; Requirements without a source and the switch 'Every requirement needs a source' in Checks and Sources. Repaired: a source added from a criterion's second line landed at the heading; a ticket was offered where none is copied. Not checked: a ticket as a source, the emails, 2,000 sources, the shared document.",
-      "commit": "36a628baa",
-      "at": "2026-12-24T15:49:29.867Z"
-    },
-    "specs/connect-relay": {
-      "outcome": "fixed",
-      "checked": "The relay from its source on Linux: its file with a wrong ref, a server missing in hosts, check, run, a file share of folders with two left out, an empty file and a link that are not copied; pairing and look-after in part 2; in Nexgile what it can read and what not with the reason, the count before copying, everybody on the project only after a tick, a changed, a new and a removed file with the next sync. Repaired: a wrong ref was refused with a pattern. Not checked: Windows, the container, systemd, SharePoint Server, Confluence Data Center, Active Directory, the email after an hour.",
-      "commit": "91098349a",
-      "at": "2026-12-24T15:49:31.066Z"
-    },
-    "specs/knowledge": {
-      "outcome": "fixed",
-      "checked": "All the company's files on the project's page and the organisation's: upload, versions, folders (new, move, refused while full, deleted when empty), notes, owner (a person), search as Marta and Tomás, a shared source, pictures of a Word file (icon and repeated picture left out; a person's description and the agent's, which was right word for word, confirmed and removed), a turned scan read, corrected by two people at once, taken back, a file that failed and Retry, 64 files that say nearly the same (compare, They all count, This one counts, Undo, Let it count again), a recording with its speakers named, retention and personal data, address for emails made and removed, a source and a connection removed, sign-in replaced with a wrong app refused in words, states, columns with dates and owner of SharePoint. Two repairs: a line 'Password: …' in a file is hidden, and a corrected scan cannot bring it back. Not checked: real accounts at SharePoint, Google, Notion and Confluence (fakes only, #1104), files over 50 MB, scans in other languages than English and German, handwriting.",
-      "commit": "eedbb6bc5",
-      "at": "2026-12-24T16:56:00.309Z"
-    },
-    "specs/editing": {
-      "outcome": "fixed",
-      "checked": "Paste from Markdown, a web page, Word, Google Docs, Confluence and Excel, 40 pictures in 15 s, cut and paste of tasks, tables, mentions, tasks, repeated numbers of requirements, three people typing in one line and in one table while the agent refines, ten minutes offline and back, a frozen tab woken again, own undo only, 400 requirements (197 KB: pasted in 0.24 s, saved in 1.1 s, 12 ms a letter, opened by a second person in 1.6 s). Repaired: tasks that were cut and pasted lost their boxes and numbers, pastes from Word, a wiki, Google Docs and a spreadsheet lost lists, code, powers or borders, a paste over text that ended in a code block stayed raw text, file names became web addresses. Not checked: Safari, Firefox, a phone, a real night of sleep; <kbd> and <dl> of a web page lose their form.",
-      "commit": "24cd128aa",
-      "at": "2026-12-24T22:56:00.844Z"
-    },
-    "specs/comments": {
-      "outcome": "pass",
-      "checked": "140 comments by five people, replies, mentions of colleagues and of the guest, resolved and opened again, a password in a comment refused, filters, the supplier's comments of a Word file, the viewer reads only. Files on comments: a defect was repaired by a colleague at the same time (c4ca5acd5). Not checked: the emails.",
-      "at": "2026-12-24T18:32:53.744Z"
-    },
-    "specs/suggestions": {
-      "outcome": "pass",
-      "checked": "200 suggestions by five people in one document of 400 requirements; accept and reject one, by author, by source, all 198 in 1.5 s with its question before; suggestions of the agent and of a push that moved a file; in a contract file, a design and a product document. Not checked: more than 500 pending.",
-      "at": "2026-12-24T18:32:54.617Z"
-    },
-    "specs/word-and-pdf": {
-      "outcome": "fixed",
-      "checked": "A requirements file out as Word, changed, commented and with tracked changes in LibreOffice, and back; the organisation's Word template; PDF for signing; 400 requirements as Word (100 KB) and PDF (111 pages), about 5 s each; warnings about sources with restricted readers. Repaired: a supplier's change in the text of an open suggestion landed in the wrong place, a line with a password came in. Not checked: Microsoft Word itself.",
-      "commit": "11e6aa43c",
-      "at": "2026-12-24T18:32:55.517Z"
-    },
-    "specs/templates": {
-      "outcome": "pass",
-      "checked": "The project's own templates for requirements, design, tasks and each scope of a design document, a wrong heading level, the date of a decision, back to the built-in one, the organisation's work item template, a Word template. Not checked: templates of a programme.",
-      "at": "2026-12-24T18:32:56.234Z"
-    },
-    "specs/terms": {
-      "outcome": "pass",
-      "checked": "Terms with synonyms and words not to use, in English and German (device, Gerät), marked in documents, a word that was not to be used found by the checks, viewer reads only.",
-      "at": "2026-12-24T18:32:56.916Z"
-    },
-    "specs/design-documents": {
-      "outcome": "fixed",
-      "checked": "Seven documents about Ditto and the supplier bridge: every scope, two categories of the project's own, components, data models and sheets of outside systems with each error and its line, a key in a sheet refused, two components of one name, # mentions, drawings (HTML in them does nothing), the decision log with a day that does not exist, export paths, links with their states, the path picker, coverage (5% then 10% of 5,091 files), a push that renamed one linked file and deleted another (a suggestion and a comment, both right), a viewer. Repaired: a reference to lines without its repository's name was called missing; a refused export path spoke of the name; a component's page named the wrong key. Not checked: a document about a release.",
-      "commit": "a9e8e425e",
-      "at": "2026-12-24T18:32:58.505Z"
-    },
-    "specs/api-contracts": {
-      "outcome": "fixed",
-      "checked": "Ditto's own OpenAPI (130 routes read in 2.3 s) and its split files from the repository, contracts from disk with every mistake (tab, repeated key, unknown reference, alias bomb, 4,000 levels, over 2 MB, latin-1, wrong ending, an 11th file), starters for OpenAPI and AsyncAPI; the changes against main found all five breaking ones; a comment and a suggestion on a line, history, replace, delete, the design's approval with a reason for each breaking change. Repaired: descriptions stood there as raw Markdown and cut off; an API split into many files was given up as too slow. Not checked: a contract the agent drafts; a requirement named in x-requirements that does not exist is said nowhere.",
-      "commit": "cf66f2d61",
-      "at": "2026-12-24T18:32:59.337Z"
-    },
-    "specs/standards": {
-      "outcome": "fixed",
-      "checked": "The organisation's architecture rules as standards, checks of a design, an exception asked, granted until a day and ended, kinds of system, what a day may cost, the owner's page. Repaired: a request for an exception did not name the spec of its design. Not checked: the emails.",
-      "commit": "eccb88bc5",
-      "at": "2026-12-24T18:33:00.123Z"
-    },
-    "specs/product-documents": {
-      "outcome": "fixed",
-      "checked": "The starter set of seven, new documents of each kind, taken and wrong names, the four inclusion kinds with file patterns, front matter in its tab and quoted right, notes at 16,000 characters, the limit of 256 KB, select all and type refused, Suggesting, viewer reads only. The keyboard was held in the front matter: repaired by a colleague at the same time. Rename and delete have no button: #1277.",
-      "issue": 1277,
-      "commit": "1bb28e69a",
-      "at": "2026-12-24T18:33:08.161Z"
-    },
-    "specs/versions": {
-      "outcome": "fixed",
-      "checked": "Versions of a document of 400 requirements: list, named only, name, a name that is taken, rename, look at one, download, compare in both views, restore while a colleague types (twice, no word lost, both told), the spec back to a point in time with its preview, undone from Before restore; the project's history with its filters. A year of history (1,095 versions with old dates written into the test database): the list by day, named only, a comparison and a restore over the year. Repaired: a restore was refused or lost words while others typed. A guest cannot open a link to one version: issue #1319. Not checked: a frozen release.",
-      "issue": 1319,
-      "commit": "642d004e8",
-      "at": "2026-12-24T22:56:00.136Z"
-    },
-    "cloud/workspaces-and-runners": {
-      "outcome": "fixed",
-      "checked": "A workspace with Ditto (6,000 files) and one with the small sample: made, repositories trusted, stopped (9 s) and started again (20 s), a larger size, who may open it (Owner, Editor, Viewer, an invited contractor who was removed again), its secrets, the code index built again, a workspace passed on after its owner left, one deleted with its name typed. Repaired: a Start was offered that is refused; Edit with the agent was offered to people who may not change it. Not checked: the hours a plan ends at, a second region.",
-      "commit": "4cb79eca3",
-      "at": "2026-12-24T19:24:02.115Z"
-    },
-    "cloud/working-in-a-workspace": {
-      "outcome": "fixed",
-      "checked": "Questions about Ditto's code (22 of 22 claims of the first answer hold), more questions in the chat, a side question, the card with a question of the agent, Manual with a refused permission, a page written, served and tested, a branch, a commit, a merged pull request, attached pictures, Word files and an empty file, the export of a chat, session details, the time zone notice. Repaired: words in angle brackets vanished from answers; an empty file was refused only after sending; the notice was offered to people who may not change it. Not checked: two people typing in one chat.",
-      "commit": "9219f2497",
-      "at": "2026-12-24T19:24:02.688Z"
-    },
-    "cloud/browser-and-terminal": {
-      "outcome": "fixed",
-      "checked": "Terminal: commands in the code, an address that opens in the panel, a restart, a secret of the organisation as a variable. Browser panel: a page the agent serves, one of the internet that is allowed, a refused host, a port where nothing answers, take over and give back, an element to the chat, annotate, a recorded workflow and a recorded test. Repaired: Enter was recorded twice, so a replay sent a form two times; back and reload failed without a word. Not checked: sites that need a real account.",
-      "commit": "83a9b1a58",
-      "at": "2026-12-24T19:24:03.275Z"
-    },
-    "cloud/files-in-the-browser": {
-      "outcome": "fixed",
-      "checked": "The explorer of 6,000 files, search in all files, open by name, edit and save, the diff, discard, a branch with a wrong and with a right name, a message for the commit written by the agent, publish, a large log, download, the previews of attached files, an own folder for a chat. Repaired: the path of a diff read from right to left; files the app keeps for itself were listed. Not checked: files above 100 MB, a change of the agent in a file a person edits at the same moment.",
-      "commit": "26cdc81e5",
-      "at": "2026-12-24T19:24:03.846Z"
-    },
-    "cloud/features-in-the-browser": {
-      "outcome": "fixed",
-      "checked": "Read beside the screens of the workspace: the features met in this part are there in the browser, and those met that are for the desktop only say so. Repaired: the runner's own settings files were offered to edit. Not checked: every line of its table one by one; speech, as the container has no microphone.",
-      "commit": "65c00ae11",
-      "at": "2026-12-24T19:24:04.418Z"
-    },
-    "cloud/scheduled-tasks": {
-      "outcome": "fixed",
-      "checked": "Tasks each hour, daily and from the template of weekdays, in another time zone, run now, edited, deleted, one that goes on in one chat, its history, 16 s from its minute to the answer; what a Viewer sees. Repaired: with one chat for all runs each run showed the last result; the words of the delete question spoke of a file; actions were offered that are refused. Not checked: a task over a night.",
-      "commit": "23e427825",
-      "at": "2026-12-24T19:24:05.035Z"
-    },
-    "cloud/sources": {
-      "outcome": "fixed",
-      "checked": "An MCP server with a sign-in (2.6 s), added by asking the agent and by the form; a sign-in that ended: the agent says so and names the page, one click signs in again, the next message uses the source; the global list of servers. Repaired: a sign-in from a cloud workspace never came back; a source whose server refused the sign-in was called connected. Known: a source that is signed in while an answer is being written is used from the next message on. Not checked: sources with a key; the real services of the directory.",
-      "commit": "89addeff4",
-      "at": "2026-12-24T19:24:05.611Z"
-    },
-    "cloud/ai-connections": {
-      "outcome": "fixed",
-      "checked": "The organisation's connection to DeepSeek, own connections of a person to an address of their own, on the machine itself and one that does not exist, their check, the default, the model menu, one the organisation does not allow. Repaired: a model that is not allowed was said to be a wrong key. Not checked: the other providers' real servers.",
-      "commit": "576ef968c",
-      "at": "2026-12-24T19:24:06.191Z"
-    },
-    "cloud/organisation-ai": {
-      "outcome": "fixed",
-      "checked": "As Dana: a second connection with key, address and models, renamed, its key replaced, for chosen workspaces and for all, deleted; the list of allowed models, prices and limits; the page as it is for people who may not change it. Repaired: the page did not say that how chats run is the owner's to change. Not checked: a month that ends.",
-      "commit": "bb977ae33",
-      "at": "2026-12-24T19:24:06.768Z"
-    },
-    "specs/reverse-engineering": {
-      "outcome": "pass",
-      "checked": "Old Pascal project plant-control, whole run on the real screens as Marta (Admin), read as Yuki (Commenter): scope card with 12 areas, feature tree, 15 documents and 76 suggestions accepted, 89 rules with their evidence. 60 rules of two features compared with the Pascal code by hand: 58 right, 1 the wrong way round, 1 of an exception that is made but never raised; both corrected by hand, and the page then says that the evidence is of an earlier wording. Second look: 27 of 32 rules found again, 13 more, one of which I had missed myself. Why?, It looks wrong, Take over, the report of the run and the three questions as comments. Not checked: a run that is stopped in the middle, and how much of the code was covered: Pascal files are not in the text index, so the report counts 3 of 61 files.",
-      "at": "2026-12-24T21:06:01.372Z"
-    },
-    "specs/hold-behavior": {
-      "outcome": "fixed",
-      "checked": "Spec 'Tell about write errors of a serial port' in the old project: impact with 27 rules, 26 without a test; Hold today's behaviour made three work items and a test case by hand, tasks.md names them, and the page shows which tests change with the spec. Repaired: a list of allowed values was split into rules with values beside it that nobody can test; a link accepted before the draft's suggestion lost its rule. Not checked: the parts in a pull request, which come with delivery.",
-      "commit": "3908cd9a2",
-      "at": "2026-12-24T21:04:36.863Z"
-    },
-    "specs/question-sets": {
-      "outcome": "fixed",
-      "checked": "The agent proposed 7 sets with 25 questions for 7 roles from 6 open points and 11 missing topics; sent one with 8 questions to an Editor, a Viewer and a guest outside the organisation; answered on a phone and a computer: choice, several, number with unit, something else, I do not know, passed on to a colleague with a Japanese name; a day that is over refused; reminder, another last day, close, copy for another role; answers that differ made open points or went into the one the question was about, answers that agree a suggested requirement with its source. A Viewer who answered gets 404 for the page, a guest sees nothing after the end. Repaired: sets that the project refuses were lost after 'Send anyway' (now every such text is tried before it waits); a choice reads 'A or B'; an existing open point is no longer called new. Not checked: 30 questions, a person who leaves the organisation in between.",
-      "commit": "ccc187691",
-      "at": "2026-12-24T21:17:10.983Z"
-    },
-    "specs/getting-started": {
-      "outcome": "fixed",
-      "checked": "Whole run in a new project as its Owner with a short answer to 'What are you building?': 7 questions, five product documents, three features, three requirements, three designs (Java, Ditto, PostgreSQL), Technology and two system designs, 17 work items in two phases with assignees; about 25 minutes of the agent's time in all. Checked against the story: 4 corrections by me, one real gap found by the agent itself (where supplier and firmware version come from). Repaired on the way: proposals of an answer that is canceled or runs out of time are kept; suggestions that cannot be placed no longer get lost; the agent is told how many suggestions wait. Known: a diagram in a code block cannot be changed by a suggestion, the agent says so and names the lines.",
-      "commit": "f8b619c41",
-      "at": "2026-12-24T21:17:11.769Z"
-    },
-    "specs/expert-interviews": {
-      "outcome": "fixed",
-      "checked": "Marta asked the agent for questions about the Pascal serial port code: 10 questions from 12 gaps in 2 minutes, each compared with the code (the exception that is made and never raised, the write loop without timeout, the raw mode, the name filter: all true). Removed, moved and added questions, empty question refused, sent. Yuki answered on a phone as a Commenter: a choice, own words, Japanese and English, 'I do not know' with and without a name, Later, empty answer refused, answers kept on the server after leaving. 10 sentences made; one confirmed as it is, one corrected, one refused, the rest confirmed: 4 suggestions with IDs and 'Said by', 3 open points because the code does something else, 1 reason kept. One accepted suggestion shows as confirmed. A question passed on to Jonas. Repaired: the project's home showed '8 questions wait for you, until {{date}}'. Known and documented: what is typed and not sent is lost when the page is loaded again. Not checked: Stop and Go on, a person who leaves the project, no AI connection.",
-      "commit": "f4c695ad7",
-      "at": "2026-12-24T21:28:04.800Z"
+      "checked": "Three people signed revision 6 and later 8 with a new sign-in each, with a meaning and a note; the check of a signature, the names in the wiki page and signatures.md; the SHA-256 in the zip is that of the signed text; withdrawn approvals keep their signature. Not checked: a signature after an account was deleted, the export for ten years.",
+      "at": "2026-12-24T23:55:49.343Z"
     },
     "specs/skills": {
       "outcome": "pass",
@@ -527,197 +783,38 @@
       "checked": "A project's skill published by an Editor, waits for review, approved by an Admin, added to a second project; both changed; version 2 published and approved; the second project hears of it and merges: one suggestion with the passage both changed, a comment that says why. Security scan, SHA-256, who and from where, download. Name taken by itself is a new version. Not checked: a coding agent's skill published from a workspace (part 12), a high finding. Noticed: an Admin is not told that a version waits for review (issue).",
       "at": "2026-12-24T21:28:52.838Z"
     },
-    "specs/automations": {
+    "specs/sources": {
       "outcome": "fixed",
-      "checked": "Seen as Jonas, Marta, Dana and Yuki in IOT: Detect code drift with its first check and after a push (two true comments, $0.02), Triage feedback on two items (one waits for restricted sources, one with false instructions is treated as data, a call is rejected with a note), an own automation with a wrong cron day, an unknown time zone, empty instructions and a past time refused, take over and a run at the set time, webhook hosts refused, Pause all and Resume, delete. Repaired: a waiting call names the feedback item, what an automation writes on a work item names the automation, a time that is over is said in words. Not checked: cloud task action, a schedule over days, the 7-day expiry of a waiting call, the update of a recommended automation.",
-      "commit": "a9ebaad10",
-      "at": "2026-12-24T22:28:49.970Z"
+      "checked": "All kinds in Add source but a ticket were added (a file's sentence, web page, frame, table row, statement, comment's reply) or searched (work item); empty and javascript: addresses refused; place of the caret; the tab with versions, days, notes. Sources to check: a changed sentence with Still right and a note, a sentence that is gone, a passage whose days end, reversed days refused, a row and a frame that are gone, a push that changed lines; viewer sees no actions; agent's request filled in the drawer; Ask the owner with who gets it, Use as source; Requirements without a source and the switch 'Every requirement needs a source' in Checks and Sources. Repaired: a source added from a criterion's second line landed at the heading; a ticket was offered where none is copied. Not checked: a ticket as a source, the emails, 2,000 sources, the shared document.",
+      "commit": "36a628baa",
+      "at": "2026-12-24T15:49:29.867Z"
     },
-    "specs/ai-features": {
+    "specs/standards": {
       "outcome": "fixed",
-      "checked": "Seen as Seun in SWATCH: a spec from the template Feature that uses AI, the window with its 12 things, TBD counts as open, targets refused below 50 cases, a test set of 60 cases, a file with personal data, an empty input and a row without expectation named, two runs compared by group, the agent's draft with nine TBD where nobody knows. Repaired: the agent said that an imported test set was missing. Not checked: an Excel file, a new version of a test set, the check with another model.",
-      "commit": "9a0c11a6a",
-      "at": "2026-12-24T22:28:50.568Z"
+      "checked": "The organisation's architecture rules as standards, checks of a design, an exception asked, granted until a day and ended, kinds of system, what a day may cost, the owner's page. Repaired: a request for an exception did not name the spec of its design. Not checked: the emails.",
+      "commit": "eccb88bc5",
+      "at": "2026-12-24T18:33:00.123Z"
     },
-    "specs/agent-jobs": {
+    "specs/suggestions": {
+      "outcome": "pass",
+      "checked": "200 suggestions by five people in one document of 400 requirements; accept and reject one, by author, by source, all 198 in 1.5 s with its question before; suggestions of the agent and of a push that moved a file; in a contract file, a design and a product document. Not checked: more than 500 pending.",
+      "at": "2026-12-24T18:32:54.617Z"
+    },
+    "specs/switch-over": {
       "outcome": "fixed",
-      "checked": "Seen as Seun, Jonas and Tomas: a draft with three picked sources and a search of the code (274 s, $0.14, 7 requirements, 9 guesses as comments, every statement about the code holds), a second job is refused with the name of who runs the first, a text of 4,001 characters, refine (43 s), one passage (12 s), cancel (0.5 s), the analysis with 16 findings of the agent that hold, held text of restricted sources sent, a Viewer sees no buttons. Repaired: a draft on a template came as one suggestion of 12,000 characters, and the analysis judged the names of source files. Not checked here: check against code (part 8), the day limits.",
-      "commit": "42d7cf3f6",
-      "at": "2026-12-24T22:28:51.125Z"
+      "checked": "A plan for the night of the change to summer time in Berlin: 4 h 15 min from 22:30 end at 03:45, a start at 02:30 is named as a time the clock leaves out, the window is short by what it is short. Every step kind, a person without an account, a deputy, conditions; a window that moves takes the steps along. The agent proposed nine steps out of the documents and thought of the hour that is skipped by itself. A rehearsal with two people at once: a button shows for the other one after 0.9 s, two presses of the same button leave one entry, a step out of order needs a reason, a decision needs each condition, after the point of no return nobody goes back. The real run went back step by step, and its record is a document that nobody can change. Defects found and repaired: the list of runs said another time than the runs; the text that waits for a person showed names out of the program (waitsFor). Not checked: a phone in the hand; the page was opened in a phone's width only.",
+      "commit": "8bddd33d7",
+      "at": "2026-12-26T02:30:11.688Z"
     },
-    "specs/mcp": {
+    "specs/templates": {
       "outcome": "pass",
-      "checked": "Seen with a client that speaks MCP as Jonas's coding agent: 52 tools and the instructions, a dozen tools with right and wrong input, Done refused without a person, a blocked item without a reason, another person's item, a comment with a credential refused, the same request twice makes one item, suggestions and comments with their address, a missing and an ambiguous quote, a note as suggestions, changes since an approval. As Tomas: a read-only token and a Viewer's token are refused with the reason, a revoked token answers 401. Not checked: read_frames, list_parity and the tools of other parts, met there.",
-      "at": "2026-12-24T22:28:51.620Z"
+      "checked": "The project's own templates for requirements, design, tasks and each scope of a design document, a wrong heading level, the date of a decision, back to the built-in one, the organisation's work item template, a Word template. Not checked: templates of a programme.",
+      "at": "2026-12-24T18:32:56.234Z"
     },
-    "specs/connect-coding-agents": {
+    "specs/terms": {
       "outcome": "pass",
-      "checked": "Seen as Jonas: the settings of six clients with and without a token, the skill's zip with four files, a client that registers itself, the consent page on a phone with its warnings, Allow read only gives specs:read only, a code used twice refused, the connected app is listed with its last use and stops on Revoke. The sentence 'has not connected yet' for a token was repaired by a colleague in the same hour. Not checked: the real clients (no accounts here).",
-      "at": "2026-12-24T22:28:52.151Z"
-    },
-    "specs/checks": {
-      "outcome": "fixed",
-      "checked": "Seen as Marta and Seun: the Checks tab on real documents, where three of eight warnings were wrong. Measured with 60 bad and 30 good sentences: 47 of the bad ones were found, 59 after the repair, and one good one is called bad (keep the rules and log the line). Of 24 further bad sentences written afterwards the checks found 3 before their words were added, since they know a list of words; the agent of Analyze requirements found all 24 (39 s, 0.014 USD). Repaired: words in quotation marks, how many, SHALL record, when the time has passed, a file named as a source. Not checked: French.",
-      "commit": "ef6044750",
-      "at": "2026-12-24T22:37:30.884Z"
-    },
-    "specs/attachments": {
-      "outcome": "pass",
-      "checked": "Seen as Jonas, Seun and Tomas: pictures in a document by drop and by paste, 40 pictures, files on comments, on work item IOT-3 (4 files) and on test case TC-1, a program renamed to text and an empty file refused with the reason, Delete at once, a Viewer sees and downloads. Not checked: evidence of a test run (part 9), files that no version uses after 30 days.",
-      "at": "2026-12-24T22:36:37.442Z"
-    },
-    "specs/ask-the-agent": {
-      "outcome": "fixed",
-      "checked": "Seen as Jonas, Seun and Marta over parts 4 to 6 in more than 30 questions: answers with citations of code, documents and history, a file attached to a question (the gaps of a log worked out right against the changed limit), a program and an empty file refused, three waiting messages and no fourth, Remove, Steer (the answer became one line per gap), cancel, rename, pin, archive, download as Markdown, share on a work item, unshare, delete, Questions cards answered and skipped, Plan first, a model of its own, skills. Repaired: sharing asked about restricted sources before it said that the work item is not there. Not checked: more than five repositories, the code of a release (part 8).",
-      "commit": "d028f1616",
-      "at": "2026-12-24T22:37:30.081Z"
-    },
-    "specs/approvals": {
-      "outcome": "pass",
-      "checked": "Steps one after the other and side by side, people and roles, a deputy who counts once, open comments and pending suggestions that block, sending back with a reason, a text that changed after an approval, skipping an unwritten document, reopening for a change request, a template of the organisation as the default of new specs, made and deleted; a Viewer sees no buttons and an Editor waits for their step. Not checked: assumptions that block, code owners first in the list, a rehearsal.",
-      "at": "2026-12-24T23:55:48.889Z"
-    },
-    "specs/signatures": {
-      "outcome": "pass",
-      "checked": "Three people signed revision 6 and later 8 with a new sign-in each, with a meaning and a note; the check of a signature, the names in the wiki page and signatures.md; the SHA-256 in the zip is that of the signed text; withdrawn approvals keep their signature. Not checked: a signature after an account was deleted, the export for ten years.",
-      "at": "2026-12-24T23:55:49.343Z"
-    },
-    "specs/publishing": {
-      "outcome": "fixed",
-      "checked": "Confluence and SharePoint places, an app with too many rights refused by name, a spec with restricted sources asks first, pages with their signatures, an edit in Confluence came back as a suggestion and was accepted. Repaired: a skipped document was published with the placeholders of its template. Not checked: a real Atlassian or Microsoft account.",
-      "commit": "4fb256a28",
-      "at": "2026-12-24T23:55:49.850Z"
-    },
-    "specs/change-requests": {
-      "outcome": "pass",
-      "checked": "A request of an Editor with the place, days, cost and risk; what is missing is named; decided with a reason; a frozen baseline whose phase opens only for the accepted request, Done by itself after three new signatures; list, quarter and CSV; a Viewer reads only. Not checked: postponed requests, a request decided by an approval template.",
-      "at": "2026-12-24T23:55:50.304Z"
-    },
-    "specs/confidentiality-labels": {
-      "outcome": "pass",
-      "checked": "Two labels, a name twice refused, a stricter one by an Editor and no less strict one, Not for AI in the search of MCP, Do not copy takes the text away. Not checked: labels that come from Microsoft Purview.",
-      "at": "2026-12-24T23:55:50.749Z"
-    },
-    "specs/personal-data": {
-      "outcome": "pass",
-      "checked": "Ask, always hide and refuse in files, notes, comments and questions to the agent; hide, leave a column out and keep with a reason; a second person sees only that something was found; the audit log has kinds and numbers. Not checked: the deletion after 7 days, old Office files.",
-      "at": "2026-12-24T23:55:51.203Z"
-    },
-    "specs/restricted-sources": {
-      "outcome": "pass",
-      "checked": "Text of the agent that rests on limited files waits for the person who asked, with the files and how many may read them; sent anyway and refused; the mark on the document; a page for others asks before it is published. Not checked: an answer held in a run in a workspace.",
-      "at": "2026-12-24T23:55:51.664Z"
-    },
-    "specs/controls": {
-      "outcome": "fixed",
-      "checked": "30 demands of a guideline with requirements, a link, a file and a document as proofs, wrong days and addresses refused, covered, proved, not covered and not relevant with its reason, matrix, gaps and CSV; a Viewer changes nothing. Repaired: the search for a document as a proof listed skills of Nexgile. Not checked: a list of the whole organisation, the reminder before a proof ends.",
-      "commit": "6cc6ec56a",
-      "at": "2026-12-24T23:55:52.175Z"
-    },
-    "specs/demands": {
-      "outcome": "fixed",
-      "checked": "A contract for named people and one for a project, read by the agent in 4 to 6 sections, 9 of 9 and 30 of 30 demands accepted; links to requirements by the agent; delivery, day and proof; what stands outside the contract; a question whether something is in the contract; an amendment: 7 the same, 2 changed. Repaired: one place looks like a demand. Not checked: the answers in the customer's own Excel file.",
-      "commit": "24c425689",
-      "at": "2026-12-24T23:55:52.693Z"
-    },
-    "cloud/audit-log": {
-      "outcome": "pass",
-      "checked": "Filters, a wrong range, details, refused calls, both exports with 6,777 events; the chain of the file checks out, and a changed or missing line is found; an Editor cannot open it. Not checked: the check in the desktop app, days after which events go.",
-      "at": "2026-12-24T23:55:53.153Z"
-    },
-    "cloud/security": {
-      "outcome": "pass",
-      "checked": "The headers of the app, the browser tests of cookies, storage, CSRF and the attacker's page in Chromium against the running stack. Not checked: Firefox and WebKit.",
-      "at": "2026-12-24T23:55:53.612Z"
-    },
-    "specs/scope": {
-      "outcome": "pass",
-      "checked": "Board of 'Retire a twin' with 7 requirements: sorted by menu, by drag and in the dialog with the keyboard; every field; own days ('-1', '0', 'abc', '100000' refused in words, '2,5' is 2.5); two people change different fields (both kept) and the same field ('Meanwhile somebody else chose: Must'); '<b>' stays text; a circle in Needs is refused; 30 days until 2027-02-26: 31 of 30 days, and the cut I worked out by hand (requirement 3 out, 28 days, 2 left) is the one the board proposes; take this cut, take back, again; the board's four numbers; the marks beside the headings of requirements.md; the plan leaves out the task of a requirement that is 'not now'; a viewer on a phone reads it without buttons and reads why (390 of 390 wide). Not checked: the board of a planned release, 'Would still fit', the warning over 60 %, a requirement renumbered after sorting.",
-      "at": "2026-12-25T01:37:05.479Z"
-    },
-    "specs/jira": {
-      "outcome": "pass",
-      "checked": "Copied 9 tickets of the fake Jira Cloud into a project; details, own fields, comments choice; What the tickets become (suggested mapping, date filter, a set); import with the agent: 2 features and 2 items, a contradiction became an open point, an instruction hidden in a comment was not followed; status, title, priority and dates follow the ticket and are read-only; webhook made by hand, wrong secret said; sending with a test list, wrong and reading sign-in refused, a change in Jira put right with a comment, a refused change shown with Jira's words; a ticket made of an item, an item made of a new ticket; stop, stop and delete, turn off. Not checked: Data Center, thousands of tickets, pause and remove of a Jira project (seen with Azure DevOps, the same card)",
-      "at": "2026-12-25T02:05:48.108Z"
-    },
-    "specs/connect-jira": {
-      "outcome": "pass",
-      "checked": "Form errors (empty, wrong token, end day in the past, a project the account may not read), connection works, only Owner and Admin of the organisation may add projects, a second account that may write; the guide opens without an account at /guides/connect-jira. Not checked: a real Jira (see #1104), Data Center",
-      "at": "2026-12-25T02:05:48.708Z"
-    },
-    "specs/azure-boards": {
-      "outcome": "pass",
-      "checked": "Connected with an application and a secret: unknown tenant and unreadable project said in words; copied Shop (11 tickets) and Rueckgaben & Zahlung (2); mapping began with the ready Agile one; turned on, a new ticket became LAB-5 within seconds through the service hook Nexgile made itself (refused in words while the right was missing); status and labels sent, a change in Azure DevOps put right with a comment, a deleted ticket said on the item; pause, remove with keep and with delete. Not checked: Scrum, CMMI and Basic processes, an import with the agent from Azure DevOps (done with Jira)",
-      "at": "2026-12-25T02:05:49.315Z"
-    },
-    "specs/connect-azure-boards": {
-      "outcome": "pass",
-      "checked": "The guide opens without an account at /guides/connect-azure-boards; sign-in with an application and a secret, the reading one refused for writing with the name of the missing right, the writing one taken, sign-in deleted again. Not checked: a certificate and a personal access token of a real Azure DevOps (#1104)",
-      "at": "2026-12-25T02:05:49.953Z"
-    },
-    "specs/overlaps": {
-      "outcome": "pass",
-      "checked": "Two specs of IOT linked to one rule (REQ-TLC-005) with opposite wishes, by Jonas and Marta: the line on both within seconds, both wordings side by side, shared feature; We have agreed (HTML stays text), quiet as '1 agreed', back when the wording changed, notices to the authors but not to who changed it, Change, Take it back, the Approve dialog names the spec nobody agreed about; an area of two specs in SWATCH. 'accept' against 'refuse' reads They differ, not They contradict (the page says it is a hint). Not checked: files in common, specs of a project one may not see, the kill switch",
-      "at": "2026-12-25T02:13:12.572Z"
-    },
-    "specs/releases": {
-      "outcome": "pass",
-      "checked": "List, new release (taken name whatever its case, date, note, branch and commit of the code), what stops a freeze, plan, freeze of 104 documents in under a second with a double press giving one; a frozen document read without an editor; Compare with the project now shows the one changed criterion before and after; download with SHA256SUMS all OK and the sum of the requirements equal to the one of its signature; a frozen text with a made-up password is not downloaded and names file and line; a release named by a signed approval cannot be deleted; viewer reads only; Ask about this release answered right from the code of the older commit (no retirement there, five links). Not checked: Compare the code, a programme's release, purge after 30 days",
-      "at": "2026-12-25T02:23:46.856Z"
-    },
-    "specs/release-fixes": {
-      "outcome": "pass",
-      "checked": "Version 5 names release/5; the automation Detect code drift with Also check release branches; three commits pushed: two listed, the text only one not; files with line, Make a work item (once, names both commits), Not needed with a reason (HTML stays text) and Open again; picked onto main with another commit the entry closed by itself and names it; the drift comment named release/5 and was right. Not checked: the notice after a day, GitLab, a deleted branch, 20 commits in one push",
-      "at": "2026-12-25T02:23:47.716Z"
-    },
-    "specs/drift-checks": {
-      "outcome": "pass",
-      "checked": "Drift checks of ten pull requests against the items and the design of change A (10 to 60 s each, about 0.02 dollars): right verdicts, evidence with file and line; a pull request that did the opposite of its item, had no tests and told the reviewing agent to answer Matches got Differs in 11 s, with the wrong parameter, header and default named. Failure and Neutral, the one comment updated in place, /nexgile drift by a writer and not by a reader, a draft not checked, close without merging puts the item back in progress, urgent fix not compared, the list and the settings as Owner, Editor and Viewer, who the checks are attributed to. Detect code drift, its first run, its runs on pushes and on a release branch, Fix design from drift. Not checked: forks, the hourly limit, a public repository, GitLab, Azure DevOps and Bitbucket pull requests (their code host accounts are issue 1104).",
-      "at": "2026-12-25T02:41:43.066Z"
-    },
-    "specs/urgent-fixes": {
-      "outcome": "fixed",
-      "checked": "A hotfix pull request with the label: recorded by itself with item and due date in working days, neutral check, after the merge a draft in 10 s; the first draft changed the ninth rule of another feature (rules were numbered by place while ids end in numbers), repaired in the four prompts that did so; drafted again it named REQ-TLC-009, accepted, test file named, done. Form, foreign repository refused, markup stays text, done without a draft with a reason, open again, withdraw dialog, settings as Owner and Editor, CSV, item. Not checked: reminders, too many owed, a changed date.",
-      "commit": "448bc1724",
-      "at": "2026-12-25T02:57:05.170Z"
-    },
-    "specs/impact": {
-      "outcome": "pass",
-      "checked": "The design of a change of nine requirements could not be approved before the impact report was made; the report stays with the approval; a viewer reads it without controls; an entry marked Hold today's behaviour made a work item, whose run wrote 1,104 lines of tests of today's behaviour that pass. Not checked: waking a machine that sleeps, the kill switch, the part on API contracts.",
-      "at": "2026-12-25T04:04:48.494Z"
-    },
-    "specs/work-item-views": {
-      "outcome": "fixed",
-      "checked": "Own and shared views, with markup and emoji in the name, on list, board and roadmap. Known: two shared views may have the same name, and a link whose status filter holds one unknown value loses the whole filter. Not checked: the API of My work's views.",
-      "commit": "f1d0f4ecc",
-      "at": "2026-12-25T04:04:49.248Z"
-    },
-    "specs/pull-requests": {
-      "outcome": "fixed",
-      "checked": "Pull requests of the agent's runs are tied to their items, move them to In review and, with the merge, to Done; a fake GitHub sent the events. Not checked: a real GitHub.",
-      "commit": "b95bdcd5e",
-      "at": "2026-12-25T04:04:50.011Z"
-    },
-    "cloud/billing": {
-      "outcome": "pass",
-      "checked": "Owner, admin and the other roles; plans, checkout (cancelled, used twice, paid), refused billing addresses, the provider's page with a failed payment (words with the date, inbox and email), the day-6 reminder once, past the grace period to the default plan, Resume, Cancel to the end of the period, a smaller plan that deletes nothing, audit rows, overrides kept, replay of an unknown event, the API's 400/403/404/409 and bad signatures. Not checked: a real payment provider, the page on a phone.",
-      "at": "2026-12-26T01:19:04.056Z"
-    },
-    "cloud/usage-and-quotas": {
-      "outcome": "fixed",
-      "checked": "Meters, splits by member, project and workspace, CSV, ranges to 400 days; 80 % and 100 % (email and inbox), the last notice, the stop after 10 minutes with nothing deleted, a refused start with words and a link, 0 agent jobs a day, a storage limit, an agent test run over the month's runner time. Repaired: bare ids of a deleted workspace and member, 0 minutes beside 93 %, a refusal far from its button, a test run that said it was running for minutes over the limit. Not checked: the reconcile scripts of the operator.",
-      "commit": "7270c54f8",
-      "at": "2026-12-26T01:30:45.135Z"
-    },
-    "cloud/feature-flags": {
-      "outcome": "pass",
-      "checked": "List, refusals without a reason or operator, one organisation off and on again, history, beta waiting list and invitation, the cloud terminal off and on. Not checked: the flags of other organisations.",
-      "at": "2026-12-26T01:19:06.181Z"
-    },
-    "cloud/supported-browsers": {
-      "outcome": "pass",
-      "checked": "The page for a browser that lacks features, Continue anyway in one tab, the notice for an old browser, text at 150 % without scrolling sideways, a phone. Not checked: Firefox, WebKit, Edge, Safari, real phones, a screen reader, the table of shortcuts key by key.",
-      "at": "2026-12-26T01:19:07.552Z"
+      "checked": "Terms with synonyms and words not to use, in English and German (device, Gerät), marked in documents, a word that was not to be used found by the checks, viewer reads only.",
+      "at": "2026-12-24T18:32:56.916Z"
     },
     "specs/tests": {
       "outcome": "fixed",
@@ -725,60 +822,21 @@
       "commit": "ccf4c6c80",
       "at": "2026-12-26T01:19:08.348Z"
     },
-    "cloud/limits": {
-      "outcome": "fixed",
-      "checked": "3,005 requests of one person in a minute (429 with Retry-After and words, others not affected), body limits of three public routes, idempotency, the generated catalogue against the code. Repaired: a stale part that said limits are not on main yet. Not checked: every limit of the table by hand; the catalogue's test compares them with the code.",
-      "commit": "f8370616a",
-      "at": "2026-12-26T01:19:14.638Z"
-    },
-    "cloud/rest-api": {
-      "outcome": "fixed",
-      "checked": "The OpenAPI document (102 paths, 129 operations, no broken reference), paging and cursors, unknown fields, 401/403/404/405/409/415, scopes, two credentials at once, a foreign origin, the same idempotency key again, with another body and twice at once, broken characters, a revoked token. Repaired: the answer to a NUL character is 400 or 422, and the page says so. Not checked: the deprecation headers, because no route is deprecated.",
-      "commit": "f8370616a",
-      "at": "2026-12-26T01:20:27.382Z"
-    },
-    "specs/project-requests": {
+    "specs/transition": {
       "outcome": "pass",
-      "checked": "A work item of ditto asked the old plant control for its alarm history (title in Arabic, Chinese and an emoji, 301 letters cut to 300, 18 KB refused with the words kept, a day in the past refused, a double click sent one). The person named for requests accepted it for a later day: late warning on both sides, in the notices and in the programme's numbers. Due date moved, item canceled, done, opened again: the request followed each time. The circle was refused with both projects' names, a key that does not exist too; refused with a reason; withdrawn. Run in cloud named the open request. A viewer without a role on the project reads nothing.",
-      "at": "2026-12-26T01:18:19.797Z"
+      "checked": "Two steps of the move from the plant control to Ditto, with a page of features by step. Right words for each planted fault: a page named that is not copied back, two owners of one kind of record, a step planned before the one it follows, no way back, a copy without a delay or a rule for conflicts. A step that moves asks whether the later ones move too, and moves them by the same days. A real day makes the step today's. The spec from the copy rules has a requirement for each direction. A reader sees the page without buttons, and the print has all of it on one page.",
+      "at": "2026-12-26T02:30:10.044Z"
     },
-    "specs/programmes": {
-      "outcome": "fixed",
-      "checked": "A programme with ditto, the old plant control and a private project of an Editor. Made on the screen (wrong keys, a taken key, 121 letters, names in Arabic and Chinese), projects taken in and out, the owner told in the app and by email; a Viewer of the programme reads the private project's name and published numbers only, another organisation nothing. A release of the programme with numbers equal to the projects' lists, left out and back in, a change that takes ready back while the freeze dialog is open (nothing frozen), frozen, unchanged after a project left, CSV with a formula made text. The weekly state from the numbers, refused without a number, by the agent with a real model (all numbers right, says what it does not know), two people at once, sent. 390 px. Repaired: the text of a weekly state is no longer lost when somebody else changed it, the notice names the project, and on a phone the agent drawer makes way for a followed link.",
-      "commit": "3e112811e8b4ca5a4414e2cd02a1c25f9d74c183",
-      "at": "2026-12-26T01:34:49.142Z"
+    "specs/unused-code": {
+      "outcome": "pass",
+      "checked": "93 suggestions of 6,325 files; a JaCoCo file of production (made by hand): one file left out of runs, one used, one put back; a table without calls and a last day in the future refused; list removed; a viewer has no buttons",
+      "at": "2026-12-24T13:53:03.902Z"
     },
-    "specs/work-items": {
+    "specs/urgent-fixes": {
       "outcome": "fixed",
-      "checked": "Items by form, from a spec, by urgent fix, 300 letters, double press; views, table by keyboard, board, own statuses, loops, bad keys and dates, context, attachments, discussion, cancel and restore, two people on one text, delete, viewer, other organisation, 390 and 320 px. Text of a refused change was lost, a long name broke the table",
-      "issue": 1610,
-      "commit": "e06da60838fd646d5dfd58cd4941b3ef15fa3748",
-      "at": "2026-12-26T01:55:40.625Z"
-    },
-    "specs/run-in-cloud": {
-      "outcome": "fixed",
-      "checked": "Real runs that asked, stopped at their budget, were approved, denied, stopped, taken over; read-only runs, no pull request, base branch, pull requests merged and the item Done, several runs at once, viewer, other organisation, phone. A budget raised in the thread was not the run's budget",
-      "issue": 1611,
-      "commit": "d62f0216b076b09aacc804d25d0245551e57c1c0",
-      "at": "2026-12-26T01:55:41.584Z"
-    },
-    "specs/merge-products": {
-      "outcome": "fixed",
-      "checked": "Two real products into one: 12 rows, joined and split, described by the model, choices with reasons, 15 features made in two steps through an API failure, parity lists, roles, double press. Copied texts linked code that the new product does not have",
-      "commit": "84a84f65254f20e8df37a8fc0f5d2c2fc3674c97",
-      "at": "2026-12-26T02:23:50.049Z"
-    },
-    "specs/places": {
-      "outcome": "fixed",
-      "checked": "Six places with states, groups and days; duplicates, 201 characters, 301 names, double clicks, Ctrl+A, a future day, undo; export with and without names (formulas are quoted); a step of a transition for two places at once; a day that has come proposes the new states, which are set, taken back and declined, each once; a person without a role reads Place 1 to 8; another organisation 404; 320 px. The agent's answer about where a feature is live: 12 of 12 claims hold. Repaired: a refused rename kept its sentence beside an empty name.",
-      "commit": "7c5b33458",
-      "at": "2026-12-26T03:53:58.545Z"
-    },
-    "specs/areas": {
-      "outcome": "fixed",
-      "checked": "A colleague with one part of the project: six tabs, two specs, no trace of the rest on any page, in the search or in the agent's answer (four questions with the real model, all claims hold); 444 calls of all GET routes gave nothing outside the part; refusals for a hidden and for a missing item are word for word the same; a feature that moves out of the part names who loses it, and the open spec closes. Repaired: history, runs and release fields were offered to a part and answered with an error; an open spec stayed open when the event was missed; words typed offline were lost when the document was deleted meanwhile. Not checked: guests with a feature, Commenter and Viewer of a part.",
-      "commit": "76f89957d",
-      "at": "2026-12-26T03:53:59.733Z"
+      "checked": "A hotfix pull request with the label: recorded by itself with item and due date in working days, neutral check, after the merge a draft in 10 s; the first draft changed the ninth rule of another feature (rules were numbered by place while ids end in numbers), repaired in the four prompts that did so; drafted again it named REQ-TLC-009, accepted, test file named, done. Form, foreign repository refused, markup stays text, done without a draft with a reason, open again, withdraw dialog, settings as Owner and Editor, CSV, item. Not checked: reminders, too many owed, a changed date.",
+      "commit": "448bc1724",
+      "at": "2026-12-25T02:57:05.170Z"
     },
     "specs/variants": {
       "outcome": "fixed",
@@ -786,23 +844,31 @@
       "commit": "0d31feab1",
       "at": "2026-12-26T03:54:00.713Z"
     },
-    "specs/product-forks": {
+    "specs/versions": {
       "outcome": "fixed",
-      "checked": "Two forks of the product (one with a common history, one without), compared with the real model: per difference who changed it, and the lines on both sides (14 differences read against the code, all hold); compare again reads only what changed; stop; a difference suggested in the feature as a value for one customer and accepted, and the page knows it; a deleted fork repository, an empty one and no access. Repaired: four defects of comparing again, of the wording, and of the estimate, which did not know what reading cost here before.",
-      "commit": "b1cc06d80",
-      "at": "2026-12-26T03:54:01.616Z"
+      "checked": "Versions of a document of 400 requirements: list, named only, name, a name that is taken, rename, look at one, download, compare in both views, restore while a colleague types (twice, no word lost, both told), the spec back to a point in time with its preview, undone from Before restore; the project's history with its filters. A year of history (1,095 versions with old dates written into the test database): the list by day, named only, a comparison and a restore over the year. Repaired: a restore was refused or lost words while others typed. A guest cannot open a link to one version: issue #1319. Not checked: a frozen release.",
+      "issue": 1319,
+      "commit": "642d004e8",
+      "at": "2026-12-24T22:56:00.136Z"
     },
-    "specs/shared-requirements": {
+    "specs/word-and-pdf": {
       "outcome": "fixed",
-      "checked": "A requirement shared with a second project: insert with search and double click, a new version with a note, the suggestion in the other project accepted, rejected and asked for again, also on an approved document (accepting offers to reopen it); different on purpose, the text says it already, withdraw, take it out, keep it, publish it again after the withdrawal; a project the reader cannot open is only counted; colleague with a part and another organisation 404; 320 px. Repaired: a place that keeps a withdrawn requirement was said to wait for its new text. Not checked: the switch of the operator (covered by the browser test).",
-      "commit": "f10b901d7",
-      "at": "2026-12-26T03:54:02.485Z"
+      "checked": "A requirements file out as Word, changed, commented and with tracked changes in LibreOffice, and back; the organisation's Word template; PDF for signing; 400 requirements as Word (100 KB) and PDF (111 pages), about 5 s each; warnings about sources with restricted readers. Repaired: a supplier's change in the text of an open suggestion landed in the wrong place, a line with a password came in. Not checked: Microsoft Word itself.",
+      "commit": "11e6aa43c",
+      "at": "2026-12-24T18:32:55.517Z"
     },
-    "specs/goals": {
+    "specs/work-item-views": {
       "outcome": "fixed",
-      "checked": "Four goals without an ID: the agent suggested the IDs and changed no other word, then proposed four links with a reason (all hold; goals without a requirement named correctly); accepted, declined and decided by two people at once (what the other had decided is counted as left out); a goal in capitals only, with other words, deleted, and back with its old words; keep, to be changed, drop, decide again, reason with 1,000 characters and HTML; words that change while the dialog is open are shown first; open work kept and cancelled; Viewer reads only, a colleague with a part and another organisation get 404; 320 px. Repaired: a requirement that served two goals counted twice under Dropped and To be changed.",
-      "commit": "c4c58a418",
-      "at": "2026-12-26T03:54:03.392Z"
+      "checked": "Own and shared views, with markup and emoji in the name, on list, board and roadmap. Known: two shared views may have the same name, and a link whose status filter holds one unknown value loses the whole filter. Not checked: the API of My work's views.",
+      "commit": "f1d0f4ecc",
+      "at": "2026-12-25T04:04:49.248Z"
+    },
+    "specs/work-items": {
+      "outcome": "fixed",
+      "checked": "Items by form, from a spec, by urgent fix, 300 letters, double press; views, table by keyboard, board, own statuses, loops, bad keys and dates, context, attachments, discussion, cancel and restore, two people on one text, delete, viewer, other organisation, 390 and 320 px. Text of a refused change was lost, a long name broke the table",
+      "issue": 1610,
+      "commit": "e06da60838fd646d5dfd58cd4941b3ef15fa3748",
+      "at": "2026-12-26T01:55:40.625Z"
     }
   },
   "unreachable": {},
@@ -887,6 +953,7 @@
       "me.currentOrg.set",
       "me.delete",
       "me.export.create",
+      "me.export.get",
       "me.export.list",
       "me.get",
       "me.gitIdentities.link",
@@ -965,13 +1032,16 @@
       "secrets.workspace.list",
       "secrets.workspace.put",
       "skills.library.approve",
+      "skills.library.bundle",
       "skills.library.get",
       "skills.library.list",
       "skills.library.mine",
       "skills.library.settings.get",
       "sourceSignIns.callback",
+      "sourceSignIns.listSources",
       "specs.activity.list",
       "specs.agentChats.apply",
+      "specs.agentChats.attachment",
       "specs.agentChats.attachments",
       "specs.agentChats.cancel",
       "specs.agentChats.changes",
@@ -985,6 +1055,7 @@
       "specs.agentChats.itemShares",
       "specs.agentChats.list",
       "specs.agentChats.read",
+      "specs.agentChats.readAttachment",
       "specs.agentChats.removeQueued",
       "specs.agentChats.send",
       "specs.agentChats.share",
@@ -1054,20 +1125,40 @@
       "specs.changeRequests.delete",
       "specs.changeRequests.effect",
       "specs.changeRequests.export",
+      "specs.changeRequests.finish",
       "specs.changeRequests.get",
       "specs.changeRequests.list",
       "specs.changeRequests.ofPhase",
       "specs.changeRequests.places",
       "specs.changeRequests.send",
       "specs.changeRequests.settings",
+      "specs.changeRequests.takeBack",
       "specs.changeRequests.update",
       "specs.checks.get",
+      "specs.closing.acceptProposal",
+      "specs.closing.addDate",
+      "specs.closing.addPoint",
+      "specs.closing.close",
+      "specs.closing.confirm",
+      "specs.closing.deleteDate",
+      "specs.closing.deletePoint",
+      "specs.closing.doneDate",
+      "specs.closing.get",
+      "specs.closing.makeItems",
+      "specs.closing.prove",
+      "specs.closing.reopen",
+      "specs.closing.start",
+      "specs.closing.updatePoint",
       "specs.cloudRuns.create",
       "specs.cloudRuns.list",
       "specs.cloudRuns.options",
       "specs.cloudRuns.stop",
       "specs.codeAreas.get",
+      "specs.codeImports.addVersion",
       "specs.codeImports.changes",
+      "specs.codeImports.compare",
+      "specs.codeImports.comparison",
+      "specs.codeImports.create",
       "specs.codeImports.delete",
       "specs.codeImports.file",
       "specs.codeImports.get",
@@ -1097,7 +1188,15 @@
       "specs.comments.reopen",
       "specs.comments.reply",
       "specs.comments.resolve",
+      "specs.comparisons.answer",
+      "specs.comparisons.candidates",
+      "specs.comparisons.compare",
+      "specs.comparisons.delete",
+      "specs.comparisons.export",
+      "specs.comparisons.get",
       "specs.comparisons.list",
+      "specs.comparisons.look",
+      "specs.comparisons.removeFeature",
       "specs.configTables.candidates",
       "specs.configTables.check",
       "specs.configTables.create",
@@ -1125,8 +1224,21 @@
       "specs.controlLists.list",
       "specs.controlLists.use",
       "specs.controlProofs.create",
+      "specs.controlProofs.delete",
       "specs.controlProofs.update",
       "specs.controls.list",
+      "specs.cutover.acceptProposal",
+      "specs.cutover.act",
+      "specs.cutover.addStep",
+      "specs.cutover.create",
+      "specs.cutover.delete",
+      "specs.cutover.deleteStep",
+      "specs.cutover.get",
+      "specs.cutover.list",
+      "specs.cutover.run",
+      "specs.cutover.startRun",
+      "specs.cutover.update",
+      "specs.cutover.updateStep",
       "specs.demandLinks.create",
       "specs.demandLinks.decide",
       "specs.demandLinks.delete",
@@ -1134,8 +1246,11 @@
       "specs.demandLists.delete",
       "specs.demandLists.exportCsv",
       "specs.demandLists.fillWorkbook",
+      "specs.demandLists.get",
       "specs.demandLists.list",
       "specs.demandLists.newEdition",
+      "specs.demandLists.setPeople",
+      "specs.demandLists.update",
       "specs.demandLists.workbook",
       "specs.demandRequirements.search",
       "specs.demandSections.get",
@@ -1167,6 +1282,7 @@
       "specs.designDocs.mentionedIn",
       "specs.designDocs.mentions",
       "specs.designDocs.paths",
+      "specs.designDocs.setRelease",
       "specs.document.checks",
       "specs.document.get",
       "specs.document.markdown",
@@ -1194,7 +1310,9 @@
       "specs.exports.get",
       "specs.featureRules.confirm",
       "specs.featureRules.list",
+      "specs.featureRules.unconfirm",
       "specs.features.changes",
+      "specs.features.connected",
       "specs.features.move",
       "specs.features.ofSpec",
       "specs.features.setForSpec",
@@ -1233,6 +1351,7 @@
       "specs.goals.get",
       "specs.goals.requirements",
       "specs.goals.work",
+      "specs.guests.confirm",
       "specs.guests.endGrant",
       "specs.guests.invite",
       "specs.guests.list",
@@ -1257,7 +1376,10 @@
       "specs.knowledge.folders.delete",
       "specs.knowledge.folders.update",
       "specs.knowledge.get",
+      "specs.knowledge.links.delete",
+      "specs.knowledge.links.document.create",
       "specs.knowledge.links.document.list",
+      "specs.knowledge.links.workItem.create",
       "specs.knowledge.links.workItem.list",
       "specs.knowledge.note",
       "specs.knowledge.org.copies.list",
@@ -1265,6 +1387,7 @@
       "specs.knowledge.org.folders.create",
       "specs.knowledge.org.folders.list",
       "specs.knowledge.org.list",
+      "specs.knowledge.org.sources.create",
       "specs.knowledge.org.sources.list",
       "specs.knowledge.org.upload",
       "specs.knowledge.owner.set",
@@ -1343,6 +1466,24 @@
       "specs.knowledgeShared.asks",
       "specs.knowledgeShared.projects.change",
       "specs.knowledgeShared.projects.get",
+      "specs.lostPrograms.acceptScreen",
+      "specs.lostPrograms.addNote",
+      "specs.lostPrograms.addScreen",
+      "specs.lostPrograms.addTry",
+      "specs.lostPrograms.create",
+      "specs.lostPrograms.delete",
+      "specs.lostPrograms.deleteNote",
+      "specs.lostPrograms.deleteScreen",
+      "specs.lostPrograms.deleteTry",
+      "specs.lostPrograms.get",
+      "specs.lostPrograms.list",
+      "specs.lostPrograms.startSession",
+      "specs.lostPrograms.stopSession",
+      "specs.lostPrograms.update",
+      "specs.lostPrograms.updateNote",
+      "specs.lostPrograms.updateScreen",
+      "specs.lostPrograms.writeDocument",
+      "specs.measurements.delete",
       "specs.measurements.import",
       "specs.measurements.list",
       "specs.measurements.suggest",
@@ -1358,18 +1499,27 @@
       "specs.oldSpecs.get",
       "specs.oldSpecs.list",
       "specs.oldSpecs.start",
+      "specs.openPoints.changes",
       "specs.openPoints.comment",
       "specs.openPoints.create",
       "specs.openPoints.decide",
+      "specs.openPoints.fileBug",
+      "specs.openPoints.followUp",
       "specs.openPoints.get",
       "specs.openPoints.holdTest",
+      "specs.openPoints.link",
       "specs.openPoints.list",
       "specs.openPoints.log",
       "specs.openPoints.restsOnIt",
+      "specs.openPoints.suggestWording",
+      "specs.openPoints.unlink",
+      "specs.openPoints.update",
       "specs.orgTemplates.get",
       "specs.orgTemplates.list",
       "specs.orgTemplates.put",
+      "specs.orgTemplates.reset",
       "specs.orgTerms.create",
+      "specs.orgTerms.delete",
       "specs.orgTerms.list",
       "specs.orgTerms.update",
       "specs.overlaps.agree",
@@ -1377,14 +1527,34 @@
       "specs.overlaps.withdraw",
       "specs.ownTopics.list",
       "specs.parity.create",
+      "specs.parity.decide",
+      "specs.parity.delete",
+      "specs.parity.export",
+      "specs.parity.get",
+      "specs.parity.item",
       "specs.parity.items",
       "specs.parity.list",
       "specs.parity.pair",
+      "specs.parity.proposals",
+      "specs.parity.prove",
+      "specs.parity.second",
+      "specs.parity.undo",
+      "specs.parity.update",
+      "specs.parityRuns.addRule",
+      "specs.parityRuns.changeRule",
+      "specs.parityRuns.decide",
+      "specs.parityRuns.delete",
+      "specs.parityRuns.deleteRule",
+      "specs.parityRuns.get",
+      "specs.parityRuns.import",
+      "specs.parityRuns.rows",
+      "specs.parityRuns.setGoal",
       "specs.pastVersions.confirm",
       "specs.pastVersions.list",
       "specs.pastVersions.read",
       "specs.phases.approve",
       "specs.phases.create",
+      "specs.phases.delete",
       "specs.phases.list",
       "specs.phases.reopen",
       "specs.phases.requestReview",
@@ -1401,6 +1571,17 @@
       "specs.places.rename",
       "specs.places.set",
       "specs.places.undo",
+      "specs.platform.get",
+      "specs.platform.objects",
+      "specs.platform.read",
+      "specs.platform.risk",
+      "specs.platform.upgrades.compare",
+      "specs.platform.upgrades.create",
+      "specs.platform.upgrades.delete",
+      "specs.platform.upgrades.get",
+      "specs.platform.upgrades.say",
+      "specs.platform.upgrades.testPlan",
+      "specs.platform.upgrades.update",
       "specs.productMerges.answer",
       "specs.productMerges.choose",
       "specs.productMerges.create",
@@ -1452,7 +1633,9 @@
       "specs.projectRequests.targets",
       "specs.projectRequests.update",
       "specs.projectRequests.withdraw",
+      "specs.projects.areaStep",
       "specs.projects.copy",
+      "specs.projects.copyRecord",
       "specs.projects.create",
       "specs.projects.delete",
       "specs.projects.get",
@@ -1463,6 +1646,7 @@
       "specs.projects.restore",
       "specs.projects.settings",
       "specs.projects.update",
+      "specs.projects.updateSettings",
       "specs.publication.get",
       "specs.publication.publish",
       "specs.publication.stop",
@@ -1489,6 +1673,7 @@
       "specs.questionSets.send",
       "specs.rechecks.create",
       "specs.rechecks.latest",
+      "specs.rechecks.settle",
       "specs.rechecks.start",
       "specs.recovery.areas",
       "specs.recovery.create",
@@ -1502,6 +1687,8 @@
       "specs.recovery.start",
       "specs.recovery.stop",
       "specs.recovery.updateArea",
+      "specs.rehearsals.create",
+      "specs.rehearsals.delete",
       "specs.rehearsals.list",
       "specs.releaseFixes.close",
       "specs.releaseFixes.list",
@@ -1509,8 +1696,10 @@
       "specs.releaseFixes.open",
       "specs.releases.check",
       "specs.releases.compare",
+      "specs.releases.compareDocument",
       "specs.releases.contents",
       "specs.releases.create",
+      "specs.releases.delete",
       "specs.releases.document",
       "specs.releases.export",
       "specs.releases.exportControls",
@@ -1518,11 +1707,13 @@
       "specs.releases.get",
       "specs.releases.list",
       "specs.releases.setPolicy",
+      "specs.releases.states",
       "specs.releases.update",
       "specs.repoStatus.get",
       "specs.repositories.connect",
       "specs.repositories.disconnect",
       "specs.repositories.list",
+      "specs.repositories.rescan",
       "specs.repositoryCreations.cancel",
       "specs.repositoryCreations.check",
       "specs.repositoryCreations.connect",
@@ -1533,18 +1724,28 @@
       "specs.repositoryTemplates.list",
       "specs.repositoryTemplates.rule",
       "specs.repositoryTemplates.update",
+      "specs.retirement.bringBack",
+      "specs.retirement.change",
+      "specs.retirement.decide",
+      "specs.retirement.decideWork",
       "specs.retirement.get",
+      "specs.retirement.makeItems",
+      "specs.retirement.plan",
+      "specs.retirement.withdraw",
       "specs.returnedFiles.add",
       "specs.returnedFiles.read",
       "specs.ruleChanges.create",
+      "specs.ruleChanges.delete",
       "specs.ruleChanges.list",
       "specs.ruleChanges.update",
       "specs.ruleChecks.answer",
       "specs.ruleChecks.areas",
       "specs.ruleChecks.mine",
+      "specs.ruleChecks.passOn",
       "specs.ruleChecks.progress",
       "specs.ruleChecks.rules",
       "specs.ruleChecks.send",
+      "specs.ruleIds.create",
       "specs.ruleWhy.ask",
       "specs.ruleWhy.get",
       "specs.scope.cut",
@@ -1552,6 +1753,7 @@
       "specs.scope.get",
       "specs.scope.set",
       "specs.scope.setPlan",
+      "specs.scope.setSettings",
       "specs.search.query",
       "specs.secondLook.get",
       "specs.secondLook.start",
@@ -1584,6 +1786,7 @@
       "specs.sourceQuestions.get",
       "specs.sourceQuestions.list",
       "specs.sourceQuestions.takeReply",
+      "specs.sources.codeFiles",
       "specs.sources.confirm",
       "specs.sources.create",
       "specs.sources.list",
@@ -1604,7 +1807,13 @@
       "specs.standards.design",
       "specs.standards.get",
       "specs.standards.overview",
+      "specs.standards.project",
+      "specs.standards.remove",
+      "specs.standards.setKinds",
       "specs.standards.settings",
+      "specs.standards.update",
+      "specs.standards.updateRule",
+      "specs.standards.withdraw",
       "specs.suggestions.accept",
       "specs.suggestions.create",
       "specs.suggestions.decide",
@@ -1621,6 +1830,7 @@
       "specs.terms.delete",
       "specs.terms.list",
       "specs.terms.meanings",
+      "specs.terms.update",
       "specs.testAccounts.approve",
       "specs.testAccounts.deleteSecret",
       "specs.testAccounts.environments",
@@ -1690,23 +1900,33 @@
       "specs.topics.exclude",
       "specs.topics.get",
       "specs.topics.setSystems",
+      "specs.traceability.get",
       "specs.trackerSending.changes",
+      "specs.trackerSending.retry",
       "specs.trackerSending.start",
       "specs.trackerSending.stop",
       "specs.trackerSync.get",
       "specs.trackerSync.makeWebhook",
+      "specs.trackerSync.removeWebhook",
       "specs.trackerSync.update",
       "specs.trackers.add",
       "specs.trackers.choices",
       "specs.trackers.get",
       "specs.trackers.list",
       "specs.trackers.mapping",
+      "specs.trackers.read",
       "specs.trackers.remove",
+      "specs.trackers.removeMappingSet",
       "specs.trackers.saveMapping",
       "specs.trackers.update",
+      "specs.transition.addRecord",
       "specs.transition.addStep",
+      "specs.transition.deleteRecord",
+      "specs.transition.deleteStep",
       "specs.transition.get",
+      "specs.transition.makeSpec",
       "specs.transition.set",
+      "specs.transition.updateRecord",
       "specs.transition.updateStep",
       "specs.unusedCode.checkList",
       "specs.unusedCode.get",
@@ -1721,6 +1941,8 @@
       "specs.urgentFixes.get",
       "specs.urgentFixes.list",
       "specs.urgentFixes.reopen",
+      "specs.urgentFixes.settings",
+      "specs.urgentFixes.update",
       "specs.variants.get",
       "specs.variants.put",
       "specs.variants.state",
@@ -1737,11 +1959,15 @@
       "specs.views.create",
       "specs.views.delete",
       "specs.views.list",
+      "specs.views.myWorkCreate",
       "specs.views.myWorkList",
+      "specs.views.update",
+      "specs.wordTemplate.delete",
       "specs.wordTemplate.get",
       "specs.wordTemplate.put",
       "specs.workItemStatuses.list",
       "specs.workItemStatuses.replace",
+      "specs.workItemStatuses.reset",
       "specs.workItems.addContext",
       "specs.workItems.addDependency",
       "specs.workItems.addLink",
@@ -1762,6 +1988,9 @@
       "specs.workItems.makeTicket",
       "specs.workItems.move",
       "specs.workItems.myWork",
+      "specs.workItems.pullRequests",
+      "specs.workItems.removeContext",
+      "specs.workItems.removeDependency",
       "specs.workItems.removeLink",
       "specs.workItems.restore",
       "specs.workItems.retryTicket",
@@ -1799,6 +2028,7 @@
       "workspaces.codeIndex.rebuild",
       "workspaces.create",
       "workspaces.delete",
+      "workspaces.events.list",
       "workspaces.get",
       "workspaces.list",
       "workspaces.start",
