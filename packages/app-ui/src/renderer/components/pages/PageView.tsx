@@ -18,6 +18,7 @@ import {
   resolveArtifactTheme,
 } from '@nexgile/ui/artifacts'
 import type { ArtifactTheme } from '@nexgile/shared/artifacts/design-tokens'
+import { themedFrameKey } from '@nexgile/shared/artifacts/frame-theme'
 import { ARTIFACT_LIMITS } from '@nexgile/core'
 import { useTheme } from '@/context/ThemeContext'
 import { Info_Alert } from '@/components/info'
@@ -113,7 +114,8 @@ export function PageView({ pageSlug }: PageViewProps) {
     ensureArtifactFonts()
   }, [])
   // Sandboxed frames run in a process of their own: the main process sets what they answer to
-  // prefers-color-scheme, so pages switch with the app (or this view's toggle) without a reload
+  // prefers-color-scheme, so pages switch with the app (or this view's toggle) without a reload. A page
+  // whose script draws in the theme it finds at load is drawn again (`frameKey` below)
   React.useEffect(() => {
     void window.electronAPI.setArtifactFrameTheme?.(frameTheme)?.catch(() => {})
   }, [frameTheme])
@@ -128,6 +130,7 @@ export function PageView({ pageSlug }: PageViewProps) {
   const [leaseError, setLeaseError] = React.useState<string | null>(null)
   const [leaseRetry, setLeaseRetry] = React.useState(0)
   const leaseBytes = React.useMemo(() => (leaseState ? contentBytes(leaseState.content) : 0), [leaseState])
+  const frameKey = React.useMemo(() => leaseState && themedFrameKey(leaseState.lease.leaseId, leaseState.content, frameTheme), [leaseState, frameTheme])
 
   React.useEffect(() => {
     if (!activeWorkspaceId || !pageLoaded || !hasContent) return
@@ -597,7 +600,7 @@ export function PageView({ pageSlug }: PageViewProps) {
         ) : (
           <div className="h-full w-full overflow-hidden rounded-lg shadow-elev-1">
             <PageFrame
-              key={leaseState.lease.leaseId}
+              key={frameKey}
               workspaceId={activeWorkspaceId}
               page={page}
               lease={leaseState.lease}

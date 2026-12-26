@@ -18,7 +18,9 @@
  *
  * Either way the frame gets the ART-12 theme signal: `data-theme`, `color-scheme`, the paper, and
  * the main process answers its `prefers-color-scheme` with the viewer's theme
- * (`setArtifactFrameTheme`), so a page written to the contract switches without a reload.
+ * (`setArtifactFrameTheme`), so a page written to the contract switches without a reload. A page
+ * whose script draws in the theme it finds at load (the kit's Mermaid, a chart) is drawn again in a
+ * new frame, as for a new version (`frame-theme.ts`).
  *
  * What the person typed into the page's form survives a new version (ART-39): the frame on screen
  * stays until the next one is ready, the main process reads its changed fields (by the frame's
@@ -36,6 +38,7 @@ import { isEmptyFormState, type FormState } from '@nexgile/shared/artifacts/form
 import { PageFrame } from '@/components/pages/PageFrame'
 import { declaredCapabilities, injectCapabilityShim } from '@nexgile/shared/artifacts/capabilities'
 import { withArtifactFramePolicy } from '@nexgile/shared/artifacts/frame-policy'
+import { themedFrameKey } from '@nexgile/shared/artifacts/frame-theme'
 import { ArtifactCapabilityQuestion, useArtifactCapabilityHost } from './artifact-capability-host'
 
 /**
@@ -131,11 +134,11 @@ interface ShownFrame<T> {
 }
 
 /**
- * The frame on screen for `key` (a lease or a content), swapped for the next one only once it is
+ * The frame on screen for `key` (a lease or a content, and the theme for a page that draws in one), swapped for the next one only once it is
  * ready, after reading what the person typed into the old one; `onLoad` puts it back into the new
  * frame. Off (`keep: false`), frames are swapped at once and nothing is read.
  */
-function useFrameKeepingFormState<T>(key: string | null, value: T | null, keep: boolean): { shown: ShownFrame<T> | null; onLoad: (name: string) => void } {
+export function useFrameKeepingFormState<T>(key: string | null, value: T | null, keep: boolean): { shown: ShownFrame<T> | null; onLoad: (name: string) => void } {
   const { t } = useTranslation()
   const [shown, setShown] = React.useState<ShownFrame<T> | null>(null)
   const shownRef = React.useRef(shown)
@@ -208,9 +211,12 @@ export function HtmlArtifactRenderer({ workspaceId, artifact, version, content, 
   const snapshot = usePageSnapshot(workspaceId, live ? page : null)
   const keep = surface !== 'card'
   const liveLease = live && lease && lease !== 'failed' && snapshot.loaded ? lease : null
-  const liveFrame = useFrameKeepingFormState(liveLease ? liveLease.lease.leaseId : null, liveLease, keep && live)
+  const liveKey = React.useMemo(() => (liveLease ? themedFrameKey(liveLease.lease.leaseId, liveLease.content, theme) : null), [liveLease, theme])
+  const liveFrame = useFrameKeepingFormState(liveKey, liveLease, keep && live)
   // A content's own text is its key: the same text keeps its frame
-  const staticFrame = useFrameKeepingFormState(!live && loaded ? content : null, !live && loaded ? content : null, keep && !live)
+  const staticContentKey = !live && loaded ? content : null
+  const staticKey = React.useMemo(() => (staticContentKey === null ? null : themedFrameKey(staticContentKey, staticContentKey, theme)), [staticContentKey, theme])
+  const staticFrame = useFrameKeepingFormState(staticKey, staticContentKey, keep && !live)
 
   // ART-45: capabilities the shown version declares; the bridge is never drawn on a card
   const bridged = surface !== 'card'

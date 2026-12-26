@@ -129,6 +129,8 @@ test('artifact kit: charts, maths, diagrams, code and fonts offline; licences li
   test.setTimeout(180_000)
   const { app, window, pageErrors } = await launch()
   await blockNetwork(app)
+  // Playwright answers prefers-color-scheme for every new frame unless told not to; here the app does
+  await window.emulateMedia({ colorScheme: null })
   await app.evaluate(({ nativeTheme }) => { nativeTheme.themeSource = 'light' })
   await enterWithoutConnection(window)
   await window.setViewportSize({ width: 1280, height: 860 }).catch(() => {})
