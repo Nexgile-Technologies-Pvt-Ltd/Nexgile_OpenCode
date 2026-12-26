@@ -1714,6 +1714,7 @@
   "chat.sessionFilesLoading": "Loading...",
   "chat.sessionInfo": "Session info",
   "chat.sessionNoLongerExists": "This session no longer exists",
+  "chat.severalFilesOfName": "Several files are called {{name}}. Choose the one you mean.",
   "chat.showTechnicalDetails": "Show technical details",
   "chat.skillCommands.command.approve": "Run these commands for this command",
   "chat.skillCommands.command.asks_few": "The command /{{name}} asks to run {{count}} commands before Nexgile reads it",

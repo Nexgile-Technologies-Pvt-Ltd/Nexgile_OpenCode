@@ -1015,7 +1015,9 @@
     "onboarding:exchangeClaudeCode": "Second step of the sign-in with a Claude subscription, which a cloud workspace does not offer (signin-policy.ts, all entries off); a real account belongs to #1104",
     "onboarding:hasClaudeOAuthState": "No screen calls it: a search for the method finds only the types and the table of channels, and the sign-in it belongs to is not offered in the cloud",
     "mcpConfig:install": "Only a link nexgilecode://mcp/install opens this dialog, and a browser cannot hand such a link to the app; the desktop app did it in mcp-config.e2e.ts, which passed in my run",
-    "mcpConfig:previewInstall": "Only a link nexgilecode://mcp/install opens this dialog, and a browser cannot hand such a link to the app; the desktop app did it in mcp-config.e2e.ts, which passed in my run"
+    "mcpConfig:previewInstall": "Only a link nexgilecode://mcp/install opens this dialog, and a browser cannot hand such a link to the app; the desktop app did it in mcp-config.e2e.ts, which passed in my run",
+    "skills:marketplaceUpdate": "GitHub's hourly limit for anonymous calls was used up for this machine's shared addresses at each of five tries on 26 December; the page says so and until when. The desktop suite updates a skill in skill-scan-policy.e2e.ts, which passed in my run",
+    "skills:marketplaceScanCancel": "Cancel stands beside the scan of an install, and no skill could be installed: GitHub's hourly limit was used up at each of five tries on 26 December. The desktop suite cancels a hanging scan in skill-scan-policy.e2e.ts, which passed in my run"
   },
   "used": {
     "routes": [

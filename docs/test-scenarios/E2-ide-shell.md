@@ -189,6 +189,7 @@ Test scenarios for issues #18 to #28. See [README.md](README.md) for how to run 
 |---|---|---|---|
 | 23.1 | Ctrl+Shift+P palette lists app actions and runs them; Ctrl+P Quick Open; Go to line | Works | e2e command-palette |
 | 23.2 | Corner: fuzzy matching and ranking | Best match first | unit fuzzy-match / quick-open-files |
+| 23.3 | A file name in an answer that several files have (`Program.cs`), and part of a path (`Ordering.API/Program.cs`) | The name opens Quick Open with these files to choose from; the part of a path opens the one file whose path goes through it | e2e chat-file-links, unit linked-file |
 
 **End-to-end tests (real app)**
 

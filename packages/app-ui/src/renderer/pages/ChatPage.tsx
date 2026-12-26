@@ -14,7 +14,7 @@ import { useTranslation } from 'react-i18next'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { AlertCircle, X } from 'lucide-react'
 import { PlanPreviewDockContext } from '@nexgile/ui/chat/TurnCard'
-import { FloatingInsetsProvider, ImagePreviewOverlay, MarkdownLinkScope, insetsAvoiding, resolveMarkdownFilePath, type FileLinkClick, type FloatingInsets } from '@nexgile/ui'
+import { FloatingInsetsProvider, ImagePreviewOverlay, MarkdownLinkScope, insetsAvoiding, type FileLinkClick, type FloatingInsets } from '@nexgile/ui'
 import { ChatDisplay, type ChatDisplayHandle } from '@/components/app-shell/ChatDisplay'
 import { BrowserDock } from '@/components/browser/BrowserDock'
 import { SourceControlPanel } from '@/components/source-control/SourceControlPanel'
@@ -31,12 +31,14 @@ import { sourceControlDockSessionsAtom, toggleSourceControlDockAtom } from '@/at
 import { terminalDockSessionsAtom, toggleTerminalDockAtom } from '@/atoms/terminal-dock'
 import { useChannelAvailable } from '@/hooks/useChannelAvailable'
 import { PanelHeader } from '@/components/app-shell/PanelHeader'
+import { openQuickOpen } from '@/components/app-shell/quick-open-files'
 import { ChatHeader } from '@/components/app-shell/chat-header/ChatHeader'
 import { toast } from 'sonner'
 import { ipcErrorMessage } from '@/lib/ipc-error'
 import { useAppShellContext, usePendingPermission, usePendingCredential, useSessionOptionsFor, useSession as useSessionData } from '@/context/AppShellContext'
 import { rendererPerf } from '@/lib/perf'
 import { isAbsolutePath } from '@/lib/drafts'
+import { findLinkedFile } from '@/lib/linked-file'
 import { DRAFTS_LOADED_EVENT } from '@/lib/drafts'
 import { coerceInputText } from '@/lib/input-text'
 import { deriveSessionMessagesLoadState, formatSessionLoadFailure } from '@/lib/session-load'
@@ -687,45 +689,14 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   // Keeps the link click (`click`) on every path, so the file-link menu opens next to the link.
   const handleOpenFile = React.useCallback(
     async (path: string, click?: FileLinkClick) => {
-      // Resolve bare relative paths against session working directory,
-      // or workspace root as a fallback when workingDirectory is not set.
-      const resolved = resolveMarkdownFilePath(path, workingDirectory || activeWorkspace?.rootPath)
-
-      // Smart fallback for missing files in AI output:
-      // if the exact path doesn't exist, search nearby for same basename
-      // (e.g. markdown/linkify.test.ts -> markdown/__tests__/linkify.test.ts).
-      if (isAbsolutePath(resolved)) {
-        // Backslash-aware so the fallback also runs for `C:\…` paths (#922)
-        const lastSlash = Math.max(resolved.lastIndexOf('/'), resolved.lastIndexOf('\\'))
-        if (lastSlash > 0 && lastSlash < resolved.length - 1) {
-          const parentDir = resolved.slice(0, lastSlash)
-          const fileName = resolved.slice(lastSlash + 1)
-          try {
-            const matches = await window.electronAPI.searchFiles(parentDir, fileName)
-            const files = matches.filter((m) => m.type === 'file' && m.name === fileName)
-            // `C:/a/notes.md` from a file:// link is the same file as `C:\a\notes.md` (Windows QA run, F12)
-            const comparable = (p: string) => {
-              const forward = p.replace(/\\/g, '/')
-              return /^[A-Za-z]:\//.test(forward) ? forward.toLowerCase() : forward
-            }
-            const exact = files.find((m) => m.path === resolved || comparable(m.path) === comparable(resolved))
-            if (exact) {
-              onOpenFile(exact.path, click)
-              return
-            }
-
-            if (files.length === 1) {
-              onOpenFile(files[0].path, click)
-              toast.info(t('chat.openedClosestMatch', { path: files[0].relativePath }))
-              return
-            }
-          } catch {
-            // Search fallback is best-effort; proceed with original resolved path.
-          }
-        }
+      // From the chat's folder, or the workspace's where the chat has none
+      const found = await findLinkedFile({ path, folder: workingDirectory || activeWorkspace?.rootPath, search: (folder, name) => window.electronAPI.searchFiles(folder, name) })
+      if (found.kind === 'several' && workingDirectory && openQuickOpen(click?.line ? `${found.query}:${click.line}` : found.query)) {
+        toast.info(t('chat.severalFilesOfName', { name: found.name }))
+        return
       }
-
-      onOpenFile(resolved, click)
+      onOpenFile(found.path, click)
+      if (found.kind === 'file' && found.closest) toast.info(t('chat.openedClosestMatch', { path: found.closest }))
     },
     [onOpenFile, workingDirectory, activeWorkspace?.rootPath, t]
   )
