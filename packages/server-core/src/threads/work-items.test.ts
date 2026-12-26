@@ -694,6 +694,30 @@ describe('what a work item thread tells the platform (2 s apart, the latest wins
       expect(timers.waiting).toBe(0)
     })
 
+    // OSS test (#1112): a cloud task of an automation finished, was resolved by itself in the same second, and the run's
+    // page showed no answer: only Resolved was sent.
+    it('a thread that finishes and is resolved by itself at once: Finished with its answer goes first, then Resolved', () => {
+      const th = add({ sessionId: 's1', running: true, mode: 'chat' })
+      events.changed('ws', project.id)
+      timers.advance(500)
+      set(th.id, t => { t.running = false; t.lastReport = report('finished', 'All 8 routes: …') })
+      set(th.id, t => { t.resolvedAt = new Date().toISOString(); t.resolvedBy = 'auto' })
+      timers.advance(WORK_ITEM_EVENT_MIN_MS)
+      expect(emitted.map(e => [e.state, e.summary])).toEqual([['working', undefined], ['finished', 'All 8 routes: …']])
+      timers.advance(WORK_ITEM_EVENT_MIN_MS)
+      expect(emitted.map(e => e.state)).toEqual(['working', 'finished', 'resolved'])
+      events.changed('ws', project.id)
+      expect(timers.waiting).toBe(0)
+      expect(emitted).toHaveLength(3)
+
+      // A person resolves a thread that never finished: nothing is made up
+      const other = add({ sessionId: 's2', running: false, lastReport: report('blocked', 'Needs the API key') })
+      events.changed('ws', project.id)
+      timers.advance(WORK_ITEM_EVENT_MIN_MS)
+      set(other.id, t => { t.resolvedAt = new Date().toISOString(); t.resolvedBy = 'person' })
+      expect(emitted.filter(e => e.threadId === other.id).map(e => e.state)).toEqual(['blocked', 'resolved'])
+    })
+
     it('a change back to what was last sent, before the time is up, sends nothing', () => {
       const th = add({ sessionId: 's1', running: true })
       events.changed('ws', project.id)

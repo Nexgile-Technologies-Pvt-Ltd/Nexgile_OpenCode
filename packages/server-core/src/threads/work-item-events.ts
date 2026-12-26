@@ -6,8 +6,9 @@
  *
  * It runs from `ThreadsService.changed`, the place every change of a project's threads already passes. At most one
  * change per thread is handed over every `WORK_ITEM_EVENT_MIN_MS` (2 s): a change within that time waits, and when
- * the time is up the thread is read again, so the latest state wins and the ones between are not sent. A change
- * that leaves the state as it was last sent sends nothing, except what the thread has spent: that is handed over at
+ * the time is up the thread is read again, so the latest state wins and the ones between are not sent. One state is
+ * never left out: a thread that finishes with nothing to review is resolved by itself at once, and the platform takes
+ * the run's answer from its Finished, so that is handed over first and Resolved after it. A change that leaves the state as it was last sent sends nothing, except what the thread has spent: that is handed over at
  * most every `WORK_ITEM_SPEND_MIN_MS`, so that the item's page shows the cost of a run that works. A thread first
  * seen already resolved (after a restart) is remembered without being sent.
  */
@@ -40,10 +41,16 @@ const realTimers: WorkItemEventTimers = {
 
 interface Sent {
   key: string
+  state: WorkItemThreadChange['state']
   at: number
   spentUsd: number
   /** A later change waits for its time to pass; `spend`: only the cost moved, so a change of the state does not wait for it. */
   pending?: { timer: unknown; spend: boolean }
+}
+
+/** Whether a thread that is resolved by itself reported Finished without the platform having heard it. */
+function finishedUnsaid(thread: ThreadRecord, lastSent: WorkItemThreadChange['state']): boolean {
+  return thread.resolvedBy === 'auto' && !!thread.resolvedAt && thread.lastReport?.report.outcome === 'finished' && lastSent !== 'finished' && lastSent !== 'resolved'
 }
 
 export class WorkItemThreadEvents {
@@ -85,15 +92,17 @@ export class WorkItemThreadEvents {
   }
 
   private consider(workspaceId: string, projectId: string, thread: ThreadRecord): void {
-    const change = workItemThreadChange(thread, new Date(this.timers.now()))
+    let change = workItemThreadChange(thread, new Date(this.timers.now()))
     if (!change) return
     const id = `${workspaceId}/${projectId}/${thread.id}`
-    const key = workItemThreadChangeKey(change)
     const last = this.sent.get(id)
+    const finishedFirst = !!last && finishedUnsaid(thread, last.state)
+    if (finishedFirst) change = { ...change, state: 'finished' }
+    const key = workItemThreadChangeKey(change)
     if (!last) {
       // After a restart, a thread long since resolved tells the platform nothing new
       if (change.state === 'resolved') {
-        this.sent.set(id, { key, at: 0, spentUsd: change.spentUsd })
+        this.sent.set(id, { key, state: change.state, at: 0, spentUsd: change.spentUsd })
         return
       }
       this.send(id, workspaceId, projectId, change, key)
@@ -109,6 +118,8 @@ export class WorkItemThreadEvents {
     const wait = last.at + (spend ? WORK_ITEM_SPEND_MIN_MS : WORK_ITEM_EVENT_MIN_MS) - this.timers.now()
     if (wait <= 0) {
       this.send(id, workspaceId, projectId, change, key)
+      // The Resolved that comes after it waits its two seconds
+      if (finishedFirst) this.consider(workspaceId, projectId, thread)
       return
     }
     const timer = this.timers.setTimeout(() => {
@@ -121,7 +132,7 @@ export class WorkItemThreadEvents {
   }
 
   private send(id: string, workspaceId: string, projectId: string, change: WorkItemThreadChange, key: string): void {
-    this.sent.set(id, { key, at: this.timers.now(), spentUsd: change.spentUsd })
+    this.sent.set(id, { key, state: change.state, at: this.timers.now(), spentUsd: change.spentUsd })
     try {
       this.deps.emit({ ...change, workspaceId, projectId })
     } catch (error) {
