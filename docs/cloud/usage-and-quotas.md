@@ -166,7 +166,7 @@ start; no deploy is needed.
   work), so the rows add up, and it names the workspace of a project's agent with its project. A workspace that was
   deleted and a member who left read "Deleted workspace" and "Former member", with the end of their id.
 - **`used` and `percent`.** A counter's `used` is the period's recorded sum, and its `percent` counts as `quotas.check`
-  does, so it includes the part not recorded yet. A gauge's `used` is its value now in the current period (the same
+  does. The runner time of the current period has the part that is not recorded yet in both. A gauge's `used` is its value now in the current period (the same
   count its limit uses), and the period's latest recorded day for `previous`. `percent` is for the current period only.
 - **Reads.** The summary reads `usage_daily` only. With 2 million events for one organisation, it answered at p50
   about 11 ms and p95 about 20 ms (`test/usage-api.integration.ts`).

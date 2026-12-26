@@ -86,9 +86,10 @@ export function usageHandlers(deps: AppDeps): {
       let shown = used.get(meter) ?? 0
       let percent: number | null = null
       if (which === 'current' && limitKey) {
-        // As quotas.check counts it: a counter's open part included; a gauge now (its daily row can be a day old).
+        // As quotas.check counts it: a counter's open part included; a gauge now (its daily row can be a day old). The
+        // runner time shown has its open part too: "0 min" beside "93%" of the limit helps nobody.
         const now = await quotas.used(tx, limitKey, plan)
-        if (METERS[meter].kind === 'gauge') shown = now
+        if (METERS[meter].kind === 'gauge' || meter === 'runner.seconds') shown = now
         if (limit !== null && limit > 0) percent = Math.floor((now * 100) / limit)
       }
       meters.push({ meter, unit: METERS[meter].unit, used: shown, limitKey, limit, percent })

@@ -193,6 +193,13 @@ describe('the Agent tab', () => {
     expect(textOf(html)).toContain('Ben Editor already started an agent job on this document.')
   })
 
+  test('a refusal while the box is open stands beside its button, not above a box as tall as the window', () => {
+    const html = view({ composing: { kind: 'refine', selection: null }, sources: <p>SOURCES</p>, problem: { key: 'specs.agent.errors.jobsDaily', values: {} } })
+    const at = (text: string) => html.indexOf(text)
+    expect(html.match(/data-agent-problem=/g)).toHaveLength(1)
+    expect([at('SOURCES') < at('data-agent-problem='), at('data-agent-problem=') < at('data-agent-submit=')]).toEqual([true, true])
+  })
+
   test('the instruction box: its label, the passage of Ask agent, the hint linked, Ask the agent and Cancel (A22)', () => {
     const refine = view({ composing: { selection: null } })
     expect(textOf(refine)).toContain('What should the agent change in this document?')

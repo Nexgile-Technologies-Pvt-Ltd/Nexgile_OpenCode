@@ -144,6 +144,12 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
   const errorKey = job ? jobErrorKey(job) : null
   const tooLong = props.instruction.length > AGENT_JOB_LIMITS.instructionChars
   const words = composing ? composerKeys(composing) : null
+  const composerOpen = composing !== null && !props.setup
+  const problem = props.problem !== null && !(props.setup && NOT_READY_PROBLEMS.has(props.problem.key)) && (
+    <div data-agent-problem={props.problem.key}>
+      <Notice>{t(props.problem.key, props.problem.values)}</Notice>
+    </div>
+  )
   const submit = (event: FormEvent) => {
     event.preventDefault()
     if (!tooLong && !props.busy) props.onSubmit()
@@ -159,12 +165,8 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
           <Notice tone="info">{t('specs.agent.setup.ready')}</Notice>
         </div>
       )}
-      {props.problem !== null && !(props.setup && NOT_READY_PROBLEMS.has(props.problem.key)) && (
-        <div data-agent-problem={props.problem.key}>
-          <Notice>{t(props.problem.key, props.problem.values)}</Notice>
-        </div>
-      )}
-      {composing !== null && !props.setup && (
+      {!composerOpen && problem}
+      {composerOpen && (
         <form className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border p-2" onSubmit={submit} aria-labelledby="spec-agent-instruction-label" data-agent-instruction={composing.kind ?? 'refine'}>
           <label id="spec-agent-instruction-label" htmlFor="spec-agent-instruction" className="text-label-sm font-medium">
             {t(words!.label)}
@@ -193,6 +195,8 @@ export function AgentJobPanelView(props: AgentJobPanelViewProps) {
             </p>
           )}
           {props.sources}
+          {/* Beside the button that was pressed: above a box as tall as the window nobody sees it. */}
+          {problem}
           <div className="flex flex-wrap gap-1.5">
             <PrimaryButton type="submit" className="h-7 px-2 text-label-sm" disabled={props.busy || tooLong} data-agent-submit="">
               {t(words!.submit)}

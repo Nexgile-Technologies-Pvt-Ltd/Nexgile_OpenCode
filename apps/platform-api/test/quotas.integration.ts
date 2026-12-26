@@ -200,6 +200,11 @@ describe('enforcement points', () => {
     const used = await inOrg(t, (tx) => t.usage.quotas.used(tx, 'runner.seconds.monthly', plan))
     expect(used).toBeGreaterThan(0)
     expect(used).toBeLessThanOrEqual(1800 + 3600)
+    // Usage and plan shows the same time that its percent is of, not the recorded part ("0 min" beside "93%")
+    await override(t, { 'runner.seconds.monthly': 7200 })
+    const summary = await t.app.call(t.owner, 'GET', `/api/v1/orgs/${t.org.id}/usage/summary`)
+    const meter = summary.body.meters.find((m: { meter: string }) => m.meter === 'runner.seconds')
+    expect(meter).toMatchObject({ used, limit: 7200, percent: Math.floor((used * 100) / 7200) })
   })
 
   test('members.max: two invitations for the last seat at once, one is refused 402 (PLT-04 through the registered hook)', async () => {
