@@ -5,7 +5,7 @@ import type { ActionDefinition, ActionHandler } from './types'
 import { isMac } from '@/lib/platform'
 import { getKeybindingContext, evaluateWhen, hotkeyAllowedInTerminal } from './keybinding-context'
 import { isEditorChordKey } from '@/lib/editor-chords'
-import { formatHotkeyDisplay, formatHotkeyKeys, hotkeysEqual, matchesHotkey } from './hotkeys'
+import { formatHotkeyDisplay, formatHotkeyKeys, hotkeysEqual, matchesHotkey, writesInTextFields } from './hotkeys'
 import { defaultHotkeyOf, effectiveHotkey } from './effective-hotkey'
 
 /** Effective overrides for known actions: hotkey, or null when the user removed the shortcut. */
@@ -255,6 +255,9 @@ export function ActionRegistryProvider({ children }: { children: React.ReactNode
       for (const [actionId, action] of Object.entries(actions)) {
         const hotkey = effectiveHotkey(actionId as ActionId, overrides)
         if (!hotkey || !matchesHotkey(e, hotkey)) continue
+
+        // A person's own shortcut of one letter: in a text field the letter is written
+        if (context.inputFocus && overrides[actionId as ActionId] && writesInTextFields(hotkey)) continue
 
         // Keys typed into the terminal belong to the shell
         if (context.terminalFocus && !hotkeyAllowedInTerminal(actionId, hotkey, isMac)) continue

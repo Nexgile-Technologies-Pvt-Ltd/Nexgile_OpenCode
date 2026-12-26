@@ -92,6 +92,19 @@ export function matchesHotkey(e: HotkeyEvent, hotkey: string, mac: boolean = isM
   return keyMatches && modCorrect && ctrlCorrect && shiftCorrect && altCorrect
 }
 
+/** Keys that do nothing to the text of a field: F1 to F24, Esc, Tab (it moves on) and the page keys. */
+const NOT_FOR_WRITING = /^(?:f\d+|escape|tab|insert|pageup|pagedown)$/
+
+/**
+ * Whether these keys write, delete or move the cursor where somebody types: `m`, `shift+1`, `enter`, `left`. A
+ * shortcut a person made of them holds outside text fields only, or that letter could be typed nowhere (#1807).
+ */
+export function writesInTextFields(hotkey: string): boolean {
+  const parts = hotkey.toLowerCase().split('+')
+  const key = parts.pop()!
+  return !parts.some(part => part !== 'shift') && !NOT_FOR_WRITING.test(key)
+}
+
 const MODIFIER_KEY_NAMES = new Set(['Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'OS', 'Super', 'Hyper', 'Fn', 'CapsLock'])
 
 /**

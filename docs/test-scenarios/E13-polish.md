@@ -21,6 +21,7 @@ Test scenarios for issues #83 to #89. See [README.md](README.md) for how to run 
 | 83.1 | Rebind New Chat, keep it after restart, hand edits apply live, reset | As described | e2e keybindings |
 | 83.2 | Corner: invalid JSON in keybindings.json | Reported; the file is never overwritten | unit storage.test.ts › refuses to overwrite a file with invalid JSON |
 | 83.3 | Corner: chords, modifier-only, unknown keys; AZERTY layouts | Rejected / matched by physical key so Cmd+A never fires Cmd+Q | unit format.test.ts › rejects chords… + unit hotkeys.test.ts › matches letters by character so AZERTY… |
+| 83.4 | Corner: a shortcut of one letter, a digit, a sign, Space, Enter, Backspace or an arrow, alone or with Shift (#1807) | It holds outside text fields; in a message, the code editor and every other field the key writes as always, and the recorder says so | e2e keybindings › a shortcut of one letter… + unit hotkeys.test.ts › writesInTextFields |
 
 **End-to-end tests (real app)**
 

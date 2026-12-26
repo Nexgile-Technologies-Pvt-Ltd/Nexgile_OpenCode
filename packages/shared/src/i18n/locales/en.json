@@ -6749,6 +6749,7 @@
   "settings.shortcuts.pressShortcut": "Press the new shortcut for {{action}}",
   "settings.shortcuts.readOnly": "Shortcuts can only be changed in the desktop app.",
   "settings.shortcuts.recorderHint": "Press the new keys, then Enter to save or Esc to cancel",
+  "settings.shortcuts.recorderHintOutsideFields": "Works outside text fields only, where this key goes on writing. Enter to save, Esc to cancel",
   "settings.shortcuts.removeShortcut": "Remove shortcut",
   "settings.shortcuts.resetAll": "Reset all",
   "settings.shortcuts.resetToDefault": "Reset to default",
