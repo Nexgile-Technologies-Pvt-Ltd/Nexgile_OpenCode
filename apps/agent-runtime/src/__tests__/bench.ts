@@ -157,7 +157,8 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { recoveries } = program!.runtime
     const recoveryId = crypto.randomUUID()
     await installation.owner`insert into recoveries (area_id, id, why, began_at, back_to, told_at) values (${area}, ${recoveryId}, 'older', now(), '2026-12-24T08:15:00Z', now())`
-    if (otherRuns) await installation.owner`update installation set waits = true, other_life = 'another', other_beat = 7, other_since = now() - interval '1 hour', other_moved_at = now(), other_looked_at = now()`
+    // as `begin` of installation.ts leaves it: the new life has no mark yet. Without that the next start of the Runtime misses the mark
+    if (otherRuns) await installation.owner`update installation set waits = true, is_marked = false, other_life = 'another', other_beat = 7, other_since = now() - interval '1 hour', other_moved_at = now(), other_looked_at = now()`
     for (let n = 0; n < notThere + unclear; n++) {
       const scope = await scopeOf(program!, await openRun(program!, { area }), area)
       await recoveries.ask({ scope, requestKey: 'book/1', recoveryId, action: 'book-refund', key: [`INV-${n}`], saw: n < notThere ? 'not_there' : 'unclear', why: 'The read "get-refund" does not show it.' })
