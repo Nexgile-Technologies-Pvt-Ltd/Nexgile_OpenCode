@@ -26,11 +26,15 @@ export function locateFd(
   exists: (path: string) => boolean = existsSync,
   env: NodeJS.ProcessEnv = process.env,
   agentDir: string = getAgentDir(),
+  platform: NodeJS.Platform = process.platform,
 ): string | null {
-  const own = join(agentDir, 'bin', 'fd.exe');
+  // Debian and Ubuntu name it fdfind
+  const names = platform === 'win32' ? ['fd.exe'] : ['fd', 'fdfind'];
+  const own = join(agentDir, 'bin', names[0]!);
   if (exists(own)) return own;
   for (const folder of (env.PATH ?? env.Path ?? '').split(delimiter)) {
-    if (folder && exists(join(folder, 'fd.exe'))) return join(folder, 'fd.exe');
+    const name = folder && names.find(candidate => exists(join(folder, candidate)));
+    if (name) return join(folder, name);
   }
   return null;
 }

@@ -3,11 +3,16 @@ import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { locateFd } from '../windows-find.ts';
 import { matchesGlob } from '../../../shared/src/utils/glob-match.ts';
 
-/** Match normalized Windows paths instead of fd's native-separator full-path glob. */
-export function createPortableFindTool(cwd: string, ripgrepPath?: string) {
-  if (process.platform !== 'win32' || !ripgrepPath) return createFindToolDefinition(cwd);
+/**
+ * Pi's find tool, searching with the app's own ripgrep where fd cannot do it: on Windows, whose separators fd's
+ * full-path glob does not match, and on a machine without fd. Pi would download fd from GitHub there, which a closed
+ * network refuses ("fd is not available and could not be downloaded").
+ */
+export function createPortableFindTool(cwd: string, ripgrepPath?: string, fd: string | null = locateFd()) {
+  if (!ripgrepPath || (process.platform !== 'win32' && fd)) return createFindToolDefinition(cwd);
   const definition = createFindToolDefinition(cwd);
   return {
     ...definition,

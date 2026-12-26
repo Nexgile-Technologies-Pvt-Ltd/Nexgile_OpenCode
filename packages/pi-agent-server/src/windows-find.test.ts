@@ -39,9 +39,15 @@ describe('where fd is', () => {
     const tools = join(root, 'tools');
     const own = join(agent, 'bin', 'fd.exe');
     const onPath = join(tools, 'fd.exe');
-    expect(locateFd(path => path === own || path === onPath, { PATH: tools }, agent)).toBe(own);
-    expect(locateFd(path => path === onPath, { PATH: [join(root, 'x'), tools].join(delimiter) }, agent)).toBe(onPath);
-    expect(locateFd(() => false, { PATH: tools }, agent)).toBeNull();
+    expect(locateFd(path => path === own || path === onPath, { PATH: tools }, agent, 'win32')).toBe(own);
+    expect(locateFd(path => path === onPath, { PATH: [join(root, 'x'), tools].join(delimiter) }, agent, 'win32')).toBe(onPath);
+    expect(locateFd(() => false, { PATH: tools }, agent, 'win32')).toBeNull();
+  });
+
+  it("knows Debian's name for it, fdfind", () => {
+    const [agent, tools] = [join('/', 'agent'), join('/', 'tools')];
+    expect(locateFd(path => path === join(tools, 'fdfind'), { PATH: tools }, agent, 'linux')).toBe(join(tools, 'fdfind'));
+    expect(locateFd(path => path === join(tools, 'fd.exe'), { PATH: tools }, agent, 'linux')).toBeNull();
   });
 });
 

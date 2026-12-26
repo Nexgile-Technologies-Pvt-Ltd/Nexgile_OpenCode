@@ -20,6 +20,7 @@ import { join } from 'node:path';
 import { mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { createPortableFindTool } from './tools/find.ts';
+import { offerRipgrep } from './tools/ripgrep-path.ts';
 import { createTextEditTool, createTextReadTool, createTextWriteTool } from './tools/text-files.ts';
 
 // Pi SDK
@@ -780,6 +781,7 @@ async function createMainSession(): Promise<AgentSession> {
   //     `mcp__<slug>__<tool>`, so the allowlist also filters Pi-side MCP tools.
   //   - Do NOT pass tool *objects* to `tools` — names are matched as strings, so
   //     objects match nothing → zero tools active.
+  offerRipgrep(initConfig.ripgrepPath);
   const builtinDefs = [
     withLineNumberAdvice(createTextReadTool(cwd)),
     initConfig.shellProfile
@@ -788,7 +790,7 @@ async function createMainSession(): Promise<AgentSession> {
     createTextEditTool(cwd),
     createTextWriteTool(cwd),
     createGrepToolDefinition(cwd),
-    // Keep the local ripgrep search and upstream's Windows fd fallback.
+    // With the app's ripgrep where fd cannot search; without it, Pi's own with the repair for Windows.
     initConfig.ripgrepPath
       ? createPortableFindTool(cwd, initConfig.ripgrepPath)
       : createFindTool(cwd),
