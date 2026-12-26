@@ -466,3 +466,38 @@ describe('the kill switch', () => {
     }
   })
 })
+
+// ── names from a Mac ─────────────────────────────────────────────────────────
+
+describe('a name whose letters a Mac wrote apart ("U" and two dots)', () => {
+  const upload = async (name: string, text: string) => {
+    const res = await w.call(P.editor, 'POST', projectFiles(), { files: [{ name, contentType: 'text/markdown', sizeBytes: text.length, sha256: sha(text) }] })
+    expect([res.status, res.body.error ?? null]).toEqual([201, null])
+    return { id: res.body.files[0].id as string, name: res.body.files[0].name as string, version: res.body.uploads[0].version as number }
+  }
+  const found = async (query: string) => ((await w.call(P.viewer, 'GET', `${projectFiles()}?query=${encodeURIComponent(query)}`)).body.items as Array<{ id: string }>).map((f) => f.id)
+
+  test('is the same name: it is found, gets its next version from another computer, and is taken for a second folder', async () => {
+    const name = `Übersicht-${unique('mac')}.md`
+    const apart = name.normalize('NFD')
+    expect(apart).not.toBe(name)
+    const first = await upload(apart, 'Von einem Mac.')
+    expect(first).toMatchObject({ name, version: 1 })
+    expect(await found(name.slice(0, -3))).toEqual([first.id])
+    expect(await found(apart.slice(0, -3))).toEqual([first.id])
+    expect(await upload(name, 'Von einem PC.')).toMatchObject({ id: first.id, version: 2 })
+
+    const folderName = `Verträge ${unique('mac')}`
+    await mkFolder(P.editor, folderName.normalize('NFD'))
+    expect((await folders(P.viewer)).map((f) => f.name)).toContain(folderName)
+    expect((await w.call(P.editor, 'POST', projectFolders(), { name: folderName })).body.error?.code).toBe('name_taken')
+  })
+
+  test('that is here from before is found and gets its next version, too', async () => {
+    const name = `Größen-${unique('mac')}.md`
+    const { id } = await upload(name, 'Alt.')
+    await w.t.admin`update knowledge_files set name = ${name.normalize('NFD')} where id = ${id}`
+    expect(await found(name.slice(0, -3))).toEqual([id])
+    expect(await upload(name, 'Neu.')).toMatchObject({ id, version: 2 })
+  })
+})

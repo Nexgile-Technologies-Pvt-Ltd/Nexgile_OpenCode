@@ -35,7 +35,8 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
 - **Personal data** (names in a column, email addresses, telephone numbers, IBANs and more) is looked for in every file and
   note. By the organisation's rules a file with some waits for a decision, is stored with the values hidden, or is
   refused ([personal-data.md](personal-data.md)). Hiding the values keeps the rest of an Excel or Word file as it is.
-- A file with a name the project (or the organisation) already has becomes a new version of that file. Search reads only
+- A file with a name the project (or the organisation) already has becomes a new version of that file. A Mac writes
+  "Ü" in a file's name in another way than other computers: it is the same name here, for the search too. Search reads only
   the newest version. Earlier versions stay downloadable: open **versions** on the row. **Compare with now** shows there what
   the text of an earlier version said and what it says now, for versions that were replaced since December 2026. When a
   requirement quotes a passage that changed, it is listed under **Sources to check** ([sources.md](sources.md#sources-to-check)). A file keeps 20 versions; past

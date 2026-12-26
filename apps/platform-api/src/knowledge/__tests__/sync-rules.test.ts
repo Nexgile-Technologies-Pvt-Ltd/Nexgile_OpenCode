@@ -58,6 +58,8 @@ describe('what a source says', () => {
       ['   ', '-'],
       ['Müller 契約 🙂.docx', 'Müller 契約 🙂.docx'],
       ['half \uD83D.md', 'half \uFFFD.md'],
+      // a name from a Mac, whose letters are written apart
+      ['U\u0308bersicht.pdf', '\u00DCbersicht.pdf'],
     ]
     for (const [given, wanted] of cases) expect(cleanName(given, 255)).toBe(wanted)
     const long = cleanName(`${'🙂'.repeat(200)}.docx`, 255)

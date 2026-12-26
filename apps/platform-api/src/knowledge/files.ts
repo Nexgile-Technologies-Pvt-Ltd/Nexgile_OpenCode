@@ -344,11 +344,16 @@ interface NameRow {
  */
 export const placeIs = (tx: OrgTx, projectId: string | null) => (projectId === null ? tx.fragment`project_id is null` : tx.fragment`project_id = ${projectId}`)
 
+/** A name in the form it is kept in, and as a Mac wrote the ones that are here from before (`KnowledgeName`). */
+const formsOf = (name: string): [string, string] => [name.normalize('NFC'), name.normalize('NFD')]
+
 /** The live file of this name in the place. SRC-6: also one that the person may not read (`hidden`): its name is taken. */
 async function liveByName(tx: OrgTx, projectId: string | null, name: string): Promise<NameRow | null> {
+  const [kept, fromMac] = formsOf(name)
   const [row] = await tx.readFilesAs('platform', () => tx.named('knowledge.files.by_name')<Omit<NameRow, 'hidden'> & { access: string }>`
     select id, kind, current_version as "currentVersion", document_id as "documentId", source_id as "sourceId", access_state as access from knowledge_files
-    where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and name = ${name} and status <> 'deleted'
+    where org_id = ${tx.orgId} and ${placeIs(tx, projectId)} and name in (${kept}, ${fromMac}) and status <> 'deleted'
+    order by name = ${kept} desc
     for update`)
   if (!row) return null
   const { access, ...file } = row
@@ -556,6 +561,7 @@ export async function createNote(
   /** AGT-2.2: refuse a name a live file or note has (409 `name_taken`) instead of writing its next version. */
   opts: { onlyNew?: boolean } = {},
 ): Promise<KnowledgeFile> {
+  input = { ...input, name: input.name.normalize('NFC') }
   const checkSize = (n: number) => {
     if (n > NOTE_MAX_BYTES) throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.markdown', message: `must be at most ${NOTE_MAX_BYTES} bytes` }] })
   }
@@ -668,7 +674,11 @@ export async function listFiles(tx: OrgTx, projectId: string | null, q: { query?
   const place = projectId === null ? tx.fragment`f.project_id is null` : q.sourceId === undefined ? tx.fragment`f.project_id = ${projectId}` : ofProject(tx, projectId)
   const counted = q.inProject === undefined ? tx.fragment`` : q.inProject === 'every' ? tx.fragment`and not ${isShared(tx)}` : tx.fragment`and ${countsIn(tx, q.inProject)}`
   const ofSource = q.sourceId === undefined ? tx.fragment`` : tx.fragment`and f.source_id = ${q.sourceId}`
-  const named = q.query === undefined ? tx.fragment`` : tx.fragment`and f.name ilike ${likePattern(q.query)}`
+  const [kept, fromMac] = formsOf(q.query ?? '')
+  const named =
+    q.query === undefined ? tx.fragment``
+    : kept === fromMac ? tx.fragment`and f.name ilike ${likePattern(kept)}`
+    : tx.fragment`and (f.name ilike ${likePattern(kept)} or f.name ilike ${likePattern(fromMac)})`
   const inFolder = q.folderId === undefined ? tx.fragment`` : q.folderId === 'none' ? tx.fragment`and f.folder_id is null` : tx.fragment`and f.folder_id = ${q.folderId}`
   const undecided = q.personalData === undefined ? tx.fragment`` : tx.fragment`and v.personal_data in ('held', 'listed')`
   const unowned = q.owner === undefined ? tx.fragment`` : tx.fragment`and ${UNOWNED(tx)}`

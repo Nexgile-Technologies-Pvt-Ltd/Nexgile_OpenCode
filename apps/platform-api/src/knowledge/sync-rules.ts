@@ -78,10 +78,11 @@ export function asksBeforeWithdrawal(gone: number, files: number): boolean {
 
 const BIDI = new RegExp(BIDI_CONTROLS.source, 'g')
 
-/** A name as a file or a folder here may have it: `/`, `\` and control characters become `-` or go, its extension stays. */
+/** A name as a file or a folder here may have it: `/`, `\` and control characters become `-` or go, its extension stays. Composed, as `KnowledgeName`. */
 export function cleanName(name: string, max: number): string {
   const text = name
     .toWellFormed()
+    .normalize('NFC')
     .replace(BIDI, '')
     .replace(/[/\\]/g, '-')
     .replace(/[\p{Cc}\u2028\u2029]+/gu, ' ')

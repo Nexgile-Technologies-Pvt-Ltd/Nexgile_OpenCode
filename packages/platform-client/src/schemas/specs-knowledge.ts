@@ -442,9 +442,14 @@ export function knowledgeNameProblem(name: string): string | null {
   return null
 }
 
+/**
+ * A name is kept composed (NFC). A Mac writes the names of its files in another form ("Ü" as "U" and two dots): a search
+ * for "Übersicht" found no such file, and the same file from another computer became a second one beside it.
+ */
 export const KnowledgeName = z
   .string()
   .max(KNOWLEDGE_NAME_MAX_CHARS)
+  .normalize('NFC')
   .superRefine((name, ctx) => {
     const problem = knowledgeNameProblem(name)
     if (problem) ctx.addIssue({ code: 'custom', message: problem })
@@ -468,6 +473,7 @@ export function knowledgeFolderNameProblem(name: string): string | null {
 export const KnowledgeFolderName = z
   .string()
   .max(KNOWLEDGE_FOLDER_NAME_MAX_CHARS)
+  .normalize('NFC')
   .superRefine((name, ctx) => {
     const problem = knowledgeFolderNameProblem(name)
     if (problem) ctx.addIssue({ code: 'custom', message: problem })
