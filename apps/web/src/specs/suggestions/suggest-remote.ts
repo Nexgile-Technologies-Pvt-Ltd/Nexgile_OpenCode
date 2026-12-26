@@ -19,7 +19,7 @@
  * - Line breaks, formatting, drops and code blocks follow the writer's rules (`suggest-plugin.ts`).
  */
 import type { Editor } from '@tiptap/core'
-import { Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
+import { Plugin, PluginKey, Selection, TextSelection, type EditorState, type Transaction } from '@tiptap/pm/state'
 import type { Node as ProseMirrorNode, Slice } from '@tiptap/pm/model'
 import type { Mapping } from '@tiptap/pm/transform'
 import { ReplaceStep } from '@tiptap/pm/transform'
@@ -331,6 +331,19 @@ function holdsMoreThanText(slice: Slice): boolean {
   return found
 }
 
+/**
+ * The range from the first text in it to the last. With everything chosen (Ctrl+A) a selection starts and ends around
+ * the blocks, where no text is.
+ */
+function rangeOfText(doc: ProseMirrorNode, from: number, to: number): { from: number; to: number } {
+  if (from === to) return { from, to }
+  const $from = doc.resolve(from)
+  const $to = doc.resolve(to)
+  const first = $from.parent.inlineContent ? from : (Selection.findFrom($from, 1, true)?.from ?? from)
+  const last = $to.parent.inlineContent ? to : (Selection.findFrom($to, -1, true)?.to ?? to)
+  return first < last ? { from: first, to: last } : { from, to }
+}
+
 /** Whether the range is in text that a suggestion can change: a code block takes no marks, and the server refuses it. */
 function takesSuggestions({ doc }: EditorState, from: number, to: number): boolean {
   const mark = doc.type.schema.marks[N.suggestionInsert]!
@@ -458,7 +471,8 @@ export function installSuggestRemote(editor: Pick<Editor, 'view' | 'registerPlug
     if (editing) send(editing)
   }
 
-  const act = (action: DraftAction) => {
+  const act = (asked: DraftAction) => {
+    const action = asked.type === 'escape' ? asked : { ...asked, ...rangeOfText(view.state.doc, asked.from, asked.to) }
     if (action.type !== 'escape' && !takesSuggestions(view.state, action.from, action.to)) return options.onRefused('code')
     const edit = editDrafts(draftsOf(view.state), view.state.doc, action, newKey)
     setDrafts(edit.drafts, edit.caret)

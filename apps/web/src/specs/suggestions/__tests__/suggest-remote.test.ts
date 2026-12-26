@@ -4,7 +4,7 @@
  * until its marks arrive, and a refused one keeps its reason with Retry.
  */
 import { describe, expect, test } from 'bun:test'
-import { EditorState, TextSelection } from '@tiptap/pm/state'
+import { AllSelection, EditorState, TextSelection } from '@tiptap/pm/state'
 import { Mapping } from '@tiptap/pm/transform'
 import { ySyncPlugin, ySyncPluginKey } from '@tiptap/y-tiptap'
 import { PlatformApiError, type CreateSuggestionBody } from '@nexgile/platform-client'
@@ -23,7 +23,7 @@ const minutes = 15
 `
 const schema = specSchema(KIND)
 const docOf = (md = MD) => schema.nodeFromJSON(parseSpecMarkdown(md, KIND).doc)
-const stateOf = () => EditorState.create({ schema, doc: docOf() })
+const stateOf = (md = MD) => EditorState.create({ schema, doc: docOf(md) })
 
 function at(doc: ReturnType<typeof docOf>, text: string, after = false): number {
   let found = -1
@@ -169,8 +169,8 @@ describe('collabAnchor', () => {
 })
 
 describe('installSuggestRemote', () => {
-  function setup(create: (body: CreateSuggestionBody, key: string) => Promise<{ id: string }>, target: EventTarget | null = null) {
-    const { editor, view } = fakeEditor(stateOf())
+  function setup(create: (body: CreateSuggestionBody, key: string) => Promise<{ id: string }>, target: EventTarget | null = null, md = MD) {
+    const { editor, view } = fakeEditor(stateOf(md))
     const timers = fakeTimers()
     const calls: Array<{ body: CreateSuggestionBody; key: string }> = []
     const refused: string[] = []
@@ -390,6 +390,17 @@ describe('installSuggestRemote', () => {
     expect(plugin.props.handleKeyDown(view, { key: 'Delete', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })).toBe(true)
     timers.run()
     expect({ refused, drafts: draftsOf(view.state), calls }).toEqual({ refused: ['code', 'code'], drafts: [], calls: [] })
+  })
+
+  // #1116: "Code blocks can't be changed by a suggestion." in a document that has none
+  test('with everything chosen, a deletion is about the text from the first letter to the last', async () => {
+    const { view, plugin, refused, calls, timers } = setup(async () => ({ id: 'x' }), null, '# Plan\n\nOne line here.\n\nThe last line.\n')
+    view.state = view.state.apply(view.state.tr.setSelection(new AllSelection(view.state.doc)))
+    expect(plugin.props.handleKeyDown(view, { key: 'Delete', metaKey: false, ctrlKey: false, altKey: false, shiftKey: false })).toBe(true)
+    timers.run()
+    await settle()
+    const range = `${at(view.state.doc, 'Plan')}-${at(view.state.doc, 'The last line.', true)}`
+    expect({ refused, bodies: calls.map((c) => c.body) }).toEqual({ refused: [], bodies: [{ kind: 'delete', anchor: { quote: { exact: range } } }] })
   })
 
   test('an input method’s text is taken when it is done', () => {
