@@ -146,9 +146,27 @@ request. So the table says how much work there is, and nothing about how well a 
 charge less for a text that they have just read, so the difference in money is smaller than that in tokens. `templates.integration.ts` in
 `apps/agent-runtime` measures the calls and the tokens again and fails when this table is wrong.
 
-**Who solves more** is something that only a real model shows, and no real model has done these cases yet. The command under [Try one](#try-one) with
-`--against one-agent` compares the two: solved, solved every time, cost and time. Do it with your own cases before you decide, because
-[at least 14](compare-versions.md) are needed to see a difference.
+**Who solves more**, and what it costs, only a real model shows. Measured on 26 December 2026 with two models of DeepSeek, a small one and a
+large one, each test three times. "Solved" is the share of the runs that passed. "Cost" is what one case costs with the template, beside
+one agent alone with the same model:
+
+| Template | Tests | Solved, small model | One agent alone | Solved, large model | One agent alone | Cost beside one agent |
+| --- | --- | --- | --- | --- | --- | --- |
+| `fixed-flow` | 14 | 100% | 100% | 100% | 93% | 12% and 15% |
+| `supervisor` | 12 | 100% | 100% | 97% | 97% | **178% and 184%** |
+| `side-by-side` | 11 | 100% | 100% | 97% | 100% | 16% and 17% |
+| `maker-reviewer` | 10 | 100% | 97% | 100% | 100% | 29% and 32% |
+| `handover` | 12 | 97% | 97% | 100% | 97% | 42% and 46% |
+
+- **The costs say the same as the tokens in the table above**, with real tokens and real prices: four cost less than one agent, and the
+  supervisor costs almost twice as much.
+- **Nobody solves clearly more.** The cases are easy for both models, and [at least 14](compare-versions.md) are needed to see a
+  difference. A template saves money and gives you fixed steps. That it is right more often is not shown.
+- **Two templates were repaired with these runs**, `handover` and `maker-reviewer`: their instructions left open what to do with an amount
+  above the invoice, and with a letter that names only the account that we know. The numbers of these two are from after the repair.
+
+The command under [Try one](#try-one) with `--against one-agent` measures the same with your model. Do it with your own cases before you
+decide.
 
 ## One agent instead
 
