@@ -62,7 +62,9 @@ who else was asked, what others said, the requirement an answer makes, nor anyth
 
 Whoever still has questions is reminded on the working day before the last day and on the day itself, never twice on one
 day. **Remind** does it by hand, once a day. Somebody outside the organisation who has not opened their link gets a new one.
-The link ends with the last day (days are UTC days). A set can be closed early, and opened again with a new last day.
+The link ends with the last day (days are UTC days). A set can be closed early, and opened again with a new last day:
+whoever still has a question hears of it, and members can change what they said. Somebody outside the organisation who
+had answered everything gets no new link; what they said stays.
 
 ## The answers side by side
 
@@ -74,6 +76,7 @@ under **Earlier answers of people who answered again**.
 | It says | What it means | What fits |
 |---|---|---|
 | Everybody agrees | the same answer from all who gave one | **Suggest a requirement** |
+| One answer | only one person gave one | **Suggest a requirement**, or ask somebody else first |
 | People do not agree | different choices or numbers | an open point, which is made by itself |
 | Different words | two texts; a person reads whether they mean the same | either of them |
 | Nobody knows | everybody said so | **Make an assumption** |

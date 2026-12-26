@@ -329,6 +329,12 @@ export async function askPerson(tx: OrgTx, env: QuestionSetsEnv, actor: SpecsCha
   if (set.state === 'closed') throw conflict('closed')
   const [person] = await readPeople(tx, ['userId' in body ? { userId: body.userId } : { email: body.email }])
   if (person!.email !== null) await requireOutside(tx, env, project, actor)
+  if (body.questionIds) {
+    // a question of another set would add the person with nothing to answer, and the set would wait for them for good
+    const own = new Set((await tx.named('specs.question_sets.question_ids')<{ id: string }>`select id::text as id from question_set_questions where org_id = ${tx.orgId} and set_id = ${setId}`).map((q) => q.id))
+    const strange = body.questionIds.findIndex((id) => !own.has(id))
+    if (strange >= 0) throw invalid(`questionIds.${strange}`, 'must be a question of this set')
+  }
   await addToSet(tx, env, actor, set, person!, { askedBy: actor.userId, passedBy: null }, body.questionIds, now)
   await touchProject(tx, projectId, now)
   return detail(tx, set, now)
