@@ -349,9 +349,16 @@ function wordLists(numbering: XmlNode | null): Map<string, Map<number, ListLevel
       start: Number(child(level, 'w:start')?.attrs['w:val'] ?? 1),
     }])),
   ]))
-  return new Map(descendants(numbering, 'w:num').map(num => [
-    num.attrs['w:numId'] ?? '', kinds.get(child(num, 'w:abstractNumId')?.attrs['w:val'] ?? '') ?? new Map(),
-  ]))
+  return new Map(descendants(numbering, 'w:num').map(num => {
+    const levels = new Map(kinds.get(child(num, 'w:abstractNumId')?.attrs['w:val'] ?? ''))
+    // "Restart numbering" in Word: a list of the same kind that counts from a number of its own
+    for (const own of children(num, 'w:lvlOverride')) {
+      const [at, start] = [Number(own.attrs['w:ilvl'] ?? 0), child(own, 'w:startOverride')?.attrs['w:val']]
+      const level = levels.get(at)
+      if (level && start !== undefined) levels.set(at, { ...level, start: Number(start) })
+    }
+    return [num.attrs['w:numId'] ?? '', levels] as const
+  }))
 }
 
 /** The paragraphs and tables under `node`, in order, also those in a wrapper. */
@@ -425,7 +432,7 @@ function docxParagraph(p: XmlNode, word: WordFile): { tag: string; html: string;
 function listItem(place: ListPlace | undefined, styleName: string, word: WordFile): Omit<ListItem, 'html'> | undefined {
   // Numbering id 0 takes a paragraph out of the list its style puts it in
   if (place?.numId === '0') return undefined
-  const byName = /^list (bullet|number)/.exec(styleName)?.[1]
+  const [, byName, depth] = /^list (bullet|number)(?: ([2-9]))?/.exec(styleName) ?? []
   if (!place && !byName) return undefined
   const { numId, level } = place ?? { numId: styleName, level: 0 }
   const { format, start } = word.lists.get(numId)?.get(level) ?? { format: byName === 'number' ? 'decimal' : 'bullet', start: 1 }
@@ -434,7 +441,8 @@ function listItem(place: ListPlace | undefined, styleName: string, word: WordFil
   const number = counted[level] === undefined ? start : counted[level]! + 1
   // A line begins the levels under it anew
   word.counted.set(numId, [...counted.slice(0, level), number])
-  return { level, format, number }
+  // "List Bullet 2" is a list of its own with one level, which Word draws inside the line above it
+  return { level: level || Number(depth ?? 1) - 1, format, number }
 }
 
 /** The text of a paragraph's runs. The text boxes in it go to `boxes`: they are paragraphs of their own. */

@@ -16,7 +16,7 @@ import { Download } from 'lucide-react'
 import { cn } from '../../lib/utils'
 import { downloadBytes } from '../canvas/canvas-export'
 import { fileStem } from '../canvas/canvas-spec'
-import { numericColumns, toCsv } from './chart-spec'
+import { csvFileText, numericColumns, toCsv } from './chart-spec'
 import { compileDataArtifact, dashboardRows, kpiUnitParts, type CompiledDataArtifact, type DashboardFinding, type DataStoreSeries, type DataTable, type KpiTile, type TileSource } from './data-artifact'
 import { ArtifactChart } from './ArtifactChart'
 import { kpiColumns, sharedProvenance } from './dashboard-layout'
@@ -278,7 +278,7 @@ function TableCard({ title, table, provenance }: { title?: string; table: DataTa
         {title && <h3 className={cn('!m-0 !text-label-lg font-semibold text-[var(--art-ink)]', TITLE_FONT)}>{title}</h3>}
         <button
           type="button"
-          onClick={() => downloadBytes(toCsv(table), `${fileStem(title ?? 'table', 'table')}.csv`, 'text/csv')}
+          onClick={() => downloadBytes(csvFileText(toCsv(table)), `${fileStem(title ?? 'table', 'table')}.csv`, 'text/csv')}
           className="ml-auto inline-flex h-6 items-center gap-1 rounded-sm px-1.5 text-label-sm text-[var(--art-ink-muted)] hover:bg-fill-hover hover:text-[var(--art-ink)]"
         >
           <Download aria-hidden className="size-3.5" />

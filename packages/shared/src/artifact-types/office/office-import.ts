@@ -67,9 +67,9 @@ function relationships(files: Record<string, Uint8Array>, path: string): Map<str
 
 // ── Word ─────────────────────────────────────────────────────────────────────
 
-/** Markdown-escapes text that would otherwise read as syntax at the start of a line or inline. */
+/** Markdown-escapes text that would otherwise read as syntax inline: `List<String>` is not a tag, a written `&lt;` stays one. */
 function escapeMarkdown(text: string): string {
-  return text.replace(/([\\`*_[\]])/g, '\\$1')
+  return text.replace(/([\\`*_[\]])/g, '\\$1').replace(/&(?=#?\w+;)/g, '&amp;').replace(/</g, '&lt;')
 }
 
 function runText(run: string): string {

@@ -19,7 +19,7 @@ import { usePlatform } from '../../context/PlatformContext'
 import { DropdownMenu, DropdownMenuTrigger, StyledDropdownMenuContent, StyledDropdownMenuItem } from '../ui/StyledDropdown'
 import { downloadBytes, svgToPng } from '../canvas/canvas-export'
 import { fileStem } from '../canvas/canvas-spec'
-import { chartTable, formatChartValue, isRadial, numericColumns, toCsv, type ChartSpec } from './chart-spec'
+import { chartTable, csvFileText, formatChartValue, isRadial, numericColumns, toCsv, type ChartSpec } from './chart-spec'
 import { chartColors, chartSvgDocument, renderChartSvg, type ChartTarget } from './chart-svg'
 import { CHART_INK, CHART_PAPER, chartPalette, type ChartScheme } from './chart-palette'
 
@@ -192,7 +192,7 @@ export function ArtifactChart({ spec, scheme = 'light', palette, paper, ink: ink
                 <Download />
                 {t('charts.downloadSvg')}
               </StyledDropdownMenuItem>
-              <StyledDropdownMenuItem onSelect={() => run(() => downloadBytes(toCsv(table), `${stem}.csv`, 'text/csv'))}>
+              <StyledDropdownMenuItem onSelect={() => run(() => downloadBytes(csvFileText(toCsv(table)), `${stem}.csv`, 'text/csv'))}>
                 <Download />
                 {t('charts.downloadCsv')}
               </StyledDropdownMenuItem>

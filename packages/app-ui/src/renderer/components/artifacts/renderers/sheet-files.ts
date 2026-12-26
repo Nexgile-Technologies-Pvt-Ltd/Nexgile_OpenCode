@@ -6,6 +6,7 @@
 
 import i18n from 'i18next'
 import { toast } from 'sonner'
+import { csvFileText } from '@nexgile/shared/artifacts/chart-spec'
 
 function failed(err: unknown): void {
   toast.error(i18n.t('toast.exportFailed'), { description: err instanceof Error ? err.message : String(err) })
@@ -16,7 +17,7 @@ export async function saveSheetCsv(fileName: string, text: string): Promise<void
   try {
     const saved = await window.electronAPI.saveTextFile({
       defaultFileName: fileName,
-      content: text,
+      content: csvFileText(text),
       title: i18n.t('sheet.exportCsv'),
       filters: [{ name: 'CSV', extensions: ['csv'] }],
     })

@@ -155,7 +155,6 @@ def _add_list_item(doc: Document, item: re.Match, lists: list[tuple[int, str, in
     paragraph = doc.add_paragraph(style=kind if level == 1 else f"{kind} {level}")
     if lists[-1][2] is not None:
         numbering = paragraph._p.get_or_add_pPr().get_or_add_numPr()
-        numbering.get_or_add_ilvl().val = 0
         numbering.get_or_add_numId().val = lists[-1][2]
     text = item.group("text")
     task = re.match(r"^\[([ xX])\]\s+(.*)$", text)

@@ -55,6 +55,11 @@ describe('docxToMarkdown (ART-44)', () => {
     expect(dropped[0]).toStartWith('tracked changes')
   })
 
+  it('text that looks like a tag or an entity stays the text it is', () => {
+    const { content } = docxToMarkdown(docx(p('List&lt;String&gt; &amp; Map&lt;K, V&gt;, written &amp;lt;b&amp;gt;') + p('R&amp;D at AT&amp;T;')))
+    expect(content).toBe('List&lt;String> & Map&lt;K, V>, written &amp;lt;b&amp;gt;\n\nR&D at AT&amp;T;\n')
+  })
+
   it('refuses a file that is not a Word document', () => {
     expect(() => docxToMarkdown(strToU8('nope'))).toThrow(OfficeImportError)
     expect(() => docxToMarkdown(zipSync({ 'xl/workbook.xml': strToU8('<x/>') }))).toThrow('not a Word file')

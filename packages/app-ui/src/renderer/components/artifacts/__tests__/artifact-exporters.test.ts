@@ -7,6 +7,7 @@ import { DEFAULT_ARTIFACTS_POLICY } from '@nexgile/shared/artifacts/policy'
 import type { ArtifactExportRequest, ArtifactExportResult } from '@nexgile/shared/artifacts/export-formats'
 import { artifactExportFormats } from '@nexgile/shared/artifacts/export-formats'
 import { allowedArtifactExportersFor, downloadedExtension, downloadExportFormat, registerAppArtifactExporters, runArtifactExport } from '../artifact-exporters'
+import { saveSheetCsv } from '../renderers/sheet-files'
 import { installAppHost, resetAppHostForTests } from '../../../host'
 import { createConsoleLogger } from '../../../host/console'
 import { createTestHost } from '../../../host/test'
@@ -60,6 +61,7 @@ describe('runArtifactExport: a download of several files (WEB-09)', () => {
   function install(localFolders: boolean) {
     const asked: string[] = []
     const saved: string[] = []
+    const texts: string[] = []
     const exportArtifact = async (_workspaceId: string, request: ArtifactExportRequest): Promise<ArtifactExportResult> => {
       asked.push(`${request.destination}${request.folder ? ` ${request.folder}` : ''}`)
       const files = ['Weeks.csv', 'Months.csv'].map(name => ({ name, mime: 'text/csv', sizeBytes: 3, base64: btoa('a,b') }))
@@ -71,12 +73,12 @@ describe('runArtifactExport: a download of several files (WEB-09)', () => {
       api: {
         exportArtifact,
         openFolderDialog: async () => { asked.push('folder dialog'); return '/picked' },
-        saveTextFile: async (options: { defaultFileName: string }) => { saved.push(options.defaultFileName); return { filePath: options.defaultFileName } },
+        saveTextFile: async (options: { defaultFileName: string; content: string }) => { saved.push(options.defaultFileName); texts.push(options.content); return { filePath: options.defaultFileName } },
       },
     })
     g.window = { electronAPI: host.api }
     installAppHost(host)
-    return { asked, saved }
+    return { asked, saved, texts }
   }
 
   const run = () => runArtifactExport({ workspaceId: 'ws', artifact: { id: 'sheet-1', type: 'sheet' }, version: 1, format: 'csv', destination: 'download' })
@@ -87,6 +89,13 @@ describe('runArtifactExport: a download of several files (WEB-09)', () => {
     expect(asked).toEqual(['download'])
     expect(saved).toEqual(['Weeks.csv', 'Months.csv'])
     expect(result?.files.map(file => file.path)).toEqual(['Weeks.csv', 'Months.csv'])
+  })
+
+  it('the grid\'s own CSV button writes a file whose Chinese Excel shows right', async () => {
+    const { saved, texts } = install(false)
+    await saveSheetCsv('七天试算.csv', '日期,订单数\r\n')
+    expect(saved).toEqual(['七天试算.csv'])
+    expect(texts).toEqual(['\uFEFF日期,订单数\r\n'])
   })
 
   it('the desktop: one folder for all of them, as before', async () => {

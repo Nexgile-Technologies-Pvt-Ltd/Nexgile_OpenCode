@@ -101,6 +101,23 @@ describe('Office previews (ART-02 #235)', () => {
     ].join('\n'))
   })
 
+  it('a Word document shows "List Bullet 2" inside the line above, and a list that counts anew', () => {
+    const one = (id: number, format: string) => `<w:abstractNum w:abstractNumId="${id}"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${format}"/></w:lvl></w:abstractNum>`
+    const numbering = `<w:numbering>${one(1, 'bullet')}${one(2, 'decimal')}<w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="2"/></w:num><w:num w:numId="3"><w:abstractNumId w:val="2"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="5"/></w:lvlOverride></w:num></w:numbering>`
+    const style = (id: string, name: string, numId: number) => `<w:style w:styleId="${id}"><w:name w:val="${name}"/><w:pPr><w:numPr><w:numId w:val="${numId}"/></w:numPr></w:pPr></w:style>`
+    const styles = `<w:styles>${style('B', 'List Bullet', 1)}${style('B2', 'List Bullet 2', 1)}${style('B3', 'List Bullet 3', 1)}${style('N', 'List Number', 2)}</w:styles>`
+    const as = (id: string) => `<w:pStyle w:val="${id}"/>`
+    const html = word(
+      p('one', as('B')) + p('two', as('B2')) + p('three', as('B3')) + p('four', as('B')) + p('first', as('N')) + p('inner', as('B2')) + p('second', as('N')) + p('Then') + p('fifth', `${as('N')}<w:numPr><w:numId w:val="3"/></w:numPr>`),
+      { 'word/numbering.xml': numbering, 'word/styles.xml': styles },
+    )
+    expect(html).toBe([
+      '<ul><li>one<ul><li>two<ul><li>three</li></ul></li></ul></li><li>four</li></ul><ol><li>first<ul><li>inner</li></ul></li><li>second</li></ol>',
+      '<p>Then</p>',
+      '<ol start="5"><li>fifth</li></ol>',
+    ].join('\n'))
+  })
+
   it('a Word document leaves none of its text out: content controls, text boxes, notes and formulas', () => {
     const box = (text: string) => `<w:txbxContent>${p(text)}</w:txbxContent>`
     const drawn = `<w:p><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing><wps:wsp><wps:txbx>${box('Order arrives')}</wps:txbx></wps:wsp></w:drawing></mc:Choice><mc:Fallback><w:pict>${box('Order arrives')}</w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>`

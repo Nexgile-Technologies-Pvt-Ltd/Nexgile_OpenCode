@@ -177,6 +177,11 @@ export function toCsv(table: { columns: string[]; rows: (string | number)[][] })
   return [table.columns, ...table.rows].map(row => row.map(field).join(',')).join('\r\n') + '\r\n'
 }
 
+/** The text of a CSV file: the mark at its start tells Excel that it is UTF-8, else it shows other letters than A to Z wrongly. */
+export function csvFileText(csv: string): string {
+  return `\uFEFF${csv}`
+}
+
 /** Which columns hold numbers (every filled cell a number), so their header lines up with the right-aligned values. */
 export function numericColumns(table: { columns: string[]; rows: (string | number)[][] }): boolean[] {
   return table.columns.map((_, c) => {

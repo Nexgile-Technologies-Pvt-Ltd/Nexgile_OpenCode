@@ -47,7 +47,7 @@ import { checkArtifactVersionSecrets } from '@nexgile/shared/artifacts/secret-ch
 import { artifactProjectId } from '@nexgile/shared/artifacts/retention'
 import { sanitizeSvg } from '@nexgile/shared/artifacts/svg'
 import { compileDataArtifact, dataExportHasParts } from '@nexgile/shared/artifacts/data'
-import { toCsv } from '@nexgile/shared/artifacts/chart-spec'
+import { csvFileText, toCsv } from '@nexgile/shared/artifacts/chart-spec'
 import { csvFileName, parseSheetContent, sheetToCsv } from '@nexgile/shared/artifact-types/sheet'
 import { exportSheetXlsx } from './sheet-xlsx'
 import type { ArtifactService, ArtifactWorkspace } from './service'
@@ -263,7 +263,7 @@ function dataTableCsvs(source: ArtifactExportSource): ArtifactExportFile[] {
     ? named
     : compiled.tiles.flatMap((tile, i) => (tile.kind === 'table' ? [[tile.title ?? `table ${i + 1}`, tile.table] as const] : []))
   if (tables.length === 0) throw new ArtifactExportError('invalid', `"${source.name}" has no table to export as CSV.`)
-  return tables.map(([name, table]) => textFile(artifactExportFileName(source.name, 'csv', name), `﻿${toCsv(table)}`, 'text/csv'))
+  return tables.map(([name, table]) => textFile(artifactExportFileName(source.name, 'csv', name), csvFileText(toCsv(table)), 'text/csv'))
 }
 
 /**
@@ -308,7 +308,7 @@ export async function buildArtifactExportFiles(
         if (type === 'data') return dataTableCsvs(source)
         const parsed = parseSheetContent(content)
         if (!parsed.ok) throw new ArtifactExportError('invalid', `The sheet cannot be read: ${parsed.error}`)
-        return parsed.content.sheets.map((sheet, i) => textFile(csvFileName(name, sheet.name), `﻿${sheetToCsv(parsed.content, i)}`, 'text/csv'))
+        return parsed.content.sheets.map((sheet, i) => textFile(csvFileName(name, sheet.name), csvFileText(sheetToCsv(parsed.content, i)), 'text/csv'))
       }
       case 'svg': {
         const clean = sanitizeSvg(content)
