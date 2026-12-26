@@ -8,6 +8,7 @@
  *   other side; they only stand for a 1 there. Ordinals from second to tenth are numbers too.
  * - Times, sizes, percentages and amounts of money are compared with their unit: 30 minutes is 1,800 seconds and is not
  *   30 days. A number with any other word after it is compared alone. A date is one number, however it is written.
+ * - A full hour of the clock is that hour: "08:00" is 8, and "6 pm" is 18.
  * - Below zero is another number: "from -40 to 85" and "from 40 to 85" are not alike. A dash between two numbers is a range.
  * - A rule's own id ("REQ-CART-003") and the number of a standard ("ISO 8601") are no numbers of the rule.
  *
@@ -51,6 +52,8 @@ const UNIT = [...UNITS.keys()].sort((a, b) => b.length - a.length).map((u) => (u
 const FOUND = new RegExp(String.raw`(?<![\p{L}\p{N}_])(?<![\p{L}_]-)([€$£]|(?:EUR|USD|GBP|CHF)\s)?\s?(?:(${NUMBER})|(${WORD}|${ONE})(?![\p{L}\p{N}]))(?:[\s\u00a0\u202f-]?(${UNIT})(?![\p{L}\p{N}]))?`, 'giu');
 /** A minus sign or the word right before a number: not the dash of a range ("5-10", "5 -10") or of a name. */
 const MINUS = /(?:^|(?<!\p{N})\s|[^\p{L}\p{N}\s_)\]%€$£°-])([-−–]|minus\s)$/iu;
+/** A time of the clock whose minutes are nothing, or one after noon on a clock of twelve hours: "08:00", "6 pm", "6:30 p.m.". */
+const CLOCK = /(?<![\p{L}\p{N}_:.,])(?<![\p{L}_]-)(\d{1,2})(?::([0-5]\d)(?::00)?)?(\s?p\.?m(?![\p{L}\p{N}]))?(?![\d:])/giu;
 const RULE_ID = /\b[A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*-\d+(?:\.\d+)*\b|\b(?:ISO|IEC|DIN|EN|RFC)[ -]\d+(?:[-:]\d+)*\b/g;
 const MONTH = MONTHS.map((m) => `(?:${m})`).join('|');
 const DATES = new RegExp(String.raw`(?<!\d)(?:(\d{4})-(\d{2})-(\d{2})|(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})|(\d{1,2})\.?\s(${MONTH})\.?\s(\d{4})|(${MONTH})\s(\d{1,2}),?\s(\d{4}))(?!\d)`, 'giu');
@@ -91,6 +94,15 @@ export function ruleNumbers(text: string): RuleNumber[] {
     .replace(DATES, (written: string, ...g: Array<string | undefined>) => {
       const [y, m, d] = g[0] ? [g[0], Number(g[1]), g[2]] : g[3] ? [g[5], Number(g[4]), g[3]] : g[6] ? [g[8], monthOf(g[7]!), g[6]] : [g[11], monthOf(g[9]!), g[10]];
       add({ written, key: `${y}-${m}-${Number(d)} date` });
+      return ' ';
+    })
+    .replace(CLOCK, (written: string, h: string, minutes?: string, afterNoon?: string) => {
+      const said = Number(h);
+      const hour = !afterNoon ? said : said >= 1 && said <= 12 ? (said % 12) + 12 : 25;
+      // "18:30" stays two numbers, and "99:00" is no time
+      if (hour > 24 || (!afterNoon && minutes !== '00')) return written;
+      add({ written, key: String(hour) });
+      if (Number(minutes ?? 0) > 0) add({ written, key: String(Number(minutes)) });
       return ' ';
     });
   for (const m of plain.matchAll(FOUND)) {

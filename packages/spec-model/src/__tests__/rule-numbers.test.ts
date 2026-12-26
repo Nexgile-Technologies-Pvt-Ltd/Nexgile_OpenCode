@@ -50,6 +50,11 @@ describe('numbersThatDiffer', () => {
     ['12 months', '1 year'],
     ['1,5 Stunden', '90 minutes'],
     ['at 8:00', 'at 08:00'],
+    ['between 08:00 and 18:00', 'from 8 to 18'],
+    ['open 08:00-18:00', 'open from 8 am to 6 pm'],
+    ['geöffnet von 8 bis 18 Uhr', 'open 8:00 a.m. to 6:00 p.m.'],
+    ['closes at 18:30', 'closes at 6:30 pm'],
+    ['at 12 pm', 'at 12:00:00'],
     ['10 % off', 'ten percent off'],
     ['REQ-CART-003: retry once', 'retry 1 time'],
     ['5-7 days', '5 to 7 days'],
@@ -76,6 +81,13 @@ describe('numbersThatDiffer', () => {
     ['after the third attempt', 'after the 5 attempts', { old: ['third'], new: ['5'] }],
     ['on 31.01.2026', 'on 2026-02-01', { old: ['31.01.2026'], new: ['2026-02-01'] }],
     ['between 5 and 10', 'between 5 and 12', { old: ['10'], new: ['12'] }],
+    ['between 08:00 and 18:00', 'from 8 to 16', { old: ['18:00'], new: ['16'] }],
+    ['closes at 6 pm', 'closes at 18:30', { old: [], new: ['30'] }],
+    ['closes at 6 pm', 'closes at 6', { old: ['6 pm'], new: ['6'] }],
+    // no times: a ratio, more hours than a day has, an offset
+    ['a picture of 16:9', 'a picture of 4:3', { old: ['16', '9'], new: ['4', '3'] }],
+    ['after 99:00', 'after 98:00', { old: ['99'], new: ['98'] }],
+    ['höchstens 12 am Tag', 'höchstens 10 am Tag', { old: ['12'], new: ['10'] }],
   ];
   for (const [old, now, numbers] of differ) test(`"${old}" and "${[now].flat().join(' | ')}" differ`, () => expect(numbersThatDiffer(old, [now].flat())).toEqual(numbers));
 
