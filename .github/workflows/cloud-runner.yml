@@ -67,7 +67,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -137,7 +137,7 @@ jobs:
       BREAKOUT_REPORT: ${{ github.workspace }}/breakout-report.json
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Make room for the image
         run: |
@@ -153,7 +153,7 @@ jobs:
         run: bun install --frozen-lockfile --ignore-scripts
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Version
         id: version
@@ -162,7 +162,7 @@ jobs:
 
       # The image job's cache, read only (that job writes it)
       - name: Build the image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: infra/Dockerfile.runner
@@ -191,7 +191,7 @@ jobs:
 
       - name: Upload the report
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: breakout-report
           path: breakout-report.json
@@ -215,7 +215,7 @@ jobs:
       BREAKOUT_REPORT: ${{ github.workspace }}/breakout-stack-report.json
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Make room for the image
         run: |
@@ -236,7 +236,7 @@ jobs:
         run: bun run server:build:subprocess
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Version
         id: version
@@ -245,7 +245,7 @@ jobs:
 
       # The image job's cache, read only (that job writes it)
       - name: Build the image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: infra/Dockerfile.runner
@@ -311,7 +311,7 @@ jobs:
 
       - name: Upload the report and the stack logs
         if: always() && steps.secret-scan.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: breakout-stack-${{ github.run_attempt }}
           path: |
@@ -336,7 +336,7 @@ jobs:
       NEXGILE_DEV_RUNNERS: provider
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Make room for the image
         run: |
@@ -350,7 +350,7 @@ jobs:
 
       # The Playwright test runner runs on Node (its request API does not work under Bun).
       - name: Setup Node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "22"
 
@@ -366,7 +366,7 @@ jobs:
         run: bun run server:build:subprocess
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Version
         id: version
@@ -375,7 +375,7 @@ jobs:
 
       # The image job's cache, read only (that job writes it)
       - name: Build the image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: infra/Dockerfile.runner
@@ -424,7 +424,7 @@ jobs:
 
       - name: Upload the report, traces and stack logs
         if: always() && steps.secret-scan.outcome == 'success'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kill-switch-e2e-${{ github.run_attempt }}
           path: |
@@ -450,7 +450,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Make room for the image
         run: |
@@ -464,12 +464,12 @@ jobs:
 
       - name: Set up QEMU
         if: matrix.arch == 'arm64' && vars.ARM64_RUNNER == ''
-        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: arm64
 
       - name: Set up Buildx
-        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Version
         id: version
@@ -477,7 +477,7 @@ jobs:
           echo "version=$(sed -n 's/^  "version": "\([^"]*\)".*/\1/p' apps/electron/package.json | head -n 1)" >> "$GITHUB_OUTPUT"
 
       - name: Build
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: infra/Dockerfile.runner
@@ -501,7 +501,7 @@ jobs:
             "docker:$IMAGE" -o "spdx-json=/out/cloud-runner-${{ matrix.arch }}.spdx.json"
 
       - name: Upload the SBOM
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cloud-runner-sbom-${{ matrix.arch }}
           path: sbom/cloud-runner-${{ matrix.arch }}.spdx.json
