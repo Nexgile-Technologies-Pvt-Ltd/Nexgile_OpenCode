@@ -3,7 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { AddRunRuleBody, ChangeRunRuleBody, PARITY_RUN_FAULTS, PARITY_RUN_LIMITS, RUN_DIFFERENCE_KINDS, TEST_BUG_LIMITS, type RunRuleWhen } from '@nexgile/platform-client'
 import en from '../../../../../../../packages/shared/src/i18n/locales/en.json'
 import { en as say } from '../../../__tests__/fixtures'
-import { bugDraft, dayOf, groupWords, isOver, kindName, patternWords, readRule, ruleForm, ruleOver, runsProblem, shortList, whenWords, type RuleForm } from '../model'
+import { bugDraft, dayOf, groupWords, isOver, kindName, knownFromNow, patternWords, readRule, ruleForm, ruleOver, runsProblem, shortList, whenWords, type RuleForm } from '../model'
 import { group } from './fixtures'
 
 const t = (key: string, values?: Record<string, unknown>) => say(key, values)
@@ -17,6 +17,13 @@ describe('in words', () => {
     const said = RUN_DIFFERENCE_KINDS.map((kind) => patternWords({ kind }, t))
     expect(new Set(said).size).toBe(RUN_DIFFERENCE_KINDS.length)
     expect(said.join()).not.toContain('specs.')
+  })
+  test('who settles a kind without values of its own hears that every later one of it is known too', () => {
+    const wide = group({ pattern: { kind: 'larger' } })
+    expect(knownFromNow([group(), wide], 'old_wrong', t)).toContain('any number of cases')
+    expect(knownFromNow([wide], 'new_wrong', t)).toContain('any number of cases')
+    for (const state of [null, 'expected', 'unknown'] as const) expect(knownFromNow([wide], state, t)).toBeNull()
+    for (const pattern of [{ kind: 'by', by: '0.01' }, { kind: 'date' }] as const) expect(knownFromNow([group(), group({ pattern })], 'old_wrong', t)).toBeNull()
   })
   test('the groups of cases: all in one, the largest with their numbers, or nothing to say', () => {
     const facts = group().facts!

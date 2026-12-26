@@ -87,6 +87,10 @@ value any more, 0 now, more, less, the same date in another format, different te
 | **The old system was wrong** | Keeps the sentence that says what it did wrong, and links to the open point about the rule when one is named (`OP-n` of the old system's project, [a rule that looks wrong](open-points.md#a-rule-that-looks-wrong); only for people who can read that project). The kind is known from now on. When people decide on that point that the rule stays as it is, the new system has to do the same: the kind is new again in the next run, and says so |
 | **Not known yet** | Keeps what was checked so far. It still waits, and counts as not decided |
 
+A kind without values in common ("new is more, by different amounts") is wide: once it is decided, every later difference of
+that kind counts as known, with any values and in any number of cases. The form says so. Look at the number of differences
+that stands beside a decided kind: when it grows from one run to the next, take the decision back and look again.
+
 **Decide again** takes a decision back. When an expected difference is deleted, the kinds that were decided with it wait again, and from
 the next run on differences like it show as new.
 

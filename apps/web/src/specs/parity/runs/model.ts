@@ -59,6 +59,10 @@ export function patternWords(p: RunPattern, t: Words): string {
   return t(KIND_KEYS[p.kind])
 }
 /** "Shipping cost, old 4.90, new 0.00": the name of a kind, for a title or a button. */
+/** What a person has to know who settles a kind without values of its own: every later difference that fits counts as known. */
+export const knownFromNow = (groups: readonly Pick<RunGroup, 'pattern'>[], state: Decision | null, t: Words): string | null =>
+  (state === 'new_wrong' || state === 'old_wrong') && groups.some((g) => !['pair', 'by', 'date'].includes(g.pattern.kind)) ? t('specs.parityRuns.decide.wide') : null
+
 export const kindName = (g: Pick<RunGroup, 'field' | 'pattern'>, t: Words): string => t('specs.parityRuns.kind', { field: g.field, what: patternWords(g.pattern, t) })
 
 /** Values of a list that are named; the others are counted. */

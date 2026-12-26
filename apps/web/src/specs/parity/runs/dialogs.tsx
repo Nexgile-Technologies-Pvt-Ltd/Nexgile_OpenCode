@@ -17,7 +17,7 @@ import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { useVersionTimes } from '../../versions/parts'
 import type { ParityProblem } from '../model'
 import { describedBy, Field } from '../parts'
-import { bugDraft, dayOf, DECISION_HINT_KEYS, DECISIONS, kindName, readRule, ruleForm, ruleOver, runsProblem, STATE_KEYS, WHEN_KEYS, WHEN_KINDS, type Decision, type Fault, type RuleField, type RuleForm, type WhenKind } from './model'
+import { bugDraft, dayOf, DECISION_HINT_KEYS, DECISIONS, kindName, knownFromNow, readRule, ruleForm, ruleOver, runsProblem, STATE_KEYS, WHEN_KEYS, WHEN_KINDS, type Decision, type Fault, type RuleField, type RuleForm, type WhenKind } from './model'
 
 const AREA = `${SPECS_FIELD} min-h-16 py-2`
 const FAULT = 'text-label-sm text-destructive'
@@ -496,6 +496,7 @@ export function DecideDialog({ client, params, groups: opened, now, mayFile, may
         {!mayFile && <p className="text-label-sm text-foreground/70">{t('specs.parityRuns.decide.noBugs')}</p>}
         {shown('state') && <p id={`${id}-state-fault`} className={FAULT}>{shown('state')}</p>}
       </fieldset>
+      <div role="status" className="empty:hidden text-label-sm" data-runs-wide="">{knownFromNow(opened, state, t)}</div>
       {state === 'expected' && <RuleFields id={`${id}-rule`} client={client} params={params} form={form} faults={touched ? ruleFaults : {}} busy={busy} fixed onChange={(change) => setForm((was) => ({ ...was, ...change }))} />}
       {state === 'new_wrong' && (
         <>

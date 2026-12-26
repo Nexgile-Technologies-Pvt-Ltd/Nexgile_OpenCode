@@ -19668,6 +19668,7 @@
   "specs.parityRuns.decide.tooMany": "Choose up to {{max}} at a time.",
   "specs.parityRuns.decide.unknownHint": "Somebody has looked, but the reason is not found yet. It stays in the list.",
   "specs.parityRuns.decide.unknownNote": "What was checked so far?",
+  "specs.parityRuns.decide.wide": "These differences have no values in common. Every later one of this kind counts as known too, with any values and in any number of cases. Look at the numbers of each run.",
   "specs.parityRuns.decided.title_one": "Decided: {{formatted}} kind of difference",
   "specs.parityRuns.decided.title_other": "Decided: {{formatted}} kinds of differences",
   "specs.parityRuns.decidedBy": "{{name}}, {{day}}",
