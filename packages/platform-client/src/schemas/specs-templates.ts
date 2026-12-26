@@ -124,8 +124,12 @@ export const WritingStandard = z.strictObject({
 })
 export type WritingStandard = z.infer<typeof WritingStandard>
 
-/** The whole standard, as the settings tab saves it; without `language` or `sourceRequired` the saved one stays. */
-export const PutWritingStandardBody = WritingStandard.partial({ language: true })
+/**
+ * The whole standard, as the settings tab saves it; without `language` or `sourceRequired` the saved one stays. `expected`: the
+ * standard the change was made from. When somebody changed it since, nothing changes: 409 `conflict`,
+ * `details: { reason: 'settings_changed', current }`.
+ */
+export const PutWritingStandardBody = WritingStandard.partial({ language: true }).extend({ expected: WritingStandard.optional() })
 export type PutWritingStandardBody = z.infer<typeof PutWritingStandardBody>
 
 export type TemplateSummary = z.infer<typeof TemplateSummary>

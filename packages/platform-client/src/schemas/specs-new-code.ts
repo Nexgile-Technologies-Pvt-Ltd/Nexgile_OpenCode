@@ -48,6 +48,9 @@ export const NewCodeSettings = z.strictObject({
     .nullable(),
 })
 export type NewCodeSettings = z.infer<typeof NewCodeSettings>
+/** `expected`: what the change was made from. When somebody changed it since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+export const SetNewCodeSettingsBody = NewCodeSettings.extend({ expected: NewCodeSettings.optional() })
+export type SetNewCodeSettingsBody = z.infer<typeof SetNewCodeSettingsBody>
 export const DEFAULT_NEW_CODE_SETTINGS: NewCodeSettings = { weekly: true, alert: null }
 /** What the form suggests when somebody turns the notice about a folder on. */
 export const SUGGESTED_NEW_CODE_ALERT = { files: 10, days: 14 } as const
@@ -158,7 +161,7 @@ export const SPECS_NEW_CODE_ROUTES = {
     method: 'PUT',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/new-code/settings',
     params: ProjectParams,
-    body: NewCodeSettings,
+    body: SetNewCodeSettingsBody,
     response: NewCodeSettings,
     auth: 'session',
     scope: 'org',

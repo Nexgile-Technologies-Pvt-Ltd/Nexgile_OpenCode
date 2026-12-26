@@ -111,6 +111,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { requireFieldsUnchanged } from '../http/unchanged.ts'
 import type { RateLimitRule } from '../http/middleware/rate-limit.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import type { Logger } from '../observability/logger.ts'
@@ -1416,11 +1417,12 @@ export function lockedDecisionCheck(env: ApprovalsEnv): LockedDecisionCheck {
  * that moves no data (RPL-2). Open approvals that still fit stay, in a step of the changed policy; the others
  * are withdrawn and answered as `dropped`.
  */
-export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, specId: string, patch: PolicyPatch): Promise<ApprovalPolicyResult> {
+export async function updatePolicyOf(env: ApprovalsEnv, tx: OrgTx, actor: SpecsChangeActor, specId: string, patch: PolicyPatch, expected?: PolicyPatch): Promise<ApprovalPolicyResult> {
   const spec = await lockSpec(tx, specId)
   await (env.check ?? specsCheckOf())(tx, actor, 'document.read', { projectId: spec.projectId, specId })
   const role = await roleOn(tx, actor, spec.projectId)
   if (actor.source !== 'person' || (role !== 'owner' && role !== 'admin')) throw new ApiError('forbidden', 'Only owners and admins of the project can change the approval policy.')
+  requireFieldsUnchanged<PolicyPatch>(expected, spec.approvalPolicy, POLICY_FIELDS.filter((f) => f in patch))
   requireStepsFlag(env.flagEnabled, tx.orgId, actor.userId, patch)
   if (!spec.approvalPolicy.signature) requireSignatureFlag(env.flagEnabled, tx.orgId, actor.userId, patch)
   requireReadableStepNames(spec.approvalPolicy, patch)
@@ -2291,9 +2293,9 @@ export function approvalHandlers(deps: AppDeps): Handlers<R> {
       authz: { action: 'specs.document.read', orgFrom: 'params.orgId', resource: specResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params, body }) {
+      async handle(ctx, { params, body: { expected, ...body } }) {
         const patch = Object.fromEntries(Object.entries(body).filter(([, v]) => v !== undefined)) as PolicyPatch
-        return updatePolicyOf(env(), orgScope(ctx).tx, approvalActorOf(ctx), params.specId, patch)
+        return updatePolicyOf(env(), orgScope(ctx).tx, approvalActorOf(ctx), params.specId, patch, expected as PolicyPatch | undefined)
       },
     },
 

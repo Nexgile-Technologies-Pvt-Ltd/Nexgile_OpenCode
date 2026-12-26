@@ -5,12 +5,13 @@
  */
 import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { KnowledgeConnectionValidityBody, type KnowledgeConnection } from '@nexgile/platform-client'
+import { KnowledgeConnectionValidityBody, type KnowledgeConnection, type KnowledgeValidityColumns } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
+import { saveSettings } from '../merge-settings'
 import { reportSettingsProblem } from '../settings-crash'
 import { connectionProblem, familyOf, type ConnectionProblem } from './connection-model'
 
@@ -29,10 +30,14 @@ export function columnsOf(from: string, to: string): { body: KnowledgeConnection
   return { fault: parsed.error.issues.some((i) => i.path.includes('from')) ? 'from' : 'to' }
 }
 
+/** No column at all is null. */
+const orNone = (columns: KnowledgeValidityColumns) => (columns.from || columns.to ? { from: columns.from ?? null, to: columns.to ?? null } : null)
+
 export function ConnectionDaysDialog({ connection, onSaved, onClose }: { connection: KnowledgeConnection; onSaved(connection: KnowledgeConnection): void; onClose(): void }) {
   const { t } = useTranslation()
   const { orgId } = useCurrentOrg()
   const id = useId()
+  const [before] = useState({ from: connection.validityColumns?.from ?? null, to: connection.validityColumns?.to ?? null })
   const [from, setFrom] = useState(connection.validityColumns?.from ?? '')
   const [to, setTo] = useState(connection.validityColumns?.to ?? '')
   const [asked, setAsked] = useState(false)
@@ -51,7 +56,11 @@ export function ConnectionDaysDialog({ connection, onSaved, onClose }: { connect
     setBusy(true)
     setProblem(null)
     try {
-      onSaved((await platform.call('specs.knowledgeConnections.validity.set', { params: { orgId, connectionId: connection.id }, body: now.body })).connection)
+      const { from: first = null, to: last = null } = now.body.columns ?? {}
+      const saved = await saveSettings({ from: first, to: last }, before, (next, expected) =>
+        platform.call('specs.knowledgeConnections.validity.set', { params: { orgId, connectionId: connection.id }, body: { columns: orNone(next), expected: orNone(expected) } }),
+      )
+      onSaved(saved.connection)
     } catch (error) {
       const found = connectionProblem(error)
       if (found.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'connections')

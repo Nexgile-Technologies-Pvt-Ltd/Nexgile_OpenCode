@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next'
 import { REQUIREMENT_ID_STYLES, SPEC_LANGUAGES, type SpecProjectDetail, type WritingStandard } from '@nexgile/platform-client'
 import { EARS_LANGUAGES } from '@nexgile/spec-model/ears-languages'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { saveSettings } from '../../settings/merge-settings'
 import { useFlag } from '../../shell/flags'
 import { rememberStandard } from '../checks/id-style'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -110,12 +111,13 @@ export function WritingStandardSettings({
   if (loaded.status === 'loading') return <SkeletonRows rows={3} />
   if (loaded.status === 'error') return <SpecsProblemNotice problem={loaded.problem} onRetry={() => void load()} />
 
-  const current = draft ?? loaded.value
-  const dirty = !sameStandard(current, loaded.value)
+  const { value } = loaded
+  const current = draft ?? value
+  const dirty = !sameStandard(current, value)
 
   function change(next: Partial<WritingStandard>) {
-    const value = { ...current, ...next }
-    setDraft(sameStandard(value, (loaded as { value: WritingStandard }).value) ? null : value)
+    const wanted = { ...current, ...next }
+    setDraft(sameStandard(wanted, value) ? null : wanted)
     setSaved(false)
     setProblem(null)
   }
@@ -130,7 +132,7 @@ export function WritingStandardSettings({
     setProblem(null)
     setSaved(false)
     try {
-      const answer = await client.call('specs.writingStandard.put', { params: { orgId, projectId: project.id }, body })
+      const answer = await saveSettings(body, value, (standard, expected) => client.call('specs.writingStandard.put', { params: { orgId, projectId: project.id }, body: { ...standard, expected } }))
       setLoaded({ status: 'ready', value: answer })
       rememberStandard(project.id, answer)
       // a choice changed while the save ran stays unsaved

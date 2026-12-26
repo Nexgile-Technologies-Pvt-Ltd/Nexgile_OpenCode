@@ -7,6 +7,8 @@ import { useTranslation } from 'react-i18next'
 import type { KnowledgeFile, PlatformClient, StandardRule, Standards, StandardsFile } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { mergeLists } from '../../settings/keep-edits'
+import { saveSettings } from '../../settings/merge-settings'
 import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
@@ -157,10 +159,14 @@ export function RuleDialog({ client, orgId, rule, allKinds, people, onSaved, onC
   const same = level === rule.level && !kindsChanged && !ownerChanged
   const { busy, problem, save } = useSaving(async () =>
     onSaved(
-      await client.call('specs.standards.updateRule', {
-        params: { orgId, ruleId: rule.id },
-        body: { ...(level === rule.level ? {} : { level }), ...(kindsChanged ? { kinds: [...kinds] } : {}), ...(ownerChanged ? { ownerId: owner?.userId ?? null } : {}) },
-      }),
+      await saveSettings({ kinds: [...kinds] }, { kinds: [...rule.kinds] }, (next, expected) =>
+        client.call('specs.standards.updateRule', {
+          params: { orgId, ruleId: rule.id },
+          body: { ...(level === rule.level ? {} : { level }), ...(kindsChanged ? { ...next, expected } : {}), ...(ownerChanged ? { ownerId: owner?.userId ?? null } : {}) },
+        }),
+        // no kind at all means every project: nothing is put together with that
+        (mine, base, theirs) => (mine.kinds.length === 0 || theirs.kinds.length === 0 ? mine : { kinds: mergeLists(mine.kinds, base.kinds, theirs.kinds) }),
+      ),
     ),
   )
   return (

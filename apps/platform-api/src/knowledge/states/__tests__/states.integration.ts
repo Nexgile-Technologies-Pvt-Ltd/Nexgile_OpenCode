@@ -249,7 +249,14 @@ describe('said by the source', () => {
     // a word that no file has yet is shown as it was written
     const early = await w.call(P.owner, 'PUT', url, { words: [{ word: 'Beim  Betriebsrat', meaning: 'draft' }] })
     expect(early.body.words).toContainEqual({ word: 'Beim Betriebsrat', files: 0, meaning: 'draft', mapped: true })
-    expect((await w.call(P.owner, 'PUT', url, { words: [] })).status).toBe(200)
+    // two Admins at once (#1148): the second one, who saw no word mapped, is told which one is
+    const late = await w.call(P.owner, 'PUT', url, { words: [{ word: 'finance', meaning: 'none' }], expected: { words: [] } })
+    expect(late).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: { words: [{ word: 'Beim Betriebsrat', meaning: 'draft' }] } } } } })
+    expect((await w.call(P.owner, 'GET', url)).body.words).toContainEqual({ word: 'finance', files: 1, meaning: 'none', mapped: false })
+    const both = await w.call(P.owner, 'PUT', url, { words: [{ word: 'finance', meaning: 'none' }, { word: 'Beim Betriebsrat', meaning: 'draft' }], expected: late.body.error.details.current })
+    expect([both.status, both.body.words.filter((x: { mapped: boolean }) => x.mapped)]).toEqual([200, [{ word: 'finance', files: 1, meaning: 'none', mapped: true }, { word: 'Beim Betriebsrat', files: 0, meaning: 'draft', mapped: true }]])
+    // the same words in another order are the same
+    expect((await w.call(P.owner, 'PUT', url, { words: [], expected: { words: [{ word: 'Beim Betriebsrat', meaning: 'draft' }, { word: 'finance', meaning: 'none' }] } })).status).toBe(200)
     expect(await stateOf(id)).toEqual(NOTHING)
     // Owners and Admins only
     for (const who of [P.editor, P.viewer]) expect((await w.call(who, 'GET', url)).status).toBe(403)

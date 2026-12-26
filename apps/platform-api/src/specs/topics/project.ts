@@ -19,6 +19,7 @@ import {
   type OpenPointState,
   type ProjectTopic,
   type ProjectTopicList,
+  type SetTopicSystemsBody,
   type TopicFinding,
   type TopicPlace,
   type TopicState,
@@ -27,6 +28,7 @@ import type { QualitySystem } from '@nexgile/spec-model/quality-catalogue'
 import { topicsFor } from '@nexgile/spec-model/topic-catalogue'
 import type { TopicDocument } from '@nexgile/spec-model/topic-passages'
 import { ApiError } from '../../http/errors.ts'
+import { requireUnchanged } from '../../http/unchanged.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { uuids } from '../demands/store.ts'
@@ -158,9 +160,10 @@ const rowOf = async (tx: OrgTx, projectId: string, topic: string) => {
 const eventOf = (projectId: string, actor: SpecsChangeActor) => ({ projectId, objectType: 'spec_project', objectId: projectId, eventType: 'topics.changed', ...eventActor(actor), meta: actor.meta })
 
 /** The kinds of system the project is, chosen by a person: the agent keeps to them from now on. */
-export async function setSystems(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, systems: readonly QualitySystem[]): Promise<void> {
+export async function setSystems(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, { systems, expected }: SetTopicSystemsBody): Promise<void> {
   await lockTopics(tx, projectId)
   const before = await checkRow(tx, projectId)
+  requireUnchanged(expected, [...(before?.systems ?? [])])
   if (before?.systemsAt && Bun.deepEquals([...before.systems].sort(), [...systems].sort())) return
   const at = new Date(ctx.now())
   await tx.named('specs.topics.set_systems')`

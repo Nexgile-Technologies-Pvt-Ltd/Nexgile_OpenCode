@@ -10,9 +10,10 @@
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { APPROVAL_TEMPLATE_LIMITS, DEFAULT_APPROVAL_POLICY, SPEC_PHASES, type ApprovalTemplate, type SpecProjectDetail } from '@nexgile/platform-client'
-import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { APPROVAL_TEMPLATE_LIMITS, DEFAULT_APPROVAL_POLICY, SPEC_PHASES, type ApprovalPolicy, type ApprovalTemplate, type SpecProjectDetail } from '@nexgile/platform-client'
+import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { settingsNow } from '../../settings/merge-settings'
 import { codeOf, detailString, reasonOf } from '../../shell/errors'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -25,7 +26,7 @@ import { projectAllows } from '../permissions'
 import type { SpecsProblem } from '../specs-errors'
 import { PolicySummary } from './ApprovalsPanel'
 import { approvalProblem } from './model'
-import { draftComplete, draftOf, policyOfDraft, shortOf, stepIdsOf, type PolicyCandidate, type PolicyDraft } from './policy-draft'
+import { draftComplete, draftOf, policyOfBoth, policyOfDraft, shortOf, stepIdsOf, type PolicyCandidate, type PolicyDraft } from './policy-draft'
 import { PolicyFields } from './PolicyFields'
 
 const STANDARD = 'standard'
@@ -212,7 +213,10 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
   const signatures = useFlag('specs.signatures', org.orgId)
   const plans = useFlag('specs.api_callers', org.orgId)
   const [name, setName] = useState(template?.name ?? '')
-  const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(template?.policy ?? DEFAULT_APPROVAL_POLICY))
+  // the policy the draft is made from; another one once somebody else saved meanwhile
+  const [before, setBefore] = useState(template?.policy ?? DEFAULT_APPROVAL_POLICY)
+  const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(before))
+  const [changedMeanwhile, setChangedMeanwhile] = useState(false)
   const [candidates, setCandidates] = useState<PolicyCandidate[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
@@ -237,7 +241,7 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
   }, [client, org.orgId])
 
   const short = useMemo(() => (candidates && candidates.length > 0 ? shortOf(draft, candidates) : []), [draft, candidates])
-  const savedStepIds = useMemo(() => (template ? stepIdsOf(template.policy) : []), [template])
+  const savedStepIds = useMemo(() => (template ? stepIdsOf(before) : []), [template, before])
   const trimmed = name.trim()
   const nameTooLong = trimmed.length > APPROVAL_TEMPLATE_LIMITS.nameChars
   const ready = trimmed !== '' && !nameTooLong && draftComplete(draft) && short.length === 0
@@ -247,13 +251,20 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
     running.current = true
     setBusy(true)
     setProblem(null)
+    setChangedMeanwhile(false)
     const body = { name: trimmed, policy: policyOfDraft(draft) }
     try {
-      if (template) await client.call('specs.approvalTemplates.update', { params: { orgId: org.orgId, templateId: template.id }, body })
+      if (template) await client.call('specs.approvalTemplates.update', { params: { orgId: org.orgId, templateId: template.id }, body: { ...body, expected: before } })
       else await client.call('specs.approvalTemplates.create', { params: { orgId: org.orgId }, body })
       if (open.current) onDone()
     } catch (error) {
-      if (open.current) setProblem(templateProblem(error))
+      if (!open.current) return
+      const now = settingsNow<ApprovalPolicy>(error)
+      if (now) {
+        setDraft(policyOfBoth(draft, before, now))
+        setBefore(now)
+        setChangedMeanwhile(true)
+      } else setProblem(templateProblem(error))
     } finally {
       running.current = false
       if (open.current) setBusy(false)
@@ -296,6 +307,7 @@ function TemplateDialog({ org, client, template, onClose, onDone }: { org: Curre
         <p id={`${id}-name-hint`} className={`text-label-sm ${nameTooLong ? 'text-destructive' : 'text-foreground/70'}`}>{t('specs.approvals.templates.nameHint', { max: APPROVAL_TEMPLATE_LIMITS.nameChars })}</p>
       </div>
       <PolicyFields draft={draft} onChange={(next) => { setDraft(next); setProblem(null) }} openPoints={openPoints} candidates={candidates} phases={SPEC_PHASES} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} contracts impact={impact} signatures={signatures} plans={plans} busy={busy} peopleHint={t('specs.approvals.templates.peopleHint')} />
+      {changedMeanwhile && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

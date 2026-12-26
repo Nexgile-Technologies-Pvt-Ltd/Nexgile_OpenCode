@@ -21,10 +21,12 @@ import {
   type CloseUrgentFixBody,
   type CreateUrgentFixBody,
   type UpdateUrgentFixBody,
+  type SetUrgentFixSettingsBody,
   type UrgentFixSettings,
 } from '@nexgile/platform-client'
 import { addWorkingDays } from '@nexgile/spec-model/urgent-fix'
 import { ApiError } from '../../http/errors.ts'
+import { requireUnchanged } from '../../http/unchanged.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../../notifications/producers.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
@@ -323,9 +325,10 @@ export async function reopenUrgentFix(tx: OrgTx, w: UrgentFixWrites, actor: Spec
 
 // ── settings ────────────────────────────────────────────────────────────────
 
-export async function updateSettings(tx: OrgTx, w: UrgentFixWrites, actor: SpecsChangeActor, projectId: string, next: UrgentFixSettings): Promise<UrgentFixSettings> {
+export async function updateSettings(tx: OrgTx, w: UrgentFixWrites, actor: SpecsChangeActor, projectId: string, { expected, ...next }: SetUrgentFixSettingsBody): Promise<UrgentFixSettings> {
   const current = await readSettings(tx, projectId, true)
   if (!current) throw new ApiError('not_found')
+  requireUnchanged(expected, current)
   const fields = (['label', 'workingDays', 'blockAt'] as const).filter((k) => next[k] !== current[k])
   if (fields.length === 0) return current
   const [row] = await tx.named('specs.urgent_fixes.settings_update')<{ settings: unknown }>`

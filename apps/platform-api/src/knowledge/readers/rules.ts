@@ -10,8 +10,9 @@
  *   in the audit log like every other.
  */
 import type { OrgTx } from '@nexgile/db'
-import { KNOWLEDGE_KINDS_WITHOUT_READERS, type KnowledgeReadersBody, type KnowledgeReadersResult, type KnowledgeReadersRule, type KnowledgeSource } from '@nexgile/platform-client'
+import { KNOWLEDGE_KINDS_WITHOUT_READERS, type KnowledgeReadersResult, type KnowledgeReadersRule, type KnowledgeSetReadersBody, type KnowledgeSource } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { requireUnchanged } from '../../http/unchanged.ts'
 import { textArray } from '../../modules/oauth/clients.ts'
 import { SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED } from '../connections/kinds.ts'
 import { lockKnowledge, type KnowledgeActor, type KnowledgeContext } from '../files.ts'
@@ -58,13 +59,14 @@ export function requireToldReaders(kind: string, rule: KnowledgeReadersRule | un
 }
 
 /** Sets the rule for the files that are here and those that come. The same rule again changes and records nothing. */
-export async function setSourceReaders(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, body: KnowledgeReadersBody): Promise<{ changed: boolean; files: number }> {
+export async function setSourceReaders(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, body: KnowledgeSetReadersBody): Promise<{ changed: boolean; files: number }> {
   await lockKnowledge(tx)
   const source = await requireRuled(tx, sourceId, { lock: true })
   if (source.state === SOURCE_BEING_REMOVED) throw new ApiError('conflict', 'This source is being removed.', { details: { reason: 'source_removed' } })
   if (source.state === SOURCE_DISCONNECTED && body.rule === 'source') {
     throw new ApiError('conflict', 'The connection was removed, so nobody can say any more who may open the files there. Choose people, or everyone.', { details: { reason: 'source_disconnected' } })
   }
+  if (body.expected) requireUnchanged<KnowledgeReadersResult>({ ...body.expected, people: body.expected.people.map((id) => id.toLowerCase()) }, await readersOf(tx, sourceId))
   requireToldReaders(source.kind, body.rule)
   const people = body.rule === 'people' ? await requireMembers(tx, body.people) : []
   const from = ruleOf(source.rule)
@@ -78,7 +80,7 @@ export async function setSourceReaders(tx: OrgTx, ctx: KnowledgeContext, actor: 
 }
 
 /** The same, answered as the source is now, for who manages connections. */
-export async function changeSourceReaders(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, body: KnowledgeReadersBody): Promise<{ source: KnowledgeSource; changed: boolean; files: number }> {
+export async function changeSourceReaders(tx: OrgTx, ctx: KnowledgeContext, actor: KnowledgeActor, sourceId: string, body: KnowledgeSetReadersBody): Promise<{ source: KnowledgeSource; changed: boolean; files: number }> {
   const done = await setSourceReaders(tx, ctx, actor, sourceId, body)
   return { source: await getSource(tx, sourceId, { connects: true, decides: true }), ...done }
 }

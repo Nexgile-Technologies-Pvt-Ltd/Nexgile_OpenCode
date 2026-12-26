@@ -4,13 +4,14 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { KnowledgeSource, PlatformClient } from '@nexgile/platform-client'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import type { KnowledgeReadersResult, KnowledgeSource, PlatformClient } from '@nexgile/platform-client'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { settingsNow } from '../../settings/merge-settings'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import type { SpecsProblem } from '../specs-errors'
-import { readersBody, readersFault, readersProblem, systemOf, tellsReaders, withoutSourceRule, type ReadersDraft } from './readers-model'
+import { readersBody, readersFault, readersOfBoth, readersProblem, systemOf, tellsReaders, withoutSourceRule, type ReadersDraft } from './readers-model'
 import { ReadersChoice } from './ReadersChoice'
 import { isLetGo, type ConnectedSource } from './sources-model'
 
@@ -25,6 +26,9 @@ export interface ReadersDialogProps {
 export function ReadersDialog({ source, orgId, client, onSaved, onClose }: ReadersDialogProps) {
   const { t } = useTranslation()
   const [draft, setDraft] = useState<ReadersDraft | null>(null)
+  // what the draft is made from, as the server said it
+  const [before, setBefore] = useState<KnowledgeReadersResult | null>(null)
+  const [changedMeanwhile, setChangedMeanwhile] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [asked, setAsked] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -39,6 +43,7 @@ export function ReadersDialog({ source, orgId, client, onSaved, onClose }: Reade
     setProblem(null)
     try {
       const now = await client.call('specs.knowledgeConnections.readers.get', { params: { orgId, sourceId: source.id } })
+      setBefore(now)
       // Nobody can be asked at the source any more: the answers that are left start with the narrower one
       const draft: ReadersDraft = { rule: now.rule, people: now.people, sure: false }
       setDraft(letGo || notTold ? withoutSourceRule(draft, alone) : draft)
@@ -51,7 +56,7 @@ export function ReadersDialog({ source, orgId, client, onSaved, onClose }: Reade
   useEffect(() => content.current?.focus(), [])
 
   async function save() {
-    if (!draft || running.current) return
+    if (!draft || !before || running.current) return
     if (readersFault(draft)) {
       setAsked(true)
       content.current?.querySelector<HTMLElement>('[data-person-input], [data-readers-sure]')?.focus()
@@ -60,10 +65,16 @@ export function ReadersDialog({ source, orgId, client, onSaved, onClose }: Reade
     running.current = true
     setBusy(true)
     setProblem(null)
+    setChangedMeanwhile(false)
     try {
-      onSaved((await client.call('specs.knowledgeConnections.readers.set', { params, body: readersBody(draft) })).source)
+      onSaved((await client.call('specs.knowledgeConnections.readers.set', { params, body: { ...readersBody(draft), expected: before } })).source)
     } catch (error) {
-      setProblem(readersProblem(error))
+      const now = settingsNow<KnowledgeReadersResult>(error)
+      if (now) {
+        setDraft(readersOfBoth(draft, before, now))
+        setBefore(now)
+        setChangedMeanwhile(true)
+      } else setProblem(readersProblem(error))
       setBusy(false)
     } finally {
       running.current = false
@@ -96,6 +107,7 @@ export function ReadersDialog({ source, orgId, client, onSaved, onClose }: Reade
         {draft && (
           <ReadersChoice draft={draft} orgId={orgId} projectId={source.projectId} shared={source.shared} system={systemOf(source.kind) ?? source.name} client={client} busy={busy} asked={asked} withoutSource={letGo} notTold={notTold} onChange={setDraft} />
         )}
+        {changedMeanwhile && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
         <SpecsProblemNotice problem={problem} {...(draft ? {} : { onRetry: () => void read() })} />
       </div>
     </SettingsDialog>

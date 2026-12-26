@@ -19,6 +19,7 @@ import {
   type UpdateApprovalPolicyBody,
 } from '@nexgile/platform-client'
 import { shortSteps, stepsOfPhase, type ApprovalStepRule } from '@nexgile/spec-model/approval-steps'
+import { mergeSettings } from '../../settings/merge-settings'
 import { meaningsFault, meaningsOf, sameRule as sameSignature } from '../signatures/model'
 
 export interface StepDraft {
@@ -162,6 +163,13 @@ const sameWho = (a: PhaseApprovalRule, b: PhaseApprovalRule) => sameSet(a.approv
 const sameSteps = (a: readonly ApprovalStep[] | undefined, b: readonly ApprovalStep[] | undefined) =>
   (a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((s, i) => s.id === b![i]!.id && s.name === b![i]!.name && s.order === b![i]!.order && sameWho(s, b![i]!))
 const sameRule = (a: PhaseApprovalRule | undefined, b: PhaseApprovalRule | undefined) => (a && b ? sameWho(a, b) && sameSteps(a.steps, b.steps) : a === b)
+
+/** Somebody else changed the policy meanwhile: theirs with what this person changed in `before`, field by field. */
+export function policyOfBoth(draft: PolicyDraft, before: ApprovalPolicy, now: ApprovalPolicy): PolicyDraft {
+  // through the same words, where a rule that is off is written the same everywhere
+  const said = (policy: ApprovalPolicy) => policyOfDraft(draftOf(policy))
+  return draftOf(mergeSettings(policyOfDraft(draft), said(before), said(now)))
+}
 
 /** The fields that differ from `before`, as the change of a spec's policy is sent (empty when nothing changed; `null` takes a field away). */
 export function policyChanges(before: ApprovalPolicy, after: ApprovalPolicy): Partial<UpdateApprovalPolicyBody> {

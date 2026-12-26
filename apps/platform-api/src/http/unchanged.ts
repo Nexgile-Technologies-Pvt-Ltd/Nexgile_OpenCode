@@ -5,11 +5,20 @@
  */
 import { ApiError } from './errors.ts'
 
-/** The same settings in the same words: the order of fields and of the entries of a list says nothing. */
+/**
+ * The same settings in the same words. The order of fields says nothing, nor does that of a list of ids or names; a field that is
+ * left out, null or off is the same. The order of other lists counts: the steps of an approval.
+ */
 const words = (value: unknown): string =>
   JSON.stringify(value, (_key, v: unknown) => {
-    if (Array.isArray(v)) return [...v].map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).sort()
-    if (v !== null && typeof v === 'object') return Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+    if (Array.isArray(v)) return v.every((x) => typeof x === 'string') ? [...v].sort() : v
+    if (v !== null && typeof v === 'object') {
+      return Object.fromEntries(
+        Object.entries(v)
+          .filter(([, x]) => x !== undefined && x !== null && x !== false)
+          .sort(([a], [b]) => (a < b ? -1 : 1)),
+      )
+    }
     return v
   })
 
@@ -18,4 +27,11 @@ export function requireUnchanged<T extends object>(expected: T | undefined, curr
   if (expected !== undefined && words(expected) !== words(current)) {
     throw new ApiError('conflict', 'Someone else changed these settings; nothing was changed.', { details: { reason: 'settings_changed', current } })
   }
+}
+
+/** For a change of some fields: only those that it changes are compared (`changed`), another person's change of another field stays. */
+export function requireFieldsUnchanged<T extends object>(expected: Partial<T> | undefined, current: T, changed: readonly (keyof T)[]): void {
+  if (!expected) return
+  const only = (of: Partial<T>) => Object.fromEntries(changed.map((key) => [key, of[key]]))
+  requireUnchanged(only(expected), only(current))
 }

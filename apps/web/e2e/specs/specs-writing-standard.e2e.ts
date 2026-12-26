@@ -12,8 +12,8 @@
  * - A requirement moved above the first keeps its ID, and Insert requirement then gives the next after the highest; in a
  *   document without any requirement it takes the project's form, and text typed right after the press is kept whole.
  * - Rights and corner cases: a project Viewer and Editor read the standard with every control off, and the API refuses
- *   their save with 403; a save the network drops says so and keeps the choice; two tabs (the last save wins, the
- *   other reloads to it); keyboard only (after Save or Discard the focus stays on the chosen ID style); 320 px with
+ *   their save with 403; a save the network drops says so and keeps the choice; two tabs (the second save keeps what
+ *   the first changed, and both show it); keyboard only (after Save or Discard the focus stays on the chosen ID style); 320 px with
  *   axe; a project with the default standard still writes "Requirement 1".
  */
 import type { Page } from '@playwright/test'
@@ -247,7 +247,7 @@ test('rights and corner cases: a Viewer and an Editor read it with every control
   await save(page).click()
   await expect(page.getByText(en('specs.project.writingStandard.saved'))).toBeVisible()
 
-  // two tabs: the second saves later and wins; the first shows it after a reload
+  // two tabs: the second saves later and keeps what the first changed meanwhile; the first shows both after a reload
   const second = await page.context().newPage()
   await openTemplates(second, team, 'RGT')
   await expect(idStyle(second, 'stable')).toBeChecked()
@@ -257,11 +257,12 @@ test('rights and corner cases: a Viewer and an Editor read it with every control
   await idStyle(second, 'numbered').check()
   await save(second).click()
   await expect(second.getByText(en('specs.project.writingStandard.saved'))).toBeVisible()
-  // the second tab sent the whole standard it showed: numbered, without Terminology (it never saw that change)
-  expect(await clientOf(team).call('specs.writingStandard.get', { params: { orgId: team.orgId, projectId: project.id } })).toEqual({ requirementIds: 'numbered', terminology: false, behaviourRules: false, language: 'en' })
+  // the second tab had never seen Terminology: its own choice is saved beside it, and it shows both
+  await expect(sectionBox(second, 'terminology')).toBeChecked()
+  expect(await clientOf(team).call('specs.writingStandard.get', { params: { orgId: team.orgId, projectId: project.id } })).toEqual({ requirementIds: 'numbered', terminology: true, behaviourRules: false, language: 'en' })
   await page.reload()
   await expect(idStyle(page, 'numbered')).toBeChecked()
-  await expect(sectionBox(page, 'terminology')).not.toBeChecked()
+  await expect(sectionBox(page, 'terminology')).toBeChecked()
   await second.close()
 
   // keyboard only: Save and Discard turn off once used, and the focus stays in the section on the chosen ID style
@@ -277,7 +278,7 @@ test('rights and corner cases: a Viewer and an Editor read it with every control
   await page.keyboard.press('Enter')
   await expect(idStyle(page, 'numbered')).toBeChecked()
   await expect(idStyle(page, 'numbered')).toBeFocused()
-  expect(await clientOf(team).call('specs.writingStandard.get', { params: { orgId: team.orgId, projectId: project.id } })).toEqual({ requirementIds: 'numbered', terminology: false, behaviourRules: true, language: 'en' })
+  expect(await clientOf(team).call('specs.writingStandard.get', { params: { orgId: team.orgId, projectId: project.id } })).toEqual({ requirementIds: 'numbered', terminology: true, behaviourRules: true, language: 'en' })
 
   // 320 px: the section fits, and axe passes
   await page.setViewportSize({ width: 320, height: 800 })

@@ -6,6 +6,7 @@
  */
 import { SIGN_IN_ERRORS, type SsoDomain, type SsoGroupRole, type SsoProvider } from '@nexgile/platform-client'
 import { codeOf, reasonOf } from '../../shell/errors'
+import { mergeLists } from '../keep-edits'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 
 export type ProviderAction = 'test' | 'metadata' | 'activate' | 'disable' | 'remove'
@@ -233,6 +234,12 @@ export function settingsDraft(active: SsoProvider | null): SettingsDraft {
     groups: { rows: active?.groupRoles ?? [], attribute: active?.attributeMap.groups ?? '' },
     hours: String(active?.sessionMaxHours ?? 24),
   }
+}
+
+/** Somebody else changed the groups meanwhile: theirs with the rows this person added, changed and took out. */
+export function groupsOfBoth(mine: readonly SsoGroupRole[], before: readonly SsoGroupRole[], now: readonly SsoGroupRole[]): SsoGroupRole[] {
+  const lines = (rows: readonly SsoGroupRole[]) => rows.map(({ group, role }) => JSON.stringify({ group: group.trim(), role }))
+  return mergeLists(lines(mine), lines(before), lines(now)).map((line) => JSON.parse(line) as SsoGroupRole)
 }
 
 export type GroupFault = 'missing' | 'twice'

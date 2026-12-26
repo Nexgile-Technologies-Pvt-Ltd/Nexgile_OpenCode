@@ -13,6 +13,7 @@ import { Scale } from 'lucide-react'
 import type { Release, ScopeBoard, ScopeImportance, SetScopeBody, Spec, SpecProjectDetail } from '@nexgile/platform-client'
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { saveSettings } from '../../settings/merge-settings'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -309,8 +310,8 @@ function Board({ org, project, client, of, onTitle }: { org: CurrentOrg; project
       {dialog?.kind === 'settings' && (
         <ScopeSettingsDialog
           settings={board.settings}
-          onSave={async (settings) => {
-            await client.call('specs.scope.setSettings', { params, body: settings })
+          onSave={async (settings, before) => {
+            await saveSettings(settings, before, (next, expected) => client.call('specs.scope.setSettings', { params, body: { ...next, expected } }))
             setDialog(null)
             setSaid(t('specs.scope.said.settings'))
             void load()

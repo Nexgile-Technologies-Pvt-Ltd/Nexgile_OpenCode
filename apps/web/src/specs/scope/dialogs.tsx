@@ -221,9 +221,10 @@ export function ChangeDialog({ board, requirement, name, onSave, onStale, onClos
 }
 
 /** The project's own numbers. A change of what a size stands for counts on every board of the project. */
-export function ScopeSettingsDialog({ settings, onSave, onClose }: { settings: ScopeSettings; onSave(settings: ScopeSettings): Promise<void>; onClose(): void }) {
+export function ScopeSettingsDialog({ settings, onSave, onClose }: { settings: ScopeSettings; onSave(settings: ScopeSettings, before: ScopeSettings): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
   const id = useId()
+  const [before] = useState(settings)
   const [days, setDays] = useState<Record<'S' | 'M' | 'L', string>>({ S: String(settings.days.S), M: String(settings.days.M), L: String(settings.days.L) })
   const [share, setShare] = useState(String(settings.mustShare))
   const [tried, setTried] = useState(false)
@@ -252,7 +253,7 @@ export function ScopeSettingsDialog({ settings, onSave, onClose }: { settings: S
       onSubmit={() => {
         setTried(true)
         if (wrong) return area.current?.querySelector<HTMLElement>(`[data-scope-setting="${wrong}"]`)?.focus()
-        save(() => onSave(next()))
+        save(() => onSave(next(), before))
       }}
       actions={<Buttons busy={busy} label={t('specs.scope.form.save')} onClose={onClose} name="settings" />}
     >

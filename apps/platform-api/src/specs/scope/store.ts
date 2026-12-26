@@ -23,6 +23,7 @@ import {
   type ScopeOf,
   type ScopeRequirement,
   type ScopeSettings,
+  type SetScopeSettingsBody,
   type SetScopeBody,
   type SetScopePlanBody,
 } from '@nexgile/platform-client'
@@ -32,6 +33,7 @@ import { parseStableRequirementId } from '@nexgile/spec-model'
 import type { RequirementPlaces } from '@nexgile/spec-model/source-coverage'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
+import { requireUnchanged } from '../../http/unchanged.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { uuids } from '../demands/store.ts'
@@ -321,11 +323,13 @@ async function cutEvent<V extends 'specs.scope.cut_taken' | 'specs.scope.cut_und
 }
 
 /** The days a size stands for in the project, and the share of "must" its boards warn at. */
-export async function setSettings(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, settings: ScopeSettings): Promise<ScopeSettings> {
+export async function setSettings(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, { expected, ...settings }: SetScopeSettingsBody): Promise<ScopeSettings> {
   const [row] = await tx.named('specs.scope.settings_lock')<{ settings: unknown }>`
     select scope_settings as settings from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null for no key update`
   if (!row) throw new ApiError('not_found')
-  if (same(scopeSettingsOf(row.settings), settings)) return settings
+  const before = scopeSettingsOf(row.settings)
+  requireUnchanged(expected, before)
+  if (same(before, settings)) return settings
   await tx.named('specs.scope.settings_set')`update spec_projects set scope_settings = ${settings}::jsonb where org_id = ${tx.orgId} and id = ${projectId}`
   await recordSpecsEvent(tx, ctx, {
     projectId,

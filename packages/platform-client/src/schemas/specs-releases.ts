@@ -144,6 +144,9 @@ export const ReleasePolicy = z.strictObject({
   unapprovedPhases: z.enum(['warn', 'stop']),
 })
 export type ReleasePolicy = z.infer<typeof ReleasePolicy>
+/** `expected`: what the change was made from. When somebody changed it since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+export const SetReleasePolicyBody = ReleasePolicy.extend({ expected: ReleasePolicy.optional() })
+export type SetReleasePolicyBody = z.infer<typeof SetReleasePolicyBody>
 export const DEFAULT_RELEASE_POLICY: ReleasePolicy = Object.freeze({ pendingSuggestions: 'warn', openPoints: 'warn', unapprovedPhases: 'warn' })
 
 /** What a scope holds now and what a freeze of it would warn about. */
@@ -597,7 +600,7 @@ export const SPECS_RELEASES_ROUTES = {
     method: 'PUT',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/release-policy',
     params: ProjectParams,
-    body: ReleasePolicy,
+    body: SetReleasePolicyBody,
     response: ReleasePolicy,
     auth: 'session',
     scope: 'org',

@@ -14,7 +14,7 @@
  */
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, type KnowledgeConnection } from '@nexgile/platform-client'
+import { createIdempotencyKey, type KnowledgeConnection, type KnowledgeConnectionUpdateBody } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { flagsStore, useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -23,6 +23,7 @@ import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { useCheckedForm } from '../components/use-checked-form'
 import { useLoaded } from '../components/use-loaded'
+import { saveSettings } from '../merge-settings'
 import { reportSettingsProblem } from '../settings-crash'
 import {
   connectionProblem,
@@ -173,7 +174,7 @@ export function ConnectDialog({ taken, relays, onConnected, onClose }: { taken: 
 export function EditConnectionDialog({ connection, taken, onSaved, onClose }: { connection: KnowledgeConnection; taken: readonly string[]; onSaved(connection: KnowledgeConnection): void; onClose(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
-  const before = connection.places.map(p => p.ref)
+  const [before] = useState(() => connection.places.map(p => p.ref))
   const initial: ConnectionForm = { ...emptyForm(connection.kind), name: connection.name, places: before.join('\n') }
   const others = taken.filter(name => name !== connection.name)
   const check = (form: ConnectionForm): FormProblems => {
@@ -183,9 +184,11 @@ export function EditConnectionDialog({ connection, taken, onSaved, onClose }: { 
   }
   const state = useConnectionForm(initial, check, async (form) => {
     const places = linesOf(form.places)
-    const body = { ...(form.name.trim() === connection.name ? {} : { name: form.name.trim() }), ...(places.join('\n') === before.join('\n') ? {} : { places }) }
-    if (Object.keys(body).length === 0) return onClose()
-    onSaved((await platform.call('specs.knowledgeConnections.update', { params: { orgId: org.orgId, connectionId: connection.id }, body })).connection)
+    const name = form.name.trim() === connection.name ? {} : { name: form.name.trim() }
+    const samePlaces = places.join('\n') === before.join('\n')
+    if (samePlaces && Object.keys(name).length === 0) return onClose()
+    const send = (body: KnowledgeConnectionUpdateBody) => platform.call('specs.knowledgeConnections.update', { params: { orgId: org.orgId, connectionId: connection.id }, body })
+    onSaved((samePlaces ? await send(name) : await saveSettings({ places }, { places: before }, (next, expected) => send({ ...name, ...next, expected }))).connection)
   })
   return (
     <SettingsDialog

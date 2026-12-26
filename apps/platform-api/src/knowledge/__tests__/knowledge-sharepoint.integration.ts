@@ -273,6 +273,10 @@ describe('published versions', () => {
     for (const bad of [{ from: null, to: null }, { from: 'ValidUntil', to: 'validuntil' }, { from: 'Valid from', to: null }, { from: null, to: 'x)$select=*' }, { to: 'ValidUntil' }]) expect((await columns(P.admin, bad)).status).toBe(400)
     const set = await columns(P.admin, { from: 'Valid_x0020_from', to: 'ValidUntil' })
     expect([set.status, set.body.connection.validityColumns]).toEqual([200, { from: 'Valid_x0020_from', to: 'ValidUntil', files: 0 }])
+    // two Admins at once (#1148): the one who still sees no column does not take the other's away
+    const from = (columns: unknown, expected: unknown) => w.call(P.admin, 'PUT', `/api/v1/orgs/${A}/knowledge-connections/${connectionId}/validity`, { columns, expected })
+    expect(await from(null, null)).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: { from: 'Valid_x0020_from', to: 'ValidUntil' } } } } })
+    expect((await from({ from: 'Valid_x0020_from', to: 'ValidUntil' }, { from: 'Valid_x0020_from', to: 'ValidUntil' })).body.connection.validityColumns).toEqual({ from: 'Valid_x0020_from', to: 'ValidUntil', files: 0 })
     const run = await again(id)
     expect(run).toMatchObject({ kind: 'full', state: 'done', listed: 6, changed: 0, updated: 3 })
     expect(await days(id)).toEqual({ 'Auckland.md': [null, '2027-12-31'], 'Backwards.md': [null, null], 'Plain.md': [null, null], 'Seattle.md': ['2027-07-01', null], 'Vienna.md': ['2027-01-01', '2027-06-30'], 'Words.md': [null, null] })

@@ -9,6 +9,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { NEW_CODE_LIMITS, SUGGESTED_NEW_CODE_ALERT, type NewCode, type NewCodeSettings, type SpecProjectDetail } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
+import { saveSettings } from '../../settings/merge-settings'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION } from '../components/ProjectSettingsParts'
@@ -44,9 +45,11 @@ export function noticesOf(v: Values): { settings: NewCodeSettings; faults: [] } 
   return { settings: { weekly: v.weekly, alert: { files, days } }, faults: [] }
 }
 
-export function NewCodeNoticesForm({ settings, mayChange, onSave }: { settings: NewCodeSettings; mayChange: boolean; onSave(settings: NewCodeSettings): Promise<void> }) {
+export function NewCodeNoticesForm({ settings, mayChange, onSave }: { settings: NewCodeSettings; mayChange: boolean; onSave(settings: NewCodeSettings, before: NewCodeSettings): Promise<NewCodeSettings> }) {
   const { t } = useTranslation()
   const id = useId()
+  // what the form was made from: the page may read newer settings while somebody types
+  const [before, setBefore] = useState(settings)
   const [values, setValues] = useState(() => valuesOf(settings))
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -67,7 +70,10 @@ export function NewCodeNoticesForm({ settings, mayChange, onSave }: { settings: 
     setBusy(true)
     setProblem(null)
     try {
-      await onSave(checked.settings)
+      const now = await onSave(checked.settings, before)
+      // also what somebody else saved meanwhile
+      setBefore(now)
+      setValues(valuesOf(now))
       setSaved(true)
     } catch (error) {
       setProblem(specsProblem(error))
@@ -159,14 +165,16 @@ export function NewCodeNotices({ org, project, client, onNotAllowed }: { org: Cu
         <NewCodeNoticesForm
           settings={state.value.settings}
           mayChange={projectAllows(project, 'project.manage')}
-          onSave={async settings => {
+          onSave={async (settings, before) => {
+            let now: NewCodeSettings
             try {
-              await client.call('specs.newCode.settings', { params: { orgId: org.orgId, projectId: project.id }, body: settings })
+              now = await saveSettings(settings, before, (next, expected) => client.call('specs.newCode.settings', { params: { orgId: org.orgId, projectId: project.id }, body: { ...next, expected } }))
             } catch (error) {
               if (specsProblem(error).notAllowed) onNotAllowed?.()
               throw error
             }
             await reload(true)
+            return now
           }}
         />
       )}

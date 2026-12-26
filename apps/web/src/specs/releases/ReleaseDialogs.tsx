@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, RELEASE_LIMITS, RELEASE_WARNINGS, type Release, type ReleaseAnswer, type ReleaseCheck, type ReleasePolicy } from '@nexgile/platform-client'
 import { DangerButton, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { saveSettings } from '../../settings/merge-settings'
 import { SpecsProblemNotice } from '../components/parts'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -121,6 +122,8 @@ export function DeleteReleaseDialog({ orgId, client, release, onClose, onDeleted
 export function PolicyDialog({ orgId, projectId, client, policy, onClose, onSaved }: { orgId: string; projectId: string; client: SpecsClient; policy: ReleasePolicy; onClose(): void; onSaved(policy: ReleasePolicy): void }) {
   const { t } = useTranslation()
   const { busy, problem, run } = useAction()
+  // what the changes are made from: the page behind may read newer ones meanwhile
+  const [before] = useState(policy)
   const [values, setValues] = useState(policy)
   return (
     <SettingsDialog
@@ -130,7 +133,7 @@ export function PolicyDialog({ orgId, projectId, client, policy, onClose, onSave
       busy={busy}
       wide
       onClose={onClose}
-      onSubmit={() => void run(async () => onSaved(await client.call('specs.releases.setPolicy', { params: { orgId, projectId }, body: values })))}
+      onSubmit={() => void run(async () => onSaved(await saveSettings(values, before, (next, expected) => client.call('specs.releases.setPolicy', { params: { orgId, projectId }, body: { ...next, expected } }))))}
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>

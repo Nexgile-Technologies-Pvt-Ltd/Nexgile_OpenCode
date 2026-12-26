@@ -46,12 +46,14 @@ import {
   type KnowledgeConnectionStatesBody,
   type KnowledgeConnectionOwnerBody,
   type KnowledgeConnectionValidityBody,
+  type KnowledgeValidityColumns,
   type KnowledgeConnectionUpdateBody,
   writesNeedlessly,
 } from '@nexgile/platform-client'
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { ApiError } from '../../http/errors.ts'
+import { requireUnchanged } from '../../http/unchanged.ts'
 import type { DecryptForOrg, EncryptForOrg } from '../../notifications/email-data.ts'
 import type { Logger } from '../../observability/logger.ts'
 import type { RelayPort } from '../../relay/service.ts'
@@ -445,6 +447,7 @@ export async function updateConnection(deps: ConnectionDeps, caller: ConnectionC
     async (tx) => {
       await lockKnowledge(tx)
       const now = await requireConnection(tx, id, { lock: true })
+      if (body.places) requireUnchanged(body.expected, { places: now.config.places.map((p) => p.ref) })
       const name = body.name ?? now.name
       const changed = [...(name === now.name ? [] : ['name' as const]), ...(isNew ? ['places' as const] : [])]
       if (changed.length === 0) return now
@@ -459,6 +462,11 @@ export async function updateConnection(deps: ConnectionDeps, caller: ConnectionC
   return connectionJson(after, deps.now())
 }
 
+/** Two lists of the same words are the same in any order. */
+const mappedWords = (words: KnowledgeConnectionStatesBody['words']): Pick<KnowledgeConnectionStatesBody, 'words'> => ({
+  words: words.map(({ word, meaning }) => ({ word, meaning })).sort((a, b) => (a.word.toLowerCase() < b.word.toLowerCase() ? -1 : 1)),
+})
+
 /** REG-3: what the words of the documents there for their state mean here. */
 export async function getConnectionStates(tx: OrgTx, id: string): Promise<KnowledgeConnectionStates> {
   await requireConnection(tx, id)
@@ -469,7 +477,10 @@ export async function setConnectionStates(deps: ConnectionDeps, caller: Connecti
   await lockKnowledge(tx)
   const { kind } = await requireConnection(tx, id, { lock: true })
   // SRC-6: the words count for every file of the connection, whoever may read it
-  const { changed, words, files } = await tx.readFilesAs('platform', () => mapConnectionWords(tx, id, body))
+  const { changed, words, files } = await tx.readFilesAs('platform', async () => {
+    if (body.expected) requireUnchanged(mappedWords(body.expected.words), mappedWords((await connectionStates(tx, id)).words.filter((w) => w.mapped)))
+    return mapConnectionWords(tx, id, body)
+  })
   if (changed) await record(deps, caller, 'specs.knowledge.connection_states_mapped', id, { kind, words, files }, tx)
   return tx.readFilesAs('platform', () => connectionStates(tx, id))
 }
@@ -478,10 +489,14 @@ export async function setConnectionStates(deps: ConnectionDeps, caller: Connecti
  * TRC-4: the columns of SharePoint's libraries with the days a file holds from and until. Each source is listed again from the
  * start, because a listing only names what changed. Without columns the days they gave go at once.
  */
-export async function setConnectionValidity(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, { columns }: KnowledgeConnectionValidityBody): Promise<KnowledgeConnection> {
+export async function setConnectionValidity(deps: ConnectionDeps, caller: ConnectionCaller, tx: OrgTx, id: string, { columns, expected }: KnowledgeConnectionValidityBody): Promise<KnowledgeConnection> {
   await lockKnowledge(tx)
   const row = await requireConnection(tx, id, { lock: true })
   if (row.kind !== 'sharepoint') throw new ApiError('conflict', 'Only the libraries of SharePoint have such columns.', { details: { reason: 'kind_not_supported' } })
+  if (expected !== undefined) {
+    const { from = null, to = null } = connectionJson(row, deps.now()).validityColumns ?? {}
+    requireUnchanged<KnowledgeValidityColumns>(expected ?? { from: null, to: null }, { from, to })
+  }
   const at = new Date(deps.now())
   if (await storeValidityColumns(tx, id, columns, at)) {
     await record(deps, caller, 'specs.knowledge.connection_validity_set', id, { kind: row.kind, from: Boolean(columns?.from), to: Boolean(columns?.to) }, tx)

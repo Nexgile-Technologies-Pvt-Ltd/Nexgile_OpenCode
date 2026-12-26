@@ -16,7 +16,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ListCount } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
-import type { SsoDomain, SsoProvider } from '@nexgile/platform-client'
+import type { SsoDomain, SsoGroupRole, SsoProvider, UpdateSsoSettingsBody } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -25,6 +25,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { useLoaded } from '../components/use-loaded'
+import { settingsNow } from '../merge-settings'
 import { settingsPath } from '../registry'
 import { GroupRoles } from './GroupRoles'
 import type { SettingsProblem } from '../settings-errors'
@@ -38,6 +39,7 @@ import {
   enforcementState,
   ENFORCEMENT_STATE_KEYS,
   groupFaults,
+  groupsOfBoth,
   isMetadata,
   metadataProblem,
   PROVIDER_STATE_KEYS,
@@ -556,21 +558,25 @@ function EnforcementSection({ data, onChange }: { data: SsoData; onChange(): voi
   const [draft, setDraft] = useState(() => settingsDraft(active))
   const [tried, setTried] = useState(false)
   const [saved, setSaved] = useState(false)
+  // the groups a colleague saved while this form was open: the draft holds both changes, to look at and save again
+  const [changed, setChanged] = useState<SsoGroupRole[] | null>(null)
   // what the server has now, also after a colleague's change
   const stored = JSON.stringify([active?.id, settingsDraft(active)])
   useEffect(() => {
     setDraft((JSON.parse(stored) as [unknown, SettingsDraft])[1])
     setTried(false)
+    setChanged(null)
   }, [stored])
   const set = (change: Partial<SettingsDraft>) => {
     setDraft(current => ({ ...current, ...change }))
     setSaved(false)
   }
 
-  const patch = (body: NonNullable<ReturnType<typeof settingsChanges>> | { enforced: boolean }) => platform.call('sso.settings.update', { params: { orgId: org.orgId }, body })
+  const patch = (body: UpdateSsoSettingsBody) => platform.call('sso.settings.update', { params: { orgId: org.orgId }, body })
 
   const hoursValue = sessionHours(draft.hours)
-  const changes = active ? settingsChanges(draft, active) : null
+  const before = changed ?? active?.groupRoles.map(({ group, role }) => ({ group, role })) ?? []
+  const changes = active ? settingsChanges(draft, { ...active, groupRoles: before }) : null
 
   function save(event: FormEvent) {
     event.preventDefault()
@@ -579,8 +585,23 @@ function EnforcementSection({ data, onChange }: { data: SsoData; onChange(): voi
     const wrong = groupFaults(draft.groups.rows).findIndex(fault => fault !== null)
     if (wrong >= 0) return void (event.currentTarget as HTMLFormElement).querySelectorAll<HTMLInputElement>('[data-sso-group] input')[wrong]?.focus()
     setSaved(false)
-    void write.run(() => patch(changes), () => {
+    let theirs: SsoGroupRole[] | null = null
+    const send = async () => {
+      try {
+        await patch(changes.groupRoles ? { ...changes, expected: { groupRoles: before } } : changes)
+      } catch (error) {
+        theirs = settingsNow<{ groupRoles: SsoGroupRole[] }>(error)?.groupRoles ?? null
+        if (!theirs) throw error
+      }
+    }
+    void write.run(send, () => {
+      if (theirs) {
+        set({ groups: { ...draft.groups, rows: groupsOfBoth(draft.groups.rows, before, theirs) } })
+        setChanged(theirs)
+        return
+      }
       setSaved(true)
+      setChanged(null)
       onChange()
     })
   }
@@ -630,6 +651,7 @@ function EnforcementSection({ data, onChange }: { data: SsoData; onChange(): voi
             error={hoursValue === null ? t('web.sso.session.fault') : null}
             onChange={e => set({ hours: e.target.value })}
           />
+          {changed && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
           <ProblemNotice problem={write.problem} />
           {saved && <Notice tone="info">{t('web.sso.saved')}</Notice>}
           <div>

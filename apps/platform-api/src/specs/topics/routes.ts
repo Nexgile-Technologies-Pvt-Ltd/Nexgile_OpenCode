@@ -93,7 +93,7 @@ export function topicHandlers(deps: AppDeps): Handlers<typeof SPECS_TOPIC_ROUTES
 
     'specs.topics.setSystems': {
       ...ofProject,
-      handle: (ctx, { params, body }) => change(ctx, params, 'specs.topics.systems_set', (tx, env, actor) => setSystems(tx, env, actor, params.projectId, body.systems)),
+      handle: (ctx, { params, body }) => change(ctx, params, 'specs.topics.systems_set', (tx, env, actor) => setSystems(tx, env, actor, params.projectId, body)),
     },
 
     'specs.topics.exclude': {

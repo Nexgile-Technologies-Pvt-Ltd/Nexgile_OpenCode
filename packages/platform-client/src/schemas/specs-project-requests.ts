@@ -173,7 +173,9 @@ export type RefuseProjectRequestBody = z.infer<typeof RefuseProjectRequestBody>
 export const MoveProjectRequestBody = z.strictObject({ version: Version, date: Day })
 export const ProjectRequestVersionBody = z.strictObject({ version: Version })
 
-export const UpdateProjectRequestSettingsBody = z.strictObject({ allowed: z.boolean(), personId: Id.nullable() })
+const RequestRules = z.strictObject({ allowed: z.boolean(), personId: Id.nullable() })
+/** `expected`: what the change was made from. When somebody changed it since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+export const UpdateProjectRequestSettingsBody = RequestRules.extend({ expected: RequestRules.optional() })
 export type UpdateProjectRequestSettingsBody = z.infer<typeof UpdateProjectRequestSettingsBody>
 
 /** `open`: sent and accepted ones. `late`: those of them that come later than they are needed, or are needed before today. */

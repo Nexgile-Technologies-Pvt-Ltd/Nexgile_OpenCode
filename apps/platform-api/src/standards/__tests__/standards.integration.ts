@@ -364,7 +364,9 @@ describe('reading a standards file', () => {
 
     await settings({ kinds: ['Web app', 'Batch job'] })
     const seven = file.rules[6]!
-    await ok(P.orgAdmin, 'PATCH', `${org()}/standard-rules/${seven.id}`, { level: 'must', kinds: ['Batch job'], ownerId: P.orgAdmin.userId })
+    await ok(P.orgAdmin, 'PATCH', `${org()}/standard-rules/${seven.id}`, { level: 'must', kinds: ['Batch job'], ownerId: P.orgAdmin.userId, expected: { kinds: [] } })
+    // two Admins at once (#1148): the one who saw it for every project is told for which it is now
+    expect(await w.call(P.orgAdmin, 'PATCH', `${org()}/standard-rules/${seven.id}`, { kinds: ['Web app'], expected: { kinds: [] } })).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: { kinds: ['Batch job'] } } } } })
     w.clock.now += MINUTE
     // rule 2 has new words, rule 5 only other spacing, rule 7 new words that say "should", rule 9 is gone, 11 is new
     await newVersion(fileId, [TEN[0], '2. Every public API must require OAuth 2.1 with PKCE.', TEN[2], TEN[3], '5. Every service  must have a **health check** route.', TEN[5], '7. Queues should have a dead letter queue with an alarm.', TEN[7], TEN[9], '11. Every table must have an owner.'].join('\n'))

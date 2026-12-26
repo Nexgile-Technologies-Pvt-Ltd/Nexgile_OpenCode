@@ -451,6 +451,11 @@ describe('the rule of a source', () => {
     expect(await readers(one!, 'one.md')).toEqual(['owner', 'editor'])
     expect(await readers(two!, 'two.md')).toEqual(['owner', 'editor'])
     expect((await w.call(P.owner, 'GET', readersOf(sourceId))).body).toEqual({ rule: 'people', people: [P.owner.userId, P.editor.userId].sort() })
+    // two Admins at once (#1148): the one who still sees another answer is told who reads it now, and shuts nobody out unseen
+    const now = { rule: 'people', people: [P.owner.userId, P.editor.userId].sort() }
+    expect(await w.call(P.admin, 'PUT', readersOf(sourceId), { rule: 'people', people: [P.viewer.userId], expected: { rule: 'source', people: [] } })).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: now } } } })
+    expect((await w.call(P.admin, 'PUT', readersOf(sourceId), { rule: 'everyone', confirmed: true, expected: { ...now, people: now.people.slice(0, 1) } })).status).toBe(409)
+    expect((await w.call(P.admin, 'PUT', readersOf(sourceId), { ...now, expected: { ...now, people: now.people.map((id) => id.toUpperCase()).reverse() } })).status).toBe(200)
 
     // back: nobody has read the permissions there
     expect((await w.call(P.owner, 'PUT', readersOf(sourceId), { rule: 'source' })).body.source.readers).toMatchObject({ rule: 'source', people: null, you: 'not_read_yet', all: { files: 2, closed: 2 } })

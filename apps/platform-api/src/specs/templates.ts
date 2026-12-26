@@ -163,6 +163,7 @@ export async function putWritingStandard(tx: OrgTx, ctx: SpecsContext, actor: Sp
   const row = await projectSettings(tx, projectId, true)
   if (!row) throw new ApiError('not_found')
   const current = writingStandardOf(row.settings)
+  requireUnchanged<WritingStandard>(body.expected, current)
   const { requirementIds, terminology, behaviourRules } = body
   const value: SavedStandard = { requirementIds, terminology, behaviourRules, language: body.language ?? current.language, ...((body.sourceRequired ?? current.sourceRequired) ? { sourceRequired: true } : {}) }
   const changed = STANDARD_KEYS.filter((k) => value[k] !== current[k])

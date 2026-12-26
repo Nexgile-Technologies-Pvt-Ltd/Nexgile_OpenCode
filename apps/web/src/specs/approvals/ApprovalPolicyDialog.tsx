@@ -11,14 +11,15 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DEFAULT_APPROVAL_POLICY, type ApprovalPolicy, type ApprovalPolicyResult, type ApprovalTemplate, type SpecApprovals, type SpecPhase, type UpdateApprovalPolicyBody } from '@nexgile/platform-client'
 import { SPEC_DOC_FILE_NAMES } from '@nexgile/spec-model/types'
-import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { settingsNow } from '../../settings/merge-settings'
 import { useFlag } from '../../shell/flags'
 import { SpecsProblemNotice } from '../components/parts'
 import type { ApprovalCallTarget } from './ApproveDialog'
 import { approvalProblem, approverName, type ApprovalProblem } from './model'
 import { nameWords } from './name-words'
-import { draftComplete, draftOf, policyChanges, policyOfDraft, shortOf, stepIdsOf, type PolicyCandidate, type PolicyDraft } from './policy-draft'
+import { draftComplete, draftOf, policyChanges, policyOfBoth, policyOfDraft, shortOf, stepIdsOf, type PolicyCandidate, type PolicyDraft } from './policy-draft'
 import { PolicyFields } from './PolicyFields'
 
 export { policyChanges }
@@ -35,6 +36,9 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
   const signatures = useFlag('specs.signatures', target.orgId)
   const callersOn = useFlag('specs.api_callers', target.orgId)
   const [draft, setDraft] = useState<PolicyDraft>(() => draftOf(policy))
+  // the policy the draft is made from; another one once somebody else saved meanwhile
+  const [before, setBefore] = useState(policy)
+  const [changedMeanwhile, setChangedMeanwhile] = useState(false)
   /** The people who can be named; null while they load. */
   const [candidates, setCandidates] = useState<PolicyCandidate[] | null>(null)
   /** Whether `candidates` are all of them: without that nobody can say who is missing, and the server does. */
@@ -73,7 +77,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
   }, [target.client, target.orgId, target.specId])
 
   const short = useMemo(() => (complete && candidates ? shortOf(draft, candidates, phases) : []), [draft, candidates, complete, phases])
-  const savedStepIds = useMemo(() => stepIdsOf(policy), [policy])
+  const savedStepIds = useMemo(() => stepIdsOf(before), [before])
   // DSI-1: for a spec with an API contract, and where the policy or the chosen template asks for reasons already
   const asksReasons = hasContracts || policy.requireBreakingChangeReasons === true || templates.find((x) => x.id === template)?.policy.requireBreakingChangeReasons === true
   // IMP-4: the same for a plan of the changes that break somebody
@@ -94,7 +98,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
 
   async function save() {
     if (running.current || !ready) return
-    const changes = policyChanges(policy, policyOfDraft(draft))
+    const changes = policyChanges(before, policyOfDraft(draft))
     if (Object.keys(changes).length === 0) {
       onClose()
       return
@@ -102,13 +106,20 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
     running.current = true
     setBusy(true)
     setProblem(null)
+    setChangedMeanwhile(false)
     try {
-      const { dropped: gone, ...saved } = await target.client.call('specs.approvals.updatePolicy', { params: { orgId: target.orgId, specId: target.specId }, body: changes as UpdateApprovalPolicyBody })
+      const { dropped: gone, ...saved } = await target.client.call('specs.approvals.updatePolicy', { params: { orgId: target.orgId, specId: target.specId }, body: { ...changes, expected: before } as UpdateApprovalPolicyBody })
       if (!open.current) return
       if (gone && gone.length > 0) setDropped({ policy: saved, approvals: gone })
       else onDone(saved)
     } catch (error) {
-      if (open.current) setProblem(approvalProblem(error))
+      if (!open.current) return
+      const now = settingsNow<ApprovalPolicy>(error)
+      if (now) {
+        setDraft(policyOfBoth(draft, before, now))
+        setBefore(now)
+        setChangedMeanwhile(true)
+      } else setProblem(approvalProblem(error))
     } finally {
       running.current = false
       if (open.current) setBusy(false)
@@ -181,6 +192,7 @@ export function ApprovalPolicyDialog({ target, policy, phases, approvers, movesD
         </div>
       )}
       <PolicyFields draft={draft} onChange={change} candidates={candidates} phases={phases} short={short} stepsAllowed={stepsAllowed} savedStepIds={savedStepIds} openPoints={openPoints} rehearsal={movesData || policy.requireRehearsal} contracts={asksReasons} impact={impact} signatures={signatures} plans={callersOn && asksPlans} busy={busy} peopleHint={t('specs.approvals.policy.peopleHint')} />
+      {changedMeanwhile && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

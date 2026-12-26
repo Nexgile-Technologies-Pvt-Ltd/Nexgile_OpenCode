@@ -59,6 +59,9 @@ export const UrgentFixSettings = z.strictObject({
   blockAt: z.number().int().min(1).max(URGENT_FIX_LIMITS.blockAtMax).nullable(),
 })
 export type UrgentFixSettings = z.infer<typeof UrgentFixSettings>
+/** `expected`: what the change was made from. When somebody changed it since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+export const SetUrgentFixSettingsBody = UrgentFixSettings.extend({ expected: UrgentFixSettings.optional() })
+export type SetUrgentFixSettingsBody = z.infer<typeof SetUrgentFixSettingsBody>
 export const DEFAULT_URGENT_FIX_SETTINGS: UrgentFixSettings = { label: 'urgent-fix', workingDays: 3, blockAt: null }
 
 export const UrgentFixPerson = z.strictObject({ userId: Id, displayName: z.string().max(200).nullable() })
@@ -247,7 +250,7 @@ export const SPECS_URGENT_FIX_ROUTES = {
     method: 'PUT',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/urgent-fixes/settings',
     params: ProjectParams,
-    body: UrgentFixSettings,
+    body: SetUrgentFixSettingsBody,
     response: UrgentFixSettings,
     auth: 'session',
     scope: 'org',

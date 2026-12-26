@@ -1,6 +1,6 @@
 /** Two people change the same settings at once: the second one's page puts both changes together (#1148). */
 import { describe, expect, test } from 'bun:test'
-import { mergeSettings, saveList, settingsNow } from '../merge-settings'
+import { mergeSettings, saveList, saveSettings, settingsNow } from '../merge-settings'
 
 describe('settings that somebody else saved meanwhile', () => {
   const base = { enabled: true, allowedDomains: ['bank.test'], reviewMonths: 3 }
@@ -55,5 +55,33 @@ describe('a list that somebody else saved meanwhile', () => {
     const never = saveList(['a'], [], async () => { throw changed([`${++calls}`]) })
     await expect(never).rejects.toMatchObject({ code: 'conflict' })
     expect(calls).toBe(5)
+  })
+})
+
+describe('a form that somebody else saved meanwhile', () => {
+  interface Standard {
+    ids: string
+    terms: boolean
+    sources?: boolean
+  }
+
+  test('is sent again with both changes in it, also where the server leaves out a rule that is off', async () => {
+    let stored: Standard = { ids: 'numbered', terms: true, sources: true }
+    const sent: Standard[] = []
+    const send = async (value: Standard, expected: Standard) => {
+      sent.push(value)
+      if (JSON.stringify(expected) !== JSON.stringify(stored)) throw { code: 'conflict', details: { reason: 'settings_changed', current: stored } }
+      return (stored = value)
+    }
+    const base: Standard = { ids: 'numbered', terms: false }
+    expect(await saveSettings({ ...base, ids: 'stable' }, base, send)).toEqual({ ids: 'stable', terms: true, sources: true })
+    // the first one had to be refused: it would have turned the other two off
+    expect(sent[0]).toEqual({ ids: 'stable', terms: false })
+    // turned on by this person, and the other one's settings do not name it at all
+    stored = { ids: 'stable', terms: true }
+    expect(await saveSettings<Standard, Standard>({ ...base, sources: true }, base, send)).toEqual({ ids: 'stable', terms: true, sources: true })
+    // turned off by the other one: it stays off
+    stored = { ids: 'numbered', terms: false }
+    expect(await saveSettings<Standard, Standard>({ ...base, ids: 'stable', sources: true }, { ...base, sources: true }, send)).toEqual({ ids: 'stable', terms: false })
   })
 })

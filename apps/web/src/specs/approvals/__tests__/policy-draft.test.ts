@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ApprovalPolicy, DEFAULT_APPROVAL_POLICY, UpdateApprovalPolicyBody, type ApprovalStep } from '@nexgile/platform-client'
-import { draftComplete, draftOf, freshStepId, listOfSteps, moveStep, policyChanges, policyOfDraft, removeStep, shortOf, stepFaults, stepIdsOf, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type StepDraft } from '../policy-draft'
+import { draftComplete, draftOf, freshStepId, listOfSteps, moveStep, policyChanges, policyOfBoth, policyOfDraft, removeStep, shortOf, stepFaults, stepIdsOf, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type StepDraft } from '../policy-draft'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const [ANN, BEN, CAT] = [id(1), id(2), id(3)]
@@ -182,5 +182,29 @@ describe('what is said before a policy is saved', () => {
     const members = people.map(({ userId, displayName }) => ({ userId, displayName }))
     expect(shortOf(draftOf(policy([step('Legal', 1, { required: 5 }), step('Security', 2, { required: 5 })])), members)).toEqual([])
     expect(shortOf(draftOf(policy([step('Legal', 1, { approverRoles: [], approvers: [ANN], required: 2 })])), members)).toEqual([{ scope: null, step: 'Legal', people: 1, required: 2, shared: false }])
+  })
+})
+
+describe('a policy that somebody else saved meanwhile (#1148)', () => {
+  test('theirs, with what this person changed: people one by one, any other rule as a whole', () => {
+    const before = policy([], { steps: undefined, approverRoles: ['owner'], approvers: [ANN], required: 1 })
+    const mine = { ...draftOf(before), blockOnAssumptions: true }
+    mine.rule = { ...mine.rule, approvers: [ANN, BEN] }
+    const now: ApprovalPolicy = { ...before, approvers: [ANN, CAT], required: 2, blockOnOpenComments: true, allowSamePerson: true }
+    expect(policyOfDraft(policyOfBoth(mine, before, now))).toEqual({ ...now, approvers: [ANN, CAT, BEN], blockOnAssumptions: true })
+    // nothing of one's own: theirs as it is, also where a rule that is off is not named
+    expect(policyOfBoth(draftOf(before), before, now)).toEqual(draftOf(now))
+    expect(policyChanges(now, policyOfDraft(policyOfBoth(mine, before, now)))).toEqual({ approvers: [ANN, CAT, BEN], blockOnAssumptions: true })
+  })
+
+  test('steps that both changed: what this person sees stands, and is saved only once they pressed Save again', () => {
+    const before = three()
+    const mine = edited(before, (steps) => removeStep(steps, 0))
+    const now = policy([step('Legal', 1), step('Security', 2, { required: 1 }), step('Business', 3)], { remindAfterDays: 3 })
+    const both = policyOfBoth(mine, before, now)
+    expect(names(both.rule.steps!)).toEqual(names(mine.rule.steps!))
+    expect(both.remindAfterDays).toBe(3)
+    // steps that only the other one changed are theirs
+    expect(policyOfBoth({ ...draftOf(before), blockOnOpenComments: true }, before, now).rule.steps!.map((s) => s.required)).toEqual([1, 1, 1])
   })
 })

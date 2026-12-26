@@ -44,6 +44,7 @@ import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { requireUnchanged } from '../../http/unchanged.ts'
 import { ProviderUnavailableError } from '../identity/provider.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { IdentityStore } from '../identity/store.ts'
@@ -516,6 +517,7 @@ export function ssoProviderHandlers(deps: AppDeps): {
         if (body.enforced === true && !active.enforced && !(await hasVerifiedDomain(tx))) {
           throw settingsConflict('no_verified_domain', 'Enforcement needs at least one verified domain: verify your email domain first.')
         }
+        if (body.groupRoles) requireUnchanged(body.expected, { groupRoles: active.groupRoles })
         const changes: SettingsChanges = {}
         const fields: string[] = []
         if (body.enforced !== undefined && body.enforced !== active.enforced) (changes.enforced = body.enforced), fields.push('enforced')

@@ -339,8 +339,11 @@ export const UpdateSsoSettingsBody = z
     /** Null: back to `groups`. */
     groupsAttribute: AttributeName.nullable().optional(),
     sessionMaxHours: ProviderSettings.sessionMaxHours.optional(),
+    /** The groups the change was made from. When somebody changed them since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+    expected: z.strictObject({ groupRoles: ProviderSettings.groupRoles }).optional(),
   })
   .refine((b) => Object.keys(b).length > 0, { message: 'name at least one field' })
+export type UpdateSsoSettingsBody = z.infer<typeof UpdateSsoSettingsBody>
 
 export const SsoProviderParams = z.strictObject({ orgId: Id, providerId: Id })
 export const SsoProviderList = z.strictObject({ items: z.array(SsoProvider).max(SSO_PROVIDERS_MAX) })

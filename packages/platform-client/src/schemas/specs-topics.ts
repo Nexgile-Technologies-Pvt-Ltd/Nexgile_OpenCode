@@ -143,7 +143,8 @@ export const ProjectTopicList = z.strictObject({
 })
 export type ProjectTopicList = z.infer<typeof ProjectTopicList>
 
-export const SetTopicSystemsBody = z.strictObject({ systems: TopicSystems })
+/** `expected`: the kinds of system the change was made from. When somebody changed them since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+export const SetTopicSystemsBody = z.strictObject({ systems: TopicSystems, expected: z.array(z.enum(QUALITY_ENTRY_SYSTEMS)).max(QUALITY_ENTRY_SYSTEMS.length).optional() })
 export type SetTopicSystemsBody = z.infer<typeof SetTopicSystemsBody>
 export const ExcludeTopicBody = z.strictObject({ reason: line(TOPIC_LIMITS.reasonChars) })
 export type ExcludeTopicBody = z.infer<typeof ExcludeTopicBody>

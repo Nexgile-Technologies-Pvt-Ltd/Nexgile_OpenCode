@@ -244,6 +244,8 @@ export const TrackerUpdateBody = z
     fields: z.array(FieldId).max(TRACKER_LIMITS.fields).optional(),
     readComments: z.enum(TRACKER_COMMENT_READING).optional(),
     bots: z.array(BotName).max(TRACKER_LIMITS.bots).optional(),
+    /** The lists the change was made from. When somebody changed them since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+    expected: z.strictObject({ fields: z.array(FieldId).max(TRACKER_LIMITS.fields).optional(), bots: z.array(BotName).max(TRACKER_LIMITS.bots).optional() }).optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'must change something' })
 export type TrackerUpdateBody = z.infer<typeof TrackerUpdateBody>

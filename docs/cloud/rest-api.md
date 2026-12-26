@@ -105,6 +105,17 @@ A route whose answer holds a secret refuses the header with 400:
 
 **Failure mode:** a stored answer lost with a database restore means a retried request runs again.
 
+## Settings that two people change
+
+Settings and lists are sent as a whole, so the second of two people who have the same page open would take out what the
+first one just saved. The body of these routes therefore takes `expected`: the settings the change was made from, as the
+API last answered them. When they are different now, nothing changes and the answer is 409 `conflict` with
+`details: { "reason": "settings_changed", "current": … }`. Put both changes together, and send them with `current` as the
+new `expected`. That is what the web app does: it saves a list or a simple form again by itself, and shows a longer form
+(the approval rules, who can read a source, the groups of single sign-on) with both changes in it before it saves.
+
+Without `expected` the new settings always replace the old ones. A `PATCH` compares only the fields it changes.
+
 ## Versioning and deprecation
 
 - **Additive changes** may ship at any time: new routes, new optional fields, new values a client must tolerate. The web

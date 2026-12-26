@@ -7,6 +7,7 @@ import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { ProjectRequestSettings, SpecProjectDetail, UpdateProjectRequestSettingsBody } from '@nexgile/platform-client'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
+import { saveSettings } from '../../settings/merge-settings'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
@@ -19,9 +20,14 @@ import { FIELD, Labelled } from '../urgent/parts'
 import { useOwners } from '../urgent/useOwners'
 import { requestProblem, viewSearch, type RequestProblem } from './model'
 
-export function RequestSettingsForm({ settings, people, mayChange, onSave }: { settings: ProjectRequestSettings; people: readonly OwnerChoice[]; mayChange: boolean; onSave(body: UpdateProjectRequestSettingsBody): Promise<void> }) {
+type Rules = Omit<UpdateProjectRequestSettingsBody, 'expected'>
+const rulesOf = (s: ProjectRequestSettings): Rules => ({ allowed: s.allowed, personId: s.person?.userId ?? null })
+
+export function RequestSettingsForm({ settings, people, mayChange, onSave }: { settings: ProjectRequestSettings; people: readonly OwnerChoice[]; mayChange: boolean; onSave(rules: Rules, before: Rules): Promise<ProjectRequestSettings> }) {
   const { t } = useTranslation()
   const id = useId()
+  // what the form was made from: the page may read newer settings while somebody chooses
+  const [before, setBefore] = useState(() => rulesOf(settings))
   const [allowed, setAllowed] = useState(settings.allowed)
   const [personId, setPersonId] = useState(settings.person?.userId ?? '')
   const [busy, setBusy] = useState(false)
@@ -38,7 +44,11 @@ export function RequestSettingsForm({ settings, people, mayChange, onSave }: { s
     setBusy(true)
     setProblem(null)
     try {
-      await onSave({ allowed, personId: personId || null })
+      const now = rulesOf(await onSave({ allowed, personId: personId || null }, before))
+      // also what somebody else saved meanwhile
+      setBefore(now)
+      setAllowed(now.allowed)
+      setPersonId(now.personId ?? '')
       setSaved(true)
     } catch (error) {
       setProblem(requestProblem(error))
@@ -118,14 +128,16 @@ export function RequestSettings({ org, project, client, onNotAllowed }: { org: C
           settings={state.value}
           people={people}
           mayChange={projectAllows(project, 'project.manage')}
-          onSave={async body => {
+          onSave={async (rules, before) => {
+            let now: ProjectRequestSettings
             try {
-              await client.call('specs.projectRequests.settings', { params: { orgId: org.orgId, projectId: project.id }, body })
+              now = await saveSettings(rules, before, (next, expected) => client.call('specs.projectRequests.settings', { params: { orgId: org.orgId, projectId: project.id }, body: { ...next, expected } }))
             } catch (error) {
               if (requestProblem(error).notAllowed) onNotAllowed()
               throw error
             }
             await reload(true)
+            return now
           }}
         />
       )}

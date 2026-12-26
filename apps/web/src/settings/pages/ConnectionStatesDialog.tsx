@@ -16,6 +16,7 @@ import { LoadFailed } from '../components/LoadFailed'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsDialog } from '../components/SettingsDialog'
 import { SettingsLoading } from '../components/SettingsLoading'
+import { mergeSettings, saveSettings } from '../merge-settings'
 import { reportSettingsProblem } from '../settings-crash'
 import { connectionProblem, familyOf, type ConnectionProblem } from './connection-model'
 
@@ -49,6 +50,13 @@ export function newWord(words: readonly StateWord[], typed: string): StateWord |
 /** What is saved: the words somebody decided. The others keep the meaning they have by themselves. */
 export const mapOf = (words: readonly StateWord[]) => ({ words: words.filter((w) => w.mapped).map(({ word, meaning }) => ({ word, meaning })) })
 
+type MappedWords = ReturnType<typeof mapOf>
+/** Somebody else mapped words meanwhile: theirs with what this person decided, word by word. */
+export function wordsOfBoth(mine: MappedWords, base: MappedWords, theirs: MappedWords): MappedWords {
+  const byWord = ({ words }: MappedWords) => Object.fromEntries(words.map((w) => [w.word.toLowerCase(), w]))
+  return { words: Object.values(mergeSettings(byWord(mine), byWord(base), byWord(theirs))) }
+}
+
 /** The sentence about where the words come from; a Confluence Cloud connection may lack the right to read them. */
 export const helpKey = (kind: KnowledgeConnection['kind']): string =>
   kind === 'sharepoint' ? 'web.settings.connections.states.helpSharepoint' : kind === 'confluence_cloud' ? 'web.settings.connections.states.helpCloud' : 'web.settings.connections.states.helpDatacenter'
@@ -61,6 +69,7 @@ export function ConnectionStatesDialog({ connection, onSaved, onClose }: { conne
   const { orgId } = useCurrentOrg()
   const id = useId()
   const [words, setWords] = useState<StateWord[] | null>(null)
+  const [before, setBefore] = useState<MappedWords>({ words: [] })
   const [failed, setFailed] = useState<unknown>(null)
   const [typed, setTyped] = useState('')
   const [added, setAdded] = useState<string | null>(null)
@@ -73,7 +82,10 @@ export function ConnectionStatesDialog({ connection, onSaved, onClose }: { conne
 
   const load = useCallback(() => {
     setFailed(null)
-    platform.call('specs.knowledgeConnections.states.get', { params: { orgId, connectionId: connection.id } }).then((r) => setWords(r.words), setFailed)
+    platform.call('specs.knowledgeConnections.states.get', { params: { orgId, connectionId: connection.id } }).then((r) => {
+      setWords(r.words)
+      setBefore(mapOf(r.words))
+    }, setFailed)
   }, [orgId, connection.id])
   useEffect(load, [load])
   // The dialog opens while the words load, with the focus on Cancel. The first field gets it, unless somebody moved it
@@ -106,7 +118,7 @@ export function ConnectionStatesDialog({ connection, onSaved, onClose }: { conne
     setBusy(true)
     setProblem(null)
     try {
-      await platform.call('specs.knowledgeConnections.states.set', { params, body: mapOf(words) })
+      await saveSettings(mapOf(words), before, (next, expected) => platform.call('specs.knowledgeConnections.states.set', { params, body: { ...next, expected } }), wordsOfBoth)
       onSaved()
     } catch (error) {
       const found = connectionProblem(error)

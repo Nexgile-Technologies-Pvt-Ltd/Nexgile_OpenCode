@@ -27,6 +27,7 @@ import {
   type ChangeRequestDetail,
   type ChangeRequestNeed,
   type ChangeRequestSettings,
+  type SetChangeRequestSettingsBody,
   type CreateChangeRequestBody as CreateBody,
   type DecideChangeRequestBody,
   type UpdateChangeRequestBody as UpdateBody,
@@ -35,6 +36,7 @@ import { exactAnchorId, resolveSourceAnchor, sourceAnchorsOf } from '@nexgile/sp
 import { isApprovalOf, openStepNames, shortSteps, type ApprovalStepRule, type GivenApproval } from '@nexgile/spec-model/approval-steps'
 import type { z } from 'zod'
 import { ApiError } from '../../http/errors.ts'
+import { requireUnchanged } from '../../http/unchanged.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import type { SpecsNotifier } from '../../notifications/producers.ts'
 import type { FlagKey } from '../../flags/registry.ts'
@@ -557,11 +559,12 @@ export async function copyRequest(tx: OrgTx, env: ChangeRequestsEnv, actor: Spec
 
 // ---- settings ----
 
-export async function updateSettings(tx: OrgTx, env: ChangeRequestsEnv, actor: SpecsChangeActor, projectId: string, next: ChangeRequestSettings): Promise<ChangeRequestSettings> {
+export async function updateSettings(tx: OrgTx, env: ChangeRequestsEnv, actor: SpecsChangeActor, projectId: string, { expected, ...next }: SetChangeRequestSettingsBody): Promise<ChangeRequestSettings> {
   requireChangeRequests(env, tx.orgId, actor.userId)
   if (actor.source !== 'person') throw new ApiError('forbidden', 'Only a person can change who decides.')
   const current = await readSettings(tx, projectId, { forUpdate: true })
   if (!current) throw new ApiError('not_found')
+  requireUnchanged(expected, current)
   if (next.templateId && next.templateId !== current.templateId) {
     const found = await tx.named('specs.change_requests.settings_template')`select 1 from approval_policy_templates where org_id = ${tx.orgId} and id = ${next.templateId}`
     if (found.length === 0) throw invalid('body.templateId', 'must be an approval template of this organisation')

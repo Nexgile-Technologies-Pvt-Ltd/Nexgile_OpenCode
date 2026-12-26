@@ -142,6 +142,8 @@ export const UpdateStandardRuleBody = z
     kinds: Kinds.optional(),
     /** Null: the file's owner. */
     ownerId: Id.nullable().optional(),
+    /** The kinds of project the change was made from. When somebody changed them since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+    expected: z.strictObject({ kinds: Kinds }).optional(),
   })
   .refine((b) => Object.values(b).some((v) => v !== undefined), { message: 'names nothing to change' })
 export type UpdateStandardRuleBody = z.infer<typeof UpdateStandardRuleBody>

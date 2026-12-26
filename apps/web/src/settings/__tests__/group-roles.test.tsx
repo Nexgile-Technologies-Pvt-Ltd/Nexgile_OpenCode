@@ -11,7 +11,7 @@ import { I18nextProvider } from 'react-i18next'
 import type { SsoProvider } from '@nexgile/platform-client'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import { GroupRoles } from '../pages/GroupRoles'
-import type { GroupsDraft } from '../pages/sso-model'
+import { groupsOfBoth, type GroupsDraft } from '../pages/sso-model'
 
 // As ai-settings-roles.test.tsx: the renderer of the React build another file may have loaded first
 const reactInternals = (React as unknown as { __SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED?: { ReactDebugCurrentFrame?: unknown } })
@@ -84,5 +84,15 @@ describe('roles from groups', () => {
     expect(html).not.toContain('data-sso-group-add')
     expect(html).not.toContain('data-sso-groups-offered')
     expect(html).toContain('(50)')
+  })
+})
+
+describe('groups that somebody else saved meanwhile (#1148)', () => {
+  test('both changes are in the list, and one group with two roles is there twice, for the person to choose', () => {
+    const [a, b, c] = [{ group: 'staff', role: 'editor' as const }, { group: 'guests', role: 'viewer' as const }, { group: 'leads', role: 'admin' as const }]
+    expect(groupsOfBoth([a, c], [a], [a, b])).toEqual([a, b, c])
+    expect(groupsOfBoth([], [a], [a, b])).toEqual([b])
+    expect(groupsOfBoth([{ group: ' staff ', role: 'editor' }], [a], [b])).toEqual([b])
+    expect(groupsOfBoth([{ ...a, role: 'admin' }], [a], [{ ...a, role: 'viewer' }])).toEqual([{ ...a, role: 'viewer' }, { ...a, role: 'admin' }])
   })
 })

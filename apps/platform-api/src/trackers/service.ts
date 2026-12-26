@@ -16,6 +16,7 @@ import { isTrackerKind, TRACKER_LIMITS, type Tracker, type TrackerAddBody, type 
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
 import type { AuditSink } from '../audit/sink.ts'
 import { ApiError } from '../http/errors.ts'
+import { requireFieldsUnchanged } from '../http/unchanged.ts'
 import { ConnectionProblem } from '../knowledge/connections/kinds.ts'
 import { openConnection, type ConnectionCaller, type ConnectionDeps } from '../knowledge/connections/service.ts'
 import { problemOf, type ConnectionSession } from '../knowledge/connections/session.ts'
@@ -184,6 +185,7 @@ export async function updateTracker(tx: OrgTx, deps: TrackerDeps, caller: Connec
   const changed: Array<'paused' | 'resumed' | 'fields' | 'comments' | 'bots'> = []
   const config: Partial<TrackerConfig> = {}
   let { state } = row
+  requireFieldsUnchanged(body.expected, { fields: row.config.fields ?? [], bots: [...botsOf(row.config)] }, (['fields', 'bots'] as const).filter((f) => body[f] !== undefined))
   if (body.paused === true && state !== 'paused') {
     state = 'paused'
     changed.push('paused')

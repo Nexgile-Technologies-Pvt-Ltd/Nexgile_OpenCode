@@ -507,6 +507,12 @@ describe('checking and changing', () => {
     const more = await call(P.admin, 'PATCH', `${base()}/${mine.id}`, { places: [CLOSED_SITE, SITE] })
     expect(more.body.connection.places).toEqual([{ ref: CLOSED_SITE, name: null, access: 'none', writable: false }, { ref: SITE, name: 'Handbook', access: 'read', writable: false, readers: 'none' }])
     expect(more.body.connection.state).toBe('ok')
+    // two Admins at once (#1148): the one who saw one place is told that there are two, and takes none out unseen
+    const asked = server.requests
+    const late = await call(P.admin, 'PATCH', `${base()}/${mine.id}`, { name: 'Late', places: [SITE], expected: { places: [SITE] } })
+    expect(late).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: { places: [CLOSED_SITE, SITE] } } } } })
+    expect((await call(P.admin, 'PATCH', `${base()}/${mine.id}`, { places: [SITE, CLOSED_SITE], expected: { places: [SITE, CLOSED_SITE] } })).body.connection).toMatchObject({ name: 'Renamed', state: 'ok' })
+    expect(asked).toBeGreaterThan(0)
     expect((await call(P.admin, 'PATCH', `${base()}/${mine.id}`, { places: [CLOSED_SITE] })).body.connection).toMatchObject({ state: 'failing', lastErrorCode: 'places_closed' })
     expect((await call(P.admin, 'PATCH', `${base()}/${mine.id}`, { places: [] })).body.connection).toMatchObject({ state: 'ok', places: [] })
     expect(reasonOf(await call(P.admin, 'PATCH', `${base()}/${mine.id}`, { places: ['nonsense'] }))).toEqual([400, 'places.0', 'place_invalid'])

@@ -300,7 +300,12 @@ export type KnowledgeConnectionCreateBody = z.infer<typeof KnowledgeConnectionCr
 
 /** `places` replaces the whole list, which Google Drive, Notion, a relay, Figma, Slack and Teams do not have. The kind, the tenant and the address of a connection never change. */
 export const KnowledgeConnectionUpdateBody = z
-  .strictObject({ name: ConnectionName.optional(), places: PlaceInputs.optional() })
+  .strictObject({
+    name: ConnectionName.optional(),
+    places: PlaceInputs.optional(),
+    /** The places the change was made from. When somebody changed them since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+    expected: z.strictObject({ places: PlaceInputs }).optional(),
+  })
   .refine((b) => b.name !== undefined || b.places !== undefined, { message: 'must change something' })
 export type KnowledgeConnectionUpdateBody = z.infer<typeof KnowledgeConnectionUpdateBody>
 
@@ -355,6 +360,8 @@ export const KnowledgeConnectionValidityBody = z.strictObject({
   columns: KnowledgeValidityColumns.refine((c) => c.from !== null || c.to !== null, { message: 'must name a column' })
     .refine((c) => c.from === null || c.from.toLowerCase() !== c.to?.toLowerCase(), { message: 'must be two different columns', path: ['to'] })
     .nullable(),
+  /** The columns the change was made from. When somebody changed them since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+  expected: KnowledgeValidityColumns.nullable().optional(),
 })
 export type KnowledgeConnectionValidityBody = z.infer<typeof KnowledgeConnectionValidityBody>
 
@@ -465,8 +472,13 @@ export const KnowledgeConnectionStates = z.strictObject({
     .max(2 * KNOWLEDGE_STATE_WORDS_MAX),
 })
 export type KnowledgeConnectionStates = z.infer<typeof KnowledgeConnectionStates>
-/** The whole map; a word that is left out means what it means by itself. Capitals make no difference. */
-export const KnowledgeConnectionStatesBody = z.strictObject({ words: z.array(z.strictObject({ word: StateWord, meaning: z.enum(KNOWLEDGE_WORD_MEANINGS) })).max(KNOWLEDGE_STATE_WORDS_MAX) })
+const StateWords = z.array(z.strictObject({ word: StateWord, meaning: z.enum(KNOWLEDGE_WORD_MEANINGS) }))
+/**
+ * The whole map; a word that is left out means what it means by itself. Capitals make no difference. `expected`: the words that were
+ * mapped when the change was made. When somebody mapped others since, nothing changes: 409 `conflict`,
+ * `details: { reason: 'settings_changed', current }`.
+ */
+export const KnowledgeConnectionStatesBody = z.strictObject({ words: StateWords.max(KNOWLEDGE_STATE_WORDS_MAX), expected: z.strictObject({ words: StateWords.max(2 * KNOWLEDGE_STATE_WORDS_MAX) }).optional() })
 export type KnowledgeConnectionStatesBody = z.infer<typeof KnowledgeConnectionStatesBody>
 
 /** `keep`: the copied files stay, readable, without a connection; `delete`: they go, with their versions and bytes. */
@@ -706,6 +718,11 @@ export type KnowledgeOriginalsBody = z.infer<typeof KnowledgeOriginalsBody>
 /** SRC-6: the rule of a source with the people an Admin chose (none for another rule, and none who left the organisation). */
 export const KnowledgeReadersResult = z.strictObject({ rule: z.enum(KNOWLEDGE_READERS_RULES), people: z.array(Id).max(KNOWLEDGE_READERS_MAX_PEOPLE) })
 export type KnowledgeReadersResult = z.infer<typeof KnowledgeReadersResult>
+const changedFrom = { expected: KnowledgeReadersResult.optional() }
+const [BySource, ByPeople, ByEveryone] = KnowledgeReadersBody.options
+/** The rule of a source that is connected already. `expected`: the one the change was made from. When somebody changed it since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+export const KnowledgeSetReadersBody = z.discriminatedUnion('rule', [BySource.extend(changedFrom), ByPeople.extend(changedFrom), ByEveryone.extend(changedFrom)])
+export type KnowledgeSetReadersBody = z.infer<typeof KnowledgeSetReadersBody>
 
 /** SRC-6: files of a source that nobody may read, by name; `reason` is an open list (`not_read_yet`, `source_gone`). */
 export const KnowledgeClosedFiles = z.strictObject({
@@ -897,7 +914,7 @@ export const KNOWLEDGE_CONNECTION_ROUTES = {
     method: 'PUT',
     path: '/api/v1/orgs/:orgId/knowledge-sources/:sourceId/readers',
     params: SourceParams,
-    body: KnowledgeReadersBody,
+    body: KnowledgeSetReadersBody,
     response: KnowledgeSourceResult,
     ...session,
   }),

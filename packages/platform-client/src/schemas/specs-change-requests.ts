@@ -321,6 +321,9 @@ export const ChangeRequestSettings = z.strictObject({
   templateId: Id.nullable(),
 })
 export type ChangeRequestSettings = z.infer<typeof ChangeRequestSettings>
+/** `expected`: what the change was made from. When somebody changed it since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+export const SetChangeRequestSettingsBody = ChangeRequestSettings.extend({ expected: ChangeRequestSettings.optional() })
+export type SetChangeRequestSettingsBody = z.infer<typeof SetChangeRequestSettingsBody>
 export const DEFAULT_CHANGE_REQUEST_SETTINGS: ChangeRequestSettings = { required: false, templateId: null }
 
 export const ChangeRequestQuarter = z.strictObject({
@@ -464,7 +467,7 @@ export const SPECS_CHANGE_REQUEST_ROUTES = {
   'specs.changeRequests.copy': defineRoute({ id: 'specs.changeRequests.copy', method: 'POST', path: `${ONE}/copies`, ...one, status: 201, idempotency: 'supported' }),
   'specs.changeRequests.export': defineRoute({ id: 'specs.changeRequests.export', method: 'GET', path: `${PROJECT}/change-requests.csv`, params: ProjectParams, response: { kind: 'stream', contentTypes: ['text/csv'] }, ...session }),
   'specs.changeRequests.places': defineRoute({ id: 'specs.changeRequests.places', method: 'GET', path: `${PROJECT}/change-request-places`, params: ProjectParams, query: ChangePlacesQuery, response: ChangePlaceList, ...session }),
-  'specs.changeRequests.settings': defineRoute({ id: 'specs.changeRequests.settings', method: 'PUT', path: `${PROJECT}/change-request-settings`, params: ProjectParams, body: ChangeRequestSettings, response: ChangeRequestSettings, ...session }),
+  'specs.changeRequests.settings': defineRoute({ id: 'specs.changeRequests.settings', method: 'PUT', path: `${PROJECT}/change-request-settings`, params: ProjectParams, body: SetChangeRequestSettingsBody, response: ChangeRequestSettings, ...session }),
   'specs.changeRequests.ofPhase': defineRoute({ id: 'specs.changeRequests.ofPhase', method: 'GET', path: '/api/v1/orgs/:orgId/specs/:specId/phases/:phase/change-requests', params: PhaseParams, response: PhaseChangeRequests, ...session }),
   'guest.changeRequests.list': defineRoute({ id: 'guest.changeRequests.list', method: 'GET', path: GUEST, params: OrgParams, response: GuestChangeRequestList, ...session }),
   'guest.changeRequests.get': defineRoute({ id: 'guest.changeRequests.get', method: 'GET', path: `${GUEST}/:requestId`, params: GuestParams, response: GuestChangeRequest, ...session }),

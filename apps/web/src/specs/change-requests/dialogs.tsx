@@ -8,6 +8,7 @@ import { CHANGE_REQUEST_DECISIONS, CHANGE_REQUEST_LIMITS, type ApprovalTemplate,
 import { formatList } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { saveSettings } from '../../settings/merge-settings'
 import { nameOf } from '../approvals/model'
 import { SpecsProblemNotice } from '../components/parts'
 import { FIELD } from '../demands/parts'
@@ -195,7 +196,8 @@ export function ChangeSettingsDialog({ client, orgId, projectId, settings, hasFr
   const { t } = useTranslation()
   const id = useId()
   const { busy, problem, run } = useOneAction(changeProblem)
-  const [form, setForm] = useState<ChangeRequestSettings>({ required: settings.required, templateId: settings.templateId })
+  const [before] = useState<ChangeRequestSettings>({ required: settings.required, templateId: settings.templateId })
+  const [form, setForm] = useState(before)
   const [templates, setTemplates] = useState<readonly ApprovalTemplate[] | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -221,7 +223,7 @@ export function ChangeSettingsDialog({ client, orgId, projectId, settings, hasFr
       onClose={onClose}
       onSubmit={() =>
         void run(async () => {
-          await client.call('specs.changeRequests.settings', { params: { orgId, projectId }, body: form })
+          await saveSettings(form, before, (next, expected) => client.call('specs.changeRequests.settings', { params: { orgId, projectId }, body: { ...next, expected } }))
           onSaved()
         })
       }

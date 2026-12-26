@@ -15,6 +15,7 @@ import { useTranslation } from 'react-i18next'
 import type { OpenPoint, ProjectTopic, ProjectTopicList, SpecProjectDetail } from '@nexgile/platform-client'
 import { formatDate } from '../../format'
 import { Notice, PrimaryButton, SECONDARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { saveList } from '../../settings/merge-settings'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
@@ -320,7 +321,7 @@ function Topics({ org, project, client }: { org: CurrentOrg; project: SpecProjec
         <SystemsDialog
           systems={value.systems}
           isChosen={value.isSystemsChosen}
-          onSave={async (systems) => changed(await client.call('specs.topics.setSystems', { params, body: { systems } }), t('specs.topics.said.systems'))}
+          onSave={async (systems, before) => changed(await saveList(systems, before, (next, expected) => client.call('specs.topics.setSystems', { params, body: { systems: next, expected } })), t('specs.topics.said.systems'))}
           onClose={close}
         />
       )}

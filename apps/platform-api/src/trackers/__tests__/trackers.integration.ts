@@ -323,7 +323,12 @@ describe('reading', () => {
     // half of it is read when the choice changes: the new run begins with the first ticket
     expect(await runJob((await nextJob(t.id))!, { pageSize: 10, turnMs: 0 })).toBe('went_on')
     expect(await runJob((await nextJob(t.id))!, { pageSize: 10, turnMs: 0 })).toBe('went_on')
-    await call(P.owner, 'PATCH', one(t.id), { fields: ['customfield_10042'] })
+    // two people at once (#1148): the one who saw no field picked is told which ones are, and takes none out unseen
+    const late = await call(P.owner, 'PATCH', one(t.id), { fields: ['customfield_10042'], expected: { fields: [] } })
+    expect(late).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: { fields: ['customfield_10016', 'customfield_10042'] } } } } })
+    // a change of something else is not held up by it
+    expect((await call(P.owner, 'PATCH', one(t.id), { paused: false, expected: { fields: [] } })).status).toBe(200)
+    await call(P.owner, 'PATCH', one(t.id), { fields: ['customfield_10042'], expected: late.body.error.details.current })
     await drain(t.id)
     const rows = await items(t.id)
     expect(rows).toHaveLength(40)

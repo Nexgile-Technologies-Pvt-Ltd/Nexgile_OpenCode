@@ -12,6 +12,7 @@ import { orgScope } from '../../authz/authorize.ts'
 import type { Handlers } from '../../http/bind-routes.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { requireUnchanged } from '../../http/unchanged.ts'
 import type { RequestContext } from '../../http/context.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from '../http.ts'
@@ -101,10 +102,11 @@ export function newCodeHandlers(deps: AppDeps): Handlers<typeof SPECS_NEW_CODE_R
       authz: { action: 'specs.project.manage', orgFrom: 'params.orgId', resource: projectResource },
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
-      async handle(ctx, { params, body }) {
+      async handle(ctx, { params, body: { expected, ...body } }) {
         const { tx } = orgScope(ctx)
         const current = await noticesOf(tx, params.projectId, true)
         if (!current) throw new ApiError('not_found')
+        requireUnchanged(expected, current)
         const alertChanged = current.alert?.files !== body.alert?.files || current.alert?.days !== body.alert?.days
         const fields = (['weekly', 'alert'] as const).filter((f) => (f === 'weekly' ? current.weekly !== body.weekly : alertChanged))
         if (fields.length === 0) return current

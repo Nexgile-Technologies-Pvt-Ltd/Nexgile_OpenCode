@@ -20,6 +20,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { FlagKey } from '../flags/registry.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { requireUnchanged } from '../http/unchanged.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { basePolicyOf, everyRuleOf, namedInPolicy, patchedPolicy, policyOf, requireOrgMembers, requireReadableStepNames, requireSignatureFlag, requireStepsFlag, stepRulesOf, withoutPerson } from './approval-policy.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
@@ -134,6 +135,7 @@ export async function updateApprovalTemplate(tx: OrgTx, ctx: SpecsContext, actor
   requirePerson(actor)
   const row = await readTemplate(tx, templateId, true)
   if (!row) throw new ApiError('not_found')
+  if (body.policy) requireUnchanged(body.expected, templatePolicy(row))
   const policy = body.policy ? await checkedPolicy(tx, body.policy, templatePolicy(row)) : templatePolicy(row)
   const name = body.name ?? row.name
   const taken = await tx.named('specs.approval_templates.name')`select 1 from approval_policy_templates where org_id = ${tx.orgId} and lower(name) = lower(${name}) and id <> ${templateId}`

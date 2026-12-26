@@ -12,10 +12,11 @@
 import { SPECS_LIST } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { createIdempotencyKey, isTrackerKind, TRACKER_LIMITS, trackerName, type KnowledgeConnection, type Tracker, type TrackerChoices, type TrackerCommentReading, type TrackerDetail } from '@nexgile/platform-client'
+import { createIdempotencyKey, isTrackerKind, TRACKER_LIMITS, trackerName, type KnowledgeConnection, type Tracker, type TrackerChoices, type TrackerCommentReading, type TrackerDetail, type TrackerUpdateBody } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
+import { saveSettings } from '../../settings/merge-settings'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -221,7 +222,7 @@ export function FieldsDialog({ orgId, tracker, client, onSaved, onClose }: { org
     setBusy(true)
     setProblem(null)
     try {
-      onSaved((await client.call('specs.trackers.update', { params: { orgId, trackerId: tracker.id }, body: { fields: [...picked] } })).tracker)
+      onSaved((await saveSettings({ fields: [...picked] }, { fields: [...before] }, (next, expected) => client.call('specs.trackers.update', { params: { orgId, trackerId: tracker.id }, body: { ...next, expected } }))).tracker)
     } catch (error) {
       setProblem(trackerProblem(error))
       setBusy(false)
@@ -313,12 +314,13 @@ export function CommentsDialog({ orgId, tracker, client, onSaved, onClose }: { o
   const ready = body !== null && Object.keys(body).length > 0 && wrong === null
 
   async function save() {
-    if (running.current || !ready) return
+    if (running.current || !ready || !now) return
     running.current = true
     setBusy(true)
     setProblem(null)
     try {
-      onSaved((await client.call('specs.trackers.update', { params: { orgId, trackerId: tracker.id }, body })).tracker)
+      const send = (more: TrackerUpdateBody) => client.call('specs.trackers.update', { params: { orgId, trackerId: tracker.id }, body: { ...body, ...more } })
+      onSaved((body.bots ? await saveSettings({ bots: body.bots }, { bots: now.bots }, (next, expected) => send({ ...next, expected })) : await send({})).tracker)
     } catch (error) {
       setProblem(trackerProblem(error))
       setBusy(false)

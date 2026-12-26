@@ -193,10 +193,18 @@ export const DEFAULT_APPROVAL_POLICY: ApprovalPolicy = Object.freeze({
 
 /**
  * PATCH: the fields to change (at least one). `null` takes the steps, the rules by phase, the reminder or the signature away.
- * `requireRehearsal` without its default: a field that is not sent stays as it is.
+ * `requireRehearsal` without its default: a field that is not sent stays as it is. `expected`: the policy the change was made from.
+ * When somebody changed one of the same fields since, nothing changes: 409 `conflict`,
+ * `details: { reason: 'settings_changed', current }`.
  */
-export const UpdateApprovalPolicyBody = ApprovalPolicy.partial()
-  .extend({ requireRehearsal: z.boolean().optional(), steps: Steps.nullable().optional(), phases: PhaseRules.nullable().optional(), remindAfterDays: STEP_RULES.remindAfterDays.nullable(), signature: SignatureRule.nullable().optional() })
+const PolicyChange = ApprovalPolicy.partial().extend({
+  requireRehearsal: z.boolean().optional(),
+  steps: Steps.nullable().optional(),
+  phases: PhaseRules.nullable().optional(),
+  remindAfterDays: STEP_RULES.remindAfterDays.nullable(),
+  signature: SignatureRule.nullable().optional(),
+})
+export const UpdateApprovalPolicyBody = PolicyChange.extend({ expected: PolicyChange.optional() })
   .refine((b) => Object.keys(b).length > 0, { message: 'must change at least one field' })
 export type UpdateApprovalPolicyBody = z.infer<typeof UpdateApprovalPolicyBody>
 

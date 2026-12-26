@@ -51,8 +51,9 @@ export function SystemChoices({ value, disabled, invalid, describedBy, legend, o
   )
 }
 
-export function SystemsDialog({ systems, isChosen, onSave, onClose }: { systems: readonly QualitySystem[]; isChosen: boolean; onSave(systems: QualitySystem[]): Promise<void>; onClose(): void }) {
+export function SystemsDialog({ systems, isChosen, onSave, onClose }: { systems: readonly QualitySystem[]; isChosen: boolean; onSave(systems: QualitySystem[], before: QualitySystem[]): Promise<void>; onClose(): void }) {
   const { t } = useTranslation()
+  const [before] = useState([...systems])
   const [value, setValue] = useState<QualitySystem[]>([...systems])
   const { busy, problem, save } = useSave()
   const nothing = value.length === 0 || (isChosen && sameSystems(value, systems))
@@ -64,7 +65,7 @@ export function SystemsDialog({ systems, isChosen, onSave, onClose }: { systems:
       busy={busy}
       onClose={onClose}
       onSubmit={() => {
-        if (!nothing) void save(() => onSave(value))
+        if (!nothing) void save(() => onSave(value, before))
       }}
       actions={
         <>

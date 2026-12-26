@@ -7,6 +7,7 @@ import { useCallback, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { URGENT_FIX_LIMITS, type SpecProjectDetail, type UrgentFixSettings as Settings } from '@nexgile/platform-client'
 import { Notice, PrimaryButton, TextField } from '../../pages/page-parts'
+import { saveSettings } from '../../settings/merge-settings'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
@@ -41,9 +42,11 @@ export function settingsOf(v: Values): { settings: Settings } | { fault: 'label'
   return { settings: { label, workingDays, blockAt } }
 }
 
-export function SettingsForm({ settings, mayChange, onSave }: { settings: Settings; mayChange: boolean; onSave(settings: Settings): Promise<void> }) {
+export function SettingsForm({ settings, mayChange, onSave }: { settings: Settings; mayChange: boolean; onSave(settings: Settings, before: Settings): Promise<Settings> }) {
   const { t } = useTranslation()
   const id = useId()
+  // what the form was made from: the page may read newer settings while somebody types
+  const [before, setBefore] = useState(settings)
   const [values, setValues] = useState(() => valuesOf(settings))
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -63,7 +66,10 @@ export function SettingsForm({ settings, mayChange, onSave }: { settings: Settin
     setBusy(true)
     setProblem(null)
     try {
-      await onSave(checked.settings)
+      const now = await onSave(checked.settings, before)
+      // also what somebody else saved meanwhile
+      setBefore(now)
+      setValues(valuesOf(now))
       setSaved(true)
     } catch (error) {
       setProblem(urgentFixProblem(error))
@@ -115,14 +121,16 @@ export function UrgentFixSettings({ org, project, client, onNotAllowed }: { org:
         <SettingsForm
           settings={state.value}
           mayChange={projectAllows(project, 'project.manage')}
-          onSave={async settings => {
+          onSave={async (settings, before) => {
+            let now: Settings
             try {
-              await client.call('specs.urgentFixes.settings', { params, body: settings })
+              now = await saveSettings(settings, before, (next, expected) => client.call('specs.urgentFixes.settings', { params, body: { ...next, expected } }))
             } catch (error) {
               if (urgentFixProblem(error).notAllowed) onNotAllowed()
               throw error
             }
             await reload(true)
+            return now
           }}
         />
       )}

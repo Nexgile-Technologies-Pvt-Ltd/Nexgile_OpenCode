@@ -532,6 +532,10 @@ describe('roles from groups (#1147)', () => {
     expect(idp.authorizeRequests.at(-1)?.get('scope')).toBe('openid profile email')
 
     expect(await save(o, { groupRoles: table })).toMatchObject({ groupRoles: table, groupsAttribute: null })
+    // two Owners at once (#1148): the one who still sees no group is told which ones there are, and changes nothing
+    const late = await app.call(o.owner, 'PATCH', settings(o), { groupRoles: [{ group: 'late', role: 'admin' }], sessionMaxHours: 2, expected: { groupRoles: [] } })
+    expect(late).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: { groupRoles: table } } } } })
+    expect(await save(o, { groupRoles: table, expected: { groupRoles: table } })).toMatchObject({ groupRoles: table })
     const first = await signInWith(o, 'first', ['everybody', 'nexgile-editors'])
     expect(idp.authorizeRequests.at(-1)?.get('scope')).toBe('openid profile email groups')
     expect(first.is).toEqual(['editor', 'nexgile-editors'])

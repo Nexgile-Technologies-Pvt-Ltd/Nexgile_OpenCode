@@ -21,20 +21,23 @@ export function settingsNow<T extends object>(error: unknown): T | null {
 }
 
 /**
- * Saves a list that is sent whole. When somebody else saved it meanwhile, what this person added and took out is done
- * again in the list as it is now, and that one is sent.
+ * Saves settings that are sent whole, each field of which says something by itself. When somebody else saved them meanwhile, what
+ * this person changed in `base` is done again in the settings as they are now (`merge`), and those are sent.
  */
-export async function saveList<R>(mine: readonly string[], base: readonly string[], send: (list: string[], expected: string[]) => Promise<R>): Promise<R> {
-  let list = [...mine]
-  let expected = [...base]
+export async function saveSettings<T extends object, R>(mine: T, base: T, send: (value: T, expected: T) => Promise<R>, merge: (mine: T, base: T, theirs: T) => T = mergeSettings): Promise<R> {
+  let value = mine
+  let expected = base
   for (let again = 3; ; again--) {
     try {
-      return await send(list, expected)
+      return await send(value, expected)
     } catch (error) {
-      const now = settingsNow<string[]>(error)
+      const now = settingsNow<T>(error)
       if (!now || again === 0) throw error
-      list = mergeLists(mine, base, now)
+      value = merge(mine, base, now)
       expected = now
     }
   }
 }
+
+/** The same for a list: entry by entry. */
+export const saveList = <T extends string, R>(mine: readonly T[], base: readonly T[], send: (list: T[], expected: T[]) => Promise<R>): Promise<R> => saveSettings<T[], R>([...mine], [...base], send, mergeLists)

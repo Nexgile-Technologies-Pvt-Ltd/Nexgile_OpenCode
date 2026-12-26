@@ -21,6 +21,7 @@ import {
   type ReleaseKind,
   type ReleaseListQuery,
   type ReleasePolicy,
+  type SetReleasePolicyBody,
   type ReleaseRepository,
   type ReleaseRepositoryInput,
   type ReleaseScope,
@@ -28,6 +29,7 @@ import {
   type UpdateReleaseBody,
 } from '@nexgile/platform-client'
 import { ApiError } from '../../http/errors.ts'
+import { requireUnchanged } from '../../http/unchanged.ts'
 import type { AuditSink } from '../../audit/sink.ts'
 import { eventActor, recordSpecsEvent, type SpecsEventContext } from '../activity.ts'
 import { databaseCopySql } from '../code-imports/kinds.ts'
@@ -303,11 +305,12 @@ export async function deleteRelease(tx: OrgTx, env: ReleasesEnv, actor: SpecsCha
 
 // ---- the policy ----
 
-export async function setReleasePolicy(tx: OrgTx, env: ReleasesEnv, actor: SpecsChangeActor, projectId: string, policy: ReleasePolicy): Promise<ReleasePolicy> {
+export async function setReleasePolicy(tx: OrgTx, env: ReleasesEnv, actor: SpecsChangeActor, projectId: string, { expected, ...policy }: SetReleasePolicyBody): Promise<ReleasePolicy> {
   const [row] = await tx.named('specs.releases.policy_lock')<{ policy: unknown }>`
     select release_policy as policy from spec_projects where org_id = ${tx.orgId} and id = ${projectId} and archived_at is null for no key update`
   if (!row) throw new ApiError('not_found')
   const before = releasePolicyOf(row.policy)
+  requireUnchanged(expected, before)
   if (JSON.stringify(before) === JSON.stringify(releasePolicyOf(policy))) return before
   await tx.named('specs.releases.policy_set')`update spec_projects set release_policy = ${policy}::jsonb where org_id = ${tx.orgId} and id = ${projectId}`
   await recordSpecsEvent(tx, env, {

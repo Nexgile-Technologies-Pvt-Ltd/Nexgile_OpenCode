@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_WORD_MEANINGS, KnowledgeConnectionStatesBody } from '@nexgile/platform-client'
 import { en } from '../../specs/__tests__/fixtures'
-import { hasStates, helpKey, knownWord, mapOf, MEANING_KEYS, newWord, withMeaning, type StateWord } from '../pages/ConnectionStatesDialog'
+import { hasStates, helpKey, knownWord, mapOf, MEANING_KEYS, newWord, withMeaning, wordsOfBoth, type StateWord } from '../pages/ConnectionStatesDialog'
 
 const words: StateWord[] = [
   { word: 'Approved, or needs no approval', meaning: 'none', mapped: false, files: 120 },
@@ -38,5 +38,15 @@ describe("what a system's words mean", () => {
 
   test('every meaning has its words', () => {
     expect(KNOWLEDGE_WORD_MEANINGS.map((m) => en(MEANING_KEYS[m]))).toEqual(['Draft', 'Valid', 'Replaced', 'Says nothing'])
+  })
+})
+
+describe('words that somebody else mapped meanwhile (#1148)', () => {
+  test('both are kept, word by word, whatever their capitals', () => {
+    const word = (name: string, meaning: 'draft' | 'valid' | 'none') => ({ word: name, meaning })
+    const before = { words: [word('Approved', 'valid')] }
+    const now = { words: [word('approved', 'none'), word('In review', 'draft')] }
+    expect(wordsOfBoth({ words: [word('Approved', 'valid'), word('Finance', 'none')] }, before, now)).toEqual({ words: [word('approved', 'none'), word('In review', 'draft'), word('Finance', 'none')] })
+    expect(wordsOfBoth({ words: [word('Approved', 'draft')] }, before, now)).toEqual({ words: [word('Approved', 'draft'), word('In review', 'draft')] })
   })
 })

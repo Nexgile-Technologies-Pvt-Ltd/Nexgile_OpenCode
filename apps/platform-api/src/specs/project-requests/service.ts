@@ -28,6 +28,7 @@ import {
 import type { AuditDetailsOf } from '../../audit/catalogue.ts'
 import type { AppDeps } from '../../http/deps.ts'
 import { ApiError } from '../../http/errors.ts'
+import { requireUnchanged } from '../../http/unchanged.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { createSpecsNotifier } from '../../notifications/producers.ts'
 import { eventActor, recordSpecsEvent } from '../activity.ts'
@@ -279,6 +280,8 @@ export async function moveRequest(tx: OrgTx, w: WorkItemsContext, actor: SpecsCh
 export async function updateRequestSettings(tx: OrgTx, w: WorkItemsContext, actor: SpecsChangeActor, projectId: string, next: UpdateProjectRequestSettingsBody): Promise<ProjectRequestSettings> {
   const current = await readRequestSettings(tx, projectId, true)
   if (!current) throw new ApiError('not_found')
+  // as the page has them: someone who left the organisation is named no more
+  if (next.expected) requireUnchanged({ ...next.expected, personId: next.expected.personId?.toLowerCase() ?? null }, { allowed: current.allowed, personId: (await settingsJson(tx, current)).person?.userId ?? null })
   const personId = next.personId?.toLowerCase() ?? null
   if (personId && personId !== current.personId && !(await projectActionsOf(tx, projectId, personId)).has('workItem.write')) throw invalid('body.personId', 'must be a member of the project who may edit work items')
   const fields = [...(next.allowed !== current.allowed ? ['allowed' as const] : []), ...(personId !== current.personId ? ['person' as const] : [])]

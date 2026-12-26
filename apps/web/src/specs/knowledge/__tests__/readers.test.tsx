@@ -13,7 +13,7 @@ import { personalSpaceI18n } from '../../../shell/space-wording'
 import { en, i18n, render, textOf } from '../../__tests__/fixtures'
 import { FileReadersLine } from '../FileReaders'
 import { KnowledgeSourceRow, type KnowledgeSourceRowProps } from '../KnowledgeSourceRow'
-import { closedKey, closedTodo, fileReaders, isFull, NEW_READERS, readersBody, readersFault, readersProblem, rowReaders, standKey, systemOf, tellsReaders, withoutSourceRule, type ReadersDraft } from '../readers-model'
+import { closedKey, closedTodo, fileReaders, isFull, NEW_READERS, readersBody, readersFault, readersOfBoth, readersProblem, rowReaders, standKey, systemOf, tellsReaders, withoutSourceRule, type ReadersDraft } from '../readers-model'
 import { ReadersChoice, type ReadersChoiceProps } from '../ReadersChoice'
 import type { ConnectedSource } from '../sources-model'
 
@@ -265,5 +265,16 @@ describe('refusals', () => {
     expect(words('sharepoint')).toBe('Give the connection the right User.Read.All and press Check now, or choose who can read the files of this source.')
     expect(words('confluence_cloud')).toContain('the right read:content-details:confluence and press')
     expect(words('confluence_datacenter')).toBe('Choose who can read the files of this source.')
+  })
+})
+
+describe('who reads a source, changed by somebody else meanwhile (#1148)', () => {
+  test('nobody drops out, and "everyone" is asked again', () => {
+    const before = { rule: 'people' as const, people: ['ann'] }
+    const now = { rule: 'people' as const, people: ['ann', 'ben'] }
+    expect(readersOfBoth({ rule: 'people', people: ['ann', 'cat'], sure: false }, before, now)).toEqual({ rule: 'people', people: ['ann', 'ben', 'cat'], sure: false })
+    expect(readersOfBoth({ rule: 'everyone', people: ['ann'], sure: true }, before, now)).toEqual({ rule: 'everyone', people: ['ann', 'ben'], sure: false })
+    // changed by the other one alone: theirs
+    expect(readersOfBoth({ rule: 'people', people: ['ann'], sure: false }, before, { rule: 'source', people: [] })).toEqual({ rule: 'source', people: [], sure: false })
   })
 })

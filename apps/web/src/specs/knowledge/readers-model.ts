@@ -2,7 +2,8 @@
  * SRC-6 (#908): who can read the files that a connection copies, in words, and what an Admin chooses about it: the same
  * people as at the source, people they name, or everyone where the files go.
  */
-import { KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READERS_MAX_PEOPLE, type KnowledgeConnectionKind, type KnowledgeFileReaders, type KnowledgeReadersBody, type KnowledgeReadersRule, type KnowledgeReaderStand, type KnowledgeSource } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPANY_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READERS_MAX_PEOPLE, type KnowledgeConnectionKind, type KnowledgeFileReaders, type KnowledgeReadersBody, type KnowledgeReadersResult, type KnowledgeReadersRule, type KnowledgeReaderStand, type KnowledgeSource } from '@nexgile/platform-client'
+import { mergeSettings } from '../../settings/merge-settings'
 import { codeOf, detailString } from '../../shell/errors'
 import type { SpecsProblem } from '../specs-errors'
 import { sourceProblem } from './sources-model'
@@ -41,6 +42,11 @@ export function readersFault(draft: ReadersDraft): { at: 'people' | 'sure'; key:
 export function readersBody(draft: ReadersDraft): KnowledgeReadersBody {
   if (draft.rule === 'people') return { rule: 'people', people: [...draft.people] }
   return draft.rule === 'everyone' ? { rule: 'everyone', confirmed: true } : { rule: 'source' }
+}
+
+/** Somebody else changed who reads the source meanwhile: their answer (`now`) with what this person changed in `before`. "Everyone" is asked again. */
+export function readersOfBoth(draft: ReadersDraft, before: KnowledgeReadersResult, now: KnowledgeReadersResult): ReadersDraft {
+  return { ...mergeSettings({ rule: draft.rule, people: draft.people }, before, now), sure: false }
 }
 
 export const isFull = (people: readonly string[]): boolean => people.length >= KNOWLEDGE_READERS_MAX_PEOPLE

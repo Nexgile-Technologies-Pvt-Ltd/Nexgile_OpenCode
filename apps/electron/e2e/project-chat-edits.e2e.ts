@@ -178,6 +178,8 @@ test('a coordinator silent for 5 minutes shows Restart, and the fresh chat answe
   const silent = window.getByTestId('project-chat-silent')
   await expect(silent).toContainText("The coordinator hasn't responded in over 5 minutes", { timeout: 20_000 })
   await screenshot(window, 'thr09-5-silent')
+  // On a busy machine the coordinator starts after the silence is up: a restart before its first request would leave the slow answer to the fresh chat.
+  await expect.poll(() => slowFirst, { timeout: 60_000 }).toBe(1)
   await silent.getByTestId('project-chat-restart').click()
   await expect(window.locator('[data-chat-kind="coordinator-restarted"]')).toBeVisible()
   await expect(coordinatorReplies(window).last()).toContainText('Answered by the fresh chat.', { timeout: 30_000 })

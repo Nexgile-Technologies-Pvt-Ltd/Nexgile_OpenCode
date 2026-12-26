@@ -132,6 +132,9 @@ export const ScopeSettings = z.strictObject({
   mustShare: z.number().int().min(1).max(100),
 })
 export type ScopeSettings = z.infer<typeof ScopeSettings>
+/** `expected`: what the change was made from. When somebody changed it since, nothing changes: 409 `conflict`, `details: { reason: 'settings_changed', current }`. */
+export const SetScopeSettingsBody = ScopeSettings.extend({ expected: ScopeSettings.optional() })
+export type SetScopeSettingsBody = z.infer<typeof SetScopeSettingsBody>
 
 const PersonName = z.string().max(200).nullable()
 const Title = z.string().max(L.titleChars + 1)
@@ -210,7 +213,7 @@ export const SPECS_SCOPE_ROUTES = {
   'specs.scope.set': defineRoute({ id: 'specs.scope.set', method: 'PATCH', path: `${base}/requirements`, params: ProjectParams, body: SetScopeBody, response: ScopeRequirement, auth: 'session', scope: 'org' }),
   'specs.scope.setPlan': defineRoute({ id: 'specs.scope.setPlan', method: 'PUT', path: `${base}/plan`, params: ProjectParams, body: SetScopePlanBody, response: ScopeBoard, auth: 'session', scope: 'org' }),
   'specs.scope.cut': defineRoute({ id: 'specs.scope.cut', method: 'POST', path: `${base}/cut`, params: ProjectParams, body: ScopeCutBody, response: ScopeBoard, auth: 'session', scope: 'org' }),
-  'specs.scope.setSettings': defineRoute({ id: 'specs.scope.setSettings', method: 'PUT', path: `${base}/settings`, params: ProjectParams, body: ScopeSettings, response: ScopeSettings, auth: 'session', scope: 'org' }),
+  'specs.scope.setSettings': defineRoute({ id: 'specs.scope.setSettings', method: 'PUT', path: `${base}/settings`, params: ProjectParams, body: SetScopeSettingsBody, response: ScopeSettings, auth: 'session', scope: 'org' }),
   'specs.scope.document': defineRoute({
     id: 'specs.scope.document',
     method: 'GET',
