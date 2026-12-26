@@ -144,7 +144,7 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
                         {t('specs.versions.panel.compare')}
                       </button>
                     )}
-                    <button type="button" className="min-h-6 underline underline-offset-2" onClick={() => copyLink(version.id)} aria-label={t('specs.versions.panel.copyLinkOf', { name: title })} data-history-copy-link="">
+                    <button type="button" className="min-h-6 underline underline-offset-2" onClick={() => copyLink(version.id)} aria-label={copied?.ok && copied.id === version.id ? undefined : t('specs.versions.panel.copyLinkOf', { name: title })} data-history-copy-link="">
                       {t(copied?.ok && copied.id === version.id ? 'cloud.common.copied' : 'cloud.common.copyLink')}
                     </button>
                     {copied?.ok === false && copied.id === version.id && <span role="alert" className="basis-full">{t('cloud.common.copyFailed')}</span>}

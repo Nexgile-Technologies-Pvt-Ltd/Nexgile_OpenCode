@@ -28661,7 +28661,7 @@
   "specs.versions.name.tooLong": "Use {{max}} characters or fewer.",
   "specs.versions.panel.compare": "Compare",
   "specs.versions.panel.compareOf": "Compare {{name}}",
-  "specs.versions.panel.copyLinkOf": "Copy the link to {{name}}",
+  "specs.versions.panel.copyLinkOf": "Copy link to {{name}}",
   "specs.versions.panel.current": "Current",
   "specs.versions.panel.empty": "No versions yet. A version is saved a few minutes after a change.",
   "specs.versions.panel.loading": "Loading history…",
