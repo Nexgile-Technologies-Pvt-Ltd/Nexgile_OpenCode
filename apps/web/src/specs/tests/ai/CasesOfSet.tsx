@@ -1,9 +1,10 @@
 /** The cases of a test set, 50 at a time (DSI-7): with what a run said of each, by group, only those that were not right, or only those that got worse. */
-import { useCallback, useEffect, useId, useState } from 'react'
+import { useCallback, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AI_TEST_LIMITS, type AiTestCase, type AiTestCases, type AiTestSetDetail } from '@nexgile/platform-client'
 import { formatNumber } from '../../../format'
 import { SecondaryButton } from '../../../pages/page-parts'
+import { useTypedSearch } from '../../../shell/use-typed-search'
 import { SkeletonRows } from '../../components/parts'
 import { useQuietRead } from '../../feature-rules/useQuietRead'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
@@ -12,7 +13,6 @@ import { HINT } from './file-parts'
 import { canCompareCases, OUTCOME_KEYS, setsProblem, type CasesFilter, type SetView } from './model'
 
 const L = AI_TEST_LIMITS
-const SEARCH_SETTLE_MS = 300
 const LOOK: Readonly<Record<NonNullable<AiTestCase['outcome']>, readonly [mark: string, tone: string]>> = {
   right: ['✓', 'border-success/50 bg-success/10'],
   wrong: ['✕', 'border-info/50 bg-info/10'],
@@ -80,14 +80,7 @@ export function CasesOfSet({ orgId, projectId, client, set, view, onView }: Case
   )
   const { state, reload } = useQuietRead(read, orgId, projectId)
 
-  const [typed, setTyped] = useState(search)
-  useEffect(() => setTyped(search), [search])
-  useEffect(() => {
-    const next = typed.trim()
-    if (next === search) return
-    const timer = setTimeout(() => onView({ search: next }, true), SEARCH_SETTLE_MS)
-    return () => clearTimeout(timer)
-  }, [typed]) // eslint-disable-line react-hooks/exhaustive-deps -- only what is typed starts a search
+  const [typed, setTyped] = useTypedSearch(search, (next) => onView({ search: next }, true))
 
   // the groups of the version that is shown: a run of an older one has its own
   const groups = run ? run.groups.map((g) => g.group) : set.groups.map((g) => g.group)

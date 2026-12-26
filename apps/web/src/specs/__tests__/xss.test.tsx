@@ -47,7 +47,11 @@ describe('names and descriptions are text', () => {
     expect(textOf(home)).toContain(name)
   })
 
+  /** Reading it is no danger: a cut puts what the editor drew on the clipboard. */
+  const WRITES_HTML = /dangerouslySetInnerHTML|insertAdjacentHTML|\b(?:inner|outer)HTML\b(?:['"`]?\]?\s*(?:\+|\?\?|\|\||&&)?=(?!=)|['"`]?\s*:)/
   test('no Specs source writes HTML (dangerouslySetInnerHTML, innerHTML, insertAdjacentHTML)', () => {
+    for (const bad of ['a.innerHTML = b', 'a.outerHTML+=b', "a['innerHTML'] = b", 'a.innerHTML ??= b', 'Object.assign(a, { innerHTML: b })', "a.insertAdjacentHTML('x', b)"]) expect(bad).toMatch(WRITES_HTML)
+    for (const good of ["data.setData('text/html', a.innerHTML)", "a.innerHTML === ''"]) expect(good).not.toMatch(WRITES_HTML)
     const root = join(import.meta.dir, '..')
     const files: string[] = []
     const walk = (dir: string) => {
@@ -60,6 +64,6 @@ describe('names and descriptions are text', () => {
     }
     walk(root)
     expect(files.length).toBeGreaterThan(20)
-    for (const file of files) expect({ file, html: /dangerouslySetInnerHTML|innerHTML|outerHTML|insertAdjacentHTML/.test(readFileSync(file, 'utf8')) }).toEqual({ file, html: false })
+    for (const file of files) expect({ file, html: WRITES_HTML.test(readFileSync(file, 'utf8')) }).toEqual({ file, html: false })
   })
 })

@@ -85,11 +85,23 @@ export function PictureItem({ picture, src, canManage, busy, problem, onSave, on
   const editing = canManage && (description !== null || writing)
   const title = picture.place ? t('specs.knowledge.pictures.titleAt', { number: picture.number, place: picture.place }) : t('specs.knowledge.pictures.title', { number: picture.number })
 
-  // stored as written: the field follows the server again
-  useEffect(() => {
-    setDraft(null)
-    setWriting(false)
-  }, [stored, state])
+  // stored as sent: the field follows the server again. Words that were not sent stay, also when the agent's proposal or a
+  // colleague's description comes while somebody writes them
+  const sent = useRef<string | null>(null)
+  const now = `${state} ${stored}`
+  const [known, setKnown] = useState(now)
+  if (now !== known) {
+    setKnown(now)
+    const words = draft?.trim() ?? stored
+    const isKept = words !== stored && words !== sent.current
+    sent.current = null
+    if (!isKept) setDraft(null)
+    setWriting(isKept)
+  }
+  const send = (change: () => void) => {
+    sent.current = text.trim()
+    change()
+  }
 
   return (
     <li className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-3" aria-labelledby={`${id}-title`} data-knowledge-picture={picture.number} data-knowledge-picture-state={state}>
@@ -137,12 +149,12 @@ export function PictureItem({ picture, src, canManage, busy, problem, onSave, on
           {state !== 'none' && !proposed && draft === null && !description!.inText && <p role="status" className="text-label-sm text-foreground/70">{t('specs.knowledge.pictures.onItsWay')}</p>}
           <div className="flex flex-wrap items-center gap-2">
             {(proposed || text.trim() !== stored) && (
-              <PrimaryButton onClick={() => onSave(text.trim())} disabled={busy || over || !text.trim()} data-knowledge-picture-confirm="">
+              <PrimaryButton onClick={() => send(() => onSave(text.trim()))} disabled={busy || over || !text.trim()} data-knowledge-picture-confirm="">
                 {t(proposed ? (text.trim() === stored ? 'specs.knowledge.pictures.confirm' : 'specs.knowledge.pictures.confirmCorrected') : 'specs.knowledge.pictures.save')}
               </PrimaryButton>
             )}
             {description ? (
-              <DangerButton onClick={onRemove} disabled={busy} aria-label={t(proposed ? 'specs.knowledge.pictures.rejectOf' : 'specs.knowledge.pictures.removeOf', { picture: title })} data-knowledge-picture-remove="">
+              <DangerButton onClick={() => send(onRemove)} disabled={busy} aria-label={t(proposed ? 'specs.knowledge.pictures.rejectOf' : 'specs.knowledge.pictures.removeOf', { picture: title })} data-knowledge-picture-remove="">
                 {t(proposed ? 'specs.knowledge.pictures.reject' : 'specs.knowledge.pictures.remove')}
               </DangerButton>
             ) : (

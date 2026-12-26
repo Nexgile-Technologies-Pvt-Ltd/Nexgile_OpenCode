@@ -379,7 +379,7 @@ export function WorkItemView(props: WorkItemViewProps) {
               {owned && tasksHref && <> <ShellLink href={tasksHref} className="text-label-sm text-foreground/70 underline underline-offset-2" data-item-task-link="">{t('specs.workItems.page.setByTask', { task: item.taskRef?.taskId ?? '' })}</ShellLink></>}
             </p>
           ) : (
-            <TextSave id={id('title')} className={field} value={item.title} disabled={saving} required onSave={title => props.onChange({ title })} data-item-field="title" />
+            <TextSave id={id('title')} className={field} value={item.title} disabled={saving} required version={item.version} onSave={(title, version) => props.onChange({ title }, version)} data-item-field="title" />
           )}
           {inJira('title')}
         </Row>
@@ -443,7 +443,7 @@ export function WorkItemView(props: WorkItemViewProps) {
           </select>
         </Row>
         <Row id={id('labels')} name={t('specs.workItems.field.labels')}>
-          <TextSave id={id('labels')} className={field} value={item.labels.map(l => l.name).join(', ')} disabled={!edit || saving || setInJira(item, 'labels')} onSave={value => props.onChange({ labels: parseLabels(value) })} data-item-field="labels" {...described('labels')} />
+          <TextSave id={id('labels')} className={field} value={item.labels.map(l => l.name).join(', ')} disabled={!edit || saving || setInJira(item, 'labels')} version={item.version} onSave={(value, version) => props.onChange({ labels: parseLabels(value) }, version)} data-item-field="labels" {...described('labels')} />
           {inJira('labels')}
         </Row>
         <Row id={id('phase')} name={t('specs.workItems.field.phase')}>
@@ -455,10 +455,10 @@ export function WorkItemView(props: WorkItemViewProps) {
           {inJira('phase')}
         </Row>
         <Row id={id('start')} name={t('specs.workItems.field.startDate')}>
-          <TextSave id={id('start')} type="date" className={`${field} max-w-xs`} value={item.startDate ?? ''} disabled={!edit || saving} onSave={value => props.onChange({ startDate: value || null })} data-item-field="startDate" />
+          <TextSave id={id('start')} type="date" className={`${field} max-w-xs`} value={item.startDate ?? ''} disabled={!edit || saving} version={item.version} onSave={(value, version) => props.onChange({ startDate: value || null }, version)} data-item-field="startDate" />
         </Row>
         <Row id={id('due')} name={t('specs.workItems.field.dueDate')}>
-          <TextSave id={id('due')} type="date" className={`${field} max-w-xs`} value={item.dueDate ?? ''} disabled={!edit || saving || setInJira(item, 'dueDate')} onSave={value => props.onChange({ dueDate: value || null })} data-item-field="dueDate" {...described('dueDate')} />
+          <TextSave id={id('due')} type="date" className={`${field} max-w-xs`} value={item.dueDate ?? ''} disabled={!edit || saving || setInJira(item, 'dueDate')} version={item.version} onSave={(value, version) => props.onChange({ dueDate: value || null }, version)} data-item-field="dueDate" {...described('dueDate')} />
           {inJira('dueDate')}
         </Row>
         <Row id={id('parent')} name={t('specs.workItems.field.parent')}>
@@ -467,14 +467,14 @@ export function WorkItemView(props: WorkItemViewProps) {
               {item.parentKey ? <ShellLink href={workItemPath(orgSlug, project.key, item.parentKey)} className="font-mono underline-offset-2 hover:underline">{item.parentKey}</ShellLink> : t('specs.workItems.page.none')}
             </p>
           ) : (
-            <TextSave id={id('parent')} className={field} value={item.parentKey ?? ''} disabled={saving} onSave={value => props.onChange({ parent: value ? value.toUpperCase() : null })} data-item-field="parent" />
+            <TextSave id={id('parent')} className={field} value={item.parentKey ?? ''} disabled={saving} version={item.version} onSave={(value, version) => props.onChange({ parent: value ? value.toUpperCase() : null }, version)} data-item-field="parent" />
           )}
         </Row>
         <Row id={id('requirements')} name={t('specs.workItems.field.requirementIds')}>
           {owned || !edit ? (
             <p id={id('requirements')} className="font-mono text-label-sm" data-item-requirements="">{item.requirementIds.length > 0 ? item.requirementIds.join(', ') : t('specs.workItems.page.none')}</p>
           ) : (
-            <TextSave id={id('requirements')} className={field} value={item.requirementIds.join(', ')} disabled={saving} onSave={value => props.onChange({ requirementIds: parseLabels(value) })} data-item-field="requirementIds" />
+            <TextSave id={id('requirements')} className={field} value={item.requirementIds.join(', ')} disabled={saving} version={item.version} onSave={(value, version) => props.onChange({ requirementIds: parseLabels(value) }, version)} data-item-field="requirementIds" />
           )}
         </Row>
         <div className="flex flex-wrap gap-2">

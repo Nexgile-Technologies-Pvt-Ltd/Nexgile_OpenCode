@@ -16,6 +16,7 @@ import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { useTypedSearch } from '../../shell/use-typed-search'
 import { ProjectEmpty } from '../components/ProjectEmpty'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD, SPECS_PANEL } from '../components/SpecsScreen'
@@ -30,7 +31,6 @@ import { decidedNothing, entityLabel, parityProblem, paritySearch, refOf, SEARCH
 import { Numbers, useAction } from './parts'
 
 const PAGE = 50
-const SEARCH_SETTLE_MS = 300
 
 /** The two sides, what is wrong with one, and what the person may do with the plan itself. */
 export function PlanHead({ orgId, projectId, plan, enabled, busy, exporting, onShow, onExport, onChange, onDelete }: { orgId: string; projectId: string; plan: ParityPlan; enabled: boolean; busy: boolean; exporting: boolean; onShow(level: 'feature' | 'rule', show: ParityShow): void; onExport(): void; onChange(): void; onDelete(): void }) {
@@ -175,16 +175,7 @@ export function PlanView({ org, project, client, exportClient, plan, enabled, qu
   const hrefWith = (patch: Partial<ParityQuery>) => `${window.location.pathname}${paritySearch({ ...query, ...patch }, window.location.search)}`
   const go = (patch: Partial<ParityQuery>, replace = true) => navigateShell(hrefWith(patch), { replace })
   const show = (level: 'feature' | 'rule', which: ParityShow | null) => go({ level, show: which, item: null }, false)
-  const [words, setWords] = useState(query.q)
-  const latest = useRef(go)
-  latest.current = go
-  // the search waits until typing settles; Back brings the words of the address
-  useEffect(() => setWords(query.q), [query.q])
-  useEffect(() => {
-    if (words.trim() === query.q) return
-    const timer = setTimeout(() => latest.current({ q: words.trim() }), SEARCH_SETTLE_MS)
-    return () => clearTimeout(timer)
-  }, [words, query.q])
+  const [words, setWords] = useTypedSearch(query.q, (q) => go({ q }))
 
   // ---- the list ----
   const listKey = `parity:${plan.id}:${query.level}:${query.show ?? ''}:${query.q}`

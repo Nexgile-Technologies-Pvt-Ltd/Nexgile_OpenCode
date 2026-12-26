@@ -1,11 +1,12 @@
 /** The list of the review (ONT-6): what waits for a decision, the riskiest first, with its filters and with the choice of several entries. */
 import { LoadingRows } from '../../shell/LoadingState'
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_MAP_KINDS, STUDIO_MAP_LIMITS, STUDIO_MAP_RISKS, type StudioMapItem, type StudioMapKey } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
+import { useTypedSearch } from '../../shell/use-typed-search'
 import { entryName, kindWord, ownerWords, sourceWords } from './entry-words'
 import { waits, type MapSnapshot } from './map-store'
 import { FIELD, Marks, Problem } from './parts'
@@ -44,18 +45,10 @@ function Filter<T extends string>({ label, value, none, options, onChange }: { l
   )
 }
 
-const SEARCH_AFTER_MS = 300
-
 export function MapFiltersBar({ snapshot: { about, filters }, onFilters }: Pick<MapListProps, 'snapshot' | 'onFilters'>) {
   const { t } = useTranslation()
   const id = useId()
-  const [search, setSearch] = useState(filters.search)
-  useEffect(() => setSearch(filters.search), [filters.search])
-  useEffect(() => {
-    if (search.trim() === filters.search.trim()) return
-    const timer = setTimeout(() => onFilters({ ...filters, search }), SEARCH_AFTER_MS)
-    return () => clearTimeout(timer)
-  }, [search, filters, onFilters])
+  const [search, setSearch] = useTypedSearch(filters.search, (next) => onFilters({ ...filters, search: next }))
   const facets = about?.facets
   const count = (words: string, value: number | undefined) => (value === undefined ? words : t('studio.map.filter.withCount', { name: words, count: value, number: formatNumber(value) }))
   const states = about?.states

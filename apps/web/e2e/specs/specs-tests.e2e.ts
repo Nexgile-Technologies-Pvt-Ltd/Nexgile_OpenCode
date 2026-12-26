@@ -483,6 +483,19 @@ test('two people at once, on a page that follows the project: a text that was op
   await problem.locator('[data-case-reload-apply]').click()
   await expect(editor.locator('[data-case-step="1"]')).toContainText('Open the page as an admin')
 
+  // a title is written in its field, without a form: it stays under the hands of who writes it, and is not written over theirs
+  const title = editor.locator('[data-case-field="title"]')
+  await title.fill('Sign in with a passkey, as a guest')
+  await client.call('specs.testCases.update', { params: { orgId: team.orgId, caseId: made.id }, body: { version: 5, title: 'Sign in with a passkey, as a member' } })
+  await expect(shown).toHaveAttribute('data-case-version', '6')
+  await expect(title).toHaveValue('Sign in with a passkey, as a guest')
+  await title.press('Enter')
+  await expect(problem).toContainText(en('specs.tests.errors.versionConflict'))
+  expect((await caseOf(team, made.id)).title).toBe('Sign in with a passkey, as a member')
+  await problem.locator('[data-case-reload-apply]').click()
+  await expect(shown).toHaveAttribute('data-case-version', '7')
+  await expect(title).toHaveValue('Sign in with a passkey, as a guest')
+
   // the same on a work item
   await editor.goto(`${specsPaths.project(team.orgSlug, target.project.key)}/items/${item.key}`)
   const page = editor.locator(`[data-work-item="${item.key}"]`)
@@ -494,6 +507,18 @@ test('two people at once, on a page that follows the project: a text that was op
   await purpose.locator('button[type="submit"]').click()
   await expect(editor.locator('[data-item-problem="conflict"]')).toBeVisible()
   await expect(purpose).toContainText('A passkey signs in on every device.')
+  await editor.locator('[data-item-reload-apply]').click()
+  await expect(page).toHaveAttribute('data-item-version', String(item.version + 2))
+  await page.locator('[data-item-field="labels"]').fill('door, key')
+  await client.call('specs.workItems.update', { params: { orgId: team.orgId, key: item.key }, body: { version: item.version + 2, labels: ['window'] } })
+  await expect(page).toHaveAttribute('data-item-version', String(item.version + 3))
+  await expect(page.locator('[data-item-field="labels"]')).toHaveValue('door, key')
+  await page.locator('[data-item-field="labels"]').press('Tab')
+  await expect(editor.locator('[data-item-problem="conflict"]')).toBeVisible()
+  expect((await client.call('specs.workItems.get', { params: { orgId: team.orgId, key: item.key } })).labels.map((l) => l.name)).toEqual(['window'])
+  await editor.locator('[data-item-reload-apply]').click()
+  await expect(page).toHaveAttribute('data-item-version', String(item.version + 4))
+  await expect(page.locator('[data-item-field="labels"]')).toHaveValue('door, key')
 })
 
 /** A 1×1 PNG: a screenshot as the evidence check reads it (by its bytes). */

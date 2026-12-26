@@ -57,6 +57,7 @@ import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { SPECS_PANEL } from '../components/SpecsScreen'
 import { useProjectEvents, useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
+import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments } from '../items/ItemAttachments'
 import { CaseRules } from './CaseRules'
@@ -153,41 +154,33 @@ function Row({ id, name, children }: { id: string; name: string; children: React
 }
 
 /** A one-line text that saves when it is left or Enter is pressed, and goes back with Escape. */
-function TextSave({ id, value, disabled, invalid, describedBy, onSave, onBack }: { id: string; value: string; disabled: boolean; invalid?: boolean; describedBy?: string; onSave(next: string): void; /** It is what it was again, after a text that was refused. */ onBack(): void }) {
-  const [draft, setDraft] = useState(value)
-  const sent = useRef<string | null>(null)
-  useEffect(() => {
-    setDraft(value)
-    sent.current = null
-  }, [value])
-  // the title is what it was: a refused one is forgotten, so writing it once more asks (and answers) again
+function TextSave({ id, value, version, disabled, invalid, describedBy, onSave, onBack }: { id: string; value: string; version: number; disabled: boolean; invalid?: boolean; describedBy?: string; onSave(next: string, version: number): void; /** It is what it was again, after a text that was refused. */ onBack(): void }) {
+  const field = useFieldDraft(value, version)
   const back = () => {
-    sent.current = null
+    field.back()
     if (invalid) onBack()
   }
   const commit = () => {
-    const next = draft.trim()
-    if (next === value.trim()) return back()
-    if (next === sent.current) return
-    sent.current = next
-    onSave(next)
+    const next = field.draft.trim()
+    if (field.isAsBefore() || next === value.trim()) return back()
+    if (field.isSent(next)) return
+    field.send(next)
+    onSave(next, field.version)
   }
   return (
     <input
       id={id}
       className={`${FIELD} ${invalid ? 'border-destructive' : ''}`}
-      value={draft}
+      value={field.draft}
       disabled={disabled}
       maxLength={TEST_LIMITS.titleChars + 50}
       aria-invalid={invalid ? true : undefined}
       aria-describedby={describedBy}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => field.type(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {
         if (event.key === 'Enter') commit()
-        if (event.key !== 'Escape') return
-        setDraft(value)
-        back()
+        if (event.key === 'Escape') back()
       }}
       data-case-field="title"
     />
@@ -422,7 +415,7 @@ export function TestCaseView(props: TestCaseViewProps) {
           </div>
           {edit ? (
             <>
-              <TextSave id={id('title')} value={tc.title} disabled={saving} invalid={Boolean(titleFault)} describedBy={titleFault ? id('title-fault') : undefined} onSave={(title) => props.onChange({ title })} onBack={props.onTitleBack} />
+              <TextSave id={id('title')} value={tc.title} version={tc.version} disabled={saving} invalid={Boolean(titleFault)} describedBy={titleFault ? id('title-fault') : undefined} onSave={(title, version) => props.onChange({ title }, version)} onBack={props.onTitleBack} />
               <FieldFault id={id('title-fault')} fault={titleFault} />
             </>
           ) : (

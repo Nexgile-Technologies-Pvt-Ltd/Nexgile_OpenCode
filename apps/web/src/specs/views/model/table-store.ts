@@ -323,8 +323,9 @@ export class TableStore {
   /**
    * One item's change, shown at once (`shown`) and sent with the version read. Resolves whether it was saved.
    * `toDone`: it sets the item to Done, which is asked first when it waits for something (a Try again does not ask again).
+   * `seen`: the version that the person began from, when a colleague's change came while they typed (as for a card).
    */
-  async edit(id: string, change: Omit<UpdateWorkItemBody, 'version'>, shown: Partial<WorkItemListItem>, toDone: boolean = shown.status === 'done'): Promise<boolean> {
+  async edit(id: string, change: Omit<UpdateWorkItemBody, 'version'>, shown: Partial<WorkItemListItem>, toDone: boolean = shown.status === 'done', seen?: number): Promise<boolean> {
     const item = findItem(this.state.sections, id)
     if (!item || this.state.saving.has(id)) return false
     const before = Object.fromEntries(Object.keys(shown).map((k) => [k, (item as Record<string, unknown>)[k]])) as Partial<WorkItemListItem>
@@ -337,7 +338,7 @@ export class TableStore {
     }
     try {
       const answer = await this.write((signal) =>
-        this.client.call('specs.workItems.update', { params: { orgId: this.scope.orgId, key: item.key }, body: { ...change, version: item.version } as UpdateWorkItemBody }, { signal }),
+        this.client.call('specs.workItems.update', { params: { orgId: this.scope.orgId, key: item.key }, body: { ...change, version: seen ?? item.version } as UpdateWorkItemBody }, { signal }),
       )
       this.set({ saving: done(), sections: patchItems(this.state.sections, id, sameFields(item, answer as unknown as Record<string, unknown>)) })
       // it may belong elsewhere now (another group, another place, out of the filters)
@@ -348,7 +349,7 @@ export class TableStore {
       this.set({
         saving: done(),
         sections: patchItems(this.state.sections, id, before),
-        failure: { kind, error, keys: [item.key], retry: kind === 'notSaved' ? () => void this.edit(id, change, shown, false) : null },
+        failure: { kind, error, keys: [item.key], retry: kind === 'notSaved' ? () => void this.edit(id, change, shown, false, seen) : null },
       })
       if (kind === 'conflict') void this.recheck(new Set([id]))
       return false

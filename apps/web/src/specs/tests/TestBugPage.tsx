@@ -50,6 +50,7 @@ import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComm
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
+import { useFieldDraft } from '../hooks/useFieldDraft'
 import { useTextVersion } from '../hooks/useTextVersion'
 import { ItemAttachments, ItemAttachmentsView } from '../items/ItemAttachments'
 import { STATUS_KEYS as ITEM_STATUS_KEYS } from '../items/model'
@@ -121,46 +122,38 @@ export interface TestBugViewProps {
  * The title: saved when it is left or Enter is pressed, and back with Escape. It is checked as the API checks it first,
  * so an over-long title is refused here, with nothing sent.
  */
-function TitleInput({ id, value, placeholder, disabled, invalid, describedBy, onFaults, onSave }: { id: string; value: string; placeholder: string; disabled: boolean; invalid?: boolean; describedBy?: string; onFaults(faults: CaseFault[]): void; onSave(next: string): void }) {
-  const [draft, setDraft] = useState(value)
-  const sent = useRef<string | null>(null)
-  useEffect(() => {
-    setDraft(value)
-    sent.current = null
-  }, [value])
-  // what it was: the sentence about the text before it goes, and that text may be sent once more
+function TitleInput({ id, value, version, placeholder, disabled, invalid, describedBy, onFaults, onSave }: { id: string; value: string; version: number; placeholder: string; disabled: boolean; invalid?: boolean; describedBy?: string; onFaults(faults: CaseFault[]): void; onSave(next: string, version: number): void }) {
+  const field = useFieldDraft(value, version)
   const back = () => {
-    sent.current = null
+    field.back()
     onFaults([])
   }
   const commit = () => {
-    const next = draft.trim()
-    if (next === value.trim()) return back()
-    if (next === sent.current) return
+    const next = field.draft.trim()
+    // typed back to what it was: the sentence about the text before it goes too
+    if (field.isAsBefore() || next === value.trim()) return back()
+    if (field.isSent(next)) return
     const faults = bugFaults({ title: next })
     onFaults(faults)
     if (faults.length > 0) return
-    sent.current = next
-    onSave(next)
+    field.send(next)
+    onSave(next, field.version)
   }
   return (
     <input
       id={id}
       className={`${FIELD} ${invalid ? 'border-destructive' : ''}`}
-      value={draft}
+      value={field.draft}
       placeholder={placeholder}
       disabled={disabled}
       maxLength={fieldMax(TEST_BUG_LIMITS.titleChars)}
       aria-invalid={invalid ? true : undefined}
       aria-describedby={describedBy}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => field.type(event.target.value)}
       onBlur={commit}
       onKeyDown={(event) => {
         if (event.key === 'Enter') commit()
-        if (event.key === 'Escape') {
-          setDraft(value)
-          back()
-        }
+        if (event.key === 'Escape') back()
       }}
       data-bug-field="title"
     />
@@ -337,7 +330,7 @@ export function TestBugView(props: TestBugViewProps) {
           <label htmlFor={id('title')} className={label}>{t('specs.tests.bugs.titleLabel')}</label>
           <div className="min-w-0">
             {edit ? (
-              <TitleInput id={id('title')} value={bug.title} placeholder={bug.displayTitle} disabled={saving} invalid={Boolean(titleFault)} describedBy={[id('title-hint'), titleFault ? id('title-fault') : null].filter(Boolean).join(' ')} onFaults={setTitleFaults} onSave={(title) => void props.onChange({ title })} />
+              <TitleInput id={id('title')} value={bug.title} version={bug.version} placeholder={bug.displayTitle} disabled={saving} invalid={Boolean(titleFault)} describedBy={[id('title-hint'), titleFault ? id('title-fault') : null].filter(Boolean).join(' ')} onFaults={setTitleFaults} onSave={(title, version) => void props.onChange({ title }, version)} />
             ) : (
               <span id={id('title')} className="break-words" {...nameProps(bug.displayTitle || bug.key, 300)} />
             )}

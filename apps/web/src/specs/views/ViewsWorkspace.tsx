@@ -442,7 +442,7 @@ export function ViewsWorkspace(props: ViewsWorkspaceProps) {
     lookups,
     editable: !canEdit ? new Set() : myWork ? MY_WORK_EDITS : ALL_EDITS,
     saving: snap.saving,
-    onEdit: (item: WorkItemListItem, change: ItemChange, shown: Partial<WorkItemListItem>) => void store.edit(item.id, change, shown),
+    onEdit: (item: WorkItemListItem, change: ItemChange, shown: Partial<WorkItemListItem>, seen?: number) => void store.edit(item.id, change, shown, shown.status === 'done', seen),
     onBlock: (item: WorkItemListItem, statusId?: string) => {
       setReason('')
       setBlockingStatus(statusId ?? null)

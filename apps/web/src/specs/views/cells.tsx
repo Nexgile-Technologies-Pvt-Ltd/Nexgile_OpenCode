@@ -6,12 +6,13 @@
  * controls are out of the Tab order: the table's grid moves between the cells, and Enter in a cell reaches its control.
  */
 import { formatDateTime } from '../../format'
-import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { createContext, useContext, useRef, type KeyboardEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { UpdateWorkItemBody, WorkItemLabel, WorkItemListItem, WorkItemPriority, WorkItemStatusList, WorkItemType } from '@nexgile/platform-client'
 import { WORK_ITEM_PRIORITIES, WORK_ITEM_TYPES } from '@nexgile/platform-client'
 import { nameProps, shortName } from '../../shell/display'
 import { ShellLink } from '../components/parts'
+import { useFieldDraft } from '../hooks/useFieldDraft'
 import { assigneeWords, ITEM_TYPE_KEYS, parseLabels, PR_STATE_KEYS, PRIORITY_KEYS, setInJira } from '../items/model'
 import { statusChange, statusChoices, statusLabel, statusValue } from '../items/statuses'
 import { InJira } from '../items/ticket'
@@ -42,7 +43,8 @@ export interface CellActions {
   /** The cells the person may change (none without `specs.workItem.write`). */
   editable: ReadonlySet<CellEdit>
   saving: ReadonlySet<string>
-  onEdit(item: WorkItemListItem, change: ItemChange, shown: Partial<WorkItemListItem>): void
+  /** `seen`: the version that the person began a text or a day from, when a colleague may have changed it since. */
+  onEdit(item: WorkItemListItem, change: ItemChange, shown: Partial<WorkItemListItem>, seen?: number): void
   /** Blocked was picked: the page asks for the reason. */
   /** Blocked asks why first; `statusId` is the Blocked status of the project's own that was picked (WI-4). */
   onBlock(item: WorkItemListItem, statusId?: string): void
@@ -68,43 +70,36 @@ export function labelsShown(names: readonly string[], had: readonly WorkItemLabe
  * sent once, even when Enter is followed by leaving. While the row saves (`busy`) the field is read-only but keeps the
  * focus: a disabled field would drop it to the page, and a keyboard user would start again from the top.
  */
-function CommitInput({ value, label, type, onCommit, busy, ...data }: { value: string; label: string; type: 'text' | 'date'; onCommit(next: string): void; busy: boolean } & Record<`data-${string}`, string>) {
-  const [draft, setDraft] = useState(value)
-  const sent = useRef<string | null>(null)
+function CommitInput({ value, version, label, type, onCommit, busy, ...data }: { value: string; version: number; label: string; type: 'text' | 'date'; onCommit(next: string, seen: number): void; busy: boolean } & Record<`data-${string}`, string>) {
+  const field = useFieldDraft(value, version)
   const dropped = useRef(false)
-  useEffect(() => {
-    setDraft(value)
-    sent.current = null
-  }, [value])
   const commit = () => {
     if (busy) return
     if (dropped.current) {
       dropped.current = false
       return
     }
-    // back to what it was: a value that was not saved may be sent once more
-    if (draft === value) sent.current = null
-    if (draft === value || draft === sent.current) return
-    sent.current = draft
-    onCommit(draft)
+    if (field.draft === value || field.isAsBefore()) return field.back()
+    if (field.isSent(field.draft)) return
+    field.send(field.draft)
+    onCommit(field.draft, field.version)
   }
   return (
     <input
       type={type}
-      value={draft}
+      value={field.draft}
       aria-label={label}
       readOnly={busy}
       aria-disabled={busy || undefined}
       tabIndex={-1}
       className={CONTROL}
-      onChange={(event) => setDraft(event.target.value)}
+      onChange={(event) => field.type(event.target.value)}
       onBlur={commit}
       onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
         if (event.key === 'Enter') commit()
         if (event.key === 'Escape') {
           dropped.current = true
-          sent.current = null
-          setDraft(value)
+          field.back()
         }
       }}
       {...data}
@@ -238,12 +233,13 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
         <CommitInput
           type="text"
           value={text}
+          version={item.version}
           label={named(t('specs.workItems.field.labels'))}
           busy={busy}
           data-cell-edit="labels"
-          onCommit={(next) => {
+          onCommit={(next, seen) => {
             const names = parseLabels(next)
-            a.onEdit(item, { labels: names }, { labels: labelsShown(names, labels) })
+            a.onEdit(item, { labels: names }, { labels: labelsShown(names, labels) }, seen)
           }}
         />
       )
@@ -257,13 +253,14 @@ function Value({ column, item }: { column: TableColumnId; item: WorkItemListItem
         <CommitInput
           type="date"
           value={value}
+          version={item.version}
           label={named(t(column === 'start' ? 'specs.workItems.field.startDate' : 'specs.workItems.field.dueDate'))}
           busy={busy}
           data-cell-edit={field}
-          onCommit={(next) => {
+          onCommit={(next, seen) => {
             const date = next || null
             if (date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return
-            a.onEdit(item, { [field]: date } as ItemChange, { [field]: date })
+            a.onEdit(item, { [field]: date } as ItemChange, { [field]: date }, seen)
           }}
         />
       )

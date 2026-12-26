@@ -151,6 +151,8 @@ test('the list: add, refuse, change, define an organisation term for the project
     await expect(row(page, 'customer')).toContainText('Whoever pays.')
 
     await editor.page.locator('[data-terms-scope="organisation"]').check()
+    // the project's list, which is still there at first, has the word twice
+    await expect(row(editor.page, 'invoice')).toHaveCount(1)
     await expect(row(editor.page, 'invoice')).toBeVisible()
     await expect(editor.page.getByText(en('specs.terms.readOnlyOrganisation'))).toBeVisible()
     await expect(editor.page.locator('[data-term-add], [data-term-edit], [data-term-delete]')).toHaveCount(0)

@@ -15,6 +15,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { useFlag } from '../../shell/flags'
 import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
+import { useTypedSearch } from '../../shell/use-typed-search'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -38,7 +39,6 @@ export function MergeView({ org, project, client, mergeId, enabled, query, seq, 
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [ticked, setTicked] = useState<ReadonlySet<string>>(() => new Set())
   const [done, setDone] = useState<string | null>(null)
-  const [words, setWords] = useState(query.q)
   const round = useRef(0)
   const total = useRef(0)
   const me = useSession().session?.user.id ?? ''
@@ -82,23 +82,10 @@ export function MergeView({ org, project, client, mergeId, enabled, query, seq, 
     void list.refresh()
   }, [list, seq])
   const go = useCallback((change: Partial<MergeQuery>, replace = false) => navigateShell(`${window.location.pathname}${mergeSearch({ ...query, merge: mergeId, ...change })}`, { replace }), [query, mergeId])
-  // what is typed is looked for when the typing stops; what an address brings is typed
-  const sent = useRef(query.q)
-  useEffect(() => {
-    if (query.q !== sent.current) {
-      sent.current = query.q
-      setWords(query.q)
-    }
-  }, [query.q])
-  useEffect(() => {
-    if (words.trim() === sent.current.trim()) return
-    const timer = setTimeout(() => {
-      sent.current = words.trim()
-      setTicked(new Set())
-      go({ q: words }, true)
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [words, go])
+  const [words, setWords] = useTypedSearch(query.q, (q) => {
+    setTicked(new Set())
+    go({ q }, true)
+  })
 
   const again = () => {
     void read()

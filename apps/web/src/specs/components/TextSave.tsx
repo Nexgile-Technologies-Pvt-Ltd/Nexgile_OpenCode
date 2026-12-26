@@ -1,48 +1,44 @@
-import { useEffect, useRef, useState } from 'react'
+import { useFieldDraft } from '../hooks/useFieldDraft'
 
-/** What leaving the field sends: the text, nothing (it is as it was, or was just sent), or null: it goes back to its text. */
-export function textToSave(draft: string, value: string, sent: string | null, required: boolean): string | undefined | null {
+/** What leaving the field sends: the text, nothing (it is as it was), or null: it goes back to its text. */
+export function textToSave(draft: string, value: string, required: boolean): string | undefined | null {
   const next = draft.trim()
   if (required && next === '') return null
-  return next === value.trim() || next === sent ? undefined : next
+  return next === value.trim() ? undefined : next
 }
 
 /**
  * A field that saves when it is left or with Enter, and goes back with Escape. For a date too: one typed on the keyboard
  * is a valid but wrong day after its first digits (`12/1` of `12/15/2026`), so it is whole only then.
+ *
+ * What the person is typing stays when somebody else changes the same field. `onSave` names the `version` that they
+ * began from, so that the API refuses it and the page asks.
  */
-export function TextSave({ id, type = 'text', className, value, disabled, required = false, onSave, ...rest }: { id: string; type?: 'text' | 'date'; className: string; value: string; /** A field that can't be empty: emptied, it goes back to its text. */ required?: boolean; disabled: boolean; onSave(next: string): void; 'aria-describedby'?: string | undefined } & Record<`data-${string}`, string>) {
-  const [draft, setDraft] = useState(value)
-  // the text last sent: Enter and the blur that follows it (the field is disabled while saving) send it once
-  const sent = useRef<string | null>(null)
-  useEffect(() => {
-    setDraft(value)
-    sent.current = null
-  }, [value])
+export function TextSave({ id, type = 'text', className, value, disabled, required = false, version, onSave, ...rest }: { id: string; type?: 'text' | 'date'; className: string; value: string; /** The version of what the page shows. */ version?: number; /** A field that can't be empty: emptied, it goes back to its text. */ required?: boolean; disabled: boolean; onSave(next: string, version: number): void; 'aria-describedby'?: string | undefined } & Record<`data-${string}`, string>) {
+  const field = useFieldDraft(value, version)
   const commit = () => {
-    const next = textToSave(draft, value, sent.current, required)
-    if (next === null) return setDraft(value)
-    if (next === undefined) return
-    sent.current = next
-    onSave(next)
+    const next = textToSave(field.draft, value, required)
+    if (next === null || field.isAsBefore()) return field.back()
+    if (next === undefined || field.isSent(next)) return
+    field.send(next)
+    onSave(next, field.version)
   }
   return (
     <input
       id={id}
       type={type}
       className={className}
-      value={draft}
+      value={field.draft}
       disabled={disabled}
-      onChange={event => setDraft(event.target.value)}
-      // back in the field after a save that failed: the same text may be sent again
-      onFocus={() => (sent.current = null)}
+      onChange={event => field.type(event.target.value)}
+      onFocus={field.mayResend}
       onBlur={commit}
       onKeyDown={event => {
         if (event.key === 'Enter') {
           event.preventDefault()
           commit()
         }
-        if (event.key === 'Escape') setDraft(value)
+        if (event.key === 'Escape') field.back()
       }}
       {...rest}
     />
