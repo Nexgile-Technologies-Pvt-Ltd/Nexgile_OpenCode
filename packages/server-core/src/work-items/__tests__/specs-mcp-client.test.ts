@@ -3,7 +3,8 @@
  * served by `Bun.serve` on 127.0.0.1; `fake-specs-cloud.ts`, `serve-fake-specs-cloud.ts`). No services, no mocked fetch.
  *
  * - One connection per workspace, kept for 5 minutes after its last call (a fake clock), and a new one for a new token.
- * - Every answer is parsed with HND-01's output schema: an unknown key is refused (`invalid_answer`), never passed on.
+ * - Every answer is parsed with HND-01's output schema: a missing key is `invalid_answer`; a key that only a newer cloud
+ *   knows is left out, never passed on.
  * - 401 marks the source Needs sign-in; 503 `mcp_disabled`, 403 `legal_not_accepted` and 429 with `Retry-After` map to
  *   the problems the view words; a tool error keeps HND-01's code; input is checked before anything is sent.
  * - Through `WorkItemsService`: the list (12 of 30 items assigned to the person), an item's page, Set status with the
@@ -16,6 +17,7 @@ import { join } from 'node:path'
 import { NEXGILE_SPECS_SOURCE_SLUG } from '@nexgile/shared/cloud/config'
 import { getSourceCredentialManager, loadSource, loadSourceConfig, saveSourceConfig, type LoadedSource } from '@nexgile/shared/sources'
 import { isRetryableProblem, retryAfterSeconds, SPECS_CONNECTION_IDLE_MS, SpecsMcpClient, SpecsMcpError, type SpecsWorkspace } from '../specs-mcp-client'
+import { defaultWhoami } from '../../cloud/cloud-account'
 import { WorkItemsService } from '../service'
 import { DANA, FakeSpecsCloud, ME, ME_EMAIL, MY_KEYS } from './fake-specs-cloud'
 import { serveFakeSpecsCloud } from './serve-fake-specs-cloud'
@@ -124,14 +126,29 @@ describe('SpecsMcpClient', () => {
     }
   })
 
-  it('refuses an answer with a key HND-01 does not have', async () => {
+  it('leaves out a key that only a newer cloud knows, in an answer and in a refusal', async () => {
     const client = makeClient()
     try {
       cloud.extraKey = true
+      const item = await client.call(workspace, 'get_work_item', { item: 'NEX-2' })
+      expect(item.title).toBe('Add a health check')
+      expect(item).not.toHaveProperty('unexpected')
+      expect(await problemOf(client.call(workspace, 'get_work_item', { item: 'NEX-999' }))).toMatchObject({ code: 'tool', toolCode: 'not_found' })
+      expect(await defaultWhoami(address, token!)).toMatchObject({ email: ME_EMAIL, organisations: [{ slug: 'acme-dev' }] })
+    } finally {
+      cloud.extraKey = false
+      await client.close()
+    }
+  })
+
+  it('refuses an answer without a key HND-01 promises', async () => {
+    const client = makeClient()
+    try {
+      cloud.missingKey = 'title'
       const problem = await problemOf(client.call(workspace, 'get_work_item', { item: 'NEX-2' }))
       expect(problem.code).toBe('invalid_answer')
       expect(logs.some(line => line.includes("does not match HND-01's schema"))).toBe(true)
-      cloud.extraKey = false
+      cloud.missingKey = null
       expect((await client.call(workspace, 'get_work_item', { item: 'NEX-2' })).title).toBe('Add a health check')
     } finally {
       await client.close()

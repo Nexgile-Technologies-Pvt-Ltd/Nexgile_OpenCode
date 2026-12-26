@@ -137,8 +137,10 @@ export class FakeSpecsCloud {
   readonly httpQueue: FakeHttpAnswer[] = []
   /** Every POST to /mcp answers this (after the queue), until it is null again. */
   answerAll: FakeHttpAnswer | null = null
-  /** Every answer carries a key HND-01's schema does not have. */
+  /** Every answer carries a key HND-01's schema does not have, as the answers of a newer cloud do. */
   extraKey = false
+  /** Every answer lacks this key. */
+  missingKey: string | null = null
   /** Items with another person's active cloud run (`run_active`). */
   readonly activeRuns = new Set<string>()
   /** Answers every MCP POST with a delay (ms). */
@@ -325,7 +327,11 @@ export class FakeSpecsCloud {
       const def = SPECS_MCP_TOOLS[name]
       server.registerTool(name, { title: def.title, description: def.description, inputSchema: def.input as never }, (async (args: unknown) => {
         const answer = this.run(name, (args ?? {}) as Record<string, unknown>)
-        if (this.extraKey && !answer.isError) answer.structuredContent = { ...answer.structuredContent, unexpected: true }
+        if (this.extraKey) answer.structuredContent = { ...answer.structuredContent, unexpected: true }
+        if (this.missingKey) {
+          answer.structuredContent = { ...answer.structuredContent }
+          delete answer.structuredContent[this.missingKey]
+        }
         return answer
       }) as never)
     }

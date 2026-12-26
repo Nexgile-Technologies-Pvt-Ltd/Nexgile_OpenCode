@@ -6,8 +6,9 @@
  * - One `CraftMcpClient` per workspace, kept while it is used and closed after 5 minutes without a call; a new token
  *   (a refresh) makes a new one.
  * - Every argument is checked with HND-01's input schema before it is sent, and every result is parsed with its output
- *   schema (`@nexgile/platform-client/mcp-tools`): an answer that does not match (an unknown key, a missing field) is
- *   `invalid_answer`, never passed on.
+ *   schema (`@nexgile/platform-client/mcp-tools`): an answer that does not match (a missing field, another type) is
+ *   `invalid_answer`, never passed on. A field that this app does not know yet is left out: the cloud is updated more
+ *   often than an installed app, and a refused answer looks like a change that was not made.
  * - HTTP answers are read through the transport's `fetch` (status, `Retry-After`, the body's error code) and given as
  *   `WorkItemsProblem`s: 401 marks the source Needs sign-in (as other OAuth sources), 503 `mcp_disabled`, 403
  *   `legal_not_accepted` with the web app's address, 429 with its `Retry-After` in seconds. A tool error
@@ -30,6 +31,7 @@ import {
   type SpecsMcpToolName,
   type SpecsMcpToolOutput,
 } from '@nexgile/platform-client/mcp-tools'
+import { parseAnswer } from '@nexgile/platform-client/newer-answers'
 
 /** A connection is closed after this long without a call. */
 export const SPECS_CONNECTION_IDLE_MS = 5 * 60_000
@@ -253,14 +255,14 @@ export class SpecsMcpClient {
     }
     if (result.isError) {
       this.deps.onCall?.(name, false)
-      const parsed = SpecsMcpToolError.safeParse(result.structuredContent)
+      const parsed = parseAnswer(SpecsMcpToolError, result.structuredContent)
       const toolError = parsed.success
         ? parsed.data
         : { code: 'unavailable', message: result.content?.find(part => part.type === 'text')?.text?.slice(0, 1000) ?? 'The tool failed.' }
       this.log('info', `${workspace.id} ${name}: ${toolError.code}`)
       throw new SpecsMcpError({ code: 'tool', toolCode: toolError.code, message: toolError.message, ...('details' in toolError && toolError.details ? { details: toolError.details } : {}) })
     }
-    const output = definition.output.safeParse(result.structuredContent)
+    const output = parseAnswer(definition.output, result.structuredContent)
     if (!output.success) {
       this.deps.onCall?.(name, false)
       this.log('warn', `${workspace.id} ${name}: the answer does not match HND-01's schema`)

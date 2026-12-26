@@ -166,11 +166,12 @@ async function defaultCallbackServer(): Promise<CloudCallbackServer> {
   return createCallbackServer({ appType: 'electron', callbackPaths: ['/callback'] })
 }
 
-/** `whoami` over the Specs MCP endpoint, parsed with HND-01's schema. */
-async function defaultWhoami(address: string, accessToken: string): Promise<CloudProfile> {
-  const [{ CraftMcpClient }, { SPECS_MCP_TOOLS }] = await Promise.all([
+/** `whoami` over the Specs MCP endpoint, parsed with HND-01's schema; a field of a newer cloud is left out. */
+export async function defaultWhoami(address: string, accessToken: string): Promise<CloudProfile> {
+  const [{ CraftMcpClient }, { SPECS_MCP_TOOLS }, { parseAnswer }] = await Promise.all([
     import('@nexgile/shared/mcp'),
     import('@nexgile/platform-client/mcp-tools'),
+    import('@nexgile/platform-client/newer-answers'),
   ])
   // The SDK words a refused token its own way: the status is read where the answer arrives
   let refused = false
@@ -183,8 +184,10 @@ async function defaultWhoami(address: string, accessToken: string): Promise<Clou
   try {
     const result = await client.callTool('whoami', {}, { timeoutMs: 15_000 }) as { structuredContent?: unknown; isError?: boolean }
     if (result.isError) throw new CloudOAuthError('Nexgile Cloud refused to say who is signed in')
-    const parsed = SPECS_MCP_TOOLS.whoami.output.parse(result.structuredContent)
-    return { email: parsed.user.email, name: parsed.user.name, organisations: parsed.organisations.map(o => ({ id: o.id, slug: o.slug, name: o.name })) }
+    const parsed = parseAnswer(SPECS_MCP_TOOLS.whoami.output, result.structuredContent)
+    if (!parsed.success) throw parsed.error
+    const { user, organisations } = parsed.data
+    return { email: user.email, name: user.name, organisations: organisations.map(o => ({ id: o.id, slug: o.slug, name: o.name })) }
   } catch (error) {
     if (refused) throw new CloudTokenRefusedError()
     throw error
