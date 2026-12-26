@@ -100,8 +100,29 @@ export async function listChecks(tx: OrgTx, projectId: string, limit: number, cu
   return { rows, nextCursor }
 }
 
+export type SuggestionsToReview = NonNullable<z.input<typeof DriftCheck>['toReview']>
+
+/**
+ * The suggestions of these checks that nobody has decided yet (#1732), by check: how many, and the first document with one,
+ * in a spec's own order. `counts.suggestions` is what the check made, and stays that after a person accepted them.
+ */
+export async function suggestionsToReview(tx: OrgTx, projectId: string, rows: readonly Pick<DriftCheckRow, 'id' | 'counts'>[]): Promise<Map<string, SuggestionsToReview>> {
+  const ids = rows.filter((r) => (r.counts?.suggestions ?? 0) > 0).map((r) => r.id)
+  if (ids.length === 0) return new Map()
+  const found = await tx.named('drift.suggestions_to_review')<SuggestionsToReview & { id: string }>`
+    select distinct on (s.source_ref->>'driftCheckId') s.source_ref->>'driftCheckId' as id, sp.slug as "specSlug", d.kind as document,
+      count(*) over (partition by s.source_ref->>'driftCheckId')::int as count
+    from spec_suggestions s
+    join spec_documents d on d.org_id = s.org_id and d.id = s.document_id and d.deleted_at is null
+    join specs sp on sp.org_id = d.org_id and sp.id = d.spec_id and sp.deleted_at is null
+    where s.org_id = ${tx.orgId} and s.project_id = ${projectId} and s.status = 'pending' and s.source = 'automation'
+      and s.source_ref->>'driftCheckId' = any(${ids}::text[])
+    order by s.source_ref->>'driftCheckId', array_position(array['requirements', 'bugfix', 'design', 'tasks'], d.kind), s.created_at, s.id`
+  return new Map(found.map(({ id, count, specSlug, document }) => [id, { count, specSlug, document }]))
+}
+
 /** A row as the list and Retry answer it (only GitHub has a check run: a status has no page of its own). */
-export function checkJson(row: DriftCheckRow, githubWebUrl: string): z.input<typeof DriftCheck> {
+export function checkJson(row: DriftCheckRow, githubWebUrl: string, toReview: SuggestionsToReview | null = null): z.input<typeof DriftCheck> {
   const web = githubWebUrl.replace(/\/+$/, '')
   const github = row.provider === 'github'
   return {
@@ -113,6 +134,7 @@ export function checkJson(row: DriftCheckRow, githubWebUrl: string): z.input<typ
     conclusion: row.conclusion,
     reason: row.status === 'stale' ? row.githubError : row.reason,
     counts: row.counts,
+    toReview,
     checkRunUrl: row.checkRunId && github ? `${web}/${row.fullName}/runs/${row.checkRunId}` : null,
     jobId: row.jobId,
     retryable: row.status === 'stale',

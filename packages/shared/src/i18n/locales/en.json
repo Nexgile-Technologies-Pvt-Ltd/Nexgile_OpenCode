@@ -14348,6 +14348,8 @@
   "specs.drift.counts.notAddressed_other": "{{count}} not addressed",
   "specs.drift.counts.partial_one": "{{count}} partly matches",
   "specs.drift.counts.partial_other": "{{count}} partly match",
+  "specs.drift.counts.suggestionsDecided_one": "{{count}} suggestion, decided",
+  "specs.drift.counts.suggestionsDecided_other": "{{count}} suggestions, all decided",
   "specs.drift.counts.suggestions_one": "{{count}} suggestion to review",
   "specs.drift.counts.suggestions_other": "{{count}} suggestions to review",
   "specs.drift.counts.uncovered_one": "{{count}} changed file no document covers",

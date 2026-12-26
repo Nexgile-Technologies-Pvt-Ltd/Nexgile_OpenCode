@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test'
 import type { DriftCheck, DriftSettings } from '@nexgile/platform-client'
 import { DriftSettingsView, type DriftSettingsViewProps } from '../DriftSettings'
 import { countsWords, driftFilterOf, linkedCheckOf, pullRequestLabel, reasonWords, safeGitHubUrl, shortSha, stateTone, stateWords } from '../model'
+import { driftSuggestionsPath } from '../../paths'
 import { en, render, textOf } from '../../__tests__/fixtures'
 
 const NOW = Date.parse('2026-12-03T12:00:00.000Z')
@@ -42,7 +43,7 @@ const SETTINGS: DriftSettings = {
 }
 
 function props(overrides: Partial<DriftSettingsViewProps> = {}): DriftSettingsViewProps {
-  return { settings: SETTINGS, checks: [check()], hasMore: false, canManage: true, now: NOW, onChange: () => undefined, onRetry: () => undefined, onMore: () => undefined, ...overrides }
+  return { settings: SETTINGS, checks: [check()], hasMore: false, canManage: true, now: NOW, onChange: () => undefined, onRetry: () => undefined, onMore: () => undefined, reviewHref: (id, to) => driftSuggestionsPath('acme-dev', 'NEX', id, to), ...overrides }
 }
 
 describe('the words of a check', () => {
@@ -104,6 +105,20 @@ describe('the words of a check', () => {
       '1 change no item covers',
     ])
     expect(countsWords(null)).toBeNull()
+  })
+
+  test('#1732: suggestions that wait lead to the document, with only this check\'s; once decided the row says so', () => {
+    const waiting = check({ toReview: { count: 1, specSlug: 'safer-lockout', document: 'requirements' } })
+    const html = render(<DriftSettingsView {...props({ checks: [waiting] })} />)
+    expect(textOf(html)).toContain('1 of 2 items match · 1 differs · 1 suggestion to review')
+    expect(html).toContain(`href="/o/acme-dev/specs/NEX/s/safer-lockout/requirements?drift=${waiting.id}"`)
+    const decided = render(<DriftSettingsView {...props({ checks: [check({ toReview: null })] })} />)
+    expect(textOf(decided)).toContain('1 differs · 2 suggestions, all decided')
+    expect(decided).not.toContain('data-drift-review')
+    // an answer that does not say what waits keeps the check's own number
+    const older = render(<DriftSettingsView {...props()} />)
+    expect(textOf(older)).toContain('2 suggestions to review')
+    expect(older).not.toContain('data-drift-review')
   })
 
   test('SYNC-6: the changed files no document covers come last, only when there are some (older checks have no count)', () => {

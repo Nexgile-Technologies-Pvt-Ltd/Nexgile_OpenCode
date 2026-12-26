@@ -92,6 +92,8 @@ export const DriftCheck = z.strictObject({
   /** Why nothing was compared, or why the row is stale (`hourly_limit`, `github_access_lost`, `could_not_run:timeout` …). */
   reason: z.string().max(80).nullable(),
   counts: DriftCounts.nullable(),
+  /** Its suggestions that nobody has decided yet, and the first document that has one; null when none waits. */
+  toReview: z.strictObject({ count: z.number().int().min(1), specSlug: z.string().max(200), document: z.string().max(40) }).nullable().optional(),
   /** The check run on GitHub, once GitHub answered its creation. */
   checkRunUrl: z.string().max(2048).nullable(),
   /** The agent job that read the pull request. */

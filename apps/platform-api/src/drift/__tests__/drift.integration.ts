@@ -19,6 +19,7 @@
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createDb, createJobQueue, type JobQueue } from '@nexgile/db'
+import type { DriftCheck } from '@nexgile/platform-client'
 import type { SpecAgentJobRequest, SpecAgentJobResult } from '@nexgile/spec-model'
 import { startFakeGitHub, type FakeGitHub } from '../../../../../infra/dev/fake-github/server.ts'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from '../../../test/helpers/fake-runner-calls.ts'
@@ -946,6 +947,15 @@ describe('the agent job and its verdict (M2)', () => {
     expect(summary).not.toContain('Requirement 1')
     expect(summary).not.toContain('three sign-ins')
     expect((await agentJob(row!.jobId!)).result.verdict.specUpdates).toEqual([{ document: 'requirements', heading: 'Requirement 1: Lockout', reason: 'The code locks after three failures', suggestions: made.length }])
+    // #1732: the project's list says how many wait and where; a check without a suggestion says none
+    const listed = async () => {
+      const items: DriftCheck[] = (await w.call(P.viewer, 'GET', `${org()}/spec-projects/${project.nex}/drift/checks?limit=50`)).body.items
+      return { check: items.find((i) => i.id === row!.id), others: items.filter((i) => !i.counts?.suggestions) }
+    }
+    const waiting = await listed()
+    expect(waiting.check!.toReview).toEqual({ count: made.length, specSlug: lockout.slug, document: 'requirements' })
+    expect(waiting.others.length).toBeGreaterThan(0)
+    expect(waiting.others.every((i) => i.toReview === null)).toBe(true)
     // a person accepts: then the document says it
     for (const s of made) {
       const res = await api.call(P.owner, 'POST', `${org()}/suggestions/${s.id}/accept`, {})
@@ -954,6 +964,10 @@ describe('the agent job and its verdict (M2)', () => {
     const deadline = Date.now() + 5_000
     while (!(await docMarkdown(lockout.requirementsId)).includes('three sign-ins fail') && Date.now() < deadline) await Bun.sleep(50)
     expect(await docMarkdown(lockout.requirementsId)).toContain('WHEN three sign-ins fail THEN the system SHALL lock the account for 15 minutes')
+    // and the list no longer sends anybody there; what the check found stays
+    const decided = await listed()
+    expect(decided.check!.toReview).toBeNull()
+    expect(decided.check!.counts!.suggestions).toBe(made.length)
   })
 
   test('LNG-3: a spec in German: the prompt says so, and the update of a section becomes a suggestion that keeps its ids and its front matter', async () => {

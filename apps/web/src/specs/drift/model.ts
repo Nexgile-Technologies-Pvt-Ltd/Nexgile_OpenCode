@@ -104,14 +104,19 @@ export function stateTone(check: Pick<DriftCheck, 'status' | 'conclusion' | 'rea
   return 'muted'
 }
 
+/** The words of the suggestions that wait; the row makes them a link to the document. */
+export const SUGGESTIONS_TO_REVIEW = 'specs.drift.counts.suggestions'
+
 /** "2 of 3 items match", then the other counts that are not zero; null before a verdict. */
-export function countsWords(counts: DriftCounts | null): Words[] | null {
+export function countsWords(counts: DriftCounts | null, toReview?: DriftCheck['toReview']): Words[] | null {
   if (!counts) return null
   const out: Words[] = [{ key: 'specs.drift.counts.matches', values: { matches: counts.matches, count: counts.items } }]
   if (counts.partial > 0) out.push({ key: 'specs.drift.counts.partial', values: { count: counts.partial } })
   if (counts.differs > 0) out.push({ key: 'specs.drift.counts.differs', values: { count: counts.differs } })
   if (counts.notAddressed > 0) out.push({ key: 'specs.drift.counts.notAddressed', values: { count: counts.notAddressed } })
-  if (counts.suggestions > 0) out.push({ key: 'specs.drift.counts.suggestions', values: { count: counts.suggestions } })
+  // those that still wait (the row links them); an answer without `toReview` knows only how many the check made
+  if (toReview) out.push({ key: SUGGESTIONS_TO_REVIEW, values: { count: toReview.count } })
+  else if (counts.suggestions > 0) out.push({ key: toReview === null ? 'specs.drift.counts.suggestionsDecided' : SUGGESTIONS_TO_REVIEW, values: { count: counts.suggestions } })
   if (counts.unexpected > 0) out.push({ key: 'specs.drift.counts.unexpected', values: { count: counts.unexpected } })
   // SYNC-6: changed files no document's code link covers (information only)
   if (counts.uncovered !== undefined && counts.uncovered > 0) out.push({ key: 'specs.drift.counts.uncovered', values: { count: counts.uncovered } })

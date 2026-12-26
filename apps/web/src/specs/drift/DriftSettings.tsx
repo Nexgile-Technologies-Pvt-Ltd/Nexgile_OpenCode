@@ -2,8 +2,8 @@
  * The "Drift checks" tab of a project's settings (SAG-06 step 7, `docs/specs/drift-checks.md`): the four settings
  * (check linked pull requests; the conclusion when the code and the spec differ; the pull request comment, with what it
  * sends to GitHub; pull requests from forks), who drift checks are attributed to, and the project's recent checks
- * (pull request, head commit, result or the reason nothing was compared, the counts, the check run on GitHub, and
- * Retry for a check whose GitHub writes failed). RPO-8's notices about new code stand between the two
+ * (pull request, head commit, result or the reason nothing was compared, the counts with a link to the suggestions that
+ * wait, the check run on GitHub, and Retry for a check whose GitHub writes failed). RPO-8's notices about new code stand between the two
  * (NewCodeNotices.tsx). A check run's or GitLab commit status's "Details" link
  * (`?check=<id>`) marks its check (`aria-current`) and scrolls to it.
  *
@@ -11,19 +11,20 @@
  * (shown read-only otherwise). A setting saves when it is changed and goes back if the save fails; saving makes the
  * person the one drift checks are attributed to, which the tab says before they change anything.
  */
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { DriftCheck, DriftSettings as DriftSettingsAnswer, DriftSettingValues, SpecProjectDetail } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
-import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
+import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { driftSuggestionsPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { NewCodeNotices } from './NewCodeNotices'
-import { countsWords, linkedCheckOf, pullRequestLabel, reasonWords, RETRY_LABEL_KEYS, safeGitHubUrl, shortSha, stateTone, stateWords } from './model'
+import { countsWords, linkedCheckOf, pullRequestLabel, reasonWords, RETRY_LABEL_KEYS, safeGitHubUrl, shortSha, stateTone, stateWords, SUGGESTIONS_TO_REVIEW } from './model'
 
 const CONCLUSION_OPTIONS = [
   { value: 'neutral', key: 'specs.drift.settings.conclusion_neutral' },
@@ -46,6 +47,8 @@ export interface DriftSettingsViewProps {
   /** The check whose Retry was just accepted. */
   retried?: string | null
   problem?: SpecsProblem | null
+  /** The page with the suggestions of a check that wait for a decision. */
+  reviewHref(driftCheckId: string, toReview: NonNullable<DriftCheck['toReview']>): string
   onChange(change: Partial<DriftSettingValues>): void
   onRetry(driftCheckId: string): void
   onMore(): void
@@ -84,7 +87,7 @@ const TONES = {
   muted: 'border-border text-foreground/70',
 } as const
 
-function CheckRow({ check, canManage, busy, retried, linked, now, locale, onRetry }: { check: DriftCheck; canManage: boolean; busy: boolean; retried: boolean; linked: boolean; now: number; locale: string; onRetry(id: string): void }) {
+function CheckRow({ check, canManage, busy, retried, linked, now, locale, reviewHref, onRetry }: { check: DriftCheck; canManage: boolean; busy: boolean; retried: boolean; linked: boolean; now: number; locale: string; onRetry(id: string): void } & Pick<DriftSettingsViewProps, 'reviewHref'>) {
   const { t } = useTranslation()
   const row = useRef<HTMLLIElement>(null)
   // the check a "Details" link named: brought into view once, when the list shows it
@@ -93,7 +96,7 @@ function CheckRow({ check, canManage, busy, retried, linked, now, locale, onRetr
   }, [linked])
   const state = stateWords(check)
   const reason = reasonWords(check.reason, check.repository.provider)
-  const counts = countsWords(check.counts)
+  const counts = countsWords(check.counts, check.toReview)
   const prUrl = safeGitHubUrl(check.pullRequest.url)
   const runUrl = safeGitHubUrl(check.checkRunUrl)
   const pr = pullRequestLabel(check)
@@ -142,7 +145,18 @@ function CheckRow({ check, canManage, busy, retried, linked, now, locale, onRetr
       )}
       {counts && (
         <p className="text-foreground/70" data-drift-counts="">
-          {counts.map(w => t(w.key, w.values)).join(' · ')}
+          {counts.map((w, i) => (
+            <Fragment key={w.key}>
+              {i > 0 && ' · '}
+              {w.key === SUGGESTIONS_TO_REVIEW && check.toReview ? (
+                <ShellLink href={reviewHref(check.id, check.toReview)} className="text-foreground underline underline-offset-2" data-drift-review="">
+                  {t(w.key, w.values)}
+                </ShellLink>
+              ) : (
+                t(w.key, w.values)
+              )}
+            </Fragment>
+          ))}
         </p>
       )}
       {retried && <p role="status" className="text-foreground/70" data-drift-retried="">{t('specs.drift.list.retried')}</p>}
@@ -150,7 +164,7 @@ function CheckRow({ check, canManage, busy, retried, linked, now, locale, onRetr
   )
 }
 
-export function DriftSettingsView({ settings, checks, hasMore, canManage, now, busy = false, linked = null, retried = null, problem = null, onChange, onRetry, onMore, children }: DriftSettingsViewProps) {
+export function DriftSettingsView({ settings, checks, hasMore, canManage, now, busy = false, linked = null, retried = null, problem = null, reviewHref, onChange, onRetry, onMore, children }: DriftSettingsViewProps) {
   const { t, i18n } = useTranslation()
   const uid = useId()
   const locale = i18n.language || 'en'
@@ -233,7 +247,7 @@ export function DriftSettingsView({ settings, checks, hasMore, canManage, now, b
         ) : (
           <ul className="flex flex-col gap-2" data-drift-list="">
             {checks.map(check => (
-              <CheckRow key={check.id} check={check} canManage={canManage} busy={busy} retried={retried === check.id} linked={linked === check.id} now={now} locale={locale} onRetry={onRetry} />
+              <CheckRow key={check.id} check={check} canManage={canManage} busy={busy} retried={retried === check.id} linked={linked === check.id} now={now} locale={locale} reviewHref={reviewHref} onRetry={onRetry} />
             ))}
           </ul>
         )}
@@ -300,6 +314,7 @@ export function DriftSettings({ org, project, client, onNotAllowed }: { org: Cur
       linked={linked}
       retried={retried}
       problem={problem}
+      reviewHref={(driftCheckId, toReview) => driftSuggestionsPath(org.slug, project.key, driftCheckId, toReview)}
       onChange={change => void run(async () => {
         // shown at once; the answer (or the old settings after a failure) is what the server holds
         setState({ ...ready, settings: { ...ready.settings, ...change } })

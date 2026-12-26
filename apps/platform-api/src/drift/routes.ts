@@ -23,7 +23,7 @@ import { specsCheckOf, specsResolver } from '../specs/authz.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, traceProject } from '../specs/http.ts'
 import { wantsHostComment } from './comment.ts'
 import { enqueueGitHubWrite } from './github-writes.ts'
-import { checkJson, readCheck, listChecks, type DriftCheckRow } from './store.ts'
+import { checkJson, readCheck, listChecks, suggestionsToReview, type DriftCheckRow } from './store.ts'
 import { driftSettingsJson, readDriftSettings, responsibleOf } from './settings.ts'
 
 /** Step 12's route rules. */
@@ -55,7 +55,10 @@ async function settingsOrNotFound(tx: OrgTx, projectId: string, forUpdate = fals
 }
 
 export function driftHandlers(deps: AppDeps): Handlers<typeof SPECS_DRIFT_ROUTES> {
-  const json = (row: DriftCheckRow): z.input<typeof DriftCheck> => checkJson(row, githubWebUrl(deps))
+  const json = async (tx: OrgTx, projectId: string, rows: DriftCheckRow[]): Promise<z.input<typeof DriftCheck>[]> => {
+    const waiting = await suggestionsToReview(tx, projectId, rows)
+    return rows.map((row) => checkJson(row, githubWebUrl(deps), waiting.get(row.id) ?? null))
+  }
   const check = specsCheckOf(deps)
   return {
     'specs.drift.settings': {
@@ -112,7 +115,7 @@ export function driftHandlers(deps: AppDeps): Handlers<typeof SPECS_DRIFT_ROUTES
         const { tx } = orgScope(ctx)
         await settingsOrNotFound(tx, params.projectId)
         const page = await listChecks(tx, params.projectId, query.limit, query.cursor)
-        return { items: page.rows.map(json), nextCursor: page.nextCursor }
+        return { items: await json(tx, params.projectId, page.rows), nextCursor: page.nextCursor }
       },
     },
 
@@ -147,7 +150,7 @@ export function driftHandlers(deps: AppDeps): Handlers<typeof SPECS_DRIFT_ROUTES
           meta: actor.meta,
         })
         ctx.log.info('A drift check is written to GitHub again', { event: 'specs.drift.retry_requested', drift_check_id: row.id })
-        return { check: json((await readCheck(tx, row.id))!) }
+        return { check: (await json(tx, row.projectId, [(await readCheck(tx, row.id))!]))[0]! }
       },
     },
   }

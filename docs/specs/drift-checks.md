@@ -259,6 +259,10 @@ compared, what was found (for example "1 of 2 items match · 1 differs · 2 sugg
 check run on GitHub. The **Details** link of a check run or of a GitLab commit status opens this tab with that check
 marked and scrolled into view (`…/settings/drift-checks?check=<id>`).
 
+While suggestions of a check wait for a decision, "2 suggestions to review" is their number and a link: it opens the
+first document that has one, with only this check's suggestions, as **Review the suggested spec changes** does on
+GitHub. When every one was accepted or rejected, the row says "2 suggestions, all decided".
+
 When GitHub refused or did not answer the check's updates four times, the row says **GitHub not updated**: GitHub
 still shows the check as it last was. **Retry** (Admins and Owners) sends the updates again. When GitHub refused
 access, check the App's installation first (organisation settings, Git). A GitLab merge request reads

@@ -769,6 +769,10 @@ export function specPath(orgSlug: string, key: string, specSlug: string, documen
   return documentKind && threadId ? `${base}?thread=${enc(threadId)}` : base
 }
 
+/** The suggestions of one drift check, and only those, in the first document that has one (the Suggestions tab reads `?drift=`). */
+export const driftSuggestionsPath = (orgSlug: string, key: string, driftCheckId: string, toReview: { specSlug: string; document: string }): string =>
+  `${specPath(orgSlug, key, toReview.specSlug)}/${enc(toReview.document)}?drift=${enc(driftCheckId)}`
+
 /**
  * DSI-1: an API contract of a spec, by its document's id, with a comment thread open (SPC-05's `?thread=`) or on one
  * of its views when given. The id and not the file name: what serves the web app answers an address that ends in
