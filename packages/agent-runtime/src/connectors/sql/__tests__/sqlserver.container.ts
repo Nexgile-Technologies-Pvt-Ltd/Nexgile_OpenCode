@@ -13,6 +13,7 @@ import { ATTACKS } from './attacks.ts'
 import { expectFoundAgain, type TableOfAType } from './found-again.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { startProxy } from './proxy.ts'
+import { expectReadsLikeAList, madeRows } from './random-reads.ts'
 import { openSqlServerShop, type SqlServerShop } from './sqlserver-world.ts'
 import { expectSameTables, expectToldBefore, TEXTS } from './told-before.ts'
 import { BY_ID, callOf, rows } from './world.ts'
@@ -73,6 +74,12 @@ describe('SQL Server', () => {
   const read = (...call: Parameters<typeof callOf>): Promise<ToolOutcome> => shop.connector.read(callOf(...call))
   const table = (more: JsonObject): JsonObject => ({ table: 'shop.orders', columns: { id: 'order_no' }, order: [{ column: 'order_no', direction: 'up' }], limit: 10, ...more })
   const where = async (column: string, is: string, value?: unknown, input: JsonObject = {}, connection = 'warehouse') => idsOf(await read(table({ where: [{ column, is, ...(value !== undefined && { value: value as string }) }] }), input, { connection }))
+
+  test('any conditions, orders, limits and names of fields give what a plain list gives', async () => {
+    const { rows: made, values } = madeRows(1)
+    await shop.run(`create table shop.made (id int, n int, net decimal(10, 2), c0 varchar(10), c1 nvarchar(10), yes bit, day date, at datetimeoffset); insert into shop.made values ${values}; grant select on shop.made to ${shop.reader}`)
+    await expectReadsLikeAList(shop.connector, 'shop.made', made, Array.from({ length: 300 }, (_, seed) => seed))
+  }, 60_000)
 
   test('a table that a read finds is there for the look, by whatever name, and one that it does not find is not', async () => {
     const own = await openSqlServerShop(server)

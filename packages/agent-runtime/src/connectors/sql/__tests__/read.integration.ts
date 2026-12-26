@@ -5,6 +5,7 @@ import { SqlSettingsSchema, createSqlConnector } from '../index.ts'
 import { openPostgres } from '../postgres.ts'
 import { ATTACKS } from './attacks.ts'
 import { startProxy } from './proxy.ts'
+import { expectReadsLikeAList, madeRows } from './random-reads.ts'
 import { BY_ID, ROWS, SECRET, callOf, openShop, rows, type Shop } from './world.ts'
 
 let shop: Shop
@@ -96,6 +97,20 @@ describe('a table with its columns', () => {
     const any = await read({ table: 'shop.orders', columns: { id: 'order_no' }, limit: 2 })
     expect(any).toMatchObject({ kind: 'done', more: true, notes: [expect.stringContaining('names no order')] })
   })
+
+  test('a field with the name of another column does not change the order', async () => {
+    const crossed = (more: JsonObject = {}) => table({ columns: { id: 'order_no', price: 'lines', lines: 'price' }, order: [{ column: 'lines', direction: 'down' }], limit: 1, ...more })
+    expect(await read(crossed(), {}, NATURAL)).toMatchObject({ output: [{ id: 'r-3', price: 7, lines: null }], more: true })
+    expect(idsOf(await read(crossed({ limit: 3, order: [{ column: 'price', direction: 'up' }, { column: 'price', direction: 'down' }] }), {}, NATURAL))).toEqual(['r-2', 'r-1', 'r-3'])
+  })
+
+  test('any conditions, orders, limits and names of fields give what a plain list gives', async () => {
+    const { rows: made, values } = madeRows(1, (text) => `(${text} = 1)`)
+    await shop.admin.query(`
+      create table shop.made (id int, n int, net numeric(10, 2), c0 text, c1 text, yes boolean, day date, at timestamptz); grant select on shop.made to ${shop.reader};
+      insert into shop.made select id, n, net, c0, c1, yes, day::date, at::timestamptz from (values ${values}) v(id, n, net, c0, c1, yes, day, at)`)
+    await expectReadsLikeAList(shop.connector, 'shop.made', made, Array.from({ length: 300 }, (_, seed) => seed))
+  }, 30_000)
 
   test('0 rows is an answer; one row for an output that is an object, and several are an error', async () => {
     const one: Partial<ToolCall> = { outputSchema: { type: 'object', properties: { id: text }, required: ['id'] } }

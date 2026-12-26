@@ -78,8 +78,8 @@ export function postgresText(question: Question, limit: number): { text: string;
     `select ${columns.map(([field, column]) => `${quoted(column)} as ${quoted(field)}`).join(', ')}`,
     `from ${table.map(quoted).join('.')}`,
     ...(conditions.length > 0 ? [`where ${conditions.join(' and ')}`] : []),
-    // an empty value stands at the end in both directions
-    ...(order.length > 0 ? [`order by ${order.map(({ column, down }) => `${quoted(column)} ${down ? 'desc' : 'asc'} nulls last`).join(', ')}`] : []),
+    // Alone, a name means the field of the answer that has it, which can come from another column. An empty value stands at the end in both directions
+    ...(order.length > 0 ? [`order by ${order.map(({ column, down }) => `${quoted(table.at(-1)!)}.${quoted(column)} ${down ? 'desc' : 'asc'} nulls last`).join(', ')}`] : []),
     `limit ${limit + 1}`,
   ]
   return { text: text.join(' '), values }

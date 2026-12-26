@@ -69,9 +69,11 @@ export function questionOf(operation: Operation, { input, forPerson }: Pick<Tool
     if (value === '') throw refused('bad_input', `${what} is empty. Ask for empty columns with "is_empty".`)
     return { column, is, value }
   })
+  // the second time, a column sorts nothing any more, and SQL Server refuses it
+  const order = (operation.order ?? []).filter(({ column }, at, all) => all.findIndex((one) => one.column === column) === at).map(({ column, direction }) => ({ column, down: direction === 'down' }))
   if (typeof operation.person === 'object') where.push({ column: operation.person.column, is: 'equals', value: scalar(person!.id, 'The person') })
   return {
-    question: { kind: 'table', table: tableParts(operation.table), columns: Object.entries(operation.columns), where, order: (operation.order ?? []).map(({ column, direction }) => ({ column, down: direction === 'down' })) },
+    question: { kind: 'table', table: tableParts(operation.table), columns: Object.entries(operation.columns), where, order },
     person,
     limit,
   }

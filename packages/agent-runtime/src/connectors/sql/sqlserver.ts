@@ -66,7 +66,7 @@ export function tableText({ table, columns, where, order }: Extract<Question, { 
   const values = new Values()
   const typeOf = (column: string): string => baseOf(described.get(column)!.type)
   /** The column in a form that can be compared. */
-  const own = (column: string): string => (AS_TEXT.has(typeOf(column)) ? `cast(${quoted(column)} as nvarchar(max))` : quoted(column))
+  const own = (column: string, name = quoted(column)): string => (AS_TEXT.has(typeOf(column)) ? `cast(${name} as nvarchar(max))` : name)
   const isText = (column: string): boolean => kindOf(typeOf(column)) === 'text' && typeOf(column) !== 'uniqueidentifier'
 
   const wrong = (column: string, what: string) => refused('bad_input', `The value for "${column}" does not fit: the column holds ${what}.`)
@@ -178,12 +178,16 @@ export function tableText({ table, columns, where, order }: Extract<Question, { 
     const value = kindOf(type) === 'binary' ? `case when ${quoted(column)} is null then null else 1 end` : type === 'sql_variant' ? `cast(${quoted(column)} as nvarchar(4000))` : own(column)
     return `${value} as c${index}`
   })
+  /** Alone, a name such as "c0" would mean the column of the answer. An empty value stands at the end in both directions. */
+  const orderOf = (column: string, down: boolean): string => {
+    const name = `${quoted(table.at(-1)!)}.${quoted(column)}`
+    return `${described.get(column)!.canBeEmpty ? `case when ${name} is null then 1 else 0 end, ` : ''}${own(column, name)} ${down ? 'desc' : 'asc'}`
+  }
   const text = [
     `select top (${limit + 1}) ${selected.join(', ')}`,
     `from ${table.map(quoted).join('.')}`,
     ...(where.length > 0 ? [`where ${where.map(conditionOf).join(' and ')}`] : []),
-    // an empty value stands at the end in both directions
-    ...(order.length > 0 ? [`order by ${order.map(({ column, down }) => `${described.get(column)!.canBeEmpty ? `case when ${quoted(column)} is null then 1 else 0 end, ` : ''}${own(column)} ${down ? 'desc' : 'asc'}`).join(', ')}`] : []),
+    ...(order.length > 0 ? [`order by ${order.map(({ column, down }) => orderOf(column, down)).join(', ')}`] : []),
   ]
   return { text: text.join(' '), values: values.all, declared: values.declared }
 }

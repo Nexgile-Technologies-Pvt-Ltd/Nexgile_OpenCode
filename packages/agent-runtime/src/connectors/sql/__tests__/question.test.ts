@@ -50,7 +50,7 @@ describe('a table', () => {
 
   test('its order, and names with quotes', () => {
     expect(sql({ table: 'a."b.c"."d""e"', columns: { id: 'x"y' }, order: [{ column: 'x"y', direction: 'up' }, { column: 'n', direction: 'down' }], limit: 1 }).text).toBe(
-      'select "x""y" as "id" from "a"."b.c"."d""e" order by "x""y" asc nulls last, "n" desc nulls last limit 2',
+      'select "x""y" as "id" from "a"."b.c"."d""e" order by "d""e"."x""y" asc nulls last, "d""e"."n" desc nulls last limit 2',
     )
   })
 
