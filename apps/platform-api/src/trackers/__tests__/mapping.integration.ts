@@ -113,7 +113,8 @@ describe('the first proposal', () => {
     const t = await laden()
     const v = await view(t.id)
     expect(to(v)).toMatchObject({ Epic: 'feature', Anforderung: 'story', Fehler: 'bug', Aufgabe: 'task', Unteraufgabe: 'task', Offen: 'backlog', 'In Arbeit': 'in_progress', Erledigt: 'done' })
-    expect(v).toMatchObject({ savedAt: null, notChangedSince: null, groupBy: 'epic', sets: [], canManage: true, tracker: { id: t.id, projectId: project, key: 'LADEN', name: 'Laden', state: 'active', tickets: 7 } })
+    // #1714: the page's Import with the agent names the address, and wrote "SHOP ()" without it
+    expect(v).toMatchObject({ savedAt: null, notChangedSince: null, groupBy: 'epic', sets: [], canManage: true, tracker: { id: t.id, projectId: project, key: 'LADEN', name: 'Laden', address: cloud.address, state: 'active', tickets: 7 } })
     expect([...v.types, ...v.statuses, ...v.resolutions].some((x) => x.decided)).toBe(false)
     expect(Object.fromEntries([...v.types, ...v.statuses].filter((x) => x.tickets > 0).map((x) => [x.name, x.tickets]))).toEqual({ Epic: 1, Anforderung: 3, Fehler: 1, Aufgabe: 1, Unteraufgabe: 1, Offen: 3, 'In Arbeit': 2, Erledigt: 2 })
     expect(v.resolutions).toEqual([{ name: 'Duplikat', tickets: 1, dropped: true, decided: false }, { name: 'Fertig', tickets: 1, dropped: false, decided: false }])

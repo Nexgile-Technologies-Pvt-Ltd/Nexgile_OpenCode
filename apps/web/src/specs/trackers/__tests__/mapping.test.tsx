@@ -17,7 +17,7 @@ const m = (key: string, values?: Record<string, unknown>) => en(`specs.trackers.
 
 const view = (over: Partial<TrackerMappingView> = {}): TrackerMappingView =>
   TrackerMappingView.parse({
-    tracker: { id: id(1), projectId: PROJECT_ID, kind: 'jira_cloud', key: 'SHOP', name: 'Shop', state: 'active', tickets: 1240 },
+    tracker: { id: id(1), projectId: PROJECT_ID, kind: 'jira_cloud', key: 'SHOP', name: 'Shop', address: 'https://alpine.atlassian.net', state: 'active', tickets: 1240 },
     ready: null,
     savedAt: null,
     types: [
@@ -190,7 +190,7 @@ describe('the form', () => {
 })
 
 describe('Import with the agent', () => {
-  const button = (role: SpecsRole, tickets = 1) => render(<ImportButton orgId={ORG_ID} project={{ id: PROJECT_ID, allowed: ALLOWED[role] }} tracker={{ kind: 'jira_cloud', key: 'SHOP', name: 'Shop', tickets }} />)
+  const button = (role: SpecsRole, tickets = 1) => render(<ImportButton orgId={ORG_ID} project={{ id: PROJECT_ID, allowed: ALLOWED[role] }} tracker={{ ...view().tracker, tickets }} />)
 
   test('for people who may create work items, once tickets are copied', () => {
     expect((Object.keys(ALLOWED) as SpecsRole[]).filter((role) => button(role) !== '').sort()).toEqual((Object.keys(ALLOWED) as SpecsRole[]).filter((role) => ALLOWED[role].includes('workItem.write')).sort())
