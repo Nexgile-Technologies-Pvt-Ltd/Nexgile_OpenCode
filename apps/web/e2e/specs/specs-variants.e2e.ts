@@ -403,7 +403,7 @@ test('a number becomes a value, the value is changed, and in Suggesting it is a 
     await rule.locator('[data-variant-rule-save]').click()
     await expect(rule).toHaveCount(0)
     // its marks came back from the server
-    await expect(editorContent(eddie).getByText('Variants: not CH')).toBeVisible()
+    await expect(editorContent(eddie).locator('li', { hasText: 'SHALL send a receipt' }).getByText('Variants: not CH')).toBeVisible()
     expect(await storedMarkdown(team, documentId)).toBe(before)
     const { items } = await clientOf(team).call('specs.suggestions.list', { params: { orgId: team.orgId, documentId }, query: { status: 'pending' } })
     expect(items.map((s) => [s.source, s.afterText.trim()])).toEqual([['person', 'Variants: not CH']])
