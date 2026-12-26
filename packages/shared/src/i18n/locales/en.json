@@ -7666,6 +7666,7 @@
   "sourceControl.moreActions": "More actions",
   "sourceControl.noChanges": "No changes",
   "sourceControl.noFolder": "This session has no folder. Choose one in the composer to see its changes.",
+  "sourceControl.noIdentity": "Git does not know who you are yet, and each commit carries a name and an address. Run these two lines in a terminal, then try again: git config --global user.name \"Your Name\" and git config --global user.email \"you@example.com\"",
   "sourceControl.notARepo": "This folder is not a git repository.",
   "sourceControl.nothingToPush": "Everything was pushed already",
   "sourceControl.openFile": "Open {{file}}",

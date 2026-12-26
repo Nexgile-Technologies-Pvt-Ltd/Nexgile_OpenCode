@@ -1,0 +1,12 @@
+/**
+ * The errors of git that a person meets before they did anything wrong, as an i18n key. Git writes them over several
+ * lines for a terminal: in a notice they run into one another and lose their end, which says what to do. Null for every
+ * other error: git's own words are shown.
+ */
+export function gitErrorKey(message: string): string | null {
+  // A machine on which nobody told git a name and an address yet; git says it in one of these ways
+  if (/please tell me who you are|identity unknown|unable to auto-detect email address|empty ident name|no (?:name|email) was given and auto-detection is disabled/i.test(message)) {
+    return 'sourceControl.noIdentity'
+  }
+  return null
+}

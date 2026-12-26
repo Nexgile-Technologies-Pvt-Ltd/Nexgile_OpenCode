@@ -70,6 +70,7 @@ import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { isEditorTextFile } from '@/components/workbench/editor-files'
 import { branchNameParts, CREATE_BRANCH_VALUE, currentFirst, rankBranchRow } from './branch-match'
+import { keepDrafts, keptDrafts, withDraft } from './commit-drafts'
 import { commitHintKey } from './commit-hint'
 import { sameSidesKey } from './same-sides'
 import { choiceName, repositoryChoices, shownFolder, useSourceControl, type RepositoriesInside } from './use-source-control'
@@ -159,10 +160,11 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
   const { result, busy, refresh, run } = useSourceControl(dir, (folder, repositories) => {
     setInside(known => ((known[folder] ?? []).join('\n') === repositories.join('\n') ? known : { ...known, [folder]: repositories }))
   })
-  const [message, setMessage] = React.useState('')
-  const pick = (folder: string) => {
-    setPicked(folder)
-    setMessage('')
+  const [drafts, setDrafts] = React.useState(keptDrafts)
+  React.useEffect(() => keepDrafts(drafts), [drafts])
+  const message = (dir && drafts[dir]) || ''
+  const setMessage = (next: string | ((now: string) => string)) => {
+    if (dir) setDrafts(now => withDraft(now, dir, next))
   }
   const [discardTarget, setDiscardTarget] = React.useState<DiscardTarget | null>(null)
   const [diff, setDiff] = React.useState<OpenDiff | null>(null)
@@ -308,7 +310,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
             </DropdownMenuTrigger>
             <StyledDropdownMenuContent align="start" minWidth="min-w-52">
               {choices.map(folder => (
-                <StyledDropdownMenuItem key={folder} onClick={() => pick(folder)} title={folder}>
+                <StyledDropdownMenuItem key={folder} onClick={() => setPicked(folder)} title={folder}>
                   <Folder />
                   <span className="flex-1 truncate">{choiceName(folder, roots)}</span>
                   {folder === dir && <Check />}
@@ -331,7 +333,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
           <p>{t('sourceControl.pickRepository')}</p>
           <div className="mt-3 flex w-full flex-col items-stretch gap-1.5">
             {result.repositories.map(folder => (
-              <Button key={folder} variant="secondary" className="min-w-0 justify-start gap-2" title={folder} onClick={() => pick(folder)}>
+              <Button key={folder} variant="secondary" className="min-w-0 justify-start gap-2" title={folder} onClick={() => setPicked(folder)}>
                 <GitBranch className="size-4 shrink-0 text-secondary" aria-hidden="true" />
                 <span className="truncate">{choiceName(folder, roots)}</span>
               </Button>

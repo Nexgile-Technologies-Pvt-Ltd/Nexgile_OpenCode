@@ -5,8 +5,10 @@
  */
 
 import * as React from 'react'
+import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import type { SourceControlStatusResult } from '@nexgile/shared/protocol'
+import { gitErrorKey } from './git-error'
 
 /** How often the status refreshes while the pane is visible and the window focused */
 export const STATUS_POLL_MS = 3_000
@@ -55,6 +57,7 @@ export function choiceName(choice: string, folders: readonly string[]): string {
 }
 
 export function useSourceControl(dir: string | undefined, onRepositoriesInside?: (folder: string, repositories: readonly string[]) => void): UseSourceControl {
+  const { t } = useTranslation()
   const [result, setResult] = React.useState<SourceControlStatusResult | null>(null)
   const [busy, setBusy] = React.useState<SourceControlOperation | null>(null)
   const dirRef = React.useRef(dir)
@@ -110,14 +113,18 @@ export function useSourceControl(dir: string | undefined, onRepositoriesInside?:
     try {
       return await task()
     } catch (error) {
-      toast.error(errorMessage(error))
+      const message = errorMessage(error)
+      const key = gitErrorKey(message)
+      // two commands to copy or type: they stay longer than a line that is only read
+      if (key) toast.error(t(key), { duration: 30_000 })
+      else toast.error(message)
       return undefined
     } finally {
       busyRef.current = null
       setBusy(null)
       await refresh()
     }
-  }, [refresh])
+  }, [refresh, t])
 
   return { result, busy, refresh, run }
 }
