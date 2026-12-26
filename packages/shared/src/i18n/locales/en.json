@@ -7480,6 +7480,7 @@
   "skillsMarketplace.detail.warningsTitle": "Warnings",
   "skillsMarketplace.empty": "No skills to show.",
   "skillsMarketplace.errors.cached": "{{name}}: showing the list saved last time",
+  "skillsMarketplace.errors.cachedWhy": "{{name}}: {{error}}. Showing the list saved last time",
   "skillsMarketplace.errors.conflict": "A skill with this name already exists there and was not installed from the marketplace.",
   "skillsMarketplace.errors.degraded": "Some sources are not answering ({{sources}}). The others are listed.",
   "skillsMarketplace.errors.dismiss": "Dismiss",

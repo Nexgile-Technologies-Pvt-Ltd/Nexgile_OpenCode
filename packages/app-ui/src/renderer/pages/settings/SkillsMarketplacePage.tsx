@@ -44,6 +44,7 @@ import { SCOPE_LABEL_KEYS, SkillDetailView, SkillsErrorNotice } from './SkillDet
 import { INSTALL_SCOPE_LABEL_KEYS, InstallBadges, SkillInstallActions, type SkillOp, type SkillOpOptions, type SkillOpStatus } from './SkillInstallActions'
 import { SkillScanProgressLine, newScanRequestId } from './SkillScanCard'
 import { SkillsPolicyBanner, useSkillsPolicy } from './SkillsPolicyBanner'
+import { skillsSourceProblemText } from './skills-source-problem-text'
 import { SOURCE_NAMES, type MarketplaceSkillInstallScope } from '@nexgile/shared/skills/marketplace/types'
 import type {
   MarketplaceInstallScope,
@@ -384,7 +385,7 @@ function StatusBanner({ page, offline, onRetry, retrying }: { page: MarketplaceP
             <EgressRefusedNotice refused={refused} className="mt-0.5 flex flex-col gap-0.5" />
             {failed.length > 0 && (
               <p className="mt-0.5 text-caption text-tertiary">
-                {failed.filter(s => s.fromCache || !notAllowed.includes(s)).map(s => s.fromCache ? t('skillsMarketplace.errors.cached', { name: s.name }) : `${s.name}: ${s.error ?? ''}`).join(' · ')}
+                {failed.filter(s => s.fromCache || !notAllowed.includes(s)).map(s => skillsSourceProblemText(s, t, notAllowed.includes(s))).join(' · ')}
               </p>
             )}
           </div>
