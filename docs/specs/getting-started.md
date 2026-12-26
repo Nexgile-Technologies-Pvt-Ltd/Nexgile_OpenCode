@@ -118,7 +118,7 @@ activity it shows these things.
 
   | Step | Checked when | Its link |
   | --- | --- | --- |
-  | **Add knowledge** | The project has a knowledge file or note that is processing or ready ([knowledge](knowledge.md)). A file still uploading, one that failed or was refused, and the organisation's own files do not count. | **Open Knowledge** |
+  | **Add knowledge** | The project has a knowledge file or note that is processing or ready ([knowledge](knowledge.md)). Files that a connected source shares with the project count too. A file still uploading, one that failed or was refused, and the organisation's own uploads do not count. | **Open Knowledge** |
   | **Connect a repository** | A repository is connected. | **Open the Repositories settings** (owners and admins; others read that a project admin connects one) |
   | **Write the first feature** | Among the 20 newest specs, one has requirements (or a bug report) with no template placeholder such as `<trigger>` left and a line of its own beyond the starter text; or a spec's requirements (or bug report) are approved; or the agent's **Get started** workflow finished. | **Start a spec**, which opens **New spec** |
   | **Create work items** | The project has a work item. | **Open Work items** |
