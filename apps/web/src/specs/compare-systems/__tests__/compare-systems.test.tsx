@@ -213,6 +213,11 @@ describe('a comparison', () => {
     expect(view({ systems: two }).match(/data-compare-take-out/g)).toHaveLength(2)
     expect(view({ systems: [system(SHOP, 'Orders', 10), system(TILL, 'Sales orders', 20), system({ id: id(3), key: 'OLD', name: 'Old' }, 'Orders', 30)] }).match(/data-compare-take-out/g)).toHaveLength(3)
   })
+  test('a feature whose document states no rules says what to do', () => {
+    const text = textOf(view({ systems: [system(SHOP, 'Orders', 10, { rules: 0 }), system(TILL, 'Sales orders', 20)] }))
+    expect(text).toContain(en('specs.compareSystems.one.noRules'))
+    expect(text).not.toContain('0 rules')
+  })
   test('a feature that came later says so; rules that are in no row are listed with their system', () => {
     const html = view({ systems: [system(SHOP, 'Orders', 10), system(TILL, 'Sales orders', 20, { isCompared: false, rules: 1 })], left: [{ projectId: TILL.id, id: id(7), documentId: id(20), ref: 'REQ-T-001', text: 'New.' }], moreLeft: 2 })
     expect(textOf(html)).toContain(`1 rule · ${en('specs.compareSystems.one.later')}`)

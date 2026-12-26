@@ -11717,6 +11717,7 @@
   "specs.compareSystems.one.heading": "What is compared",
   "specs.compareSystems.one.later": "Added after the last comparison",
   "specs.compareSystems.one.loading": "Loading the comparison…",
+  "specs.compareSystems.one.noRules": "Its document states no rules yet: open it to write them or to accept a suggested text",
   "specs.compareSystems.one.rules_one": "{{number}} rule",
   "specs.compareSystems.one.rules_other": "{{number}} rules",
   "specs.compareSystems.one.running": "The agent is comparing the rules. This takes a few minutes. You can leave this page: the table stays here.",

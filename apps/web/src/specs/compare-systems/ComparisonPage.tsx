@@ -54,7 +54,7 @@ export function ComparisonView({ orgId, orgSlug, comparison: c, busy, onCompare,
             s.features.map((f) => (
               <li key={f.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1" data-compared-feature={f.title}>
                 <FeatureOf orgSlug={orgSlug} project={s.project} feature={f} />
-                <span className="text-foreground/70">{t('specs.compareSystems.one.rules', n(f.rules))}{c.comparedAt && !f.isCompared && ` · ${t('specs.compareSystems.one.later')}`}</span>
+                <span className="text-foreground/70">{f.rules === 0 ? t('specs.compareSystems.one.noRules') : t('specs.compareSystems.one.rules', n(f.rules))}{c.comparedAt && !f.isCompared && ` · ${t('specs.compareSystems.one.later')}`}</span>
                 {c.mayChange && !running && mayTake(s.project.id) && <SecondaryButton disabled={busy} onClick={once(() => onTakeOut(f))} aria-label={t('specs.compareSystems.one.takeOutOf', { feature: f.title, project: s.project.name })} data-compare-take-out="">{t('specs.compareSystems.one.takeOut')}</SecondaryButton>}
               </li>
             )),
