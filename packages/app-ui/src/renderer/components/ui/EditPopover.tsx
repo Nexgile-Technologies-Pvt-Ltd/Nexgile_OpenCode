@@ -785,8 +785,8 @@ export function EditPopover({
   const workspace = useActiveWorkspace()
 
   // Build placeholder: for inline execution use rotating array, otherwise build descriptive string
-  // overridePlaceholder allows contexts like add-source/add-skill to say "add" instead of "change"
-  const placeholder = inlineExecution
+  // overridePlaceholder allows contexts like add-source/add-skill to say "add" instead of "change", here and above the input
+  const placeholder = inlineExecution && !overridePlaceholder
     ? COMPACT_PLACEHOLDER_KEYS.map(key => t(key))
     : (() => {
         const basePlaceholder = overridePlaceholder ?? t("editPopover.describePlaceholder")
@@ -1118,6 +1118,7 @@ export function EditPopover({
                   compactMode={true}
                   placeholder={placeholder}
                   emptyStateLabel={displayLabel || context.label}
+                  emptyStateQuestion={overridePlaceholder}
                 />
               </div>
             </div>
