@@ -70,6 +70,8 @@ describe('propose_merge', () => {
     expect(rows[1].alike.map((x: { features: Array<{ title: string }> }) => x.features[0]!.title)).toEqual(['Cash desk'])
     // what a document says never closes the tag
     expect(said(seen).split('</untrusted_merge>')).toHaveLength(2)
+    // the person pressed a button for this: an answer that only asks whether to propose would leave the page empty
+    expect(said(seen).split('\n')[0]).toContain('do not ask first')
 
     const desk = await m.row(s.merge, 'Cash desk')
     const told = await m.asAgent(s.merge.projectId, 'editor', { rows: [{ row: s.row.id, difference: DIFFERENCE, rules: [s.ruleA, s.ruleB] }, { row: rows[1].row, same: desk.id }] })

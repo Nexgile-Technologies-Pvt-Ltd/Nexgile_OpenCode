@@ -65,12 +65,12 @@ export const proposeMergeTool = defineSpecsTool('propose_merge', async (deps, in
   const products = l.sides.map((s) => ({ side: s.side, name: s.plan.oldProjectName }))
   const feature = (f: ShownFeature) => [
     `  - ${f.side.toUpperCase()}: ${oneLine(f.title)}`,
-    ...(f.rules.length === 0 ? ['    - (no rules)'] : f.rules.map((r) => `    - ${r.ref ? `${r.ref} ` : ''}(${r.rule}): ${r.text}${r.code ? ` [${r.code}]` : ''}`)),
+    ...(f.rules.length === 0 ? ['    - (no rule under Requirements or Behaviour and rules: read the document before you say what it states)'] : f.rules.map((r) => `    - ${r.ref ? `${r.ref} ` : ''}(${r.rule}): ${r.text}${r.code ? ` [${r.code}]` : ''}`)),
     ...(f.more > 0 ? [`    - and ${f.more} more rules`] : []),
   ]
   const text = page
     ? [
-        page.rows.length === 0 ? `Nothing is left to compare. The person answers and chooses here: ${url}` : `${page.rows.length} rows to look at; ${page.left} after them.`,
+        page.rows.length === 0 ? `Nothing is left to compare. The person answers and chooses here: ${url}` : `${page.rows.length} ${page.rows.length === 1 ? 'row' : 'rows'} to look at; ${page.left} after. A row of one product that reads like no other is not listed. Propose with rows in this answer and do not ask first, because it waits on the page until a person accepts it: the difference of a row that several products have, or the row that is the same feature. Leave out a row that has neither.`,
         `<untrusted_merge name="${untrustedAttr(l.merge.name)}" products="${untrustedAttr(products.map((p) => `${p.side.toUpperCase()}: ${p.name}`).join('; '))}">`,
         ...page.rows
           .flatMap((r) => [`- ${oneLine(r.name)} (row ${r.row})`, ...r.features.flatMap(feature), ...r.alike.flatMap((a) => [`  - reads like it (row ${a.row}):`, ...a.features.flatMap(feature).map((line) => `  ${line}`)])])
