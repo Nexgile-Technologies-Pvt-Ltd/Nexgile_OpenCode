@@ -34,6 +34,14 @@ describe('a question', () => {
     expect(html).toContain('>Since May.</textarea>')
     expect(textOf(html)).toEndWith('Send I do not know Keep my answer')
   })
+  // #1112: the field took the first 4,000 characters of a pasted text and dropped the rest without a word
+  test('an answer that is too long is kept whole, and the page says so', () => {
+    const html = card({ before: { option: null, text: 'x'.repeat(4_001) } })
+    expect(html).toContain(`>${'x'.repeat(4_001)}</textarea>`)
+    expect(html).not.toContain('maxLength')
+    expect(textOf(html)).toContain('This is longer than 4000 characters. Shorten it.')
+    expect(textOf(card({ before: { option: null, text: 'x'.repeat(4_000) } }))).not.toContain('Shorten it')
+  })
   test('the last one is every interview\'s', () => {
     expect(textOf(card({ question: question(1, { kind: 'last', question: 'x' }) }))).toStartWith('What did we not ask? Something about this work that somebody new would have to know.')
   })

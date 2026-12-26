@@ -9,7 +9,7 @@ Nexgile runs none of your models. You run them with your own program, and import
 
 ## The section "AI behaviour"
 
-**AI behaviour** is in the toolbar of a spec's requirements. The window shows what the section says about twelve things, and what
+**AI behaviour** is in the menu **Insert** in the toolbar of a spec's requirements. The window shows what the section says about twelve things, and what
 is still open:
 
 | It says | For example |

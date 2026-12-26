@@ -54,6 +54,8 @@ export function QuestionCard({ question, before = null, busy, focus, onSend, onL
   const [asking, setAsking] = useState(false)
   const [knows, setKnows] = useState('')
   const [missing, setMissing] = useState(false)
+  // an answer that was written elsewhere and pasted is never cut without a word
+  const tooLong = answer.text.trim().length > EXPERT_INTERVIEW_LIMITS.answerChars
   const change = (next: Typed) => {
     setAnswer(next)
     keepTyped(question.id, next)
@@ -72,6 +74,7 @@ export function QuestionCard({ question, before = null, busy, focus, onSend, onL
       field.current?.focus()
       return
     }
+    if (tooLong) return field.current?.focus()
     onSend({ answer: 'said', option: answer.option, text: answer.text })
   }
   const { options, context, example, feature, rule } = question
@@ -103,8 +106,8 @@ export function QuestionCard({ question, before = null, busy, focus, onSend, onL
           )}
           <div className="flex min-w-0 flex-col gap-1.5">
             <label htmlFor={`${id}-text`} className="text-label-sm font-medium">{t(options.length > 0 ? 'specs.expertInterviews.card.more' : 'specs.expertInterviews.card.answer')}</label>
-            <textarea ref={field} id={`${id}-text`} rows={4} dir="auto" maxLength={EXPERT_INTERVIEW_LIMITS.answerChars} value={answer.text} disabled={busy} aria-invalid={missing || undefined} aria-describedby={missing ? `${id}-missing` : undefined} onChange={(event) => change({ ...answer, text: event.target.value })} className={AREA} data-expert-text="" />
-            {missing && <p id={`${id}-missing`} role="alert" className="text-label-sm text-destructive" data-expert-missing="">{t('specs.expertInterviews.card.missing')}</p>}
+            <textarea ref={field} id={`${id}-text`} rows={4} dir="auto" value={answer.text} disabled={busy} aria-invalid={missing || tooLong || undefined} aria-describedby={missing || tooLong ? `${id}-missing` : undefined} onChange={(event) => change({ ...answer, text: event.target.value })} className={AREA} data-expert-text="" />
+            {(missing || tooLong) && <p id={`${id}-missing`} role="alert" className="text-label-sm text-destructive" data-expert-missing="">{tooLong ? t('specs.questionSets.form.tooLong', { max: EXPERT_INTERVIEW_LIMITS.answerChars }) : t('specs.expertInterviews.card.missing')}</p>}
           </div>
         </>
       )}
