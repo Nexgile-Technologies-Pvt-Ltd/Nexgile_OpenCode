@@ -5,24 +5,24 @@
 The product tested with [cortexproject/cortex](https://github.com/cortexproject/cortex) at `75d4776aaea2` (Go), which replaces
 [ganglia/monitor-core](https://github.com/ganglia/monitor-core) (C, Python). How it is done: [README](../README.md).
 
-104 pages pass, 45 were repaired, 0 are blocked, 25 are not checked yet.
+108 pages pass, 50 were repaired, 0 are blocked, 16 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
 | Accounts, organisations, roles and sign-in | 16 of 16 | 149 of 149 | 12 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 295 of 313 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 38 of 40 | 297 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings (in depth) | 13 of 13 | 59 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 137 of 140 | 10 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 120 of 124 | 133 of 152 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 139 of 140 | 10 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 122 of 124 | 138 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 95 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 173 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 108 of 110 | 10 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 110 of 110 | 10 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
-| Several projects and products: programmes, requests, forks, variants, places, goals | 0 of 9 | 9 of 86 | 0 of 0 |
+| Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 46 of 122 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 109 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -221,6 +221,20 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | [cloud/database-export](../../../../docs/cloud/database-export.md) | pass | PostgreSQL script on a schema with an Arabic and umlaut name, a table called host <b>, a trigger, a check and a view: definitions only, no row value in the file; imported as database/dev18_oldmon. Earlier: a second version, a compressed file, a cut file and one of another kind refused in words. Oracle, SQL Server, Db2 and MySQL scripts were not run here (no such server) |
 | [cloud/platform-exports](../../../../docs/cloud/platform-exports.md) | pass | ServiceNow, SAP tables and Salesforce of hello-world: the agent named the mandatory field, the tolerances 50 EUR/5 % and 10 EUR, the limits 10,000 and 2,500 with their codes, the ABAP class that reads them and both API versions of the script with their files: 6 of 6 right when compared |
 
+## Several projects and products: programmes, requests, forks, variants, places, goals
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [specs/programmes](../../../../docs/specs/programmes.md) | pass | A programme of five projects: numbers published and kept back, two projects taken out, one release named by each project, not frozen while one is not ready and then all frozen in one go, left-out project, CSV file, weekly page written, a sentence without a number refused, sent, read-only, deleted; Owner and Viewer. |
+| [specs/project-requests](../../../../docs/specs/project-requests.md) | pass | Settings on and off, asked with a past day and a foreign work item (refused), accepted later than needed with the warning, date changed, delivered, opened again, refused with a reason after a yes, withdrawn, a circle refused, notices without the content; Admin, Editor and Viewer. |
+| [specs/merge-products](../../../../docs/specs/merge-products.md) | fixed (`c5f56d245`) | Three products (LW2, LW, OM) and two products side by side in CFT. The same product twice refused; rows of the same name joined; wrong numbers refused at the field; a name with markup; a contract's clause named before dropping; a reason required; one row, several rows, join, split, take the choice back, rename, the new product's tree, add with open rows needing a tick, parity lists filled (8 of 8 rules kept, 3 drops wait for a second person), delete. The agent's comparison was right but for one statement: it called a document without recognised rules empty. Repaired: asked to propose a merge it only described the differences. Not checked: more than 100 rows, a person who may not read one product. |
+| [specs/product-forks](../../../../docs/specs/product-forks.md) | fixed (`7a4788a04`) | A customer's copy of the warnings service (five retries instead of three tries, quiet below 1,000 series, a duty phone, one package renamed, tests taken out) compared with the product: 3 commits behind and 21 of its own, both right; renamed package counted as the same; table with and without linked features; evidence with lines on both sides; the agent read 3 cells, 3 of 3 differences right and the renamed imports rightly called the same, stopped and started again, cost 0.0074 dollars; suggested for the variant, waiting, accepted; empty and long names; the dialog says what changing the product deletes; a person outside the project gets 404. Defect: with no rule under Requirements yet, the second rule only the fork has was refused as suggested already, and a second section named Requirements was made. Not checked: a fork on another Git host, an import without history. |
+| [specs/variants](../../../../docs/specs/variants.md) | fixed (`a6c792e1a`) | Two groups of variants; codes and lists right and wrong, the same code twice, a value for one customer, only for and not for, an unknown code and a missing value in the checks, shown for one and for two at once, downloaded for one, a used variant removed only after a question; the agent brought a customer's copy together: 3 of 3 differences right. Defects: a backslash showed before the marks after a line break, and a sentence about a missing value ended in two full stops. |
+| [specs/places](../../../../docs/specs/places.md) | pass | Word for the places, the same name twice refused, 300 sites and no more, states set for a column, a row, a group and with the keyboard, a day in the future refused, undo, latest changes, rename, delete, groups, file with and without names, a feature and the search for one place, a transition step for one site taken over, taken back and left, the agent asked for two sites; Editor and Viewer. |
+| [specs/areas](../../../../docs/specs/areas.md) | fixed (`b93935d2c`) | A part of the project for one person as Viewer, Commenter and Editor: sees, searches and is told about that part only, other addresses answer 404; given, changed and removed while the page was open. Defect: a feature that left the part stayed in the open list until the page was loaded again. |
+| [specs/shared-requirements](../../../../docs/specs/shared-requirements.md) | fixed (`71288ec4c`) | Shared from an approved document and from a draft, found and filtered, inserted twice in one project and once in another with ids of their own, already used is said, the text changed: its document says something else, version 2 published with a note, suggested in the other project, different on purpose needs a reason, withdrawn and kept. Defect: with the caret in the acceptance criteria the menu did not find the requirement. Not checked: a person who cannot open the project the requirement comes from. |
+| [specs/goals](../../../../docs/specs/goals.md) | pass | Three goals written in the product document; the agent proposed 2 links, both right, and left the third requirement alone; one accepted, one chosen by hand; a goal reworded and one removed: 3 requirements to decide with before and after; kept for a goal, to be changed, dropped (goes to not now), taken back, decided again; a reason with markup; work only for a dropped requirement offered to cancel and cancelled, work that also serves another one stays; a viewer decides nothing. Not checked: more than 200 requirements. |
+
 ## Test cases, test runs and bugs; plans, limits, operation of the cloud
 
 | Page | Result | What was checked |
@@ -238,6 +252,7 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | Route or channel | Why |
 | --- | --- |
 | `ai.hostedModel.put` | Nexgile's own model is not configured on a local stack: called as owner it answers 404 'not offered to this organisation', as admin, editor and viewer 403, as a guest 404, and the page shows no switch. |
+| `artifacts:publishClaude` | Needs a person's Claude account, which this test must not use; the button is offered only with one connected. Real accounts belong to issue 1104. |
 | `auth:showDeleteSessionConfirmation` | The web page asks this question in its own window: only the desktop app sends the call to its shell |
 | `browser-pane:click` | No screen calls it: a person's clicks and keys go through browser-pane:input, and the agent's go through its own browser tool inside the runner. Both were used on the test page and on Cortex's pages. |
 | `browser-pane:evaluate` | No screen calls it: a person's clicks and keys go through browser-pane:input, and the agent's go through its own browser tool inside the runner. Both were used on the test page and on Cortex's pages. |
@@ -251,22 +266,50 @@ The product tested with [cortexproject/cortex](https://github.com/cortexproject/
 | `chatgpt:startOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: the page does not offer it and the runner refuses it for the owner with NOT_OFFERED_IN_CLOUD. |
 | `cloud-workspace:untrust-repository` | No screen of the workspace app sends it: taking trust back in Settings goes through trust:remove |
 | `copilot:startOAuth` | Signing in with a ChatGPT or Copilot subscription is not offered in a cloud workspace: the page does not offer it and the runner refuses it for the owner with NOT_OFFERED_IN_CLOUD. |
+| `export:printHtmlToPdf` | A call from the server part to the desktop's own window for a PDF; a cloud workspace makes its PDF in the runner's Chromium (tested). The desktop suite E15 prints with it. |
 | `file:openDialog` | The web app answers it itself with the browser's own file chooser and uploads the files; it was used with 'Add files' and with a page's file card, and no message reaches the runner. |
 | `git:createWorktree` | No screen calls it; a thread's own working copy is made by the runner when the thread starts |
 | `git:listRepos` | No screen of the workspace app or of the web app calls it; the repositories of a workspace come from the platform |
+| `hooks:retryMigration` | Offered only after a move of hooks from an older version of the app failed; a workspace made with this version has none. The move and its retry have unit tests. |
+| `labels:create` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
+| `labels:delete` | AppShell has a handler for it and no menu is bound to it: labels are changed through Edit in Settings, Labels, which asks the agent (tested). |
+| `mcpConfig:install` | Opened by a link nexgilecode://mcp/install, which the operating system hands to the desktop app; a browser cannot. The desktop suite mcp-config.e2e.ts installs a server with such a link (run in part 12). |
+| `mcpConfig:marketplaceUpdate` | Offered only when the catalogue has a newer version of a server than the installed one; the servers installed in this test were the newest. |
+| `mcpConfig:previewInstall` | Opened by a link nexgilecode://mcp/install, which the operating system hands to the desktop app; a browser cannot. The desktop suite mcp-config.e2e.ts installs a server with such a link (run in part 12). |
+| `modes:rulesHasContent` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
 | `oauth:complete` | The desktop's way: in the cloud a sign-in ends at the service's own address (oauth:completeHosted), which was used with the fake sign-in of a tool server; no page asks for a pasted code. |
 | `onboarding:exchangeClaudeCode` | Second step of a sign-in that the cloud does not offer (onboarding:startClaudeOAuth is refused) |
 | `onboarding:startClaudeOAuth` | Not offered in the cloud: the form says that signing in with a Claude subscription is not available there, and the runner refuses the call |
+| `pages:create` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
+| `pages:getContent` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
+| `pages:getThumbnail` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
+| `pages:listGrants` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
+| `pages:publishClaudeArtifact` | Needs a person's Claude account, which this test must not use; the button is offered only with one connected. Real accounts belong to issue 1104. |
+| `pages:setContent` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
+| `plugins:get` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
+| `plugins:resolveInvocation` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
+| `plugins:validate` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
+| `rtk:setEnabled` | The switch is shown only on a machine that has the rtk program installed; neither the runner's image nor this machine has it. |
+| `settings:setHookModel` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
+| `settings:setModelChoice` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
 | `shell:openFile` | The web app answers Open itself with a download of the file; used from the editor and from chats. |
 | `shell:openUrl` | The web app opens the link in a new browser tab itself; used from chats and from the Browser panel's menu. |
 | `shell:showInFolder` | The web app answers it itself with the file's path and the buttons Copy path and Download. |
+| `skills:getFiles` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
+| `skills:marketplaceInstall` | The marketplace reads GitHub without an account, and GitHub's hourly limit for this machine's shared address was used up on each try (24 to 26 Dec); the page says so, with the time it resets, and offers a token. The desktop suite skills-marketplace.e2e.ts installs, updates and removes from a stand-in (run in part 12). |
+| `skills:marketplaceUninstall` | The marketplace reads GitHub without an account, and GitHub's hourly limit for this machine's shared address was used up on each try (24 to 26 Dec); the page says so, with the time it resets, and offers a token. The desktop suite skills-marketplace.e2e.ts installs, updates and removes from a stand-in (run in part 12). |
+| `skills:marketplaceUpdate` | The marketplace reads GitHub without an account, and GitHub's hourly limit for this machine's shared address was used up on each try (24 to 26 Dec); the page says so, with the time it resets, and offers a token. The desktop suite skills-marketplace.e2e.ts installs, updates and removes from a stand-in (run in part 12). |
 | `specs.codeRules.noteSeen` | The note shows only for a repository that was indexed before the release that began to leave out folders of generated code: a new organisation has none |
+| `specs.collab.socket` | A WebSocket: the recorder counts requests, and this one is an upgrade. Every document written by two people in this test went over it. |
 | `specs.demandLists.get` | No screen reads one list alone: the page of the lists reads them all (specs.demandLists.list) and picks one. The integration tests of demands read it as each kind of user. |
 | `specs.knowledge.document` | Only a note written before the release that gave notes a document of their own calls it: a new organisation has none. The refusal for a file (409) was checked |
 | `specs.knowledge.recording.delete` | Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); covered by the platform tests |
 | `specs.knowledge.recording.download` | Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); covered by the platform tests |
 | `specs.knowledge.speakers.list` | Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); covered by the platform tests |
 | `specs.knowledge.speakers.name` | Recordings need the image with the speech models, which the local stack does not run (flag specs.knowledge_recordings is off); covered by the platform tests |
+| `statuses:reorder` | AppShell has a handler that would call it, and no control in the web or the desktop app is bound to that handler (searched on 26 Dec). |
+| `tools:setBrowserToolEnabled` | No screen calls it: the client has a method for it, and no control in the web or the desktop app uses that method (searched on 26 Dec). The handler has its own unit tests or is called by the program itself. |
+| `views:save` | AppShell has a handler that would call it, and no control in the web or the desktop app is bound to that handler (searched on 26 Dec). |
 | `window:getMode` | The web app answers it itself: there is one window, the browser tab. |
 | `window:getWorkspace` | The web app answers it itself: the workspace is the one in the page's address. |
 | `workspaces.rpc` | The WebSocket of an open workspace: it carried every chat, terminal and file of this test, but a socket upgrade is not written as a request line, so the count stays 0. |
