@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 import { sessionMetaMapAtom } from '@/atoms/sessions'
 import { useAppShellContext } from '@/context/AppShellContext'
 import { useOpenTaskEditor } from '@/hooks/useOpenTaskEditor'
-import { runProgress } from '../kanban/subtask-run-state'
+import { runProgress, runResult } from '../kanban/subtask-run-state'
 import { taskBriefFromSpec, type TaskBriefContent } from './task-brief'
 
 function BriefSection({ label, children }: { label: string; children: React.ReactNode }) {
@@ -30,14 +30,16 @@ interface TaskBriefProps {
   starting?: boolean
   /** The task's run goes on: how far it is takes the place of Run (the server refuses a second run) */
   progress?: ReturnType<typeof runProgress>
+  /** What the last run came to, beside Run */
+  result?: ReturnType<typeof runResult>
   onRun?: () => void
   onEdit?: () => void
   onOpenUrl?: (url: string) => void
   onOpenFile?: FileOpenHandler
 }
 
-/** An unrun task's goal, acceptance criteria and subtasks, with Run and Edit. */
-export function TaskBrief({ brief, compact = false, starting = false, progress, onRun, onEdit, onOpenUrl, onOpenFile }: TaskBriefProps) {
+/** A task's goal, acceptance criteria and subtasks, with Run and Edit. */
+export function TaskBrief({ brief, compact = false, starting = false, progress, result, onRun, onEdit, onOpenUrl, onOpenFile }: TaskBriefProps) {
   const { t } = useTranslation()
   return (
     // The top padding clears the scroll area's 32px top fade together with the column's own,
@@ -81,6 +83,11 @@ export function TaskBrief({ brief, compact = false, starting = false, progress, 
               <Pencil />
               {t('tasks.editTask')}
             </Button>
+          )}
+          {result && !progress && !starting && (
+            <span role="status" className="text-label text-secondary" data-testid="task-brief-result">
+              {t('specs.tasks.progressLong', { done: result.done, count: result.total })}
+            </span>
           )}
         </div>
       )}
@@ -131,9 +138,10 @@ export function TaskBriefState({ workspaceId, sessionId, taskSlug, title, compac
   const sessions = useAtomValue(sessionMetaMapAtom)
   const { sessionStatuses } = useAppShellContext()
   const steps = loaded?.brief?.subtasks.length ?? 0
-  const progress = React.useMemo(() => {
+  const { progress, result } = React.useMemo(() => {
     const children = [...sessions.values()].filter(meta => meta.parentSessionId === sessionId)
-    return runProgress(children, new Map((sessionStatuses ?? []).map(status => [status.id, status])), steps)
+    const statuses = new Map((sessionStatuses ?? []).map(status => [status.id, status]))
+    return { progress: runProgress(children, statuses, steps), result: runResult(children, statuses, steps) }
   }, [sessions, sessionStatuses, sessionId, steps])
 
   // Same call as the board tile's Run: the runner refuses a second run of the same task, and
@@ -159,6 +167,7 @@ export function TaskBriefState({ workspaceId, sessionId, taskSlug, title, compac
       compact={compact}
       starting={starting}
       progress={progress}
+      result={result}
       onRun={handleRun}
       onEdit={handleEdit}
       onOpenUrl={onOpenUrl}

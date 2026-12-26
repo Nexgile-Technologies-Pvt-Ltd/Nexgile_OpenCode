@@ -34,3 +34,14 @@ export function runProgress(
   const all = Math.max(total, children.length)
   return { done, inProgress, queued: all - done - inProgress, total: all }
 }
+
+/** What the last run of a task came to, once none of its sub-sessions works any more; null before a first run. */
+export function runResult(
+  children: readonly SessionMeta[],
+  statusesById: Map<string, SessionStatus>,
+  total: number,
+): { done: number; total: number } | null {
+  const states = children.map(child => deriveRunState(child, statusesById))
+  if (states.includes('running') || !states.some(state => state !== 'pending')) return null
+  return { done: states.filter(state => state === 'done').length, total: Math.max(total, children.length) }
+}
