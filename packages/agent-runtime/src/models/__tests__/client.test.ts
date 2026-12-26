@@ -354,9 +354,12 @@ describe('stops', () => {
 
 describe('prices', () => {
   test('without a price: the highest cost is unknown, and a call has no cost instead of 0', async () => {
-    const { client } = makeClient(vendors, settingsOf(vendors, { main: { connection: 'chat', model: 'nobody-knows-this' } }))
+    const { client, notices } = makeClient(vendors, settingsOf(vendors, { main: { connection: 'chat', model: 'nobody-knows-this' } }))
     expect(await client.highestCost(request())).toEqual({ kind: 'price_unknown', model: { connection: 'chat', model: 'nobody-knows-this', version: null } })
     expect(((await client.call(request())) as Answered).costUsd).toBeNull()
+    // each agent has a limit for its money, so what works for it stands still: the operators hear of it once
+    await client.highestCost(request())
+    expect(notices).toEqual([{ areaId: request().areaId, code: 'no_price', about: { connection: 'chat', model: 'nobody-knows-this' }, message: expect.stringContaining('name no price for the model "nobody-knows-this" of the connection "chat"') }])
   })
 
   test('the highest cost asks nobody, and counts the reserve when it may answer', async () => {

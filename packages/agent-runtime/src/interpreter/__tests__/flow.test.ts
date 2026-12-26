@@ -1020,14 +1020,14 @@ describe('an agent whose model is away for hours', () => {
   const book = (id: string, more = '') => `{ id: ${id}, title: ${id}, kind: action, action: book-refund, with: { invoiceId: ${id}, amount: "1.00" }${more} }`
   const waits = { waitsForModels: true } as const
   /** The model reads an invoice first, and is away from its second answer on for so long. */
-  const awayFor = (minutes: number, clock: () => { now(): Date }, fails: 'no_connection' | 'not_allowed' = 'no_connection') => {
+  const awayFor = (minutes: number, clock: () => { now(): Date }, fails: 'no_connection' | 'not_allowed' | 'model_gone' = 'no_connection') => {
     let back: number | null = null
     return new ScriptedModel(({ messages }) => {
       if (messages.length === 1) return { calls: [{ name: 'get-invoice', input: { invoiceId: 'R-1' } }] }
       return clock().now().getTime() < (back ??= clock().now().getTime() + minutes * MINUTE) ? { fails } : '{"amount":"40.00","reason":"late"}'
     })
   }
-  const played = async (steps: string | AgentPackage, { minutes = 120, more, fails, start = waits as Partial<RunStart>, react }: { minutes?: number; more?: string; fails?: 'not_allowed'; start?: Partial<RunStart>; react?: (workflows: MemoryWorkflows) => Promise<boolean> } = {}) => {
+  const played = async (steps: string | AgentPackage, { minutes = 120, more, fails, start = waits as Partial<RunStart>, react }: { minutes?: number; more?: string; fails?: 'not_allowed' | 'model_gone'; start?: Partial<RunStart>; react?: (workflows: MemoryWorkflows) => Promise<boolean> } = {}) => {
     const models = awayFor(minutes, () => workflows.clock, fails)
     const workflows: MemoryWorkflows = new MemoryWorkflows(typeof steps === 'string' ? flow(steps, more) : steps, { gateway: bank(), models })
     const begun = workflows.clock.now().getTime()
@@ -1131,18 +1131,22 @@ describe('an agent whose model is away for hours', () => {
     expect(workflows.record.of(RUN, 'step.finished')[0]).toMatchObject({ result: 'failed', problem: { code: 'not_allowed' } })
   })
 
-  test('a step that failed at a refused key before steps waited for it has failed in this version too, and its run goes on where it was', async () => {
+  test.each([
+    ['not_allowed', 'nothing', '', 'failed'],
+    ['model_gone', 'a refused key and a missing role', ',"waitsForRepair":true', 'failed'],
+    ['not_allowed', 'a refused key and a missing role', ',"waitsForRepair":true', 'done'],
+  ] as const)('%s in a step that began when steps waited for %s: in this version it ends as it began, and its run goes on where it was', async (fails, _knew, saved, result) => {
     const question = `{ id: sure, title: Sure, kind: ask, to: role:finance-lead, question: What now?, form: [{ id: words, label: Words, kind: text }], deadline: 1d }`
     let isOlder = false
     const { run, workflows } = await played(`- ${letter()}`, {
-      fails: 'not_allowed',
+      fails,
       more: `deadline: 9d\non_failure: { steps: [${question}] }`,
       react: async (workflows) => {
         const { kept } = workflows.engine.store.runs.get(RUN)!
         const begin = kept.get('step:letter')
         if (!isOlder && begin) {
           isOlder = true
-          kept.set('step:letter', begin.replace(',"waitsForRepair":true', ''))
+          kept.set('step:letter', begin.replace(/,"waitsForRepair":\[[^\]]*\]/, saved))
           expect(kept.get('step:letter')).not.toBe(begin)
           workflows.restart()
           return true
@@ -1155,8 +1159,8 @@ describe('an agent whose model is away for hours', () => {
       },
     })
     expect(isOlder).toBe(true)
-    expect(run).toMatchObject({ result: 'failed', problem: { code: 'not_allowed' } })
-    expect(workflows.record.of(RUN, 'step.finished').map(({ step, result }) => [step, result])).toEqual([['letter', 'failed'], ['sure', 'done']])
+    expect(run).toMatchObject(result === 'done' ? { result } : { result, problem: { code: fails } })
+    expect(workflows.record.of(RUN, 'step.finished').map(({ step, result }) => [step, result])).toEqual([['letter', result], ...(result === 'done' ? [] : [['sure', 'done']])] as Array<[string, string]>)
   })
 
   test('the deadline of the run ends the wait', async () => {

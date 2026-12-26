@@ -4,7 +4,7 @@
  */
 import type { Json } from '../contracts/json.ts'
 import { toArea, type AreaRow } from './areas.ts'
-import { all, one, sqlOf, type AdminTx } from './internal.ts'
+import { all, one, partOf, sqlOf, type AdminTx } from './internal.ts'
 import type { ReceiverName } from './events.ts'
 import type { KeyRole } from './people.ts'
 import type { StopRow } from './stops.ts'
@@ -31,6 +31,12 @@ export async function closeArea(tx: AdminTx, areaId: string, at: Date): Promise<
 export async function listAreas(tx: AdminTx): Promise<AreaRow[]> {
   return (await sqlOf(tx)<Parameters<typeof toArea>[0]>`
     select id, name, time_zone as "timeZone", settings::text as settings, created_at as "createdAt", closed_at as "closedAt" from areas order by id`).map(toArea)
+}
+
+/** How many runs are not over, in each area that has some. */
+export async function openRunsByArea(tx: AdminTx): Promise<Map<string, number>> {
+  const rows = await sqlOf(tx)<{ area: string; count: number }>`select area_id as area, count(*)::int as count from runs where ended_at is null group by area_id`
+  return new Map(rows.map(({ area, count }) => [area, count]))
 }
 
 /** Where a run belongs. An id of a run is there once in all areas. */
@@ -521,7 +527,7 @@ export interface InstallationRow {
   known: string[]
   beat: number
   beatAt: Date
-  /** This life has left its mark once. */
+  /** This life has left its mark once; while it waits, its own one. */
   isMarked: boolean
   /** It began after a restore, and leaves no mark before somebody has opened an area. */
   waits: boolean
@@ -544,14 +550,21 @@ function toInstallation({ known, beat, otherLife, otherBeat, otherSince, otherMo
   return { ...row, known: JSON.parse(known) as string[], beat: Number(beat), other }
 }
 
+const installationColumns = (tx: AdminTx) => partOf(tx)`
+  life, known::text as known, beat::text as beat, beat_at as "beatAt", is_marked as "isMarked", waits,
+  other_life as "otherLife", other_beat::text as "otherBeat", other_since as "otherSince", other_moved_at as "otherMovedAt", other_looked_at as "otherLookedAt"`
+
+/** The installation as it is now. Null: no program has worked with this database yet. */
+export async function readInstallation(tx: AdminTx): Promise<InstallationRow | null> {
+  const [row] = await sqlOf(tx)<RawInstallation>`select ${installationColumns(tx)} from installation`
+  return row ? toInstallation(row) : null
+}
+
 /** Reads the installation, and holds it until the end of the transaction. A new database gets the life `life`. */
 export async function holdInstallation(tx: AdminTx, { life, at }: { life: string; at: Date }): Promise<InstallationRow> {
   const sql = sqlOf(tx)
   await sql`insert into installation (life, beat_at) values (${life}, ${at}) on conflict do nothing`
-  const [row] = await sql<RawInstallation>`
-    select life, known::text as known, beat::text as beat, beat_at as "beatAt", is_marked as "isMarked", waits,
-      other_life as "otherLife", other_beat::text as "otherBeat", other_since as "otherSince", other_moved_at as "otherMovedAt", other_looked_at as "otherLookedAt"
-    from installation for update`
+  const [row] = await sql<RawInstallation>`select ${installationColumns(tx)} from installation for update`
   return toInstallation(row!)
 }
 
@@ -560,6 +573,11 @@ export async function putInstallation(tx: AdminTx, { life, known, beat, beatAt, 
   await sqlOf(tx)`
     update installation set life = ${life}, known = ${JSON.stringify(known)}::text::jsonb, beat = ${beat}, beat_at = ${beatAt}, is_marked = ${isMarked}, waits = ${waits},
       other_life = ${other?.life ?? null}, other_beat = ${other?.beat ?? null}, other_since = ${other?.since ?? null}, other_moved_at = ${other?.movedAt ?? null}, other_looked_at = ${other?.lookedAt ?? null}`
+}
+
+/** The mark of this life is in the object store. From now on it is missed when it is gone. */
+export async function noteMarked(tx: AdminTx, { life, waits }: Pick<InstallationRow, 'life' | 'waits'>): Promise<void> {
+  await sqlOf(tx)`update installation set is_marked = true where life = ${life} and waits = ${waits} and not is_marked`
 }
 
 const RESTORED_AGAIN = 'server:restored-again'

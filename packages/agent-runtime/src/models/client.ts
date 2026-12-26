@@ -27,7 +27,7 @@ import { ownPrices, type ConnectionSettings, type ModelChoice, type ModelSetting
 /** Something that a person has to repair. The same one is told at most once an hour. */
 export interface ModelNotice {
   areaId: string
-  code: 'model_gone' | 'not_allowed' | 'not_set_up' | 'away'
+  code: 'model_gone' | 'not_allowed' | 'not_set_up' | 'no_price' | 'away'
   /** The connection and the model, or the role that has none. */
   about: { connection: string; model: string } | { role: string }
   message: string
@@ -101,7 +101,12 @@ export function createModelClient(parts: ModelClientParts): ModelClient {
   async function highestCost(request: ModelRequest): ReturnType<ModelClient['highestCost']> {
     const main = await chosenFor(request.areaId, request.role)
     if (!main) return { kind: 'cost', usd: '0' }
-    if (!main.prices) return { kind: 'price_unknown', model: nameOf(main, null) }
+    if (!main.prices) {
+      const about = placeOf(main)
+      // each agent has a limit for its money, so none can ask this model
+      await tell({ areaId: request.areaId, code: 'no_price', about, message: `The settings name no price for the model "${about.model}" of the connection "${about.connection}", so no agent with a limit for its money may ask it. For a model that costs nothing it is "0".` })
+      return { kind: 'price_unknown', model: nameOf(main, null) }
+    }
     const reserve = await reserveFor(request, main)
     const costs = [main, ...(reserve ? [reserve] : [])].map(one => highestCostOf(one.prices!, mostOf(request, one)))
     return { kind: 'cost', usd: costs.reduce((most, next) => (compare(next, most) > 0 ? next : most)) }

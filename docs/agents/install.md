@@ -250,6 +250,8 @@ kubectl logs --selector app.kubernetes.io/component=runtime
 | --- | --- | --- |
 | `helm install` ends with `agents-migrate failed` | The task that makes the tables could not. Its last words say the reason | `kubectl describe pod --selector app.kubernetes.io/component=migrate`. With a repaired file, run `helm upgrade --install` with the same options |
 | Words such as `runtime.yaml, line 23: areas.finance.timeZone …` | A setting is wrong. All wrong ones are named at once, and the pod is not tried again and again | Repair the file. To check it before: `docker run --rm --env-file <variables> -v "$PWD:/etc/nexgile-agents:ro" <image> check` |
+| "objects.s3: is not the object store of this database" | The bucket, container or `prefix` is another one than at the last start, or it was emptied | Name the one of before. [The other cases](restore.md#the-object-store-is-another-one) |
+| "areas.sales: is missing, and 3 of its runs are not over" | The new file does not name an area in which cases are open | Put the area back, or end its cases first ([what a changed file does](runtime.md#when-the-settings-change-while-cases-are-open)) |
 | "… may not make a schema" or "wrong_login" | The two logins are mixed up, or step 2 was not done to its end | [When something is wrong](database.md#when-something-is-wrong) |
 | "… certificate …" | The authority of the database is not known | Step 5: the ConfigMap with `ca.pem`, and `extraAuthorities` in step 7 |
 | "The database did not answer in 60 seconds" | Mostly the rules of the network | `network.targets` of step 7: the address and the port of the database |

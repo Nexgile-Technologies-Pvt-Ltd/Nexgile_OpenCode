@@ -5,7 +5,7 @@ import {
 } from '@nexgile/agent-spec/schema'
 import { sizeOf } from '@nexgile/agent-spec/expr'
 import { evaluateRule } from '@nexgile/agent-spec/tables'
-import { type AgentStepResult, runAgentStep } from '../agent-step/index.ts'
+import { type AgentStepResult, runAgentStep, TO_REPAIR, type ToRepair } from '../agent-step/index.ts'
 import { notPutBack } from '../content-checks/signs.ts'
 import { type ActionRequest, approvalSignal, busyPauseMs, type Json, type JsonObject, LONGEST_BUSY_MS, NotNow, type Problem, type Question, type QuestionFieldDetails, questionSignal, type RunEvent, TOO_MANY_CALLS, workerSignal } from '../contracts/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
@@ -234,14 +234,16 @@ async function agent(run: WorkflowRun, work: Work<AgentStep>): Promise<Done> {
   const input = run.input(work, takes)
   const begun = await run.first(work, input, async () => {
     await mustFit(run, input, takes, `the agent "${step.agent}"`)
-    // a step that began before this was there has failed at a refused key, and may have gone on after that
-    return { retries: ctx.retries, waitsForRepair: true }
+    return { retries: ctx.retries, waitsForRepair: [...TO_REPAIR] }
   })
   if (begun === null) return OVERDUE
   const { value, rests } = input as Extract<typeof input, { value: unknown }>
   const budgets = sharedBudgets(budgetsOver(start, run.checked.pkg, ctx.retries), run.checked.pkg, services.agents)
   const waitsForModel = start.waitsForModels === true && !run.checked.answersFailureOf(step)
-  const waitsForRepair = waitsForModel && begun.value.waitsForRepair === true
+  // As it was when the step began: one that has failed for something under an older version does not wait for it now, because its run went on
+  // after that. Nothing: it waited for no repair. `true`: a version that knew the first two
+  const { waitsForRepair: toRepair } = begun.value as { waitsForRepair?: ToRepair[] | true }
+  const waitsForRepair = !waitsForModel || !toRepair ? [] : toRepair === true ? TO_REPAIR.slice(0, 2) : toRepair
   let { retries } = begun.value
   for (let attempt = 1, failures = 0; ; attempt++) {
     const key = attempt === 1 ? name.key : `${name.key}/attempt-${attempt}`

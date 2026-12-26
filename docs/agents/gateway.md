@@ -31,7 +31,7 @@ A read goes through 1 to 6, without the writer. What it saw is kept as an [obser
 
 When a check could not be made, the code is `unavailable`. An agent reads one sentence that helps it to go on, never the text of a policy. The full reason is in the run record, in `action.refused`.
 
-When it could not be made because the object store, the database or a key service is away, the run waits: the step of a workflow and the call of an agent are tried again after longer and longer pauses, up to half a minute, until it is back or the time of the run is over. That uses up no attempt of the step, and no agent hears of it. For another reason, such as a mistake in the Runtime, a step fails after five more tries, and an agent reads that the check could not be made.
+When it could not be made because the object store, the database or a key service is away, or because the settings of the area do not have the connection or have it as another kind, the run waits: the step of a workflow and the call of an agent are tried again after longer and longer pauses, up to half a minute, until it is back or the time of the run is over. When an agent has waited for more than an hour, a pause is a twentieth of the time so far, up to half an hour. That uses up no attempt of the step, no person is asked for an approval in the meantime, and no agent hears of it. In a [test](tests.md) a missing connection is a failure at once (`no_connection`), because somebody waits for the result. For another reason, such as a mistake in the Runtime, a step fails after five more tries, and an agent reads that the check could not be made.
 
 ## What comes back
 

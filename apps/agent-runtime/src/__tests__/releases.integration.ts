@@ -68,8 +68,8 @@ test('a build server installs a release and does it again; an operator sets the 
   const { id } = first.body.release
   const activate = (release: string, body: object, who = operator) => call(program, who, 'POST', `${at}/${release}/activate`, body)
   const refused = await activate(id, { reason: 'New limit' })
-  expect(refused).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'missing_connections', message: 'This release needs the connection "ledgerly", which this area does not have. Set it up first.', fields: [{ field: 'ledgerly', message: 'is missing in this area' }] } } })
-  await inFinance((tx) => putConnection(tx, { name: 'ledgerly', kind: 'openapi', settings: {}, by: 'olga', at: quick.now() }))
+  expect(refused).toMatchObject({ status: 409, body: { error: { code: 'conflict', reason: 'missing_connections', message: 'This release needs the connection "ledgerly", which this area does not have, or has as another kind. Set it up first.', fields: [{ field: 'ledgerly', message: 'is missing in this area' }] } } })
+  await inFinance((tx) => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: {}, by: 'olga', at: quick.now() }))
   expect(await activate(id, { reason: 'New limit', instead: null })).toMatchObject({ status: 200, body: { release: { id, isActive: true, activated: { by: { id: operator.id, name: 'Olga' }, reason: 'New limit' } }, before: null, missingReserves: ['reserve'], warnings: [] } })
 
   const next = (await call(program, operator, 'POST', at, await newRelease({ version: '2.1.0' }))).body.release.id
@@ -224,7 +224,7 @@ test('what a release does that the active one does not, with what lets it do mor
     text(all, 'agents/letter-reader.yaml', (yaml) => yaml.replace(/^role: .*$/m, `role: "${words}Then wait."`))
     text(all, 'ontology/actions/book-refund.yaml', (yaml) => yaml.replace('max: "5000.00"', 'max: "8000.00"').replace(/quote: [^}]*/, 'quote: "Words that not everybody may read" '))
   })
-  await inFinance((tx) => putConnection(tx, { name: 'ledgerly', kind: 'openapi', settings: {}, by: 'olga', at: quick.now() }))
+  await inFinance((tx) => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: {}, by: 'olga', at: quick.now() }))
   // nothing is active yet, so there is nothing to compare it with
   expect((await changes(first)).body).toEqual({ before: null, total: { riskier: 0, unclear: 0, neutral: 0, safer: 0 }, changes: [] })
   await activate(first)

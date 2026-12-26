@@ -5,6 +5,7 @@ A backup brings the database back to an older moment. The business systems do no
 - [What to keep](#what-to-keep)
 - [Bring it back](#bring-it-back)
   - [When something is missing](#when-something-is-missing)
+  - [The object store is another one](#the-object-store-is-another-one)
 - [What the Runtime does](#what-the-runtime-does)
 - [What an operator does](#what-an-operator-does)
 - [What else is older now](#what-else-is-older-now)
@@ -75,15 +76,32 @@ Without a cluster, the commands are `bun run apps/agent-runtime/src/main.ts reco
 | "Run …, event …: …" and other faults of the record | The copy was changed, or is not of one moment. [What the check finds](record.md#check-it) explains each |
 | "the signed lists … are only in the other place" | No fault: they were signed after the copy was made |
 
+### The object store is another one
+
+The program does not start, and says `objects.folder: is not the object store of this database` (or `objects.s3`, `objects.azure`). Its mark `installation/mark.json` is not there. Nothing was changed, and every case goes on as soon as the right one is back.
+
+1. **Look at the setting first.** Most often a disk is not mounted, or `bucket`, `container`, `prefix` or `folder` has another value than before. Put it right, and start the program.
+2. **Was the bucket moved?** Copy everything in it to the new place, the mark too, while no program works, and name the new place.
+3. **Is it emptied, or lost?** Bring back its objects, with the earlier versions or from a copy. When the copy is older than the database, `recovery check` names what is missing.
+4. **Are the bytes lost for good?** Say so, and start the program:
+
+   ```sh
+   kubectl exec deployment/agents -- nexgile-agent-runtime recovery restored --back-to <the time from which on you are not sure>
+   ```
+
+   The command runs in a pod with `maintenance`, as in step 4 above. Then it is as after a restore: no action leaves an area before an operator has [opened](#what-an-operator-does) it.
+
+   - **The packages were there too.** Open cases whose release cannot be read any more end as `cannot_run`, and nothing new starts. Install the file of each release again, exactly the one of before: it finds its place again, with its id and as the active one.
+   - A case that needs a large value fails with `value_lost`. The others go on.
+
 ## What the Runtime does
 
-Every ten seconds the Runtime counts one further, in its database and in a small object `installation/mark.json` of the object store. When it starts, and every ten seconds, it compares the two before anything can act:
+Every ten seconds the Runtime counts one further, in its database and in a small object `installation/mark.json` of the object store. When it starts, and every ten seconds, it compares the two before anything can act. Without the object it does not start, or waits: that is [another object store](#the-object-store-is-another-one), and no restore.
 
 | It finds | Means | `why` |
 | --- | --- | --- |
 | The object is ahead of the database | The database is an older copy | `older` |
 | The object is of another database | This one was replaced, or it is a copy beside the first | `other` |
-| The object is gone | The object store is another one, or was emptied | `missing` |
 | Somebody said so with `recovery restored` | | `by_hand` |
 
 In each case **no action leaves any area** until an operator has opened the area. Runs go on, agents read and think, people can answer. Only actions wait:

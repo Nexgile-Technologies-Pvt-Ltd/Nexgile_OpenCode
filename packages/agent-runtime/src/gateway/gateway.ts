@@ -318,6 +318,7 @@ export class Gateway implements ActionGateway {
     const unkept = unsaveableIn(input.shown)
     if (unkept) throw new Refused('bad_input', `The input does not fit. ${unkept.join('.') || 'The input'}: This text holds a character that cannot be kept, the character 0 or half of a character.`)
     const allowedBy = await this.policy(p, who, tool, input) // 6
+    await this.connected(p, tool)
     await this.personAccess(p, tool)
     await this.worker(p, tool, input.value)
     p.signal?.throwIfAborted()
@@ -380,6 +381,7 @@ export class Gateway implements ActionGateway {
     const input = await this.input(p, tool) // 5
     const policies = await this.policy(p, who, tool, input) // 6
     await this.right(p, tool)
+    await this.connected(p, tool)
     await this.personAccess(p, tool)
     await this.worker(p, tool, input.value)
     const own = this.claimOf(p, tool, input, who.timeZone) // the key of 7 and the amounts of 10
@@ -527,6 +529,19 @@ export class Gateway implements ActionGateway {
     }
     p.accounts = accounts
     if (accounts.get(tool.connection.name) !== tool.connection.name) await this.stop(p, tool)
+  }
+
+  /**
+   * A connection that the settings of the area do not have now, or have as another kind. An administrator repairs that, so the run waits,
+   * before anybody is asked and before the key is taken: a changed file must not end the cases that are open. In a test the call says it.
+   */
+  private async connected(p: Passage, tool: PreparedTool): Promise<void> {
+    if (this.parts.isTest) return
+    // mostly the check of an action uses the same one
+    for (const [name, kind] of new Map([tool.connection, ...(tool.kind === 'action' ? [tool.check.read.connection] : [])].map((one) => [one.name, one.kind]))) {
+      const why = await this.systems.whyNotThere(this.asking(p), name, kind)
+      if (why !== null) throw notNow(why)
+    }
   }
 
   /**
@@ -742,6 +757,7 @@ export class Gateway implements ActionGateway {
         const question = value as JsonObject
         // a stop of this system, or of this read, says nothing about the action, and holds the call all the same
         await this.stop({ ...p, request: { ...p.request, tool: { kind: 'read', id: again.id } } }, again)
+        await this.connected(p, again)
         await this.worker(p, again, question)
         const seen = await this.readNow(p, asking, again, question, personOf(again, observation.forPerson))
         if (seen.kind === 'done') {
@@ -790,6 +806,7 @@ export class Gateway implements ActionGateway {
       }
       const { tool, connection, reader, placeOf } = by
       await this.stop({ ...p, request: { ...p.request, tool: ref } }, tool)
+      await this.connected(p, tool)
       const pages = read.pages.filter(({ page }) => !isReadAgain(read, placeOf(page), known))
       const fresh = pages.filter(({ page }) => !looked.has(placeOf(page)))
       for (let from = 0; from < fresh.length; from += PAGES_AT_ONCE) {

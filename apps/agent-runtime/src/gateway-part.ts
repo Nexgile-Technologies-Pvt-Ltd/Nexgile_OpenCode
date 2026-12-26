@@ -29,7 +29,7 @@ export interface GatewayInProgram {
 }
 
 interface Base {
-  settings: Pick<Settings, 'areas' | 'encryptionKeys'>
+  settings: Pick<Settings, 'areas' | 'encryptionKeys' | 'development'>
   store: Store
   releases: GatewayParts['packages']
   record: StoredRunRecord
@@ -51,7 +51,7 @@ export async function createGateway({ settings, store, releases, record, approva
   const { clock } = time
   const facts = new StoredFacts(store, { isForTests: (areaId) => settings.areas.some(({ id, forTests }) => id === areaId && forTests) })
   const ledger = new PostgresLedger({ store, now: () => clock.now(), onChange: attemptEvents(record, store), keys: settings.encryptionKeys })
-  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log }), personAccess, operators, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), clock, log }, { closing: closing.signal })
+  const gateway = new Gateway({ packages: releases, policy: createPolicyDecider({ packages: releases }), facts, stops, observations, connectors, trySystems, aroundCalls, signIns: new StoredSignIns({ store, clock, log }), personAccess, operators, content, approvals, ledger, record, rights: new StoredRights({ store, clock }), pages: new StoredPages({ store, clock }), isTest: settings.development !== null, clock, log }, { closing: closing.signal })
   return { gateway, facts, ledger, part: gatewayPart({ gateway, ledger, store, log, time }, closing) }
 }
 

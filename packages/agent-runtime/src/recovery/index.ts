@@ -2,4 +2,5 @@
 export { checkRestored, isWhole, type RestoredArea, type RestoredOptions } from './check.ts'
 export { BEAT_EVERY_MS, type Beat, Installation, type InstallationDeps, type OtherRuns, SILENT_AFTER_MS } from './installation.ts'
 export { type Mark, readMark, whatMarkSays, writeMark } from './mark.ts'
+export { isNotOurs, OwnObjects } from './own-objects.ts'
 export { type AreaRecovery, openArea, type Opened, type OperatorsWord, Recoveries, type RecoveriesDeps, recoveryOf } from './recoveries.ts'

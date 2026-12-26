@@ -4,7 +4,7 @@
  */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { BEAT_EVERY_MS, Installation, Recoveries } from '@nexgile/agent-runtime/recovery'
+import { BEAT_EVERY_MS, Installation, isNotOurs, type OwnObjects, Recoveries } from '@nexgile/agent-runtime/recovery'
 import { RecordLists, type RecordSigner } from '@nexgile/agent-runtime/record'
 import type { PostgresQuestions } from '@nexgile/agent-runtime/people'
 import type { ObjectStore, Store } from '@nexgile/agent-runtime/store'
@@ -18,6 +18,8 @@ interface Base {
   /** In development the database and the folder are the developer's own: whoever empties one of them has restored nothing. */
   isDevelopment: boolean
   store: Store
+  /** The object store of `store`, which learns here how to know itself again. */
+  objects: OwnObjects
   questions: PostgresQuestions
   signer: RecordSigner
   copies: ObjectStore | null
@@ -25,7 +27,7 @@ interface Base {
   log: Log
 }
 
-export function createRecovery({ isDevelopment, store, questions, signer, copies, clock, log }: Base): { installation: Installation; recoveries: Recoveries; part: Part } {
+export function createRecovery({ isDevelopment, store, objects, questions, signer, copies, clock, log }: Base): { installation: Installation; recoveries: Recoveries; part: Part } {
   const installation = new Installation({ store, clock })
   const lists = new RecordLists({ store, clock, signer, ...(copies ? { copies } : {}) })
   const recoveries = new Recoveries({ store, questions, clock, lostLists: (areaId) => lists.lost(areaId) })
@@ -33,23 +35,28 @@ export function createRecovery({ isDevelopment, store, questions, signer, copies
   let loop = Promise.resolve()
 
   const beat = async (isStart: boolean): Promise<void> => {
-    const { began, waits, lastBeatAt } = await installation.beat()
+    const { began, waits, lastBeatAt, mark } = await installation.beat()
+    if (mark !== null) objects.isShownBy(mark)
     if (began) log.error('database_came_back', { why: began.why, backTo: began.backTo?.toISOString() ?? null, areas: began.areas.join(', ') })
     else if (isStart && waits) log.warn('actions_wait_after_restore', { hint: 'an operator opens each area in the Console, or on the server: recovery open' })
     else if (isStart && clock.now().getTime() - lastBeatAt.getTime() > LONG_PAUSE_MS) log.info('last_at_work', { at: lastBeatAt.toISOString(), hint: 'if the database and the object store came back from a backup together, say so: recovery restored' })
   }
 
-  /** A failure is said once, and not every ten seconds. */
-  let isFailing = false
+  /** What the log has said of a failure: it is said once, and not every ten seconds. */
+  let said: string | null = null
+  const say = (event: string, tell: () => void): void => {
+    if (said !== event) tell()
+    said = event
+  }
   const round = async (): Promise<void> => {
     try {
       await beat(false)
       await recoveries.round()
-      if (isFailing) log.info('installation_compared_again')
-      isFailing = false
+      if (said !== null) log.info('installation_compared_again')
+      said = null
     } catch (err) {
-      if (!isFailing) log.warn('installation_not_compared', errorWords(err))
-      isFailing = true
+      if (isNotOurs(err)) say('object_store_is_another', () => log.error('object_store_is_another', { hint: 'whatever needs it waits. Bring back the one of before: a disk that is not mounted looks like this too' }))
+      else say('installation_not_compared', () => log.warn('installation_not_compared', errorWords(err)))
     }
   }
 

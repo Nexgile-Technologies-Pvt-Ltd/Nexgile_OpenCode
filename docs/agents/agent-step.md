@@ -70,7 +70,7 @@ Each limit is checked before a call, with the most that this call can cost. A ca
 
 **A program that stops in the middle of a call.** This is a crash, or a new version of the Runtime that takes the place of the old one while a model answers. The vendor is paid for the call, and nobody has kept the answer. So the model is asked again, and the lost call counts with the most that it can have cost, against `budget.money` and `budget.tokens`. It does not count for `max_model_calls`. The record holds only what the vendor said, so a step that ends with `budget_reached` can show less than its budget; the message says how many calls were cut off.
 
-**Budgets in another currency.** Models have their prices in US dollars. For a budget in euros, write what one euro is worth into the settings: `exchangeRates: { EUR: "1.08" }` in the [settings of the models](models.md#settings). It is not looked up anywhere, so that a run costs the same tomorrow. Without it the step ends with `price_unknown`, and the message names the field.
+**Budgets in another currency.** Models have their prices in US dollars. For a budget in euros, write what one euro is worth into the settings: `exchangeRates: { EUR: "1.08" }` in the [settings of the models](models.md#settings). It is not looked up anywhere, so that a run costs the same tomorrow. Without it no model is asked: the step waits until somebody has written it down, or ends with `price_unknown` where [nobody waits](#a-model-that-is-away). The message names the field.
 
 ## The answer
 
@@ -82,8 +82,8 @@ The answer has to be one JSON value that fits `output`, with nothing around it. 
 | --- | --- | --- |
 | `model_unavailable` | The provider did not answer in four tries over about six minutes, and the step [does not wait longer](#a-model-that-is-away). Or its answer broke off four times | The `on_failure` of the step, or an operator who lets it go again |
 | `step_too_large` | The messages are longer than the model can read | Give the step less input, or split it. Nothing is left out of the conversation without a word |
-| `not_allowed`, `not_set_up` | The provider does not take the key, or there is none, and the step [does not wait](#a-model-that-is-away) for another one | An operator gives the connection a key that is taken, and lets the step go again |
-| `bad_request`, `filtered`, `model_gone` | The provider refused the question for good. The message says what it wrote, and [models.md](models.md#when-a-model-does-not-answer) what each of them means | Depends on the words: another model, less in the question |
+| `bad_request`, `filtered` | The provider refused the question for good. The message says what it wrote | Depends on the words: another model, less in the question |
+| `not_allowed`, `model_gone`, `not_set_up`, `price_unknown` | The key is refused, the vendor has no such model, the area has no model for this role, the model has no price, or nobody wrote down what the currency of the budget is worth ([models.md](models.md#when-a-model-does-not-answer)). Only a step that [does not wait](#a-model-that-is-away) fails for it | An administrator repairs the settings, and an operator lets the step go again |
 | `content_refused` | The area does not let a value go to a model, or a person said no | [Content checks](content-checks.md) |
 | `action_unknown` | An action was started, and nobody knows whether it happened. The agent is not asked again | A person looks into the business system |
 | `overdue` | The time of the run is over | A longer `deadline` of the workflow |
@@ -91,21 +91,22 @@ The answer has to be one JSON value that fits `output`, with nothing around it. 
 
 ## A model that is away
 
-A vendor can be away for hours: no connection, 429, or errors of the server. And it can take the key of the connection no more, because its time is over or somebody [has changed it](change-secrets.md#the-key-of-a-model). A call that failed for this has cost nothing and is no use of a limit. The step tries again after 10 seconds, 1 minute and 5 minutes, or when the vendor says so, at most an hour later. What comes then depends on whether somebody has an answer to a failure:
+A vendor can be away for hours: no connection, 429, or errors of the server. A call that failed for this has cost nothing and is no use of a limit. The step tries again after 10 seconds, 1 minute and 5 minutes, or when the vendor says so, at most an hour later. What comes then depends on whether somebody has an answer to a failure:
 
 | Step | What it does |
 | --- | --- |
 | Nobody has: the case would fail, and a person would have to start it again | It waits until the `deadline` of the workflow. It tries again after a quarter of the time that the model has been away, at least 5 and at most 30 minutes. Then it goes on where it was, and pays for no answer again |
-| It, or a step around it, has an `on_failure` other than `stop`. Or such a step started this run | It fails with `model_unavailable`, so that what the package says comes after about six minutes and not after hours. A key that is refused or missing fails it at once, with `not_allowed` or `not_set_up` |
+| It, or a step around it, has an `on_failure` other than `stop`. Or such a step started this run | It fails with `model_unavailable`, so that what the package says comes after about six minutes and not after hours. What has to be repaired fails it at once |
 | It is in a [test](tests.md), in a Runtime on your own machine, or in a try in Studio | The same, because a person waits for the result |
 | It comes after the deadline, in the `on_failure` of the workflow | The same, because nothing would end the wait |
 
+- **What an administrator has to repair is waited for in the same way:** a key that the vendor refuses, because its time is over or somebody [has changed it](change-secrets.md#the-key-of-a-model), a model that is gone, a role without a model, a model without a price, a budget in a currency whose worth nobody wrote down. One wrong line in the settings would else end every case that comes to an agent, one after the other. Once the line is right, the cases go on by themselves, at most half an hour later. The step that has an answer to a failure, a test, and a run without a `deadline` hear of it at once.
 - The `on_failure` of the workflow is no answer to this: when it begins, the case has failed. A `retry` of the step is none either, and counts for other failures.
 - The time of the wait counts for the `deadline`. Is there something better to do than to wait, such as asking a person? Then write an `on_failure` at the step.
 - A vendor that takes the question and says nothing for two minutes (`firstAnswerWithin` in the [settings of the models](models.md#settings)) counts as away. A step with a shorter `timeout` ends with `too_slow` before.
 - An answer that breaks off can have cost something. After the fourth one the step fails, whatever else holds.
 - The operators [hear of it](models.md#when-a-model-does-not-answer). A person can stop the model, let the reserve do its work, or cancel the case, at any time.
-- A case that a version of the Runtime without this wait has begun fails after six minutes, also in this one. A step that began before a refused key was waited for fails at once.
+- A case that a version of the Runtime without this wait has begun fails after six minutes, also in this one. A step that began before one of the repairs was waited for fails at it at once.
 
 ## After a stop of the program
 

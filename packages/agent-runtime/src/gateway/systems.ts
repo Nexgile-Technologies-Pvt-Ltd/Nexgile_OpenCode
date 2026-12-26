@@ -55,6 +55,15 @@ export class Systems {
     return this.parts.trySystems?.has(areaId, account) === true || this.parts.facts.isForTests(areaId, account)
   }
 
+  /** Why the settings of the area have nothing now that can speak with this system. Null: they have. */
+  async whyNotThere({ scope: { areaId }, accounts, onlyForTests }: Asking, name: string, kind: string): Promise<string | null> {
+    const account = accounts.get(name)
+    if (account === undefined || (onlyForTests && this.parts.trySystems?.has(areaId, account))) return null
+    const connector = await this.parts.connectors.of(areaId, account)
+    if (!connector) return notSetUp(name)
+    return connector.kind === kind ? null : otherKind(name, connector.kind, kind)
+  }
+
   /** One read. Rejects when the content of the answer cannot be checked. `onlyPages`: for a decision, the approved documents that may be in the answer. */
   async read(asking: Asking, tool: PreparedRead, input: JsonObject, forPerson: string | null, onlyPages?: readonly ApprovedVersion[]): Promise<Seen> {
     const outcome = await this.call('read', asking, tool, { input, forPerson, attemptId: null, key: null, expectVersion: null, timeoutMs: whole(tool, READ_WITHIN_MS), ...(onlyPages && { onlyPages }) })
@@ -236,8 +245,8 @@ export class Systems {
     const found = onlyForTests && trySystems?.has(areaId, account) ? await trySystems.of({ areaId, caseId }, account) : { connector: await connectors.of(areaId, account) }
     if ('problem' in found) return { kind: 'not_sent', code: 'no_test_system', message: found.problem }
     const { connector } = found
-    if (!connector) return { kind: 'not_sent', code: 'no_connection', message: `The connection "${name}" is not set up in this area.` }
-    if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: `The connection "${name}" is of the kind "${connector.kind}" here, and the package needs "${kind}".` }
+    if (!connector) return { kind: 'not_sent', code: 'no_connection', message: notSetUp(name) }
+    if (connector.kind !== kind) return { kind: 'not_sent', code: 'other_connection', message: otherKind(name, connector.kind, kind) }
     const sent = hasInput ? sentData(tool.input, given.input) : { ok: true as const, value: given.input as Json }
     if (!sent.ok) return { kind: 'not_sent', code: 'bad_input', message: `The connection "${name}" cannot take this input: ${whereOf(sent.problems)}` }
     return { connector, call: { ...given, areaId, connection: account, operation: tool.operation, from: { runId, requestKey }, outputSchema: tool.output as JsonObject | null, input: sent.value as JsonObject } }
@@ -272,6 +281,9 @@ const asNotSent = (outcome: ToolOutcome): ToolOutcome => (outcome.kind === 'refu
 
 /** With whose access a system is called: the person's own, or the account of the connection. The two never mix. */
 export const personOf = (tool: Pick<PreparedRead, 'connection'>, forPerson: string | null): string | null => (tool.connection.access === 'person' ? forPerson : null)
+
+const notSetUp = (name: string): string => `The connection "${name}" is not set up in this area.`
+const otherKind = (name: string, is: string, needs: string): string => `The connection "${name}" is of the kind "${is}" here, and the package needs "${needs}".`
 
 const MOST_NOTES = 50
 const LONGEST_NOTE = 1_000

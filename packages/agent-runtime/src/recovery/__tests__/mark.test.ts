@@ -4,20 +4,19 @@ import type { ObjectStore } from '../../store/index.ts'
 import { readMark, whatMarkSays, writeMark } from '../index.ts'
 
 const mark = (life: string, beat: number, known: string[] = []) => ({ life, beat, known })
-const row = (life: string, beat: number, known: string[] = [], isMarked = true) => ({ life, beat, known, isMarked })
+const row = (life: string, beat: number, known: string[] = []) => ({ life, beat, known })
 
 describe('what the mark says', () => {
   test.each([
     ['the beat before', row('a', 7), mark('a', 7), 'ours'],
     ['an older mark: another program was slower, or the object store was away', row('a', 9), mark('a', 3), 'ours'],
     ['a mark that is ahead by one beat: this database is an older copy', row('a', 7), mark('a', 8), 'older'],
-    ['the first beat of all', row('a', 0, [], false), null, 'ours'],
-    ['no mark, and this life never saw its own: it stopped right before it wrote it', row('a', 1, [], false), null, 'ours'],
-    ['no mark, and there was one', row('a', 7), null, 'missing'],
-    ['a new database with a used object store', row('b', 0, [], false), mark('a', 3), 'other'],
+    ['the first beat of all', row('a', 0), null, 'ours'],
+    ['no mark, because the program stopped right before it wrote it', row('a', 1), null, 'ours'],
+    ['a new database with a used object store', row('b', 0), mark('a', 3), 'other'],
     ['a life that replaced this one', row('a', 9), mark('b', 1, ['a']), 'other'],
     ['the one that this life replaced wrote once more', row('b', 4, ['a']), mark('a', 12), 'ours'],
-    ['this life was opened, and stopped right before it wrote its first mark', row('b', 4, ['a'], false), mark('a', 12), 'ours'],
+    ['this life was opened, and stopped right before it wrote its first mark', row('b', 4, ['a']), mark('a', 12), 'ours'],
     ['the third life has replaced the second one', row('b', 4, ['a']), mark('c', 1, ['b', 'a']), 'other'],
   ] as const)('%s', (_, database, there, says) => {
     expect(whatMarkSays({ ...database, known: [...database.known] }, there && { ...there, known: [...there.known] })).toBe(says)
@@ -45,8 +44,10 @@ describe('the mark in the object store', () => {
     expect(await readMark(objects)).toEqual(mark('a', 3, ['b']))
   })
 
-  test.each(['', 'null', '[]', '{', '{"life":7,"known":[],"beat":1}', '{"life":"a","beat":1}', '{"life":"a","known":[],"beat":"many"}'])('one that nobody can read counts as none: %s', async (text) => {
+  test.each(['', 'null', '[]', '{', '{"life":7,"known":[],"beat":1}', '{"life":"a","beat":1}', '{"life":"a","known":[],"beat":"many"}'])('one that nobody can read is that of another one, and not a missing one: %s', async (text) => {
     kept.set('installation/mark.json', new TextEncoder().encode(text))
-    expect(await readMark(objects)).toBeNull()
+    const found = await readMark(objects)
+    expect(found).not.toBeNull()
+    expect(whatMarkSays(row('a', 7), found)).toBe('other')
   })
 })

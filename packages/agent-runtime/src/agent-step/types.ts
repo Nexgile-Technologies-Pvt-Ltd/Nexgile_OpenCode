@@ -24,6 +24,7 @@ import type { CaseFiles, InputFile } from './input-files.ts'
 import type { WriteRights } from '../teams/rights.ts'
 import type { LimitCode, StepLimits, StepUse } from './limits.ts'
 import type { RulesInUse, RunTime, StepRule, StepSkill } from './own-tools.ts'
+import type { ToRepair } from './model-step.ts'
 import type { KnowledgeEntry, SourceText, WithheldEntry, WrittenName } from './prompt.ts'
 import type { SameQuestions } from './same-questions.ts'
 import type { SourceAnswers } from '../knowledge/answers.ts'
@@ -96,8 +97,8 @@ export interface AgentStepRequest {
    * Without it, the step fails with `model_unavailable` after four tries over about six minutes.
    */
   waitsForModel?: boolean
-  /** So it waits too when the key of its model is refused or missing. Without it, the step fails at once with `not_allowed` or `not_set_up`. */
-  waitsForRepair?: boolean
+  /** So it waits too for whoever repairs one of these. The step fails at once with every other one, and without this with each of them. */
+  waitsForRepair?: readonly ToRepair[]
   /** The budgets that this agent shares with others, beside its own limits. */
   budgets?: readonly SharedBudget[]
   /** The agent that asked, when this one works as its helper. */

@@ -3,7 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import { closeDocuments } from '../../connectors/sharepoint/__tests__/world.ts'
 import type { JsonObject, RunScope } from '../../contracts/index.ts'
-import { codeOf } from '../../gateway/__tests__/world.ts'
+import { book, codeOf } from '../../gateway/__tests__/world.ts'
 import { listApprovedPages } from '../../store/index.ts'
 import { type Company, company, documentsOf, textsOf, whyOf } from './company.ts'
 
@@ -164,6 +164,27 @@ describe('when something does not answer', () => {
     expect(textsOf(await w.find(scope))).toEqual([])
     w.parts.pages = stored
     w.restart()
+  })
+
+  test('the settings lack the connection to the documents behind an action: the run waits, and nobody hears that a page has changed', async () => {
+    w.handbook.library.addFile('Rules.txt', 'A lantern comes back within 30 days.')
+    await w.approve('Rules.txt')
+    const found = await w.find(scope)
+    if (found.kind !== 'done') throw new Error(codeOf(found))
+    const asked = book(scope, { forPerson: 'ada', observationIds: [found.receipt] })
+    const waiting = await w.gateway.act(asked)
+    if (waiting.kind !== 'waiting') throw new Error(codeOf(waiting))
+    expect((await w.people.approvals.decide({ areaId: 'finance', approvalId: waiting.approvalId, person: 'ben', answer: 'yes', reason: null })).kind).toBe('taken')
+    const request = { ...asked, approvalId: waiting.approvalId }
+    const { connectors } = w.parts
+    w.parts.connectors = { of: async (areaId, name) => (name === 'handbook' ? null : connectors.of(areaId, name)) }
+    try {
+      expect(await w.gateway.act(request)).toMatchObject({ kind: 'refused', code: 'unavailable', isAway: true, message: expect.stringContaining('The connection "handbook" is not set up in this area.') })
+      expect(w.finance.writes).toHaveLength(0)
+    } finally {
+      w.parts.connectors = connectors
+    }
+    expect(codeOf(await w.gateway.act(request))).toBe('done')
   })
 
   test('a connection that cannot say which documents it gives is not used for a decision', async () => {

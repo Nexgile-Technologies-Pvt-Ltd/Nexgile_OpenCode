@@ -12,7 +12,7 @@ import { CannotRun, type Releases } from '../interpreter/index.ts'
 import { addAreaEvent } from '../record/index.ts'
 import {
   activateRelease, addRelease, addTrouble, type AreaActor, type AreaTx, countOpenRuns, deactivateRelease, deleteRelease, findActiveDigest, findRelease, findReleaseByDigest, getActiveRelease, getRelease, hasTrouble, isAway, listActiveReleases, listConnections, listReleases,
-  listReleasesInUse, lockReleases, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired,
+  listReleasesInUse, lockReleases, type ReleaseInUse, lockStops, type NewRelease, releaseForNewRun, type ReleaseRow, setReleaseState, sha256, signReleaseAgain, wasReleaseActive, whyRetired,
 } from '../store/index.ts'
 import { readReport, type TestReportFile, withDecisions } from '@nexgile/agent-spec/test-report'
 import { followRelease } from '../triggers/rows.ts'
@@ -81,7 +81,7 @@ export class StoredReleases implements Releases {
       const there = await store.inArea(areaId, (tx) => findRelease(tx, name, version), 'releases.find')
       const { isNew, release } = there ? { isNew: false, release: there } : await this.add(input, read)
       if (release.digest !== digest) return refuse('version_taken', `${name} ${version} is installed already, with other files. A version never changes: give this one a new number.`, { name, version })
-      const now = isNew || !countsMore(read, release) ? release : await this.signedAgain(input, read, release)
+      const now = isNew ? release : await this.broughtAgain(input, read, release)
       // Null: somebody has deleted it in this moment, so it is a new one
       if (now) return { kind: 'installed', isNew, release: now, missing: await this.missingIn(areaId, read.model) }
     }
@@ -105,18 +105,29 @@ export class StoredReleases implements Releases {
     return result
   }
 
+  /** A release that is here comes once more. Its file is kept when its signature counts more, or when the object store has lost the one of before. */
+  private async broughtAgain(input: Parameters<StoredReleases['install']>[0], read: VerifiedRelease, release: ReleaseRow): Promise<ReleaseRow | null> {
+    if (countsMore(read, release)) return this.signedAgain(input, read, release)
+    const { objects } = this.options.store
+    const key = folderOf(input.areaId, release.id) + release.archive.digest
+    if ((await objects.get(key)) !== null) return release
+    if (sha256(input.archive) !== release.archive.digest) return this.signedAgain(input, read, release, { isLost: true })
+    await objects.put(key, input.archive)
+    return release
+  }
+
   /**
    * The same files with a signature that counts more than the one that is there: with a key that is trusted, or made later. It can bring the
    * report of new tests too. The release keeps its id, its place as the active one and its runs. Null: it is not there any more.
    */
-  private async signedAgain({ areaId, archive, actor, from }: Parameters<StoredReleases['install']>[0], read: VerifiedRelease, { id }: ReleaseRow): Promise<ReleaseRow | null> {
+  private async signedAgain({ areaId, archive, actor, from }: Parameters<StoredReleases['install']>[0], read: VerifiedRelease, { id }: ReleaseRow, { isLost = false } = {}): Promise<ReleaseRow | null> {
     const { store, clock } = this.options
     const signed = await this.keepArchive(areaId, id, archive, read)
     const result = await store.inArea(areaId, async (tx) => {
       await lockReleases(tx)
       const before = await getRelease(tx, id)
       if (!before) return null
-      if (!countsMore(read, before)) return before
+      if (!isLost && !countsMore(read, before)) return before
       await signReleaseAgain(tx, id, signed)
       if (before.state === 'revoked') await trustAgain(tx, id)
       await lockStops(tx)
@@ -183,7 +194,7 @@ export class StoredReleases implements Releases {
       if (!there) return NOT_FOUND
       if (there.state === 'revoked') return refusedAsRevoked(there)
       const missing = await this.missingOf(tx, pkg)
-      if (missing.connections.length > 0) return { kind: 'refused', reason: 'missing_connections', names: missing.connections, message: `This release needs ${listed(missing.connections, 'the connection', 'the connections')}, which this area does not have. Set ${missing.connections.length === 1 ? 'it' : 'them'} up first.` }
+      if (missing.connections.length > 0) return { kind: 'refused', reason: 'missing_connections', names: missing.connections, message: `This release needs ${listed(missing.connections, 'the connection', 'the connections')}, which this area does not have, or has as another kind. Set ${missing.connections.length === 1 ? 'it' : 'them'} up first.` }
       if (missing.models.length > 0) return { kind: 'refused', reason: 'missing_models', names: missing.models, message: `The settings of this area name no model for ${listed(missing.models, 'the role', 'the roles')}, which this release uses.` }
       // Pressed twice, or two people wanted the same
       const before = (await getActiveRelease(tx, release.package))?.releaseId ?? null
@@ -527,15 +538,37 @@ export class StoredReleases implements Releases {
     return pkg && this.missingIn(areaId, pkg)
   }
 
+  /**
+   * The releases that runs use now, and what the settings of the area do not have for them. The program looks when it starts: a line that is
+   * gone from its settings holds cases up, and somebody has to hear of it. The operators do, too.
+   */
+  async lookAtNeeds(areaId: string): Promise<Array<{ release: ReleaseInUse; missing: Missing & { /** Currencies of budgets. */ rates: string[] } }>> {
+    const { store, clock, dollarsFor } = this.options
+    const lacking: Awaited<ReturnType<StoredReleases['lookAtNeeds']>> = []
+    for (const release of await store.inArea(areaId, (tx) => listReleasesInUse(tx), 'releases.in_use')) {
+      const pkg = await this.load(areaId, release.digest)
+      if (!pkg) continue
+      const rates = dollarsFor ? currenciesOf(pkg).filter((currency) => dollarsFor(currency) === null) : []
+      const missing = { ...(await this.missingIn(areaId, pkg)), rates }
+      if (missing.connections.length + missing.models.length + rates.length === 0) continue
+      const { id, package: name, version } = release
+      const named = [...missing.connections.map((one) => `the connection "${one}" (${kindOf(pkg, one)})`), ...missing.models.map((one) => `a model for the role "${one}"`), ...rates.map((one) => `what one ${one} is worth (models.exchangeRates.${one})`)]
+      const message = `The settings of this area do not have what ${name} ${version} needs: ${named.join(', ')}. A case that comes to it waits there. Put it into the settings, and the cases go on by themselves.`
+      await store.inArea(areaId, (tx) => addTrouble(tx, { code: 'release.lacks', about: { release: id, package: name, version }, message, at: clock.now() }), 'releases.lacks')
+      lacking.push({ release, missing })
+    }
+    return lacking
+  }
+
   private missingIn(areaId: string, pkg: AgentPackage): Promise<Missing> {
     return this.options.store.inArea(areaId, (tx) => this.missingOf(tx, pkg), 'releases.missing')
   }
 
   private async missingOf(tx: AreaTx, pkg: AgentPackage): Promise<Missing> {
-    const there = new Set((await listConnections(tx)).map(({ name }) => name))
+    const there = new Map((await listConnections(tx)).map(({ name, kind }) => [name, kind]))
     const roles = new Set(Object.keys(this.options.models(tx.area)))
     const { needed, reserves } = modelsOf(pkg)
-    return { connections: connectionsOf(pkg).filter((name) => !there.has(name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)) }
+    return { connections: connectionsOf(pkg).filter((name) => there.get(name) !== kindOf(pkg, name)), models: needed.filter((role) => !roles.has(role)), reserves: reserves.filter((role) => !roles.has(role)) }
   }
 }
 
@@ -548,6 +581,12 @@ export async function openByDigest(archive: Uint8Array): Promise<{ ok: true; dig
   const files = await readArchive(archive, null)
   return files.ok ? files : { ok: false, message: files.why === 'damaged' ? files.message : 'Its files are damaged.' }
 }
+
+/** Of the budgets of its agents and its cases. Models have their prices in US dollars. */
+const currenciesOf = ({ agents, workflows }: AgentPackage): string[] =>
+  [...new Set([...Object.values(agents), ...Object.values(workflows)].flatMap(({ budget }) => (budget && budget.money.currency !== 'USD' ? [budget.money.currency] : [])))].sort()
+
+const kindOf = (pkg: AgentPackage, connection: string): string | undefined => pkg.connections?.connections[connection]?.kind
 
 /** Under which everything of a release lies: `finance/releases/<id>/`. */
 export const folderOf = (areaId: string, releaseId: string): string => `${areaId}/releases/${releaseId}/`

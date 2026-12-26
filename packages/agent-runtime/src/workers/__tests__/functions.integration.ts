@@ -1,6 +1,6 @@
 /** The steps of the kind `code`: a call of an action worker that waits a while here and then in the engine. */
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { workerSignal, type Stop, type StopPlace, type StopQuestion } from '../../contracts/index.ts'
+import { NotNow, workerSignal, type Stop, type StopPlace, type StopQuestion } from '../../contracts/index.ts'
 import type { FunctionCall } from '../../interpreter/index.ts'
 import { STOP } from '../../gateway/__tests__/world.ts'
 import { until } from '../../testing/index.ts'
@@ -17,7 +17,7 @@ afterAll(() => w.close())
 const never = new AbortController().signal
 
 /** A worker with the function was here a moment ago, unless `isAlone`. */
-async function fresh(waitHereMs = 5_000, isAlone = false) {
+async function fresh(waitHereMs = 5_000, isAlone = false, isTest = false) {
   await w.sql`delete from worker_calls`
   await w.sql`delete from workers`
   w.signals.length = 0
@@ -41,7 +41,7 @@ async function fresh(waitHereMs = 5_000, isAlone = false) {
     },
   }
   const facts = { accounts: async (area: string, name: string, who: { kind: string; id: string }) => ({ own: area === 'finance' && name === 'refunds' && who.kind === 'workflow' && who.id === 'refund' ? world.accounts : new Map<string, string>() }) }
-  const functions = new WorkerFunctions({ exchange, facts, stops: { covering: async (question, place) => (asked.push([question, place]), world.stop) } }, waitHereMs)
+  const functions = new WorkerFunctions({ exchange, facts, stops: { covering: async (question, place) => (asked.push([question, place]), world.stop) }, isTest }, waitHereMs)
   if (!isAlone) expect(await world.next([TAX], 0)).toBeNull()
   return Object.assign(world, { functions })
 }
@@ -120,7 +120,13 @@ test('a cancel ends the wait, and the call stays for the run that comes back', a
 })
 
 test('without the access to the connection, or without the connection itself, nothing is asked', async () => {
-  const t = await fresh()
+  // in a test it is said at once; else the run waits until an administrator has put the connection back
+  const running = await fresh()
+  running.accounts.set('prices', 'gone')
+  const waits = await running.functions.call(running.call(), never).catch((error: unknown) => error)
+  expect([NotNow.is(waits), String(waits)]).toEqual([true, 'NotNow: This area has no connection "gone" of the kind "worker".'])
+  expect((await w.sql`select count(*)::int as n from worker_calls`)[0].n).toBe(0)
+  const t = await fresh(5_000, false, true)
   for (const wrong of [{ connection: 'bank' }, { package: 'other' }, { workflow: 'other' }]) expect(await t.functions.call(t.call(wrong), never)).toMatchObject({ kind: 'failed', code: 'no_access', again: false })
   t.accounts.set('prices', 'gone')
   expect(await t.functions.call(t.call(), never)).toMatchObject({ kind: 'failed', code: 'no_connection', message: 'This area has no connection "gone" of the kind "worker".', again: false })

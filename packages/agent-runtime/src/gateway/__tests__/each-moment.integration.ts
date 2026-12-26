@@ -53,8 +53,8 @@ function processOf(at: number, way: Way | null): { gateway: Gateway; calls: stri
         }
       },
     })
-  const { connectors, clock, log, ...rest } = w.parts
-  const parts = Object.fromEntries(Object.entries(rest).map(([name, part]) => [name, wrap(name, part as object)])) as Omit<GatewayParts, 'connectors' | 'clock' | 'log'>
+  const { connectors, clock, log, isTest: _, ...rest } = w.parts
+  const parts = Object.fromEntries(Object.entries(rest).map(([name, part]) => [name, wrap(name, part as object)])) as Omit<GatewayParts, 'connectors' | 'clock' | 'log' | 'isTest'>
   const systems: GatewayParts['connectors'] = { of: async (...args) => { const system = await connectors.of(...args); return system && wrap('system', system) } }
   return { gateway: new Gateway({ ...parts, clock, log, connectors: systems }), calls, gone: gone.promise }
 }

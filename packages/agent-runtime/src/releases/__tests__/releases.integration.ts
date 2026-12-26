@@ -29,7 +29,7 @@ const installed = async (archive: Uint8Array, into = releases) => {
   if (result.kind !== 'installed') throw new Error(JSON.stringify(result))
   return result
 }
-const connect = () => inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'openapi', settings: {}, by: 'mia', at: NOW }))
+const connect = () => inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: {}, by: 'mia', at: NOW }))
 const events = async () => (await inArea((tx) => listAreaEvents(tx, { limit: 200 }))).reverse().map(({ type, details, actor }) => ({ type, details, actor }))
 const activeId = async () => (await inArea((tx) => getActiveRelease(tx, 'refund')))?.releaseId ?? null
 /** How many things of a release lie in the object store. */
@@ -71,6 +71,25 @@ describe('install', () => {
     expect(new Set(all.map(({ release }) => release.id)).size).toBe(1)
     expect((await events()).length).toBe(1)
     expect(await objects()).toBe(1)
+  })
+
+  test('a file that the object store has lost comes back with the release: the same one, or an earlier one of the same files', async () => {
+    const [earlier, later] = [await testRelease(key), await testRelease(key, { signedAt: new Date('2026-12-28T10:00:00Z') })]
+    const { release } = await installed(later)
+    const opened = () => releasesWith([key.trust]).open(area, release.digest).then(({ manifest }) => manifest.version, (error: Error) => error.name)
+    // while it is there, one that counts less changes nothing
+    expect((await installed(earlier)).release.archive.digest).toBe(sha256(later))
+    expect(await objects()).toBe(1)
+
+    await t.store.objects.deleteUnder(`${area}/releases/`)
+    expect(await opened()).toBe('CannotRun')
+    expect(await installed(later)).toMatchObject({ isNew: false, release: { id: release.id, archive: { digest: sha256(later) } } })
+    expect(await opened()).toBe('1.0.0')
+
+    await t.store.objects.deleteUnder(`${area}/releases/`)
+    expect(await installed(earlier)).toMatchObject({ isNew: false, release: { id: release.id, archive: { digest: sha256(earlier) }, signedAt: new Date('2026-12-20T10:00:00Z') } })
+    expect(await opened()).toBe('1.0.0')
+    expect((await events()).map(({ type }) => type)).toEqual(['release.installed', 'release.signed_again'])
   })
 
   test('the same version with other files is refused, and the first one stays', async () => {
@@ -130,7 +149,10 @@ describe('activate', () => {
   test('needs the connections of the package, and names those that are missing', async () => {
     const { release } = await installed(await testRelease(key))
     const activate = () => releases.activate({ areaId: area, releaseId: release.id, ...by })
-    expect(await activate()).toEqual({ kind: 'refused', reason: 'missing_connections', names: ['ledgerly'], message: 'This release needs the connection "ledgerly", which this area does not have. Set it up first.' })
+    expect(await activate()).toEqual({ kind: 'refused', reason: 'missing_connections', names: ['ledgerly'], message: 'This release needs the connection "ledgerly", which this area does not have, or has as another kind. Set it up first.' })
+    // of another kind it is another system: no call of this package fits it
+    await inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'sql', settings: {}, by: 'mia', at: NOW }))
+    expect(await activate()).toMatchObject({ kind: 'refused', reason: 'missing_connections', names: ['ledgerly'] })
     expect(await activeId()).toBeNull()
     await connect()
     expect(await activate()).toMatchObject({ kind: 'active', before: null, missing: { connections: [], models: [], reserves: [] } })
@@ -140,6 +162,32 @@ describe('activate', () => {
     // pressed twice: nothing happens, and nothing more is written
     expect(await activate()).toMatchObject({ kind: 'active', release })
     expect((await events()).filter(({ type }) => type === 'release.activated')).toHaveLength(1)
+  })
+
+  test('what the settings lack for the releases that runs use: found at the start, and said to the operators', async () => {
+    await connect()
+    const versionOf = async (version: string) => (await installed(await testRelease(key, { version }))).release
+    const [old, now, unused] = [await versionOf('1.0.0'), await versionOf('1.1.0'), await versionOf('1.2.0')]
+    for (const { id } of [old, now]) expect((await releases.activate({ areaId: area, releaseId: id, ...by })).kind).toBe('active')
+    const troubles = async () => (await inArea((tx) => listTroubles(tx))).filter(({ code }) => code === 'release.lacks').map(({ about, message, times }) => ({ version: about.version, message, times }))
+    const lacking = async (from = releases) => (await from.lookAtNeeds(area)).map(({ release: { id }, missing }) => ({ id, ...missing }))
+    expect(await lacking()).toEqual([])
+    // a reserve that is missing holds nobody up
+    expect(await lacking(releasesWith([key.trust], { models: () => ({ main: 'made-up' }) }))).toEqual([])
+    expect(await troubles()).toEqual([])
+
+    await inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'sql', settings: {}, by: 'mia', at: NOW }))
+    const without = releasesWith([key.trust], { models: () => ({}), dollarsFor: () => null })
+    expect(await lacking(releasesWith([key.trust], { dollarsFor: () => '1.10' }))).toMatchObject([{ rates: [] }])
+    expect(await lacking(without)).toEqual([{ id: now.id, connections: ['ledgerly'], models: ['main'], reserves: ['reserve'], rates: ['EUR'] }])
+    // a case that is open holds its old version in use. The one that nobody has activated lacks nothing for anybody
+    await addTestRun(t.store, area, { releaseId: old.id })
+    expect((await lacking(without)).map(({ id }) => id)).toEqual([now.id, old.id])
+    expect((await lacking(without)).some(({ id }) => id === unused.id)).toBe(false)
+    const says = (version: string) => `The settings of this area do not have what refund ${version} needs: the connection "ledgerly" (http), a model for the role "main", what one EUR is worth (models.exchangeRates.EUR). A case that comes to it waits there. Put it into the settings, and the cases go on by themselves.`
+    expect((await troubles()).sort((a, b) => (a.version! < b.version! ? -1 : 1))).toEqual([{ version: '1.0.0', message: says('1.0.0'), times: 2 }, { version: '1.1.0', message: says('1.1.0'), times: 4 }])
+    await connect()
+    expect(await lacking()).toEqual([])
   })
 
   test('needs a model for each role that an agent uses. A missing reserve is only said', async () => {

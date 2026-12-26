@@ -1,7 +1,7 @@
 import { jsonSchemaOf, type ObjectData } from '@nexgile/agent-spec/schema'
 import { describe, expect, spyOn, test } from 'bun:test'
 import { type ActionResult, type JsonObject, type ModelAnswer, RunCanceled } from '../../contracts/index.ts'
-import { type AgentStepRequest, asMoney, moneyToBillionths, runAgentStep } from '../index.ts'
+import { type AgentStepRequest, asMoney, moneyToBillionths, runAgentStep, TO_REPAIR } from '../index.ts'
 import { MemorySourceAnswers } from '../../testing/memory-sources.ts'
 import {
   bookRefund,
@@ -648,7 +648,7 @@ describe('the limits', () => {
 })
 
 /** A step that waits for its model, in a run that ends after so many minutes. */
-const waiting = (minutes = 30 * 24 * 60): AgentStepRequest => ({ ...stepRequest(), waitsForModel: true, waitsForRepair: true, until: new Date(new TestContext(nothingKept()).now().getTime() + minutes * 60_000) })
+const waiting = (minutes = 30 * 24 * 60): AgentStepRequest => ({ ...stepRequest(), waitsForModel: true, waitsForRepair: TO_REPAIR, until: new Date(new TestContext(nothingKept()).now().getTime() + minutes * 60_000) })
 
 describe('a provider that fails', () => {
   test.each(['rate_limited', 'server_error', 'no_connection', 'broken_answer'] as const)('%s: waits in the engine and tries again', async (code) => {
@@ -691,8 +691,8 @@ describe('a provider that fails', () => {
     expect(parts.ctx.sleeps).toEqual([])
   })
 
-  test.each(['not_allowed', 'not_set_up'] as const)('%s: a step that began before it waited for the operator fails at once, and so does one without an end', async (code) => {
-    for (const request of [{ ...waiting(), waitsForRepair: false }, { ...waiting(), until: null }]) {
+  test.each(['not_allowed', 'not_set_up', 'model_gone'] as const)('%s: a step that began before it waited for the operator fails at once, and so does one without an end', async (code) => {
+    for (const request of [{ ...waiting(), waitsForRepair: [] }, { ...waiting(), until: null }]) {
       const model = new PlayedModel([fails(code)])
       const { result, parts } = await runOnce(model, undefined, request)
       expect(failure(result)).toBe(code)
@@ -709,7 +709,7 @@ describe('a provider that fails', () => {
 describe('a step that waits for its model', () => {
   const MINUTE = 60_000
   /** Away from the start until so many minutes later, by the clock of the engine. */
-  const awayFor = (minutes: number, ctx: TestContext, code: 'no_connection' | 'rate_limited' | 'server_error' | 'not_allowed' | 'not_set_up' = 'no_connection') => {
+  const awayFor = (minutes: number, ctx: TestContext, code: 'no_connection' | 'rate_limited' | 'server_error' | 'not_allowed' | 'not_set_up' | 'model_gone' = 'no_connection') => {
     const back = ctx.now().getTime() + minutes * MINUTE
     return () => (ctx.now().getTime() < back ? fails(code) : says(GOOD))
   }
@@ -722,7 +722,7 @@ describe('a step that waits for its model', () => {
     return { result, parts, model: played, minutes: (ctx.now().getTime() - begun) / MINUTE }
   }
 
-  test.each(['no_connection', 'rate_limited', 'server_error', 'not_allowed', 'not_set_up'] as const)('%s for hours: it asks more and more seldom, and goes on when the model is back', async (code) => {
+  test.each(['no_connection', 'rate_limited', 'server_error', 'not_allowed', 'not_set_up', 'model_gone'] as const)('%s for hours: it asks more and more seldom, and goes on when the model is back', async (code) => {
     const { result, parts, minutes } = await play((ctx) => new PlayedModel([awayFor(300, ctx, code)]))
     // What failed cost nothing and is no use of a limit
     expect(result).toMatchObject({ kind: 'done', use: { modelCalls: 1 }, costUsd: '0.0001' })
@@ -792,10 +792,65 @@ describe('a step that waits for its model', () => {
     expect(result.kind).toBe('done')
   })
 
-  test.each(['model_gone', 'filtered', 'bad_request'] as const)('%s fails at once: it is no matter of time', async (code) => {
+  test.each(['filtered', 'bad_request', 'too_long'] as const)('%s fails at once: it is no matter of time', async (code) => {
     const { result, minutes } = await play(() => new PlayedModel([fails(code)]))
-    expect(failure(result)).toBe(code)
+    expect(failure(result)).toBe(code === 'too_long' ? 'step_too_large' : code)
     expect(minutes).toBe(0)
+  })
+
+  // One wrong line in the settings, or a key that somebody took back, must not end each case that comes to an agent (#1669)
+  test.each(['not_allowed', 'model_gone', 'not_set_up'] as const)('%s until the end of the run', async (code) => {
+    const { result, minutes } = await play(() => new PlayedModel([fails(code)]), waiting(200))
+    expect([failure(result), minutes]).toEqual(['overdue', 200])
+  })
+
+  test('a model without a price is waited for too, and nothing is asked before it has one', async () => {
+    const played = await play((ctx) => {
+      const model = new PlayedModel([says(GOOD)])
+      const back = ctx.now().getTime() + 300 * MINUTE
+      const { highest } = model
+      Object.defineProperty(model, 'highest', { get: () => (ctx.now().getTime() < back ? null : highest) })
+      return model
+    })
+    expect(played.result).toMatchObject({ kind: 'done', use: { modelCalls: 1 } })
+    expect(played.model.requests).toHaveLength(1)
+    expect(played.minutes).toBeGreaterThanOrEqual(300)
+  })
+
+  test('so is what the currency of a budget is worth: the program that starts with the right settings goes on', async () => {
+    const blocked = { code: 'price_unknown', message: 'The budget is in CHF.' } as const
+    const { costUsd } = stepRequest().agent.limits
+    const own = (request: AgentStepRequest, isBlocked: boolean): AgentStepRequest => ({ ...request, agent: { ...request.agent, limits: { ...request.agent.limits, ...(isBlocked && { blocked }) } } })
+    const ofCase = (request: AgentStepRequest, isBlocked: boolean): AgentStepRequest => ({ ...request, budgets: [{ runId: 'run-1', key: 'case', owner: 'The case', costUsd, tokens: null, ...(isBlocked && { blocked }) }] })
+    for (const budgetOf of [own, ofCase]) {
+      const kept = nothingKept()
+      const model = new PlayedModel([says(GOOD)])
+      const before = new TestContext(kept)
+      expect(failure(await runAgentStep(budgetOf(waiting(200), true), services(model, invoice(), { ctx: before })))).toBe('overdue')
+      expect(before.sleeps.slice(0, 3)).toEqual([10_000, MINUTE, 5 * MINUTE])
+      expect(model.requests).toHaveLength(0)
+      expect((await runAgentStep(budgetOf(waiting(), false), services(model, invoice(), { ctx: new TestContext(kept) }))).kind).toBe('done')
+      // a step that has an answer to a failure, and a test
+      expect(failure(await runAgentStep(budgetOf(stepRequest(), true), services(model, invoice(), { ctx: new TestContext(nothingKept()) })))).toBe('price_unknown')
+    }
+  })
+
+  test('a limit that is reached is no matter of time, its own one or that of its case', async () => {
+    const none = waiting()
+    for (const request of [{ ...none, agent: { ...none.agent, limits: { ...none.agent.limits, modelCalls: 0 } } }, { ...none, budgets: [{ runId: 'run-1', key: 'case', owner: 'The case', costUsd: '0', tokens: null }] }]) {
+      const { result, minutes, model } = await play(() => new PlayedModel([says(GOOD)]), request)
+      expect(['too_many_calls', 'budget_reached']).toContain(failure(result))
+      expect([minutes, model.requests.length]).toEqual([0, 0])
+    }
+  })
+
+  test('the operators hear since when a vendor is away, and what somebody had to repair before does not count for that', async () => {
+    const said = ['not_allowed', 'not_allowed', 'server_error', 'server_error', 'not_allowed', 'server_error'] as const
+    let asked = 0
+    const { model, parts } = await play(() => new PlayedModel([() => (asked < said.length ? fails(said[asked++]!) : says(GOOD))]))
+    expect(model.requests.map(({ awaySince }) => awaySince?.toISOString().slice(11, 19) ?? null)).toEqual([null, null, null, '09:01:10', '09:01:10', null, '09:02:30'])
+    // Each of them begins with the short pauses
+    expect(parts.ctx.sleeps).toEqual([10_000, MINUTE, 10_000, MINUTE, 10_000, 10_000])
   })
 
   test.each([['waits for its model', waiting(), 'done', 1], ['does not wait for it', stepRequest(), 'too_slow', 3]] as const)('a provider that takes the question and says nothing for minutes, in a step that %s', async (_what, request, ends, counted) => {
@@ -891,6 +946,25 @@ describe('the gateway can check nothing', () => {
         // the pauses get longer, up to half a minute
         expect(parts.ctx.sleeps).toEqual([500, 1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000])
       }
+    })
+
+    test('for days, as with a connection that the settings lack: it looks more and more seldom, and goes on soon after it is back', async () => {
+      const [HOUR, back] = [3_600_000, 7 * 24 * 3_600_000]
+      const ctx = new TestContext(nothingKept())
+      const begun = ctx.now().getTime()
+      const gateway = new PlayedGateway({ 'get-invoice': () => (ctx.now().getTime() - begun < back ? gone() : booked()) })
+      expect(await runAgentStep(stepRequest(), services(new PlayedModel([says('', calls(['get-invoice', { number: 'A' }])), says(GOOD)]), gateway, { ctx }))).toMatchObject({ kind: 'done' })
+      const { sleeps } = ctx
+      expect(sleeps.filter((sleep) => sleep < 30_000)).toEqual([500, 1_000, 2_000, 4_000, 8_000, 16_000])
+      let away = 0
+      for (const sleep of sleeps) {
+        if (away < HOUR) expect(sleep).toBeLessThanOrEqual(30_000)
+        else expect(sleep).toBe(Math.min(Math.round(away / 20), 1_800_000))
+        away += sleep
+      }
+      // each look is a saved step
+      expect(sleeps.length).toBeLessThan(550)
+      expect(away - back).toBeLessThanOrEqual(1_800_000)
     })
 
     test('after a try that may have sent it, the same try is made again', async () => {

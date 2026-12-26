@@ -67,7 +67,7 @@ test('a database from a backup is noticed at its first beat: the actions of ever
   await restore()
 
   const after = installation()
-  expect(await after.beat()).toEqual({ began: { why: 'older', areas: ['finance', 'sales'], backTo: backedUpAt }, lastBeatAt: backedUpAt, waits: true })
+  expect(await after.beat()).toEqual({ began: { why: 'older', areas: ['finance', 'sales'], backTo: backedUpAt }, lastBeatAt: backedUpAt, waits: true, mark: null })
   expect(await recoveries()).toMatchObject([{ why: 'older', backTo: backedUpAt, openedAt: null }])
   expect((await sql`select count(*)::int as n from sign_ins where ended_at is null`)[0].n).toBe(0)
   expect(await life()).not.toBe(first)
@@ -289,7 +289,7 @@ test('a restore on another machine while the old one still runs: the second one 
   }
 })
 
-test('a new database with a used object store, and an object store that was emptied', async () => {
+test('a new database with a used object store', async () => {
   await t.store.objects.put('installation/mark.json', new TextEncoder().encode(JSON.stringify({ life: 'another', known: [], beat: 40 })))
   const one = installation()
   expect(await one.beat()).toMatchObject({ began: { why: 'other', backTo: null }, waits: true })
@@ -301,13 +301,74 @@ test('a new database with a used object store, and an object store that was empt
   await sql`update recoveries set opened_at = now(), opened_by = 'otto', look_until = now()`
   await beats(one, 2)
 
+  // the marks of others are no proof that a store is ours
   await t.store.objects.deleteUnder('installation/')
-  const [before] = [new Date(at)]
-  pass(10_000)
-  expect(await one.beat()).toMatchObject({ began: { why: 'missing', backTo: before }, waits: true })
-  // there is no other one that could still run
+  await expect(one.beat()).rejects.toThrow('is not the one that belongs to this database')
+})
+
+/** Everything of the installation, as the database holds it. */
+const everything = async () => (await sql`select (select to_jsonb(i)::text from installation i) as installation, (select count(*)::int from recoveries) as recoveries`)[0]
+
+test('an object store that was emptied, or another one: nothing begins and nothing is written, and with the right one it goes on', async () => {
+  const one = installation()
+  await one.assertOurs()
+  // before the first beat there is nothing to miss
+  expect(await readMark(t.store.objects)).toBeNull()
+  // one beat is enough to miss it, however soon the program ends
+  expect(await one.beat()).toMatchObject({ began: null, mark: 'installation/mark.json' })
+  const mark = (await t.store.objects.get('installation/mark.json'))!
+  const before = await everything()
+  await t.store.objects.deleteUnder('installation/')
+  for (const again of [one, installation()]) {
+    pass(10_000)
+    await expect(again.assertOurs()).rejects.toThrow('is not the one that belongs to this database')
+    await expect(again.beat()).rejects.toThrow('is not the one that belongs to this database')
+  }
+  expect(await everything()).toEqual(before)
+  expect(await readMark(t.store.objects)).toBeNull()
+
+  await t.store.objects.put('installation/mark.json', mark)
+  await one.assertOurs()
+  await beats(one, 2)
+  expect(await recoveries()).toEqual([])
+})
+
+test('an object store that is lost for good: somebody says so, and from then on the new one is missed too', async () => {
+  const one = installation()
+  await beats(one, 2)
+  await t.store.objects.deleteUnder('installation/')
+  expect(await one.restoredByHand(null)).toMatchObject({ why: 'by_hand', areas: ['finance', 'sales'] })
+  await one.assertOurs()
+  const { mark } = await one.beat()
+  expect(mark).toBe(`installation/waiting/${await life()}.json`)
+  expect(await one.beat()).toMatchObject({ began: null, waits: true, mark })
+  await one.assertOurs()
+
+  // while the areas wait, its own mark shows that it is the same store
+  const own = (await t.store.objects.get(mark!))!
+  await t.store.objects.deleteUnder('installation/')
+  await expect(one.assertOurs()).rejects.toThrow('is not the one')
+  await expect(one.beat()).rejects.toThrow('is not the one')
+  await t.store.objects.put(mark!, own)
+  for (let n = 0; n < 4; n++) {
+    pass(10_000)
+    await one.beat()
+  }
   expect(await one.takeOver()).toBe('no')
-  await beats(one, 1)
+  await one.assertOurs()
+  expect(await one.beat()).toMatchObject({ began: null, waits: false, mark: 'installation/mark.json' })
+  await t.store.objects.deleteUnder('installation/')
+  await expect(one.beat()).rejects.toThrow('is not the one')
+})
+
+test('several programs begin at the same moment on an empty database: none of them misses a mark that another one is about to write', async () => {
+  for (let round = 0; round < 15; round++) {
+    await sql`delete from installation`
+    await t.store.objects.deleteUnder('installation/')
+    const all = await Promise.all(Array.from({ length: 6 }, async () => (await installation().assertOurs(), installation().beat())))
+    expect(all.every(({ began }) => began === null)).toBe(true)
+  }
+  expect(await recoveries()).toEqual([])
 })
 
 test('said by hand, because the object store came back too', async () => {
@@ -352,4 +413,19 @@ test('an object store that does not answer: the beat fails, nothing is decided, 
   isAway = null
   expect(await one.beat()).toMatchObject({ began: null, waits: true })
   expect(await recoveries()).toHaveLength(1)
+  // nor is the first mark missed that could not be written when an area was opened
+  const waiting = `installation/waiting/${await life()}.json`
+  const own = (await objects.get(waiting))!
+  await objects.deleteUnder('installation/')
+  await objects.put(waiting, own)
+  for (let n = 0; n < 4; n++) {
+    pass(10_000)
+    await one.beat()
+  }
+  isAway = 'put'
+  await expect(one.takeOver()).rejects.toThrow('away')
+  isAway = null
+  await one.assertOurs()
+  await beats(one, 2)
+  expect(await readMark(objects)).toMatchObject({ life: await life() })
 })

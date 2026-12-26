@@ -50,7 +50,7 @@ curl --fail-with-body -H "Authorization: Bearer $KEY" -H 'content-type: applicat
   --data-binary @refund-1.2.0.release.tar.gz https://tools.example.com/agents/api/v1/areas/finance/releases
 ```
 
-It answers 201 for a new release, and 200 when exactly this release was there, so it can be sent again after a failure.
+It answers 201 for a new release, and 200 when exactly this release was there, so it can be sent again after a failure. When the object store has [lost its file](restore.md#the-object-store-is-another-one), that brings it back.
 
 **With the folder.** Copy the file into the folder of the area. The program looks every five seconds and takes a file whose name ends in `.tar.gz` once it has not changed between two looks. A file that is still being copied waits, also when the copy hangs: only a file that cannot be unpacked and did not change for two minutes is refused. The files stay where they are, and the program only needs to read them. A name that begins with a dot is left alone, so a copy can use one until it is whole. What is refused stands in the list of problems of the area (`release.refused`), once for each file.
 
@@ -66,7 +66,7 @@ It answers 201 for a new release, and 200 when exactly this release was there, s
 | --- | --- | --- |
 | `package_invalid` | 400 | Signed, and it cannot run here all the same. The Runtime checks every package [again](checks.md), because the check on the machine of its builder could be missing or old. `fields` names the files with their lines. A package that nobody can check [in time](#how-long-the-check-may-take) is refused with it too |
 | `version_taken` | 409 | This version is installed with other files. A version never changes: give the new one a new number |
-| `missing_connections` | 409, when it is activated | The area has no connection of a name in `connections.yaml`. The message says which |
+| `missing_connections` | 409, when it is activated | The area has no connection of a name in `connections.yaml`, or has it as another `kind`. The message says which |
 | `missing_models` | 409, when it is activated | The settings of the area name no model for a role that an agent uses |
 | `tests_not_passed` | 409, when it is activated | [Its tests](#its-tests) are no proof here and now. `fields` has a line `tests.<reason>` for each reason |
 | `another_is_active` | 409, when it is activated | Somebody else was faster. The message says which release is active |

@@ -1,6 +1,7 @@
 /** The installed releases in the program: whose keys are trusted, what became of their tests, and the folders whose releases are installed by themselves. */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { dollarsFor } from '@nexgile/agent-runtime/models'
 import { ReleaseFolder, type ReleasesOptions, StoredReleases } from '@nexgile/agent-runtime/releases'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
@@ -18,6 +19,7 @@ export function createReleases({ settings, store, clock, inTest }: { settings: S
     closing,
     keys: settings.releases.keys,
     models: (area) => Object.fromEntries(Object.entries(settings.models.areas[area] ?? {}).map(([role, { model }]) => [role, model])),
+    dollarsFor: dollarsFor(settings.models),
     isForTests: (area) => areas.get(area)?.forTests ?? false,
     ...(inTest && { inTest }),
   })
@@ -50,6 +52,9 @@ export function releasesPart({ settings, releases, clock, log }: { settings: Set
         for (const release of takenBack) log.warn('release_revoked', { area, release: release.id, package: release.package, version: release.version })
         for (const release of trustedAgain) log.info('release_trusted_again', { area, release: release.id, package: release.package, version: release.version })
         for (const release of await releases.followStarts(area)) log.warn('release_not_read', { area, release })
+        for (const { release, missing } of await releases.lookAtNeeds(area)) {
+          log.warn('release_lacks', { area, release: release.id, package: release.package, version: release.version, connections: missing.connections.join(', '), models: missing.models.join(', '), rates: missing.rates.join(', ') })
+        }
       }
       const folders = settings.areas.flatMap(({ id: areaId, releasesFolder: folder }) => (folder === null ? [] : [new ReleaseFolder({ areaId, folder, releases, clock, log })]))
       watching = Promise.all([look(), ...folders.map((folder) => folder.run(over.signal))])

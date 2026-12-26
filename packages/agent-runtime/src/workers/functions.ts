@@ -1,5 +1,5 @@
 /** The steps of the kind `code` (ADK-4): functions of the customer that read or calculate, each one a call of an action worker. */
-import type { JsonObject, Stops } from '../contracts/index.ts'
+import { type JsonObject, NotNow, type Stops } from '../contracts/index.ts'
 import { onlyReads, roomFor } from '../engine/large.ts'
 import type { FunctionCall, FunctionResult, Functions } from '../interpreter/index.ts'
 import { NO_WORKER } from '../store/index.ts'
@@ -13,6 +13,8 @@ export interface WorkerFunctionsDeps {
   /** Which connections of the area a workflow may use: `GatewayFacts.accounts`. */
   facts: { accounts(areaId: string, packageName: string, who: { kind: 'workflow'; id: string }): Promise<{ own: ReadonlyMap<string, string> }> }
   stops: Stops
+  /** Every run is a test, and somebody waits for its result: a connection that the settings lack is a failure at once. */
+  isTest?: boolean
 }
 
 export class WorkerFunctions implements Functions {
@@ -41,6 +43,8 @@ export class WorkerFunctions implements Functions {
         id = await exchange.ask(asked, { repeatKey: `${runId}/${requestKey}`, timeoutMs, beginWithinMs: null })
       } catch (error) {
         if (!(error instanceof WorkerRefused)) throw error
+        // An administrator puts it back into the settings, and the run goes on then: as in the gateway for the other connections
+        if (error.code === 'no_connection' && !this.deps.isTest) throw new NotNow(error.message)
         return { kind: 'failed', code: error.code, message: error.message, again: false }
       }
       // without a worker that can do it, there is nothing to wait for here

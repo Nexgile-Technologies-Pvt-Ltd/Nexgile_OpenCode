@@ -33,6 +33,9 @@ import { TOOL_OPTIONS } from './steps.ts'
 const MOST_APPROVALS = 5
 /** For so long the model hears nothing of a system that does not answer. No `retry` of the package holds for a call that an agent has thought of. */
 const LONGEST_AWAY_MS = 300_000
+/** What a check needs can be missing for days, such as a line of the settings, and each look is a saved step. After an hour, a pause is a twentieth of the time so far. */
+const pauseWhileAway = (times: number, awayMs: number): number => (awayMs < 3_600_000 ? notNowPauseMs(times) : Math.min(Math.round(awayMs / 20), 1_800_000))
+
 /** How long a call waits for its system, all its pauses together. Another failure, and a no, will not pass by themselves. */
 function longestWaitMs(result: ActionResult): number {
   if (result.kind === 'refused') return result.isSilent ? LONGEST_AWAY_MS : 0
@@ -79,12 +82,13 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
     const roundKey = round === 0 ? key : `${key}/approval-${round}`
     let saved = await act(input, asked, roundKey, false)
     ms += saved.ms
-    for (let wait = 1, away = 0, later = 0, laterMs = 0; saved.kind === 'stopped' || saved.kind === 'away' || saved.kind === 'later'; wait++) {
+    for (let wait = 1, away = 0, awayMs = 0, later = 0, laterMs = 0; saved.kind === 'stopped' || saved.kind === 'away' || saved.kind === 'later'; wait++) {
       const isStopped = saved.kind === 'stopped'
       if (saved.kind === 'stopped') await untilContinued(ctx, saved.stopId, key, until)
       else {
-        const pauseMs = saved.kind === 'later' ? busyPauseMs(++later, `${request.scope.runId}/${key}`) : notNowPauseMs(++away)
+        const pauseMs = saved.kind === 'later' ? busyPauseMs(++later, `${request.scope.runId}/${key}`) : pauseWhileAway(++away, awayMs)
         if (saved.kind === 'later') laterMs += pauseMs
+        else awayMs += pauseMs
         const next = new Date(ctx.now().getTime() + pauseMs)
         await ctx.sleepUntil(until !== null && until < next ? until : next)
       }

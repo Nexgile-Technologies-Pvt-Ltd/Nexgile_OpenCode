@@ -119,9 +119,9 @@ test('from a package to an active release, and the step back: what somebody type
   // a build server that sends it once more
   expect(await call(operator, 'install', file)).toEqual(first)
   const activate = (release: string, ...more: string[]) => call(operator, 'activate', release, '--reason', 'New limit', ...more)
-  expect(await activate('refund@7.0.0')).toEqual({ exit: 1, out: '', error: 'This release needs the connection "ledgerly", which this area does not have. Set it up first.\n' })
+  expect(await activate('refund@7.0.0')).toEqual({ exit: 1, out: '', error: 'This release needs the connection "ledgerly", which this area does not have, or has as another kind. Set it up first.\n' })
   expect(JSON.parse((await activate('refund@7.0.0', '--json')).out)).toMatchObject({ ok: false, error: { code: 'conflict', reason: 'missing_connections', fields: [{ field: 'ledgerly' }] } })
-  await program.runtime.store.inArea('finance', (tx) => putConnection(tx, { name: 'ledgerly', kind: 'openapi', settings: {}, by: 'olga', at: new Date() }), 'test')
+  await program.runtime.store.inArea('finance', (tx) => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: {}, by: 'olga', at: new Date() }), 'test')
   expect(await activate(first.out.trim())).toMatchObject({ exit: 0, error: 'refund 7.0.0 is active in Finance.\nThe settings of the Runtime name no model for the role reserve in Finance. It only stands in when another model is away, so everything works without it.\n' })
 
   expect((await call(operator, 'install', signed('7.1.0', { change: { 'ontology/actions/book-refund.yaml': ['5000.00', '8000.00'] } }))).exit).toBe(0)

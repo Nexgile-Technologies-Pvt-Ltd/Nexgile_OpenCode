@@ -27,8 +27,12 @@ const GRACE_MS = 60_000
 const RETRIED = new Set(['no_connection', 'rate_limited', 'server_error', 'broken_answer'])
 /** Those of them in which the vendor did no work, so that asking costs nothing. An answer that breaks off is paid each time. */
 const AWAY = new Set(['no_connection', 'rate_limited', 'server_error'])
-/** The key or the role is not taken any more, or there is none: an operator has to repair that, and is told. It costs nothing to ask until then. */
-const TO_REPAIR = new Set(['not_allowed', 'not_set_up'])
+/**
+ * What an administrator repairs in the settings or at the vendor, and is told: the key is refused, the role has no model, the vendor has none of
+ * this name, or nobody says what the model costs or what the currency of a budget is worth. It costs nothing to ask until then.
+ */
+export const TO_REPAIR = ['not_allowed', 'not_set_up', 'model_gone', 'price_unknown'] as const
+export type ToRepair = (typeof TO_REPAIR)[number]
 /** Between two calls of a model that is away for longer: a quarter of the time that it has been away, and not less or more than this. */
 const AWAY_PAUSE_MS = { least: 300_000, most: 1_800_000 }
 
@@ -74,8 +78,8 @@ export interface ModelStepInput {
   until: Date | null
   /** While the model is away, the step waits for it until then, and does not give up after some minutes. Without an end, it never does. */
   waitsForModel: boolean
-  /** It waits in the same way for the operator who gives the connection a key that the vendor takes. */
-  waitsForRepair: boolean
+  /** It waits in the same way for whoever repairs one of these. */
+  waitsForRepair: readonly ToRepair[]
   /** Is changed by the call: what it used is added. */
   use: StepUse
   /** The messages whose tokens the provider has counted already. */
@@ -98,8 +102,14 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
   const { ctx, use, report, until } = input
   const latest = (time: Date) => (until !== null && until < time ? until : time)
   let retries = 0
-  let triedAway = 0
-  let awaySince: Date | null = null
+  /** Since when it waits, and for what: a vendor that is away, or a repair. */
+  const waiting: { for: 'vendor' | 'repair' | null; since: Date; times: number } = { for: null, since: ctx.now(), times: 0 }
+  const waitsFor = (code: string): typeof waiting.for =>
+    until === null ? null : input.waitsForModel && AWAY.has(code) ? 'vendor' : input.waitsForRepair.some((one) => one === code) ? 'repair' : null
+  const pauseFor = (what: 'vendor' | 'repair'): number => {
+    if (waiting.for !== what) Object.assign(waiting, { for: what, since: ctx.now(), times: 0 })
+    return RETRY_AFTER_MS[waiting.times++] ?? awayPauseMs(ctx.now().getTime() - waiting.since.getTime())
+  }
   let crowded = 0
   let hasWaited = false
   // Which model a role means, only the client knows. When it says that this one is stopped, the next question names it
@@ -107,10 +117,15 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
   for (let round = 1; ; round++) {
     if (until !== null && ctx.now() >= until) return { kind: 'overdue' }
     const key = round === 1 ? input.key : `${input.key}/again-${round}`
-    const saved = await oneCall(input, key, stopped, hasWaited, awaySince)
+    const saved = await oneCall(input, key, stopped, hasWaited, waiting.for === 'vendor' ? waiting.since : null)
     addUse(use, saved, input.waitsForModel)
     if (saved.taken.length > 0) await settle(input, key, saved.taken)
-    if (saved.kind === 'limit') return saved
+    if (saved.kind === 'limit') {
+      const what = waitsFor(saved.hit.code)
+      if (what === null) return saved
+      await ctx.sleepUntil(latest(later(ctx.now(), pauseFor(what))))
+      continue
+    }
     if (saved.kind === 'crowded') {
       await ctx.sleepUntil(latest(later(ctx.now(), CROWDED_MS[Math.min(crowded++, CROWDED_MS.length - 1)]!)))
       continue
@@ -135,12 +150,11 @@ export async function callModel(input: ModelStepInput): Promise<ModelStepResult>
       stopped = answer.model ? { model: answer.model.model, connection: answer.model.connection } : {}
       continue
     }
-    const waits = until !== null && ((input.waitsForModel && AWAY.has(answer.code)) || (input.waitsForRepair && TO_REPAIR.has(answer.code)))
-    if (!waits && !RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
-    if (waits) awaySince ??= ctx.now()
-    else [awaySince, triedAway] = [null, 0]
-    const wait = RETRY_AFTER_MS[waits ? triedAway++ : retries++] ?? (waits ? awayPauseMs(ctx.now().getTime() - awaySince!.getTime()) : null)
-    if (wait === null) return { kind: 'failed', answer, triedOften: true }
+    const what = waitsFor(answer.code)
+    if (what === null && !RETRIED.has(answer.code)) return { kind: 'failed', answer, triedOften: false }
+    if (what === null) waiting.for = null
+    const wait = what === null ? RETRY_AFTER_MS[retries++] : pauseFor(what)
+    if (wait === undefined) return { kind: 'failed', answer, triedOften: true }
     await ctx.sleepUntil(latest(later(ctx.now(), retryWait(wait, answer.retryAfterMs))))
   }
 }

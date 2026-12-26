@@ -1,5 +1,5 @@
 /** The gateway in the program: calls whose process stopped are looked after, and the policies of the release decide. */
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import type { ActionRequest, RunScope } from '@nexgile/agent-runtime/contracts'
 import { PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import type { TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
@@ -8,6 +8,9 @@ import { addTestRun, openConnections } from '@nexgile/agent-runtime/store/testin
 import type { Program } from '../program.ts'
 import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
+
+// a release is installed for each case of a test
+setDefaultTimeout(30_000)
 
 let t: TestInstallation
 let running: Program | undefined
@@ -129,8 +132,8 @@ async function booked(release: TestReleaseOptions, more: Partial<ActionRequest> 
 
 test('the policies of the release decide: without one that allows it a call is refused, and the record says who was refused and why', async () => {
   await start()
-  // the example lets its workflow do it: the next that is missing is the connection
-  expect((await booked({})).result).toMatchObject({ kind: 'failed', code: 'no_connection' })
+  // the example lets its workflow do it: the next that is missing is the connection, and for that the run waits
+  expect((await booked({})).result).toMatchObject({ kind: 'refused', code: 'unavailable', isAway: true, message: expect.stringContaining('The connection "ledgerly" is not set up in this area.') })
   for (const [name, release, more, details] of [
     ['one for smaller amounts only', { change: { [POLICY]: ['Action::"book-refund",\n  resource\n)', 'Action::"book-refund",\n  resource\n) when { context.input.amount.lessThan(decimal("10.00")) }'] } }, {}, { principal: 'workflow:refund', decidedBy: [], errors: [] }],
     ['one that forbids', { add: { 'policies/never.cedar': '@id("not-today")\nforbid (principal, action, resource) when { context.area == "finance" };' } }, {}, { principal: 'workflow:refund', decidedBy: ['not-today'], errors: [] }],

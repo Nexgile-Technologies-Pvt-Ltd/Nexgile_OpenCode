@@ -166,7 +166,20 @@ A **secret** never stands in the file. Write `{ env: NAME }` for a variable of t
 | `areas.<id>.connections.<name>.test` | no | `true`: the system behind it is there for tests. Only then does a [draft that somebody tries](try-a-draft.md) reach it, and only in an area with `forTests` |
 | `areas.<id>.roles` | yes | Who has which role, by group or by email address. At least an administrator |
 
-An area that is taken out of the file is closed at the next start: nothing new starts in it, and its record stays. A connection that is taken out is gone at the next start, with where its secret is. A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings: each one works with the connections of its own file, whatever the database says. A row of the database that says something else about a connection or the place of its secret stands in the log as `connection_is_not_as_set`, with the area, the name and when the row was changed. While you start several programs with changed settings one after the other, this is normal for a moment. At any other time somebody has written into the database: find out who.
+### When the settings change while cases are open
+
+The program reads the file at its start. Change it, look at it with `check`, and start each program again. Cases that wait for a person, a system or a time go on with the new settings. Four lines hold them up, or the start:
+
+| You change | What happens to the cases that are open |
+| --- | --- |
+| The object store, or its `folder`, `bucket`, `container` or `prefix` | The program does not start, and says so: their values and the packages lie in the one of before. The same words come when a disk is not mounted. [What to do](restore.md#the-object-store-is-another-one) |
+| An area is gone, or has another id | The program does not start while it has open cases, and says how many: nobody could see them any more. Put the area back. To close it for good, first end its cases with a [stop](stops.md) of the area that ends them. An area without open cases is closed at the start: nothing new starts in it, and its record stays (`areas_closed` in the log) |
+| A connection is gone, has another name or another `kind` | It is gone at the next start, with where its secret is (`connections_removed`). A case that comes to it waits there, before anybody is asked and before anything is sent, and goes on when it is back |
+| An area has no model for a role, or a model with a wrong name, key or no price, or `exchangeRates` lacks the currency of a budget | An agent that comes to it [waits](agent-step.md#a-model-that-is-away) and goes on by itself when it is right |
+
+For the last two, the program looks at its start at each release that is active or has open runs. When the settings do not have a connection, a model or a currency that it needs, the log has `release_lacks` with the names, and the operators read it under **Problems**. Other roles, another time zone, other numbers of days, another address or `forTests` end no case. With another address, or with `https` in place of `http`, people sign in again.
+
+A secret that cannot be read stops the calls of its connection and not the program; the log says so at the start (`connection_secret_missing`). Several programs on one database must have the same settings: each one works with the connections of its own file, whatever the database says. A row of the database that says something else about a connection or the place of its secret stands in the log as `connection_is_not_as_set`, with the area, the name and when the row was changed. While you start several programs with changed settings one after the other, this is normal for a moment. At any other time somebody has written into the database: find out who.
 
 Your own certificate authority: set `NODE_EXTRA_CA_CERTS` to its PEM file.
 
@@ -194,6 +207,8 @@ objects:
 | Azure | The role "Storage Blob Data Contributor" on the container. The account has no hierarchical namespace |
 
 The program does not start with an object store that is away or refuses, and says why in the word of the service, such as `AccessDenied`, `NoSuchBucket`, `AuthorizationPermissionMismatch` or `ContainerNotFound`. The place for `record.copies` needs no right to delete.
+
+**It belongs to this database.** The program keeps a mark in it, `installation/mark.json`, and does not start with another one or an emptied one. The same holds while it works: when the disk is taken away or another bucket answers, the log says `object_store_is_another`, nothing is read from it, written into it or deleted, and every run waits as if it were away, until the right one is back ([restore.md](restore.md#the-object-store-is-another-one)).
 
 While it is away, no run fails: its steps wait and go on at most half a minute after it is back ([engine.md](engine.md#what-it-promises)). `/health/ready` says that `objects` is down. A service that takes the connection and says nothing for 10 seconds, twice, counts as away. A service that refuses, for example because a right is missing, does too: the runs wait until somebody has put it right.
 
@@ -378,7 +393,7 @@ The part `watch` looks once an hour at the tools of the MCP servers ([mcp.md](mc
 
 The part `stops` carries out what an operator has stopped: [stops.md](stops.md). In the log, `stops.run_not_ended` and `stops.run_not_told` name a run that could not be ended or told, and `stops.round_failed` says that the database was away. Each is tried again after two seconds. Nothing new begins in the meantime, because each step asks by itself.
 
-The part `recovery` compares the database with the object store every ten seconds, and holds the actions of all areas when the database came back from a backup: [restore.md](restore.md). In the log, `database_came_back` says why and since when, `actions_wait_after_restore` at each start that an area still waits, `area_opened` who opened one, and `installation_not_compared` that the database or the object store was away.
+The part `recovery` compares the database with the object store every ten seconds, and holds the actions of all areas when the database came back from a backup: [restore.md](restore.md). In the log, `database_came_back` says why and since when, `actions_wait_after_restore` at each start that an area still waits, `area_opened` who opened one, `installation_not_compared` that the database or the object store was away and `installation_compared_again` that it is back, and `object_store_is_another` that the object store is not the one of this database any more.
 
 ## What it deletes by itself
 

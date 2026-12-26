@@ -19,7 +19,7 @@ const workers: RunningWorker[] = []
 
 // the same address after a new start, as the worker knows it
 const port = await freePort()
-const start = () => t.start({ workerTimes: { roundMs: 200, givenMs: 1_000, silentMs: 3_000, graceMs: 500, troubleMs: 1_000 } }, t.settings((text) => text.replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`)))
+const start = (change = (text: string) => text) => t.start({ workerTimes: { roundMs: 200, givenMs: 1_000, silentMs: 3_000, graceMs: 500, troubleMs: 1_000 } }, t.settings((text) => change(text.replace('listen: 127.0.0.1:0', `listen: 127.0.0.1:${port}`))))
 beforeAll(async () => {
   vendors = await startVendors()
   t = await createInstallation((text) => `${text.replace('  sales:\n', `${SHOP_SETTINGS}  sales:\n`)}models:
@@ -34,6 +34,7 @@ beforeAll(async () => {
     program,
     shopWorkflow('returns', ['read', 'code', 'agent', 'action'], '{ tax: "${steps.tax.output.tax}", refund: "${steps.book.output.refundId}" }'),
     shopWorkflow('taxes', ['read', 'code'], '{ tax: "${steps.tax.output.tax}" }'),
+    shopWorkflow('levies', ['alone'], '{ tax: "${steps.tax.output.tax}" }'),
   )
   mia = await addPerson(program, 'Mia', { finance: ['operator'] })
   lea = await addPerson(program, 'Lea', { finance: ['finance-lead'] })
@@ -164,6 +165,22 @@ test('the program starts again while a run waits for a worker: the run goes on',
   comes(shop)
   await comesTo(runId, 'done')
   expect(shop.did).toEqual(['getOrder C-50', 'computeTax 50.00'])
+}, 60_000)
+
+test('the settings lack the connection: a step of code waits, and goes on when it is back', async () => {
+  await program.stop()
+  program = await start((text) => text.replace(SHOP_SETTINGS, ''))
+  const runId = await begin('levies', 'E-50')
+  // so long that a step that fails has done so
+  await Bun.sleep(3_000)
+  expect((await run(runId)).state).toBe('running')
+  expect((await t.owner`select count(*)::int as n from worker_calls where run_id = ${runId}`)[0].n).toBe(0)
+  await program.stop()
+  program = await start()
+  const shop = shopFunctions()
+  comes(shop)
+  await comesTo(runId, 'done')
+  expect(shop.did).toEqual(['computeTax 50.00'])
 }, 60_000)
 
 test('the program starts again while a function runs: its result is taken, and the function is not done a second time', async () => {

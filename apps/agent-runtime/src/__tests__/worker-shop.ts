@@ -69,6 +69,8 @@ timeout: 5m
 const STEPS = {
   read: '- { id: order, title: Read the order, kind: read, read: get-order, with: { order: "${input.order}" } }',
   code: `- { id: tax, title: Compute the tax, kind: code, connection: shop, function: computeTax, version: "1.2", with: { amount: "\${steps.order.output.amount}" }, output: { type: object, properties: { tax: ${MONEY} }, required: [tax] }, retry: { attempts: 2, wait: 1s, errors: any_error }, timeout: 1m }`,
+  /** The same without a step before it. */
+  alone: `- { id: tax, title: Compute the tax, kind: code, connection: shop, function: computeTax, version: "1.2", with: { amount: "50.00" }, output: { type: object, properties: { tax: ${MONEY} }, required: [tax] }, retry: { attempts: 2, wait: 1s, errors: any_error }, timeout: 1m }`,
   agent: '- { id: why, title: Say why, kind: agent, agent: clerk, with: { order: "${input.order}" } }',
   action: '- { id: book, title: Pay it back, kind: action, action: book-refund, with: { order: "${input.order}", amount: "${steps.order.output.amount}" }, on_failure: stop }',
 }

@@ -154,6 +154,8 @@ export interface GatewayParts {
   pages?: ApprovedPages
   /** Without them, what cannot be told after a restore is refused. */
   operators?: Operators
+  /** Every run is a test, and somebody waits for its result: a connection that the settings lack is a failure at once. */
+  isTest?: boolean
   clock: Clock
   log: GatewayLog
 }

@@ -47,7 +47,7 @@ beforeEach(async () => {
   area = `area-${++count}`
   now = new Date('2027-01-04T09:00:00Z')
   await sql`insert into areas (id, name, time_zone, settings, created_at) values (${area}, ${area}, 'Europe/Berlin', '{}', now())`
-  await inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'openapi', settings: {}, by: 'mia', at: now }))
+  await inArea((tx) => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: {}, by: 'mia', at: now }))
   releases = releasesWith()
 })
 

@@ -194,7 +194,7 @@ test('an operator installs a release from the list of Studio, and one that is ta
   expect([one.status, two.status].toSorted()).toEqual([200, 201])
   const { id } = one.body.release
   expect(one.body.release).toMatchObject({ version: '4.0.0', isActive: false, installedBy: { name: 'Olga' } })
-  await program.runtime.store.inArea('finance', (tx) => putConnection(tx, { name: 'ledgerly', kind: 'openapi', settings: {}, by: 'olga', at: new Date() }))
+  await program.runtime.store.inArea('finance', (tx) => putConnection(tx, { name: 'ledgerly', kind: 'http', settings: {}, by: 'olga', at: new Date() }))
   expect((await call(program, operator, 'POST', `/api/v1/areas/finance/releases/${id}/activate`, { reason: 'Tested' })).status).toBe(200)
   expect((await list()).releases[1]).toMatchObject({ installed: { id, state: 'installed', isActive: true } })
 

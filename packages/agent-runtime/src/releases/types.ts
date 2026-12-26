@@ -23,7 +23,7 @@ export interface ReleaseProblem {
 
 /** What a release asks for and the area does not have. */
 export interface Missing {
-  /** Names of `connections.yaml` that nobody has set up in the area. */
+  /** Names of `connections.yaml` that nobody has set up in the area, or only as another kind. */
   connections: string[]
   /** Roles of `models.yaml` that agents use and that have no model in the settings of the area. */
   models: string[]
@@ -79,6 +79,8 @@ export interface ReleasesOptions {
   keys: readonly TrustedKey[]
   /** The exact name of the model that does the work of each role in the area. */
   models(areaId: string): AreaModels
+  /** What one unit of a currency is worth, by the settings. Without it, nobody looks for the currencies of the budgets. */
+  dollarsFor?(currency: string): string | null
   /** In an area for tests, a release without a test report is installed and activated too, and nobody looks at one that is there. */
   isForTests(areaId: string): boolean
   /** Only for the tests of a package: what the runs of this area take instead of the package. All tests install the same release, and each adds its start. */

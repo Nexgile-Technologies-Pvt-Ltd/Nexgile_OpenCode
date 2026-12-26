@@ -18,7 +18,7 @@ import { StoredBudgets, StoredRights } from '@nexgile/agent-runtime/teams'
 import { WorkerFunctions, type WorkerFunctionsDeps } from '@nexgile/agent-runtime/workers'
 
 export interface InterpreterBase {
-  settings: { models: ModelSettings; encryptionKeys: RuntimeKeys }
+  settings: { models: ModelSettings; encryptionKeys: RuntimeKeys; development: object | null }
   store: Store
   record: StoredRunRecord
   engine: PostgresEngine
@@ -52,7 +52,7 @@ export function connectInterpreter(base: InterpreterBase): Workflows {
   const journal = new StoredJournal({ store, record, clock })
   const events = new StoredEventWaits({ store, engine, clock, content: base.content, keys: base.settings.encryptionKeys })
   const runs = new StoredInnerRuns({ store, clock, journal, releases, engine, approvals })
-  const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops })
+  const functions = new WorkerFunctions({ exchange: base.workers, facts: base.facts, stops: base.stops, isTest: base.settings.development !== null })
   const files = new StoredCaseFiles({ store })
   const services: InterpreterServices = {
     ...base,
