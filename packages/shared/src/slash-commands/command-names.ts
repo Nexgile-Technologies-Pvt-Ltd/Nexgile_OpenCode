@@ -41,6 +41,14 @@ export function reservedCommandName(name: string, location: CommandFileLocation)
   return undefined;
 }
 
+/**
+ * True for a name Windows keeps for a device (`con`, `nul`, `com1`), with or without an extension: a repository
+ * that holds such a file cannot be checked out there.
+ */
+export function isWindowsDeviceName(name: string): boolean {
+  return /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i.test(name.trim());
+}
+
 /** What the name box keeps of a keystroke: lower case, a space becomes a dash, only `a-z 0-9 _ -`. */
 export function normalizeCommandNameInput(value: string): string {
   return value.toLowerCase().replace(/\s/g, '-').replace(/[^a-z0-9_-]/g, '');
@@ -72,7 +80,11 @@ export type CommandNameError =
   /** A built-in prompt command, which only a global file may replace */
   | { code: 'builtIn'; name: string }
   /** A command file of that name is already in the chosen folder */
-  | { code: 'exists'; name: string };
+  | { code: 'exists'; name: string }
+  /** An agent of that name answers `/name` first, so the command would never run */
+  | { code: 'agent'; name: string }
+  /** A name Windows keeps for a device (`isWindowsDeviceName`) */
+  | { code: 'device'; name: string };
 
 /** A command file already listed, for the "already exists" check */
 export interface ExistingCommandFile {
@@ -84,10 +96,16 @@ export interface ExistingCommandFile {
 
 /**
  * Check a name typed in the Add Slash Command dialog: required, at most 64 characters, letters,
- * digits, `-` and `_` with at least one letter or digit, not a name `/name` would never reach, and
- * not one a command file in the chosen folder already has.
+ * digits, `-` and `_` with at least one letter or digit, not a name `/name` would never reach (the
+ * app's own commands, and `agentIds`: an agent answers before a command), not a device of Windows,
+ * and not one a command file in the chosen folder already has.
  */
-export function validateNewCommandName(name: string, location: CommandFileLocation, existing: readonly ExistingCommandFile[] = []): CommandNameError | null {
+export function validateNewCommandName(
+  name: string,
+  location: CommandFileLocation,
+  existing: readonly ExistingCommandFile[] = [],
+  agentIds: readonly string[] = [],
+): CommandNameError | null {
   if (!name.trim()) return { code: 'required' };
   if (name.length > COMMAND_NAME_MAX_LENGTH) return { code: 'tooLong' };
   if (!/^[a-zA-Z0-9_-]+$/.test(name) || !/[a-zA-Z0-9]/.test(name)) return { code: 'invalid' };
@@ -95,8 +113,10 @@ export function validateNewCommandName(name: string, location: CommandFileLocati
   const reserved = reservedCommandName(fileName, location);
   if (reserved === 'editor') return { code: 'reserved', name: fileName };
   if (reserved === 'built-in') return { code: 'builtIn', name: fileName };
+  if (isWindowsDeviceName(fileName)) return { code: 'device', name: fileName };
   const taken = existing.some(file => file.scope === location && file.origin === 'nexgile' && file.name.toLowerCase() === fileName);
   if (taken) return { code: 'exists', name: fileName };
+  if (agentIds.includes(fileName)) return { code: 'agent', name: fileName };
   return null;
 }
 

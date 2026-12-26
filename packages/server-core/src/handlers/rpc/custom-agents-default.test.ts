@@ -59,4 +59,13 @@ describe('the default agent of a workspace', () => {
     await call(RPC_CHANNELS.customAgents.SET_DEFAULT, WORKSPACE_ID, 'default', project)
     expect(await defaultAgent()).toBe('default')
   })
+
+  it('makes no agent whose name a command of the folder has: the command could not be run any more', async () => {
+    mkdirSync(join(project, '.nexgile', 'commands'), { recursive: true })
+    writeFileSync(join(project, '.nexgile', 'commands', 'night-report.md'), 'Write the report of the night.\n')
+    const create = (id: string) => call<string>(RPC_CHANNELS.customAgents.CREATE, WORKSPACE_ID, project, { scope: 'workspace', id })
+    await expect(create('night-report')).rejects.toThrow('There is already a command /night-report')
+    await expect(create('btw')).rejects.toThrow("one of the app's own commands")
+    expect(await create('night-reader')).toBe(join(project, '.nexgile', 'agents', 'night-reader.md'))
+  })
 })

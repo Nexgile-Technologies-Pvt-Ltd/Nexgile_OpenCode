@@ -15,6 +15,7 @@ import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { loadWorkspaceConfig, saveWorkspaceConfig } from '../workspaces/storage.ts';
 import { CUSTOM_AGENT_FILE_EXTENSIONS, CUSTOM_AGENT_ID_PATTERN, parseCustomAgentFile } from './parse.ts';
 import { getBuiltinCustomAgents, isReservedAgentId } from './builtin.ts';
+import { isWindowsDeviceName, reservedCommandName } from '../slash-commands/command-names.ts';
 import {
   DEFAULT_AGENT_ID,
   type CustomAgentDefinition,
@@ -238,11 +239,16 @@ export function customAgentTemplate(input: Omit<NewCustomAgentInput, 'scope'>): 
 }
 
 /** Write a new agent file and return its path. Refuses to overwrite. */
-export function createCustomAgentFile(location: CustomAgentsLocation, input: NewCustomAgentInput): string {
+export function createCustomAgentFile(location: CustomAgentsLocation, input: NewCustomAgentInput, commandNames: readonly string[] = []): string {
   if (!CUSTOM_AGENT_ID_PATTERN.test(input.id)) {
     throw new Error('Agent ids use lowercase letters, digits, "-" and "_" (up to 64 characters)');
   }
   if (isReservedAgentId(input.id)) throw new Error(`"${input.id}" is the id of a built-in agent`);
+  // `/btw` runs the app's own command: an agent of that name could never be called
+  if (reservedCommandName(input.id, 'project')) throw new Error(`/${input.id} is one of the app's own commands. Choose another name.`);
+  if (isWindowsDeviceName(input.id)) throw new Error(`Windows keeps the name "${input.id}" for itself. Choose another name.`);
+  // The agent would answer `/name` in place of the command, which nobody could run any more
+  if (commandNames.includes(input.id)) throw new Error(`There is already a command /${input.id}. Choose another name.`);
   const dir = input.scope === 'user'
     ? (location.userAgentsDir ?? getGlobalAgentsDir())
     : getProjectAgentsDir(location.projectRoot);

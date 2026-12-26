@@ -96,6 +96,8 @@ function nameErrorText(error: CommandNameError | { code: 'noFolder' }, t: Transl
     case 'reserved': return t('settings.slashCommands.validation.nameReserved', { name: error.name })
     case 'builtIn': return t('settings.slashCommands.validation.nameBuiltIn', { name: error.name })
     case 'exists': return t('settings.slashCommands.validation.nameExists', { name: error.name })
+    case 'agent': return t('settings.slashCommands.validation.nameAgent', { name: error.name })
+    case 'device': return t('settings.slashCommands.validation.nameDevice', { name: error.name })
     case 'noFolder': return t('settings.slashCommands.validation.noFolder')
   }
 }

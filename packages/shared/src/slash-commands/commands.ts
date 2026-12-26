@@ -444,6 +444,8 @@ export interface CreateCommandFileRequest extends NewCommandFields {
   projectRoot?: string | null;
   /** Defaults to `<config>/commands` */
   globalDir?: string;
+  /** The agents of the folder and of the user: one of them answers `/name` before a command does */
+  agentIds?: readonly string[];
 }
 
 export type CreateCommandFileResult =
@@ -461,7 +463,7 @@ export function createCommandFile(request: CreateCommandFileRequest): CreateComm
   const name = commandFileName(request.name ?? '');
   const dir = scope === 'project' ? join(projectRoot!, '.nexgile', 'commands') : (request.globalDir ?? globalCommandsDir());
   const existing = discoverCommandFiles({ projectRoot: scope === 'project' ? projectRoot : null, projectTrusted: true, globalDir: request.globalDir });
-  const error = validateNewCommandName(name, scope, existing);
+  const error = validateNewCommandName(name, scope, existing, request.agentIds);
   if (error) return { ok: false, error };
   const path = join(dir, `${name}.md`);
   // A file in a sub-folder or with other casing is not listed under that name: check the file too

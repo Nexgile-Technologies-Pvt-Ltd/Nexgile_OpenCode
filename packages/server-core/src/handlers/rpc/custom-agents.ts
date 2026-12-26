@@ -36,7 +36,9 @@ export function registerCustomAgentsHandlers(server: RpcServer, deps: HandlerDep
   server.handle(RPC_CHANNELS.customAgents.CREATE, async (_ctx, workspaceId: string, workingDirectory: string | undefined, input: NewCustomAgentInput): Promise<string> => {
     const { projectRoot } = await locate(workspaceId, workingDirectory)
     const { createCustomAgentFile } = await import('@nexgile/shared/custom-agents')
-    const filePath = createCustomAgentFile({ projectRoot }, input)
+    const { discoverCommandFiles } = await import('@nexgile/shared/slash-commands/commands')
+    const commandNames = discoverCommandFiles({ projectRoot, projectTrusted: true }).filter(file => !file.unused).map(file => file.name.toLowerCase())
+    const filePath = createCustomAgentFile({ projectRoot }, input, commandNames)
     deps.platform.logger?.info(`CUSTOM_AGENTS_CREATE: ${input.scope} agent "${input.id}" at ${filePath}`)
     return filePath
   })

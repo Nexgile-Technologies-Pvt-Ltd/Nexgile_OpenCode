@@ -2,6 +2,7 @@
 import { join, resolve } from 'node:path';
 import { isFolderTrusted } from '../config/trusted-folders.ts';
 import { discoverCommandFiles } from '../slash-commands/commands.ts';
+import { isWindowsDeviceName } from '../slash-commands/command-names.ts';
 import { isReservedSlashCommandName } from '../slash-commands/editor-commands.ts';
 import { skillOverrideResolver } from './override-store.ts';
 import { currentSkillsPolicy } from './policy-state.ts';
@@ -25,7 +26,7 @@ export function checkSkillCreation(input: {
   if (!target) return ['Use the current project, workspace, or global Nexgile skills folder.'];
   if (isReservedSlashCommandName(skillSlug)) return [`/${skillSlug} is a built-in command. Choose a different skill name.`];
   // Windows device names are invalid directories even when the slug otherwise passes.
-  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(skillSlug)) return ['This name is reserved by Windows. Choose a different skill name.'];
+  if (isWindowsDeviceName(skillSlug)) return ['This name is reserved by Windows. Choose a different skill name.'];
   const command = discoverCommandFiles({ projectRoot: workingDirectory }).find(c => !c.unused && c.name.toLowerCase() === skillSlug);
   if (command) return [`/${skillSlug} already runs a command from ${command.path}. Choose a different skill name.`];
   const policy = currentSkillsPolicy();

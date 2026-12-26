@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useRegisterModal } from '@/context/ModalContext'
 import { usePlatform } from '@nexgile/ui'
+import { isWindowsDeviceName, reservedCommandName } from '@nexgile/shared/slash-commands/command-names'
 import { openSettingsFile } from '@/lib/settings-file'
 
 /** Valid agent id (the `/id` command); mirrors the server's check. */
@@ -71,7 +72,19 @@ export function NewCustomAgentDialog({
   const effectiveId = idEdited ? id.trim() : customAgentIdFromName(name)
   const idInvalid = effectiveId.length > 0 && !isValidCustomAgentId(effectiveId)
   const idTaken = reservedIds.includes(effectiveId)
-  const canCreate = !!effectiveId && !idInvalid && !idTaken && !saving
+  // `/btw` runs the app's own command, never an agent of that name; Windows cannot store a file `con.md`
+  const idCommand = !idTaken && !!reservedCommandName(effectiveId, 'project')
+  const idDevice = isWindowsDeviceName(effectiveId)
+  const idProblem = idInvalid
+    ? t('agents.new.invalidId')
+    : idTaken
+      ? t('agents.new.idTaken', { id: effectiveId })
+      : idCommand
+        ? t('agents.new.idCommand', { id: effectiveId })
+        : idDevice
+          ? t('agents.new.idDevice', { id: effectiveId })
+          : undefined
+  const canCreate = !!effectiveId && !idProblem && !saving
 
   const handleCreate = async () => {
     if (!canCreate) return
@@ -133,12 +146,11 @@ export function NewCustomAgentDialog({
               onChange={(e) => { setId(e.target.value); setIdEdited(true) }}
               placeholder="code-reviewer"
               aria-label={t('agents.new.id')}
-              aria-invalid={idInvalid || idTaken || undefined}
+              aria-invalid={!!idProblem || undefined}
               className="font-mono text-mono-ui"
             />
-            {idInvalid && <span className="text-destructive">{t('agents.new.invalidId')}</span>}
-            {!idInvalid && idTaken && <span className="text-destructive">{t('agents.new.idTaken', { id: effectiveId })}</span>}
-            {!idInvalid && !idTaken && effectiveId && <span className="text-tertiary">{t('agents.new.idHelp', { id: effectiveId })}</span>}
+            {idProblem && <span className="text-destructive">{idProblem}</span>}
+            {!idProblem && effectiveId && <span className="text-tertiary">{t('agents.new.idHelp', { id: effectiveId })}</span>}
           </label>
           <label className="flex flex-col gap-1 text-label-sm text-secondary">
             {t('agents.new.description')}

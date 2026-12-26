@@ -74,6 +74,11 @@ describe('validateNewCommandName (CreateSlashCommandDialog)', () => {
     expect(validateNewCommandName('review', 'global')).toBeNull();
     // Dashes at the ends go, as in the file's name
     expect(validateNewCommandName('-btw-', 'project')).toEqual({ code: 'reserved', name: 'btw' });
+    // A repository that holds con.md cannot be checked out on Windows
+    for (const name of ['con', 'NUL', 'com1']) expect(validateNewCommandName(name, 'project')).toEqual({ code: 'device', name: name.toLowerCase() });
+    expect(validateNewCommandName('console', 'project')).toBeNull();
+    // An agent answers /name before a command does
+    expect(validateNewCommandName('night-report', 'global', [], ['night-report'])).toEqual({ code: 'agent', name: 'night-report' });
   });
 
   it('refuses a name a .nexgile file in the chosen folder has, not another tool\'s file', () => {

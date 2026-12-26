@@ -195,7 +195,9 @@ export function registerPluginsHandlers(server: RpcServer, deps: HandlerDeps): v
     if (!request || typeof request.name !== 'string') throw new Error('A command needs a name')
     const projectRoot = commandProjectRoot(workspace.rootPath, existingDir(workingDirectory))
     const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
+    const { listCustomAgentCommandIds } = await import('@nexgile/shared/custom-agents')
     const result = createCommandFile({
+      agentIds: listCustomAgentCommandIds({ projectRoot: projectRoot ?? workspace.rootPath }),
       name: request.name,
       scope: request.scope === 'project' ? 'project' : 'global',
       projectRoot,

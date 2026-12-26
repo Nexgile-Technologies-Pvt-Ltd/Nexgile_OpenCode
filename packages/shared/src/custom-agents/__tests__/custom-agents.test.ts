@@ -140,6 +140,16 @@ describe('loadCustomAgents (KR-28 groups)', () => {
     expect(() => createCustomAgentFile({ projectRoot: project, userAgentsDir: user }, { scope: 'user', id: 'default' })).toThrow();
     expect(customAgentTemplate({ id: 'x' })).toContain('name: "x"');
   });
+
+  it('refuses a name that never reaches the agent, or that Windows cannot store', () => {
+    const at = { projectRoot: tmp(), userAgentsDir: tmp() };
+    const create = (id: string, commands?: string[]) => () => createCustomAgentFile(at, { scope: 'workspace', id }, commands);
+    expect(create('btw')).toThrow("/btw is one of the app's own commands");
+    expect(create('review')).toThrow("/review is one of the app's own commands");
+    expect(create('con')).toThrow('Windows keeps the name "con" for itself');
+    expect(create('deploy', ['deploy'])).toThrow('There is already a command /deploy');
+    expect(create('deploy', ['release'])()).toEndWith('deploy.md');
+  });
 });
 
 describe('agent context', () => {
