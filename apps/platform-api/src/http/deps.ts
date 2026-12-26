@@ -502,7 +502,7 @@ export function createDeps(config: PlatformConfig, logger: Logger, overrides: Pa
     runnerControl: overrides.runnerControl ?? createRunnerControl({ config, db, logger, metrics, auditSink, provider: () => runners.provider, keys, git: () => git, gitTokens: () => gitTokens, now, notifier, usageSink: usage.runnerEventSink, hostedModel: hostedModelGate({ config, flags }), importsEnabled: (orgId, kind) => flags.isEnabled(kind === 'database' ? 'specs.code_imports' : 'specs.code_uploads', { orgId }) }),
     runnerCalls:
       overrides.runnerCalls ??
-      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, logger, metrics, now }),
+      createRunnerCalls({ runners, sign: (payload, opts) => keys.signWithPlatformKey(payload, opts), issuer: config.publicUrl, tlsCaFile: config.runners.tlsCaFile, dialProxy: config.runners.dialProxy, logger, metrics, now }),
     objectStore,
     objects,
     embedder,

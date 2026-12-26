@@ -42,15 +42,23 @@ const paths = { repoRoot: ROOT, dataDir: join(ROOT, 'infra', '.data') }
 
 describe('arguments', () => {
   test('a start by default; --detach and --local-db go with a start only; one command at most', () => {
-    expect(parseLocalDevArgs([])).toEqual({ command: 'start', detach: false, localDb: false })
-    expect(parseLocalDevArgs(['--local-db', '--detach'])).toEqual({ command: 'start', detach: true, localDb: true })
-    expect(parseLocalDevArgs(['start', '--detach'])).toEqual({ command: 'start', detach: true, localDb: false })
+    expect(parseLocalDevArgs([])).toEqual({ command: 'start', detach: false, localDb: false, workspaces: false })
+    expect(parseLocalDevArgs(['--local-db', '--detach'])).toEqual({ command: 'start', detach: true, localDb: true, workspaces: false })
+    expect(parseLocalDevArgs(['start', '--detach'])).toEqual({ command: 'start', detach: true, localDb: false, workspaces: false })
     for (const command of ['stop', 'status', 'tokens', 'seed', 'probe', 'help'] as const) expect(parseLocalDevArgs([command]).command).toBe(command)
     expect(parseLocalDevArgs(['-h']).command).toBe('help')
     expect(() => parseLocalDevArgs(['stop', '--detach'])).toThrow('--detach goes with a start')
     expect(() => parseLocalDevArgs(['seed', '--local-db'])).toThrow('--local-db goes with a start')
     expect(() => parseLocalDevArgs(['stop', 'status'])).toThrow('unknown argument "status"')
     expect(() => parseLocalDevArgs(['--reset'])).toThrow('unknown argument "--reset"')
+  })
+
+  test("--workspaces goes with a start and always with a database of this machine, never with staging's", () => {
+    // On staging's database a platform-api that makes runners would remove the ones staging made (reconciler.ts)
+    expect(parseLocalDevArgs(['--workspaces'])).toEqual({ command: 'start', detach: false, localDb: true, workspaces: true })
+    expect(parseLocalDevArgs(['--workspaces', '--local-db', '--detach'])).toEqual({ command: 'start', detach: true, localDb: true, workspaces: true })
+    expect(() => parseLocalDevArgs(['stop', '--workspaces'])).toThrow('--workspaces goes with a start')
+    expect(LOCAL_DEV_USAGE).toContain('--workspaces')
   })
 
   test('a wrong argument prints the usage and exits 2; help exits 0', async () => {

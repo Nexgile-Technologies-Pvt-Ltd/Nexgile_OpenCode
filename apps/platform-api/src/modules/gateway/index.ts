@@ -202,6 +202,7 @@ export function createGateway(deps: AppDeps, options: GatewayOptions = {}): Gate
     shuttingDown: () => shuttingDown,
     signRunnerToken: (subject) => deps.keys.signRunnerToken(subject),
     tlsCa,
+    dialProxy: config.runners.dialProxy,
     async ensureRunner(conn): Promise<RunningRunner | null> {
       const { orgId, workspaceId, userId } = conn.data
       const waiting = () => conn.state === 'connecting' && conn.closeCode === null

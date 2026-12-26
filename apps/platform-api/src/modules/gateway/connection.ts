@@ -119,6 +119,8 @@ export interface ConnectionContext {
   signRunnerToken(subject: RunnerTokenSubject): Promise<string>
   /** RUNNER_TLS_CA_FILE's text (throws `tls_ca_unreadable`). */
   tlsCa(): string | null
+  /** RUNNER_DIAL_PROXY, or null. */
+  dialProxy?: string | null
   /** The close code after the runner closed: 4102 when the workspace no longer runs, else 4103. */
   codeAfterRunnerLoss(conn: GatewayConnection): Promise<number>
   /** Called once the runner accepted the handshake (audit `workspace.connected`, log). */
@@ -490,6 +492,7 @@ export class GatewayConnection {
     try {
       upstream = await openUpstream(running.endpoint.rpcUrl, {
         tlsCa: this.ctx.tlsCa(),
+        proxy: this.ctx.dialProxy ?? null,
         // OPS-04: the runner's spans join this connection's trace (server-core reads the upgrade's header)
         traceparent: `00-${this.span.traceId}-${this.span.spanId}-01`,
         timeoutMs: this.ctx.upstreamTimeoutMs,

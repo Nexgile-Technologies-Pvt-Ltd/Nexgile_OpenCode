@@ -282,6 +282,57 @@ describe('configuration files', () => {
     })
   })
 
+  // The same for the developers' workspaces on Fly.io (the owner's decision of 2026-12-26; docs/cloud/fly.md, "Developers'
+  // workspaces"). As above, a failure names a variable and never prints a value of that file.
+  describe('.gitleaks.toml: infra/dev/fly-workspaces.env is allowed its three tokens only', () => {
+    const FILE = 'infra/dev/fly-workspaces.env'
+    const config = Bun.TOML.parse(read('.gitleaks.toml')) as { allowlists: Array<{ condition?: string; paths?: string[]; regexTarget?: string; regexes?: string[] }> }
+    const entry = config.allowlists.find(a => a.paths?.some(p => new RegExp(p).test(FILE)))!
+    const regexes = (entry?.regexes ?? []).map(r => new RegExp(r))
+    const allowed = (line: string) => regexes.some(r => r.test(line) && r.test(`\n${line}`))
+    const lines = read(FILE).split('\n').filter(line => /^[A-Z_]+=/.test(line))
+    const nameOf = (line: string) => line.slice(0, line.indexOf('='))
+    const valueOf = (name: string) => lines.find(line => nameOf(line) === name)!.slice(name.length + 1)
+    const TOKENS = ['WORKSPACES_FLY_EGRESS_TOKEN', 'WORKSPACES_FLY_RUNNERS_TOKEN', 'WORKSPACES_RELAY_TOKEN']
+
+    it('is the only allow list for that file, by path and line together', () => {
+      expect(config.allowlists.filter(a => a.paths?.some(p => new RegExp(p).test(FILE))).length).toBe(1)
+      expect(entry.paths).toEqual(['^infra/dev/fly-workspaces\\.env$'])
+      expect(entry.condition).toBe('AND')
+      expect(entry.regexTarget).toBe('line')
+      expect(regexes.length).toBe(3)
+      for (const r of regexes) expect({ regex: r.source, anchored: r.source.startsWith('(?:^|\\n)') && r.source.endsWith('$') }).toEqual({ regex: r.source, anchored: true })
+    })
+
+    it('allows the three tokens as the file holds them, and the file names apps of developers only', () => {
+      expect(lines.map(nameOf).sort()).toEqual(['WORKSPACES_FLY_EGRESS_APP', 'WORKSPACES_FLY_EGRESS_TOKEN', 'WORKSPACES_FLY_REGION', 'WORKSPACES_FLY_RUNNERS_APP', 'WORKSPACES_FLY_RUNNERS_TOKEN', 'WORKSPACES_RELAY_TOKEN', 'WORKSPACES_RELAY_URL'])
+      for (const line of lines) {
+        const name = nameOf(line)
+        expect({ name, allowed: allowed(line) }).toEqual({ name, allowed: TOKENS.includes(name) })
+      }
+      // nothing of staging: a developer's platform-api removes the runners it does not know
+      for (const name of ['WORKSPACES_FLY_RUNNERS_APP', 'WORKSPACES_FLY_EGRESS_APP', 'WORKSPACES_RELAY_URL']) expect({ name, staging: /staging|prod/.test(valueOf(name)) }).toEqual({ name, staging: false })
+    })
+
+    it('still finds another variable, another kind of value under these names, and a token with more after it', () => {
+      const relay = valueOf('WORKSPACES_RELAY_TOKEN')
+      const runners = valueOf('WORKSPACES_FLY_RUNNERS_TOKEN')
+      const cases: Record<string, string> = {
+        'another variable': `RUNNER_FLY_API_TOKEN=${runners}`,
+        "staging's variable": `STAGING_FLY_API_TOKEN=${runners}`,
+        'a token with a prefix': `X_WORKSPACES_FLY_RUNNERS_TOKEN=${runners}`,
+        'a token as a shell export': `export WORKSPACES_FLY_RUNNERS_TOKEN=${runners}`,
+        'a token followed by text': `WORKSPACES_FLY_RUNNERS_TOKEN=${runners} # note`,
+        "a Fly.io token under the relay's name": `WORKSPACES_RELAY_TOKEN=${runners}`,
+        "the relay's token under an app's name": `WORKSPACES_FLY_EGRESS_TOKEN=${relay}`,
+        'a longer relay token': `WORKSPACES_RELAY_TOKEN=${relay}ab`,
+        'a token of another scheme': `WORKSPACES_FLY_RUNNERS_TOKEN=${runners.replace('FlyV1 ', 'Bearer ')}`,
+        'two values on one line': `WORKSPACES_RELAY_TOKEN=${relay} WORKSPACES_FLY_RUNNERS_TOKEN=${runners}`,
+      }
+      for (const [name, line] of Object.entries(cases)) expect({ name, allowed: allowed(line) }).toEqual({ name, allowed: false })
+    })
+  })
+
   it('security/dependency-exceptions.json is valid today', () => {
     expect(exceptionProblems(JSON.parse(read('security/dependency-exceptions.json')), new Date())).toEqual([])
   })

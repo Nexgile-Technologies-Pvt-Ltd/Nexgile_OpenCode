@@ -157,6 +157,8 @@ export interface RunnerCallsOptions {
   issuer: string
   /** RUNNER_TLS_CA_FILE (null: the system's authorities). */
   tlsCaFile: string | null
+  /** RUNNER_DIAL_PROXY: an HTTP proxy of this machine the connection to a runner is opened through; null or absent: none. */
+  dialProxy?: string | null
   logger: Logger
   metrics: { runnerPlatformCalls: Counter }
   now?: () => number
@@ -369,6 +371,7 @@ export function createRunnerCalls(o: RunnerCallsOptions): RunnerCalls {
       // Each call has its own timer; this one only bounds a request whose caller gave up.
       requestTimeout: MAX_CALL_TIMEOUT_MS,
       ...(ca ? { tlsCa: ca } : {}),
+      ...(o.dialProxy ? { proxy: o.dialProxy } : {}),
     })
     const conn: Connection = { key, client, ready: Promise.resolve(), calls: 0, subscriptions: 0, idleTimer: null, closed: false, onClose: new Set() }
     conn.ready = new Promise<void>((resolve, reject) => {

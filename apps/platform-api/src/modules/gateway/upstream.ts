@@ -37,6 +37,8 @@ export interface Upstream {
 export interface UpstreamOptions {
   /** The CA text for `wss://` (RUNNER_TLS_CA_FILE), or null for the system's roots. */
   tlsCa: string | null
+  /** RUNNER_DIAL_PROXY: an HTTP proxy of this machine the connection is opened through (a developer's machine); null or absent: none. */
+  proxy?: string | null
   /** OPS-04: the W3C `traceparent` header the upgrade sends, so the runner continues the connection's trace. */
   traceparent?: string
   /** The whole time to open, retries included. */
@@ -64,6 +66,7 @@ function openOnce(url: string, o: UpstreamOptions, deadline: number): Promise<Up
     const init = {
       ...(secure ? { tls: { ...(o.tlsCa !== null ? { ca: o.tlsCa } : {}), rejectUnauthorized: true } } : {}),
       ...(o.traceparent ? { headers: { traceparent: o.traceparent } } : {}),
+      ...(o.proxy ? { proxy: o.proxy } : {}),
     }
     const socket = Object.keys(init).length > 0 ? new (WebSocket as unknown as new (u: string, options: unknown) => WebSocket)(url, init) : new WebSocket(url)
     // Bun's own binary type: messages arrive as Buffer

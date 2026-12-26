@@ -118,6 +118,8 @@ export const FLY_RUNNER_SETTINGS = [
   'RUNNER_FLY_EGRESS_APP',
   'RUNNER_FLY_REGION',
   'RUNNER_FLY_PLATFORM_URL',
+  'RUNNER_FLY_PLATFORM_ADDRESSES',
+  'RUNNER_FLY_SCOPE',
   'RUNNER_FLY_IMAGE_REPOSITORY',
   'RUNNER_FLY_EGRESS_IMAGE_REPOSITORY',
 ] as const
@@ -567,6 +569,14 @@ export interface RunnersConfig {
    */
   tlsCaFile: string | null
   /**
+   * RUNNER_DIAL_PROXY: an HTTP proxy of this machine (`http://127.0.0.1:<port>`) through which platform-api opens its
+   * connections to a runner (the gateway's and `callRunner`'s WebSockets, the health request). For a developer's
+   * machine whose runners are Fly Machines, which it reaches through the developers' relay
+   * (docs/cloud/local-stack.md, "Workspaces on Fly.io"). TLS and its check stay end to end: the proxy passes bytes.
+   * Development and test only; null everywhere else.
+   */
+  dialProxy: string | null
+  /**
    * RUNNER_K8S_RUNTIME_CLASS (PLT-19, D2): the Kubernetes runtime class of runner pods, for OPS-11's `kubernetes`
    * provider (a microVM per pod). `NEXGILE_CLOUD` fills it; null on `local` and when neither is set.
    */
@@ -606,6 +616,18 @@ export interface FlyRunnerConfig {
   region: string
   /** RUNNER_FLY_PLATFORM_URL: platform-api's internal listener as a runner's Machine reaches it (https in staging and production). */
   platformUrl: string
+  /**
+   * RUNNER_FLY_PLATFORM_ADDRESSES: the addresses of RUNNER_FLY_PLATFORM_URL's host as a runner's Machine reaches it,
+   * separated by commas, in place of a DNS lookup; null looks the host up. Development and test only: for a
+   * platform-api outside Fly.io's private network, whose runners reach it through the developers' relay.
+   */
+  platformAddresses: string[] | null
+  /**
+   * RUNNER_FLY_SCOPE: whose Machines these are where several platform-api share the two apps (each developer's
+   * machine has its own). The provider writes it on every Machine it makes and sees only the runners that carry it;
+   * null (staging, production) sees the runners that carry none.
+   */
+  scope: string | null
   /** RUNNER_FLY_IMAGE_REPOSITORY: the only repository runner images come from; default RUNNER_IMAGE's repository. */
   imageRepository: string
   /** RUNNER_FLY_EGRESS_IMAGE_REPOSITORY: where the gateways' app pulls the same image from; default the runners' repository. */
@@ -1484,6 +1506,7 @@ const EnvSchema = z.object({
   ...KNOWLEDGE_ENV,
   RUNNER_OTLP_ENDPOINT: z.string().max(2048).optional(),
   RUNNER_TLS_CA_FILE: z.string().max(4096).optional(),
+  RUNNER_DIAL_PROXY: z.string().max(200).optional(),
   RUNNER_TLS_CA_KEY_FILE: z.string().max(4096).optional(),
   RUNNER_K8S_API: z.string().max(2048).optional(),
   RUNNER_K8S_API_TOKEN_FILE: z.string().max(4096).optional(),
@@ -1510,6 +1533,8 @@ const EnvSchema = z.object({
   RUNNER_FLY_EGRESS_APP: z.string().max(100).optional(),
   RUNNER_FLY_REGION: z.string().max(16).optional(),
   RUNNER_FLY_PLATFORM_URL: z.string().max(2048).optional(),
+  RUNNER_FLY_PLATFORM_ADDRESSES: z.string().max(600).optional(),
+  RUNNER_FLY_SCOPE: z.string().max(40).optional(),
   RUNNER_FLY_IMAGE_REPOSITORY: z.string().max(512).optional(),
   RUNNER_FLY_EGRESS_IMAGE_REPOSITORY: z.string().max(512).optional(),
   KUBERNETES_SERVICE_HOST: z.string().max(255).optional(),
@@ -1626,6 +1651,20 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
   else if (provider === 'fly-machines' && !image.includes('@sha256:')) problems.push('RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) with RUNNER_PROVIDER=fly-machines, which runs images by digest only')
   else if (provider === 'kubernetes' && !image.includes('@sha256:')) problems.push('RUNNER_IMAGE: must be pinned by digest (…@sha256:<64 hex>) with RUNNER_PROVIDER=kubernetes, which runs images by digest only (on a local cluster, push it to the cluster\'s registry and use its digest)')
 
+  let dialProxy: string | null = null
+  if (e.RUNNER_DIAL_PROXY !== undefined && e.RUNNER_DIAL_PROXY.trim() !== '') {
+    if (strict) problems.push(`RUNNER_DIAL_PROXY: not in ${e.NEXGILE_ENV} (for a developer's machine only)`)
+    else {
+      try {
+        const url = new URL(e.RUNNER_DIAL_PROXY.trim())
+        if (url.protocol !== 'http:' || !['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname) || !url.port || url.username || url.password || url.pathname !== '/' || url.search || url.hash) problems.push('RUNNER_DIAL_PROXY: must be http://127.0.0.1:<port> (a proxy of this machine)')
+        else dialProxy = url.origin
+      } catch {
+        problems.push('RUNNER_DIAL_PROXY: not a valid URL')
+      }
+    }
+  }
+
   let tlsCaFile: string | null = null
   if (e.RUNNER_TLS_CA_FILE !== undefined) {
     const file = resolvePath(cwd, e.RUNNER_TLS_CA_FILE.trim())
@@ -1709,6 +1748,7 @@ function parseRunners(e: z.infer<typeof EnvSchema>, strict: boolean, problems: s
     volumeRetentionDays: e.WORKSPACE_VOLUME_RETENTION_DAYS,
     otlpEndpoint,
     tlsCaFile,
+    dialProxy,
     runtimeClass,
     pendingProvider: cloudDefaults.pendingRunnerProvider,
     kubernetes,
@@ -1757,6 +1797,7 @@ const IMAGE_REPOSITORY = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?(\/[a-z0-
 
 const FLY_APP = /^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/
 const FLY_REGION = /^[a-z]{3}$/
+const FLY_SCOPE = /^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$/
 
 /**
  * The `fly-machines` provider's settings (ADR 0015; docs/cloud/fly.md "Runners" and platform-api.md). As with
@@ -1814,6 +1855,19 @@ function parseFlyRunner(e: z.infer<typeof EnvSchema>, strict: boolean, problems:
     }
   }
 
+  let platformAddresses: string[] | null = null
+  if (e.RUNNER_FLY_PLATFORM_ADDRESSES !== undefined && e.RUNNER_FLY_PLATFORM_ADDRESSES.trim() !== '') {
+    const list = e.RUNNER_FLY_PLATFORM_ADDRESSES.split(',').map((a) => a.trim()).filter((a) => a !== '')
+    if (strict) problems.push(`RUNNER_FLY_PLATFORM_ADDRESSES: not in ${env} (there the provider looks RUNNER_FLY_PLATFORM_URL's host up, which is how it notices that platform-api moved)`)
+    else if (list.length === 0 || list.length > 8 || !list.every((a) => isIP(a) !== 0)) problems.push('RUNNER_FLY_PLATFORM_ADDRESSES: one to eight IP addresses, separated by commas')
+    else platformAddresses = list
+  }
+  let scope: string | null = null
+  if (e.RUNNER_FLY_SCOPE !== undefined && e.RUNNER_FLY_SCOPE.trim() !== '') {
+    if (!FLY_SCOPE.test(e.RUNNER_FLY_SCOPE.trim())) problems.push('RUNNER_FLY_SCOPE: 2 to 40 lower-case letters, digits and -')
+    else scope = e.RUNNER_FLY_SCOPE.trim()
+  }
+
   const imageRepository = e.RUNNER_FLY_IMAGE_REPOSITORY?.trim() || repositoryOf(o.image)
   if (!IMAGE_REPOSITORY.test(imageRepository)) problems.push(`RUNNER_FLY_IMAGE_REPOSITORY: "${imageRepository.slice(0, 80)}" is not a repository without a tag or digest (registry/path)`)
   else if (repositoryOf(o.image) !== imageRepository) problems.push('RUNNER_IMAGE: must be an image of RUNNER_FLY_IMAGE_REPOSITORY (the provider runs images of that repository only)')
@@ -1838,7 +1892,7 @@ function parseFlyRunner(e: z.infer<typeof EnvSchema>, strict: boolean, problems:
   }
 
   if (problems.length > before || o.tlsCaFile === null || caKeyFile === null || tokenFile === null || egressTokenFile === null) return null
-  return { apiUrl, tokenFile, egressTokenFile, runnersApp, egressApp, region, platformUrl, imageRepository, egressImageRepository, caCertFile: o.tlsCaFile, caKeyFile }
+  return { apiUrl, tokenFile, egressTokenFile, runnersApp, egressApp, region, platformUrl, platformAddresses, scope, imageRepository, egressImageRepository, caCertFile: o.tlsCaFile, caKeyFile }
 }
 
 /**
@@ -3306,6 +3360,7 @@ export function redactedConfig(config: PlatformConfig): Record<string, unknown> 
           runner_fly_egress_app: config.runners.fly.egressApp,
           runner_fly_region: config.runners.fly.region,
           runner_fly_platform_url: config.runners.fly.platformUrl,
+          ...(config.runners.fly.scope ? { runner_fly_scope: config.runners.fly.scope } : {}),
           runner_fly_image_repository: config.runners.fly.imageRepository,
         }
       : {}),

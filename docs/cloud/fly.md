@@ -20,6 +20,7 @@ the end of this page.
 | `nexgile-staging-migrate` | The migration task: no Machine of its own, one secret | `infra/fly/staging/migrate/fly.toml` | Nothing |
 | `nexgile-staging-runners` | One Machine and one volume for each workspace, made by platform-api ([Runners](#runners) below); the runner image's registry | `infra/fly/staging/runners` | platform-api only, on the private network. No public address |
 | `nexgile-staging-egress` | One egress gateway Machine for each running workspace | The same | Its own runner only. No public address |
+| `nexgile-dev-runners`, `nexgile-dev-egress`, `nexgile-dev-relay` | Not staging: the workspaces of developers' machines and their relay, on a private network of their own ([Developers' workspaces](#developers-workspaces) below) | `infra/fly/dev/relay`, `infra/dev/fly-workspaces.env` | The relay: the internet, with its token. The other two: the relay only |
 
 | Cloudflare Worker | What it is | Files | Answers at |
 | --- | --- | --- | --- |
@@ -438,6 +439,81 @@ Once, for an environment (staging's values are in the files named):
 - **To look:** `fly machine list -a nexgile-staging-runners`, `fly logs -a nexgile-staging-runners`. A Machine's
   metadata `nexgile_sandbox` is its sandbox name, and `nexgile_labels` holds the workspace and organisation ids.
   `fly ssh console` does not reach these Machines: their firewalls admit platform-api only.
+
+## Developers' workspaces
+
+`bun run local:dev --workspaces` runs a developer's workspaces as Fly Machines too, in apps of their own
+([local-stack.md](local-stack.md#workspaces-on-flyio) says how it works on the machine). Aryan's decision of
+26 December 2026: a setup apart from staging, with its tokens in the repository.
+
+| Fly.io app | What it is | Reachable from |
+| --- | --- | --- |
+| `nexgile-dev-runners` | One Machine and one volume for each workspace of a developer's machine, made by that machine's platform-api | The relay only. No public address |
+| `nexgile-dev-egress` | One egress gateway Machine for each of those workspaces | Its own runner only. No public address |
+| `nexgile-dev-relay` | The relay between those Machines and the developers' machines: one Machine (1 shared vCPU, 256 MB) that runs all the time. `infra/fly/dev/relay` | The internet, at `https://nexgile-dev-relay.fly.dev`, with its token |
+
+The three are on a private network of their own, `nexgile-dev`: a Machine there reaches nothing of staging but
+its public addresses, and nothing of staging reaches it. The first two carry the same two network policies as
+staging's runner apps, and the provider checks them before it makes a runner, as on staging.
+
+**Why not staging's apps and tokens.** A runner takes connections from the one platform-api that made it, and a
+platform-api removes the runners its database does not know. A developer's platform-api with staging's tokens would
+remove staging's runners within ten minutes. So nothing of staging (its two Fly.io tokens, its runner CA, its
+listener's certificate) is in the repository, and `infra/dev/fly-workspaces.env` refuses an app whose name holds
+`staging` or `prod`.
+
+**Why a relay and not WireGuard.** A developer's machine is outside Fly.io's private network. WireGuard would need
+an install with administrator rights on every machine and a peer for each made with a Fly.io sign-in, and it does
+not pass a proxy that lets only HTTPS out. The relay needs nothing on the machine. It is a pipe: a runner asks for
+`p-<scope>.nexgile-dev.internal:8081`, which its Machine's host entry points at the relay; the relay reads the name
+in the TLS hello and hands the stream to the machine that holds that scope's connection. The other way, it passes a
+developer's platform-api to ports 9100 and 9101 of a Machine of `nexgile-dev-runners` and to nothing else. TLS runs
+through it end to end, each side checked against a CA made on that developer's machine.
+
+**What is in the repository**, in `infra/dev/fly-workspaces.env`: the relay's token and one deploy token for each
+of the two apps (made 26 December 2026, valid until 26 December 2027). Whoever reads the repository can make and
+remove Machines and volumes in those two apps, which costs money, and can read what another developer's workspace
+holds there. They cannot reach staging's apps, database or secrets with them.
+
+**Machines nobody watches.** The relay stops (never removes) the started Machines of a scope that has held no
+connection for 30 minutes, every five minutes, with the two apps' tokens as its own secrets. Its log says
+`idle_stop` for each, and `idle_stop_ready` once for each app after a start, which shows that the token reads the
+app.
+
+Setting it up again:
+
+```sh
+fly apps create nexgile-dev-runners --org personal --network nexgile-dev
+fly apps create nexgile-dev-egress  --org personal --network nexgile-dev
+fly apps create nexgile-dev-relay   --org personal --network nexgile-dev
+curl -sS -H @"$HOME/.fly-header" -H 'Content-Type: application/json' -d @infra/fly/staging/runners/runners-network-policy.json https://api.machines.dev/v1/apps/nexgile-dev-runners/network_policies
+curl -sS -H @"$HOME/.fly-header" -H 'Content-Type: application/json' -d @infra/fly/staging/runners/egress-network-policy.json https://api.machines.dev/v1/apps/nexgile-dev-egress/network_policies
+fly tokens create deploy -a nexgile-dev-runners -x 8760h     # and the same for nexgile-dev-egress
+fly secrets import -a nexgile-dev-relay --stage < <file of RELAY_TOKEN=, RELAY_FLY_RUNNERS_TOKEN= and RELAY_FLY_EGRESS_TOKEN= lines, made under umask 077>
+cd infra/fly/dev/relay && fly deploy --remote-only --ha=false
+```
+
+The three values then go into `infra/dev/fly-workspaces.env`. A new Machine of the relay has a new private address:
+each developer's platform-api reads it at its next start and makes its runners again.
+
+What to know:
+
+- **To cut every developer's machine off:** `fly tokens list -a nexgile-dev-runners` and `fly tokens revoke <id>`,
+  the same for `nexgile-dev-egress`, and a new `RELAY_TOKEN` on the relay. To end it all: `fly apps destroy` the three
+  apps, which removes every Machine and volume in them.
+- **To look:** `fly machine list -a nexgile-dev-runners` (the metadata `nexgile_scope` says whose a Machine is) and
+  `fly volumes list -a nexgile-dev-runners`; `fly logs -a nexgile-dev-relay`.
+- **What can pile up.** A workspace that a developer deletes in the app goes with its volume at once. One whose
+  developer deleted `infra/.data` instead, or stopped using the machine, stays: its Machines stopped, its volume
+  billed (US$0.15 a GB a month). Nothing removes those; look at the two lists now and then and remove what belongs
+  to no one (`fly machine destroy`, `fly volumes destroy`).
+- **Cost.** The relay about US$2 a month. Each running workspace about US$0.02 an hour for its two Machines; each
+  workspace's 10 GB volume US$1.50 a month.
+- **The runner image** is staging's, pulled from `registry.fly.io/nexgile-staging-runners` (a Machine of another app
+  of the same organisation can pull it).
+- **Measured on 26 December 2026**, from a Windows machine outside Fly.io: a workspace was `running` 85 seconds after
+  its creation; the runner registered and the browser opened the workspace through the relay; `local:dev stop`
+  stopped the two Machines; the workspace came back by itself after the next start.
 
 ## Object storage
 

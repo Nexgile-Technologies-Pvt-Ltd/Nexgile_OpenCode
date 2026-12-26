@@ -794,6 +794,48 @@ describe('a sandbox through its life', () => {
     expect((await host.listSandboxes({ 'nexgile.workspace': a.labels['nexgile.workspace'] as string }, call())).map((s) => s.name)).toEqual([a.name])
     expect(await host.listSandboxes({ 'nexgile.workspace': Bun.randomUUIDv7() }, call())).toEqual([])
   })
+
+  test("a scope: several platform-api share the two apps, each sees its own runners and no other's; without one, the runners that carry none", async () => {
+    const fake = new FakeFlyApi([RUNNERS, EGRESS])
+    fakes.push(fake)
+    policies(fake)
+    const [ada, bob, staging] = [hostOn(fake, { scope: 'd-ada' }), hostOn(fake, { scope: 'd-bob' }), hostOn(fake)]
+    const hers = await running(ada)
+    const his = await created(bob)
+    const plain = await created(staging)
+    const names = async (host: FlyMachinesRunnerHost) => (await host.listSandboxes({ 'nexgile.managed': '1' }, call())).map((x) => x.name)
+    expect(await names(ada)).toEqual([hers.name])
+    expect(await names(bob)).toEqual([his.name])
+    expect(await names(staging)).toEqual([plain.name])
+    // both Machines of a sandbox carry the scope, and a Machine without one carries no such key
+    const scopes = [...fake.machines.values()].map((m) => [m.config?.metadata?.nexgile_sandbox, m.config?.metadata?.nexgile_role, m.config?.metadata?.nexgile_scope ?? null])
+    expect(scopes.filter(([name]) => name === hers.name).map(([, role, scope]) => [role, scope]).sort()).toEqual([['gateway', 'd-ada'], ['runner', 'd-ada']])
+    expect(scopes.filter(([name]) => name === plain.name).map(([, , scope]) => scope)).toEqual([null, null])
+    // a sandbox is still read and removed by its name, whoever asks: the names are of one runner instance each
+    await ada.deleteSandbox(hers.name, call())
+    expect(await names(ada)).toEqual([])
+    expect(await names(bob)).toEqual([his.name])
+    expect(() => hostOn(fake, { scope: 'Not A Scope' })).toThrow('the scope must be')
+  })
+
+  test("given addresses: a platform-api outside Fly.io's network names its host's addresses, and no lookup is made for it", async () => {
+    const asked: string[] = []
+    const { fake, host } = make({
+      addresses: { [PLATFORM_HOST]: ['fdaa:0:9:a7b:77:0:0:2'] },
+      resolve: async (name) => {
+        asked.push(name)
+        throw new Error('this machine cannot ask Fly.io')
+      },
+    })
+    const req = await running(host)
+    expect(asked).toEqual([])
+    const runner = [...fake.machines.values()].find((m) => m.config?.metadata?.nexgile_role === 'runner')
+    const firewall = Buffer.from(runner?.config?.files?.find((f) => f.guest_path.endsWith('/firewall.nft'))?.raw_value ?? '', 'base64').toString('utf8')
+    expect(firewall).toContain('ip6 saddr fdaa:0:9:a7b:77:0:0:2 tcp dport')
+    expect(firewall).not.toContain(PLATFORM_IP)
+    expect((await host.getSandbox(req.name, call()))?.phase).toBe('running')
+    expect(() => hostOn(fake, { addresses: { [PLATFORM_HOST]: ['relay.internal'] } })).toThrow('must be IP addresses')
+  })
 })
 
 // ── A host that Fly.io cannot ask ─────────────────────────────────────────────────────────────────────────────────
