@@ -19,6 +19,7 @@ import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { TestReportFile } from '@nexgile/agent-spec/test-report'
 import { KEY_START } from '../../../apps/agent-runtime/src/http/caller.ts'
 import { cookieName, newSessionToken } from '../../../apps/agent-runtime/src/sign-in/session.ts'
+import { movesDatabaseClock } from '../../../apps/agent-runtime/src/__tests__/moved-database-clock.ts'
 import type { Behaviour, Books } from './company.ts'
 
 const REPO = resolve(import.meta.dir, '..', '..', '..')
@@ -216,6 +217,7 @@ export class Installation {
   private key!: TestKey
   /** By how many milliseconds the clock of the programs is ahead. */
   private ahead = 0
+  private databaseClock!: Awaited<ReturnType<typeof movesDatabaseClock>>
 
   private constructor(private readonly options: InstallationOptions) {}
 
@@ -231,10 +233,10 @@ export class Installation {
     if (!this.options.movesClock) throw new Error('Open the installation with `movesClock`.')
     this.ahead += days * DAY
     // the programs take the time of the database for what they decide together
-    await this.owner`update moved_clock.ahead set ms = ${this.ahead}`
+    await this.databaseClock.setAhead(this.ahead)
     writeFileSync(this.clockFile, String(this.ahead))
-    // they look every 50 milliseconds. What one of them begins before that would last for all of these days
-    await Bun.sleep(500)
+    // they look four times a second. What one of them begins before that would last for all of these days
+    await Bun.sleep(1_000)
   }
 
   private get clockFile(): string {
@@ -271,7 +273,7 @@ export class Installation {
     mkdirSync(join(this.folder, 'objects'))
     this.after.unshift(() => this.owner?.close())
     this.connect()
-    if (this.options.movesClock) await this.owner.unsafe(movedClock(this.databaseName))
+    if (this.options.movesClock) this.databaseClock = await movesDatabaseClock(this.owner, this.databaseName)
     // the first program makes the tables
     await this.addProgram()
     await this.people()
@@ -558,17 +560,6 @@ export class Installation {
     for (const one of this.after.splice(0)) await one()
   }
 }
-
-/** Another time for the login of the programs: their `now()` is found here first, and not in PostgreSQL itself. */
-const movedClock = (login: string): string => `
-  create schema moved_clock;
-  create table moved_clock.ahead (ms bigint not null);
-  insert into moved_clock.ahead values (0);
-  create function moved_clock.now() returns timestamptz language sql stable as $$ select pg_catalog.now() + ms * interval '1 millisecond' from moved_clock.ahead $$;
-  create function moved_clock.clock_timestamp() returns timestamptz language sql volatile as $$ select pg_catalog.clock_timestamp() + ms * interval '1 millisecond' from moved_clock.ahead $$;
-  grant usage on schema moved_clock to ${login};
-  grant select on moved_clock.ahead to ${login};
-  alter role ${login} in database ${login} set search_path = moved_clock, pg_catalog, public;`
 
 const nameOf = ({ folder, port }: Place): string => `${basename(folder).toLowerCase()}-${port}`
 

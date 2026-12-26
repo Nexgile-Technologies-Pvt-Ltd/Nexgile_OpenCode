@@ -5,6 +5,7 @@ import { PostgresLedger } from '@nexgile/agent-runtime/ledger'
 import type { TestReleaseOptions } from '@nexgile/agent-runtime/releases/testing'
 import type { Store } from '@nexgile/agent-runtime/store'
 import { addTestRun, openConnections } from '@nexgile/agent-runtime/store/testing'
+import { machineIsAhead } from '@nexgile/agent-runtime/testing'
 import type { Program } from '../program.ts'
 import { installedRelease } from './installed-release.ts'
 import { createInstallation, type TestInstallation } from './test-program.ts'
@@ -75,6 +76,7 @@ test('after a restore, such a claim may have left: it is looked for, and does no
 })
 
 const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
 for (const [words, ahead] of [['ahead of', 10], ['behind', -10]] as const)
   test(`the clock of this machine is ten minutes ${words} the database: what another Runtime sent is left alone until its time is over, and the log says it once`, async () => {
     const right = (before = 0) => new Date(Date.now() - ahead * MINUTE - before)
@@ -105,12 +107,18 @@ test('the clock of this machine is that of the database: nothing is said about i
   expect(t.lines.filter(({ event }) => String(event).startsWith('clock_'))).toEqual([])
 })
 
-test('a day further than the database: a limit for a day counts in the day of the database, for this Runtime as for every other', async () => {
-  const right = () => new Date(Date.now() - 25 * 60 * MINUTE)
-  const { ledger, store } = (running = await t.start({ parts: ({ actions }) => [actions], sharedTime: async () => right() })).runtime
-  const dayOf = async (of: Pick<PostgresLedger, 'used'>) => (await of.used('finance', { counter: 'refunds', per: 'day', timeZone: 'UTC' })).window.key
-  expect(await dayOf(ledger)).toBe(await dayOf(new PostgresLedger({ store, now: right })))
-  expect(await dayOf(ledger)).not.toBe(await dayOf(new PostgresLedger({ store, now: () => new Date() })))
+test('it is after midnight on this machine and before midnight in the database: a limit for a day counts in the day of the database, for this Runtime as for every other', async () => {
+  const midnight = Math.ceil(Date.now() / DAY) * DAY
+  machineIsAhead(midnight + 5 * MINUTE - Date.now())
+  try {
+    const right = () => new Date(Date.now() - 10 * MINUTE)
+    const { ledger, store } = (running = await t.start({ parts: ({ actions }) => [actions], sharedTime: async () => right() })).runtime
+    const dayOf = async (of: Pick<PostgresLedger, 'used'>) => (await of.used('finance', { counter: 'refunds', per: 'day', timeZone: 'UTC' })).window.key
+    expect(await dayOf(ledger)).toBe(await dayOf(new PostgresLedger({ store, now: right })))
+    expect(await dayOf(ledger)).not.toBe(await dayOf(new PostgresLedger({ store, now: () => new Date() })))
+  } finally {
+    machineIsAhead(0)
+  }
 })
 
 const book = (scope: RunScope): ActionRequest => ({ scope, requestKey: 'book', tool: { kind: 'action', id: 'book-refund' }, input: { invoiceId: 'inv-secret', amount: '10.00' }, agentId: null, forPerson: null, observationIds: [] })

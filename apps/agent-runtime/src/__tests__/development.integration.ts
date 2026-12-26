@@ -141,6 +141,11 @@ describe('the database', () => {
     expect((await t.owner`select count(*)::int as people from people`)[0]).toEqual({ people: 2 })
   })
 
+  test('its clock may be wrong, as in a virtual machine that slept with the laptop: one program on one machine compares nothing', async () => {
+    const { runtime } = await t.start({ parts: () => [], sharedTime: async () => new Date('2026-01-01T00:00:00Z') })
+    expect(Math.abs(runtime.clock.now().getTime() - Date.now())).toBeLessThan(1_000)
+  })
+
   test('that of a Runtime in which people work is refused, and nothing in it changes; and the other way round', async () => {
     const real = await createInstallation()
     const without = { parts: () => [] }

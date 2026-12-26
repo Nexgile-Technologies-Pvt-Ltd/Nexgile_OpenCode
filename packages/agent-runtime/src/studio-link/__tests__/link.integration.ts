@@ -306,7 +306,7 @@ test('the clock of this server is 10 minutes wrong: it works all the same, and a
   expect(one.said).toEqual([{ event: 'studio_connected', runtime: expect.any(String) }, { event: 'studio_clock_wrong', behindSeconds: 600 }])
   for (const area of ['finance', 'sales']) {
     const [clockTrouble] = (await troubles(area)).filter(({ code }) => code === 'studio.clock')
-    expect(clockTrouble!.message).toBe('The clock of this server is 10 minutes behind the clock of Studio. Times in the record, deadlines and schedules follow this clock. Put it right, for example with NTP. The connection with Studio works all the same.')
+    expect(clockTrouble!.message).toBe('The clock of this server is 10 minutes behind the clock of Studio. Times in the record, deadlines and schedules follow the clock of the database, which says about the same. Put both right, for example with NTP. The connection with Studio works all the same.')
   }
   expect(studio.asked.at(-1)!.clockBehindMs).toBe(10 * MINUTE)
   expect((await link())!.clockBehindMs).toBe(10 * MINUTE)

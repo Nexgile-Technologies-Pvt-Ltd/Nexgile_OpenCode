@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { systemClock } from '@nexgile/agent-runtime/clock'
 import type { RunScope, ToolCall } from '@nexgile/agent-runtime/contracts'
 import { sealSecret } from '@nexgile/agent-runtime/secrets'
 import { listConnectionRows, listConnections, listSecrets, putConnection, putSecret, type AreaTx } from '@nexgile/agent-runtime/store'
@@ -154,7 +155,7 @@ test('a secret can lie in a key service', async () => {
 test('calls leave through the network of the program, with its proxy and its certificates', async () => {
   const { settings, store, secrets, network, workers, log } = await start(LEDGERLY())
   const asked: string[] = []
-  const connectors = await createConnectors({ settings, store, secrets, worker: new WorkerConnector(workers), log, network: { ...network, fetch: (address, init) => (asked.push(String(address)), network.fetch(address, init)) } })
+  const connectors = await createConnectors({ settings, store, secrets, clock: systemClock, worker: new WorkerConnector(workers), log, network: { ...network, fetch: (address, init) => (asked.push(String(address)), network.fetch(address, init)) } })
   expect(await invoice({ connectors })).toBe('{"total":"480.00"}')
   expect(asked).toEqual([`${business.urls.ledgerly}/invoices/inv-1001`])
   await connectors.close()

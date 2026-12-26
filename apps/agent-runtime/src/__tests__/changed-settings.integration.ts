@@ -6,10 +6,11 @@ import { BEAT_EVERY_MS } from '@nexgile/agent-runtime/recovery'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, setDefaultTimeout, test } from 'bun:test'
 import { main } from '../main.ts'
 import type { Program } from '../program.ts'
-import { activeBookings, forBookings, type OutsideOfBookings, startOutsideOfBookings } from './agent-things.ts'
+import { forBookings, type OutsideOfBookings, startOutsideOfBookings } from './agent-things.ts'
 import { addPerson, call, type TestCaller } from './callers.ts'
+import { type OpenCases, openCases } from './open-cases.ts'
 import { SOUND } from './sound-settings.ts'
-import { createInstallation, settingsError, type TestInstallation } from './test-program.ts'
+import { settingsError, type TestInstallation } from './test-program.ts'
 import { until } from './test-runs.ts'
 
 setDefaultTimeout(60_000)
@@ -20,46 +21,23 @@ beforeAll(() => {
 })
 afterAll(() => outside.stop())
 
+let cases: OpenCases
 let t: TestInstallation
 let program: Program
 let otto: TestCaller
-/** Three open cases of `sales`: one waits for a person's yes, one for a system that is away, one for a model that is away. */
-let runs: Record<'person' | 'system' | 'model', string>
+let runs: OpenCases['runs']
 beforeEach(async () => {
-  t = await createInstallation(forBookings(outside.origin))
-  program = await start()
-  otto = await addPerson(program, 'Otto', { sales: ['operator', 'administrator'] })
-  await activeBookings(program, { area: 'sales', pays: true, looks: true })
-  const lastDay = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10)
-  for (const [kind, id] of [['agent', 'refund-booker'], ['workflow', 'pay'], ['workflow', 'look']] as const)
-    await program.runtime.identities.put('sales', { kind, package: 'bookings', id, sponsor: otto.id, until: lastDay, connections: { ledgerly: 'ledgerly' } }, { kind: 'person', id: 'mia' })
-  outside.refuses.set('INV-away', 503)
-  outside.modelRefuses.set('INV-asks', 503)
-  runs = { person: await begin('pay', { invoiceId: 'INV-large', amount: '900.00' }), system: await begin('look', { invoiceId: 'INV-away' }), model: await begin('mail', { invoiceId: 'INV-asks', amount: '10.00' }) }
-  await until('one of them waits for a person', async () => (await state('person')) === 'waiting')
+  cases = await openCases(outside)
+  ;({ t, program, otto, runs } = cases)
 })
-afterEach(async () => {
-  await t.drop()
-  outside.refuses.clear()
-  outside.modelRefuses.clear()
-  outside.booked.clear()
-  outside.arrived = 0
-})
+afterEach(() => cases.drop())
 
-const withSettings = (change: (text: string) => string = (text) => text) => t.settings(change)
-const start = (change?: (text: string) => string): Promise<Program> => t.start({ env: t.env, fetch: (url, init) => fetch(url, init) }, withSettings(change))
+const start: OpenCases['start'] = (change) => cases.start(change)
 const begin = async (workflow: string, input: object): Promise<string> => (await call(program, otto, 'POST', `/api/v1/areas/sales/workflows/${workflow}/runs`, { input })).body.runId
-const state = async (which: keyof typeof runs): Promise<string> => (await t.owner`select state from runs where id = ${runs[which]}`)[0].state
-const states = async () => ({ person: await state('person'), system: await state('system'), model: await state('model') })
-/** The system and the model are back. The two that waited for them come to their end, and the third one goes on to wait for its person. */
-async function goOn(): Promise<void> {
-  outside.refuses.clear()
-  outside.modelRefuses.clear()
-  await until('two of them are done', async () => (await state('system')) === 'done' && (await state('model')) === 'done')
-  expect(await states()).toEqual({ person: 'waiting', system: 'done', model: 'done' })
-}
-/** What a start brings to what the settings say. */
-const rows = async () => (await t.owner`select (select jsonb_agg(to_jsonb(a) order by id)::text from areas a) as areas, (select jsonb_agg(to_jsonb(c) order by area_id, name)::text from connections c) as connections, (select count(*)::int from recoveries) as recoveries`)[0]
+const state: OpenCases['state'] = (which) => cases.state(which)
+const states = () => cases.states()
+const goOn = () => cases.goOn()
+const rows = () => cases.rows()
 const folder = (name = 'objects') => join(t.folder, name)
 const events = () => t.lines.map(({ event }) => event)
 

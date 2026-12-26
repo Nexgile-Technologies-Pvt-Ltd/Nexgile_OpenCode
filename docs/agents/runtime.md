@@ -399,6 +399,22 @@ The part `recovery` compares the database with the object store every ten second
 
 Once a day: sessions 30 days after their end, the names that senders gave to their events and requests after 30 days, roles that the settings gave to people who were not here for 90 days (they come back with the next sign-in), problems 90 days after an operator took note of them, and [what agents have read](observations.md) after the `observationDays` of its area. The records of runs have rules of their own.
 
+## One time for all Runtimes
+
+Deadlines, reminders, schedules, limits for a day and the times of the record follow one time, however many Runtimes work on the database and whatever their machines say. When one of them had a wrong clock of its own, it would end the open cases of all.
+
+- **It is that of the database.** Each Runtime compares the clock of its machine with it at the start, every minute, and at once when the clock of its machine jumps. In between it counts by itself. After a machine slept, both clocks say how late it is, and what is due then goes on in the same second.
+- **A difference of 2 seconds or more** is in the log as `clock_differs_from_database`, with the seconds that the machine is behind (or, below 0, ahead), and `clock_is_right_again` when it is over.
+- **More than 15 minutes at the start:** the program does not start, says both times and changes nothing. It cannot know which clock is right.
+- **More than 15 minutes while it works:** one of the two has jumped. The program goes on in the time that it had, and the log says `clock_is_wrong` every time that this begins, with the one that jumped (`of`: `machine` or `database`). Set it right before the next start.
+- `clock_not_compared` says that the database did not answer. Nothing changes.
+
+The clock of the machine still counts for what others check: certificates, the tokens of people who sign in, signatures for S3 and other services, and the time at each line of the log. So people cannot sign in on a machine whose clock is far off, and the cases go on.
+
+**What this cannot see.** When the database is on the same machine, both have the same clock. A clock that is wrong at the start is believed then, and so is one that jumps, because both say so: after a night in standby this is how it has to be. Let a time service set the clock (`timedatectl` says whether one does), and look at it before you start a machine that was restored or moved.
+
+In [development](#development) and with a recording the clock of the machine, or of the recording, counts alone.
+
 ## The stop
 
 At SIGTERM the program takes no new work, says so at `/health/ready`, and gives running steps 30 seconds to come to their end. What is not done then goes on in another program on the same database, or at the next start. Give it 40 seconds before you kill it (`stop_grace_period: 40s` in Docker Compose, `terminationGracePeriodSeconds: 40` in Kubernetes). A second SIGTERM ends it at once.

@@ -1,7 +1,8 @@
 /**
  * Gives a process another clock: `bun --preload moved-clock.ts main.ts run`. The file that MOVED_CLOCK names holds by how many milliseconds
  * it is wrong, and may be changed while the process runs. What waits for a minute or longer waits by this clock, so that a test can let a day
- * go by. Shorter waits, such as those for an answer, last as long as they say.
+ * go by. Shorter waits, such as those for an answer, last as long as they say. Put the clock of the database forward too, and first
+ * (`moved-database-clock.ts`): with a clock of its own that is far off, a program goes on in the time that it had.
  */
 import { readFileSync } from 'node:fs'
 

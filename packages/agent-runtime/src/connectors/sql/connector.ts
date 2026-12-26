@@ -101,7 +101,7 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
     const operation = operationOf(call.operation)
     const schema = outputSchemaOf(call.outputSchema)
     const over = new AbortController()
-    const end = Date.now() + call.timeoutMs
+    const end = performance.now() + call.timeoutMs
     const timer = setTimeout(() => over.abort(new OverError('timeout')), call.timeoutMs)
     const cancel = () => over.abort(new OverError('canceled'))
     if (signal?.aborted) cancel()
@@ -119,9 +119,9 @@ export function createSqlConnector({ connectionOf, addressOf, now = () => new Da
         try {
           const answer = await found.pool.use(over.signal, (session) => {
             hasLeft = true
-            return session.read({ question, person, limit, timeoutMs: Math.max(1, Math.min(MAX_READ_MS, end - Date.now())) }, over.signal)
+            return session.read({ question, person, limit, timeoutMs: Math.max(1, Math.min(MAX_READ_MS, Math.floor(end - performance.now()))) }, over.signal)
             // as in "Deadline": who comes to its turn late has no time left for the answer
-          }, Math.max(0, end - Date.now() - call.timeoutMs / 2))
+          }, Math.max(0, end - performance.now() - call.timeoutMs / 2))
           if (sizeOf(answer.rows) >= LARGE_BYTES) roomForLarge()
           const { output, notes } = shapeRows(answer, schema, { name: found.settings.time_zone ?? 'UTC', isGiven: found.settings.time_zone !== undefined })
           return { kind: 'done', output, at: at.toISOString(), version: null, more: answer.more, notes: [...notesAbout(operation, answer), ...notes] }

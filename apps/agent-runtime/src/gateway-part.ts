@@ -20,6 +20,8 @@ import type { Settings } from './settings.ts'
 import type { SharedTime } from './shared-time.ts'
 
 const SWEEP_EVERY_MS = 60_000
+/** Compares two numbers of this machine, and asks nobody. */
+const JUMP_EVERY_MS = 250
 
 export interface GatewayInProgram {
   gateway: Gateway
@@ -63,9 +65,10 @@ interface Sweeping {
   time: SharedTime
 }
 
-function gatewayPart({ gateway, ledger, store, log, time: { clock, ownClock, measure } }: Sweeping, closing: AbortController): Part {
+function gatewayPart({ gateway, ledger, store, log, time: { clock, measure, measureAfterJump } }: Sweeping, closing: AbortController): Part {
   const stopped = new AbortController()
   let loop = Promise.resolve()
+  let jumps: ReturnType<typeof setInterval> | undefined
 
   const sweep = async (): Promise<void> => {
     // also the closed areas: a call that left is looked after in each of them
@@ -100,12 +103,14 @@ function gatewayPart({ gateway, ledger, store, log, time: { clock, ownClock, mea
     name: 'gateway',
     async start() {
       loop = run()
+      jumps = setInterval(() => void measureAfterJump(), JUMP_EVERY_MS)
     },
     async stop(deadline) {
       stopped.abort()
+      clearInterval(jumps)
       // steps that are at work may still need it, and a call that is out gets its answer
       const over = new AbortController()
-      await Promise.race([Promise.all([loop, gateway.idle()]), ownClock.waitUntil(deadline, over.signal).catch(() => {})])
+      await Promise.race([Promise.all([loop, gateway.idle()]), clock.waitUntil(deadline, over.signal).catch(() => {})])
       over.abort()
       closing.abort(new Error('the program ends'))
     },

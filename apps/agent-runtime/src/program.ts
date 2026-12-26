@@ -253,22 +253,26 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
   const recording = settings.development?.recording ?? null
   const play = recording?.play ? readRecording(recording.play) : null
   const replayClock = play && new ReplayClock(new Date(play.runs[0]!.at), ownClock)
-  const clock = replayClock ?? ownClock
+  // for signatures, tokens and the log. Whatever is about a case follows `clock`, the time that all share
+  const machineClock = replayClock ?? ownClock
   const programId = crypto.randomUUID()
   const { openTelemetry } = settings.telemetry
-  const logSender = openTelemetry?.logs ? new LogSender({ target: openTelemetry.target, service: { version: VERSION, instance: programId }, clock }) : null
-  const log = logSender ? alsoTo(ownLog, (line) => logSender.add({ at: clock.now(), ...line })) : ownLog
+  const logSender = openTelemetry?.logs ? new LogSender({ target: openTelemetry.target, service: { version: VERSION, instance: programId }, clock: machineClock }) : null
+  const log = logSender ? alsoTo(ownLog, (line) => logSender.add({ at: machineClock.now(), ...line })) : ownLog
   const table = new RouteTable(options.routes ?? (settings.development ? [...ROUTES, ...DEVELOPMENT_ROUTES] : ROUTES))
   const network = await openOutside(settings, env)
-  const { values, copies } = objectsOf(settings, { network, env, now: () => clock.now() })
+  const { values, copies } = objectsOf(settings, { network, env, now: () => machineClock.now() })
   const objects = new OwnObjects(values)
   await objects.check().catch((err: unknown) => {
     throw asSettingsProblem(err, `objects.${settings.objects.kind}`)
   })
-  const store = await openDatabase(settings, objects, waitForDatabaseMs, log, clock, options)
+  const store = await openDatabase(settings, objects, waitForDatabaseMs, log, machineClock, options)
   logSender?.start(network.fetch)
   const closing = new AbortController()
   try {
+    // a developer has one program and one machine
+    const time = await createSharedTime(machineClock, options.clock || replayClock || settings.development ? null : options.sharedTime ?? (() => store.time()), log)
+    const { clock } = time
     await checkOwnKeys(settings, store, log)
     await checkOwnObjects(settings, store, clock)
     await putAreas(settings, store, log, clock)
@@ -277,22 +281,21 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     const engine = createEngine({ settings, objects, log, clock, onRetry: (retry) => recordRetry({ store, record, clock, beforeItGoesOn: (tx, release) => holdRunThatGoesOn(tx, clock, release) }, retry) })
     const policies = new Map(settings.areas.map(({ id, content }) => [id, content]))
     const policyOf = (area: string): ContentPolicy => policies.get(area) ?? DEFAULT_CONTENT_POLICY
-    const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys }), policyOf })
+    const content = createContentChecks({ values: storedHiddenValues({ store, keys: settings.encryptionKeys, now: () => clock.now() }), policyOf })
     const hidesInName = hidesInNames(policyOf)
     const { part: inbox, approvals, questions } = createInbox({ settings, store, record, engine, content, log, clock })
     const stops = new StoredStops({ store, record, clock })
     const releases = createReleases({ settings, store, clock, inTest: options.inTest }, closing.signal)
     const tape = recording && new Tape({ store, log, path: tapeIn(recording.folder), play })
-    const vendors = await createModels({ settings, env, network, store, stops, releases, clock, log })
+    const vendors = await createModels({ settings, env, network, store, stops, releases, clock, machineClock, log })
     const models = tape?.models(vendors) ?? options.aroundModels?.(vendors) ?? vendors
-    const secrets = createSecrets({ settings, store, network, env, clock, log })
+    const secrets = createSecrets({ settings, store, network, env, clock: machineClock, log })
     const personAccess = createPersonAccess({ settings, store, network, secrets, questions, clock })
-    const time = await createSharedTime(clock, options.clock || replayClock ? null : options.sharedTime ?? (() => store.time()), log)
-    const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, time, log }, options.workerTimes)
+    const { workers, part: workersPart } = createWorkers({ settings, store, engine, secrets, stops, clock, log }, options.workerTimes)
     const worker = new WorkerConnector(workers)
     const toolChanged: ConnectorsParts['toolChanged'] = ({ areaId, connection, tool, seen }) => tools.sawAtCall(areaId, connection, tool, seen)
-    const connectors = await createConnectors({ settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, log, toolChanged, documentsFetch: options.documentsFetch })
-    const trySystems = new TrySystems({ settings, store, clock, fetch: network.fetch, log, connect: (urlOf) => connectorsInWorld({ store, network, secrets, toolChanged }, urlOf) }, options.tryTimes?.systemsMs)
+    const connectors = await createConnectors({ settings, store, network, secrets, worker: tape?.worker(worker) ?? worker, people: personAccess, log, toolChanged, documentsFetch: options.documentsFetch, clock })
+    const trySystems = new TrySystems({ settings, store, clock, fetch: network.fetch, log, connect: (urlOf) => connectorsInWorld({ store, network, secrets, toolChanged, clock }, urlOf) }, options.tryTimes?.systemsMs)
     const tools = new ToolWatch({ store, clock, packagesOf: (area) => releases.inUse(area), look: (area, connection, signal) => connectors.lookAtTools(area, connection, signal), log })
     const sources = new SourceWatch({
       store, clock, packagesOf: (area) => releases.inUse(area), settingsOf: (area) => settings.areas.find(({ id }) => id === area)!, log,
@@ -321,7 +324,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
     })
     const identities = new Identities({ store, clock, switches })
     const { origin, path } = settings.address
-    const service = settings.signIn && new SignInService(settings.signIn, { clock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })
+    const service = settings.signIn && new SignInService(settings.signIn, { clock: machineClock, fetch: options.fetch ?? network.fetch, redirectUri: `${origin}${path}/sign-in/callback` })
     const signIn = service && { service, checks: new SessionChecks({ settings, store, clock, log, service }) }
     const recordKeeper = recordPart({ settings, store, engine, log, clock }, copies)
     const recordCheck = { store, verifier: createRecordVerifier(signersOf(settings.encryptionKeys).map(({ publicKey }) => publicKey)), ...(copies ? { copies } : {}) }

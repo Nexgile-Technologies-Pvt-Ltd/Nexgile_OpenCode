@@ -46,8 +46,8 @@ async function warnOfMissing(settings: Settings, secrets: SecretSource, log: Log
   }
 }
 
-export async function createModels(base: { settings: Settings; env: Environment; network: Network; store: Store; stops: Stops; releases: Pick<StoredReleases, 'reserveTested'>; clock: Clock; log: Log }): Promise<ModelClient> {
-  const { settings, env, network, store, stops, releases, clock, log } = base
+export async function createModels(base: { settings: Settings; env: Environment; network: Network; store: Store; stops: Stops; releases: Pick<StoredReleases, 'reserveTested'>; clock: Clock; /** For the signatures that a vendor checks. */ machineClock: Clock; log: Log }): Promise<ModelClient> {
+  const { settings, env, network, store, stops, releases, clock, machineClock, log } = base
   const secrets = localSecrets(env, settings.folder)
   await warnOfMissing(settings, secrets, log)
   return createModelClient({
@@ -57,6 +57,6 @@ export async function createModels(base: { settings: Settings; env: Environment;
     reserveTested: (question) => releases.reserveTested(question),
     stops,
     tell: tellOperators({ store, clock }),
-    clock,
+    clock: machineClock,
   })
 }

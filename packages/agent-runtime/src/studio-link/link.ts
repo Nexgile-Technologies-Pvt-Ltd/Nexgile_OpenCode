@@ -373,7 +373,7 @@ export class StudioLink {
     const isClockWrong = client.clockBehindMs !== 0
     if (isClockWrong && !this.said.isClockWrong) {
       say({ event: 'studio_clock_wrong', behindSeconds: Math.round(client.clockBehindMs / SECOND) })
-      await this.trouble('studio.clock', `${clockWords(client.clockBehindMs)} Times in the record, deadlines and schedules follow this clock. Put it right, for example with NTP. The connection with Studio works all the same.`)
+      await this.trouble('studio.clock', `${clockWords(client.clockBehindMs)} Times in the record, deadlines and schedules follow the clock of the database, which says about the same. Put both right, for example with NTP. The connection with Studio works all the same.`)
     }
     this.said.isClockWrong = isClockWrong
   }

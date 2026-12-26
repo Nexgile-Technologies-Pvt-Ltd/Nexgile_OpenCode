@@ -20,6 +20,8 @@ export interface ConnectorsParts {
   people?: Pick<PersonAccess, 'tokenOf'>
   /** A call has met another tool than the approved one: `ToolWatch.sawAtCall`. */
   toolChanged?: McpConnectorOptions['changed']
+  /** When something was read. The actions of a run have the same time, so that it is known what was read before and after them. */
+  now?: () => Date
   /** `Network.fetch` of the program. */
   fetch?: McpConnectorOptions['fetch']
   /** In the tests of a package, what answers in place of Microsoft: the documents stand in the test. */
@@ -48,7 +50,7 @@ export interface Connectors {
 export { personSignInOf, settingsAt } from './settings.ts'
 
 /** The connection, its settings and its secret are read again for each call: a change works at once, without a restart. */
-export function connectorsOf({ store, secretOf, people, toolChanged, fetch, documentsFetch = fetch, others = {}, urlOf }: ConnectorsParts): Connectors {
+export function connectorsOf({ store, secretOf, people, toolChanged, fetch, documentsFetch = fetch, others = {}, urlOf, now }: ConnectorsParts): Connectors {
   const rowOf = async (areaId: string, name: string): Promise<ConnectionRow | null> => {
     const url = urlOf?.(name)
     if (url === null) return null
@@ -62,6 +64,7 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, docu
       return { settings: row.settings, password: await secretOf(areaId, row.secret) }
     },
     addressOf: async (areaId, person) => (await store.inArea(areaId, (tx) => getPersonInArea(tx, person), 'connectors.person'))?.email ?? null,
+    now,
   })
   const connectionsOf = (kind: 'http' | 'mcp' | 'servicenow' | 'sharepoint') => async (areaId: string, name: string, forPerson: string | null) => {
     const row = await rowOf(areaId, name)
@@ -75,14 +78,15 @@ export function connectorsOf({ store, secretOf, people, toolChanged, fetch, docu
     }
     return { settings: row.settings, secret: row.secret === null ? null : await secretOf(areaId, row.secret) }
   }
-  const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch })
-  const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch })
-  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch })
+  const http = createHttpConnector({ connectionOf: connectionsOf('http'), fetch, now })
+  const servicenow = createServiceNowConnector({ connectionOf: connectionsOf('servicenow'), fetch, now })
+  const sharepoint = createSharePointConnector({ connectionOf: connectionsOf('sharepoint'), fetch: documentsFetch, now })
   const mcp = createMcpConnector({
     connectionOf: connectionsOf('mcp'),
     confirmed: ({ areaId, connection, tool, digest }) => store.inArea(areaId, (tx) => confirmedToolDigests(tx, { connection, tool, pinnedDigest: digest }), 'connectors.confirmed_tools'),
     changed: toolChanged,
     fetch,
+    now,
   })
   const byKind = new Map<string, ToolConnector>([...Object.entries(others).flatMap(([kind, connector]) => (connector ? [[kind, connector] as const] : [])), ['http', http], ['sql', sql], ['mcp', mcp], ['servicenow', servicenow], ['sharepoint', sharepoint]])
   return {

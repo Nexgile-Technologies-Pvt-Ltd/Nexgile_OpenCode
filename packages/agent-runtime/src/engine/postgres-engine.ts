@@ -126,6 +126,8 @@ export class PostgresEngine implements DurableEngine {
   /** Runs work outside of any run, also when a step of a run calls the engine. */
   private outside: <T>(work: () => T) => T = (work) => work()
   private state: 'new' | 'open' | 'closed' = 'new'
+  /** By how much the clock of the machine was before its counter, at the last look at it. */
+  private clockWasBefore = 0
 
   constructor(settings: EngineSettings) {
     this.settings = completeSettings(settings)
@@ -254,6 +256,7 @@ export class PostgresEngine implements DurableEngine {
     DBOS.setConfig(config)
     await this.workers.start()
     await this.waits.ear.listen().catch(() => {})
+    this.clockWasBefore = Date.now() - performance.now()
     await DBOS.launch()
     for (const name of this.programs.keys()) await DBOS.registerQueue(queueOf(name), { onConflict: 'never_update' })
     this.aside.start()
@@ -507,10 +510,24 @@ export class PostgresEngine implements DurableEngine {
   }
 
   /**
+   * The library plans its next look into a queue with the clock of the machine. When somebody sets this clock back, it would not look before the
+   * clock is there again, and a failed run that an operator lets go on would wait as long (#1690).
+   */
+  private async planQueuesAgain(): Promise<void> {
+    const before = Date.now() - performance.now()
+    if (this.clockWasBefore - before >= SET_BACK_MS) {
+      await this.outside(() => DBOS.deactivateEventReceivers())
+      await this.outside(() => DBOS.initEventReceivers())
+    }
+    this.clockWasBefore = before
+  }
+
+  /**
    * Runs that this worker holds and that nobody works on: the database did not let the library write how they ended. They go on once more,
    * find all their steps done, and end again.
    */
   private async beginAgain(): Promise<void> {
+    await this.planQueuesAgain()
     for (const runId of await this.tables.heldBut(this.settings.workerId, [...this.atHome.keys()], this.settings.deadAfterMs)) await this.outside(() => DBOS.resumeWorkflow(runId))
   }
 
@@ -644,6 +661,8 @@ const USUAL = /is no longer owned by this execution|was cancelled during executi
 const NO_DATABASE = 'Database connection failed'
 /** One notice of the same is enough for so long. */
 const SAME_NOTICE_MS = 10_000
+/** A queue that is looked into this much later is no harm. */
+const SET_BACK_MS = 5_000
 /** On a busy day some wait and come back all the time. */
 const WAITING_NOTICE_MS = 600_000
 /** What an operator should hear, as far as it is always the same text. */

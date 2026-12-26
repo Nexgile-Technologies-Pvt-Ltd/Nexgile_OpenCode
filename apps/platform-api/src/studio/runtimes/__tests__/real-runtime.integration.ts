@@ -19,6 +19,7 @@ import { StudioRelease, StudioRuntime, StudioRuntimeMade, StudioRuntimeNumbers }
 import { hasOpenssl, openCompany, type Company } from '../../../../../../packages/agent-runtime/src/testing/company-network.ts'
 import { DEV_LEDGERLY, startFakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import { addPerson, call, type TestCaller } from '../../../../../agent-runtime/src/__tests__/callers.ts'
+import { movesDatabaseClock } from '../../../../../agent-runtime/src/__tests__/moved-database-clock.ts'
 import { createInstallation, type TestInstallation } from '../../../../../agent-runtime/src/__tests__/test-program.ts'
 import { until } from '../../../../../agent-runtime/src/__tests__/test-runs.ts'
 import { objectsOf } from '../../../../../agent-runtime/src/objects-part.ts'
@@ -213,6 +214,7 @@ let signInService: ReturnType<typeof Bun.serve>
 let business: Awaited<ReturnType<typeof startFakeBusiness>>
 let settingsFile = ''
 let clockFile = ''
+let databaseClock: Awaited<ReturnType<typeof movesDatabaseClock>>
 let environment: Record<string, string>
 const children: Array<ReturnType<typeof Bun.spawn>> = []
 
@@ -256,12 +258,16 @@ async function startRuntime(): Promise<Running> {
     },
   }
 }
-/** The clock of the Runtime's server is so much ahead of Studio's. */
-const setApart = (ms: number) => writeFileSync(clockFile, String(w.clock.now - Date.now() + ms))
-/** The clocks of both go on by so much. */
-function pass(ms: number): void {
+/** The clocks of the Runtime's server and of its database are so much ahead of Studio's. */
+async function setApart(ms: number): Promise<void> {
+  const ahead = w.clock.now - Date.now() + ms
+  await databaseClock.setAhead(ahead)
+  writeFileSync(clockFile, String(ahead))
+}
+/** The clocks of all go on by so much. */
+async function pass(ms: number): Promise<void> {
   w.clock.now += ms
-  setApart(0)
+  await setApart(0)
 }
 /** A Runtime with its code, made by an admin in Studio. */
 async function makeRuntime(name: string) {
@@ -308,6 +314,7 @@ beforeAll(async () => {
   // nothing of this machine's own environment, whose proxy would be another way out
   Object.assign(t.env, { PROXY_LOGIN: LOGIN, LEDGERLY_KEY: DEV_LEDGERLY.apiKeys.clerk })
   environment = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', ...(process.env.SystemRoot && { SystemRoot: process.env.SystemRoot }), ...t.env, MOVED_CLOCK: clockFile, TMPDIR: t.folder }
+  databaseClock = await movesDatabaseClock(t.owner, decodeURIComponent(new URL(t.env.DB_URL!).username))
   expect(await command('migrate')).toMatchObject({ code: 0 })
   const read = t.settings()
   store = await openStore({ url: read.database.url, objects: objectsOf(read, { network: globalThis, env: {}, now: () => new Date() }).values, connections: 2 })
@@ -403,7 +410,7 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   const [day] = [new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(w.clock.now)]
   const zero = { started: 0, done: 0, failed: 0, canceled: 0, overdue: 0, costUsd: '0' }
   // the numbers are told every five minutes
-  pass(6 * MINUTE)
+  await pass(6 * MINUTE)
   await untilShown('the first day is told', async () => (await numbers()).days[0]?.started === 4)
   expect((await numbers()).days).toEqual([{ day, ...zero, started: 4, done: 2, failed: 1 }])
   await untilShown('the page says what is active', async () => (await shown()).areas[0]!.active.length === 1)
@@ -412,7 +419,7 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   // ── a day without Studio, on which it also takes the release back and brings out another one
   await closeStudio()
   await until('the Runtime notices', () => first.log.some(({ event }) => event === 'studio_away'))
-  pass(DAY)
+  await pass(DAY)
   await release('1.1.0')
   const back = await r.call(await r.fresh(c.members.A.owner), 'POST', project, `/releases/${one.id}/take-back`, { words: 'It books twice.' })
   expect([back.status, StudioRelease.parse(back.body).state]).toEqual([200, 'taken_back'])
@@ -439,12 +446,12 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
   await isOver(last, 'done')
   expect(arrived.filter(({ path }) => path.endsWith('/pair'))).toHaveLength(1)
   expect((await shown()).state).toBe('silent')
-  pass(6 * MINUTE)
+  await pass(6 * MINUTE)
   await until('the numbers wait', async () => (await command('studio', 'status')).out.includes('Not told yet: 1 line of daily numbers.'))
 
   // ── the line is back
   openStudio()
-  pass(6 * MINUTE)
+  await pass(6 * MINUTE)
   await untilShown('Studio hears of it again', async () => (await shown()).state === 'connected')
   const next = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Berlin' }).format(w.clock.now)
   await untilShown('the day without Studio is told', async () => (await numbers()).days[0]?.day === next && (await numbers()).days[0]!.done === 3)
@@ -477,7 +484,7 @@ test.skipIf(!hasOpenssl)('a day with Studio and a day without: all runs, approva
 test.skipIf(!hasOpenssl)('a clock that is ten minutes wrong, a key that was taken back, a new code, and an organisation that is deleted: each is said in both places, and the Runtime works on', async () => {
   await command('studio', 'leave')
   const { id, code, shown } = await makeRuntime('Südkreuz')
-  setApart(10 * MINUTE)
+  await setApart(10 * MINUTE)
   const { program, stop } = await startRuntime()
   const isReady = async () => expect(await (await fetch(`${program.url}/health/ready`)).json()).toMatchObject({ ready: true })
   const status = () => command('studio', 'status')
@@ -487,12 +494,12 @@ test.skipIf(!hasOpenssl)('a clock that is ten minutes wrong, a key that was take
   expect((await shown()).state).toBe('connected')
   // it knows so with the answer of Studio, which can take 25 seconds when there is nothing new
   await until('the Runtime says so', async () => (await status()).out.includes('The clock of this server is 10 minutes ahead of the clock of Studio. Put it right.'), 40_000)
-  expect((await status()).code).toBe(0)
-  setApart(-10 * MINUTE)
+  expect(await status()).toMatchObject({ code: 0, err: "" })
+  await setApart(-10 * MINUTE)
   // the question that is open ends with every new list
   await release('2.0.0')
   await untilShown('the clock is behind', async () => Math.round((await shown()).clockBehindMs! / MINUTE) === 10)
-  setApart(0)
+  await setApart(0)
   await release('2.0.1')
   await untilShown('the clock is right', async () => (await shown()).clockBehindMs === null)
   // here it stands with the answer, which can take 25 seconds
@@ -570,7 +577,7 @@ test.skipIf(!hasOpenssl)('the tests of a draft run in it beside the work, also w
   expect(await first.stop('SIGKILL')).not.toBe(0)
   await until('the tests end with it', async () => (await databases()).length === 0, 40_000)
   const second = await startRuntime()
-  pass(3 * MINUTE)
+  await pass(3 * MINUTE)
   await untilShown('the report came', async () => (await now()).state !== 'running' && (await now()).state !== 'waiting', 60_000)
   expect(await now()).toMatchObject({ id: run, state: 'done', message: null })
   const { report } = await r.page(draft)

@@ -16,7 +16,7 @@ The interface is `DurableEngine` in `packages/agent-runtime/src/contracts/engine
 | Two processes hold the same run, because one was taken for dead | Only one of them can write. The other one begins no step any more, and stops |
 | A signal comes twice, too early, or after the run ended | It counts once (by its id), waits for the run, or is answered with `run_over` |
 | Several steps wait for the same thing, such as one approval | Each of them gets the signal once (`as`), also one that begins to wait after another one had it |
-| The clock of the machine jumps | `ctx.now()` never goes back within a run. Waits look at the clock again every second |
+| The clock of the machine jumps | No deadline is over for it, because the program gives the engine [one time](runtime.md#one-time-for-all-runtimes) that no clock moves alone. `ctx.now()` never goes back within a run. Waits look at the time again every second. When the clock is set back, the queues of the library plan their next look again |
 | A step ignores its time limit | The step counts as failed. What it answers later is dropped and noted |
 
 So an action in a business system can be asked for twice: once before the stop and once after it. The gateway and its ledger see to it that it happens once (`idempotencyKey`), not the engine.
@@ -30,7 +30,7 @@ Every process that opens the engine is a worker. Workers share the runs without 
 - A single worker takes its old runs back after a restart, once its old beat stood still for 10 seconds.
 - A step during which the process stopped 50 times fails, because it may be the step that stops the process. The work of a step hears how often it was (`interrupted`), because what costs something each time has to count it, such as a [call of a model](agent-step.md#limits).
 - A worker that hangs and wakes up can still be in the middle of a step while another one does the same step. What the first one brings is dropped. It begins no other step of this run: before each attempt it asks the database whether it still holds the run, in the statement that notes the attempt. One moment stays: it has asked, and hangs before the first line of the step's work. Then it does this one step when it wakes up, although the other one is through with it.
-- The machines of all workers need one time service: a deadline is compared with the clock of the machine that waits.
+- A deadline is compared with the clock that the engine was given. In the program it is [one time for all](runtime.md#one-time-for-all-runtimes). Whoever uses the engine without the program, on several machines, needs one time service for them.
 
 ## Runs that wait
 
