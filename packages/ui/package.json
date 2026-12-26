@@ -47,6 +47,7 @@
     "./focus-soon": "./src/lib/focus-soon.ts",
     "./input-method": "./src/lib/input-method.ts",
     "./show-part": "./src/lib/show-part.ts",
+    "./silence-behind": "./src/lib/silence-behind.ts",
     "./chosen-index": "./src/lib/chosen-index.ts",
     "./focus-when-gone": "./src/lib/focus-when-gone.ts",
     "./late-drawing": "./src/lib/late-drawing.ts",

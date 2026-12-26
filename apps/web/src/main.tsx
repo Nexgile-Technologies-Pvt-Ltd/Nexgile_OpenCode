@@ -10,6 +10,7 @@ import ReactDOM from 'react-dom/client'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
 import { installInputMethodKeys } from '@nexgile/ui/input-method'
+import { silenceBehind } from '@nexgile/ui/silence-behind'
 import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { crashBeforeSend } from '@/host/crash-filter'
@@ -49,12 +50,14 @@ const root = document.getElementById('root')!
 const cleanupViewport = installViewportRoot(root)
 const cleanupDialogs = installDialogDismissal()
 const cleanupFocus = installFocusAfterLock()
+const cleanupSilence = silenceBehind()
 const cleanupCutPaste = installCutPasteNotice((cut, max) => i18n.t('web.pasteCut', { count: cut, cut: formatNumber(cut), max: formatNumber(max) }))
 const cleanupTranslated = installTranslatedPage()
 const cleanupInputMethod = installInputMethodKeys()
 if (import.meta.hot) import.meta.hot.dispose(cleanupViewport)
 if (import.meta.hot) import.meta.hot.dispose(cleanupDialogs)
 if (import.meta.hot) import.meta.hot.dispose(cleanupFocus)
+if (import.meta.hot) import.meta.hot.dispose(cleanupSilence)
 if (import.meta.hot) import.meta.hot.dispose(cleanupCutPaste)
 if (import.meta.hot) import.meta.hot.dispose(cleanupTranslated)
 if (import.meta.hot) import.meta.hot.dispose(cleanupInputMethod)

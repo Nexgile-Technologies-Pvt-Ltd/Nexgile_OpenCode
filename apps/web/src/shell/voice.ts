@@ -11,6 +11,7 @@
  * an `aria-live` of their own: an answer that comes sentence by sentence, of which none may be left out.
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
+import { BEHIND, IS_BEHIND } from '@nexgile/ui/silence-behind'
 
 /** So long the focus has to rest. What the screen reader says of the new place comes first then. */
 const REST_MS = 350
@@ -88,8 +89,10 @@ export function speakFor(area: HTMLElement): () => void {
   let focused = document.activeElement
   let before: Element | null = null
 
+  /** A dialog or a menu is open. Nobody hears what is outside of it, and so the box too. */
+  const isAway = () => document.querySelector('dialog:modal') !== null || host.matches(IS_BEHIND)
   // An editor puts back what somebody else changes in what is written in it
-  const isOurs = (place: Element) => area.contains(place) && !place.closest('dialog, [contenteditable="true"]') && ['off', null].includes(place.getAttribute('aria-live'))
+  const isOurs = (place: Element) => area.contains(place) && !place.closest('dialog, [contenteditable="true"]') && !place.hasAttribute(BEHIND) && ['off', null].includes(place.getAttribute('aria-live'))
   const inside = (node: Element) => [...(node.matches(PLACE) ? [node] : []), ...node.querySelectorAll(PLACE)].filter(isOurs)
   const know = (place: Element) => {
     // The browser is silent about it from now on
@@ -98,7 +101,7 @@ export function speakFor(area: HTMLElement): () => void {
   }
 
   const read = () => {
-    if (document.querySelector('dialog:modal')) {
+    if (isAway()) {
       for (const place of waiting.keys()) waiting.set(place, performance.now())
       return wait()
     }
@@ -162,15 +165,18 @@ export function speakFor(area: HTMLElement): () => void {
     if (target !== focused) [before, focused] = [focused, target as Element]
     // On a slow line the page that a press leads to is there long after the sentence, and takes the focus then. That cuts the sentence off, so
     // it comes once more
-    if (begun && performance.now() < begun.until && !document.querySelector('dialog:modal')) for (const place of begun.places) if (!waiting.has(place)) waiting.set(place, performance.now())
+    if (begun && performance.now() < begun.until && !isAway()) for (const place of begun.places) if (!waiting.has(place)) waiting.set(place, performance.now())
     begun = null
     if (waiting.size > 0) wait()
-    // A browser takes away everything behind a dialog, and has it read out as new when the dialog closes
-    if (host.dataset.voice !== '' && document.querySelector('dialog:modal')) show('')
+    if (isAway()) forget()
   }
+  /** What the box says is new to a browser when the dialog closes, and would be read out once more. */
+  const forget = () => { if (host.dataset.voice) show('') }
+  const hidden = new MutationObserver(() => { if (isAway()) forget() })
   /** Whoever goes on by themselves does not want to hear the rest. */
   const onPress = () => { begun = null }
   inside(area).forEach(know)
+  hidden.observe(host, { attributeFilter: ['aria-hidden', 'inert'] })
   observer.observe(area, { childList: true, subtree: true, characterData: true })
   document.addEventListener('focusin', onFocus)
   document.addEventListener('keydown', onPress, true)
@@ -178,6 +184,7 @@ export function speakFor(area: HTMLElement): () => void {
   return () => {
     clearTimeout(timer)
     observer.disconnect()
+    hidden.disconnect()
     document.removeEventListener('focusin', onFocus)
     document.removeEventListener('keydown', onPress, true)
     document.removeEventListener('pointerdown', onPress, true)

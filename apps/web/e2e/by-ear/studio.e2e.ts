@@ -17,7 +17,7 @@ import { leaveStudio, openStudio, studioPaths } from '../studio/support/studio.t
 import { approvers, checked, ROWS, tablesPath } from '../studio/support/tables.ts'
 import { openCases, testsPath } from '../studio/support/tests.ts'
 import { BOOK, BOOKED, DECIDE, INVOICE, LETTER, READ_LETTER, refundWithPause, REST, stepOf, triesPath, TryRuntime } from '../studio/support/tries.ts'
-import { open, press } from './support.ts'
+import { close, open, press } from './support.ts'
 
 test.beforeEach(async ({ page, org }) => openStudio(page.request, org))
 test.afterEach(async ({ page, org }) => leaveStudio(page, org))
@@ -103,6 +103,18 @@ test('a release', async ({ page: first, org, addMember }) => {
   await press(page, back, en('studio.releases.wordsMissing'), { inField: true })
   await page.keyboard.type('It pays twice.')
   await press(page, back, en('studio.releases.done.takenBack'))
+})
+
+test('an error that a dialog was open over', async ({ page: first, org }) => {
+  const project = await makeProject(first.request, org, 'Refund a customer', numbered(example('refund'), '1.0.0'))
+  const page = await open(first, releasesPath(org, project))
+  await page.locator('[data-report-file]').setInputFiles({ name: 'report.json', mimeType: 'application/json', buffer: Buffer.from('It is none.') })
+  const error = await page.locator('[data-add-report]').getByRole('alert').innerText()
+  for (const _ of ['the first time', 'and again']) {
+    await page.getByRole('button', { name: en('studio.project.menu') }).press('Enter')
+    await page.locator('[data-project-action="describe"]').press('Enter')
+    await close(page, error)
+  }
 })
 
 test('a try', async ({ page: first, org }) => {

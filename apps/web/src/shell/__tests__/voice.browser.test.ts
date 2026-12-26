@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
 
 const plain = (path: string) => new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(join(import.meta.dir, path), 'utf8')).replace(/^import .*;$/gm, '').replace(/^export \{[^}]*\};?$/gm, '').replace(/^export /gm, '')
-const CODE = plain('../../../../../packages/ui/src/lib/focus-soon.ts') + plain('../voice.ts')
+const CODE = ['../../../../../packages/ui/src/lib/focus-soon.ts', '../../../../../packages/ui/src/lib/silence-behind.ts', '../voice.ts'].map(plain).join('')
 
 const PAGE = `<!doctype html><html><body>
 <main id="main"><h2 id="heading" tabindex="-1">Refund allowed</h2>
@@ -142,6 +142,21 @@ describe.skipIf(typeof browser === 'string')('what is read out', () => {
     expect(await heard(say('done', 'Saved.'), 400, `by('dialog').showModal()`, wordsLeft)).toEqual(['Saved.', 'left: '])
     // outside of the area nothing is ours, and in it neither a place that the browser reads out sentence by sentence nor what is in an editor
     expect(await heard(say('outside', 'You are offline.'), say('streams', 'The first sentence.'), say('written', 'Saved.'), 400)).toEqual([])
+  }, 30_000)
+
+  test('a menu that hides the page around it is a dialog too', async () => {
+    const hide = `document.querySelector('[data-voice]').setAttribute('aria-hidden', 'true')`
+    const back = `document.querySelector('[data-voice]').removeAttribute('aria-hidden')`
+    const wordsLeft = `said.push('left: ' + box.textContent.trim())`
+    expect(await heard(say('done', 'Saved.'), 400, hide, wordsLeft)).toEqual(['Saved.', 'left: '])
+    expect(await heard(hide, say('done', 'Saved.'), 5_000)).toEqual([])
+    expect(await heard(hide, say('done', 'Saved.'), 5_000, back, 400)).toEqual(['Saved.'])
+  }, 30_000)
+
+  test('what `silenceBehind` has silenced and given back is not read out twice', async () => {
+    const setUp = `silenceBehind(); by('streams').textContent = 'One.'`
+    const over = [`by('main').setAttribute('aria-hidden', 'true')`, 10, `by('main').removeAttribute('aria-hidden')`]
+    expect(await heard(setUp, 10, ...over, say('streams', 'Two.'), 1_000, ...over, say('streams', 'Three.'), 1_000, `said.push(by('streams').getAttribute('aria-live'))`)).toEqual(['polite'])
   }, 30_000)
 
   test('the browser is silent about our places, and nobody finds the sentence twice on the page', async () => {

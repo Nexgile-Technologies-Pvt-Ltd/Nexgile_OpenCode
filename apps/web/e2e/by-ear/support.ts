@@ -33,3 +33,16 @@ export async function press(page: Page, on: Locator, hears: string | RegExp, { k
   if (!asks) expect(after.filter((sentence) => PLACE.test(sentence)), all.join(' | ')).toEqual([])
   expect(await page.evaluate(() => document.activeElement === document.body), 'the focus is somewhere').toBe(false)
 }
+
+/** Closes the dialog over the page. What the page had said before is no news then. */
+export async function close(page: Page, before: string): Promise<void> {
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await saidSince(0)
+  const from = said().length
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  const all = await saidSince(from)
+  console.log(`closed: ${all.join(' | ')}`)
+  expect(all.length, 'Orca says where the focus is').toBeGreaterThan(0)
+  expect(all.filter((sentence) => sentence.includes(before)), all.join(' | ')).toEqual([])
+}
