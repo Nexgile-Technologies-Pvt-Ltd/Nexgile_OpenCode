@@ -12,7 +12,7 @@ import { SettingsDialog } from '../../../settings/components/SettingsDialog'
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { LABEL, TestsProblemNotice } from '../parts'
 import { FileField, HINT, RowProblems, useFileLook } from './file-parts'
-import { EXAMPLES, nameForFile } from './model'
+import { EXAMPLES, nameAfterFile } from './model'
 
 const L = AI_TEST_LIMITS
 
@@ -39,6 +39,8 @@ export function ImportTestSetDialog({ orgId, projectId, client, set, name: wante
   const [name, setName] = useState(wanted)
   const [pressed, setPressed] = useState(false)
   const field = useRef<HTMLInputElement>(null)
+  /** The file chosen last, also one that was too large to be looked at: the name follows it until somebody writes their own. */
+  const named = useRef<string | null>(null)
   const setId = set?.id
   const send = useCallback(
     (rawBody: { contentType: string; bytes: Uint8Array }, query: Query, isCheck: boolean, signal?: AbortSignal) =>
@@ -85,7 +87,9 @@ export function ImportTestSetDialog({ orgId, projectId, client, set, name: wante
         sheet={seen?.sheet ?? null}
         onSheet={(sheet) => file && void look(file, { sheet })}
         onChoose={(picked) => {
-          setName(nameForFile(name, file?.name ?? null, picked.name))
+          const next = nameAfterFile({ name, file: named.current }, picked.name)
+          named.current = next.file
+          setName(next.name)
           void choose(picked, {})
         }}
       />

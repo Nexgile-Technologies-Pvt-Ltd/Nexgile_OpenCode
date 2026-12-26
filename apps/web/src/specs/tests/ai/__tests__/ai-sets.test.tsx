@@ -26,7 +26,7 @@ import { CaseRows } from '../CasesOfSet'
 import { RowProblems } from '../file-parts'
 import { RunPreview } from '../ImportRunDialog'
 import { TestSetPreview } from '../ImportTestSetDialog'
-import { canCompareCases, comparisonOf, EXAMPLES, importedWords, nameForFile, nameOfFile, rightShare, rowWords, searchOf, setsProblem, shareUp, uncounted, VERDICT_KEYS, viewOf } from '../model'
+import { canCompareCases, comparisonOf, EXAMPLES, importedWords, nameAfterFile, nameForFile, nameOfFile, rightShare, rowWords, searchOf, setsProblem, shareUp, uncounted, VERDICT_KEYS, viewOf } from '../model'
 import { CountsLine, RunComparison, TargetRows } from '../run-parts'
 
 const noop = () => undefined
@@ -341,4 +341,13 @@ test('the name follows the file that is chosen, until somebody writes one of the
   expect(nameForFile('Questions of travellers', 'wrong.csv', 'customer_questions.csv')).toBe('Questions of travellers')
   // Written before a file was chosen
   expect(nameForFile('wrong', null, 'customer_questions.csv')).toBe('wrong')
+})
+
+test('#1118: a file that was refused for its size named the test set too, so the file chosen next names it', () => {
+  let was: { name: string; file: string | null } = { name: '', file: null }
+  for (const chosen of ['everything.csv', 'customer_questions.csv']) was = nameAfterFile(was, chosen)
+  expect(was).toEqual({ name: 'customer questions', file: 'customer_questions.csv' })
+  // a name of their own stays, and so does the one a target asks for
+  expect(nameAfterFile({ name: 'Questions of travellers', file: 'everything.csv' }, 'customer_questions.csv').name).toBe('Questions of travellers')
+  expect(nameAfterFile({ name: 'Customer questions', file: null }, 'export.csv')).toEqual({ name: 'Customer questions', file: 'export.csv' })
 })
