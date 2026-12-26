@@ -343,6 +343,43 @@ describe('DOC-1.2: a finished spec updates its features', () => {
     await settle()
     expect((await updateJobs(spec.id)).map((j) => j.payload.finish)).toEqual([1, 2, 3])
     expect(await agentJobs(checkout.id)).toHaveLength(3)
+
+    // The newest update takes the place of what an earlier one of the same spec left pending, and of nothing else. In the
+    // same project: each project's workspace counts for the plan's limit.
+    const basket = await aFeature(projectId, 'basket', 'Basket')
+    const base = await featureText(basket.id)
+    const overview = base.match(/## Overview\n\n([^\n]+)\n/)![1]!
+    // each answer writes other words for the placeholder under Requirements; `Gift cards` changes the overview alone
+    const answer = (words: string) => () => ({ reply: replyWith(withRequirement(base, words)) })
+    const other = await aSpec(projectId, 'Gift cards', [basket.id], { flow: 'quick' })
+    script = () => ({ reply: replyWith(base.replace(overview, 'Buyers pay with gift cards too.')) })
+    await anItem(projectId, other.id, 'done')
+    await settle()
+    const cards = await aSpec(projectId, 'Saved cards again', [basket.id], { flow: 'quick' })
+    script = answer('1. THE system SHALL offer saved cards.')
+    const work = await anItem(projectId, cards.id, 'done')
+    await settle()
+    const words = async () =>
+      ((await w.t.admin`select status, after_text as text from spec_suggestions where document_id = ${basket.id}`) as Array<{ status: string; text: string | null }>)
+        .map((s) => `${/gift cards|saved cards first|saved cards/.exec(s.text ?? '')?.[0]}: ${s.status}`)
+        .sort()
+    expect(await words()).toEqual(['gift cards: pending', 'saved cards: pending'])
+
+    // more work, finished by another person: the new words stand there, not beside the old ones
+    await setStatus(work.id, 'in_progress')
+    await settle()
+    script = answer('1. THE system SHALL offer saved cards first.')
+    await setStatus(work.id, 'done', P.admin)
+    await settle()
+    expect(await words()).toEqual(['gift cards: pending', 'saved cards first: pending', 'saved cards: withdrawn'])
+
+    // an answer that changes nothing leaves what waits
+    await setStatus(work.id, 'in_progress')
+    await settle()
+    script = () => ({ reply: replyWith(base) })
+    await setStatus(work.id, 'done')
+    await settle()
+    expect(await words()).toEqual(['gift cards: pending', 'saved cards first: pending', 'saved cards: withdrawn'])
   })
 
   test('AC5: with specs.agent_drafting off the finish is recorded and no job runs; with specs.feature_updates off the same', async () => {

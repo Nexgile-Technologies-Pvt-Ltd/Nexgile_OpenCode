@@ -120,7 +120,8 @@ feature the spec did not change gets no suggestion.
 - A bugfix spec changes the feature only where its expected behaviour changes. A fix that restores what the feature
   already describes changes nothing.
 - It runs once per finish. Reopen a phase or a work item and finish the spec again, and it runs again; finishing it
-  the same way twice does not.
+  the same way twice does not. What an earlier run for this spec suggested and nobody decided yet is then withdrawn: the
+  newest run has read the spec as it is now. Suggestions of other specs, of people and of chats stay.
 - The update runs as the person whose change finished the spec (else the spec's author), on the organisation's shared
   AI connection, and counts toward the organisation's daily agent cost and job limits. More in
   [agent-jobs.md](agent-jobs.md#feature-updates-when-a-spec-is-finished).

@@ -18,6 +18,9 @@
  *   the feature says already what the spec decided: the linked rules are live from its finish (`landUnchanged`).
  * - RUL-1: a rule that stays keeps its id (`settledFeatureText`), and a new one gets the next number where the feature's
  *   rules have ids. So what they rest on in the code stays with them.
+ * - A spec reopened and finished again is read again, so its newest answer takes the place of the suggestions that an
+ *   earlier update of this spec left pending on the feature: those are withdrawn (`withdrawEarlier`). Else a person
+ *   had to choose between two or three ways to write the same change.
  * - The turn reads its prompt only (`noFiles`): the feature and the spec's documents, inside `<untrusted_…>` tags.
  */
 import type { OrgTx } from '@nexgile/db'
@@ -31,7 +34,9 @@ import { changesForUpdate, landUnchanged } from '../../feature-rules.ts'
 import { settledFeatureText } from '../../rule-ids.ts'
 import { planSuggestions } from '../block-diff.ts'
 import { AgentJobTargetGone, invalidTarget, promptDocuments, readSpec, writeBlockSuggestions } from '../document-kinds.ts'
-import { registerAgentJobKind, type AgentJobKind } from '../service.ts'
+import { registerAgentJobKind, type AgentJobKind, type AgentJobsEnv } from '../service.ts'
+import type { AgentJobRow } from '../store.ts'
+import { withdrawSuggestion } from '../../suggestions.ts'
 import { refuseOtherFields } from './report.ts'
 
 export const FEATURE_UPDATE_KIND = 'feature_update'
@@ -133,8 +138,32 @@ export const featureUpdateKind: AgentJobKind = {
       }
       return { suggestionCount: 0, skippedCount: plan.skipped }
     }
+    // first: a block that carries a pending suggestion takes no other one, so the older words would win
+    if (job.requestedBy) await withdrawEarlier(env, job, context.documentId, context.specId)
     return (await writeBlockSuggestions(env, job, result, context.documentId, plan)).outcome
   },
+}
+
+/** What an earlier update of the feature with this spec suggested and nobody decided yet is withdrawn. */
+async function withdrawEarlier(env: AgentJobsEnv, job: AgentJobRow, documentId: string, specId: string): Promise<void> {
+  const earlier = await env.db.withOrg(
+    job.orgId,
+    (tx) => tx.named('specs.agent_jobs.earlier_feature_updates')<{ id: string; authorUserId: string }>`
+      select s.id, s.author_user_id as "authorUserId" from spec_suggestions s
+      join agent_jobs j on j.org_id = s.org_id and j.id::text = s.source_ref->>'agentRunId'
+      where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.status = 'pending' and s.source = 'agent' and s.author_user_id is not null
+        and j.kind = ${FEATURE_UPDATE_KIND} and j.spec_id = ${specId} and j.id <> ${job.id}
+      order by s.created_at`,
+    { name: 'specs.agent_jobs.earlier_feature_updates' },
+  )
+  for (const { id, authorUserId } of earlier) {
+    try {
+      await withdrawSuggestion(env.suggestions, { userId: authorUserId, source: 'agent', sourceRef: `agent-job:${job.id}`, sourceDetails: { agentRunId: job.id } }, job.orgId, id)
+    } catch (err) {
+      // somebody decided it in this moment
+      if (!(err instanceof ApiError && ['already_decided', 'suggestion_outdated', 'not_found'].includes(err.code))) throw err
+    }
+  }
 }
 
 let registered = false
