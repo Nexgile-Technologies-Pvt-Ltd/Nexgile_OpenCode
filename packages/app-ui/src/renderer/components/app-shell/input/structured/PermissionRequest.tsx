@@ -4,6 +4,7 @@ import { Hand, Lock, RefreshCw, Square, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import type { PermissionRisk } from '@nexgile/core/types'
 import { COMPUTER_USE_PERMISSION_TYPE, ENTIRE_SCREEN_APP } from '@nexgile/shared/computer-use/types'
+import { approvalReason } from '@nexgile/shared/threads/approvals'
 import type { PermissionRequest as PermissionRequestType } from '../../../../../shared/types'
 import type { PermissionResponse } from './types'
 import { permissionToolName } from '@nexgile/ui'
@@ -32,22 +33,6 @@ interface PermissionRequestProps {
   onStop?: () => void
   /** Whether Escape may answer this card (false for a measured copy or an unfocused panel). */
   keyboardActive?: boolean
-}
-
-/** Whether the description is only the tool and the command again ("Execute: ls", "Write: notes.md"): the well shows that. */
-function repeatsCommand(request: PermissionRequestType): boolean {
-  return !!request.command && [
-    request.command,
-    `Execute: ${request.command}`,
-    `${request.toolName}: ${request.command}`,
-    `MCP: ${request.toolName.replace('mcp__', '').replace(/__/g, '/')}`,
-  ].includes(request.description)
-}
-
-/** A rule's line ends with the tool's raw name ("Always asks (…) · mcp__memory__read_graph"): the line above names it. */
-function withoutToolName(request: PermissionRequestType): string {
-  const raw = ` · ${request.toolName}`
-  return request.description.endsWith(raw) ? request.description.slice(0, -raw.length) : request.description
 }
 
 /**
@@ -81,6 +66,7 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
   const tone: DecisionTone = risks.length > 0 || alwaysAsk ? 'danger' : 'info'
   // Computer use asks per app: "Allow" lasts for the session, "Always Allow" saves the app in Settings.
   const isComputerUse = request.type === COMPUTER_USE_PERMISSION_TYPE
+  const reason = approvalReason(request.description, request.toolName, request.command)
   const title = !isComputerUse
     ? t('chat.permissionRequired')
     : request.appName === ENTIRE_SCREEN_APP
@@ -144,7 +130,8 @@ export function PermissionRequest({ request, onResponse, unstyled = false, onSto
           <p className="break-words text-label text-secondary">
             <span className="font-medium text-foreground">{t('chat.permissionTool')}</span>{' '}
             <span className="font-mono text-mono-ui text-foreground" title={request.toolName}>{permissionToolName(request.toolName)}</span>
-            {!repeatsCommand(request) && <><br />{withoutToolName(request)}</>}
+            {/* The tool stands above and the command in the well: only what the description says beyond them */}
+            {reason && <><br />{reason}</>}
           </p>
           {risks.length > 0 && (
             <div className="mt-2 flex flex-wrap gap-1" title={t('chat.permissionRiskHint')}>

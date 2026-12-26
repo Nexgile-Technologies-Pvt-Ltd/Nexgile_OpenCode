@@ -58,6 +58,7 @@ describe('ask lines', () => {
     const deletes = 'Always asks (permanent deletion) · Permanently deletes /repo/Old.java'
     expect(threadAskReason(ask({ command: 'rm Old.java', description: deletes }))).toBe(deletes)
     expect(threadAskReason(ask({ kind: 'mcp_mutation', tool: 'mcp__chat__post', command: undefined, description: 'Always asks (rule: mcp__chat) · mcp__chat__post' }))).toBe('Always asks (rule: mcp__chat)')
+    expect(threadAskReason(ask({ command: 'git push -u origin main', description: 'Auto (pushes, or loses git history or work) · Execute: git push -u origin main' }))).toBe('Auto (pushes, or loses git history or work)')
     for (const same of [
       ask(),
       ask({ description: 'npm test' }),

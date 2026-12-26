@@ -89,17 +89,27 @@ export function threadAskLine(ask: ThreadAsk): { key: string; detail: string; wh
  * finds the one line that deletes something.
  */
 export function threadAskReason(ask: ThreadAsk): string | undefined {
-  const tool = ` · ${ask.tool}`
-  const said = ask.description?.endsWith(tool) ? ask.description.slice(0, -tool.length) : ask.description
-  const reason = said?.trim()
-  if (!reason) return undefined
-  const repeats = [
-    ask.tool,
-    `MCP: ${ask.tool.replace('mcp__', '').replace(/__/g, '/')}`,
-    askWords(ask).whole.trim(),
-    ...(ask.command ? [ask.command, `Execute: ${ask.command}`, `${ask.tool}: ${ask.command}`].map((text) => text.trim()) : []),
+  const reason = approvalReason(ask.description ?? '', ask.tool, ask.command)
+  return reason && reason !== askWords(ask).whole.trim() ? reason : undefined
+}
+
+/**
+ * What an approval's description says beyond the tool and the command, which the card shows by themselves: a rule's
+ * line ends with one of them ("Auto (pushes, …) · Execute: git push", "Always asks (…) · mcp__memory__read_graph").
+ * Empty when it says nothing else.
+ */
+export function approvalReason(description: string, tool: string, command?: string): string {
+  const said = description.trim()
+  const again = [
+    ...(command?.trim() ? [`Execute: ${command.trim()}`, `${tool}: ${command.trim()}`, command.trim()] : []),
+    `MCP: ${tool.replace('mcp__', '').replace(/__/g, '/')}`,
+    tool,
   ]
-  return repeats.includes(reason) ? undefined : reason
+  for (const text of again) {
+    if (said === text) return ''
+    if (said.endsWith(` · ${text}`)) return said.slice(0, -(text.length + 3)).trim()
+  }
+  return said
 }
 
 /** Whether **Allow for this thread** may answer this ask (it never answers the always-ask kinds). */

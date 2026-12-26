@@ -42,7 +42,9 @@ describe('the permission card (#1113)', () => {
     expect(html).toContain('Always asks (rule: ask mcp memory)<')
   })
 
-  it('keeps a description that says more than the command', () => {
-    expect(card({ toolName: 'Bash', command: 'npm publish', description: 'Untrusted folder · npm publish' })).toContain('Untrusted folder · npm publish')
+  it('keeps what a description says beyond the command, and the command once', () => {
+    const html = card({ toolName: 'Bash', command: 'npm publish', description: 'Untrusted folder · Execute: npm publish' })
+    expect(html).toContain('Untrusted folder<')
+    expect(times(html, 'npm publish')).toBe(1)
   })
 })
