@@ -9,7 +9,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Browser } from '@playwright/test'
 
-const CODE = new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(join(import.meta.dir, '../voice.ts'), 'utf8')).replace(/^export \{[^}]*\};?$/gm, '').replace(/^export /gm, '')
+const plain = (path: string) => new Bun.Transpiler({ loader: 'ts' }).transformSync(readFileSync(join(import.meta.dir, path), 'utf8')).replace(/^import .*;$/gm, '').replace(/^export \{[^}]*\};?$/gm, '').replace(/^export /gm, '')
+const CODE = plain('../../../../../packages/ui/src/lib/focus-soon.ts') + plain('../voice.ts')
 
 const PAGE = `<!doctype html><html><body>
 <main id="main"><h2 id="heading" tabindex="-1">Refund allowed</h2>

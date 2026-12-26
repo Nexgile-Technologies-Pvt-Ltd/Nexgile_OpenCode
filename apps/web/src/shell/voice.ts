@@ -9,6 +9,7 @@
  * A place needs nothing for it but its role. With `data-aside` it is left out beside other sentences: how many entries a list has now, after
  * "You approved the rule". Places in a dialog are read out where they stand: nothing outside of an open dialog can be heard.
  */
+import { isFocusLost } from '@nexgile/ui/focus-soon'
 
 /** So long the focus has to rest. What the screen reader says of the new place comes first then. */
 const REST_MS = 350
@@ -90,7 +91,7 @@ export function speakFor(area: HTMLElement): () => void {
       const words = last.get(place)
       if (!place.isConnected || !place.checkVisibility() || !words) return false
       // The focus is on it, and has read it out
-      return !(activeElement && (place.contains(activeElement) || activeElement.contains(place)) && activeElement !== document.body && wordsOf(activeElement) === words)
+      return !(activeElement && !isFocusLost() && (place.contains(activeElement) || activeElement.contains(place)) && wordsOf(activeElement) === words)
     })
     waiting.clear()
     const own = news.filter((place) => !place.hasAttribute('data-aside'))
