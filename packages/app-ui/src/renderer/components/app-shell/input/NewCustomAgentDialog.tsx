@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useRegisterModal } from '@/context/ModalContext'
 import { usePlatform } from '@nexgile/ui'
 import { isWindowsDeviceName, reservedCommandName } from '@nexgile/shared/slash-commands/command-names'
+import { plainLetters } from '@nexgile/shared/utils/slug'
 import { openSettingsFile } from '@/lib/settings-file'
 
 /** Valid agent id (the `/id` command); mirrors the server's check. */
@@ -24,9 +25,9 @@ export function isValidCustomAgentId(id: string): boolean {
   return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)
 }
 
-/** An id from a display name: "Code reviewer" → "code-reviewer". */
+/** An id from a display name: "Code reviewer" → "code-reviewer", "Preis-Prüfer" → "preis-prufer". */
 export function customAgentIdFromName(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 64)
+  return plainLetters(name).replace(/[^a-z0-9_-]+/g, '-').replace(/^-+/, '').slice(0, 64).replace(/-+$/, '')
 }
 
 export function NewCustomAgentDialog({

@@ -9,6 +9,8 @@
  * otherwise those references dangle and `tasks:create` rejects the spec.
  */
 
+import { plainLetters } from '@nexgile/shared/utils/slug'
+
 // Repair-attempt caps. The canonical source is `DEFAULT_REPAIR_ATTEMPTS` / `MAX_REPAIR_ATTEMPTS_CAP`
 // in `packages/shared/src/tasks/schema.ts` (used by the runner + schema validation). The renderer
 // can't import that module — its barrel pulls `storage.ts`, which uses `fs` — so these mirror the
@@ -89,7 +91,7 @@ export function quickAddChildToSubtask(child: {
 }
 
 export const slugify = (s: string): string =>
-  s.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 48)
+  plainLetters(s).replace(/[^a-z0-9]+/g, '-').replace(/^-+/, '').slice(0, 48).replace(/-+$/, '')
 
 /** Permission modes are fixed (safe|ask|allow-all); mirrored here to avoid a shared Node import in the renderer. */
 export type TaskPermissionMode = 'safe' | 'ask' | 'allow-all'

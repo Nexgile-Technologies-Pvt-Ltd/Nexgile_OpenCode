@@ -93,6 +93,8 @@ describe('validateNewCommandName (CreateSlashCommandDialog)', () => {
 
   it('names the file as the host does', () => {
     expect(normalizeCommandNameInput('My Command!')).toBe('my-command');
+    expect(normalizeCommandNameInput('Größe prüfen')).toBe('grosse-prufen');
+    expect(commandFileName('/Größe prüfen.md')).toBe('grosse-prufen');
     expect(commandFileName('/Deploy--Notes.md')).toBe('deploy-notes');
     expect(commandFileName('-a-')).toBe('a');
   });

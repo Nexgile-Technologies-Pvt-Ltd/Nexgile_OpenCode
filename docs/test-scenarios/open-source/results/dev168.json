@@ -906,6 +906,13 @@
       "issue": 1783,
       "commit": "7836433e3e",
       "at": "2026-12-26T18:58:39.629Z"
+    },
+    "desktop/E8-context-memory": {
+      "outcome": "fixed",
+      "checked": "By hand on the shop's .NET code: #codebase, #repository, #folder, #git diff, #terminal, #url to a dead address, #docs for a NuGet package, /compact and a right answer after it, account memory with a refused password, used in a new chat, and its settings page. The desktop suite's tests of the page pass.",
+      "issue": 1800,
+      "commit": "ae9f1120b1",
+      "at": "2026-12-26T22:01:47.361Z"
     }
   },
   "unreachable": {

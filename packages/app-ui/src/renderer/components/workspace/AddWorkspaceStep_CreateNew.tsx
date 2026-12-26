@@ -34,47 +34,49 @@ export function AddWorkspaceStep_CreateNew({
   const [name, setName] = useState('')
   const [locationOption, setLocationOption] = useState<LocationOption>('default')
   const [customPath, setCustomPath] = useState<string | null>(null)
-  // Where the default location puts this slug: the app's own workspaces folder, which
-  // follows NEXGILE_CONFIG_DIR (the main process answers with the path it would check).
-  const [defaultPath, setDefaultPath] = useState<{ slug: string; path: string } | null>(null)
+  // The folder of the name, and where the default location puts it: the app's own workspaces folder,
+  // which follows NEXGILE_CONFIG_DIR (the main process answers with the path it would check).
+  const [folder, setFolder] = useState<{ name: string; slug: string; path: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isValidating, setIsValidating] = useState(false)
 
-  const slug = slugify(name)
-  const finalPath = locationOption === 'default'
-    ? (slug && defaultPath?.slug === slug ? defaultPath.path : null)
-    : customPath && slug
-      ? joinFolder(customPath, slug)
-      : null
+  const wanted = name.trim()
+  const found = folder?.name === wanted ? folder : null
+  const finalPath = !found
+    ? null
+    : locationOption === 'default'
+      ? found.path
+      : customPath ? joinFolder(customPath, found.slug) : null
 
-  // Validate slug uniqueness when name changes
+  // Find the folder and check that it is free when the name changes
   useEffect(() => {
-    if (!slug) {
+    if (!wanted) {
       setError(null)
       return
     }
 
-    const validateSlug = async () => {
+    let current = true
+    const findFolder = async () => {
       setIsValidating(true)
       try {
-        const result = await window.electronAPI.checkWorkspaceSlug(slug)
-        setDefaultPath({ slug, path: result.path })
-        if (result.exists) {
-          setError(`A workspace named "${slug}" already exists`)
-        } else {
-          setError(null)
-        }
+        const next = await folderFor(wanted, slug => window.electronAPI.checkWorkspaceSlug(slug))
+        if (!current) return
+        setFolder({ name: wanted, slug: next.slug, path: next.path })
+        setError(next.exists ? `A workspace named "${next.slug}" already exists` : null)
       } catch (err) {
         console.error('Failed to validate workspace slug:', err)
       } finally {
-        setIsValidating(false)
+        if (current) setIsValidating(false)
       }
     }
 
     // Debounce validation
-    const timeout = setTimeout(validateSlug, 300)
-    return () => clearTimeout(timeout)
-  }, [slug])
+    const timeout = setTimeout(findFolder, 300)
+    return () => {
+      current = false
+      clearTimeout(timeout)
+    }
+  }, [wanted])
 
   const handleFolderSelected = useCallback((path: string) => {
     setCustomPath(path)
@@ -193,6 +195,23 @@ export function AddWorkspaceStep_CreateNew({
       />
     </AddWorkspaceContainer>
   )
+}
+
+/**
+ * The folder a workspace of this name gets, and whether there is one already. A name without Latin letters
+ * ("望店") says nothing a folder name could be made of: it gets the first free one of `workspace`, `workspace-2`, …
+ */
+export async function folderFor(
+  name: string,
+  check: (slug: string) => Promise<{ exists: boolean; path: string }>,
+): Promise<{ slug: string; path: string; exists: boolean }> {
+  const own = slugify(name)
+  if (own) return { slug: own, ...(await check(own)) }
+  for (let n = 1; ; n++) {
+    const slug = n === 1 ? 'workspace' : `workspace-${n}`
+    const result = await check(slug)
+    if (!result.exists) return { slug, ...result }
+  }
 }
 
 /** A folder inside `parent`, with the separator `parent` already uses (backslashes on Windows). */

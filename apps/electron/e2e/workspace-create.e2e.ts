@@ -41,6 +41,24 @@ test('Create new puts the workspace in the configured workspaces folder', async 
   expect(pageErrors).toEqual([])
 })
 
+test('a workspace can have a name in any script', async ({ launch, profile }) => {
+  const { window, pageErrors } = await launch()
+  await setUpCustomEndpoint(window, llm.baseUrl)
+  const create = async (name: string, folder: string) => {
+    await window.getByRole('button', { name: 'Select Workspace' }).first().click()
+    await window.getByRole('menuitem', { name: 'Add Workspace…' }).click()
+    await window.getByRole('button', { name: /^Create new/ }).click()
+    await window.getByPlaceholder(/.+/).first().fill(name)
+    await expect(window.getByText(join(profile.configDir, 'workspaces', folder), { exact: true })).toBeVisible()
+    await window.getByRole('button', { name: 'Create', exact: true }).click()
+    await expect(window.getByRole('button', { name: 'Select Workspace' }).first()).toContainText(name)
+  }
+  await create('望店 🎁', 'workspace')
+  await create('Магазин', 'workspace-2')
+  await create('Prüfung Öl', 'prufung-ol')
+  expect(pageErrors).toEqual([])
+})
+
 test('each workspace opens on the page it was left on, and a new one on its chats', async ({ launch }) => {
   const { window, pageErrors } = await launch()
   await setUpCustomEndpoint(window, llm.baseUrl)
