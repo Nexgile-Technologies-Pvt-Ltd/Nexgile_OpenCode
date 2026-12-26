@@ -150,8 +150,10 @@ describe('Threads run in auto mode (THR-22, #342)', () => {
   it('asks the person what auto mode leaves with them, instead of refusing it with nobody asked', async () => {
     initializeModeState(THREAD, 'guarded');
     setThreadApprovals(THREAD, { folder, edits: true, commands: [], autoMode: true });
-    // A write outside its folder is flagged in Guarded mode: the person's Approve or Deny.
-    const input: PreToolUseInput = { ...write(THREAD, join(outside, 'a.txt')), permissionMode: 'guarded' };
+    // A write outside its folder (here into another one that the person trusts) is flagged in Guarded mode: the
+    // person's Approve or Deny.
+    addTrustedFolder('/elsewhere');
+    const input: PreToolUseInput = { ...write(THREAD, '/elsewhere/a.txt'), permissionMode: 'guarded' };
     const asked = await applyGuardedModeCheck(runPreToolUseChecks(input), input, null);
     expect(asked).toMatchObject({ type: 'prompt', autoModeRisk: 'outside_workspace' });
   });

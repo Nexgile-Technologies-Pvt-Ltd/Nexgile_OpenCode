@@ -9,7 +9,8 @@
  * mode pauses and those actions ask the person again until they approve one. With no reviewer, or
  * no verdict (timeout, error, a reply that does not parse), the action asks the person.
  *
- * A file write outside the session's folders always asks, without a review. In a chat nobody
+ * A file write outside the session's folders always asks, without a review, except in the computer's
+ * temp folder: the reviewer decides that one, as it does for `cat > /tmp/page.html`. In a chat nobody
  * watches (automations, task runs) nothing can ask, so a block or no verdict refuses the action.
  * A project's thread is watched: what it leaves with the person waits for their Approve or Deny on
  * the thread's card and pane (#342, as the Coding Agent's 2481af7). In a thread, a command that
@@ -26,13 +27,16 @@
  */
 
 import { spawnSync } from 'node:child_process';
+import { lstatSync, realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, relative, resolve } from 'node:path';
+import { resolveConfigDir } from '../../config/paths.ts';
 import { getPermissionModeDiagnostics, isReadOnlyBashCommandWithConfig, shouldAllowToolInMode } from '../mode-manager.ts';
 import { permissionsConfigCache, type PermissionsContext } from '../permissions-config.ts';
 import { evaluateApiEndpointPolicy } from '../source-policy.ts';
 import { expandToolPaths, runPreToolUseChecks, type PreToolUseCheckResult, type PreToolUseInput } from './pre-tool-use.ts';
 import { protectedPathReason } from './always-ask.ts';
+import { tempFolders } from './folder-scope.ts';
 import { isAutoModePaused, reviewWithAutoMode, sendsBackForLength, type AutoModeHost } from './auto-mode-review.ts';
 import { AUTO_MODE_ACTION_MAX_CHARS } from '../auto-mode/index.ts';
 import { destructiveGit, installsSoftware } from '../auto-mode/never-auto.ts';
@@ -134,6 +138,28 @@ function writeTarget(input: Record<string, unknown>, workingDirectory: string): 
   return resolve(workingDirectory, expanded);
 }
 
+/** The path with the links in it followed, as far as it exists yet; null where a link leads to nothing. */
+function followLinks(path: string): string | null {
+  const rest: string[] = [];
+  for (let at = path; ; at = dirname(at)) {
+    try {
+      return resolve(realpathSync(at), ...rest);
+    } catch {
+      if (dirname(at) === at || lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) return null;
+      rest.unshift(basename(at));
+    }
+  }
+}
+
+/** Whether the file lies in the computer's temp folder, also once links are followed, and is none of the app's own files. */
+function isTempFile(target: string, workspaceRootPath: string): boolean {
+  if (isInside(resolveConfigDir(), target) || isInside(workspaceRootPath, target)) return false;
+  const real = followLinks(target);
+  if (!real) return false;
+  const folders = tempFolders();
+  return folders.some(folder => isInside(folder, target)) && folders.some(folder => isInside(followLinks(folder) ?? folder, real));
+}
+
 /**
  * Describe a call for the check, or `null` when it is read-only (nothing to
  * check) or of a kind the check does not judge.
@@ -152,12 +178,12 @@ export function getGuardedModeCall(
     if (!target) return null;
     const inside = isInside(workingDirectory, target) || isInside(ctx.plansFolderPath, target) || isInside(ctx.dataFolderPath, target)
       || !!ctx.additionalDirectories?.some(dir => isInside(dir, target));
-    if (inside) {
-      // A protected file (agent configuration, .git, permission and hook files) goes to the reviewer
-      const reason = protectedPathReason(target, { workingDirectory, workspaceRootPath: ctx.workspaceRootPath });
-      return reason ? { toolName, promptType: 'file_write', description: `${toolName}: ${target} (${reason})`, command: target, workingDirectory } : null;
-    }
-    return { toolName, promptType: 'file_write', description: `${toolName}: ${target}`, command: target, workingDirectory, alwaysAsk: 'outside_workspace' };
+    const reason = protectedPathReason(target, { workingDirectory, workspaceRootPath: ctx.workspaceRootPath });
+    const call: GuardedModeCall = { toolName, promptType: 'file_write', description: `${toolName}: ${target}${reason ? ` (${reason})` : ''}`, command: target, workingDirectory };
+    // A protected file (agent configuration, .git, permission and hook files) goes to the reviewer
+    if (inside) return reason ? call : null;
+    // So does a draft in the temp folder: a page that an agent wrote there first waited for a person, where `cat >` to the same file ran
+    return isTempFile(target, ctx.workspaceRootPath) ? call : { ...call, alwaysAsk: 'outside_workspace' };
   }
 
   // Monitor runs its `command` in a shell as Bash does; without one it watches a WebSocket (a read)

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import { runPreToolUseChecks } from '../pre-tool-use.ts';
@@ -182,6 +182,36 @@ describe('applyGuardedModeCheck (Auto: Claude Code auto mode, Cowork Automatical
     const result = await applyGuardedModeCheck(allow, ctx('Write', { file_path: '/elsewhere/x.txt', content: 'x' }), guardOf(reviewerOf(ALLOW, asked)));
     expect(result).toMatchObject({ type: 'prompt', autoModeRisk: 'outside_workspace' });
     expect(asked).toEqual([]);
+  });
+
+  it('leaves a draft in the temp folder to the reviewer, as a command that writes there', async () => {
+    const drafts = mkdtempSync(join(tmpdir(), 'guard-drafts-'));
+    try {
+      const write = async (file_path: string, reply = ALLOW) => {
+        const asked: string[] = [];
+        const result = await applyGuardedModeCheck(allow, ctx('Write', { file_path, content: 'x' }), guardOf(reviewerOf(reply, asked)));
+        return { type: result.type, asked: asked.length };
+      };
+      // Also in a folder that the write makes
+      expect(await write(join(drafts, 'build', 'page.html'))).toEqual({ type: 'allow', asked: 1 });
+      expect((await write(join(drafts, 'page.html'), BLOCK)).type).toBe('block');
+
+      // A link in the temp folder that leads out of it, to a file, to a folder or to nothing yet, is a write out there
+      // (Windows lets only an administrator link to a file)
+      symlinkSync(homedir(), join(drafts, 'folder'), 'junction');
+      const links = ['folder/new.txt'];
+      if (process.platform !== 'win32') {
+        symlinkSync(process.execPath, join(drafts, 'file'));
+        symlinkSync(join(homedir(), 'nothing-of-this-name.txt'), join(drafts, 'dangling'));
+        links.push('file', 'dangling');
+      }
+      for (const link of links) expect({ link, ...await write(join(drafts, link)) }).toEqual({ link, type: 'prompt', asked: 0 });
+
+      // The app's own files stay with the person where its folder lies in the temp folder
+      expect(await write(join(configDir, 'notes.txt'))).toEqual({ type: 'prompt', asked: 0 });
+    } finally {
+      rmSync(drafts, { recursive: true, force: true });
+    }
   });
 
   it('pauses after 3 blocks in a row: actions ask until the person approves one', async () => {
