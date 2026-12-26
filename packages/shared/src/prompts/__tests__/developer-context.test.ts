@@ -57,6 +57,36 @@ describe('git developer context', () => {
     expect(block!).toContain('packages/shared/changed.txt');
   });
 
+  it('says that the local default branch is old, and what to compare a branch with (#1733)', () => {
+    const git = (cwd: string, ...args: string[]) => {
+      const run = spawnSync('git', ['-c', 'user.name=Ana', '-c', 'user.email=ana@example.test', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
+      if (run.status !== 0) throw new Error(`git ${args[0]} failed: ${run.stderr}`);
+    };
+    const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'craft-prompt-behind-')));
+    tempDirs.push(dir);
+    const remote = join(dir, 'remote');
+    const checkout = join(dir, 'checkout');
+    mkdirSync(remote);
+    git(remote, 'init', '--initial-branch=trunk');
+    git(remote, 'commit', '--allow-empty', '-m', 'one');
+    git(dir, 'clone', remote, checkout);
+
+    // as fresh as the remote: nothing to say about it
+    expect(formatVolatileGitDeveloperContext(checkout)!).not.toContain('localDefaultBranch');
+    expect(formatStableGitDeveloperContext(checkout)!).toContain('compare with `origin/trunk`');
+
+    git(remote, 'commit', '--allow-empty', '-m', 'two');
+    git(remote, 'commit', '--allow-empty', '-m', 'three');
+    git(checkout, 'fetch');
+    // also on another branch, which is not behind anything itself
+    git(checkout, 'checkout', '-b', 'feature', 'origin/trunk');
+    expect(formatVolatileGitDeveloperContext(checkout)!).toContain('localDefaultBranch: trunk is 2 commits behind origin/trunk');
+
+    // a branch that is not here at all cannot be old
+    git(checkout, 'branch', '-D', 'trunk');
+    expect(formatVolatileGitDeveloperContext(checkout)!).not.toContain('localDefaultBranch');
+  });
+
   it('names a changed file in any script as it is called', () => {
     const { packageDir } = createGitFixture();
     writeFileSync(join(packageDir, '订单说明.md'), 'dirty');

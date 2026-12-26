@@ -31,6 +31,8 @@ export interface GitDeveloperContextStatus {
   untrackedFiles: number;
   ahead?: number;
   behind?: number;
+  /** The local copy of the default branch, when `origin` is ahead of it: a fetch does not move it. */
+  staleDefaultBranch?: { branch: string; behind: number };
   changedFilesSample: string[];
 }
 
@@ -116,8 +118,16 @@ function collectGitDeveloperStatus(repoRoot: string): GitDeveloperContextStatus 
     branch,
     detachedHead,
     upstream,
+    staleDefaultBranch: staleDefaultBranch(repoRoot),
     ...status,
   };
+}
+
+function staleDefaultBranch(repoRoot: string): GitDeveloperContextStatus['staleDefaultBranch'] {
+  const branch = normalizeDefaultBranch(runGit(repoRoot, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD']));
+  if (!branch) return undefined;
+  const behind = Number(runGit(repoRoot, ['rev-list', '--count', `refs/heads/${branch}..refs/remotes/origin/${branch}`]) ?? 0);
+  return behind > 0 ? { branch, behind } : undefined;
 }
 
 export function formatStableGitDeveloperContext(workingDirectory?: string): string | null {
@@ -141,6 +151,12 @@ export function formatStableGitDeveloperContext(workingDirectory?: string): stri
   lines.push('- Update the nearest CLAUDE.md/AGENTS.md when behavior or conventions change.');
   lines.push('- Do not switch branches, reset, rebase, force-push, or delete work unless explicitly requested.');
   lines.push('- When creating a git worktree, create it as a sibling of repoRoot inside repoParent unless the user explicitly asks for another location.');
+  if (ctx.defaultBranch) {
+    // A checkout that a tool made (a cloud workspace's above all) fetches but never pulls: its own default branch is
+    // the one of the day it was cloned, and a comparison with it tells everybody's work since as this branch's.
+    const remote = `origin/${line(ctx.defaultBranch)}`;
+    lines.push(`- To say what a branch changes or what is new, compare with \`${remote}\` (\`git diff ${remote}...\`), not with the local \`${line(ctx.defaultBranch)}\`: a fetch does not move the local branch, so it may be old.`);
+  }
   lines.push('- Before committing, check status and include the configured co-author trailer when required.');
   lines.push('</developer_context>');
 
@@ -182,6 +198,10 @@ export function formatVolatileGitDeveloperContext(
   if (ctx.upstream) lines.push(`upstream: ${line(ctx.upstream)}`);
   if (typeof ctx.ahead === 'number') lines.push(`ahead: ${ctx.ahead}`);
   if (typeof ctx.behind === 'number') lines.push(`behind: ${ctx.behind}`);
+  if (ctx.staleDefaultBranch) {
+    const { branch, behind } = ctx.staleDefaultBranch;
+    lines.push(`localDefaultBranch: ${line(branch)} is ${behind} commit${behind === 1 ? '' : 's'} behind origin/${line(branch)}`);
+  }
   lines.push(`worktreeState: ${ctx.worktreeState}`);
   lines.push(`stagedFiles: ${ctx.stagedFiles}`);
   lines.push(`unstagedFiles: ${ctx.unstagedFiles}`);

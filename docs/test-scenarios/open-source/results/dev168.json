@@ -715,6 +715,18 @@
       "outcome": "pass",
       "checked": "Two specs with 24 and 5 items for REQ-CBF-003 were called contradicting at once on both pages, both authors told by app and mail; what they share named the right criteria, feature and file. Agreement: empty and 1,001 characters refused, changed by the other person, quiet, back within seconds after a word changed with one notice, valid again when the word was put back, taken back. The approve dialog names the other spec. A spec of a private project stays unnamed for people outside, on the page and in the API; they cannot agree. A deleted spec leaves the line. Not seen: finishing a spec, turning the notices off.",
       "at": "2026-12-26T09:41:24.628Z"
+    },
+    "specs/run-in-cloud": {
+      "outcome": "fixed",
+      "checked": "As Emil, Dora, Vera and Gina on Gift cards: items ALP-22 to ALP-26 built with pull requests; waits, queue, Stop, take over, own statuses, sub-tasks, read-only answers (27 of 28 places right), an untrusted, a paused and a deleted workspace, a model that fails; a budget of 2 cents reached twice, approved once and denied once. Repaired: long runs went in circles (#1729, #1730), reasons said project for workstream, #1720. Not checked: 20 runs an hour, 200 USD a day, a pushed branch without approval",
+      "commit": "0c4b7c8c67",
+      "at": "2026-12-26T10:45:28.463Z"
+    },
+    "specs/drift-checks": {
+      "outcome": "fixed",
+      "checked": "As Ivan and Gina, seven pull requests on the made-up GitHub: two broken rules, three outdated places of a spec and a missing 503 in ALP-26 found right, an instruction in the text ignored; draft, Re-run, comment by people with and without rights, urgent fix; one on Azure DevOps up to reading its code, which this stack cannot. Repaired: the list did not lead to the suggestions (#1732), #1719. Not checked here: a fork, GitLab, Bitbucket, the hourly limit",
+      "commit": "4442387122",
+      "at": "2026-12-26T10:45:29.336Z"
     }
   },
   "unreachable": {
@@ -1275,6 +1287,7 @@
       "specs.impact.get",
       "specs.impact.hold",
       "specs.impact.look",
+      "specs.impact.mark",
       "specs.imports.apply",
       "specs.imports.create",
       "specs.imports.discard",
@@ -1657,6 +1670,10 @@
       "specs.standards.update",
       "specs.standards.updateRule",
       "specs.standards.withdraw",
+      "specs.statusProposals.accept",
+      "specs.statusProposals.acceptAll",
+      "specs.statusProposals.list",
+      "specs.statusProposals.reject",
       "specs.suggestions.accept",
       "specs.suggestions.create",
       "specs.suggestions.decide",
@@ -1761,7 +1778,9 @@
       "specs.views.create",
       "specs.views.delete",
       "specs.views.list",
+      "specs.views.myWorkCreate",
       "specs.views.myWorkList",
+      "specs.views.update",
       "specs.wordTemplate.delete",
       "specs.wordTemplate.get",
       "specs.wordTemplate.put",
@@ -1788,6 +1807,7 @@
       "specs.workItems.makeTicket",
       "specs.workItems.move",
       "specs.workItems.myWork",
+      "specs.workItems.removeContext",
       "specs.workItems.removeDependency",
       "specs.workItems.removeLink",
       "specs.workItems.restore",
@@ -2067,6 +2087,7 @@
       "plugins:uninstall",
       "plugins:update",
       "plugins:updateCustomization",
+      "prWatch:subscribe",
       "preferences:read",
       "privacy:getCredentialStorage",
       "projects:addUrl",
@@ -2219,6 +2240,7 @@
       "theme:getPresets",
       "theme:getWorkspaceColorTheme",
       "threads:answerAsk",
+      "threads:answerBudget",
       "threads:answerFolderRequest",
       "threads:applyToFolder",
       "threads:askSideQuestion",
