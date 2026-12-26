@@ -175,7 +175,7 @@ function HunkControls({
       style={{ fontFamily: 'var(--font-sans, system-ui, sans-serif)' }}
     >
       <div className="flex items-center gap-1.5">
-        <span className="text-[11px] text-foreground/65 mr-1">{label}</span>
+        <span className="text-[0.6875rem] text-foreground/65 mr-1">{label}</span>
         <ReviewButton
           kind="accept"
           disabled={busy}
@@ -202,7 +202,7 @@ function HunkControls({
             <MessageSquare className="w-3 h-3" /> Ask
           </ReviewButton>
         )}
-        {sent && <span className="text-[11px] text-foreground/65">Sent to the chat</span>}
+        {sent && <span className="text-[0.6875rem] text-foreground/65">Sent to the chat</span>}
       </div>
       {asking && (
         <form
@@ -225,7 +225,7 @@ function HunkControls({
                 setAsking(false)
               }
             }}
-            className="flex-1 min-w-0 resize-none rounded-[6px] bg-background px-2 py-1.5 text-[13px] text-foreground shadow-minimal outline-none placeholder:text-foreground/65"
+            className="flex-1 min-w-0 resize-none rounded-[6px] bg-background px-2 py-1.5 text-[0.8125rem] text-foreground shadow-minimal outline-none placeholder:text-foreground/65"
           />
           <ReviewButton kind="neutral" type="submit" disabled={!question.trim()} aria-label="Send question">
             Send
@@ -292,7 +292,7 @@ function ReviewFileCard({
           {file.status === 'added' ? <FilePlus className="w-4 h-4 text-success shrink-0" /> : <FileText className="w-4 h-4 text-foreground/65 shrink-0" />}
           <button
             type="button"
-            className="max-w-[calc(100%-1.5rem)] shrink-0 text-[13px] font-semibold text-foreground truncate hover:underline cursor-pointer"
+            className="max-w-[calc(100%-1.5rem)] shrink-0 text-[0.8125rem] font-semibold text-foreground truncate hover:underline cursor-pointer"
             title={file.filePath}
             onClick={() => onOpenFile?.(file.filePath)}
           >
@@ -300,7 +300,7 @@ function ReviewFileCard({
           </button>
           {dir && <span className="text-xs text-foreground/65 truncate min-w-0" title={dir}>{dir}</span>}
         </div>
-        <span className="text-[11px] px-1.5 py-0.5 rounded-[4px] bg-foreground/5 text-foreground/65 shrink-0">
+        <span className="text-[0.6875rem] px-1.5 py-0.5 rounded-[4px] bg-foreground/5 text-foreground/65 shrink-0">
           {pending ? STATUS_LABEL[file.status] : 'Reviewed'}
         </span>
         {file.reviewable && (file.additions > 0 || file.deletions > 0) && (

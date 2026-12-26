@@ -287,7 +287,7 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
   return (
     <div className="h-full flex flex-col min-h-0" data-testid="explorer-view">
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-separator pl-3 pr-1">
-        <span className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-wide text-muted-foreground" title={multi ? roots.join('\n') : root ?? undefined}>
+        <span className="min-w-0 flex-1 truncate text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground" title={multi ? roots.join('\n') : root ?? undefined}>
           {root ? rootName : t('workbench.explorer.title')}
         </span>
         {root && (
@@ -333,7 +333,7 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
         <div
           role="tree"
           aria-label={t('workbench.explorer.treeLabel', { name: rootName })}
-          className="flex-1 min-h-0 overflow-auto py-1 text-[13px]"
+          className="flex-1 min-h-0 overflow-auto py-1 text-[0.8125rem]"
           onKeyDown={onTreeKeyDown}
         >
           {rows.map((row) => {
@@ -376,7 +376,7 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
                     : <span className="w-3.5 shrink-0" aria-hidden />}
                   <Icon className={cn('h-3.5 w-3.5 shrink-0', isDir ? 'text-accent/80' : 'text-muted-foreground', entry.ignored && 'opacity-60')} aria-hidden />
                   {/* An ignored file reads dimmer, in a colour that still meets text contrast */}
-                  <span className={cn('min-w-0 flex-1 truncate', entry.ignored && 'text-tertiary', decoration && DECORATION_COLOR[decoration], entry.isSymlink && 'italic', row.isRoot && 'text-[11px] font-semibold uppercase tracking-wide')}>
+                  <span className={cn('min-w-0 flex-1 truncate', entry.ignored && 'text-tertiary', decoration && DECORATION_COLOR[decoration], entry.isSymlink && 'italic', row.isRoot && 'text-[0.6875rem] font-semibold uppercase tracking-wide')}>
                     {spokenName ? (
                       // One text for screen readers (a separate span would be read with a space before its comma)
                       <>
@@ -386,7 +386,7 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
                     ) : entry.name}
                   </span>
                   {rootBranch && (
-                    <span aria-hidden className="flex min-w-0 shrink items-center gap-0.5 truncate text-[11px] text-muted-foreground">
+                    <span aria-hidden className="flex min-w-0 shrink items-center gap-0.5 truncate text-[0.6875rem] text-muted-foreground">
                       <GitBranch className="h-3 w-3 shrink-0" />
                       <span className="truncate">{rootBranch}</span>
                     </span>
@@ -394,16 +394,16 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
                   {decoration && (
                     isDir
                       ? <span aria-hidden className={cn('mr-1 h-1.5 w-1.5 shrink-0 rounded-full bg-current', DECORATION_COLOR[decoration])} />
-                      : <span aria-hidden className={cn('w-3 shrink-0 text-center text-[11px] font-semibold', DECORATION_COLOR[decoration])}>{DECORATION_LETTER[decoration]}</span>
+                      : <span aria-hidden className={cn('w-3 shrink-0 text-center text-[0.6875rem] font-semibold', DECORATION_COLOR[decoration])}>{DECORATION_LETTER[decoration]}</span>
                   )}
                 </div>
                 {row.error && (
-                  <div role="none" className="truncate py-0.5 text-[11px] text-destructive" style={{ paddingLeft: 6 + row.level * 12 + 18 }}>
+                  <div role="none" className="truncate py-0.5 text-[0.6875rem] text-destructive" style={{ paddingLeft: 6 + row.level * 12 + 18 }}>
                     {t('workbench.explorer.readFailed', { error: fileErrorText(t, row.error, row.entry.path) })}
                   </div>
                 )}
                 {row.truncated && (
-                  <div role="none" className="truncate py-0.5 text-[11px] text-muted-foreground" style={{ paddingLeft: 6 + row.level * 12 + 18 }}>
+                  <div role="none" className="truncate py-0.5 text-[0.6875rem] text-muted-foreground" style={{ paddingLeft: 6 + row.level * 12 + 18 }}>
                     {t('workbench.explorer.truncated')}
                   </div>
                 )}
@@ -414,10 +414,10 @@ export default function ExplorerView({ root: rawRoot, roots: rawRoots }: SideVie
       )}
 
       {rootState && rootState !== 'loading' && !('error' in rootState) && rootState.truncated && (
-        <p className="shrink-0 border-t border-separator px-3 py-1 text-[11px] text-muted-foreground">{t('workbench.explorer.truncated')}</p>
+        <p className="shrink-0 border-t border-separator px-3 py-1 text-[0.6875rem] text-muted-foreground">{t('workbench.explorer.truncated')}</p>
       )}
       {!multi && status?.repo && (
-        <div className="flex h-7 shrink-0 items-center gap-1.5 border-t border-separator px-3 text-[11px] text-muted-foreground" data-testid="explorer-branch">
+        <div className="flex h-7 shrink-0 items-center gap-1.5 border-t border-separator px-3 text-[0.6875rem] text-muted-foreground" data-testid="explorer-branch">
           <GitBranch className="h-3 w-3 shrink-0" aria-hidden />
           <span className="truncate">{status.branch ?? t('workbench.explorer.detached')}</span>
           {Object.keys(status.files).length > 0 && (

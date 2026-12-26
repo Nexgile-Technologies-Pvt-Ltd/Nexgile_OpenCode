@@ -168,7 +168,7 @@ export function SessionMenu({
             <Tag className="h-3.5 w-3.5" />
             <span className="flex-1">{t("sessionMenu.labels")}</span>
             {actions.appliedLabelIds.size > 0 && (
-              <span className="text-[10px] text-muted-foreground tabular-nums -mr-2.5">
+              <span className="text-[0.625rem] text-muted-foreground tabular-nums -mr-2.5">
                 {actions.appliedLabelIds.size}
               </span>
             )}

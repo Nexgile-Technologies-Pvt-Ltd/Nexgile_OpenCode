@@ -533,7 +533,7 @@ function GroupAndSortMenu({ view, onViewChange, onNewProject, onMarkAllRead, has
 
 /** Shared row chrome: 34px, 14px text, fill on hover / selection, a fading cut for long titles */
 const ROW_CLASS =
-  "relative flex h-[34px] w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-[14px] text-foreground select-none outline-none " +
+  "relative flex h-[2.125rem] w-full min-w-0 items-center gap-2.5 rounded-lg px-2 text-left text-[0.875rem] text-foreground select-none outline-none " +
   "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover " +
   "data-[selected=true]:bg-fill-selected data-[focused=true]:ring-2 data-[focused=true]:ring-focus-ring/40"
 
@@ -655,7 +655,7 @@ function HistorySessionRow({
                 // Before the working mark: a chat that waits for an answer is still in its turn
                 <span role="img" className="size-2 rounded-full bg-info-solid" aria-label={t("session.runState.needsYou")} title={t("session.runState.needsYou")} />
               ) : item.isProcessing ? (
-                <StarSpinner className="text-[15px] text-accent" label={t("session.runState.working")} />
+                <StarSpinner className="text-[0.9375rem] text-accent" label={t("session.runState.working")} />
               ) : failed ? (
                 <span className="size-2 rounded-full bg-destructive-solid" aria-label={t("session.runState.failed")} />
               ) : isUnread ? (

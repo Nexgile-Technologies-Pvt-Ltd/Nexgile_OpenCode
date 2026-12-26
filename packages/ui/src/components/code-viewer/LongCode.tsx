@@ -181,7 +181,7 @@ export function LongCode({ lines, startLine, focusFrom, focusTo, lang, shikiThem
     if (focusFrom >= 0) focusRef.current?.scrollIntoView({ block: focusTo > focusFrom ? 'start' : 'center' })
   }, [focusFrom, focusTo, blocks])
 
-  const row = 'font-mono text-[13px] whitespace-pre'
+  const row = 'font-mono text-[0.8125rem] whitespace-pre'
   return (
     <div ref={rootRef} className="relative min-h-full flex" data-long-code={blocks.length} data-coloured={tokensRead}>
       <div

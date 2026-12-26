@@ -359,7 +359,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
     return (
       <div
         role="status"
-        className="pointer-events-none absolute left-1/2 top-3 z-30 max-w-[min(560px,calc(100%-32px))] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-center text-[13px] font-medium leading-[1.4] text-background shadow-modal-small"
+        className="pointer-events-none absolute left-1/2 top-3 z-30 max-w-[min(560px,calc(100%-32px))] -translate-x-1/2 rounded-full bg-foreground px-4 py-2 text-center text-[0.8125rem] font-medium leading-[1.4] text-background shadow-modal-small"
         data-testid="artifact-edit-hint"
       >
         {t(kind === 'text' ? 'artifacts.edit.hintText' : 'artifacts.edit.hint')}
@@ -376,7 +376,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
     : picked.selection.kind === 'cells'
       ? t('artifacts.ask.cellsPart', { range: label })
       : picked.selection.kind === 'frame' ? t('artifacts.ask.framePart', { id: label }) : label
-  const ghost = 'inline-flex h-[30px] shrink-0 items-center gap-1 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap text-secondary transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45'
+  const ghost = 'inline-flex h-[1.875rem] shrink-0 items-center gap-1 rounded-lg px-3 text-[0.8125rem] font-medium whitespace-nowrap text-secondary transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45'
 
   return (
     <div
@@ -385,7 +385,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
       data-testid="artifact-ask-bar"
       data-selection-kind={picked.selection.kind}
       className={cn(
-        'absolute z-40 rounded-2xl border border-foreground/[0.13] bg-background p-3 text-[14px] text-foreground shadow-modal-small',
+        'absolute z-40 rounded-2xl border border-foreground/[0.13] bg-background p-3 text-[0.875rem] text-foreground shadow-modal-small',
         atFoot && 'bottom-4 left-1/2 -translate-x-1/2',
       )}
       style={{
@@ -396,13 +396,13 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
       onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== 'TEXTAREA' && (e.target as HTMLElement).tagName !== 'SELECT') e.preventDefault() }}
     >
       <form onSubmit={(e) => { e.preventDefault(); void send() }}>
-        <p className="mb-2 text-[13px] font-semibold">{t('artifacts.edit.inPlace')}</p>
+        <p className="mb-2 text-[0.8125rem] font-semibold">{t('artifacts.edit.inPlace')}</p>
         {picked.selection.kind === 'slide' && (
           <select
             aria-label={t('artifacts.ask.slideField')}
             value={field}
             onChange={(e) => setField(e.target.value as SlideField | '')}
-            className="mb-2 h-8 w-full rounded-lg border border-foreground/[0.13] bg-background px-2 text-[13px]"
+            className="mb-2 h-8 w-full rounded-lg border border-foreground/[0.13] bg-background px-2 text-[0.8125rem]"
             data-testid="artifact-ask-field"
           >
             <option value="">{t('artifacts.ask.wholeSlide')}</option>
@@ -430,10 +430,10 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
           }}
           placeholder={t('artifacts.edit.typeChange')}
           aria-label={t('artifacts.ask.instruction')}
-          className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[14px] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-accent focus:bg-background"
+          className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[0.875rem] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-accent focus:bg-background"
           data-testid="artifact-ask-input"
         />
-        <div className="mx-0.5 mt-1.5 truncate text-[12px] text-tertiary" data-testid="artifact-ask-part">{part}</div>
+        <div className="mx-0.5 mt-1.5 truncate text-[0.75rem] text-tertiary" data-testid="artifact-ask-part">{part}</div>
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
           <button type="button" className={ghost} onClick={close} data-testid="artifact-ask-cancel">{t('common.cancel')}</button>
           <span className="flex-1" />
@@ -445,7 +445,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
           )}
           <button
             type="submit"
-            className="inline-flex h-[30px] shrink-0 items-center rounded-lg bg-accent-solid px-3 text-[13px] font-semibold whitespace-nowrap text-on-accent transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45"
+            className="inline-flex h-[1.875rem] shrink-0 items-center rounded-lg bg-accent-solid px-3 text-[0.8125rem] font-semibold whitespace-nowrap text-on-accent transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45"
             disabled={!instruction.trim() || sending}
             data-testid="artifact-ask-send"
           >
@@ -526,7 +526,7 @@ export function ArtifactChangeBar({ workspaceId, artifact, shown, versions, cont
   return (
     <div
       role="status"
-      className="mx-3 my-1.5 flex items-center gap-2 rounded-xl bg-accent-tint px-3.5 py-1.5 text-[13px] text-foreground"
+      className="mx-3 my-1.5 flex items-center gap-2 rounded-xl bg-accent-tint px-3.5 py-1.5 text-[0.8125rem] text-foreground"
       data-testid="artifact-change-bar"
     >
       <span className="min-w-0 flex-1 truncate">{t('artifacts.ask.changed', { where: ask.where, n: current })}</span>

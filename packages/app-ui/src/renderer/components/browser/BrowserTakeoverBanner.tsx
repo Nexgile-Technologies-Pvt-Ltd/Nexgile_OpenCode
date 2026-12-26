@@ -52,7 +52,7 @@ export function BrowserTakeoverBanner({ takeover, onDone, onSkip, onTakeOver, me
   const takeFirst = !!onTakeOver && !takeover.holder
 
   return (
-    <div role="region" aria-label={title} data-browser-takeover="" data-takeover-record={takeover.record ? '' : undefined} className="flex shrink-0 flex-col gap-1.5 border-b border-subtle bg-success-tint px-3 py-2.5 text-[13px]">
+    <div role="region" aria-label={title} data-browser-takeover="" data-takeover-record={takeover.record ? '' : undefined} className="flex shrink-0 flex-col gap-1.5 border-b border-subtle bg-success-tint px-3 py-2.5 text-[0.8125rem]">
       <div className="font-medium text-foreground">{title}</div>
       {takeover.reason && <div className="text-foreground" data-takeover-reason="">{takeover.reason}</div>}
       <div className="text-secondary">{watchOnly ? t('cloud.browser.viewOnlyHint') : takeFirst ? t('cloud.browser.takeOverFirst') : takeover.record ? t('browser.takeover.recordHint') : t('browser.takeover.hint')}</div>

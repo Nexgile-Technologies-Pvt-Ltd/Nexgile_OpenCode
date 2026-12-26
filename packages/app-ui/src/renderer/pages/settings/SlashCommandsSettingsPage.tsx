@@ -124,7 +124,7 @@ function CommandRow({ file, files, onDelete }: { file: CommandFileInfo; files: r
             <Tooltip>
               <TooltipTrigger asChild>
                 <span
-                  className="shrink-0 rounded-full border border-border px-1.5 text-[10px] font-medium text-muted-foreground"
+                  className="shrink-0 rounded-full border border-border px-1.5 text-[0.625rem] font-medium text-muted-foreground"
                   data-testid="command-origin-badge"
                   title={t('settings.slashCommands.originTooltip', { tool: originLabel })}
                 >

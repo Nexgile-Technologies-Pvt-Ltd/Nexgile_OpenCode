@@ -71,7 +71,7 @@ export function BrowserRecordButton({ recording, disabled, busy, onStart, onStop
       title={owner}
       data-browser-record={recording.paused ? 'paused' : 'recording'}
       className={cn(
-        'flex h-8 shrink-0 items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[13px]',
+        'flex h-8 shrink-0 items-center gap-1.5 rounded-md pl-2.5 pr-1 text-[0.8125rem]',
         recording.paused ? 'bg-fill-hover text-secondary' : 'bg-destructive-tint text-destructive',
       )}
     >

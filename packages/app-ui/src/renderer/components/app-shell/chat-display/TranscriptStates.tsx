@@ -183,7 +183,7 @@ function WaitingSessionCards({ excludeSessionId }: { excludeSessionId?: string }
           key={meta.id}
           type="button"
           onClick={() => navigate(routes.view.allSessions(meta.id))}
-          className="pointer-events-auto flex h-[52px] w-[min(400px,100%)] items-center gap-1.5 rounded-xl border border-border bg-background px-4 text-left text-[15px] text-foreground transition-[background-color] duration-micro hover:bg-fill-hover"
+          className="pointer-events-auto flex h-[3.25rem] w-[min(400px,100%)] items-center gap-1.5 rounded-xl border border-border bg-background px-4 text-left text-[0.9375rem] text-foreground transition-[background-color] duration-micro hover:bg-fill-hover"
         >
           <span className="shrink-0 text-info">{t('chat.waiting')}</span>
           <span className="min-w-0 truncate">{getSessionTitle(meta)}</span>

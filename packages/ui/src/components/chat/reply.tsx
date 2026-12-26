@@ -240,7 +240,7 @@ export function SelectionReply({ onReply, disabled, className, children }: Selec
             onClick={reply}
             data-testid="selection-reply"
             className={cn(
-              'inline-flex h-[30px] items-center gap-1.5 rounded-[8px] px-2.5 text-[13px] font-medium',
+              'inline-flex h-[1.875rem] items-center gap-1.5 rounded-[8px] px-2.5 text-[0.8125rem] font-medium',
               'text-foreground/85 hover:bg-foreground/5 hover:text-foreground',
               'focus:outline-none focus-visible:ring-1 focus-visible:ring-ring',
             )}

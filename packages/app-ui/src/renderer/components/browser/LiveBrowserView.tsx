@@ -331,7 +331,7 @@ export function LiveBrowserView({ instanceId, pageName, interactive, picking = f
       />
       {withheld && <div data-live-withheld="" className="absolute inset-0 bg-background" />}
       {message && (
-        <div role="status" className="absolute inset-x-0 top-1/3 mx-auto flex max-w-sm flex-col items-center gap-2 rounded-lg bg-background/95 px-4 py-3 text-center text-[13px] text-foreground shadow-minimal">
+        <div role="status" className="absolute inset-x-0 top-1/3 mx-auto flex max-w-sm flex-col items-center gap-2 rounded-lg bg-background/95 px-4 py-3 text-center text-[0.8125rem] text-foreground shadow-minimal">
           <span>{message}</span>
           {retry && (
             <button type="button" onClick={() => streamRef.current?.retry()} className="state-overlay flex h-7 items-center rounded-md bg-accent-solid px-3 font-medium text-on-accent">

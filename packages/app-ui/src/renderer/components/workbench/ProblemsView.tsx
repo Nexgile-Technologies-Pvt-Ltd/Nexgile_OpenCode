@@ -41,7 +41,7 @@ function SeverityToggle({ severity, count, pressed, onToggle }: { severity: Prob
       data-testid={`problems-filter-${severity}`}
       onClick={onToggle}
       className={cn(
-        'flex h-6 shrink-0 items-center gap-1 rounded-sm px-1.5 text-[11px] tabular-nums text-secondary hover:bg-fill-hover hover:text-foreground',
+        'flex h-6 shrink-0 items-center gap-1 rounded-sm px-1.5 text-[0.6875rem] tabular-nums text-secondary hover:bg-fill-hover hover:text-foreground',
         pressed && 'bg-accent-tint-strong text-foreground hover:bg-accent-tint-strong',
       )}
     >
@@ -61,7 +61,7 @@ function ServerNotices({ statuses }: { statuses: LspServerStatus[] }) {
   const running = statuses.filter(s => s.state === 'running').map(s => s.name)
   const others = statuses.filter(s => s.state !== 'running' && s.state !== 'stopped')
   return (
-    <div className="shrink-0 space-y-0.5 px-3 pb-1.5 text-[11px]" data-testid="problems-servers">
+    <div className="shrink-0 space-y-0.5 px-3 pb-1.5 text-[0.6875rem]" data-testid="problems-servers">
       {others.map(status => (
         <div
           key={status.serverId}
@@ -182,7 +182,7 @@ export default function ProblemsView({ root }: SideViewProps) {
   return (
     <div role="region" aria-label={t('problems.title')} data-testid="problems-view" className="flex h-full min-h-0 flex-col bg-background text-label">
       <div className="flex h-9 shrink-0 items-center gap-1 pl-3 pr-1.5">
-        <h2 className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-wide text-secondary">{t('problems.title')}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-[0.6875rem] font-semibold uppercase tracking-wide text-secondary">{t('problems.title')}</h2>
         <div role="group" aria-label={t('problems.severities')} className="flex shrink-0 items-center gap-0.5">
           <SeverityToggle severity="error" count={status.errors} pressed={shown.has('error')} onToggle={() => toggleSeverity('error')} />
           <SeverityToggle severity="warning" count={status.warnings} pressed={shown.has('warning')} onToggle={() => toggleSeverity('warning')} />
@@ -210,7 +210,7 @@ export default function ProblemsView({ root }: SideViewProps) {
 
       <ServerNotices statuses={servers} />
 
-      <div role="status" aria-live="polite" data-testid="problems-status" className={cn("px-3 text-[12px] text-secondary", shownCount === 0 ? "pane-empty py-2" : "shrink-0 pb-1.5")}>
+      <div role="status" aria-live="polite" data-testid="problems-status" className={cn("px-3 text-[0.75rem] text-secondary", shownCount === 0 ? "pane-empty py-2" : "shrink-0 pb-1.5")}>
         {summary}
       </div>
 
@@ -238,8 +238,8 @@ export default function ProblemsView({ root }: SideViewProps) {
                   >
                     {open ? <ChevronDown className="size-3.5 shrink-0 text-secondary" aria-hidden /> : <ChevronRight className="size-3.5 shrink-0 text-secondary" aria-hidden />}
                     <span className="shrink-0 truncate text-foreground">{name}</span>
-                    {dir && <span className="min-w-0 truncate text-[11px] text-secondary">{dir}</span>}
-                    <span className="ml-auto shrink-0 rounded-full bg-fill-hover px-1.5 text-[10px] tabular-nums text-secondary">{group.problems.length}</span>
+                    {dir && <span className="min-w-0 truncate text-[0.6875rem] text-secondary">{dir}</span>}
+                    <span className="ml-auto shrink-0 rounded-full bg-fill-hover px-1.5 text-[0.625rem] tabular-nums text-secondary">{group.problems.length}</span>
                   </button>
                   {open && (
                     <ul>
@@ -261,7 +261,7 @@ export default function ProblemsView({ root }: SideViewProps) {
                               onFocus={() => setFocusIndex(index)}
                               onKeyDown={(e) => onRowKeyDown(e, index)}
                               onClick={() => openProblem(problem)}
-                              className="flex w-full min-w-0 items-start gap-1.5 py-[3px] pl-6 pr-2 text-left text-[12px] leading-[18px] hover:bg-fill-hover -outline-offset-2"
+                              className="flex w-full min-w-0 items-start gap-1.5 py-[3px] pl-6 pr-2 text-left text-[0.75rem] leading-[1.125rem] hover:bg-fill-hover -outline-offset-2"
                             >
                               <SeverityIcon severity={problem.severity} className="mt-[2px]" />
                               {/* Named by its text: "Error: <message> (typescript 2322, line 5, column 7)"; the
@@ -270,7 +270,7 @@ export default function ProblemsView({ root }: SideViewProps) {
                                 <span className="sr-only">{t(`problems.severity.${problem.severity}`)}: </span>
                                 <span className="line-clamp-3 break-words text-foreground">{problem.message}</span>
                                 <span className="sr-only">{` (${[origin, location].filter(Boolean).join(', ')})`}</span>
-                                <span className="block truncate text-[11px] text-secondary" aria-hidden="true">
+                                <span className="block truncate text-[0.6875rem] text-secondary" aria-hidden="true">
                                   {origin ? `${origin} · ` : ''}[{problem.line}, {problem.column}]
                                 </span>
                               </span>

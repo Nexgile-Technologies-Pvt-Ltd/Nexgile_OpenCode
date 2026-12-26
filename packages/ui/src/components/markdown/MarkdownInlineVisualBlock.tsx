@@ -39,7 +39,7 @@ const ICONS: Record<InlineVisualKind, React.ReactNode> = {
 function TableView({ table }: { table: InlineTable }) {
   return (
     <div className="max-w-full overflow-x-auto" data-testid="inline-table">
-      <table className="w-max min-w-full border-collapse text-[13px]">
+      <table className="w-max min-w-full border-collapse text-[0.8125rem]">
         <thead>
           <tr>
             {table.columns.map((column, n) => (
@@ -89,12 +89,12 @@ function TimelineView({ timeline }: { timeline: InlineTimeline }) {
             {n < timeline.items.length - 1 && <span className="absolute top-4 bottom-[-6px] w-px bg-separator" />}
           </span>
           <div className="flex min-w-0 flex-col gap-0.5">
-            {item.time && <time className="text-[12px] text-tertiary">{item.time}</time>}
+            {item.time && <time className="text-[0.75rem] text-tertiary">{item.time}</time>}
             <span className="font-medium wrap-anywhere text-foreground">
               {item.title}
               {item.tone && <span className="sr-only"> ({t(`inlineVisual.tone.${item.tone}`)})</span>}
             </span>
-            {item.text && <span className="text-[13px] wrap-anywhere text-secondary">{item.text}</span>}
+            {item.text && <span className="text-[0.8125rem] wrap-anywhere text-secondary">{item.text}</span>}
           </div>
         </li>
       ))}

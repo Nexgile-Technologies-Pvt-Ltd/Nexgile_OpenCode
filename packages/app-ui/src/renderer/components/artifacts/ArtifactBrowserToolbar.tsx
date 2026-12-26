@@ -94,10 +94,10 @@ export interface ArtifactBrowserToolbarProps {
 }
 
 const selectClass =
-  'titlebar-no-drag h-8 min-w-0 rounded-lg border border-foreground/[0.13] bg-background px-2 text-[13px] font-medium text-foreground outline-none transition-colors hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
+  'titlebar-no-drag h-8 min-w-0 rounded-lg border border-foreground/[0.13] bg-background px-2 text-[0.8125rem] font-medium text-foreground outline-none transition-colors hover:border-foreground/30 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
 const barButton =
-  'titlebar-no-drag inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0'
+  'titlebar-no-drag inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0'
 
 /** A plain bar button: the text's colour, a hover fill */
 const plainButton = 'text-foreground hover:bg-fill-hover active:bg-fill-pressed'
@@ -116,7 +116,7 @@ export function ArtifactBrowserToolbar(props: ArtifactBrowserToolbarProps) {
       role="toolbar"
       aria-label={t('artifacts.browser.toolbar')}
       // At a phone's width the actions wrap under the name and version instead of covering them (WEB-09)
-      className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-foreground/[0.1] bg-background py-2 pl-4 pr-3 [&_[data-testid=artifact-name]]:text-[15px] [&_[data-testid=artifact-name]]:font-semibold [&_[data-testid=artifact-name]]:tracking-[-0.01em]"
+      className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-foreground/[0.1] bg-background py-2 pl-4 pr-3 [&_[data-testid=artifact-name]]:text-[0.9375rem] [&_[data-testid=artifact-name]]:font-semibold [&_[data-testid=artifact-name]]:tracking-[-0.01em]"
       data-testid="artifact-browser-toolbar"
     >
       <div className="flex min-w-[min(100%,15rem)] flex-1 items-center gap-2.5">
@@ -125,7 +125,7 @@ export function ArtifactBrowserToolbar(props: ArtifactBrowserToolbarProps) {
           <select
             aria-label={t('artifacts.browser.versionShown')}
             title={t('artifacts.browser.versionShown')}
-            className={cn(selectClass, 'h-7 max-w-[min(20rem,40vw)] truncate rounded-full px-3 text-[12px] text-secondary')}
+            className={cn(selectClass, 'h-7 max-w-[min(20rem,40vw)] truncate rounded-full px-3 text-[0.75rem] text-secondary')}
             value={versions.viewing}
             disabled={versions.disabled}
             onChange={event => versions.onPick(Number(event.target.value))}
@@ -354,7 +354,7 @@ const menuRow =
 function Section({ heading, children }: { heading?: string; children: React.ReactNode }) {
   return (
     <div className="p-2 [&+&]:border-t [&+&]:border-foreground/[0.1]" role={heading ? 'group' : undefined} aria-label={heading}>
-      {heading && <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.04em] text-tertiary">{heading}</p>}
+      {heading && <p className="mb-2 text-[0.6875rem] font-semibold uppercase tracking-[0.04em] text-tertiary">{heading}</p>}
       <div className="flex flex-col gap-1">{children}</div>
     </div>
   )

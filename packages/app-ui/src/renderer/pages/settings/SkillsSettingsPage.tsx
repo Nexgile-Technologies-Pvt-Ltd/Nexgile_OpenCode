@@ -253,7 +253,7 @@ function SkillProblems({ problems }: { problems: SkillProblem[] }) {
                   <div className="break-words text-label text-primary">{problemMessage(t, problem)}</div>
                   {problem.reason === 'hiddenByOrg' && (
                     <span
-                      className="mt-1 inline-flex rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary"
+                      className="mt-1 inline-flex rounded-sm bg-fill-selected px-1.5 py-0.5 text-[0.6875rem] font-medium text-secondary"
                       title={t('settings.skills.org.hiddenTooltip')}
                       data-testid="skill-hidden-by-org"
                     >
@@ -376,13 +376,13 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
           <span className="text-label font-medium text-primary">{row.name}</span>
           <span className="text-label-sm text-tertiary">/{row.slug}</span>
           {row.state !== 'on' && (
-            <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary" data-skill-badge="state">
+            <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[0.6875rem] font-medium text-secondary" data-skill-badge="state">
               {t(`settings.skills.overrides.badge.${row.state}`, { name: row.slug })}
             </span>
           )}
           {row.unused && (
             <span
-              className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-tertiary"
+              className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[0.6875rem] font-medium text-tertiary"
               title={t('settings.skills.usage.unusedBadgeTooltip', { count: windowDays })}
               data-skill-badge="unused"
             >
@@ -392,7 +392,7 @@ function SkillRow({ row, windowDays, onChange, onDelete, onConfigureModes, modeN
           {/* A skill for some modes only (SKL-09) says which */}
           {row.modes && row.modes.length > 0 && (
             <span
-              className="rounded-full border border-border px-1.5 text-[10px] font-medium text-tertiary"
+              className="rounded-full border border-border px-1.5 text-[0.625rem] font-medium text-tertiary"
               title={t('settings.skills.modesBadgeTooltip')}
               data-skill-badge="modes"
             >
@@ -508,7 +508,7 @@ function BuiltinSkills({ rows, replaced, ...rowProps }: { rows: SkillSettingsRow
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-label font-medium text-secondary">{item.skill!.name}</span>
                   <span
-                    className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary"
+                    className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[0.6875rem] font-medium text-secondary"
                     title={t('settings.skills.builtin.replacedTooltip', { name: item.skill!.slug })}
                     data-skill-badge="replaced"
                   >
@@ -569,7 +569,7 @@ function OrgRepository({ repo, onRemove, onReload }: { repo: OrgSkillsRepository
           {library ? (
             <>
               <span className="text-label font-medium text-primary [overflow-wrap:anywhere]">{repo.orgName}</span>
-              <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary" title={repo.url}>{t('settings.skills.library.badge')}</span>
+              <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[0.6875rem] font-medium text-secondary" title={repo.url}>{t('settings.skills.library.badge')}</span>
             </>
           ) : (
             <>
@@ -578,12 +578,12 @@ function OrgRepository({ repo, onRemove, onReload }: { repo: OrgSkillsRepository
             </>
           )}
           {repo.setBy === 'policy' && (
-            <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary" title={t('settings.skills.org.setByPolicyTooltip')}>
+            <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[0.6875rem] font-medium text-secondary" title={t('settings.skills.org.setByPolicyTooltip')}>
               {t('settings.skills.org.setByPolicy')}
             </span>
           )}
           {repo.requireSignedCommits && (
-            <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary">{t('settings.skills.org.signedBadge')}</span>
+            <span className="rounded-sm bg-fill-selected px-1.5 py-0.5 text-[0.6875rem] font-medium text-secondary">{t('settings.skills.org.signedBadge')}</span>
           )}
         </div>
         <div className={repo.status === 'error' || repo.status === 'invalid' || repo.status === 'notAllowed' ? 'mt-0.5 text-label-sm text-destructive' : 'mt-0.5 text-label-sm text-secondary'} data-org-status-line>

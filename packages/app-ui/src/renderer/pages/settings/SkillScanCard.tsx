@@ -40,7 +40,7 @@ function FindingRow({ finding, showNew }: { finding: SkillScanFinding; showNew: 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <span className={cn('font-semibold', SEVERITY_CLASS[finding.severity])}>{t(`${S}.severity.${finding.severity}`)}</span>
         {showNew && finding.isNew && (
-          <span className="rounded border border-info px-1 text-[10px] text-info" data-testid="skill-scan-new">{t(`${S}.new`)}</span>
+          <span className="rounded border border-info px-1 text-[0.625rem] text-info" data-testid="skill-scan-new">{t(`${S}.new`)}</span>
         )}
         <code className="break-all">{finding.line > 0 ? `${finding.file}:${finding.line}` : finding.file}</code>
       </div>
@@ -48,7 +48,7 @@ function FindingRow({ finding, showNew }: { finding: SkillScanFinding; showNew: 
       {finding.match && (
         <code className="block whitespace-pre-wrap break-all rounded bg-fill-hover px-1.5 py-1">{finding.match}</code>
       )}
-      <span className="break-all text-[11px] text-tertiary">{finding.ruleId} · {finding.source}</span>
+      <span className="break-all text-[0.6875rem] text-tertiary">{finding.ruleId} · {finding.source}</span>
     </li>
   )
 }

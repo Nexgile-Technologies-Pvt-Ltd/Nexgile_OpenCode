@@ -76,7 +76,7 @@ interface SidebarPaneProps {
 
 /** Primary-navigation row chrome: 34px, 14px text, 16px glyph */
 const NAV_ROW_CLASS =
-  "group flex h-[34px] w-full items-center gap-2.5 rounded-lg px-2 text-[14px] text-foreground select-none outline-none " +
+  "group flex h-[2.125rem] w-full items-center gap-2.5 rounded-lg px-2 text-[0.875rem] text-foreground select-none outline-none " +
   "transition-[background-color] duration-micro ease-out-subtle hover:bg-fill-hover hover:duration-instant focus-visible:bg-fill-hover " +
   "data-[state=open]:bg-fill-hover data-[active=true]:bg-fill-selected [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-secondary"
 
@@ -188,7 +188,7 @@ export function SidebarPane({
               {row.icon}
               <span className={collapsed ? "sr-only" : "min-w-0 truncate text-left"}>{row.title}</span>
               {!collapsed && row.tag && (
-                <span className="rounded-full border border-border px-1.5 text-caption leading-[16px] text-tertiary">{row.tag}</span>
+                <span className="rounded-full border border-border px-1.5 text-caption leading-[1rem] text-tertiary">{row.tag}</span>
               )}
               {!collapsed && <span className="flex-1" />}
               {!collapsed && row.hotkey && (

@@ -39,7 +39,7 @@ export function SettingsModal({ page, onPageChange, onClose }: SettingsModalProp
       >
         {/* Header */}
         <div className="flex h-14 shrink-0 items-center justify-between border-b border-subtle pl-5 pr-3">
-          <DialogTitle className="text-[16px] font-medium text-foreground">{t('sidebar.settings')}</DialogTitle>
+          <DialogTitle className="text-[1rem] font-medium text-foreground">{t('sidebar.settings')}</DialogTitle>
           <button
             type="button"
             onClick={onClose}
@@ -96,7 +96,7 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
               onChange={(e) => setQuery(e.target.value)}
               placeholder={t('settingsModal.searchPlaceholder')}
               aria-label={t('settingsModal.searchPlaceholder')}
-              className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-foreground outline-none placeholder:text-tertiary"
+              className="h-full min-w-0 flex-1 bg-transparent text-[0.9375rem] text-foreground outline-none placeholder:text-tertiary"
             />
             {query && (
               <button
@@ -126,7 +126,7 @@ function SettingsModalBody({ page, onPageChange }: { page: SettingsSubpage; onPa
                 aria-current={active ? 'page' : undefined}
                 title={t(item.descriptionKey)}
                 className={cn(
-                  'flex min-h-[38px] w-full shrink-0 items-center gap-3 rounded-lg px-2.5 text-left text-[15px] text-foreground',
+                  'flex min-h-[2.375rem] w-full shrink-0 items-center gap-3 rounded-lg px-2.5 text-left text-[0.9375rem] text-foreground',
                   'transition-[background-color] duration-micro hover:bg-fill-hover',
                   active && 'bg-fill-selected hover:bg-fill-selected',
                 )}

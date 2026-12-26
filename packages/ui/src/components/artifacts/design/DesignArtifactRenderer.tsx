@@ -121,19 +121,19 @@ export function DesignArtifactRenderer({ content, images: givenImages, height = 
         {alone ? (
           <button
             type="button"
-            className="inline-flex h-7 items-center gap-1 rounded-sm px-2 text-[12px] text-secondary hover:bg-fill-hover hover:text-foreground"
+            className="inline-flex h-7 items-center gap-1 rounded-sm px-2 text-[0.75rem] text-secondary hover:bg-fill-hover hover:text-foreground"
             onClick={() => setAlone(false)}
           >
             <ArrowLeft className="size-3.5" aria-hidden />
             {t('designArtifact.allFrames')}
           </button>
         ) : (
-          <span className="inline-flex items-center gap-1.5 px-1 text-[12px] text-secondary">
+          <span className="inline-flex items-center gap-1.5 px-1 text-[0.75rem] text-secondary">
             <LayoutTemplate className="size-3.5" aria-hidden />
             {t('canvas.frameCount', { count: frames.length })}
           </span>
         )}
-        <span className="min-w-0 truncate text-[12px] text-tertiary" data-design-selected={frame.id}>
+        <span className="min-w-0 truncate text-[0.75rem] text-tertiary" data-design-selected={frame.id}>
           {frame.name} · {frame.width}×{frame.height}
         </span>
         <span className="flex-1" />
@@ -205,7 +205,7 @@ export function DesignArtifactRenderer({ content, images: givenImages, height = 
       </div>
 
       {findings.length > 0 && (
-        <details className="border-t border-subtle bg-background px-3 py-2 text-[12px]" data-design-findings="" data-artifact-foot="">
+        <details className="border-t border-subtle bg-background px-3 py-2 text-[0.75rem]" data-design-findings="" data-artifact-foot="">
           <summary className="cursor-pointer text-secondary">
             <AlertTriangle className="mr-1 inline size-3.5 text-info" aria-hidden />
             {t('designArtifact.findings', { count: findings.length })}

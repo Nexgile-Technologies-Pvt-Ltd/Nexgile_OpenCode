@@ -91,7 +91,7 @@ function Section({ title, children, defaultOpen = true, actions, testId, grow }:
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(o => !o)}
-          className="flex min-w-0 flex-1 items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-secondary"
+          className="flex min-w-0 flex-1 items-center gap-1 text-[0.6875rem] font-semibold uppercase tracking-wide text-secondary"
         >
           {open ? <ChevronDown className="size-3.5" aria-hidden /> : <ChevronRight className="size-3.5" aria-hidden />}
           <span className="truncate">{title}</span>
@@ -140,7 +140,7 @@ function VariableNode({ debugKey, name, value, type, variablesReference, depth, 
     <>
       <span className={cn('shrink-0', value === undefined ? 'font-medium text-foreground' : 'text-accent')}>{name}</span>
       {!!value && <span className="text-tertiary">:</span>}
-      {!!value && <span className="min-w-0 truncate font-mono text-[12px] text-foreground" data-testid="debug-variable-value">{value}</span>}
+      {!!value && <span className="min-w-0 truncate font-mono text-[0.75rem] text-foreground" data-testid="debug-variable-value">{value}</span>}
     </>
   )
   return (
@@ -390,7 +390,7 @@ function DebugConsole({ debugKey, canEvaluate }: { debugKey: string; canEvaluate
         role="log"
         aria-label={t('debug.console')}
         data-testid="debug-console-output"
-        className="max-h-60 min-h-12 overflow-auto px-3 font-mono text-[12px] leading-[18px]"
+        className="max-h-60 min-h-12 overflow-auto px-3 font-mono text-[0.75rem] leading-[1.125rem]"
       >
         {entries.map(entry => (
           <div key={entry.id} className={cn('whitespace-pre-wrap break-words', CONSOLE_COLORS[entry.category])}>
@@ -415,7 +415,7 @@ function DebugConsole({ debugKey, canEvaluate }: { debugKey: string; canEvaluate
           disabled={!canEvaluate}
           aria-label={t('debug.evaluate')}
           placeholder={canEvaluate ? t('debug.evaluatePlaceholder') : t('debug.evaluateUnavailable')}
-          className="h-7 w-full rounded-md border border-subtle bg-background px-2 font-mono text-[12px] text-foreground outline-none placeholder:text-tertiary focus-visible:border-accent disabled:opacity-60"
+          className="h-7 w-full rounded-md border border-subtle bg-background px-2 font-mono text-[0.75rem] text-foreground outline-none placeholder:text-tertiary focus-visible:border-accent disabled:opacity-60"
         />
       </form>
     </Section>
@@ -463,7 +463,7 @@ export default function DebugView({ root, sessionId }: DebugViewProps) {
   return (
     <div data-testid="debug-view" className="flex h-full min-h-0 flex-col">
       <div className="mb-2 flex h-9 shrink-0 items-center gap-1 border-b border-separator pl-3 pr-1">
-        <h2 className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t('debug.title')}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-[0.6875rem] font-semibold uppercase tracking-wide text-muted-foreground">{t('debug.title')}</h2>
       </div>
 
       {/* Launch configuration and start */}

@@ -247,7 +247,7 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
                 aria-pressed={reviewing}
                 aria-label={t('markdownReview.toggle')}
                 title={reviewing ? t('markdownReview.toggleOffTitle') : t('markdownReview.toggleOnTitle')}
-                className={cn('flex items-center gap-1 px-1.5 py-1 rounded text-[11px] hover:bg-fill-hover', reviewing ? 'text-foreground bg-fill-hover' : 'text-muted-foreground')}
+                className={cn('flex items-center gap-1 px-1.5 py-1 rounded text-[0.6875rem] hover:bg-fill-hover', reviewing ? 'text-foreground bg-fill-hover' : 'text-muted-foreground')}
                 onClick={() => {
                   const path = activeTab.path!
                   setReviewPaths(prev => {
@@ -277,7 +277,7 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
                 type="button"
                 aria-label={t('workbench.closeOthers')}
                 title={t('workbench.closeOthers')}
-                className="p-1 rounded hover:bg-fill-hover text-muted-foreground text-[10px] whitespace-nowrap"
+                className="p-1 rounded hover:bg-fill-hover text-muted-foreground text-[0.625rem] whitespace-nowrap"
                 onClick={() => { void close(state => closeOtherTabs(state, group.id, activeTab.id)) }}
               >
                 {t('workbench.closeOthersShort')}

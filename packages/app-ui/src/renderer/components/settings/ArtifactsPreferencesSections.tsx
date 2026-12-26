@@ -127,7 +127,7 @@ export function ArtifactsTypesSection() {
                   label={(
                     <span className="inline-flex items-center gap-1.5">
                       {t(`artifacts.type.${type}`)}
-                      {beta && <span className="rounded-sm bg-foreground/5 px-1 py-px text-[10px] font-medium uppercase tracking-wide text-secondary">{t('settings.artifacts.types.beta')}</span>}
+                      {beta && <span className="rounded-sm bg-foreground/5 px-1 py-px text-[0.625rem] font-medium uppercase tracking-wide text-secondary">{t('settings.artifacts.types.beta')}</span>}
                     </span>
                   )}
                   description={t(`settings.artifacts.types.${type}`)}

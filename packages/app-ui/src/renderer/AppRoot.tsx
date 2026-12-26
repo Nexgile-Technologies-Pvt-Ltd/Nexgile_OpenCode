@@ -39,10 +39,10 @@ function CrashFallback({ error }: { error: unknown }) {
   return (
     <div role="alert" className="flex flex-col items-center justify-center h-screen px-6 text-center font-sans text-foreground/65 gap-3">
       <p className="text-base font-medium">{i18n.t(notLoaded ? 'crash.partNotLoadedTitle' : 'crash.somethingWentWrong')}</p>
-      <p className="text-[13px]">{i18n.t(notLoaded ? 'crash.partNotLoaded' : 'crash.restartPrompt')}</p>
+      <p className="text-[0.8125rem]">{i18n.t(notLoaded ? 'crash.partNotLoaded' : 'crash.restartPrompt')}</p>
       <button
         onClick={() => window.location.reload()}
-        className="mt-2 px-4 py-1.5 rounded-md bg-background shadow-minimal text-[13px] text-foreground/70 cursor-pointer"
+        className="mt-2 px-4 py-1.5 rounded-md bg-background shadow-minimal text-[0.8125rem] text-foreground/70 cursor-pointer"
       >
         {i18n.t('crash.reload')}
       </button>

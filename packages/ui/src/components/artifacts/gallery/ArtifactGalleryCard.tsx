@@ -195,7 +195,7 @@ export function ArtifactGalleryCard({ artifact, content, thumbnail, onOpen, now,
               <span
                 key={badge}
                 data-badge={badge}
-                className="inline-flex h-5 items-center gap-1 rounded-full bg-background/90 px-1.5 text-[11px] font-medium text-secondary shadow-minimal"
+                className="inline-flex h-5 items-center gap-1 rounded-full bg-background/90 px-1.5 text-[0.6875rem] font-medium text-secondary shadow-minimal"
               >
                 {badge === 'pinned' && <Pin aria-hidden className="size-3" />}
                 {badgeLabel(badge)}

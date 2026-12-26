@@ -45,7 +45,7 @@ export const BrowserTabBadge = forwardRef<HTMLButtonElement, BrowserTabBadgeProp
       type="button"
       className={`
         group flex items-center gap-1 h-[26px] pl-2.5 pr-1.5 rounded-lg cursor-pointer select-none titlebar-no-drag
-        text-[11px] leading-tight transition-colors max-w-[160px] shadow-minimal
+        text-[0.6875rem] leading-tight transition-colors max-w-[160px] shadow-minimal
         bg-background
         ${foregroundClass}
         ${instance.agentControlActive ? 'border border-accent' : ''}
@@ -61,7 +61,7 @@ export const BrowserTabBadge = forwardRef<HTMLButtonElement, BrowserTabBadgeProp
     >
       <span className={`shrink-0 flex items-center justify-center ${isDarkThemeColor ? 'h-3.5 w-3.5' : 'h-3 w-3'}`}>
         {instance.isLoading ? (
-          <Spinner className="text-[9px] leading-none" />
+          <Spinner className="text-[0.5625rem] leading-none" />
         ) : instance.favicon && !faviconFailed ? (
           isDarkThemeColor ? (
             <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded-[4px] bg-white/90 p-[1px] leading-none">
@@ -85,7 +85,7 @@ export const BrowserTabBadge = forwardRef<HTMLButtonElement, BrowserTabBadgeProp
         )}
       </span>
 
-      <span className="truncate ml-0.5 leading-[12px]">{displayLabel}</span>
+      <span className="truncate ml-0.5 leading-[0.75rem]">{displayLabel}</span>
 
       <span className="shrink-0 h-3 w-3 flex items-center justify-center opacity-55 group-hover:opacity-90 transition-opacity">
         <ChevronDown className="h-2.5 w-2.5" />

@@ -1418,7 +1418,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
               title={t('artifacts.browser.editTitle')}
               onClick={toggleEditMode}
               className={cn(
-                'titlebar-no-drag inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4',
+                'titlebar-no-drag inline-flex h-8 items-center justify-center gap-1.5 rounded-lg px-3 text-[0.8125rem] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring [&_svg]:size-4',
                 editMode ? 'bg-accent-tint text-accent hover:bg-accent-tint' : 'text-foreground hover:bg-fill-hover',
                 HEADER_ICON_ONLY_BELOW['2xl'],
               )}
@@ -1643,7 +1643,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-hidden />
           <div className="min-w-0 flex-1">
             <span className="font-medium">{t('artifacts.edit.notSaved')}</span>
-            <pre className="m-0 mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-snug">{editError}</pre>
+            <pre className="m-0 mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words font-mono text-[0.75rem] leading-snug">{editError}</pre>
           </div>
           <IconButton icon={<X />} aria-label={t('artifacts.edit.dismissError')} tooltip onClick={() => setEditError(null)} />
         </div>

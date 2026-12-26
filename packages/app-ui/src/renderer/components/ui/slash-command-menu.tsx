@@ -226,10 +226,10 @@ function SlashRowText({ label, hint, description, wrapDescription = false }: { l
       <div className="flex min-w-0 items-baseline gap-1.5">
         <span className="max-w-full shrink-0 truncate font-medium">{label}</span>
         {hint && (
-          <span className={cn('min-w-0 truncate text-tertiary', isCodeHint(hint) && 'font-mono text-[12px] leading-4')}>{hint}</span>
+          <span className={cn('min-w-0 truncate text-tertiary', isCodeHint(hint) && 'font-mono text-[0.75rem] leading-4')}>{hint}</span>
         )}
       </div>
-      {description && <div className={cn('mt-px text-[12px] leading-4 text-tertiary', wrapDescription ? 'line-clamp-2 text-pretty' : 'truncate')}>{description}</div>}
+      {description && <div className={cn('mt-px text-[0.75rem] leading-4 text-tertiary', wrapDescription ? 'line-clamp-2 text-pretty' : 'truncate')}>{description}</div>}
     </div>
   )
 }
@@ -363,7 +363,7 @@ function CommandItemContent({ command, isActive }: { command: SlashCommand; isAc
             {label}
             {command.hint && <span className="text-tertiary ml-1.5">{command.hint}</span>}
           </div>
-          <div className="truncate text-[11px] leading-4 text-tertiary">{command.description}</div>
+          <div className="truncate text-[0.6875rem] leading-4 text-tertiary">{command.description}</div>
         </div>
       </>
     )
@@ -1017,7 +1017,7 @@ export function buildSlashSections(
         hint: `/${agent.id}`,
         match: agent.id,
         icon: agent.icon
-          ? <span className={cn(MENU_ICON_SIZE, 'inline-flex items-center justify-center text-[13px] leading-none')}>{agent.icon}</span>
+          ? <span className={cn(MENU_ICON_SIZE, 'inline-flex items-center justify-center text-[0.8125rem] leading-none')}>{agent.icon}</span>
           : <Bot className={MENU_ICON_SIZE} />,
       })),
     })

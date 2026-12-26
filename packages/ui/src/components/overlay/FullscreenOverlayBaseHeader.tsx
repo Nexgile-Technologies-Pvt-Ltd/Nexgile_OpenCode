@@ -70,7 +70,7 @@ function displayPath(filePath: string): string {
 }
 
 /** The overlay's title: one line, truncated */
-const TITLE_CLASS = 'truncate font-sans text-[14px] font-semibold leading-5 text-foreground'
+const TITLE_CLASS = 'truncate font-sans text-[0.875rem] font-semibold leading-5 text-foreground'
 
 // ============================================================================
 // Shared context menu styling — matches StyledDropdown's popover-styled look
@@ -249,7 +249,7 @@ export function FullscreenOverlayBaseHeader({
       <div className="flex min-w-0 flex-1 flex-col justify-center">
         <div className="flex min-w-0 items-center">{heading}</div>
         {(kind || subtitle) && (
-          <div className="flex min-w-0 items-center gap-1.5 text-[12px] leading-4 text-tertiary">
+          <div className="flex min-w-0 items-center gap-1.5 text-[0.75rem] leading-4 text-tertiary">
             {kind && <span className="shrink-0">{kind}</span>}
             {kind && subtitle && <span aria-hidden="true">·</span>}
             {subtitle && <span className="truncate">{subtitle}</span>}
@@ -285,7 +285,7 @@ export function FullscreenOverlayBaseHeader({
         aria-label={t('common.closeEsc')}
         title={t('common.closeEsc')}
       >
-        <kbd className="rounded border border-foreground/15 px-1 font-sans text-[11px] font-medium leading-4 text-tertiary">Esc</kbd>
+        <kbd className="rounded border border-foreground/15 px-1 font-sans text-[0.6875rem] font-medium leading-4 text-tertiary">Esc</kbd>
         <X className="size-4" aria-hidden="true" />
       </button>
     </div>

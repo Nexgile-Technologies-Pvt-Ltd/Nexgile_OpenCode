@@ -218,7 +218,7 @@ export default function OutputSettingsPage() {
           role="log"
           aria-label={t('settings.output.logOf', { channel: channel === 'mcp' ? t('settings.output.channelMcp') : t('settings.output.channelHooks') })}
           aria-live="polite"
-          className="h-[360px] overflow-auto rounded-md bg-raised shadow-elev-1 p-2 font-mono text-[11.5px] leading-[18px] select-text"
+          className="h-[360px] overflow-auto rounded-md bg-raised shadow-elev-1 p-2 font-mono text-[0.71875rem] leading-[1.125rem] select-text"
         >
           {visible.length === 0 ? (
             <p className="pane-empty min-h-full p-2 text-secondary font-sans text-label">
@@ -286,7 +286,7 @@ export default function OutputSettingsPage() {
               <SettingsRow
                 label={t('settings.output.files', { count: logsInfo.files.length })}
                 description={
-                  <ul className="mt-1 space-y-0.5 font-mono text-[11.5px]">
+                  <ul className="mt-1 space-y-0.5 font-mono text-[0.71875rem]">
                     {logsInfo.files.map(file => (
                       <li key={file.path} className="flex gap-2">
                         <span className="truncate">{file.name}</span>

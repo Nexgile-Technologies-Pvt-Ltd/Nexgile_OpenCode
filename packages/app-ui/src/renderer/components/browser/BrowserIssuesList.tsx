@@ -126,7 +126,7 @@ export function BrowserIssuesList({ issues, onSendToChat, onClear, onOpenSource 
   const errors = groups.filter(group => group.level === 'error').length
 
   return (
-    <div data-browser-issues="" className="flex max-h-[40%] shrink-0 flex-col border-t border-subtle bg-background text-[13px]">
+    <div data-browser-issues="" className="flex max-h-[40%] shrink-0 flex-col border-t border-subtle bg-background text-[0.8125rem]">
       <div className="flex h-9 shrink-0 items-center gap-1 px-2">
         <button
           type="button"
@@ -153,7 +153,7 @@ export function BrowserIssuesList({ issues, onSendToChat, onClear, onOpenSource 
       </div>
       {open && (
         <div className="min-h-0 overflow-y-auto px-2 pb-2">
-          <p className="px-1.5 pb-1.5 text-[12px] text-secondary">{t('browser.diagnostics.hint')}</p>
+          <p className="px-1.5 pb-1.5 text-[0.75rem] text-secondary">{t('browser.diagnostics.hint')}</p>
           <ul className="flex flex-col">
             {groups.map((group, index) => {
               const isOpen = expanded.has(group.key)
@@ -172,15 +172,15 @@ export function BrowserIssuesList({ issues, onSendToChat, onClear, onOpenSource 
                     className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left hover:bg-fill-hover"
                   >
                     {isOpen ? <ChevronDown className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" /> : <ChevronRight className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />}
-                    <span className={cn('shrink-0 rounded px-1.5 py-px text-[11px] font-medium', badgeClass(group))}>{kindLabel(group, t)}</span>
-                    {chip && <span className="shrink-0 font-mono text-[12px] text-secondary" title={outcomeLabel(group.latest)}>{chip}</span>}
+                    <span className={cn('shrink-0 rounded px-1.5 py-px text-[0.6875rem] font-medium', badgeClass(group))}>{kindLabel(group, t)}</span>
+                    {chip && <span className="shrink-0 font-mono text-[0.75rem] text-secondary" title={outcomeLabel(group.latest)}>{chip}</span>}
                     <span className="min-w-0 flex-1 truncate text-foreground" title={title}>{text}</span>
-                    {source && <span className="shrink-0 font-mono text-[11px] text-tertiary">{source}</span>}
+                    {source && <span className="shrink-0 font-mono text-[0.6875rem] text-tertiary">{source}</span>}
                     {group.count > 1 && (
-                      <span className="shrink-0 text-[12px] text-secondary" title={t('browser.diagnostics.count', { count: group.count })}>×{group.count}</span>
+                      <span className="shrink-0 text-[0.75rem] text-secondary" title={t('browser.diagnostics.count', { count: group.count })}>×{group.count}</span>
                     )}
                     {at !== undefined && (
-                      <time className="shrink-0 font-mono text-[11px] text-tertiary" dateTime={new Date(at).toISOString()} title={t('browser.diagnostics.lastAt', { time: clockTime(at) })}>
+                      <time className="shrink-0 font-mono text-[0.6875rem] text-tertiary" dateTime={new Date(at).toISOString()} title={t('browser.diagnostics.lastAt', { time: clockTime(at) })}>
                         {clockTime(at)}
                       </time>
                     )}
@@ -283,13 +283,13 @@ function IssueDetails({ id, group, copied, onCopy, onSendToChat, onOpenSource }:
         {rows.map(row => (
           <React.Fragment key={row.label}>
             <dt className="text-secondary">{row.label}</dt>
-            <dd className={cn('min-w-0 break-words text-foreground', row.mono && 'font-mono text-[12px]')}>{row.value}</dd>
+            <dd className={cn('min-w-0 break-words text-foreground', row.mono && 'font-mono text-[0.75rem]')}>{row.value}</dd>
           </React.Fragment>
         ))}
         {group.kind === 'blocked' && group.urls.length > 0 && (
           <>
             <dt className="text-secondary">{t('browser.diagnostics.field.refused')}</dt>
-            <dd className="min-w-0 font-mono text-[12px] text-foreground">
+            <dd className="min-w-0 font-mono text-[0.75rem] text-foreground">
               <ul>
                 {group.urls.map(url => <li key={url} className="break-all">{url}</li>)}
                 {group.moreUrls > 0 && <li>{t('browser.diagnostics.moreUrls', { count: group.moreUrls })}</li>}
@@ -329,7 +329,7 @@ function TextButton({ onClick, title, children }: { onClick: () => void; title?:
       type="button"
       title={title}
       onClick={onClick}
-      className="flex h-6 items-center gap-1 rounded px-1.5 text-[12px] text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
+      className="flex h-6 items-center gap-1 rounded px-1.5 text-[0.75rem] text-secondary transition-[background-color,color] duration-micro hover:bg-fill-hover hover:text-foreground"
     >
       {children}
     </button>

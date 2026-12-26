@@ -125,7 +125,7 @@
   border-radius: 0.25rem;
   background: color-mix(in oklch, var(--foreground) 4%, transparent);
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 0.8125rem;
 }
 
 /* Code blocks */
@@ -142,7 +142,7 @@
   padding: 0;
   border-radius: 0;
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: inherit;
 }
 
@@ -215,7 +215,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
 }
 
@@ -364,7 +364,7 @@
 }
 
 .tiptap-bubble-label {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   color: color-mix(in oklch, var(--foreground) 55%, transparent);
   padding: 0 6px;
@@ -380,7 +380,7 @@
 
 /* Match Session Details info panel title style */
 .tiptap-bubble-panel-title {
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -388,7 +388,7 @@
 }
 
 .tiptap-bubble-done-btn {
-  font-size: 12px;
+  font-size: 0.75rem;
   font-weight: 500;
   color: color-mix(in oklch, var(--foreground) 70%, transparent);
   background: var(--background);
@@ -418,7 +418,7 @@
 
 .tiptap-bubble-textarea {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.5;
   color: var(--foreground);
   background: transparent;
@@ -440,7 +440,7 @@
 
 .tiptap-bubble-math-input {
   font-family: var(--font-mono);
-  font-size: 13px;
+  font-size: 0.8125rem;
   color: var(--foreground);
   background: transparent;
   border: none;
@@ -549,7 +549,7 @@
 
 .tiptap-slash-group-label {
   padding: 2px 8px;
-  font-size: 11px;
+  font-size: 0.6875rem;
   font-weight: 500;
   color: color-mix(in oklch, var(--foreground) 55%, transparent);
   user-select: none;
@@ -567,7 +567,7 @@
   background: transparent;
   cursor: default;
   padding: 6px 8px;
-  font-size: 13px;
+  font-size: 0.8125rem;
   line-height: 1.2;
   color: var(--foreground);
   transition: background-color 0.1s;
@@ -595,7 +595,7 @@
 }
 
 .tiptap-slash-item-title {
-  font-size: 13px;
+  font-size: 0.8125rem;
   font-weight: 400;
   color: inherit;
   overflow: hidden;
@@ -604,7 +604,7 @@
 }
 
 .tiptap-slash-empty {
-  font-size: 12px;
+  font-size: 0.75rem;
   color: color-mix(in oklch, var(--foreground) 55%, transparent);
   padding: 8px;
 }

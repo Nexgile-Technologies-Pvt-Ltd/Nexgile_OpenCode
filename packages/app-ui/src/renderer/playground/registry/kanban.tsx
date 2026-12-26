@@ -249,7 +249,7 @@ function TaskWindowOverlay({ windowProps, onClose }: { windowProps: TaskWindowPr
         onClick={e => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-border/40 bg-foreground/[0.02] px-3 py-1.5">
-          <span className="text-[11px] font-medium text-foreground/40">Session window</span>
+          <span className="text-[0.6875rem] font-medium text-foreground/40">Session window</span>
           <button
             type="button"
             onClick={onClose}

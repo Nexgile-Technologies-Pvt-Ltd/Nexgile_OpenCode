@@ -448,7 +448,7 @@ function BrowserFramePlayground({
                   <BrowserEdgeShaderFx className="absolute inset-0" rounded />
 
                   <div
-                    className="absolute text-[11px]"
+                    className="absolute text-[0.6875rem]"
                     style={{
                       top: '8px',
                       right: '8px',

@@ -162,7 +162,7 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
             title={t('reactions.skinTone')}
             aria-expanded={toneOpen}
             onClick={() => setToneOpen(open => !open)}
-            className="motion-press grid size-control place-items-center rounded-md text-[18px] leading-none hover:bg-fill-hover aria-expanded:bg-fill-hover"
+            className="motion-press grid size-control place-items-center rounded-md text-[1.125rem] leading-none hover:bg-fill-hover aria-expanded:bg-fill-hover"
             data-testid="emoji-skin-tone"
           >
             {TONE_SWATCHES[tone]}
@@ -178,7 +178,7 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
                   aria-label={t(`reactions.skinTone.${value}`)}
                   title={t(`reactions.skinTone.${value}`)}
                   onClick={() => chooseTone(value)}
-                  className="motion-press grid size-control place-items-center rounded-md text-[18px] leading-none hover:bg-fill-hover aria-checked:bg-fill-selected"
+                  className="motion-press grid size-control place-items-center rounded-md text-[1.125rem] leading-none hover:bg-fill-hover aria-checked:bg-fill-selected"
                 >
                   {swatch}
                 </button>
@@ -223,7 +223,7 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
                     title={item.label}
                     onFocus={() => setActive(at)}
                     onClick={() => pick(item.emoji)}
-                    className="motion-press grid size-8 place-items-center rounded-md text-[22px] leading-none hover:bg-fill-hover focus-visible:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="motion-press grid size-8 place-items-center rounded-md text-[1.375rem] leading-none hover:bg-fill-hover focus-visible:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     {item.emoji}
                   </button>
@@ -244,7 +244,7 @@ export function EmojiPicker({ onPick, className }: EmojiPickerProps) {
               aria-label={section.title}
               title={section.title}
               onClick={() => scrollToSection(section.key)}
-              className="motion-press grid size-7 place-items-center rounded-md text-[15px] leading-none opacity-70 hover:bg-fill-hover hover:opacity-100"
+              className="motion-press grid size-7 place-items-center rounded-md text-[0.9375rem] leading-none opacity-70 hover:bg-fill-hover hover:opacity-100"
             >
               {section.items[0]?.emoji}
             </button>

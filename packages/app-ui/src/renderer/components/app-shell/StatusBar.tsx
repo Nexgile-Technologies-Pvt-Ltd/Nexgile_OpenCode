@@ -152,7 +152,7 @@ export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) 
       role="contentinfo"
       aria-label={t('statusBar.label')}
       data-testid="status-bar"
-      className="relative z-panel shrink-0 flex items-center justify-between gap-2 px-2 text-[11px] leading-none text-secondary border-t border-separator bg-background select-none"
+      className="relative z-panel shrink-0 flex items-center justify-between gap-2 px-2 text-[0.6875rem] leading-none text-secondary border-t border-separator bg-background select-none"
       style={{ height: STATUS_BAR_HEIGHT }}
     >
       <div className="flex items-center gap-1 h-full min-w-0">

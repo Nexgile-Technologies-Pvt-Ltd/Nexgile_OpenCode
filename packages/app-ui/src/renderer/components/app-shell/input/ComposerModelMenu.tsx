@@ -473,7 +473,7 @@ export function ComposerModelMenu({
                             <span data-testid="thinking-level-recommended" className="rounded-sm bg-fill-hover px-1.5 text-caption font-normal leading-4 text-tertiary">{t('thinking.recommended')}</span>
                           )}
                         </div>
-                        <div className="mt-0.5 text-[12px] leading-4 text-tertiary">{t(descriptionKey)}</div>
+                        <div className="mt-0.5 text-[0.75rem] leading-4 text-tertiary">{t(descriptionKey)}</div>
                       </div>
                       <Check className={cn('mt-0.5 size-4 shrink-0 text-accent', !isSelected && 'invisible')} aria-hidden="true" />
                     </StyledDropdownMenuItem>

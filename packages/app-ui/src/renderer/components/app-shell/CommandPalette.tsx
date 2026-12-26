@@ -380,7 +380,7 @@ function CommandPaletteBody({ initialQuery, enabled, root, roots, onClose, runAf
           aria-activedescendant={!message && activeRow ? `${listId}-${activeIndex}` : undefined}
           spellCheck={false}
           autoComplete="off"
-          className="min-w-0 flex-1 bg-transparent text-[16px] text-foreground outline-none placeholder:text-tertiary"
+          className="min-w-0 flex-1 bg-transparent text-[1rem] text-foreground outline-none placeholder:text-tertiary"
         />
         <button
           type="button"
@@ -479,7 +479,7 @@ function Row({
       onMouseMove={onHover}
       onClick={onActivate}
       className={cn(
-        "flex h-10 cursor-default items-center gap-3 rounded-lg px-3 text-[15px] text-foreground",
+        "flex h-10 cursor-default items-center gap-3 rounded-lg px-3 text-[0.9375rem] text-foreground",
         active && "bg-fill-selected",
         disabled && "text-tertiary",
       )}

@@ -184,7 +184,7 @@ function AppErrorState({
       <AlertTriangle className="mt-0.5 size-4 shrink-0 text-[var(--art-danger)]" aria-hidden />
       <div className="min-w-0 flex-1">
         <h2 id={titleId} className="m-0 text-label-sm font-semibold">{t('artifacts.app.errorTitle')}</h2>
-        <p id={messageId} className="m-0 mt-0.5 max-h-24 overflow-auto whitespace-pre-wrap break-words font-mono text-[12px] leading-snug" data-testid="artifact-app-error-message">
+        <p id={messageId} className="m-0 mt-0.5 max-h-24 overflow-auto whitespace-pre-wrap break-words font-mono text-[0.75rem] leading-snug" data-testid="artifact-app-error-message">
           {message}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-1.5">

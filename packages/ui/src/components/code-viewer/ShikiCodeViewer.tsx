@@ -200,7 +200,7 @@ export function ShikiCodeViewer({
               ref={index === focusFrom ? focusRef : undefined}
               aria-current={index === focusFrom ? 'location' : undefined}
               data-focus-line={index >= focusFrom && index <= focusTo ? startLine + index : undefined}
-              className={cn('font-mono text-[13px] leading-[1.6] px-2', index >= focusFrom && index <= focusTo && 'bg-accent/15 font-semibold')}
+              className={cn('font-mono text-[0.8125rem] leading-[1.6] px-2', index >= focusFrom && index <= focusTo && 'bg-accent/15 font-semibold')}
               style={{ color: lineNumberColor }}
             >
               {startLine + index}
@@ -213,18 +213,18 @@ export function ShikiCodeViewer({
           {focusFrom >= 0 && (
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-x-0 bg-accent/15 font-mono text-[13px]"
+              className="pointer-events-none absolute inset-x-0 bg-accent/15 font-mono text-[0.8125rem]"
               style={{ top: `calc(1rem + ${focusFrom} * 1.6em)`, height: `${(focusTo - focusFrom + 1) * 1.6}em` }}
             />
           )}
           {isLoading || !highlighted ? (
-            <pre className="font-mono text-[13px] leading-[1.6] whitespace-pre">
+            <pre className="font-mono text-[0.8125rem] leading-[1.6] whitespace-pre">
               <code>{code}</code>
             </pre>
           ) : (
             <div
               className={cn(
-                'font-mono text-[13px] leading-[1.6]',
+                'font-mono text-[0.8125rem] leading-[1.6]',
                 '[&_pre]:!bg-transparent [&_pre]:!m-0 [&_pre]:!p-0 [&_pre]:whitespace-pre',
                 '[&_code]:!bg-transparent'
               )}

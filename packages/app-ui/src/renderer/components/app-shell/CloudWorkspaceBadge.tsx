@@ -13,7 +13,7 @@ export function CloudWorkspaceBadge({ className }: { className?: string }) {
       data-testid="cloud-workspace-badge"
       title={t("workspace.cloud.badgeLabel")}
       className={cn(
-        "inline-flex items-center gap-0.5 shrink-0 rounded-sm px-1 text-[10px] leading-4 font-medium",
+        "inline-flex items-center gap-0.5 shrink-0 rounded-sm px-1 text-[0.625rem] leading-4 font-medium",
         "bg-foreground/5 text-muted-foreground",
         className,
       )}

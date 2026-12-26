@@ -263,7 +263,7 @@ export function BrowserControls({
           onKeyDown={handleKeyDown}
           placeholder={t('browser.urlPlaceholder')}
           className={cn(
-            'w-full rounded-[8px] bg-transparent px-3 pl-8 text-[13px] text-foreground/70 outline-none transition-[background-color,border-color,box-shadow,color]',
+            'w-full rounded-[8px] bg-transparent px-3 pl-8 text-[0.8125rem] text-foreground/70 outline-none transition-[background-color,border-color,box-shadow,color]',
             compact ? 'h-[28px]' : 'h-[30px]',
             !safeThemeColor && (isFocused
               ? 'bg-background border border-transparent shadow-minimal'
@@ -283,7 +283,7 @@ export function BrowserControls({
         <span className="absolute inset-y-0 left-3 flex items-center justify-center">
           {loading ? (
             <span className="flex items-center justify-center h-3.5 w-3.5" style={safeThemeColor ? { color: isFocused ? 'var(--tb-fg)' : 'var(--tb-fg-muted)' } : undefined}>
-              <Spinner className="text-[11px] text-foreground/65" />
+              <Spinner className="text-[0.6875rem] text-foreground/65" />
             </span>
           ) : (
             <Globe className="h-3.5 w-3.5 text-foreground/65" style={safeThemeColor ? { color: isFocused ? 'var(--tb-fg)' : 'var(--tb-fg-muted)' } : undefined} />

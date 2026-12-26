@@ -93,7 +93,7 @@ function ToolRow({ tool, readOnly, onToggle, onAlwaysAllow }: {
       )}
       {on && params.length > 0 && (
         <div className="mt-2 rounded border border-border/60 p-2 text-caption" data-testid="mcp-tool-parameters">
-          <div className="mb-1 text-[11px] uppercase tracking-wide text-tertiary">{t('mcpServers.tool.parameters')}</div>
+          <div className="mb-1 text-[0.6875rem] uppercase tracking-wide text-tertiary">{t('mcpServers.tool.parameters')}</div>
           {params.map(([name, schema]) => (
             <div key={name} className="mt-1 flex items-baseline">
               <code className="mr-2 text-foreground">

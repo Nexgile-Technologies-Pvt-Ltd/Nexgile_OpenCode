@@ -491,7 +491,7 @@ function CardPreview({
           />
         </div>
       ) : (
-        <pre className="m-0 whitespace-pre-wrap break-words p-2.5 font-mono text-[11px] leading-snug">
+        <pre className="m-0 whitespace-pre-wrap break-words p-2.5 font-mono text-[0.6875rem] leading-snug">
           {shown.content.split('\n').slice(0, PREVIEW_LINES).join('\n')}
         </pre>
       )}

@@ -136,7 +136,7 @@ export function StarterHooksDialog({ open, onOpenChange, workspaceId, workingDir
                                   definition.confirm ? t('hooks.detail.confirmYes') : null,
                                 ].filter(Boolean).join(' · ')}
                               </p>
-                              {matcher && <p className="mt-0.5 truncate font-mono text-[11.5px] text-tertiary" title={matcher}>{matcher}</p>}
+                              {matcher && <p className="mt-0.5 truncate font-mono text-[0.71875rem] text-tertiary" title={matcher}>{matcher}</p>}
                               {starter.requires && (
                                 <p className="mt-1 text-label-sm text-secondary">
                                   {t('hooks.gallery.requires', { what: t(`hooks.gallery.starter.${starter.id}.requires`, { defaultValue: starter.requires }) })}
@@ -151,7 +151,7 @@ export function StarterHooksDialog({ open, onOpenChange, workspaceId, workingDir
                                 {shown === starter.id ? t('hooks.gallery.hideFile') : t('hooks.gallery.showFile')}
                               </button>
                               {shown === starter.id && (
-                                <pre className="mt-1.5 max-h-48 overflow-auto rounded-sm bg-background p-2 font-mono text-[11px] leading-[16px] text-secondary whitespace-pre-wrap break-words select-text">
+                                <pre className="mt-1.5 max-h-48 overflow-auto rounded-sm bg-background p-2 font-mono text-[0.6875rem] leading-[1rem] text-secondary whitespace-pre-wrap break-words select-text">
                                   {data?.starterHooksJson?.[starter.id]
                                     ? `// hooks.json\n${JSON.stringify(data.starterHooksJson[starter.id], null, 2)}`
                                     : JSON.stringify({ version: 1, ...definition }, null, 2)}

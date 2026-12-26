@@ -48,7 +48,7 @@ export function StyleSwatches({ value, onChange, autoLabel }: { value: StyleChoi
               <span aria-hidden className="flex h-7 overflow-hidden rounded-sm border border-default" style={c ? { background: c.paper } : undefined}>
                 {c ? (
                   <>
-                    <span className="flex flex-1 items-center pl-1.5 text-[11px] font-semibold" style={{ color: c.ink, fontFamily: `"${style!.fonts.display}", sans-serif` }}>Aa</span>
+                    <span className="flex flex-1 items-center pl-1.5 text-[0.6875rem] font-semibold" style={{ color: c.ink, fontFamily: `"${style!.fonts.display}", sans-serif` }}>Aa</span>
                     <span className="w-2.5" style={{ background: c.accent }} />
                     <span className="w-1.5" style={{ background: c.accent2 }} />
                   </>

@@ -135,7 +135,7 @@ export function ProcessingIndicator({ startTime, statusMessage, activityLabel, a
     <div className="flex min-h-7 min-w-0 items-center gap-2 text-label text-secondary" data-testid="processing-indicator">
       {/* The twinkling star (Claude Code's ✻), on the same column as the work log chevron and row icons */}
       <span className="flex size-4 shrink-0 items-center justify-center">
-        <StarSpinner className="text-[15px] text-accent" />
+        <StarSpinner className="text-[0.9375rem] text-accent" />
       </span>
       {displayMessage && (
         <motion.span

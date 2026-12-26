@@ -128,37 +128,37 @@ export function HookReviewDialog({ open, onOpenChange, workspaceId, workingDirec
                     {hook.actionType === 'shell' ? (
                       <>
                         <dt className="text-tertiary">{t('hooks.review.executable')}</dt>
-                        <dd className="font-mono text-[11.5px] text-foreground break-all select-text" data-testid="hook-review-executable">{hook.executable}</dd>
+                        <dd className="font-mono text-[0.71875rem] text-foreground break-all select-text" data-testid="hook-review-executable">{hook.executable}</dd>
                         <dt className="text-tertiary">{t('hooks.review.arguments')}</dt>
-                        <dd className="font-mono text-[11.5px] text-foreground break-all select-text" data-testid="hook-review-args">
+                        <dd className="font-mono text-[0.71875rem] text-foreground break-all select-text" data-testid="hook-review-args">
                           {hook.args && hook.args.length > 0 ? hook.args.map(displayArg).join(' ') : t('hooks.review.noArguments')}
                         </dd>
                         {hook.cwd && (
                           <>
                             <dt className="text-tertiary">{t('hooks.detail.cwd')}</dt>
-                            <dd className="font-mono text-[11.5px] text-secondary break-all select-text">{hook.cwd}</dd>
+                            <dd className="font-mono text-[0.71875rem] text-secondary break-all select-text">{hook.cwd}</dd>
                           </>
                         )}
                       </>
                     ) : hook.actionType === 'http' ? (
                       <>
                         <dt className="text-tertiary">{t('hooks.review.postsTo')}</dt>
-                        <dd className="font-mono text-[11.5px] text-foreground break-all select-text" data-testid="hook-review-url">{hook.url}</dd>
+                        <dd className="font-mono text-[0.71875rem] text-foreground break-all select-text" data-testid="hook-review-url">{hook.url}</dd>
                         {hook.headerNames && hook.headerNames.length > 0 && (
                           <>
                             <dt className="text-tertiary">{t('hooks.review.headers')}</dt>
-                            <dd className="font-mono text-[11.5px] text-secondary break-all select-text">{hook.headerNames.join(', ')}</dd>
+                            <dd className="font-mono text-[0.71875rem] text-secondary break-all select-text">{hook.headerNames.join(', ')}</dd>
                           </>
                         )}
                       </>
                     ) : hook.actionType === 'mcp_tool' ? (
                       <>
                         <dt className="text-tertiary">{t('hooks.review.mcpTool')}</dt>
-                        <dd className="font-mono text-[11.5px] text-foreground break-all select-text" data-testid="hook-review-mcp-tool">{`${hook.server} → ${hook.tool}`}</dd>
+                        <dd className="font-mono text-[0.71875rem] text-foreground break-all select-text" data-testid="hook-review-mcp-tool">{`${hook.server} → ${hook.tool}`}</dd>
                         {hook.input && (
                           <>
                             <dt className="text-tertiary">{t('hooks.review.input')}</dt>
-                            <dd className="max-h-24 overflow-auto font-mono text-[11.5px] text-secondary break-all select-text">{hook.input}</dd>
+                            <dd className="max-h-24 overflow-auto font-mono text-[0.71875rem] text-secondary break-all select-text">{hook.input}</dd>
                           </>
                         )}
                       </>

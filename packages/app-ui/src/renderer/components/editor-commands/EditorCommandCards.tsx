@@ -317,7 +317,7 @@ function PlanList({ rows, selected, onToggle, label }: { rows: PlanRow[]; select
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="truncate text-label">{row.title}</span>
-              <span className="shrink-0 rounded-sm bg-fill-hover px-1.5 text-[11px] text-secondary">{row.badge}</span>
+              <span className="shrink-0 rounded-sm bg-fill-hover px-1.5 text-[0.6875rem] text-secondary">{row.badge}</span>
             </div>
             <div className="text-label-sm text-tertiary [overflow-wrap:anywhere]">{row.detail}</div>
             {row.note && <div className="text-label-sm text-secondary">{row.note}</div>}

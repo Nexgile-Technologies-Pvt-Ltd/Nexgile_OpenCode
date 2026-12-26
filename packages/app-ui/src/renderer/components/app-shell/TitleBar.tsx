@@ -118,7 +118,7 @@ export function TitleBarNav({
   const brand = (
     <div data-sidebar-brand="" className="flex min-w-0 flex-1 items-center gap-2" title="Nexgile Code">
       <span aria-hidden="true" className="shrink-0"><CraftAgentsSymbol className="h-6 w-5 text-accent-solid" /></span>
-      <span className="min-w-0 truncate text-[15px] font-semibold tracking-tight text-foreground">Nexgile Code</span>
+      <span className="min-w-0 truncate text-[0.9375rem] font-semibold tracking-tight text-foreground">Nexgile Code</span>
     </div>
   )
   // Keep native caption buttons and floating window actions clear of the shared row.

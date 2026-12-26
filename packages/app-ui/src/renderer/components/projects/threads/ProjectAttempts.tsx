@@ -209,7 +209,7 @@ export function ThreadsSideBySide({ workspaceId, projectSlug, threadIds, threads
         <Button size="icon" variant="ghost" onClick={onClose} aria-label={t('threads.sideBySide.back')} title={t('threads.sideBySide.back')} data-testid="side-by-side-back">
           <ArrowLeft className="size-4" aria-hidden="true" />
         </Button>
-        <h2 id={titleId} className="flex-1 text-[15px] font-semibold">{t('threads.sideBySide.title')}</h2>
+        <h2 id={titleId} className="flex-1 text-[0.9375rem] font-semibold">{t('threads.sideBySide.title')}</h2>
         {onChange && <AddThreadMenu shown={rows.map(th => th.id)} threads={threads} onAdd={(id) => onChange([...rows.map(th => th.id), id])} />}
       </header>
       {error && <div className="text-label text-destructive" role="alert">{error}</div>}

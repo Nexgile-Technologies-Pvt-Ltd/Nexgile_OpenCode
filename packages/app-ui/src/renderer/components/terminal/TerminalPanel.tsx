@@ -402,21 +402,21 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-subtle pl-3 pr-1.5">
         <SquareTerminal className="size-4 shrink-0 text-secondary" strokeWidth={1.75} aria-hidden="true" />
         {/* In a narrow column the shell, folder and exit status (and a dev server's long name) give way, so the buttons stay in it */}
-        <span className={cn('text-[13px] font-medium text-foreground', isTask && 'min-w-0 shrink truncate')} title={isTask ? name : undefined}>
+        <span className={cn('text-[0.8125rem] font-medium text-foreground', isTask && 'min-w-0 shrink truncate')} title={isTask ? name : undefined}>
           {isTask ? (name ?? t('terminal.title')) : t('terminal.title')}
         </span>
-        {shell && !isTask && <span className="min-w-0 truncate text-[12px] text-tertiary">{shellName(shell)}</span>}
+        {shell && !isTask && <span className="min-w-0 truncate text-[0.75rem] text-tertiary">{shellName(shell)}</span>}
         {cwd && (
-          <span className="min-w-0 truncate text-[12px] text-tertiary" title={cwd}>
+          <span className="min-w-0 truncate text-[0.75rem] text-tertiary" title={cwd}>
             · {folderName(cwd)}
           </span>
         )}
         {status.state === 'exited' && (
-          <span className="min-w-0 truncate text-[12px] text-tertiary">· {endText(t, status.exitCode)}</span>
+          <span className="min-w-0 truncate text-[0.75rem] text-tertiary">· {endText(t, status.exitCode)}</span>
         )}
         <span className="flex-1" />
         {readOnly && (
-          <span data-terminal-view-only="" title={t('cloud.terminal.viewOnlyHint')} className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[12px] font-medium text-foreground">
+          <span data-terminal-view-only="" title={t('cloud.terminal.viewOnlyHint')} className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[0.75rem] font-medium text-foreground">
             {t('cloud.terminal.viewOnly')}
           </span>
         )}
@@ -459,17 +459,17 @@ export function TerminalPanel({ sessionId, terminalId: terminalIdProp, kind = 's
           <div ref={hostRef} data-terminal-view="" className="h-full w-full" />
         </div>
         {status.state === 'error' && (
-          <div role="alert" className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center text-[13px] text-secondary">
+          <div role="alert" className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center text-[0.8125rem] text-secondary">
             {status.message}
           </div>
         )}
         {status.state === 'off' && (
-          <div role="status" data-terminal-switched-off="" className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center text-[13px] text-secondary">
+          <div role="status" data-terminal-switched-off="" className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center text-[0.8125rem] text-secondary">
             {t('cloud.terminal.switchedOff')}
           </div>
         )}
         {status.state === 'none' && (
-          <div role="status" data-terminal-none="" className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center text-[13px] text-secondary">
+          <div role="status" data-terminal-none="" className="absolute inset-0 flex items-center justify-center bg-background p-4 text-center text-[0.8125rem] text-secondary">
             {t('cloud.terminal.noneOpen')}
           </div>
         )}

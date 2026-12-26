@@ -180,7 +180,7 @@ export function ShikiCodeEditor({
         placeholder={placeholder}
         style={{
           fontFamily: '"JetBrains Mono", monospace',
-          fontSize: 14,
+          fontSize: '0.875rem',
           lineHeight: 1.6,
           minHeight: '100%',
           backgroundColor,

@@ -328,7 +328,7 @@ function SearchPaletteBody({
           onKeyDown={onKeyDown}
           placeholder={t("searchPalette.placeholder")}
           aria-label={t("searchPalette.placeholder")}
-          className="min-w-0 flex-1 bg-transparent text-[16px] text-foreground outline-none placeholder:text-tertiary"
+          className="min-w-0 flex-1 bg-transparent text-[1rem] text-foreground outline-none placeholder:text-tertiary"
         />
         <button
           type="button"
@@ -450,7 +450,7 @@ function PaletteRow({
       onMouseMove={onHover}
       onClick={onActivate}
       className={cn(
-        "group flex h-10 cursor-default items-center gap-3 rounded-lg px-3 text-[15px] text-foreground",
+        "group flex h-10 cursor-default items-center gap-3 rounded-lg px-3 text-[0.9375rem] text-foreground",
         active && "bg-fill-selected",
       )}
     >

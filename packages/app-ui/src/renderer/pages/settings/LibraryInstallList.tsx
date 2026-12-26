@@ -93,7 +93,7 @@ export function LibraryInstallList({ orgId, orgName, onChanged }: { orgId: strin
       <div id={listId} hidden={!open}>
         {state.status === 'loading' && (
           <div className="mt-1.5 flex items-center gap-2 text-label-sm text-tertiary" role="status">
-            <Spinner className="text-[10px]" />
+            <Spinner className="text-[0.625rem]" />
             {t('settings.skills.library.loading')}
           </div>
         )}
@@ -121,7 +121,7 @@ export function LibraryInstallList({ orgId, orgName, onChanged }: { orgId: strin
                     )}
                   </div>
                   {skill.forEveryone ? (
-                    <span className="shrink-0 rounded-sm bg-fill-selected px-1.5 py-0.5 text-[11px] font-medium text-secondary">{t('settings.skills.library.forEveryone')}</span>
+                    <span className="shrink-0 rounded-sm bg-fill-selected px-1.5 py-0.5 text-[0.6875rem] font-medium text-secondary">{t('settings.skills.library.forEveryone')}</span>
                   ) : (
                     <input
                       id={switchId}

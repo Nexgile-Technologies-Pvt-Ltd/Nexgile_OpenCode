@@ -95,7 +95,7 @@ function copyText(data: OverlayData): string {
 function SectionLabel({ children, aside }: { children: React.ReactNode; aside?: React.ReactNode }) {
   return (
     <div className="mb-2.5 flex items-center gap-2">
-      <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-tertiary">{children}</span>
+      <span className="text-[0.6875rem] font-semibold uppercase tracking-[0.08em] text-tertiary">{children}</span>
       {aside}
     </div>
   )
@@ -106,7 +106,7 @@ function Chip({ children, tone = 'neutral' }: { children: React.ReactNode; tone?
   return (
     <span
       className={cn(
-        'inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-[11px] font-medium',
+        'inline-flex h-5 shrink-0 items-center gap-1 rounded-full px-2 text-[0.6875rem] font-medium',
         tone === 'danger' ? 'bg-destructive-tint text-destructive' : tone === 'success' ? 'bg-success-tint text-success' : 'bg-foreground/[0.06] text-secondary',
       )}
     >
@@ -119,8 +119,8 @@ function Chip({ children, tone = 'neutral' }: { children: React.ReactNode; tone?
 function CommandLine({ command }: { command: string }) {
   return (
     <div className="group flex items-start gap-3 rounded-lg bg-foreground/[0.035] py-2.5 pl-4 pr-2 ring-1 ring-inset ring-foreground/[0.07]">
-      <span className="select-none font-mono text-[13px] font-semibold leading-6 text-accent" aria-hidden="true">$</span>
-      <code className="min-w-0 flex-1 overflow-x-auto whitespace-pre py-px font-mono text-[13px] leading-6 text-foreground">{command}</code>
+      <span className="select-none font-mono text-[0.8125rem] font-semibold leading-6 text-accent" aria-hidden="true">$</span>
+      <code className="min-w-0 flex-1 overflow-x-auto whitespace-pre py-px font-mono text-[0.8125rem] leading-6 text-foreground">{command}</code>
       <CopyButton content={command} className="opacity-50 transition-opacity group-hover:opacity-100 focus-visible:opacity-100" />
     </div>
   )
@@ -178,7 +178,7 @@ function FoldingText({ text }: { text: string }) {
   return (
     <div>
       <div
-        className={cn('whitespace-pre-wrap break-words font-mono text-[13px] leading-6 text-foreground', folded && 'max-h-72 overflow-hidden')}
+        className={cn('whitespace-pre-wrap break-words font-mono text-[0.8125rem] leading-6 text-foreground', folded && 'max-h-72 overflow-hidden')}
         style={folded ? { maskImage: 'linear-gradient(to bottom, black 75%, transparent)', WebkitMaskImage: 'linear-gradient(to bottom, black 75%, transparent)' } : undefined}
       >
         {text}
@@ -188,7 +188,7 @@ function FoldingText({ text }: { text: string }) {
           type="button"
           onClick={() => setOpen(o => !o)}
           aria-expanded={open}
-          className="-ml-1.5 mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-medium text-accent hover:bg-fill-hover"
+          className="-ml-1.5 mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[0.75rem] font-medium text-accent hover:bg-fill-hover"
         >
           <ChevronDown className={cn('size-3.5 transition-transform', open && 'rotate-180')} aria-hidden="true" />
           {open ? t('activity.showLess') : t('activity.showAllLines', { count: lines })}
@@ -218,7 +218,7 @@ function JsonTree({ value, theme }: { value: object; theme: JsonTheme }) {
 
 /** One parameter's value, styled by its kind */
 function ParamValue({ value, theme }: { value: unknown; theme: JsonTheme }) {
-  const mono = 'font-mono text-[13px] leading-6'
+  const mono = 'font-mono text-[0.8125rem] leading-6'
   if (value === null || value === undefined) return <span className={cn(mono, 'italic text-tertiary')}>{String(value)}</span>
   if (typeof value === 'boolean') return <span className={cn(mono, 'text-accent')}>{String(value)}</span>
   if (typeof value === 'number') return <span className={cn(mono, 'text-info')}>{value}</span>
@@ -233,7 +233,7 @@ function ParamsTable({ params, theme }: { params: Record<string, unknown>; theme
       {Object.entries(params).map(([key, value]) => (
         <div key={key} className="grid grid-cols-[minmax(7rem,13rem)_minmax(0,1fr)] max-sm:grid-cols-1">
           <dt
-            className="truncate border-r border-foreground/[0.06] bg-foreground/[0.025] px-4 py-2.5 font-mono text-[12.5px] leading-6 text-secondary max-sm:border-r-0 max-sm:pb-0"
+            className="truncate border-r border-foreground/[0.06] bg-foreground/[0.025] px-4 py-2.5 font-mono text-[0.78125rem] leading-6 text-secondary max-sm:border-r-0 max-sm:pb-0"
             title={key}
           >
             {key}
@@ -325,7 +325,7 @@ export function ActivityCardsOverlay({
       )
     }
     if (data.content.trim() === NO_OUTPUT) {
-      return <p className="px-5 py-10 text-center text-[13px] text-tertiary">{data.content}</p>
+      return <p className="px-5 py-10 text-center text-[0.8125rem] text-tertiary">{data.content}</p>
     }
     if (data.type === 'document' || detectLanguage(data.content) === 'markdown') {
       return (
@@ -359,7 +359,7 @@ export function ActivityCardsOverlay({
         actions={copyText(data).trim() && copyText(data).trim() !== NO_OUTPUT ? <CopyButton content={copyText(data)} /> : undefined}
       >
         {showError && (
-          <div role="alert" className="mx-5 mt-5 flex items-start gap-2.5 rounded-lg bg-destructive-tint px-4 py-3 text-[13px] leading-5 text-destructive">
+          <div role="alert" className="mx-5 mt-5 flex items-start gap-2.5 rounded-lg bg-destructive-tint px-4 py-3 text-[0.8125rem] leading-5 text-destructive">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
             <span className="min-w-0 whitespace-pre-wrap break-words">{error}</span>
           </div>

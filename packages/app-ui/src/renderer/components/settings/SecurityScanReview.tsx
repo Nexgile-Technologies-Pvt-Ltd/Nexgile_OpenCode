@@ -79,7 +79,7 @@ function FindingRow({ finding }: { finding: ScanFinding }) {
         <span>{finding.message}</span>
       </div>
       {finding.excerpt ? (
-        <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded bg-foreground/5 px-2 py-1 font-mono text-[11px] text-secondary">
+        <pre className="max-w-full overflow-x-auto whitespace-pre-wrap break-all rounded bg-foreground/5 px-2 py-1 font-mono text-[0.6875rem] text-secondary">
           {finding.excerpt}
         </pre>
       ) : null}

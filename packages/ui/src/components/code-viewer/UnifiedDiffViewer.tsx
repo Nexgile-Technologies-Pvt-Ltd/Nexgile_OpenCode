@@ -181,7 +181,7 @@ export function UnifiedDiffViewer({
         style={{
           backgroundColor,
           fontFamily: '"JetBrains Mono", monospace',
-          fontSize: 13,
+          fontSize: '0.8125rem',
           lineHeight: 1.6,
         }}
       >
@@ -200,7 +200,7 @@ export function UnifiedDiffViewer({
       style={{
         backgroundColor,
         fontFamily: '"JetBrains Mono", monospace',
-        fontSize: 13,
+        fontSize: '0.8125rem',
         lineHeight: 1.6,
       }}
     >

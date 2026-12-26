@@ -64,7 +64,7 @@ export const COMMIT_PAUSE_MS = 10_000
 const UNDO_LIMIT = 100
 
 /** Every cell's classes; the rest are appended as plain strings (thousands of cells per frame). */
-const CELL_CLASS = 'absolute top-0 h-full truncate border-b border-r border-subtle px-1.5 text-[13px] leading-[25px]'
+const CELL_CLASS = 'absolute top-0 h-full truncate border-b border-r border-subtle px-1.5 text-[0.8125rem] leading-[1.5625rem]'
 
 interface SheetRowProps {
   row: number
@@ -146,7 +146,7 @@ const SheetRow = React.memo(function SheetRow({
       <div
         role="rowheader"
         className={cn(
-          'sticky left-0 z-[1] h-full border-b border-r border-subtle bg-sunken text-center text-[11px] leading-[25px] text-tertiary',
+          'sticky left-0 z-[1] h-full border-b border-r border-subtle bg-sunken text-center text-[0.6875rem] leading-[1.5625rem] text-tertiary',
           selStart >= 0 && 'text-foreground font-medium',
         )}
         style={{ width: ROW_HEADER_WIDTH }}
@@ -600,7 +600,7 @@ export function SheetGrid({
       {/* In a narrow panel the tools take a line of their own: the formula bar keeps room to type in */}
       <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-1 border-b border-subtle px-2 py-1">
         <div className="flex min-w-52 flex-1 items-center gap-1">
-          <span className="w-14 shrink-0 font-mono text-[12px] text-secondary" aria-label={t('sheet.activeCell')} data-sheet-active-cell="">
+          <span className="w-14 shrink-0 font-mono text-[0.75rem] text-secondary" aria-label={t('sheet.activeCell')} data-sheet-active-cell="">
             {rangeKey(selection)}
           </span>
           <span aria-hidden className="text-tertiary italic">
@@ -609,7 +609,7 @@ export function SheetGrid({
           <input
             aria-label={t('sheet.formulaBar')}
             data-sheet-formula-bar=""
-            className="h-7 min-w-0 flex-1 rounded-sm border border-subtle bg-transparent px-2 font-mono text-[12px] outline-none focus:border-accent"
+            className="h-7 min-w-0 flex-1 rounded-sm border border-subtle bg-transparent px-2 font-mono text-[0.75rem] outline-none focus:border-accent"
             value={editing ? editing.text : cellInputText(activeCell)}
             readOnly={readOnly}
             onFocus={() => {
@@ -624,7 +624,7 @@ export function SheetGrid({
             <>
               <select
                 aria-label={t('sheet.numberFormat')}
-                className="h-7 rounded-sm border border-subtle bg-transparent px-1 text-[12px]"
+                className="h-7 rounded-sm border border-subtle bg-transparent px-1 text-[0.75rem]"
                 value={activeFormat === 'currency' ? activeCurrency : activeFormat}
                 onChange={(e) => {
                   const isCurrency = currencies.includes(e.target.value)
@@ -687,7 +687,7 @@ export function SheetGrid({
                 role="columnheader"
                 aria-colindex={col + 2}
                 className={cn(
-                  'flex-none cursor-pointer select-none border-b border-r border-subtle bg-sunken text-center text-[11px] leading-[25px] text-tertiary hover:text-foreground',
+                  'flex-none cursor-pointer select-none border-b border-r border-subtle bg-sunken text-center text-[0.6875rem] leading-[1.5625rem] text-tertiary hover:text-foreground',
                   col >= selection.start.col && col <= selection.end.col && 'text-foreground font-medium',
                 )}
                 style={{ width: colWidth(col) }}
@@ -711,7 +711,7 @@ export function SheetGrid({
               autoFocus
               aria-label={t('sheet.editCell', { cell: focusKey })}
               data-sheet-cell-editor=""
-              className="absolute z-[4] rounded-none border-2 border-accent bg-background px-1 font-mono text-[13px] outline-none"
+              className="absolute z-[4] rounded-none border-2 border-accent bg-background px-1 font-mono text-[0.8125rem] outline-none"
               style={editorStyle}
               value={editing.text}
               onChange={(e) => setEditing({ text: e.target.value, in: 'cell' })}
@@ -737,7 +737,7 @@ export function SheetGrid({
             role="tab"
             aria-selected={i === activeIndex}
             className={cn(
-              'h-6 rounded-sm px-2.5 text-[12px] text-secondary hover:bg-fill-hover',
+              'h-6 rounded-sm px-2.5 text-[0.75rem] text-secondary hover:bg-fill-hover',
               i === activeIndex && 'bg-background text-foreground shadow-minimal',
             )}
             onClick={() => {

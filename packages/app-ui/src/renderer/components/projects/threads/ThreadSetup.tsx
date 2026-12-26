@@ -43,7 +43,7 @@ export function ThreadSetupLine({ thread, onAction, className = 'px-3 pb-2' }: {
       {setup.output && (
         <details>
           <summary className="cursor-pointer text-tertiary">{t('threads.card.setupOutput')}</summary>
-          <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-fill-hover p-2 font-mono text-[11px]">{setup.output.slice(-4000)}</pre>
+          <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-fill-hover p-2 font-mono text-[0.6875rem]">{setup.output.slice(-4000)}</pre>
         </details>
       )}
       <div className="flex gap-2">

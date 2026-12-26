@@ -9,7 +9,7 @@ import {
 } from '../ui/StyledDropdown'
 import { HTML_PREVIEW_BUTTONS, uiPreviewName, type HtmlPreviewFile } from './ui-preview-files'
 
-const BUTTON = 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[8px] text-[13px] text-foreground/70 bg-foreground/[0.04] hover:bg-foreground/[0.08] hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+const BUTTON = 'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-[8px] text-[0.8125rem] text-foreground/70 bg-foreground/[0.04] hover:bg-foreground/[0.08] hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 /**
  * The Preview buttons under a finished turn (MSH-03, ART-05 #238): one per page the turn wrote or

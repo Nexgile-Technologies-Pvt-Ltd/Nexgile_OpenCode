@@ -451,7 +451,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
             autoFocus
             aria-label={t('whiteboard.editText')}
             data-wb-editor=""
-            className="h-full w-full resize-none bg-transparent p-2.5 text-[15px] leading-snug outline-none"
+            className="h-full w-full resize-none bg-transparent p-2.5 text-[0.9375rem] leading-snug outline-none"
             style={{ color: palette.text }}
             defaultValue={node.text}
             onPointerDown={(e) => e.stopPropagation()}
@@ -473,7 +473,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
           <div
             className={cn(
               'pointer-events-none h-full w-full overflow-hidden whitespace-pre-wrap break-words leading-snug',
-              frame ? 'px-3 py-2 text-[16px] font-semibold' : node.kind === 'shape' ? 'flex items-center justify-center p-2.5 text-center text-[15px]' : node.kind === 'text' ? 'p-2.5 text-[18px]' : 'p-2.5 text-[15px]',
+              frame ? 'px-3 py-2 text-[1rem] font-semibold' : node.kind === 'shape' ? 'flex items-center justify-center p-2.5 text-center text-[0.9375rem]' : node.kind === 'text' ? 'p-2.5 text-[1.125rem]' : 'p-2.5 text-[0.9375rem]',
             )}
           >
             {node.text}
@@ -523,10 +523,10 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
       data-whiteboard=""
     >
       <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 border-b border-subtle bg-background px-2">
-        <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent" data-wb-beta="">
+        <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[0.6875rem] font-medium text-accent" data-wb-beta="">
           {t('whiteboard.beta')}
         </span>
-        <span className="hidden truncate text-[12px] text-tertiary sm:inline">{t('whiteboard.betaNotice')}</span>
+        <span className="hidden truncate text-[0.75rem] text-tertiary sm:inline">{t('whiteboard.betaNotice')}</span>
         <span className="flex-1" />
         {!readOnly && (
           <>
@@ -553,22 +553,22 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
           </>
         )}
         <TurnIconButton aria-label={t('whiteboard.zoomOut')} tooltip icon={<Minus />} onClick={() => zoomAt(1 / 1.25)} />
-        <span className="w-10 text-center text-[11px] tabular-nums text-tertiary">{Math.round(view.scale * 100)}%</span>
+        <span className="w-10 text-center text-[0.6875rem] tabular-nums text-tertiary">{Math.round(view.scale * 100)}%</span>
         <TurnIconButton aria-label={t('whiteboard.zoomIn')} tooltip icon={<Plus />} onClick={() => zoomAt(1.25)} />
         <TurnIconButton aria-label={t('whiteboard.zoomToFit')} tooltip icon={<Maximize />} onClick={fitAgain} />
         {offers('png') && <TurnIconButton aria-label={t('whiteboard.exportPng')} tooltip icon={<Download />} onClick={() => void exportBoard('png')} />}
         {offers('svg') && (
-          <button type="button" className="h-6 rounded-sm px-1.5 text-[11px] text-secondary hover:bg-fill-hover" onClick={() => void exportBoard('svg')}>
+          <button type="button" className="h-6 rounded-sm px-1.5 text-[0.6875rem] text-secondary hover:bg-fill-hover" onClick={() => void exportBoard('svg')}>
             {t('whiteboard.exportSvg')}
           </button>
         )}
         {onExportPdf && offers('pdf') && (
-          <button type="button" className="h-6 rounded-sm px-1.5 text-[11px] text-secondary hover:bg-fill-hover" onClick={() => void exportBoard('pdf')}>
+          <button type="button" className="h-6 rounded-sm px-1.5 text-[0.6875rem] text-secondary hover:bg-fill-hover" onClick={() => void exportBoard('pdf')}>
             {t('whiteboard.exportPdf')}
           </button>
         )}
         {exportError && (
-          <span role="alert" className="max-w-64 truncate text-[11px] text-destructive" title={exportError} data-testid="whiteboard-export-error">
+          <span role="alert" className="max-w-64 truncate text-[0.6875rem] text-destructive" title={exportError} data-testid="whiteboard-export-error">
             {exportError}
           </span>
         )}

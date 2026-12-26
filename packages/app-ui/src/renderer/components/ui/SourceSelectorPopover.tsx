@@ -37,7 +37,7 @@ export function SourceSelectorPopover({
             onOpenChange(false)
             onBrowseConnectors()
           }}
-          className="flex w-full cursor-pointer select-none items-center gap-3 rounded-[6px] px-3 py-2 text-left text-[13px] text-secondary hover:bg-foreground/5 hover:text-foreground"
+          className="flex w-full cursor-pointer select-none items-center gap-3 rounded-[6px] px-3 py-2 text-left text-[0.8125rem] text-secondary hover:bg-foreground/5 hover:text-foreground"
         >
           <Store className="h-4 w-4 shrink-0" aria-hidden />
           {t('chat.browseConnectors')}
@@ -66,7 +66,7 @@ export function SourceSelectorPopover({
         <div
           data-tutorial={index === 0 ? 'source-dropdown-item-first' : undefined}
           className={cn(
-            'flex cursor-pointer select-none items-center gap-3 rounded-[6px] px-3 py-2 text-[13px]',
+            'flex cursor-pointer select-none items-center gap-3 rounded-[6px] px-3 py-2 text-[0.8125rem]',
             state.highlighted && 'bg-foreground/5',
             state.selected && 'bg-foreground/3',
           )}

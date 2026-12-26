@@ -554,7 +554,7 @@ function FilterMenu({
         <button type="button" className={toolbarButton} data-testid="artifacts-gallery-filter" aria-label={active ? t('artifacts.gallery.filterCount', { count: active }) : t('artifacts.gallery.filter')}>
           <ListFilter aria-hidden className="size-3.5" />
           <span className="@max-mobile/shell:sr-only">{t('artifacts.gallery.filter')}</span>
-          {active > 0 && <span className="rounded-full bg-accent-solid px-1.5 text-[11px] tabular-nums text-on-accent">{active}</span>}
+          {active > 0 && <span className="rounded-full bg-accent-solid px-1.5 text-[0.6875rem] tabular-nums text-on-accent">{active}</span>}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
@@ -674,7 +674,7 @@ function NewArtifactMenu({ types, onStart, label }: { types: readonly MakeNewTyp
             <DropdownMenuItem key={type} onSelect={() => onStart(type)} data-testid={`artifacts-gallery-new-${type}`}>
               <Icon aria-hidden />
               {t(`artifacts.makeNew.tile.${type}`)}
-              {ARTIFACT_BETA_TYPES.includes(type) && <span className="ml-auto text-[11px] text-tertiary">{t('artifacts.gallery.beta')}</span>}
+              {ARTIFACT_BETA_TYPES.includes(type) && <span className="ml-auto text-[0.6875rem] text-tertiary">{t('artifacts.gallery.beta')}</span>}
             </DropdownMenuItem>
           )
         })}

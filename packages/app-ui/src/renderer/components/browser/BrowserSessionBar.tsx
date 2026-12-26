@@ -187,7 +187,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
       data-paused={paused ? 'true' : undefined}
       className={cn(
         // In a narrow panel the buttons wrap under the status rather than squeezing it out
-        'flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-subtle px-3 py-1 text-[13px]',
+        'flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-subtle px-3 py-1 text-[0.8125rem]',
         driver === 'agent' && 'bg-accent-tint',
         driver === 'waiting' && 'bg-info-tint',
         driver === 'user' && 'bg-success-tint',
@@ -203,7 +203,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
             const next = sessions.find(s => s.key === e.target.value)
             if (next) onSelect(next)
           }}
-          className="h-7 max-w-[45%] shrink-0 truncate rounded-md border border-subtle bg-background px-1.5 text-[13px] text-foreground"
+          className="h-7 max-w-[45%] shrink-0 truncate rounded-md border border-subtle bg-background px-1.5 text-[0.8125rem] text-foreground"
         >
           {sessions.map(session => (
             <option key={session.key} value={session.key}>{label(session)}</option>
@@ -214,7 +214,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
       )}
 
       {isTask && info?.anySite && (
-        <span title={t('browser.sessions.anySiteHint')} data-any-site="true" className="shrink-0 rounded bg-info-tint px-1.5 py-0.5 text-[12px] text-info">
+        <span title={t('browser.sessions.anySiteHint')} data-any-site="true" className="shrink-0 rounded bg-info-tint px-1.5 py-0.5 text-[0.75rem] text-info">
           {t('browser.sessions.anySite')}
         </span>
       )}
@@ -224,7 +224,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
           title={t('browser.sessions.mockedHint', {
             what: [...mocked.routes, ...(mocked.offline ? [t('browser.sessions.mockedOffline')] : [])].join('; '),
           })}
-          className="shrink-0 rounded bg-info-tint px-1.5 py-0.5 text-[12px] text-info"
+          className="shrink-0 rounded bg-info-tint px-1.5 py-0.5 text-[0.75rem] text-info"
         >
           {t('browser.sessions.mocked')}
         </span>
@@ -234,7 +234,7 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
         <span
           data-browser-device={info.device}
           title={t(`browser.sessions.device.${info.device}Hint`)}
-          className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[12px] text-secondary"
+          className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[0.75rem] text-secondary"
         >
           {t(`browser.sessions.device.${info.device}`)}
         </span>
@@ -243,13 +243,13 @@ export function BrowserSessionBar({ sessions, current, infos, waitingForUser, on
         <span
           data-browser-media=""
           title={t('browser.sessions.mediaHint', { what: describeBrowserMediaState(info.media) })}
-          className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[12px] text-secondary"
+          className="shrink-0 rounded bg-fill-hover px-1.5 py-0.5 text-[0.75rem] text-secondary"
         >
           {info.media.colorScheme === 'dark' ? t('browser.sessions.mediaDark') : info.media.colorScheme === 'light' ? t('browser.sessions.mediaLight') : t('browser.sessions.media')}
         </span>
       )}
       {info?.offline && (
-        <span data-browser-offline="" title={t('browser.sessions.offlineHint')} className="shrink-0 rounded bg-info-tint px-1.5 py-0.5 text-[12px] text-info">
+        <span data-browser-offline="" title={t('browser.sessions.offlineHint')} className="shrink-0 rounded bg-info-tint px-1.5 py-0.5 text-[0.75rem] text-info">
           {t('browser.sessions.offline')}
         </span>
       )}

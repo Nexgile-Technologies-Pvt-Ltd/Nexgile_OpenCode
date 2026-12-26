@@ -336,7 +336,7 @@ html {
 }
 
 .web-error-reference code {
-  font-size: 12px;
+  font-size: 0.75rem;
 }
 
 /* Change only the starting transform. Sonner still owns stacking, swipes and dismissal. */

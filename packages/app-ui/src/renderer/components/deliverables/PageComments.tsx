@@ -112,7 +112,7 @@ export function PageCommentControls({ filePath, active, disabled, onToggle, onSe
         onClick={onToggle}
         title={t('deliverables.comments.toggleTitle')}
         className={cn(
-          'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg pl-3 pr-2.5 text-[13px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0',
+          'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg pl-3 pr-2.5 text-[0.8125rem] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:size-4 [&_svg]:shrink-0',
           active ? on : off,
         )}
         data-testid="page-comments-toggle"
@@ -120,7 +120,7 @@ export function PageCommentControls({ filePath, active, disabled, onToggle, onSe
         <MessageCircle aria-hidden />
         {t('artifacts.browser.comment')}
         {held.length > 0 && (
-          <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent-solid px-[5px] text-[11px] font-semibold leading-none text-on-accent tabular-nums" data-testid="page-comments-count">
+          <span className="grid h-[1.125rem] min-w-[18px] place-items-center rounded-full bg-accent-solid px-[5px] text-[0.6875rem] font-semibold leading-none text-on-accent tabular-nums" data-testid="page-comments-count">
             {held.length}
           </span>
         )}
@@ -248,7 +248,7 @@ export function PageCommentCapture({ frameRef, boundsRef, active, filePath, onSe
       {!picked && (
         <div
           role="status"
-          className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full bg-foreground px-3.5 py-1.5 text-[12.5px] font-medium text-background shadow-modal-small"
+          className="pointer-events-none absolute left-1/2 top-3 z-30 -translate-x-1/2 rounded-full bg-foreground px-3.5 py-1.5 text-[0.78125rem] font-medium text-background shadow-modal-small"
           data-testid="page-comments-tip"
         >
           {t('deliverables.comments.tip')}

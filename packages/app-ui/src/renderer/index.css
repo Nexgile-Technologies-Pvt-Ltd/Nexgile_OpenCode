@@ -678,7 +678,7 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   [data-layout="settings-row"] [data-slot="input"],
   [data-layout="settings-row"] [data-slot="textarea"] {
     min-height: 44px;
-    font-size: 16px;
+    font-size: 1rem;
   }
 
   /* Hover-reveal opt-in for touch.

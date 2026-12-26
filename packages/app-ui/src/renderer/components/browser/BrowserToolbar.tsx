@@ -37,7 +37,7 @@ export function BrowserToolbar({
     return (
       <div data-browser-address="" className="flex h-auto shrink-0 items-center gap-2 border-b border-border bg-background/80 px-3 py-1.5">
         <Globe className="size-3.5 shrink-0 text-tertiary" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate text-[13px] leading-[30px] text-foreground/70" title={url}>{url}</span>
+        <span className="min-w-0 flex-1 truncate text-[0.8125rem] leading-[1.875rem] text-foreground/70" title={url}>{url}</span>
       </div>
     )
   }

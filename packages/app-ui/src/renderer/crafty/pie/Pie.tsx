@@ -133,7 +133,7 @@ export function PieView({ ring, items, active, aim, drawn, hub, exit, listboxId,
                 </span>
                 {hub.secondary && (
                   <span className="flex items-center gap-1 text-caption leading-tight text-tertiary">
-                    {hub.busy && <Spinner className="shrink-0 text-[9px]" />}
+                    {hub.busy && <Spinner className="shrink-0 text-[0.5625rem]" />}
                     <span className="line-clamp-3">{hub.secondary}</span>
                   </span>
                 )}

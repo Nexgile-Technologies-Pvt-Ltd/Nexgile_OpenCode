@@ -143,7 +143,7 @@ export function ComposerModeChip({ permissionMode, onPermissionModeChange, sessi
             <span className={SLASH_ICON_TILE}><Eye className="size-4" aria-hidden /></span>
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="text-label font-medium text-foreground">{t('supervised.label')}</span>
-              <span className="mt-px text-[12px] leading-4 text-tertiary">{t('supervised.description')}</span>
+              <span className="mt-px text-[0.75rem] leading-4 text-tertiary">{t('supervised.description')}</span>
             </span>
             <Switch
               checked={supervised}

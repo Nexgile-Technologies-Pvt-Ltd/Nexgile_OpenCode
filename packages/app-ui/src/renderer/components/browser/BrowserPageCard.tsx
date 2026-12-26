@@ -118,7 +118,7 @@ export function BrowserPageCard(props: BrowserPageCardProps) {
       role="region"
       aria-label={label}
       data-browser-page-card={card.type}
-      className="flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto border-b border-subtle bg-background-elevated px-3 py-2.5 text-[13px] shadow-elev-1"
+      className="flex max-h-[60%] shrink-0 flex-col gap-2 overflow-y-auto border-b border-subtle bg-background-elevated px-3 py-2.5 text-[0.8125rem] shadow-elev-1"
     >
       {card.type === 'dialog' && <DialogCard key={card.id} {...props} card={card} />}
       {card.type === 'print' && <PrintCard key={card.id} {...props} card={card} />}
@@ -506,7 +506,7 @@ function SelectPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v
           const selected = card.multiple ? chosen.includes(option.value) : option.value === card.value
           return (
             <React.Fragment key={`${option.value}-${index}`}>
-              {header && <li role="presentation" className="px-2 pt-1.5 text-[12px] font-medium text-tertiary">{header}</li>}
+              {header && <li role="presentation" className="px-2 pt-1.5 text-[0.75rem] font-medium text-tertiary">{header}</li>}
               <li
                 role="option"
                 aria-selected={selected}
@@ -621,8 +621,8 @@ function CalendarPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: 
       <table ref={gridRef} role="grid" onKeyDown={onGridKey} className="w-full table-fixed border-collapse text-center" data-calendar="">
         <thead>
           <tr>
-            {week && <th className="py-0.5 text-[11px] font-normal text-tertiary">{t('browser.pageCard.weekShort')}</th>}
-            {Array.from({ length: 7 }, (_, i) => <th key={i} className="py-0.5 text-[11px] font-normal text-tertiary">{names.weekday((i + FIRST_DAY) % 7)}</th>)}
+            {week && <th className="py-0.5 text-[0.6875rem] font-normal text-tertiary">{t('browser.pageCard.weekShort')}</th>}
+            {Array.from({ length: 7 }, (_, i) => <th key={i} className="py-0.5 text-[0.6875rem] font-normal text-tertiary">{names.weekday((i + FIRST_DAY) % 7)}</th>)}
           </tr>
         </thead>
         <tbody>
@@ -632,7 +632,7 @@ function CalendarPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: 
             const rowSelected = week && parseWeek(card.value)?.week === rowWeek.week && parseWeek(card.value)?.year === rowWeek.year
             return (
               <tr key={row} className={cn(rowSelected && 'bg-fill-selected')}>
-                {week && <td role="rowheader" className="text-[11px] text-tertiary">{rowWeek.week}</td>}
+                {week && <td role="rowheader" className="text-[0.6875rem] text-tertiary">{rowWeek.week}</td>}
                 {days.map(date => {
                   const outside = date.month !== shown.month
                   const ok = allowed(date)
@@ -649,7 +649,7 @@ function CalendarPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: 
                         tabIndex={sameDate(date, first) ? 0 : -1}
                         onClick={() => pick(date)}
                         className={cn(
-                          'h-7 w-full rounded text-[12px] outline-none focus-visible:ring-1 focus-visible:ring-accent-solid hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled',
+                          'h-7 w-full rounded text-[0.75rem] outline-none focus-visible:ring-1 focus-visible:ring-accent-solid hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled',
                           outside ? 'text-tertiary' : 'text-foreground',
                           sameDate(date, now) && 'font-semibold underline',
                           selected && 'bg-accent-solid text-on-accent hover:bg-accent-solid',
@@ -726,7 +726,7 @@ function MonthPicker({ card, onSet }: { card: BrowserFieldPickerCard; onSet: (v:
               data-month={formatMonth(at)}
               tabIndex={first?.month === at.month ? 0 : -1}
               onClick={() => onSet(formatMonth(at))}
-              className={cn('h-8 rounded text-[12px] text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled', selected && 'bg-accent-solid text-on-accent hover:bg-accent-solid')}
+              className={cn('h-8 rounded text-[0.75rem] text-foreground outline-none focus-visible:ring-1 focus-visible:ring-accent-solid hover:bg-fill-hover disabled:pointer-events-none disabled:text-disabled', selected && 'bg-accent-solid text-on-accent hover:bg-accent-solid')}
             >
               {names.short(i + 1)}
             </button>

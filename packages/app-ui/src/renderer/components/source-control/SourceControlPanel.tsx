@@ -237,7 +237,7 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
       {/* Header */}
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-subtle pl-3 pr-2">
         <GitBranch className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate text-[14px] font-medium">
+        <span className="min-w-0 flex-1 truncate text-[0.875rem] font-medium">
           {t('sourceControl.title')}
           {changeCount > 0 && <span className="ml-1.5 tabular-nums text-tertiary">{changeCount}</span>}
         </span>
@@ -693,7 +693,7 @@ function ChangeGroup({ title, changes, repoRoot, onOpen, groupActions, rowAction
         >
           {collapsed ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
           <span className="truncate">{title}</span>
-          <span className="ml-1 rounded-full bg-fill-hover px-1.5 text-[11px] tabular-nums text-tertiary">{changes.length}</span>
+          <span className="ml-1 rounded-full bg-fill-hover px-1.5 text-[0.6875rem] tabular-nums text-tertiary">{changes.length}</span>
         </button>
         <div className="flex items-center opacity-0 transition-opacity duration-micro focus-within:opacity-100 group-hover/header:opacity-100">
           {groupActions}
@@ -723,7 +723,7 @@ function ChangeGroup({ title, changes, repoRoot, onOpen, groupActions, rowAction
                   {rowActions(change)}
                 </div>
                 <span
-                  className={cn('w-4 shrink-0 text-center font-mono text-[11px] font-semibold', STATUS_COLOR[change.status])}
+                  className={cn('w-4 shrink-0 text-center font-mono text-[0.6875rem] font-semibold', STATUS_COLOR[change.status])}
                   title={t(`sourceControl.status.${change.status}`)}
                 >
                   {STATUS_LETTER[change.status]}

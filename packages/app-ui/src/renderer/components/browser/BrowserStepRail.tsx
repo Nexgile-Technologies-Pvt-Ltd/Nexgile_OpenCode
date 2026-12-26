@@ -64,12 +64,12 @@ export function BrowserStepRail({ steps, onOpenArtifact, onClose }: BrowserStepR
     <aside
       data-browser-steps=""
       aria-label={t('browser.steps.title')}
-      className="flex w-[260px] shrink-0 flex-col border-l border-subtle bg-background text-[13px] @max-[559px]/browserdock:h-2/5 @max-[559px]/browserdock:w-full @max-[559px]/browserdock:border-l-0 @max-[559px]/browserdock:border-t"
+      className="flex w-[260px] shrink-0 flex-col border-l border-subtle bg-background text-[0.8125rem] @max-[559px]/browserdock:h-2/5 @max-[559px]/browserdock:w-full @max-[559px]/browserdock:border-l-0 @max-[559px]/browserdock:border-t"
     >
       <div className="flex h-9 shrink-0 items-center gap-1 border-b border-subtle pl-3 pr-1">
         <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium text-foreground">
           {t('browser.steps.title')}
-          {steps.length > 0 && <span className="rounded bg-fill-hover px-1.5 text-[11px] text-secondary">{steps.length}</span>}
+          {steps.length > 0 && <span className="rounded bg-fill-hover px-1.5 text-[0.6875rem] text-secondary">{steps.length}</span>}
         </span>
         <button
           type="button"
@@ -83,11 +83,11 @@ export function BrowserStepRail({ steps, onOpenArtifact, onClose }: BrowserStepR
       </div>
 
       {steps.length === 0 ? (
-        <p className="pane-empty px-3 py-2 text-[12px] text-secondary">{t('browser.steps.empty')}</p>
+        <p className="pane-empty px-3 py-2 text-[0.75rem] text-secondary">{t('browser.steps.empty')}</p>
       ) : (
         <ol ref={list} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto px-2 py-1.5">
           {dropped > 0 && (
-            <li data-steps-dropped="" className="px-1.5 pb-1.5 text-[12px] text-secondary">
+            <li data-steps-dropped="" className="px-1.5 pb-1.5 text-[0.75rem] text-secondary">
               {t('browser.steps.dropped', { count: dropped, kept: BROWSER_STEPS_KEPT })}
             </li>
           )}
@@ -112,7 +112,7 @@ function StepItem({ step, onOpenArtifact }: { step: BrowserStep; onOpenArtifact:
       aria-label={`${step.index}. ${step.label}`}
       className="flex gap-1.5 rounded-md px-1 py-1.5"
     >
-      <span className="w-5 shrink-0 pt-px text-right font-mono text-[11px] text-tertiary" aria-hidden="true">
+      <span className="w-5 shrink-0 pt-px text-right font-mono text-[0.6875rem] text-tertiary" aria-hidden="true">
         {step.status === 'note' ? '' : step.index}
       </span>
       <span role="img" aria-label={t(`browser.steps.status.${step.status}`)} title={t(`browser.steps.status.${step.status}`)} className="shrink-0 pt-px">
@@ -120,9 +120,9 @@ function StepItem({ step, onOpenArtifact }: { step: BrowserStep; onOpenArtifact:
       </span>
       <div className="min-w-0 flex-1">
         <div className={cn('break-words', step.status === 'note' ? 'text-secondary' : 'text-foreground')}>{step.label}</div>
-        {meta.length > 0 && <div className="truncate text-[11px] text-tertiary" title={step.url}>{meta.join(' · ')}</div>}
+        {meta.length > 0 && <div className="truncate text-[0.6875rem] text-tertiary" title={step.url}>{meta.join(' · ')}</div>}
         {step.summary && (
-          <div className={cn('break-words text-[12px]', step.status === 'error' ? 'text-destructive' : 'text-secondary')}>{step.summary}</div>
+          <div className={cn('break-words text-[0.75rem]', step.status === 'error' ? 'text-destructive' : 'text-secondary')}>{step.summary}</div>
         )}
         {step.thumbnail && (
           <img
@@ -138,7 +138,7 @@ function StepItem({ step, onOpenArtifact }: { step: BrowserStep; onOpenArtifact:
             type="button"
             title={step.artifact.path}
             onClick={() => onOpenArtifact(step.artifact!.path)}
-            className="mt-1 flex h-6 items-center gap-1 rounded px-1 text-[12px] text-accent hover:bg-fill-hover"
+            className="mt-1 flex h-6 items-center gap-1 rounded px-1 text-[0.75rem] text-accent hover:bg-fill-hover"
           >
             <ExternalLink className="size-3.5" aria-hidden="true" />
             {t(`browser.steps.open.${step.artifact.kind}`)}

@@ -100,15 +100,15 @@ function OfficeFileCard({ path }: { path: string }) {
       <div className="flex items-center gap-2 px-2.5 py-2">
         <Icon className={cn('size-4 shrink-0', tint)} aria-hidden />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[13px] font-medium text-foreground" title={path}>{fileName(path)}</div>
-          <div className="truncate text-[11px] text-foreground/65" data-testid="office-file-meta">
+          <div className="truncate text-[0.8125rem] font-medium text-foreground" title={path}>{fileName(path)}</div>
+          <div className="truncate text-[0.6875rem] text-foreground/65" data-testid="office-file-meta">
             {preview.status === 'ready' ? `${label} · ${formatFileSize(preview.size)}` : label}
           </div>
         </div>
         <button
           type="button"
           onClick={open}
-          className="h-6 shrink-0 rounded-[6px] px-2 text-[12px] text-foreground/70 bg-foreground/[0.05] hover:bg-foreground/[0.09] hover:text-foreground transition-colors cursor-pointer"
+          className="h-6 shrink-0 rounded-[6px] px-2 text-[0.75rem] text-foreground/70 bg-foreground/[0.05] hover:bg-foreground/[0.09] hover:text-foreground transition-colors cursor-pointer"
         >
           {t('chat.officeFiles.openShort')}
         </button>

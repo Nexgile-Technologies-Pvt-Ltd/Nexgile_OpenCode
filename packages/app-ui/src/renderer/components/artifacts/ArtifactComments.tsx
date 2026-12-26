@@ -80,7 +80,7 @@ function Avatar({ name, className }: { name?: string; className?: string }) {
   return (
     <span
       aria-hidden
-      className={cn('grid size-6 shrink-0 place-items-center rounded-full bg-accent-solid text-[12px] font-semibold leading-none text-on-accent', className)}
+      className={cn('grid size-6 shrink-0 place-items-center rounded-full bg-accent-solid text-[0.75rem] font-semibold leading-none text-on-accent', className)}
     >
       {initial}
     </span>
@@ -157,7 +157,7 @@ export function CommentSplit({ active, count, listOpen, disabled, label = true, 
   const name = count > 0 ? t('artifacts.comments.toggleCount', { count }) : t('artifacts.browser.comment')
   const on = 'bg-accent-tint text-accent hover:bg-accent-tint'
   const off = 'text-foreground hover:bg-fill-hover active:bg-fill-pressed'
-  const part = 'titlebar-no-drag inline-flex h-8 items-center gap-1.5 text-[13px] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:shrink-0'
+  const part = 'titlebar-no-drag inline-flex h-8 items-center gap-1.5 text-[0.8125rem] font-medium whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45 [&_svg]:shrink-0'
   return (
     <span className="titlebar-no-drag inline-flex shrink-0 items-stretch" data-testid={`${ids.toggle}-split`}>
       <button
@@ -174,7 +174,7 @@ export function CommentSplit({ active, count, listOpen, disabled, label = true, 
         {label && (crowded ? <span className={crowded.label}>{t('artifacts.browser.comment')}</span> : t('artifacts.browser.comment'))}
         {count > 0 && (
           <span
-            className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent-solid px-[5px] text-[11px] font-semibold leading-none text-on-accent tabular-nums"
+            className="grid h-[1.125rem] min-w-[18px] place-items-center rounded-full bg-accent-solid px-[5px] text-[0.6875rem] font-semibold leading-none text-on-accent tabular-nums"
             data-testid={ids.count}
           >
             {count}
@@ -244,7 +244,7 @@ export function ArtifactCommentPins({ artifact, shown, contentRef, focused, onFo
             key={row.comment.id}
             type="button"
             className={cn(
-              'pointer-events-auto absolute flex h-[22px] min-w-[22px] -translate-y-full items-center justify-center rounded-[11px_11px_11px_3px] border-2 px-1 text-[11px] font-semibold leading-none tabular-nums shadow-elev-2 transition-transform hover:scale-[1.15] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'pointer-events-auto absolute flex h-[1.375rem] min-w-[22px] -translate-y-full items-center justify-center rounded-[11px_11px_11px_3px] border-2 px-1 text-[0.6875rem] font-semibold leading-none tabular-nums shadow-elev-2 transition-transform hover:scale-[1.15] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               pinColours(row.status, true),
               focused === row.comment.id && 'scale-[1.15]',
             )}
@@ -620,7 +620,7 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
         <div
           role="dialog"
           aria-label={t('artifacts.comments.pin', { n: focusedRow.number, status: t(commentStatusLabel(focusedRow).key, commentStatusLabel(focusedRow).values) })}
-          className="absolute z-40 rounded-2xl border border-foreground/[0.13] bg-background p-1 text-[14px] text-foreground shadow-modal-small"
+          className="absolute z-40 rounded-2xl border border-foreground/[0.13] bg-background p-1 text-[0.875rem] text-foreground shadow-modal-small"
           style={{ top: cardPlace.top, left: cardPlace.left, width: `min(${COMPOSER_WIDTH}px, calc(100% - 16px))` }}
           data-testid="artifact-comment-card"
           data-comment-id={focusedRow.comment.id}
@@ -707,7 +707,7 @@ export function CommentComposerCard({ top, left, text, onText, busy, on, targetK
     <form
       role="dialog"
       aria-label={t('artifacts.comments.composerLabel')}
-      className="absolute z-40 rounded-2xl border border-foreground/[0.13] bg-background p-3 text-[14px] text-foreground shadow-modal-small"
+      className="absolute z-40 rounded-2xl border border-foreground/[0.13] bg-background p-3 text-[0.875rem] text-foreground shadow-modal-small"
       style={{ top, left, width: `min(${COMPOSER_WIDTH}px, calc(100% - 16px))` }}
       onSubmit={(e) => { e.preventDefault(); if (ready) onSend() }}
       onMouseDown={(e) => { if ((e.target as HTMLElement).tagName !== 'TEXTAREA') e.preventDefault() }}
@@ -734,10 +734,10 @@ export function CommentComposerCard({ top, left, text, onText, busy, on, targetK
             }}
             placeholder={t('artifacts.comments.placeholder')}
             aria-label={t('artifacts.comments.input')}
-            className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[14px] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-accent focus:bg-background"
+            className="block max-h-40 min-h-9 w-full resize-none rounded-xl border border-transparent bg-foreground/[0.05] px-3 py-2 text-[0.875rem] leading-[1.4] text-foreground outline-none transition-colors placeholder:text-tertiary focus:border-accent focus:bg-background"
             data-testid="artifact-comment-input"
           />
-          <div className="mx-0.5 mt-1.5 truncate text-[12px] text-tertiary" data-testid="artifact-comment-on">
+          <div className="mx-0.5 mt-1.5 truncate text-[0.75rem] text-tertiary" data-testid="artifact-comment-on">
             {on}
           </div>
         </div>
@@ -769,7 +769,7 @@ export function CommentComposerCard({ top, left, text, onText, busy, on, targetK
 
 /** A quiet text button of the comment cards (Cancel, Add to the review) */
 const GHOST =
-  'inline-flex h-[30px] shrink-0 items-center rounded-lg px-3 text-[13px] font-medium whitespace-nowrap text-secondary transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45'
+  'inline-flex h-[1.875rem] shrink-0 items-center rounded-lg px-3 text-[0.8125rem] font-medium whitespace-nowrap text-secondary transition-colors hover:bg-fill-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-45'
 
 /** A 28px icon button of All comments (Watch, Filter, Close, and a comment's own tools) */
 const ICON =
@@ -845,15 +845,15 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
     <aside
       aria-label={t('artifacts.comments.title')}
       // The page area's full height, 12px in from its edges, as the Coding Agent's
-      className="absolute bottom-3 right-3 top-3 z-30 flex min-h-0 w-[340px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-foreground/[0.13] bg-background text-[14px] text-foreground shadow-modal-small"
+      className="absolute bottom-3 right-3 top-3 z-30 flex min-h-0 w-[340px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-foreground/[0.13] bg-background text-[0.875rem] text-foreground shadow-modal-small"
       data-testid="artifact-comments-list"
     >
       <div className="flex shrink-0 items-center gap-0.5 pb-1.5 pl-[18px] pr-2.5 pt-3">
-        <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold leading-tight">{t('artifacts.comments.title')}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-[0.9375rem] font-semibold leading-tight">{t('artifacts.comments.title')}</h2>
         {!readOnly && (
           <button
             type="button"
-            className={cn(GHOST, 'h-7 gap-1 px-2 text-[12px] [&_svg]:size-3.5', artifact.watched && 'text-accent hover:text-accent')}
+            className={cn(GHOST, 'h-7 gap-1 px-2 text-[0.75rem] [&_svg]:size-3.5', artifact.watched && 'text-accent hover:text-accent')}
             aria-pressed={Boolean(artifact.watched)}
             title={t('artifacts.watch.description')}
             onClick={() => void watch()}
@@ -888,12 +888,12 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
           <X aria-hidden />
         </button>
       </div>
-      {!readOnly && <p className="shrink-0 px-[18px] pb-2.5 text-[12.5px] leading-[1.45] text-tertiary">{t('artifacts.comments.hint')}</p>}
+      {!readOnly && <p className="shrink-0 px-[18px] pb-2.5 text-[0.78125rem] leading-[1.45] text-tertiary">{t('artifacts.comments.hint')}</p>}
       {held > 0 && !readOnly && (
         <div className="shrink-0 px-3.5 pb-1.5">
           <button
             type="button"
-            className="inline-flex h-[30px] w-full items-center justify-center gap-1.5 rounded-lg bg-accent-solid px-3 text-[13px] font-semibold text-on-accent transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45"
+            className="inline-flex h-[1.875rem] w-full items-center justify-center gap-1.5 rounded-lg bg-accent-solid px-3 text-[0.8125rem] font-semibold text-on-accent transition-[filter] hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45"
             disabled={busy}
             onClick={() => void send()}
             data-testid="artifact-comments-send-all"
@@ -904,7 +904,7 @@ export function ArtifactCommentsList({ workspaceId, artifact, shown, besideSessi
       )}
       <ol className="min-h-0 flex-1 overflow-auto px-2 py-1.5" data-tab-scope="local">
         {rows.length === 0 && (
-          <li className="pane-empty px-3 py-6 text-center text-[13px] leading-normal text-tertiary">{empty}</li>
+          <li className="pane-empty px-3 py-6 text-center text-[0.8125rem] leading-normal text-tertiary">{empty}</li>
         )}
         {rows.map(row => (
           <CommentListRow
@@ -960,8 +960,8 @@ function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy, 
     >
       <div className="flex min-h-7 items-center gap-2">
         <Avatar name={other} />
-        <span className="min-w-0 truncate text-[14px] font-semibold" title={other} data-testid="artifact-comment-author">{other ?? t('artifacts.comments.you')}</span>
-        <span className="whitespace-nowrap text-[13px] text-tertiary">{ago(row.comment.createdAt)}</span>
+        <span className="min-w-0 truncate text-[0.875rem] font-semibold" title={other} data-testid="artifact-comment-author">{other ?? t('artifacts.comments.you')}</span>
+        <span className="whitespace-nowrap text-[0.8125rem] text-tertiary">{ago(row.comment.createdAt)}</span>
         <span className="flex-1" />
         <span className={cn('flex items-center gap-0.5 transition-opacity', focused ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100')}>
           {row.status === 'held' && !readOnly && (
@@ -1004,30 +1004,30 @@ function CommentListRow({ row, shown, focused, onFocus, onSend, onDelete, busy, 
         </span>
       </div>
       <p
-        className={cn('ml-8 mt-1 whitespace-pre-wrap break-words text-[14px] leading-normal', !onClose && 'line-clamp-4', row.status === 'resolved' ? 'text-tertiary' : 'text-foreground')}
+        className={cn('ml-8 mt-1 whitespace-pre-wrap break-words text-[0.875rem] leading-normal', !onClose && 'line-clamp-4', row.status === 'resolved' ? 'text-tertiary' : 'text-foreground')}
         data-testid="artifact-comment-text"
       >
         {row.comment.text}
       </p>
-      <div className="ml-8 mt-1 truncate text-[12px] text-tertiary" data-testid="artifact-comment-row-on">{commentOnLabel(row.comment, t)}</div>
+      <div className="ml-8 mt-1 truncate text-[0.75rem] text-tertiary" data-testid="artifact-comment-row-on">{commentOnLabel(row.comment, t)}</div>
       <div className="ml-8 mt-2 flex flex-wrap items-center gap-1">
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); onFocus() }}
           className={cn(
-            'grid h-5 min-w-5 place-items-center rounded-[10px_10px_10px_3px] border-[1.5px] px-[5px] text-[11px] font-semibold leading-none tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'grid h-5 min-w-5 place-items-center rounded-[10px_10px_10px_3px] border-[1.5px] px-[5px] text-[0.6875rem] font-semibold leading-none tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             pinColours(row.status, false),
           )}
           aria-label={t('artifacts.comments.showPin', { n: row.number })}
         >
           {row.number}
         </button>
-        <span className="inline-flex items-center gap-[5px] whitespace-nowrap rounded-full bg-foreground/[0.06] px-2 text-[11.5px] leading-[18px] text-secondary">
+        <span className="inline-flex items-center gap-[5px] whitespace-nowrap rounded-full bg-foreground/[0.06] px-2 text-[0.71875rem] leading-[1.125rem] text-secondary">
           <span aria-hidden className={cn('size-1.5 shrink-0 rounded-full', dot)} />
           <span data-testid="artifact-comment-status">{t(status.key, status.values)}</span>
         </span>
         {row.comment.version !== shown && (
-          <span className="inline-flex items-center whitespace-nowrap rounded-full bg-foreground/[0.06] px-2 text-[11.5px] leading-[18px] text-secondary">
+          <span className="inline-flex items-center whitespace-nowrap rounded-full bg-foreground/[0.06] px-2 text-[0.71875rem] leading-[1.125rem] text-secondary">
             {t('artifacts.comments.onVersion', { n: row.comment.version })}
           </span>
         )}

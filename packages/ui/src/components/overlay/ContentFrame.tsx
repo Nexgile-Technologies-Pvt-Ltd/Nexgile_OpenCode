@@ -90,7 +90,7 @@ export function ContentFrame({
           {/* Title bar: icon, title and its status on the left, actions on the right */}
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-foreground/[0.07] bg-foreground/[0.018] pl-4 pr-2 select-none">
             {Icon && <Icon className="size-4 shrink-0 text-tertiary" aria-hidden="true" />}
-            <div data-content-frame-title="" className="truncate text-[13px] font-semibold text-foreground/80">
+            <div data-content-frame-title="" className="truncate text-[0.8125rem] font-semibold text-foreground/80">
               {title}
             </div>
             {meta}

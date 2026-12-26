@@ -229,7 +229,7 @@ export default function HooksSettingsPage() {
       {item.description && item.description !== item.id && <div className="text-label-sm text-secondary">{item.description}</div>}
       {item.commandText && (
         item.action === 'command' || item.action === 'http' || item.action === 'mcp_tool'
-          ? <code className="break-all text-[11px] text-tertiary">{item.commandText}</code>
+          ? <code className="break-all text-[0.6875rem] text-tertiary">{item.commandText}</code>
           : <span className="break-words text-label-sm italic text-tertiary">{item.commandText}</span>
       )}
     </li>
@@ -251,7 +251,7 @@ export default function HooksSettingsPage() {
       {issue.messages.map(message => (
         <div key={message} className="break-words text-label-sm text-destructive">{message}</div>
       ))}
-      <code className="break-all text-[11px] text-tertiary">{issue.filePath}</code>
+      <code className="break-all text-[0.6875rem] text-tertiary">{issue.filePath}</code>
     </li>
   )
 

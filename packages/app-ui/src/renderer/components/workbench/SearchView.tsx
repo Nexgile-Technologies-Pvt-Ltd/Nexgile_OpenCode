@@ -386,8 +386,8 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
   return (
     <div role="search" aria-label={t('search.title')} data-testid="search-view" data-session-id={sessionId ?? undefined} className="flex h-full min-h-0 flex-col bg-background text-label">
       <div className="flex h-9 shrink-0 items-center gap-1 pl-3 pr-1.5">
-        <h2 className="min-w-0 flex-1 truncate text-[11px] font-semibold uppercase tracking-wide text-secondary">{t('search.title')}</h2>
-        {searching && <Spinner className="text-[12px] text-secondary" />}
+        <h2 className="min-w-0 flex-1 truncate text-[0.6875rem] font-semibold uppercase tracking-wide text-secondary">{t('search.title')}</h2>
+        {searching && <Spinner className="text-[0.75rem] text-secondary" />}
         <IconAction label={t('search.refresh')} onClick={() => setRefreshToken(n => n + 1)} disabled={!baseQuery}>
           <RotateCw className="size-3.5" />
         </IconAction>
@@ -475,7 +475,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
           </div>
           {detailsOpen && (
             <div className="flex flex-col gap-1.5">
-              <label className="flex flex-col gap-0.5 text-[11px] text-secondary">
+              <label className="flex flex-col gap-0.5 text-[0.6875rem] text-secondary">
                 {t('search.include')}
                 <input
                   value={include}
@@ -486,7 +486,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
                   className="field-surface h-7 rounded-md px-2 text-label text-foreground outline-none placeholder:text-tertiary"
                 />
               </label>
-              <label className="flex flex-col gap-0.5 text-[11px] text-secondary">
+              <label className="flex flex-col gap-0.5 text-[0.6875rem] text-secondary">
                 {t('search.exclude')}
                 <input
                   value={exclude}
@@ -502,7 +502,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
         </div>
       </div>
 
-      <div role="status" aria-live="polite" data-testid="search-status" className={cn('px-3 text-[12px]', emptyResults ? 'pane-empty py-2' : 'shrink-0 pb-1.5', failure ? 'text-destructive whitespace-pre-wrap break-words' : 'text-secondary')}>
+      <div role="status" aria-live="polite" data-testid="search-status" className={cn('px-3 text-[0.75rem]', emptyResults ? 'pane-empty py-2' : 'shrink-0 pb-1.5', failure ? 'text-destructive whitespace-pre-wrap break-words' : 'text-secondary')}>
         {status}
         {limitNote && <span className="block text-secondary">{limitNote}</span>}
       </div>
@@ -520,7 +520,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
                 <React.Fragment key={file.path}>
                 {folderHeading && (
                   <li data-testid="search-folder" data-root={folderHeading}>
-                    <h3 title={folderHeading} className="truncate px-2 pb-0.5 pt-1.5 text-[11px] font-semibold uppercase tracking-wide text-secondary">
+                    <h3 title={folderHeading} className="truncate px-2 pb-0.5 pt-1.5 text-[0.6875rem] font-semibold uppercase tracking-wide text-secondary">
                       {getPathBasename(folderHeading) || folderHeading}
                     </h3>
                   </li>
@@ -543,8 +543,8 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
                     >
                       {open ? <ChevronDown className="size-3.5 shrink-0 text-secondary" aria-hidden /> : <ChevronRight className="size-3.5 shrink-0 text-secondary" aria-hidden />}
                       <span className="max-w-[calc(100%-4rem)] shrink-0 truncate text-foreground">{name}</span>
-                      {folder && <span className="min-w-0 truncate text-[11px] text-secondary">{folder}</span>}
-                      <span className="ml-auto shrink-0 rounded-full bg-fill-hover px-1.5 text-[10px] tabular-nums text-secondary">{file.matches.length}</span>
+                      {folder && <span className="min-w-0 truncate text-[0.6875rem] text-secondary">{folder}</span>}
+                      <span className="ml-auto shrink-0 rounded-full bg-fill-hover px-1.5 text-[0.625rem] tabular-nums text-secondary">{file.matches.length}</span>
                     </button>
                     {replaceOpen && (
                       // Mouse shortcut; the keyboard uses Cmd/Ctrl+Shift+1 on the row
@@ -623,7 +623,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
             </DialogDescription>
           </DialogHeader>
           {pending && (
-            <div className="max-h-[50vh] overflow-y-auto rounded-md border border-separator text-[12px]" aria-label={t('search.preview')} role="group">
+            <div className="max-h-[50vh] overflow-y-auto rounded-md border border-separator text-[0.75rem]" aria-label={t('search.preview')} role="group">
               {pending.preview.files.map(file => (
                 <div key={file.path} className="border-b border-separator last:border-b-0">
                   <div className="sticky top-0 flex items-center gap-2 bg-background px-2 py-1 font-medium">
@@ -631,7 +631,7 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
                     <span className="shrink-0 tabular-nums text-secondary">{file.replacements}</span>
                   </div>
                   {file.lines.map(line => (
-                    <div key={line.line} className="px-2 pb-1 font-mono text-[11px]">
+                    <div key={line.line} className="px-2 pb-1 font-mono text-[0.6875rem]">
                       <div className="flex gap-2 bg-destructive-tint"><span className="w-8 shrink-0 text-right text-secondary">{line.line}</span><span className="min-w-0 truncate whitespace-pre">- {line.before}</span></div>
                       <div className="flex gap-2 bg-success-tint"><span className="w-8 shrink-0" /><span className="min-w-0 truncate whitespace-pre">+ {line.after}</span></div>
                     </div>
@@ -644,9 +644,9 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
             </div>
           )}
           {pending && pending.unsaved.length > 0 && (
-            <p className="text-[12px] text-secondary">{t('search.unsavedNotice', { count: pending.unsaved.length })}</p>
+            <p className="text-[0.75rem] text-secondary">{t('search.unsavedNotice', { count: pending.unsaved.length })}</p>
           )}
-          {pending?.preview.limitHit && <p className="text-[12px] text-secondary">{t('search.limitHit')}</p>}
+          {pending?.preview.limitHit && <p className="text-[0.75rem] text-secondary">{t('search.limitHit')}</p>}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setPending(null)}>{t('common.cancel')}</Button>
             <Button variant="primary" onClick={() => { void confirmReplace() }} data-testid="search-replace-confirm">{t('search.replace')}</Button>

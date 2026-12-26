@@ -46,7 +46,9 @@ Two features are optional, with a fallback, so they never stop the app:
 
 Zoom and the browser's own text size both work: the type scale, the spaces and the breakpoints are in rem, so a person who
 asks the browser for a text of 24 px gets every letter half as large again and the layout of a window that is narrower by
-as much. `apps/web/src/__tests__/text-size.test.ts` keeps the type scale in rem.
+as much. That holds for the Specs pages and for the screens of a workspace. The file editor and the terminal have a size of their
+own (Settings > Editor), and the small pictures of a document on a card keep the size of the card.
+`apps/web/src/__tests__/text-size.test.ts` keeps every size in rem.
 
 ## Reporting a problem
 

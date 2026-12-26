@@ -177,7 +177,7 @@ export function TerminalDock({ sessionId, onClose, className }: TerminalDockProp
                 onClick={() => pick(tab.terminalId)}
                 onKeyDown={(e) => onTabKeyDown(e, index)}
                 className={cn(
-                  'flex h-7 min-w-0 max-w-[260px] shrink-0 items-center gap-1.5 rounded-t-md px-2.5 text-[12px] transition-colors duration-micro',
+                  'flex h-7 min-w-0 max-w-[260px] shrink-0 items-center gap-1.5 rounded-t-md px-2.5 text-[0.75rem] transition-colors duration-micro',
                   active ? 'bg-fill-hover text-foreground' : 'text-secondary hover:bg-fill-hover hover:text-foreground',
                 )}
               >

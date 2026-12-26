@@ -112,7 +112,7 @@ export function ProjectSidePane({ side, onClose }: {
     >
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-separator pr-2 pl-4">
         <MessageCircleQuestion className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{t('btw.history')}</span>
+        <span className="min-w-0 flex-1 truncate text-[0.875rem] font-medium">{t('btw.history')}</span>
         <button
           type="button"
           aria-label={t('btw.clear')}

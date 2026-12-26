@@ -228,7 +228,7 @@ function GroupHeader({
           !isCollapsed && 'rotate-90'
         )}
       />
-      <span className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground relative">
+      <span className="text-[0.6875rem] font-medium uppercase tracking-wider text-muted-foreground relative">
         {label}
         {isCollapsed && (
           <>

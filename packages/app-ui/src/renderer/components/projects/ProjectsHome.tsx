@@ -235,7 +235,7 @@ export function ProjectsHome() {
               type="button"
               onClick={() => onAddProject?.()}
               disabled={!activeWorkspaceId || !onAddProject}
-              className="h-8 shrink-0 rounded-lg bg-foreground px-3 text-[14px] font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="h-8 shrink-0 rounded-lg bg-foreground px-3 text-[0.875rem] font-medium text-background transition-opacity hover:opacity-90 disabled:opacity-50"
             >
               {t('projectsPage.newProject')}
             </button>
@@ -244,7 +244,7 @@ export function ProjectsHome() {
           <div className={cn("flex flex-col gap-8", visible.length === 0 ? "flex-1" : "mt-10")}>
             {draft && !query.trim() && view === 'active' && (
               <section className={visible.length === 0 ? "mt-10" : undefined}>
-                <h2 className="mb-3 text-[15px] text-secondary">{t('newProject.drafts')}</h2>
+                <h2 className="mb-3 text-[0.9375rem] text-secondary">{t('newProject.drafts')}</h2>
                 <div className="grid grid-cols-1 gap-3 @min-[40rem]/panel:grid-cols-2">
                   <DraftCard
                     name={draft.name.trim() || t('newProject.untitled')}
@@ -263,13 +263,13 @@ export function ProjectsHome() {
               <>
                 {pinned.length > 0 && (
                   <section>
-                    <h2 className="mb-3 text-[15px] text-secondary">{t('sidebar.pinned')}</h2>
+                    <h2 className="mb-3 text-[0.9375rem] text-secondary">{t('sidebar.pinned')}</h2>
                     {renderGrid(pinned)}
                   </section>
                 )}
                 {others.length > 0 && (
                   <section>
-                    {pinned.length > 0 && <h2 className="mb-3 text-[15px] text-secondary">{t('projectsPage.allProjects')}</h2>}
+                    {pinned.length > 0 && <h2 className="mb-3 text-[0.9375rem] text-secondary">{t('projectsPage.allProjects')}</h2>}
                     {renderGrid(others)}
                   </section>
                 )}
@@ -348,7 +348,7 @@ function ProjectCard({
               <ProjectIcon icon={project.config.icon} color={project.config.color} className="size-4" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[15px] text-foreground">{project.config.name}</span>
+              <span className="truncate text-[0.9375rem] text-foreground">{project.config.name}</span>
               <span className="truncate text-label text-tertiary">
                 {date}
                 {threadsLine && <span data-testid="project-threads-line"> · {threadsLine}</span>}
@@ -405,7 +405,7 @@ function DraftCard({ name, date, onResume, onDelete }: { name: string; date: str
               <FileText className="size-4 text-secondary" aria-hidden="true" />
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-[15px] text-foreground">{name}</span>
+              <span className="truncate text-[0.9375rem] text-foreground">{name}</span>
               <span className="truncate text-label text-tertiary">{t('newProject.draft')} · {date}</span>
             </span>
           </button>

@@ -88,7 +88,7 @@ export function ReactButton({ onPick, align = 'start', className }: ReactButtonP
               type="button"
               aria-label={emoji}
               onClick={() => pick(emoji)}
-              className="motion-press grid size-8 place-items-center rounded-md text-[20px] leading-none hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="motion-press grid size-8 place-items-center rounded-md text-[1.25rem] leading-none hover:bg-fill-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               data-testid="quick-reaction"
             >
               {emoji}
@@ -153,7 +153,7 @@ export function ReactionBar({ reactions, onToggle, otherName, align = 'start', c
                   'disabled:cursor-default disabled:hover:bg-transparent'
                 )}
               >
-                <span aria-hidden className="text-[14px] leading-none">{summary.emoji}</span>
+                <span aria-hidden className="text-[0.875rem] leading-none">{summary.emoji}</span>
                 {summary.count > 1 && <span aria-hidden>{summary.count}</span>}
               </button>
             </TooltipTrigger>

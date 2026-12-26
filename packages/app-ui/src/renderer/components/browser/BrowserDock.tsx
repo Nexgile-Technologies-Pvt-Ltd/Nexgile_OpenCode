@@ -864,7 +864,7 @@ export function BrowserDock(props: BrowserDockProps) {
                 key={id}
                 data-selected={active ? '' : undefined}
                 className={cn(
-                  'browser-dock-tab relative flex h-8 min-w-0 flex-1 cursor-default items-center overflow-hidden rounded-md text-[14px] select-none',
+                  'browser-dock-tab relative flex h-8 min-w-0 flex-1 cursor-default items-center overflow-hidden rounded-md text-[0.875rem] select-none',
                   'transition-[background-color,color] duration-micro',
                   active ? 'text-foreground' : 'text-secondary hover:bg-fill-hover hover:text-foreground',
                   active && multipleTabs && 'bg-fill-selected',
@@ -928,7 +928,7 @@ export function BrowserDock(props: BrowserDockProps) {
         </PaneButton>
 
         {isRecording ? (
-          <div role="status" aria-label={recording?.mode === 'test' ? t('browser.journey.recording') : t('browser.workflow.recording')} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-destructive-tint pl-2.5 pr-1 text-[13px] text-destructive">
+          <div role="status" aria-label={recording?.mode === 'test' ? t('browser.journey.recording') : t('browser.workflow.recording')} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-destructive-tint pl-2.5 pr-1 text-[0.8125rem] text-destructive">
             <span className="size-2 shrink-0 animate-pulse rounded-full bg-destructive-solid" aria-hidden="true" />
             <span className="whitespace-nowrap">{t('browser.workflow.recordingSteps', { count: recording?.steps.length ?? 0 })}</span>
             <button
@@ -1042,7 +1042,7 @@ export function BrowserDock(props: BrowserDockProps) {
       />
 
       {stream && live.lines.length > 0 && (
-        <div role="status" data-browser-live-status="" data-holder={live.otherHolder ? 'member' : live.holding ? 'you' : undefined} className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-subtle bg-background px-3 py-1.5 text-[13px] text-secondary">
+        <div role="status" data-browser-live-status="" data-holder={live.otherHolder ? 'member' : live.holding ? 'you' : undefined} className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-subtle bg-background px-3 py-1.5 text-[0.8125rem] text-secondary">
           {live.lines.map((line) => {
             const name = line.nameKey ? t(line.nameKey) : line.values?.name ?? ''
             if (line.key === BROWSER_LIVE_VIEW_TEXT.ownerTakeOver) {
@@ -1064,7 +1064,7 @@ export function BrowserDock(props: BrowserDockProps) {
       {inWindow.map(({ id, isTask, label }) => {
         const status = inWindowStatus({ isTask, info: infos[id], waitingForUser })
         return (
-        <div key={id} role="status" data-browser-in-window={id} data-driver={status.driver} className="flex h-8 shrink-0 items-center gap-2 border-b border-subtle bg-background px-3 text-[13px]">
+        <div key={id} role="status" data-browser-in-window={id} data-driver={status.driver} className="flex h-8 shrink-0 items-center gap-2 border-b border-subtle bg-background px-3 text-[0.8125rem]">
           <AppWindow className="size-3.5 shrink-0 text-secondary" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate" title={status.text}>
             <span className="text-foreground">{label}</span>
@@ -1104,7 +1104,7 @@ export function BrowserDock(props: BrowserDockProps) {
       )}
 
       {picking && (
-        <div role="status" data-browser-picking="" className="flex h-8 shrink-0 items-center gap-2 border-b border-subtle bg-accent-tint px-3 text-[13px] text-foreground">
+        <div role="status" data-browser-picking="" className="flex h-8 shrink-0 items-center gap-2 border-b border-subtle bg-accent-tint px-3 text-[0.8125rem] text-foreground">
           <MousePointerClick className="size-3.5 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1 truncate">{t('browser.picker.hint')}</span>
           <button type="button" onClick={cancelPicking} className="flex h-6 shrink-0 items-center rounded px-2 text-secondary hover:bg-fill-hover hover:text-foreground">
@@ -1136,7 +1136,7 @@ export function BrowserDock(props: BrowserDockProps) {
         <div className={cn('relative min-h-0 min-w-0 flex-1', stream && 'flex flex-col')}>
           {stream ? (
             switchedOff ? (
-              <div role="status" data-browser-switched-off="" className="flex flex-1 items-center justify-center px-6 text-center text-[13px] text-secondary">
+              <div role="status" data-browser-switched-off="" className="flex flex-1 items-center justify-center px-6 text-center text-[0.8125rem] text-secondary">
                 {t('cloud.browser.switchedOff')}
               </div>
             ) : dock.active ? (
@@ -1168,7 +1168,7 @@ export function BrowserDock(props: BrowserDockProps) {
                 />
               </>
             ) : watchOnly ? (
-              <div role="status" data-browser-none="" className="flex flex-1 items-center justify-center px-6 text-center text-[13px] text-secondary">
+              <div role="status" data-browser-none="" className="flex flex-1 items-center justify-center px-6 text-center text-[0.8125rem] text-secondary">
                 {t('cloud.browser.noneOpen')}
               </div>
             ) : null

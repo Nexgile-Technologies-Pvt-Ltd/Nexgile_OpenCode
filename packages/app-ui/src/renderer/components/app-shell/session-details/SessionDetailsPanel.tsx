@@ -170,7 +170,7 @@ export function SessionDetailsPanel({ sessionId, placement, onClose, onlyWithCon
       />
 
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-subtle pl-4 pr-2">
-        <span className="min-w-0 flex-1 truncate text-[14px] font-medium">{t('sessionDetails.title')}</span>
+        <span className="min-w-0 flex-1 truncate text-[0.875rem] font-medium">{t('sessionDetails.title')}</span>
         <button
           type="button"
           onClick={onClose}

@@ -168,7 +168,7 @@ function KpiCard({ tile, span }: { tile: KpiTile; span?: number }) {
     >
       <span className={cn('line-clamp-2 break-words text-label-sm font-medium', muted)} title={tile.label}>{tile.label}</span>
       <span className={cn('flex min-w-0 flex-wrap items-baseline gap-x-1.5 tabular-nums', accent ? 'text-[var(--art-accent-ink)]' : 'text-[var(--art-ink)]')}>
-        <span className={cn('text-[28px] font-semibold leading-[34px] tracking-[-0.01em]', TITLE_FONT)}>{unit.prefix}{tile.value}{unit.suffix}</span>
+        <span className={cn('text-[1.75rem] font-semibold leading-[2.125rem] tracking-[-0.01em]', TITLE_FONT)}>{unit.prefix}{tile.value}{unit.suffix}</span>
         {unit.word && <span className={cn('text-label font-medium', muted)}>{unit.word}</span>}
       </span>
       {tile.variant === 'sparkline' && tile.trend && (
@@ -249,7 +249,7 @@ function HeaderBand({ data }: { data: CompiledDataArtifact }) {
     >
       <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,var(--art-accent),var(--dash-accent-2,var(--art-accent)))]" />
       {header.kicker && <span className="text-label-sm font-semibold uppercase tracking-[0.12em] text-[var(--art-accent)]">{header.kicker}</span>}
-      <h2 className={cn('!m-0 !text-[26px] !leading-[1.2] text-[var(--art-ink)] [font-weight:var(--dash-title-weight,650)]', TITLE_FONT)}>{data.title}</h2>
+      <h2 className={cn('!m-0 !text-[1.625rem] !leading-[1.2] text-[var(--art-ink)] [font-weight:var(--dash-title-weight,650)]', TITLE_FONT)}>{data.title}</h2>
       {data.description && <p className="m-0 max-w-[68ch] text-copy text-[var(--art-ink-muted)]" data-testid="data-description">{data.description}</p>}
       {(header.period || header.asOf) && (
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-label-sm">

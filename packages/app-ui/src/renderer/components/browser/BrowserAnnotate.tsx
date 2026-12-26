@@ -105,7 +105,7 @@ export function AnnotateCanvas({ imageSrc, items, active, full, onAdd, onSelect 
               <span
                 aria-hidden="true"
                 className={cn(
-                  'absolute flex size-5 items-center justify-center rounded-full bg-[#e5484d] text-[11px] font-semibold leading-none text-white',
+                  'absolute flex size-5 items-center justify-center rounded-full bg-[#e5484d] text-[0.6875rem] font-semibold leading-none text-white',
                   item.kind === 'box' ? '-left-2.5 -top-2.5' : 'left-2 -top-5',
                 )}
               >
@@ -161,7 +161,7 @@ export function AnnotateBar({ items, active, full, stale, sending, onNote, onRem
       role="region"
       aria-label={t('browser.annotate.title')}
       data-browser-annotate-bar=""
-      className="shrink-0 border-b border-subtle bg-background px-3 py-2 text-[13px]"
+      className="shrink-0 border-b border-subtle bg-background px-3 py-2 text-[0.8125rem]"
       onKeyDown={(event) => {
         if (event.key === 'Escape') { event.preventDefault(); onCancel() }
       }}
@@ -204,7 +204,7 @@ export function AnnotateBar({ items, active, full, stale, sending, onNote, onRem
               <li key={item.id} data-kind={item.kind} className="flex items-center gap-2">
                 {item.kind === 'page'
                   ? <StickyNote className="size-4 shrink-0 text-secondary" aria-hidden="true" />
-                  : <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#e5484d] text-[11px] font-semibold text-white">{numbers.get(item)}</span>}
+                  : <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#e5484d] text-[0.6875rem] font-semibold text-white">{numbers.get(item)}</span>}
                 <input
                   ref={(element) => { if (element) inputs.current.set(item.id, element); else inputs.current.delete(item.id) }}
                   type="text"
