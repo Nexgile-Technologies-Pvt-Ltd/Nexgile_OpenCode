@@ -27,6 +27,7 @@ it**; an interface says who is on **the other side**. **What nobody knows yet** 
 interfaces, jobs, data and so on that they name, each with the passage it found ([mcp.md](mcp.md#propose_closing)). What the documents do
 not answer, such as how long something must be kept, it writes down as not known. **Nothing is on the list until a person accepts it**: all points, or the
 ones that are ticked. Accepting fills in what a point does not say yet, and never writes over what a person wrote.
+A point that has a proof already is not filled in: what the agent found becomes a point of its own, which needs its own proof.
 
 **Make work items** makes one for each point that is not done, with what the point says, for the person who looks after it. A point has one
 work item; closing the item does not prove the point.

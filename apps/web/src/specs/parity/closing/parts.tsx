@@ -231,7 +231,8 @@ export function Proposal({ proposal, points, mayEdit, busy, orgSlug, onAccept, o
       <ul className={LIST}>
         {proposal.points.map((p, i) => {
           const n = i + 1
-          const filled = p.fills ? points.find((x) => x.id === p.fills) : undefined
+          // one with a proof stays as it is, and this becomes a point of its own
+          const filled = p.fills ? points.find((x) => x.id === p.fills && x.proof === null) : undefined
           return (
             <li key={n} className="flex min-w-0 items-start gap-3 px-3 py-2 text-label-sm" data-closing-proposed={n}>
               {mayEdit && (

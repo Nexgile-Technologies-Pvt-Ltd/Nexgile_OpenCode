@@ -79,10 +79,12 @@ describe('how far it is', () => {
 
 describe('what the agent proposes', () => {
   const proposal = { id: ID.proposal, at: AT, points: [{ kind: 'job' as const, name: 'Nightly export', note: 'Runs at 2:00', sources: [] }, { kind: 'data_keep' as const, name: 'Invoices of ten years', fills: ID.data, keepYears: 10, sources: [{ documentId: ID.document, projectKey: 'OLD', title: 'Archive rules', kind: 'steering', specSlug: null, name: null, quote: EVIL }] }] }
-  const html = (mayEdit: boolean) => render(createElement(Proposal, { proposal, points: [point()], mayEdit, busy: false, orgSlug: 'acme', onAccept: nothing, onRefuse: nothing }))
+  const html = (mayEdit: boolean, proof: ClosingPoint['proof'] = null) => render(createElement(Proposal, { proposal, points: [point({ proof })], mayEdit, busy: false, orgSlug: 'acme', onAccept: nothing, onRefuse: nothing }))
   test('each point can be left out, and says what it adds to', () => {
     expect(textOf(html(true))).toContain('The agent proposes 2 points')
     expect(textOf(html(true))).toContain('Adds to “Invoices”')
+    // one that is proved stays as it is
+    expect(textOf(html(true, { kind: 'text', text: 'Seen', file: null, by: ME, at: AT }))).not.toContain('Adds to')
     expect(html(true)).toContain('aria-label="Take Nightly export"')
     expect(html(true)).toContain('data-closing-accept="2"')
     expect(html(true)).not.toContain('<img')

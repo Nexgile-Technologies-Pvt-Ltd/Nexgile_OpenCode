@@ -771,6 +771,18 @@ describe('propose_closing', () => {
     expect(good(await call(P.editor, 'specs.closing.dropProposal', p, undefined, w, `?proposalId=${last.id}`)).list.proposal).toBeNull()
   })
 
+  test('a point that is proved stays as it is: what is found later becomes a point of its own, which is not done', async () => {
+    const p = await aPlan()
+    const list = (await start(p)).list
+    const documentId = await operations(p)
+    const usual = list.points.find((x) => x.kind === 'interface')!
+    good(await prove(p, usual, { kind: 'text', text: 'Ana looked: there is none left.' }))
+    await asAgent(p, P.editor, { points: [{ kind: 'interface', name: 'The nightly export', fills: usual.id, unknown: 'Who reads it', sources: [{ documentId, quote: 'The nightly export runs at 02:00.' }] }] })
+    const proposal = (await read(p)).list!.proposal!
+    const points = good(await call(P.editor, 'specs.closing.acceptProposal', p, { proposalId: proposal.id })).list.points.filter((x) => x.kind === 'interface')
+    expect(points.map((x) => [x.name, x.done, x.unknown, x.proof?.text ?? null])).toEqual([[usual.name, true, null, 'Ana looked: there is none left.'], ['The nightly export', false, 'Who reads it', null]])
+  })
+
   test('refuses a passage that is not there, and says what is wrong', async () => {
     const p = await aPlan()
     await start(p)

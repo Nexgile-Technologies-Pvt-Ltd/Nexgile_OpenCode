@@ -74,7 +74,10 @@ export function takeOver(points: readonly PointRow[], taken: readonly ClosingPro
   for (const given of taken) {
     const id = given.fills?.toLowerCase()
     const same = (p: PointRow) => p.kind === given.kind && sameName(p.name, given.name)
-    const there = (id ? now.get(id) : undefined) ?? [...now.values(), ...fresh.values()].find(same)
+    const named = id ? now.get(id) : undefined
+    // a proof is about the point as it was: what is found later needs one of its own, or it would count as done without anybody having looked
+    const open = named && (named.proofKind === null || sameName(named.name, given.name)) ? named : undefined
+    const there = open ?? [...now.values(), ...fresh.values()].find(same)
     const next = filled(there ?? newPoint({ kind: given.kind, madeBy: 'agent', name: given.name }), given)
     if (there && now.has(there.id)) {
       now.set(there.id, next)
