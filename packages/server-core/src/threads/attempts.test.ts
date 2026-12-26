@@ -165,7 +165,8 @@ describe('the attempts card (THR-17)', () => {
     expect(threads.map(t => t.profile)).toEqual([{ connection: 'work', effort: 'high' }, { connection: 'local' }, { connection: 'work', effort: 'low' }])
     expect(threads.map(t => t.attempt)).toEqual([1, 2, 3].map(index => ({ group: card!.id, index, of: 3 })))
     expect(threads[0]!.task).toContain('Add a CSV export to the orders page.')
-    expect(threads[0]!.task).toContain('Leave your work uncommitted in your worktree, and do not push or open a pull request')
+    // A task that asks for a commit gets one: told to commit and not to, an attempt stopped to ask which it was.
+    expect(threads[0]!.task).toContain('Leave your work uncommitted in your worktree, unless the task above asks for a commit on your branch: then commit it. Do not push or open a pull request')
     expect(ofKind(project.slug, 'thread_card').every(c => c.replyTo === message.id)).toBe(true)
     expect(ofKind(project.slug, 'decision')).toMatchObject([{ cardId: card!.id, action: 'start_attempts', threadIds: threads.map(t => t.id) }])
     expect(() => coordinator.cardAction('ws', project.slug, card!.id, { action: 'start_attempts' })).toThrow('started already')

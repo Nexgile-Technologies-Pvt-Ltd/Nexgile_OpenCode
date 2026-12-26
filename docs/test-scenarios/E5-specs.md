@@ -68,7 +68,7 @@ Test scenarios for issues #36 to #44. See [README.md](README.md) for how to run 
 
 **Unit and integration tests**
 
-- `packages/shared/src/specs/__tests__/flows.test.ts` (10 tests): orders phases per flow; gates requirements-first: no design before requirements are approved; gates design-first with a design level; reopening withdraws later approvals; quick specs have no gates; round-trips through JSON and rejects junk; builds phase prompts; has HLD and LLD templates; reads short approvals as approvals; does not read feedback, questions or long replies as approvals
+- `packages/spec-model/src/__tests__/flows.test.ts` (10 tests): orders phases per flow; gates requirements-first: no design before requirements are approved; gates design-first with a design level; reopening withdraws later approvals; quick specs have no gates; round-trips through JSON and rejects junk; builds phase prompts; has HLD and LLD templates; reads short approvals as approvals; does not read feedback, questions or long replies as approvals
 - `packages/shared/src/agent/core/__tests__/spec-gate.test.ts` (1 tests): blocks design.md until requirements.md is approved, even in Execute mode
 
 ## #38 [E5-3] EARS requirement templates
@@ -94,7 +94,7 @@ Test scenarios for issues #36 to #44. See [README.md](README.md) for how to run 
 
 **Unit and integration tests**
 
-- `packages/shared/src/specs/__tests__/ears.test.ts` (9 tests): reads every pattern; rejects prose; keeps lower-case keywords inside a clause; strict form wants capital keywords; renders a pattern and every template parses as EARS; builds a requirements.md that parses back; flags non-EARS and lower-case criteria; new feature specs start from the EARS template and the agent prompt teaches EARS; the #spec context flags criteria that are not EARS
+- `packages/spec-model/src/__tests__/ears.test.ts` (9 tests): reads every pattern; rejects prose; keeps lower-case keywords inside a clause; strict form wants capital keywords; renders a pattern and every template parses as EARS; builds a requirements.md that parses back; flags non-EARS and lower-case criteria; new feature specs start from the EARS template and the agent prompt teaches EARS; the #spec context flags criteria that are not EARS
 
 ## #39 [E5-4] Analyze Requirements
 
@@ -119,7 +119,7 @@ Test scenarios for issues #36 to #44. See [README.md](README.md) for how to run 
 
 **Unit and integration tests**
 
-- `packages/shared/src/specs/__tests__/analyze.test.ts` (8 tests): counts requirements and criteria; finds inconsistencies; finds ambiguities and EARS problems; finds missing edge cases; sorts errors first and numbers findings; is clean for a good document; reports an empty document; builds the agent prompt with the findings
+- `packages/spec-model/src/__tests__/analyze.test.ts` (8 tests): counts requirements and criteria; finds inconsistencies; finds ambiguities and EARS problems; finds missing edge cases; sorts errors first and numbers findings; is clean for a good document; reports an empty document; builds the agent prompt with the findings
 
 ## #40 [E5-5] Bugfix specs
 
@@ -145,7 +145,7 @@ Test scenarios for issues #36 to #44. See [README.md](README.md) for how to run 
 
 **Unit and integration tests**
 
-- `packages/shared/src/specs/__tests__/bugfix.test.ts` (4 tests): template has the four sections and is flagged as unfinished; accepts a complete bugfix.md; reports missing sections and missing steps; bug tasks template runs the fix and the guard tests in parallel
+- `packages/spec-model/src/__tests__/bugfix.test.ts` (4 tests): template has the four sections and is flagged as unfinished; accepts a complete bugfix.md; reports missing sections and missing steps; bug tasks template runs the fix and the guard tests in parallel
 
 ## #41 [E5-6] Quick Spec and Sync Files
 
@@ -172,7 +172,7 @@ Test scenarios for issues #36 to #44. See [README.md](README.md) for how to run 
 
 **Unit and integration tests**
 
-- `packages/shared/src/specs/__tests__/sync.test.ts` (3 tests): asks about every unfinished leaf only; parses the verdict and drops unknown ids; marks implemented tasks and rolls parents up, never un-checking
+- `packages/spec-model/src/__tests__/sync.test.ts` (3 tests): asks about every unfinished leaf only; parses the verdict and drops unknown ids; marks implemented tasks and rolls parents up, never un-checking
 
 ## #42 [E5-7] Run spec tasks from tasks.md with live status and parallel waves
 
@@ -202,7 +202,7 @@ Test scenarios for issues #36 to #44. See [README.md](README.md) for how to run 
 
 **Unit and integration tests**
 
-- `packages/shared/src/specs/__tests__/tasks-md.test.ts` (12 tests): reads tasks, nesting, status, optional flag and metadata; nests flat numbered sub-tasks and generates ids for unnumbered tasks; ignores checkboxes inside code fences; is sequential without explicit deps; builds parallel waves from _Depends_; reports unknown refs and cycles; changes only the markers and rolls parents up; marks a parent in progress when a child starts; keeps CRLF line endings; clears queued and in-progress markers; runs all unfinished required leaves, or one task; runs the fix and the regression guards in parallel after the failing test
+- `packages/spec-model/src/__tests__/tasks-md.test.ts` (12 tests): reads tasks, nesting, status, optional flag and metadata; nests flat numbered sub-tasks and generates ids for unnumbered tasks; ignores checkboxes inside code fences; is sequential without explicit deps; builds parallel waves from _Depends_; reports unknown refs and cycles; changes only the markers and rolls parents up; marks a parent in progress when a child starts; keeps CRLF line endings; clears queued and in-progress markers; runs all unfinished required leaves, or one task; runs the fix and the regression guards in parallel after the failing test
 - `packages/shared/src/specs/__tests__/run-plan.test.ts` (3 tests): builds a valid Conductor graph with parallel waves for Run all Tasks; runs one task, and optional ones on request; slugs spec names
 - `packages/server-core/src/specs/spec-task-runner.test.ts` (4 tests): runs all tasks in parallel waves and mirrors their status into tasks.md; runs one task, and stopping puts unfinished tasks back to to-do; refuses a run when nothing is left to do; maps run-log entries to statuses
 

@@ -153,7 +153,7 @@ export function attemptTitle(title: string, index: number, of: number): string {
 /** What each attempt's task says after the task itself (for the thread, in English as every brief). */
 export function attemptTaskNote(index: number, of: number): string {
   const others = of - 1
-  return `This is attempt ${index} of ${of} at this task: ${others} other attempt${others === 1 ? ' works' : 's work'} on the same task at the same time, each in its own worktree, on another profile or effort. The person compares the attempts side by side and keeps one. Leave your work uncommitted in your worktree, and do not push or open a pull request unless the person asks.`
+  return `This is attempt ${index} of ${of} at this task: ${others} other attempt${others === 1 ? ' works' : 's work'} on the same task at the same time, each in its own worktree, on another profile or effort. The person compares the attempts side by side and keeps one. Leave your work uncommitted in your worktree, unless the task above asks for a commit on your branch: then commit it. Do not push or open a pull request unless the person asks.`
 }
 
 /** The threads an attempts card started, in their order on the card. */

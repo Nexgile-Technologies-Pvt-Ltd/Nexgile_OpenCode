@@ -33,7 +33,6 @@ Test scenarios for issues #33 to #35. See [README.md](README.md) for how to run 
 
 - `packages/shared/src/checkpoints/__tests__/store.test.ts` (10 tests): starts an empty checkpoint per prompt and lists it; keeps the first snapshot of a file in a turn (the content before the turn); records files that did not exist and returns null for untouched files; skips files over the size cap and symlinks, and restore leaves them alone; reverts one turn (KR-108): rewrites edited files and deletes created ones; restores to the start of turn N across later turns, earliest snapshot winning (KR-107); serializes parallel captures into one manifest; refuses turn ids that could escape the checkpoints folder; resolves Claude and Pi path arguments against the working directory; captures into the active turn and ignores sessions without one
 - `packages/server-core/src/sessions/checkpoints.test.ts` (5 tests): takes a checkpoint for every prompt, even one that edits nothing; reverts the latest turn and keeps the conversation (KR-108); restores files and conversation to before a prompt, cutting the backend context at the last reply (KR-107); seeds a fresh backend session when the remaining reply has no turn anchor; refuses to restore or revert while a turn is running
-- `packages/app-ui/src/renderer/components/app-shell/__tests__/chat-display-branching.test.ts` (3 tests): defaults to opening in new panel when options are missing; respects explicit newPanel=false; respects explicit newPanel=true
 
 ## #34 [E4-2] Per-file and per-hunk Accept / Reject with inline chat on a hunk
 
