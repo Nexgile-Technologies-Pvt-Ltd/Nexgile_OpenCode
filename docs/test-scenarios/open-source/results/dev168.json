@@ -820,6 +820,13 @@
       "outcome": "pass",
       "checked": "Dora paired features of OLD, ALP and then of three systems (ALP, GLB, JIR), said not the same and took it back, chose two features by hand; the agent's tables of 44 and 21 rows were compared with the documents and are right; filters, Markdown file, take out, added later says not compared yet, compare again stopped keeps the table, delete; viewer and commenter read only, no role sees nothing, wrong choices refused, kill switch, phone width",
       "at": "2026-12-26T15:33:36.439Z"
+    },
+    "specs/close-old-system": {
+      "outcome": "fixed",
+      "checked": "The list with proofs, a second person for kept and deleted data, years, work items and what the agent proposes; closed and opened again twice; everybody only reads, members can be managed; an urgent fix of a shared repository went lost and people were reminded for ever of what nobody can do (both repaired and seen again); a date that is due writes to Ivan and Helen; not checked: a date many years ahead only by tests",
+      "issue": 1757,
+      "commit": "af4ff2ccb6",
+      "at": "2026-12-26T15:36:08.873Z"
     }
   },
   "unreachable": {
