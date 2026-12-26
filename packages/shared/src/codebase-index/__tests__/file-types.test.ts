@@ -42,6 +42,8 @@ describe('FILE_TYPES', () => {
   test('a type is found by its file name first, then by its extension', () => {
     expect(fileTypeOf('cmakelists.txt', 'txt')?.language).toBe('CMake')
     expect(fileTypeOf('notes.txt', 'txt')?.language).toBe('Text')
+    // C and C++ end a header alike: it is not called one of them
+    expect(fileTypeOf('textservice.h', 'h')).toMatchObject({ language: 'C or C++ header', index: true, graph: 'c' })
     expect(fileTypeOf('payroll.cbl', 'cbl')).toMatchObject({ language: 'COBOL', index: true, graph: 'cobol' })
     // sitemule/noxDB keeps its include files and the exports of its service program under these endings
     expect(fileTypeOf('ifsio.rpginc', 'rpginc')).toMatchObject({ language: 'RPG', index: true, graph: 'rpg' })

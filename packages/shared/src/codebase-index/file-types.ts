@@ -73,7 +73,9 @@ export const FILE_TYPES: readonly FileType[] = [
   // Drupal keeps a module's hooks and its schema under these endings. Other programs use them too (a package's list of
   // files, a desktop's theme): the runner reads such a file only when it begins as PHP does (`isPhpFile`, symbols.ts)
   { language: 'PHP', group: 'source', extensions: ['module', 'install', 'theme'], index: true, graph: 'php' },
-  { language: 'C', group: 'source', extensions: ['c', 'h'], index: true, graph: 'c' },
+  { language: 'C', group: 'source', extensions: ['c'], index: true, graph: 'c' },
+  // both languages end their headers so, and a file's name does not say which it is
+  { language: 'C or C++ header', group: 'source', extensions: ['h'], index: true, graph: 'c' },
   { language: 'C with embedded SQL', group: 'source', extensions: ['sqc'], index: false, graph: 'c' },
   { language: 'C++', group: 'source', extensions: ['cc', 'cpp', 'cxx', 'hpp', 'hh', 'hxx'], index: true, graph: 'cpp' },
   { language: 'C++', group: 'source', extensions: ['h++', 'c++', 'inl', 'ipp', 'tcc', 'tpp', 'metal', 'cu', 'cuh', 'sqx'], index: false, graph: 'cpp' },
