@@ -153,7 +153,8 @@ export interface VariantStageProps {
 export function VariantStage({ view, kind, name, title, codes, downloadHref, source, onBack }: VariantStageProps) {
   const { t } = useTranslation()
   if (view === null) return <div className="min-h-64 rounded-md border border-border" aria-busy="true" data-variant-stage="loading" />
-  const missing = view.missing.slice(0, MISSING_SHOWN).map((m) => t('specs.variants.show.missingAt', { value: m.name, rule: m.rule }))
+  // a rule without an id is named by its words, whose full stop the sentence has already
+  const missing = view.missing.slice(0, MISSING_SHOWN).map((m) => t('specs.variants.show.missingAt', { value: m.name, rule: m.rule.replace(/\.$/, '') }))
   return (
     <section className="flex min-w-0 flex-col gap-3" aria-label={t('specs.variants.show.region', { name })} data-variant-stage="ready">
       <div className="flex min-w-0 flex-col gap-2 rounded-md border border-accent/40 bg-accent/5 p-3 text-label-sm" data-variant-banner="">

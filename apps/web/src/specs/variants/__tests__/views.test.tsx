@@ -56,6 +56,10 @@ describe('the text of one variant', () => {
     const text = stage(RETURNS.replace('24; DE, AT: 12', 'DE: 12').replace('not CH', 'not CH, IT'), 'FR')
     expect(text).toContain('A value is missing for this variant: Hours to answer in 1.2.')
     expect(text).toContain('IT')
+    // a rule without an id is named by its words: one full stop, not two
+    const words = stage('# Requirements\n\n- Answer within {Hours} hours.\n\n  _Value: Hours: DE: 12_\n', 'FR')
+    expect(words).toContain('Hours in Answer within {Hours} hours.')
+    expect(words).not.toContain('hours..')
   })
   test('is offered for the documents that have rules, to people who may read the list', () => {
     expect(['requirements', 'bugfix', 'feature', 'product', 'system_design'].map(hasVariantTexts)).toEqual([true, true, true, true, true])

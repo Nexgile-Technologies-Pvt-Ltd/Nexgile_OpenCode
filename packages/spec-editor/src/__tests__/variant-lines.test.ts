@@ -159,6 +159,16 @@ test('typed below a rule with Shift and Enter, in the open document: found, chan
   }
 })
 
+test('the sign of the line break in front of a mark is not one of the rule’s words', () => {
+  const typed = '1. THE shop SHALL answer.\\\n   _Variants: XX_\n2. THE shop SHALL keep a \\\\\n   _Variants: DE_\n3. THE shop SHALL pay.\\\n   the same day\n'
+  const doc = open(typed, 'feature').doc
+  const texts: string[] = []
+  doc.descendants((node) => void (node.type.name === 'specListLine' && texts.push(node.textContent)))
+  expect(texts).toEqual(['THE shop SHALL answer.', 'THE shop SHALL keep a \\', 'THE shop SHALL pay.\\', 'the same day'])
+  // what nobody changed is written as it was
+  expect(serializeSpecDoc(doc)).toBe(typed)
+})
+
 test('words of a rule become the name of its value, together with the value', () => {
   for (const [markdown, kind, rule] of [[REQUIREMENTS, 'requirements', '1.2'], [FEATURE, 'feature', 'REQ-RET-001'], [MARKED.replace('{Days}', '14'), 'requirements', '1.2']] as const) {
     for (const suggestion of [undefined, ID]) {

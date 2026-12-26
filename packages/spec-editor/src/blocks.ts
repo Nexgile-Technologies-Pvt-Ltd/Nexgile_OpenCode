@@ -351,7 +351,7 @@ class BlockParser {
         j = end.last
         continue
       }
-      content.push(taskListLine(text))
+      content.push(taskListLine(beforeMetaLine(text, j + 1 < spanEnd ? lines[j + 1]! : '')))
       parts.push({ first: j, last: j })
     }
     this.push({ type: N.specTaskList, content }, i, parts[parts.length - 1]!.last, parts)
@@ -539,6 +539,16 @@ function codeBlockNode(lines: readonly string[], first: number, last: number, cl
   const text = body.join('\n')
   if (text) node.content = [{ type: N.text, text }]
   return node
+}
+
+/**
+ * A line of a task list without the `\` of a line break when a `_Key: value_` line comes next: that line is a line of its
+ * own in the list, so the sign breaks nothing and would be read as one of the words. Two backslashes are a written one.
+ */
+function beforeMetaLine(text: string, next: string): string {
+  let signs = 0
+  while (text[text.length - 1 - signs] === '\\') signs++
+  return signs % 2 === 1 && !listMarker(next) && metaLine(next) ? text.slice(0, -1) : text
 }
 
 /** One line of a task list: a task, a `_Key: value_` line, or any other line (a detail). */
