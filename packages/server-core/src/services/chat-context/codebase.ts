@@ -75,6 +75,12 @@ function fenceFor(text: string): string {
 
 const HALF_WORDS = { spec: 'specification', body: 'body', page: 'page', code: 'code file' } as const
 
+/** Each line with its number in the file: a model that has to count from the passage's first line is often one off. A last `…` says that the passage was cut. */
+function numbered(hit: CodebaseSearchHit): string {
+  const lines = hit.text.split('\n')
+  return lines.map((line, i) => (line === '…' && i === lines.length - 1 ? line : `${hit.textLines?.[i] ?? hit.startLine + i}: ${line}`)).join('\n')
+}
+
 function formatHit(hit: CodebaseSearchHit): string {
   // A passage begins before what it defines (imports, comments): without its own line a symbol is said to be on the passage's first
   const line = (i: number) => (hit.symbolLines?.[i] === undefined || hit.inWords ? '' : `line ${hit.symbolLines[i]}: `)
@@ -86,7 +92,8 @@ function formatHit(hit: CodebaseSearchHit): string {
   const charset = hit.charset ? `The file is in ${hit.charset}, not in UTF-8. Keep that when you change it.\n` : ''
   // A process or a decision table is shown in words, with the lines of the file (CIX-8); a platform's export has only the lines of its words (DBR-9)
   const words = hit.inWords ? `This says in words what the file holds (${hit.inWords}); the lines are those of ${isExportLanguage(hit.inWords) ? 'these words, not of the file' : 'the file'}.\n` : ''
-  return `### ${hit.path}:${hit.startLine}-${hit.endLine}${symbols}\n${related}${charset}${words}${fence}${hit.inWords ? 'markdown' : fenceLanguage(hit.path)}\n${hit.text}\n${fence}`
+  const text = hit.inWords ? hit.text : numbered(hit)
+  return `### ${hit.path}:${hit.startLine}-${hit.endLine}${symbols}\n${related}${charset}${words}${fence}${hit.inWords ? 'markdown' : fenceLanguage(hit.path)}\n${text}\n${fence}`
 }
 
 function plural(count: number, word: string): string {
@@ -190,7 +197,7 @@ export async function resolveCodebaseContext(
 
   const files = new Set(result.hits.map(hit => hit.path))
   const parts = [
-    `Code from ${folder} that matches ${argument ? `"${argument}"` : 'the message'}, found by the local codebase index (symbol and keyword search over ${coverage}). Paths are relative to that folder. The matches can be incomplete: read the files with your tools before relying on or changing code that is not shown.`,
+    `Code from ${folder} that matches ${argument ? `"${argument}"` : 'the message'}, found by the local codebase index (symbol and keyword search over ${coverage}). Paths are relative to that folder. The number before each line of code is its line in the file and not part of the code. The matches can be incomplete: read the files with your tools before relying on or changing code that is not shown.`,
     ...result.hits.map(formatHit),
   ]
   if (result.otherFiles.length > 0) {

@@ -182,7 +182,7 @@ describe('#codebase in a repository with more files than its index takes', () =>
     codeRules = { choices: [], codePage: 'ibm273' }
     expect(indexes.reading(join(clone, 'systems'))).toEqual({ codePage: 'ibm273' })
     await until(async () => (await at('UEBERSTUNDEN')).includes(`${CLAIMS}/host/hours.sql:1-3`))
-    expect(await at('UEBERSTUNDEN')).toContain('The file is in EBCDIC (IBM-273), not in UTF-8. Keep that when you change it.\n```sql\nCREATE TABLE UEBERSTUNDEN (\n  VERGÜTUNG INTEGER')
+    expect(await at('UEBERSTUNDEN')).toContain('The file is in EBCDIC (IBM-273), not in UTF-8. Keep that when you change it.\n```sql\n1: CREATE TABLE UEBERSTUNDEN (\n2:   VERGÜTUNG INTEGER')
 
     codeRules = { choices: [], codePage: 'ibm273', plainFiles: true }
     await until(async () => !(await at('UEBERSTUNDEN')).includes('hours.sql'))

@@ -119,6 +119,8 @@ export interface CodebaseSearchHit {
   /** The line of the file each of `symbols` is defined on, in their order; absent without any. */
   symbolLines?: number[]
   text: string
+  /** The line of the file that each line of `text` is, where the passage leaves lines out (an embedded picture); absent where they follow on `startLine`. */
+  textLines?: number[]
   /** The character set the file is in, as people write it; absent for UTF-8 (CIX-9). */
   charset?: string
   /**
@@ -1471,6 +1473,7 @@ export class CodebaseIndex {
         symbols: [...defined.keys()],
         ...(defined.size > 0 ? { symbolLines: [...defined.values()] } : {}),
         text,
+        ...(excerpt === undefined && passage.lines.includes(null) ? { textLines: passage.lines.flatMap((line, i) => (line === null ? [] : [candidate.chunk.start + i])) } : {}),
         ...(candidate.file.charset ? { charset: charsetLabel(candidate.file.charset) } : {}),
         ...(file?.rules ? { inWords: file.rules.language } : {}),
         ...(related.length > 0 ? { related } : {}),
