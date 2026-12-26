@@ -165,7 +165,7 @@ describe('the Drift checks tab', () => {
       '0123456',
       'Neutral',
       '1 of 2 items match · 1 differs · 2 suggestions to review',
-      '2 minutes ago',
+      '1 minute ago',
       'Check run',
     ]) {
       expect(text).toContain(words)
@@ -179,6 +179,12 @@ describe('the Drift checks tab', () => {
     expect(html).not.toContain('data-drift-retry')
     expect(html).not.toContain('disabled=""')
     expect(html).not.toContain('data-drift-responsible-missing')
+  })
+
+  test('a result is as old as itself: a check that was run again days after the commit was first checked', () => {
+    const time = (over: Partial<DriftCheck>) => render(<DriftSettingsView {...props({ checks: [check(over)] })} />).match(/data-drift-time="">([^<]*)</)?.[1]
+    expect(time({ createdAt: '2026-11-30T12:00:00.000Z', completedAt: '2026-12-03T11:59:00.000Z' })).toBe('1 minute ago')
+    expect(time({ createdAt: '2026-12-03T11:58:00.000Z', completedAt: null, status: 'running', conclusion: null, counts: null })).toBe('2 minutes ago')
   })
 
   test('without project.manage the settings are read-only and there is no Retry', () => {

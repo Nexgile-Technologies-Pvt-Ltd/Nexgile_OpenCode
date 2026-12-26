@@ -88,7 +88,7 @@ let jobs: AgentJobsEnv
 let script: (req: SpecAgentJobRequest) => Partial<SpecAgentJobResult> | null = () => null
 const requests: SpecAgentJobRequest[] = []
 const FINISHED_JOB = specsActivityJobKind(DRIFT_FINISHED_SUBSCRIBER)
-const seen = { requests: [] as string[], checks: [] as string[] }
+const seen = { requests: [] as string[], checks: [] as string[], seconds: [] as number[] }
 /** Each webhook the fake delivered: its pull request, when the forwarder got it and how long the route took to answer. */
 const hooks: Array<{ event: string; repo: string; number: number; at: number; answerMs: number }> = []
 
@@ -226,7 +226,7 @@ beforeAll(async () => {
     queue,
     metrics: {
       checks: { inc: (labels) => void seen.checks.push(String(labels?.conclusion)) },
-      seconds: { observe: () => {} },
+      seconds: { observe: (_labels, seconds) => void seen.seconds.push(seconds) },
       githubRequests: { inc: (labels) => void seen.requests.push(`${labels?.op}:${labels?.status}`) },
     },
   }
@@ -489,6 +489,13 @@ describe('one check per head commit', () => {
       ['queued', null],
     ])
     expect(rows[0]!.checkRunId).toBe(runs[1]!.id)
+    // the time a check takes starts at the re-run, not when the commit was first checked
+    await w.t.admin`update drift_checks set status = 'completed', conclusion = 'neutral', reason = 'could_not_run:runner_lost', completed_at = now(), created_at = now() - interval '3 days' where id = ${row!.id}`
+    await w.t.db.withOrg(A, async (tx) => (await import('../github-writes.ts')).enqueueGitHubWrite(tx, row!.id, 'sync', 'test-finished-again'))
+    seen.seconds.length = 0
+    expect((await run(GITHUB_WRITE_JOB)).filter(Boolean)).toEqual([])
+    expect(seen.seconds).toHaveLength(1)
+    expect(seen.seconds[0]!).toBeLessThan(3600)
   })
 
   test('SYNC-6: "/nexgile drift" by a person who may write starts a finished check of the head over; by anyone else, on a closed pull request or with the kill switch off it changes nothing', async () => {

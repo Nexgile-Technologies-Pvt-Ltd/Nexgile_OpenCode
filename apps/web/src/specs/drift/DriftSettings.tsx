@@ -120,7 +120,8 @@ function CheckRow({ check, canManage, busy, retried, linked, now, locale, onRetr
           {shortSha(check.headSha)}
         </span>
         <span className={`rounded border px-1.5 py-0.5 ${TONES[stateTone(check)]}`} data-drift-state="">{t(state.key, state.values)}</span>
-        <span className="text-foreground/70">{relativeTime(check.createdAt, now, locale)}</span>
+        {/* a re-run starts the check of the same commit over: a result is as old as itself, not as the first check */}
+        <span className="text-foreground/70" data-drift-time="">{relativeTime(check.completedAt ?? check.createdAt, now, locale)}</span>
         <span className="ml-auto flex items-center gap-2">
           {runUrl && (
             <a href={runUrl} target="_blank" rel="noreferrer noopener" className="text-foreground underline underline-offset-2" aria-label={t('specs.drift.list.checkRunLabel', { pullRequest: pr })} data-drift-run="">

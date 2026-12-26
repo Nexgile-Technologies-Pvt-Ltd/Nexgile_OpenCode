@@ -260,6 +260,13 @@ export function setAfterCompleted(f: (env: DriftEnv, tx: OrgTx, row: DriftCheckR
   afterCompleted = f
 }
 
+/** When this run of the check was queued. A re-run starts the head's row over, so its agent job knows it and the row's own time does not. */
+async function queuedAtOf(tx: OrgTx, row: DriftCheckRow): Promise<Date> {
+  if (!row.jobId) return row.createdAt
+  const jobs = await tx.named('drift.completed_queued_at')<{ createdAt: Date }>`select created_at as "createdAt" from agent_jobs where org_id = ${tx.orgId} and id = ${row.jobId}`
+  return jobs[0]?.createdAt ?? row.createdAt
+}
+
 async function onCompletedWrite(env: DriftEnv, tx: OrgTx, row: DriftCheckRow): Promise<void> {
   // once per completion: the first write that shows it marks the row
   const marked = await tx.named('drift.completed_reported')<{ id: string }>`
@@ -275,8 +282,9 @@ async function onCompletedWrite(env: DriftEnv, tx: OrgTx, row: DriftCheckRow): P
     data: { driftCheckId: row.id, repositoryId: row.repositoryId, prNumber: row.prNumber, conclusion, itemCount: row.counts?.items ?? 0 },
   })
   env.metrics?.checks.inc({ conclusion, outcome: outcomeOf(row.reason, conclusion === 'cancelled') })
-  env.metrics?.seconds.observe(undefined, Math.max(0, (env.now() - row.createdAt.getTime()) / 1000))
-  env.logger.info('A drift check completed', { event: 'drift.check_completed', org_id: tx.orgId, drift_check_id: row.id, conclusion, duration_ms: Math.max(0, env.now() - row.createdAt.getTime()) })
+  const durationMs = Math.max(0, env.now() - (await queuedAtOf(tx, row)).getTime())
+  env.metrics?.seconds.observe(undefined, durationMs / 1000)
+  env.logger.info('A drift check completed', { event: 'drift.check_completed', org_id: tx.orgId, drift_check_id: row.id, conclusion, duration_ms: durationMs })
   await afterCompleted(env, tx, row)
 }
 
