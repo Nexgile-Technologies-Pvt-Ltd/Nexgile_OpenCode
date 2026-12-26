@@ -32162,6 +32162,7 @@
   "studio.releases.exception.rule": "Rule",
   "studio.releases.exception.title": "Allow an exception from a rule",
   "studio.releases.exception.until": "Last day of the exception",
+  "studio.releases.exception.untilMissing": "Choose a day.",
   "studio.releases.exception.why": "Why is this all right?",
   "studio.releases.exception.whyHint": "Say what goes wrong in the tests and why the release may still go out.",
   "studio.releases.file.about": "Connected Runtimes hear of it by themselves. For a Runtime that isn’t connected, load the file and give it to the person who runs it.",

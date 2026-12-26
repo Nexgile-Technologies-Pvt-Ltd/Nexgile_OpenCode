@@ -63,16 +63,21 @@ test('a step changed in the text is in the picture after saving, and nothing els
 
   // A second press is the same save, and a letter typed while it is on its way is a change of the new version
   let sent = 0
+  let goOn = () => {}
+  const isTyped = new Promise<void>((resolve) => (goOn = resolve))
   await page.route('**/versions', async (route) => {
     if (route.request().method() !== 'POST') return route.continue()
     sent++
-    await new Promise((resolve) => setTimeout(resolve, 700))
+    await isTyped
     await route.continue()
   })
   await page.getByLabel(en('studio.code.message')).fill('The title says when')
   await page.locator('[data-save-code]').dblclick()
+  // what is typed before that is still part of the save: the check looks at the text first
+  await expect.poll(() => sent).toBe(1)
   await cursorBehind(page, REFUND, `${title} at once`)
   await page.keyboard.type('!')
+  goOn()
   await saved(page, 2)
   expect(sent).toBe(1)
   await page.unroute('**/versions')

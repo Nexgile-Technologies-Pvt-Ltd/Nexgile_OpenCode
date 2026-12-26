@@ -1,0 +1,119 @@
+/**
+ * Studio for a person who only hears it (#1655): a press keeps the focus, and what happened is said in a place that a screen reader knows
+ * from before.
+ *
+ * - The last "Take it back", and "Larger" at the largest size: the button does nothing any more and keeps the focus.
+ * - The new size of the picture is said.
+ * - What is saved, copied, pasted: the place of the message was there before it.
+ * - "Show more": the first line that came has the focus. A form that is not sent: the first field that is wrong has it.
+ *
+ * What a screen reader says then is not tested here. A person with one checks that (#1445).
+ */
+import type { Locator, Page } from '@playwright/test'
+import { expect, test } from '../support/fixtures.ts'
+import { STAGING_DIR } from '../support/people.ts'
+import { en } from '../support/session-checks.ts'
+import { bar, codePath, cursorBehind, REFUND, saved } from './support/code.ts'
+import { example, makeProject, projectPath } from './support/projects.ts'
+import { save } from './support/releases.ts'
+import { leaveStudio, openStudio } from './support/studio.ts'
+import { APPROVERS, approvers, cells, checked, ROWS, tablesPath } from './support/tables.ts'
+
+test.beforeEach(async ({ page, org }) => {
+  test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
+  await openStudio(page.request, org)
+})
+test.afterEach(async ({ page, org }) => leaveStudio(page, org))
+
+/** Marks the places for messages that are on the page now and that a screen reader can see. */
+const listen = (page: Page) => page.evaluate(() => {
+  for (const place of document.querySelectorAll<HTMLElement>('[role="status"]')) if (place.checkVisibility({ visibilityProperty: true })) place.dataset.known = ''
+})
+/** A message in one of these places. */
+const said = (page: Page, words: string | RegExp): Locator => page.locator('[role="status"][data-known]').filter({ hasText: words })
+
+/** Presses it with the keyboard until it does nothing more. */
+async function pressToTheEnd(page: Page, button: Locator, most = 12): Promise<void> {
+  await button.focus()
+  for (let times = 0; times < most && (await button.getAttribute('aria-disabled')) !== 'true'; times++) {
+    await page.keyboard.press('Enter')
+    // What a press changed is drawn at once
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))))
+    await expect(button).toBeFocused()
+  }
+  await expect(button).toBeDisabled()
+  await page.keyboard.press('Enter')
+  await expect(button).toBeFocused()
+}
+
+test('the picture: its size, and what is taken back, with the keyboard', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  await page.goto(projectPath(org, project, { workflow: 'refund', step: 'book' }))
+  await expect(page.locator('[data-step="invoice"]')).toBeVisible()
+  await listen(page)
+  const picture = page.locator('[data-canvas-picture]')
+  for (const [button, size] of [['[data-zoom-in]', '200%'], ['[data-zoom-out]', '25%']] as const) {
+    await pressToTheEnd(page, page.locator(button))
+    await expect(said(page, size)).toHaveCount(1)
+    expect(Number(await picture.getAttribute('data-zoom'))).toBe(Number.parseInt(size) / 100)
+  }
+  await page.locator('[data-zoom-full]').press('Enter')
+  await expect(said(page, '100%')).toHaveCount(1)
+
+  const titled = page.locator('[data-step-form] [data-field="title"]').getByRole('textbox')
+  for (const words of ['One', 'Two']) {
+    await titled.fill(words)
+    await page.keyboard.press('Tab')
+    await expect(page.locator('[data-save-state]')).toHaveAttribute('data-save-state', 'saved')
+  }
+  await pressToTheEnd(page, page.locator('[data-undo]'))
+  await expect(titled).not.toHaveValue(/One|Two/)
+  await pressToTheEnd(page, page.locator('[data-redo]'))
+  await expect(titled).toHaveValue('Two')
+})
+
+test('the code and a table: a message comes into a place that was there, and undo keeps the focus', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refunds', [...example('refund'), approvers(ROWS)])
+  await page.goto(codePath(org, project, REFUND))
+  await cursorBehind(page, REFUND, 'id: refund')
+  await listen(page)
+  await page.keyboard.type(' # new')
+  await pressToTheEnd(page, page.locator('[data-code-tool="undo"]'))
+  await pressToTheEnd(page, page.locator('[data-code-tool="redo"]'))
+  await bar(page).getByRole('button', { name: en('studio.code.save') }).press('Enter')
+  await saved(page, 2)
+  await expect(said(page, en('studio.code.saved', { version: 2 }))).toHaveCount(1)
+
+  await page.goto(tablesPath(org, project, { rule: 'who-approves' }))
+  await checked(page)
+  await listen(page)
+  await page.locator('[data-table-tool="delete-rows"]').press('Enter')
+  await expect(said(page, en('studio.tables.told.deleted_one'))).toHaveCount(1)
+  await expect.poll(() => cells(page, 'small')).toEqual([])
+  await pressToTheEnd(page, page.locator('[data-table-tool="undo"]'))
+  await expect.poll(async () => (await cells(page, 'small')).length).toBeGreaterThan(0)
+  await pressToTheEnd(page, page.locator('[data-table-tool="redo"]'))
+})
+
+test('"Show more" goes to the first thing that came: a long file and a long list of mistakes', async ({ page, org }) => {
+  const table = (limit: string) => approvers(Array.from({ length: 1_100 }, (_, at) => `{ id: row-${at}, when: { country: C${at}, amount: { less: "${limit}" } }, then: { by: team } }`))
+  const project = await makeProject(page.request, org, 'Many rows', [...example('refund'), table('1000.00')])
+  await save(page.request, org, project, (files) => files.map((file) => (file.path === APPROVERS ? table('900.00') : file)))
+  await page.goto(`${projectPath(org, project)}/versions?from=1&to=2&show=files&file=${encodeURIComponent(APPROVERS)}`)
+  const lines = page.locator('[data-file-lines] [data-line]')
+  await expect(lines).toHaveCount(1_000)
+  for (const first of [1_000, 2_000]) {
+    await page.locator('[data-more-lines]').press('Enter')
+    await expect(lines.nth(first)).toBeFocused()
+  }
+
+  // Rows that nothing can meet, twenty at first
+  const never = approvers(Array.from({ length: 25 }, (_, at) => `{ id: row-${at}, when: { amount: { at_least: "${at + 2}.00", less: "${at + 1}.00" } }, then: { by: team } }`))
+  await save(page.request, org, project, (files) => files.map((file) => (file.path === APPROVERS ? never : file)))
+  await page.goto(tablesPath(org, project, { rule: 'who-approves' }))
+  const found = page.locator('[data-never]')
+  await expect(found).toHaveCount(20)
+  await page.locator('[data-more-findings]').press('Enter')
+  await expect(found).toHaveCount(25)
+  await expect(found.nth(20)).toBeFocused()
+})

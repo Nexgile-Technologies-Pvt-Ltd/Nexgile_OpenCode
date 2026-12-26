@@ -5,11 +5,12 @@
 import { useEffect, useId, useMemo, useRef, useState, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
 import { STUDIO_PAST_CHARACTERS, STUDIO_PAST_SEPARATORS, STUDIO_TESTS_LIMITS, type StudioPastKept, type StudioPastLook, type StudioPastLooked, type StudioTestSet } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatBytes, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { reasonOf } from '../../shell/errors'
 import { ShellLink } from '../../shell/ShellLink'
-import { FOCUS } from '../changes/parts'
+import { FOCUS, SaidHere } from '../changes/parts'
 import { contentOf } from '../content-of'
 import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
@@ -163,7 +164,11 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
       setError(caught)
       now.failed(caught)
       // the rules changed meanwhile: these are not the cases any more
-      if (reasonOf(caught) === 'other_cases') setSeen(null)
+      if (reasonOf(caught) === 'other_cases') {
+        setSeen(null)
+        // which locks the button that was pressed
+        focusSoon(() => columns.current?.querySelector<HTMLElement>('[data-show-cases]'))
+      }
     }
     setBusy(null)
   }
@@ -209,7 +214,7 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
           {file && <p dir="auto" className="min-w-0 wrap-anywhere">{t('studio.tests.file.name', { name: file.name, size: formatBytes(file.bytes) })}</p>}
         </div>
         {refused && <Notice>{refused}</Notice>}
-        {busy === 'file' && <p role="status" className="text-secondary">{t('studio.tests.file.reading')}</p>}
+        <SaidHere>{busy === 'file' && <p className="text-secondary">{t('studio.tests.file.reading')}</p>}</SaidHere>
         {!form && <Refused error={error} />}
         {file && (looked || error !== null) && (
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
@@ -239,7 +244,7 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
           <ColumnsForm looked={looked} form={form} onChange={say} kind={set.tests.kind} places={places} disabled={busy !== null} wrong={isTouched ? wrong : []} />
           {!isFresh && <Refused error={error} />}
           {looked.problems.length > 0 && <p ref={answer} tabIndex={-1} className="text-destructive outline-none" data-reading-problems={looked.problems.length}>{t('studio.tests.file.problems', { count: looked.problems.length })}</p>}
-          {looked.read && !isFresh && <p role="status" data-not-fresh="">{t('studio.tests.file.changed')}</p>}
+          <SaidHere>{looked.read && !isFresh && <p data-not-fresh="">{t('studio.tests.file.changed')}</p>}</SaidHere>
           <PrimaryButton type="submit" disabled={busy !== null} className="w-fit" data-show-cases="">{t(busy === 'cases' ? 'studio.tests.file.showing' : 'studio.tests.file.show')}</PrimaryButton>
         </form>
       )}

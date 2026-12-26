@@ -179,9 +179,9 @@ test('who decided about an entry a year ago: all of its decisions, in parts', as
   await expect(more).toHaveText('Show older decisions')
   await more.press('Enter')
   await expect(decisions).toHaveCount(100)
-  // The button has kept the focus, so the next part needs one key
-  await expect(more).toBeFocused()
-  await page.keyboard.press('Enter')
+  // The first one that came is where the person goes on: whoever only hears the page would not hear that something came (#1655)
+  await expect(decisions.nth(50)).toBeFocused()
+  await more.press('Enter')
   await expect(decisions).toHaveCount(103)
   await expect(more).toHaveCount(0)
   await expect(decisions.nth(100)).toBeFocused()

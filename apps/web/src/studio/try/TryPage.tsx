@@ -7,7 +7,7 @@ import { STUDIO_TRY_LIMITS } from '@nexgile/platform-client'
 import { formatDateTime } from '../../format'
 import { Notice } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
-import { LINK, Problem, Reading } from '../changes/parts'
+import { LINK, Problem, Reading, SaidHere } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { useNameInTitle } from '../project/title'
@@ -103,12 +103,14 @@ export function TryPage({ client, params, tryId, read, version, mayEdit, heading
             {one.from.tryId && <ShellLink href={hrefOf({ open: one.from.tryId })} onClick={onMove} className={LINK} data-try-before="">{t('studio.try.page.before')}</ShellLink>}
           </p>
         )}
-        {newest > one.version && (
-          <Notice tone="info">
-            <span data-newer-version={newest}>{t('studio.try.page.newer', { version: newest, tried: one.version })}</span>{' '}
-            {mayEdit && <ShellLink href={hrefOf({ again: one.id })} onClick={onMove} className={LINK}>{t('studio.try.page.tryNewer', { version: newest })}</ShellLink>}
-          </Notice>
-        )}
+        <SaidHere>
+          {newest > one.version && (
+            <Notice tone="info">
+              <span data-newer-version={newest}>{t('studio.try.page.newer', { version: newest, tried: one.version })}</span>{' '}
+              {mayEdit && <ShellLink href={hrefOf({ again: one.id })} onClick={onMove} className={LINK}>{t('studio.try.page.tryNewer', { version: newest })}</ShellLink>}
+            </Notice>
+          )}
+        </SaidHere>
         <details data-try-typed="">
           <summary className={SUMMARY}>{t('studio.try.start.input')}</summary>
           <div className="mt-2">

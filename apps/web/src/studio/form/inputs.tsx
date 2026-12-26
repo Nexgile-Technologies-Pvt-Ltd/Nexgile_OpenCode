@@ -102,7 +102,7 @@ export function TextInput({ id, value, form, example = EXAMPLES[form], most, isL
       {isLong ? <textarea ref={area} rows={form === 'expression' ? 1 : 3} className={`${look} resize-y py-1.5`} {...shared} />
         : form === 'date' && (value === '' || /^\d{4}-\d\d-\d\d$/.test(value)) ? <input type="date" className={`${look} h-9`} {...shared} />
         : <input type="text" className={`${look} h-9`} {...shared} />}
-      <div role="status" className="min-w-0 empty:hidden">
+      <div role="status" className="min-w-0 empty:sr-only">
         {isTheirs && (
           <div className="flex min-w-0 flex-col items-start gap-1.5 rounded-md bg-fill-selected p-2 text-label-sm" data-somebody-else="">
             <p id={theirs} dir="auto" className="max-h-40 max-w-full overflow-auto whitespace-pre-line wrap-anywhere">{value === '' ? t('studio.form.theirs.emptied') : t('studio.form.theirs.wrote', { text: value })}</p>

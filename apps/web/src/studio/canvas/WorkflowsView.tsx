@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { lookAt } from '@nexgile/agent-spec/files'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell, useShellSearch } from '../../shell/router'
+import { SaidHere } from '../changes/parts'
 import { studioProjectPath } from '../paths'
 import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
@@ -55,7 +56,7 @@ function ReadWorkflows({ project, files, read, findings }: ProjectViewProps) {
   }
   return (
     <InCode hrefOf={hrefOfLine}>
-      {notThere && <p role="status" dir="auto" className="border-b border-border bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere sm:px-4" data-link-not-there="">{notThere}</p>}
+      <SaidHere>{notThere && <p dir="auto" className="border-b border-border bg-fill-selected px-3 py-2 text-label-sm wrap-anywhere sm:px-4" data-link-not-there="">{notThere}</p>}</SaidHere>
       <WorkflowCanvas key={shown.id} files={files} model={read.package.model} path={shown.path} findings={findings} step={step} onStep={onStep}>
         {workflows.length > 1 && (
           <div className="flex min-w-0 items-center gap-2">

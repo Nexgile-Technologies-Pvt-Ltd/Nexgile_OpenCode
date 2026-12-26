@@ -190,7 +190,7 @@ describe('the tests in a connected Runtime', () => {
   })
   test('that ended: the report speaks for itself, and without one there is a sentence why', () => {
     const ended = { endedAt: AT, takenAt: AT }
-    expect(show({ last: testRun({ ...ended, state: 'done' }) }, { report: report({ source: 'runtime' }) })).toMatch(/data-test-runs="done"><form/)
+    expect(show({ last: testRun({ ...ended, state: 'done' }) }, { report: report({ source: 'runtime' }) })).toMatch(/data-test-runs="done"><div role="status" class="[^"]*"><\/div><form/)
     contains(show({ last: testRun({ ...ended, state: 'done', version: 6 }) }), ['The tests of version 6 ran until', 'The newest version is 7 and needs its own.'])
     contains(show({ last: testRun({ ...ended, state: 'stopped' }) }), ['The tests of version 7 were stopped on', 'Run the tests'])
     const failed = testRun({ ...ended, state: 'failed', message: 'The package <b>has</b> no tests.' })

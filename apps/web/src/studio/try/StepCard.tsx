@@ -176,7 +176,7 @@ function Wait({ unsent, step, waits, said, onSay }: { /** Where what the event b
         <>
           {waits.for === 'event' && fields.length > 0 && <InputForm schema={schema} fields={fields} draft={draft} onChange={(next) => { setDraft(next); keepUnsent(unsent, isToKeep(next) ? next : null); setRead(null) }} read={read} disabled={isWaiting} />}
           <SecondaryButton type="submit" disabled={isWaiting} className="w-fit" data-go-on="">{t('studio.try.wait.goOn')}</SecondaryButton>
-          <p role="status" className="text-secondary empty:hidden">{isWaiting && t('studio.try.ask.sent')}</p>
+          <p role="status" className="text-secondary empty:sr-only">{isWaiting && t('studio.try.ask.sent')}</p>
           {!isWaiting && saying.last?.problem != null && <p role="alert" dir="auto" className="text-destructive wrap-anywhere" data-said-problem="">{saying.last.problem}</p>}
           <Refused error={saying.error} />
         </>

@@ -174,6 +174,7 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const values = asked.map((field) => [field.id, (typed[field.id] ?? '') === '' ? undefined : typedValue(field, typed[field.id]!)] as const)
+  const isMissing = isTouched && chosen === null
   const isWrong = (field: string) => isTouched && chosen === 'other' && values.find(([name]) => name === field)?.[1] === undefined
 
   const save = async () => {
@@ -198,7 +199,7 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
   return (
     <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} aria-describedby={describedBy} className="flex min-w-0 flex-col gap-3 border-t border-border pt-3" data-decide-case="">
       {one.state !== 'open' && unsent.revision !== one.revision && <Notice tone="info"><span data-written-before="">{t('studio.tests.decide.older')}</span></Notice>}
-      <fieldset className="flex min-w-0 flex-col gap-1.5" aria-describedby={isTouched && chosen === null ? `${id}-none` : undefined}>
+      <fieldset role="radiogroup" aria-required="true" aria-invalid={isMissing || undefined} aria-describedby={isMissing ? `${id}-none` : undefined} className="flex min-w-0 flex-col gap-1.5">
         <legend className="mb-1 font-medium">{t('studio.tests.decide.title')}</legend>
         {choices.map(({ value, words }) => (
           <label key={value} className="flex min-w-0 items-start gap-2">
@@ -206,7 +207,7 @@ function Decide({ client, params, one, fields, withRule, describedBy, place, onD
             <span dir="auto" className="min-w-0 wrap-anywhere">{words}</span>
           </label>
         ))}
-        {isTouched && chosen === null && <p id={`${id}-none`} className="text-label-sm text-destructive">{t('studio.tests.decide.none')}</p>}
+        {isMissing && <p id={`${id}-none`} className="text-label-sm text-destructive">{t('studio.tests.decide.none')}</p>}
       </fieldset>
       {chosen === 'other' && (
         <div className="grid min-w-0 gap-3 sm:grid-cols-2">

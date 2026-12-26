@@ -2,7 +2,7 @@
  * One release of a project (STU-8): what happened to it, and for the second person everything that they decide about: what is different since
  * the release before, what the tests say, and what nobody tested. Then the signature, the file, and taking it back.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { studioReleaseFilePath, type StudioRelease, type StudioReleaseDetails, type StudioReleaseState, type StudioReviewRefusal, type StudioTestRule } from '@nexgile/platform-client'
@@ -15,6 +15,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { comparisonPath, stepTitles } from '../changes/comparison'
 import { InWords, talkOf } from '../changes/InWords'
 import { LINK, Problem, Reading } from '../changes/parts'
+import { toFirstWrong } from '../first-wrong'
 import { useOnce } from '../once'
 import { useNameInTitle } from '../project/title'
 import { useKept } from '../tests/use-kept'
@@ -111,12 +112,14 @@ function Review({ client, params, details: { release, report, needs, editors, ma
   const { busy, error, run } = useStep(onChanged)
   const once = useOnce()
   const at = { params: { ...params, releaseId: release.id } }
+  const form = useRef<HTMLFormElement>(null)
   const missing = needs.filter(({ ok, code }) => !ok && code !== 'key')
   const isMissing = isTouched && words.trim() === ''
   if (mayNotReview !== null) return mayNotReview === 'not_open' ? null : <p data-may-not-review={mayNotReview}>{t(NOT[mayNotReview])}</p>
   const decide = (step: 'approve' | 'refuse') => {
     setTouched(true)
-    if (words.trim() === '') return
+    // two buttons, and none that Enter presses
+    if (words.trim() === '') return toFirstWrong(form.current)
     void run(step, async () => {
       const answer = { words, report: report!.id, wroteNone }
       if (step === 'approve') await once({ step, ...answer }, (idempotencyKey) => client.call('studio.releases.approve', { ...at, body: answer }, { idempotencyKey }))
@@ -127,7 +130,7 @@ function Review({ client, params, details: { release, report, needs, editors, ma
     })
   }
   return (
-    <form noValidate onSubmit={(event) => event.preventDefault()} className="flex min-w-0 flex-col gap-3" data-review-form="">
+    <form ref={form} noValidate onSubmit={(event) => event.preventDefault()} className="flex min-w-0 flex-col gap-3" data-review-form="">
       <WordsField name="review" label={t('studio.releases.review.words')} hint={t('studio.releases.review.wordsHint')} value={words} onChange={setWords} isMissing={isMissing} disabled={busy !== null} />
       {editors.unknown.length > 0 && (
         <label className={`${LABEL} flex min-w-0 items-start gap-2`} data-unknown-writers={editors.unknown.length}>

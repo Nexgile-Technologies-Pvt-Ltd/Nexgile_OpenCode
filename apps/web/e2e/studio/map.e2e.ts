@@ -373,8 +373,9 @@ test('drafts of a database: the owner and the days are said once for all of them
   await expect(page.locator('[data-file-count="added"]')).toHaveText(en('studio.map.drafts.count.added_other', { number: 13 }))
   await expectAccessible(page)
 
-  // so all of them can be approved with one click
-  await page.locator('[data-choose-all]').click()
+  // so all of them can be approved with one click. The button changes its words and keeps the focus (#1655)
+  await page.locator('[data-choose-all]').press('Enter')
+  await expect(page.locator('[data-choose-none]')).toBeFocused()
   await page.locator('[data-look-at-chosen]').click()
   await expect(page.locator('[data-together-entry]')).toHaveCount(13)
   await expect(page.locator('[data-together-blocked]')).toHaveCount(0)
@@ -477,8 +478,11 @@ test('the results of the checks stand beside their entries, and one for an older
   await addMember(org, editor, 'editor')
   await pageOf(browser, editor, mapPath(org, project), async (theirs) => {
     await theirs.locator('[data-open-page="drafts"]').click()
+    // the place of the message is there before the file
+    const said = theirs.locator('[data-map-drafts] [role="status"]').first()
+    await expect(said).toBeEmpty()
     await theirs.locator('input[type="file"]').setInputFiles(results('order'))
-    await expect(theirs.locator('[data-map-drafts] [role="status"]')).toContainText('4 entries, checked on')
+    await expect(said).toContainText('4 entries, checked on')
     await theirs.locator('[data-send-file="checks"]').click()
     const report = theirs.locator('[data-file-report="checks"]')
     await expect(report.locator('[data-file-count="passed"]')).toHaveText(en('studio.map.results.count.passed_one', { number: 1 }))
@@ -547,8 +551,10 @@ test('5,000 entries, and one with 60 fields', async ({ page, org }) => {
     await expect(page.locator('[data-show-all="fields"]')).toBeVisible()
   })
   await expect(page.locator('[data-entry-field="fields"] li')).toHaveCount(15)
-  await page.locator('[data-show-all="fields"]').click()
+  await page.locator('[data-show-all="fields"]').press('Enter')
   await expect(page.locator('[data-entry-field="fields"] li')).toHaveCount(60)
+  // where the person goes on reading (#1655)
+  await expect(page.locator('[data-entry-field="fields"] li').nth(15)).toBeFocused()
   await openForm(page, 'change').click()
   // the form has the fields too, folded in
   await expect(page.locator('[data-change-group="fields"]')).not.toHaveAttribute('open')

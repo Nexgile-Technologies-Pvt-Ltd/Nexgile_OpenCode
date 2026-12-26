@@ -21,6 +21,7 @@ import { FOCUS, LINK } from '../changes/parts'
 import { draftKeeper, type DraftKeeper } from '../code/kept-drafts'
 import { isKey } from '../code/keys'
 import type { StudioClient } from '../home-store'
+import { notNow } from '../not-now'
 import { studioProjectPath } from '../paths'
 import { studioProblem } from '../studio-errors'
 import type { TableQuestion } from './checking'
@@ -324,7 +325,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
   const mapPath = studioProjectPath(org.slug, project.id, 'map', { entry: `rule/${rule.id}` })
   return (
     <div className="flex min-w-0 flex-1 flex-col text-label-sm min-[50rem]:min-h-0" onKeyDown={onKeyDown} data-table-editor={rule.id} data-ready={findings ? '' : undefined} data-table-errors={errors} data-table-checked={about === draft && findings !== null ? '' : undefined}>
-      <div role="status" className="min-w-0 empty:hidden">
+      <div role="status" className="min-w-0 empty:sr-only">
         {table.saved && (
           <p ref={news} tabIndex={-1} className={`${LINE} bg-fill-selected outline-none`} data-table-saved={table.saved.version}>
             <span>{t(table.saved.joined ? 'studio.code.savedJoined' : 'studio.code.saved', { version: table.saved.version })}</span>
@@ -470,7 +471,7 @@ export function TableEditor({ project, version, file, files, begun, openRow, may
 
 function Tool({ icon: Icon, label, onPress, name, disabled = false, withWords = false }: { icon: LucideIcon; label: string; onPress(): void; name: string; disabled?: boolean; withWords?: boolean }) {
   return (
-    <button type="button" onClick={onPress} disabled={disabled} aria-label={withWords ? undefined : label} title={withWords ? undefined : label} className={`inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-md px-1.5 font-medium hover:bg-fill-hover disabled:cursor-not-allowed disabled:opacity-50 ${FOCUS}`} data-table-tool={name}>
+    <button type="button" {...notNow(disabled, onPress)} aria-label={withWords ? undefined : label} title={withWords ? undefined : label} className={`inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-md px-1.5 font-medium hover:bg-fill-hover aria-disabled:cursor-not-allowed aria-disabled:opacity-50 ${FOCUS}`} data-table-tool={name}>
       <Icon aria-hidden="true" className="size-4" />{withWords && label}
     </button>
   )

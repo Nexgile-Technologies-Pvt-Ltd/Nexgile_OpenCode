@@ -7,7 +7,7 @@ import { PrimaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
-import { LINK } from '../changes/parts'
+import { LINK, SaidHere } from '../changes/parts'
 import { Refused, resultWords, Section, SUMMARY } from './parts'
 import { testsProblem } from './problems'
 import type { TestsPlace } from './place'
@@ -115,21 +115,23 @@ function OfPackage({ client, params, tests, mayEdit, onChanged, onReload }: Pick
       <p className="text-secondary">{t('studio.tests.package.about')}</p>
       {mayEdit && isWaiting && <PrimaryButton onClick={() => void make()} disabled={busy} className="w-fit" data-make-tests="">{t(busy ? 'studio.tests.package.making' : 'studio.tests.package.make')}</PrimaryButton>}
       <Refused error={error} />
-      {made && (
-        <div role="status" className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3" data-made-report={made.version}>
-          <p className="font-medium">{made.saved ? t('studio.tests.package.saved', { version: made.version, added: formatNumber(made.added), changed: formatNumber(made.changed), removed: formatNumber(made.removed) }) : t('studio.tests.package.nothingNew')}</p>
-          {made.notes.some(({ notes }) => notes.length > 0) && (
-            <details>
-              <summary className={SUMMARY}>{t('studio.tests.package.notes')}</summary>
-              <ul className="mt-1 flex flex-col gap-2">
-                {made.notes.filter(({ notes }) => notes.length > 0).map(({ entry, title, notes }) => (
-                  <li key={entry} dir="auto" className="wrap-anywhere"><span className="font-medium">{title}</span><ul className="flex list-disc flex-col gap-1 ps-5">{notes.map((note, index) => <li key={index}>{note}</li>)}</ul></li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </div>
-      )}
+      <SaidHere>
+        {made && (
+          <div className="flex min-w-0 flex-col gap-2 rounded-md border border-border p-3" data-made-report={made.version}>
+            <p className="font-medium">{made.saved ? t('studio.tests.package.saved', { version: made.version, added: formatNumber(made.added), changed: formatNumber(made.changed), removed: formatNumber(made.removed) }) : t('studio.tests.package.nothingNew')}</p>
+            {made.notes.some(({ notes }) => notes.length > 0) && (
+              <details>
+                <summary className={SUMMARY}>{t('studio.tests.package.notes')}</summary>
+                <ul className="mt-1 flex flex-col gap-2">
+                  {made.notes.filter(({ notes }) => notes.length > 0).map(({ entry, title, notes }) => (
+                    <li key={entry} dir="auto" className="wrap-anywhere"><span className="font-medium">{title}</span><ul className="flex list-disc flex-col gap-1 ps-5">{notes.map((note, index) => <li key={index}>{note}</li>)}</ul></li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </div>
+        )}
+      </SaidHere>
     </Section>
   )
 }

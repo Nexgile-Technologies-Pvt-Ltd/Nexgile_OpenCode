@@ -2,16 +2,17 @@
 import { CircleHelp, Lightbulb, Redo2, Undo2, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { FOCUS } from '../changes/parts'
+import { notNow } from '../not-now'
 import type { EditorCommand, EditorPlace } from './Editor'
 
 export function EditorTools({ place, mayEdit, onPress }: { place: EditorPlace; mayEdit: boolean; onPress(command: EditorCommand): void }) {
   const { t } = useTranslation()
   const tool = (name: EditorCommand, Icon: LucideIcon, label: string, { disabled = false, withWords = false } = {}) => (
     <button
-      type="button" disabled={disabled} aria-label={withWords ? undefined : label} title={withWords ? undefined : label}
+      type="button" {...notNow(disabled, () => onPress(name))} aria-label={withWords ? undefined : label} title={withWords ? undefined : label}
       // The text keeps the focus, and on a phone the letters to type with
-      onMouseDown={(event) => event.preventDefault()} onClick={() => onPress(name)}
-      className={`inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-md px-1.5 font-medium text-foreground hover:bg-fill-hover disabled:opacity-50 ${FOCUS}`} data-code-tool={name}
+      onMouseDown={(event) => event.preventDefault()}
+      className={`inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-md px-1.5 font-medium text-foreground hover:bg-fill-hover aria-disabled:opacity-50 ${FOCUS}`} data-code-tool={name}
     >
       <Icon aria-hidden="true" className="size-4 shrink-0" />{withWords && label}
     </button>

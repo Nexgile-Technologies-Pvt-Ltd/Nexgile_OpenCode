@@ -183,7 +183,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
         </p>
       </div>
       <div className={`min-w-0 flex-1 flex-col min-[50rem]:flex min-[50rem]:min-h-0 min-[50rem]:overflow-y-auto ${isBeside ? 'flex' : 'hidden'}`} data-map-pane="" data-keeps-place="page">
-        <div role="status" className="empty:hidden">
+        <div role="status" className="empty:sr-only">
           {done && !isFinished && (
             <p className="flex min-w-0 flex-wrap items-center gap-x-3 border-b border-border bg-fill-selected px-4 py-2 text-label-sm" data-map-done="">
               <span className="min-w-0 wrap-anywhere">{done.words}</span>

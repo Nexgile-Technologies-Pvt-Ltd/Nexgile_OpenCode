@@ -10,7 +10,7 @@ import { sidesOf, type RuleResult, type TableDraft } from '@nexgile/agent-spec/t
 import type { StudioTestCase, StudioTestSet } from '@nexgile/platform-client'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../../shell/ShellLink'
-import { FOCUS, LINK, MoreButton, Problem } from '../changes/parts'
+import { FOCUS, LINK, MoreButton, Problem, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
 import { FIELD, LABEL, ValueField } from '../tests/parts'
@@ -94,7 +94,7 @@ function Typed({ rule, draft, fields, onDecided, onShow }: Shared) {
   return (
     <form noValidate onSubmit={(event) => { event.preventDefault(); if (row !== null) onShow(row) }} className="flex min-w-0 flex-col gap-3" data-try="typed">
       {fields.input.map((field) => <ValueField key={field.id} id={`${id}-${field.id}`} field={field} label={field.title} value={typed[field.id] ?? ''} isWrong={wrong.has(field.id)} onChange={(value) => setTyped({ ...typed, [field.id]: value })} />)}
-      <div role="status" className="min-w-0 empty:hidden">
+      <div role="status" className="min-w-0 empty:sr-only">
         {question && answered && (answered.answer.results
           ? <Decision result={result} fields={fields.decision} draft={draft} onShow={onShow} />
           : <p data-try-broken="">{t('studio.tables.try.broken')}</p>)}
@@ -150,7 +150,7 @@ function Settled({ client, params, set, rule, draft, fields, onDecided, onShow }
       {cases?.length === 0 && <p className="text-secondary">{t('studio.tables.try.noCases')}</p>}
       {set.cases.open > 0 && <p data-try-open={set.cases.open}><ShellLink href={studioProjectPath(org.slug, params.projectId, 'tests', queryOf({ set: set.id, list: 'open' }))} className={LINK}>{t('studio.tables.try.open', { count: set.cases.open })}</ShellLink></p>}
       {isBroken && <p data-try-broken="">{t('studio.tables.try.broken')}</p>}
-      {judged.length > 0 && <p role="status" className="font-medium" data-try-differ={differ}>{differ === 0 ? t('studio.tables.try.allRight', { count: judged.length }) : t('studio.tables.try.differ', { count: differ, all: judged.length })}</p>}
+      <SaidHere>{judged.length > 0 && <p className="font-medium" data-try-differ={differ}>{differ === 0 ? t('studio.tables.try.allRight', { count: judged.length }) : t('studio.tables.try.differ', { count: differ, all: judged.length })}</p>}</SaidHere>
       <ul role="list" className="flex min-w-0 flex-col gap-1.5">
         {judged.map(({ one, result, isRight }) => (
           <li key={one.id}>

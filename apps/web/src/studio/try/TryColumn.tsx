@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { SecondaryButton, SECONDARY_BUTTON_CLASS } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
-import { Problem } from '../changes/parts'
+import { Problem, SaidHere } from '../changes/parts'
 import { dollars } from '../runtimes/runtime-words'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
@@ -100,12 +100,13 @@ export function TryColumn({ client, params, store, model, nameOf, mayEdit, isOne
         </dl>
         {!isOneOfSeveral && name && <p dir="auto" className="text-label-sm text-secondary wrap-anywhere" data-try-model-name="">{role === null ? t('studio.try.page.model', { model: name }) : t('studio.try.models.one', { role, model: name })}</p>}
         {/* Read out once when it changes, not with each step */}
-        <p role="status" className="wrap-anywhere empty:hidden" data-try-now="">
+        <p role="status" className="wrap-anywhere empty:sr-only" data-try-now="">
           {one.state === 'waiting' ? t('studio.try.page.notTaken', { runtime: one.runtime.name }) : waitsAt ? t(waitsAt.waits ? 'studio.try.page.waitsAt' : mayEdit ? 'studio.try.page.asksYou' : 'studio.try.page.asks', { step: stepTitle(t, nameOf(waitsAt)) }) : isRunning ? null : t('studio.try.page.over')}
         </p>
         {mayEdit && isRunning && <SecondaryButton onClick={() => void stop()} disabled={busy} className="w-fit" data-stop-try="">{t(busy ? 'studio.try.page.stopping' : 'studio.try.page.stop')}</SecondaryButton>}
         <Refused error={refused} />
-        {error !== null && (isForGood(error) ? <Refused error={error} /> : <p role="status" className="text-destructive" data-no-answer="">{t('studio.try.page.noAnswer')}</p>)}
+        {error !== null && isForGood(error) && <Refused error={error} />}
+        <SaidHere>{error !== null && !isForGood(error) && <p className="text-destructive" data-no-answer="">{t('studio.try.page.noAnswer')}</p>}</SaidHere>
       </header>
 
       {failure && (

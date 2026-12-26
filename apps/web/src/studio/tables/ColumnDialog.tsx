@@ -14,6 +14,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { RemoveDialog } from '../edit/RemoveDialog'
 import { UsedBy } from '../edit/UsedBy'
 import { eachOnce } from '../edit/uses'
+import { toFirstWrong } from '../first-wrong'
 import type { StudioClient } from '../home-store'
 import { FIELD, LABEL } from '../tests/parts'
 import { useKept } from '../tests/use-kept'
@@ -81,7 +82,7 @@ export function ColumnDialog({ client, params, rule, files, columns, column, onS
         <>
           {column && <DangerButton onClick={remove} disabled={amounts.length > 0} className="me-auto" data-column-remove="">{t('studio.tables.columns.remove')}</DangerButton>}
           <SecondaryButton onClick={onClose}>{t('common.cancel')}</SecondaryButton>
-          {!column && <SecondaryButton onClick={() => say(true)} data-column-say-more="">{t('studio.tables.columns.doAddMore')}</SecondaryButton>}
+          {!column && <SecondaryButton onClick={({ currentTarget }) => { say(true); toFirstWrong(currentTarget.form) }} data-column-say-more="">{t('studio.tables.columns.doAddMore')}</SecondaryButton>}
           <PrimaryButton type="submit" data-column-say="">{t(column ? 'studio.tables.columns.doChange' : 'studio.tables.columns.doAdd')}</PrimaryButton>
         </>
       }

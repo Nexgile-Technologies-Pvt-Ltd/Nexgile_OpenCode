@@ -57,7 +57,7 @@ function Told({ saying }: { saying: Saying }) {
   const { t } = useTranslation()
   return (
     <>
-      <p role="status" className="text-secondary empty:hidden" data-said="">{saying.isWaiting && t('studio.try.ask.sent')}</p>
+      <p role="status" className="text-secondary empty:sr-only" data-said="">{saying.isWaiting && t('studio.try.ask.sent')}</p>
       {!saying.isWaiting && saying.last?.problem != null && <Notice><span dir="auto" className="wrap-anywhere" data-said-problem="">{saying.last.problem}</span></Notice>}
       <Refused error={saying.error} />
     </>

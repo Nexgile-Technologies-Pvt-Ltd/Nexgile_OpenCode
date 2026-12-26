@@ -118,6 +118,7 @@ test('a raised limit, new steps and another agent: in words, in the picture and 
   await shot(page, 'files')
   await page.locator('[data-hidden-lines]').first().click()
   await expect(page.locator('[data-file-lines]')).toContainText('id: book-refund')
+  await expect(page.locator('[data-line]').first()).toBeFocused()
   await page.goBack()
   await expect(limit).toBeVisible()
 
@@ -456,6 +457,8 @@ test('two people who take turns have lines of their own, in the right order, and
   await expect(page.locator('[data-version="54"]')).toContainText('Eddie Editor, by hand')
   await page.locator('[data-more-versions]').click()
   await expect(page.locator('[data-version]')).toHaveCount(55)
+  // what came is where the person goes on
+  await expect(page.locator('[data-version="5"] a').first()).toBeFocused()
   expect(await numbers()).toEqual(Array.from({ length: 55 }, (_, index) => 55 - index))
   await expect(page.locator('[data-more-versions]')).toHaveCount(0)
 })

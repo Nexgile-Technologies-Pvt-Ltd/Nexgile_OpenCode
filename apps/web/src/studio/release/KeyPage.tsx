@@ -92,10 +92,10 @@ function SetKey({ client, params, now, onSet, onChanged }: Pick<ReleasesProps, '
           <label htmlFor={`${id}-public`} className={LABEL}>{t('studio.releases.key.publicKey')}</label>
           <p id={`${id}-public-hint`} className="text-label-sm text-secondary">{t('studio.releases.key.publicKeyHint')}</p>
           <textarea
-            id={`${id}-public`} rows={4} dir="ltr" spellCheck={false} autoComplete="off" value={publicKey} maxLength={1_000} disabled={busy !== null} aria-invalid={noKey || isPrivate || undefined} aria-describedby={`${id}-public-hint`}
+            id={`${id}-public`} rows={4} dir="ltr" spellCheck={false} autoComplete="off" value={publicKey} maxLength={1_000} disabled={busy !== null} aria-invalid={noKey || isPrivate || undefined} aria-describedby={`${id}-public-hint${noKey ? ` ${id}-public-missing` : ''}`}
             onChange={(event) => write({ publicKey: event.target.value })} className={`${FIELD} w-full py-1.5 font-mono`} data-public-key=""
           />
-          {noKey && <p className="text-label-sm text-destructive">{t('studio.releases.key.publicKeyMissing')}</p>}
+          {noKey && <p id={`${id}-public-missing`} className="text-label-sm text-destructive">{t('studio.releases.key.publicKeyMissing')}</p>}
           {isPrivate && <Notice>{t('studio.releases.refused.privateKeyHere')}</Notice>}
         </div>
       )}

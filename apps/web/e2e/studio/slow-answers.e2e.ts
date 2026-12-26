@@ -314,6 +314,7 @@ test('cases: the note about the next one is not interrupted, and a page that was
   await expect(second.getByRole('heading')).toBeFocused()
   await more.arrive()
   await expect(cases.nth(55)).toBeAttached()
+  await expect(second.getByRole('heading')).toBeFocused()
   await expect(second).toHaveAttribute('data-case-state', 'ready')
 })
 

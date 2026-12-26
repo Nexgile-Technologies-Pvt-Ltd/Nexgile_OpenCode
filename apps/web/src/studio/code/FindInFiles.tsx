@@ -67,7 +67,7 @@ export const FindInFiles = forwardRef<HTMLInputElement, FindInFilesProps>(functi
             {t('studio.code.words.matchCase')}
           </label>
         )}
-        <p id={`${id}-count`} role="status" className="text-label-sm text-secondary empty:hidden" data-found={found?.count}>
+        <p id={`${id}-count`} role="status" className="text-label-sm text-secondary empty:sr-only" data-found={found?.count}>
           {found && (found.count === 0 ? t('studio.code.find.none') : t('studio.code.find.count', { count: found.count, files: t('studio.code.find.files', { count: found.files }) }))}
         </p>
       </div>

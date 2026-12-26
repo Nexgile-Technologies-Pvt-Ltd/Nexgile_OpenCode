@@ -5,7 +5,7 @@ import { type StudioReleasePage, type StudioTestPlace, type StudioTestRun } from
 import { formatDateTime } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
-import { LINK } from '../changes/parts'
+import { LINK, SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { useOnce } from '../once'
 import { studioRuntimesPath } from '../paths'
@@ -34,6 +34,8 @@ export function TestRuns({ client, params, orgSlug, page: { version, tests, repo
   const once = useOnce()
   // a report that somebody added after it is the newer word
   const isPast = last?.state === 'failed' && report !== null && report.addedAt > (last.endedAt ?? '')
+  // it is an alert, and that has a place of its own
+  const hasFailed = last !== null && !isRunning(last) && last.state !== 'done' && last.state !== 'stopped'
   const stop = (id: string) =>
     run('stop', async () => {
       const { state } = await client.call('studio.releases.stopTests', { params: { ...params, testRunId: id } })
@@ -50,7 +52,8 @@ export function TestRuns({ client, params, orgSlug, page: { version, tests, repo
     })
   return (
     <div className="flex min-w-0 flex-col gap-2" data-test-runs={last?.state ?? 'none'}>
-      {last && !isPast && <LastRun last={last} version={version} />}
+      <SaidHere>{last && !hasFailed && <LastRun last={last} version={version} />}</SaidHere>
+      {last && hasFailed && !isPast && <LastRun last={last} version={version} />}
       <Refused error={error} />
       {isRunning(last)
         ? mayRun && <SecondaryButton onClick={() => void stop(last.id)} disabled={busy !== null} className="w-fit" data-stop-tests="">{t(busy ? 'studio.releases.run.busy' : 'studio.releases.run.stop')}</SecondaryButton>
@@ -66,7 +69,7 @@ function LastRun({ last, version }: { last: StudioTestRun; version: number }) {
   const at = { runtime: last.runtime.name, area: last.area, version: last.version, name: nameOr(t, last.startedBy) }
   if (isRunning(last)) {
     return (
-      <div role="status" className="rounded-md bg-fill-selected px-3 py-2">
+      <div className="rounded-md bg-fill-selected px-3 py-2">
         <p dir="auto" className="wrap-anywhere">{last.takenAt === null ? t('studio.releases.run.waiting', at) : t('studio.releases.run.running', { ...at, time: formatDateTime(last.takenAt) })}</p>
         <p dir="auto" className="text-label-sm text-secondary wrap-anywhere">{t('studio.releases.run.startedBy', { ...at, time: formatDateTime(last.startedAt) })} {t('studio.releases.run.leave')}</p>
         {last.version !== version && <p className="text-label-sm" data-tests-of-old-version="">{t('studio.releases.run.oldVersion', { version })}</p>}

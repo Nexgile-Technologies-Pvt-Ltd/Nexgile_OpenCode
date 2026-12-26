@@ -5,6 +5,7 @@ import { CircleCheck } from 'lucide-react'
 import type { BothChanged, CellMistake, Cases, TableColumn, TableDraft, Writing } from '@nexgile/agent-spec/tables'
 import { SecondaryButton } from '../../pages/page-parts'
 import { FOCUS } from '../changes/parts'
+import { useFirstNew } from '../first-new'
 import type { TableFindings } from './checking'
 import { otherwiseRowOf, textAt } from './edits'
 import type { Place } from './keys'
@@ -121,10 +122,11 @@ function Group({ title, name, children }: { title: string; name: string; childre
 function List<Item>({ items, children }: { items: readonly Item[]; children(item: Item, index: number): ReactNode }) {
   const { t } = useTranslation()
   const [shown, setShown] = useState(MOST_SHOWN)
+  const [list, goOn] = useFirstNew<HTMLUListElement>()
   return (
     <>
-      <ul role="list" className="flex min-w-0 flex-col gap-2.5">{items.slice(0, shown).map(children)}</ul>
-      {items.length > shown && <button type="button" onClick={() => setShown(shown + MOST_SHOWN)} className={LINK} data-more-findings="">{t('studio.tables.findings.more', { count: items.length - shown })}</button>}
+      <ul ref={list} role="list" className="flex min-w-0 flex-col gap-2.5">{items.slice(0, shown).map(children)}</ul>
+      {items.length > shown && <button type="button" onClick={goOn(() => setShown(shown + MOST_SHOWN))} className={LINK} data-more-findings="">{t('studio.tables.findings.more', { count: items.length - shown })}</button>}
     </>
   )
 }

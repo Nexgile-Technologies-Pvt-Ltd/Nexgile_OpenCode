@@ -69,7 +69,7 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
         {(place.set !== null || place.page !== null) && (
           <p><ShellLink href={place.set !== null && place.page !== null ? hrefOf({ set: place.set }) : hrefOf({})} onClick={onMove} className={LINK} data-tests-back="">{place.set !== null && place.page !== null ? t('studio.tests.backToSet') : t('studio.tests.back')}</ShellLink></p>
         )}
-        <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:hidden" data-tests-done="">{done}</p>
+        <p role="status" className="rounded-md bg-fill-selected px-3 py-2 text-label-sm empty:sr-only" data-tests-done="">{done}</p>
         {error !== null && <Problem error={error} onRetry={again} />}
         {!tests && error === null && <Reading text={t('studio.tests.reading')} />}
         {tests && place.set === null && place.page === null && <Overview {...shared} tests={tests} mayEdit={mayEdit} onChanged={again} onReload={onReload} />}

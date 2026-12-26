@@ -133,6 +133,7 @@ function Exception({ report, rules, onAllow }: { report: StudioTestReport; rules
   const once = useOnce()
   const { busy, error, run } = useStep()
   const isMissing = isTouched && words.trim() === ''
+  const noDay = isTouched && until === ''
   const submit = () => {
     setTouched(true)
     if (words.trim() === '' || until === '') return
@@ -154,7 +155,8 @@ function Exception({ report, rules, onAllow }: { report: StudioTestReport; rules
         </div>
         <div className="flex min-w-0 flex-col gap-1">
           <label htmlFor={`${id}-until`} className={LABEL}>{t('studio.releases.exception.until')}</label>
-          <input id={`${id}-until`} type="date" value={until} min={dayAfter(0)} max={dayAfter(STUDIO_RELEASE_LIMITS.exceptionDays)} onChange={(event) => setUntil(event.target.value)} disabled={busy !== null} className={`${FIELD} h-9 w-fit`} />
+          <input id={`${id}-until`} type="date" value={until} min={dayAfter(0)} max={dayAfter(STUDIO_RELEASE_LIMITS.exceptionDays)} onChange={(event) => setUntil(event.target.value)} disabled={busy !== null} aria-required="true" aria-invalid={noDay || undefined} aria-describedby={noDay ? `${id}-no-day` : undefined} className={`${FIELD} h-9 w-fit`} />
+          {noDay && <p id={`${id}-no-day`} className="text-label-sm text-destructive" data-day-missing="">{t('studio.releases.exception.untilMissing')}</p>}
         </div>
         <WordsField name="exception" label={t('studio.releases.exception.why')} hint={t('studio.releases.exception.whyHint')} value={words} onChange={setWords} isMissing={isMissing} disabled={busy !== null} />
         <Refused error={error} />

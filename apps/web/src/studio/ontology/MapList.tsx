@@ -132,12 +132,14 @@ export function MapList({ snapshot, open, hrefOf, onOpen, onFilters, onMore, onR
           </div>
           {onChoose && (together.length > 1 || chosen.size > 0) && (
             <div className="flex min-w-0 flex-wrap items-center gap-2 border-t border-border bg-background px-3 py-2 sm:px-4 max-[49.99rem]:sticky max-[49.99rem]:bottom-0" data-map-chosen={chosen.size}>
-              {chosen.size === 0
-                ? <button type="button" onClick={() => onChoose(together, true)} className="rounded-sm text-label-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-choose-all="">{t('studio.map.together.chooseAll', { count: together.length })}</button>
-                : <>
-                    <SecondaryButton onClick={onLookAtChosen} data-look-at-chosen="">{t('studio.map.together.lookAt', { count: chosen.size })}</SecondaryButton>
-                    <button type="button" onClick={() => onChoose([...chosen.values()], false)} className="rounded-sm text-label-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-choose-none="">{t('studio.map.together.chooseNone')}</button>
-                  </>}
+              {chosen.size > 0 && <SecondaryButton onClick={onLookAtChosen} data-look-at-chosen="">{t('studio.map.together.lookAt', { count: chosen.size })}</SecondaryButton>}
+              {/* One button that changes its words, so that it keeps the focus */}
+              <button
+                type="button" onClick={() => (chosen.size === 0 ? onChoose(together, true) : onChoose([...chosen.values()], false))} {...(chosen.size === 0 ? { 'data-choose-all': '' } : { 'data-choose-none': '' })}
+                className="rounded-sm text-label-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              >
+                {chosen.size === 0 ? t('studio.map.together.chooseAll', { count: together.length }) : t('studio.map.together.chooseNone')}
+              </button>
             </div>
           )}
         </div>

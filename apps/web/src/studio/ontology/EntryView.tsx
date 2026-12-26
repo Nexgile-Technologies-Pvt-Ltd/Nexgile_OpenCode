@@ -1,10 +1,11 @@
 /** Everything about one entry of the map (ONT-6): what it says, where that comes from, what is open, what changed, and who uses it. */
-import { forwardRef, useMemo, useState, type ReactNode } from 'react'
+import { forwardRef, useMemo, useRef, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usesOf, type Use } from '@nexgile/agent-spec/changes'
 import type { PackageModel } from '@nexgile/agent-spec/files'
 import { written } from '@nexgile/agent-spec/signs'
 import type { StudioMapDecide, StudioMapEntry, StudioMapKey, StudioMapPoint, StudioMapSource } from '@nexgile/platform-client'
+import { focusSoon } from '@nexgile/ui/focus-soon'
 import { formatDate, formatDateTime, formatPercent } from '../../format'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
@@ -47,6 +48,8 @@ function Rows({ rows }: { rows: readonly EntryRow[] }) {
 function Row({ row: { field, label, lines, ordered } }: { row: EntryRow }) {
   const { t } = useTranslation()
   const [isWhole, setIsWhole] = useKeptOpen(`entry.${field}`)
+  /** The button goes away with its press: the first of the lines that came gets the focus. */
+  const came = useRef<HTMLLIElement>(null)
   const shown = isWhole || lines.length <= MOST_LINES ? lines : lines.slice(0, MOST_LINES)
   const List = ordered ? 'ol' : 'ul'
   return (
@@ -55,11 +58,11 @@ function Row({ row: { field, label, lines, ordered } }: { row: EntryRow }) {
       <dd className="min-w-0">
         {lines.length === 1 ? <p dir="auto" className="whitespace-pre-line wrap-anywhere">{lines[0]}</p> : (
           <List role="list" className="flex min-w-0 flex-col gap-1">
-            {shown.map((line, index) => <li key={index} dir="auto" className="min-w-0 whitespace-pre-line wrap-anywhere">{line}</li>)}
+            {shown.map((line, index) => <li key={index} ref={index === MOST_LINES ? came : undefined} tabIndex={index === MOST_LINES ? -1 : undefined} dir="auto" className={`min-w-0 whitespace-pre-line wrap-anywhere ${index === MOST_LINES ? 'outline-none' : ''}`}>{line}</li>)}
           </List>
         )}
         {shown.length < lines.length && (
-          <button type="button" onClick={() => setIsWhole(true)} className="mt-1 rounded-sm text-label-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-show-all={field}>
+          <button type="button" onClick={() => { setIsWhole(true); focusSoon(() => came.current) }} className="mt-1 rounded-sm text-label-sm font-medium text-accent underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent" data-show-all={field}>
             {t('studio.map.showAll', { count: lines.length })}
           </button>
         )}

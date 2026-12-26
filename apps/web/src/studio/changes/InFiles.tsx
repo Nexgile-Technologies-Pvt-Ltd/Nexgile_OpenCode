@@ -6,6 +6,7 @@ import type { DiffLine } from '@nexgile/shared/artifacts/version-diff'
 import { formatNumber } from '../../format'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../../shell/ShellLink'
+import { useFirstNew } from '../first-new'
 import type { StudioClient } from '../home-store'
 import { cutLine, filePairs, holdsLine, hunksOf, type FilePair, type Hunk, type Pair, type Place, type Side } from './comparison'
 import { FOCUS, Problem, Reading } from './parts'
@@ -50,17 +51,18 @@ export function Lines({ hunks, wanted, name }: { hunks: readonly Hunk[]; wanted:
   const [open, setOpen] = useState<ReadonlySet<number>>(() => new Set(wanted ? [hunks.findIndex((hunk) => holdsLine(hunk, wanted.side, wanted.line))] : []))
   const target = wanted ? hunks.flatMap(({ lines }) => lines).findIndex(({ oldNo, newNo }) => (wanted.side === 'before' ? oldNo : newNo) === wanted.line) : -1
   const [most, setMost] = useState(() => Math.max(LINES, target + LINES / 2))
+  const [list, goOn] = useFirstNew<HTMLDivElement>()
   let drawn = 0
   let at = 0
   return (
-    <div role="group" aria-label={name} tabIndex={0} className={`min-w-0 overflow-x-auto rounded-lg border border-border bg-raised py-2 font-mono text-[0.75rem] leading-5 ${FOCUS}`} data-file-lines="">
+    <div ref={list} role="group" aria-label={name} tabIndex={0} className={`min-w-0 overflow-x-auto rounded-lg border border-border bg-raised py-2 font-mono text-[0.75rem] leading-5 ${FOCUS}`} data-file-lines="">
       {hunks.map((hunk, index) => {
         const first = at
         at += hunk.lines.length
         if (drawn >= most) return null
         if (hunk.hidden && !open.has(index)) {
           return (
-            <button key={index} type="button" onClick={() => setOpen(new Set([...open, index]))} className={`w-full bg-sunken px-3 py-1 text-start font-sans text-label-sm text-secondary hover:bg-fill-hover ${FOCUS} focus-visible:ring-inset`} data-hidden-lines={hunk.lines.length}>
+            <button key={index} type="button" onClick={goOn(() => setOpen(new Set([...open, index])))} className={`w-full bg-sunken px-3 py-1 text-start font-sans text-label-sm text-secondary hover:bg-fill-hover ${FOCUS} focus-visible:ring-inset`} data-hidden-lines={hunk.lines.length}>
               {t('studio.changes.files.same', { count: hunk.lines.length, number: formatNumber(hunk.lines.length) })}
             </button>
           )
@@ -69,7 +71,7 @@ export function Lines({ hunks, wanted, name }: { hunks: readonly Hunk[]; wanted:
         drawn += count
         return Array.from({ length: count }, (_, inside) => <Line key={first + inside} lines={hunk.lines} index={inside} isWanted={first + inside === target} />)
       })}
-      {drawn >= most && <button type="button" onClick={() => setMost(most + LINES)} className={`w-full px-3 py-1 text-start font-sans text-label-sm font-medium text-accent hover:bg-fill-hover ${FOCUS} focus-visible:ring-inset`} data-more-lines="">{t('studio.changes.files.more')}</button>}
+      {drawn >= most && <button type="button" onClick={goOn(() => setMost(most + LINES))} className={`w-full px-3 py-1 text-start font-sans text-label-sm font-medium text-accent hover:bg-fill-hover ${FOCUS} focus-visible:ring-inset`} data-more-lines="">{t('studio.changes.files.more')}</button>}
     </div>
   )
 }

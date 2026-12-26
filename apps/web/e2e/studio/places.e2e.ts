@@ -193,6 +193,7 @@ test('the releases with older ones, what was unfolded in a request, a comparison
     await expect(releases).toHaveCount(50)
     await page.locator('[data-more-releases]').click()
     await expect(releases).toHaveCount(54)
+    await expect(releases.nth(50).locator('[data-open-release]')).toBeFocused()
     const form = page.locator('[data-for-tests-form]')
     await form.locator('summary').first().click()
     await expect(form).toHaveAttribute('open')

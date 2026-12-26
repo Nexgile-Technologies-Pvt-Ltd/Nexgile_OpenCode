@@ -10,6 +10,8 @@ import { ChevronDown, ChevronUp, List, Maximize, Workflow, ZoomIn, ZoomOut } fro
 import { lookAt, type PackageFiles, type PackageModel } from '@nexgile/agent-spec/files'
 import { PACKAGE_LIMITS } from '@nexgile/agent-spec/schema'
 import { formatPercent, lowerCase } from '../../format'
+import { SaidHere } from '../changes/parts'
+import { notNow } from '../not-now'
 import { arrange } from './arrange'
 import { contextOf, searchText } from './facts'
 import { Findings } from './Findings'
@@ -44,10 +46,10 @@ function keepForm(form: CanvasForm): void {
   }
 }
 
-const TOOL = 'inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-foreground hover:bg-fill-hover disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
+const TOOL = 'inline-flex h-8 items-center justify-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-foreground hover:bg-fill-hover aria-disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-function Tool({ label, onClick, disabled, children, ...rest }: { label: string; onClick(): void; disabled?: boolean; children: ReactNode; [data: `data-${string}`]: string }) {
-  return <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled} className={`${TOOL} min-w-8`} {...rest}>{children}</button>
+function Tool({ label, onClick, disabled = false, children, ...rest }: { label: string; onClick(): void; disabled?: boolean; children: ReactNode; [data: `data-${string}`]: string }) {
+  return <button type="button" aria-label={label} title={label} {...notNow(disabled, onClick)} className={`${TOOL} min-w-8`} {...rest}>{children}</button>
 }
 
 /** While a step is pulled, nothing else on the canvas offers itself. A long press is for pulling, and selects no text. */
@@ -209,9 +211,15 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
   useLayoutEffect(() => setRoom((stage.current?.clientWidth ?? 0) / pixel()), [form, path])
   const shownZoom = zoom ?? (arrangement ? startZoom(arrangement.width, room) : 1)
   useEffect(() => setZoom(null), [path])
+  /** The new size after a press, for who does not see it. The wheel and two fingers go through many. */
+  const [said, setSaid] = useState('')
+  const resize = (to: number) => {
+    setZoom(to)
+    setSaid(formatPercent(Math.round(to * 100)))
+  }
   const fit = () => {
     const box = stage.current?.querySelector('[data-canvas-picture]')
-    if (box && arrangement) setZoom(fitZoom(arrangement, { width: box.clientWidth / pixel(), height: box.clientHeight / pixel() }))
+    if (box && arrangement) resize(fitZoom(arrangement, { width: box.clientWidth / pixel(), height: box.clientHeight / pixel() }))
   }
 
   // --- Pulling a step to another place -----------------------------------------------------------------------------------------------
@@ -292,19 +300,22 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
         </div>
         {arrangement && (
           <div role="group" aria-label={t('studio.canvas.size.label')} className="flex shrink-0 items-center">
-            <Tool label={t('studio.canvas.size.smaller')} disabled={shownZoom <= ZOOMS[0]} onClick={() => setZoom(nextZoom(shownZoom, -1))} data-zoom-out=""><ZoomOut aria-hidden="true" className="size-4" /></Tool>
-            <button type="button" className={`${TOOL} min-w-12`} aria-label={t('studio.canvas.size.full', { size: formatPercent(Math.round(shownZoom * 100)) })} title={t('studio.canvas.size.fullShort')} onClick={() => setZoom(1)} data-zoom-full="">{formatPercent(Math.round(shownZoom * 100))}</button>
-            <Tool label={t('studio.canvas.size.larger')} disabled={shownZoom >= ZOOMS.at(-1)!} onClick={() => setZoom(nextZoom(shownZoom, 1))} data-zoom-in=""><ZoomIn aria-hidden="true" className="size-4" /></Tool>
+            <Tool label={t('studio.canvas.size.smaller')} disabled={shownZoom <= ZOOMS[0]} onClick={() => resize(nextZoom(shownZoom, -1))} data-zoom-out=""><ZoomOut aria-hidden="true" className="size-4" /></Tool>
+            <button type="button" className={`${TOOL} min-w-12`} aria-label={t('studio.canvas.size.full', { size: formatPercent(Math.round(shownZoom * 100)) })} title={t('studio.canvas.size.fullShort')} onClick={() => resize(1)} data-zoom-full="">{formatPercent(Math.round(shownZoom * 100))}</button>
+            <Tool label={t('studio.canvas.size.larger')} disabled={shownZoom >= ZOOMS.at(-1)!} onClick={() => resize(nextZoom(shownZoom, 1))} data-zoom-in=""><ZoomIn aria-hidden="true" className="size-4" /></Tool>
             <Tool label={t('studio.canvas.size.fit')} onClick={fit} data-zoom-fit=""><Maximize aria-hidden="true" className="size-4" /></Tool>
+            <span role="status" className="sr-only" data-zoom-said="">{said}</span>
           </div>
         )}
       </div>
       {editing?.notes}
-      {(picture.leftOut > 0 || content === undefined) && (
-        <p role="status" className="border-b border-border bg-background px-3 py-2 text-label-sm sm:px-4" data-canvas-note="">
-          {content === undefined ? t('studio.canvas.notReadable', { file: path }) : t('studio.canvas.leftOut', { count: picture.leftOut, max: PACKAGE_LIMITS.steps })}
-        </p>
-      )}
+      <SaidHere>
+        {(picture.leftOut > 0 || content === undefined) && (
+          <p className="border-b border-border bg-background px-3 py-2 text-label-sm sm:px-4" data-canvas-note="">
+            {content === undefined ? t('studio.canvas.notReadable', { file: path }) : t('studio.canvas.leftOut', { count: picture.leftOut, max: PACKAGE_LIMITS.steps })}
+          </p>
+        )}
+      </SaidHere>
       <Findings findings={findings} picture={picture} onOpen={onFinding} />
       <PullContext.Provider value={pull}>
         <div ref={stage} {...hands} className={`flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[50rem]:flex-row ${hands ? PULLED : ''}`}>

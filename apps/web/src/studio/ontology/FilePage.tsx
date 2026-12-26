@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, STUDIO_MAP_LEFT_OUT, type StudioMapChecked, type StudioMapDrafted } from '@nexgile/platform-client'
 import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
+import { SaidHere } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
 import { useNameInTitle } from '../project/title'
@@ -87,16 +88,20 @@ export function FilePage({ client, params, roles, onDone }: { client: StudioClie
         </dl>
       </div>
       {file && !found && <Notice>{t('studio.map.file.notReadable', { name: file.name })}</Notice>}
-      {found && numbers && (
+      <SaidHere>
+        {found && numbers && <p data-file-found={found.kind}>{found.kind === 'drafts' ? t('studio.map.drafts.found', numbers) : t('studio.map.results.found', { ...numbers, time: formatDateTime(found.body.at) })}</p>}
+      </SaidHere>
+      {found && (
         <form onSubmit={(event) => { event.preventDefault(); void send() }} aria-labelledby={`${id}-title`} noValidate className="flex min-w-0 flex-col gap-4">
-          <p role="status">{found.kind === 'drafts' ? t('studio.map.drafts.found', numbers) : t('studio.map.results.found', { ...numbers, time: formatDateTime(found.body.at) })}</p>
           {found.kind === 'drafts' && <DraftsStanding drafts={found.body} standing={standing} client={client} orgId={params.orgId} roles={roles} busy={busy} />}
           <div><PrimaryButton type="submit" disabled={busy} data-send-file={found.kind}>{t(busy ? 'studio.map.file.sending' : 'studio.map.file.send')}</PrimaryButton></div>
         </form>
       )}
       <Problem error={error} />
-      {report?.kind === 'drafts' && <Drafted said={report.said} />}
-      {report?.kind === 'checks' && <Checked said={report.said} />}
+      <SaidHere>
+        {report?.kind === 'drafts' && <Drafted said={report.said} />}
+        {report?.kind === 'checks' && <Checked said={report.said} />}
+      </SaidHere>
     </section>
   )
 }
@@ -107,7 +112,7 @@ const LIST = 'flex min-w-0 list-disc flex-col gap-1 ps-5'
 function Drafted({ said }: { said: StudioMapDrafted }) {
   const { t } = useTranslation()
   return (
-    <div role="status" className={BOX} data-file-report="drafts">
+    <div className={BOX} data-file-report="drafts">
       <p className="font-medium">{t('studio.map.drafts.done')}</p>
       <ul className={LIST}>
         {DRAFTED.filter((name) => said[name] > 0).map((name) => <li key={name} data-file-count={name}>{t(`studio.map.drafts.count.${name}`, { count: said[name], number: formatNumber(said[name]) })}</li>)}
@@ -128,7 +133,7 @@ export function Checked({ said }: { said: StudioMapChecked }) {
   const { leftOut, notTaken } = said
   const taken = CHECKED.filter((name) => said[name] > 0)
   return (
-    <div role="status" className={BOX} data-file-report="checks">
+    <div className={BOX} data-file-report="checks">
       <p className="font-medium">{t(taken.length > 0 ? 'studio.map.results.done' : 'studio.map.results.nothing')}</p>
       {taken.length > 0 && <ul className={LIST}>{taken.map((name) => <li key={name} data-file-count={name}>{t(`studio.map.results.count.${name}`, { count: said[name], number: formatNumber(said[name]) })}</li>)}</ul>}
       {STUDIO_MAP_LEFT_OUT.map((why) => {

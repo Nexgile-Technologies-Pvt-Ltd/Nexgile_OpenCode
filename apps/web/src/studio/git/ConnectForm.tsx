@@ -6,7 +6,7 @@ import { RequestError } from '../../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { settingsPath } from '../../settings/registry'
 import { ShellLink } from '../../shell/ShellLink'
-import { LINK, Problem, Reading } from '../changes/parts'
+import { LINK, Problem, Reading, SaidHere } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
 import { usePress, type ProblemOf } from '../meanwhile'
@@ -153,7 +153,7 @@ function Fields({ client, orgId, project, connection, choices, onConnect, onCanc
             <span className="min-w-0">{t(label)}<span className="block text-secondary">{t(hint)}</span></span>
           </label>
         ))}
-        {isProtected && mode === 'branch' && <p role="status" className="text-label-sm wrap-anywhere" data-protected-branch="">{t('studio.git.form.protected', { branch: branchName })}</p>}
+        <SaidHere>{isProtected && mode === 'branch' && <p className="text-label-sm wrap-anywhere" data-protected-branch="">{t('studio.git.form.protected', { branch: branchName })}</p>}</SaidHere>
       </fieldset>
       {project.version > 1 && !isSamePlace && (
         <label className="flex min-w-0 items-start gap-2 text-label-sm">

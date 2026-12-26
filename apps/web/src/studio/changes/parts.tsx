@@ -1,5 +1,5 @@
 /** Pieces of the pages about versions (STU-7). */
-import { useRef, type ButtonHTMLAttributes } from 'react'
+import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react'
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import type { StudioMadeBy, StudioVersion } from '@nexgile/platform-client'
@@ -36,27 +36,34 @@ export function Problem({ error, onRetry, reading = false }: { error: unknown; o
   )
 }
 
+/**
+ * The place of a message that comes later: what is saved, what an answer brought. It is on the page before its first message, and while it is
+ * empty it is only out of sight (`sr-only`), not away (`hidden`). Many screen readers pass over a place that comes together with its words.
+ */
+export const SaidHere = ({ children }: { children: ReactNode }) => <div role="status" className="min-w-0 empty:sr-only">{children}</div>
+
 export const Reading = ({ text }: { text: string }) => <p role="status" className="text-label text-secondary">{text}</p>
 
 /**
- * The way to the next part of a list, right after the list. It keeps the focus while the part is read. After the last part there is no button any
- * more: whoever pressed it with the keyboard goes on at the first new line.
+ * The way to the next part of a list, right after the list. It keeps the focus while the part is read. Then whoever pressed it goes on at the
+ * first new entry: a person who only hears the page would not hear that something came, and after the last part there is no button any more.
  */
 export function MoreButton({ reading, onMore, className = '', ...props }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'disabled' | 'onClick'> & { reading: boolean; onMore(): void }) {
   const button = useRef<HTMLButtonElement>(null)
   const pressed = useRef<{ last: Element; focus: TakeFocus } | null>(null)
-  useShown(() => () => {
-    if (!pressed.current) return
-    const { last, focus } = pressed.current
-    // The new lines come with the same change that takes the button away
-    requestAnimationFrame(() => {
-      const line = last.nextElementSibling
-      if (!(line instanceof HTMLElement) || !line.isConnected) return
-      const inside = line.querySelector<HTMLElement>('a, button, input, [tabindex]')
-      if (!inside) line.tabIndex = -1
-      focus(inside ?? line)
-    })
-  }, [])
+  const toFirstNew = () => {
+    const entry = pressed.current?.last.nextElementSibling
+    if (!pressed.current || !(entry instanceof HTMLElement) || !entry.isConnected) return
+    const { focus } = pressed.current
+    pressed.current = null
+    const inside = entry.querySelector<HTMLElement>('a, button, input, [tabindex]')
+    if (!inside) entry.tabIndex = -1
+    focus(inside ?? entry)
+  }
+  // After every drawing: the entries come with an answer
+  useEffect(toFirstNew)
+  // The last ones come with the same change that takes the button away
+  useShown(() => () => void requestAnimationFrame(toFirstNew), [])
   return (
     <SecondaryButton
       {...props} ref={button} aria-disabled={reading} className={`aria-disabled:opacity-60 ${className}`}

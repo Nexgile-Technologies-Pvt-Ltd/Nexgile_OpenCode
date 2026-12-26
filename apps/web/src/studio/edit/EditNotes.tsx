@@ -7,14 +7,15 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { navigateShell } from '../../shell/router'
 import { nameOfStep, pictureOf } from '../canvas/picture'
-import { FOCUS, LINK } from '../changes/parts'
+import { FOCUS, LINK, SaidHere } from '../changes/parts'
 import { DecideFile } from '../code/Decide'
 import { KeptDrafts, LINE, Refused, SecretsDialog } from '../code/notes'
 import { stepAtLine } from '../code/step-at-line'
+import { notNow } from '../not-now'
 import { studioProjectPath } from '../paths'
 import type { Editing } from './use-editing'
 
-const TOOL = `inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-foreground hover:bg-fill-hover disabled:opacity-50 ${FOCUS}`
+const TOOL = `inline-flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-md px-2 text-label-sm font-medium text-foreground hover:bg-fill-hover aria-disabled:opacity-50 ${FOCUS}`
 
 /** Undo and redo, and in a few words whether everything is saved. */
 export function EditTools({ editing: { now, isLocked, undo, redo, store } }: { editing: Editing }) {
@@ -25,8 +26,8 @@ export function EditTools({ editing: { now, isLocked, undo, redo, store } }: { e
   const [undoWords, redoWords] = [now.undo ? t('studio.edit.undo.what', { what: now.undo }) : t('studio.edit.undo.nothing'), now.redo ? t('studio.edit.redo.what', { what: now.redo }) : t('studio.edit.redo.nothing')]
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label={t('studio.edit.tools')}>
-      <button type="button" className={TOOL} aria-label={undoWords} title={undoWords} disabled={now.undo === null || isLocked} onClick={undo} data-undo=""><Undo2 aria-hidden="true" className="size-4 rtl:-scale-x-100" /></button>
-      <button type="button" className={TOOL} aria-label={redoWords} title={redoWords} disabled={now.redo === null || isLocked} onClick={redo} data-redo=""><Redo2 aria-hidden="true" className="size-4 rtl:-scale-x-100" /></button>
+      <button type="button" className={TOOL} aria-label={undoWords} title={undoWords} {...notNow(now.undo === null || isLocked, undo)} data-undo=""><Undo2 aria-hidden="true" className="size-4 rtl:-scale-x-100" /></button>
+      <button type="button" className={TOOL} aria-label={redoWords} title={redoWords} {...notNow(now.redo === null || isLocked, redo)} data-redo=""><Redo2 aria-hidden="true" className="size-4 rtl:-scale-x-100" /></button>
       <span role="status" className="flex items-center gap-1.5 px-1 text-label-sm text-secondary" data-save-state={state}>
         {state === 'saving' && <LoaderCircle aria-hidden="true" className="size-3.5 motion-safe:animate-spin" />}
         {t(`studio.edit.state.${state}`)}
@@ -109,7 +110,7 @@ export function EditNotes({ editing, projectId, onOpenStep }: { editing: Editing
         {isLocked && <ToDecide editing={editing} />}
         {!now.isWaiting && <Refused code={code} versionsPath={studioProjectPath(org.slug, projectId, 'versions', { from: String(code.base.version), to: String(code.newer ?? code.base.version) })} onOpen={toCode} />}
       </div>
-      {now.isWaiting && <p role="status" className={LINE} data-waiting="">{t(code.keeps ? 'studio.edit.waiting' : 'studio.edit.waitingNotKept')}</p>}
+      <SaidHere>{now.isWaiting && <p className={LINE} data-waiting="">{t(code.keeps ? 'studio.edit.waiting' : 'studio.edit.waitingNotKept')}</p>}</SaidHere>
       {secrets.length > 0 && (
         <SecretsDialog places={secrets} isSaving={false} onClose={() => store.leaveSecrets()} onSave={() => store.allowSecrets()} onShow={() => { store.leaveSecrets(); toCode(secrets[0]!.file, secrets[0]!.line) }} />
       )}

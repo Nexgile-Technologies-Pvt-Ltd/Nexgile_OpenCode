@@ -25,7 +25,7 @@ import { useNotThere } from '../canvas/linked-place'
 import { nameOfStep, pictureOf, workflowsOf, type PictureStep } from '../canvas/picture'
 import type { Pulling } from '../canvas/pull'
 import { Aside, WorkflowCanvas, type CanvasEditing, type CanvasHandle } from '../canvas/WorkflowCanvas'
-import { FOCUS, LINK } from '../changes/parts'
+import { FOCUS, LINK, SaidHere } from '../changes/parts'
 import type { DraftKeeper } from '../code/kept-drafts'
 import { isKey } from '../code/keys'
 import { LINE } from '../code/notes'
@@ -350,13 +350,15 @@ export default function EditWorkflows({ project, version, files: saved, findings
           </div>
         )}
       </div>
-      {notThere && <p role="status" dir="auto" className={`${LINE} bg-fill-selected wrap-anywhere`} data-link-not-there="">{notThere}</p>}
-      {came && (
-        <div role="status" className={`${LINE} items-start bg-fill-selected`} data-pasted="">
-          <p dir="auto" className="min-w-0 flex-1 basis-72 wrap-anywhere">{came}</p>
-          <button type="button" onClick={() => setCame(null)} aria-label={t('common.close')} className={`grid size-8 place-items-center rounded-md hover:bg-fill-hover ${FOCUS}`}><X aria-hidden="true" className="size-4" /></button>
-        </div>
-      )}
+      <SaidHere>{notThere && <p dir="auto" className={`${LINE} bg-fill-selected wrap-anywhere`} data-link-not-there="">{notThere}</p>}</SaidHere>
+      <SaidHere>
+        {came && (
+          <div className={`${LINE} items-start bg-fill-selected`} data-pasted="">
+            <p dir="auto" className="min-w-0 flex-1 basis-72 wrap-anywhere">{came}</p>
+            <button type="button" onClick={() => setCame(null)} aria-label={t('common.close')} className={`grid size-8 place-items-center rounded-md hover:bg-fill-hover ${FOCUS}`}><X aria-hidden="true" className="size-4" /></button>
+          </div>
+        )}
+      </SaidHere>
     </>
   )
   const tools = (

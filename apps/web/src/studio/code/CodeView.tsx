@@ -318,7 +318,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   const inFiles = { ref: find, files: code.files, hrefOf, onOpen: (place: Found) => open(place.file, place.line, place) }
   return (
     <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0" data-studio-code={base.version} data-ready="">
-      <div role="status" className="min-w-0 empty:hidden">
+      <div role="status" className="min-w-0 empty:sr-only">
         {saved && (
           <p ref={told} tabIndex={-1} className={`${LINE} bg-fill-selected outline-none`} data-code-saved={saved.version}>
             {t(saved.nothingNew ? 'studio.code.savedNothing' : saved.joined ? 'studio.code.savedJoined' : 'studio.code.saved', { version: saved.version })}
