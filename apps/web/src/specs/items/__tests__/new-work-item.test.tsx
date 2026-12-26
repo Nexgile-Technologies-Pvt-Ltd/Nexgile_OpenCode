@@ -7,7 +7,7 @@ import { CreateWorkItemBody, PlatformApiError } from '@nexgile/platform-client'
 import type { CurrentOrg } from '../../../shell/OrgRoute'
 import { en, ORG_ID, project, render, textOf } from '../../__tests__/fixtures'
 import { workItemProblem } from '../errors'
-import { NEW_ITEM, NewItemForm, newItemBody, NewWorkItemButton, typeOf, type ItemFeature, type NewItemFormProps, type NewItemValues } from '../NewWorkItem'
+import { firstValues, NEW_ITEM, NewItemForm, newItemBody, NewWorkItemButton, typeOf, type ItemFeature, type NewItemFormProps, type NewItemValues } from '../NewWorkItem'
 import { ME, OTHER, SPEC_ID } from './fixtures'
 
 const noop = () => {}
@@ -18,7 +18,7 @@ const FEATURES: ItemFeature[] = [
 ]
 const PEOPLE = [{ userId: OTHER, displayName: 'Adam Admin' }, { userId: ME, displayName: 'Zoe Editor' }]
 const values = (o: Partial<NewItemValues> = {}): NewItemValues => ({ ...NEW_ITEM, title: 'Show the time zone', ...o })
-const form = (o: Partial<NewItemFormProps> = {}) => render(<NewItemForm values={values()} features={FEATURES} assignees={PEOPLE} me={ME} problem={null} onChange={noop} {...o} />)
+const form = (o: Partial<NewItemFormProps> = {}) => render(<NewItemForm values={values()} features={FEATURES} assignees={PEOPLE} me={ME} part={false} problem={null} onChange={noop} {...o} />)
 /** The options of the select with this attribute: value, words and whether it is chosen. */
 const options = (html: string, attribute: string) => [...(html.split(attribute)[1] ?? '').split('</select>')[0]!.matchAll(/<option value="([^"]*)"( selected="")?>([^<]*)</g)].map((m) => ({ value: m[1]!, chosen: m[2] !== undefined, words: m[3]! }))
 
@@ -51,6 +51,12 @@ describe('the form', () => {
     expect(textOf(chosen)).toContain('If the feature has a tasks.md, the item gets a line in it.')
     expect(options(chosen, 'data-new-item-type').find((o) => o.chosen)?.value).toBe('bug')
   })
+  test('who works on a part of the project has its specs to choose from, and no backlog: the first is chosen already', () => {
+    const html = form({ part: true, values: values(firstValues(true, FEATURES)) })
+    expect(options(html, 'data-new-item-feature').map((o) => [o.words, o.chosen])).toEqual([['Checkout &lt;b&gt;', true], ['Double charge', false]])
+    expect(textOf(html)).not.toContain('backlog')
+    expect(firstValues(false, FEATURES)).toEqual(NEW_ITEM)
+  })
   test('the person who writes it is the first after nobody, and somebody without a name is there', () => {
     expect(options(form(), 'data-new-item-assignee').map((o) => o.words)).toEqual(['Unassigned', 'Zoe Editor', 'Adam Admin'])
     expect(options(form({ assignees: [{ userId: OTHER, displayName: null }] }), 'data-new-item-assignee').map((o) => o.words)).toEqual(['Unassigned', en('specs.members.unnamed')])
@@ -78,9 +84,14 @@ describe('the form', () => {
 
 describe('the button', () => {
   const org = { orgId: ORG_ID, slug: 'acme' } as CurrentOrg
-  const button = (allowed: string[]) => render(<NewWorkItemButton org={org} project={project({ allowed: allowed as never })} client={{} as never} features={FEATURES} assignees={PEOPLE} />)
+  const button = (allowed: string[], more: object = {}, features = FEATURES) => render(<NewWorkItemButton org={org} project={project({ allowed: allowed as never, ...more })} client={{} as never} features={features} assignees={PEOPLE} />)
   test('only for people who may change work items', () => {
     expect(textOf(button(['project.view', 'workItem.write']))).toBe('New item')
     expect(button(['project.view', 'document.comment'])).toBe('')
+  })
+  test('an Editor of a part has it too, once a spec of the part is there', () => {
+    const areas = { areas: [{ documentId: SPEC_ID, title: 'Shipping' }] }
+    expect(textOf(button(['project.view', 'workItem.write'], areas))).toBe('New item')
+    expect(button(['project.view', 'workItem.write'], areas, [])).toBe('')
   })
 })

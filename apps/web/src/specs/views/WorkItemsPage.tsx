@@ -38,7 +38,7 @@ function ItemsController({ org, project, client, exportClient, kind }: { org: Cu
   return (
     <ProjectFrame orgSlug={org.slug} project={project} current="items">
       {/* Only the view reads its initial filters and subscriptions from the new address. */}
-      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} headerActions={onPartsOnly(project) ? null : <><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} /><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>} />
+      <ViewsWorkspace key={kind} org={org} project={project} client={client} exportClient={exportClient} lookups={lookups} onPhasesChanged={reloadPhases} onStatusesChanged={reloadStatuses} kind={kind} phases={phases} headerActions={<><NewWorkItemButton org={org} project={project} client={client} features={specs.items} assignees={assignees} />{!onPartsOnly(project) && <><ProjectRequestsLink org={org} project={project} /><UrgentFixActions org={org} project={project} client={client} /></>}</>} />
     </ProjectFrame>
   )
 }

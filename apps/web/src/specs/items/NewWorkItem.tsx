@@ -4,6 +4,9 @@
  * it goes to the project's backlog; with one that has a `tasks.md`, the server writes its task line. The type follows
  * the feature's until the person chooses one, as the server does for an item made without a type. Creating opens the
  * item's page, where everything else is filled in.
+ *
+ * Who works on a part of the project only (SGN-7) chooses one of its specs: an item without one belongs to no part, and
+ * the server refuses it.
  */
 import { useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -17,7 +20,7 @@ import { useSession } from '../../shell/session'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { workItemPath } from '../paths'
-import { projectAllows } from '../permissions'
+import { onPartsOnly, projectAllows } from '../permissions'
 import type { ProjectPerson } from '../project-people'
 import { Submitter } from '../submission'
 import { FIELD, Labelled, TEXT_AREA } from '../urgent/parts'
@@ -38,6 +41,9 @@ export interface NewItemValues {
 }
 
 export const NEW_ITEM: NewItemValues = { title: '', specId: '', type: null, priority: 'none', assigneeId: '', purpose: '' }
+
+/** What the form opens with. */
+export const firstValues = (part: boolean, features: readonly ItemFeature[]): NewItemValues => (part ? { ...NEW_ITEM, specId: features[0]?.id ?? '' } : NEW_ITEM)
 
 /** The type shown: the one chosen, else Bug for a feature that is a bug fix, else Feature. */
 export function typeOf(values: Pick<NewItemValues, 'type' | 'specId'>, features: readonly ItemFeature[]): WorkItemType {
@@ -63,11 +69,13 @@ export interface NewItemFormProps {
   assignees: readonly ProjectPerson[]
   /** The person who writes it, first in the list of people. */
   me: string
+  /** The person works on a part of the project only: there is no backlog for them. */
+  part: boolean
   problem: WorkItemProblem | null
   onChange(values: NewItemValues): void
 }
 
-export function NewItemForm({ values, features, assignees, me, problem, onChange }: NewItemFormProps) {
+export function NewItemForm({ values, features, assignees, me, part, problem, onChange }: NewItemFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const set = (change: Partial<NewItemValues>) => onChange({ ...values, ...change })
@@ -87,7 +95,7 @@ export function NewItemForm({ values, features, assignees, me, problem, onChange
       />
       <Labelled id={`${id}-feature`} label={t('specs.workItems.new.feature')} hint={values.specId ? t('specs.workItems.new.featureHint') : t('specs.workItems.new.backlogHint')}>
         <select id={`${id}-feature`} aria-describedby={`${id}-feature-hint`} className={FIELD} value={values.specId} onChange={(event) => set({ specId: event.target.value })} data-new-item-feature="">
-          <option value="">{t('specs.workItems.new.noFeature')}</option>
+          {!part && <option value="">{t('specs.workItems.new.noFeature')}</option>}
           {features.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}
         </select>
       </Labelled>
@@ -120,7 +128,8 @@ export function NewItemForm({ values, features, assignees, me, problem, onChange
 export function NewWorkItemDialog({ org, project, client, features, assignees, onClose }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; features: readonly ItemFeature[]; assignees: readonly ProjectPerson[]; onClose(): void }) {
   const { t } = useTranslation()
   const { session } = useSession()
-  const [values, setValues] = useState<NewItemValues>(NEW_ITEM)
+  const part = onPartsOnly(project)
+  const [values, setValues] = useState<NewItemValues>(() => firstValues(part, features))
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<WorkItemProblem | null>(null)
   const submitter = useMemo(
@@ -159,7 +168,7 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, o
         </>
       }
     >
-      <NewItemForm values={values} features={features} assignees={assignees} me={session?.user.id ?? ''} problem={problem} onChange={setValues} />
+      <NewItemForm values={values} features={features} assignees={assignees} me={session?.user.id ?? ''} part={part} problem={problem} onChange={setValues} />
     </SettingsDialog>
   )
 }
@@ -168,7 +177,7 @@ export function NewWorkItemDialog({ org, project, client, features, assignees, o
 export function NewWorkItemButton({ org, project, client, features, assignees }: { org: CurrentOrg; project: SpecProjectDetail; client: SpecsClient; features: readonly ItemFeature[]; assignees: readonly ProjectPerson[] }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
-  if (!projectAllows(project, 'workItem.write')) return null
+  if (!projectAllows(project, 'workItem.write') || (onPartsOnly(project) && features.length === 0)) return null
   return (
     <>
       <PrimaryButton className="h-9 gap-2 !px-3 text-label-sm" onClick={() => setOpen(true)} data-new-item-open="">

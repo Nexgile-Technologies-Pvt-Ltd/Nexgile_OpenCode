@@ -36,7 +36,7 @@ a role, and the features.
 | Edit the documents, decide suggestions, name versions | | | yes |
 | Create and change work items of the part's specs | | | yes |
 
-An Editor of a part does not make specs, move or delete features, approve, or write test cases: that needs a role on the
+**New item** beside their work items asks for one of the part's specs: what has none belongs to no part. An Editor of a part does not make specs, move or delete features, approve, or write test cases: that needs a role on the
 whole project. The same goes for adding, renaming, replacing and deleting an [API contract](api-contracts.md), and for its **Changes** and
 **Callers**. Its text is read, and written, like any other document.
 
