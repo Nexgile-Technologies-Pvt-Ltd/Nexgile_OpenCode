@@ -361,4 +361,13 @@ describe('a test run of a project\'s agent workspace (#793)', () => {
     const onlySecret = { environments: { staging: { kind: 'staging', url: 'https://s.example.com', accounts: { a: { password: 'secret:k' } } } } }
     expect(projectTestAccountsNote({ ...projectSession(false), parsed: parseBrowserProjectFile(JSON.stringify(onlySecret)) })).toContain('None of its values can be typed yet.')
   })
+
+  it('says that no seed command ran, so a sign-in refused with a seeded password blocks the case and is no Fail', () => {
+    for (const approved of [false, true]) {
+      const note = projectTestAccountsNote(projectSession(approved))!
+      expect(note).toMatch(/a test run does not run it: STAGING_SEEDED_PASSWORD\. .*record the case Blocked, not Fail/)
+    }
+    const none = { environments: { staging: { kind: 'staging', url: 'https://s.example.com', accounts: { a: { email: 'a@example.com', password: 'generate' } } } } }
+    expect(projectTestAccountsNote({ ...projectSession(true), parsed: parseBrowserProjectFile(JSON.stringify(none)) })).not.toContain('seed')
+  })
 })

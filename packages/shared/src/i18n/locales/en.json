@@ -26334,7 +26334,7 @@
   "specs.tests.accounts.source.literal": "Written in the file: {{ref}}",
   "specs.tests.accounts.source.op": "From 1Password ({{ref}}), which a test run in the cloud can't read",
   "specs.tests.accounts.source.secret": "A secret value set below",
-  "specs.tests.accounts.source.seed": "Made by the environment's seed command",
+  "specs.tests.accounts.source.seed": "Made by the environment's seed command, which a test run in the cloud can't run",
   "specs.tests.accounts.source.vault": "From a vault command ({{ref}}), which a test run in the cloud can't run",
   "specs.tests.accounts.state.allowsNothing": "The file names no test account, site or vault, or it is not valid, so there is nothing to approve.",
   "specs.tests.accounts.state.approved": "Approved. The test agent can sign in with every account of the file as it is now.",

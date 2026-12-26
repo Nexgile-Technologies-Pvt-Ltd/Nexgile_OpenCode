@@ -112,7 +112,25 @@ export function isNonSecretRef(ref: SecretRef): boolean {
  * as the usual note shows it). Null when the file names no account.
  */
 export function projectTestAccountsNote(project: TypedSecretsProject): string | null {
-  if (project.approved) return testAccountsNote(project.parsed)
+  const note = project.approved ? testAccountsNote(project.parsed) : notApprovedNote(project)
+  const seeded = seededNames(project.parsed)
+  return note && seeded.length > 0 ? `${note}\n${seededAccountsNote(seeded)}` : note
+}
+
+/** The fill names whose value the environment's seed command would give the account. */
+function seededNames(parsed: ParsedBrowserProjectFile): string[] {
+  return parsed.environments.flatMap(environment => Object.entries(environment.accounts).flatMap(([account, config]) =>
+    ACCOUNT_FIELDS.filter((field) => {
+      const ref = parseSecretRef(config[field], field)
+      return ref.ok && ref.ref.kind === 'seed'
+    }).map(field => fillName(environment.name, account, field))))
+}
+
+/** A test run runs no command of the file, so no seed command gave the accounts these values: the app refuses the sign-in, and rightly so. */
+const seededAccountsNote = (names: string[]): string =>
+  `The environment's seed command would give the accounts these values, and a test run does not run it: ${names.join(', ')}. When the app refuses a sign-in with one of them, that is no fault of the app: try it once, record the case Blocked, not Fail, and say that a project admin has to give the account a secret value of its own (Test accounts in the project's settings).`
+
+function notApprovedNote(project: TypedSecretsProject): string | null {
   const now: string[] = []
   const later: string[] = []
   for (const environment of project.parsed.environments) {

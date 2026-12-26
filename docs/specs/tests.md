@@ -808,6 +808,9 @@ test accounts are not approved ([ADR 0016](../adr/0016-test-accounts-for-the-tes
   that is not a valid ref is never shown: it may be a password written by mistake), the sites, and the commands the file
   names (a test run in the cloud runs none of them). A production environment is
   called out: the test agent never opens it ([Never on production](#never-on-production)), so its accounts are not used.
+- **A `seed` password** is one that the environment's seed command gives the account. A test run in the cloud does not run that
+  command, so the app refuses a sign-in with it. The agent is told so and records such a case **Blocked**, not **Fail**. For an account
+  that the test agent signs in with, write `secret:<key>`.
 - **Approve this file** approves the content the admin read: if the file changed meanwhile it is refused and read again.
   A later change to the file shows as **changed** and needs approving again. **Revoke approval** (after a confirmation)
   goes back to values that are not secret.
