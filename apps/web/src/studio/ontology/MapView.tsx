@@ -15,9 +15,11 @@ import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { focusLater, tellElsewhere, useShown, useStillAt, type TakeFocus } from '../meanwhile'
 import { studioProjectPath } from '../paths'
+import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
 import { Decisions } from './Decisions'
 import { EntryStore } from './entry-store'
+import { entryName } from './entry-words'
 import { EntryView } from './EntryView'
 import { FilePage } from './FilePage'
 import { MapList } from './MapList'
@@ -86,6 +88,7 @@ export default function MapView({ project, version, read, mayEdit, onReload, cli
     moving.current = null
   }, [])
   const isShown = shown.entry !== null && openKey !== null && shown.entry.kind === openKey.kind && shown.entry.id === openKey.id
+  useNameInTitle(isShown ? entryName(shown.entry!) : openKey === null || shown.error !== null ? null : undefined)
   useEffect(() => {
     if (isShown) arrive(heading.current)
   }, [arrive, isShown, openText])

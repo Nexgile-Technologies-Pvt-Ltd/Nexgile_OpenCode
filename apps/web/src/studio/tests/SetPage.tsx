@@ -10,6 +10,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { Problem } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
+import { useNameInTitle } from '../project/title'
 import { studioProblem, untilGone } from '../studio-errors'
 import { CaseCard } from './CaseCard'
 import { FIELD, LABEL, Refused, resultWords, Section } from './parts'
@@ -38,6 +39,7 @@ export interface SetPageProps {
 
 export function SetPage({ client, params, hrefOf, onMove, heading, set, testedTitle, fields, list, mayEdit, mayDecide, version, onChanged, onSay, onDeleted }: SetPageProps) {
   const { t } = useTranslation()
+  useNameInTitle(set.title)
   const [isDeleting, setDeleting] = useState(false)
   const press = usePress(testsProblem)
   const lists = CASE_LISTS.filter((name) => name !== 'locked' || mayDecide)

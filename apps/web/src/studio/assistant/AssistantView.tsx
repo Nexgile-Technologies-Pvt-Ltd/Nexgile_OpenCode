@@ -20,6 +20,7 @@ import { comparisonPath, FORMS } from '../changes/comparison'
 import { LINK, Problem, Reading, SCROLLS } from '../changes/parts'
 import { studioProjectPath } from '../paths'
 import { focusLater, tellElsewhere, useShown, useStillAt, type TakeFocus } from '../meanwhile'
+import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
 import { AssistantStore, writtenNow, type AssistantClient } from './assistant-store'
 import { AttachedStore } from './attached'
@@ -180,6 +181,8 @@ function Assistant({ project, version, files, read, findings, onReload, client =
     </div>
   ) : <AgentSetupCard client={client} orgId={org.orgId} orgSlug={org.slug} readiness={about.readiness} onChanged={() => store.readAbout()} />)
 
+  const summary = chat && (about?.chats.find(({ id }) => id === chatId) ?? chat.chat)
+  useNameInTitle(chatId === null ? null : summary?.title ?? null)
   if (chatId === null) {
     return (
       <div className={SCROLLS} data-studio-assistant="" data-ready={about ? '' : undefined}>
@@ -199,7 +202,6 @@ function Assistant({ project, version, files, read, findings, onReload, client =
 
   const hasDraft = draft !== null
   const pane = hasDraft && query.has('show') ? 'draft' : 'chat'
-  const summary = chat && (about?.chats.find(({ id }) => id === chatId) ?? chat.chat)
   return (
     <div className="flex min-w-0 flex-1 flex-col min-[50rem]:min-h-0 min-[70rem]:flex-row" data-studio-assistant={chatId} data-ready={chat ? '' : undefined}>
       {hasDraft && (

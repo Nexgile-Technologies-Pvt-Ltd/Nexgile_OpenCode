@@ -15,7 +15,7 @@ import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
 import { stack } from '../support/stack.ts'
 import { example, makeProject, projectPath, type TextFile } from './support/projects.ts'
-import { leaveStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
+import { closeMessages, leaveStudio, expectNoSidewaysScroll, openStudio, type StudioOrg } from './support/studio.ts'
 
 test.beforeEach(async ({ page, org }) => {
   test.skip(!!STAGING_DIR(), 'it changes a switch, which the staging run may not')
@@ -238,6 +238,7 @@ test('what the form refuses, another folder, disconnecting; who may not connect;
   const { repositories: [repository] } = await fakeGithub.installApp(org)
   await connect(page, org, other, { repositoryId: repository!.id, folder: 'agents' })
 
+  await closeMessages(page)
   await page.setViewportSize({ width: 320, height: 640 })
   await page.reload()
   const form = page.locator('[data-connect-git]')

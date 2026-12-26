@@ -16,13 +16,17 @@ import { flagsStore } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
+import { useShellSearch } from '../../shell/router'
 import { ShellLink } from '../../shell/ShellLink'
+import { useShellTitle } from '../../shell/titles'
 import type { UndoHistory } from '../edit/edit-store'
 import type { StudioClient } from '../home-store'
 import { PROJECT_VIEWS, studioPath, studioProjectPath, type ProjectView } from '../paths'
 import { studioProblem } from '../studio-errors'
 import { checkFiles } from './check'
+import { leadsNowhere } from './link'
 import { ProjectStore, type OpenProject } from './project-store'
+import { TitleOfView, titleOfView, useViewTitle } from './title'
 import { VIEWS } from './views'
 
 const LINK = 'text-label-sm font-medium text-accent underline-offset-2 hover:underline'
@@ -32,7 +36,10 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, histor
   const heading = usePageHeadingFocus()
   const { project, version, files } = open
   const { read, findings } = useMemo(() => checkFiles(files), [files])
-  const { View } = VIEWS[view]
+  const { View, label: nameOfView } = VIEWS[view]
+  const title = titleOfView(t(nameOfView), project.title)
+  useViewTitle(title)
+  const isLinkBroken = leadsNowhere(view, useShellSearch())
   const by = project.updatedBy?.name
   return (
     <>
@@ -58,9 +65,12 @@ export function OpenProjectView({ open, view, orgSlug, mayEdit, onReload, histor
           </nav>
         )}
       </header>
+      {isLinkBroken && <div className="px-3 pt-3 sm:px-4" data-link-broken=""><Notice tone="info">{t('studio.project.brokenLink')}</Notice></div>}
       {/* With a name of its own the view before goes at once: React would keep it while the next one is loaded, with what stood in its forms */}
       <Suspense key={view} fallback={<LoadingRows label={t('studio.project.loading')} className="p-4" data-view-loads="" />}>
-        <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} history={history} />
+        <TitleOfView value={title}>
+          <View project={project} version={version} files={files} read={read} findings={findings} mayEdit={mayEdit} onReload={onReload} history={history} />
+        </TitleOfView>
       </Suspense>
     </>
   )
@@ -73,6 +83,7 @@ export function DeletedProject({ error, orgSlug, onBringBack }: { error: unknown
   const [busy, setBusy] = useState(false)
   const { by, goneAt } = (detailsOf(error).deleted ?? {}) as { by?: { name?: string | null } | null; goneAt?: string }
   const failed = problem === null ? null : studioProblem(problem)
+  useShellTitle('studio.project.deleted.title')
   const bringBack = async () => {
     setBusy(true)
     setProblem(null)

@@ -77,6 +77,7 @@ export default function TestsView({ project, version, read, mayEdit, onReload, c
           ? <SetForm {...shared} tests={tests} set={null} onDone={(made, focus) => { again(); go({ set: made.id, page: 'file' }, t('studio.tests.done.created', { title: made.title }), focus) }} />
           : <p>{t('studio.errors.notAllowed')}</p>)}
         {tests && place.set !== null && !set && <p data-set-gone="">{t('studio.tests.set.gone')}</p>}
+        {tests && set && ((place.page === 'edit' && !tests.mayDecide) || (place.page === 'file' && !mayEdit)) && <p>{t('studio.errors.notAllowed')}</p>}
         {tests && set && place.page === 'edit' && tests.mayDecide && <SetForm {...shared} key={set.id} tests={tests} set={set} onDone={(changed, focus) => { again(); go({ set: changed.id }, t('studio.tests.done.changed'), focus) }} />}
         {tests && set && place.page === 'file' && mayEdit && (
           <FilePage {...shared} key={set.id} set={set} testedTitle={testedTitle!} model={read.package.model} onKept={again} />

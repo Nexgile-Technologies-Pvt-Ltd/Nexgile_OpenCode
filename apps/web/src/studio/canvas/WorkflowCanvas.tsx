@@ -13,6 +13,7 @@ import { formatPercent, lowerCase } from '../../format'
 import { arrange } from './arrange'
 import { contextOf, searchText } from './facts'
 import { Findings } from './Findings'
+import { stepNamed } from './linked-place'
 import { ListView } from './ListView'
 import { nameOfStep, pictureOf, type Finding, type Picture, type PictureStep, type StepMarks } from './picture'
 import { PictureView, type InsertPlace } from './PictureView'
@@ -120,11 +121,7 @@ export const WorkflowCanvas = forwardRef<CanvasHandle, WorkflowCanvasProps>(func
   }
   const arrangement = useMemo(() => (form === 'picture' ? arrange(picture) : null), [form, picture])
 
-  const open = useMemo(() => {
-    if (wanted === null) return null
-    const same = picture.steps.filter(({ id }) => id === wanted)
-    return (same.length === 1 ? same[0] : picture.steps.find(({ key }) => key === wanted)) ?? null
-  }, [picture, wanted])
+  const open = useMemo(() => stepNamed(picture.steps, wanted), [picture, wanted])
 
   const root = useRef<HTMLDivElement>(null)
   // By its name: a key is a place, and somebody else can put another step there

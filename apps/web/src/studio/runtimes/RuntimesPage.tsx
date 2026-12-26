@@ -14,6 +14,7 @@ import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../../shell/ShellLink'
+import { useShellTitle } from '../../shell/titles'
 import { LINK, Problem, Reading } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
@@ -41,6 +42,7 @@ export interface RuntimesViewProps {
 export function RuntimesView({ list, error, client, orgId, orgSlug, mayManage, now, onRetry, onConnect, onAction }: RuntimesViewProps) {
   const { t } = useTranslation()
   const heading = usePageHeadingFocus()
+  useShellTitle('studio.runtimes.title')
   const connect = mayManage && <PrimaryButton onClick={onConnect} data-connect-runtime="">{t('studio.runtimes.connect')}</PrimaryButton>
   return (
     <div className="flex w-full min-w-0 max-w-full flex-col gap-5 px-4 pt-3 pb-6 font-sans text-foreground sm:px-8 sm:pt-6 sm:pb-10" data-studio-runtimes={list?.runtimes.length} data-ready={list ? '' : undefined}>

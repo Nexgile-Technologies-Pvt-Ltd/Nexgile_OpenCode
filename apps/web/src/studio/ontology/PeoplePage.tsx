@@ -7,6 +7,7 @@ import type { StudioMapList, StudioMapReviewers } from '@nexgile/platform-client
 import { formatDateTime } from '../../format'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
+import { useNameInTitle } from '../project/title'
 import { mapProblem } from './map-words'
 import { FIELD, Problem } from './parts'
 
@@ -19,6 +20,7 @@ export function PeoplePage({ client, params, settings, mayDecide, onSettings }: 
   const [busy, setBusy] = useState(false)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
+  useNameInTitle(t('studio.map.people.title'))
   const read = useCallback(async () => {
     setError(null)
     try {

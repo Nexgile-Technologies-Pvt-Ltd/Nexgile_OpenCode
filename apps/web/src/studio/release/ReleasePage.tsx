@@ -16,6 +16,7 @@ import { comparisonPath, stepTitles } from '../changes/comparison'
 import { InWords, talkOf } from '../changes/InWords'
 import { LINK, Problem, Reading } from '../changes/parts'
 import { useOnce } from '../once'
+import { useNameInTitle } from '../project/title'
 import { useKept } from '../tests/use-kept'
 import { Untouched } from '../tests/Untouched'
 import { Needs } from './Needs'
@@ -179,6 +180,7 @@ export function ReleasePage({ id, onState, ...shared }: ReleasePageProps & { id:
   // eslint-disable-next-line react-hooks/exhaustive-deps -- a new version of the project makes a request old
   const read = useCallback((signal: AbortSignal) => client.call('studio.releases.get', { params: at }, { signal }), [client, at, newest.version])
   const { value: details, error, reading, again } = useKept(read)
+  useNameInTitle(details ? nameOf(details.release) : error === null ? undefined : null)
   const isOpen = details !== null && (details.release.state === 'asked' || details.release.state === 'approved')
   usePeriodicRefresh(() => {
     if (isOpen && !reading) again()

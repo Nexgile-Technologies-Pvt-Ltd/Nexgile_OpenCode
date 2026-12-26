@@ -10,6 +10,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
 import { useOnce } from '../once'
+import { useNameInTitle } from '../project/title'
 import { entryName, ownerWords } from './entry-words'
 import { CheckLines, failedChecks, Origin, Says } from './EntryView'
 import { conflictOf, mapProblem } from './map-words'
@@ -40,6 +41,7 @@ export function TogetherPage({ items, client, params, hrefOf, onTakeOut, onAppro
   const press = usePress(mapProblem)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
+  useNameInTitle(t('studio.map.together.title', { count: items.length }))
 
   const isOpen = useRef(true)
   useEffect(() => {

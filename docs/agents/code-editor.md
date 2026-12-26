@@ -139,6 +139,20 @@ All of it is in `apps/web/src/studio/meanwhile.ts`: a page or a form calls `useP
 `useStillAt` says whether the person is still where they pressed. A new view goes to another page or moves the focus after an answer only
 through these. `e2e/studio/slow-answers.e2e.ts` holds the answers back.
 
+### Links, tabs and the way back
+
+What is open in a view stands in its address, so a link leads somebody else to the same place, and the title of the tab names it: what is open,
+the view, the project, the organisation. `useNameInTitle` (`apps/web/src/studio/project/title.ts`) says what is open; it takes `undefined` as
+long as the name is not read yet, so that a screen reader does not hear the name of the view between two entries.
+
+| The link names | What the page does |
+| --- | --- |
+| A workflow or a step that this version does not have | says so and shows another workflow, without one of its steps open (`canvas/linked-place.ts`) |
+| An entry, a release, a set, a try or a chat that is gone | says so where it would stand |
+| An id that is none, because the link was cut off | says that the link leads nowhere, and shows the list. A view that names something new in its address adds it to `project/link.ts` |
+
+`e2e/studio/addresses.e2e.ts` opens all of them.
+
 ## How large, how fast
 
 Measured on 25 December 2026 with the production build and Chromium on a machine with 4 cores (`code-large.e2e.ts`, `code-findings.e2e.ts`,

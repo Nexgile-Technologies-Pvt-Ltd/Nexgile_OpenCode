@@ -7,6 +7,7 @@ import { useSession } from '../../shell/session'
 import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
 import { useOnce } from '../once'
+import { useNameInTitle } from '../project/title'
 import { isText, isTyped, keepUnsent, unsentOf } from '../unsent'
 import { FIELD, LABEL, Refused } from './parts'
 import { testsProblem } from './problems'
@@ -31,6 +32,8 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
   const { t } = useTranslation()
   const id = useId()
   const { session } = useSession()
+  const name = t(set ? 'studio.tests.form.change' : 'studio.tests.form.new')
+  useNameInTitle(set ? t('studio.tests.form.changeOf', { title: set.title }) : name)
   const place = `tests.set.${set?.id ?? `new.${params.projectId}`}`
   const [{ title, tested, owner }, setWritten] = useState<Written>(() => {
     const first = {
@@ -81,7 +84,7 @@ export function SetForm({ client, params, heading, tests, set, onDone }: SetForm
 
   return (
     <form noValidate onSubmit={(event) => void submit(event)} aria-labelledby={`${id}-heading`} className="flex min-w-0 max-w-2xl flex-col gap-4 rounded-lg border border-border bg-background p-3 sm:p-4" data-set-form={set?.id ?? 'new'}>
-      <h2 id={`${id}-heading`} ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{t(set ? 'studio.tests.form.change' : 'studio.tests.form.new')}</h2>
+      <h2 id={`${id}-heading`} ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">{name}</h2>
       {!set && <p>{t('studio.tests.form.about')}</p>}
       {!set && tests.tested.length === 0 && <p data-nothing-to-test="">{t('studio.tests.form.nothing')}</p>}
       {(set !== null || tests.tested.length > 0) && (

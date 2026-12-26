@@ -21,6 +21,7 @@ import { useEnoughRoom } from '../canvas/use-enough-room'
 import { FOCUS, LINK } from '../changes/parts'
 import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
+import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
 import { CodeStore, textNow, textOf, type CodeSnapshot } from './code-store'
 import { DecideFile, DecidePlaces, ToDecideNote } from './Decide'
@@ -101,6 +102,7 @@ export default function CodeView({ project, version, files, findings, mayEdit, o
   const { base, changes } = code
   const groups = useMemo(() => groupsOf(base.files, changes), [base.files, changes])
   const path = query.get('file') ?? groups[0]?.files[0]?.path ?? null
+  useNameInTitle(path)
   const mark = groups.flatMap((group) => group.files).find((file) => file.path === path)?.mark ?? null
   const text = useMemo(() => (path === null ? undefined : textNow({ base, changes }, path)), [base, changes, path])
   const hrefOf = useCallback((file: string, line?: number) => studioProjectPath(org.slug, project.id, 'code', { file, line: line === undefined ? null : String(line) }), [org.slug, project.id])

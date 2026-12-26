@@ -10,6 +10,7 @@ import { ShellLink } from '../../shell/ShellLink'
 import { LINK, Problem, Reading } from '../changes/parts'
 import { useRead } from '../changes/use-read'
 import type { StudioClient } from '../home-store'
+import { useNameInTitle } from '../project/title'
 import { SUMMARY } from '../tests/parts'
 import { MakeTest } from './MakeTest'
 import { Shown } from './parts'
@@ -74,15 +75,17 @@ export function TryPage({ client, params, tryId, read, version, mayEdit, heading
   const { model } = read.package
   const start = seen?.try.start
   const [kind, id] = [start?.kind, start?.id]
+  const title = start && (thingOf(model, start)?.title ?? start.id)
+  // Every try of a workflow has the same words, so the time tells them apart
+  useNameInTitle(title === undefined ? (error === null ? undefined : null) : `${t('studio.try.page.title', { title })}, ${formatDateTime(seen!.try.startedAt)}`)
   const nameOf = useMemo(() => namesOf(model, { kind: kind ?? 'workflow', id: id ?? '' }), [model, kind, id])
   const readTyped = useCallback((signal: AbortSignal) => client.call('studio.tries.input', { params: { ...params, tryId } }, { signal }), [client, params, tryId])
   const typed = useRead(readTyped)
   const [toTest, setToTest] = useState<SeenTry | null>(null)
 
-  if (!seen || !start) return error === null ? <Reading text={t('studio.try.page.reading')} /> : <Problem error={error} onRetry={store.now} />
+  if (!seen || !start || title === undefined) return error === null ? <Reading text={t('studio.try.page.reading')} /> : <Problem error={error} onRetry={store.now} />
   const { try: one, newestVersion } = seen
   const thing = thingOf(model, start)
-  const title = thing?.title ?? start.id
   const newest = Math.max(version, newestVersion)
   const name = one.startedBy?.name
   const input = typed.value?.input

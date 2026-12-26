@@ -16,6 +16,7 @@ import { today } from '../edit/new-things'
 import { NewThingDialog } from '../edit/NewThingDialog'
 import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
+import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
 import { newTable, pathOfRule, ruleIn, tablesOf, type RuleFile } from './rule-file'
 import { TableEditor } from './TableEditor'
@@ -32,6 +33,7 @@ export default function TablesView({ project, version, files, read, findings, ma
   /** A table that no version has yet, with what this browser kept of it. */
   const [fresh, setFresh] = useState<{ file: RuleFile; begun?: KeptTable } | null>(null)
   const shown = file ?? (mayEdit && fresh?.file.rule.id === open ? fresh.file : null)
+  useNameInTitle(shown?.rule.title ?? null)
   const [isMaking, setMaking] = useState(false)
   const [saidBy, setSaidBy] = useState('')
   const openNew = (next: NonNullable<typeof fresh>, options?: { replace: boolean }) => {

@@ -17,6 +17,7 @@ export type ProjectView = (typeof PROJECT_VIEWS)[number]
 export type StudioRoute = { page: 'home' } | { page: 'runtimes' } | { page: 'project'; projectId: string; view: ProjectView } | { page: 'notFound' }
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
+export const isId = (text: string): boolean => UUID.test(text)
 const isView = (name: string): name is ProjectView => (PROJECT_VIEWS as readonly string[]).includes(name)
 
 export function matchStudioRoute(rest: string): StudioRoute {
@@ -24,7 +25,7 @@ export function matchStudioRoute(rest: string): StudioRoute {
   if (parts.length === 0) return { page: 'home' }
   if (rest === 'runtimes' || rest === 'runtimes/') return { page: 'runtimes' }
   const [area, projectId = '', view = PROJECT_VIEWS[0], ...more] = parts
-  if (area === 'projects' && UUID.test(projectId) && isView(view) && more.length === 0) return { page: 'project', projectId: projectId.toLowerCase(), view }
+  if (area === 'projects' && isId(projectId) && isView(view) && more.length === 0) return { page: 'project', projectId: projectId.toLowerCase(), view }
   return { page: 'notFound' }
 }
 

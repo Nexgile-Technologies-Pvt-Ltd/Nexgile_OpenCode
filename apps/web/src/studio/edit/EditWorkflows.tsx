@@ -20,6 +20,7 @@ import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { contextOf } from '../canvas/facts'
 import { Findings } from '../canvas/Findings'
 import { InCode } from '../canvas/in-code'
+import { useNotThere } from '../canvas/linked-place'
 import { nameOfStep, pictureOf, workflowsOf, type PictureStep } from '../canvas/picture'
 import type { Pulling } from '../canvas/pull'
 import { Aside, WorkflowCanvas, type CanvasEditing, type CanvasHandle } from '../canvas/WorkflowCanvas'
@@ -29,6 +30,7 @@ import { isKey } from '../code/keys'
 import { LINE } from '../code/notes'
 import type { StudioClient } from '../home-store'
 import { studioProjectPath } from '../paths'
+import { useNameInTitle } from '../project/title'
 import type { ProjectViewProps } from '../project/views'
 import { EditNotes, EditTools } from './EditNotes'
 import { MoveToDialog } from './MoveToDialog'
@@ -66,11 +68,16 @@ export default function EditWorkflows({ project, version, files: saved, findings
   // --- What is open ----------------------------------------------------------------------------------------------------------------------
 
   const query = new URLSearchParams(useShellSearch())
-  const [wantedStep, wantedThing] = [query.get('step'), query.get('thing')]
   const workflows = useMemo(() => workflowsOf(files), [files])
-  const shown = workflows.find(({ id }) => id === query.get('workflow')) ?? workflows[0]
+  const wantedFlow = query.get('workflow')
+  const shown = workflows.find(({ id }) => id === wantedFlow) ?? workflows[0]
   const shownId = shown?.id
+  // The step of another workflow is not opened
+  const [wantedStep, wantedThing] = [!wantedFlow || shownId === wantedFlow ? query.get('step') : null, query.get('thing')]
   const path = shown?.path ?? ''
+  // A title that is being typed is not said letter by letter
+  const savedWorkflows = useMemo(() => workflowsOf(saved), [saved])
+  useNameInTitle(savedWorkflows.find(({ id }) => id === shownId)?.title ?? shown?.title ?? null)
   const go = useCallback((place: { workflow?: string; step?: string | null; thing?: Thing | null }) => {
     navigateShell(studioProjectPath(org.slug, project.id, 'picture', { workflow: place.workflow, step: place.step, thing: place.thing && nameOfThing(place.thing) }), { replace: true })
   }, [org.slug, project.id])
@@ -78,6 +85,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
 
   const picture = useMemo(() => pictureOf(path, lookAt(files, path)?.value, findings), [files, path, findings])
   const context = useMemo(() => contextOf(t, model, picture, files), [t, model, picture, files])
+  const notThere = useNotThere(query, workflows, shown, () => picture.steps)
   const thing = thingOfName(wantedThing)
   const [panel, setPanel] = useState<Panel | null>(null)
   /** Where the person came from, the last one at the end. */
@@ -136,7 +144,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
   const [gone, setGone] = useState<string | null>(null)
   const goneNote = useRef<HTMLDivElement>(null)
   const open = useRef<{ workflow?: { id: string; title: string }; step?: { name: string; title: string } }>({})
-  const [stepTitle, wantedFlow] = [step && titleOf(step), query.get('workflow')]
+  const stepTitle = step && titleOf(step)
   useEffect(() => {
     const before = open.current
     const lost = store.isOwn(files) ? undefined
@@ -341,6 +349,7 @@ export default function EditWorkflows({ project, version, files: saved, findings
           </div>
         )}
       </div>
+      {notThere && <p role="status" dir="auto" className={`${LINE} bg-fill-selected wrap-anywhere`} data-link-not-there="">{notThere}</p>}
       {came && (
         <div role="status" className={`${LINE} items-start bg-fill-selected`} data-pasted="">
           <p dir="auto" className="min-w-0 flex-1 basis-72 wrap-anywhere">{came}</p>

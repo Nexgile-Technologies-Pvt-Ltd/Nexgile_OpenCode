@@ -9,6 +9,7 @@ import { formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton } from '../../pages/page-parts'
 import type { StudioClient } from '../home-store'
 import { usePress } from '../meanwhile'
+import { useNameInTitle } from '../project/title'
 import { DraftsStanding, useStanding } from './DraftsStanding'
 import { kindWord } from './entry-words'
 import { readMapFile, type MapFile } from './map-file'
@@ -32,6 +33,7 @@ export function FilePage({ client, params, roles, onDone }: { client: StudioClie
   const standing = useStanding(() => setFile((now) => now && { ...now, key: createIdempotencyKey() }))
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => heading.current?.focus(), [])
+  useNameInTitle(t('studio.map.file.title'))
   const press = usePress(mapProblem)
   /** Counts the files that were chosen. */
   const turn = useRef(0)

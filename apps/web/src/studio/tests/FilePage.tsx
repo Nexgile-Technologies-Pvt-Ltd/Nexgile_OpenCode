@@ -13,6 +13,7 @@ import { FOCUS } from '../changes/parts'
 import { contentOf } from '../content-of'
 import type { StudioClient } from '../home-store'
 import { usePress, type TakeFocus } from '../meanwhile'
+import { useNameInTitle } from '../project/title'
 import { ColumnsForm } from './ColumnsForm'
 import { FileCases } from './FileCases'
 import { FIELD, LABEL, Refused, Section } from './parts'
@@ -39,6 +40,7 @@ export function FilePage({ client, params, hrefOf, onMove, heading, set, testedT
   const { t } = useTranslation()
   const id = useId()
   const at = useMemo(() => ({ ...params, setId: set.id }), [params, set.id])
+  useNameInTitle(t('studio.tests.file.title', { title: set.title }))
   const places = useMemo(() => startPlaces(model), [model])
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<{ name: string; bytes: number; look: Look } | null>(null)

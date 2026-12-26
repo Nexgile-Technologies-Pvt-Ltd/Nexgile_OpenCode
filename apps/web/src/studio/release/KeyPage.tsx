@@ -7,6 +7,7 @@ import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/p
 import { ToldValue, ToldValues } from '../../settings/components/ToldValues'
 import { Problem, Reading } from '../changes/parts'
 import { useOnce } from '../once'
+import { useNameInTitle } from '../project/title'
 import { isPassing } from '../studio-errors'
 import { useKept } from '../tests/use-kept'
 import { isText, isTyped, keepUnsent, unsentOf } from '../unsent'
@@ -129,6 +130,7 @@ function ReportDays({ client, params, signing, onSet }: Pick<ReleasesProps, 'cli
 
 export function KeyPage({ client, params, heading, onArrived, onSay }: ReleasesProps) {
   const { t } = useTranslation()
+  useNameInTitle(t('studio.releases.key.title'))
   const read = useCallback((signal: AbortSignal) => client.call('studio.signing.get', { params: { orgId: params.orgId } }, { signal }), [client, params.orgId])
   const { value, error, again } = useKept(read)
   const isThere = value !== null
