@@ -12,6 +12,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { MessageCircleQuestion, ShieldQuestion } from 'lucide-react'
 import { toast } from 'sonner'
+import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useMessageBox } from '@/hooks/useMessageBox'
@@ -106,7 +107,7 @@ export function ThreadQuestion({ thread, workspaceId, projectSlug, readOnly }: {
     setBusy(true)
     try {
       await window.electronAPI.threads.sendToThread(workspaceId, projectSlug, thread.id, words)
-      setAnswer('')
+      emptyAtOnce(() => setAnswer(now => writtenSince(answer, now)))
     } catch (err) {
       toast.error(t('threads.question.sendFailed'), { description: err instanceof Error ? err.message : String(err) })
     } finally {

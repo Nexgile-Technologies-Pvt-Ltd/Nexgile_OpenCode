@@ -44,6 +44,7 @@ import type {
   SourceControlStatus,
 } from '@nexgile/shared/protocol'
 import { classifyFile, MultiDiffPreviewOverlay, Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@nexgile/ui'
+import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
@@ -185,7 +186,8 @@ export function SourceControlPanel({ sessionId, workingDirectory, folders, onClo
     if (!dir || !canCommit) return
     const done = await run('commit', () => window.electronAPI.sourceControlCommit(dir, message))
     if (done) {
-      setMessage('')
+      // the hooks of a repository can take their time: the message of the next commit may stand there by now
+      emptyAtOnce(() => setMessage(now => writtenSince(message, now)))
       toast.success(t('sourceControl.committed', { commit: done.commit, summary: done.summary }))
     }
   }

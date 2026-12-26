@@ -11,12 +11,14 @@ import { initReactI18next } from 'react-i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { setupI18n } from '@nexgile/shared/i18n'
 import { TooltipProvider } from '@nexgile/ui'
+import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
 import { CraftyApp } from './crafty/CraftyApp'
 import './index.css'
 import './crafty/crafty.css'
 
 // Standalone entry: the shared Markdown renderer uses translated labels (code block actions)
 setupI18n([LanguageDetector, initReactI18next])
+installFocusAfterLock()
 
 // The model menu (shared with the composer) has tooltips
 ReactDOM.createRoot(document.getElementById('root')!).render(

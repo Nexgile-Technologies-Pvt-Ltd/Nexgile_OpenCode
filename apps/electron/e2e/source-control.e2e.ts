@@ -3,8 +3,8 @@
  * commit, branches, sync) and KR-21 (AI commit message in Conventional Commits format).
  */
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { chmodSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
@@ -247,6 +247,24 @@ test('KR-12: initializes a repository in a plain folder and makes its first comm
   await pane.getByRole('textbox', { name: 'Commit message' }).press('ControlOrMeta+Enter')
   await expect(pane.getByText('No changes')).toBeVisible()
   expect(git(folder, 'log', '-1', '--format=%s')).toBe('feat: first commit')
+
+  // A hook of the repository takes its time: the message that is written meanwhile, for the next commit, stays
+  const hook = join(folder, '.git', 'hooks', 'pre-commit')
+  mkdirSync(dirname(hook), { recursive: true })
+  writeFileSync(hook, '#!/bin/sh\nsleep 3\n')
+  chmodSync(hook, 0o755)
+  writeFileSync(join(folder, 'index.js'), 'console.log(2)\n')
+  const message = pane.getByRole('textbox', { name: 'Commit message' })
+  await expect(pane.getByRole('list', { name: 'Changes', exact: true }).getByRole('listitem', { name: 'index.js' })).toBeVisible()
+  await pane.getByRole('button', { name: 'More actions' }).click()
+  await window.getByRole('menuitem', { name: 'Stage all changes', exact: true }).click()
+  await expect(pane.getByRole('list', { name: 'Staged Changes', exact: true }).getByRole('listitem', { name: 'index.js' })).toBeVisible()
+  await message.fill('feat: count to two')
+  await message.press('ControlOrMeta+Enter')
+  await message.fill('docs: say why it counts')
+  await expect.poll(() => git(folder, 'log', '-1', '--format=%s'), { timeout: 20_000 }).toBe('feat: count to two')
+  await expect(pane.getByText('No changes')).toBeVisible()
+  await expect(message).toHaveValue('docs: say why it counts')
   // No remote yet: nothing to sync or publish
   await expect(pane.getByRole('button', { name: 'Publish' })).toHaveCount(0)
 

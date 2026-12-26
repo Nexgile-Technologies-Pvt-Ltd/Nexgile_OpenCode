@@ -3,7 +3,10 @@
 // by mountApp, so it stays in the startup bundle (bun run perf:bundle measures it) and mountApp's
 // import('./AppRoot') resolves to the module already loaded.
 import './AppRoot'
+import { installFocusAfterLock } from '@nexgile/ui/focus-soon'
 import { mountApp } from './mount'
 import { createDesktopHost } from './host/desktop'
 
+// A button is locked while its press is answered; who works with the keyboard goes on from it afterwards
+installFocusAfterLock()
 void mountApp(createDesktopHost(), document.getElementById('root')!)

@@ -24,6 +24,7 @@
  */
 
 import { formatMessageTime } from '@nexgile/ui'
+import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
 import { ThreadArtifacts } from '@/components/projects/ProjectArtifacts'
 import { DeliveredFiles } from '@/components/deliverables/DeliveredFiles'
 import * as React from 'react'
@@ -609,7 +610,7 @@ function ThreadMessageBox({ workspaceId, projectSlug, thread, threadsConnection,
     setSending(true)
     try {
       setSent(await window.electronAPI.threads.sendToThread(workspaceId, projectSlug, thread.id, words))
-      setText('')
+      emptyAtOnce(() => setText(now => writtenSince(text, now)))
     } catch (err) {
       toast.error(t('threads.pane.sendFailed'), { description: errorText(err) })
     } finally {
