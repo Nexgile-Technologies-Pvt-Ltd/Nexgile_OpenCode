@@ -84,6 +84,8 @@ describe('what the agent is told', () => {
     expect(pi).toContain('3 seconds')
     expect(pi).toContain('no longer running')
     expect(pi).not.toContain('run_in_background')
+    // a build of the cloud has nobody beside it who raises the limit (#1111)
+    expect(pi).toContain('dev_server')
     const claude = commandTimeoutNote(120, { stoppedBackgroundTaskId: 'b123', canRunInBackground: true })
     expect(claude).toContain('2 minutes')
     expect(claude).toContain('b123')

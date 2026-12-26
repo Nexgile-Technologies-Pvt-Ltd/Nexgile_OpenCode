@@ -114,7 +114,7 @@ export function commandTimeoutNote(
     : ' It was stopped and is no longer running.';
   const more = options.canRunInBackground
     ? ' If the command legitimately needs longer, start it with run_in_background and check on it, or ask the user to raise the timeout.'
-    : ' If the command legitimately needs longer, ask the user to raise the timeout.';
+    : ' If the command legitimately needs longer, such as a first build, start it with the dev_server tool and read its output until it ends, or ask the user to raise the timeout.';
   return `The command timed out: it ran past the terminal command timeout of ${formatCommandTimeout(seconds)} set in Nexgile Code (Settings > AI > Terminal commands).${stopped}${more}`;
 }
 
