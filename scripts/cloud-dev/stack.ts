@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline'
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { buildStackEnv, loadStackEnv, parseEnvFile } from './env.ts'
-import { doctorPassed, formatDoctor, realProbe, runDoctor } from './doctor.ts'
+import { doctorNotes, doctorPassed, formatDoctor, realProbe, runDoctor } from './doctor.ts'
 import { applyGitHubMode, fakeGitHubValues } from './github-mode.ts'
 import { applyRunnersMode, inspectDockerHost } from './runners-mode.ts'
 import { applyOtelProfile, grafanaUrl, otelProfileOn, otlpUrl } from './otel-profile.ts'
@@ -148,6 +148,7 @@ export async function upCommand(flags: Flags, paths = stackPaths(), opts: UpOpti
     return 1
   }
   log(`Prerequisites ok (${seconds(started)})`)
+  for (const note of doctorNotes(results)) log(note)
   let order: DevServiceId[][]
   try {
     order = startOrder(DEV_SERVICES, flags.only)

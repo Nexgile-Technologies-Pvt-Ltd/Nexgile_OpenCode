@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statfsSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { RUNNER_IMAGE_SOURCES } from '../cloud-dev/doctor.ts'
 import { exec } from '../cloud-dev/exec.ts'
 import { stackPaths } from '../cloud-dev/paths.ts'
 import { livePidFiles } from '../cloud-dev/processes.ts'
@@ -16,9 +17,6 @@ const RECORDER_LOG = join(DATA_DIR, 'logs', 'oss-harness.log')
 const FREE_GB = 20
 /** In a cloud session: the public roots and the certificates of the proxies that open its HTTPS connections. */
 const PROXY_CA_BUNDLE = join(homedir(), '.ccr', 'ca-bundle.crt')
-
-/** What a runner image is made of: when none of it changed since the image's commit, the image is still right. */
-const IMAGE_SOURCES = ['apps/cloud-runner', 'packages', 'infra/runner', 'infra/Dockerfile.runner', 'bun.lock', 'patches']
 
 export const DEFAULT_BUDGET_USD = 60
 export const budgetUsd = (env: Readonly<Record<string, string | undefined>> = process.env): number => {
@@ -59,7 +57,7 @@ function builtFrom(): string | null {
 function imageCommit(): string | null {
   const commit = builtFrom()
   if (!commit) return null
-  return quiet('git', ['diff', '--quiet', commit, '--', ...IMAGE_SOURCES]) ? commit : null
+  return quiet('git', ['diff', '--quiet', commit, '--', ...RUNNER_IMAGE_SOURCES]) ? commit : null
 }
 
 /**

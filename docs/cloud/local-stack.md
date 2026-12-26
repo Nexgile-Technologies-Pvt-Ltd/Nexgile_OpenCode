@@ -398,10 +398,12 @@ cloud:dev` for one run). The host runner `runner-1` runs in both modes.
 
 - `host` (the default): `cloud:dev` leaves `RUNNER_PROVIDER` unset, so creating a
   cloud workspace starts nothing useful; use the host runner.
-- `provider`: the doctor checks the runner image `nexgile/cloud-runner:dev` (build it once with
-  `bun run runner:image`, RUN-02) and, on a Docker host with AppArmor (Ubuntu), that RUN-09's
-  `nexgile-runner` profile is loaded (`sudo infra/runner/security/load-apparmor.sh`, once after each
-  boot), and platform-api gets `RUNNER_PROVIDER=docker`,
+- `provider`: the doctor checks the runner image `nexgile/cloud-runner:dev` (build it with
+  `bun run runner:image`, RUN-02). Workspaces run the code that the image was built from, not the
+  code of your checkout, so the doctor also says how many files of it changed since: build it again
+  before you test a change of the runner. On a Docker host with AppArmor (Ubuntu) it checks as well
+  that RUN-09's `nexgile-runner` profile is loaded (`sudo infra/runner/security/load-apparmor.sh`,
+  once after each boot). platform-api gets `RUNNER_PROVIDER=docker`,
   `RUNNER_IMAGE=nexgile/cloud-runner:dev`, `RUNNER_DOCKER_PLATFORM_URL=http://host.docker.internal:4101`,
   `RUNNER_DOCKER_NETWORK=nexgile-runners` and `SPECS_AGENT_MCP_URL=http://host.docker.internal:4100/mcp`
   (a value you set in `infra/.env.local` wins). PLT-07's pull request changes the default in

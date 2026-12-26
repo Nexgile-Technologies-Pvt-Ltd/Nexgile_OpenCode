@@ -16,7 +16,7 @@ export interface CheckResult {
   status: CheckStatus
   found: string
   required: string
-  /** What to do about a failure. */
+  /** What to do about a failure, or about something that passes and is still worth knowing. */
   hint?: string
 }
 
@@ -31,6 +31,8 @@ export const MINIMUMS = {
 } as const
 
 export const RUNNER_IMAGE = 'nexgile/cloud-runner:dev'
+/** What a runner image is made of: when none of it changed since the image's commit, the image is still right. */
+export const RUNNER_IMAGE_SOURCES = ['apps/cloud-runner', 'packages', 'infra/runner', 'infra/Dockerfile.runner', 'bun.lock', 'patches']
 
 export interface DockerServer {
   version?: string
@@ -49,6 +51,8 @@ export interface DoctorProbe {
   freeDiskBytes(path: string): number | null
   kernelRelease(): string
   imagePresent(image: string): Promise<boolean>
+  /** The commit a runner image was built from, and how many files it is made of changed since (tests left out); null when nobody can tell. */
+  runnerImageAge(image: string, repoRoot: string): Promise<{ commit: string; changed: number } | null>
   /**
    * RUN-09's AppArmor profile on the Docker host, which every runner container asks for (PLT-07's provider):
    * `none` when the daemon has no AppArmor (Docker ignores the option), else whether a container of `image` starts
@@ -157,7 +161,18 @@ export async function runDoctor(opts: DoctorOptions): Promise<CheckResult[]> {
       results.push({ check: 'Runner image', status: 'skip', found: 'not checked: Docker is not running', required: RUNNER_IMAGE })
     } else {
       const present = await probe.imagePresent(RUNNER_IMAGE)
-      results.push({ check: 'Runner image', status: present ? 'ok' : 'fail', found: present ? 'present' : 'missing', required: `${RUNNER_IMAGE} (NEXGILE_DEV_RUNNERS=provider)`, hint: present ? undefined : 'build it with `bun run runner:image` (RUN-02)' })
+      const age = present ? await probe.runnerImageAge(RUNNER_IMAGE, opts.repoRoot) : null
+      results.push({
+        check: 'Runner image',
+        status: present ? 'ok' : 'fail',
+        found: !present ? 'missing' : age ? `built from ${age.commit.slice(0, 10)}` : 'present',
+        required: `${RUNNER_IMAGE} (NEXGILE_DEV_RUNNERS=provider)`,
+        hint: !present
+          ? 'build it with `bun run runner:image` (RUN-02)'
+          : age?.changed
+            ? `workspaces run older code than this checkout: ${age.changed} ${age.changed === 1 ? 'file' : 'files'} of the image changed since. Build it again with \`bun run runner:image\``
+            : undefined,
+      })
       if (present) {
         // Without the profile loaded, a host with AppArmor starts no runner container at all (RUN-09, RUN-16).
         const apparmor = await probe.runnerAppArmor(RUNNER_IMAGE)
@@ -189,6 +204,11 @@ export function doctorPassed(results: CheckResult[]): boolean {
   return results.every(r => r.status !== 'fail')
 }
 
+/** What passes and is still worth knowing. `cloud:dev` says it too, where the table is not printed. */
+export function doctorNotes(results: CheckResult[]): string[] {
+  return results.filter(r => r.status === 'ok' && r.hint).map(r => `! ${r.check}: ${r.hint}`)
+}
+
 export function formatDoctor(results: CheckResult[]): string {
   const mark = (s: CheckStatus) => (s === 'ok' ? 'ok  ' : s === 'fail' ? 'FAIL' : 'skip')
   const widths = [4, Math.max(5, ...results.map(r => r.check.length)), Math.max(5, ...results.map(r => r.found.length))]
@@ -199,6 +219,8 @@ export function formatDoctor(results: CheckResult[]): string {
     lines.push('')
     for (const r of failures) lines.push(`✗ ${r.check}: ${r.hint}`)
   }
+  const notes = doctorNotes(results)
+  if (notes.length) lines.push('', ...notes)
   return lines.join('\n')
 }
 
@@ -247,6 +269,14 @@ export function realProbe(): DoctorProbe {
     async imagePresent(image) {
       const r = await exec(['docker', 'image', 'inspect', image, '--format', '{{.Id}}'], { timeoutMs: 10_000 })
       return r.code === 0
+    },
+    async runnerImageAge(image, repoRoot) {
+      const label = await exec(['docker', 'image', 'inspect', image, '--format', '{{index .Config.Labels "org.opencontainers.image.revision"}}'], { timeoutMs: 10_000 })
+      const commit = firstLine(label.stdout)
+      if (label.code !== 0 || !/^[0-9a-f]{40}$/.test(commit)) return null
+      // Fails when this checkout does not have the commit
+      const diff = await exec(['git', '-C', repoRoot, 'diff', '--name-only', commit, '--', ...RUNNER_IMAGE_SOURCES, ':(exclude,glob)**/__tests__/**'], { timeoutMs: 30_000 })
+      return diff.code === 0 ? { commit, changed: diff.stdout.split('\n').filter(Boolean).length } : null
     },
     async runnerAppArmor(image) {
       const info = await exec(['docker', 'info', '--format', '{{json .SecurityOptions}}'], { timeoutMs: 10_000 })

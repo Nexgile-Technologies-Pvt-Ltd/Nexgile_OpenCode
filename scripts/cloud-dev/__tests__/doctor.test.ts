@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'bun:test'
 import { createServer, type Server } from 'node:net'
-import { compareVersions, doctorPassed, formatDoctor, parseVersion, portInUse, runDoctor, versionAtLeast, wslCheckoutProblem, type DoctorProbe } from '../doctor.ts'
+import { compareVersions, doctorNotes, doctorPassed, formatDoctor, parseVersion, portInUse, runDoctor, versionAtLeast, wslCheckoutProblem, type DoctorProbe } from '../doctor.ts'
 import { STACK_PORTS } from '../ports.ts'
 
 function probe(overrides: Partial<DoctorProbe> = {}): DoctorProbe {
@@ -18,6 +18,7 @@ function probe(overrides: Partial<DoctorProbe> = {}): DoctorProbe {
     freeDiskBytes: () => 50 * 1000 ** 3,
     kernelRelease: () => '6.8.0-49-generic',
     imagePresent: async () => true,
+    runnerImageAge: async () => null,
     runnerAppArmor: async () => 'none',
     ...overrides,
   }
@@ -149,6 +150,20 @@ describe('runDoctor', () => {
     expect(row(missing, 'Runner image').hint).toContain('bun run runner:image')
     const wrong = await run({}, { env: { NEXGILE_DEV_RUNNERS: 'kubernetes' } })
     expect(row(wrong, 'NEXGILE_DEV_RUNNERS').status).toBe('fail')
+  })
+
+  it('says when the runner image is older than the code, which is no failure', async () => {
+    const provider = { env: { NEXGILE_DEV_RUNNERS: 'provider' } }
+    const commit = 'b0c1d2e3f4a5968778695a4b3c2d1e0f00112233'
+    const old = await run({ runnerImageAge: async () => ({ commit, changed: 213 }) }, provider)
+    expect(row(old, 'Runner image')).toMatchObject({ status: 'ok', found: 'built from b0c1d2e3f4' })
+    expect(doctorPassed(old)).toBe(true)
+    expect(formatDoctor(old)).toContain('! Runner image: workspaces run older code than this checkout: 213 files of the image changed since. Build it again with `bun run runner:image`')
+    const right = await run({ runnerImageAge: async () => ({ commit, changed: 0 }) }, provider)
+    expect(row(right, 'Runner image').hint).toBeUndefined()
+    expect(doctorNotes(right)).toEqual([])
+    // an image without its commit, or of a commit that this checkout does not have
+    expect(row(await run({}, provider), 'Runner image')).toMatchObject({ status: 'ok', found: 'present', hint: undefined })
   })
 
   it("checks RUN-09's AppArmor profile in provider mode once the image is there, with the command that loads it", async () => {
