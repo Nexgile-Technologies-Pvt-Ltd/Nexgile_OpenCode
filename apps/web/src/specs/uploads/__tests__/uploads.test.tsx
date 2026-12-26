@@ -186,6 +186,26 @@ describe('sending it', () => {
     }
   })
 
+  test('stopped before the platform answered that there is new code: it goes again as soon as that answer is there', async () => {
+    const p = platform(80)
+    const stop = new AbortController()
+    const begun: string[] = []
+    const platformItself = p.deps.client as unknown as { call(id: string, input: unknown, options?: { signal?: AbortSignal }): Promise<unknown> }
+    const client = {
+      call: (async (id: string, input: unknown, options?: { signal?: AbortSignal }) => {
+        if (id === 'specs.codeUploads.create') {
+          stop.abort(new DOMException('stopped', 'AbortError'))
+          // as a request that is cut off: the platform has made it, and nobody hears of it
+          options?.signal?.throwIfAborted()
+        }
+        return await platformItself.call(id, input, options)
+      }) as never,
+    }
+    await expect(uploadCode({ ...p.deps, client }, { orgId: 'org', projectId: 'p1' }, file(80), VALUES, { signal: stop.signal, onStarted: (started) => begun.push(started.id) })).rejects.toThrow('stopped')
+    expect(p.calls.map((c) => c.id)).toEqual(['specs.codeUploads.create', 'specs.codeImports.delete'])
+    expect(begun).toEqual([])
+  })
+
   test('nothing is sent of a file that would be refused', async () => {
     const p = platform(0)
     await expect(uploadCode(p.deps, { orgId: 'org', projectId: 'p1' }, file(0), VALUES)).rejects.toEqual(new UploadPickError('empty'))

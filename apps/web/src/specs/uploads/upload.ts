@@ -77,8 +77,10 @@ export async function uploadCode(
     const answer =
       'importId' in to
         ? await client.call('specs.codeUploads.addVersion', { params: { orgId, importId: to.importId }, body: version }, { signal })
-        : await client.call('specs.codeUploads.create', { params: { orgId, projectId: to.projectId }, body: { ...version, name: values.name.trim() } }, { signal })
+        : // not stopped on its way: the platform may have made it by then, and only its answer says what has to go again
+          await client.call('specs.codeUploads.create', { params: { orgId, projectId: to.projectId }, body: { ...version, name: values.name.trim() } })
     started = answer.import
+    signal.throwIfAborted()
     options.onStarted?.(started)
     options.onProgress?.(0)
     const params = { orgId, importId: started.id, number: answer.version.number }

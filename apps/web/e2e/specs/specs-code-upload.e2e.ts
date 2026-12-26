@@ -264,6 +264,19 @@ test('an archive that is not safe or not readable is refused with its reason, an
   await expect(newCode(page)).toBeFocused()
   await expect(row(page)).toHaveCount(0)
   await page.unrouteAll({ behavior: 'ignoreErrors' })
+  // and before the platform's answer that there is new code: what it made by then goes again too
+  await page.route(/\/spec-projects\/[^/]+\/code-uploads$/, async (route) => {
+    const answer = await route.fetch()
+    await new Promise((resolve) => setTimeout(resolve, 1_500))
+    await route.fulfill({ response: answer }).catch(() => undefined)
+  })
+  await upload(page, newCode(page), zip('early.zip', FIRST))
+  await settings(page).locator('[data-upload-stop]').click()
+  await expect(newCode(page)).toBeFocused()
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await openSettings(page, team, 'UPF')
+  await expect(newCode(page)).toBeVisible()
+  await expect(row(page)).toHaveCount(0)
 
   // a folder of its own for each: what is wrong, and which file it is about
   await upload(page, newCode(page), zip('outside.zip', [{ name: 'src/a.txt', content: 'a' }, { name: '../../etc/<b>cron</b>', content: 'x' }]), { name: '<b>Shop</b> 注文' })
