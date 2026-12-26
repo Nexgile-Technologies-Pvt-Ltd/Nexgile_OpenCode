@@ -112,6 +112,23 @@ describe('threadOwnCleanup: its own files in the temp folder', () => {
     expect(threadOwnCleanup(`rm -rf ${q(join(outside, 'gone'))}`, grant(), ctx())).toBe(true);
   });
 
+  it('deletes what a * in the last part of the path matches there, when all of it is its own (#1111)', () => {
+    for (const name of ['epg1', 'epg2']) mkdirSync(join(outside, name));
+    writeFileSync(join(outside, 'epg1', 'PG_VERSION'), '14');
+    const glob = (pattern: string) => q(join(outside, pattern));
+    expect(threadOwnCleanup(`df -h; rm -rf ${glob('epg*')}; df -h`, grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup(`rm -rf ${glob('epg?')} ${glob('none-*')}`, grant(), ctx())).toBe(true);
+    // One of them is a link, or was there before the thread
+    link(ELSEWHERE, join(outside, 'epg3'));
+    expect(threadOwnCleanup(`rm -rf ${glob('epg*')}`, grant(), ctx())).toBe(false);
+    expect(threadOwnCleanup(`rm -rf ${glob('epg1*')}`, grant(), ctx())).toBe(true);
+    expect(threadOwnCleanup(`rm -rf ${glob('epg1*')}`, { worktree, since: Date.now() + 60_000 }, ctx())).toBe(false);
+    // Any other glob, and one outside of a temp folder
+    for (const command of [`rm -rf ${glob('*/PG_VERSION')}`, `rm -rf ${glob('epg[12]')}`, `rm -rf ${glob('epg1*')} $OUT`, `rm -rf ${q(join(homedir(), 'nexgile-own-cleanup-*'))}`, `rm -rf ${q(join(configDir, '..', 'own-cleanup-*'))}`]) {
+      expect({ command, own: threadOwnCleanup(command, grant(), ctx()) }).toEqual({ command, own: false });
+    }
+  });
+
   it('asks for a temp file made before the thread was', () => {
     writeFileSync(join(outside, 'old.txt'), 'x');
     expect(threadOwnCleanup(`rm ${q(join(outside, 'old.txt'))}`, { worktree, since: Date.now() + 60_000 }, ctx())).toBe(false);

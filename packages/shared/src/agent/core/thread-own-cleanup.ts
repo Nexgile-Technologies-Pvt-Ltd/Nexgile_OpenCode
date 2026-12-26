@@ -12,16 +12,18 @@
  *   made, by the thread (build output, caches, its scratch files);
  * - or inside the OS temp folder (`os.tmpdir()`, and `/tmp` off Windows; never the app's own
  *   folders, the workspace or the worktree), a regular file or folder made after the thread was
- *   (a folder: every entry, at most `TEMP_ENTRIES_MAX`), or no longer there.
+ *   (a folder: every entry, at most `TEMP_ENTRIES_MAX`), or no longer there. There a `*` or `?` in
+ *   the last part of a path (`/tmp/build-*`) is allowed too, when all that it matches is: a test
+ *   run that was ended leaves folders with random names behind.
  *
- * Anything else still asks: a glob or variable, a deletion the line does not name the files of
+ * Anything else still asks: any other glob or a variable, a deletion the line does not name the files of
  * (`git clean`, `xargs rm`, inline code), one run as another user, a link, a file git tracks, a
  * folder change the check cannot follow. The command is still checked as any other call is (rules,
  * auto mode's reviewer).
  */
 
 import { execFileSync } from 'node:child_process';
-import { lstatSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, realpathSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { shellDeletionTargets } from './always-ask.ts';
@@ -147,6 +149,24 @@ function ownTarget(target: string, grant: ThreadOwnCleanupGrant, ctx: ThreadOwnC
   return madeSince(path, grant.since);
 }
 
+/** Whether everything that `/tmp/build-*` matches now is the thread's own, in a temp folder or below one. */
+function ownGlob(word: string, grant: ThreadOwnCleanupGrant, ctx: ThreadOwnCleanupContext): boolean {
+  const native = shellPathToNative(expandHome(word));
+  if (!isAbsolute(native)) return false;
+  const folder = real(dirname(native));
+  if (!tempFolders().some(temp => insideOrSame(temp, folder))) return false;
+  const pattern = native.slice(dirname(native).length).replace(/^[\\/]+/, '');
+  const matches = new RegExp(`^${pattern.replace(/[.+^|()\\]/g, '\\$&').replace(/\*+/g, '.*').replace(/\?/g, '.')}$`, 's');
+  let names: string[];
+  try {
+    names = readdirSync(folder);
+  } catch {
+    // Not there, or not readable for this app: the first deletes nothing, the second is not the thread's
+    return !existsSync(folder);
+  }
+  return names.filter(name => matches.test(name)).every(name => ownTarget(join(folder, name), grant, ctx));
+}
+
 /**
  * Whether a thread's shell line deletes only files it made itself (see the module comment), so
  * its permanent-deletion ask is skipped. Never throws.
@@ -155,7 +175,8 @@ export function threadOwnCleanup(command: string, grant: ThreadOwnCleanupGrant |
   if (!grant || (!grant.worktree && grant.since === undefined)) return false;
   try {
     const found = shellDeletionTargets(command);
-    if (!found || found.opaque || found.words.length === 0) return false;
+    if (!found || found.opaque || found.words.length + found.globs.length === 0) return false;
+    if (!found.globs.every(word => ownGlob(word, grant, ctx))) return false;
     // A relative path is read from where the line runs, and from each folder it changes to: a
     // `cd` may run inside a subshell, so the check does not know which one `rm` sees, and every
     // reading must be the thread's own. A folder change it cannot follow asks.

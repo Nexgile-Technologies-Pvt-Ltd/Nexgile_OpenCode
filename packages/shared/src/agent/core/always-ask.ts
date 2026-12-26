@@ -248,15 +248,18 @@ function changedFolder(cmd: ShellCommand, folder: string): string | null {
   return /[$`]/.test(to.replace(/^\$HOME(?=\/|$)/, '')) ? null : shellWordToAbsolute(to, { workingDirectory: folder });
 }
 
+/** `/tmp/build-*`: a path whose last part alone has a `*` or `?`, and which holds no variable, braces or brackets. */
+const GLOB_IN_LAST_PART = /^[^*?[\]{}$`]*\/[^/[\]{}$`]*[*?][^/[\]{}$`]*$/;
+
 /**
  * The files a shell line deletes, as written (#347), for a caller that decides some deletions
- * need no ask: `words` are the path words of the line's deleting commands, `opaque` says a
- * deleting command names no path the line shows (`git clean`, `xargs rm`, inline code, a word with
- * a glob or variable in it), and `folderChanges` holds the argument words of each `cd`-like
- * command of the line (an empty list for one without an argument). Null when the line deletes
- * nothing. Never throws.
+ * need no ask: `words` are the path words of the line's deleting commands, `globs` those with a
+ * `*` or `?` in their last part alone (`/tmp/build-*`), `opaque` says a deleting command names no
+ * path the line shows (`git clean`, `xargs rm`, inline code, a word with a variable or any other
+ * glob in it), and `folderChanges` holds the argument words of each `cd`-like command of the line
+ * (an empty list for one without an argument). Null when the line deletes nothing. Never throws.
  */
-export function shellDeletionTargets(command: string): { words: string[]; opaque: boolean; folderChanges: string[][] } | null {
+export function shellDeletionTargets(command: string): { words: string[]; globs: string[]; opaque: boolean; folderChanges: string[][] } | null {
   try {
     const commands = collectShellCommands(command);
     const words: string[] = [];
@@ -275,10 +278,12 @@ export function shellDeletionTargets(command: string): { words: string[]; opaque
       if (words.length === before || wrappers.some(w => ['sudo', 'doas', 'pkexec', 'su', 'run0', 'xargs'].includes(w))) opaque = true;
     }
     if (!deletes) return null;
-    if (words.some(word => /[*?[\]{}$`]/.test(word) || !word.trim())) opaque = true;
-    return { words, opaque, folderChanges };
+    const globs = words.filter(word => GLOB_IN_LAST_PART.test(word));
+    const plain = words.filter(word => !GLOB_IN_LAST_PART.test(word));
+    if (plain.some(word => /[*?[\]{}$`]/.test(word) || !word.trim())) opaque = true;
+    return { words: plain, globs, opaque, folderChanges };
   } catch {
-    return { words: [], opaque: true, folderChanges: [] };
+    return { words: [], globs: [], opaque: true, folderChanges: [] };
   }
 }
 
