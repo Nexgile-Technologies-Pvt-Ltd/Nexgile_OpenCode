@@ -37,12 +37,53 @@ const FADE_SIZE = 32
 // Small overflow threshold — if diagram overflows by less than this, scale to fit
 const SMALL_OVERFLOW_THRESHOLD = 200
 
+// Tallest diagram that scrolls sideways: its scroll bar is still on the screen with it
+const MAX_SCROLL_HEIGHT = 800
+
 /** Parse width/height from an SVG string's root element attributes. */
 function parseSvgDimensions(svgString: string): { width: number; height: number } | null {
   const widthMatch = svgString.match(/width="(\d+(?:\.\d+)?)"/)
   const heightMatch = svgString.match(/height="(\d+(?:\.\d+)?)"/)
   if (!widthMatch?.[1] || !heightMatch?.[1]) return null
   return { width: parseFloat(widthMatch[1]), height: parseFloat(heightMatch[1]) }
+}
+
+export interface DiagramScale {
+  scale: number
+  /** Set when the diagram is not shown at its natural size in the flow. */
+  width?: number
+  height?: number
+  needsScroll: boolean
+}
+
+/**
+ * How large a diagram is drawn in a column of `containerWidth`.
+ *
+ * One that would become too flat to read keeps MIN_READABLE_HEIGHT and scrolls sideways, never larger
+ * than its natural size, so that small diagrams are not blown up. One that is wider than the column
+ * and taller than MAX_SCROLL_HEIGHT is fitted to the column: at its natural size its scroll bar is off
+ * the screen, and what is left of the first node is an empty well. The full screen view zooms in.
+ */
+export function scaleDiagramToWidth(
+  dims: { width: number; height: number },
+  containerWidth: number,
+): DiagramScale {
+  const fitScale = containerWidth / dims.width
+  const fitted = { scale: fitScale, width: containerWidth, height: dims.height * fitScale, needsScroll: false }
+
+  if (fitted.height >= MIN_READABLE_HEIGHT) {
+    const overflow = dims.width - containerWidth
+    if (overflow <= 0) return { scale: 1, needsScroll: false }
+    if (overflow < SMALL_OVERFLOW_THRESHOLD || dims.height > MAX_SCROLL_HEIGHT) return fitted
+    return { scale: 1, width: dims.width, height: dims.height, needsScroll: true }
+  }
+
+  // Too flat at the column's width: scale up to MIN_READABLE_HEIGHT, but cap at 100% (natural size).
+  const scale = Math.min(MIN_READABLE_HEIGHT / dims.height, 1)
+  const width = dims.width * scale
+  const overflow = width - containerWidth
+  if (overflow > 0 && overflow < SMALL_OVERFLOW_THRESHOLD) return fitted
+  return { scale, width, height: dims.height * scale, needsScroll: overflow > 0 }
 }
 
 export interface MarkdownMermaidBlockProps {
@@ -98,64 +139,9 @@ export function MarkdownMermaidBlock({ code, className, showExpandButton = true,
     return () => ro.disconnect()
   }, [])
 
-  // Calculate scaled dimensions for wide diagrams.
-  // If the natural height at container width would be below MIN_READABLE_HEIGHT,
-  // scale up to reach that height — but never exceed 100% (natural size).
-  // This prevents small diagrams from being over-zoomed and pixelated.
-  const getScaledDimensions = React.useCallback(() => {
-    if (!svg) return null
-    if (!containerWidth) return null
-
-    const dims = parseSvgDimensions(svg)
-    if (!dims) return null
-
-    // Calculate what height we'd get if we fit to container width
-    const fitToContainerScale = containerWidth / dims.width
-    const projectedHeight = dims.height * fitToContainerScale
-
-    // If diagram height is fine at natural size, check if width overflows
-    if (projectedHeight >= MIN_READABLE_HEIGHT) {
-      const overflow = dims.width - containerWidth
-
-      // Small overflow: scale to fit rather than scroll
-      if (overflow > 0 && overflow < SMALL_OVERFLOW_THRESHOLD) {
-        const scaledHeight = dims.height * fitToContainerScale
-        return { scale: fitToContainerScale, width: containerWidth, height: scaledHeight, needsScroll: false }
-      }
-
-      // Large overflow: enable scroll at natural size
-      const needsScroll = overflow > 0
-      return {
-        scale: 1,
-        width: needsScroll ? dims.width : undefined,
-        height: needsScroll ? dims.height : undefined,
-        needsScroll,
-      }
-    }
-
-    // Diagram would be too small at container width.
-    // Scale up to reach MIN_READABLE_HEIGHT, but cap at 100% (natural size).
-    const desiredScale = MIN_READABLE_HEIGHT / dims.height
-    const scale = Math.min(desiredScale, 1.0)
-
-    const scaledWidth = dims.width * scale
-    const scaledHeight = dims.height * scale
-
-    // Enable scroll if scaled content is wider than container (beyond threshold)
-    const scaledOverflow = scaledWidth - containerWidth
-    if (scaledOverflow > 0 && scaledOverflow < SMALL_OVERFLOW_THRESHOLD) {
-      // Small overflow: scale to fit container
-      const fitScale = containerWidth / dims.width
-      const fitHeight = dims.height * fitScale
-      return { scale: fitScale, width: containerWidth, height: fitHeight, needsScroll: false }
-    }
-
-    return {
-      scale,
-      width: scaledWidth,
-      height: scaledHeight,
-      needsScroll: scaledOverflow > 0,
-    }
+  const scaledDims = React.useMemo(() => {
+    const dims = svg ? parseSvgDimensions(svg) : null
+    return dims && containerWidth ? scaleDiagramToWidth(dims, containerWidth) : null
   }, [svg, containerWidth])
 
   // On error, fall back to a plain code block showing the mermaid source
@@ -169,7 +155,6 @@ export function MarkdownMermaidBlock({ code, className, showExpandButton = true,
     return <CodeBlock code={code} language="mermaid" mode="full" className={className} />
   }
 
-  const scaledDims = getScaledDimensions()
   const minHeightStyle = minHeight != null ? { minHeight: `${minHeight}px` } : undefined
 
   // Scaling mode: when dimensions are provided OR scale !== 1
