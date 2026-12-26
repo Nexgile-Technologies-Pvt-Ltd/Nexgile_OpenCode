@@ -11,6 +11,7 @@ import type { SessionOptions, SessionOptionUpdates } from './hooks/useSessionOpt
 import { defaultSessionOptions, mergeSessionOptions, withReportedPermissionMode } from './hooks/useSessionOptions'
 import { generateMessageId } from '../shared/types'
 import { useEventProcessor } from './event-processor'
+import { timestampAtEnd } from './event-processor/helpers'
 import type { AgentEvent, Effect } from './event-processor'
 import { AppShell } from '@/components/app-shell/AppShell'
 import { AppShellProvider, type AppShellContextType } from '@/context/AppShellContext'
@@ -1581,7 +1582,7 @@ export default function App() {
               id: generateMessageId(),
               role: 'warning' as const,
               content: attachmentsNotSentText(failed.map(f => f.name), failed.map(f => f.error), t),
-              timestamp: Date.now()
+              timestamp: timestampAtEnd(s.messages)
             }]
           }))
         }
@@ -1676,6 +1677,7 @@ export default function App() {
         role: 'user',
         content: message,
         timestamp: Date.now(),
+        seenAt: Date.now(),
         attachments: storedAttachments,
         badges: badges.length > 0 ? badges : undefined,
         isPending: true,  // Optimistic - will be confirmed by backend
@@ -1686,7 +1688,7 @@ export default function App() {
       // Optimistic UI update - add user message and set processing state
       optimisticId = userMessage.id
       updateSessionById(sessionId, (s) => ({
-        messages: [...s.messages, userMessage],
+        messages: [...s.messages, { ...userMessage, timestamp: timestampAtEnd(s.messages) }],
         isProcessing: true,
         lastMessageAt: Date.now()
       }))
@@ -1732,7 +1734,7 @@ export default function App() {
             id: generateMessageId(),
             role: 'error' as const,
             content: `Failed to send message: ${error instanceof Error ? error.message : 'Unknown error'}`,
-            timestamp: Date.now()
+            timestamp: timestampAtEnd(s.messages)
           }
         ]
       }))

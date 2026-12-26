@@ -13,7 +13,8 @@ import {
   findAssistantMessage,
   updateMessageAt,
   appendMessage,
-  generateMessageId
+  generateMessageId,
+  timestampAtEnd,
 } from '../helpers'
 
 /** Discard only the failed attempt's unfinished text, never completed history. */
@@ -104,7 +105,9 @@ export function handleTextDelta(
     id: generateMessageId(),
     role: 'assistant',
     content: event.delta,
-    timestamp: Date.now(),
+    // The server's time replaces it when the text is complete
+    timestamp: timestampAtEnd(session.messages),
+    seenAt: Date.now(),
     isStreaming: true,
     isPending: true,
     turnId: event.turnId,
@@ -163,7 +166,7 @@ export function handleTextComplete(
       isIntermediate: event.isIntermediate,
       turnId: event.turnId,
       parentToolUseId: event.parentToolUseId,
-      // Overwrite text_delta's Date.now() with main process monotonic timestamp
+      // Overwrite text_delta's own time with main process monotonic timestamp
       // This ensures reload order matches live order
       ...(event.timestamp ? { timestamp: event.timestamp } : {}),
     }, shouldUpdateTimestamp)
@@ -177,7 +180,7 @@ export function handleTextComplete(
     id: event.messageId ?? generateMessageId(),
     role: 'assistant',
     content: event.text || streaming?.content || '',
-    timestamp: event.timestamp ?? Date.now(),
+    timestamp: event.timestamp ?? timestampAtEnd(session.messages),
     isStreaming: false,
     isPending: false,
     isIntermediate: event.isIntermediate,

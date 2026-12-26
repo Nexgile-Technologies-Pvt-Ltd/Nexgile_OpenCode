@@ -2196,8 +2196,8 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                 </div>
                 {/* Processing Indicator (live line) - always visible while processing */}
                 {session.isProcessing && (() => {
-                  // Find the last user message timestamp for accurate elapsed time
-                  const lastUserMsg = [...session.messages].reverse().find(m => m.role === 'user')
+                  // The message being answered, for the elapsed time: not one that still waits for its turn
+                  const lastUserMsg = session.messages.findLast(m => m.role === 'user' && !m.isQueued)
                   // What it is doing now (the current turn's latest step), or what it waits on from
                   // you. Only the turn under way: before its first step the last turn is the
                   // person's message, and an earlier turn's step would be stale.
@@ -2211,7 +2211,7 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                     : pendingUserQuestion || pendingElicitation || pendingCredential ? 'input' as const : undefined
                   return (
                     <ProcessingIndicator
-                      startTime={lastUserMsg?.timestamp}
+                      startTime={lastUserMsg?.seenAt ?? lastUserMsg?.timestamp}
                       {...statusParts(session.currentStatus, lastTurn?.type === 'assistant' ? lastTurn : undefined, t)}
                       activityLabel={running ? describeActivityNow(running) : undefined}
                       activeTodo={activeTodo}

@@ -55,7 +55,7 @@ import type {
   Effect,
 } from '../types'
 import type { Message } from '../../../shared/types'
-import { generateMessageId, appendMessage, clearRetryStatus } from '../helpers'
+import { generateMessageId, appendMessage, clearRetryStatus, timestampAtEnd } from '../helpers'
 
 /**
  * Handle complete - agent loop finished
@@ -157,7 +157,7 @@ export function handleError(
     id: generateMessageId(),
     role: 'error',
     content: event.error,
-    timestamp: event.timestamp ?? Date.now(),
+    timestamp: event.timestamp ?? timestampAtEnd(session.messages),
   }
 
   return {
@@ -196,7 +196,7 @@ export function handleTypedError(
     content: event.error.title
       ? `${event.error.title}: ${event.error.message}`
       : event.error.message,
-    timestamp: event.timestamp ?? Date.now(),
+    timestamp: event.timestamp ?? timestampAtEnd(session.messages),
     errorCode: event.error.code,
     errorTitle: event.error.title,
     errorDetails: event.error.details,
@@ -241,7 +241,7 @@ export function handleRetry(state: SessionState, event: RetryEvent): ProcessResu
     role: 'status',
     statusType: 'retrying',
     content: event.message,
-    timestamp: Date.now(),
+    timestamp: timestampAtEnd(session.messages),
   }
   return {
     state: {
@@ -278,7 +278,7 @@ export function handleStatus(
     id: generateMessageId(),
     role: 'status',
     content: event.message,
-    timestamp: event.timestamp ?? Date.now(),
+    timestamp: event.timestamp ?? timestampAtEnd(session.messages),
     statusType: event.statusType,
   }
 
@@ -334,7 +334,7 @@ export function handleInfo(
     id: generateMessageId(),
     role: 'info',
     content: event.message,
-    timestamp: event.timestamp ?? Date.now(),
+    timestamp: event.timestamp ?? timestampAtEnd(session.messages),
     infoLevel: event.level,
   }
 
@@ -630,8 +630,10 @@ export function handleUserMessage(
     const existingMessage = session.messages[existingIndex]
 
     // Event sequence protection: don't regress from 'processing' back to 'queued'
-    // This handles out-of-order events (e.g., 'processing' arrives before 'queued')
-    if (status === 'queued' && existingMessage.isQueued === false) {
+    // This handles out-of-order events (e.g., 'processing' arrives before 'queued').
+    // A message no event has confirmed yet has not progressed: it was sent while this page still saw an idle chat, and
+    // a colleague's message, sent in the same moment, got there first.
+    if (status === 'queued' && existingMessage.isQueued === false && !existingMessage.isPending) {
       // Already progressed past queued state, ignore this late 'queued' event
       return { state, effects: [] }
     }
@@ -642,9 +644,13 @@ export function handleUserMessage(
     // - 'processing' → isQueued = false (queued message is now actually running)
     // - 'accepted'   → isQueued = false (Pi steer path: agent has the message)
     //
+    // The first event about an optimistic message brings the server's timestamp, and
+    // the message takes it: the chat is sorted by time, everything the agent does
+    // carries the server's, and this computer's clock may be minutes ahead (the
+    // answer then stood above its question) or behind.
     // A queued message is re-stamped by SessionManager when replay starts so it
     // sorts after the prior turn's final assistant response. Apply that canonical
-    // timestamp on the processing transition; otherwise the already-mounted
+    // timestamp on the processing transition too; otherwise the already-mounted
     // optimistic bubble keeps its queue-time timestamp until the session reloads.
     //
     // We deliberately do NOT swap `m.id` to the backend's canonical id here.
@@ -653,23 +659,25 @@ export function handleUserMessage(
     // state and dropping the queued chip mid-flight. The canonical backend
     // id is irrelevant to subsequent events: they all use
     // `event.optimisticMessageId` for routing (see the findIndex above).
-    updatedMessages = session.messages.map((m, i) => {
-      if (i === existingIndex) {
-        return {
-          ...m,
-          ...(status === 'processing' ? { timestamp: message.timestamp } : {}),
-          // Keep the server's id next to the optimistic one: checkpoints (KR-107) are keyed by it.
-          ...(m.id !== message.id ? { serverId: message.id } : {}),
-          isPending: false,
-          isQueued: status === 'queued',
-        }
-      }
-      return m
-    })
+    const confirmed: Message = {
+      ...existingMessage,
+      ...(status === 'processing' || existingMessage.isPending ? { timestamp: message.timestamp } : {}),
+      // Its turn starts now, not when it was sent
+      ...(status === 'processing' ? { seenAt: Date.now() } : {}),
+      // Keep the server's id next to the optimistic one: checkpoints (KR-107) are keyed by it.
+      ...(existingMessage.id !== message.id ? { serverId: message.id } : {}),
+      isPending: false,
+      isQueued: status === 'queued',
+    }
+    // The server appended it after everything it told this page about before this event
+    updatedMessages = existingMessage.isPending
+      ? [...session.messages.filter((_, i) => i !== existingIndex), confirmed]
+      : session.messages.map((m, i) => (i === existingIndex ? confirmed : m))
   } else {
     // Message not found (e.g., queued message from backend) - add it
     const newMessage: Message = {
       ...message,
+      seenAt: Date.now(),
       isPending: false,
       isQueued: status === 'queued',
     }

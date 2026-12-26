@@ -87,6 +87,15 @@ export function findToolMessage(
 }
 
 /**
+ * The time of a message this page makes itself: after everything the chat holds. The chat is shown in the order of its
+ * messages' times, most of which are the server's: on a computer whose clock is behind, this page's own time would put
+ * a new message among the old ones.
+ */
+export function timestampAtEnd(messages: readonly Message[], now: number = Date.now()): number {
+  return messages.reduce((latest, message) => Math.max(latest, message.timestamp + 1), now)
+}
+
+/**
  * Update message at index, returning new session
  * Always creates new references (immutable update)
  * @param updateTimestamp - If true, also update lastMessageAt

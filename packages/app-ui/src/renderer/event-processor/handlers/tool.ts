@@ -12,7 +12,8 @@ import {
   findToolMessage,
   updateMessageAt,
   appendMessage,
-  generateMessageId
+  generateMessageId,
+  timestampAtEnd,
 } from '../helpers'
 
 /**
@@ -48,7 +49,7 @@ export function handleToolStart(
     id: generateMessageId(),
     role: 'tool',
     content: '',
-    timestamp: event.timestamp ?? Date.now(),
+    timestamp: event.timestamp ?? timestampAtEnd(session.messages),
     toolUseId: event.toolUseId,
     toolName: event.toolName,
     toolInput: event.toolInput,
@@ -152,7 +153,7 @@ export function handleToolResult(
     id: generateMessageId(),
     role: 'tool',
     content: '',
-    timestamp: event.timestamp ?? Date.now(),
+    timestamp: event.timestamp ?? timestampAtEnd(session.messages),
     toolUseId: event.toolUseId,
     toolName: event.toolName,
     toolInput: event.toolInput,

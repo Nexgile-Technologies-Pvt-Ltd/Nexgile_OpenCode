@@ -378,6 +378,11 @@ export interface Message {
    * keeps the optimistic `id` as the bubble's key; server-side references (checkpoints) use this.
    */
   serverId?: string;
+  /**
+   * Renderer only: when this page got the message, by the page's own clock. `timestamp` is the server's; the clocks of
+   * two computers differ, so what counts seconds on the page (the working line, a reply that streams) counts from this.
+   */
+  seenAt?: number;
   // Tool-specific fields
   toolName?: string;
   toolUseId?: string;

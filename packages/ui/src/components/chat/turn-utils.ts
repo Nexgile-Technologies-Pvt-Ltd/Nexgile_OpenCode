@@ -912,7 +912,7 @@ export function groupMessagesByTurn(messages: Message[], options: GroupTurnsOpti
       currentTurn.response = {
         text: message.content,
         isStreaming: !!message.isStreaming,
-        streamStartTime: message.isStreaming ? message.timestamp : undefined,
+        streamStartTime: message.isStreaming ? message.seenAt ?? message.timestamp : undefined,
         messageId: message.id,
         annotations: message.annotations,
         ...(message.reactions?.length ? { reactions: message.reactions } : {}),
