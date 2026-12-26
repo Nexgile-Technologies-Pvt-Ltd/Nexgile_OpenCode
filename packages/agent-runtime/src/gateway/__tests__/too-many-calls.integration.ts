@@ -1,0 +1,78 @@
+/** A system that takes no more calls for now has looked at nothing: that is no answer about the work, and none about a record. */
+import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import type { ActionRequest, RunScope } from '../../contracts/index.ts'
+import { refundsPackage } from './package.ts'
+import { book, type GatewayWorld, gatewayWorld } from './world.ts'
+
+const FULL = { kind: 'refused', code: 'too_many_calls', message: 'Ledgerly takes no more calls for now (HTTP 429).' } as const
+
+let w: GatewayWorld
+let scope: RunScope
+beforeAll(async () => {
+  w = await gatewayWorld()
+})
+afterAll(() => w.drop())
+beforeEach(async () => {
+  w.package = refundsPackage()
+  Object.assign(w.finance, { next: [], readsFail: null })
+  w.restart()
+  scope = await w.newRun()
+  w.finance.reads.length = w.finance.writes.length = 0
+})
+
+let count = 0
+/** A refund that rests on its invoice, as the agent has read it. */
+async function rested(amount = '100.00'): Promise<ActionRequest & { observationIds: [string] }> {
+  const invoiceId = `inv-full-${++count}`
+  w.finance.invoices.set(invoiceId, { invoiceId, amount: '900.00', status: 'paid' })
+  const seen = await w.gateway.act(read(invoiceId))
+  if (seen.kind !== 'done') throw new Error(JSON.stringify(seen))
+  return { ...book(scope, { invoiceId, amount }), observationIds: [seen.receipt] }
+}
+const read = (invoiceId: string): ActionRequest => ({ scope, requestKey: `read/${invoiceId}`, tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId }, agentId: 'refund-agent', forPerson: null, observationIds: [] })
+const endsOf = async (request: ActionRequest) => (await w.events(scope.runId)).flatMap((event) => (event.type.startsWith('action.') && event.type !== 'action.asked' && 'requestKey' in event && event.requestKey === request.requestKey ? [event.type] : []))
+
+test('an action is proven not to have happened, and the same request may be made again: also with the yes that a person gave', async () => {
+  const small = book(scope)
+  w.finance.next = ['is_full', 'is_full']
+  expect(await w.gateway.act(small)).toEqual({ ...FULL, kind: 'failed' })
+  expect(await w.gateway.act(small)).toEqual({ ...FULL, kind: 'failed' })
+  expect(await w.gateway.act(small)).toMatchObject({ kind: 'done' })
+  expect(await endsOf(small)).toEqual(['action.failed', 'action.failed', 'action.done'])
+
+  const large = await rested('600.00')
+  const waiting = await w.gateway.act(large)
+  if (waiting.kind !== 'waiting') throw new Error(JSON.stringify(waiting))
+  await w.people.approvals.decide({ areaId: 'finance', approvalId: waiting.approvalId, person: 'ben', answer: 'yes', reason: null })
+  w.finance.next = ['is_full']
+  const approved = { ...large, approvalId: waiting.approvalId }
+  expect(await w.gateway.act(approved)).toEqual({ ...FULL, kind: 'failed' })
+  expect(await w.gateway.act(approved)).toMatchObject({ kind: 'done' })
+  expect(w.finance.writes).toHaveLength(5)
+})
+
+test('a read has failed and was not refused', async () => {
+  w.finance.readsFail = FULL
+  const request = read('inv-full')
+  expect(await w.gateway.act(request)).toEqual({ ...FULL, kind: 'failed' })
+  expect(await endsOf(request)).toEqual(['action.failed'])
+})
+
+test('a second look that the system does not take says nothing about the record: nobody hears that it is gone', async () => {
+  const request = await rested()
+  w.finance.readsFail = FULL
+  expect(await w.gateway.act(request)).toMatchObject({ kind: 'refused', code: 'unavailable' })
+  expect(w.finance.writes).toEqual([])
+  w.finance.readsFail = null
+  expect(await w.gateway.act(request)).toMatchObject({ kind: 'done' })
+})
+
+test('whoever looks once more before they say yes hears that nobody can look now', async () => {
+  const waiting = await w.gateway.act(await rested('600.00'))
+  if (waiting.kind !== 'waiting') throw new Error(JSON.stringify(waiting))
+  const look = () => w.gateway.lookAgain({ areaId: 'finance', approvalId: waiting.approvalId })
+  w.finance.readsFail = FULL
+  expect(await look()).toMatchObject({ kind: 'refused', code: 'unavailable' })
+  w.finance.readsFail = null
+  expect(await look()).toEqual({ kind: 'same' })
+})

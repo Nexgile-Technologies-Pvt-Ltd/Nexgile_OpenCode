@@ -1,5 +1,5 @@
 /** From what a system answered over HTTP to what is known about the call. */
-import type { Json } from '../../contracts/index.ts'
+import { type Json, TOO_MANY_CALLS } from '../../contracts/index.ts'
 import { retryAfterOf } from '../../models/failures.ts'
 import { withoutSecrets } from '../../secrets/without.ts'
 import { CallFailure, proxyRefused, VERSION_CHANGED } from '../failure.ts'
@@ -31,7 +31,7 @@ export async function failureIn(response: Response, system: string, now: Date, s
     // it comes from the way there, not from the system
     case 407: return proxyRefused(headers, system)
     case 412: return refused(VERSION_CHANGED, `The record in ${system} has changed since it was read ${http}.`)
-    case 429: return refused('too_many_calls', `${system} takes no more calls for now ${http}.`, true, retryAfterOf(headers, now))
+    case 429: return refused(TOO_MANY_CALLS, `${system} takes no more calls for now ${http}.`, true, retryAfterOf(headers, now))
     case 408:
     case 425: return new CallFailure('not_known', 'server_error', `${system} did not wait for the whole call ${http}.`, true)
   }

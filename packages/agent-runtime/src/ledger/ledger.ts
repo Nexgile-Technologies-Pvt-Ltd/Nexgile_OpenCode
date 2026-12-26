@@ -264,9 +264,10 @@ export class PostgresLedger implements Ledger {
         const lateUntil = later(answerBy, a.lateMs)
         const open = { answerBy, keyIsSent: a.keyIsSent, looks: a.looks, lookedAt: a.lookedAt }
         if (from === 'answer') {
-          // a system that refuses the second call may have done the first one: no more calls, only looks
           if (evidence.saw === 'not_happened' && (a.sent === 1 || evidence.ofAttempt)) return this.didNotHappen(tx, a, now, from, evidence)
-          return { kind: 'same', attempt: (await markAttemptLooked(tx, attemptId, { ...open, keyIsSent: a.keyIsSent && evidence.saw === 'unclear', lookAt: answerBy }))! }
+          // a system that refuses the second call may have done the first one: no more calls, only looks
+          const isRefused = evidence.saw === 'not_happened' && !evidence.notArrived
+          return { kind: 'same', attempt: (await markAttemptLooked(tx, attemptId, { ...open, keyIsSent: a.keyIsSent && !isRefused, lookAt: answerBy }))! }
         }
         if (now < lateUntil) return { kind: 'same', attempt: (await markAttemptLooked(tx, attemptId, { ...open, looks: a.looks + 1, lookedAt: now, lookAt: new Date(nextLookAt(answerBy.getTime(), a.lateMs, now.getTime())) }))! }
         // yes from the system and no from the look: a failure would free the key, and the next call could be the second one

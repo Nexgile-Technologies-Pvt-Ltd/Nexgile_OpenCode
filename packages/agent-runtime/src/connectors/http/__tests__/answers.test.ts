@@ -217,6 +217,44 @@ describe('repeats', () => {
     expect(times[1]! - times[0]!).toBeGreaterThanOrEqual(990)
   })
 
+  describe('of a write that the system did not take for now', () => {
+    const FULL = answer(429, '', { 'retry-after': '1' })
+    const BOOK = { ...POST, key_sent_as: { header: 'Idempotency-Key' } }
+    const book = (server: WireServer, more: Partial<ToolCall> = {}) => connected({ url: server.url }).connector.write(callOf(BOOK, { id: 'r-1' }, { key: 'k-1', ...more }))
+    const sent = (server: WireServer) => server.seen.map(({ headers, body }) => [headers['idempotency-key'], body])
+
+    test('it goes once more after the pause, as it was and with its key', async () => {
+      const times: number[] = []
+      const server = await wire((_, __, count) => (times.push(performance.now()), count < 3 ? FULL : answer(200, '{"id":"r-1"}')))
+      expect(await book(server)).toMatchObject({ kind: 'done', notes: [] })
+      expect(sent(server)).toEqual([0, 1, 2].map(() => ['k-1', '{"id":"r-1"}']))
+      for (const at of [1, 2]) expect(times[at]! - times[at - 1]!).toBeGreaterThanOrEqual(990)
+    })
+
+    test('for a longer pause nobody waits, and neither when the answer would come too late for the call', async () => {
+      const long = await wire(() => answer(429, '', { 'retry-after': '6' }))
+      const short = await wire(() => FULL)
+      const began = performance.now()
+      for (const end of [book(long), book(short, { timeoutMs: 1_500 })]) expect(await end).toMatchObject({ kind: 'refused', code: 'too_many_calls' })
+      expect(performance.now() - began).toBeLessThan(900)
+      expect([long.seen.length, short.seen.length]).toEqual([1, 1])
+    })
+
+    test('the second one decides what is known: no answer, no connection any more, a cancel in the pause', async () => {
+      const silent = await wire((_, __, count) => (count === 1 ? FULL : undefined))
+      expect(await book(silent, { timeoutMs: 3_000 })).toMatchObject({ kind: 'not_known', code: 'timeout' })
+      expect(silent.seen).toHaveLength(2)
+
+      const gone = await wire(() => (setTimeout(() => void gone.close(), 100), FULL))
+      expect(await book(gone)).toMatchObject({ kind: 'not_sent', code: 'not_reachable' })
+
+      const leave = new AbortController()
+      const canceled = await wire(() => (setTimeout(() => leave.abort(), 100), FULL))
+      expect(await connected({ url: canceled.url }).connector.write(callOf(BOOK, { id: 'r-1' }, { key: 'k-1' }), leave.signal)).toEqual({ kind: 'not_sent', code: 'canceled', message: 'The write was canceled.' })
+      expect(canceled.seen).toHaveLength(1)
+    })
+  })
+
   test('a long pause ends the read at once, and what comes after it does not leave', async () => {
     const server = await wire(() => answer(503, '', { 'retry-after': '3600' }))
     const { connector } = connected({ url: server.url })

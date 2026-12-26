@@ -201,6 +201,24 @@ describe('retries', () => {
     expect(refused.at).toHaveLength(1)
   })
 
+  test('an action that the system did not take is asked for again as the package says, in the same words; a refusal ends it', async () => {
+    const run = async (what: SystemSays['what'], retry: string) => {
+      let left = 2
+      const gateway = new MemoryGateway({ actions: { 'book-refund': { run: ({ invoiceId }) => {
+        if (left-- > 0) throw new SystemSays(what, 'made_up')
+        return { invoiceId: invoiceId!, refundId: 'rf-1' }
+      } } } })
+      const workflows = make(`- { id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: R-1, amount: "40.00" }${retry} }`, undefined, { gateway })
+      const { result, problem } = await workflows.run('flow')
+      expect(new Set(gateway.calls.map((call) => JSON.stringify(call))).size).toBe(1)
+      return [result, problem?.code ?? null, gateway.calls.length]
+    }
+    const RETRY = ', retry: { attempts: 3, wait: 10s, errors: before_effect }'
+    expect(await run('not_sent', RETRY)).toEqual(['done', null, 3])
+    expect(await run('not_sent', '')).toEqual(['failed', 'made_up', 1])
+    expect(await run('refused', RETRY)).toEqual(['failed', 'made_up', 1])
+  })
+
   test('an action of which nobody knows whether it happened is never repeated', async () => {
     const gateway = new MemoryGateway({ actions: { 'book-refund': { run: no('lost', 'not_known') } } })
     const workflows = make('- { id: book, title: Book, kind: action, action: book-refund, with: { invoiceId: R-1, amount: "40.00" }, retry: { attempts: 5, wait: 1s } }', undefined, { gateway })

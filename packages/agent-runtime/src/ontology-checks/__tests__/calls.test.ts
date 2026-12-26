@@ -183,8 +183,9 @@ describe('what an answer says about the entry', () => {
   test('a refusal is a mistake of the entry, unless it is about the connection or no answer came', async () => {
     const outcomeOf = async (kind: string, code: string) => (await answered([{ kind, code, message: 'What the system says about Kim Example' }])).slice(1).join(': ')
     for (const code of ['not_found', 'refused', 'conflict', 'not_allowed']) expect(await outcomeOf('refused', code)).toBe(`failed: The system refuses the call (${code}). "try-read" shows its words.`)
-    for (const code of ['too_many_calls', 'sign_in_needed', 'no_login', 'no_server', 'session_over', 'other_version', 'too_many_rights', 'redirected']) expect(await outcomeOf('refused', code)).toBe(`not_run: The connection cannot be used (${code}). "try-read" shows why.`)
+    for (const code of ['sign_in_needed', 'no_login', 'no_server', 'session_over', 'other_version', 'too_many_rights', 'redirected']) expect(await outcomeOf('refused', code)).toBe(`not_run: The connection cannot be used (${code}). "try-read" shows why.`)
     for (const code of ['timeout', 'server_error', 'not_reachable']) expect(await outcomeOf('not_known', code)).toBe(`not_run: No answer came (${code}).`)
+    for (const kind of ['refused', 'not_sent']) expect(await outcomeOf(kind, 'too_many_calls')).toBe('not_run: No answer came (too_many_calls).')
   })
   test('nothing at all shows no shape, and one full answer among empty ones does', async () => {
     const EMPTY = ['answer', 'not_run', 'The answer was empty, so nobody knows whether its shape is right.']

@@ -40,7 +40,7 @@ A run has no such name, and is called as its case, when the key says nothing of 
 
 ## When a step fails
 
-1. `retry` gives it more attempts, only for errors where another attempt may go better and nothing was changed outside. A refusal is never tried again. An action that took too long is never tried again either, because it may have happened.
+1. `retry` gives it more attempts, only for errors where another attempt may go better and nothing was changed outside. A refusal is never tried again, and "[too many calls](gateway.md#when-a-system-takes-no-more-calls)" is none. An action that took too long is never tried again either, because it may have happened.
 2. Then `on_failure`: `continue` goes on without the result, `stop` (the usual) stops the list, and steps of its own do something first and then go on or stop. An expression that uses the result of a failed or skipped step without asking for it fails with a sentence that names the step.
 3. A step that stopped the list inside of `parallel`, `each`, `repeat` or `choose` fails that step too, and its `on_failure` is asked next. So a failure goes outwards until somebody handles it.
 4. When nobody does, the steps in `on_failure` of the workflow run, and the run ends as `failed`. When these steps fail too, the first failure is the one that is shown.

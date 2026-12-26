@@ -87,6 +87,7 @@ The agent or the step gets the code `data_changed` and a sentence that names wha
 
 - A workflow goes back to the step that read, and decides again with what is there now: [When the data has changed](interpreter.md#when-the-data-has-changed). After two times a person decides. An agent gets the sentence as the answer of its tool and reads again itself.
 - What was deleted, or may not be read any more, counts as changed.
+- A look without an answer, because the system is away or takes [no more calls for now](gateway.md#when-a-system-takes-no-more-calls), says nothing about the record. Nothing is done, and the action may be asked again.
 - A value that changed and changed back is the same.
 - When the system does not answer, the action is refused as `unavailable` and nothing happens.
 - When the read or its system is [stopped](stops.md), it is not asked, and the action is refused as `stopped`.

@@ -8,7 +8,7 @@ import type { JsonObject, ToolCall, ToolOutcome } from '../../contracts/index.ts
 import type { Fetch } from '../../http/index.ts'
 import { checkWay, cleaned, readable, usableSecret } from '../access.ts'
 import { Deadline, paused, within } from '../deadline.ts'
-import { CallFailure, networkFailure, outcomeOf } from '../failure.ts'
+import { CallFailure, mayWriteAgain, networkFailure, outcomeOf } from '../failure.ts'
 import { problemIn } from '../settings.ts'
 import type { Client } from '../token-service.ts'
 import { failureIn } from './answer.ts'
@@ -52,13 +52,15 @@ export interface OpenSystem<S> {
   hide(secret: string): void
   /** One request. `take` gets a good answer; any other one is a `CallFailure`. */
   send<T>(request: HttpRequest, take: Take<T>, options?: SendOptions): Promise<T>
-  /** The same, and once more when a failure may pass: a read always, a write only when it has not left. */
+  /** The same, and once more when a failure may pass: a read always, a write only when nothing came of it (`mayWriteAgain`). */
   ask<T>(request: HttpRequest, take: Take<T>, options?: SendOptions): Promise<T>
 }
 
 export interface SendOptions {
   /** A look before or after a write. By itself it says nothing about whether the write happened. */
   isRead?: true
+  /** It holds the key against repeats, so the system tells the same write from a new one. */
+  hasKey?: boolean
   /** An address that is not the system's own gets no secret. */
   withoutSignIn?: boolean
   /** Ends this request before the call is over. */
@@ -156,10 +158,12 @@ export class HttpWay<S extends WaySettings> {
               try {
                 return await send(request, take, options)
               } catch (error) {
-                const mayTryAgain = error instanceof CallFailure && error.mayPass && attempt < TRIES && (way === 'read' || options?.isRead === true || !isCalled)
+                const isRead = way === 'read' || options?.isRead === true
+                const mayTryAgain = error instanceof CallFailure && error.mayPass && attempt < TRIES && (isRead || !isCalled || mayWriteAgain(error, options?.hasKey === true))
                 if (!mayTryAgain) throw error
                 const wait = Math.max(WAIT_MS * attempt ** 2, error.waitMs ?? 0)
-                if (wait > MOST_WAIT_MS) throw error
+                // when a write would come back too late, what is known of it now says more: nothing happened
+                if (wait > MOST_WAIT_MS || (!isRead && wait > deadline.mayWaitMs)) throw error
                 await paused(wait, options?.signal ? AbortSignal.any([signal, options.signal]) : signal)
               }
             }

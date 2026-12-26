@@ -19,6 +19,7 @@ import {
   questionSignal,
   type SourceDocument,
   type Stops,
+  TOO_MANY_CALLS,
   workerSignal,
 } from '../contracts/index.ts'
 import { untilContinued } from '../stops/index.ts'
@@ -27,6 +28,9 @@ import { TOOL_OPTIONS } from './steps.ts'
 
 /** How often one call may go to a person, for example when the data changed after each approval. */
 const MOST_APPROVALS = 5
+
+/** The pauses after which a system that takes no more calls for now is asked again. Then the model hears of it. */
+const FULL_PAUSES_MS: readonly number[] = [10_000, 30_000, 60_000]
 
 /** What the model is told, and what the step needs to know about it. */
 export type ToolOutcome =
@@ -41,6 +45,8 @@ type SavedAct =
   | { kind: 'stopped'; stopId: string; ms: number }
   /** What the gateway needs for its checks is away. The model hears nothing of it: without what it wanted to read, it would decide with less. */
   | { kind: 'away'; ms: number }
+  /** The same for a system that took no more calls: nothing happened. */
+  | { kind: 'full'; ms: number }
 
 export interface ToolStepInput {
   ctx: DurableContext
@@ -65,15 +71,15 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
     const roundKey = round === 0 ? key : `${key}/approval-${round}`
     let saved = await act(input, asked, roundKey, false)
     ms += saved.ms
-    for (let wait = 1, away = 0; saved.kind === 'stopped' || saved.kind === 'away'; wait++) {
+    for (let wait = 1, away = 0, full = 0; saved.kind === 'stopped' || saved.kind === 'away' || saved.kind === 'full'; wait++) {
       const isStopped = saved.kind === 'stopped'
       if (saved.kind === 'stopped') await untilContinued(ctx, saved.stopId, key, until)
       else {
-        const next = new Date(ctx.now().getTime() + notNowPauseMs(++away))
+        const next = new Date(ctx.now().getTime() + (saved.kind === 'full' ? FULL_PAUSES_MS[full++]! : notNowPauseMs(++away)))
         await ctx.sleepUntil(until !== null && until < next ? until : next)
       }
-      if (until !== null && ctx.now() >= until) return { kind: 'told', text: `The time of the run was over while ${isStopped ? 'a person had stopped it' : 'a check could not be made'}. Nothing happened.`, isError: true, receipt: null, ms }
-      saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : 'away'}-${wait}`, isStopped)
+      if (until !== null && ctx.now() >= until) return { kind: 'told', text: `The time of the run was over while ${isStopped ? 'a person had stopped it' : saved.kind === 'full' ? 'the system took no more calls' : 'a check could not be made'}. Nothing happened.`, isError: true, receipt: null, ms }
+      saved = await act(input, asked, `${roundKey}/after-${isStopped ? 'stop' : 'away'}-${wait}`, isStopped, full < FULL_PAUSES_MS.length)
       ms += saved.ms
     }
     if (saved.kind === 'needs_worker') {
@@ -97,8 +103,8 @@ export async function callTool(input: ToolStepInput): Promise<ToolOutcome> {
   return { kind: 'told', text, isError: true, receipt: null, ms }
 }
 
-/** `again`: the call was held back here, and the stop may be over. */
-async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false }: ToolStepInput, request: ActionRequest, key: string, again: boolean): Promise<SavedAct> {
+/** `again`: the call was held back here, and the stop may be over. `mayWait`: for a system that takes no more calls. */
+async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false }: ToolStepInput, request: ActionRequest, key: string, again: boolean, mayWait = true): Promise<SavedAct> {
   const { scope, requestKey, agentId, calledBy } = request
   // Only what stops the whole run is asked here: the gateway knows the tool, and asks before each call. A stop of the agent that asked holds its helper too
   const agents = [agentId, calledBy].flatMap((id) => (typeof id === 'string' ? [{ agentId: id }] : []))
@@ -120,6 +126,7 @@ async function act({ ctx, gateway, stops, workflowId, keepsDocuments = false }: 
       // An earlier try of this call may have sent it, and a gateway that can check nothing does not know that. "Nothing happened" could be wrong
       if (attempt > 1 && request.tool.kind === 'action' && result.kind === 'refused' && result.code === 'unavailable') throw new (result.isAway ? NotNow : Error)(`[${result.code}] ${result.message}`)
       if (result.kind === 'refused' && result.isAway) return { kind: 'away', ms: 0 }
+      if (result.kind === 'failed' && result.code === TOO_MANY_CALLS && mayWait) return { kind: 'full', ms }
       const stop = result.kind === 'refused' && result.code === 'stopped' ? await holding() : null
       if (stop) return { kind: 'stopped', stopId: stop.stopId, ms }
       if (result.kind === 'unknown' || result.kind === 'waiting' || result.kind === 'needs_access' || result.kind === 'needs_worker') return { ...result, ms }

@@ -19,9 +19,11 @@ interface Row {
   write: End
   /** How often a read asks. */
   reads: number
+  /** How often a write with a key asks, when it is more than once. */
+  keyed?: number
 }
 
-/** Three tries for what may pass, one for all else. A write is never sent twice, whatever comes. */
+/** Three tries for what may pass, one for all else. A write is sent twice only when the system took no calls for now and knows its key. */
 const ROWS: Record<string, Row> = {
   'nobody listens': { settings: async () => ({ url: `http://127.0.0.1:${await closedPort()}` }), read: 'not_sent not_reachable', write: 'not_sent not_reachable', reads: 0 },
   'the name has no address': { settings: async () => ({ url: 'http://ledger.invalid', tls: 'off' }), read: 'not_sent not_reachable', write: 'not_sent not_reachable', reads: 0 },
@@ -62,7 +64,7 @@ const ROWS: Record<string, Row> = {
   '413': { reply: () => answer(413), read: 'refused server_refused', write: 'refused server_refused', reads: 1 },
   '422': { reply: () => answer(422), read: 'refused server_refused', write: 'refused server_refused', reads: 1 },
   '425': { reply: () => answer(425), read: 'not_known server_error', write: 'not_known server_error', reads: 3 },
-  '429': { reply: () => answer(429), read: 'refused too_many_calls', write: 'refused too_many_calls', reads: 3 },
+  '429': { reply: () => answer(429), read: 'refused too_many_calls', write: 'refused too_many_calls', reads: 3, keyed: 3 },
   '500': { reply: () => answer(500), read: 'not_known server_error', write: 'not_known server_error', reads: 3 },
   '501': { reply: () => answer(501), read: 'not_known server_error', write: 'not_known server_error', reads: 1 },
   '502': { reply: () => answer(502, page, { 'content-type': 'text/html' }), read: 'not_known server_error', write: 'not_known server_error', reads: 3 },
@@ -83,11 +85,11 @@ async function play({ reply, settings, timeoutMs, call }: Row) {
   const wire = await openWire(reply ?? (() => {}))
   wires.push(wire)
   const { connector } = connected({ url: wire.url, ...(await settings?.()) }, 'made-up-secret')
-  const run = async (way: keyof Pick<ToolConnector, 'read' | 'write'>) => {
-    const outcome = await connector[way](callOf({ method: way === 'read' ? 'GET' : 'POST', path: '/records', ...call }, { id: 'r-1' }, { outputSchema, ...(timeoutMs === undefined ? {} : { timeoutMs }) }))
+  const run = async (way: keyof Pick<ToolConnector, 'read' | 'write'>, key: string | null = null) => {
+    const outcome = await connector[way](callOf({ method: way === 'read' ? 'GET' : 'POST', path: '/records', ...(key !== null && { key_sent_as: { header: 'Idempotency-Key' } }), ...call }, { id: 'r-1' }, { outputSchema, key, ...(timeoutMs === undefined ? {} : { timeoutMs }) }))
     return { end: endOf(outcome), outcome, calls: wire.seen.splice(0).length }
   }
-  return { read: await run('read'), write: await run('write') }
+  return { read: await run('read'), write: await run('write'), keyed: await run('write', 'k-1') }
 }
 
 beforeAll(async () => {
@@ -96,12 +98,13 @@ beforeAll(async () => {
 }, 30_000)
 afterAll(() => Promise.all([...wires, silent, other].map((wire) => wire.close())))
 
-describe('each failure has its one end, a read is repeated when it may pass, and a write never', () => {
+describe('each failure has its one end, a read is repeated when it may pass, and a write only when it is certain that nothing came of it', () => {
   for (const [name, row] of Object.entries(ROWS)) {
     test(name, () => {
-      const { read, write } = seen[name]!
+      const { read, write, keyed } = seen[name]!
       expect({ read: read.end, reads: read.calls }).toEqual({ read: row.read, reads: row.reads })
       expect({ write: write.end, writes: write.calls }).toEqual({ write: row.write, writes: row.reads === 0 ? 0 : 1 })
+      expect({ keyed: keyed.end, writes: keyed.calls }).toEqual({ keyed: row.write, writes: row.reads === 0 ? 0 : (row.keyed ?? 1) })
     })
   }
 

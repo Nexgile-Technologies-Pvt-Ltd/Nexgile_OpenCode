@@ -879,6 +879,32 @@ describe('the gateway can check nothing', () => {
   })
 })
 
+describe('a system that takes no more calls for now', () => {
+  const full = () => ({ kind: 'failed' as const, code: 'too_many_calls', message: 'Ledgerly takes no more calls for now.' })
+  const heard = async (tool: 'book-refund' | 'get-invoice', times: number, until?: number) => {
+    let asked = 0
+    const gateway = new PlayedGateway({ [tool]: () => (++asked <= times ? full() : { kind: 'done' as const, output: 'booked', receipt: 'attempt-9' }) })
+    const model = new PlayedModel([says('', calls([tool, tool === 'book-refund' ? { number: 'R-1', amount: '90.00' } : { number: 'A' }])), says(GOOD)])
+    const parts = services(model, gateway)
+    const begun = parts.ctx.now().getTime()
+    const result = await runAgentStep({ ...stepRequest(), ...(until !== undefined && { until: new Date(begun + until) }) }, parts)
+    expect(new Set(gateway.requests.map(({ requestKey }) => requestKey)).size).toBe(1)
+    return { result, asked, sleeps: parts.ctx.sleeps, told: model.requests[1]?.messages.at(-1), took: parts.ctx.now().getTime() - begun }
+  }
+
+  test.each(['get-invoice', 'book-refund'] as const)('%s is asked for again after a pause, and the model hears nothing of it', async (tool) => {
+    expect(await heard(tool, 2)).toMatchObject({ result: { kind: 'done', use: { modelCalls: 2, toolCalls: 1 } }, asked: 3, sleeps: [10_000, 30_000], told: { role: 'tool', isError: false, text: expect.stringContaining('booked') } })
+  })
+
+  test('after 100 seconds the model hears it, and that nothing happened', async () => {
+    expect(await heard('get-invoice', 9)).toMatchObject({ result: { kind: 'done' }, asked: 4, sleeps: [10_000, 30_000, 60_000], told: { isError: true, text: expect.stringMatching(/^Failed \(too_many_calls\)\. Nothing happened\./) } })
+  })
+
+  test('the time of the run is over meanwhile: the step ends then', async () => {
+    expect(await heard('get-invoice', 9, 25_000)).toMatchObject({ result: { kind: 'failed', code: 'overdue' }, asked: 2, sleeps: [10_000, 15_000], took: 25_000 })
+  })
+})
+
 describe('a stop and a cancel', () => {
   const stop = { stopId: 's-1', covers: 'agent' as const, id: 'refund-agent', form: 'pause' as const, allowsReserve: false, reason: 'r', by: 'p', at: '' }
 

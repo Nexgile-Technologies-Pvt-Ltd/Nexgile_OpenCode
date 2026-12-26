@@ -78,6 +78,7 @@ steps:
               invoiceId: ${steps.look-into-it.output.invoiceId}
               amount: ${steps.calculate.output.amount}
               reason: goodwill
+            retry: { attempts: 3, wait: 10s, errors: before_effect }
             on_failure:
               steps:
                 - { id: not-booked, title: The goodwill was not booked, kind: end, result: not-booked, message: "The goodwill for the invoice ${steps.look-into-it.output.invoiceId} was not booked. A person in finance goes on." }

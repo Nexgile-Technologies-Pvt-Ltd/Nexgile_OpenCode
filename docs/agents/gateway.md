@@ -42,7 +42,7 @@ When it could not be made because the object store, the database or a key servic
 | `waiting` | A person has to say yes | Ask again with the `approvalId` after the signal |
 | `needs_access` | The person for whom it happens has to [connect their account](person-access.md) first, or an operator has to say after [a restore](restore.md) whether it was done already. They are asked with the question `questionId`. Nothing left, and nothing counts against a limit | Ask again with the same request after the signal of the question |
 | `needs_worker` | The system is an [action worker](workers.md), and none is there that can take the call now. Nothing left, and nothing counts against a limit | Ask again with the same request after the signal `workerSignal(waitId)` |
-| `failed` | Proven: nothing happened | It can be asked again |
+| `failed` | Proven: nothing happened. Also when the system takes [no more calls for now](#when-a-system-takes-no-more-calls) | It can be asked again |
 | `unknown` | Nobody can say whether it happened | A person looks. It is never sent again by itself |
 
 A yes of the business system is not enough: when the look does not show it, the result is `unknown` with the problem `not_shown`. When the look itself fails, it is `unknown` as well, never `failed`.
@@ -63,7 +63,7 @@ What happens with a call that got no answer depends on the business system:
 
 | | The system takes our key (`key_sent_as`) | It does not |
 | --- | --- | --- |
-| No answer | Sent again with the same key: 3 times at most, within 12 hours | Never sent again |
+| No answer | Sent again with the same key: 3 times at most, within 12 hours. One that never reached the system says nothing about those before it, and the next one goes all the same | Never sent again |
 | Then | The look decides | The look decides: at once, then after 1, 2, 4, 8 … seconds, and a last time when late answers are over (`check.late`, 5 minutes when the action says nothing) |
 | Still not clear | `unknown` | `unknown` |
 
@@ -89,6 +89,15 @@ An `unknown` attempt is looked at again after 15 minutes, 1, 4, 16 and 64 hours.
 **The number of the attempt.** Some systems take no key, and still have a field into which something of ours can go. A connector for such a system writes the number of the attempt there ([ServiceNow](servicenow.md#a-new-record) does so). Then the look asks for this number first. When a record has it, the action happened, whatever the check of the package can see. When none has it, the check decides as always, because somebody may have emptied the field.
 
 **A system that does it twice.** Some systems do one call two times, and the Runtime cannot prevent it when they do not take our key. It can notice it when the package says how the read shows it: `check: { read: refunds-of, expect: "len(${output.items}) > 0", times: "len(${output.items})" }`. Above 1, the action is `done`, the limit counts every time, and the operators get an entry. Without `times` nobody hears of it. Write `expect` so that it is still true for two: with `== 1` a second booking looks as if nothing had happened.
+
+### When a system takes no more calls
+
+When many cases run at once, a business system says "too many calls" (HTTP 429), and often how long to wait. That is no refusal. It has looked at nothing, so nothing happened, and nothing is known about a record:
+
+- **An action whose system takes our key** goes once more with the same key, after the pause that the system asks for: three times at most, for no pause above 5 seconds, and only while the call has time for an answer ([HTTP](http.md#what-is-known-after-a-call), [MCP](mcp.md#what-a-tool-answers)). To a system without a key nothing is sent again by itself.
+- **Then it is `failed`** with the code `too_many_calls`, and may be asked again. Write `retry: { attempts: 3, wait: 10s, errors: before_effect }` at a [step `action`](package-format.md#the-kinds-of-steps), as the templates do. The step is tried again when it is proven that nothing has happened, and never after a no of the system. A yes that a person gave still counts.
+- **An agent** hears nothing of it for 100 seconds: its call is made again after 10, 30 and 60 seconds. Without what it wanted to read it would decide with less.
+- **The second look** at the data behind an action was not possible. So nobody hears that a record is gone. Nothing is done, and the action may be asked again.
 
 ### When our own database is away
 

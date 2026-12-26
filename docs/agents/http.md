@@ -83,7 +83,8 @@ key_sent_as: { header: Idempotency-Key }
 | 202: the system does it later | done | done, and the check of the action finds out more |
 | A good status whose answer is no JSON, has more than 200 lists and objects in each other, or does not fit | refused | not known |
 | `is_error` is true | refused | refused |
-| 400 to 499, but 407, 408 and 425 | refused | refused |
+| 429: it takes no more calls for now | refused, and the gateway takes it for [a call that did not arrive](gateway.md#when-a-system-takes-no-more-calls) | the same |
+| Every other one from 400 to 499, but 407, 408 and 425 | refused | refused |
 | No address for the name, nobody listens, a certificate that is not trusted, a proxy that lets nothing through | not sent | not sent |
 | The time was over before the call left | not sent | not sent |
 | The time was over, the connection broke, the answer was cut, 408, 425, 500 to 599 | not known | not known |
@@ -91,6 +92,7 @@ key_sent_as: { header: Idempotency-Key }
 | 301, 302 and 303 | refused; the same host is asked again | not known |
 
 - A read is tried up to three times when the failure may pass: a broken connection, 408, 425, 429 and most failures from 500 on. It waits 150 and then 600 milliseconds, or as long as `Retry-After` says. For more than 5 seconds nobody waits.
+- A write is sent once. Only after 429 it goes again, in the same way, when the system takes our key (`key_sent_as`). For a write without an answer, [the gateway decides](gateway.md#the-same-work-is-done-once).
 - `Retry-After` holds for the whole connection. Until then other calls wait, and when that is too long they do not leave.
 - A redirect of a read is followed on the same host and at most five times. Nothing is ever sent to another host.
 - An answer has at most 10 MB. It is read in the character set that the system names, else as UTF-8. When signs could not be read, a note says so.

@@ -71,7 +71,7 @@ export class Bank {
         case 'refuses_attempt':
           return { saw: 'not_happened', code: 'no_worker', message: 'No call of this attempt did anything.', ofAttempt: true }
         case 'down':
-          return { saw: 'not_happened', code: 'no_connection', message: 'The system cannot be reached.' }
+          return { saw: 'not_happened', code: 'no_connection', message: 'The system cannot be reached.', notArrived: true }
       }
     },
     look: async (a: LedgerAttempt): Promise<Evidence> => {

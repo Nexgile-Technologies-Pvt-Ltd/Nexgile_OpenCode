@@ -81,6 +81,7 @@ steps:
                     kind: action
                     action: change-iban
                     with: { supplierId: "${input.supplierId}", iban: "${steps.make.output.iban}" }
+                    retry: { attempts: 3, wait: 10s, errors: before_effect }
                     on_failure:
                       steps:
                         - { id: not-changed, title: It was not changed, kind: end, result: not-changed, message: "The bank account of ${input.supplierId} is the old one." }
@@ -121,6 +122,7 @@ steps:
                   kind: action
                   action: change-iban
                   with: { supplierId: "${input.supplierId}", iban: "${steps.make-again.output.iban}" }
+                  retry: { attempts: 3, wait: 10s, errors: before_effect }
                   on_failure:
                     steps:
                       - { id: not-changed-now, title: It was not changed, kind: end, result: not-changed, message: "The bank account of ${input.supplierId} is the old one." }

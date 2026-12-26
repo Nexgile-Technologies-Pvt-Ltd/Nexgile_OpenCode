@@ -13,7 +13,7 @@ import type { Fetch } from '../../http/index.ts'
 import { cleanedValue, secretCleaner, withoutSecrets } from '../../secrets/without.ts'
 import { checkWay, cleaned, readable } from '../access.ts'
 import { Deadline } from '../deadline.ts'
-import { CallFailure, outcomeOf } from '../failure.ts'
+import { CallFailure, mayWriteAgain, outcomeOf } from '../failure.ts'
 import { numbersFor } from '../numbers.ts'
 import { fitted, outputSchemaOf } from '../output.ts'
 import { McpClient } from './client.ts'
@@ -185,10 +185,13 @@ export function createMcpConnector({ connectionOf, confirmed, changed, fetch = g
             hasLeft = false
             continue
           }
-          const mayTryAgain = failure instanceof CallFailure && failure.mayPass && attempt < TRIES && (way === 'read' || !hasLeft)
+          const mayTryAgain = failure instanceof CallFailure && failure.mayPass && attempt < TRIES && (way === 'read' || !hasLeft || mayWriteAgain(failure, call.key !== null))
           if (!mayTryAgain) throw failure
           const wait = Math.max(WAIT_MS * attempt ** 2, failure.waitMs ?? 0)
-          if (wait > MOST_WAIT_MS) throw failure
+          // when a write would come back too late, what is known of it now says more: nothing happened
+          if (wait > MOST_WAIT_MS || (way === 'write' && wait > deadline.mayWaitMs)) throw failure
+          // what goes wrong from now on, while the tools are looked at once more, does not make this open again
+          if (failure.kind === 'refused') hasLeft = false
           await deadline.pause(wait)
         }
       }

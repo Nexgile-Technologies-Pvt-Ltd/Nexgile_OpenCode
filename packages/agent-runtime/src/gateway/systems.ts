@@ -4,7 +4,7 @@
  */
 import { evaluate, evaluateCondition, evaluateValue, type ExprValues } from '@nexgile/agent-spec/expr'
 import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
-import type { ApprovedVersion, ContentAnswer, FoundDocument, FoundWrite, Json, JsonObject, RunScope, ToolCall, ToolConnector, ToolOutcome } from '../contracts/index.ts'
+import { type ApprovedVersion, type ContentAnswer, type FoundDocument, type FoundWrite, type Json, type JsonObject, type RunScope, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome } from '../contracts/index.ts'
 import { type Evidence, untilItAnswers } from '../ledger/index.ts'
 import { SETTINGS_AWAY } from '../connectors/failure.ts'
 import { isAway, madeSaveable, StoreError } from '../store/index.ts'
@@ -81,7 +81,7 @@ export class Systems {
       return outcome.kind === 'done' ? { kind: 'done', output: null, at: outcome.at, version: null, more: false, notes: [], documents: outcome.document ? [outcome.document] : [] } : outcome
     }
     const { aroundCalls } = this.parts
-    const outcome = await this.inTime(asking, tool, call, () => (aroundCalls ? aroundCalls('read', call, send) : send()))
+    const outcome = asNotSent(await this.inTime(asking, tool, call, () => (aroundCalls ? aroundCalls('read', call, send) : send())))
     return outcome.kind === 'done' ? { kind: 'done', document: outcome.documents?.[0] ?? null } : { ...outcome, message: await this.words(asking, outcome.message) }
   }
 
@@ -102,7 +102,7 @@ export class Systems {
     })
     if (outcome.kind === 'done') return { saw: 'said_done', output: await this.answerOf(asking, tool, outcome.output), notes: wordsFrom(outcome.notes) }
     const said = { code: outcome.code, message: await this.words(asking, outcome.message) }
-    return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : {}), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
+    return outcome.kind === 'not_known' ? { saw: 'unclear', ...said } : { saw: 'not_happened', ...said, ...(outcome.kind === 'refused' ? { details: BY_SYSTEM } : { notArrived: true as const }), ...(outcome.ofAttempt && { ofAttempt: true as const }) }
   }
 
   /**
@@ -206,7 +206,7 @@ export class Systems {
     if ('code' in to) return to
     const { aroundCalls } = this.parts
     const send = (): Promise<ToolOutcome> => to.connector[way](to.call, asking.signal)
-    return this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write')
+    return asNotSent(await this.inTime(asking, tool, to.call, () => (aroundCalls ? aroundCalls(way, to.call, send) : send()), way === 'write'))
   }
 
   /** The connector and the call as it gets it, or why nothing can be sent. */
@@ -247,6 +247,12 @@ export class Systems {
     }
   }
 }
+
+/**
+ * A system that takes no more calls for now has said no to all of them, and nothing about this one: not that the work must not be done, and not
+ * that a record is gone. So for whoever asks it is a call that did not arrive, and can be made again.
+ */
+const asNotSent = (outcome: ToolOutcome): ToolOutcome => (outcome.kind === 'refused' && outcome.code === TOO_MANY_CALLS ? { ...outcome, kind: 'not_sent' } : outcome)
 
 /** With whose access a system is called: the person's own, or the account of the connection. The two never mix. */
 export const personOf = (tool: Pick<PreparedRead, 'connection'>, forPerson: string | null): string | null => (tool.connection.access === 'person' ? forPerson : null)

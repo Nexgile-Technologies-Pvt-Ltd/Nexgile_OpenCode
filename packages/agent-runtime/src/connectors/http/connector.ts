@@ -39,7 +39,7 @@ export function createHttpConnector(options: HttpConnectorOptions): HttpConnecto
     const isError = operation.is_error === undefined ? null : errorTest(operation.is_error, schema)
     return way.run(kind, call, (system) => {
       const request = requestOf(kind, operation, call, system.settings.url)
-      return system.ask(request, async (response, at) => done(kind, call, schema, isError, withNumbers(schema, await valueIn(response, system.name)), response, at, system.name))
+      return system.ask(request, async (response, at) => done(kind, call, schema, isError, withNumbers(schema, await valueIn(response, system.name)), response, at, system.name), { hasKey: call.key !== null })
     }, signal)
   }
 

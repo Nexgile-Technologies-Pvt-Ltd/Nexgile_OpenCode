@@ -43,6 +43,11 @@ describe('each fault ends in the state that is true', () => {
     { faults: ['down'], withoutKey: ['failed', 1, 0, '0 spent'], withKey: ['failed', 1, 0, '0 spent'] },
     // the second call is refused because the first one did it: a look finds that
     { faults: ['lost_answer', 'refuses'], withoutKey: ['done', 1, 1, '100 spent'], withKey: ['done', 2, 1, '100 spent'] },
+    // the second call never arrives, so it says nothing about the first one: the third one is as good as the second would have been
+    { faults: ['error_500', 'down'], withoutKey: ['failed', 1, 0, '0 spent'], withKey: ['done', 3, 1, '100 spent'] },
+    { faults: ['lost_answer', 'down'], withoutKey: ['done', 1, 1, '100 spent'], withKey: ['done', 3, 1, '100 spent'] },
+    { faults: ['error_500', 'down', 'down'], withoutKey: ['failed', 1, 0, '0 spent'], withKey: ['failed', 3, 0, '0 spent'] },
+    { faults: ['lost_answer', 'down', 'down'], withoutKey: ['done', 1, 1, '100 spent'], withKey: ['done', 3, 1, '100 spent'] },
   ]
   for (const row of TABLE) {
     for (const keyIsSent of [false, true]) {

@@ -66,6 +66,15 @@ process of its own: a finance system, an archive and a model, which answer after
 At the end, [agents/compare.ts](agents/compare.ts) puts what the Runtime says about each case beside those books.
 `bun run test:platform infra/load/agents` runs the same installation small, and kills one of its programs in the middle.
 
+### The cases of a package, many at once
+
+`agents/as-tested.integration.ts` runs each test of the example `refund` alone, and then eight copies of each at the same
+time: three real programs on one database, one made-up finance system that loses answers, is late, fails and takes no
+more calls, and a program that is killed in the middle. Every copy has to end as the test alone did: the same steps, the
+same rows of the rules, the same questions to people, the same words to the customer and the same books. It takes half a
+minute with `bun run test:platform infra/load/agents/as-tested`; `COPIES=60` runs more of them. One test is left out: it
+waits two days for an answer that nobody gives, and here the clock is the real one.
+
 ### The Agent Runtime when things go wrong
 
 ```bash

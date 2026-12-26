@@ -80,6 +80,7 @@ steps:
               invoiceId: ${steps.read-letter.output.invoiceId}
               amount: ${steps.read-letter.output.amount}
               reason: ${steps.read-letter.output.reason}
+            retry: { attempts: 3, wait: 10s, errors: before_effect }
             on_failure:
               steps:
                 - id: ask-finance

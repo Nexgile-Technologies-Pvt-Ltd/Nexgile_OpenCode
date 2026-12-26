@@ -80,6 +80,7 @@ steps:
         action: book-refund
         when: not is_missing(${item.amount}) and not is_missing(${item.decision}) and ${item.decision} == 'pay'
         with: { invoiceId: "${item.invoiceId}", amount: "${item.amount}", reason: "${item.reason}" }
+        retry: { attempts: 3, wait: 10s, errors: before_effect }
         # One refund that nobody approves does not hold up the others.
         on_failure: continue
     output:

@@ -3,7 +3,7 @@
  * value of an input and no secret. What the other side wrote stands in it only as its words for a refusal: the gateway looks at them before
  * anybody reads them.
  */
-import type { ToolOutcome } from '../contracts/index.ts'
+import { TOO_MANY_CALLS, type ToolOutcome } from '../contracts/index.ts'
 import { SecretUnreadable } from '../secrets/unreadable.ts'
 import { isAway } from '../store/index.ts'
 
@@ -45,6 +45,13 @@ export class CallFailure extends Error {
     this.name = 'CallFailure'
   }
 }
+
+/**
+ * Whether a write that was called may go once more, in the same call. Only the ledger repeats what may have happened. But a system that takes
+ * no more calls for now has done nothing, and one that knows our key would tell the same write from a new one all the same. The second one may
+ * not even have left.
+ */
+export const mayWriteAgain = ({ kind, code }: CallFailure, hasKey: boolean): boolean => hasKey && (code === TOO_MANY_CALLS || kind === 'not_sent')
 
 export function outcomeOf({ kind, code, message }: CallFailure, call: 'read' | 'write'): ToolOutcome {
   if (kind !== 'unusable') return { kind, code, message }

@@ -100,6 +100,7 @@ steps:
                     kind: action
                     action: book-refund
                     with: { invoiceId: "${steps.front-desk.output.invoiceId}", amount: "${steps.finance.output.amount}", reason: "${steps.front-desk.output.reason}" }
+                    retry: { attempts: 3, wait: 10s, errors: before_effect }
                     on_failure:
                       steps:
                         - { id: not-booked, title: The refund was not booked, kind: end, result: not-booked, message: "The refund for the invoice ${steps.front-desk.output.invoiceId} was not booked. A person in finance goes on." }

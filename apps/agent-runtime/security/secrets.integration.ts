@@ -43,7 +43,7 @@ function repeats(secrets: string[], how: string): string {
 
 /** The business system. It knows the secret from the request, as every system does. */
 function serve() {
-  const calls: Array<{ how: string; method: string }> = []
+  const calls: Array<{ how: string; method: string; by: string; sent: string }> = []
   const server = Bun.serve({
     port: 0,
     hostname: '127.0.0.1',
@@ -52,8 +52,9 @@ function serve() {
       if (pathname === '/token') return Response.json({ access_token: secretOf('token'), token_type: 'Bearer', expires_in: 3600, scope: repeats([decodeURIComponent(/client_secret=([^&]+)/.exec(await request.text())![1]!)], 'token') })
       const sent = request.headers.get('x-api-key') ?? request.headers.get('authorization')!
       const secrets = [sent, sent.replace(/^(Bearer|Basic) /, ''), ...(sent.startsWith('Basic ') ? [atob(sent.slice(6)), atob(sent.slice(6)).replace('agents:', '')] : [])]
-      const how = (request.method === 'GET' ? searchParams.get('how') : ((await request.json()) as { how: string }).how) as How
-      calls.push({ how, method: request.method })
+      const { how, by = '' } = (request.method === 'GET' ? { how: searchParams.get('how') } : await request.json()) as { how: How; by?: string }
+      const isFirst = !calls.some((one) => one.how === how && one.by === by && one.sent === sent)
+      calls.push({ how, method: request.method, by, sent })
       const said = repeats(secrets, how)
       // whoever looks later hears the secret too, first in an error and then beside the order
       if (request.method === 'GET') return calls.filter((one) => one.how === how && one.method === 'GET').length === 1 ? new Response(said, { status: 500 }) : Response.json({ found: true, note: said })
@@ -66,7 +67,8 @@ function serve() {
         case 'as_page': return new Response(`<html><h1>${said}</h1></html>`, { headers: { 'content-type': 'text/html' } })
         case 'half': return new Response(`{"id":"o-1","note":${JSON.stringify(said).slice(0, -1)}`, { headers: { 'content-type': 'application/json' } })
         case 'elsewhere': return new Response(null, { status: 302, headers: { location: `${origin.replace('127.0.0.1', 'localhost')}/orders?key=${encodeURIComponent(sent)}` } })
-        case 'busy': return new Response(said, { status: 429, headers: { 'retry-after': '1' } })
+        // the call of the agent is made again after a pause, and has to come to an end then
+        case 'busy': return new Response(said, { status: isFirst ? 429 : 409 })
         case 'large': return Response.json({ id: 'o-1', note: `${said} `.repeat(Math.ceil(300_000 / said.length)) })
       }
     },

@@ -92,6 +92,20 @@ describe('an action behind which no clear decision stands', () => {
   })
 })
 
+test('while the document system takes no more calls, nobody hears that a page is gone: nothing is done, and nobody can look', async () => {
+  const request = small([await find('explain')])
+  request.approvalId = await waiting(request)
+  await yes(request.approvalId, 'cora')
+  const look = () => w.gateway.lookAgain({ areaId: 'finance', approvalId: request.approvalId! })
+  const { server } = w.handbook.docs
+  server.fail({ path: '/items/', times: 100 }, { kind: 'status', status: 429, retryAfter: 60 })
+  expect(await act(request)).toMatchObject({ kind: 'refused', code: 'unavailable' })
+  expect(await look()).toMatchObject({ kind: 'refused', code: 'unavailable' })
+  nothingWasDone()
+  server.clearFaults()
+  expect(await act(request)).toMatchObject({ kind: 'done' })
+})
+
 describe('an action behind which a clear decision stands', () => {
   let request: ActionRequest
   beforeEach(async () => {

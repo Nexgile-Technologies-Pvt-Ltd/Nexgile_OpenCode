@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { JsonObject, ToolOutcome } from '../../../contracts/index.ts'
 import type { Asked } from '../../../testing/made-up-mcp-server.ts'
-import { ADD, BOTH, GET, openWorld, type World, type WorldOptions } from './world.ts'
+import { ADD, BOTH, digestOf, GET, openWorld, type World, type WorldOptions } from './world.ts'
 
 const worlds: World[] = []
 const open = async (options?: WorldOptions): Promise<World> => {
@@ -108,6 +108,33 @@ for (const protocol of BOTH) {
       expect(world.server.callsOf('tools/call').length).toBe(2)
       at(world, 'tools/call', plain(429, { 'retry-after': '0' }), 2)
       expect(await read(world)).toBe('done')
+    })
+
+    test('it takes no more calls for now: a write goes once more when the server knows its key, and nothing is open in between', async () => {
+      const add = async (world: World, key: string | null = 'k-1') =>
+        codeOf(await world.connector.write(await world.call(ADD, { id: 'r-2' }, { key, operation: { tool: ADD.name, digest: await digestOf(ADD), key_sent_as: key === null ? 'none' : { field: 'key' } } })))
+      const FULL = plain(429, { 'retry-after': '0' })
+      const world = await open({ protocol })
+      at(world, 'tools/call', FULL, 2)
+      expect(await add(world)).toBe('done')
+      expect(world.server.callsOf('tools/call').map(({ params }) => (params as { arguments: JsonObject }).arguments)).toEqual([0, 1, 2].map(() => ({ id: 'r-2', key: 'k-1' })))
+      expect(world.records.get('r-2')).toEqual({ name: 'New', key: 'k-1' })
+
+      const full = await open({ protocol })
+      at(full, 'tools/call', FULL)
+      expect([await add(full), full.server.callsOf('tools/call').length]).toEqual(['refused too_many_calls', 3])
+      expect([await add(full, null), full.server.callsOf('tools/call').length]).toEqual(['refused too_many_calls', 4])
+
+      // its tools are looked at before each call. When that fails now, the call that was sent back is no reason to say that nobody knows
+      const away = await open({ protocol })
+      away.server.instead = ({ method }, response) => {
+        const calls = away.server.callsOf('tools/call').length
+        if (method === 'tools/call') FULL(response)
+        else if (calls > 0) plain(503)(response)
+        else return false
+        return true
+      }
+      expect([await add(away), away.server.callsOf('tools/call').length]).toEqual(['not_sent server_error', 1])
     })
 
     test('in the middle of its answer: a write is not known, and is not sent again', async () => {

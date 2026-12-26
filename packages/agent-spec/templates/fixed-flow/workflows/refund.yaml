@@ -74,6 +74,7 @@ steps:
               invoiceId: ${steps.read-letter.output.invoiceId}
               amount: ${steps.decide.output.amount}
               reason: ${steps.read-letter.output.reason}
+            retry: { attempts: 3, wait: 10s, errors: before_effect }
             on_failure:
               steps:
                 - { id: not-booked, title: The refund was not booked, kind: end, result: not-booked, message: "The refund for the invoice ${steps.read-letter.output.invoiceId} was not booked. A person in finance goes on." }
