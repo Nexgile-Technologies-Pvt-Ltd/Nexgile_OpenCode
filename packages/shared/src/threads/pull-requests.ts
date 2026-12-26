@@ -80,6 +80,12 @@ export function prBaseBranch(base: string): string {
 
 const NEVER = (base: string) => `never merge a pull request on your own, never force-push, and never push to \`${base}\` or the repository's default branch`
 
+/**
+ * Two work items of one plan ran at the same time (#1111), and both added the class that their design names. Each pull request built on its
+ * own, Git saw no conflict, and the base branch did not compile once both were merged.
+ */
+const WITH_THE_NEWEST = (base: string) => `- Before the last push of your work, run \`git fetch origin ${base}\`. When \`origin/${base}\` has commits that your branch lacks, merge it into your branch, then build and run the tests again. Others work at the same time: two branches can add the same class, route or migration number, and Git reports no conflict for it. When it is there already, use that one and take out yours.`
+
 const STARTED_TO_OPEN_ONE = 'person started this run with "Open a pull request when done"'
 
 /** The rules under "## Pull requests" in a thread's first message. */
@@ -110,6 +116,7 @@ export function threadPullRequestRules({ branch, base, landing, landingPrompt, o
     '## Pull requests',
     `- Your work lands through a pull request from \`${branch}\` into \`${target}\`.`,
     when,
+    WITH_THE_NEWEST(target),
     `- To open one: commit, push with \`git push -u origin ${branch}\`, then run \`gh pr create --base ${target} --head ${branch} --title "${prefix ?? ''}<what it changes>" --body-file -\` with the body on stdin. Run the push as a command of its own, not chained to others with \`&&\` or \`;\`. Push each later commit the same way, naming the remote and the branch (\`git push origin ${branch}\`). End the body, and every comment you post on GitHub, with the line "${THREAD_PR_SIGNATURE}" Give the PR's number and address in your report.`,
     `- Never merge a pull request on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the pull request is ready, say so and stop.`,
     '- When the person\'s message tells you to merge it (their Merge it button), merge that pull request with `gh pr merge <number>` and the one of `--merge`, `--squash` and `--rebase` that the repository allows: gh refuses the command without one. If it cannot be merged, say why; do not force it.',
@@ -168,6 +175,7 @@ function hostRequestRules({ branch, base, landing, landingPrompt, opensPullReque
     '## Pull requests',
     `- Your work lands through a ${request} from \`${branch}\` into \`${target}\` on this repository's ${name}. You do not open, edit or merge it yourself: there is no ${cli} for it here, and none is needed.`,
     when,
+    WITH_THE_NEWEST(target),
     `- Never merge on your own, never force-push, and never push to \`${target}\` or the repository's default branch. When you think the ${request} is ready, say so and stop.`,
     '- The person merges it with Merge it on your card; the app does it, never you.',
   ].join('\n')

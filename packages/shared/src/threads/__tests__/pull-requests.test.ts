@@ -89,6 +89,16 @@ describe('threadPullRequestRules', () => {
     expect(rules).toContain('Merge it button')
   })
 
+  it('brings the branch up to date before the last push, on every host: two branches can add the same class without a conflict (#1111)', () => {
+    for (const requests of ['agent', 'gitlab'] as const) {
+      const rules = threadPullRequestRules({ branch: 'nexgile/thread-1/x', base: 'origin/develop', landing: 'pr', requests })
+      expect(rules).toContain('run `git fetch origin develop`. When `origin/develop` has commits that your branch lacks, merge it into your branch')
+      expect(rules).toContain('never force-push')
+    }
+    // nothing is pushed from a read-only copy
+    expect(threadPullRequestRules({ branch: 'nexgile/thread-1/x', base: 'origin/develop', landing: 'pr', requests: 'none' })).not.toContain('git fetch')
+  })
+
   it('words each landing', () => {
     expect(threadPullRequestRules({ ...where, landing: 'pr_when_asked' })).toContain('Open a pull request only when the person asks for one')
     expect(threadPullRequestRules({ ...where, landing: 'push_branch' })).toContain('"Push the branch, no pull request"')
