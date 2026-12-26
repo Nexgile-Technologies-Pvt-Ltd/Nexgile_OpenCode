@@ -146,10 +146,12 @@ the same way: constants (`"INSERT INTO orders (" + COLUMNS + ")"`), text blocks 
 same file in its place. The link goes from the constant or the routine that holds the string. In Java, Kotlin, Groovy and C# the code that names
 such a constant by its class (`OrderQueries.INSERT`) is linked to it too, since the engine links a constant only within its file. A
 statement counts for every table; a part of one only for a table that a script of the repository makes and whose name is no plain
-word, so that a sentence is no use of a table `list`. A name with a value in it (`"orders_" + year`) is left out.
+word, so that a sentence is no use of a table `list`. A name with a value in it (`"orders_" + year`) is left out. A string that a page
+shows to people reads nothing: one that is given to a name such as `example`, `description`, `placeholder`, `help` or `label`.
 
 **Tables and queries without SQL.** `host/changelogs.cjs` reads the changelogs of Liquibase in YAML and XML and writes each table with
-its columns into the graph, as the engine writes those of a `CREATE TABLE`: everything that knows a table of a script knows these too.
+its columns into the graph, as the engine writes those of a `CREATE TABLE`: everything that knows a table of a script knows these too. A
+view of a change, also one that `CREATE VIEW` in its SQL makes, becomes a view and no table.
 `host/query-builders.cjs` reads the calls of jOOQ in Java, Kotlin and Groovy, and the `SimpleJdbcInsert` of Spring:
 `insertInto(table("orders"))` changes the table, `from(ORDERS)` reads it. Both do it at the end of each build
 ([what is found and what is not](../specs/code-uses.md)).

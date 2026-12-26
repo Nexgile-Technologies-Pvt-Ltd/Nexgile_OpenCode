@@ -5,11 +5,12 @@
  *
  * `declareTables` reads the changelogs at the end of each build and writes each table with its columns into the graph, as
  * the engine writes those of a `CREATE TABLE`: from then on everything that knows a table of a script knows these too. A
- * column that a later change adds (`addColumn`) is one of its table. The nodes keep their ids from build to build, and
- * those whose change is gone are taken out.
+ * column that a later change adds (`addColumn`) is one of its table. A view (`createView`, `renameView`, and `CREATE VIEW` in
+ * the SQL of a change) is written as a view: code reads it, and nobody writes it. The nodes keep their ids from build to
+ * build, and those whose change is gone are taken out.
  *
- * Left out: a name that a property of the changelog holds (`${prefix}orders`), changelogs in JSON, and that a table or a
- * column was renamed or dropped by a later change: a script that drops one says as little in the graph.
+ * Left out: a name that a property of the changelog holds (`${prefix}orders`), changelogs in JSON, which tables a view reads,
+ * and that a table or a column was renamed or dropped by a later change: a script that drops one says as little in the graph.
  */
 'use strict'
 
@@ -21,17 +22,33 @@ const PROVENANCE = 'liquibase'
 const MAX_BYTES = 4 * 1024 * 1024
 const NAME = String.raw`[\p{L}_][\p{L}\d_$#-]*`
 
+/** By which name a change says what the view that it makes is called. */
+const NAMED_BY = { createView: 'viewName', renameView: 'newViewName' }
+/** `CREATE OR REPLACE ALGORITHM = MERGE VIEW "shop"."open_order"`. */
+const VIEW = new RegExp('\\bcreate\\s+(?:or\\s+(?:replace|alter)\\s+)?(?:[^\\s;(]+\\s+){0,6}?view\\s+(?:if\\s+not\\s+exists\\s+)?(["`[]?' + NAME + '["`\\]]?(?:\\.["`[]?' + NAME + ')?)', 'giu')
+
+/** The views that SQL within a changelog makes, as the changes are; a line that is a comment makes none. */
+function viewsInSql(text) {
+  if (!/\bview\b/i.test(text)) return []
+  const code = text.split('\n').map(line => (/^\s*(?:#|--)/.test(line) ? '' : line)).join('\n')
+  return [...code.matchAll(VIEW)].map(found => {
+    const [table, schema = null] = found[1].replace(/["`[\]]/g, '').split('.').reverse()
+    const line = code.slice(0, found.index).split('\n').length
+    return { makes: true, view: true, table, schema, line, end: line, columns: [] }
+  })
+}
+
 const indentOf = line => line.search(/\S/)
 /** `key: value` of YAML, also as the first of a list's entry and in quotes; null for another key or a value of its own lines. */
 const valueOf = (line, key) => new RegExp(`^\\s*(?:-\\s+)*${key}\\s*:\\s*(["']?)([^"'#{}\\[\\],]+?)\\1\\s*(?:#.*)?$`).exec(line)?.[2] ?? null
 
-/** The changes of a changelog in YAML: `{ makes, table, schema, line, end, columns }`, the lines counted from 1. */
+/** The changes of a changelog in YAML: `{ makes, view, table, schema, line, end, columns }`, the lines counted from 1. */
 function changesInYaml(text) {
   const lines = text.split('\n').map(line => line.replace(/\r$/, ''))
   if (!lines.some(line => /^\s*databaseChangeLog\s*:/.test(line))) return []
   const changes = []
   lines.forEach((line, start) => {
-    const change = /^(\s*(?:-\s+)*)(createTable|addColumn)\s*:\s*(?:#.*)?$/.exec(line)
+    const change = /^(\s*(?:-\s+)*)(createTable|addColumn|createView|renameView)\s*:\s*(?:#.*)?$/.exec(line)
     if (!change) return
     let end = start + 1
     // What is deeper than the change's own name is in it. A comment may stand anywhere
@@ -55,9 +72,10 @@ function changesInYaml(text) {
       const part = key => parts.map(({ one, line }) => ({ value: valueOf(one, key), line })).find(({ value }) => value !== null)
       columns.push({ name: part('name')?.value ?? null, type: part('type')?.value ?? null, line: part('name')?.line ?? at + 1 })
     }
-    changes.push({ makes: change[2] === 'createTable', table: said('tableName'), schema: said('schemaName'), line: start + 1, end, columns })
+    const view = NAMED_BY[change[2]]
+    changes.push({ makes: change[2] !== 'addColumn', ...(view && { view: true }), table: said(view ?? 'tableName'), schema: said('schemaName'), line: start + 1, end, columns: view ? [] : columns })
   })
-  return changes
+  return [...changes, ...viewsInSql(text)]
 }
 
 /** The same of a changelog in XML, without its comments. */
@@ -76,7 +94,17 @@ function changesInXml(text) {
     }
     return low + 1
   }
-  return [...text.matchAll(new RegExp(String.raw`<(?:\w+:)?(createTable|addColumn)\b${tag}>([\s\S]*?)</(?:\w+:)?\1\s*>`, 'g'))].map(change => {
+  // `<renameView …/>` holds nothing, and so ends in itself
+  const views = [...text.matchAll(new RegExp(String.raw`<(?:\w+:)?(createView|renameView)\b${tag}>`, 'g'))].map(change => ({
+    makes: true,
+    view: true,
+    table: said(change[2], NAMED_BY[change[1]]),
+    schema: said(change[2], 'schemaName'),
+    line: lineOf(change.index),
+    end: lineOf(change.index + change[0].length),
+    columns: [],
+  }))
+  const tables = [...text.matchAll(new RegExp(String.raw`<(?:\w+:)?(createTable|addColumn)\b${tag}>([\s\S]*?)</(?:\w+:)?\1\s*>`, 'g'))].map(change => {
     const body = change.index + change[0].indexOf('>', 0)
     const inside = text.slice(body, change.index + change[0].length)
     return {
@@ -88,6 +116,7 @@ function changesInXml(text) {
       columns: [...inside.matchAll(new RegExp(String.raw`<(?:\w+:)?column\b${tag}>`, 'g'))].map(column => ({ name: said(column[1], 'name'), type: said(column[1], 'type'), line: lineOf(body + column.index) })),
     }
   })
+  return [...tables, ...views, ...viewsInSql(text)]
 }
 
 /** Writes the tables of the changelogs into `db`, the graph of the project at `root`; `engine` is `linkMappers`'. */
@@ -128,7 +157,7 @@ function declareTables(db, root, engine) {
     for (const table of tables.values()) {
       const id = idOf(table.file, table.name.toLowerCase())
       kept.add(id)
-      put.run(id, 'struct', table.name.split('.').at(-1), table.name, table.file, table.line, table.end, `CREATE TABLE ${table.name}`, now)
+      put.run(id, 'struct', table.name.split('.').at(-1), table.name, table.file, table.line, table.end, `CREATE ${table.view ? 'VIEW' : 'TABLE'} ${table.name}`, now)
       const seen = new Set()
       for (const column of table.columns) {
         const field = idOf(table.file, table.name.toLowerCase(), column.name.toLowerCase())

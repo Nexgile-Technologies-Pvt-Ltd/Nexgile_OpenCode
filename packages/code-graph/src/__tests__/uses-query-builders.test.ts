@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import type { SettingTables, UsesArguments, UsesOfThing } from '../index.ts'
 import { ask, build, hasNode } from './helpers.ts'
 
-const { changesInXml, changesInYaml } = createRequire(import.meta.url)('../../host/changelogs.cjs') as Record<'changesInXml' | 'changesInYaml', (text: string) => Array<{ makes: boolean; table: string | null; schema: string | null; line: number; end: number; columns: Array<{ name: string | null; type: string | null; line: number }> }>>
+const { changesInXml, changesInYaml } = createRequire(import.meta.url)('../../host/changelogs.cjs') as Record<'changesInXml' | 'changesInYaml', (text: string) => Array<{ makes: boolean; view?: true; table: string | null; schema: string | null; line: number; end: number; columns: Array<{ name: string | null; type: string | null; line: number }> }>>
 
 const SHOP = {
   'src/main/resources/db/changelog/0001-first.yml': `databaseChangeLog:
@@ -68,6 +68,19 @@ const SHOP = {
     </createTable>
   </changeSet>
 </databaseChangeLog>
+`,
+  'src/main/resources/db/changelog/0003-views.yml': `databaseChangeLog:
+  - changeSet:
+      changes:
+        - createView:
+            viewName: first_order
+            selectQuery: |
+              select id from orders
+        - renameView:
+            oldViewName: first_order
+            newViewName: open_order
+        - sql:
+            sql: CREATE OR REPLACE VIEW shop.late_order AS select id from orders
 `,
   'src/main/resources/application.yml': 'createTable:\n  tableName: not_a_table\n',
   'src/main/kotlin/shop/tables.kt': `package shop
@@ -168,9 +181,23 @@ class ShelfRepository(private val jooq: DSLContext) {
   fun all() = jooq.selectFrom(table("large_shelf")).fetch()
 
   fun openings() = jooq.selectFrom(table("opening")).fetch()
+
+  // views, which nobody ever writes
+  fun open() = jooq.selectFrom(table("open_order")).fetch()
+
+  fun late() = jooq.selectFrom(table("late_order")).fetch()
 }
 `,
   'web/Shelf.stories.tsx': 'export const Example = () => <Query text="SELECT id FROM example_shelf WHERE id > 1" />\n',
+  'src/main/resources/db/report.sql': 'CREATE PROCEDURE late_report AS\nBEGIN\n  SELECT id INTO v_id FROM late_order WHERE id > 1;\nEND;\n/\n',
+  // what a screen shows of a query is run by nobody
+  'web/queryHelp.ts': `export const HELP = {
+  example: 'SELECT sum(amount) FROM web_sales WHERE id > 1',
+  placeholder:
+    'SELECT id FROM web_orders WHERE id > 1',
+  query: 'SELECT id FROM web_queries WHERE id > 1',
+}
+`,
   'src/main/groovy/shop/Report.groovy': `package shop
 
 class Report {
@@ -205,6 +232,15 @@ describe('the tables of a changelog', () => {
       columns: [{ name: 'order_id', type: 'char(26)', line: 7 }, { name: 'qty', type: 'int', line: 8 }],
     }])
     expect(changesInXml('<beans><createTable tableName="x"></createTable></beans>')).toEqual([])
+  })
+
+  it('reads the views, also those that SQL in a change makes, and takes none for a table', () => {
+    const viewsOf = (changes: ReturnType<typeof changesInYaml>) => changes.filter(one => one.view).map(one => `${one.schema ?? ''}.${one.table}:${one.line}`)
+    expect(viewsOf(changesInYaml(SHOP['src/main/resources/db/changelog/0003-views.yml']))).toEqual(['.first_order:4', '.open_order:8', 'shop.late_order:12'])
+    expect(viewsOf(changesInYaml('databaseChangeLog:\n- changeSet:\n    changes:\n    # create view no_view as select 1\n    - dropView:\n        viewName: gone_view\n    - sql: select id from view_of_all\n'))).toEqual([])
+    expect(viewsOf(changesInXml(`<databaseChangeLog>
+<createView viewName="open_order" schemaName="shop">select id from orders</createView>
+<renameView oldViewName="a" newViewName="b"/><sql>create algorithm = merge view \`c\` as select 1</sql></databaseChangeLog>`))).toEqual(['shop.open_order:2', '.b:3', '.c:3'])
   })
 })
 
@@ -262,8 +298,12 @@ describe.skipIf(!hasNode)('the tables of a system that Liquibase makes and jOOQ 
 
   it('says of a table that nobody changes it only when no code hands it on, and takes a story for a test', async () => {
     const { candidates } = JSON.parse((await ask(join(dir, 'store'), join(dir, 'app'), [['settings', { hidden: [] }]]))[0]!) as SettingTables
-    expect(candidates.map(one => `${one.name}: ${one.why.join()}`)).toEqual(['opening: never_written'])
+    expect(candidates.map(one => `${one.name}: ${one.why.join()}`)).toEqual(['opening: never_written', 'web_queries: never_written'])
     expect((await uses({ symbol: 'example_shelf', steps: 1 })).rows).toMatchObject([{ test: true }])
+    // a view that is read is a view, and an example on a screen reads nothing
+    for (const symbol of ['open_order', 'late_order']) expect((await uses({ symbol, steps: 1 }))).toMatchObject({ target: { what: 'view' }, rows: { length: 1 } })
+    for (const symbol of ['web_sales', 'web_orders']) expect((await uses({ symbol, steps: 1 })).rows).toEqual([])
+    expect((await uses({ symbol: 'web_queries', steps: 1 })).rows).toHaveLength(1)
   }, 60_000)
 
   it('follows a changelog and a program that change', async () => {

@@ -6,8 +6,9 @@
  * and a value; a limit or a rate with the day from which it holds) say so. What a script of the database writes outside of
  * any routine is what the table was filled with, not code that writes it. A class of Java that Hibernate keeps a table for
  * is read with its repositories (`entities.cjs`), one of C# with the sets of Entity Framework (`entity-framework.cjs`). Tables of what the business does are left out:
- * those with a column for whose they are (`customer_id`), and logs, archives and the like. What belongs to the database
- * itself, such as Db2's `SYSIBM.SYSDUMMY1` and its catalogue, is nobody's table.
+ * those with a column for whose they are (`customer_id`), and logs, archives and the like. A view is no table: nobody ever
+ * writes it, and that says nothing. What belongs to the database itself, such as Db2's `SYSIBM.SYSDUMMY1` and its
+ * catalogue, is nobody's table.
  *
  * Names, files and lines only, never source. `hidden` are positions in the graph's list of files, as in `uses.cjs`.
  */
@@ -54,6 +55,8 @@ function settingsOf(entry, view, args) {
   }
   const declared = [...graph.getNodesByIds(db.prepare("SELECT id FROM nodes WHERE kind = 'struct' AND language IN ('sql', 'plsql', 'tsql') ORDER BY file_path, start_line LIMIT ?").all(MAX_TABLES).map(row => row.id)).values()]
   const byId = new Map()
+  const endOf = name => plain(name).split('.').pop()
+  const views = new Set(declared.filter(node => seen(node) && what(node) === 'view').map(node => endOf(node.qualifiedName)))
   for (const node of declared) {
     if (!seen(node) || what(node) !== 'table') continue
     const table = tableOf(node.qualifiedName)
@@ -66,7 +69,7 @@ function settingsOf(entry, view, args) {
   // Tables of the database that no file here declares
   for (const ref of db.prepare("SELECT from_node_id AS source, reference_kind AS kind, reference_name AS name, line FROM unresolved_refs WHERE status = 'failed' AND reference_kind IN ('reads', 'writes') ORDER BY file_path, line LIMIT 50000").all()) {
     // one that a script here makes is the company's own, whatever its name is
-    if (isOfDatabase(plain(ref.name)) && !tables.has(plain(ref.name).split('.').pop())) continue
+    if ((isOfDatabase(plain(ref.name)) || views.has(endOf(ref.name))) && !tables.has(endOf(ref.name))) continue
     tableOf(ref.name)?.links.push(ref)
   }
   // A query builder's table that code hands on (`Table table() { return table("orders"); }`): what is done with it stands elsewhere

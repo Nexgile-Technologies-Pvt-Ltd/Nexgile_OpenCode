@@ -12,6 +12,7 @@
  * Strings that `+` or `append` join are one text, with a constant of the same file in its place. A text is taken for SQL when it is a
  * statement (`insert into …`, `select … from …`). A part of one (`" inner join order_item i on "`) counts for a table that a
  * script of the repository makes and whose name is no plain word, so that "from the list" is no use of a table `list`.
+ * What a program only shows to people is never run: the string of an `example`, a `placeholder`, a `description`.
  */
 'use strict'
 
@@ -52,6 +53,9 @@ const JOIN = /\b(?:(?:natural|inner|cross|(?:left|right|full)(?:\s+outer)?)\s+)?
 const JOINED = /^\s*\+\s*(?:([^+;"'`]{1,300}?)\s*\+\s*)?$/
 const APPENDED = /^\s*\)\s*\.\s*append\s*\(\s*(?:([^;"'`]{1,300}?)\s*\)\s*\.\s*append\s*\(\s*)?$/i
 
+/** Before a string that people read: `example: "select …"`, `placeholder="select …"`, `placeholder={'select …'}`. */
+const SHOWN = /(?:^|[^\p{L}\d_$])(?:examples?|samples?|placeholder|hint|help(?:_?[tT]ext)?|tool[tT]ip|description|caption|label|title)["']?\s*(?::|=)\s*[{(]?\s*$/u
+
 const patterns = new Map()
 /** A comment (no group), or a string of `language` with its text in the only group that has one. */
 function patternOf(language) {
@@ -75,6 +79,8 @@ function stringsOf(text, language) {
       if (/^(?:\/|#)/.test(match[0])) found.push({ from: match.index, to: match.index + match[0].length, isComment: true })
       continue
     }
+    // its place is kept, with no words in it: two strings around it are not one text
+    if (SHOWN.test(text.slice(Math.max(0, match.index - 60), match.index))) { found.push({ from: match.index, to: match.index + match[0].length, line, text: '' }); continue }
     const plain = match[0].startsWith('@') ? said.replaceAll('""', '"') : said.replace(/\\[nrt]/g, ' ').replace(/\\([^\n])/g, '$1')
     // `{schema}.orders` is a table whose schema is a setting; any other name in braces is a value
     found.push({ from: match.index, to: match.index + match[0].length, line, text: plain.replace(/\$?\{\w+\}\./g, '').replace(/(^|[^$#{])\{([^{}\n]*)\}/g, '$1${$2}') })
