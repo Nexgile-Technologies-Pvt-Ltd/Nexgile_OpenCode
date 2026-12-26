@@ -31,6 +31,8 @@ const REASON_KEYS: Readonly<Record<string, string>> = {
 /** What ended the agent's part of a check, where the sentence of an agent job would speak of a document. */
 const RUN_REASON_KEYS: Readonly<Record<string, string>> = {
   ...AGENT_JOB_ERRORS,
+  // a check reads the branch of the pull request, not the default branch
+  checkout_failed: 'specs.drift.checkoutFailed',
   no_verdict: 'specs.drift.noVerdict',
   target_gone: 'specs.drift.targetGone',
 }

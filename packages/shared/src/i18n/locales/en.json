@@ -14249,6 +14249,7 @@
   "specs.drift.azureDevOpsUnavailable": "Azure DevOps did not answer: use Retry.",
   "specs.drift.bitbucketAccessLost": "Bitbucket refused the update: check that the Bitbucket connection's token still works and may write pull requests, then use Retry.",
   "specs.drift.bitbucketUnavailable": "Bitbucket did not answer: use Retry.",
+  "specs.drift.checkoutFailed": "The agent could not get the code that is to be merged. Check the repository's connection to its Git host, then push a commit or run the check again.",
   "specs.drift.conclusion.cancelled": "Cancelled",
   "specs.drift.conclusion.failure": "Failure",
   "specs.drift.conclusion.neutral": "Neutral",

@@ -60,6 +60,7 @@ describe('the words of a check', () => {
     expect(words('cost_limit')).toContain('daily cost limit')
     expect(words('jobs_limit')).toContain('daily limit of agent jobs')
     expect(words('could_not_run:timeout')).toBe(en('specs.agent.errors.timeout'))
+    expect(words('could_not_run:checkout_failed')).toContain('the code that is to be merged')
     expect(words('could_not_run:no_verdict')).toContain('the agent answered without a result')
     expect(words('could_not_run:target_gone')).toContain('the pull request was closed')
     expect(words('could_not_run:something_new')).toBe('The drift check could not run (something_new).')
