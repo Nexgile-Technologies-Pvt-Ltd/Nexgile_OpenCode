@@ -103,7 +103,7 @@ Attach the list of the old tables to a question in **Ask the agent** and choose 
 `/`. The agent suggests the mapping at the end of the design, with every field the documents do not settle marked `?`,
 and the checks at the end of the requirements: a count for each table, sums of money by year, open items and samples.
 Attach the structure only (tables, columns and types), never an extract of records
-([skills](skills.md#data-migration-mapping)).
+([skills](skills.md#data-migration-mapping)). A chat takes no `.sql` file: save the `CREATE TABLE` statements as a `.txt` file first.
 
 ## Who may do what
 
