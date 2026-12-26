@@ -515,12 +515,22 @@ const ARGUMENT_INSPECTORS: Record<string, ArgumentInspector> = {
 const GIT_READERS = new Set(['grep', 'log', 'show', 'diff', 'blame', 'annotate', 'shortlog', 'status', 'describe', 'rev-list', 'rev-parse',
   'cat-file', 'ls-files', 'ls-tree', 'merge-base', 'for-each-ref', 'diff-tree', 'diff-index', 'diff-files', 'check-ignore']);
 
+/** Lists or prints what is in an archive: `unzip -l`, `unzip -p`, `jar tf`, `tar -tzf`. Unpacking and packing are not. */
+function onlyLooksIntoArchive(name: string, args: string[]): boolean {
+  if (name === 'unzip') return args.some(arg => /^-[lvtZpcqC1]*[lvtZpc][lvtZpcqC1]*$/.test(arg)) && !args.some(arg => /^-d/.test(arg));
+  if (name === 'jar') return args[0] === '--list' || /^-?[tvf0M]*t[tvf0M]*$/.test(args[0] ?? '');
+  if (name === 'tar' || name === 'gtar') return args[0] === '--list' || /^-?[tvfzjJahkw]*t[tvfzjJahkw]*$/.test(args[0] ?? '');
+  return false;
+}
+
 /**
- * Whether a `sort` or a `git` command only reads the files its arguments name: `git grep '/api/v1'` and `sort -t '/'`
- * write nothing. False for every other command: folder-scope.ts knows those by name.
+ * Whether a `sort`, a `git` or an archive command only reads the files its arguments name: `git grep '/api/v1'`,
+ * `sort -t '/'` and `unzip -l ~/.gradle/caches/a.jar` write nothing. False for every other command: folder-scope.ts
+ * knows those by name.
  */
 export function onlyReadsByItsArguments(commandParts: string[]): boolean {
   const name = commandParts[0] ?? '';
+  if (onlyLooksIntoArchive(name, commandParts.slice(1))) return true;
   if (name === 'sort' || name === 'gsort') return getDangerousSortReason(commandParts) === null;
   if (name !== 'git') return false;
   const args = commandParts.slice(1);

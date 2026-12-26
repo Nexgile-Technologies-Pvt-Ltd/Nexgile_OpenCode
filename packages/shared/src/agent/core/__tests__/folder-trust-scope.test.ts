@@ -18,7 +18,7 @@ import { cleanupModeState, initializeModeState } from '../../mode-manager.ts';
 import type { PermissionMode } from '../../mode-types.ts';
 import { permissionsConfigCache } from '../../permissions-config.ts';
 import { PermissionManager } from '../permission-manager.ts';
-import { getFolderScopeViolation, setHostHomeFolders, tempFolders } from '../folder-scope.ts';
+import { getFolderScopeViolation, setHostHomeFolders, shellPaths, tempFolders } from '../folder-scope.ts';
 import { shippedModeFiles } from '../../../modes/prompt-placeholders.ts';
 import { setBundledAssetsRoot } from '../../../utils/paths.ts';
 import { applyGuardedModeCheck } from '../guarded-mode.ts';
@@ -555,5 +555,44 @@ describe('switches of MSBuild that start with a slash (a cloud run asked before 
     expect(paths('dotnet new console -o /srv')).toEqual(['/srv']);
     expect(paths('dotnet build /srv/shop/Shop.csproj')).toEqual(['/srv/shop/Shop.csproj']);
     expect(paths('dotnet build && rm /p:x')).toEqual(['/p:x']);
+  });
+});
+
+describe('the class path of a Java program is several paths, and all of them are only read (#1111)', () => {
+  const ctx = { workingDirectory: '/data/worktrees/shop', workspaceRootPath: '/data/workspaces/w' };
+  const paths = (command: string) => getFolderScopeViolation('Bash', { command }, ctx)?.paths ?? null;
+  const writes = (command: string) => shellPaths(command, '/data/worktrees/shop', 'linux').filter(p => p.access === 'write').map(p => p.path);
+
+  it.skipIf(process.platform === 'win32')('starting a program of its own asks nobody', () => {
+    for (const command of [
+      'CP=$(cat /tmp/cp.txt)\n/opt/jdk/bin/javac -cp "$CP" -d /tmp /tmp/Print.java && /opt/jdk/bin/java -cp "/tmp:$CP" Print 2>&1 | tail -30',
+      'java -classpath build/classes:/data/home/.gradle/caches/a.jar com.acme.Main',
+      'java -jar /data/home/.m2/repository/tool.jar --help',
+      'javap -cp /data/home/.gradle/caches/a.jar -p com.acme.Main',
+      'unzip -l /data/home/.gradle/caches/a.jar | grep acme',
+      'unzip -p /data/home/.gradle/caches/a.jar META-INF/MANIFEST.MF',
+      'jar tf /data/home/.gradle/caches/a.jar',
+      'tar -tzf /srv/backup.tgz',
+    ]) expect({ command, writes: writes(command).filter(path => !path.startsWith('/tmp')) }).toEqual({ command, writes: [] });
+    expect(paths('java -cp "/tmp:$CP" Print')).toBe(null);
+  });
+
+  it('each part of the class path is looked at as a file that is read', () => {
+    expect(shellPaths('java -cp /srv/a.jar:lib/b.jar:/tmp Main', '/data/worktrees/shop', 'linux')).toEqual([
+      { path: '/srv/a.jar', access: 'read' }, { path: '/data/worktrees/shop/lib/b.jar', access: 'read' }, { path: '/tmp', access: 'read' }]);
+    expect(shellPaths('java -cp "C:/libs/a.jar;D:/b.jar" Main', 'C:\\work', 'win32')).toEqual([
+      { path: 'C:\\libs\\a.jar', access: 'read' }, { path: 'D:\\b.jar', access: 'read' }]);
+  });
+
+  it('what does write is still a write', () => {
+    expect(writes('javac -cp /srv/a.jar -d /srv/classes A.java')).toEqual(['/srv/classes']);
+    expect(writes('java -jar tool.jar /srv/out.txt')).toEqual(['/srv/out.txt']);
+    expect(writes('rm -cp /srv/a:/srv/b')).toEqual(['/srv/a:/srv/b']);
+    expect(writes('unzip -o a.zip -d /srv')).toEqual(['/srv']);
+    expect(writes('unzip -l a.zip -d /srv')).toEqual(['/srv']);
+    expect(writes('unzip -T /srv/a.zip')).toEqual(['/srv/a.zip']);
+    expect(writes('jar cf /srv/a.jar .')).toEqual(['/srv/a.jar']);
+    expect(writes('tar -xtf /srv/a.tar')).toEqual(['/srv/a.tar']);
+    expect(writes('tar czf /srv/a.tgz .')).toEqual(['/srv/a.tgz']);
   });
 });

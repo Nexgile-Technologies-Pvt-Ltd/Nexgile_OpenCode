@@ -245,8 +245,17 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
     const copyTarget = name === 'cp' ? copyDestination(argv.slice(1)) : undefined;
     const readByOption = name === 'curl' || name === 'wget' ? filesDownloaderReads(name, argv.slice(1)) : undefined;
     const symlink = name === 'ln' ? symlinkTargets(argv.slice(1), base, platform) : undefined;
+    const classPaths = JVM_COMMANDS.has(name) ? classPathsOf(argv.slice(1), platform) : undefined;
     for (const [index, word] of argv.slice(1).entries()) {
       if (scripts?.has(index)) continue;
+      const libraries = classPaths?.get(index);
+      if (libraries) {
+        for (const library of libraries) {
+          const abs = shellWordToPath(library, base, platform);
+          if (abs) found.push({ path: abs, access: 'read' });
+        }
+        continue;
+      }
       // Only words that look like paths: `src/a.ts`, `~/x`, `/etc/hosts`, `../y`
       const candidate = word.startsWith('of=') || word.startsWith('if=') ? word.slice(3)
         : word.startsWith('--target-directory=') ? word.slice('--target-directory='.length)
@@ -260,6 +269,25 @@ export function shellPaths(command: string, base: string, platform: NodeJS.Platf
         ? 'read' : 'write';
       if (abs) found.push({ path: abs, access });
     }
+  }
+  return found;
+}
+
+const JVM_COMMANDS = new Set(['java', 'javac', 'javap', 'javadoc', 'jshell', 'jdeps', 'kotlin', 'kotlinc', 'scala', 'scalac', 'groovy', 'groovyc']);
+
+/** Options of the JVM's programs whose value names what is read: libraries, modules, sources, the program itself. */
+const JVM_READ_OPTIONS = new Set(['-cp', '-classpath', '--class-path', '-p', '--module-path', '-sourcepath', '--source-path',
+  '--module-source-path', '-processorpath', '--processor-path', '--processor-module-path', '-jar']);
+
+/**
+ * The paths in each class path of a JVM's line, by the place of its word. A class path is one word with several paths:
+ * `java -cp "/tmp:$CP" Main` asked as "Writes outside the connected folders (/tmp:$CP)", so a thread that nobody
+ * watched waited on a person to start a program of its own (#1111).
+ */
+function classPathsOf(args: string[], platform: NodeJS.Platform): Map<number, string[]> {
+  const found = new Map<number, string[]>();
+  for (let i = 0; i + 1 < args.length; i++) {
+    if (JVM_READ_OPTIONS.has(args[i]!)) found.set(++i, args[i]!.split(platform === 'win32' ? ';' : ':').filter(Boolean));
   }
   return found;
 }
