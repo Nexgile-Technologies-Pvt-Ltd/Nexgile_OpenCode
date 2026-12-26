@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test'
 import type { NotificationItem, SpecApprovals } from '@nexgile/platform-client'
 import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
-import { clientOf, expect, openInbox, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
+import { clientOf, expect, openInbox, openSpec, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
 import { collabStatus, editorContent, editorSpec, openDocument, seedDocument, untilStored, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
@@ -73,8 +73,11 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   const editor = team.people[EDITOR]!.page
   const admin = team.people[ADMIN]!.page
 
-  // E5: the Editor asks the owner from the workflow bar
-  await openDocument(editor, team, target, 'requirements')
+  // E5: the Editor asks the owner from the workflow bar; the spec's own address opens the document that waits
+  await openSpec(editor, team, target.project.key, target.spec.slug)
+  const reads = editor.locator('[data-document-tab="requirements"]')
+  await expect(reads).toHaveAttribute('aria-current', 'page')
+  await expect(editor.locator('[data-editor-ready="true"]')).toBeVisible({ timeout: 30_000 })
   await expect(step(editor, 'requirements')).toHaveAttribute('data-state', 'current')
   await expect(step(editor, 'design')).toHaveAttribute('data-state', 'waiting')
   await expect(step(editor, 'requirements').locator('[data-step-action="approve"]')).toHaveCount(0)
@@ -132,6 +135,8 @@ test('E5 to E8: review asked, approved, read-only within 2 s with the approver n
   await expect(collabStatus(editor)).toHaveAttribute('data-collab-status', 'read-only')
   expect(await modes(editor)).not.toContain('editing')
   await expect(step(editor, 'requirements')).toHaveAttribute('data-state', 'approved')
+  // the document that waits now is the design, but the Editor stays with what they read
+  await expect(reads).toHaveAttribute('aria-current', 'page')
 
   // E8: an Admin opens the approved document and reopens it with a reason
   await openDocument(admin, team, target, 'requirements')
