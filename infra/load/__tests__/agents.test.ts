@@ -9,9 +9,10 @@ import { highestRate } from '../agents/capacity.ts'
 import { serveCompany, type Behaviour, type Books, type Company } from '../agents/company.ts'
 import { compare, wrong, type ToldCase } from '../agents/compare.ts'
 import { giveCases, waiting } from '../agents/drive.ts'
+import { Door } from '../agents/faults/door.ts'
 import { loadFiles, ownDatabase, secondDatabase, type Installation } from '../agents/installation.ts'
 import { gatewayTimes, usageOf, Watch } from '../agents/measure.ts'
-import { programsOf, safetyMetrics } from '../agents/scenario.ts'
+import { databaseOf, programsOf, safetyMetrics } from '../agents/scenario.ts'
 import { A1 } from '../scenarios/A1-agents-day.ts'
 import { A2 } from '../scenarios/A2-agents-week.ts'
 import { A3 } from '../scenarios/A3-agents-rush.ts'
@@ -284,6 +285,38 @@ describe('A1: the plan and the size', () => {
     expect(safetyMetrics({ result, repeated: 2 }, { given: 5, accepted: 3, open: 1 })).toEqual({
       'agents.cases': 3, 'agents.right': 1, 'agents.wrong': 0, 'agents.repeated_calls': 2, 'agents.not_paid': 2, 'agents.open_at_the_end': 1, 'agents.not_taken': 2,
     })
+  })
+
+  it('reads how far away the database is, and how many connections a program may have', () => {
+    expect(databaseOf({})).toEqual({ awayMs: 0, connections: 10 })
+    expect(databaseOf({ AGENTS_LOAD_DATABASE_AWAY_MS: '5', AGENTS_LOAD_DATABASE_CONNECTIONS: '30' })).toEqual({ awayMs: 5, connections: 30 })
+    for (const env of [{ AGENTS_LOAD_DATABASE_AWAY_MS: '-1' }, { AGENTS_LOAD_DATABASE_AWAY_MS: '0.5' }, { AGENTS_LOAD_DATABASE_AWAY_MS: 'far' }, { AGENTS_LOAD_DATABASE_CONNECTIONS: '1' }, { AGENTS_LOAD_DATABASE_CONNECTIONS: 'x' }]) expect(() => databaseOf(env)).toThrow('AGENTS_LOAD_DATABASE_')
+  })
+
+  it('a database that is away answers late, in its order and with every byte, and a connection that it ends is ended', async () => {
+    const big = new Uint8Array(20_000).map((_, at) => at % 251)
+    const server = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data: (socket, asked) => void (asked.toString() === 'end' ? socket.end('last words') : socket.write(asked)) } })
+    const door = await Door.before(`postgres://a@127.0.0.1:${server.port}/x`, { awayMs: 20 })
+    try {
+      const got: Uint8Array[] = []
+      const ended = Promise.withResolvers<void>()
+      const [hostname, port] = door.address.split(':') as [string, string]
+      const client = await Bun.connect({ hostname, port: Number(port), socket: { data: (_, answer) => void got.push(new Uint8Array(answer)), close: () => ended.resolve() } })
+      const bytes = () => Buffer.concat(got)
+      const began = performance.now()
+      client.write('a')
+      while (bytes().length < 1) await Bun.sleep(1)
+      expect(performance.now() - began).toBeGreaterThanOrEqual(19)
+      for (let at = 0; at < 200; at++) client.write(big.subarray(at * 100, (at + 1) * 100))
+      while (bytes().length < 20_001) await Bun.sleep(1)
+      expect(bytes().subarray(1).equals(big.subarray(0, 20_000))).toBe(true)
+      client.write('end')
+      await ended.promise
+      expect(bytes().toString().endsWith('last words')).toBe(true)
+    } finally {
+      await door.close()
+      server.stop(true)
+    }
   })
 
   it('reads how many programs run, and on which processors', () => {

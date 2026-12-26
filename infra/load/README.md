@@ -58,6 +58,8 @@ bun run load:run --scenario A1 --env local --scale 1 --duration 10m
 |---|---|
 | `AGENTS_LOAD_DATABASE_URL` | the login of an administrator of the PostgreSQL; without it `TEST_DATABASE_URL` |
 | `AGENTS_LOAD_SECOND_DATABASE_URL` | for A6: a second PostgreSQL on this machine, a smaller one |
+| `AGENTS_LOAD_DATABASE_AWAY_MS` | how many milliseconds later each answer of the database comes, as from a server in another place (0). The result file says what a question really took: `tripToTheDatabaseMs`. Not for A6 |
+| `AGENTS_LOAD_DATABASE_CONNECTIONS` | the setting `database.connections` of each program (10) |
 | `AGENTS_LOAD_PROGRAMS` | how many programs share the work (1) |
 | `AGENTS_LOAD_PROCESSORS` | on Linux, the processors of each program: `0;1`, or `0,1;2,3` (all) |
 

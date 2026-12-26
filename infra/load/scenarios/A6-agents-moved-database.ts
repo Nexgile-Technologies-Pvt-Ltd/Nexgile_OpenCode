@@ -7,7 +7,7 @@
  */
 import { giveCases, untilQuiet } from '../agents/drive.ts'
 import { secondDatabase } from '../agents/installation.ts'
-import { compared, safetyMetrics, speedBetween, withInstallation } from '../agents/scenario.ts'
+import { compared, databaseOf, safetyMetrics, speedBetween, withInstallation } from '../agents/scenario.ts'
 import type { Scenario } from './types.ts'
 
 const CASES_PER_SECOND = 5
@@ -21,6 +21,7 @@ export const A6: Scenario = {
 
   async run({ scale, durationMs, log }) {
     const second = secondDatabase()
+    if (databaseOf(process.env).awayMs > 0) throw new Error('A6 moves the database, so AGENTS_LOAD_DATABASE_AWAY_MS is not for it.')
     return withInstallation(log, async ({ installation, approver, about }) => {
       const count = Math.round((CASES_PER_SECOND * durationMs) / 1000)
       const load = async (run: string) => {

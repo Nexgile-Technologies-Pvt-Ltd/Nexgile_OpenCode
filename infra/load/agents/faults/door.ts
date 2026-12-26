@@ -1,6 +1,6 @@
 /**
  * A door before PostgreSQL. While it is shut, every connection is cut and no new one comes in: that is what a Runtime sees of a server that
- * starts again, and it needs no rights on the server.
+ * starts again, and it needs no rights on the server. With `awayMs` each answer comes so much later, as from a server in another place.
  */
 import { connect, createServer, type Server, type Socket } from 'node:net'
 
@@ -11,14 +11,15 @@ export class Door {
   private constructor(
     private readonly server: Server,
     readonly address: string,
+    private readonly awayMs: number,
   ) {}
 
-  static async before(databaseUrl: string): Promise<Door> {
+  static async before(databaseUrl: string, { awayMs = 0 }: { awayMs?: number } = {}): Promise<Door> {
     const { hostname, port } = new URL(databaseUrl)
     const made: { door?: Door } = {}
     const server = createServer((socket) => made.door!.enter(socket, () => connect(Number(port || 5432), hostname)))
     await new Promise<void>((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve))
-    return (made.door = new Door(server, `127.0.0.1:${(server.address() as { port: number }).port}`))
+    return (made.door = new Door(server, `127.0.0.1:${(server.address() as { port: number }).port}`, awayMs))
   }
 
   private enter(socket: Socket, further: () => Socket): void {
@@ -33,9 +34,11 @@ export class Door {
       one.on('error', () => {})
       one.on('close', () => {
         this.inside.delete(one)
-        another.destroy()
+        if (one === other && this.awayMs > 0) setTimeout(() => another.destroy(), this.awayMs)
+        else another.destroy()
       })
-      one.pipe(another)
+      if (one === other && this.awayMs > 0) one.on('data', (answer) => void setTimeout(() => another.write(answer), this.awayMs))
+      else one.pipe(another)
     }
   }
 

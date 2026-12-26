@@ -1,10 +1,12 @@
 /** What the scenarios A1 to A6 share (SHP-5): an installation that is taken away again, and the numbers that each of them tells. */
+import { SQL } from 'bun'
 import { metric, Samples } from '../driver/stats.ts'
 import type { ScenarioContext } from '../scenarios/types.ts'
 import type { Behaviour } from './company.ts'
 import { compare, wrong, type Comparison } from './compare.ts'
 import { Approver, giveCases, untilQuiet } from './drive.ts'
-import { Installation, type InstallationOptions } from './installation.ts'
+import { Door } from './faults/door.ts'
+import { Installation, type InstallationOptions, ownDatabase } from './installation.ts'
 import { finishedCases, gatewayCalls, gatewayTimes, toldCases } from './measure.ts'
 
 export const MIB = 2 ** 20
@@ -23,6 +25,33 @@ export function programsOf(env: Record<string, string | undefined>): { programs:
   return { programs, processors }
 }
 
+/**
+ * Where the database is, from the environment. `awayMs`: every answer of it comes so many milliseconds later, as from a server in another zone.
+ * `connections`: the setting `database.connections` of each program.
+ */
+export function databaseOf(env: Record<string, string | undefined>): { awayMs: number; connections: number } {
+  const [awayMs, connections] = [Number(env.AGENTS_LOAD_DATABASE_AWAY_MS || 0), Number(env.AGENTS_LOAD_DATABASE_CONNECTIONS || 10)]
+  if (!Number.isInteger(awayMs) || awayMs < 0 || awayMs > 100) throw new Error('AGENTS_LOAD_DATABASE_AWAY_MS is a number of whole milliseconds, up to 100')
+  if (!Number.isInteger(connections) || connections < 2 || connections > 100) throw new Error('AGENTS_LOAD_DATABASE_CONNECTIONS is a number from 2 to 100')
+  return { awayMs, connections }
+}
+
+/** Milliseconds from a question to its answer, for the smallest question there is: the median of 50. */
+async function tripMs(url: string): Promise<number> {
+  const sql = new SQL(url, { max: 1 })
+  try {
+    const times: number[] = []
+    for (let i = 0; i < 50; i++) {
+      const began = performance.now()
+      await sql`select 1`
+      times.push(performance.now() - began)
+    }
+    return Math.round(times.sort((a, b) => a - b)[25]! * 100) / 100
+  } finally {
+    await sql.close()
+  }
+}
+
 export interface Ready {
   installation: Installation
   approver: Approver
@@ -33,8 +62,13 @@ export interface Ready {
 /** Opens an installation, gives it the first cases, which are not measured, and takes it away when `work` is over. */
 export async function withInstallation<T>(log: ScenarioContext['log'], work: (ready: Ready) => Promise<T>, options: InstallationOptions = {}): Promise<T> {
   const size = programsOf(process.env)
+  const { awayMs, connections } = databaseOf(process.env)
   const company = { ...COMPANY, ...options.company }
-  const installation = await Installation.open({ ...size, ...options, company, log })
+  const door = awayMs > 0 ? await Door.before(ownDatabase(), { awayMs }) : null
+  const installation = await Installation.open({ ...size, connections, ...(door && { databaseAt: door.address }), ...options, company, log }).catch(async (err: unknown) => {
+    await door?.close()
+    throw err
+  })
   const approver = new Approver(installation, APPROVER_WAITS_MS)
   try {
     const [version] = await installation.owner<Array<{ server_version: string }>>`show server_version`
@@ -46,13 +80,14 @@ export async function withInstallation<T>(log: ScenarioContext['log'], work: (re
       installation,
       approver,
       about: {
-        limits: { gatewayP95Ms: 100, programs: installation.programs.length, processorsOfEachProgram: size.processors.join('; ') || 'all', databaseConnectionsOfEachProgram: 10 },
-        environment: { installation: 'its own, on this machine', postgres: version!.server_version, company, approverWaitsMs: APPROVER_WAITS_MS },
+        limits: { gatewayP95Ms: 100, programs: installation.programs.length, processorsOfEachProgram: size.processors.join('; ') || 'all', databaseConnectionsOfEachProgram: connections },
+        environment: { installation: 'its own, on this machine', postgres: version!.server_version, tripToTheDatabaseMs: await tripMs(door ? Object.assign(new URL(ownDatabase()), { host: door.address }).href : ownDatabase()), company, approverWaitsMs: APPROVER_WAITS_MS },
       },
     })
   } finally {
     await approver.stop()
     await installation.close()
+    await door?.close()
   }
 }
 
