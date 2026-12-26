@@ -312,17 +312,19 @@ export function getAlwaysAskMatch(toolName: string, input: Record<string, unknow
       // Where the line runs, then each folder it changes to: `cd /tmp && rm -rf old` deletes /tmp/old, not the
       // project's `old`, and `cd .git/hooks && cp x pre-commit` writes a hook
       const start = ctx.workingDirectory ?? ctx.workspaceRootPath ?? process.cwd();
-      const targets: string[] = [];
+      const named = new Set<string>();
       let deletes = false;
       let folder = start;
       for (const cmd of commands) {
         const words: string[] = [];
         if (deletionInCommand(cmd, words)) deletes = true;
         // `rm "$tmp"`: only the shell knows where that is, so the word stays as written instead of naming a file of the folder
-        targets.push(...words.map(word => (STARTS_WITH_A_VALUE.test(word) ? null : shellWordToAbsolute(word, { ...ctx, workingDirectory: folder })) ?? word));
+        for (const word of words) named.add((STARTS_WITH_A_VALUE.test(word) ? null : shellWordToAbsolute(word, { ...ctx, workingDirectory: folder })) ?? word);
         folder = changedFolder(cmd, folder) ?? folder;
       }
       if (deletes) {
+        // A line that deletes the same file before and after its work names it once
+        const targets = [...named];
         return {
           kind: 'deletion',
           description: targets.length > 0 ? `Permanently deletes ${describeTargets(targets)}` : 'Permanently deletes files',

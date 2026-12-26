@@ -21,6 +21,7 @@ import type {
 import type { AssistantMessage, AssistantMessageEvent } from '@earendil-works/pi-ai';
 import { isContextOverflow, isRetryableAssistantError } from '@earendil-works/pi-ai';
 import { BaseEventAdapter } from '../base-event-adapter.ts';
+import { ModelPulse } from '../model-pulse.ts';
 import { PI_TOOL_NAME_MAP } from './constants.ts';
 import { checklistInputAsTodoWrite } from '../../core/todo-checklist.ts';
 import { METADATA_FIELD_NAMES, toolMetadataStore } from '../../../interceptor-common.ts';
@@ -117,6 +118,8 @@ export class PiEventAdapter extends BaseEventAdapter {
    * silent finished turn (DeepSeek, 23 Nov 2026: a flowchart request ended in 7 s with nothing).
    */
   private turnShowedSomething = false;
+  /** What the model sends that the chat cannot show yet. */
+  private readonly pulse = new ModelPulse();
   /** The turn's last assistant message was stopped (the person's Stop, a handoff): not empty. */
   private turnAborted = false;
   /** The turn's last assistant message ended at the output limit: what it says (nothing, when thinking used it up) is not whole. */
@@ -428,6 +431,7 @@ export class PiEventAdapter extends BaseEventAdapter {
     this.turnCostUsd = 0;
     this.turnBilled = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     this.turnShowedSomething = false;
+    this.pulse.reset();
     this.turnAborted = false;
     this.turnCutOff = false;
     // A new Craft turn can only start once the previous queue completed (or
@@ -441,7 +445,7 @@ export class PiEventAdapter extends BaseEventAdapter {
    */
   *adaptEvent(event: PiEvent): Generator<CraftAgentEvent> {
     for (const out of this.adaptEventInner(event)) {
-      if (SHOWN_EVENT_TYPES.has(out.type)) this.turnShowedSomething = true;
+      if (SHOWN_EVENT_TYPES.has(out.type) && !(out.type === 'status' && out.statusType === 'model_at_work')) this.turnShowedSomething = true;
       yield out;
     }
   }
@@ -599,7 +603,14 @@ export class PiEventAdapter extends BaseEventAdapter {
       case 'message_update': {
         // Pi SDK emits message_update only for assistant messages (streaming deltas)
         const amEvent: AssistantMessageEvent = event.assistantMessageEvent;
+        const hiddenWork = amEvent.type === 'toolcall_delta' ? 'writing' : amEvent.type === 'thinking_delta' ? 'thinking' : undefined;
+        if (hiddenWork) {
+          const atWork = this.pulse.piece(hiddenWork);
+          if (atWork) yield atWork;
+        }
         if (amEvent.type === 'text_delta' && amEvent.delta) {
+          const over = this.pulse.end();
+          if (over) yield over;
           this.hasStreamedDeltas = true;
           if (!this.messageSubTurnId) {
             this.messageSubTurnId = this.nextSubTurnId('m');
@@ -622,6 +633,8 @@ export class PiEventAdapter extends BaseEventAdapter {
         // event to the Craft assistant message created here (#782).
         const sdkMessageId = (event as { sdkMessageId?: string }).sdkMessageId ?? msg?.id;
         if (msg?.role !== 'assistant') break;
+        const over = this.pulse.end();
+        if (over) yield over;
         if (msg.stopReason === 'aborted') this.turnAborted = true;
         this.turnCutOff = msg.stopReason === 'length';
 

@@ -24,3 +24,15 @@ describe('a message that waits for its tool servers (#1113)', () => {
     expect(processEvent(state(compacting), waiting('')).state.session.currentStatus).toEqual(compacting)
   })
 })
+
+describe('a model that thinks or writes a long step', () => {
+  const atWork = (message: string) => ({ type: 'status', sessionId: 's1', message, statusType: 'model_at_work' }) as const
+
+  it('is a status with its time, never a row of the chat, and ends without a trace', () => {
+    const during = processEvent(state(), atWork('writing')).state
+    expect(during.session.currentStatus).toMatchObject({ message: 'writing', statusType: 'model_at_work' })
+    expect(during.session.currentStatus?.at).toBeGreaterThan(0)
+    expect(during.session.messages).toHaveLength(1)
+    expect(processEvent(during, atWork('')).state.session.currentStatus).toBeUndefined()
+  })
+})

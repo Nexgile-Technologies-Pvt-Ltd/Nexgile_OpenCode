@@ -1,7 +1,9 @@
 import * as React from "react"
+import type { TFunction } from "i18next"
 import { useTranslation } from "react-i18next"
 import { motion } from "motion/react"
 import { CircleAlert } from "lucide-react"
+import type { Session } from "@nexgile/protocol/dto"
 import { StarSpinner, type AssistantTurn } from "@nexgile/ui"
 import { TWEEN } from "@nexgile/ui/motion"
 import { withEllipsis } from "@nexgile/shared/sessions/spinner-verbs"
@@ -36,6 +38,21 @@ export function turnProgress(turn: Pick<AssistantTurn, 'activities' | 'response'
   return [turn.activities.length, finished, written, turn.response?.text.length ?? 0].join(':')
 }
 
+/** The parts of the live line that come from the chat's status and its last turn. */
+export function statusParts(
+  status: Session['currentStatus'],
+  lastTurn: Pick<AssistantTurn, 'activities' | 'response'> | undefined,
+  t: TFunction,
+): Pick<ProcessingIndicatorProps, 'statusMessage' | 'modelWork' | 'progress'> {
+  const progress = lastTurn ? turnProgress(lastTurn) : undefined
+  if (status?.statusType === 'waiting_for_tools') return { statusMessage: t('chat.processing.startingTools', { names: status.message }), progress }
+  if (status?.statusType !== 'model_at_work') return { statusMessage: status?.message, progress }
+  return {
+    modelWork: status.message === 'writing' ? t('chat.processing.writing') : t('chat.processing.thinking'),
+    progress: `${progress ?? ''}@${status.at ?? 0}`,
+  }
+}
+
 /** What the run is waiting on from the person: an approval card, or a question / form */
 export type ProcessingWaitingFor = 'approval' | 'input'
 
@@ -44,6 +61,8 @@ interface ProcessingIndicatorProps {
   startTime?: number
   /** Explicit status from the agent (e.g., "Compacting...") */
   statusMessage?: string
+  /** What the model does that the chat cannot show yet: it thinks, or writes a long tool call */
+  modelWork?: string
   /** What the agent is doing now ("Reading math.js", a command's description) */
   activityLabel?: string
   /** The to-do in progress, by its active form ("Running the tests"): the work between steps */
@@ -51,7 +70,8 @@ interface ProcessingIndicatorProps {
   /** The run is blocked on the person: shown instead of what it is doing */
   waitingFor?: ProcessingWaitingFor
   /**
-   * Changes whenever something of the turn reaches the chat (a step, its result, a piece of the answer). Undefined
+   * Changes whenever something of the turn reaches the chat (a step, its result, a piece of the answer) or the model
+   * is heard to be at work. Undefined
    * while nothing has come since the person's message.
    */
   progress?: string
@@ -67,12 +87,12 @@ interface ProcessingIndicatorProps {
  * (compacting), the step running now ("Editing math.test.js"), the to-do in progress by its active
  * form ("Running the tests…"), else one of the working words ("Cogitating…", "Noodling…"), a new
  * random one every few seconds while it works (Settings → Appearance → Working words adds to the
- * list or replaces it). When nothing has come from the model for a minute it says that, and what the
+ * list or replaces it). A model that thinks or writes one step for long is said to do so. When nothing has come from the model for a minute it says that, and what the
  * person can do. In the app's amber (info) colour it says instead that
  * the run waits for an approval or an answer, so no word sits there while a card waits. It is the
  * turn's only live indicator: the work log box holds no "Thinking…" row of its own.
  */
-export function ProcessingIndicator({ startTime, statusMessage, activityLabel, activeTodo, waitingFor, progress }: ProcessingIndicatorProps) {
+export function ProcessingIndicator({ startTime, statusMessage, modelWork, activityLabel, activeTodo, waitingFor, progress }: ProcessingIndicatorProps) {
   const { t } = useTranslation()
   const [elapsed, setElapsed] = React.useState(0)
 
@@ -128,6 +148,7 @@ export function ProcessingIndicator({ startTime, statusMessage, activityLabel, a
   const displayMessage = statusMessage
     || activityLabel
     || (quiet ? t('chat.processing.noReplyYet') : '')
+    || modelWork
     || (activeTodo?.trim() ? withEllipsis(activeTodo) : '')
     || (verb ? withEllipsis(verb) : t('chat.processing.thinking'))
 

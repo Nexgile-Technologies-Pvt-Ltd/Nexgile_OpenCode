@@ -89,6 +89,11 @@ describe('getAlwaysAskMatch: permanent deletion', () => {
     expect(targets('cd && rm f.txt')).toEqual([join(homedir(), 'f.txt')]);
   });
 
+  it('names a file once that the line deletes before and after its work', () => {
+    const match = getAlwaysAskMatch('Bash', { command: 'rm -f out/a.md && npm test; rm -f out/a.md; cd out && rm a.md' }, ctx());
+    expect(match?.description).toBe(`Permanently deletes ${join(project, 'out/a.md')}`);
+  });
+
   // `tmp=$(mktemp); …; rm "$tmp"` said "Permanently deletes <the project>/$tmp"
   it('leaves a path that begins with a variable as it is written', () => {
     const match = (command: string) => getAlwaysAskMatch('Bash', { command }, ctx());

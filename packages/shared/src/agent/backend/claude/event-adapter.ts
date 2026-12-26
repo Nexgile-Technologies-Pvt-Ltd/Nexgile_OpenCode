@@ -18,6 +18,7 @@ import type { AgentEvent, ContextUsageSnapshot } from '@nexgile/core/types';
 import { contextAfterCompaction, contextFromClaude } from '../../context-usage.ts';
 import { createAgentError, type AgentError } from '../../errors.ts';
 import { BaseEventAdapter } from '../base-event-adapter.ts';
+import { ModelPulse } from '../model-pulse.ts';
 import { ToolIndex, extractToolStarts, extractToolResults, isParentTaskTool, type ContentBlock, type ToolResultBlock, type ToolUseBlock } from '../../tool-matching.ts';
 import { classifyClaudeTaskNotification, classifyClaudeTaskProgress } from './task-notification.ts';
 import { promptSuggestionEvent } from './prompt-suggestion.ts';
@@ -89,6 +90,8 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
   private pendingTextTurnId: string | undefined;
   /** The session agent's last API message ended with stop_reason "refusal" (until the next one starts). */
   private refusalStopped = false;
+  /** The session agent's thoughts, which the chat does not show. Its tool calls are rows from their first word. */
+  private readonly pulse = new ModelPulse();
   private manualCompactionRequested = false;
   private manualCompactionBoundarySeen = false;
   /** THR-09: an `api_retry` was announced; the retried request's first message ends it. */
@@ -135,6 +138,7 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
     this.pendingText = null;
     this.pendingTextTurnId = undefined;
     this.refusalStopped = false;
+    this.pulse.reset();
     this.lastAssistantUsage = null;
     this.manualCompactionRequested = false;
     this.manualCompactionBoundarySeen = false;
@@ -447,6 +451,13 @@ export class ClaudeEventAdapter extends BaseEventAdapter {
         });
         this.pendingText = null;
       }
+    }
+
+    if (isSessionAgent && (event.type === 'content_block_delta' || event.type === 'content_block_start' || event.type === 'message_delta')) {
+      const thinks = event.type === 'content_block_delta' && event.delta.type === 'thinking_delta';
+      const isThought = thinks || event.delta?.type === 'signature_delta' || event.content_block?.type === 'thinking';
+      const atWork = thinks ? this.pulse.piece('thinking') : isThought ? undefined : this.pulse.end();
+      if (atWork) events.push(atWork);
     }
 
     if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {

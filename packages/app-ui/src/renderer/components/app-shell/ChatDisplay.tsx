@@ -102,7 +102,7 @@ import { HookConfirmCard } from "./chat-display/HookConfirmCard"
 import { SkillProposalCard } from "./chat-display/SkillProposalCard"
 import { MemoizedMessageBubble } from "./chat-display/MessageBubble"
 import { useResponseReactions, useToggleSessionReaction } from "@/components/reactions/use-session-reactions"
-import { ProcessingIndicator, turnProgress } from "./chat-display/ProcessingIndicator"
+import { ProcessingIndicator, statusParts } from "./chat-display/ProcessingIndicator"
 import { EndFollow } from "./chat-display/end-follow"
 import { findPlaces, matchAfterStep, NO_MATCH, splitPlaces, type SearchMatch } from "./chat-display/search-matches"
 import { ScrollOnMount } from "./chat-display/ScrollOnMount"
@@ -2212,13 +2212,10 @@ export const ChatDisplay = React.forwardRef<ChatDisplayHandle, ChatDisplayProps>
                   return (
                     <ProcessingIndicator
                       startTime={lastUserMsg?.timestamp}
-                      statusMessage={session.currentStatus?.statusType === 'waiting_for_tools'
-                        ? t('chat.processing.startingTools', { names: session.currentStatus.message })
-                        : session.currentStatus?.message}
+                      {...statusParts(session.currentStatus, lastTurn?.type === 'assistant' ? lastTurn : undefined, t)}
                       activityLabel={running ? describeActivityNow(running) : undefined}
                       activeTodo={activeTodo}
                       waitingFor={waitingFor}
-                      progress={lastTurn?.type === 'assistant' ? turnProgress(lastTurn) : undefined}
                     />
                   )
                 })()}

@@ -265,10 +265,12 @@ export function handleStatus(
 ): ProcessResult {
   const { session, streaming } = state
 
-  // What the message waits for before the model is asked: a line while it lasts, never a row of the chat
-  if (event.statusType === 'waiting_for_tools') {
-    if (!event.message && session.currentStatus?.statusType !== 'waiting_for_tools') return { state, effects: [] }
-    const currentStatus = event.message ? { message: event.message, statusType: event.statusType } : undefined
+  // What the message waits for before the model is asked, and what the model does that cannot be shown yet: a line
+  // while it lasts, never a row of the chat
+  if (event.statusType === 'waiting_for_tools' || event.statusType === 'model_at_work') {
+    if (!event.message && session.currentStatus?.statusType !== event.statusType) return { state, effects: [] }
+    const said = event.statusType === 'model_at_work' ? { at: Date.now() } : {}
+    const currentStatus = event.message ? { message: event.message, statusType: event.statusType, ...said } : undefined
     return { state: { session: { ...session, currentStatus }, streaming }, effects: [] }
   }
 

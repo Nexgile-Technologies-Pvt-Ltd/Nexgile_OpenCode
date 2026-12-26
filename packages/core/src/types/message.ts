@@ -884,7 +884,8 @@ export type AgentEvent =
   | { type: 'model_refusal'; message: string; fallbackModel?: string }
   | { type: 'retry'; phase: 'backoff'; message: string }
   | { type: 'retry'; phase: 'active' | 'end' }
-  | { type: 'status'; message: string }
+  /** `model_at_work`: the model sends what the chat cannot show yet (`thinking` or `writing`); an empty message ends it */
+  | { type: 'status'; message: string; statusType?: 'model_at_work' }
   /** `goal`: a `/goal` line (set, verdict, paused, cleared), saved with the chat at this level */
   /**
    * `hookLevel`: a message from hooks.json hooks (a broken hook's warning, a hook's refusal of

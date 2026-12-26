@@ -1682,6 +1682,7 @@
   "chat.processing.whizzing": "Whizzing...",
   "chat.processing.working": "Working...",
   "chat.processing.workingOnIt": "Working on it...",
+  "chat.processing.writing": "Writing the next step. A long file takes a while…",
   "chat.processing.zipping": "Zipping...",
   "chat.processing.zooming": "Zooming...",
   "chat.promptCommand.noFolder": "This chat has no working folder, so /{{command}} has nothing to work on. Choose a folder with the folder button under the message box, then run /{{command}} again.",

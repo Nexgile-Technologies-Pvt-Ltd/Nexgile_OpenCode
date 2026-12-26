@@ -507,7 +507,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         type: 'status',
         sessionId,
         message: event.message,
-        statusType: event.message.includes('Compacting') ? 'compacting' : undefined
+        statusType: event.statusType ?? (event.message.includes('Compacting') ? 'compacting' : undefined)
       }, workspaceId)
       break
 
