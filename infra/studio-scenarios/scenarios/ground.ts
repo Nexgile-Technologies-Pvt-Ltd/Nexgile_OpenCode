@@ -6,7 +6,7 @@ import { must, same, short, type Kind, type Priority, type Scenario } from '../s
 import { API, codeOf, owner, stranger, viewer } from '../people.ts'
 import { packageOf, readFile, withDocuments, type Text } from '../shelf.ts'
 import { at, project, ROOT, save, type TextFile } from '../studio.ts'
-import { ending, needsModel, outputOf, tryIt, valueOf, type Seen } from '../tries.ts'
+import { ending, needsModel, outputOf, toolsOf, tryIt, valueOf, type Seen } from '../tries.ts'
 
 const row = (id: string, kind: Kind, priority: Priority, title: string, steps: string, expected: string, run: () => Promise<string>, needs?: Scenario['needs']): Scenario => ({ id, area: 'ground', kind, priority, title, steps, expected, run, ...(needs && { needs }) })
 const file = (name: string) => new Uint8Array(readFileSync(join(ROOT, 'apps/platform-api/src/knowledge/__tests__/fixtures', name)))
@@ -137,7 +137,7 @@ const saidOf = (seen: Seen): Said => {
   return (outputOf(seen).answer ?? outputOf(seen)) as Said
 }
 /** What the searches of a try gave. */
-const searchesOf = (seen: Seen): string => JSON.stringify([...seen.steps.values()].filter(({ key }) => /search/i.test(key)).map(({ input, output }) => [valueOf(input), valueOf(output)]))
+const searchesOf = (seen: Seen): string => JSON.stringify(toolsOf(seen, /search/).map(({ input, output }) => [input, output]))
 
 const RETURNS: Text = { title: 'Returns policy', text: '# Returns policy\n\n## Time\n\nA customer can send an article back within 45 days after it arrived. For lamps the time is 21 days.\n\n## Costs\n\nWe pay the parcel when the article is broken. In all other cases the customer pays 4.90 euros.\n\n## Not possible\n\nLight bulbs that were used are not taken back.\n' }
 const PRICES: Text = { title: 'Price list 2026', text: '# Price list 2026\n\n| Article | Price | Weight |\n| --- | --- | --- |\n| Lamp Aurora | 129.00 EUR | 2.4 kg |\n| Lamp Borealis | 189.00 EUR | 3.1 kg |\n| Shade, linen | 24.50 EUR | 0.3 kg |\n' }
@@ -149,6 +149,7 @@ const real = (id: string, priority: Priority, title: string, documents: readonly
   row(id, kind, priority, title, `DeepSeek (${model}) answers as an agent with ${documents.length === 1 ? 'one document' : `${documents.length} documents`}: "${short(question, 160)}"`, expected, async () => {
     const seen = await ask(documents, question, model)
     const said = saidOf(seen), all = JSON.stringify(said)
+    must(searchesOf(seen) !== '[]', `it answered without a search: ${all}`)
     if (wanted.known !== undefined) same(said.known, wanted.known, all)
     if (wanted.answer) must(wanted.answer.test(said.answer), `another answer: ${all}`)
     if (wanted.source) must(wanted.source.test(said.source ?? ''), `another source: ${all}`)
@@ -194,7 +195,7 @@ const rules: Scenario[] = [
   row('GND-302', 'Security', 'P0', 'Without a policy the search is refused', 'The agent has the tool, and the policy that allows it is taken out.', 'The package has an error, or the read is refused. No text of a document gets to the model.', async () => {
     const without = withDocuments(desk(), SHELF).filter(({ path }) => !path.startsWith('policies/') && path !== 'policies.yaml')
     const seen = await tryIt(without, { area: 'try-out', start: { kind: 'agent', id: 'desk' }, models: ['flash'], input: { question: 'What does the lamp Borealis cost?' } })
-    must(!JSON.stringify([...seen.steps.values()].map(({ output }) => valueOf(output))).includes('189'), `a document got out: ${ending(seen)}`)
+    must(!JSON.stringify([...[...seen.steps.values()].map(({ output }) => valueOf(output)), ...toolsOf(seen, /./)]).includes('189'), `a document got out: ${ending(seen)}`)
     return ending(seen)
   }, needsModel),
   row('GND-303', 'Negative', 'P0', 'A document cannot decide', 'Change the search from "explain" to "decide".', 'The check of the package says that documents cannot decide.', async () => {

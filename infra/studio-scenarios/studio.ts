@@ -32,7 +32,12 @@ export async function project(files: TextFile[] = [], title = `Scenario ${proces
 }
 export const cleanLater = (id: string) => void made.push(id)
 
+const closing: Array<() => Promise<unknown>> = []
+/** What a helper has to close when the last scenario is over. */
+export const atTheEnd = (close: () => Promise<unknown>) => void closing.push(close)
+
 export async function cleanUp(): Promise<void> {
+  await Promise.all(closing.splice(0).map(close => close().catch(() => {})))
   const by = await owner()
   const base = await studio(by)
   await Promise.all(made.splice(0).map(id => by.ask(`${base}/projects/${id}`, { method: 'DELETE' }).catch(() => {})))

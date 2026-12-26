@@ -30,8 +30,20 @@ export function withDocuments(files: readonly TextFile[], documents: readonly Te
       now = run(now, letAsk(t, now, model, 'search', model.agents[id]!, '2026-01-01'))
     }
   }
-  // the yes that a person gives in the business map
-  return textsOf(now).map((one) => (one.path.startsWith('ontology/reads/search-documents') ? { ...one, content: one.content.replace('state: draft', 'state: approved') } : one))
+  return approved(now)
+}
+/** The yes that a person gives in the business map. */
+const approved = (files: PackageFiles): TextFile[] =>
+  textsOf(files).map((one) => (/^ontology\/reads\/(search-documents|look-up-facts)/.test(one.path) ? { ...one, content: one.content.replace('state: draft', 'state: approved') } : one))
+
+/** Each agent may also look up the facts out of the documents. */
+export function withFacts(files: readonly TextFile[]): TextFile[] {
+  let now = packageOf(files)
+  for (const id of Object.keys(readPackage(now).package.model.agents)) {
+    const { model } = readPackage(now).package
+    now = run(now, letAsk(i18n.t, now, model, 'facts', model.agents[id]!, '2026-01-01'))
+  }
+  return approved(now)
 }
 
 export const readFile = async (projectId: string, name: string, type: string, raw: string | Uint8Array, who?: Person, server = ''): Promise<Answer<StudioReadDocument & { error?: { code: string; details?: { reason?: string } } }>> =>
