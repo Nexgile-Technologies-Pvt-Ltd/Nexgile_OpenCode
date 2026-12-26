@@ -7,6 +7,7 @@ import {
   drawnEdges,
   nodeFill,
   whiteboardBounds,
+  whiteboardTextInset,
   WHITEBOARD_PALETTES,
   type WhiteboardContent,
   type WhiteboardNode,
@@ -26,8 +27,8 @@ function textBlock(node: WhiteboardNode, palette: WhiteboardPalette, font: strin
   const size = frame ? 16 : node.kind === 'text' ? 18 : 15
   const box = frame ? { x: node.x, y: node.y, w: node.w, h: 32 } : { x: node.x, y: node.y, w: node.w, h: node.h }
   const align = node.kind === 'shape' ? 'center' : 'left'
-  const valign = node.kind === 'shape' ? 'center' : 'flex-start'
-  return `<foreignObject x="${n(box.x)}" y="${n(box.y)}" width="${n(Math.max(box.w, 1))}" height="${n(Math.max(box.h, 1))}"><div xmlns="http://www.w3.org/1999/xhtml" style="box-sizing:border-box;width:100%;height:100%;padding:${pad}px;display:flex;align-items:${valign};justify-content:${align === 'center' ? 'center' : 'flex-start'};text-align:${align};font-family:${font};font-size:${size}px;font-weight:${frame ? 600 : 400};line-height:1.3;color:${palette.text};overflow:hidden;overflow-wrap:anywhere;white-space:pre-wrap">${escapeXml(node.text)}</div></foreignObject>`
+  const valign = node.kind === 'shape' ? 'safe center' : 'flex-start'
+  return `<foreignObject x="${n(box.x)}" y="${n(box.y)}" width="${n(Math.max(box.w, 1))}" height="${n(Math.max(box.h, 1))}"><div xmlns="http://www.w3.org/1999/xhtml" style="box-sizing:border-box;width:100%;height:100%;padding:${pad}px ${n(frame ? pad : whiteboardTextInset(node))}px;display:flex;align-items:${valign};justify-content:${align === 'center' ? 'center' : 'flex-start'};text-align:${align};font-family:${font};font-size:${size}px;font-weight:${frame ? 600 : 400};line-height:1.3;color:${palette.text};overflow:hidden;overflow-wrap:anywhere;white-space:pre-wrap">${escapeXml(node.text)}</div></foreignObject>`
 }
 
 /** The whole board as SVG, sized to its content plus `padding`. */

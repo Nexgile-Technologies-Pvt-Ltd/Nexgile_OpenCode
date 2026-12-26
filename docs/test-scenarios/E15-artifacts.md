@@ -1422,6 +1422,8 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 283.8 | Corner: sticky colours come from the artifact tokens and keep text contrast at 4.5:1 in light and dark. | ✅ `tool-edits.test.ts` › whiteboard palette (ART-12 tokens); `no-raw-colours.test.ts` |
 | 283.9 | Corner: a system with labelled calls (eleven services). An arrow runs behind no other box, where it would look like an arrow of that box; the labels of arrows that leave one box together stand on the part of the line that is their own, over no box and no other label; a text is never cut off at its default height. | ✅ `whiteboard.test.ts` › go around the boxes between; a laid out system keeps every line off the other boxes and every label readable; a text is never lower than its words; the largest board is drawn while a node is dragged |
 | 283.10 | In a browser: move a node and reload the page within ten seconds: it stays where it was put (#1789). | ✅ `packages/ui/src/components/artifacts/renderers/__tests__/use-save-on-leave.test.ts` |
+| 283.11 | A shape or a sticky whose words need more than the size of its kind is as high as its words, also after a person or the agent changed the text; one that somebody made smaller starts at its first line; words stay inside an ellipse and a diamond (#1791). | ✅ `whiteboard.test.ts` › a sticky and a shape have room for their words; `whiteboard-svg.test.ts` |
+| 283.12 | A connector between two boxes with a third one between them on the same line goes over or under it (#1791). | ✅ `whiteboard.test.ts` › go over or under a box |
 
 **Tests that name this issue**
 

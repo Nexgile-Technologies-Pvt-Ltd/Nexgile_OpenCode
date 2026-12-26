@@ -25,6 +25,8 @@ import {
   initialWhiteboardView,
   drawnEdges,
   whiteboardBounds,
+  whiteboardTextInset,
+  withRoomForWords,
   WHITEBOARD_COLORS,
   WHITEBOARD_DEFAULT_SIZE,
   WHITEBOARD_FIT_MAX_SCALE,
@@ -225,7 +227,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
   }
 
   const setText = (id: string, text: string) => {
-    change({ ...content, nodes: content.nodes.map((n) => (n.id === id ? { ...n, text } : n)) })
+    change({ ...content, nodes: content.nodes.map((n) => (n.id === id ? withRoomForWords({ ...n, text }) : n)) })
   }
 
   const nudge = (dx: number, dy: number) => {
@@ -465,8 +467,9 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
           <div
             className={cn(
               'pointer-events-none h-full w-full overflow-hidden whitespace-pre-wrap [overflow-wrap:anywhere] leading-snug',
-              frame ? 'px-3 py-2 text-[1rem] font-semibold' : node.kind === 'shape' ? 'flex items-center justify-center p-2.5 text-center text-[0.9375rem]' : node.kind === 'text' ? 'p-2.5 text-[1.125rem]' : 'p-2.5 text-[0.9375rem]',
+              frame ? 'px-3 py-2 text-[1rem] font-semibold' : node.kind === 'shape' ? 'flex [align-items:safe_center] justify-center py-2.5 text-center text-[0.9375rem]' : node.kind === 'text' ? 'p-2.5 text-[1.125rem]' : 'p-2.5 text-[0.9375rem]',
             )}
+            style={node.kind === 'shape' ? { paddingInline: whiteboardTextInset(node) } : undefined}
           >
             {node.text}
           </div>

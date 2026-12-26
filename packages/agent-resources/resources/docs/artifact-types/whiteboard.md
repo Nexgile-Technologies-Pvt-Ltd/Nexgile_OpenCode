@@ -20,7 +20,7 @@ Whiteboard JSON. Write it either as `items` (below) or as `nodes` and `edges` (t
 
 - `tone` picks the sticky's colour: `good` (green), `problem` (pink), `idea` (yellow), `risk` (orange), `question` (blue), `action` (purple), `neutral` (grey). `color` names one directly: `yellow`, `orange`, `pink`, `purple`, `blue`, `teal`, `green`, `gray`.
 - A shape may have `shape`: `rect`, `roundRect`, `ellipse` or `diamond`.
-- **Leave positions out.** When a node has no `x` and `y`, the app lays the whole board out so nothing overlaps: connected nodes left to right (`layout` `flow`, `columns`, `grid`), or top down (`tree`); frames are sized around their stickies. Give `x`, `y`, `w`, `h` only when the position carries meaning.
+- **Leave positions out.** When a node has no `x` and `y`, the app lays the whole board out so nothing overlaps: connected nodes left to right (`layout` `flow`, `columns`, `grid`), or top down (`tree`); frames are sized around their stickies. Give `x`, `y`, `w`, `h` only when the position carries meaning. A sticky or a shape without `h` is as high as its words.
 
 The app stores the board as `nodes` (each with `id`, `kind`, `x`, `y`, `w`, `h`, `text`, and `color`, `shape`, `frame` when set) and `edges` (`id`, `from`, `to`, `label`). `read_artifact` shows every node and edge with its id and place.
 
