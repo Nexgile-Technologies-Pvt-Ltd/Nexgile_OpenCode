@@ -313,6 +313,8 @@ interface Pick {
 const COMPOSER_WIDTH = 330
 const COMPOSER_HEIGHT = 160
 const PIN = '[data-testid="artifact-comment-pin"]'
+/** The deck's rows of small slides and the sheet's tabs: they show another part, and are no part themselves. */
+const PART_NAV = '[data-part-nav]'
 
 /** A point in the content's own pixels (scrolled parts included). */
 function contentPoint(root: HTMLElement, clientX: number, clientY: number): { x: number; y: number } {
@@ -361,7 +363,7 @@ function tellFrames(root: HTMLElement | null, message: Record<string, unknown>):
 function pickableAt(root: HTMLElement, target: EventTarget | null): Element | null {
   const node = target as Node | null
   const element = node && node.nodeType === 1 ? (node as Element) : node?.parentElement ?? null
-  if (!element || element === root || !root.contains(element) || element.closest(PIN)) return null
+  if (!element || element === root || !root.contains(element) || element.closest(PIN) || element.closest(PART_NAV)) return null
   return element
 }
 
@@ -386,7 +388,8 @@ function elementTarget(element: Element, root: HTMLElement): { selector: string;
 /**
  * Comment mode, as the Nexgile Coding Agent's (AR-9): the part under the pointer is boxed in teal, a
  * click picks it (the card says `<p> “its words”`), a drag picks an area ("A region, 300 × 120"),
- * and the creation's own clicks do nothing meanwhile. A page or an app is drawn in its own frame, so
+ * and the creation's own clicks do nothing meanwhile, except those that show another slide or another
+ * tab of a sheet: a review goes through all of them. A page or an app is drawn in its own frame, so
  * there its pick script does the pointing (`{ mode: 'comment' }`); anything else is drawn here. The
  * card stands beside what was picked, which stays boxed until the card closes.
  */
@@ -522,7 +525,13 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
     const elementAt = (e: PointerEvent) => pictureAt(root, e.clientX, e.clientY) ?? pickableAt(root, e.target)
 
     const swallow = (e: Event) => {
-      if ((e.target as Element | null)?.closest?.(PIN)) return
+      const target = e.target as Element | null
+      if (target?.closest?.(PIN)) return
+      if (target?.closest?.(PART_NAV)) {
+        // The card goes with the part it stood beside; the words typed in it stay for the next pick
+        if (e.type === 'click') setPick(null)
+        return
+      }
       e.preventDefault()
       e.stopPropagation()
     }
@@ -568,7 +577,8 @@ export function ArtifactCommentCapture({ workspaceId, artifact, version, content
       })
     }
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || (e.target as Element | null)?.closest?.(PIN)) return
+      const target = e.target as Element | null
+      if (e.button !== 0 || target?.closest?.(PIN) || target?.closest?.(PART_NAV)) return
       e.preventDefault()
       e.stopPropagation()
       window.getSelection()?.removeAllRanges()

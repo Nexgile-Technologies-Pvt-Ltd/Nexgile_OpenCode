@@ -742,7 +742,7 @@ export function SheetGrid({
         </div>
       </div>
 
-      <div role="tablist" aria-label={t('sheet.sheets')} className="flex h-8 shrink-0 items-center gap-0.5 border-t border-subtle bg-sunken px-1">
+      <div role="tablist" aria-label={t('sheet.sheets')} data-part-nav className="flex h-8 shrink-0 items-center gap-0.5 border-t border-subtle bg-sunken px-1">
         {content.sheets.map((s, i) => (
           <button
             key={s.name}

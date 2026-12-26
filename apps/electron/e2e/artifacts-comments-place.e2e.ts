@@ -5,6 +5,7 @@
  * - A pin goes with its cell when the sheet scrolls, and is gone while the cell is out of view or another tab is shown;
  * - a drag over cells is a comment on that range, not on "a region";
  * - a region of a slide says which slide, and its pin is on that slide only;
+ * - the small slides and the tabs show another part also while commenting, and are never what a comment is on;
  * - a comment chosen in the list brings its cell, its tab or its slide back into view.
  */
 import type { Locator, Page } from '@playwright/test'
@@ -104,15 +105,11 @@ test('a pin on a sheet goes with its cell, and a drag over cells is a comment on
     { kind: 'part', selection: { kind: 'cells', range: 'A3:B5', sheet: 'Trains' } },
   ])
 
-  // On another tab there is no pin of this one; the comment's row goes back to it
-  await window.getByTestId('artifact-comments-toggle').click()
+  // On another tab there is no pin of this one; the comment's row in the list goes back to it
   await window.getByRole('tab', { name: 'Rules' }).click()
   await expect(cell(window, 'A2')).toHaveText('From 60 minutes on')
-  await window.getByTestId('artifact-comments-toggle').click()
-  await expect(cell(window, 'A2')).toBeVisible()
+  await expect(composer(window)).toBeHidden()
   await expect(pins(window)).toHaveCount(0)
-  await window.getByTestId('artifact-comments-options').click()
-  await window.getByTestId('artifact-comments-show-all').click()
   await window.getByTestId('artifact-comments-list').getByRole('button', { name: 'Show comment 1' }).click()
   await expect(window.getByRole('tab', { name: 'Trains' })).toHaveAttribute('aria-selected', 'true')
   await expect.poll(atItsCell).toBe(true)
@@ -139,12 +136,20 @@ test('a comment on a region of a slide says which slide, and its pin is on that 
   expect(await targets(window, ws, config.id)).toEqual([{ kind: 'region', shown: { slideId: second } }])
   await expect(pins(window)).toHaveCount(1)
 
-  // On the first slide the pin would point at something else
-  await window.getByTestId('artifact-comments-toggle').click()
+  // On the first slide the pin would point at something else. A small slide shows its slide, and the card with the
+  // words that are not sent yet goes with the part it stood beside
+  await drag(window, { x: stage.x + 40, y: stage.y + 40 }, { x: stage.x + 220, y: stage.y + 120 })
+  await composer(window).getByTestId('artifact-comment-input').fill('Name the owner')
   await deck.getByRole('button', { name: /Beta launch/ }).first().click()
   await expect(deck).toHaveAttribute('data-current-slide-id', first!)
-  await window.getByTestId('artifact-comments-toggle').click()
+  await expect(composer(window)).toBeHidden()
   await expect(pins(window)).toHaveCount(0)
+  await drag(window, { x: stage.x + 40, y: stage.y + 40 }, { x: stage.x + 220, y: stage.y + 120 })
+  await expect(composer(window).getByTestId('artifact-comment-input')).toHaveValue('Name the owner')
+  await composer(window).getByTestId('artifact-comment-hold').click()
+  await expect(composer(window)).toBeHidden()
+  expect(await targets(window, ws, config.id)).toEqual([{ kind: 'region', shown: { slideId: second } }, { kind: 'region', shown: { slideId: first } }])
+  await expect(pins(window)).toHaveCount(1)
   await window.getByTestId('artifact-comments-options').click()
   await window.getByTestId('artifact-comments-show-all').click()
   await window.getByTestId('artifact-comments-list').getByRole('button', { name: 'Show comment 1' }).click()

@@ -181,7 +181,7 @@ export function SlidesArtifactRenderer({
       </div>
 
       <div className="flex min-h-0 gap-4">
-        <nav aria-label={t('canvas.filmstrip')} className="hidden w-32 shrink-0 flex-col gap-2 overflow-y-auto overflow-x-hidden p-0.5 @[640px]/slides:flex @[960px]/slides:w-40" data-testid="slides-filmstrip" style={{ maxHeight: slideMaxHeight }}>
+        <nav aria-label={t('canvas.filmstrip')} data-part-nav className="hidden w-32 shrink-0 flex-col gap-2 overflow-y-auto overflow-x-hidden p-0.5 @[640px]/slides:flex @[960px]/slides:w-40" data-testid="slides-filmstrip" style={{ maxHeight: slideMaxHeight }}>
           {canvas.frames.map((f, i) => (
             <button
               key={f.id}
@@ -202,7 +202,7 @@ export function SlidesArtifactRenderer({
             <CanvasFrameImage canvas={canvas} images={images} frame={frame} className="w-full" alt={t('canvas.goToSlide', { number: index + 1, name: frame.name })} />
           </div>
           {/* Narrow (a side panel): the slides in a row under the stage, in place of the filmstrip */}
-          <nav aria-label={t('canvas.filmstrip')} className="flex gap-2 overflow-x-auto p-0.5 pb-1.5 @[640px]/slides:hidden" data-testid="slides-strip-narrow">
+          <nav aria-label={t('canvas.filmstrip')} data-part-nav className="flex gap-2 overflow-x-auto p-0.5 pb-1.5 @[640px]/slides:hidden" data-testid="slides-strip-narrow">
             {canvas.frames.map((f, i) => (
               <button
                 key={f.id}
