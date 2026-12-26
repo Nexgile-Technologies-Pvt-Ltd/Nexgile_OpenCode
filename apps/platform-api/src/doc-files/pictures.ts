@@ -55,7 +55,11 @@ export async function pictureOf(bytes: Uint8Array): Promise<Picture | null> {
     const { width, height } = await new Bun.Image(bytes, { maxPixels: PICTURE_LIMITS.pixels }).metadata()
     const small = Math.max(width, height) <= PICTURE_LIMITS.side
     const isJpeg = info.contentType === 'image/jpeg'
-    if (small && (info.contentType === 'image/png' || (isJpeg && !isTurned(bytes)))) return { bytes, extension: isJpeg ? 'jpeg' : 'png', width, height }
+    if (small && (info.contentType === 'image/png' || (isJpeg && !isTurned(bytes)))) {
+      // a file that ends too early still says its size: a PDF with it would not be made at all
+      await new Bun.Image(bytes, { maxPixels: PICTURE_LIMITS.pixels }).resize(8, 8, { fit: 'inside' }).png().bytes()
+      return { bytes, extension: isJpeg ? 'jpeg' : 'png', width, height }
+    }
     const image = new Bun.Image(bytes, { maxPixels: PICTURE_LIMITS.pixels })
     if (!small) image.resize(PICTURE_LIMITS.side, PICTURE_LIMITS.side, { fit: 'inside', withoutEnlargement: true })
     const out = await (isJpeg ? image.jpeg({ quality: 88 }) : image.png()).bytes()

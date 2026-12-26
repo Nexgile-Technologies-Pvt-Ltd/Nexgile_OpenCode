@@ -349,6 +349,20 @@ describe('tables and pictures', () => {
     expect(made.text).toContain('[Picture: Far away]')
   })
 
+  test('a picture whose file ends too early is none: the PDF is made, and names it', async () => {
+    const whole = await new Bun.Image(PIXEL).resize(300, 200, { fit: 'fill' }).png().bytes()
+    expect(await pictureOf(whole)).toMatchObject({ width: 300, height: 200 })
+    const photo = await new Bun.Image(whole).jpeg().bytes()
+    expect(await pictureOf(photo)).toMatchObject({ extension: 'jpeg' })
+    // it still says its size
+    const cut = whole.subarray(0, 60)
+    expect(await new Bun.Image(cut).metadata()).toMatchObject({ width: 300, height: 200 })
+    expect(await pictureOf(cut)).toBeNull()
+    // a photo that lacks its end is read as far as it goes, by the PDF too
+    const made = await pdf('![A photo](/b.jpg)', { pictures: new Map([['/b.jpg', (await pictureOf(photo.subarray(0, photo.length - 40)))!]]) })
+    expect(of(made, 'Figure').map((e) => e.alt)).toEqual(['A photo'])
+  })
+
   test('a picture in a heading is in the text once, and in the contents by its words', async () => {
     const pixel = (await pictureOf(PIXEL))!
     const made = await pdf('# Orders ![订单截图](/a.png) today\n\nText.', { pictures: new Map([['/a.png', { ...pixel, width: 9000, height: 4500 }]]) })
