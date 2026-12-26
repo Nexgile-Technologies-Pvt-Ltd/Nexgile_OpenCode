@@ -11,12 +11,17 @@ export interface ColumnNeed {
   name: string
   /** The shape that the entry gives it, when it gives one. */
   shape?: DataSchema
-  /** A read takes the column as it is and makes the shape of it. What an object says about a column can come from a query that changes it. */
-  isRead?: true
 }
 export interface TableNeed {
   /** As the entry writes it: `finance.invoices`. */
   table: string
+  /**
+   * A read asks the database for exactly this name, takes the columns as they are and makes the shapes of them. An object says where it lies in
+   * the words of a person, and what it says about a column can come from a query that changes it.
+   */
+  isRead?: true
+  /** The place that a source names. Its last part can be a column: `finance.invoices.status`. */
+  isPlace?: true
   columns: ColumnNeed[]
   /** Columns that together make one row different from all others. */
   key?: string[]
@@ -130,9 +135,9 @@ class Needs {
         const others = [...(call.where ?? []).map(({ column }) => column), ...(call.order ?? []).map(({ column }) => column), ...(typeof call.person === 'object' ? [call.person.column] : [])]
         const taken = Object.entries(call.columns).map(([field, name], index): ColumnNeed => {
           const shape = shapeFor(field, index)
-          return shape ? { name, shape, isRead: true } : { name }
+          return shape ? { name, shape } : { name }
         })
-        this.table(connection, { table: call.table, columns: [...taken, ...others.map((name) => ({ name }))] })
+        this.table(connection, { table: call.table, isRead: true, columns: [...taken, ...others.map((name) => ({ name }))] })
       } else if ('query' in call && !('method' in call)) this.database(connection).query = { output }
       return
     }
@@ -240,5 +245,5 @@ function operationAt(place: string | undefined): { method: string; path: string;
 
 /** `finance.invoices`, `finance.invoices.status`, or both sides of a link. Which parts are the table and which the column, the database knows. */
 function placesIn(place: string): TableNeed[] {
-  return place.split(/\s*(?:->|=)\s*/).filter((one) => /^[^\s()]+$/.test(one)).map((table) => ({ table, columns: [] }))
+  return place.split(/\s*(?:->|=)\s*/).filter((one) => /^[^\s()]+$/.test(one)).map((table) => ({ table, isPlace: true, columns: [] }))
 }

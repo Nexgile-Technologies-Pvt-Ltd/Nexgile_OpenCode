@@ -1,4 +1,5 @@
 /** From what the package says about a read, and the input, to a question with every value beside its text. */
+import { partsOfRead } from '@nexgile/agent-ontology/evidence'
 import { PACKAGE_LIMITS, PERSON_PARAMETER, QueryReadCallSchema, TableReadCallSchema, durationMs, readQuery, type Json as SpecJson } from '@nexgile/agent-spec/schema'
 import { fillFromInput } from '@nexgile/agent-spec/expr'
 import type { z } from 'zod'
@@ -24,11 +25,11 @@ export function operationOf(operation: JsonObject): Operation {
 
 const refused = (code: string, message: string) => new SqlFailure('refused', code, message)
 
-/** The parts of the name of a table. A part with a point in it stands in quotes: `"Größen".KUNNR`. */
 export function tableParts(name: string): string[] {
-  const parts = [...name.matchAll(/(?:^|\.)(?:"((?:[^"]|"")+)"|([^".]+))/g)]
-  if (parts.length === 0 || parts.length > 3 || name.startsWith('.') || parts.map(([all]) => all).join('') !== name) throw refused('no_table', `"${name}" is no name of a table. Write "schema.table", and put a name with a point in it into quotes.`)
-  return parts.map(([, quoted, bare]) => quoted?.replaceAll('""', '"') ?? bare!)
+  // the look at the map takes a name apart in the same way
+  const parts = partsOfRead(name)
+  if (parts === null) throw refused('no_table', `"${name}" is no name of a table. Write "schema.table", and put a name with a point in it into quotes.`)
+  return parts
 }
 
 /** A value that goes to the database beside the query. */

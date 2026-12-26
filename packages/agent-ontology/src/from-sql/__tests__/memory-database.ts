@@ -46,6 +46,10 @@ export function memoryDatabase(tables: readonly MadeTable[], options: { failAfte
     asked,
     account: async () => ({ name: 'reader', tooMuch: [] }),
     async list() { note('list', null); return tables.map((one) => ({ schema: one.schema, name: one.name, kind: one.kind, columns: one.columns.length, rows: one.rows, readable: one.readable })) },
+    async find(names) {
+      note('find', names)
+      return names.map((parts) => { const one = tables.find(({ schema, name }) => name === parts.at(-1) && schema === (parts.at(-2) ?? 'public')); return one ? { schema: one.schema, name: one.name, readable: one.readable } : null })
+    },
     async describe(wanted) {
       note('describe', wanted)
       const notRead: NotRead[] = wanted.filter((name) => !find(name)).map((name) => ({ table: name, why: 'gone', message: 'gone' }))

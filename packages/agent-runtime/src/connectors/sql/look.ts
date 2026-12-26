@@ -2,7 +2,7 @@
  * What a database says now about the tables, columns and queries that entries of the business map rest on (ONT-7). It asks the catalogue
  * alone, over one connection of those that reads use, and never reads a row.
  */
-import { tablesNeeded, type DatabaseNeed, type DatabaseNow, type QueryAnswer, type QueryColumn } from '@nexgile/agent-ontology/evidence'
+import { findNeeded, tablesNeeded, type DatabaseNeed, type DatabaseNow, type QueryAnswer, type QueryColumn } from '@nexgile/agent-ontology/evidence'
 import { ConnectionLost, placeOf, postgresReader, sqlServerReader, type ColumnKind as DescribedKind, type SqlConnection } from '@nexgile/agent-ontology/from-sql'
 import type { JsonObject } from '../../contracts/index.ts'
 import type { Session } from './driver.ts'
@@ -39,7 +39,9 @@ export async function lookWith(session: Session, system: SqlSettings['system'], 
   const now: DatabaseNow = { engine: reader.engine, tables: [], described: new Map() }
   if (needs.some(({ tables }) => tables.length > 0)) {
     now.tables = await reader.list()
-    const { tables } = await reader.describe(tablesNeeded(needs, now))
+    now.found = await findNeeded(reader, needs)
+    const { tables, notRead } = await reader.describe(tablesNeeded(needs, now))
+    now.notRead = new Map(notRead.map(({ table, message }) => [placeOf(table), message]))
     now.described = new Map(tables.map((table) => [placeOf(table), table]))
   }
   const answers = new Map<string, QueryAnswer>()

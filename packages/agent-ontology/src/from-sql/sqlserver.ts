@@ -1,6 +1,6 @@
 /** Reads what a SQL Server database says about itself, from version 2016 on. The same answers as `postgres.ts`, from other catalogues. */
 import { SqlFailed, asNumber, asText, orNull, withoutBroken, type SqlConnection, type WhyOf } from './connection.ts'
-import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
+import { digitsOf, placeOf, tableKey, type AccountReport, type ColumnDescription, type ColumnKind, type DatabaseReader, type Found, type KeyAnswer, type KeyQuestion, type LinkQuestion, type Matches, type NotRead, type RowCount, type SearchAnswer, type SearchQuestion, type TableDescription, type TableListing, type TableName } from './describe.ts'
 import { LARGE, ROWS, SEARCHED, VALUES } from './limits.ts'
 
 const KINDS: Record<string, ColumnKind> = {
@@ -32,7 +32,7 @@ export const whyOf: WhyOf = ({ code }) => {
   if (['229', '230', '300', '916'].includes(code)) return 'no_right'
   // 1222: somebody else holds the rows. 601: they moved while they were read
   if ([SQLSERVER_TIMEOUT, '1222', '601'].includes(code)) return 'too_slow'
-  if (['207', '208'].includes(code)) return 'gone'
+  if (['207', '208', '5313'].includes(code)) return 'gone'
   return BY_A_ROW.has(code) || /^7[34]\d\d$/.test(code) ? 'failed' : null
 }
 /** 701, 8645, 1105, 9002: no memory or no place, which says nothing about a view. */
@@ -41,7 +41,7 @@ const IN_TROUBLE = new Set(['701', '802', '1105', '1205', '8645', '8651', '9002'
 const brokenView = (error: SqlFailed): string | null => {
   const { code } = error
   if (['no_right', 'too_slow'].includes(whyOf(error)!) || IN_TROUBLE.has(code)) return null
-  const what = code === '8134' ? 'it divides by zero' : ['207', '208', '4413', '4502'].includes(code) ? 'something that it uses is not there' : /^7[34]\d\d$/.test(code) ? 'the server behind it does not give it' : BY_A_ROW.has(code) ? 'a value in it does not fit' : 'it fails'
+  const what = code === '8134' ? 'it divides by zero' : ['207', '208', '4413', '4502', '5313'].includes(code) ? 'something that it uses is not there' : /^7[34]\d\d$/.test(code) ? 'the server behind it does not give it' : BY_A_ROW.has(code) ? 'a value in it does not fit' : 'it fails'
   return `The database cannot read it: ${what} (${code}).`
 }
 
@@ -105,7 +105,7 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
   async function describe(wanted: readonly TableName[]): Promise<{ tables: TableDescription[]; notRead: NotRead[] }> {
     if (wanted.length === 0) return { tables: [], notRead: [] }
     const chosen = wanted.flatMap((one) => [one.schema, one.name])
-    const WANTED = `${TABLES} and (${wanted.map((_, index) => `(s.name = @p${index * 2 + 1} and o.name = @p${index * 2 + 2})`).join(' or ')})`
+    const WANTED = `from sys.objects o join sys.schemas s on s.schema_id = o.schema_id where o.type in ('U', 'V', 'SN') and (${wanted.map((_, index) => `(s.name = @p${index * 2 + 1} and o.name = @p${index * 2 + 2})`).join(' or ')})`
     const heads = await connection.query(`select o.object_id as id, s.name as [schema], o.name as name, o.type as kind, ${ROWS_BELIEVED} as rows, ${READABLE} as readable, ${commentOf('0')} as comment ${WANTED}`, chosen)
     const ids = `(select o.object_id ${WANTED})`
     // A type that somebody made of another one ("create type dbo.Name from nvarchar(50)") is only shown to an account with a right on it, which
@@ -116,6 +116,14 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
       where c.object_id in ${ids} order by c.object_id, c.column_id`,
       chosen,
     )
+    // Another name for a table (a synonym) has no columns in the catalogue. The server says what comes out of it, also from another database
+    for (const head of heads.filter(({ kind }) => String(kind).trim() === 'SN')) {
+      const given = await connection.query(
+        `select name, type_name(system_type_id) as base, max_length, precision, scale, is_nullable as nullable, is_identity_column as counted from sys.dm_exec_describe_first_result_set(@p1, null, 0) where error_number is null order by column_ordinal`,
+        [`select * from ${tableName({ schema: String(head.schema), name: String(head.name) })}`],
+      )
+      columns.push(...given.map((row) => ({ ...row, id: head.id })))
+    }
     const keys = await connection.query(
       `select i.object_id as id, i.index_id as number, i.is_primary_key as is_primary, col_name(k.object_id, k.column_id) as name from sys.indexes i join sys.index_columns k on k.object_id = i.object_id and k.index_id = i.index_id and k.key_ordinal > 0
       where i.is_unique = 1 and i.is_disabled = 0 and i.has_filter = 0 and i.object_id in ${ids} order by i.object_id, i.is_primary_key desc, i.name, k.key_ordinal`,
@@ -132,7 +140,7 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
     const tables = heads.map((head): TableDescription => {
       const own = <T extends Record<string, unknown>>(rows: readonly T[]): T[] => rows.filter((row) => row.id === head.id)
       const one = { schema: String(head.schema), name: String(head.name) }
-      const view = String(head.kind).trim() === 'V'
+      const view = String(head.kind).trim() !== 'U'
       const choices = new Map(own(checks).flatMap((row) => { const found = choicesInSqlServerCheck(String(row.text)); return found ? [[found.column, found.values] as const] : [] }))
       const comment = asText(head.comment)
       known.set(tableKey(one), { rows: head.rows === null ? null : asNumber(head.rows), view, types: new Map(own(columns).map((row) => [String(row.name), String(row.base)])) })
@@ -157,8 +165,12 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
   return {
     engine: 'sqlserver',
     name,
-    // Into a table of its own, so that every column is needed
-    describe: async (wanted) => await withoutBroken(await describe(wanted), (one) => one.kind === 'view', (one) => connection.query(`select top (1) * into #row from ${table(one)}; select 1 as done`, []), brokenView),
+    async describe(wanted) {
+      // Into a table of its own, so that every column is needed
+      const { tables, notRead } = await withoutBroken(await describe(wanted), (one) => one.kind === 'view', (one) => connection.query(`select top (1) * into #row from ${table(one)}; select 1 as done`, []), brokenView)
+      // A table has columns. What another name (a synonym) leads to and the account may not read tells none
+      return { tables: tables.map((one) => (one.columns.length > 0 ? one : { ...one, readable: false })), notRead }
+    },
 
     async account(): Promise<AccountReport> {
       const [row] = await connection.query(
@@ -185,6 +197,27 @@ export function sqlServerReader(connection: SqlConnection, name: string): Databa
         if (row.server === 1) tooMuch.push('The account may stop the work of others on this server.')
       }
       return { name: String(row.name), tooMuch }
+    },
+
+    async find(names) {
+      const found: (Found | null)[] = names.map((parts) => (parts.length > 3 ? null : 'elsewhere'))
+      const local = names.flatMap((parts, at) => (parts.length > 3 ? [] : [{ at, database: parts.at(-3) ?? null, written: parts.slice(-2).map(quoted).join('.') }]))
+      // the server takes 2,100 values at once
+      for (let from = 0; from < local.length; from += 500) {
+        const some = local.slice(from, from + 500)
+        const rows = await connection.query(
+          `select w.at, s.name as [schema], o.name, o.type as kind, case when o.type = 'SN' then 1 else ${READABLE} end as readable, object_id(w.written) as id
+          from (values ${some.map((_, index) => `(${index}, nullif(@p${index * 2 + 1}, ''), @p${index * 2 + 2})`).join(', ')}) w(at, [database], written)
+          left join sys.objects o on o.object_id = object_id(w.written) left join sys.schemas s on s.schema_id = o.schema_id where w.[database] is null or w.[database] = db_name()`,
+          some.flatMap(({ database, written }) => [database ?? '', written]),
+        )
+        for (const row of rows) {
+          // What has a number and is no object of this database belongs to the database itself
+          const isOurs = row.schema !== null
+          found[some[asNumber(row.at)]!.at] = isOurs && ['U', 'V', 'SN'].includes(String(row.kind).trim()) ? { schema: String(row.schema), name: String(row.name), readable: row.readable === 1 } : isOurs || row.id === null ? null : 'elsewhere'
+        }
+      }
+      return found
     },
 
     async list(): Promise<TableListing[]> {

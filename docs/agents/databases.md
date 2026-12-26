@@ -150,4 +150,6 @@ Entries of the business map rest on tables, columns and queries. Once a day the 
 
 At the first look it already says when a read can never make its output of a column: a day of a time with a zone, a text of yes and no, yes and no of a number, a list of a single value. Such a read fails at every row with a value, so its entry is stopped until the read is repaired. What nobody can know before is not said: a text can hold a number, and in one row it does not.
 
+The name of a table leads the look to the same table as the read: without a schema, to the first one that the account finds. So another name for a table (a synonym), a part of a partitioned table and the table with the old rows of another one can be read and are watched. Of a table in another database of the same SQL Server nobody can tell whether it is as it was, and an operator reads that.
+
 When a grant is taken away on PostgreSQL, the Runtime sees that the table is still there, and an operator reads that nobody can tell whether its entries are right. SQL Server hides a table that the account may not read, so there it counts as gone, and its entries are stopped.

@@ -538,7 +538,8 @@ const ABOUT_THE_TEXT = new Set([102, 103, 104, 105, 107, 108, 109, 116, 119, 121
 
 function aboutNumber(number: number, message: string): SqlFailure {
   switch (number) {
-    case 208: return refused('no_table', `The database has no such table: ${message}`)
+    // 5313: another name for a table that is gone (a synonym)
+    case 208: case 5313: return refused('no_table', `The database has no such table: ${message}`)
     case 207: return refused('no_column', `The database has no such column: ${message}`)
     case 229: case 230: case 262: case 297: case 300: case 916: return refused('no_access', 'The account of the connection may not read this table or one of its columns.')
     case 206: case 220: case 235: case 241: case 242: case 244: case 245: case 248: case 293: case 295: case 517: case 529: case 8114: case 8115: case 8169: case 9809: return refused('bad_input', 'A value does not fit the column that it is compared with.')

@@ -1,6 +1,6 @@
 /** What a database says now about the tables and columns that an entry rests on. */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import { isUnique, placeOf, type ColumnDescription, type ColumnKind, type DatabaseEngine, type TableDescription, type TableName } from '../from-sql/describe.ts'
+import { isUnique, placeOf, type ColumnDescription, type ColumnKind, type DatabaseEngine, type DatabaseReader, type Found, type TableDescription, type TableName } from '../from-sql/describe.ts'
 import { kept, type Change, type Evidence, type Fact } from './change.ts'
 import type { DatabaseNeed, TableNeed } from './needs.ts'
 import { columnsByField, nameTwice, takenFrom, type QueryColumn } from './query.ts'
@@ -13,8 +13,12 @@ export interface DatabaseNow {
   engine: DatabaseEngine
   /** Every table and view that the account can see. */
   tables: readonly (TableName & { readable: boolean })[]
+  /** Where the names lead that entries write, as the database itself says it (`findNeeded`). Without it they are looked for in `tables`. */
+  found?: ReadonlyMap<string, Found | null>
   /** The description of a table by its place, for those that entries need. */
   described: ReadonlyMap<string, TableDescription>
+  /** Why there is none for a table that is there: a view that divides by zero, or whose table is gone. */
+  notRead?: ReadonlyMap<string, string>
 }
 
 /** Null: a part that this entry needs is there and could not be read, so nothing is known about the entry. The text says what. */
@@ -22,12 +26,22 @@ export type EvidenceOrNot = { ok: true; evidence: Evidence } | { ok: false; why:
 
 const SCHEMAS = ['public', 'dbo']
 
-/** The table that an entry means with `finance.invoices`, `invoices` or `"Größen".KUNNR`. */
+/** The parts of a name as a person writes it: `finance.invoices`, `"Größen".KUNNR`, `[Lager 2].Artikel`. */
+const partsOf = (written: string): string[] => [...written.matchAll(/(?:^|\.)(?:"((?:[^"]|"")+)"|\[([^\]]+)\]|([^".[\]]+))/g)].map(([, quoted, inBrackets, bare]) => quoted?.replaceAll('""', '"') ?? inBrackets ?? bare!)
+
+/** The parts of the name of a table in the call of a read. A part with a point in it stands in quotes: `"Größen".KUNNR`. Null: it is no such name. */
+export function partsOfRead(name: string): string[] | null {
+  const parts = [...name.matchAll(/(?:^|\.)(?:"((?:[^"]|"")+)"|([^".]+))/g)]
+  if (parts.length === 0 || parts.length > 3 || name.startsWith('.') || parts.map(([all]) => all).join('') !== name) return null
+  return parts.map(([, quoted, bare]) => quoted?.replaceAll('""', '"') ?? bare!)
+}
+
+/** The table that an entry means with `finance.invoices`, `invoices` or `"Größen".KUNNR`, when only the tables are known. */
 export function tableFor<T extends TableName>(written: string, tables: readonly T[], engine: DatabaseEngine): T | null {
   const fold = foldOf(engine)
   const whole = tables.filter((one) => fold(placeOf(one)) === fold(written))
   if (whole.length === 1) return whole[0]!
-  const parts = [...written.matchAll(/(?:^|\.)(?:"((?:[^"]|"")+)"|\[([^\]]+)\]|([^".[\]]+))/g)].map(([, quoted, inBrackets, bare]) => quoted?.replaceAll('""', '"') ?? inBrackets ?? bare!)
+  const parts = partsOf(written)
   const [name, schema] = [parts.at(-1), parts.at(-2)]
   if (name === undefined) return null
   const named = tables.filter((one) => fold(one.name) === fold(name) && (schema === undefined || fold(one.schema) === fold(schema)))
@@ -38,35 +52,64 @@ export function tableFor<T extends TableName>(written: string, tables: readonly 
 /** SQL Server does not tell capitals and small letters apart in a name; the Runtime writes names of PostgreSQL in quotes, so there they count. */
 const foldOf = (engine: DatabaseEngine) => (engine === 'sqlserver' ? (name: string): string => name.toLowerCase() : (name: string): string => name)
 
+/** Asks the database where the names lead that these entries write. */
+export async function findNeeded(reader: Pick<DatabaseReader, 'find'>, needs: readonly Pick<DatabaseNeed, 'tables'>[]): Promise<Map<string, Found | null>> {
+  const names = new Map<string, string[]>()
+  for (const { table, isRead, link } of needs.flatMap(({ tables }) => tables)) {
+    for (const parts of [isRead ? partsOfRead(table) : partsOf(table), link ? partsOf(link.to) : null]) if (parts && parts.length > 0) names.set(JSON.stringify(parts), parts)
+  }
+  if (names.size === 0) return new Map()
+  const found = await reader.find([...names.values()])
+  return new Map([...names.keys()].map((key, index) => [key, found[index] ?? null]))
+}
+
+type Names = Pick<DatabaseNow, 'engine' | 'tables' | 'found'>
+
+/**
+ * Where a name leads. For a read the database alone says it, because it is asked for exactly this. An object, a link and a source say it in the
+ * words of a person, so a table that has this name in another schema is meant too.
+ */
+function leadsTo({ table: written, isRead, isPlace }: Pick<TableNeed, 'table' | 'isRead' | 'isPlace'>, { engine, tables, found }: Names): Found | null {
+  const parts = isRead ? partsOfRead(written) : partsOf(written)
+  const own = found?.get(JSON.stringify(parts)) ?? null
+  if ((isRead && found) || (own !== null && own !== 'elsewhere')) return own
+  // the last part of a place can be a column, and then the first one is no database
+  return tableFor(written, tables, engine) ?? (isPlace ? null : own)
+}
+
 /** The tables whose descriptions these entries need. A source that names a column has it at the end of its place. */
-export function tablesNeeded(needs: readonly DatabaseNeed[], now: Pick<DatabaseNow, 'engine' | 'tables'>): TableName[] {
+export function tablesNeeded(needs: readonly DatabaseNeed[], now: Names): TableName[] {
   const found = new Map<string, TableName>()
   for (const need of needs.flatMap(({ tables }) => tables)) {
-    const at = tableOrColumnAt(need.table, now)
-    if (at) found.set(placeOf(at.table), { schema: at.table.schema, name: at.table.name })
+    const at = tableOrColumnAt(need, now)
+    if (at && at !== 'elsewhere') found.set(placeOf(at.table), { schema: at.table.schema, name: at.table.name })
   }
   return [...found.values()]
 }
 
-function tableOrColumnAt<T extends TableName>(written: string, { tables, engine }: { tables: readonly T[]; engine: DatabaseEngine }): { table: T; column: string | null } | null {
-  const table = tableFor(written, tables, engine)
-  if (table) return { table, column: null }
-  const cut = written.lastIndexOf('.')
-  const shorter = cut <= 0 ? null : tableFor(written.slice(0, cut), tables, engine)
-  return shorter && { table: shorter, column: written.slice(cut + 1).replace(/^["[]|["\]]$/g, '') }
+function tableOrColumnAt(need: TableNeed, now: Names): { table: Exclude<Found, 'elsewhere'>; column: string | null } | 'elsewhere' | null {
+  const table = leadsTo(need, now)
+  if (table) return table === 'elsewhere' ? table : { table, column: null }
+  const cut = need.table.lastIndexOf('.')
+  const shorter = cut <= 0 || need.isRead ? null : tableFor(need.table.slice(0, cut), now.tables, now.engine)
+  return shorter && { table: shorter, column: need.table.slice(cut + 1).replace(/^["[]|["\]]$/g, '') }
 }
 
 export function databaseEvidence(need: DatabaseNeed, now: DatabaseNow, entry: string, query: QueryAnswer | null = null): EvidenceOrNot {
   const evidence: Evidence = { facts: {}, missing: [], wrong: [] }
   for (const one of need.tables) {
-    const found = tableOrColumnAt(one.table, now)
+    const found = tableOrColumnAt(one, now)
+    if (found === 'elsewhere') return { ok: false, why: `"${one.table}" lies in another database, or belongs to the database itself. Nobody looks there whether it is still as it was.` }
     if (!found) {
-      if (!evidence.missing.some(({ place }) => place === one.table)) evidence.missing.push({ place: one.table, what: `the table "${one.table}"`, isWhole: true })
+      const near = one.isRead ? tableFor(one.table, now.tables, now.engine) : null
+      const instead = near ? { instead: `There is a table "${placeOf(near)}", which this name does not lead to. Write it so.` } : {}
+      if (!evidence.missing.some(({ place }) => place === one.table)) evidence.missing.push({ place: one.table, what: `the table "${one.table}"`, isWhole: true, ...instead })
       continue
     }
     const place = placeOf(found.table)
     const table = now.described.get(place)
-    if (!found.table.readable || !table) return { ok: false, why: `The account of the connection may not read the table "${place}".` }
+    if (found.table.readable && !table && now.notRead?.has(place)) return { ok: false, why: `Nobody can say what "${place}" is like. ${now.notRead.get(place)!}` }
+    if (!found.table.readable || !table?.readable) return { ok: false, why: `The account of the connection may not read the table "${place}".` }
     addTable(evidence, found.column === null ? one : { ...one, columns: [...one.columns, { name: found.column }] }, table, now)
   }
   if (query?.kind === 'not_read') return { ok: false, why: query.message }
@@ -75,9 +118,9 @@ export function databaseEvidence(need: DatabaseNeed, now: DatabaseNow, entry: st
   return { ok: true, evidence }
 }
 
-function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: TableDescription, { engine, tables }: DatabaseNow): void {
+function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: TableDescription, now: DatabaseNow): void {
   const place = placeOf(table)
-  const fold = foldOf(engine)
+  const fold = foldOf(now.engine)
   const columnFor = (name: string) => table.columns.find((one) => one.name === name) ?? table.columns.find((one) => fold(one.name) === fold(name))
   facts[place] ??= {
     what: `the ${table.kind} "${place}"`,
@@ -85,7 +128,7 @@ function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: T
     ...(table.comment === undefined ? {} : { says: { words: kept(table.comment) } }),
     names: Object.fromEntries(table.columns.map((one) => [one.name, sortOfColumn(one)])),
   }
-  for (const { name, shape, isRead } of need.columns) {
+  for (const { name, shape } of need.columns) {
     const found = columnFor(name)
     const own = `${place}.${name}`
     const what = `the column "${name}" of the ${table.kind} "${place}"`
@@ -94,15 +137,15 @@ function addTable({ facts, missing, wrong }: Evidence, need: TableNeed, table: T
       continue
     }
     facts[own] = { what, sort: sortOfColumn(found), says: saysOfColumn(found) }
-    if (shape && !(isRead ? canBeRead(shape, found) : canHold(shape, found.kind))) wrong.push(neverFits(own, shape, what, found))
+    if (shape && !(need.isRead ? canBeRead(shape, found) : canHold(shape, found.kind))) wrong.push(neverFits(own, shape, what, found))
   }
   const areThere = (names: readonly string[]) => names.every((name) => columnFor(name))
   if (need.key && areThere(need.key)) {
     const isKey = isUnique(table, need.key.map((name) => columnFor(name)!.name))
     facts[`${place} (${need.key.join(', ')})`] = { what: `${columnsInWords(need.key)} of "${place}"`, sort: 'key', ...(isKey ? { says: { unique: 'yes' } } : {}) }
   }
-  const to = need.link && tableFor(need.link.to, tables, engine)
-  if (need.link && to && areThere(need.link.columns)) {
+  const to = need.link && leadsTo({ table: need.link.to }, now)
+  if (need.link && to && to !== 'elsewhere' && areThere(need.link.columns)) {
     const { columns, toColumns } = need.link
     const isDeclared = table.foreignKeys.some((key) => placeOf(key.to) === placeOf(to) && same(key.columns, columns, fold) && same(key.toColumns, toColumns, fold))
     facts[`${place} (${columns.join(', ')}) = ${placeOf(to)}`] = { what: `${columnsInWords(columns)} of "${place}" and ${columnsInWords(toColumns)} of "${placeOf(to)}"`, sort: 'link', ...(isDeclared ? { says: { reference: 'yes' } } : {}) }

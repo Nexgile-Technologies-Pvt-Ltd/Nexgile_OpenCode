@@ -1,6 +1,7 @@
 /**
  * What a read can never make of a column is told at the first look at the database, and not by a read that fails. For each type of a column and
- * each form that a field of an output can have, the values are read, and the look has to say "never fits" exactly when none of them came.
+ * each form that a field of an output can have, the values are read, and the look has to say "never fits" exactly when none of them came. And a
+ * table that a read finds is there for the look too, by whatever name.
  */
 import { expect } from 'bun:test'
 import { databaseEvidence, type DatabaseNeed } from '@nexgile/agent-ontology/evidence'
@@ -27,7 +28,7 @@ export async function expectToldBefore(connector: SqlConnector, types: Record<st
   for (const [at, [type, values]] of Object.entries(types).entries()) {
     const table = `shop.told_${at}`
     await make(table, { type, values })
-    const need = (form: DataSchema): DatabaseNeed => ({ kind: 'database', ref: 'warehouse', tables: [{ table, columns: [{ name: 'v', shape: form, isRead: true }] }], query: null })
+    const need = (form: DataSchema): DatabaseNeed => ({ kind: 'database', ref: 'warehouse', tables: [{ table, isRead: true, columns: [{ name: 'v', shape: form }] }], query: null })
     const look = await connector.look('sales', 'warehouse', { needs: [need(FORMS.text!)], queries: [{ name: 'own', operation: { query: `select v from ${table}`, limit: 1 } }] })
     if (!look.ok) throw new Error(`${type}: ${look.message}`)
     for (const [name, form] of Object.entries(ALL)) {
@@ -48,4 +49,18 @@ export async function expectToldBefore(connector: SqlConnector, types: Record<st
   }
   expect(wrong).toEqual([])
   expect(Math.min(count.read, count.told)).toBeGreaterThan(100)
+}
+
+/** What a read does with each of these names of a table, and what the look says: the two agree, or the look says that it cannot tell. */
+export async function expectSameTables(connector: SqlConnector, names: Record<string, { column: string; is: 'there' | 'gone' | 'not known'; read?: string }>): Promise<void> {
+  const said: Record<string, unknown> = {}
+  for (const [table, { column }] of Object.entries(names)) {
+    const read = await connector.read(callOf({ table, columns: { id: column }, limit: 1 }, {}, { outputSchema: null })).then((outcome) => (outcome.kind === 'done' ? 'done' : outcome.code), () => 'thrown')
+    const need: DatabaseNeed = { kind: 'database', ref: 'warehouse', tables: [{ table, isRead: true, columns: [{ name: column }] }], query: null }
+    const look = await connector.look('sales', 'warehouse', { needs: [need], queries: [] })
+    if (!look.ok) throw new Error(`${table}: ${look.message}`)
+    const evidence = databaseEvidence(need, look.now, 'read/it')
+    said[table] = { read, look: evidence.ok ? (evidence.evidence.missing.length === 0 ? 'there' : 'gone') : 'not known' }
+  }
+  expect(said).toEqual(Object.fromEntries(Object.entries(names).map(([table, { is, read = is === 'gone' ? 'no_table' : 'done' }]) => [table, { read, look: is }])))
 }

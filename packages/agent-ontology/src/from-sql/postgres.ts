@@ -123,6 +123,22 @@ export function postgresReader(connection: SqlConnection, name: string): Databas
         .sort((a, b) => (placeOf(a) < placeOf(b) ? -1 : 1))
     },
 
+    async find(names) {
+      const wanted = names.map((parts, at) => ({ at, name: parts.at(-1), schema: parts.at(-2), db: parts.at(-3) }))
+      // The question itself runs with a path of its own, so the one of the account is taken for the moment in which its schemas are listed
+      const rows = await connection.query(
+        `with path as materialized (select current_schemas(true) as schemas from (select set_config('search_path', (select reset_val from pg_settings where name = 'search_path'), true) offset 0) own)
+        select distinct on (w.at) w.at, n.nspname::text as schema, c.relname::text as name, ${READABLE} as readable
+        from jsonb_to_recordset($1::text::jsonb) as w(at int, name text, schema text, db text) cross join path
+        join pg_class c on c.relname = w.name and c.relkind in ('r', 'p', 'v', 'm', 'f') join pg_namespace n on n.oid = c.relnamespace
+        where (w.db is null or w.db = current_database()) and (n.nspname = w.schema or w.schema is null and n.nspname = any(path.schemas))
+        order by w.at, array_position(path.schemas, n.nspname)`,
+        [JSON.stringify(wanted)],
+      )
+      const found = new Map(rows.map((row) => [asNumber(row.at), { schema: String(row.schema), name: String(row.name), readable: row.readable === true }]))
+      return names.map((_, at) => found.get(at) ?? null)
+    },
+
     async describe(wanted) {
       const chosen = [JSON.stringify(wanted.map(({ schema, name: one }) => ({ schema, name: one })))]
       const WANTED = `from jsonb_to_recordset($1::text::jsonb) as w(schema text, name text) join pg_namespace n on n.nspname = w.schema join pg_class c on c.relnamespace = n.oid and c.relname = w.name and c.relkind in ('r', 'p', 'v', 'm', 'f')`

@@ -14,7 +14,7 @@ import { expectFoundAgain, type TableOfAType } from './found-again.ts'
 import { tryMadeChecks } from './made-checks.ts'
 import { startProxy } from './proxy.ts'
 import { openSqlServerShop, type SqlServerShop } from './sqlserver-world.ts'
-import { expectToldBefore, TEXTS } from './told-before.ts'
+import { expectSameTables, expectToldBefore, TEXTS } from './told-before.ts'
 import { BY_ID, callOf, rows } from './world.ts'
 
 const text = { type: 'string' }
@@ -73,6 +73,39 @@ describe('SQL Server', () => {
   const read = (...call: Parameters<typeof callOf>): Promise<ToolOutcome> => shop.connector.read(callOf(...call))
   const table = (more: JsonObject): JsonObject => ({ table: 'shop.orders', columns: { id: 'order_no' }, order: [{ column: 'order_no', direction: 'up' }], limit: 10, ...more })
   const where = async (column: string, is: string, value?: unknown, input: JsonObject = {}, connection = 'warehouse') => idsOf(await read(table({ where: [{ column, is, ...(value !== undefined && { value: value as string }) }] }), input, { connection }))
+
+  test('a table that a read finds is there for the look, by whatever name, and one that it does not find is not', async () => {
+    const own = await openSqlServerShop(server)
+    try {
+      await own.run('create user stranger without login')
+      for (const schema of ['sales', 'archive', 'hidden authorization stranger']) await own.run(`create schema ${schema}`)
+      await own.run(`
+        create table sales.deals (id int, name nvarchar(20)); create table archive.deals (id int); create table archive.lone (id int); create table dbo.plain (id int); create table archive.plain (id int); create table sales.[Größen.x] (id int); create table hidden.wages (id int);
+        create table sales.offers (id int primary key, a datetime2 generated always as row start, b datetime2 generated always as row end, period for system_time (a, b)) with (system_versioning = on (history_table = sales.offers_before));
+        create synonym sales.other_name for archive.deals; create synonym dbo.own_name for sales.deals; create synonym sales.far for master.dbo.spt_values; create synonym sales.leads_nowhere for archive.nothing; create synonym sales.closed for hidden.wages;
+        grant select on schema::sales to ${own.reader}; grant select on schema::archive to ${own.reader}; grant select on schema::dbo to ${own.reader}; alter user ${own.reader} with default_schema = sales`)
+      const [there, gone] = [{ column: 'id', is: 'there' }, { column: 'id', is: 'gone' }] as const
+      const database = own.settings.database
+      await expectSameTables(own.connector, {
+        'sales.deals': there, 'SALES.Deals': there, plain: there, '"Größen.x"': there, [`${database}.sales.deals`]: there, 'sales.offers': there,
+        // in two schemas, and the account looks into this one first
+        deals: there,
+        // no draft is made of the table with the old rows, or of another name for a table
+        'sales.offers_before': there, 'sales.other_name': there, other_name: there, own_name: there, 'sales.far': { column: 'number', is: 'there' },
+        'tempdb.sys.objects': { column: 'name', is: 'not known' }, 'INFORMATION_SCHEMA.TABLES': { column: 'TABLE_NAME', is: 'not known' },
+        lone: gone, 'sales.nothing': gone, '[sales].[deals]': gone,
+        // the name is there, and the table behind it is not
+        'sales.leads_nowhere': { column: 'id', is: 'not known', read: 'no_table' }, 'sales.closed': { column: 'id', is: 'not known', read: 'no_access' },
+      })
+      const broken: DatabaseNeed = { kind: 'database', ref: 'warehouse', tables: [{ table: 'sales.leads_nowhere', isRead: true, columns: [] }], query: null }
+      const looked = await own.connector.look('sales', 'warehouse', { needs: [broken], queries: [] })
+      expect(looked.ok && databaseEvidence(broken, looked.now, 'It')).toEqual({ ok: false, why: 'Nobody can say what "sales.leads_nowhere" is like. The database cannot read it: something that it uses is not there (5313).' })
+      const seen = await own.connector.look('sales', 'warehouse', { needs: [{ kind: 'database', ref: 'warehouse', tables: [{ table: 'own_name', isRead: true, columns: [] }], query: null }], queries: [] })
+      expect(seen.ok && seen.now.described.get('dbo.own_name')).toMatchObject({ kind: 'view', columns: [{ name: 'id', kind: 'integer', type: 'int', nullable: true }, { name: 'name', kind: 'text', type: 'nvarchar(20)', maxLength: 20 }], primaryKey: null })
+    } finally {
+      await own.close()
+    }
+  }, 30_000)
 
   describe('what the watch over the business map learns', () => {
     const need = (...tables: DatabaseNeed['tables']): DatabaseNeed => ({ kind: 'database', ref: 'warehouse', tables, query: null })

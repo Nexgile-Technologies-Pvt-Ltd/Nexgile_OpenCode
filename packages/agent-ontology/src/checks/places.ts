@@ -1,7 +1,7 @@
 /** Where the objects of a map lie: their tables in a database, as that one describes them now. */
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { EntryContent } from '../entry/entry.ts'
-import { databaseEvidence, tableFor, type DatabaseNow } from '../evidence/database.ts'
+import { databaseEvidence, findNeeded, tablesNeeded, type DatabaseNow } from '../evidence/database.ts'
 import { placeOf, type DatabaseReader, type TableDescription } from '../from-sql/describe.ts'
 import { failed, fieldsAt, namesIn, notRun, passed, type Checked } from './look.ts'
 import type { RowQuestions } from './rows.ts'
@@ -27,10 +27,11 @@ const tableOf = (object: EntryContent): string | undefined => (typeof object.tab
 
 /** Looks up every table of these objects at once, and says for each whether it is as the entry describes it. */
 export async function tablesOf(reader: DatabaseReader, objects: readonly EntryContent[]): Promise<Map<string, TableAt>> {
-  const tables = await reader.list()
-  const wanted = new Map(objects.flatMap((object) => { const table = tableFor(tableOf(object) ?? '', tables, reader.engine); return table?.readable ? [[placeOf(table), { schema: table.schema, name: table.name }] as const] : [] }))
-  const { tables: described, notRead } = wanted.size === 0 ? { tables: [], notRead: [] } : await reader.describe([...wanted.values()])
-  const now: DatabaseNow = { engine: reader.engine, tables, described: new Map(described.map((table) => [placeOf(table), table])) }
+  const needs = objects.flatMap((object) => { const table = tableOf(object); return table === undefined ? [] : [{ kind: 'database' as const, ref: '', tables: [{ table, columns: [] }], query: null }] })
+  const now: DatabaseNow = { engine: reader.engine, tables: await reader.list(), found: await findNeeded(reader, needs), described: new Map() }
+  const wanted = tablesNeeded(needs, now)
+  const { tables: described, notRead } = wanted.length === 0 ? { tables: [], notRead: [] } : await reader.describe(wanted)
+  now.described = new Map(described.map((table) => [placeOf(table), table]))
   const why = new Map(notRead.map((one) => [placeOf(one.table), one.message]))
   return new Map(objects.map((object) => [object.id, tableAt(object, now, why)]))
 }
@@ -40,10 +41,11 @@ function tableAt(object: EntryContent, now: DatabaseNow, why: ReadonlyMap<string
   if (written === undefined) return { result: notRun('table', 'This object does not say in which table it lies.'), table: null }
   const shapes = (object.fields ?? {}) as Record<string, DataSchema>
   const columns = fieldsAt(object).map(({ field, column }) => ({ name: column, ...(typeof shapes[field] === 'object' ? { shape: shapes[field] } : {}) }))
-  const found = tableFor(written, now.tables, now.engine)
-  const table = found && (now.described.get(placeOf(found)) ?? null)
-  if (found && found.readable && !table) return { result: notRun('table', why.get(placeOf(found)) ?? 'The database did not describe it.'), table: null }
-  const look = databaseEvidence({ kind: 'database', ref: '', tables: [{ table: written, columns, key: namesIn(object.key) }], query: null }, now, object.title)
+  const need = { kind: 'database' as const, ref: '', tables: [{ table: written, columns, key: namesIn(object.key) }], query: null }
+  const [found] = tablesNeeded([need], now)
+  const table = (found && now.described.get(placeOf(found))) ?? null
+  if (found && !table) return { result: notRun('table', why.get(placeOf(found)) ?? 'The database did not describe it.'), table: null }
+  const look = databaseEvidence(need, now, object.title)
   if (!look.ok) return { result: notRun('table', look.why), table: null }
   const { missing, wrong } = look.evidence
   const says = [...missing.map(({ what }) => `${what[0]!.toUpperCase()}${what.slice(1)} is not there.`), ...wrong.map(({ text }) => text)]

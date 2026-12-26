@@ -1,7 +1,7 @@
 /** A database that changed, seen from the entries that rest on it. */
 import { describe, expect, test } from 'bun:test'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import { changesFor, databaseEvidence, tableFor, type DatabaseNeed } from '../index.ts'
+import { changesFor, databaseEvidence, findNeeded, partsOfRead, tableFor, tablesNeeded, type DatabaseNeed } from '../index.ts'
 import { column, CUSTOMERS, databaseOf, INVOICES, lookAt, needsFor, table, told, withColumn } from './entries.ts'
 
 const INVOICE = {
@@ -271,4 +271,48 @@ describe('the name of a table', () => {
     expect(lookAt(needsFor({ objects: { k: { ...INVOICE, table: 'dbo.INVOICES', fields: { ID: { type: 'string' } }, key: ['ID'] } } }), [{ ...INVOICES, schema: 'dbo' }], null, 'sqlserver').missing).toEqual([])
   })
   test('that is in two schemas and in no usual one is not guessed', () => { expect(tableFor('t', [table('a.t', [column('id')]), table('b.t', [column('id')])], 'postgresql')).toBeNull() })
+})
+
+describe('where a name leads, when the database itself says it', () => {
+  const deals = table('sales.deals', [column('id')])
+  const now = databaseOf([deals, table('archive.deals', [column('id')]), table('aside.lone', [column('id')])], 'sqlserver')
+  const needOf = (tables: DatabaseNeed['tables']): DatabaseNeed => ({ kind: 'database', ref: 'erp', tables, query: null })
+  /** The database finds "deals" in "sales", says that three parts are another database, and knows nothing else. */
+  const ask = async (...tables: DatabaseNeed['tables']) => {
+    const asked: string[][] = []
+    const find = async (names: ReadonlyArray<readonly string[]>) => names.map((parts) => { asked.push([...parts]); return parts.length === 3 ? 'elsewhere' as const : parts.at(-1) === 'deals' ? { schema: 'sales', name: 'deals', readable: true } : null })
+    const need = needOf(tables)
+    const known = { ...now, found: await findNeeded({ find }, [need]) }
+    const result = databaseEvidence(need, known, 'It')
+    return { asked, needed: tablesNeeded([need], known).map(({ schema, name }) => `${schema}.${name}`), said: result.ok ? result.evidence.missing.map(({ what, instead }) => [what, ...(instead ? [instead] : [])].join('. ')) : result.why }
+  }
+  const NOT_HERE = (name: string) => `"${name}" lies in another database, or belongs to the database itself. Nobody looks there whether it is still as it was.`
+
+  test('a name in two schemas leads where the database looks first, for a read and for an object', async () => {
+    expect(databaseEvidence(needOf([{ table: 'deals', columns: [] }]), now, 'It')).toMatchObject({ evidence: { missing: [{ place: 'deals' }] } })
+    for (const isRead of [true, undefined]) expect(await ask({ table: 'deals', columns: [{ name: 'id' }], ...(isRead && { isRead }) })).toEqual({ asked: [['deals']], needed: ['sales.deals'], said: [] })
+  })
+  test('a read finds only what the database finds; an object, a link and a source mean the table in another schema too', async () => {
+    expect(await ask({ table: 'lone', columns: [], isRead: true })).toEqual({ asked: [['lone']], needed: [], said: ['the table "lone". There is a table "aside.lone", which this name does not lead to. Write it so.'] })
+    expect(await ask({ table: '[aside].[lone]', columns: [], isRead: true })).toMatchObject({ asked: [['[aside]', '[lone]']], needed: [] })
+    expect(await ask({ table: 'lone', columns: [] })).toMatchObject({ needed: ['aside.lone'], said: [] })
+    expect(await ask({ table: 'lone', columns: [], isPlace: true })).toMatchObject({ needed: ['aside.lone'], said: [] })
+    expect(await ask({ table: 'deals', columns: [{ name: 'id' }], link: { columns: ['id'], to: 'lone', toColumns: ['id'] } })).toMatchObject({ asked: [['deals'], ['lone']], said: [] })
+  })
+  test('of another database nobody tells anything, and a place with a column is not taken for one', async () => {
+    expect(await ask({ table: 'crm.dbo.persons', columns: [], isRead: true })).toMatchObject({ needed: [], said: NOT_HERE('crm.dbo.persons') })
+    expect(await ask({ table: 'crm.dbo.persons', columns: [] })).toMatchObject({ said: NOT_HERE('crm.dbo.persons') })
+    expect(await ask({ table: 'aside.lone.id', columns: [], isPlace: true })).toMatchObject({ needed: ['aside.lone'], said: [] })
+    expect(await ask({ table: 'aside.gone.id', columns: [], isPlace: true })).toMatchObject({ needed: [], said: ['the table "aside.gone.id"'] })
+  })
+  test('a view that is there and cannot be read says why', () => {
+    const need = needOf([{ table: 'sales.deals', columns: [] }])
+    expect(databaseEvidence(need, { ...now, described: new Map(), notRead: new Map([['sales.deals', 'It divides by zero.']]) }, 'It')).toEqual({ ok: false, why: 'Nobody can say what "sales.deals" is like. It divides by zero.' })
+    // the last one: another name (a synonym) for a table that the account may not read
+    for (const described of [new Map(), new Map([['sales.deals', { ...deals, columns: [], readable: false }]])]) expect(databaseEvidence(need, { ...now, described }, 'It')).toEqual({ ok: false, why: 'The account of the connection may not read the table "sales.deals".' })
+  })
+  test('the call of a read writes a name in one way only', () => {
+    expect(['deals', 'sales.deals', 'crm.sales.deals', '"Größen.x".KUNNR', '"a""b"', '[Lager 2].Artikel'].map(partsOfRead)).toEqual([['deals'], ['sales', 'deals'], ['crm', 'sales', 'deals'], ['Größen.x', 'KUNNR'], ['a"b'], ['[Lager 2]', 'Artikel']])
+    for (const none of ['', '.deals', 'sales.', 'sales..deals', 'a.b.c.d', '"open', 'a"b']) expect(partsOfRead(none)).toBeNull()
+  })
 })

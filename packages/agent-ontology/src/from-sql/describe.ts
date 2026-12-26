@@ -145,6 +145,12 @@ export interface NotRead {
  *
  * When the connection breaks, a method throws `ConnectionLost`. `draftFromDatabase` keeps what it had and goes on from there.
  */
+/**
+ * Where the name of a table leads, as a read finds it: a table or a view, by its own place, or `elsewhere`: something of another database, or of
+ * the database itself, about which nobody here can tell anything.
+ */
+export type Found = (TableName & { readable: boolean }) | 'elsewhere'
+
 export interface DatabaseReader {
   readonly engine: DatabaseEngine
   /** The name of the connection or the database, for the source of each draft. Never an address, because that can hold a password. */
@@ -152,6 +158,13 @@ export interface DatabaseReader {
   account(): Promise<AccountReport>
   /** Every table and view that is not of the database itself, sorted by name. */
   list(): Promise<TableListing[]>
+  /**
+   * What a read finds with these names, each in its parts (`["finance", "invoices"]`). Without a schema the settings of the account say where to
+   * look first. It also finds what `list` leaves out, because nobody would draft it: a part of a partitioned table, the table with the old rows
+   * of another one, another name for a table (a synonym). Null: a read finds nothing.
+   */
+  find(names: ReadonlyArray<readonly string[]>): Promise<(Found | null)[]>
+  /** Of tables in `list`, and of those that `find` gave. */
   describe(tables: readonly TableName[]): Promise<{ tables: TableDescription[]; notRead: NotRead[] }>
   /** Null when the database could not say it in time, or when the account may not read one of the two. */
   matches(question: LinkQuestion): Promise<Matches | null>

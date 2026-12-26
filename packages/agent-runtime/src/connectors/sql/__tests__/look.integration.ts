@@ -1,10 +1,11 @@
 /** What the watch over the business map learns from a real PostgreSQL, with the account and the connections of the reads. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { changesFor, databaseEvidence, type DatabaseNeed, type Facts } from '@nexgile/agent-ontology/evidence'
+import { changesFor, databaseEvidence, type DatabaseNeed, type DatabaseNow, type Facts } from '@nexgile/agent-ontology/evidence'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
 import type { JsonObject } from '../../../contracts/index.ts'
 import { randomFrom } from '../../../testing/random.ts'
 import type { DatabaseLook } from '../index.ts'
+import { expectSameTables } from './told-before.ts'
 import { callOf, openShop, type Shop } from './world.ts'
 
 let shop: Shop
@@ -130,6 +131,32 @@ describe('what is told about a query is what its read notices', () => {
     }
     expect(Object.keys(seen).toSorted()).toEqual(['gone beside', 'gone, stopped', 'moved', 'moved beside', 'new', 'new beside', 'other kind beside', 'other kind, stopped', 'renamed beside', 'renamed, stopped', 'twice beside, stopped', 'twice, stopped'])
   }, 60_000)
+})
+
+test('a table that a read finds is there for the look, by whatever name, and one that it does not find is not', async () => {
+  const own = await openShop()
+  try {
+    await own.admin.query(`
+      create schema sales; create schema archive; create schema aside; create table sales.deals (id int); create table archive.deals (id int); create table archive.lone (id int); create table aside.other (id int);
+      create table sales.log (id int, year int) partition by list (year); create table sales.log_2027 partition of sales.log for values in (2027); create table sales."Größen.x" (id int); create table sales."select" (id int);
+      create view sales.shown as select 1 as id; create materialized view sales.kept as select 1 as id; grant usage on schema sales, archive, aside to ${own.reader};
+      grant select on all tables in schema sales, archive, aside to ${own.reader}; alter role ${own.reader} set search_path = sales, archive`)
+    const [there, gone] = [{ column: 'id', is: 'there' }, { column: 'id', is: 'gone' }] as const
+    await expectSameTables(own.connector, {
+      'sales.deals': there, lone: there, 'sales.log': there, shown: there, 'sales.kept': there, select: there, '"Größen.x"': there, 'sales."Größen.x"': there, [`${own.settings.database}.sales.deals`]: there,
+      // in two schemas, and the account looks into this one first
+      deals: there,
+      // a part of a partitioned table: no draft is made of it
+      'sales.log_2027': there, log_2027: there, 'pg_catalog.pg_class': { column: 'relname', is: 'there' },
+      // the account does not look there without the schema
+      other: gone, 'Sales.deals': gone, 'sales.Deals': gone, 'sales.nothing': gone, '[sales].[deals]': gone,
+    })
+    const need = { ...ORDERS, tables: [{ table: 'other', isRead: true as const, columns: [] }] }
+    const seen = await own.connector.look('sales', 'warehouse', { needs: [need], queries: [] })
+    expect(databaseEvidence(need, (seen as { now: DatabaseNow }).now, 'It')).toMatchObject({ evidence: { missing: [{ what: 'the table "other"', instead: 'There is a table "aside.other", which this name does not lead to. Write it so.' }] } })
+  } finally {
+    await own.close()
+  }
 })
 
 test('the account of a read goes on after a look, and the names of the database do not depend on the settings of the account', async () => {
