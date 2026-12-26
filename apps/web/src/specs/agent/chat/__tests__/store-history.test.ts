@@ -274,6 +274,37 @@ describe('unread', () => {
     expect(t.timers).toHaveLength(2)
     release()
   })
+
+  test('a list that got no answer is read again, and "No connection" goes with the first read that works', async () => {
+    let cut = true
+    const t = setup({ 'specs.agentChats.list': () => (cut ? refusal(0, 'timeout') : { items: [chat({ id: OTHER })], nextCursor: null }) })
+    const release = t.store.attach()
+    await t.store.load()
+    expect(t.store.snapshot().problem?.key).toBe('specs.agent.errors.offline')
+    expect(t.timers.map((x) => x.ms)).toEqual([LIST_POLL_MS])
+    cut = false
+    t.timers[0]!.fn()
+    await settle()
+    expect(t.store.snapshot().problem).toBeNull()
+    expect(t.store.snapshot().chats?.map((c) => c.id)).toEqual([OTHER])
+    expect(t.timers).toHaveLength(1)
+    release()
+  })
+
+  test('a list that is read again leaves a problem of something else, and a refusal is not asked again', async () => {
+    let refused = true
+    const t = setup({ 'specs.agentChats.list': () => (refused ? refusal(403, 'forbidden') : { items: [], nextCursor: null }) })
+    const release = t.store.attach()
+    await t.store.load()
+    expect(t.store.snapshot().problem?.key).toBe('specs.agent.errors.forbidden')
+    expect(t.timers).toHaveLength(0)
+    const other = { key: 'specs.agent.chat.errors.notQueued', at: 'question' } as const
+    t.store.showProblem(other)
+    refused = false
+    await t.store.load()
+    expect(t.store.snapshot().problem).toEqual(other)
+    release()
+  })
 })
 
 describe('Download', () => {
