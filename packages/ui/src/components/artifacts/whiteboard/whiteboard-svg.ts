@@ -4,9 +4,8 @@
  */
 
 import {
-  edgeRoute,
+  drawnEdges,
   nodeFill,
-  routeMidpoint,
   whiteboardBounds,
   WHITEBOARD_PALETTES,
   type WhiteboardContent,
@@ -38,21 +37,13 @@ export function renderWhiteboardSvg(content: WhiteboardContent, palette: Whitebo
   const parts: string[] = []
   parts.push(`<rect x="${n(b.x)}" y="${n(b.y)}" width="${n(b.w)}" height="${n(b.h)}" fill="${palette.background}"/>`)
   parts.push(`<defs><marker id="wb-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${palette.line}"/></marker></defs>`)
-  const byId = new Map(content.nodes.map((node) => [node.id, node]))
   for (const node of content.nodes.filter((x) => x.kind === 'frame')) {
     parts.push(`<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="12" fill="${nodeFill(node, palette)}" stroke="${palette.frameStroke}" stroke-width="1.5"/>`)
     parts.push(textBlock(node, palette, font))
   }
-  for (const edge of content.edges) {
-    const from = byId.get(edge.from)
-    const to = byId.get(edge.to)
-    if (!from || !to) continue
-    const pts = edgeRoute(from, to)
-    parts.push(`<polyline points="${pts.map((p) => `${n(p.x)},${n(p.y)}`).join(' ')}" fill="none" stroke="${palette.line}" stroke-width="2" marker-end="url(#wb-arrow)"/>`)
-    if (edge.label) {
-      const mid = routeMidpoint(pts)
-      parts.push(`<text x="${n(mid.x)}" y="${n(mid.y - 6)}" text-anchor="middle" font-family="${font}" font-size="13" fill="${palette.muted}" paint-order="stroke" stroke="${palette.background}" stroke-width="4">${escapeXml(edge.label)}</text>`)
-    }
+  const edges = drawnEdges(content)
+  for (const { points } of edges) {
+    parts.push(`<polyline points="${points.map((p) => `${n(p.x)},${n(p.y)}`).join(' ')}" fill="none" stroke="${palette.line}" stroke-width="2" marker-end="url(#wb-arrow)"/>`)
   }
   for (const node of content.nodes.filter((x) => x.kind !== 'frame')) {
     const fill = nodeFill(node, palette)
@@ -64,6 +55,9 @@ export function renderWhiteboardSvg(content: WhiteboardContent, palette: Whitebo
       else parts.push(`<rect x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${shape === 'rect' ? 0 : 12}" fill="${fill}" stroke="${palette.shapeStroke}" stroke-width="1.5"/>`)
     }
     parts.push(textBlock(node, palette, font))
+  }
+  for (const { edge, label } of edges) {
+    if (label) parts.push(`<text x="${n(label.x)}" y="${n(label.y)}" text-anchor="middle" font-family="${font}" font-size="13" fill="${palette.muted}" paint-order="stroke" stroke="${palette.background}" stroke-width="4">${escapeXml(edge.label!)}</text>`)
   }
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${n(b.w)}" height="${n(b.h)}" viewBox="${n(b.x)} ${n(b.y)} ${n(b.w)} ${n(b.h)}">${parts.join('')}</svg>`
   return { svg, width: b.w, height: b.h }

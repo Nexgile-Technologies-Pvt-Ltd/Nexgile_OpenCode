@@ -109,8 +109,24 @@ export type WhiteboardParseResult = { ok: true; content: WhiteboardContent; laid
 
 function withSize(node: z.output<typeof nodeSchema>): WhiteboardNode {
   const fallback = WHITEBOARD_DEFAULT_SIZE[node.kind]
-  const { w, h, ...rest } = node
-  return { ...rest, w: w ?? fallback.w, h: h ?? fallback.h }
+  const { w = fallback.w, h = fallback.h, ...rest } = node
+  // A text has no border that shows it goes on: it is never lower than its words
+  return { ...rest, w, h: node.kind === 'text' ? Math.max(h, textHeight(node.text, w)) : h }
+}
+
+/** About how high `text` is in a text node of width `w`: 18 px letters, 10 px around them. */
+function textHeight(text: string, w: number): number {
+  const perLine = Math.max(1, Math.floor((w - 20) / 9.2))
+  const lines = text.split('\n').reduce((sum, line) => {
+    let [rows, used] = [1, 0]
+    for (const word of line.split(' ')) {
+      if (used > 0 && used + 1 + word.length > perLine) [rows, used] = [rows + 1, 0]
+      rows += Math.max(0, Math.ceil(word.length / perLine) - 1)
+      used += (used > 0 ? 1 : 0) + Math.min(word.length, perLine)
+    }
+    return sum + rows
+  }, 0)
+  return text ? lines * 25 + 20 : 0
 }
 
 /** A sticky colour for the guide's `tone` words (good, problem, idea …); unknown tones get none. */
@@ -322,35 +338,142 @@ function boxExit(box: Box, toward: Point): Point {
   return { x: cx + dx * s, y: cy + dy * s }
 }
 
+/** How far from a box an edge turns when it does not turn in the middle. */
+const EDGE_STUB = 24
+
+/** Whether the line from `p` to `q` (level or upright) runs through `box`. */
+function crossesBox(p: Point, q: Point, box: Box): boolean {
+  return Math.max(p.x, q.x) > box.x && Math.min(p.x, q.x) < box.x + box.w && Math.max(p.y, q.y) > box.y && Math.min(p.y, q.y) < box.y + box.h
+}
+
+/** How many of `boxes` a route runs through. */
+function boxesCrossed(route: readonly Point[], boxes: readonly Box[]): number {
+  return boxes.filter((box) => route.some((q, i) => i > 0 && crossesBox(route[i - 1]!, q, box))).length
+}
+
+/** Where an edge with one turn best makes it: in the middle, or near the box it leaves or reaches. */
+type EdgeTurn = 'middle' | 'start' | 'end'
+
+/** The ways an edge can leave the side of `from` and reach the side of `to`, the wanted turn first. */
+function sideRoutes(from: Box, to: Box, turn: EdgeTurn): Point[][] {
+  const right = to.x + to.w / 2 > from.x + from.w / 2
+  const start = { x: right ? from.x + from.w : from.x, y: from.y + from.h / 2 }
+  const end = { x: right ? to.x : to.x + to.w, y: to.y + to.h / 2 }
+  if (Math.abs(start.y - end.y) < 1) return [[start, end]]
+  const stub = Math.min(EDGE_STUB, Math.abs(end.x - start.x) / 2) * (right ? 1 : -1)
+  const at: Record<EdgeTurn, number> = { middle: (start.x + end.x) / 2, start: start.x + stub, end: end.x - stub }
+  const turns: EdgeTurn[] = ['middle', 'start', 'end']
+  return [turn, ...turns.filter((other) => other !== turn)].map((where) => at[where]).map((x) => [start, { x, y: start.y }, { x, y: end.y }, end])
+}
+
+/** The same from the top or the bottom of `from`. */
+function stackedRoutes(from: Box, to: Box, turn: EdgeTurn): Point[][] {
+  const turned = (box: Box): Box => ({ x: box.y, y: box.x, w: box.h, h: box.w })
+  return sideRoutes(turned(from), turned(to), turn).map((route) => route.map(({ x, y }) => ({ x: y, y: x })))
+}
+
 /**
  * The points an edge is drawn through, from the side of `from` to the side of `to`: straight
  * when the boxes line up, else one elbow at the middle (horizontal first when they sit side by
- * side, vertical first when one is above the other). Recomputed from the boxes on every draw,
- * so an edge stays attached when a node moves.
+ * side, vertical first when one is above the other). When that runs through one of `others`, the
+ * way through the fewest of them: a line behind a box looks like an arrow of that box. Recomputed
+ * from the boxes on every draw, so an edge stays attached when a node moves.
  */
-export function edgeRoute(from: Box, to: Box): Point[] {
+export function edgeRoute(from: Box, to: Box, others: readonly Box[] = [], turn: EdgeTurn = 'middle'): Point[] {
   const a = { x: from.x + from.w / 2, y: from.y + from.h / 2 }
   const b = { x: to.x + to.w / 2, y: to.y + to.h / 2 }
   const sideBySide = to.x >= from.x + from.w || from.x >= to.x + to.w
   const stacked = to.y >= from.y + from.h || from.y >= to.y + to.h
-  if (sideBySide && (!stacked || Math.abs(b.x - a.x) >= Math.abs(b.y - a.y))) {
-    const right = b.x > a.x
-    const start = { x: right ? from.x + from.w : from.x, y: a.y }
-    const end = { x: right ? to.x : to.x + to.w, y: b.y }
-    if (Math.abs(start.y - end.y) < 1) return [start, end]
-    const mid = (start.x + end.x) / 2
-    return [start, { x: mid, y: start.y }, { x: mid, y: end.y }, end]
-  }
-  if (stacked) {
-    const down = b.y > a.y
-    const start = { x: a.x, y: down ? from.y + from.h : from.y }
-    const end = { x: b.x, y: down ? to.y : to.y + to.h }
-    if (Math.abs(start.x - end.x) < 1) return [start, end]
-    const mid = (start.y + end.y) / 2
-    return [start, { x: start.x, y: mid }, { x: end.x, y: mid }, end]
-  }
   // Overlapping boxes: a straight line between their edges.
-  return [boxExit(from, b), boxExit(to, a)]
+  if (!sideBySide && !stacked) return [boxExit(from, b), boxExit(to, a)]
+  const sides = sideBySide ? sideRoutes(from, to, turn) : []
+  const ends = stacked ? stackedRoutes(from, to, turn) : []
+  const [first, second] = !stacked || Math.abs(b.x - a.x) >= Math.abs(b.y - a.y) ? [sides, ends] : [ends, sides]
+  // The wanted turn reads best, whichever side the edge leaves from
+  const routes = [...first.slice(0, 1), ...second.slice(0, 1), ...first.slice(1), ...second.slice(1)]
+  let best = routes[0]!
+  let fewest = Infinity
+  for (const route of routes) {
+    const crossed = boxesCrossed(route, others)
+    if (crossed < fewest) [best, fewest] = [route, crossed]
+    if (crossed === 0) break
+  }
+  return best
+}
+
+/** Width of an edge's label, near enough to keep it clear of the boxes (13 px letters). */
+const labelWidth = (label: string) => label.length * 6.6
+
+/** One edge as it is drawn: its line, and the middle of its label's baseline. */
+export interface DrawnEdge {
+  edge: WhiteboardEdge
+  points: Point[]
+  label?: Point
+}
+
+/** One stretch of an edge's line: the line it lies on, and from where to where. */
+interface Stretch {
+  edge: WhiteboardEdge
+  line: string
+  start: number
+  end: number
+  middle: Point
+}
+
+function stretchesOf({ edge, points }: DrawnEdge): Stretch[] {
+  return points.slice(1).map((q, i) => {
+    const p = points[i]!
+    const level = Math.abs(p.y - q.y) < 1
+    const [a, b] = level ? [p.x, q.x] : [p.y, q.y]
+    return { edge, line: level ? `y${Math.round(p.y)}` : `x${Math.round(p.x)}`, start: Math.min(a, b), end: Math.max(a, b), middle: { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 } }
+  })
+}
+
+/**
+ * Every edge of a board as it is drawn. Lines go around the other boxes where they can. The edges
+ * that leave one box together share a trunk, so with a label they part near that box and each label
+ * sits on the stretch that is its own; the same for edges that end in one box. A label covers no
+ * box and no other label where its line has room for that.
+ */
+export function drawnEdges(content: WhiteboardContent): DrawnEdge[] {
+  const byId = new Map(content.nodes.map((node) => [node.id, node]))
+  const solid = content.nodes.filter((node) => node.kind !== 'frame')
+  const edges = content.edges.filter((edge) => byId.has(edge.from) && byId.has(edge.to))
+  const count = (end: 'from' | 'to') => {
+    const counts = new Map<string, number>()
+    for (const edge of edges) counts.set(edge[end], (counts.get(edge[end]) ?? 0) + 1)
+    return counts
+  }
+  const [leaving, arriving] = [count('from'), count('to')]
+  const drawn = edges.map((edge): DrawnEdge => {
+    const [from, to] = [byId.get(edge.from)!, byId.get(edge.to)!]
+    const turn = !edge.label ? 'middle' : leaving.get(edge.from)! > 1 ? 'start' : arriving.get(edge.to)! > 1 ? 'end' : 'middle'
+    return { edge, points: edgeRoute(from, to, solid.filter((node) => node !== from && node !== to), turn) }
+  })
+  const onLine = new Map<string, Stretch[]>()
+  for (const stretch of drawn.flatMap(stretchesOf)) {
+    const there = onLine.get(stretch.line)
+    if (there) there.push(stretch)
+    else onLine.set(stretch.line, [stretch])
+  }
+  const isShared = (stretch: Stretch) =>
+    onLine.get(stretch.line)!.some((other) => other.edge !== stretch.edge && Math.min(stretch.end, other.end) - Math.max(stretch.start, other.start) > 1)
+  const taken: Box[] = [...solid]
+  for (const each of drawn) {
+    const { label } = each.edge
+    if (!label) continue
+    const w = labelWidth(label)
+    const at = (spot: Point): Box => ({ x: spot.x - w / 2, y: spot.y - 18, w, h: 16 })
+    const byLength = stretchesOf(each).sort((p, q) => q.end - q.start - (p.end - p.start))
+    const own = byLength.filter((stretch) => !isShared(stretch))
+    const rest = byLength.filter((stretch) => !own.includes(stretch))
+    const middle = routeMidpoint(each.points)
+    const spots = [...(rest.length ? [] : [middle]), ...[...own, ...rest].map((stretch) => stretch.middle), middle]
+    const spot = spots.find((candidate) => !taken.some((box) => boxesOverlap(at(candidate), box))) ?? spots[0]!
+    taken.push(at(spot))
+    each.label = { x: spot.x, y: spot.y - 6 }
+  }
+  return drawn
 }
 
 /** The middle of a route (where an edge's label sits). */
@@ -372,7 +495,7 @@ export function routeMidpoint(points: readonly Point[]): Point {
 
 export type LayoutDirection = 'LR' | 'TB'
 
-export const LAYOUT_GAP = { node: 48, layer: 96, block: 120, framePad: 32, frameTitle: 40 } as const
+export const LAYOUT_GAP = { node: 48, layer: 96, labelledLayer: 320, block: 120, framePad: 32, frameTitle: 40 } as const
 
 /**
  * Which frame each node sits in: its `frame`, else (with `byPosition`, the default) the frame its
@@ -476,6 +599,14 @@ function layeredLayout(nodes: readonly WhiteboardNode[], edges: readonly Whitebo
   const layerDepth = layers.map((l) => Math.max(0, ...(l ?? []).map((id) => along(byId.get(id)!))))
   const layerSpan = layers.map((l) => (l ?? []).reduce((s, id) => s + across(byId.get(id)!), 0) + LAYOUT_GAP.node * Math.max((l ?? []).length - 1, 0))
   const widest = Math.max(0, ...layerSpan)
+  // From left to right a label lies along its edge: the columns stand far enough apart for it
+  const gapAfter = layers.map(() => LAYOUT_GAP.layer as number)
+  if (direction === 'LR') {
+    for (const e of local) {
+      const first = Math.min(layer.get(e.from) ?? 0, layer.get(e.to) ?? 0)
+      if (e.label) gapAfter[first] = Math.max(gapAfter[first]!, Math.min(labelWidth(e.label) + EDGE_STUB * 3, LAYOUT_GAP.labelledLayer))
+    }
+  }
   const placed: Placed[] = []
   let offset = 0
   layers.forEach((l, li) => {
@@ -487,7 +618,7 @@ function layeredLayout(nodes: readonly WhiteboardNode[], edges: readonly Whitebo
       placed.push(direction === 'LR' ? { id, x: a, y: cursor, w: n.w, h: n.h } : { id, x: cursor, y: a, w: n.w, h: n.h })
       cursor += across(n) + LAYOUT_GAP.node
     }
-    offset += layerDepth[li]! + LAYOUT_GAP.layer
+    offset += layerDepth[li]! + gapAfter[li]!
   })
   return placed
 }

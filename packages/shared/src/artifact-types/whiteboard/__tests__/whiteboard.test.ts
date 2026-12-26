@@ -8,6 +8,8 @@ import {
   autoLayout,
   createVersionDebouncer,
   describeWhiteboardForAgent,
+  boxesOverlap,
+  drawnEdges,
   edgeRoute,
   mergeWhiteboardContents,
   overlappingNodes,
@@ -171,6 +173,83 @@ describe('edges', () => {
     // Straight below: vertical, from bottom side to top side.
     expect(edgeRoute(a, { x: 0, y: 200, w: 100, h: 50 })).toEqual([{ x: 50, y: 50 }, { x: 50, y: 200 }])
     expect(routeMidpoint([{ x: 0, y: 0 }, { x: 10, y: 0 }])).toEqual({ x: 5, y: 0 })
+  })
+
+  it('a text is never lower than its words: nothing shows that it goes on', () => {
+    const long = 'Not shown as boxes: frontend-proxy (Envoy) only forwards the browser request to frontend; the browser/load-generator starts the flow.'
+    const r = parseWhiteboardContent({ nodes: [{ id: 'long', kind: 'text', text: long, w: 220, h: 48 }, { id: 'short', kind: 'text', text: 'Orders', h: 60 }, { id: 'card', kind: 'sticky', text: long }] })
+    if (!r.ok) throw new Error(r.error)
+    expect(r.content.nodes.map(node => node.h)).toEqual([220, 60, 120])
+  })
+
+  it('go around the boxes between: a line behind a box looks like an arrow of that box', () => {
+    const checkout = { x: 0, y: 300, w: 180, h: 80 }
+    const cart = { x: 280, y: 0, w: 180, h: 80 }
+    const shipping = { x: 280, y: 128, w: 180, h: 80 }
+    // Alone, the line to a box far above goes up first and comes in from below, where shipping is.
+    expect(edgeRoute(checkout, cart).at(-1)).toEqual({ x: 370, y: 80 })
+    expect(edgeRoute(checkout, cart, [shipping])).toEqual([{ x: 180, y: 340 }, { x: 230, y: 340 }, { x: 230, y: 40 }, { x: 280, y: 40 }])
+    // Past the box in the next column: under that box, not behind it.
+    const frontend = { x: -400, y: 300, w: 180, h: 80 }
+    const catalog = { x: 280, y: 420, w: 180, h: 80 }
+    expect(edgeRoute(frontend, catalog, [checkout, shipping, cart])).toEqual([{ x: -310, y: 380 }, { x: -310, y: 400 }, { x: 370, y: 400 }, { x: 370, y: 420 }])
+  })
+
+  it('a laid out system keeps every line off the other boxes and every label readable', () => {
+    const call = (from: string, to: string, label?: string) => ({ id: `${from}-${to}`, from, to, ...(label ? { label } : {}) })
+    const names = ['frontend', 'checkout', 'cart', 'shipping', 'payment', 'kafka', 'catalog', 'currency', 'email', 'flagd', 'accounting']
+    const r = parseWhiteboardContent({
+      nodes: names.map(id => ({ id, kind: 'shape', text: id })),
+      edges: [
+        call('frontend', 'checkout', 'gRPC PlaceOrder (via POST /api/checkout)'),
+        call('frontend', 'catalog', 'gRPC GetProduct per order item'),
+        call('checkout', 'cart', 'gRPC GetCart, then EmptyCart'),
+        call('checkout', 'shipping', 'HTTP POST /get-quote, then POST /ship-order'),
+        call('checkout', 'payment', 'gRPC Charge'),
+        call('checkout', 'kafka', 'publish OrderResult to topic "orders"'),
+        call('checkout', 'catalog', 'gRPC GetProduct per cart item'),
+        call('checkout', 'currency', 'gRPC Convert (item prices + shipping cost)'),
+        call('checkout', 'email', 'HTTP POST /send_order_confirmation'),
+        call('payment', 'flagd', 'OpenFeature flag lookups'),
+        call('kafka', 'accounting', 'consume topic "orders"'),
+      ],
+    })
+    if (!r.ok) throw new Error(r.error)
+    const board = autoLayout(r.content)
+    const drawn = drawnEdges(board)
+    const label = (each: (typeof drawn)[number]) => {
+      const w = each.edge.label!.length * 6.6
+      return { x: each.label!.x - w / 2, y: each.label!.y - 12, w, h: 16 }
+    }
+    for (const each of drawn) {
+      for (const node of board.nodes.filter(n => n.id !== each.edge.from && n.id !== each.edge.to)) {
+        for (let i = 1; i < each.points.length; i++) {
+          const [p, q] = [each.points[i - 1]!, each.points[i]!]
+          const line = { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(p.x - q.x), h: Math.abs(p.y - q.y) }
+          expect([each.edge.id, node.id, boxesOverlap(line, node)]).toEqual([each.edge.id, node.id, false])
+        }
+      }
+      expect([each.edge.id, board.nodes.filter(node => boxesOverlap(label(each), node)).map(node => node.id)]).toEqual([each.edge.id, []])
+      expect([each.edge.id, drawn.filter(other => other !== each && boxesOverlap(label(each), label(other))).map(other => other.edge.id)]).toEqual([each.edge.id, []])
+    }
+    // Eight lines leave checkout together: each label stands on the part of its line that no other shares.
+    const labelOf = (id: string) => drawn.find(each => each.edge.id === id)!
+    for (const id of ['checkout-cart', 'checkout-shipping', 'checkout-payment', 'checkout-email']) {
+      const { edge, points, label: at } = labelOf(id)
+      const target = board.nodes.find(node => node.id === edge.to)!
+      expect([id, at!.y + 6]).toEqual([id, target.y + target.h / 2])
+      expect([id, points.at(-1)!.y]).toEqual([id, target.y + target.h / 2])
+    }
+  })
+
+  it('the largest board is drawn while a node is dragged', () => {
+    const nodes = Array.from({ length: 500 }, (_, i) => ({ id: `n${i}`, kind: 'shape', x: (i % 25) * 300, y: Math.floor(i / 25) * 150, text: `Service ${i}` }))
+    const edges = Array.from({ length: 1000 }, (_, i) => ({ id: `e${i}`, from: `n${i % 500}`, to: `n${(i * 7 + 13) % 500}`, label: `calls ${i}` }))
+    const r = parseWhiteboardContent({ nodes, edges })
+    if (!r.ok) throw new Error(r.error)
+    const started = performance.now()
+    expect(drawnEdges(r.content)).toHaveLength(1000)
+    expect(performance.now() - started).toBeLessThan(1000)
   })
 })
 

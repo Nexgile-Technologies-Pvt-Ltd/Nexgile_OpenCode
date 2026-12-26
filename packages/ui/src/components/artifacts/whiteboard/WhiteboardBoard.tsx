@@ -23,8 +23,7 @@ import {
   autoLayout,
   createVersionDebouncer,
   initialWhiteboardView,
-  edgeRoute,
-  routeMidpoint,
+  drawnEdges,
   whiteboardBounds,
   WHITEBOARD_COLORS,
   WHITEBOARD_DEFAULT_SIZE,
@@ -180,6 +179,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
 
   // ── Edits ─────────────────────────────────────────────────────────────────
 
+  const edges = React.useMemo(() => drawnEdges(content), [content])
   const nodeById = React.useMemo(() => new Map(content.nodes.map((n) => [n.id, n])), [content.nodes])
 
   const addNode = (kind: 'sticky' | 'shape') => {
@@ -600,23 +600,11 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
                 <path d="M0 0L10 5L0 10z" fill={palette.line} />
               </marker>
             </defs>
-            {content.edges.map((edge) => {
-              const from = nodeById.get(edge.from)
-              const to = nodeById.get(edge.to)
-              if (!from || !to) return null
-              const pts = edgeRoute(from, to)
-              const mid = routeMidpoint(pts)
-              return (
-                <g key={edge.id} data-wb-edge={edge.id} data-wb-from={edge.from} data-wb-to={edge.to}>
-                  <polyline points={pts.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={palette.line} strokeWidth={2} markerEnd="url(#wb-live-arrow)" />
-                  {edge.label && (
-                    <text x={mid.x} y={mid.y - 6} textAnchor="middle" fontSize={13} fill={palette.muted} paintOrder="stroke" stroke={palette.background} strokeWidth={4}>
-                      {edge.label}
-                    </text>
-                  )}
-                </g>
-              )
-            })}
+            {edges.map(({ edge, points }) => (
+              <g key={edge.id} data-wb-edge={edge.id} data-wb-from={edge.from} data-wb-to={edge.to}>
+                <polyline points={points.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={palette.line} strokeWidth={2} markerEnd="url(#wb-live-arrow)" />
+              </g>
+            ))}
             {connectFrom && drag?.kind === 'connect' && (
               <line x1={connectFrom.x + connectFrom.w} y1={connectFrom.y + connectFrom.h / 2} x2={drag.x} y2={drag.y} stroke={palette.line} strokeWidth={2} strokeDasharray="6 4" />
             )}
@@ -625,6 +613,14 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
             )}
           </svg>
           {others.map(renderNode)}
+          {/* Over the boxes: a label that finds no free place on its line can still be read */}
+          <svg className="pointer-events-none absolute left-0 top-0 overflow-visible" width={1} height={1} aria-hidden>
+            {edges.map(({ edge, label: at }) => at && (
+              <text key={edge.id} data-wb-label={edge.id} x={at.x} y={at.y} textAnchor="middle" fontSize={13} fill={palette.muted} paintOrder="stroke" stroke={palette.background} strokeWidth={4}>
+                {edge.label}
+              </text>
+            ))}
+          </svg>
         </div>
 
         {content.nodes.length > 0 && (
