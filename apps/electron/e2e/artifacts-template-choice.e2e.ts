@@ -371,8 +371,13 @@ async function navigateAway(window: Page): Promise<void> {
   await window.waitForTimeout(1000)
 }
 
-/** Tools a model used to serve and look at its own page before making the artifact. */
-const SELF_CHECK_TOOLS = /^(?:mcp__\w+__)?(?:dev_server|browser_tool)$/
+/** Whether a model served its own page, or opened it in the browser, before making the artifact. A page of the web that it reads for its facts is not its own. */
+const checksItself = (call: { name: string; args: unknown }): boolean => {
+  if (/^(?:mcp__\w+__)?dev_server$/.test(call.name)) return true
+  if (!/^(?:mcp__\w+__)?browser_tool$/.test(call.name)) return false
+  const elsewhere = /https?:\/\/(?!localhost|127\.|0\.0\.0\.0|\[::1\])[^\s"'\\]+/g
+  return /localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\]|file:|\.html?\b/.test(JSON.stringify(call.args).replace(elsewhere, ''))
+}
 
 const only = process.env.TEMPLATE_CHOICE_ONLY?.split(',').map(s => s.trim()).filter(Boolean)
 
@@ -448,7 +453,7 @@ for (const item of TEMPLATE_CHOICE_CASES.filter(c => !only || only.includes(c.id
       expect(missing, `${item.id}: facts from the request missing on the page`).toEqual([])
       expect(askedToSave, `${item.id}: the page asked to save rows before anyone used it`).toBe(0)
       // The render check looks at the page: the model never serves or opens it itself
-      expect(calls.map(c => c.name).filter(n => SELF_CHECK_TOOLS.test(n)), `${item.id}: served or opened its own page`).toEqual([])
+      expect(calls.filter(checksItself), `${item.id}: served or opened its own page`).toEqual([])
       expect(leaked, `${item.id}: the template's example text left on the page`).toEqual([])
       expect(pageErrors).toEqual([])
     } finally {
