@@ -321,6 +321,38 @@ export function createPage(
   return config;
 }
 
+/** Whether a page's code talks to the app through the page bridge: calls a source, runs a script, reads its data. */
+export function speaksPageBridge(content: string): boolean {
+  return content.includes('craft-pages/v1');
+}
+
+/**
+ * Gives an html artifact its page record, in the folder it has: with it the app answers what the page asks
+ * (source actions and scripts the person approves, live data). A record that is there is kept.
+ */
+export function adoptPage(
+  workspaceRootPath: string,
+  slug: string,
+  input: Pick<CreatePageInput, 'name' | 'description' | 'projectId'> & { content: string },
+): PageConfig {
+  const existing = loadPageConfig(workspaceRootPath, slug);
+  if (existing) return existing;
+  const now = Date.now();
+  savePageConfig(workspaceRootPath, {
+    schemaVersion: 1,
+    id: `page_${randomUUID().slice(0, 8)}`,
+    slug,
+    name: input.name,
+    ...(input.description ? { description: input.description } : {}),
+    kind: 'interactive',
+    ...(input.projectId ? { projectId: input.projectId } : {}),
+    createdAt: now,
+    updatedAt: now,
+  });
+  ensurePageDataDir(workspaceRootPath, slug);
+  return savePageContent(workspaceRootPath, slug, input.content);
+}
+
 /**
  * Patch shape for updatePage. The optional fields additionally accept an
  * explicit `null` meaning "clear this field": `undefined` cannot cross a JSON

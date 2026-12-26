@@ -225,6 +225,42 @@ describe('a page and its artifact follow each other', () => {
   })
 })
 
+// Found by hand (#1122): the agent made "Shop file counter" with create_artifact, as its guide says to. Nobody
+// answered the page's request to run its script: no question to the person, and a button that did nothing
+describe('an html artifact whose code asks the app for something is a page', () => {
+  const ASKS = `<!doctype html><button>Count</button><script>parent.postMessage({ protocol: 'craft-pages/v1', type: 'ready' }, '*')</script>`
+  const AGENT = { kind: 'agent' as const, facts: { sessionId: 'chat-1' } }
+  const make = (content: string, more: Partial<Parameters<ArtifactService['create']>[1]> = {}) =>
+    service.create(workspace, { type: 'html', name: 'Shop file counter', description: 'Counts files.', icon: 'folder', content, ...more }, AGENT)
+
+  it('gets its page record when it is made, and follows it from then on', async () => {
+    const { config } = await make(ASKS)
+    expect(loadPageConfig(workspace.rootPath, config.id)).toMatchObject({ slug: config.id, name: 'Shop file counter', description: 'Counts files.', kind: 'interactive', contentDigest: computePageContentDigest(ASKS) })
+    expect(pageChanges).toContain(config.id)
+    await service.update(workspace, config.id, { base: 1, content: `${ASKS}<p>v2</p>`, changeNote: 'More' }, AGENT)
+    expect(loadPageContent(workspace.rootPath, config.id)).toBe(`${ASKS}<p>v2</p>`)
+    // One record for both: listing makes no second artifact of it
+    expect((await service.list(workspace)).map((a) => a.id)).toEqual([config.id])
+    const copy = await service.duplicate(workspace, config.id)
+    expect(loadPageConfig(workspace.rootPath, copy.id)?.grants).toBeUndefined()
+    expect(loadPageContent(workspace.rootPath, copy.id)).toBe(`${ASKS}<p>v2</p>`)
+  })
+
+  it('gets it with the version that first asks', async () => {
+    const { config } = await make(STATIC_HTML)
+    expect(loadPageConfig(workspace.rootPath, config.id)).toBeNull()
+    await service.update(workspace, config.id, { base: 1, content: ASKS, changeNote: 'Live' }, AGENT)
+    expect(loadPageConfig(workspace.rootPath, config.id)?.contentDigest).toBe(computePageContentDigest(ASKS))
+  })
+
+  it('one that somebody sent here, and a doc that writes about the protocol, stay as they are', async () => {
+    const sent = await make(ASKS, { origin: 'imported' })
+    const doc = await make('# craft-pages/v1\n', { type: 'doc' })
+    expect(loadPageConfig(workspace.rootPath, sent.config.id)).toBeNull()
+    expect(loadPageConfig(workspace.rootPath, doc.config.id)).toBeNull()
+  })
+})
+
 describe('the page tools are aliases that make and change html artifacts', () => {
   function pageTools() {
     return buildPagesToolCallbacks({

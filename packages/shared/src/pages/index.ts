@@ -55,6 +55,8 @@ export {
   // Create/update/delete
   generatePageSlug,
   createPage,
+  adoptPage,
+  speaksPageBridge,
   updatePage,
   type UpdatePagePatch,
   deletePage,

@@ -85,10 +85,12 @@ import { join } from 'node:path';
 import {
   ensurePagesMigrated,
   importPageArtifactSync,
+  adoptPage,
   loadPageConfig,
   loadPageContent,
   loadWorkspacePages,
   savePageContent,
+  speaksPageBridge,
   updatePage,
 } from '@nexgile/shared/pages';
 import { resolveArtifactProvenance, userArtifactProvenance, type ArtifactSessionFacts } from './provenance';
@@ -348,10 +350,18 @@ export class ArtifactService {
   /**
    * A page's index.html follows its artifact's current version (the page view, refresh and thumbnails read it).
    * Only html artifacts have a page record (ART-10 pages); an app has none, so its TSX never lands in index.html.
+   * An html artifact made here whose code asks the app for something (a source, a script, live data) gets its
+   * record here: without one nobody answers it, and its buttons do nothing. One that was sent here gets none.
    */
   private async pageFollows(workspace: ArtifactWorkspace, id: string): Promise<void> {
-    if (!loadPageConfig(workspace.rootPath, id)) return;
     const current = await readArtifactVersion(workspace.rootPath, id);
+    if (!loadPageConfig(workspace.rootPath, id)) {
+      const { type, origin, name, description, provenance } = current.config;
+      if (type !== 'html' || origin === 'imported' || !speaksPageBridge(current.content)) return;
+      adoptPage(workspace.rootPath, id, { name, description, projectId: provenance.projectId, content: current.content });
+      this.pageChanged(workspace, id);
+      return;
+    }
     if (loadPageContent(workspace.rootPath, id) === current.content) return;
     savePageContent(workspace.rootPath, id, current.content);
     this.pageChanged(workspace, id);
@@ -533,6 +543,7 @@ export class ArtifactService {
     const written = await createArtifact(workspace.rootPath, storeInput);
     if (built) await writeArtifactBuiltPage(workspace.rootPath, written.config.id, written.version.n, built.html);
     this.emit(workspace.id, written.config.id, written.version.n, 'created', written.config);
+    await this.pageFollows(workspace, written.config.id);
     return built?.outcome ? { ...written, shippedPage: built.outcome } : written;
   }
 
@@ -889,6 +900,7 @@ export class ArtifactService {
     });
     if (source.type === 'app') await this.copyBuiltPage(workspace, id, current.version.n, written.config.id, 1);
     this.emit(workspace.id, written.config.id, 1, 'created', written.config);
+    await this.pageFollows(workspace, written.config.id);
     return written.config;
   }
 

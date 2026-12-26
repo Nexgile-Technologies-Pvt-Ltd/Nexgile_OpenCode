@@ -635,6 +635,7 @@ These are the places where an issue describes something that is not on `main`, o
 | 243.8 | Scripted `write_page_data` | Updates the artifact's data store and the page open in a second window | e2e artifacts-migration + unit pages-migration.test.ts › write_page_data writes the artifact… |
 | 243.9 | Pages open from the Artifacts gallery | Open in the artifact viewer; Back returns to the list | e2e pages-navigation |
 | 243.10 | Corner: an unsafe page slug | Refused at the single path chokepoint; delete never touches the workspace tree | unit storage.test.ts › slug validation (path traversal safety) |
+| 243.11 | An html artifact made or changed with `create_artifact`/`update_artifact` whose code asks the app for something (`craft-pages/v1`: a source, a script, live data) | It gets its page record with that version: the person is asked, and the button works; its copy too, without approvals. One that was sent here gets none | unit pages-migration.test.ts › an html artifact whose code asks the app for something is a page |
 
 **Tests:** `apps/electron/e2e/artifacts-migration.e2e.ts`, `apps/electron/e2e/pages-navigation.e2e.ts`, `packages/server-core/src/artifacts/__tests__/pages-migration.test.ts`, `packages/shared/src/pages/storage.test.ts`.
 

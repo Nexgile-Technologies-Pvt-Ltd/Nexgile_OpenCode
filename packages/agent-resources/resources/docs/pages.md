@@ -1,6 +1,6 @@
 # Pages
 
-Pages are persistent, self-hosted HTML mini apps stored in the workspace and rendered inside the app (sidebar → **Pages**). Every page is an `html` artifact: its slug is its artifact id, and its folder is the artifact's folder. The page tools below are deprecated aliases kept for one release; prefer `create_artifact` (type `html`), `update_artifact`, `read_artifact`, `list_artifacts`, `write_artifact_data` and `delete_artifact`. Use them for dashboards, reports, trackers, and small tools that should outlive the conversation — optionally auto-refreshed on a schedule and exportable as a self-contained HTML file or a PDF.
+Pages are persistent, self-hosted HTML mini apps stored in the workspace and rendered inside the app (sidebar → **Creations**). Every page is an `html` artifact: its slug is its artifact id, and its folder is the artifact's folder. The page tools below are deprecated aliases kept for one release; prefer `create_artifact` (type `html`), `update_artifact`, `read_artifact`, `list_artifacts`, `write_artifact_data` and `delete_artifact`. An `html` artifact whose code speaks the protocol below (`craft-pages/v1`) is a page from that version on: the app answers what it asks. Only its refresh schedule still needs `update_page`, with the artifact's id as the slug. Use them for dashboards, reports, trackers, and small tools that should outlive the conversation — optionally auto-refreshed on a schedule and exportable as a self-contained HTML file or a PDF.
 
 ## Folder layout (managed — do not edit directly)
 
