@@ -239,6 +239,8 @@ export async function pinSkill(skill: MarketplaceSkill, opts: ResolvePreviewOpti
   try {
     files = existing?.commitSha === commitSha ? existing.files : await listFolderRecursive(location.owner, location.repo, commitSha, location.path, gh);
   } catch (error) {
+    // Cancelled while the folder was being listed: says nothing about the skill
+    if (gh.signal?.aborted) throw new SkillScanCancelled();
     // Not a transport error: the listing refused the folder's shape (too many directories)
     if (error instanceof Error && !(error instanceof GitHubError)) throw marketplaceFailure('validation', error.message);
     throw error;

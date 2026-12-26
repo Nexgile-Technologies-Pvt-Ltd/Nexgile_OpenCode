@@ -206,6 +206,27 @@ describe('Cancel', () => {
     expect(!install.ok && install.error.code).toBe('scan_cancelled');
     expect(existsSync(join(globalDir, 'setup'))).toBe(false);
   });
+
+  it('says that the scan was cancelled, not that the skill is broken, at every request of the preview', async () => {
+    await resolveSkillDetail(SETUP.key, base());
+    const requests = gh.requests.length;
+    expect(requests).toBeGreaterThan(2);
+    for (let after = 1; after <= requests; after++) {
+      resetMarketplacePreviews();
+      rememberMarketplaceSkills([SETUP]);
+      const controller = new AbortController();
+      // Cancelled when GitHub has received the request and has not answered it yet
+      const received: typeof gh.requests = [];
+      received.push = (...items) => {
+        const count = Array.prototype.push.apply(received, items);
+        if (count === after) controller.abort();
+        return count;
+      };
+      gh.requests = received;
+      const result = await resolveSkillDetail(SETUP.key, { ...base(), signal: controller.signal });
+      expect({ after, code: result.ok ? 'whole' : result.error.code }).toEqual({ after, code: 'scan_cancelled' });
+    }
+  });
 });
 
 describe('the skills policy in the marketplace', () => {
