@@ -25,6 +25,11 @@ describe('the days a text names (SCP-2)', () => {
     expect(sure('3 May 2027')).toEqual(['2027-05-03'])
   })
 
+  test('in Chinese, without a space around it, and with the year first (#1117)', () => {
+    for (const text of ['乙方应当在2027年3月31日前交付。', '于 2027 年 3 月 31 日 前', '截止2027年03月31号', '2027/3/31 前交付', '截止日期：2027.3.31', '截止2027-3-31。']) expect({ text, days: sure(text) }).toEqual({ text, days: ['2027-03-31'] })
+    for (const text of ['2027年3月底前', '每月 5 日前', '30 日内', '2027年2月31日', '12027年3月31日', '2027.3.31.4']) expect({ text, days: sure(text) }).toEqual({ text, days: [] })
+  })
+
   test('a day that can mean two is both, and neither is sure', () => {
     expect(sure('by 03/04/2027')).toEqual(['2027-04-03?', '2027-03-04?'])
     expect(sure('by 03.04.2027')).toEqual(['2027-04-03'])

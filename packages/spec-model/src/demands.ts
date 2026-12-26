@@ -111,7 +111,9 @@ export function splitDemandNumber(line: string): { number: string | null; text: 
   const text = plain(line);
   const wide = WIDE_NUMBER.exec(text);
   const after = wide === null ? '' : text.slice(wide[0].length);
-  if (wide && !UNIT.test(after) && !DATE.test(wide[1]!) && !YEAR_NUMBER.test(wide[1]!) && /\p{Script=Han}/u.test(after)) return { number: wide[1]!, text: after };
+  // "3.2 Sign in" is a number for the rules below; "第三条 The supplier shall" is one whatever follows
+  const isWide = wide !== null && /\p{Script=Han}/u.test(wide[1]! + after);
+  if (isWide && !UNIT.test(after) && !DATE.test(wide[1]!) && !YEAR_NUMBER.test(wide[1]!)) return { number: wide[1]!, text: after };
   const found = NUMBER.exec(text);
   if (!found) return { number: null, text };
   const [all, number, mark] = found as unknown as [string, string, string];
@@ -457,8 +459,8 @@ export function demandFinder(section: Pick<DemandSection, 'headingPath' | 'text'
 
 // ── found and missed ────────────────────────────────────────────────────────
 
-/** A demand's words as two are compared: without spaces, marks, capitals and the full stop at the end. */
-export const demandTextKey = (text: string): string => quoteKey(text).replace(/[.;,。；，]+$/, '');
+/** A demand's words as two are compared: without spaces, marks, capitals and the full stop at the end. The database keeps its hash with each demand, so what it takes away stays as it is. */
+export const demandTextKey = (text: string): string => quoteKey(text).replace(/[.;,]+$/, '');
 /** A number as two are compared: `3.2.1.` is `3.2.1`, `Req 12` is `REQ-12`. */
 export const demandNumberKey = (number: string | null): string =>
   (number ?? '')

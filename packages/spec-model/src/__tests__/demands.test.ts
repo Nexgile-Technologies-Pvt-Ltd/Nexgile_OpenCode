@@ -59,6 +59,7 @@ describe('the number of a line', () => {
   test.each([
     ['第三条 供应商应当提供培训', '第三条', '供应商应当提供培训'],
     ['第3.2条供应商应当提供培训', '第3.2条', '供应商应当提供培训'],
+    ['第三条 The supplier shall offer training', '第三条', 'The supplier shall offer training'],
     ['（一）系统须支持导出', '（一）', '系统须支持导出'],
     ['一、系统须支持导出', '一', '系统须支持导出'],
     ['3、系统应支持导出', '3', '系统应支持导出'],

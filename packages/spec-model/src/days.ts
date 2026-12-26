@@ -1,6 +1,6 @@
 /**
  * SCP-2: the days a text names ("by 31 March 2027", "31.03.2027"), as a contract gives them for what is delivered. Read by
- * rules in the five writing languages: a day counts only with its day, month and year, so "within 30 days" and "in March
+ * rules in the five writing languages and in Chinese: a day counts only with its day, month and year, so "within 30 days" and "in March
  * 2027" name none. Pure and browser-safe.
  */
 
@@ -36,7 +36,8 @@ const YEAR = '((?:19|20|21)\\d{2})';
 const DAY_FIRST = new RegExp(`${START}(\\d{1,2})(?:st|nd|rd|th|er|º|\\.)?\\s+(?:of\\s+|de\\s+)?(${MONTH})\\.?,?\\s+(?:de\\s+|del\\s+)?${YEAR}${END}`, 'giu');
 /** `March 31, 2027` */
 const MONTH_FIRST = new RegExp(`${START}(${MONTH})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?,?\\s+${YEAR}${END}`, 'giu');
-const ISO = new RegExp(`${START}${YEAR}-(\\d{2})-(\\d{2})${END}`, 'gu');
+/** `2027-03-31`, `2027/3/31`, `2027.3.31`, and `2027年3月31日`, which stands between other characters without a space */
+const YEAR_FIRST = new RegExp(`(?<![\\p{N}./-])${YEAR}(?:([-/.])(\\d{1,2})\\2(\\d{1,2})(?![\\p{N}/-]|\\.\\d)|\\s?年\\s?(\\d{1,2})\\s?月\\s?(\\d{1,2})\\s?[日号號])`, 'gu');
 /** `31.03.2027`, `31/03/2027`, `3/31/2027`, `31-03-2027` */
 const NUMBERS = new RegExp(`${START}(\\d{1,2})([./-])(\\d{1,2})\\2${YEAR}${END}`, 'gu');
 
@@ -54,7 +55,7 @@ export function daysIn(text: string): NamedDay[] {
   };
   for (const m of text.matchAll(DAY_FIRST)) add(m.index, [dayOf(Number(m[3]), monthOf(m[2]!), Number(m[1]))]);
   for (const m of text.matchAll(MONTH_FIRST)) add(m.index, [dayOf(Number(m[3]), monthOf(m[1]!), Number(m[2]))]);
-  for (const m of text.matchAll(ISO)) add(m.index, [dayOf(Number(m[1]), Number(m[2]), Number(m[3]))]);
+  for (const m of text.matchAll(YEAR_FIRST)) add(m.index, [dayOf(Number(m[1]), Number(m[3] ?? m[5]), Number(m[4] ?? m[6]))]);
   for (const m of text.matchAll(NUMBERS)) {
     const [a, b, year] = [Number(m[1]), Number(m[3]), Number(m[4])];
     // only with a slash does anybody write the month first

@@ -79,10 +79,10 @@ function choicesOf(workbook: Workbook, sheet: Sheet, formula: string): string[] 
 }
 
 const HEADINGS: ReadonlyArray<[field: DemandFillField, heading: RegExp]> = [
-  ['state', /complian|comply|conform|fulfil|\bmet\b|\bstatus\b|yes ?\/ ?no|y ?\/ ?n\b|erf[uü]ll|ja ?\/ ?nein|konform|cumpl|oui ?\/ ?non|s[ií] ?\/ ?no|atende|sim ?\/ ?n[aã]o/i],
-  ['reason', /reason|deviation|justif|begr[uü]nd|abweich|motif|[eé]cart|motivo|raz[oó]n|desvio/i],
-  ['requirement', /referen[cz]|evidence|nachweis|preuve|evidencia|evid[eê]ncia/i],
-  ['answer', /answer|response|respond|reply|comment|remark|explan|bidder|supplier|offer|antwort|stellungnahme|bemerkung|kommentar|bieter|r[eé]ponse|commentaire|remarque|respuesta|comentario|observaci|resposta|coment[aá]rio/i],
+  ['state', /complian|comply|conform|fulfil|\bmet\b|\bstatus\b|yes ?\/ ?no|y ?\/ ?n\b|erf[uü]ll|ja ?\/ ?nein|konform|cumpl|oui ?\/ ?non|s[ií] ?\/ ?no|atende|sim ?\/ ?n[aã]o|满足|滿足|符合|响应(?:情况|程度|与否)|回應情況|是否(?:响应|支持)|状态|狀態/i],
+  ['reason', /reason|deviation|justif|begr[uü]nd|abweich|motif|[eé]cart|motivo|raz[oó]n|desvio|原因|理由|偏离|偏離|差异|差異/i],
+  ['requirement', /referen[cz]|evidence|nachweis|preuve|evidencia|evid[eê]ncia|证明|證明|佐证|佐證|依据|依據/i],
+  ['answer', /answer|response|respond|reply|comment|remark|explan|bidder|supplier|offer|antwort|stellungnahme|bemerkung|kommentar|bieter|r[eé]ponse|commentaire|remarque|respuesta|comentario|observaci|resposta|coment[aá]rio|说明|說明|备注|備註|答复|答覆|回复|回覆|应答|應答|响应|回應|投标人|投標人|供应商|供應商/i],
 ]
 
 /** Where the answers would go: columns the customer left empty, by their headings; one with a list to choose from is for the state. */
@@ -99,7 +99,7 @@ function suggest(columns: DemandWorkbookSheet['columns']): DemandWorkbookSheet['
   return suggested
 }
 
-const PARTLY = /part|parci|teil|limited|eingeschr/i
+const PARTLY = /part|parci|teil|limited|eingeschr|部分/i
 /** "Full, Partial, None" and "C, PC, NC": words that stand for a state only beside the others of their scale. */
 const SCALES: ReadonlyArray<{ of: RegExp; met: RegExp; partly_met: RegExp; refused: RegExp }> = [
   { of: PARTLY, met: /^(full(y)?|complete(ly)?|total(ly|ment|mente)?|voll(st[aä]ndig)?|ganz|enti[eè]rement|complet[oa]?)$/, partly_met: PARTLY, refused: /^(none|not( at all)?|nicht|gar nicht|kein(e|er|es)?|aucun(e)?|ninguno?|nada|nenhum)$/ },
@@ -115,6 +115,8 @@ function stateOf(word: string, list: readonly string[]): 'met' | 'partly_met' | 
   }
   if (PARTLY.test(w)) return 'partly_met'
   if (/^(no|n|nein|non|n[aã]o)$|^(not|non|nicht|no|n[aã]o)\b.*(compl|met|conform|konform|erf|fulfil|cumpl|atend|possible|m[oö]glich)|^non-?compl|^refus|^reject|^abgelehnt/.test(w)) return 'refused'
+  if (/^(否|不)$|^(不|未|无法|無法)(完全)?(能|予)?(满足|滿足|符合|响应|回應|支持)|^负偏离|^負偏離/.test(w)) return 'refused'
+  if (/^是$|^(完全|全部)?(满足|滿足|符合|响应|回應|支持)$|^[无無]偏[离離]$|^正偏[离離]$/.test(w)) return 'met'
   if (/^(yes|y|ja|j|oui|s[ií]|sim|ok)$|compl(y|ies|iant)|^(fully|is )?\s*met$|^fulfil|konform|^conforme|^erf[uü]llt|^cumple|^atende/.test(w)) return 'met'
   return null
 }

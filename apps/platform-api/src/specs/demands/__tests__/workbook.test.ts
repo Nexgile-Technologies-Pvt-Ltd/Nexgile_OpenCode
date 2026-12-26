@@ -148,6 +148,11 @@ describe('which columns an answer can go in', () => {
     ['Full,Partial,None', { met: 'Full', partly_met: 'Partial', refused: 'None' }],
     ['C,PC,NC,N/A', { met: 'C', partly_met: 'PC', refused: 'NC' }],
     ['Voll,Teilweise,Nicht', { met: 'Voll', partly_met: 'Teilweise', refused: 'Nicht' }],
+    // #1117: the file of a customer who writes Chinese
+    ['满足,部分满足,不满足', { met: '满足', partly_met: '部分满足', refused: '不满足' }],
+    ['完全响应,部分响应,不响应,无', { met: '完全响应', partly_met: '部分响应', refused: '不响应' }],
+    ['无偏离,负偏离', { met: '无偏离', refused: '负偏离' }],
+    ['是,否', { met: '是', refused: '否' }],
     // letters that stand for anything are not taken for a state
     ['A,B,C', null],
   ])('a short scale to choose from, "%s", gives the states its words', (list, words) => {
@@ -156,6 +161,11 @@ describe('which columns an answer can go in', () => {
     const seen = describeWorkbook(file, [filled(2), filled(3)], WORDS)
     expect(seen.sheets[0]!.suggested.state).toBe(words ? 3 : null)
     expect(seen.words).toEqual({ ...WORDS, ...words })
+  })
+
+  test('the headings of a Chinese tender are known too (#1117)', () => {
+    const file = excelFile({ sheets: [{ name: '需求', rows: [['编号', '需求描述', '满足情况', '证明材料', '偏离说明', '备注'], ['1', '显示订单', null, null, null, null], ['2', '打印订单', null, null, null, null]] }] })
+    expect(describeWorkbook(file, [filled(2, {}, '需求'), filled(3, {}, '需求')], WORDS).sheets[0]!.suggested).toEqual({ state: 3, requirement: 4, reason: 5, answer: 6 })
   })
 
   test('the tender of the tests: its columns Answer and Comment are free', () => {

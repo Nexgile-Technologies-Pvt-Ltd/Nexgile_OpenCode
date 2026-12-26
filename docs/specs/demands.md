@@ -23,8 +23,8 @@ contract** beside **Lists** shows what no clause asks for.
    several. In each section the rules mark the **places that look like a demand**:
    - a row of a table with a number of its own;
    - a paragraph or a list item with a word that asks for something ("shall", "must", "should" and the like in English,
-     German, French, Spanish and Portuguese);
-   - a line that begins with a number such as `3.2.1` or `REQ-012`. The numbers that Word works out itself count too
+     German, French, Spanish and Portuguese, "必须", "应当", "不得" and the like in Chinese);
+   - a line that begins with a number such as `3.2.1`, `REQ-012` or `第三条`. The numbers that Word works out itself count too
      ([knowledge.md](knowledge.md#how-a-word-file-is-read)).
 2. **The agent or a person reads the sections.** The agent goes through them one after another with the skill
    [Demand list](skills.md#demand-list) and names what each section asks for. A person can also take the marked places of a
@@ -94,9 +94,10 @@ somebody answered it in between.
 ## Contracts
 
 A list of the kind **Contract** (SCP-2, issue #1049) holds the clauses of a contract. Besides its number and its words, a clause
-says what is **delivered**, **by when**, **how it is accepted**, and whether a **penalty** stands on it. The agent proposes them with
-the clause, and only what the section says: a day that is not written there is refused. A person accepts them with the clause, and
-an Editor can change them. A clause that hands nothing over, such as the one about the law that applies, says nothing here.
+says what is **delivered**, **by when**, **how it is accepted**, and whether a **penalty** stands on it. The agent proposes them
+with the clause, and only what the section says: a day that is not written there is refused (`31 March 2027`, `2027-03-31` and
+`2027年3月31日` are the same day). A person accepts them with the clause, and an Editor can change them. A clause that hands
+nothing over, such as the one about the law that applies, says nothing here.
 
 ### How far each clause is
 
@@ -181,8 +182,8 @@ An API token of a person reads what that person reads; a service token reads no 
   [export of a frozen version](controls.md#the-export-for-an-auditor).
 - **The customer's own Excel file.** A copy of the file the demands were read from, with the answers in the columns a person
   chooses for each sheet. The page suggests the columns by their headings and what the states are called by the choices the
-  file offers. Only these cells change: formats, formulas, hidden rows and columns, other sheets and the choices stay. A cell
-  with a formula is never written over; a cell with something else in it is, when the demand has an answer, and the page says
+  file offers, in English, German, French, Spanish, Portuguese and Chinese. Only these cells change: formats, formulas,
+  hidden rows and columns, other sheets and the choices stay. A cell with a formula is never written over; a cell with something else in it is, when the demand has an answer, and the page says
   how many before. A demand of a row that Excel hides is written like the others. One that has no row of its own in this
   version of the file is counted and left out.
 
