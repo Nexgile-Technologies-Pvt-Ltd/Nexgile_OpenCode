@@ -302,8 +302,16 @@ describe('expected differences', () => {
     expect(runs.quiet).toEqual({ count: 0, since: null })
     // a rule with a new last day covers the next run
     const r = runs.rules[0]!
-    good(await call(P.editor, 'specs.parityRuns.changeRule', { ...p, ruleId: r.id }, { version: r.version, when: r.when, groups: r.groups, reason: r.reason, itemId: null, until: '2026-12-31' }))
+    const longer = good(await call(P.editor, 'specs.parityRuns.changeRule', { ...p, ruleId: r.id }, { version: r.version, when: r.when, groups: r.groups, reason: r.reason, itemId: null, until: '2026-12-31' }))
+    // it takes what waits now and fits, as a new one does (#1754); the numbers of the night stay as they were found
+    expect([longer.open, longer.rules[0]!.rows]).toEqual([[], 20])
+    expect(longer.runs[0]).toMatchObject({ expected: 0, fresh: 20, open: 0 })
     expect((await bring(p, '2026-12-22', night)).run).toMatchObject({ expected: 20, fresh: 0 })
+    // one that covers less leaves what it covered as it is, until the next run
+    const now = (await read(p)).rules[0]!
+    const less = good(await call(P.editor, 'specs.parityRuns.changeRule', { ...p, ruleId: now.id }, { version: now.version, when: { kind: 'below', amount: '0.001' }, groups: now.groups, reason: now.reason, itemId: null, until: null }))
+    expect(less.open).toEqual([])
+    expect((await bring(p, '2026-12-23', night)).run).toMatchObject({ expected: 0, fresh: 20, open: 1 })
   })
 
   test('a decision takes out what the rule covers, also in other kinds of the field, and says what is left', async () => {

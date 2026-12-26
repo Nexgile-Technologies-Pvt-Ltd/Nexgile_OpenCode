@@ -4,7 +4,8 @@
  * - A place is `from` to `to` (left out), counted in parts. It names the same words for whoever reads the text, so an
  *   outline can be cut short, shown or compared with what was read without being made again.
  * - A long text under one heading, or without any heading, is split into pieces of about 5,000 characters. The caller names
- *   each by its first line (`firstLineOf`), which it reads for the ones it shows only.
+ *   each by its first line (`firstLineOf`), which it reads for the ones it shows only, and says which numbered headings stand
+ *   further down in it (`numberedHeadingsOf`): a PDF often has headings that nothing marks as such.
  * - The chapters are the headings of the highest level that has more than one. A title above everything is not a chapter.
  */
 /** Characters of a piece of a text that no heading divides; a longer text has longer pieces, at most `OUTLINE_PIECES_MAX`. */
@@ -137,6 +138,43 @@ export function firstLineOf(text: string, max = 80): string {
       .find((l) => /[\p{L}\p{N}]/u.test(l)) ?? '';
   const chars = Array.from(line);
   return chars.length <= max ? line : `${chars.slice(0, max - 1).join('').trimEnd()}…`;
+}
+
+/** What a numbered heading begins with, in the languages that files of customers are often in; in a file "Section" or "SECTION". */
+const HEADING_WORDS =
+  'section|sect\\.|chapter|part|article|art\\.|appendix|annex|clause|rule|schedule|exhibit|abschnitt|kapitel|teil|artikel|anhang|anlage|regel|chapitre|partie|annexe|règle|sección|capítulo|parte|artículo|anexo|regla|cláusula|sezione|capitolo|articolo|allegato|seção|secção|artigo|hoofdstuk|deel|afdeling|bijlage|rozdział|część|artykuł|załącznik'
+    .split('|')
+    .flatMap((word) => [`${word[0]!.toUpperCase()}${word.slice(1)}`, word.toUpperCase()])
+    .join('|');
+const NUMBERED_HEADING = new RegExp(
+  [
+    // "Section 72: Lockout", "Annex B", "Artikel 5 Fristen"
+    `^(?:${HEADING_WORDS})\\s+(?:\\d{1,4}(?:\\.\\d{1,3}){0,4}[a-z]?|[IVXLC]{1,7}|[A-Z])(?:\\s*[.:)–—-]\\s*\\S|\\s+[\\p{Lu}\\d]|\\s*[.:]?$)`,
+    // "§ 12 Notice", "4.2 Rates", "3. Rates", "第3章"
+    '^§{1,2}\\s*\\d',
+    '^\\d{1,3}(?:(?:\\.\\d{1,3}){1,5}\\.?|\\.)\\s+\\p{Lu}',
+    '^第\\s*[\\d一二三四五六七八九十百]+\\s*[章节節条條部编編]',
+  ].join('|'),
+  'u',
+);
+/** A line of a table of contents: dots, or a wide gap, before the number of a page. */
+const CONTENTS_LINE = /(?:\.\s?){3,}|…\s*\d+$|\s{3,}\d+$/;
+const NUMBERED_HEADING_MAX_CHARS = 100;
+
+/**
+ * The lines of a text that look like numbered headings, in its order and each once: what a file says of its own parts where its
+ * format marks no headings. A guess to find a place by, never what the outline is divided by. No sentence, no row of a table and
+ * no line of a table of contents.
+ */
+export function numberedHeadingsOf(text: string): string[] {
+  const out = new Set<string>();
+  for (const raw of text.split('\n')) {
+    if (raw.length > NUMBERED_HEADING_MAX_CHARS * 2 || /^\s*\|/.test(raw) || CONTENTS_LINE.test(raw.trimEnd())) continue;
+    const line = raw.replace(/^[\s>#*_]+|[\s*_]+$/g, '').replace(/\s+/g, ' ');
+    if (line.length > NUMBERED_HEADING_MAX_CHARS || /[.,;]$/.test(line.replace(/\d\.$/, '')) || !NUMBERED_HEADING.test(line)) continue;
+    out.add(line);
+  }
+  return [...out];
 }
 
 export interface ChaptersRead {

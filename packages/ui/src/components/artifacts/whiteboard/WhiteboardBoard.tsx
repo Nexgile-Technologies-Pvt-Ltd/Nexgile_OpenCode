@@ -472,7 +472,7 @@ export function WhiteboardBoard({ content, onChange, onSaveVersion, label, title
         ) : (
           <div
             className={cn(
-              'pointer-events-none h-full w-full overflow-hidden whitespace-pre-wrap break-words leading-snug',
+              'pointer-events-none h-full w-full overflow-hidden whitespace-pre-wrap [overflow-wrap:anywhere] leading-snug',
               frame ? 'px-3 py-2 text-[1rem] font-semibold' : node.kind === 'shape' ? 'flex items-center justify-center p-2.5 text-center text-[0.9375rem]' : node.kind === 'text' ? 'p-2.5 text-[1.125rem]' : 'p-2.5 text-[0.9375rem]',
             )}
           >

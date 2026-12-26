@@ -221,6 +221,33 @@ describe('the outline', () => {
     })
   })
 
+  test('numbered headings that the format does not mark stand at the piece they are in, not only the first of them', async () => {
+    const sections = Array.from({ length: 80 }, (_, i) => `Page ${i + 1} of 80\nSection ${i + 1}: ${i === 71 ? 'Lockout after failed sign-ins' : `Desk ${i + 1}`}\n${words(18, `desk${i + 1}`)}`)
+    const id = await add('Handbook.txt', sections.join('\n\n'))
+    // more of them than an answer names: each piece has the same share
+    const law = await add('Law.txt', Array.from({ length: 900 }, (_, i) => `§ ${i + 1} Rule ${i + 1}\n\n${words(3, `rule${i + 1}`)}`).join('\n\n'))
+    await as(P.viewer, async (call) => {
+      const answer = await call('read_knowledge_outline', { fileId: id })
+      const { entries } = answer.structuredContent
+      const lockout = entries.find((e: { title: string; within?: string[] }) => [e.title, ...(e.within ?? [])].includes('Section 72: Lockout after failed sign-ins'))
+      expect(textOf(await call('read_knowledge_file', { fileId: id, section: lockout.section }))).toContain('Section 72: Lockout after failed sign-ins')
+      // each section once, in the file's order
+      const named = entries.flatMap((e: { title: string; within?: string[] }) => [e.title, ...(e.within ?? [])]).filter((line: string) => line.startsWith('Section '))
+      expect(named.map((line: string) => Number(/\d+/.exec(line)![0]))).toEqual(Array.from({ length: 80 }, (_, i) => i + 1))
+      expect(textOf(answer)).toContain('Section 72: Lockout after failed sign-ins')
+      expect(textOf(answer)).toContain('is a piece of its text, named by its first line')
+
+      const rules = (await call('read_knowledge_outline', { fileId: law })).structuredContent.entries as Array<{ within?: string[]; withinLeftOut?: number }>
+      const shown = rules.map((e) => e.within?.length ?? 0)
+      expect(shown.reduce((sum, n) => sum + n, 0)).toBeLessThanOrEqual(400)
+      expect(Math.max(...shown)).toBe(Math.floor(400 / rules.length))
+      expect(shown.reduce((sum, n, i) => sum + n + (rules[i]!.withinLeftOut ?? 0), 0)).toBeGreaterThan(850 - rules.length)
+      // a file whose headings are marked is listed as before
+      const manualId = await add('Marked.md', manual(TEN))
+      expect(textOf(await call('read_knowledge_outline', { fileId: manualId }))).not.toMatch(/in it:|piece of its text/)
+    })
+  })
+
   test('2,000 headings come in pages; of deeper levels the upper ones, and what is under one of them', async () => {
     const flat = await add('Glossary.md', Array.from({ length: 2_000 }, (_, i) => `# Term ${i + 1}\n\nWhat term ${i + 1} means.`).join('\n\n'))
     // a level is left out between a part and its rules

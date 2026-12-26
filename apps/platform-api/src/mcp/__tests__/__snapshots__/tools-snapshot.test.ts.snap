@@ -3514,7 +3514,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "readOnlyHint": true,
       "title": "Outline of a knowledge file",
     },
-    "description": "The headings of a knowledge file with level, page and characters, or pieces with their first line; section: what read_knowledge_file reads. For a long file before you read it. about: written by an agent, never a source.",
+    "description": "The headings of a knowledge file with level, page and characters, or pieces with their first line (within: the numbered headings in one); section: what read_knowledge_file reads. For a long file before you read it. about: written by an agent, never a source.",
     "execution": {
       "taskSupport": "forbidden",
     },
@@ -3594,6 +3594,18 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                   "title": {
                     "maxLength": 300,
                     "type": "string",
+                  },
+                  "within": {
+                    "items": {
+                      "maxLength": 80,
+                      "type": "string",
+                    },
+                    "maxItems": 400,
+                    "type": "array",
+                  },
+                  "withinLeftOut": {
+                    "minimum": 1,
+                    "type": "integer",
                   },
                 },
                 "required": [
