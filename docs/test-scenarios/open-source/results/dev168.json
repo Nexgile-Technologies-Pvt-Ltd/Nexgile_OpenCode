@@ -664,6 +664,28 @@
       "outcome": "pass",
       "checked": "Keys in title, branch, description with Fixes, with a code block, in lower case and with another item named beside; draft, ready, closed, merged, checks failing, changes requested; both switches off and on; the comment written, edited and with markup as text; unlinked stays unlinked; re-scan after a merge whose webhook never came; Azure repository says it is not linked; Editor, Commenter and Viewer do not reach the settings. Not tried on the screen: a suspended installation and the kill switch (pr-sync integration tests)",
       "at": "2026-12-26T07:52:26.530Z"
+    },
+    "specs/jira": {
+      "outcome": "fixed",
+      "checked": "Cloud and Data Center copied, mapped, imported by the agent, kept in step both ways with webhook, refusals and waiting; the question between two projects with one key was repaired (#1714)",
+      "commit": "796c726082",
+      "at": "2026-12-26T08:24:21.064Z"
+    },
+    "specs/connect-jira": {
+      "outcome": "pass",
+      "checked": "Guide read signed out; reader and writer accounts, wrong, short and too strong tokens, addresses that may not be used, webhook by hand with wrong and right secret; only against the made-up Jira",
+      "at": "2026-12-26T08:24:21.673Z"
+    },
+    "specs/azure-boards": {
+      "outcome": "fixed",
+      "checked": "Projects copied, mapped with ready mapping and sets, in step both ways, throttling, moved, deleted and restored items, pause, remove, 1,200 items; the set of another project was repaired (#1702)",
+      "commit": "907154622f",
+      "at": "2026-12-26T08:24:22.355Z"
+    },
+    "specs/connect-azure-boards": {
+      "outcome": "pass",
+      "checked": "Reader and writer by token and by application, wrong entries refused in clear words, service hook by hand; certificate sign-in was not tried, there is no made-up one",
+      "at": "2026-12-26T08:24:22.992Z"
     }
   },
   "unreachable": {
@@ -1158,6 +1180,7 @@
       "specs.downloads.combined",
       "specs.drift.checks",
       "specs.drift.settings",
+      "specs.drift.updateSettings",
       "specs.events.stream",
       "specs.expertInterviews.get",
       "specs.expertInterviews.list",
@@ -1648,6 +1671,7 @@
       "specs.trackerSending.stop",
       "specs.trackerSync.get",
       "specs.trackerSync.makeWebhook",
+      "specs.trackerSync.removeWebhook",
       "specs.trackerSync.update",
       "specs.trackers.add",
       "specs.trackers.choices",
@@ -1656,6 +1680,7 @@
       "specs.trackers.mapping",
       "specs.trackers.read",
       "specs.trackers.remove",
+      "specs.trackers.removeMappingSet",
       "specs.trackers.saveMapping",
       "specs.trackers.update",
       "specs.unusedCode.checkList",
@@ -1684,6 +1709,7 @@
       "specs.wordTemplate.put",
       "specs.workItemStatuses.list",
       "specs.workItemStatuses.replace",
+      "specs.workItemStatuses.reset",
       "specs.workItems.addContext",
       "specs.workItems.addDependency",
       "specs.workItems.addLink",
@@ -1707,6 +1733,7 @@
       "specs.workItems.removeDependency",
       "specs.workItems.removeLink",
       "specs.workItems.restore",
+      "specs.workItems.retryTicket",
       "specs.workItems.ticketTargets",
       "specs.workItems.update",
       "specs.workflows.get",
