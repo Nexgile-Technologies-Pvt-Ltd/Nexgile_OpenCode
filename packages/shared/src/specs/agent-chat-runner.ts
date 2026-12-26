@@ -425,7 +425,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
 
 /**
  * The read tools of the Specs MCP server as `permissions.json` `allowedMcpPatterns` (scoped by the app to
- * `mcp__<slug>__`): tools whose name starts with a read verb (`view_` since KB-1's `view_knowledge_image`). KB-1.2's
+ * `mcp__<slug>__`): `whoami` (refused, it answered "MCP write operations are blocked", and the agent took that for all
+ * writes and made none) and the tools whose name starts with a read verb (`view_` since KB-1's `view_knowledge_image`). KB-1.2's
  * Draft and Refine jobs get these alone: a job only proposes its document as suggestions the person reviews. JSY-3's
  * `read_ticket_file` starts with one and writes a knowledge file, so it is left out here; a chat has it by its name.
  */
@@ -435,6 +436,7 @@ export const SPEC_AGENT_READ_TOOL_PATTERNS: readonly string[] = [
   '(?<=__)read_(?!ticket_file$)[a-z_]+$',
   '(?<=__)search_[a-z_]+$',
   '(?<=__)view_[a-z_]+$',
+  '(?<=__)whoami$',
 ];
 
 /**

@@ -93,8 +93,8 @@ describe('the list itself', () => {
   test("the runner's patterns allow the same write tools by exact name, and every read tool of the list", () => {
     expect([...SPEC_AGENT_CHAT_WRITE_TOOLS].sort()).toEqual([...SPECS_AGENT_WRITE_TOOLS].sort())
     const allowedByRunner = (tool: string) => SPEC_AGENT_CHAT_TOOL_PATTERNS.some((p) => new RegExp(p).test(`mcp__specs-chat-x__${tool}`))
-    // GRN-2's ask_questions by its exact name too
-    for (const t of [...SPECS_AGENT_READ_TOOLS.filter((t) => t !== 'whoami'), ...SPECS_AGENT_WRITE_TOOLS]) expect(allowedByRunner(t)).toBe(true)
+    // GRN-2's ask_questions by its exact name too, and whoami: a refused one told the agent that writes are blocked
+    for (const t of [...SPECS_AGENT_READ_TOOLS, ...SPECS_AGENT_WRITE_TOOLS]) expect(allowedByRunner(t), t).toBe(true)
     for (const t of ['ask_questions_all', 'xask_questions']) expect(allowedByRunner(t)).toBe(false)
     for (const t of DECIDES) expect(allowedByRunner(t)).toBe(false)
   })
