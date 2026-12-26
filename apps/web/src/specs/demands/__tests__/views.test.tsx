@@ -52,6 +52,10 @@ describe('the lists of a project', () => {
   })
 })
 
+test('the dialog of a new list says that the files may be in the Knowledge of the settings too', () => {
+  expect(en('specs.demands.new.intro')).toContain('in Knowledge, here or in the settings')
+})
+
 describe('what is read and what waits', () => {
   const head = (over: Partial<ListHeadProps> = {}) => render(<ListProgress list={list()} mayEdit agentOn reading={null} waitingHref="/w" proposedHref="/p" onAgentRead={noop} onRulesRead={noop} onNewEdition={noop} {...over} />)
   const half = list({ sections: { total: 5, read: 2 }, counts: { ...list().counts, waiting: 3, proposed: 2 } })

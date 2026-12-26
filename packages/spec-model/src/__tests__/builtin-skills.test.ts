@@ -67,6 +67,12 @@ describe('the catalogue', () => {
     expect(says).toMatch(/in the language of the documents[^"]*\(in English with the words "; nothing in the code uses it, and whether it still runs is not known"\)/);
   });
 
+  it('reverse engineering: a limit is worked out to the day, not taken from how it sounds', () => {
+    const says = builtinSkillOf('builtin/reverse-engineering')!.markdown.split('**The code behind each rule.**')[1]!.split('\n')[0]!;
+    expect(says).toContain('Work out what holds exactly at the limit');
+    expect(says).toContain('Say from which day to which day the code counts');
+  });
+
   it('refuses a file that is not a usable skill, saying why', () => {
     const cases: Array<[string, string, RegExp]> = [
       ['plan.md', plan(null), /no `version`/],

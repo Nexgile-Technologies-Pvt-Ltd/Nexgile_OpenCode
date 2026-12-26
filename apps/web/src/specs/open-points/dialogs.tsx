@@ -221,6 +221,10 @@ export function CheckedDialog({ outcome, point, onClose, onSend, onDone }: Dialo
 }
 
 /** **Dismiss** (a proposal needs no reason) and **Open again**. */
+/** What dismissing a point means. Only a contradiction has sides to speak of. */
+export const dismissIntroKey = (kind: OpenPoint['kind']): string =>
+  kind === 'oddity' ? 'specs.oddities.dismiss.intro' : kind === 'assumption' ? 'specs.openPoints.dismiss.introAssumption' : 'specs.openPoints.dismiss.intro'
+
 export function ReasonDialog({ outcome, point, onClose, onSend, onDone }: DialogProps<Outcome> & { outcome: 'dismissed' | 'reopened' }) {
   const { t } = useTranslation()
   const { busy, problem, send } = useSend({ onSend, onDone })
@@ -233,7 +237,7 @@ export function ReasonDialog({ outcome, point, onClose, onSend, onDone }: Dialog
     <Shell
       name={again ? 'reopen-open-point' : 'dismiss-open-point'}
       title={t(again ? 'specs.openPoints.reopen.title' : 'specs.openPoints.dismiss.title', { key: point.key })}
-      intro={t(again ? 'specs.openPoints.reopen.intro' : point.kind === 'oddity' ? 'specs.oddities.dismiss.intro' : point.kind === 'assumption' ? 'specs.openPoints.dismiss.introAssumption' : 'specs.openPoints.dismiss.intro')}
+      intro={t(again ? 'specs.openPoints.reopen.intro' : dismissIntroKey(point.kind))}
       submit={t(again ? 'specs.openPoints.reopen.submit' : 'specs.openPoints.dismiss.submit')}
       busy={busy}
       problem={problem}

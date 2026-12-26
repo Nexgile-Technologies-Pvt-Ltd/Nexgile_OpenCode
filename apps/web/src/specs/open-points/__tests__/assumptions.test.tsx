@@ -10,6 +10,7 @@ import { PointsToDecide } from '../../approvals/PointsToDecide'
 import { approvalProblem } from '../../approvals/model'
 import { ItemAssumptions } from '../../items/ItemAssumptions'
 import { ASSUMPTION_KEYS, assumptionOf, toCheck } from '../../sources/model'
+import { dismissIntroKey } from '../dialogs'
 import { KeepQuestionsView, passedOver, questionsLeft, type KeepQuestionsViewProps } from '../KeepQuestions'
 import { ASSUMPTION_FIELDS, ASSUMPTION_LABELS, checkPoint, emptyPoint, isSound, KIND_CHOICE_KEYS, pointBody, pointRights, statesOf } from '../model'
 import { PointView, type PointViewProps } from '../OpenPointPage'
@@ -62,6 +63,12 @@ describe('the page of an assumption', () => {
   test('the list of what rests on it has its place on the page', () => {
     expect(show(point(), { resting: <p data-here="" /> })).toContain('data-here')
   })
+})
+
+test('the dialog that dismisses one says that the question no longer matters, and speaks of no sides', () => {
+  expect(en(dismissIntroKey('assumption'))).toContain('the question no longer matters')
+  expect(en(dismissIntroKey('assumption'))).not.toMatch(/\bsides?\b/)
+  expect(dismissIntroKey('contradiction')).toBe('specs.openPoints.dismiss.intro')
 })
 
 describe('the form', () => {

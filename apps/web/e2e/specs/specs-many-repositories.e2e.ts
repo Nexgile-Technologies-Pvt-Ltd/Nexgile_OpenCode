@@ -221,6 +221,10 @@ test.describe('A project with twelve repositories, with runner containers', () =
     await expect(reads(owner, names[4]!)).toHaveAttribute('data-agent-reads', 'when_needed')
     await owner.setViewportSize({ width: 320, height: 700 })
     expect(await sideways(owner)).toBeLessThanOrEqual(0)
+    // on a phone the buttons stand under the name of the repository, which has the row to itself
+    const cell = owner.getByRole('row').filter({ hasText: names[8]! }).getByRole('cell').first()
+    expect((await cell.boundingBox())!.width).toBeGreaterThan(200)
+    await expect(cell.getByRole('button', { name: `Open when needed: ${names[8]}` })).toBeVisible()
     await expectNoSeriousViolations(owner)
     await owner.setViewportSize({ width: 1280, height: 800 })
     await owner.getByRole('button', { name: `Open when needed: ${names[0]}` }).press('Enter')
