@@ -286,6 +286,21 @@ describe('lines changed in the document', () => {
     expect(w.docChanges).toBe(0)
   })
 
+  test('a line whose words alone were deleted leaves its key under the task before it, until its item is put back', () => {
+    const w = new World()
+    w.type((md) => md.replace('  - [ ]* 2.2 Write unit tests for the User model\n', ''))
+    w.settle()
+    expect(w.md).toContain('    - _Item: NEX-3_\n    - _Item: NEX-4_\n')
+    expect(w.item('NEX-4').detached).toBe(true)
+    // "Put back in tasks.md"
+    const item = w.item('NEX-4')
+    item.taskRef = { ...(item.taskRef as StoredTaskRef), line: 'wanted' }
+    item.detached = false
+    w.settle()
+    expect(w.md).toContain('  - [x] 2.1 Create the User model\n    - _Requirements: 1.2_\n    - _Item: NEX-3_\n  - [ ] 2.2 Write unit tests for the User model\n    - _Item: NEX-4_\n')
+    expect(w.md.match(/NEX-4/g)).toHaveLength(1)
+  })
+
   test('renumbering keeps each item on its line (the key, not the number)', () => {
     const w = new World()
     w.type((md) => md.replace('- [-] 3. Wire the API', '- [-] 4. Wire the API'))

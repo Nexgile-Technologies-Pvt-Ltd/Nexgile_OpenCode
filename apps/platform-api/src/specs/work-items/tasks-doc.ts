@@ -222,6 +222,7 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
     }
     const base = { title: op.title, state: op.mark, meta }
     const at = op.before && !parent ? startOfPlan(lines, op.before) : {}
+    dropLeftKey(tr, lines, op.key)
     const id = (parent ? insertTask(tr, { ...base, parentId: parent.id, ...(fits(parent) ? { id: op.id } : {}) }) : null) ?? insertTask(tr, { ...base, ...('first' in at ? {} : { parentId: null }), ...at, ...(fits(undefined) ? { id: op.id } : {}) })
     if (id) result.inserted.set(op.itemId, id)
   }
@@ -234,6 +235,19 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
     if (line && depends && depends !== line.depends.join(', ')) setTaskMeta(tr, line.id, 'Depends', depends)
   }
   return result
+}
+
+/**
+ * Takes the key of an item that gets a new line out of the lines that name it below their own: deleting a line's words
+ * alone leaves its `_Item:` line under the task before it. Until then it stays, so that undoing the deletion links it again.
+ */
+function dropLeftKey(tr: DocTransaction, lines: readonly SpecTaskNode[], key: string): void {
+  for (const line of lines) {
+    const [own, ...rest] = line.meta.item ?? []
+    if (own === undefined || !rest.some((value) => value.toUpperCase() === key.toUpperCase())) continue
+    setTaskMeta(tr, line.id, 'Item', null)
+    setTaskMeta(tr, line.id, 'Item', own)
+  }
 }
 
 /**
