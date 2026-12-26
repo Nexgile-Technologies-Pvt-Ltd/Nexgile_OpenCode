@@ -11,6 +11,9 @@
  * 3. The person's answer (`capabilityGrants`): `artifact.read` is never asked; any other function is
  *    `needs_consent` until the person answers in the viewer, then runs, or is refused with
  *    `not_granted` until they reset it in Permissions.
+ *    For a person who can only view the workspace (`viewOnly`, a viewer of a cloud workspace) a page reads and
+ *    hands over files (`VIEWING_METHODS`); everything else answers `read_only`, and nothing is asked, because
+ *    only the workspace's owner can allow it.
  * 4. A rate per artifact (`ArtifactCapabilityRateLimiter`), and sizes (publish 5 MB, a file 50 MB).
  *
  * `artifact.publish` writes the next version with the person as author: the viewer's script is
@@ -29,6 +32,7 @@
 import {
   ArtifactCapabilityRateLimiter,
   CAPABILITY_DOWNLOAD_MAX_BYTES,
+  VIEWING_METHODS,
   capabilityAccess,
   capabilityError,
   declaredCapabilities,
@@ -94,6 +98,8 @@ export interface ArtifactCapabilityDeps {
   enabled: () => boolean
   /** ART-37: whether the organisation lets pages be granted `capability` (all when left out). */
   allowed?: (capability: ArtifactCapability) => boolean
+  /** The person can only view the workspace: the page reads, and changes nothing. */
+  viewOnly?: boolean
   limiter: ArtifactCapabilityRateLimiter
   /**
    * ART-46 `files`: the artifact's project folder (the folder of the chat, project chat or thread
@@ -263,8 +269,14 @@ export async function callArtifactCapability(
   if (deps.allowed && !deps.allowed(capability)) {
     return capabilityError('disabled', `Your organisation does not allow pages to use "${capability}".`)
   }
+  if (deps.viewOnly && !VIEWING_METHODS[capability].includes(method)) {
+    return capabilityError('read_only', 'You can only view this workspace, so this page can show its data but not change it.')
+  }
 
   const access = capabilityAccess(config, capability, method)
+  if (deps.viewOnly && access !== 'allowed') {
+    return capabilityError('not_granted', `The owner of this workspace has not allowed this page to use "${capability}".`)
+  }
   if (access === 'denied') {
     return capabilityError('not_granted', `You did not allow this page to use "${capability}". Change it in the viewer's Permissions.`)
   }

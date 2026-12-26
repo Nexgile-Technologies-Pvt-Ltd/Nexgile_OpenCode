@@ -1823,8 +1823,8 @@ Works in the cloud:
 | `pages:listGrants` | Served by runner | viewer and up | As on the desktop. |
 | `pages:issueGrant` | Served by runner | owner and up | Grants a page's actions for every member. |
 | `pages:revokeGrant` | Served by runner | owner and up | As on the desktop. |
-| `pages:createLease` | Served by runner | editor and up | As on the desktop. |
-| `pages:releaseLease` | Served by runner | editor and up | As on the desktop. |
+| `pages:createLease` | Served by runner | viewer and up | Shows a page. Its actions are calls of their own and need an editor. |
+| `pages:releaseLease` | Served by runner | viewer and up | As on the desktop. |
 | `pages:executeAction` | Served by runner | editor and up | As on the desktop. |
 | `pages:cancelAction` | Served by runner | editor and up | As on the desktop. |
 | `pages:exportHtml` | Served by runner | viewer and up | As on the desktop. |
@@ -1858,7 +1858,7 @@ Works in the cloud:
 | `artifacts:sendComments` | Served by runner | editor and up | As on the desktop. |
 | `artifacts:deleteComment` | Served by runner | editor and up | As on the desktop. |
 | `artifacts:setWatched` | Served by runner | editor and up | As on the desktop. |
-| `artifacts:capabilityCall` | Served by runner | editor and up | A page's capability calls (rows, downloads, AI), asked of the person per artifact (ART-45). |
+| `artifacts:capabilityCall` | Served by runner | viewer and up | A page's capability calls (rows, downloads, AI), asked of the person per artifact (ART-45). For a viewer a page only reads: a call that changes something or asks the AI model answers `read_only`. |
 | `artifacts:setCapabilityGrant` | Served by runner | owner and up | A page's capabilities for every member. |
 | `artifacts:getPolicy` | Served by runner | viewer and up | As on the desktop. |
 | `artifacts:setSettings` | Served by runner | owner and up | A setting for every member of the workspace. |

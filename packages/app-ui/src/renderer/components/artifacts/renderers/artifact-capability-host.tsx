@@ -11,6 +11,8 @@
  * - `artifact.publish` builds on the version the frame was drawn from; after a save the next call
  *   builds on the saved one, and the view draws the new version.
  * - Opening a page asks nothing: a question is only shown for a call.
+ * - A person who can only view the workspace (cloud) is asked nothing: the page reads its rows for them, and a
+ *   change answers `read_only`, with a notice.
  * - `db` (ART-46): when the rows change (this page, another view, the agent), the server's
  *   `artifacts:changed` push (change `rows`) is passed to the frame as a `rows` message, and the
  *   page's `db.watch` lists again. Nothing of the rows travels in it: the page reads them itself.
@@ -19,6 +21,8 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShieldQuestion } from 'lucide-react'
 import { toast } from 'sonner'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { useRoleAllows } from '@/host'
 import { Button } from '@/components/ui/button'
 import {
   ArtifactCapabilityRateLimiter,
@@ -64,6 +68,8 @@ function errorText(error: unknown): string {
 export function useArtifactCapabilityHost(options: CapabilityHostOptions): CapabilityHost {
   const { t } = useTranslation()
   const { frameBoxRef, workspaceId, artifactId, version, isLatest, declared, enabled } = options
+  // In a shared workspace the answer counts for every member, so only its owner is asked
+  const mayAnswer = useRoleAllows(RPC_CHANNELS.artifacts.SET_CAPABILITY_GRANT)
   const [question, setQuestion] = React.useState<ArtifactCapability | null>(null)
   const waiting = React.useRef<{ capability: ArtifactCapability; resolve: Array<(allowed: boolean) => void> } | null>(null)
   const base = React.useRef(version)
@@ -106,6 +112,10 @@ export function useArtifactCapabilityHost(options: CapabilityHostOptions): Capab
     const send = (): Promise<ArtifactCapabilityCallResult> =>
       window.electronAPI.callArtifactCapability(workspaceId, { id: artifactId, base: base.current, capability, method, args })
     let result = await send()
+    if (!result.ok && result.error.code === 'needs_consent' && !mayAnswer) {
+      toast.error(t('cloud.workspace.ownerOnlyRefused'), { id: 'artifact-owner-only' })
+      return capabilityError('not_granted', 'Only the owner of this workspace can allow this for the page.')
+    }
     if (!result.ok && result.error.code === 'needs_consent') {
       const asked = ask(capability)
       if (!asked) return capabilityError('busy', 'The page is already asking about something else.')
@@ -113,8 +123,10 @@ export function useArtifactCapabilityHost(options: CapabilityHostOptions): Capab
       result = await send()
     }
     if (!result.ok && result.error.code === 'needs_consent') return capabilityError('not_granted', 'Not allowed for this page.')
+    // A page may say nothing about a refused change, so a person who can only view the workspace is told here
+    if (!result.ok && result.error.code === 'read_only') toast.error(t('cloud.workspace.viewOnlyRefused'), { id: 'artifact-view-only' })
     return result as CapabilityOutcome
-  }, [workspaceId, artifactId, ask])
+  }, [workspaceId, artifactId, ask, mayAnswer, t])
 
   const handle = React.useCallback(async (name: string, method: string, args: unknown[]): Promise<CapabilityOutcome> => {
     const resolved = resolveCapabilityCall(declared, name, method)

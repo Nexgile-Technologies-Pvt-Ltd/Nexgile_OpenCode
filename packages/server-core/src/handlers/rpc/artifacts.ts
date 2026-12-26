@@ -569,13 +569,15 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
   const aiLimiter = new ArtifactAiRateLimiter()
   server.handle(
     RPC_CHANNELS.artifacts.CAPABILITY_CALL,
-    async (_ctx, workspaceId: string, request: ArtifactCapabilityCallRequest): Promise<ArtifactCapabilityCallResult> => {
+    async (ctx, workspaceId: string, request: ArtifactCapabilityCallRequest): Promise<ArtifactCapabilityCallResult> => {
       const workspace = workspaceOf(workspaceId)
       return callArtifactCapability(workspace, request, {
         service,
         enabled: getArtifactCapabilitiesEnabled,
         // ART-37: the capabilities the organisation lets pages be granted
         allowed: (capability) => isCapabilityAllowed(getArtifactsPolicyState(), capability),
+        // The desktop app has no principal: its person may do everything
+        viewOnly: ctx.principal?.role === 'viewer',
         limiter: capabilityLimiter,
         // ART-46 files: the folder of the session that made it (a thread's is its worktree), else its project's
         projectFolder: async (config) => {

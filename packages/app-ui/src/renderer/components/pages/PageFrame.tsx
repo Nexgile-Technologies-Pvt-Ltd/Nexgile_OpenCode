@@ -32,6 +32,8 @@ import {
 } from '../../../shared/page-bridge'
 import type { ArtifactTheme } from '@nexgile/shared/artifacts/design-tokens'
 import { IsolatedFrame } from '@nexgile/ui/frames'
+import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { useRoleAllows } from '@/host'
 import { PageGrantRequestDialog } from './PageGrantRequestDialog'
 
 /**
@@ -127,6 +129,8 @@ export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, 
 
   const pageSlug = page.config.slug
   const kind = page.config.kind
+  // A grant counts for every member of a shared workspace, so only its owner is asked for one
+  const mayGrant = useRoleAllows(RPC_CHANNELS.pages.ISSUE_GRANT)
   // The page with the no-network policy first (ART-60)
   const framed = React.useMemo(() => withArtifactFramePolicy(content, { scripts: kind !== 'static' }), [content, kind])
 
@@ -255,9 +259,14 @@ export function PageFrame({ workspaceId, page, lease, content, snapshot, theme, 
         postToFrame(buildPageGrantsMessage(current))
         return
       }
+      if (!mayGrant) {
+        if (hasUserActivation()) toast.error(t('cloud.workspace.ownerOnlyRefused'), { id: 'page-owner-only' })
+        postToFrame(buildPageGrantsMessage(current))
+        return
+      }
       setPendingRequest(remaining)
     },
-    [lease.nonce, pendingRequest, postToFrame],
+    [lease.nonce, mayGrant, pendingRequest, postToFrame, t],
   )
 
   const handleApprove = useCallback(async () => {

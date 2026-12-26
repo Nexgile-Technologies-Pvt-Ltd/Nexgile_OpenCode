@@ -11,9 +11,13 @@ import type { ArtifactChangedEvent } from '@nexgile/core/types'
 import {
   ArtifactCapabilityRateLimiter,
   CAPABILITY_DOWNLOAD_MAX_BYTES,
+  CAPABILITY_METHODS,
+  UNASKED_METHODS,
+  VIEWING_METHODS,
   injectCapabilityShim,
   type ArtifactCapabilityCallResult,
 } from '@nexgile/shared/artifacts/capabilities'
+import { ArtifactAiRateLimiter, DEFAULT_ARTIFACT_AI_LIMITS } from '@nexgile/shared/artifacts/ai'
 import { readArtifactVersion } from '@nexgile/shared/artifacts/store'
 import { ArtifactService, type ArtifactWorkspace } from '../service'
 import { callArtifactCapability } from '../capabilities'
@@ -189,6 +193,61 @@ describe('what is refused before anything is asked', () => {
     await service.setCapabilityGrant(workspace, id, 'artifact', 'allow')
     expect(codeOf(await call(id, 'artifact', 'publish', [PAGE_TICKED]))).toBe('ok')
     expect(codeOf(await call(id, 'artifact', 'publish', [PAGE_TICKED], 2))).toBe('rate_limited')
+  })
+})
+
+describe('a person who can only view the workspace', () => {
+  const PAGE_ALL = '<!doctype html><html><head><meta name="nexgile-capabilities" content="artifact downloads db files ai"><title>All</title></head><body></body></html>'
+  const aiAsked: string[] = []
+  const view = (id: string, capability: string, method: string, args: unknown[] = []) =>
+    callArtifactCapability(workspace, { id, base: 1, capability, method, args }, {
+      service, enabled: () => enabled, limiter, viewOnly: true,
+      ai: { limits: () => DEFAULT_ARTIFACT_AI_LIMITS, limiter: new ArtifactAiRateLimiter(), ask: async (_config, request) => { aiAsked.push(request.prompt); return { text: 'x' } } },
+    })
+
+  it('sees the page\'s own content and rows, without a question', async () => {
+    const id = await makePage(PAGE_ALL)
+    await service.writeRows(workspace, id, [{ op: 'add', collection: 'points', data: { text: 'Regal 7 仓库' } }], 'user')
+    expect(await view(id, 'artifact', 'read')).toMatchObject({ ok: true, value: { html: PAGE_ALL } })
+    const listed = await view(id, 'db', 'list', ['points'])
+    expect(listed).toMatchObject({ ok: true, value: [{ data: { text: 'Regal 7 仓库' } }] })
+    const row = (listed as { value: Array<{ id: string }> }).value[0]!.id
+    expect(await view(id, 'db', 'get', ['points', row])).toEqual({ ok: true, value: { text: 'Regal 7 仓库' } })
+  })
+
+  it('changes nothing and asks no model, also where the owner allowed the page', async () => {
+    const id = await makePage(PAGE_ALL)
+    await service.writeRows(workspace, id, [{ op: 'set', collection: 'points', id: 'one', data: { n: 1 } }], 'user')
+    for (const capability of ['artifact', 'downloads', 'db', 'files', 'ai'] as const) await service.setCapabilityGrant(workspace, id, capability, 'allow')
+    const changes: Array<[string, string, unknown[]]> = [
+      ['artifact', 'publish', [PAGE_TICKED]],
+      ['db', 'add', ['points', { n: 2 }]], ['db', 'set', ['points', 'one', { n: 2 }]], ['db', 'update', ['points', 'one', { n: 2 }]], ['db', 'delete', ['points', 'one']],
+      ['ai', 'complete', [{ prompt: 'hello' }]],
+    ]
+    for (const [capability, method, args] of changes) expect(codeOf(await view(id, capability, method, args))).toBe('read_only')
+    expect((await service.get(workspace, id))!.currentVersion).toBe(1)
+    expect((await service.readRows(workspace, id, 'points')).collections[0]!.rows.map(row => row.data)).toEqual([{ n: 1 }])
+    expect(aiAsked).toEqual([])
+    // What the page hands over changes nothing here
+    expect(await view(id, 'downloads', 'offer', [{ name: 'list.csv', sizeBytes: 4 }])).toEqual({ ok: true, value: { name: 'list.csv' } })
+  })
+
+  it('is asked nothing: what the owner has not allowed, or did not allow, is refused', async () => {
+    const id = await makePage(PAGE_ALL)
+    expect(codeOf(await view(id, 'files', 'list'))).toBe('not_granted')
+    expect(codeOf(await view(id, 'downloads', 'offer', [{ name: 'a.csv', sizeBytes: 1 }]))).toBe('not_granted')
+    await service.setCapabilityGrant(workspace, id, 'files', 'deny')
+    const refused = await view(id, 'files', 'read', ['README.md'])
+    expect(refused).toMatchObject({ ok: false, error: { code: 'not_granted', message: expect.stringContaining('owner of this workspace') } })
+    // The same page asks a person who may work here
+    expect(codeOf(await call(id, 'downloads', 'offer', [{ name: 'a.csv', sizeBytes: 1 }]))).toBe('needs_consent')
+  })
+
+  it('names every function as reading or changing', () => {
+    for (const capability of Object.keys(CAPABILITY_METHODS) as Array<keyof typeof CAPABILITY_METHODS>) {
+      for (const method of VIEWING_METHODS[capability]) expect(CAPABILITY_METHODS[capability]).toContain(method)
+      for (const method of UNASKED_METHODS[capability]) expect(VIEWING_METHODS[capability]).toContain(method)
+    }
   })
 })
 

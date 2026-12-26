@@ -62,6 +62,18 @@ export const UNASKED_METHODS: Readonly<Record<ArtifactCapability, readonly strin
   ai: [],
 };
 
+/**
+ * What a page may do for a person who can only view the workspace (a viewer of a cloud workspace): read, and hand
+ * over a file. It changes nothing there and asks no model, which would be paid for by the workspace.
+ */
+export const VIEWING_METHODS: Readonly<Record<ArtifactCapability, readonly string[]>> = {
+  artifact: ['read'],
+  downloads: ['offer'],
+  db: ['get', 'list'],
+  files: ['list', 'read'],
+  ai: [],
+};
+
 /** A page saves at most what a version may hold (5 MB). */
 export const CAPABILITY_PUBLISH_MAX_BYTES = ARTIFACT_LIMITS.maxVersionBytes;
 /** One offered file is at most 50 MB. */
@@ -82,7 +94,7 @@ export type CapabilityErrorCode =
   | 'disabled'
   /** No such row or file (a file outside the project, or one that may hold secrets, answers the same). */
   | 'not_found'
-  /** A page drawn outside the viewer (an export) reads its rows but cannot write them. */
+  /** A page drawn outside the viewer (an export), or shown to a person who can only view the workspace, reads its rows but cannot write them. */
   | 'read_only'
   /** What the page passed is not what the function takes. */
   | 'bad_request'

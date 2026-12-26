@@ -207,6 +207,10 @@ the files are all there to read. A change you try anyway, such as sending a mess
 only view this workspace, so that change was not made.", and what you typed stays in the box. The workspace's owner can
 let you make changes.
 
+Creations are drawn for a viewer as for everyone, with the rows a page keeps. What a page would change, such as adding a
+row, or ask the AI model, is not done. When a page asks to be allowed something, only the workspace's owner is asked,
+because the answer counts for everybody.
+
 Only the owner may trust a folder. Everyone else reads above the message box that it is not trusted yet and that the
 owner can trust it. A connected repository is trusted as a whole: in a chat that works in one of its folders, the line names
 the repository, and its button trusts that. A folder you or the agent made beside the repositories stays untrusted, and the

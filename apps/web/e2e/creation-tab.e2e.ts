@@ -7,6 +7,7 @@
  *   name as its title, and has no serious axe violation at 1280 and 390 px.
  * - In a shared workspace a viewer is offered nothing that would be refused, everybody sees who wrote a version or a
  *   comment, and two people's cells of one sheet both stay (#1113).
+ * - A viewer sees a page and the rows it keeps, and changes nothing with it; a page's question is put to the owner only.
  * - The route of a workspace the person may not open (another organisation's, or an admin's `manage` row) is the
  *   not-found page, with no WebSocket and nothing of the workspace's name.
  *
@@ -174,6 +175,85 @@ test.describe('a creation in a tab of its own', () => {
       await expect(victor.getByRole('menuitem', { name: en('artifacts.gallery.open'), exact: true })).toBeVisible()
       await expect(victor.getByRole('menuitem', { name: en('artifacts.viewer.delete') })).toHaveCount(0)
       await expect(victor.getByRole('menuitem', { name: en('artifacts.viewer.rename') })).toHaveCount(0)
+    } finally {
+      await Promise.all(contexts.map(context => context.close()))
+    }
+  })
+
+  test('a viewer sees a page and its rows, changes nothing with it, and an editor is not asked what only the owner answers', async ({ page, browser, org, fakeGithub, fakeModel, addMember, signInAs }) => {
+    test.setTimeout(300_000)
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    for (const [email, role] of [['member@acme.test', 'editor'], ['viewer@acme.test', 'viewer']] as const) {
+      const userId = await addMember(org, email, role)
+      await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: workspace.id, userId }, body: { role } }))
+    }
+    const made = await page.evaluate(async () => {
+      interface Api {
+        getWindowWorkspace(): Promise<string | null>
+        createPage(ws: string, input: unknown): Promise<{ slug: string }>
+        createArtifact(ws: string, input: unknown): Promise<{ id: string }>
+        setArtifactCapabilityGrant(ws: string, id: string, capability: string, decision: string): Promise<unknown>
+        callArtifactCapability(ws: string, call: unknown): Promise<{ ok: boolean }>
+      }
+      const api = (globalThis as unknown as { electronAPI: Api }).electronAPI
+      const ws = (await api.getWindowWorkspace())!
+      const board = await api.createPage(ws, { name: 'Stock board', kind: 'interactive', content: '<!doctype html><html><head><title>Stock</title></head><body><h1 id="h">Stock 仓库</h1><button onclick="document.getElementById(\'h\').textContent = \'pressed\'">Press</button></body></html>' })
+      const script = 'const say = e => { document.getElementById("e").textContent = e.code };'
+        + 'const draw = () => nexgile.db.list("points").then(rows => { document.getElementById("l").textContent = rows.map(row => row.data.text).join(", ") }, say);'
+        + 'draw(); document.getElementById("b").onclick = () => nexgile.db.add("points", { text: "another" }).then(draw, say)'
+      const points = await api.createArtifact(ws, { type: 'html', name: 'Open points', description: 'What is still open.', icon: 'list', content: '<!doctype html><html><head><meta name="nexgile-capabilities" content="db"><title>Points</title></head><body><p id="l"></p><p id="e"></p><button id="b">Add</button><script>' + script + '</' + 'script></body></html>' })
+      const write = { id: points.id, base: 1, capability: 'db', method: 'add', args: ['points', { text: 'Regal 7' }] }
+      await api.setArtifactCapabilityGrant(ws, points.id, 'db', 'allow')
+      const added = await api.callArtifactCapability(ws, write)
+      // Asked again from here on: the owner took the answer back
+      await api.setArtifactCapabilityGrant(ws, points.id, 'db', 'reset')
+      return { ws, board: board.slug, points: points.id, added: added.ok }
+    })
+    expect(made.added).toBe(true)
+    const address = (id: string) => `/o/${org.slug}/agents/w/${workspace.id}?route=artifacts/${id}`
+    const drawn = (of: Page) => of.getByTestId('artifact-view').frameLocator('iframe')
+    const notice = (of: Page, key: 'cloud.workspace.viewOnlyRefused' | 'cloud.workspace.ownerOnlyRefused') => of.locator('[data-sonner-toast]').filter({ hasText: en(key) })
+    const rows = (of: Page) => of.evaluate(async ({ ws, id }) => {
+      const api = (globalThis as unknown as { electronAPI: { callArtifactCapability(ws: string, call: unknown): Promise<{ value?: Array<{ data: { text: string } }> }> } }).electronAPI
+      return (await api.callArtifactCapability(ws, { id, base: 1, capability: 'db', method: 'list', args: ['points'] })).value?.map(row => row.data.text)
+    }, { ws: made.ws, id: made.points })
+    const contexts = [await browser.newContext(), await browser.newContext()]
+    try {
+      const [mia, victor] = await Promise.all(contexts.map(context => context.newPage())) as [Page, Page]
+      // The page itself, not its source, and it works as a page
+      await signInAs(victor, 'viewer@acme.test', address(made.board))
+      await expect(drawn(victor).getByRole('heading', { name: 'Stock 仓库' })).toBeVisible({ timeout: 60_000 })
+      await drawn(victor).getByRole('button', { name: 'Press' }).click()
+      await expect(drawn(victor).getByRole('heading', { name: 'pressed' })).toBeVisible()
+
+      // Its rows are there when it opens, with no question; a change is refused and said so
+      await victor.goto(address(made.points))
+      await expect(drawn(victor).getByText('Regal 7')).toBeVisible({ timeout: 60_000 })
+      await expect(victor.locator('[data-sonner-toast]')).toHaveCount(0)
+      await drawn(victor).getByRole('button', { name: 'Add' }).click()
+      await expect(drawn(victor).getByText('read_only')).toBeVisible()
+      await expect(notice(victor, 'cloud.workspace.viewOnlyRefused')).toBeVisible()
+      await expect(victor.getByTestId('artifact-capability-question')).toHaveCount(0)
+
+      // An editor may change rows once the owner allowed it; the question itself is the owner's
+      await signInAs(mia, 'member@acme.test', address(made.points))
+      await expect(drawn(mia).getByText('Regal 7')).toBeVisible({ timeout: 60_000 })
+      await drawn(mia).getByRole('button', { name: 'Add' }).click()
+      await expect(drawn(mia).getByText('not_granted')).toBeVisible()
+      await expect(notice(mia, 'cloud.workspace.ownerOnlyRefused')).toBeVisible()
+      await expect(mia.getByTestId('artifact-capability-question')).toHaveCount(0)
+      expect(await rows(page)).toEqual(['Regal 7'])
+
+      // The owner is asked, allows it, and then the editor's press adds a row the viewer sees
+      await page.goto(address(made.points))
+      await expect(drawn(page).getByText('Regal 7')).toBeVisible({ timeout: 60_000 })
+      await drawn(page).getByRole('button', { name: 'Add' }).click()
+      await page.getByTestId('artifact-capability-question').getByTestId('artifact-capability-allow').click()
+      await expect(drawn(page).getByText('Regal 7, another')).toBeVisible()
+      await drawn(mia).getByRole('button', { name: 'Add' }).click()
+      await expect(drawn(mia).getByText('Regal 7, another, another')).toBeVisible()
+      await victor.reload()
+      await expect(drawn(victor).getByText('Regal 7, another, another')).toBeVisible({ timeout: 60_000 })
     } finally {
       await Promise.all(contexts.map(context => context.close()))
     }

@@ -93,6 +93,16 @@ describe(`CLOUD_CHANNELS (${summary()})`, () => {
     expect(roleAtLeast('', 'viewer')).toBe(false)
   })
 
+  it('shows a viewer the pages of a workspace, and lets only an editor run their actions', () => {
+    // Without a render lease a page is drawn as its source; a page's calls are sorted by what they do (viewOnly)
+    for (const channel of ['pages:getOne', 'pages:getData', 'pages:createLease', 'pages:releaseLease', 'artifacts:capabilityCall'] as const) {
+      expect(`${channel} ${CLOUD_CHANNELS[channel]?.minRole}`).toBe(`${channel} viewer`)
+    }
+    expect(CLOUD_CHANNELS['pages:executeAction']?.minRole).toBe('editor')
+    expect(CLOUD_CHANNELS['pages:issueGrant']?.minRole).toBe('owner')
+    expect(CLOUD_CHANNELS['artifacts:setCapabilityGrant']?.minRole).toBe('owner')
+  })
+
   it('keeps the decisions the acceptance criteria name', () => {
     expect(CLOUD_CHANNELS['sessions:sendMessage']).toMatchObject({ host: 'runner', status: 'available', minRole: 'editor' })
     expect(CLOUD_CHANNELS['LLM_Connection:save']).toMatchObject({ host: 'runner', status: 'available', minRole: 'owner' })

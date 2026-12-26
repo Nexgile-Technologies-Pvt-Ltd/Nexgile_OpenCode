@@ -62,7 +62,7 @@ A tracker, a log or a sign-up sheet keeps its records as rows beside the page, n
 - `await nexgile.db.add(collection, data)` gives `{ id }`; `set(collection, id, data)`, `update(collection, id, fields)` (merges top-level fields) and `delete(collection, id)`. Asked once, at the first write. A row change makes no version.
 - Limits: JSON only, a row 64 KB, all rows 4 MB, 64 collections named with 1 to 64 letters, digits, `_`, `-` or `.` (not first). Over a limit: `too_large`; no such row: `not_found`; a credential: `refused`.
 - You use the same rows with `read_rows` and `write_rows` (all ops or none). Add the first rows with `write_rows` after `create_artifact`, never on load (no "if the list is empty, add the examples"): the first write asks the person, so the page would open on that question; the render check reports it.
-- An export shows the rows as they were, read-only: writes reject with `read_only`.
+- An export shows the rows as they were, read-only: writes reject with `read_only`. So do the writes of a person who can only view a shared workspace: keep showing the rows.
 
 ### Project files (`files`)
 
