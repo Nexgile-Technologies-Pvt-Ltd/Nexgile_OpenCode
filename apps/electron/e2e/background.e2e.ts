@@ -110,8 +110,9 @@ test.describe('background running (CW-67)', () => {
     await expect.poll(() => existsSync(marker), { timeout: 90_000, intervals: [1_000] }).toBe(true)
     expect(app.process().exitCode).toBeNull()
     expect(await visibleWindowCount(app)).toBe(0)
-    const history = readFileSync(join(root, 'automations-history.jsonl'), 'utf-8')
-    expect(history).toContain('"ok":true')
+    // The run is written to the history after the script has ended, so a moment after its file is there.
+    const history = join(root, 'automations-history.jsonl')
+    await expect.poll(() => existsSync(history) ? readFileSync(history, 'utf-8') : '').toContain('"ok":true')
 
     // "Open Nexgile Code" in the tray brings the window back.
     const reopened = app.waitForEvent('window')

@@ -190,7 +190,7 @@ export function SettingsMenuSelect({
         <div ref={listRef} className="max-h-64 space-y-px overflow-auto">
           {filteredOptions.length === 0 ? (
             <div className="px-2.5 py-3 text-center text-label text-tertiary">
-              No results found
+              {t('modes.picker.noResults')}
             </div>
           ) : (
             filteredOptions.map((option) => {

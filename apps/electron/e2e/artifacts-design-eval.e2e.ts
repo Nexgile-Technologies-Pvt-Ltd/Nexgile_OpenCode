@@ -20,6 +20,7 @@ import { join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
+import { allowPrompts } from './support/live-model'
 import { DEEPSEEK_MODEL, startRealModelProxy } from './support/real-model-proxy'
 import { CANVAS_THEMES, compileCanvasSpec, measureDesignCanvas } from '@nexgile/ui/canvas/deck-tools'
 import {
@@ -118,11 +119,15 @@ test('design eval: a real model makes every category, screenshot in light and da
   const out = SHOTS ? join(SHOTS, 'design-eval') : undefined
   if (out) mkdirSync(out, { recursive: true })
   const summary: Array<Record<string, unknown>> = []
+  // A model that builds its page with a script in the temp folder asks first: a person would say Yes
+  let done = false
+  let allowing: Promise<number> | undefined
   try {
     const { app, window, pageErrors } = await launch()
     await window.setViewportSize({ width: 1440, height: 960 }).catch(() => {})
     await setUpFakeModel(window, proxy, DEEPSEEK_MODEL)
     const ws = await currentWorkspace(window)
+    allowing = allowPrompts(window, () => done)
     for (const [index, item] of cases.entries()) {
       if (index > 0) await startNewSession(window)
       const before = new Set((await listArtifactsViaRpc(window, ws)).map(a => a.id))
@@ -181,6 +186,8 @@ test('design eval: a real model makes every category, screenshot in light and da
     if (out) writeFileSync(join(out, 'summary.json'), JSON.stringify(summary, null, 2))
     expect.soft(pageErrors, 'page errors').toEqual([])
   } finally {
+    done = true
+    await allowing
     await proxy.close()
   }
 })

@@ -77,7 +77,7 @@ function SystemCard({ system }: { system: DesignSystemViewSystem }) {
     <div className="flex flex-col gap-3" data-testid="design-system-found" data-level={system.level}>
       <SettingsCard>
         <SettingsRow label={system.name ?? levelLabel} description={levelLabel}>
-          <span className="text-label-sm text-tertiary truncate max-w-[50%] select-text" title={system.dir}>{system.dir}</span>
+          <span className="text-label-sm text-tertiary truncate max-w-40 sm:max-w-80 select-text" title={system.dir}>{system.dir}</span>
         </SettingsRow>
       </SettingsCard>
       {system.colours.length > 0 && (
@@ -324,10 +324,10 @@ export default function ArtifactsSettingsPage() {
         <SettingsSection title={t('settings.artifacts.designSystem.whereTitle')}>
           <SettingsCard>
             <SettingsRow label={t('settings.artifacts.designSystem.userDefault')} description={view.hasUserDefault ? t('settings.artifacts.designSystem.set') : t('settings.artifacts.designSystem.notSet')}>
-              <span className="text-label-sm text-tertiary truncate max-w-[50%] select-text" title={view.userDir}>{view.userDir}</span>
+              <span className="text-label-sm text-tertiary truncate max-w-40 sm:max-w-80 select-text" title={view.userDir}>{view.userDir}</span>
             </SettingsRow>
             <SettingsRow label={t('settings.artifacts.designSystem.machineDefault')} description={t('settings.artifacts.designSystem.machineDefaultDescription')}>
-              <span className="text-label-sm text-tertiary truncate max-w-[50%] select-text" title={view.machineDir}>{view.machineDir}</span>
+              <span className="text-label-sm text-tertiary truncate max-w-40 sm:max-w-80 select-text" title={view.machineDir}>{view.machineDir}</span>
             </SettingsRow>
           </SettingsCard>
         </SettingsSection>
