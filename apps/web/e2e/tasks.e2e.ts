@@ -517,6 +517,12 @@ test.describe('the Tasks board', () => {
     await page.goto(`/o/${taskWorkspace.org.slug}/agents/w/${taskWorkspace.workspace.id}?route=board`)
     const done = page.getByRole('region', { name: en('kanban.column.done') })
     await expect(done.getByText(title).first()).toBeVisible({ timeout: 90_000 })
+    // From the keyboard, the subtasks of a card open in place: Enter on them opened the task's chats
+    const subtasks = done.getByRole('button', { name: new RegExp(`^${en('kanban.subtasks')}`) }).first()
+    await expect(subtasks).toHaveAttribute('aria-expanded', 'false')
+    await subtasks.press('Enter')
+    await expect(subtasks).toHaveAttribute('aria-expanded', 'true')
+    await expect(done.getByRole('button', { name: /List the changes/ }).last()).toBeVisible()
     // Known issues of the shared app's board and lists, not of the cloud page (reported in #473's closing comment):
     // a task tile is one control holding its edit, subtasks and status buttons; a session list row (an option) holds
     // its sub-session toggle and label chips; a Recents row holds its sub-session toggle (axe nested-interactive).

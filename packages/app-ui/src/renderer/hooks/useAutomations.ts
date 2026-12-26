@@ -39,7 +39,7 @@ export interface UseAutomationsResult {
   handleDeleteAutomation?: (automationId: string) => void
   confirmDeleteAutomation: () => void
   getAutomationHistory: (automationId: string) => Promise<ExecutionEntry[]>
-  handleReplayAutomation?: (automationId: string, event: string, timestamp: number) => void
+  handleReplayAutomation?: (automationId: string, event: string, timestamp: number) => Promise<void>
 }
 
 export function useAutomations(
@@ -200,9 +200,9 @@ export function useAutomations(
   }, [activeWorkspaceId, findAutomation])
 
   // Replay failed webhook actions for a specific automation
-  const handleReplayAutomation = useCallback((automationId: string, event: string, timestamp: number) => {
+  const handleReplayAutomation = useCallback(async (automationId: string, event: string, timestamp: number) => {
     if (!activeWorkspaceId) return
-    window.electronAPI.replayAutomation(activeWorkspaceId, automationId, event, timestamp)
+    await window.electronAPI.replayAutomation(activeWorkspaceId, automationId, event, timestamp)
       .then(({ results }) => {
         // Sent is not received: the receiver, or the network access of the workspace, can refuse it again
         const refused = results.find(result => !result.success)

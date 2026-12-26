@@ -43,7 +43,7 @@ export interface AutomationInfoPageProps {
   onTest?: () => void
   onDuplicate?: () => void
   onDelete?: () => void
-  onReplay?: (automationId: string, event: string, timestamp: number) => void
+  onReplay?: (automationId: string, event: string, timestamp: number) => Promise<void> | void
   className?: string
 }
 
@@ -152,7 +152,8 @@ export function AutomationInfoPage({
                     label={t('projectSchedules.once')}
                     value={runAt.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short', ...(automation.timezone ? { timeZone: automation.timezone } : {}) })}
                   />
-                ) : (
+                ) : describeCron(automation.cron) !== automation.cron.trim().split(/\s+/).join(' ') && (
+                  // A schedule that has no words stands once, as the expression below
                   <Info_Table.Row label={t('automations.labelRepeats')} value={describeCron(automation.cron)} />
                 )}
                 <Info_Table.Row label={t('automations.labelScheduleExpression')}>

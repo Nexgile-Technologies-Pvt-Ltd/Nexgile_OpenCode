@@ -43,7 +43,8 @@ function formatDuration(ms: number): string {
 export interface AutomationEventTimelineProps {
   entries: ExecutionEntry[]
   className?: string
-  onReplay?: (automationId: string, event: string, timestamp: number) => void
+  /** Sends a failed webhook again; Retry of that row waits until it settles */
+  onReplay?: (automationId: string, event: string, timestamp: number) => Promise<void> | void
 }
 
 function CopyButton({ details }: { details: import('./types').WebhookDetails }) {
@@ -91,6 +92,17 @@ export function AutomationEventTimeline({ entries, className, onReplay }: Automa
   const { t } = useTranslation()
   const { navigateToSession } = useNavigation()
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [retryingId, setRetryingId] = useState<string | null>(null)
+
+  // The receiver gets one request for one press: a double click sent the webhook twice
+  const retry = async (entry: ExecutionEntry) => {
+    setRetryingId(entry.id)
+    try {
+      await onReplay?.(entry.automationId, entry.event, entry.timestamp)
+    } finally {
+      setRetryingId(null)
+    }
+  }
 
   if (entries.length === 0) {
     return (
@@ -110,6 +122,8 @@ export function AutomationEventTimeline({ entries, className, onReplay }: Automa
 
         const handleToggle = isWebhook ? () => setExpandedId(isExpanded ? null : entry.id) : undefined
         const handleKeyDown = isWebhook ? (e: React.KeyboardEvent) => {
+          // Enter on Retry or Open session is theirs
+          if (e.target !== e.currentTarget) return
           if (e.key === 'Enter' || e.key === ' ') {
             e.preventDefault()
             setExpandedId(isExpanded ? null : entry.id)
@@ -154,8 +168,10 @@ export function AutomationEventTimeline({ entries, className, onReplay }: Automa
               {/* Retry button for failed webhook entries */}
               {entry.status === 'error' && isWebhook && onReplay && (
                 <button
-                  className="shrink-0 cursor-pointer rounded-xs text-label-sm text-accent hover:underline"
-                  onClick={(e) => { e.stopPropagation(); onReplay(entry.automationId, entry.event, entry.timestamp) }}
+                  className="shrink-0 cursor-pointer rounded-xs text-label-sm text-accent hover:underline aria-disabled:cursor-default aria-disabled:text-disabled aria-disabled:no-underline"
+                  // Not `disabled`: the keyboard's focus would leave the button while the webhook is sent
+                  aria-disabled={retryingId !== null || undefined}
+                  onClick={(e) => { e.stopPropagation(); if (retryingId === null && e.detail < 2) void retry(entry) }}
                 >
                   {t('automations.retry')}
                 </button>

@@ -49,6 +49,8 @@ describe('subtask progress', () => {
     const button = source.slice(source.indexOf('onToggleSubtasks?.()'), source.indexOf('<SubtaskProgress'))
     expect(button).toContain('aria-expanded={expanded}')
     expect(button).not.toContain('aria-label=')
+    // A progress bar inside a button gives its value to the name, not its own name: the button read "1 1/3"
+    expect(button).toContain("<span className=\"sr-only\">{t('kanban.subtasks')}</span>")
   })
 
   test('the tile\'s Run button leaves out the second click of a double click, which would be refused in red', () => {

@@ -143,6 +143,8 @@ export function TaskTile({
       tabIndex={0}
       onClick={onClick}
       onKeyDown={e => {
+        // Enter on a control of the card (its subtasks, Run subtasks) is that control's
+        if (e.target !== e.currentTarget) return
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault()
           onClick?.()
@@ -251,8 +253,8 @@ export function TaskTile({
                   }}
                   className="flex min-h-6 min-w-0 flex-1 items-center gap-1.5 rounded-sm text-tertiary transition-colors duration-micro ease-out-subtle hover:text-secondary hover:duration-instant"
                   aria-expanded={expanded}
-                  // Named by what it shows ("Subtasks", the progress bar's name, then "1/3"): an aria-label of
-                  // its own would leave the visible count out of its name (WCAG 2.5.3)
+                  // Named by what it shows, "Subtasks" and the count: an aria-label of its own would leave the
+                  // visible count out of its name (WCAG 2.5.3), and a progress bar gives its value, not its name
                 >
                   <ChevronRight
                     className={cn(
@@ -261,6 +263,7 @@ export function TaskTile({
                     )}
                     strokeWidth={2}
                   />
+                  <span className="sr-only">{t('kanban.subtasks')}</span>
                   <SubtaskProgress subtasks={task.subtasks} total={task.subtaskTotal} className="min-w-0 flex-1" />
                 </button>
                 {onRunSubtasks && (

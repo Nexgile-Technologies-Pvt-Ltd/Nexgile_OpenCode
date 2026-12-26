@@ -202,7 +202,7 @@ export interface AppShellContextType {
   /** Fetch execution history for an automation by ID */
   getAutomationHistory?: (automationId: string) => Promise<import('../components/automations/types').ExecutionEntry[]>
   /** Replay (re-execute) webhook actions for a failed automation */
-  onReplayAutomation?: (automationId: string, event: string, timestamp: number) => void
+  onReplayAutomation?: (automationId: string, event: string, timestamp: number) => Promise<void>
 }
 
 /** Window event (detail: `{ workspaceId }`) asking AppShell to reload that workspace's settings. */
