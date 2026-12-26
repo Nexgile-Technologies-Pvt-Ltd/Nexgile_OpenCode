@@ -11,7 +11,7 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | --- | --- | --- | --- |
 | Accounts, organisations, roles and sign-in | 16 of 16 | 148 of 149 | 10 of 16 |
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 16 of 18 |
-| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 255 of 315 |
+| Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 39 of 40 | 256 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
 | Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 141 of 141 | 10 of 10 |
 | The agent: Ask the agent, drafting, skills, automations, MCP, questions for people (in depth) | 10 of 10 | 124 of 124 | 139 of 152 |
@@ -22,7 +22,7 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 8 | 72 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 44 of 122 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 120 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -254,6 +254,7 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | `LLM_Connection:getUsage` | Only for ChatGPT, OpenRouter, Requesty and Unbound accounts, a real account at another company (#1104) |
 | `LLM_Connection:list` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
 | `LLM_Connection:setWorkspaceDefault` | No screen of the web app calls it: workspace overrides are saved with the workspace settings |
+| `artifacts:publishClaude` | Needs a real Claude account, which this test has none; the list of real accounts is in #1104. |
 | `browser-empty-state:launch` | The start page of a browser window of the desktop app sends it; the Browser panel of the web app shows its own start page |
 | `browser-pane:click` | No screen of the web app calls it: a person's clicks and keys go through browser-pane:input and the agent uses its own browser tool inside the runner; both were used |
 | `browser-pane:dock` | The Browser panel of the web app is always docked beside the chat; only the desktop app has browser windows to dock |
@@ -296,6 +297,7 @@ The product tested with [StackStorm/st2](https://github.com/StackStorm/st2) at `
 | `onboarding:exchangeClaudeCode` | The cloud says that this sign-in is only in the desktop app, and it needs a real Claude account (#1104) |
 | `onboarding:hasClaudeOAuthState` | The cloud says that this sign-in is only in the desktop app, and it needs a real Claude account (#1104) |
 | `onboarding:startClaudeOAuth` | The cloud says that this sign-in is only in the desktop app, and it needs a real Claude account (#1104) |
+| `pages:publishClaudeArtifact` | Needs a real Claude account, which this test has none; the list of real accounts is in #1104. |
 | `pi:getApiKeyProviders` | No screen and no code of the web app calls this method; searched in app-ui and web, only the channel table names it |
 | `plugins:get` | No screen calls it: the plugins page reads the whole list with plugins:list |
 | `plugins:resolveInvocation` | No screen calls it: a message with a plugin's command is planned by the runner itself |
