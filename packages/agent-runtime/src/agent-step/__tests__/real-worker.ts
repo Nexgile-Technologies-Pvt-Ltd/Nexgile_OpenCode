@@ -102,6 +102,8 @@ async function work(settings: RealWorkerSettings): Promise<void> {
   // when the process dies between an answer and its signal, this one sends the signal again
   const clockwork = new InboxClockwork(people, { mail: null })
   const pkg = examplePackage()
+  // each stop cuts off the calls of all runs that are at work here, and such a call counts with the most that it can have cost
+  pkg.agents['letter-reader']!.budget = { money: { amount: '100.00', currency: 'EUR' } }
   const content = createContentChecks({ values: storedHiddenValues({ store, keys: KEYS }), policyOf: () => DEFAULT_CONTENT_POLICY })
   const stops = { covering: async () => null }
   const finance = madeUpFinance(sql, now)

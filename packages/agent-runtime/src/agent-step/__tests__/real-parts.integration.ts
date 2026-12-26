@@ -155,12 +155,19 @@ test(`the same output, messages and record, whether or not the process is killed
   ])
   for (const one of stopped) {
     expect({ name: one.name, ...plain(one.rest, one.name) }).toEqual({ name: one.name, ...plain(never!.rest, never!.name) })
-    expect(one.costUsd).toBe(never!.costUsd)
-    expect({ ...one.use, activeMs: 0 }).toEqual({ ...never!.use, activeMs: 0 })
     expect({ name: one.name, events: story(one.events) }).toEqual({ name: one.name, events: story(never!.events) })
   }
-  // 1,000 tokens at 3 dollars and 100 at 15 dollars for a million, six times
-  expect(never!.costUsd).toBe('0.027')
+  for (const { name, use, costUsd, events } of ends) {
+    // 1,000 tokens at 3 dollars and 100 at 15 dollars for a million, six times
+    const paid = events.reduce((sum, event) => sum + (event.type === 'model.called' ? Math.round(Number(event.costUsd) * 1e9) : 0), 0)
+    expect({ name, paid, modelCalls: use.modelCalls, toolCalls: use.toolCalls }).toEqual({ name, paid: 27_000_000, modelCalls: 6, toolCalls: 6 })
+    // a call that was cut off with its program, whichever run stopped it, is none of the agent, and counts with the most that it can have used
+    const isCut = use.unsaid > 0
+    expect({ name, isMore: [use.cost > 27_000_000, use.tokens > 6_600, Number(costUsd) > 0.027] }).toEqual({ name, isMore: [isCut, isCut, isCut] })
+    const isOfRun = new RegExp(`R-${name}(?!\\d)`)
+    const left = asked.filter(({ messages }) => isOfRun.test(JSON.stringify(messages))).length
+    expect({ name, isCounted: left >= 6 && left <= use.modelCalls + use.unsaid }).toEqual({ name, isCounted: true })
+  }
 
   // each refund is booked once, and no call went out twice when the process stopped beside it
   const [booked] = await sql`select count(*)::int as bookings, count(distinct invoice)::int as invoices from trial_bookings`
