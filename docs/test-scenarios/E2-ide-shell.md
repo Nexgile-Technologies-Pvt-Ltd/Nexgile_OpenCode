@@ -340,6 +340,7 @@ Test scenarios for issues #18 to #28. See [README.md](README.md) for how to run 
 | 28.8 | Cloud workspace: a definition in the image's own libraries | Not offered: the editor could not open it | unit editor-services |
 | 28.9 | Corner: the agent, a command or Git changes files that no tab holds | Servers that leave the watching to the editor (gopls) are told within seconds; outdated errors go | unit lsp-manager.integration |
 | 28.10 | Corner: a server that first loads the project's libraries (Kotlin, Java) | Gets up to five minutes for its first answer; the Problems view says that it starts | by hand |
+| 28.11 | Corner: a repository with thousands of problems in hundreds of files, reported one file after the other | The window keeps answering; the counts follow in steps; the list draws its first 200 rows and more as it is scrolled | unit editor-status, problems-view |
 
 **End-to-end tests (real app)**
 

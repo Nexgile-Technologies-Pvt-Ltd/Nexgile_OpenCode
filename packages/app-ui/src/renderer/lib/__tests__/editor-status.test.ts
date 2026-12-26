@@ -3,6 +3,7 @@ import {
   clearActiveFile,
   clearProblems,
   getEditorStatus,
+  PROBLEMS_STEP_MS,
   requestReveal,
   resetEditorStatus,
   setActiveFile,
@@ -62,6 +63,26 @@ describe('editor status', () => {
     setFileProblems('/a.ts', [problem('/a.ts', 1, 'error')])
     expect(calls).toBe(1)
     expect(getEditorStatus()).not.toBe(before)
+    unsubscribe()
+  })
+
+  it('tells the views of a burst in steps, and holds the state of now all the time (a server that checks a whole repository)', async () => {
+    let calls = 0
+    const unsubscribe = subscribeEditorStatus(() => { calls += 1 })
+    for (let i = 0; i < 500; i++) setFileProblems(`/work/${i}.py`, [problem(`/work/${i}.py`, 1, 'error')], 'lsp.python')
+    expect(calls).toBe(1)
+    // What `#problems` adds to a message does not wait for the step
+    expect(getEditorStatus().errors).toBe(500)
+    await new Promise(resolve => setTimeout(resolve, PROBLEMS_STEP_MS + 100))
+    expect(calls).toBe(2)
+    // The cursor moves at once, and takes along what waited
+    setFileProblems('/work/0.py', [], 'lsp.python')
+    setFileProblems('/work/1.py', [], 'lsp.python')
+    const before = calls
+    setActiveFile({}, { path: '/work/0.py', languageId: 'python', line: 1, column: 1, selected: 0 })
+    expect(calls).toBe(before + 1)
+    await new Promise(resolve => setTimeout(resolve, PROBLEMS_STEP_MS + 100))
+    expect(calls).toBe(before + 1)
     unsubscribe()
   })
 

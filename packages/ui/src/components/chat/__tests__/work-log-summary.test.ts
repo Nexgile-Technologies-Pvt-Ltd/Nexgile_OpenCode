@@ -163,7 +163,7 @@ describe('turnFileChanges', () => {
     const files = turnFileChanges([
       step('Edit', { file_path: '/p/src/math.js', old_string: 'a', new_string: 'b' }),
       step('Read', { file_path: '/p/src/math.js' }),
-      step('Edit', { file_path: '/p/test/math.test.js', old_string: 'a', new_string: 'a\nb\nc\nd' }),
+      step('Edit', { file_path: '/p/test/math.test.js', old_string: 'a', new_string: 'a\nb\nc\nd\ne\nf' }),
       step('Edit', { file_path: '/p/src/math.js', old_string: 'c', new_string: 'd' }),
       step('Edit', { file_path: '/p/broken.js', old_string: 'x', new_string: 'y' }, { status: 'error', error: 'no match' }),
     ])
@@ -203,6 +203,14 @@ describe('turnFileChanges', () => {
       step('Edit', { file_path: '/p/b.txt', old_string: 'a', new_string: 'c' }),
     ]
     expect(turnFileChanges(rewritten)[0]).toMatchObject({ deletions: 5 + computeEditWriteDiffStats('Edit', { old_string: 'a', new_string: 'c' })!.deletions })
+  })
+
+  it('counts an edit whose text stops in the middle of the file as the diff of the file does', () => {
+    const edit = (old_string: string, new_string: string) => computeEditWriteDiffStats('Edit', { old_string, new_string })
+    expect(edit('return x', 'return x\n\ndef y():\n    pass')).toEqual({ additions: 3, deletions: 0 })
+    expect(edit('return x\n\n# a remark', 'return x')).toEqual({ additions: 0, deletions: 2 })
+    expect(edit('import a', 'import a, b')).toEqual({ additions: 1, deletions: 1 })
+    expect(edit('# a remark\n', '')).toEqual({ additions: 0, deletions: 1 })
   })
 
   it("counts every replacement of a Pi edit, not only the first", () => {

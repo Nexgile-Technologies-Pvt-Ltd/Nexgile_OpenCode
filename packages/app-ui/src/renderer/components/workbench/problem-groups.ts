@@ -39,3 +39,24 @@ export function groupProblems(
   const worst = (group: ProblemFileGroup) => Math.min(...group.problems.map(p => ORDER[p.severity]))
   return [...byFile.values()].sort((a, b) => worst(a) - worst(b) || a.label.localeCompare(b.label))
 }
+
+/**
+ * The first `limit` rows of the list, where a file and each problem of an open file is a row: what the view draws.
+ * A repository can have thousands of problems, and an element for each kept the page from answering for seconds.
+ */
+export function firstRows(
+  groups: readonly ProblemFileGroup[],
+  collapsed: ReadonlySet<string>,
+  limit: number,
+): { group: ProblemFileGroup; problems: readonly Problem[] }[] {
+  const out: { group: ProblemFileGroup; problems: readonly Problem[] }[] = []
+  let left = limit
+  for (const group of groups) {
+    if (left <= 0) break
+    left -= 1
+    const problems = collapsed.has(group.path) ? [] : group.problems.length > left ? group.problems.slice(0, left) : group.problems
+    left -= problems.length
+    out.push({ group, problems })
+  }
+  return out
+}

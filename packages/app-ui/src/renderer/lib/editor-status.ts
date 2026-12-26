@@ -59,30 +59,57 @@ let problemsRoot: string | null = null
 /** reporter → file → problems */
 const problemsByReporter = new Map<string, Map<string, Problem[]>>()
 let snapshot: EditorStatusSnapshot = { activeFile: null, problems: [], errors: 0, warnings: 0, infos: 0, root: null }
+/** What the views were told last: the same object between two steps */
+let told = snapshot
 const listeners = new Set<() => void>()
 
 let problemsDirty = true
-let sortedProblems: Problem[] = []
+let counted: Pick<EditorStatusSnapshot, 'problems' | 'errors' | 'warnings' | 'infos'> = snapshot
 
-function publish(): void {
+/**
+ * A language server that checks a whole repository reports one file after the other, thousands of them in a minute.
+ * The views hear of the first at once and of the ones that follow in steps: sorting and drawing the whole list for
+ * each file kept the page from answering for half a minute (2,700 problems in 550 files).
+ */
+export const PROBLEMS_STEP_MS = 200
+let toldAt = -Infinity
+let nextStep: ReturnType<typeof setTimeout> | undefined
+
+/** The state of now. */
+function current(): EditorStatusSnapshot {
   if (problemsDirty) {
     problemsDirty = false
-    sortedProblems = [...problemsByReporter.values()].flatMap(byFile => [...byFile.values()].flat()).sort((a, b) =>
+    const problems = [...problemsByReporter.values()].flatMap(byFile => [...byFile.values()].flat()).sort((a, b) =>
       SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]
       || a.path.localeCompare(b.path)
       || a.line - b.line
       || a.column - b.column)
+    const count = (severity: ProblemSeverity) => problems.reduce((sum, p) => p.severity === severity ? sum + 1 : sum, 0)
+    counted = { problems, errors: count('error'), warnings: count('warning'), infos: count('info') }
   }
-  const problems = sortedProblems
-  snapshot = {
-    activeFile,
-    problems,
-    errors: problems.filter(p => p.severity === 'error').length,
-    warnings: problems.filter(p => p.severity === 'warning').length,
-    infos: problems.filter(p => p.severity === 'info').length,
-    root: problemsRoot,
+  if (snapshot.activeFile !== activeFile || snapshot.root !== problemsRoot || snapshot.problems !== counted.problems) {
+    snapshot = { ...counted, activeFile, root: problemsRoot }
   }
+  return snapshot
+}
+
+/** Tells the views the state of now. */
+function publish(): void {
+  clearTimeout(nextStep)
+  nextStep = undefined
+  told = current()
+  // Counted from the end of the work, so that a very long list leaves the page its time between two steps
   for (const listener of listeners) listener()
+  toldAt = performance.now()
+}
+
+/** The problems changed: at once when nothing was told lately, else with everything else that comes in this step. */
+function publishProblems(): void {
+  problemsDirty = true
+  if (nextStep !== undefined) return
+  const wait = PROBLEMS_STEP_MS - (performance.now() - toldAt)
+  if (wait <= 0) publish()
+  else nextStep = setTimeout(publish, wait)
 }
 
 /**
@@ -119,8 +146,7 @@ export function setFileProblems(path: string, problems: Problem[], reporter: str
     if (!byFile) problemsByReporter.set(reporter, byFile = new Map())
     byFile.set(path, problems)
   }
-  problemsDirty = true
-  publish()
+  publishProblems()
 }
 
 /** Removes every problem of the reporters whose name starts with `prefix` (a folder's language servers). */
@@ -143,8 +169,13 @@ export function setProblemsRoot(root: string | null): void {
   publish()
 }
 
+/** The state of now, also between two steps. */
 export function getEditorStatus(): EditorStatusSnapshot {
-  return snapshot
+  return current()
+}
+
+function toldEditorStatus(): EditorStatusSnapshot {
+  return told
 }
 
 export function subscribeEditorStatus(listener: () => void): () => void {
@@ -153,7 +184,7 @@ export function subscribeEditorStatus(listener: () => void): () => void {
 }
 
 export function useEditorStatus(): EditorStatusSnapshot {
-  return React.useSyncExternalStore(subscribeEditorStatus, getEditorStatus, getEditorStatus)
+  return React.useSyncExternalStore(subscribeEditorStatus, toldEditorStatus, toldEditorStatus)
 }
 
 /** For tests */
@@ -164,6 +195,7 @@ export function resetEditorStatus(): void {
   problemsByReporter.clear()
   problemsDirty = true
   publish()
+  toldAt = -Infinity
 }
 
 // ---------------------------------------------------------------------------

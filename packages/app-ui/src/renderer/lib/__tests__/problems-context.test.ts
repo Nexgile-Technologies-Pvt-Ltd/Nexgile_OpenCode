@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'bun:test'
 import { expandChatContext, listContextProviders } from '../chat-context'
 import { resetEditorStatus, setFileProblems, setProblemsRoot, type Problem } from '../editor-status'
 import { formatProblemLine, problemsContextItem, relativeProblemPath, MAX_CONTEXT_PROBLEMS } from '../problems-context'
-import { groupProblems } from '../../components/workbench/problem-groups'
+import { firstRows, groupProblems } from '../../components/workbench/problem-groups'
 
 const typeError: Problem = { path: '/work/src/cart.ts', line: 5, column: 7, severity: 'error', message: "Type 'string' is not assignable to type 'number'.", source: 'typescript', code: '2322' }
 const unused: Problem = { path: '/work/src/cart.ts', line: 2, column: 1, severity: 'warning', message: 'Unused import', source: 'eslint', code: 'no-unused-vars' }
@@ -68,5 +68,15 @@ describe('Problems view grouping', () => {
     expect(groupProblems([pyInfo, typeError, unused], all, 'RUN.PY', '/work').map(g => g.label)).toEqual(['tools/run.py'])
     expect(groupProblems([pyInfo, typeError, unused], all, '2322', '/work').flatMap(g => g.problems)).toEqual([typeError])
     expect(groupProblems([pyInfo, typeError, unused], all, 'nothing', '/work')).toEqual([])
+  })
+  it('draws the first rows only: a file and each problem of an open file is a row', () => {
+    const file = (name: string, count: number) => Array.from({ length: count }, (_, i): Problem => ({ ...typeError, path: `/work/${name}`, line: i + 1 }))
+    const groups = groupProblems([...file('a.py', 3), ...file('b.py', 3), ...file('c.py', 3)], all, '', '/work')
+    const drawn = (collapsed: string[], limit: number) =>
+      firstRows(groups, new Set(collapsed), limit).map(({ group, problems }) => `${group.label} ${problems.length}`)
+    expect(drawn([], 100)).toEqual(['a.py 3', 'b.py 3', 'c.py 3'])
+    expect(drawn([], 6)).toEqual(['a.py 3', 'b.py 1'])
+    expect(drawn([], 5)).toEqual(['a.py 3', 'b.py 0'])
+    expect(drawn(['/work/a.py'], 6)).toEqual(['a.py 0', 'b.py 3', 'c.py 0'])
   })
 })

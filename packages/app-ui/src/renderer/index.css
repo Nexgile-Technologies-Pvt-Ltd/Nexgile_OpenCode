@@ -418,14 +418,15 @@ html.dark[data-scenic] .fullscreen-overlay-background {
   color: var(--info-text);
 }
 
-/* The title wraps up to 4 lines, then truncates: most notices are a title alone, and what to do next stands at its end */
+/* The title wraps up to 8 lines, then truncates: most notices are a title alone, and what to do next stands at its end
+   ("Git does not know who you are yet… Run these two lines…": the second line of the two was cut off after 4) */
 [data-sonner-toast] [data-title] {
   font-weight: 500 !important;
   white-space: normal !important;
   overflow-wrap: anywhere !important;
   display: -webkit-box !important;
   -webkit-box-orient: vertical !important;
-  -webkit-line-clamp: 4 !important;
+  -webkit-line-clamp: 8 !important;
   overflow: hidden !important;
   min-width: 0 !important;
   line-height: var(--lh-label) !important;

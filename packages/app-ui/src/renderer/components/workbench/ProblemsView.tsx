@@ -9,6 +9,7 @@
  */
 
 import * as React from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, ChevronDown, ChevronRight, Info, XCircle } from 'lucide-react'
 import type { LspServerStatus } from '@nexgile/shared/protocol'
@@ -16,7 +17,7 @@ import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { useEditorStatus, type Problem, type ProblemSeverity } from '@/lib/editor-status'
 import { startLanguageServersAgain, useLanguageServerStatuses } from './language-client'
-import { groupProblems, type ProblemFileGroup } from './problem-groups'
+import { firstRows, groupProblems, type ProblemFileGroup } from './problem-groups'
 import type { SideViewProps } from './side-views'
 
 function splitLabel(label: string): { name: string; folder: string } {
@@ -101,6 +102,9 @@ type Row =
 
 const SEVERITIES: ProblemSeverity[] = ['error', 'warning', 'info']
 
+/** Rows drawn at first, and with each step when the end of the drawn ones comes near */
+const ROWS_STEP = 200
+
 export default function ProblemsView({ root }: SideViewProps) {
   const { t } = useTranslation()
   const status = useEditorStatus()
@@ -109,7 +113,10 @@ export default function ProblemsView({ root }: SideViewProps) {
   const [filter, setFilter] = React.useState('')
   const [collapsed, setCollapsed] = React.useState<ReadonlySet<string>>(() => new Set())
   const [focusIndex, setFocusIndex] = React.useState(0)
+  const [limit, setLimit] = React.useState(ROWS_STEP)
   const listRef = React.useRef<HTMLUListElement>(null)
+  const scrollRef = React.useRef<HTMLDivElement>(null)
+  const endRef = React.useRef<HTMLDivElement>(null)
 
   const folder = status.root ?? root
   const groups = React.useMemo(() => groupProblems(status.problems, shown, filter, folder), [status.problems, shown, filter, folder])
@@ -121,7 +128,18 @@ export default function ProblemsView({ root }: SideViewProps) {
     }
     return out
   }, [groups, collapsed])
-  const activeIndex = Math.min(focusIndex, Math.max(0, rows.length - 1))
+  const drawn = React.useMemo(() => firstRows(groups, collapsed, limit), [groups, collapsed, limit])
+  const more = rows.length > limit
+  React.useEffect(() => {
+    const end = endRef.current
+    if (!more || !end) return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some(entry => entry.isIntersecting)) setLimit(limit + ROWS_STEP)
+    }, { root: scrollRef.current, rootMargin: '600px 0px' })
+    observer.observe(end)
+    return () => observer.disconnect()
+  }, [more, limit])
+  const activeIndex = Math.min(focusIndex, limit - 1, Math.max(0, rows.length - 1))
   const shownCount = groups.reduce((sum, group) => sum + group.problems.length, 0)
   const total = status.problems.length
 
@@ -147,6 +165,8 @@ export default function ProblemsView({ root }: SideViewProps) {
   const focusRow = (index: number) => {
     const clamped = Math.max(0, Math.min(rows.length - 1, index))
     setFocusIndex(clamped)
+    // The End key, or a row after the last one that is drawn: drawn now, to take the focus
+    if (clamped >= limit) flushSync(() => setLimit(clamped + ROWS_STEP))
     listRef.current?.querySelector<HTMLElement>(`[data-row-index="${clamped}"]`)?.focus()
   }
 
@@ -194,7 +214,7 @@ export default function ProblemsView({ root }: SideViewProps) {
         <div className="field-surface flex h-7 min-w-0 flex-1 items-center rounded-md px-2">
           <input
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(e) => { setFilter(e.target.value); setLimit(ROWS_STEP) }}
             onKeyDown={(e) => {
               if (e.key === 'ArrowDown' && rows.length > 0) { e.preventDefault(); focusRow(0) }
               if (e.key === 'Escape' && filter) { e.preventDefault(); setFilter('') }
@@ -214,10 +234,10 @@ export default function ProblemsView({ root }: SideViewProps) {
         {summary}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2 empty:hidden">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden pb-2 empty:hidden">
         {rows.length > 0 && (
           <ul ref={listRef} aria-label={t('problems.list')} data-testid="problems-list">
-            {groups.map((group) => {
+            {drawn.map(({ group, problems }) => {
               const fileIndex = ++rowIndex
               const open = !collapsed.has(group.path)
               const { name, folder: dir } = splitLabel(group.label)
@@ -243,7 +263,7 @@ export default function ProblemsView({ root }: SideViewProps) {
                   </button>
                   {open && (
                     <ul>
-                      {group.problems.map((problem, i) => {
+                      {problems.map((problem, i) => {
                         const index = ++rowIndex
                         const origin = [problem.source, problem.code].filter(Boolean).join(' ')
                         const location = t('problems.location', { line: problem.line, column: problem.column })
@@ -285,6 +305,7 @@ export default function ProblemsView({ root }: SideViewProps) {
             })}
           </ul>
         )}
+        {more && <div ref={endRef} aria-hidden data-testid="problems-more" className="h-px" />}
       </div>
     </div>
   )
