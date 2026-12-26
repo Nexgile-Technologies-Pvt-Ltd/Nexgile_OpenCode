@@ -2542,6 +2542,9 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1769):** `read_package_format` takes the part `lists`: how one expression filters, orders, cuts and adds up a list, and what a
+  condition in a decision table can say. (The part came with #1769; this entry and the snapshot followed in the test of #1118, which found
+  the snapshot test failing on main.)
 - **2026-12 (#1118):** `submit_feedback` describes its `body` as plain text, not as Markdown: the inbox shows every text of feedback as it
   was sent, so an agent that wrote `**twice**` left the stars for the team to read.
 - **2026-12 (#1751):** the text of every list that goes on names the cursor of the next page, not only the structured answer: `list_work_items`,
