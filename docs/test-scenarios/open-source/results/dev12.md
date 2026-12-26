@@ -5,7 +5,7 @@
 The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/mall-swarm) at `04c442fe3183` (Java, with Chinese comments and documents), which replaces
 [macrozheng/mall](https://github.com/macrozheng/mall) (Java). How it is done: [README](../README.md).
 
-99 pages pass, 59 were repaired, 0 are blocked, 16 are not checked yet.
+109 pages pass, 65 were repaired, 0 are blocked, 1 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -13,16 +13,16 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | Connecting code: Git hosts, uploads, templates, specs in a repository | 12 of 12 | 47 of 47 | 18 of 18 |
 | Cloud workspaces: chats, terminal, browser, files, AI connections | 9 of 9 | 37 of 40 | 275 of 315 |
 | What Nexgile knows of the code: index, graph, history, search, owners, findings | 13 of 13 | 60 of 60 | 9 of 9 |
-| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 139 of 140 | 10 of 10 |
-| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 120 of 124 | 149 of 152 |
+| Writing specs together: documents, designs, contracts, templates, versions, files | 14 of 14 | 141 of 141 | 10 of 10 |
+| The agent: Ask the agent, drafting, skills, automations, MCP, questions for people | 10 of 10 | 122 of 124 | 152 of 152 |
 | Approval and rules: signatures, publishing, labels, personal data, controls, audit | 11 of 11 | 96 of 96 | 0 of 0 |
 | Knowledge: files, document systems, sources, feedback, designs in Figma, old specs | 17 of 17 | 178 of 178 | 0 of 0 |
-| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 110 of 110 | 9 of 10 |
+| From spec to merged code: work items, trackers, cloud runs, pull requests, releases | 15 of 15 | 110 of 110 | 10 of 10 |
 | Reading existing code: reverse engineering, features, rules and their evidence | 13 of 13 | 80 of 80 | 0 of 0 |
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over (in depth) | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
-| Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 47 of 122 |
+| Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 8 | 72 of 72 | 0 of 0 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 16 of 16 | 0 of 0 | 120 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -247,11 +247,33 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | [cloud/rest-api](../../../../docs/cloud/rest-api.md) | pass | OpenAPI document public with 102 paths; paging with cursors, wrong limit, cursor and unknown field refused, one key sent twice answers the first case again, another body 409, session-only routes, wrong tokens and methods |
 | [cloud/supported-browsers](../../../../docs/cloud/supported-browsers.md) | pass | A browser without two needed features gets the page that names the supported ones and what is missing, Continue anyway opens the app; Firefox and Safari themselves are left to the browser suites |
 
+## The desktop app and what it shares with the web app: editor, artifacts, pages, settings
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [desktop/E0-independence](../../../../docs/test-scenarios/E0-independence.md) | fixed (`4557d9860`) | The 36 tests of the group pass. The .deb was built from the repository and installed: it starts, chats without writing into its folder, has the Electron switches it must have and opens its licences; that check asked for licences of programs only the cloud image holds, repaired. Not possible here: macOS, Windows, signed installers, the update from the release page. |
+| [desktop/E1-safety](../../../../docs/test-scenarios/E1-safety.md) | pass | Desktop suite: 17 of 17, and the 5 tests of the keychain and the command sandbox after bubblewrap and a keyring were installed. By hand with mall-swarm: folder with a Chinese name trusted, a key with an emoji and a wrong key refused in words, reading outside the folder is asked for. Not possible here: macOS and Windows. |
+| [desktop/E2-ide-shell](../../../../docs/test-scenarios/E2-ide-shell.md) | pass | Desktop suite: 21 of 21, and the Python debugger after debugpy was installed. By hand: a Java file of mall-swarm opened, edited and saved, search for Chinese words gives the 4 places git grep finds, tabs, status bar, Source Control with the agent's message and a commit without a git name refused with the two commands to run. Not possible here: macOS and Windows. |
+| [desktop/E3-terminal](../../../../docs/test-scenarios/E3-terminal.md) | pass | Desktop suite: 6 of 6. By hand in a folder with a Chinese name and a space: Maven run in the terminal of the app, output in Chinese, an error notice stays above the terminal until it is closed. Not possible here: macOS and Windows. |
+| [desktop/E4-review](../../../../docs/test-scenarios/E4-review.md) | pass | Desktop suite: 3 of 3. By hand: a change of two files by the agent reviewed, one file rejected as a whole, one place of the other accepted. Not possible here: macOS and Windows. |
+| [desktop/E5-specs](../../../../docs/test-scenarios/E5-specs.md) | pass | Desktop suite: 12 of 12. By hand: Quick Spec with a Chinese name and an emoji written in 64 seconds, Run all tasks built 3 tasks in about 9 minutes, its 37 tests and the 84 of the coupons pass when run outside the app. Not possible here: macOS and Windows. |
+| [desktop/E6-steering](../../../../docs/test-scenarios/E6-steering.md) | pass | Desktop suite: 4 of 4. By hand: steering documents of mall-swarm written by the agent in 45 seconds, every version in them checked against the pom files and right; a rule of the folder followed in the next commit. Not possible here: macOS and Windows. |
+| [desktop/E7-hooks](../../../../docs/test-scenarios/E7-hooks.md) | pass | Desktop suite: 7 of 7. By hand: a hook with a Chinese name, an emoji and two paths, run after the agent saved a Java file, with the folder, the file and the tool in its input. Not possible here: macOS and Windows. |
+| [desktop/E8-context-memory](../../../../docs/test-scenarios/E8-context-memory.md) | pass | Desktop suite: 12 of 12. By hand: Remember for this folder in Chinese is written to the folder's memory and followed in the next commit, whose message is Chinese and leaves the named file out. Not possible here: macOS and Windows. |
+| [desktop/E9-plugins-agents](../../../../docs/test-scenarios/E9-plugins-agents.md) | fixed (`5142e80d1`) | Desktop suite: 22 of 22. By hand: a server added from an install link with its warnings, a broken link refused, a server with a Chinese name used by the agent. Repaired: a server that cannot start was shown as connected, and its guide named a placeholder instead of the file. Not possible here: macOS and Windows. |
+| [desktop/E10-outputs-browser](../../../../docs/test-scenarios/E10-outputs-browser.md) | fixed (`681f5e482`) | Desktop suite: 10 of 10. By hand: the agent opened a local page, pressed its button twice and read the error in the console; Word files made and opened. Repaired: numbered lists and headings of Word files, and CSV files that Excel read as garbage. Not possible here: macOS and Windows. |
+| [desktop/E11-background](../../../../docs/test-scenarios/E11-background.md) | fixed (`4586f3f44`) | Desktop suite: 5 of 5 after a test that read the history file too early was made to wait for it. By hand: closed and opened again with chats and folder kept. Not possible here: macOS and Windows. |
+| [desktop/E12-enterprise](../../../../docs/test-scenarios/E12-enterprise.md) | pass | Desktop suite: 8 of 8. By hand with a policy file: a model that is not allowed is refused with a sentence, the picker says that none is allowed, the team's steering is followed, a server outside the list is never started, locked settings say who set them. Not possible here: macOS and Windows. |
+| [desktop/E13-polish](../../../../docs/test-scenarios/E13-polish.md) | fixed (`4586f3f44`) | Desktop suite: 14 of 14; 9 more need an installed package. By hand: seven settings pages, menus and notices. Repaired: folder paths cut in half, and an empty search of a menu that spoke English in every language. Not possible here: macOS and Windows. |
+| [desktop/E14-quality](../../../../docs/test-scenarios/E14-quality.md) | pass | Desktop suite run alone on this computer: 7 of 7, no serious accessibility fault on the main screens, the chat works from the keyboard alone, all speed and memory budgets kept: cold start 2.7 s, first reply 1.7 s, editor 0.5 s, 976 MB. Not possible here: macOS and Windows. |
+| [desktop/E15-artifacts](../../../../docs/test-scenarios/E15-artifacts.md) | fixed (`681f5e482`) | Desktop suite of 231 tests, about 50 with the real model: 230 good, the speed ones when run alone. One evaluation is not: three designs of a page header leave one line cut off at phone width, which the app's own picture check names, the model did not repair it. By hand: sheets, Word files, live pages. Repaired: CSV in Excel, lists in Word files. Not possible here: macOS, Windows, publishing to a Claude account. |
+
 ## Not reachable on a local stack
 
 | Route or channel | Why |
 | --- | --- |
 | `LLM_Connection:setWorkspaceDefault` | No screen calls it any more: a workspace's own default is set by the workspace override |
+| `artifacts:publishClaude` | publishes to a person's Claude account, which this test must not use; without one it answers that an account must be connected first |
 | `browser-empty-state:launch` | The desktop's own new-tab page calls it; the cloud browser has an empty page |
 | `browser-pane:click` | No screen of the web app calls it: the agent's browser tool uses the same code in the runner directly, and that was used |
 | `browser-pane:dock` | Only the desktop places a native browser window; the web app shows the browser as a picture stream |
@@ -281,6 +303,7 @@ The product tested with [macrozheng/mall-swarm](https://github.com/macrozheng/ma
 | `onboarding:exchangeClaudeCode` | Needs a real Claude account; the list of real accounts is in #1104 |
 | `onboarding:hasClaudeOAuthState` | Only asked while somebody signs in with a real Claude account (#1104) |
 | `onboarding:startClaudeOAuth` | Needs a real Claude account; the list of real accounts is in #1104 |
+| `pages:publishClaudeArtifact` | publishes to a person's Claude account, which this test must not use; without one it answers that an account must be connected first |
 | `resources:export` | Sending a source or skill to another workspace needs two workspaces in one window, which only the desktop has |
 | `resources:import` | Sending a source or skill to another workspace needs two workspaces in one window, which only the desktop has |
 | `server:getActiveSessions` | No screen calls it: it is for the command line client of the server |
