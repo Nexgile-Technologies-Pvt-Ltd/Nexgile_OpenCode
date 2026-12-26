@@ -204,7 +204,10 @@ test('a message queued with Ctrl+Enter is in the box after a reload, and not onc
   await setUpFakeModel(window, llm)
   const box = window.locator('[contenteditable="true"]').first()
   const queued = window.locator('[data-queued-messages="true"]')
-  const drafts = () => window.evaluate(async () => Object.values(await window.electronAPI.getAllDrafts()).map(draft => draft.text))
+  const drafts = () => window.evaluate(async () => {
+    const api = (globalThis as unknown as { electronAPI: { getAllDrafts(): Promise<Record<string, { text: string }>> } }).electronAPI
+    return Object.values(await api.getAllDrafts()).map(draft => draft.text)
+  })
 
   await sendPrompt(window, 'Tell me a long story')
   await expect.poll(() => !!release).toBe(true)
