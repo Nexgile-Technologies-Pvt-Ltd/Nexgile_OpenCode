@@ -355,6 +355,8 @@ test('ART-29: a real model (DeepSeek) reads the slides guide first, then makes t
     for (let round = 0; round < 3 && !(await deckMade()); round++) {
       await expect.poll(deckMade, { timeout: 150_000 }).toBe(true).catch(() => {})
       if (await deckMade()) break
+      // A long deck can still be on its way: the turn that writes it is not a question
+      if (await window.getByRole('button', { name: 'Stop response' }).isVisible() && (await window.locator('[data-user-question-send]').count()) === 0) continue
       const own = window.getByRole('textbox', { name: 'Type your own answer' })
       if ((await own.count()) > 0) {
         await own.first().fill(about)
