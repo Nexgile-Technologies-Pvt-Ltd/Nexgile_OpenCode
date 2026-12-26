@@ -853,7 +853,7 @@ describe('what stops a plan', () => {
     // after a failure a run reads fewer files
     expect(asked(at).map((f) => f.length)).toEqual([10, 2, 3])
     const p = await read(s, id, P.editor)
-    expect(p).toMatchObject({ state: 'paused', pause: 'failures', spentUsd: 0.75, counts: { waiting: 12 }, allowed: ['start', 'stop', 'delete'] })
+    expect(p).toMatchObject({ state: 'paused', pause: 'failures', error: 'no_verdict', spentUsd: 0.75, counts: { waiting: 12 }, allowed: ['start', 'stop', 'delete'] })
     expect(p.files.map((f) => f.error)).toEqual(Array(12).fill('no_verdict'))
     script = (r) => agent(r)
     await started(s, id)

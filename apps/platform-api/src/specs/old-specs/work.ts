@@ -202,7 +202,8 @@ async function look(env: OldSpecsEnv, tx: OrgTx, planId: string, points: 'done' 
   }
   // what waited for room, or was done, goes on when a run can start
   const goesOn: PlanRow = { ...plan, state: 'running', pause: null, error: null, endedAt: null }
-  if (plan.failures >= L.failuresInARow) return pause(env, tx, goesOn, 'failures')
+  // with the reason of the last run: whoever reads the page can see to it, and to nothing else
+  if (plan.failures >= L.failuresInARow) return pause(env, tx, goesOn, 'failures', rows.find((r) => r.run === plan.runs && r.error !== null)?.error ?? null)
   const room = usd(plan.budgetUsd! - plan.spentUsd)
   if (room < RUN_LEAST_USD) return pause(env, tx, goesOn, 'budget')
 
@@ -224,7 +225,7 @@ async function look(env: OldSpecsEnv, tx: OrgTx, planId: string, points: 'done' 
   }
   if (plan.state !== 'running') await said(tx, env.events, null, plan, 'continued')
   const n = plan.runs + 1
-  await writeFiles(tx, plan, run.map((r) => ({ ...r, state: 'comparing' as const, run: n })), at)
+  await writeFiles(tx, plan, run.map((r) => ({ ...r, state: 'comparing' as const, run: n, error: null })), at)
   await writePlan(tx, { ...goesOn, agentJobId: job.id, runs: n }, at)
 }
 
