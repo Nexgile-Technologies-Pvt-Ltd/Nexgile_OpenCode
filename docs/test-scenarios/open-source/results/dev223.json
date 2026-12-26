@@ -1036,6 +1036,12 @@
       "checked": "All 40 test files of the page run in the real app, three repairs: an app that reads a name its hook does not give is refused with the right names; Publish to Claude is not offered without a Claude account; live runs with a real model pass",
       "commit": "1370dec532",
       "at": "2026-12-26T07:32:38.437Z"
+    },
+    "cloud/capacity-and-cost": {
+      "outcome": "fixed",
+      "checked": "Every load run of the page from L1 to L9 and GA on the local stack with DeathStarBench beside it: all pass, among them the ten-minute endurance run (no leaked runner, runners grow 3.4 % and 0.9 %) and the restart of the API with 80 tabs (back in 19.6 s after the load tool gives up an unanswered connection as the web app does). With the cap at one runner a second workspace is refused with 503 capacity_full, its page says that the cloud is at capacity, and Start works again when there is room. With a limit of one minute a hanging answer is stopped after 60 s, the chat now says why instead of 'the turn was stopped', and the next message is answered. Not checked: staging's numbers and the prices of a real invoice.",
+      "commit": "4d5a12d27c",
+      "at": "2026-12-26T09:07:42.441Z"
     }
   },
   "unreachable": {
@@ -2142,6 +2148,7 @@
       "specs.suggestions.register",
       "specs.suggestions.reject",
       "specs.suggestions.withdraw",
+      "specs.suggestions.write",
       "specs.templates.get",
       "specs.templates.list",
       "specs.templates.put",
