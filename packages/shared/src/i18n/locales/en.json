@@ -377,6 +377,7 @@
   "artifacts.comments.filterOpen": "Open",
   "artifacts.comments.filterResolved": "Resolved",
   "artifacts.comments.hint": "Click anywhere on the page to comment, or drag over an area. Comments go to the agent that made it.",
+  "artifacts.comments.hintOwn": "Click anywhere on the page to comment, or drag over an area. Comments go to the chat beside it, or to a new one.",
   "artifacts.comments.hold": "Add to the review",
   "artifacts.comments.input": "Comment",
   "artifacts.comments.noneOpen": "No open comments.",

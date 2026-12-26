@@ -18,6 +18,11 @@ export function commentInFrame(type: ArtifactType): boolean {
   return FRAME_TYPES.has(type)
 }
 
+/** What the list says about where a comment goes: a person's own creation has no agent that made it. */
+export function commentsHintKey(config: Pick<ArtifactConfig, 'owner'>): string {
+  return config.owner.kind === 'user' ? 'artifacts.comments.hintOwn' : 'artifacts.comments.hint'
+}
+
 /** One comment as the list and the pins show it, numbered in the order it was made. */
 export interface CommentRow {
   comment: ArtifactComment
