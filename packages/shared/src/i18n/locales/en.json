@@ -578,7 +578,7 @@
   "artifacts.history.restoredFrom": "Restored from v{{n}}",
   "artifacts.history.tab": "History",
   "artifacts.history.unreadable": "Cannot be read",
-  "artifacts.home.empty": "No creations yet. Ask the agent for a report, a plan or a diagram and it shows here.",
+  "artifacts.home.empty": "Ask the agent for a report, a plan or a diagram and it shows here.",
   "artifacts.html.formStateLostDescription": "The new version of the page has no field for it, or the field has neither an id nor a name.",
   "artifacts.html.formStateLost_one": "{{count}} field you filled in could not be kept",
   "artifacts.html.formStateLost_other": "{{count}} fields you filled in could not be kept",

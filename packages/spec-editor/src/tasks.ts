@@ -559,6 +559,12 @@ export function removeTaskLine(tr: Transaction, pos: number): boolean {
   return true
 }
 
+/** Remove the meta line at `pos` (`_Depends: 2_`), as `setTaskMeta` with `null` does for all lines of a key. */
+export function removeMetaLine(tr: Transaction, pos: number): Transaction {
+  removeLines(tr, tr.doc.resolve(pos).before(), [pos])
+  return tr
+}
+
 /**
  * Delete a selection that starts in one line of a task list and ends in a later task line of the same list, as a person
  * means it: the text goes, one of the two lines stays with the text that is left, and the line that goes takes its meta

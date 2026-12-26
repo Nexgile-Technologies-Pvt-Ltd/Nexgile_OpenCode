@@ -366,7 +366,17 @@ function BackLink({ href }: { href: string }) {
 }
 
 /** The name in an answer's `Content-Disposition`; `release.csv` when it says none this app would write. */
-export const csvName = (disposition: string | null): string => /filename\*=UTF-8''([A-Za-z0-9][\w.-]{0,150}\.csv)$/.exec(disposition ?? '')?.[1] ?? 'release.csv'
+export const csvName = (disposition: string | null): string => {
+  const written = /filename\*=UTF-8''((?:[\w.-]|%[0-9A-F]{2}){1,800}\.csv)$/.exec(disposition ?? '')?.[1]
+  if (!written) return 'release.csv'
+  let name: string
+  try {
+    name = decodeURIComponent(written)
+  } catch {
+    return 'release.csv'
+  }
+  return /^[\p{L}\p{N}][\p{L}\p{N}\p{M}_.-]{0,150}$/u.test(name) ? name : 'release.csv'
+}
 
 export default function ProgrammeReleasePage({ projectKey, releaseId, client = platform, save = saveBlobAs }: { projectKey: string; releaseId: string; client?: ReleasesClient; save?(blob: Blob, fileName: string): void }) {
   return <ProgrammeFrame projectKey={projectKey} client={client} current="releases" render={place => <Release {...place} releaseId={releaseId} client={client} save={save} />} />

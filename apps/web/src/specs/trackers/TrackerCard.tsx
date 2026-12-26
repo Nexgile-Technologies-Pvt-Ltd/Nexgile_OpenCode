@@ -56,6 +56,8 @@ export function TrackerCard(p: TrackerCardProps) {
   const count = (n: number) => ({ count: n, number: formatNumber(n, { locale }) })
   const when = (iso: string) => whenWords(iso, now, locale)
   const open = run !== null && run.finishedAt === null && tracker.state === 'active'
+  // What the account saw at the last reading. A ticket that Nexgile made since then is seen by it too, and an account whose project was removed sees nothing here.
+  const seen = tracker.seen === null || tracker.state === 'disconnected' ? null : Math.max(tracker.seen, tracker.tickets)
   const button = (action: TrackerAction, label: string, off = false, danger = false) => (
     // not `disabled`: the button would lose the focus of the person who just pressed it
     <SecondaryButton
@@ -116,7 +118,7 @@ export function TrackerCard(p: TrackerCardProps) {
           <Fact label={t('specs.trackers.nextRead')}>{Date.parse(tracker.nextReadAt) > now ? when(tracker.nextReadAt) : t('specs.trackers.soon')}</Fact>
         )}
       </dl>
-      {tracker.seen !== null && <p className="text-label-sm text-foreground/70" data-tracker-seen={tracker.seen}>{t('specs.trackers.seen', count(tracker.seen))}</p>}
+      {seen !== null && <p className="text-label-sm text-foreground/70" data-tracker-seen={seen}>{t('specs.trackers.seen', count(seen))}</p>}
       {run !== null && run.refused > 0 && <p className="text-label-sm text-foreground/70" data-tracker-refused={run.refused}>{t('specs.trackers.refused', count(run.refused))}</p>}
 
       <div className="flex min-w-0 flex-wrap items-center gap-2">

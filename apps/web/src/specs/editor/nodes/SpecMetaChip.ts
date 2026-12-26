@@ -1,13 +1,13 @@
 /**
  * A task's meta line (`_Requirements: 1.1, 2.3_`) as a chip, "Requirements 1.1, 2.3" (SPC-03 step 5). Someone who may
  * edit clicks it (or selects it and presses Enter) to change its value as text: Enter or leaving the field keeps the
- * value, Escape puts it back. The key stays as written; only the value changes in the stored Markdown.
+ * value (an empty one takes the line away), Escape puts it back. The key stays as written; only the value changes in the stored Markdown.
  */
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
 import type { EditorView, NodeView } from '@tiptap/pm/view'
 import { taskLineIndent } from '@nexgile/spec-editor/serialize'
-import { N } from '@nexgile/spec-editor'
+import { N, removeMetaLine } from '@nexgile/spec-editor'
 import type { Translate } from './SpecTaskItemView'
 
 export interface MetaChipParts {
@@ -70,7 +70,14 @@ export function createMetaChipView(node: ProseMirrorNode, view: EditorView, getP
     field.hidden = true
     chip.hidden = false
     if (keep && typeof pos === 'number' && view.editable && value !== current.attrs.value) {
-      view.dispatch(view.state.tr.setNodeMarkup(pos, undefined, { ...current.attrs, value }))
+      const { tr } = view.state
+      if (value === '') {
+        // `_Depends: _` says nothing, and a reader of the file takes it for text: an emptied line goes, as in the panel
+        view.dispatch(removeMetaLine(tr, pos))
+        view.focus()
+        return
+      }
+      view.dispatch(tr.setNodeMarkup(pos, undefined, { ...current.attrs, value }))
     }
     view.focus()
     if (typeof pos === 'number' && pos < view.state.doc.content.size) {

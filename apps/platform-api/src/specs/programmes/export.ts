@@ -45,8 +45,11 @@ export function releaseCsv(view: ProgrammeReleaseView, words: Words = englishWor
   return `\ufeff${lines.join('\r\n')}\r\n`
 }
 
-/** `ONE-release-June-2027.csv`: the name with what a file name may not hold left out. */
+/**
+ * `ONE-release-June-2027.csv`: the letters and digits of the name, whatever their script ("第11次发布"), with hyphens for
+ * the rest. An accent is left out, as in the name of a repository.
+ */
 export const releaseFileName = (programmeKey: string, name: string): string => {
-  const plain = name.normalize('NFKD').replace(/\p{M}+/gu, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
+  const plain = [...name.normalize('NFKD').replace(/[\u0300-\u036f]+/g, '').normalize('NFC').replace(/[^\p{L}\p{N}\p{M}]+/gu, '-').replace(/^-+|-+$/g, '')].slice(0, 60).join('')
   return `${programmeKey}-release${plain ? `-${plain}` : ''}.csv`
 }

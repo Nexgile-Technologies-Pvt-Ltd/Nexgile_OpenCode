@@ -107,6 +107,9 @@ describe('the card', () => {
     expect(fresh).toContain('Never')
     expect(fresh).not.toContain('The account sees')
     expect(textOf(card({ tickets: 1, seen: 1 }))).toContain('The account sees 1 ticket. Compare')
+    // a ticket made here after the last reading is one that the account sees; an account without a project sees none
+    expect(textOf(card({ tickets: 11, seen: 10 }))).toContain('The account sees 11 tickets. Compare')
+    expect(textOf(card({ tickets: 13, seen: 13, state: 'disconnected' }))).not.toContain('The account sees')
     // tickets without their text are said, whatever the reading did else
     expect(textOf(card({ run: run({ refused: 2 }) }))).toContain('2 tickets came without their text')
     // the next reading only while one is planned and none is open

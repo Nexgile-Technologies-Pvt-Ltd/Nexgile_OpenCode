@@ -32,15 +32,18 @@ export function PhasesDialog(props: PhasesDialogProps) {
   const id = useId()
   const { client, orgId, projectId } = props
   const phases = [...props.phases].sort((a, b) => a.position - b.position)
+  /** A phase is moved, deleted or added: the buttons wait, for the places of the phases change. */
   const [busy, setBusy] = useState(false)
+  /** A field is stored: the dialog stays open, and the buttons stay usable, or the click that leaves the field is lost. */
+  const [isSaving, setIsSaving] = useState(false)
   const turns = useSaveTurns()
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [deleting, setDeleting] = useState<string | null>(null)
   const [draft, setDraft] = useState({ name: '', startDate: '', targetDate: '' })
 
-  const run = async (call: () => Promise<unknown>): Promise<boolean> => {
+  const run = async (call: () => Promise<unknown>, setWaiting = setBusy): Promise<boolean> => {
     if (!turns.busy) setProblem(null)
-    setBusy(true)
+    setWaiting(true)
     const isStored = await turns.take(async () => {
       try {
         await call()
@@ -51,11 +54,14 @@ export function PhasesDialog(props: PhasesDialogProps) {
         return false
       }
     })
-    if (!turns.busy) setBusy(false)
+    if (!turns.busy) {
+      setBusy(false)
+      setIsSaving(false)
+    }
     return isStored
   }
   const update = (phaseId: string, body: { name?: string; position?: number; startDate?: string | null; targetDate?: string | null }) =>
-    run(() => client.call('specs.phases.update', { params: { orgId, phaseId }, body }))
+    run(() => client.call('specs.phases.update', { params: { orgId, phaseId }, body }), body.position === undefined ? setIsSaving : setBusy)
   // a start after the target is not sent: the field keeps the day that was typed, and the words say what is wrong
   const setDay = (p: WorkItemPhase, change: { startDate?: string | null; targetDate?: string | null }) => {
     const { startDate, targetDate } = { ...p, ...change }
@@ -70,7 +76,7 @@ export function PhasesDialog(props: PhasesDialogProps) {
       title={t('specs.views.phases.title')}
       name="phases"
       wide
-      busy={busy}
+      busy={busy || isSaving}
       onClose={props.onClose}
       onSubmit={() => {
         const name = draft.name.trim()

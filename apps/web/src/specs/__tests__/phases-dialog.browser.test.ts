@@ -15,7 +15,7 @@ describe.skipIf(fixture.isMissing)('the phases dialog on a busy machine', () => 
   afterAll(fixture.stop, 30_000)
 
   const changes = (page: Page) => page.evaluate(() => (window as unknown as PhasesPage).changes)
-  /** The change is stored and read again. The fields stay usable all the while, the buttons that move and delete do not. */
+  /** The move is stored and read again. The fields stay usable all the while, the buttons that move and delete do not. */
   const isUnlocked = (page: Page) => page.waitForFunction(() => !document.querySelector<HTMLButtonElement>('[data-phase-delete="two"]')!.disabled)
 
   test('a day is sent once, and the name that is typed right after it is not lost', async () => {
@@ -33,6 +33,27 @@ describe.skipIf(fixture.isMissing)('the phases dialog on a busy machine', () => 
       expect(await changes(page)).toEqual([{ startDate: '2027-01-11' }, { name: 'Sprint 3' }])
       await isUnlocked(page)
       expect([await start.inputValue(), await name.inputValue()]).toEqual(['2027-01-11', 'Sprint 3'])
+    })
+  }, 60_000)
+
+  test('a click on a button that leaves a day behind stores the day and does what the button says', async () => {
+    await fixture.open(async (page) => {
+      /** A press takes a while: the field is left when it begins, and the button gets the click when it ends. */
+      const press = async (selector: string) => {
+        const box = (await page.locator(selector).boundingBox())!
+        await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+        await page.mouse.down()
+        await page.waitForTimeout(100)
+        await page.mouse.up()
+      }
+      await page.locator('[data-phase-start="three"]').fill('2027-02-01')
+      await press('[data-phase-up="three"]')
+      await page.waitForFunction(() => (window as unknown as PhasesPage).changes.length > 1, undefined, { timeout: 5_000 })
+      expect(await changes(page)).toEqual([{ startDate: '2027-02-01' }, { position: 1 }])
+      await isUnlocked(page)
+      await page.locator('[data-phase-target="two"]').fill('2027-01-24')
+      await press('[data-phase-delete="two"]')
+      await page.locator('[data-phase-delete-confirm="two"]').waitFor({ timeout: 5_000 })
     })
   }, 60_000)
 

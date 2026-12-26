@@ -177,7 +177,8 @@ describe('the words of a release', () => {
 
   test('the file is called what the server calls it, and nothing a header could smuggle in', () => {
     expect(csvName("attachment; filename*=UTF-8''TAX-release-June-2027.csv")).toBe('TAX-release-June-2027.csv')
-    for (const bad of [null, '', "attachment; filename*=UTF-8''..%2F..%2Fx.csv", "attachment; filename*=UTF-8''x.exe"]) expect(csvName(bad)).toBe('release.csv')
+    expect(csvName(`attachment; filename*=UTF-8''${encodeURIComponent('D11-release-第11次发布.csv')}`)).toBe('D11-release-第11次发布.csv')
+    for (const bad of [null, '', "attachment; filename*=UTF-8''..%2F..%2Fx.csv", "attachment; filename*=UTF-8''a%0Ab.csv", "attachment; filename*=UTF-8''%E7%AC.csv", "attachment; filename*=UTF-8''x.exe"]) expect(csvName(bad)).toBe('release.csv')
   })
 })
 

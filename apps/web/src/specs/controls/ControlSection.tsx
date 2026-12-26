@@ -57,11 +57,15 @@ export function ControlSection({ client, params, at, mayEdit, changeKey, onChang
     latest.current += 1
     if (now) setControl(now)
     else void read()
-    setAdding(false)
     setSaid(t(words))
     onChanged(now)
     // the button that was pressed may be gone with its proof
     focusSoon(() => heading.current)
+  }
+  /** Only the proof that was added closes its form: a colleague's proof that is renewed beside it takes no typed word away. */
+  const added = (now: Control | null) => {
+    setAdding(false)
+    take(now, 'specs.controls.proof.added')
   }
   const holds = () => void run(async () => take(await client.call('specs.controls.check', { params: place }), 'specs.controls.gaps.held'))
 
@@ -97,7 +101,7 @@ export function ControlSection({ client, params, at, mayEdit, changeKey, onChang
         )}
         <SpecsProblemNotice problem={problem} />
         {isAdding ? (
-          <ProofFields client={client} params={place} onAdded={(now) => take(now, 'specs.controls.proof.added')} onClose={() => setAdding(false)} />
+          <ProofFields client={client} params={place} onAdded={added} onClose={() => setAdding(false)} />
         ) : (
           mayEdit && control.proofs.length < CONTROL_LIMITS.proofsPerControl && <SecondaryButton className="h-8 w-fit px-3 text-label-sm" onClick={() => setAdding(true)} data-proof-add="">{t('specs.controls.proof.add')}</SecondaryButton>
         )}
