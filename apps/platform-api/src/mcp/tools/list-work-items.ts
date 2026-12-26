@@ -5,6 +5,7 @@
  * `document` keeps the items whose Context links that document (the items Extract work items made from it before).
  * WI-2: each item names its phase and the keys of the items it waits for (when it has them), and with `project` the
  * answer lists the project's phases in their order, the current one marked (today in UTC), for the planning skills.
+ * #1723: with `release`, the items a frozen release recorded, as they were then (`release-items.ts`).
  */
 import { workItemKey, type WorkItemStatus } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS } from '@nexgile/platform-client/mcp-tools'
@@ -15,6 +16,7 @@ import { listItemsForPerson, mergePages, type McpItemRow } from '../reads.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool } from './define.ts'
 import { findOne, findVisibleProject, inOrg, itemUrl, noteScope, OrgRefused, organisationsOf, requireScope } from './lookup.ts'
+import { itemsOfRelease } from './release-items.ts'
 
 /** The statuses listed when the call names none: every one but Done and Canceled. */
 export const DEFAULT_STATUSES: readonly WorkItemStatus[] = OPEN_STATUSES
@@ -48,6 +50,7 @@ export const listWorkItemsTool = defineSpecsTool('list_work_items', async (deps,
     projectId = found.hit.id
   }
   if (orgs.length === 1) noteScope(ctx, orgs[0]!, projectId ?? null)
+  if (input.release !== undefined) return itemsOfRelease(deps, { ...input, release: input.release }, ctx, orgs, projectId ?? null, statusText, statusWord)
   const assignee = input.assignee ?? 'me'
   const limit = input.limit ?? SPECS_MCP_LIMITS.itemsPageDefault
   const filter = {

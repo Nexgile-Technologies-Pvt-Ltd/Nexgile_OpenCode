@@ -3,8 +3,8 @@
  * version of June" of a spec's requirements by its spec and kind (the name it had then or has now), by the document's
  * id, after it was renamed and after it was deleted, in pages; a name whatever its case; a name that no release has, a
  * document the release does not hold, a planned release, a deleted one; releases of two projects with one name; another
- * organisation, a member without a role and one the document is shared with; the kill switch. Run by
- * `bun run test:platform`.
+ * organisation, a member without a role and one the document is shared with; the kill switch. #1723: `list_work_items`
+ * with a release gives the items it recorded with their status of then. Run by `bun run test:platform`.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -16,6 +16,7 @@ import { createFrozenRelease, type FreezeEnv } from '../src/specs/releases/freez
 import { freezeEnv } from '../src/specs/releases/routes.ts'
 import { createRelease, deleteRelease } from '../src/specs/releases/store.ts'
 import { createProject, createSpec, deleteSpec } from '../src/specs/store.ts'
+import { createWorkItem } from '../src/specs/work-items/service.ts'
 import { BASE, orgsWorld, type OrgsWorld, type WorldApp } from './helpers/two-orgs.ts'
 
 setDefaultTimeout(60_000)
@@ -69,7 +70,7 @@ afterAll(async () => {
 })
 
 /** A chat of `who` in the fixture's project with an answer streaming, called through a client with its token. */
-async function read(who: { userId: string }, args: Record<string, unknown>): Promise<ToolResult> {
+async function call(who: { userId: string }, name: string, args: Record<string, unknown>): Promise<ToolResult> {
   const chatId = Bun.randomUUIDv7()
   const messageId = Bun.randomUUIDv7()
   await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${f.project.id}, ${who.userId})`
@@ -81,11 +82,12 @@ async function read(who: { userId: string }, args: Record<string, unknown>): Pro
     new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${issued.accessToken}` } } }),
   )
   try {
-    return (await client.callTool({ name: 'read_spec_document', arguments: args })) as ToolResult
+    return (await client.callTool({ name, arguments: args })) as ToolResult
   } finally {
     await client.close()
   }
 }
+const read = (who: { userId: string }, args: Record<string, unknown>) => call(who, 'read_spec_document', args)
 const codeOf = (r: ToolResult): string | null => (r.isError ? r.structuredContent.code : null)
 const textOf = (r: ToolResult) => r.content.map((x) => x.text ?? '').join('\n')
 
@@ -164,5 +166,70 @@ describe('read_spec_document with a release', () => {
     const [row] = (await w.t.admin`select id from spec_releases where project_id = ${f.project.id} and name = 'June 2026'`) as [{ id: string }]
     await f.inA((tx) => deleteRelease(tx, env, { ...f.people.owner, source: 'person' }, row.id, 'Made again'), f.people.owner.userId)
     expect(codeOf(await read(f.people.viewer, { document: spec.requirements, release: 'June 2026' }))).toBe('not_found')
+  })
+})
+
+describe('list_work_items with a release', () => {
+  // asked which status an item had in a release, the agent gave today's: no tool read what the release recorded
+  const items = (args: Record<string, unknown>, who = f.people.viewer) => call(who, 'list_work_items', { project: f.project.key, ...args })
+  const keys: Record<string, string> = {}
+  let returns = { id: '', slug: '' }
+
+  beforeAll(async () => {
+    await f.inA(async (tx) => {
+      const made = await createSpec(tx, f.ctx, f.people.owner, f.project.id, { name: 'Returns', type: 'feature', description: 'x' })
+      returns = { id: made.spec.id, slug: made.spec.slug }
+      for (const [title, body] of [['Print a label', { specId: made.spec.id }], ['Show a code 東京 <b>', { specId: made.spec.id }], ['Buy a cake', {}]] as const) {
+        const item = await createWorkItem(tx, { audit: f.ctx.audit, now: Date.now }, f.people.owner, f.project.id, { title, ...body })
+        keys[title] = `${f.project.key}-${item.number}`
+      }
+    }, f.people.owner.userId)
+    await w.t.admin`update work_items set status = 'in_progress' where project_id = ${f.project.id} and title = 'Print a label'`
+    await freeze('July 2026')
+    await w.t.admin`update work_items set status = 'in_review' where project_id = ${f.project.id} and title = 'Print a label'`
+    await w.t.admin`delete from work_items where project_id = ${f.project.id} and title = 'Buy a cake'`
+  })
+
+  test('each item as it was then, also one that moved on or was deleted since; without a release the items of today', async () => {
+    const today = await items({ assignee: 'anyone' })
+    expect(today.structuredContent.items.map((i: { key: string; status: string }) => [i.key, i.status])).toContainEqual([keys['Print a label'], 'in_review'])
+    expect(today.structuredContent.release).toBeUndefined()
+    const then = await items({ release: 'july 2026' })
+    expect(codeOf(then)).toBeNull()
+    const { release, items: now } = then.structuredContent
+    expect([now, release.name, release.total, release.matching]).toEqual([[], 'July 2026', 3, 3])
+    expect(release.items).toContainEqual({ key: keys['Print a label'], title: 'Print a label', type: 'feature', status: 'in_progress', statusName: 'In progress', spec: { slug: returns.slug, title: 'Returns' } })
+    expect(release.items).toContainEqual(expect.objectContaining({ key: keys['Buy a cake'], title: 'Buy a cake', spec: null }))
+    expect(textOf(then)).toContain('holds 3 work items. Each is given as it was in that moment, not as it is today:')
+    expect(textOf(then)).toContain(`- **${keys['Print a label']}** Print a label (In progress, feature, spec returns)`)
+  })
+
+  test('by status and by spec, in pages; what a release does not keep is refused in words', async () => {
+    const running = await items({ release: 'July 2026', status: ['in_progress'], assignee: 'anyone' })
+    expect(running.structuredContent.release).toMatchObject({ total: 3, matching: 1, items: [{ key: keys['Print a label'] }] })
+    expect(textOf(running)).toContain('holds 3 work items, 1 of them match.')
+    for (const spec of [returns.slug, returns.id]) expect((await items({ release: 'July 2026', spec })).structuredContent.release.matching).toBe(2)
+    expect((await items({ release: 'July 2026', spec: 'no-such-spec' })).structuredContent.release).toMatchObject({ total: 3, matching: 0, items: [] })
+    const first = await items({ release: 'July 2026', limit: 2 })
+    expect([first.structuredContent.release.items.length, first.structuredContent.nextCursor]).toEqual([2, '2'])
+    const rest = await items({ release: 'July 2026', limit: 2, cursor: '2' })
+    expect([rest.structuredContent.release.items.length, rest.structuredContent.nextCursor]).toEqual([1, null])
+    expect(new Set([...first.structuredContent.release.items, ...rest.structuredContent.release.items].map((i: { key: string }) => i.key)).size).toBe(3)
+    for (const args of [{ assignee: 'me' }, { assignee: 'unassigned' }, { document: spec.design }, { cursor: 'x1' }]) expect(codeOf(await items({ release: 'July 2026', ...args }))).toBe('invalid_input')
+  })
+
+  test('a name no release has answers with the names there are; who has no role hears none; the kill switch', async () => {
+    const none = await items({ release: 'August 2026' })
+    expect(codeOf(none)).toBe('not_found')
+    expect(none.structuredContent.details.releases).toContain('July 2026')
+    const without = await items({ release: 'July 2026' }, f.people.commenter)
+    expect(codeOf(without)).toBe('not_found')
+    expect(textOf(without)).not.toContain('newest releases')
+    flagRows.rows.set('specs.releases', { enabled: false })
+    await flags.refresh()
+    expect(codeOf(await items({ release: 'July 2026' }))).toBe('feature_disabled')
+    expect(codeOf(await items({ assignee: 'anyone' }))).toBeNull()
+    flagRows.rows.delete('specs.releases')
+    await flags.refresh()
   })
 })

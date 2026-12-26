@@ -187,7 +187,8 @@ Who may ask the agent may ask about a release. A repository that the person may 
 
 `read_spec_document` ([MCP](mcp.md#read_spec_document)) takes `release`, the name of a frozen release: the
 agent reads the document as it was agreed, also one that was deleted since. Without it, it reads the document as it is
-now.
+now. `list_work_items` ([MCP](mcp.md#list_work_items)) takes `release` too: the work items the release holds, each with the
+status it had when the release was frozen. The agent in **Ask the agent** has both, so you can ask what was open in June.
 
 ## How long it is kept
 

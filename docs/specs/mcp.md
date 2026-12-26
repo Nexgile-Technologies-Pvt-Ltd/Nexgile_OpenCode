@@ -160,6 +160,14 @@ waits for) when it has them. With `project`, the answer also has `phases` when t
 the planning skills ([skills.md](skills.md#phase-planning)). Errors: `not_found` and `ambiguous_item` for the project,
 `invalid_input`.
 
+With `release`, the name of a frozen [release or baseline](releases.md), `items` is empty and `release` holds what the
+release recorded: its `name`, `frozenAt`, how many work items it holds (`total`) and how many the filters keep
+(`matching`), and `items`, each with `key`, `title`, `type`, `status`, `statusName` and `spec` as they were in that moment,
+also when the item moved on or was deleted since. `status`, `spec`, `limit` and `cursor` work as usual. A release does
+not keep who an item was assigned to or what its Context links, so `assignee` `me` or `unassigned`, and `document`, answer
+`invalid_input`. A name that no release has answers `not_found` with the newest names there are (`details.releases`), and
+while the kill switch `specs.releases` is off the answer is `feature_disabled`.
+
 ### `list_done_work_items`
 
 Read (KB-4, `specs:read`). The work items of one `project` that moved to Done between `from` and `to`, oldest first,
@@ -2504,6 +2512,7 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (#1723):** `list_work_items` takes `release`: the items a frozen release recorded, each with the status it had then.
 - **2026-12 (#1114):** `list_live_features` gives the new rules as they hold for the project's variant with the name of the place,
   and names it in `variant`; otherwise a rule that is not for all, or that has values, says so in brackets.
 - **2026-12 (#1714):** each of the `trackers` of `list_tracker_items` has the `address` of its tracker, to tell two projects with the same key apart.

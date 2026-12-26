@@ -54,7 +54,8 @@ import { McpToolFailure } from '../errors.ts'
 import type { McpOrganisation } from '../store.ts'
 import { defineSpecsTool, type McpToolContext, type McpToolDeps } from './define.ts'
 import { allVariants, variantNamed, VARIANTS_OFF, variantsToolOn, variantText } from './variants.ts'
-import { authorizeAction, findOne, findVisibleDocument, findVisibleProject, findVisibleSpecDocument, inOrg, organisationsOf, OrgRefused, requireScope } from './lookup.ts'
+import { findInRelease } from './held-releases.ts'
+import { authorizeAction, findOne, findVisibleDocument, findVisibleProject, findVisibleSpecDocument, inOrg, organisationsOf, requireScope } from './lookup.ts'
 
 /** The page of `text` from `offset`, at most `limit` characters, never ending inside a surrogate pair. */
 export function pageOf(text: string, offset: number, limit: number): { markdown: string; offset: number; total: number; truncated: boolean } {
@@ -68,9 +69,6 @@ export function pageOf(text: string, offset: number, limit: number): { markdown:
   }
   return { markdown: text.slice(start, end), offset: start, total, truncated: end < total }
 }
-
-/** Release names an answer lists when the one asked for is not there. */
-const RELEASE_NAMES = 10
 
 interface HeldHit {
   id: string
@@ -112,24 +110,6 @@ async function findHeldDocument(tx: OrgTx, userId: string, projectId: string | n
     throw new McpToolFailure('ambiguous_item', `The release ${input.release} of more than one project (${keys.join(', ')}) holds it: pass project.`, { projects: keys })
   }
   return best[0] ?? null
-}
-
-/** The newest frozen releases of the project, or of the projects that have (or had) the document, that the person may read. */
-async function releaseNames(tx: OrgTx, userId: string, projectId: string | null, input: { document?: string; spec?: string }): Promise<string[]> {
-  const rows = await tx.named('mcp.release_names')<{ name: string; projectId: string }>`
-    select r.name, r.project_id as "projectId" from spec_releases r join spec_projects p on p.org_id = r.org_id and p.id = r.project_id and p.archived_at is null
-    where r.org_id = ${tx.orgId} and r.state = 'frozen' and r.deleted_at is null and (${projectId}::uuid is null or r.project_id = ${projectId}::uuid)
-      and (${projectId}::uuid is not null
-        or r.project_id in (select d.project_id from spec_documents d where d.org_id = r.org_id and d.id = ${input.document ?? null}::uuid)
-        or r.project_id in (select s.project_id from specs s where s.org_id = r.org_id and (s.slug = ${input.spec ?? null} or s.id::text = ${input.spec ?? null})))
-    order by r.frozen_at desc, r.id desc limit 100`
-  const names: string[] = []
-  const seen = new Map<string, boolean>()
-  for (const r of rows) {
-    if (!seen.has(r.projectId)) seen.set(r.projectId, (await releasesActionsOn(tx, userId, r.projectId)) !== null)
-    if (seen.get(r.projectId) && names.length < RELEASE_NAMES) names.push(r.name)
-  }
-  return names
 }
 
 /** IMP-4: who calls the API of a contract; null while nobody looked, and when it cannot be worked out now. */
@@ -180,25 +160,7 @@ async function forVariant(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, inp
 /** SCP-4: `read_spec_document` with a release. */
 async function readHeld(deps: McpToolDeps, input: Input & { release: string }, ctx: McpToolContext, orgs: McpOrganisation[], projectId: string | null, what: string): Promise<{ result: Output; text: string }> {
   const userId = ctx.principal.userId
-  const on = orgs.filter((org) => deps.app.flags.isEnabled('specs.releases', { orgId: org.id, userId }))
-  if (on.length === 0 && orgs.length > 0) throw new McpToolFailure('feature_disabled', 'Releases are turned off for now in this organisation.', { flag: 'specs.releases' })
-  let found
-  try {
-    found = await findOne(deps, ctx, on, 'read_spec_document', `${what} in the release ${input.release}`, (tx) => findHeldDocument(tx, userId, projectId, input))
-  } catch (err) {
-    if (!(err instanceof McpToolFailure) || err.code !== 'not_found' || err instanceof OrgRefused) throw err
-    const names: string[] = []
-    for (const org of on) {
-      try {
-        names.push(...(await inOrg(deps, ctx, org, 'read_spec_document', (tx) => releaseNames(tx, userId, projectId, input))))
-      } catch (refused) {
-        if (!(refused instanceof OrgRefused)) throw refused
-      }
-    }
-    const releases = names.slice(0, RELEASE_NAMES)
-    throw new McpToolFailure('not_found', releases.length > 0 ? `${err.message} The newest releases there are: ${releases.map((n) => JSON.stringify(n)).join(', ')}.` : err.message, { releases })
-  }
-  const { hit, org } = found
+  const { hit, org } = await findInRelease(deps, ctx, orgs, 'read_spec_document', `${what} in the release ${input.release}`, projectId, input, (tx) => findHeldDocument(tx, userId, projectId, input))
   const held = await inOrg(deps, ctx, org, 'read_spec_document', async (tx) => {
     const [row] = await tx.named('mcp.release_text')<{ markdown: string }>`select markdown from spec_document_versions where org_id = ${tx.orgId} and id = ${hit.versionId}`
     return row && forVariant(deps, ctx, tx, input, { ...hit, markdown: row.markdown })
