@@ -214,7 +214,8 @@ export async function decideProjectMcp(this: SessionManager, workspaceId: string
       }
     }
   }
-  await this.reloadSourcesForWorkspace(workspaceRootPath)
+  // Not waited for: the decision is written, and a server that never answers would hold it past the request's timeout.
+  void this.reloadSourcesForWorkspace(workspaceRootPath).catch(error => sessionLog.warn(`Project MCP: could not reload the sources of ${workspaceRootPath}:`, error))
   this.eventSink?.(RPC_CHANNELS.mcpConfig.PROJECT_CHANGED, { to: 'workspace', workspaceId }, workspaceId)
   return state
 }

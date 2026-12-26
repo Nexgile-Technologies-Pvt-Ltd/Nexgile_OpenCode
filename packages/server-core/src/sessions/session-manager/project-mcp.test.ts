@@ -12,7 +12,7 @@ import { createProject, loadProjectById, updateProject } from '@nexgile/shared/p
 import { loadSource, loadSourceConfig, saveSourceConfig } from '@nexgile/shared/sources'
 import type { SessionManager } from '../SessionManager'
 import type { ManagedSession } from './managed-session'
-import { stopProjectMcpWatchers, watchProjectMcp, watchSessionProjectMcp, watchedProjectMcpRoots } from './project-mcp'
+import { decideProjectMcp, stopProjectMcpWatchers, watchProjectMcp, watchSessionProjectMcp, watchedProjectMcpRoots } from './project-mcp'
 import { sourcesForSession } from './source-servers'
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=T', '-c', 'user.email=t@example.test', ...args], { cwd, encoding: 'utf8' })
@@ -43,6 +43,7 @@ beforeEach(() => {
     sessions,
     broadcastSourcesChanged: () => {},
     reloadSourcesForWorkspace: async () => {},
+    syncProjectMcp: async () => {},
     persistSession: () => {},
     sendEvent: (event: unknown) => { events.push(event) },
   } as unknown as SessionManager
@@ -110,5 +111,14 @@ describe('project MCP servers of a repository with worktrees', () => {
     expect(chat.enabledSourceSlugs).toEqual(['docs', 'other'])
     expect(events).toContainEqual({ type: 'sources_changed', sessionId: 't1', enabledSourceSlugs: ['docs', 'other'] })
     expect(loadProjectById(workspace, project.id)!.config.tools?.sources?.switches).toMatchObject({ docs: false })
+  })
+
+  it('are approved at once, also while one of them never answers', async () => {
+    const managed = session('chat', repo)
+    manager.reloadSourcesForWorkspace = () => new Promise<void>(() => {})
+    const decided = decideProjectMcp.call(manager, 'ws', workspace, repo, 'approve')
+    const state = await Promise.race([decided, new Promise<null>(resolve => setTimeout(() => resolve(null), 1_000))])
+    expect(state?.status).toBe('approved')
+    expect(managed.enabledSourceSlugs).toHaveLength(1)
   })
 })
