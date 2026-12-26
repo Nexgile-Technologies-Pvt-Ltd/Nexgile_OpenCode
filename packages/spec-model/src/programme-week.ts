@@ -7,7 +7,7 @@
  *   write it better.
  * - `unprovenSentences`: the sentences that have neither a number nor a link, which a page may not have.
  * - `unknownNumbers`: the numbers of a text that are none of this week's or the last one's, so that nobody sends a number
- *   that was made up or is of yesterday.
+ *   that was made up or is of yesterday. "0 of 12 phases" is one of them when 0 and 12 were counted, but not of each other.
  */
 
 /** The states of a work item, in their order; as `WORK_ITEM_STATUSES` of the platform's client. */
@@ -214,10 +214,28 @@ export function knownNumbers(now: WeekNumbers, before: WeekNumbers | null): Set<
   // how many projects: that publish, that do not, that a sentence says something of
   for (let i = 0; i <= now.projects.length + now.silent; i++) add(i)
   for (const r of [...now.releases, ...(before?.releases ?? [])]) for (const n of [r.ready, r.projects, r.projects - r.ready]) add(n)
+  for (const [n, old] of pairs) for (const x of old ? [n, old] : [n]) for (const part of partsOf(x)) known.add(part)
   return known
 }
 
+/** "2 of 12 phases" as `knownNumbers` keeps it. */
+const partOf = (part: number | string, whole: number | string, kind: string): string => `${part} of ${whole} ${kind}`
+
+/** What a project has of what: the approved phases and those that are left, the failed tests and the others, and work items in any of their states. */
+function partsOf(n: ProjectNumbers): Set<string> {
+  const out = new Set<string>()
+  for (const [part, whole, kind] of [[n.phases.approved, n.phases.total, 'phases'], [n.tests.failed, n.tests.total, 'tests']] as const) {
+    out.add(partOf(part, whole, kind))
+    out.add(partOf(whole - part, whole, kind))
+  }
+  let sums = new Set([0])
+  for (const state of PROGRAMME_ITEM_STATES) sums = new Set([...sums, ...[...sums].map((sum) => sum + n.items[state])])
+  for (const sum of sums) out.add(partOf(sum, itemsInAll(n), 'work items'))
+  return out
+}
+
 const MONTHS = 'January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec'
+const PARTS = /(\d[\d,]*) of (?:the |its |their |all )?(\d[\d,]*) (phases?|work items?|test cases?|tests?)\b/gi
 const DATES = new RegExp(`\\d{4}-\\d{2}-\\d{2}|\\b\\d{1,2}(?:st|nd|rd|th)?\\.? (?:${MONTHS})\\b(?:,? \\d{4})?|\\b(?:${MONTHS}) \\d{1,2}(?:st|nd|rd|th)?\\b(?:,? \\d{4})?|\\b(?:${MONTHS}) \\d{4}\\b`, 'g')
 
 /** The numbers of a text that are not in `known`, once each; dates, keys (`PAY-12`), addresses and `names` are not looked at. */
@@ -228,6 +246,13 @@ export function unknownNumbers(markdown: string, known: ReadonlySet<string>, nam
   for (const name of [...names].filter((n) => /\d/.test(n)).sort((a, b) => b.length - a.length)) text = text.split(name.replace(/\s+/g, ' ')).join(' ')
   text = text.replace(DATES, ' ').replace(/\b[A-Z][A-Z0-9]{1,5}-[A-Z]?\d+\b/g, ' ')
   const out = new Set<string>()
+  const plain = (n: string) => n.replaceAll(',', '')
+  for (const [, part, whole, kind] of text.replace(/[*_]+(?=\d)|(?<=\d)[*_]+/g, '').matchAll(PARTS)) {
+    const [a, b, of] = [plain(part!), plain(whole!), /^phase/i.test(kind!) ? 'phases' : /^test/i.test(kind!) ? 'tests' : 'work items']
+    // a number that nobody counted at all is named below, by itself
+    if (known.has(a) && known.has(b) && !known.has(partOf(a, b, of))) out.add(partOf(a, b, of))
+    if (out.size === max) return [...out]
+  }
   for (const [token] of text.matchAll(/\d+(?:[.,]\d+)*\s?%?/g)) {
     const number = token.replace(/\s/g, '').replace(/,(?=\d{3}(?:\D|$))/g, '')
     if (!known.has(number)) out.add(number.slice(0, 40))

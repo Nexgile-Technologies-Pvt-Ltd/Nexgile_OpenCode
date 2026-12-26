@@ -124,4 +124,13 @@ describe('numbers nobody counted', () => {
     expect(unknown('43. On 2027-01-05, 23 December 2026, March 31, 2027 and in May 2028: [PAY-912](/o/a/45) of Tax 2027 \\[old\\], OP-77 and Phase 88.')).toEqual([])
     expect(unknown('Tax 2028 is new.')).toEqual(['2028'])
   })
+
+  test('a part has to be the part of its whole: 0 was counted and 10 too, but not 0 of 10', () => {
+    // both together: 4 of 10 phases approved, 1 of 31 tests failed, 12 of 20 work items done
+    expect(unknown('0 of 10 phases are approved.')).toEqual(['0 of 10 phases'])
+    expect(unknown('**0** of the **10** phases are approved, 4 of 31 tests failed, 4 of 10 work items are done.')).toEqual(['0 of 10 phases', '4 of 31 tests', '4 of 10 work items'])
+    expect(unknown('4 of 10 phases are approved, 6 of the 10 phases are not, 1 of 9 phases was last week. 1 of 31 tests failed, 30 of 31 test cases did not.')).toEqual([])
+    expect(unknown('12 of 20 work items are done, 6 of 20 work items are in progress or blocked, 0 of 3 work items of Tax 2027 [old] are done.')).toEqual([])
+    expect(unknown('41 of 10 phases')).toEqual(['41'])
+  })
 })

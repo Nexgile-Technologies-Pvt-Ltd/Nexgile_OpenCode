@@ -115,7 +115,7 @@ from the same numbers, and **nobody gets it until a person sends it**.
   it runs as may open.
 - **No sentence without something behind it.** Each sentence and each point of a list needs a number or a link. A text with
   one that has neither is not saved, and the page names it. The agent may moreover only write numbers that were counted
-  this week or on the page before, or the difference of two of them. What a person writes is not held to that, but such a
+  this week or on the page before, or the difference of two of them, and "2 of 12 phases" only when 2 is the part of these 12. What a person writes is not held to that, but such a
   number is pointed out before the page is sent.
 - When somebody else changed the page while you were writing, **Save** shows you their page above your text. Your text
   stays in the field, and saving it once more puts it in place of theirs.

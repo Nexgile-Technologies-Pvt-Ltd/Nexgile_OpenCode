@@ -593,7 +593,7 @@ changes it and sends it. Output: `day` and `url`.
 
 - `invalid_input` with `details.sentences`: these have neither a number nor a link behind them. Nothing was written.
 - `invalid_input` with `details.numbers`: these were counted neither now nor on the last page, and are not the difference
-  of the two. Nothing was written.
+  of the two, or a part was not counted of its whole ("0 of 12 phases"). Nothing was written.
 - `version_conflict` with `details.reason` `person_wrote`: a person changed the page that waits; it stays as it is.
 - `forbidden` for anybody but the programme's Owners and Admins.
 
