@@ -9,7 +9,7 @@ const page = readFileSync(join(import.meta.dir, '../../../../../docs/agents/expr
 const types: ExprTypes = {
   input: {
     kind: 'object',
-    fields: { amount: { type: { kind: 'text' } }, country: { type: { kind: 'text' } }, invoiceDate: { type: { kind: 'date' } }, limit: { type: { kind: 'decimal' }, optional: true } },
+    fields: { lines: { type: { kind: 'list', of: { kind: 'object', fields: { customerId: { type: { kind: 'text' } }, amount: { type: { kind: 'money', currency: 'EUR' } } } } } }, amount: { type: { kind: 'text' } }, country: { type: { kind: 'text' } }, invoiceDate: { type: { kind: 'date' } }, limit: { type: { kind: 'decimal' }, optional: true } },
   },
 }
 

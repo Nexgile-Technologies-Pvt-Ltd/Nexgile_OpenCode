@@ -32,6 +32,14 @@ describe('a condition in words', () => {
     ['decimal(${item.a} + ${item.b}) * 2 > 10 - decimal(${item.a} - 1)', '(“a” of the item + “b” of the item) × 2 is more than 10 − (“a” of the item − 1)'],
     ['${item.a} == (${item.b} and ${item.c})', '“a” of the item is (“b” of the item is yes and “c” of the item is yes)'],
     ['contains(${item.list}, 2) != is_missing(${item.note})', '(“list” of the item contains 2) is not (“note” of the item is missing)'],
+    ['sum(where(${input.lines}, "amount", ">", 100), "amount") > 500', 'the sum of “amount” in (the items of “lines” from the start where “amount” is more than 100) is more than 500'],
+    ['len(where(${input.tags}, "!=", "new")) == 0', 'the length of (the items of “tags” from the start where the item is not “new”) is 0'],
+    ['len(where(${input.lines}, "discount")) > 0', 'the length of (the items of “lines” from the start that have “discount”) is more than 0'],
+    ['contains(pick(${input.lines}, "customer.country"), "DE")', '(“customer.country” of each item of “lines” from the start) contains “DE”'],
+    ['join(${input.tags}, ", ") == "a, b"', '“tags” from the start as one text with “, ” between them is “a, b”'],
+    ['sum(${input.prices}) >= sum(first(sort(${input.prices}, "down"), 3))', 'the sum of “prices” from the start is the sum of (the first 3 of (“prices” from the start in order, the largest first)) or more'],
+    ['len(unique(${input.lines}, "customer")) == len(unique(${input.tags}))', 'the length of (the first item of “lines” from the start for each “customer”) is the length of (each value of “tags” from the start once)'],
+    ['sum(${input.lines}, "amount", 3) > 1', 'sum(${input.lines}, "amount", 3) > 1'],
   ]
   for (const [source, words] of cases) test(source, () => expect(conditionWords(t, source, titles)).toBe(words))
   test('what cannot be read stands there as it is written', () => {
@@ -46,8 +54,16 @@ function madeUp(random: Random, isNumber: boolean, depth: number): string {
   const condition = () => madeUp(random, false, depth - 1)
   const plain = isNumber ? ['${input.a}', '${input.b}', '2'] : ['${input.p}', '${input.q}', '(${input.s} == "x")', 'contains(${input.list}, 2)', 'one_of(${input.a}, 1, 2)', 'starts_with(${input.s}, "x")', 'is_missing(${input.s})']
   if (depth === 0) return pick(plain)
+  /** The list, cut and filtered in up to two ways. */
+  const lists = (more = 2): string => (more === 0 ? '${input.list}' : pick([
+    () => lists(more - 1),
+    () => `where(${lists(more - 1)}, "${pick(['==', '!=', '<', '>='])}", ${number()})`,
+    () => `sort(${lists(more - 1)}${pick(['', ', "down"'])})`,
+    () => `first(${lists(more - 1)}, ${pick(['1', '2'])})`,
+    () => `unique(${lists(more - 1)})`,
+  ])())
   const ways = isNumber
-    ? [() => `(${number()} ${pick(['+', '-', '*', '/'])} ${number()})`, () => `(${number()} ${pick(['+', '-'])} ${number()})`, () => `(-${number()})`, () => `decimal(${number()})`, () => 'days_between(${input.day}, 2027-02-01)']
+    ? [() => `(${number()} ${pick(['+', '-', '*', '/'])} ${number()})`, () => `(${number()} ${pick(['+', '-'])} ${number()})`, () => `(-${number()})`, () => `decimal(${number()})`, () => `sum(${lists()})`, () => `len(${lists()})`, () => 'days_between(${input.day}, 2027-02-01)']
     : [() => `(${number()} ${pick(['<', '<=', '==', '!='])} ${number()})`, () => `(${condition()} ${pick(['and', 'or', '==', '!='])} ${condition()})`, () => `(${condition()} ${pick(['and', 'or'])} ${condition()})`, () => `(not ${condition()})`]
   return pick([() => pick(plain), ...ways])()
 }
@@ -84,6 +100,12 @@ test('the words of a value, and of a text with values in it', () => {
   expect(expressionWords(t, '${steps.invoice.output.rows}', titles)).toBe('“rows” of “Look at the invoice”')
   expect(expressionWords(t, '${steps.invoice.output}', titles)).toBe('the result of “Look at the invoice”')
   expect(templateWords(t, 'Invoice ${input.invoiceId}: ${steps.decide.output.reason}, ${broken', titles)).toBe('Invoice “invoiceId” from the start: “reason” of “Is the refund allowed?”, ${broken')
+})
+
+test('a list that is put in order', () => {
+  expect(expressionWords(t, 'sort(${input.lines}, "amount", "down")')).toBe('“lines” from the start in the order of “amount”, the largest first')
+  expect(expressionWords(t, 'sort(${input.lines}, "amount")')).toBe('“lines” from the start in the order of “amount”')
+  expect(expressionWords(t, 'sort(${input.prices})')).toBe('“prices” from the start in order')
 })
 
 test('times', () => {

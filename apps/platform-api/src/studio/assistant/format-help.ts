@@ -22,7 +22,8 @@ const PARTS: Readonly<Record<StudioFormatPart, Part>> = {
   actions: { about: 'actions: key, check, limit and approval', headings: ['Actions'] },
   calls: { about: 'the calls of reads and actions, connections, models and policies', headings: ['Calls', 'Connections and models', 'Policies'] },
   tests: { about: 'tests of a package, with their documents, and the limits of the format', headings: ['Tests', 'The documents of a test', 'A file in a test', 'Limits of the format'] },
-  expressions: { about: 'signs and functions, money, days, missing values and what a step knows', page: 'expressions', headings: ['Values from the case', 'Values that you write', 'Signs', 'Functions', 'Types do not change by themselves', 'Money', 'A value that is missing', 'Days', 'Texts with values', 'Decision tables', 'What a step knows', 'Limits'] },
+  expressions: { about: 'signs and functions, money, days, missing values and what a step knows', page: 'expressions', headings: ['Values from the case', 'Values that you write', 'Signs', 'Functions', 'Types do not change by themselves', 'Money', 'A value that is missing', 'Days', 'Texts with values', 'What a step knows', 'Limits'] },
+  lists: { about: 'filter, order, cut and add up a list with one expression, and what a condition in a decision table can say', page: 'expressions', headings: ['Lists', 'Decision tables'] },
 }
 
 export const FORMAT_PARTS_ABOUT = STUDIO_FORMAT_PARTS.map((part) => `${part}: ${PARTS[part].about}`).join('\n')

@@ -140,7 +140,45 @@ export class Writer {
       () => `${this.random.pick(['min', 'max'])}(${inner()}, ${inner()})`,
       () => `decimal(${inner()})`,
       () => `days_between(${this.day()}, ${this.day()})`,
+      () => `len(${this.list(depth).text})`,
+      () => this.sum(depth),
+      () => this.extreme(depth),
     )
+  }
+
+  /** A list that is cut, put in order or filtered, with the field to take from its items when they are objects. */
+  private list(depth: number, isNumber = false): { text: string; field: string } {
+    const lists = this.all.filter(({ type }) => type.kind === 'list')
+    if (lists.length === 0) return { text: '"a"', field: '' }
+    const { text, type } = this.random.pick(lists)
+    const of = type.kind === 'list' ? type.of : type
+    const names = of.kind === 'object' ? Object.keys(of.fields) : []
+    const numbers = of.kind === 'object' ? names.filter((name) => ['whole', 'decimal', 'money'].includes(of.fields[name]!.type.kind)) : []
+    const name = names.length === 0 ? null : this.random.pick(isNumber && numbers.length > 0 ? numbers : names)
+    const field = name === null ? '' : `, "${name}"`
+    const cell = of.kind === 'object' ? of.fields[name!]!.type : of
+    const value = () => (cell.kind === 'text' ? this.text(0) : cell.kind === 'boolean' ? 'true' : cell.kind === 'date' || cell.kind === 'time' ? this.day() : this.number(0))
+    let written = text
+    for (let step = 0; step < depth; step++) {
+      written = this.one(
+        () => `where(${written}${field}, "${this.random.pick(cell.kind === 'text' || cell.kind === 'boolean' ? ['==', '!='] : ['==', '!=', '<', '>='])}", ${value()})`,
+        () => (name === null ? written : `where(${written}${field})`),
+        () => `sort(${written}${field}${this.random.pick(['', ', "down"'])})`,
+        () => `first(${written}, ${this.random.pick(['1', '2'])})`,
+        () => `unique(${written}${field})`,
+      )
+    }
+    return { text: written, field }
+  }
+
+  private sum(depth: number): string {
+    const { text, field } = this.list(depth, true)
+    return `sum(${text}${field})`
+  }
+
+  private extreme(depth: number): string {
+    const { text, field } = this.list(depth, true)
+    return `${this.random.pick(['min', 'max'])}(${field === '' ? text : `pick(${text}${field})`})`
   }
 
   private day(): string {

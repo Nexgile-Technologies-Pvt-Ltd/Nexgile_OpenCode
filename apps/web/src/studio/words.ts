@@ -3,7 +3,7 @@
  * page and the comparison of two versions use the same words.
  */
 import type { TFunction } from 'i18next'
-import { parseExpression, type Expr, type Reference } from '@nexgile/agent-spec/expr'
+import { functionOf, parseExpression, type Expr, type Reference } from '@nexgile/agent-spec/expr'
 import { limitsOf, type Action, type Limit, type SumLimit } from '@nexgile/agent-spec/schema'
 import { activeLanguage, formatDate, formatDateTime, formatList, numberFormat } from '../format'
 
@@ -26,6 +26,10 @@ const CALLS: Readonly<Record<string, string>> = {
   contains: 'studio.words.call.contains', starts_with: 'studio.words.call.startsWith', ends_with: 'studio.words.call.endsWith',
   len: 'studio.words.call.length', days_between: 'studio.words.call.daysBetween', is_missing: 'studio.words.call.isMissing', today: 'studio.words.call.today',
 }
+
+/** Functions that make a list. In another call their words stand in brackets: the first 2 of (…) is not (the first 2 of …) in order. */
+const LISTS = new Set(['where', 'sort', 'first', 'unique', 'pick'])
+const OF_LISTS = new Set([...LISTS, 'sum', 'join'])
 
 const NUMBER = /^-?\d+(\.\d+)?$/
 /** More digits than `Intl` keeps. */
@@ -60,6 +64,40 @@ function referenceWords(t: TFunction, reference: Reference, titles: StepTitles):
   }
 }
 
+/** The functions that go through a list. The field of an item stands in quotes, as the second value or not at all. */
+function listWords(t: TFunction, { name, args }: Extract<Expr, { kind: 'call' }>, titles: StepTitles): string | null {
+  const { min, max } = functionOf(name)!
+  if (args.length < min || args.length > max) return null
+  const quoted = (at: number) => { const arg = args[at]; return arg?.kind === 'literal' && arg.type === 'text' ? arg.value : null }
+  const inner = args[0] && valueWords(t, args[0], titles)
+  const list = inner && args[0]?.kind === 'call' && LISTS.has(args[0].name) ? `(${inner})` : inner
+  if (!list) return null
+  const field = (at = 1) => t('studio.words.text', { text: quoted(at) ?? '' })
+  switch (name) {
+    case 'where': {
+      if (args.length === 2) return t('studio.words.list.having', { list, field: field() })
+      const isOfFields = args.length === 4
+      const sign = COMPARE[quoted(isOfFields ? 2 : 1) as keyof typeof COMPARE] as string | undefined
+      const right = valueWords(t, args.at(-1)!, titles)
+      return sign && right ? t('studio.words.list.where', { list, condition: t(sign, { left: isOfFields ? field() : t('studio.words.from.wholeItem'), right }) }) : null
+    }
+    case 'sort': {
+      const isDown = quoted(args.length - 1) === 'down' && args.length > 1
+      if (args.length === 1 || (args.length === 2 && ['up', 'down'].includes(quoted(1) ?? ''))) return t(isDown ? 'studio.words.list.orderDown' : 'studio.words.list.order', { list })
+      return t(isDown ? 'studio.words.list.orderByDown' : 'studio.words.list.orderBy', { list, field: field() })
+    }
+    case 'first': {
+      const count = valueWords(t, args[1]!, titles)
+      return count && t('studio.words.list.first', { list, amount: count })
+    }
+    case 'unique': return args.length === 1 ? t('studio.words.list.once', { list }) : t('studio.words.list.onceBy', { list, field: field() })
+    case 'pick': return t('studio.words.list.pick', { list, field: field() })
+    case 'sum': return args.length === 1 ? t('studio.words.list.sum', { list }) : t('studio.words.list.sumOf', { list, field: field() })
+    case 'join': return t('studio.words.list.join', { list, between: field() })
+    default: return null
+  }
+}
+
 /** Null for what has no words: then the expression is shown as it is written. */
 function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null {
   const words = (inner: Expr) => valueWords(t, inner, titles)
@@ -89,7 +127,8 @@ function valueWords(t: TFunction, expr: Expr, titles: StepTitles): string | null
       return left && right && `${left} ${{ '+': '+', '-': '−', '*': '×', '/': '÷' }[expr.op]} ${right}`
     }
     case 'call': {
-      const args = expr.args.map(words)
+      if (OF_LISTS.has(expr.name)) return listWords(t, expr, titles)
+      const args = expr.args.map((arg) => (arg.kind === 'call' && LISTS.has(arg.name) ? words(arg) && `(${words(arg)})` : words(arg)))
       if (args.some((arg) => arg === null)) return null
       const [first, second] = args as string[]
       if (SILENT.has(expr.name) && first) return first

@@ -1,7 +1,7 @@
 /** From the shape of an input or an output (`DataSchema` of the package) to the type of an expression, and back to whether it fits. */
 import type { DataSchema } from '../schema/data.ts'
 import { written } from '../signs/index.ts'
-import { wider } from './functions.ts'
+import { wider } from './comparable.ts'
 import { isNumber, sayType } from './types.ts'
 import type { ExprField, ExprType } from './types.ts'
 

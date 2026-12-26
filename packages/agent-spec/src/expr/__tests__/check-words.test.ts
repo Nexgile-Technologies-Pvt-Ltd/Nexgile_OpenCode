@@ -41,7 +41,7 @@ test.each<[string, string]>([
   ['${input.count} and ${input.isOpen}', '"and" needs true or false, and this is a whole number. Compare it with something.'],
   ['${input.isOpen} or ${input.name}', '"or" needs true or false, and this is a text. Compare it with something.'],
   // functions
-  ['length(${input.name})', 'There is no function "length". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, one_of, is_missing.'],
+  ['length(${input.name})', 'There is no function "length". There are contains, starts_with, ends_with, matches, lower, trim, len, number, decimal, round, min, max, days_between, today, where, sort, first, unique, pick, sum, join, one_of, is_missing.'],
   ['trin(${input.name})', 'There is no function "trin". Did you mean trim?'],
   ['len()', 'Write len(text) or len(list). Nothing stands between its brackets.'],
   ['len(1, 2)', 'Write len(text) or len(list). 2 values stand between its brackets.'],
