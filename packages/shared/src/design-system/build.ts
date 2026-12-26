@@ -1,7 +1,7 @@
 import * as fs from "fs"
 import * as path from "path"
 
-import { DESIGN_SYSTEM_ASSETS_DIR, type DesignSystem } from "./types"
+import { DESIGN_SYSTEM_ASSETS_DIR, type DesignSystem, type DesignSystemLookup } from "./types"
 
 import type { Disagreement } from "./collect"
 import { BUILD_LIMITS, extractDesignSystem } from "./extract"
@@ -40,24 +40,9 @@ export function buildDesignSystemFromCodebase(root: string): BuildOutcome {
 	// The logo as the project has it is copied into the folder, so the folder holds all it names.
 	const manifest = { ...extracted.system.manifest }
 	delete manifest.logo
-	const assets: Record<string, Uint8Array> = {}
-	let logo: string | undefined
-
-	if (extracted.logoFile) {
-		try {
-			const stat = fs.statSync(extracted.logoFile)
-
-			if (stat.size <= MAX_LOGO_BYTES) {
-				logo = `${DESIGN_SYSTEM_ASSETS_DIR}/logo${path.extname(extracted.logoFile).toLowerCase()}`
-				assets[logo] = fs.readFileSync(extracted.logoFile)
-			}
-		} catch {
-			logo = undefined
-		}
-	}
-
-	const system: DesignSystem = { manifest: { ...manifest, ...(logo && { logo }) }, tokens: extracted.system.tokens }
-	writeDesignSystemFolder(dir, system, assets, extracted.disagreements)
+	const logo = logoCopy(extracted.logoFile)
+	const system: DesignSystem = { manifest: { ...manifest, ...(logo && { logo: logo.name }) }, tokens: extracted.system.tokens }
+	writeDesignSystemFolder(dir, system, logo ? { [logo.name]: logo.bytes } : {}, extracted.disagreements)
 
 	return {
 		kind: "written",
@@ -66,4 +51,55 @@ export function buildDesignSystemFromCodebase(root: string): BuildOutcome {
 		builtFrom: manifest.builtFrom ?? [],
 		disagreements: extracted.disagreements,
 	}
+}
+
+type Found = NonNullable<DesignSystemLookup["found"]>
+
+/** The copy of a logo that a design-system folder holds: its path in the folder and its bytes; none that cannot be read or is too large. */
+function logoCopy(file: string | undefined): { name: string; bytes: Uint8Array } | undefined {
+	if (!file) return undefined
+
+	try {
+		if (fs.statSync(file).size > MAX_LOGO_BYTES) return undefined
+
+		return { name: `${DESIGN_SYSTEM_ASSETS_DIR}/logo${path.extname(file).toLowerCase()}`, bytes: fs.readFileSync(file) }
+	} catch {
+		return undefined
+	}
+}
+
+/** The file `found` names as its logo, when it lies in the folder it was found in (a link out of there does not count). */
+function logoFileOf(found: Found): string | undefined {
+	const { logo } = found.system.manifest
+
+	if (!logo) return undefined
+
+	try {
+		const file = fs.realpathSync(path.join(found.dir, ...logo.split("/")))
+		const inFolder = path.relative(fs.realpathSync(found.dir), file)
+		return inFolder.startsWith("..") || path.isAbsolute(inFolder) ? undefined : file
+	} catch {
+		return undefined
+	}
+}
+
+/**
+ * "Save as my default": `found` written into `dir`, the person's own folder. That folder serves every project, so it
+ * holds a copy of the logo. Of the components it keeps those that say how they look: a name and a file of the project
+ * that they came from say nothing in another project.
+ */
+export function saveDesignSystemAsDefault(found: Found, dir: string): void {
+	const { logo: _named, components = [], ...manifest } = found.system.manifest
+	const logo = logoCopy(logoFileOf(found))
+	const described = components.filter((component) => component.notes).map(({ name, notes }) => ({ name, notes }))
+	const system: DesignSystem = {
+		manifest: {
+			...manifest,
+			source: "person",
+			...(logo && { logo: logo.name }),
+			...(described.length > 0 && { components: described }),
+		},
+		tokens: found.system.tokens,
+	}
+	writeDesignSystemFolder(dir, system, logo ? { [logo.name]: logo.bytes } : {})
 }

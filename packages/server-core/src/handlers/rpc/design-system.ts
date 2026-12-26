@@ -15,8 +15,8 @@ import {
   machineDesignSystemDir,
   projectDesignSystemDir,
   readDesignSystemFolder,
+  saveDesignSystemAsDefault,
   userDesignSystemDir,
-  writeDesignSystemFolder,
   type DesignSystemView,
 } from '@nexgile/shared/design-system'
 import { isFolderTrusted } from '@nexgile/shared/config'
@@ -59,10 +59,7 @@ export function registerDesignSystemHandlers(server: RpcServer): void {
     const found = lookup.found
     if (!found) throw new Error('No design system was found for this folder.')
     if (found.level === 'user') return getDesignSystemView(dir)
-    writeDesignSystemFolder(userDesignSystemDir(), {
-      manifest: { ...found.system.manifest, source: 'person' },
-      tokens: found.system.tokens,
-    })
+    saveDesignSystemAsDefault(found, userDesignSystemDir())
     return getDesignSystemView(dir)
   })
 

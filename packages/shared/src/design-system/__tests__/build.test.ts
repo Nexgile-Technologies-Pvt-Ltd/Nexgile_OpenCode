@@ -3,8 +3,9 @@ import * as fs from "fs/promises"
 import * as os from "os"
 import * as path from "path"
 
-import { buildDesignSystemFromCodebase } from "../build"
+import { buildDesignSystemFromCodebase, saveDesignSystemAsDefault } from "../build"
 import { readDesignSystemFolder } from "../format"
+import { lookUpDesignSystem } from "../lookup"
 
 import { TAILWIND_FIXTURE, writeFixture } from "./fixtures"
 
@@ -101,5 +102,65 @@ describe("buildDesignSystemFromCodebase", () => {
 		expect(await fs.readFile(path.join(dir(), "README.md"), "utf8")).toContain(
 			"| primary | `#0F766E` (tailwind.config.js) | `#2563EB` (packages/admin/tailwind.config.js) |",
 		)
+	})
+})
+
+describe("saveDesignSystemAsDefault", () => {
+	const saved = () => path.join(root, "own")
+	const save = (level: "code" | "project", cwd: string) => {
+		const { found } = lookUpDesignSystem({ cwd, configDir: path.join(root, "config"), machineDir: path.join(root, "machine") })
+		expect(found?.level).toBe(level)
+		saveDesignSystemAsDefault(found!, saved())
+		const read = readDesignSystemFolder(saved())
+		return read.kind === "found" ? read.system.manifest : read
+	}
+
+	it("holds a copy of the logo, which another project finds, and no component that is only a file of this one", async () => {
+		const project = path.join(root, "web")
+		await writeFixture(project, TAILWIND_FIXTURE)
+
+		expect(save("code", project)).toEqual({
+			formatVersion: 1,
+			name: "acme-web",
+			source: "person",
+			builtFrom: ["tailwind.config.ts", "src/styles/globals.css"],
+			logo: "assets/logo.svg",
+		})
+		expect(await fs.readFile(path.join(saved(), "assets", "logo.svg"), "utf8")).toBe(TAILWIND_FIXTURE["public/logo.svg"]!)
+	})
+
+	it("takes the logo and the described components of the project's own folder", async () => {
+		const project = path.join(root, "web")
+		await writeFixture(project, {
+			".nexgile/design-system/tokens.json": JSON.stringify({ themes: { light: { primary: "#0b3d6b" } } }),
+			".nexgile/design-system/design-system.json": JSON.stringify({
+				source: "greenfield",
+				logo: "assets/mark.png",
+				components: [{ name: "Card", notes: "Flat, a thin border" }, { name: "Button", file: "src/button.tsx" }],
+			}),
+			".nexgile/design-system/assets/mark.png": "png",
+		})
+
+		expect(save("project", project)).toEqual({
+			formatVersion: 1,
+			source: "person",
+			logo: "assets/logo.png",
+			components: [{ name: "Card", notes: "Flat, a thin border" }],
+		})
+		expect(await fs.readFile(path.join(saved(), "assets", "logo.png"), "utf8")).toBe("png")
+	})
+
+	it("names no logo that is missing or lies outside the folder it was named in", async () => {
+		const project = path.join(root, "web")
+		await fs.writeFile(path.join(root, "secret.png"), "not a logo")
+
+		for (const logo of ["assets/gone.png", "../../../secret.png"]) {
+			await writeFixture(project, {
+				".nexgile/design-system/tokens.json": JSON.stringify({ themes: { light: { primary: "#0b3d6b" } } }),
+				".nexgile/design-system/design-system.json": JSON.stringify({ logo }),
+			})
+			expect(save("project", project)).toEqual({ formatVersion: 1, source: "person" })
+			await expect(fs.stat(path.join(saved(), "assets"))).rejects.toThrow()
+		}
 	})
 })
