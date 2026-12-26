@@ -77,6 +77,14 @@ describe('the prompt', () => {
     expect(buildForkPrompt(input).prompt).toContain('Leave the side out: write "Waits 5 seconds", not "The base waits 5 seconds".')
   })
 
+  test('a value that stands in another file is not taken from a rule: that file can be different too', () => {
+    const { prompt } = buildForkPrompt(input)
+    expect(prompt).toContain('Other files of the two can be different as well')
+    expect(prompt).not.toContain('The rest of the code is the same')
+    expect(prompt).toContain('Give a number only when a line below has it on that side.')
+    expect(prompt).toContain('A rule of the feature is no proof of a value')
+  })
+
   test('a folder without a feature, and two repositories without a common history', () => {
     const { prompt } = buildForkPrompt({ feature: null, behind: null, files: [{ ...refund, cause: null }] })
     expect(prompt).toContain('one folder that no feature document describes')
