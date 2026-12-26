@@ -87,7 +87,7 @@ export const DETAILS_QUERY = `query PrDetails($owner: String!, $name: String!, $
         author { name user { login } }
         statusCheckRollup { contexts(first: 100) { nodes {
           __typename
-          ... on CheckRun { name status conclusion detailsUrl }
+          ... on CheckRun { name status conclusion detailsUrl startedAt }
           ... on StatusContext { context state targetUrl }
         } } }
       } } }
@@ -170,7 +170,7 @@ export interface GqlAutoMergeMutationResponse {
 }
 
 export type GqlCheckContext =
-  | { __typename: 'CheckRun'; name: string; status: string; conclusion: string | null; detailsUrl: string | null }
+  | { __typename: 'CheckRun'; name: string; status: string; conclusion: string | null; detailsUrl: string | null; startedAt?: string | null }
   | { __typename: 'StatusContext'; context: string; state: string; targetUrl: string | null }
 
 export interface GqlPullRequestDetails {

@@ -66,6 +66,7 @@ export interface PrCheck {
   detailsUrl?: string | null
   targetUrl?: string | null
   workflowName?: string
+  startedAt?: string | null
 }
 
 export interface PrComment {
@@ -169,12 +170,50 @@ function checkPending(check: PrCheck): boolean {
   return (check.status ?? '').toUpperCase() !== 'COMPLETED'
 }
 
+/** When a check run began, or null when the host does not say (`gh` prints the year 1 for a run that waits). */
+function startOf(check: CheckOfList): number | null {
+  const at = Date.parse(check.startedAt ?? '')
+  return Number.isNaN(at) || at <= 0 ? null : at
+}
+
+/** Runs with the same key are one check, run again: its name and workflow, and the Actions run or the site its details are on. */
+function checkKey(check: CheckOfList): string {
+  const url = check.detailsUrl ?? ''
+  const place = /\/actions\/runs\/\d+/.exec(url)?.[0] ?? (URL.canParse(url) ? new URL(url).origin : '')
+  return JSON.stringify([check.workflowName ?? '', check.name ?? '', place])
+}
+
+type CheckOfList = { __typename?: string; name?: string; workflowName?: string; status?: string | null; detailsUrl?: string | null; startedAt?: string | null }
+
+/**
+ * A commit's checks with only the last run of each. GitHub keeps every run: one that was run again and passes now is in
+ * the list beside the run that failed, and the failed one says nothing about the commit any more. A commit status, and a
+ * run whose time is not known, is kept.
+ */
+export function latestChecks<T extends CheckOfList>(checks: readonly T[] | null | undefined): T[] {
+  const last = new Map<string, T>()
+  const isDone = (check: T) => (check.status ?? '').toUpperCase() === 'COMPLETED'
+  for (const check of checks ?? []) {
+    if (!check.status) continue
+    const key = checkKey(check)
+    const other = last.get(key)
+    // one that is not over yet is the newest, whatever its time says
+    const isNewer = !other || (isDone(check) === isDone(other) ? (startOf(check) ?? 0) >= (startOf(other) ?? 0) : !isDone(check))
+    if (isNewer) last.set(key, check)
+  }
+  return (checks ?? []).filter((check) => {
+    if (!check.status) return true
+    const newest = last.get(checkKey(check))!
+    return newest === check || (isDone(newest) && (startOf(check) === null || startOf(newest) === null))
+  })
+}
+
 /**
  * The record's `pr` as `view` shows it, read `at`. What the person set on it (Tell the thread,
  * Merge when ready) is kept from `previous`.
  */
 export function summarizePr(view: PrView, previous: ThreadPr, at: string): ThreadPr {
-  const checks = view.statusCheckRollup ?? []
+  const checks = latestChecks(view.statusCheckRollup)
   const failing = checks.some(checkFailed)
   const state = view.state.toUpperCase()
   const review = (view.reviewDecision ?? '').toUpperCase()
@@ -202,9 +241,9 @@ export interface FailedCheck {
   url?: string
 }
 
-/** Every failed check on the PR's head, keyed by the head, its name and its details address. */
+/** Every check on the PR's head that failed when it last ran, keyed by the head, its name and its details address. */
 export function failedChecks(view: PrView): FailedCheck[] {
-  return (view.statusCheckRollup ?? []).filter(checkFailed).map((check) => {
+  return latestChecks(view.statusCheckRollup).filter(checkFailed).map((check) => {
     const name = [check.workflowName, check.name ?? check.context].filter(Boolean).join(' / ') || 'check'
     const url = check.detailsUrl ?? check.targetUrl ?? undefined
     const own = check.name ?? check.context

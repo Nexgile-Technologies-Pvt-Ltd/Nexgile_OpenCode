@@ -9,6 +9,7 @@ import {
   THREAD_MERGE_GRANT_MS,
   failedChecks,
   isPrDue,
+  latestChecks,
   pickMergeMethod,
   prChecksMessage,
   prFeedback,
@@ -19,6 +20,7 @@ import {
   summarizePr,
   threadMergeRefusal,
   threadPrBadge,
+  type PrCheck,
   type PrView,
   allThreadPrsDone,
   prMergeWaitsFor,
@@ -70,6 +72,48 @@ const thread = (id: string, over: Partial<ThreadRecord> = {}): ThreadRecord => (
   doneWhen: [],
   labels: [],
   ...over,
+})
+
+describe('a check that was run again', () => {
+  const run = (name: string, conclusion: string | null, startedAt: string | null, over: Partial<PrCheck> = {}): PrCheck => ({
+    __typename: 'CheckRun', name, status: conclusion ? 'COMPLETED' : 'IN_PROGRESS', conclusion, startedAt, detailsUrl: 'https://ci.test/check/1', ...over,
+  })
+  const failed = run('drift', 'FAILURE', '2026-11-10T10:00:00Z')
+  const passed = run('drift', 'SUCCESS', '2026-11-10T11:00:00Z', { detailsUrl: 'https://ci.test/check/2' })
+  const names = (checks: PrCheck[]) => latestChecks(checks).map(check => `${check.name ?? check.context} ${check.conclusion ?? check.state ?? 'runs'}`)
+
+  it('counts as it last ran: GitHub keeps the run that failed in the list', () => {
+    for (const checks of [[failed, passed], [passed, failed]]) {
+      expect(names(checks)).toEqual(['drift SUCCESS'])
+      expect(summarizePr(view({ statusCheckRollup: checks }), pr(), AT).checks).toBe('passing')
+      expect(failedChecks(view({ statusCheckRollup: checks }))).toEqual([])
+    }
+    const again = run('drift', 'FAILURE', '2026-11-10T12:00:00Z')
+    expect(summarizePr(view({ statusCheckRollup: [failed, passed, again] }), pr(), AT).checks).toBe('failing')
+    expect(failedChecks(view({ statusCheckRollup: [failed, passed, again] }))).toHaveLength(1)
+  })
+
+  it('is waited for while its new run goes on, whatever the time of that run says', () => {
+    for (const startedAt of [null, '0001-01-01T00:00:00Z', '2026-11-10T12:00:00Z']) {
+      expect(summarizePr(view({ statusCheckRollup: [failed, run('drift', null, startedAt)] }), pr(), AT).checks).toBe('pending')
+    }
+  })
+
+  it('is not mixed up with another check: another workflow, another Actions run, another site, a commit status', () => {
+    const actions = (id: number, conclusion: string, startedAt: string) => run('build', conclusion, startedAt, { workflowName: 'CI', detailsUrl: `https://github.com/acme/shop/actions/runs/${id}/job/${id}${startedAt.slice(11, 13)}` })
+    // the push and the pull request each start the workflow: two runs of it; the second attempt of one run replaces its first
+    expect(names([actions(5, 'FAILURE', '2026-11-10T10:00:00Z'), actions(6, 'SUCCESS', '2026-11-10T11:00:00Z')])).toEqual(['build FAILURE', 'build SUCCESS'])
+    expect(names([actions(5, 'FAILURE', '2026-11-10T10:00:00Z'), actions(5, 'SUCCESS', '2026-11-10T11:00:00Z')])).toEqual(['build SUCCESS'])
+    expect(names([run('build', 'FAILURE', '2026-11-10T10:00:00Z', { workflowName: 'Nightly' }), run('build', 'SUCCESS', '2026-11-10T11:00:00Z', { workflowName: 'CI' })])).toHaveLength(2)
+    expect(names([failed, run('drift', 'SUCCESS', '2026-11-10T11:00:00Z', { detailsUrl: 'https://other.test/check/1' })])).toHaveLength(2)
+    expect(names([{ context: 'drift', state: 'FAILURE' }, passed])).toEqual(['drift FAILURE', 'drift SUCCESS'])
+  })
+
+  it('stays when its time is not known: a failure is never dropped on a guess', () => {
+    expect(names([run('drift', 'FAILURE', null), passed])).toEqual(['drift FAILURE', 'drift SUCCESS'])
+    expect(names([failed, run('drift', 'SUCCESS', null)])).toEqual(['drift FAILURE', 'drift SUCCESS'])
+    expect(latestChecks(null)).toEqual([])
+  })
 })
 
 describe('reading a pull request', () => {

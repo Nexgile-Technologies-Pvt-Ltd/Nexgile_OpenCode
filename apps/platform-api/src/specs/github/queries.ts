@@ -39,7 +39,7 @@ const FIELDS = `fragment SpecPullRequestFields on PullRequest {
           contexts(first: ${CHECKS_PER_PULL_REQUEST}) {
             nodes {
               __typename
-              ... on CheckRun { name status conclusion detailsUrl }
+              ... on CheckRun { name status conclusion detailsUrl startedAt }
               ... on StatusContext { context state targetUrl }
             }
           }
@@ -68,7 +68,7 @@ export const PULL_REQUESTS_QUERY = `query SpecPullRequests($owner: String!, $nam
 }
 ${FIELDS}`
 
-type CheckNode = { __typename: 'CheckRun'; name: string; status: string; conclusion: string | null; detailsUrl: string | null } | { __typename: 'StatusContext'; context: string; state: string; targetUrl: string | null }
+type CheckNode = { __typename: 'CheckRun'; name: string; status: string; conclusion: string | null; detailsUrl: string | null; startedAt?: string | null } | { __typename: 'StatusContext'; context: string; state: string; targetUrl: string | null }
 
 /** A pull request as the queries above select it. */
 export interface PullRequestNode {
@@ -113,7 +113,7 @@ export function toPrView(node: PullRequestNode): PrView {
   const checks: PrCheck[] = []
   for (const c of contexts) {
     if (!c) continue
-    if (c.__typename === 'CheckRun') checks.push({ __typename: c.__typename, name: c.name, status: c.status, conclusion: c.conclusion, detailsUrl: c.detailsUrl })
+    if (c.__typename === 'CheckRun') checks.push({ __typename: c.__typename, name: c.name, status: c.status, conclusion: c.conclusion, detailsUrl: c.detailsUrl, startedAt: c.startedAt })
     else checks.push({ __typename: c.__typename, context: c.context, state: c.state, targetUrl: c.targetUrl })
   }
   return {

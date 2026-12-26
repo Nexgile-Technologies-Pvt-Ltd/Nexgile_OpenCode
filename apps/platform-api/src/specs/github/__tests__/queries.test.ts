@@ -81,9 +81,16 @@ describe('pullRequestRef', () => {
     expect(pullRequestRef('a/b', node({}, [run('COMPLETED', 'SUCCESS'), status('SUCCESS')]), at).checks).toBe('passing')
     expect(pullRequestRef('a/b', node({}, [run('IN_PROGRESS', null)]), at).checks).toBe('pending')
     expect(pullRequestRef('a/b', node({}, [status('PENDING')]), at).checks).toBe('pending')
-    expect(pullRequestRef('a/b', node({}, [run('COMPLETED', 'FAILURE'), run('IN_PROGRESS', null)]), at).checks).toBe('failing')
+    expect(pullRequestRef('a/b', node({}, [run('COMPLETED', 'FAILURE'), { ...run('IN_PROGRESS', null), name: 'e2e' }]), at).checks).toBe('failing')
     expect(pullRequestRef('a/b', node({}, [status('ERROR')]), at).checks).toBe('failing')
     expect(pullRequestRef('a/b', node({}, [run('COMPLETED', 'SKIPPED'), null]), at).checks).toBe('passing')
+  })
+
+  it('reads a check that was run again as it last ran', () => {
+    const again = (conclusion: string, startedAt: string) => ({ ...run('COMPLETED', conclusion), startedAt })
+    expect(pullRequestRef('a/b', node({}, [again('FAILURE', '2026-12-03T05:00:00Z'), again('SUCCESS', '2026-12-03T05:10:00Z')]), at).checks).toBe('passing')
+    expect(pullRequestRef('a/b', node({}, [again('SUCCESS', '2026-12-03T05:00:00Z'), again('FAILURE', '2026-12-03T05:10:00Z')]), at).checks).toBe('failing')
+    for (const query of [PULL_REQUEST_QUERY, PULL_REQUESTS_QUERY]) expect(query).toContain('startedAt')
   })
 
   it('reads the review decision', () => {

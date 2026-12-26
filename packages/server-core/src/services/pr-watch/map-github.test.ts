@@ -195,6 +195,14 @@ describe('mapDetails', () => {
     })
   })
 
+  it('lists a check that was run again once, as it last ran', () => {
+    const run = (conclusion: string, startedAt: string) => ({ __typename: 'CheckRun' as const, name: 'drift', status: 'COMPLETED', conclusion, detailsUrl: 'https://ci.test/1', startedAt })
+    const commit = PR_479_DETAILS.commits.nodes[0]!.commit
+    const nodes = [run('FAILURE', '2026-10-17T18:30:00Z'), run('SUCCESS', '2026-10-17T18:40:00Z')]
+    const details = mapDetails({ ...PR_479_DETAILS, commits: { nodes: [{ commit: { ...commit, statusCheckRollup: { contexts: { nodes } } } }] } })
+    expect(details?.checks).toEqual([{ name: 'drift', status: 'success', url: 'https://ci.test/1' }])
+  })
+
   it('returns null without a commit', () => {
     expect(mapDetails({ ...PR_479_DETAILS, commits: { nodes: [] } })).toBeNull()
   })

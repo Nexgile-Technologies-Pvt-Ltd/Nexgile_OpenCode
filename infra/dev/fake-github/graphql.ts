@@ -102,8 +102,10 @@ export async function handleGraphql(
         targetUrl: s.targetUrl, avatarUrl: null, createdAt: s.createdAt, isRequired: false,
       })),
     ]
-    const failed = runs.some(r => ['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure'].includes(r.conclusion ?? '')) || statuses.some(s => s.state === 'failure' || s.state === 'error')
-    const pending = runs.some(r => r.status !== 'completed') || statuses.some(s => s.state === 'pending')
+    // As on GitHub: every run stays in the list, and a check that was run again counts as it last ran
+    const last = [...new Map(runs.map(r => [`${r.appSlug}/${r.name}`, r])).values()]
+    const failed = last.some(r => ['failure', 'timed_out', 'cancelled', 'action_required', 'startup_failure'].includes(r.conclusion ?? '')) || statuses.some(s => s.state === 'failure' || s.state === 'error')
+    const pending = last.some(r => r.status !== 'completed') || statuses.some(s => s.state === 'pending')
     const countBy = <T>(items: T[], key: (x: T) => string) => [...items.reduce((m, x) => m.set(key(x), (m.get(key(x)) ?? 0) + 1), new Map<string, number>())].map(([s, count]) => ({ state: s, count }))
     return {
       id: `SCR_fake${sha}`, state: failed ? 'FAILURE' : pending ? 'PENDING' : 'SUCCESS',

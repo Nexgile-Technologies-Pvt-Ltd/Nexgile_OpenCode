@@ -17,6 +17,7 @@ import type {
   ReviewDecision,
   ReviewerState,
 } from '@nexgile/shared/protocol'
+import { latestChecks } from '@nexgile/shared/threads/pr-watch'
 import type { GqlCheckContext, GqlMergeMethod, GqlPullRequestDetails, GqlPullRequestSummary, GqlRepoMergeSettings, GqlReviewSignaturePr, GqlRollupState } from './github-queries'
 
 /**
@@ -206,7 +207,7 @@ export function mapDetails(details: GqlPullRequestDetails): PrDetails | null {
       author: commit.author?.name ?? commit.author?.user?.login ?? 'unknown',
       committedAt: Date.parse(commit.committedDate),
     },
-    checks: (commit.statusCheckRollup?.contexts.nodes ?? []).map(mapCheck),
+    checks: latestChecks(commit.statusCheckRollup?.contexts.nodes).map(mapCheck),
     reviewers: mapReviewers(details),
     additions: details.additions,
     deletions: details.deletions,

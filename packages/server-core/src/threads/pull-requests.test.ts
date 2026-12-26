@@ -395,6 +395,10 @@ describe('ThreadGitHub', () => {
     expect(checksOf([{ status: 'COMPLETED', conclusion: 'SUCCESS' }, { state: 'SUCCESS' }])).toBe('passing')
     expect(checksOf([{ status: 'IN_PROGRESS' }, { status: 'COMPLETED', conclusion: 'SUCCESS' }])).toBe('pending')
     expect(checksOf([{ status: 'IN_PROGRESS' }, { state: 'ERROR' }])).toBe('failing')
+    // a check that was run again counts as it last ran
+    const run = (conclusion: string, startedAt: string) => ({ name: 'drift', status: 'COMPLETED', conclusion, startedAt })
+    expect(checksOf([run('FAILURE', '2026-11-10T10:00:00Z'), run('SUCCESS', '2026-11-10T11:00:00Z')])).toBe('passing')
+    expect(checksOf([run('SUCCESS', '2026-11-10T10:00:00Z'), run('FAILURE', '2026-11-10T11:00:00Z')])).toBe('failing')
     expect(threadPrOf({ number: 3, url: 'https://github.com/a/b/pull/3', state: 'OPEN', isDraft: true, reviewDecision: 'APPROVED', mergeable: 'CONFLICTING', statusCheckRollup: null }, 'now'))
       .toEqual({ number: 3, url: 'https://github.com/a/b/pull/3', repo: 'a/b', state: 'draft', checks: 'none', review: 'approved', mergeable: 'conflicting', at: 'now' })
   })

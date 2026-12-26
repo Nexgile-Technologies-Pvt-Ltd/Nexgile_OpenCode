@@ -25,6 +25,7 @@ import { prRepoOf } from '@nexgile/shared/threads/pull-requests'
 import {
   PR_VIEW_FIELDS,
   PR_VIEW_OPTIONAL_FIELDS,
+  latestChecks,
   parseInlineComments,
   parsePrView,
   pickMergeMethod,
@@ -88,18 +89,18 @@ interface GhPr {
   isDraft?: boolean
   mergeable?: string
   reviewDecision?: string | null
-  statusCheckRollup?: Array<{ status?: string | null; conclusion?: string | null; state?: string | null }> | null
+  statusCheckRollup?: Array<{ name?: string; workflowName?: string; status?: string | null; conclusion?: string | null; state?: string | null; detailsUrl?: string | null; startedAt?: string | null }> | null
 }
 
 const PR_FIELDS = 'number,url,title,state,isDraft,mergeable,reviewDecision,statusCheckRollup'
 
 const FAILED = new Set(['FAILURE', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE', 'ERROR'])
 
-/** The checks of a PR's head commit, as one word: failing beats running beats passing. */
+/** The checks of a PR's head commit, each as it last ran, as one word: failing beats running beats passing. */
 export function checksOf(rollup: GhPr['statusCheckRollup']): ThreadPr['checks'] {
   if (!rollup || rollup.length === 0) return 'none'
   let pending = false
-  for (const check of rollup) {
+  for (const check of latestChecks(rollup)) {
     const conclusion = (check.conclusion ?? '').toUpperCase()
     const state = (check.state ?? '').toUpperCase()
     if (FAILED.has(conclusion) || FAILED.has(state)) return 'failing'
