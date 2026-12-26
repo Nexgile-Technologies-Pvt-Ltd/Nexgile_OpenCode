@@ -185,12 +185,23 @@ describe('an answer', () => {
 describe('when it breaks off', () => {
   test('in the middle at the server: what came is sent, and then that it is not the whole', async () => {
     const all = noise(PART + 100)
+    // an end that may begin the credential waits for what follows, and here nothing follows: see the next test
+    all[all.byteLength - 1] = 0
     serve = async () => answered(pieces(all, new TypeError('The socket connection was closed unexpectedly')))
     await work().work(me, order(), stop.signal)
     expect(whole().equals(all)).toBe(true)
     expect(ends).toEqual([{ parts: 2, failed: 'cut' }])
     // the message of an error can hold an address
     expect(JSON.stringify(logged)).not.toContain('closed unexpectedly')
+  })
+
+  test('in the middle of the credential: its beginning is not sent', async () => {
+    const before = noise(PART + 100)
+    before[before.byteLength - 1] = 0
+    serve = async () => answered(pieces(before, Buffer.from(SECRET.slice(0, -1)), new TypeError('closed')))
+    await work().work(me, order(), stop.signal)
+    expect(whole().equals(before)).toBe(true)
+    expect(ends).toEqual([{ parts: 2, failed: 'cut' }])
   })
 
   test('before the answer was long enough to begin with: a failure, and no part', async () => {
