@@ -146,16 +146,20 @@ models:
   })
 
   const runs = new Map<string, string>()
-  /** Somebody asks for a device on the page, which leads to the run. */
-  const askFor = async ({ page }: Person, requestId: string, kind: string, price: string, says?: RegExp): Promise<void> => {
-    await page.goto(`${world.address}${FINANCE}/starts`)
-    await main(page).getByRole('link', { name: /^Start “/ }).click()
+  const fillIn = async ({ page }: Person, requestId: string, kind: string, price: string, says?: RegExp): Promise<void> => {
+    await main(page).getByRole('link', { name: 'Start “Ask for a device”' }).click()
     if (says) await expect(main(page)).toContainText(says)
     await main(page).getByLabel('Number of the request').fill(requestId)
     await main(page).getByRole('radio', { name: kind }).check()
     await main(page).getByLabel('Price').fill(price)
     await main(page).getByLabel('Country').fill('DE')
     await settled(page)
+  }
+  /** Somebody asks for a device on the page, which leads to the run. */
+  const askFor = async (person: Person, requestId: string, kind: string, price: string, says?: RegExp): Promise<void> => {
+    const { page } = person
+    await page.goto(`${world.address}${FINANCE}/starts`)
+    await fillIn(person, requestId, kind, price, says)
     await main(page).getByRole('button', { name: 'Start the run' }).click()
     await page.waitForURL(/\/runs\/[0-9a-f-]{36}$/)
     runs.set(requestId, page.url().split('/').at(-1)!)
@@ -180,6 +184,18 @@ models:
   await step('Mia, employee', 'asks for a phone, and the page says that it happens in her name', async () => {
     await askFor(mia, 'R-1', 'phone', '400.00', /The run works in your name, and with your rights\..*“Handbook” and “Inventory”/s)
     await waitsFor(mia, 'R-1', 'running', 'question')
+  })
+  await step('Eddie, employee too', 'asks with the number of her request, and hears nothing of her run', async () => {
+    const { page } = eddie
+    await page.goto(`${world.address}${FINANCE}/starts`)
+    await fillIn(eddie, 'R-1', 'phone', '400.00')
+    await main(page).getByRole('button', { name: 'Start the run' }).click()
+    await expect(main(page).getByRole('alert')).toContainText('This case was started before, and not in your name.')
+    await expect(main(page).getByRole('alert').getByRole('link')).toHaveCount(0)
+    await page.goto(`${world.address}${FINANCE}/runs/${runs.get('R-1')}`)
+    await expect(main(page)).toContainText('This does not exist, or you may not see it.')
+    await page.goto(`${world.address}${FINANCE}/runs`)
+    await expect(main(page)).toContainText('No run works in your name yet.')
   })
   await step('Mia, employee', 'does not agree at Microsoft, tries again later, and the run goes on by itself', async () => {
     const { page } = mia
@@ -214,7 +230,7 @@ models:
   await step('Olivia', 'lowers the limit for laptops in the handbook, while Eddie thinks', () => write('Rules for devices', RULES(600, 1200), 'owner@acme.test'))
   await step('Eddie, IT lead', 'says yes, and nothing is ordered, because the page is another one now', async () => {
     await sayYes(eddie)
-    await waitsFor(eddie, 'R-3', 'failed')
+    await waitsFor(mia, 'R-3', 'failed')
     expect(await orders()).toEqual(['R-1'])
   })
   await step('Eddie, owner of the handbook', 'finds the new version in his Inbox, reads it and approves it', async () => {
@@ -293,6 +309,17 @@ models:
     await expect(main(page)).toContainText('The answer is “I do not know”, and nothing was guessed.')
     await saysNothingOfAPage(adam, 'R-7')
     expect(await orders()).toEqual(['R-1', 'R-5', 'R-6'])
+  })
+
+  await step('Mia, employee', 'finds her own requests and not the one of Adam, and nothing that is for operators', async () => {
+    const { page } = mia
+    await page.goto(`${world.address}${FINANCE}/runs`)
+    await expect(main(page).getByRole('listitem').getByRole('link')).toHaveText(['R-6', 'R-5', 'R-4', 'R-3', 'R-2', 'R-1'])
+    await expect(page.getByRole('navigation', { name: 'Pages' }).getByRole('link')).toHaveText(['Inbox', 'Runs', 'Starts', 'Changed tools', 'Changed sources', 'Approved documents'])
+    for (const path of ['', '/agents', '/releases', '/costs', '/troubles', '/people']) expect((await page.request.get(`${world.address}/api/v1${FINANCE}${path}`)).status()).toBe(403)
+    await adam.page.goto(`${world.address}${FINANCE}/runs`)
+    await expect(main(adam.page).getByRole('listitem').getByRole('link').first()).toHaveText('R-7')
+    await expect(main(adam.page).getByRole('listitem')).toHaveCount(7)
   })
 
   await step('Mia', 'asks for a laptop, and takes the access to her account back while Eddie thinks', async () => {

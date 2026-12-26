@@ -138,9 +138,10 @@ if (handbook) {
   const { network, connections } = handbook.settings(warehouse.url, folder)
   settings.network = network
   finance.connections = { ...connections, desk: { kind: 'servicenow', settings: { url: `${business.url}/servicely`, sign_in: { basic: { user: 'svc.agents' } } }, secret: { env: 'ACCEPTANCE_DESK_PASSWORD' } } }
-  // Eddie answers for the devices of the company, Olivia for its money. Both own pages of the handbook
+  // Eddie answers for the devices of the company, Olivia for its money. Both own pages of the handbook. Mia and Eddie have only roles that the
+  // package names, as nearly everybody in a company: they look after no agent, and see the runs in their own name
   finance.pageOwners = ['it-lead', 'finance-lead']
-  Object.assign(finance.roles, { 'it-lead': { people: ['editor@acme.test'] }, 'finance-lead': { people: ['owner@acme.test'] } })
+  Object.assign(finance.roles, { builder: { people: ['admin@acme.test'] }, employee: { people: ['member@acme.test', 'editor@acme.test'] }, 'it-lead': { people: ['editor@acme.test'] }, 'finance-lead': { people: ['owner@acme.test'] } })
 }
 writeFileSync(settingsFile, Bun.YAML.stringify(settings, null, 2))
 writeFileSync(join(folder, RUNTIME_KEY_FILE), Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64'), { mode: 0o600 })

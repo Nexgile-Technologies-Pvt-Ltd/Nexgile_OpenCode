@@ -2,7 +2,7 @@ id: order-equipment
 title: Order a device for an employee
 time_zone: Europe/Berlin
 case: { key: "${input.requestId}" }
-triggers: [{ id: by-hand, kind: manual }]
+triggers: [{ id: by-hand, kind: manual, title: Ask for a device, open_to: [role:employee] }]
 input:
   type: object
   properties:

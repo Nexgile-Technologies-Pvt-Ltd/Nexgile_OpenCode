@@ -164,6 +164,8 @@ At the end Ledgerly holds each return once, whoever asked for it. The same journ
 
 Employees ask for a phone, a laptop or a monitor. What a device may cost stands in the handbook of the company, in SharePoint. The agent reads it with the account of the employee, so nobody hears of a page that they may not see. The program looks for the devices that the employee has in a database, a rule decides, and the service desk gets the order. The package is `infra/acceptance/equipment-desk`. Nobody but the engineer and the administrator uses a terminal.
 
+Mia and Eddie have only roles that the package names, as nearly everybody in a company: `employee`, and Eddie `it-lead` too. They are no operators and no builders. The package opens the start by hand to employees ([Starts](starts.md#for-people-who-are-no-operators)), so they ask for a device themselves, and in the list of runs they find their own requests.
+
 | Step | Who | What | Seconds |
 | --- | --- | --- | --- |
 | 1 | Eddie, owner of the handbook | writes the rules for devices in SharePoint | 0.0 |
@@ -174,28 +176,32 @@ Employees ask for a phone, a laptop or a monitor. What a device may cost stands 
 | 6 | Olivia, administrator | says who answers for the agent and for the workflow | 2.0 |
 | 7 | Eddie, owner of the handbook | connects his account, reads the rules and approves them | 3.2 |
 | 8 | Mia, employee | asks for a phone, and the page says that it happens in her name | 1.5 |
-| 9 | Mia, employee | does not agree at Microsoft, tries again later, and the run goes on by itself | 2.4 |
-| 10 | Mia, employee | asks for a monitor, and gets none, because hers is half a year old | 2.7 |
-| 11 | Mia, employee | asks for a laptop, which her lead has to allow | 1.4 |
-| 12 | Olivia | lowers the limit for laptops in the handbook, while Eddie thinks | 0.0 |
-| 13 | Eddie, IT lead | says yes, and nothing is ordered, because the page is another one now | 1.4 |
-| 14 | Eddie, owner of the handbook | finds the new version in his Inbox, reads it and approves it | 1.1 |
-| 15 | Mia, employee | asks for the same laptop again, and the new rules do not allow it | 2.7 |
-| 16 | Olivia, owner of a page of her own | connects her account, and approves a page that says something else | 3.1 |
-| 17 | Mia, employee | asks for a phone, and two approved pages disagree about its price | 1.4 |
-| 18 | Olivia, one of the two owners | reads both passages in the Inbox and says which one is right, and the run goes on | 6.7 |
-| 19 | Mia, employee | asks for one more phone, and nobody is asked again | 1.4 |
-| 20 | Eddie | reads what Olivia said about his page | 0.1 |
-| 21 | Adam, who may not see the pages | asks for a phone, gets none, and learns nothing of the pages | 2.6 |
-| 22 | Mia | asks for a laptop, and takes the access to her account back while Eddie thinks | 1.4 |
-| 23 | Eddie, IT lead | says yes, and Mia is asked for her account again before anything is ordered | 1.1 |
-| 24 | Mia | agrees again, and the laptop is ordered | 1.3 |
-| 25 | Victor, auditor | reads from which page, in which version and with whose approval it was decided | 0.6 |
+| 9 | Eddie, employee too | asks with the number of her request, and hears nothing of her run | 1.2 |
+| 10 | Mia, employee | does not agree at Microsoft, tries again later, and the run goes on by itself | 2.4 |
+| 11 | Mia, employee | asks for a monitor, and gets none, because hers is half a year old | 2.7 |
+| 12 | Mia, employee | asks for a laptop, which her lead has to allow | 1.4 |
+| 13 | Olivia | lowers the limit for laptops in the handbook, while Eddie thinks | 0.0 |
+| 14 | Eddie, IT lead | says yes, and nothing is ordered, because the page is another one now | 1.4 |
+| 15 | Eddie, owner of the handbook | finds the new version in his Inbox, reads it and approves it | 1.1 |
+| 16 | Mia, employee | asks for the same laptop again, and the new rules do not allow it | 2.7 |
+| 17 | Olivia, owner of a page of her own | connects her account, and approves a page that says something else | 3.1 |
+| 18 | Mia, employee | asks for a phone, and two approved pages disagree about its price | 1.4 |
+| 19 | Olivia, one of the two owners | reads both passages in the Inbox and says which one is right, and the run goes on | 6.7 |
+| 20 | Mia, employee | asks for one more phone, and nobody is asked again | 1.4 |
+| 21 | Eddie | reads what Olivia said about his page | 0.1 |
+| 22 | Adam, who may not see the pages | asks for a phone, gets none, and learns nothing of the pages | 2.6 |
+| 23 | Mia, employee | finds her own requests and not the one of Adam, and nothing that is for operators | 0.1 |
+| 24 | Mia | asks for a laptop, and takes the access to her account back while Eddie thinks | 1.4 |
+| 25 | Eddie, IT lead | says yes, and Mia is asked for her account again before anything is ordered | 1.1 |
+| 26 | Mia | agrees again, and the laptop is ordered | 1.3 |
+| 27 | Victor, auditor | reads from which page, in which version and with whose approval it was decided | 0.6 |
 
 **In step 2** the engineer tests the package without any SharePoint: each of the eight tests has its own [documents](tests.md#documents). They are a small phone, a laptop that the lead allows, a monitor that is too new to be replaced, a page that nobody approved, one for another country, one that the employee may not see, two that disagree, and one that changes while the lead thinks.
 
-**The order in step 13** does not go out, although the lead said yes: the gateway looks at the page once more right before it writes, and there is a new version. In step 23 it cannot look, because the employee has taken the access back, so it asks the employee and nobody else.
+**In step 9** Eddie types the number of a request that Mia has made. Nothing starts, because each case runs once. The page says that this case was started before and not in his name, without the run and without who it was.
 
-**What the auditor reads in step 25** stands in the record of the run: both pages with their owners, their versions and the last day of their approval, which one says what, and that Olivia Owner has said which one is right. In the run of step 21 there is nothing of a page, for nobody.
+**The order in step 14** does not go out, although the lead said yes: the gateway looks at the page once more right before it writes, and there is a new version. In step 25 it cannot look, because the employee has taken the access back, so it asks the employee and nobody else.
+
+**What the auditor reads in step 27** stands in the record of the run: both pages with their owners, their versions and the last day of their approval, which one says what, and that Olivia Owner has said which one is right. In the run of step 22 there is nothing of a page, for nobody.
 
 Microsoft is made up, with its sign-in, its search and its rights (`apps/platform-api/test/fakes`). The Runtime reaches it under the real names, through a proxy that opens the encryption as the proxies of companies do. A real SharePoint is on the list of what a person outside the team has to check ([#1445](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1445)).

@@ -174,7 +174,7 @@ function Head({ area, run, times }: { area: string; run: Run; times: Times }) {
       ? null
       : [
           'runs.head.children',
-          <ul>
+          <ul className="space-y-1">
             {run.children.map((child) => (
               <li key={child.id} className="flex flex-wrap items-center gap-x-2">
                 <Link to={areaPath(area, 'runs', child.id)} className="underline underline-offset-2">
