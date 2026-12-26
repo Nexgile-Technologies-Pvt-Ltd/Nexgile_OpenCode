@@ -16,9 +16,10 @@ import { cpus, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from '@playwright/test'
 
-const DIR = join(tmpdir(), `nexgile-web-e2e-${(process.env.NEXGILE_E2E_RUN_ID ?? 'local').replace(/[^\w-]/g, '')}`)
-const ALONE = join(DIR, 'alone')
-const MINE = join(DIR, `test-${process.pid}`)
+// Asked each time: whoever loads this file first, in a process with other tests, may do so before the run has its id
+const dir = () => join(tmpdir(), `nexgile-web-e2e-${(process.env.NEXGILE_E2E_RUN_ID ?? 'local').replace(/[^\w-]/g, '')}`)
+const aloneFile = () => join(dir(), 'alone')
+const myFile = () => join(dir(), `test-${process.pid}`)
 const POLL_MS = 250
 
 /** How long a timing waits at most for the other worker's test to end (the longest tests take 10 minutes). */
@@ -42,12 +43,12 @@ function alive(pid: number): boolean {
 function aloneHolder(): number | null {
   let pid: number
   try {
-    pid = Number(readFileSync(ALONE, 'utf8'))
+    pid = Number(readFileSync(aloneFile(), 'utf8'))
   } catch {
     return null
   }
   if (!Number.isInteger(pid) || pid <= 0 || (pid !== process.pid && !alive(pid))) {
-    rmSync(ALONE, { force: true })
+    rmSync(aloneFile(), { force: true })
     return null
   }
   return pid
@@ -75,7 +76,7 @@ export async function busyShare(ms: number): Promise<number> {
 export function otherTests(): number[] {
   let names: string[]
   try {
-    names = readdirSync(DIR)
+    names = readdirSync(dir())
   } catch {
     return []
   }
@@ -86,28 +87,28 @@ export function otherTests(): number[] {
     const pid = Number(m[1])
     if (pid === process.pid) continue
     if (alive(pid)) pids.push(pid)
-    else rmSync(join(DIR, name), { force: true })
+    else rmSync(join(dir(), name), { force: true })
   }
   return pids
 }
 
 /** Before a test: waits while another worker times something alone. Returns the milliseconds waited. */
 export async function enterTest(): Promise<number> {
-  mkdirSync(DIR, { recursive: true })
+  mkdirSync(dir(), { recursive: true })
   const t0 = Date.now()
   for (;;) {
     // the file first, the look second: a timing that takes the lock after this look still sees the file and waits
-    writeFileSync(MINE, String(process.pid))
+    writeFileSync(myFile(), String(process.pid))
     const holder = aloneHolder()
     if (holder === null || holder === process.pid) return Date.now() - t0
-    rmSync(MINE, { force: true })
+    rmSync(myFile(), { force: true })
     await sleep(POLL_MS)
   }
 }
 
 /** After a test. */
 export function leaveTest(): void {
-  rmSync(MINE, { force: true })
+  rmSync(myFile(), { force: true })
 }
 
 /** Adds the wait to the running test's timeout (outside a Playwright test, as in this file's unit test, there is none). */
@@ -136,14 +137,14 @@ export interface AloneResult<T> {
  * part only (not the setup), so the other worker waits as little as possible.
  */
 export async function alone<T>(measure: () => Promise<T>, opts: { waitMs?: number; quietMs?: number; quietBusy?: number } = {}): Promise<AloneResult<T>> {
-  mkdirSync(DIR, { recursive: true })
+  mkdirSync(dir(), { recursive: true })
   const t0 = Date.now()
   // this test's own file goes while it waits, or two timings would each wait for the other
-  rmSync(MINE, { force: true })
+  rmSync(myFile(), { force: true })
   try {
     for (;;) {
       try {
-        const fd = openSync(ALONE, 'wx')
+        const fd = openSync(aloneFile(), 'wx')
         writeSync(fd, String(process.pid))
         closeSync(fd)
         break
@@ -167,9 +168,9 @@ export async function alone<T>(measure: () => Promise<T>, opts: { waitMs?: numbe
       const value = await measure()
       return { value, waitedMs, othersRunning, busy }
     } finally {
-      rmSync(ALONE, { force: true })
+      rmSync(aloneFile(), { force: true })
     }
   } finally {
-    writeFileSync(MINE, String(process.pid))
+    writeFileSync(myFile(), String(process.pid))
   }
 }

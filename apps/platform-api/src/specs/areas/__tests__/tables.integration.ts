@@ -99,6 +99,7 @@ const AS_OWNER: Record<string, string> = {
   kept_file: 'whether a label keeps a file from a model, asked with an id by the same policy on the tables that quote files',
   knowledge_list_people: 'how many people may read a file, asked for a file that the route read first as the person',
   shared_requirement_places: 'counts the places that use a shared requirement, by project, for the publishing project (SGN-6): no route of it is in AREA_ROUTES',
+  decider_name: 'the name, and nothing else, of a person who approved, decided or froze something (#1323), asked for an id in a row that the route read first as the person',
   // guests, who are decided by their own grants
   guest_stay: 'a guest\'s own stay',
   guest_orgs: 'a guest\'s own organisations',
