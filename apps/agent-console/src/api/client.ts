@@ -37,6 +37,14 @@ export class ApiError extends Error {
 }
 
 /**
+ * What a page shows that asks again by itself: `now`, or still `before` when the Runtime says the same no once more. Each no has a number of its own. If the page changed it
+ * each time, nobody could note it down, and a screen reader would read it out every few seconds.
+ */
+export function newsIn(before: ApiError | null, now: ApiError): ApiError {
+  return before !== null && before.status === now.status && before.code === now.code && before.reason === now.reason ? before : now
+}
+
+/**
  * No answer of the Runtime, or one of something in between. After a request that changes something (`mayHaveHappened`), nobody knows whether
  * it was done: ask what holds before you ask for it again.
  */

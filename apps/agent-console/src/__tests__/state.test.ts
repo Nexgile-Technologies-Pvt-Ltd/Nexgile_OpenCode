@@ -118,6 +118,33 @@ describe('what the Runtime answered last', () => {
     expect(await ask((one) => one.fail(forbidden))).toEqual({ data: undefined, at: null, error: forbidden, isLoading: false })
     expect(await ask((one) => one.answer('again'))).toMatchObject({ data: 'again', error: null })
   })
+  test('a page that asks again keeps the first of the same refusals, with its number; another one, and the same one after an answer, are new', async () => {
+    const { answers, open, key } = asked()
+    const no = async (status: number, code: string, requestId: string, reason: string | null = null) => {
+      const question = answers.ask('me.get', undefined)
+      open.at(-1)!.fail(new ApiError(status, code, `Said at ${requestId}`, [], requestId, reason))
+      await question
+      return answers.get(key).error?.requestId
+    }
+    expect(await no(404, 'not_found', 'r1')).toBe('r1')
+    const first = answers.get(key).error
+    expect(await no(404, 'not_found', 'r2')).toBe('r1')
+    // the same object: nothing on the page is drawn anew
+    expect(answers.get(key).error).toBe(first)
+    expect(await no(403, 'forbidden', 'r3')).toBe('r3')
+    expect(await no(403, 'forbidden', 'r4', 'other_area')).toBe('r4')
+    expect(await no(500, 'internal', 'r5')).toBe('r5')
+    expect(await no(503, 'internal', 'r6')).toBe('r6')
+    const answered = answers.ask('me.get', undefined)
+    open.at(-1)!.answer('known')
+    await answered
+    expect(await no(503, 'internal', 'r7')).toBe('r7')
+    // the Runtime went away in between, which says nothing about its no
+    const away = answers.ask('me.get', undefined)
+    open.at(-1)!.fail(new Unreachable(false))
+    await away
+    expect(await no(503, 'internal', 'r8')).toBe('r7')
+  })
   test('the same input has the same place, another input another one', () => {
     expect(Answers.key('area.get', { params: { area: 'a' } })).toBe(Answers.key('area.get', { params: { area: 'a' } }))
     expect(Answers.key('area.get', { params: { area: 'a' } })).not.toBe(Answers.key('area.get', { params: { area: 'b' } }))

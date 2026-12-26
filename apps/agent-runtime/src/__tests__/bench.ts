@@ -12,7 +12,7 @@ import { packageOf, workflow } from '@nexgile/agent-runtime/triggers/testing'
 import { readPublicKey } from '@nexgile/agent-spec/release'
 import { deletePersonalData, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { type NewerRunEvent, newerVersion } from '@nexgile/agent-runtime/record/testing'
-import { activateRelease, addApproval, addTrouble, deleteConnection, getRun, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
+import { activateRelease, addApproval, addTrouble, deleteConnection, getRun, giveRole, moveRun, moveStep, noteSeenVersions, putConnection, putEventWait, revokeAccessKey, startStep } from '@nexgile/agent-runtime/store'
 import { startFakeBusiness } from '../../../../infra/dev/fake-business.ts'
 import { startFakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
 import { CONSOLE_FOLDER } from '../console.ts'
@@ -165,6 +165,10 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
     const { id, headers } = await addPerson(program!, name, roles, minutes === undefined ? {} : { endsAt: new Date(Date.now() + minutes * 60_000) })
     const [cookie = '', value = ''] = headers.cookie!.split('=')
     return { id, cookie: { name: cookie, value, url: `${address}/` } }
+  },
+  /** One more role for somebody who is there already, such as a person from the sign-in service. */
+  async role({ area, person, role }) {
+    await program!.runtime.store.inArea(area, (tx) => giveRole(tx, { personId: person, role, by: 'test', at: program!.runtime.clock.now() }))
   },
   async key({ area, role }) {
     await addKey(program!, area, role)

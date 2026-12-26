@@ -301,7 +301,7 @@ The Console has one voice: a box with `role="status"` that stands in it from the
 | A sentence with a time or a number in it that changes | `<Said when={…}>`: it is read out when this value changes, and not each minute |
 | The page has changed by itself, such as an approval that somebody else gave | `isAside`: it is left out when the person hears at that moment what became of their own button |
 | A sentence that nobody needs who sees the page | `useHeard(() => …)`, or `voice.say(…)` in the handler of the button |
-| What went wrong | A box with `role="alert"`, which is read out at once |
+| What went wrong | A box with `role="alert"`, which is read out at once. Each refusal of the Runtime has a number of its own, so a page that asks again by itself keeps the first of the same refusals (`newsIn`): otherwise the box would be read out every few seconds, and nobody could note the number down |
 | Something is on its way, such as a file that is being checked | A `<Said isAside>` of its own, and not the one of the result. It is taken back when the result is there, and is not read out after it |
 | A list shows something else, after a search, on its next page, or after "back" | `found` of `ListForm`: "The list shows 3 entries." It does not compile without it |
 | A link with the same name as others, such as three requests for the same tool | `aria-describedby` with the line that tells them apart |
@@ -330,7 +330,7 @@ bun run build
 TEST_DATABASE_URL=postgres://<admin>@127.0.0.1:<port>/postgres bun run test:by-ear --project=firefox      # or chromium
 ```
 
-It needs Docker, and nothing else on the machine. It builds an image with the browsers of Playwright, a desktop without a screen and Orca (`e2e/by-ear/Dockerfile`), presses each button of the table with the keyboard, and compares what Orca says with `hears`. Then it does the same with what pages do by themselves (`e2e/support/stories.ts`) and with presses that move the keyboard (`e2e/support/moves.ts`). `-g "<part of a name>"` runs one of them. Only one page can be heard at a time, so all of them take seven minutes in one container; `--shard=1/3`, `2/3` and `3/3` in three terminals take three. For each test it prints everything that Orca said. With `BY_EAR_LOG=<file>` you also get what the browser told Orca, and why Orca said nothing.
+It needs Docker, and nothing else on the machine. It builds an image with the browsers of Playwright, a desktop without a screen and Orca (`e2e/by-ear/Dockerfile`), presses each button of the table with the keyboard, and compares what Orca says with `hears`. Then it does the same with what pages do by themselves (`e2e/support/stories.ts`) and with presses that move the keyboard (`e2e/support/moves.ts`). The last one is a whole case in both languages, from the link in the email over the sign-in to the decision (`e2e/by-ear/case.e2e.ts`). `-g "<part of a name>"` runs one of them. Only one page can be heard at a time, so all of them take seven minutes in one container; `--shard=1/3`, `2/3` and `3/3` in three terminals take three. For each test it prints everything that Orca said. With `BY_EAR_LOG=<file>` you also get what the browser told Orca, and why Orca said nothing.
 
 Orca does not read the whole page here when it opens, as it does for a person until they press a key. The keys of Playwright go past it, so it would never stop, and it leaves out the names of groups, lists and dialogs as long as it reads.
 

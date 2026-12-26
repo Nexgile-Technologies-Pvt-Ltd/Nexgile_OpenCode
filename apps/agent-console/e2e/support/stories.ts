@@ -289,6 +289,51 @@ export const STORIES: Record<string, Story> = {
     },
     hears: [/^The question is closed, because the page has changed in the meantime\./],
   },
+  'a page that this person may not see, as long as it is open': {
+    async open(bench, context) {
+      const { id } = await bench.tell('ask', { role: unique('lead'), hours: 20 })
+      await bench.signInAs(context, unique('Pia'), { finance: ['approver'] })
+      const page = await context.newPage()
+      await page.goto(`${bench.address}/areas/finance/inbox/${id}`)
+      // it is no approval for this person, so the page asks for a question with this number
+      const notice = page.getByRole('alert')
+      await expect(notice).toContainText('This does not exist, or you may not see it')
+      const act = async (): Promise<void> => {
+        const words = await notice.innerText()
+        // each of these answers has a number of its own, and the page keeps the first one: somebody may be writing it down
+        await asked(page, new RegExp(`/questions/${id}$`), 3)
+        expect(await notice.innerText()).toBe(words)
+      }
+      return { page, act }
+    },
+    hears: [],
+    not: /./,
+  },
+  'a press that is refused, and once more in the same way': {
+    async open(bench, context) {
+      await bench.signInAs(context, unique('Ada'), { [AREA]: ['administrator'] })
+      const page = await context.newPage()
+      let refused = 0
+      await page.route(/\/access-keys$/, (route) =>
+        route.request().method() === 'POST' ? route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'No.', requestId: `refused-${++refused}` } } }) : route.fallback(),
+      )
+      await page.goto(`${bench.address}/areas/${AREA}/access`)
+      await button(page, 'Make an access key').click()
+      const form = page.getByRole('form', { name: 'Make an access key' })
+      await form.getByLabel('What is the program called?').fill(unique('Export'))
+      await form.getByRole('radio', { name: 'Auditor' }).check()
+      await settled(page)
+      const act = async (listened: () => Promise<unknown>): Promise<void> => {
+        for (const time of [1, 2]) {
+          await button(page, 'Make the key').press('Enter')
+          await expect(form.getByRole('alert')).toContainText(`refused-${time}`)
+          await listened()
+        }
+      }
+      return { page, act }
+    },
+    hears: [/^Something went wrong in the Runtime\./, /^Something went wrong in the Runtime\./],
+  },
   'another language, and then a yes in it': {
     async open(bench, context) {
       const { page } = await approval(bench, context)

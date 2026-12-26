@@ -2,14 +2,14 @@
  * What the Runtime answered last, by route and input. A page shows it at once when somebody comes back to it, and goes on to show it while
  * the Runtime does not answer, with its age.
  */
-import { ApiError, type Answer, type CallInput, type CallOptions, type Client } from '../api/client.ts'
+import { ApiError, newsIn, type Answer, type CallInput, type CallOptions, type Client } from '../api/client.ts'
 import type { RouteId } from '../api/routes.ts'
 
 export interface Known<T> {
   data: T | undefined
   /** When `data` came, in the time of the browser. */
   at: number | null
-  /** The Runtime said no to the last question. `data` is gone then: perhaps the person may not see it any more. */
+  /** The Runtime said no to the last question. `data` is gone then: perhaps the person may not see it any more. It stays the first one as long as the no is the same. */
   error: ApiError | null
   isLoading: boolean
 }
@@ -57,7 +57,7 @@ export class Answers {
     } catch (err) {
       if (question !== entry.question) return
       // A session that ended says nothing about the data: the page stays behind the question to sign in again
-      if (err instanceof ApiError && err.status !== 401) this.show(entry, { data: undefined, at: null, error: err, isLoading: false })
+      if (err instanceof ApiError && err.status !== 401) this.show(entry, { data: undefined, at: null, error: newsIn(entry.error, err), isLoading: false })
       else this.show(entry, { isLoading: false })
     }
   }

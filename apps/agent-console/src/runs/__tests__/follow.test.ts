@@ -114,6 +114,20 @@ describe('following a run', () => {
     off()
   })
 
+  test('the same no once more is nothing new, and keeps the number of the first', async () => {
+    const run = new MadeUpRun(500, { everyMs: 2, restMs: 2 })
+    let code = 'not_found'
+    Object.defineProperty(run, 'fails', { get: () => new ApiError(404, code, '', [], crypto.randomUUID()) })
+    const off = run.follow()
+    const first = (await run.until(({ error }) => error !== null)).error
+    const asked = run.asked.length
+    await run.until(() => run.asked.length > asked + 2)
+    expect(run.follower.get().error).toBe(first)
+    code = 'forbidden'
+    expect((await run.until(({ error }) => error !== first)).error).toMatchObject({ code: 'forbidden' })
+    off()
+  })
+
   test('asks seldom when the run is over, not at all while nobody looks, and never after the page is closed', async () => {
     const run = new MadeUpRun()
     run.write(2)

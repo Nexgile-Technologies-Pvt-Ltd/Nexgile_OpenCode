@@ -1,5 +1,5 @@
 /** Follows the events of one run: all that are there, page after page, and then what comes new. It asks for new ones only, never for all again. */
-import { ApiError, type Answer } from '../api/client.ts'
+import { ApiError, newsIn, type Answer } from '../api/client.ts'
 import type { RunEventView } from './types.ts'
 
 type Page = Answer<'runs.events'>
@@ -73,7 +73,7 @@ export class RunFollower {
       }
     } catch (err) {
       // a session that ended, or no answer: what is here stays, and it goes on by itself
-      if (err instanceof ApiError && err.status !== 401) this.show({ ...EMPTY, error: err })
+      if (err instanceof ApiError && err.status !== 401) this.show({ ...EMPTY, error: newsIn(this.known.error, err) })
     }
     this.isAsking = false
     if (this.isStopped) return
