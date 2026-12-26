@@ -8,7 +8,7 @@ import { en, render, textOf } from '../../__tests__/fixtures'
 import { numberLinks, programmeProblem, statesWithItems, stoppedBy, stopping } from '../model'
 import { csvName, ProgrammeReleaseTable } from '../ProgrammeReleasePage'
 import { ProgrammeReleaseList } from '../ProgrammeReleasesPage'
-import { ReleaseChoice } from '../ReleaseChoices'
+import { ReleaseChoice, saidKey } from '../ReleaseChoices'
 import { releaseWordFaults, StoppingList } from '../ReleaseDialogs'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
@@ -188,6 +188,14 @@ describe('what a project says in its settings', () => {
     expect(named).toContain('data-programme-choice-ready')
     expect(named).not.toContain(' checked=""')
     expect(choice(asked({ readiness: 'ready', projectRelease: { id: id(91), name: 'June', version: 4 } }))).toContain(' checked=""')
+  })
+
+  test('what is said after a choice is what the choice then shows: a frozen release is not called not ready', () => {
+    const said = (projectReleaseId: string | null, readyVersion: number | null = null) => en(saidKey(own, { projectReleaseId, readyVersion }), { name: 'June 2027' })
+    expect(said(id(91))).toBe('The release for June 2027 is named, and not ready yet.')
+    expect(said(id(91), 4)).toBe('The release for June 2027 is ready.')
+    expect(said(id(92))).toBe('The release for June 2027 is named. It is frozen already.')
+    expect(said(null)).toBe('No release is named for June 2027 any more.')
   })
 
   test('a release that is frozen already needs no word, and is named as such in the choice', () => {

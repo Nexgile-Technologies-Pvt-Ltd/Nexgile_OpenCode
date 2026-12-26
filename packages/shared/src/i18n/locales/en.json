@@ -20879,6 +20879,7 @@
   "specs.programmes.choice.ready": "It is ready",
   "specs.programmes.choice.readyHint": "When it is ready, the Owners and Admins of the programme can freeze it together with the releases of the other projects. A change of the release takes this back.",
   "specs.programmes.choice.readyHint_personalSpace": "When it is ready, you can freeze it together with the releases of the other projects. A change of the release takes this back.",
+  "specs.programmes.choice.saidFrozen": "The release for {{name}} is named. It is frozen already.",
   "specs.programmes.choice.saidNamed": "The release for {{name}} is named, and not ready yet.",
   "specs.programmes.choice.saidNone": "No release is named for {{name}} any more.",
   "specs.programmes.choice.saidReady": "The release for {{name}} is ready.",

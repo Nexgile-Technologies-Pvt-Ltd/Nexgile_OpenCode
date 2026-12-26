@@ -18,6 +18,23 @@ import { programmeProblem } from './model'
 /** A project's own release, as the choice names it. */
 export type OwnRelease = Pick<Release, 'id' | 'name' | 'state' | 'version'>
 
+/** What the project's release is for the programme's once `body` is said. */
+export function readinessOf(own: readonly OwnRelease[], body: NameProjectReleaseBody): 'none' | 'named' | 'ready' | 'frozen' {
+  if (body.projectReleaseId === null) return 'none'
+  if (own.find(o => o.id === body.projectReleaseId)?.state === 'frozen') return 'frozen'
+  return body.readyVersion === null ? 'named' : 'ready'
+}
+
+const SAID = {
+  none: 'specs.programmes.choice.saidNone',
+  named: 'specs.programmes.choice.saidNamed',
+  ready: 'specs.programmes.choice.saidReady',
+  frozen: 'specs.programmes.choice.saidFrozen',
+} as const
+
+/** What the page says once it was saved. */
+export const saidKey = (own: readonly OwnRelease[], body: NameProjectReleaseBody) => SAID[readinessOf(own, body)]
+
 /** Every release of the project, page by page. */
 async function ownReleases(client: SpecsClient, orgId: string, projectId: string): Promise<OwnRelease[]> {
   const all: OwnRelease[] = []
@@ -123,7 +140,7 @@ export function ReleaseChoices({ programmeId, org, projectId, projectKey, client
     try {
       await client.call('specs.programmeReleases.name', { params: { orgId: org.orgId, projectId, releaseId: r.id }, body })
       await reload(true)
-      setSaid(t(body.projectReleaseId === null ? 'specs.programmes.choice.saidNone' : body.readyVersion === null ? 'specs.programmes.choice.saidNamed' : 'specs.programmes.choice.saidReady', { name: r.name }))
+      setSaid(t(saidKey(own, body), { name: r.name }))
     } catch (error) {
       const found = programmeProblem(error)
       if (found.notAllowed) onNotAllowed()
@@ -138,7 +155,7 @@ export function ReleaseChoices({ programmeId, org, projectId, projectKey, client
   const shown = (r: ProjectProgrammeRelease): ProjectProgrammeRelease => {
     if (busy?.id !== r.id) return r
     const release = own.find(o => o.id === busy.body.projectReleaseId)
-    return { ...r, readiness: busy.body.readyVersion !== null ? 'ready' : release ? (release.state === 'frozen' ? 'frozen' : 'named') : 'none', projectRelease: release ? { id: release.id, name: release.name, version: release.version } : null }
+    return { ...r, readiness: release ? readinessOf(own, busy.body) : 'none', projectRelease: release ? { id: release.id, name: release.name, version: release.version } : null }
   }
   return (
     <div className="flex min-w-0 flex-col gap-2" data-programme-choices={planned.length}>
