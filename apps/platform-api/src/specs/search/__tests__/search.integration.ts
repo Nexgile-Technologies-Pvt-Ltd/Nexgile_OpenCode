@@ -751,11 +751,11 @@ function random(seed: number): () => number {
 
 const STOP = new Set('this that with from they them then than when what which will shall there their these those have been were into each only also such must does more most some other over under about after before your yours very just like make made used uses using where while would could should every'.split(' '))
 
-/** The sentences of the repository's documentation: real English text, with its real spread of common and rare words. */
+/** The sentences of the repository's documentation: real English text, with its real spread of common and rare words. In the same order on every machine. */
 async function corpus(): Promise<string[]> {
   const root = new URL('../../../../../../docs/', import.meta.url).pathname
   const out = new Set<string>()
-  for await (const path of new Bun.Glob('**/*.md').scan({ cwd: root })) {
+  for (const path of [...new Bun.Glob('**/*.md').scanSync({ cwd: root })].sort()) {
     const text = await Bun.file(`${root}${path}`).text()
     for (const s of text.split(/(?<=[.!?])\s+|\n+/)) {
       const t = s.replace(/[#*`|>[\]]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -848,7 +848,14 @@ describe('timings (200,000 chunks)', () => {
     params.forEach((name, i) => {
       body = body.replace(new RegExp(`\\b${name}\\b`, 'g'), () => `$${i + 1}`)
     })
-    const word = words(queries.slice(10).find((q) => !q.includes(':'))!)[0]!
+    // of a word that is in enough passages: PostgreSQL leaves out more English words than STOP has, such as "same", and the sentences are those of the documentation, which changes
+    let word = ''
+    for (const candidate of queries.slice(10).filter((q) => !q.includes(':')).flatMap(words)) {
+      const [has] = (await w.t.admin`select count(*)::integer as passages from spec_search_chunks where org_id = ${org.id} and tsv @@ websearch_to_tsquery('english', ${candidate})`) as Array<{ passages: number }>
+      if (has!.passages < 500) continue
+      word = candidate
+      break
+    }
     expect(word).toMatch(/^[a-z]+$/)
     const asked = (config: string) => `websearch_to_tsquery('${config}', '${word}') || websearch_to_tsquery('simple', '${word}')`
     const planOf = async (orgId: string, ids: string[]) => {
