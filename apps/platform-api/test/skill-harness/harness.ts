@@ -2937,7 +2937,7 @@ export function startSkillChat(options: SkillChatOptions): SkillChat {
           const count = (state: PlaceCell['state']) => features.filter((f) => cellOf(f, p.name).state === state).length
           return { id: p.id, name: p.name, group: null, live: count('live'), pilot: count('pilot'), state: null, since: null }
         })
-        const head = { project: { id: fixture.projectId, key: fixture.key, name: fixture.name }, word, named: true, feature: null, featuresInAll: features.length, url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/places` }
+        const head = { project: { id: fixture.projectId, key: fixture.key, name: fixture.name }, word, named: true, variant: null, feature: null, featuresInAll: features.length, url: `https://app.test/o/${fixture.org.slug}/specs/${fixture.key}/places` }
         const wanted = str('place')
         if (!wanted) return { ...head, place: null, places: listed, features: [], total: 0, nextCursor: null }
         const place = listed.find((p) => p.name.toLowerCase() === wanted.trim().toLowerCase() || p.id === wanted)
