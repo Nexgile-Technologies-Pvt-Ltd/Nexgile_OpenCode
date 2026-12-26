@@ -408,9 +408,8 @@ export default function Workbench() {
     void window.electronAPI.workbenchWatchFiles(openPaths).catch(() => {})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openPathsKey, reconnects])
-  React.useEffect(() => {
-    if (reconnects > 0) void fileModels.readChangedFiles()
-  }, [reconnects])
+  // Nobody watched the files while the editor was closed or the connection was lost: read what changed since.
+  React.useEffect(() => { void fileModels.readChangedFiles() }, [reconnects])
   React.useEffect(() => {
     return window.electronAPI.onWorkbenchFilesChanged((paths) => {
       void fileModels.handleDiskChanges(paths).then(() => window.electronAPI.workbenchWatchFiles(openPaths).catch(() => {}))

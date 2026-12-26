@@ -38,7 +38,7 @@ function setup() {
   return { store, set: (next: WorkbenchTextFile | Error) => { disk = next }, file: (content: string, mtimeMs: number) => ({ content, mtimeMs, eol: 'LF' }) as WorkbenchTextFile }
 }
 
-describe('open files and a lost connection (#1123)', () => {
+describe('open files that nobody watched: a lost connection (#1123), a closed editor (#1110)', () => {
   it('a file that could not be read is read when the connection is back', async () => {
     const { store, set, file } = setup()
     set(new Error('Not connected (channel: workbench:readTextFile)'))
@@ -68,5 +68,27 @@ describe('open files and a lost connection (#1123)', () => {
     set(new Error("ENOENT: no such file or directory, stat '/work/s6a_proxy.proto'"))
     await store.handleDiskChanges([PATH])
     expect(store.get(PATH)!.status).toBe('error')
+  })
+
+  it('a file that went away in the meantime says so', async () => {
+    const { store, set } = setup()
+    await store.open(PATH)
+    set(new Error("ENOENT: no such file or directory, stat '/work/s6a_proxy.proto'"))
+    await store.readChangedFiles()
+    expect(store.get(PATH)!.status).toBe('error')
+  })
+
+  it('unsaved edits stay, and the change on disk is said, also when the file went away', async () => {
+    for (const change of [{ content: 'two', mtimeMs: 2, eol: 'LF' } as WorkbenchTextFile, new Error('ENOENT: no such file or directory')]) {
+      const { store, set } = setup()
+      await store.open(PATH)
+      ;(store.get(PATH)!.model as unknown as ReturnType<typeof textModel>).setText('mine')
+      await store.readChangedFiles()
+      expect(store.get(PATH)!.changedOnDisk).toBe(false)
+      set(change)
+      await store.readChangedFiles()
+      expect(store.get(PATH)).toMatchObject({ status: 'ready', changedOnDisk: true })
+      expect(store.get(PATH)!.model!.getValue()).toBe('mine')
+    }
   })
 })

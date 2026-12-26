@@ -187,18 +187,23 @@ export class FileModelStore {
   }
 
   /**
-   * After a lost connection nobody said which files changed: compare the open ones with the disk, and read those that
-   * could not be read.
+   * After a lost connection, and while the editor was closed, nobody said which files changed: compare the open ones
+   * with the disk, and read those that could not be read.
    */
   async readChangedFiles(): Promise<void> {
     await Promise.all([...this.entries.values()].map(async (entry) => {
       if (entry.status === 'error') await this.open(entry.path)
       if (entry.status !== 'ready') return
-      const file = await this.read(entry.path).catch(() => null)
-      if (!file || file.mtimeMs === entry.mtimeMs || this.entries.get(entry.path) !== entry) return
+      const { mtimeMs } = entry
+      const file = await this.read(entry.path).catch((error: unknown) => (isConnectionLoss(error) ? null : 'unreadable' as const))
+      // Unchanged, no longer open, or read or saved by somebody else in the meantime
+      if (!file || this.entries.get(entry.path) !== entry || entry.mtimeMs !== mtimeMs) return
+      if (file !== 'unreadable' && file.mtimeMs === mtimeMs) return
       if (this.isDirty(entry.path)) {
         entry.changedOnDisk = true
         this.emit()
+      } else if (file === 'unreadable') {
+        await this.reload(entry.path)
       } else {
         this.applyFile(entry, file)
       }

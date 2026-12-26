@@ -92,11 +92,18 @@ test('edits a session file in the editor and sends selections and files to chat'
   // A change on disk (e.g. by the agent) shows up in the open, unmodified editor.
   writeFileSync(filePath, SAMPLE.replace('answer = 42', 'answer = 43'))
   await expect.poll(() => editorText(window)).toContain('answer = 43')
+  // So does one made while the editor was closed.
+  const toggleEditor = window.getByRole('button', { name: 'Toggle editor' })
+  await toggleEditor.click()
+  await expect(workbench).toBeHidden()
+  writeFileSync(filePath, SAMPLE.replace('answer = 42', 'answer = 44'))
+  await toggleEditor.click()
+  await expect.poll(() => editorText(window)).toContain('answer = 44')
 
   // Split view: the same file in a second group.
   await workbench.getByRole('button', { name: 'Split editor right' }).click()
   await expect(workbench.getByTestId('workbench-group')).toHaveCount(2)
-  await expect.poll(() => editorText(window, 1)).toContain('answer = 43')
+  await expect.poll(() => editorText(window, 1)).toContain('answer = 44')
   // The keyboard closes a tab with Delete.
   await workbench.getByTestId('workbench-group').nth(1).getByRole('tab', { name: /sample\.ts/ }).focus()
   await window.keyboard.press('Delete')
@@ -135,7 +142,7 @@ test('edits a session file in the editor and sends selections and files to chat'
   const tokenText = lastUserText(agentTurnRequests(llm.requests, 'provider="current"').pop()!.body)
   expect(tokenText).toContain('export function greet')
   expect(tokenText).toMatch(/<context provider="code"[^>]*lines="6"/)
-  expect(tokenText).toContain('export const answer = 43')
+  expect(tokenText).toContain('export const answer = 44')
 
   // Cmd/Ctrl+Shift+L starts a new chat with the selection attached (KR-26).
   await workbench.locator('.view-line').first().click()
