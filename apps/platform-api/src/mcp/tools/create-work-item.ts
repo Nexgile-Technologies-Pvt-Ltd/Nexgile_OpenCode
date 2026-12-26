@@ -9,8 +9,9 @@
  * Needs `specs.workItem.write` on the project (an Editor, Admin or Owner, with `specs:write`): a Viewer or Commenter
  * gets `forbidden`, a project the person cannot see `not_found`. SPC-10's limits answer `limit_reached` (20,000 items
  * a project, 500 labels, 50 dependencies an item); a dependency that would make a loop, or an item of another project,
- * `invalid_input`, with nothing made (one transaction). `feature_disabled` while `specs.coding_agent_writes` is off.
+ * `invalid_input`, with nothing made (one transaction), as is an item for requirements that are "not now" (SCP-11). `feature_disabled` while `specs.coding_agent_writes` is off.
  */
+import { scopeOn } from '../../specs/scope/flag.ts'
 import { addDependency, createWorkItem } from '../../specs/work-items/service.ts'
 import { readItem } from '../../specs/work-items/records.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -35,7 +36,7 @@ export const createWorkItemTool = defineSpecsTool('create_work_item', async (dep
       ...(input.acceptance !== undefined ? { acceptance: input.acceptance } : {}),
       ...(input.outOfScope !== undefined ? { outOfScope: input.outOfScope } : {}),
     }
-    const [criteria] = await itemCriteria(tx, spec, [input.criteria], () => 'criteria')
+    const [criteria] = await itemCriteria(tx, spec, [input.criteria], () => 'criteria', scopeOn(deps.app.flags, found.org.id, ctx.principal.userId))
     const row = await createWorkItem(tx, c, actor, found.hit.id, {
       title: input.title,
       ...(spec ? { specId: spec.id } : {}),

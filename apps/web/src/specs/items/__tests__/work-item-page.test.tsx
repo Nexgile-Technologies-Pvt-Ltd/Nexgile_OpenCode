@@ -419,13 +419,16 @@ describe('JSY-2: an item that follows a ticket of Jira', () => {
   })
 
   test('JSY-2.2: what a status or a text that did not get there says, and a refusal without words', () => {
-    const say = (field: 'status' | 'purpose', code: WorkItemTicket['problems'][number]['code'], value: string | null) => {
-      const words = ticketProblemWords({ key: 'SHOP-12', sends: ['status', 'purpose'] }, { field, code, value }, 'en', k => en(k))
+    const say = (field: 'status' | 'purpose' | 'assignee', code: WorkItemTicket['problems'][number]['code'], value: string | null) => {
+      const words = ticketProblemWords({ key: 'SHOP-12', sends: ['status', 'purpose', 'assignee'] }, { field, code, value }, 'en', k => en(k))
       return en(words.key, words.values)
     }
     expect(say('status', 'no_status', 'in_review')).toContain('did not get the status In review,')
     expect(say('status', 'refused', null)).toBe(ofJira('specs.workItems.ticket.problem.refusedSilently', { field: 'Status', key: 'SHOP-12' }))
     expect(say('purpose', 'text_left_out', null)).toContain('is not written over there: Purpose')
+    expect(say('assignee', 'no_account', 'Mia')).toContain('is not assigned to Mia.')
+    // an assignee who left the organisation has no name any more
+    expect(say('assignee', 'no_account', null)).toContain('SHOP-12 has no assignee. The assignee of this work item is no longer here, or')
     expect(say('purpose', 'text_left_out', null)).not.toBe(ofJira('specs.workItems.ticket.problem.textLeftOut', { field: 'Purpose', key: 'SHOP-12' }))
   })
 

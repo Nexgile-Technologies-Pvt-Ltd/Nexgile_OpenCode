@@ -125,6 +125,7 @@ import { getSpecBySlug } from '../../specs/reads.ts'
 import { hasLetterOrDigit, liveSpecSlugWithTitle } from '../../specs/store.ts'
 import { checkParent } from '../../specs/work-items/service.ts'
 import { claimDocument, proposedAgain } from '../../specs/recovery/work-store.ts'
+import { scopeOn } from '../../specs/scope/flag.ts'
 import { extractSourceOf, linkedTitles, plannedTitles, planTitleKey, titleKey } from '../../specs/work-items/extract.ts'
 import { chatImports, ticketsAt, ticketsNamed, type LinkedTicket } from '../../trackers/groups.ts'
 import { itemByRef, phaseByRef, planItems, projectPhases } from '../../specs/work-items/planning.ts'
@@ -684,7 +685,7 @@ export const proposeWorkItemsTool = defineSpecsTool('propose_work_items', async 
       }
     }
     // the criteria each item meets, of the spec it goes in (the source's own, when the call names no spec)
-    const criteria = await itemCriteria(tx, specId === null ? null : await findSpec(tx, place.projectId, specId), input.items.map((i) => i.criteria), (n) => `items[${n}].criteria`)
+    const criteria = await itemCriteria(tx, specId === null ? null : await findSpec(tx, place.projectId, specId), input.items.map((i) => i.criteria), (n) => `items[${n}].criteria`, scopeOn(deps.app.flags, place.org.id, ctx.principal.userId))
     // GRN-1.3: an existing phase by its name, or a new one Create makes
     const phase = input.phase === undefined ? undefined : ((await phaseNamed(tx, place.projectId, input.phase)) ?? { id: null, name: input.phase })
     await requireRulesRead(deps, ctx, tx, place.projectId, 'work_items.write')

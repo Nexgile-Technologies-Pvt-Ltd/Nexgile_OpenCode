@@ -187,6 +187,16 @@ describe('folder confinement (CW-41)', () => {
     expect(getFolderScopeViolation('Read', { file_path: join(homedir(), '.nexgile-opencode', 'credentials.enc') }, ctx)).not.toBeNull();
   });
 
+  it('a port of this machine that Bash opens is no file; another host is asked about', () => {
+    const ctx = { workingDirectory: project, workspaceRootPath };
+    const access = (command: string) => getFolderScopeViolation('Bash', { command }, ctx)?.access ?? null;
+    expect(access('(echo > /dev/tcp/localhost/3306) 2>&1 && echo "open" || echo "closed"')).toBeNull();
+    expect(access('timeout 2 bash -c "</dev/tcp/127.0.0.1/6379"')).toBeNull();
+    for (const asked of ['cat notes.txt > /dev/tcp/example.com/80', 'echo x > /dev/tcp/localhost.example.com/80', 'echo x > /dev/tcp/localhost/80/../../../sda', 'echo x > /dev/sda']) {
+      expect({ asked, access: access(asked) }).toEqual({ asked, access: 'write' });
+    }
+  });
+
   // Found in a cloud run: `sed -i '/OLD_LIMIT/d' src/constants.ts` in the thread's own checkout asked
   // "Writes outside the connected folders (/OLD_LIMIT/d)", and nobody was there to answer.
   it('reads what a relative symbolic link points at from the folder of the link', () => {

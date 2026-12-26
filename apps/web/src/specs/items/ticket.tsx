@@ -37,10 +37,12 @@ const PROBLEM_KEYS: Readonly<Record<WorkItemTicketProblem, string>> = {
 }
 /** The same where the ticket is the side that did not get it. */
 const SENT_KEYS: Partial<Record<WorkItemTicketProblem, string>> = { text_left_out: 'specs.workItems.ticket.problem.textUnread' }
+/** The same without a value: the tracker did not say why, or the assignee has no name (somebody who left the organisation has none). */
+const EMPTY_KEYS: Partial<Record<WorkItemTicketProblem, string>> = { refused: 'specs.workItems.ticket.problem.refusedSilently', no_account: 'specs.workItems.ticket.problem.noAccountUnnamed' }
 /** What of the ticket is not on the item, or of the item not on the ticket, and why. */
 export function ticketProblemWords(ticket: Pick<WorkItemTicket, 'key'> & Partial<Pick<WorkItemTicket, 'sends'>>, problem: WorkItemTicket['problems'][number], locale: string, t: (key: string) => string): Words {
   const value = problem.code === 'due_before_start' && problem.value ? formatDate(`${problem.value}T00:00:00Z`, { locale, timeZone: 'UTC' }) : problem.code === 'no_status' ? t(STATUS_KEYS[(problem.value ?? 'backlog') as WorkItemStatus] ?? 'specs.workItems.field.status') : (problem.value ?? '')
-  const key = (ticket.sends?.includes(problem.field) ? SENT_KEYS[problem.code] : null) ?? (problem.code === 'refused' && value === '' ? 'specs.workItems.ticket.problem.refusedSilently' : PROBLEM_KEYS[problem.code])
+  const key = (ticket.sends?.includes(problem.field) ? SENT_KEYS[problem.code] : null) ?? (value === '' ? EMPTY_KEYS[problem.code] : null) ?? PROBLEM_KEYS[problem.code]
   return { key, values: { tracker: trackerOfKey(ticket.key), key: ticket.key, value, field: t(FIELD_KEYS[problem.field] ?? problem.field) } }
 }
 

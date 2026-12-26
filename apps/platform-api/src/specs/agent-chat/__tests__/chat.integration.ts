@@ -1893,6 +1893,21 @@ describe('AGT-2.2: applying what the tools proposed', () => {
     expect(kept).toEqual([['1.1', '2.3'], [], []])
   })
 
+  test('SCP-11: Create makes no item of a requirement the team left out since the proposal, and none of the others of that card', async () => {
+    const { specId: sid, designId } = await designOf('Left out')
+    const base = extracted(sid, designId, ['Keep the shares exact', 'Remind the leader']) as Extract<NewAgentChatProposal, { kind: 'work_items' }>
+    const { chatId, messageId } = await proposed(P.extract, [{ ...base, items: base.items.map((i, n) => ({ ...i, criteria: [n === 0 ? '1.1' : '2.1'] })) }])
+    const requirements = (await w.t.admin`select id, project_id as "projectId" from spec_documents where spec_id = ${sid} and kind = 'requirements'`)[0] as { id: string; projectId: string }
+    await w.t.admin`insert into requirement_scope (id, org_id, project_id, document_id, anchor, anchor_text, importance, decided_by, decided_at) values (${Bun.randomUUIDv7()}, ${A}, ${requirements.projectId}, ${requirements.id}, '2', 'Remind the leader', 'not_now', ${P.extract.userId}, now())`
+    const refused = await apply(P.extract, chatId, messageId, 'p1')
+    expect({ status: refused.status, code: refused.body.error?.code }).toEqual({ status: 409, code: 'requirement_not_now' })
+    expect(await linkedRows(designId)).toEqual([])
+    // wanted again: the same card makes both
+    await w.t.admin`update requirement_scope set importance = 'must' where document_id = ${requirements.id}`
+    expect((await apply(P.extract, chatId, messageId, 'p1')).status).toBe(200)
+    expect((await linkedRows(designId)).map((r) => r.title)).toEqual(['Keep the shares exact', 'Remind the leader'])
+  })
+
   test('BRN-6: Create links each imported item to its ticket, a web address of the item added by the person; an item without a link has none', async () => {
     const { specId: sid, designId } = await designOf('Imported')
     const base = extracted(sid, designId, ["Keep a guest's cart for 30 days", 'Pay with a saved card', 'Write the import notes']) as Extract<NewAgentChatProposal, { kind: 'work_items' }>

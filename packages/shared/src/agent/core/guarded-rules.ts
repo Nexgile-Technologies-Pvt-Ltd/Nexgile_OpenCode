@@ -94,7 +94,7 @@ const MCP_EXTERNAL = /(?:^|[-_.:])(?:send|post|publish|email|mail|message|reply|
 
 /** Paths a write may always target (temporary and null devices). */
 function isScratchPath(target: string): boolean {
-  if (target === '/dev/null' || target === 'NUL' || target === 'nul' || target.startsWith('/dev/std') || target.startsWith('/dev/fd/')) return true;
+  if (isDeviceTarget(target) || target.startsWith('/dev/std') || target.startsWith('/dev/fd/')) return true;
   const tmp = [tmpdir(), '/tmp', '/private/tmp', '/var/tmp', '/private/var/folders'];
   // `sep` too: a resolved Windows path goes on with `\`
   return tmp.some(dir => target === dir || target.startsWith(`${dir}/`) || target.startsWith(`${dir}${sep}`));

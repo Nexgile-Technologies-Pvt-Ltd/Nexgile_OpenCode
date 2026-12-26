@@ -80,6 +80,8 @@ import type { CommentsEnv } from '../comments.ts'
 import { askAboutCard } from '../restricted/cards.ts'
 import { withRestricted } from '../restricted/carry.ts'
 import { RESTRICTED_FLAG } from '../restricted/switch.ts'
+import { SCOPE_FLAG } from '../scope/flag.ts'
+import { refuseNotNow } from '../scope/not-now.ts'
 import type { SpecsChangeActor, SpecsContext } from '../store.ts'
 import { createSuggestion, type SuggestionActor, type SuggestionsEnv } from '../suggestions.ts'
 import { keyOf } from '../work-items/records.ts'
@@ -231,6 +233,7 @@ export interface AgentChatEnv {
       | 'specs.search_all_code'
       | 'specs.unused_code'
       | 'specs.code_releases'
+      | 'specs.scope'
       | 'specs.restricted_sources',
     ctx: { orgId: string; userId?: string },
   ) => boolean
@@ -1378,6 +1381,7 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           const fromChat = await chatTitles(tx, chat.projectId, chat.id, proposal.specId ?? null)
           // and what the approval of the spec's plan made of its tasks since the proposal
           const fromPlan = proposal.specId ? await planMadeTitles(tx, proposal.specId) : new Map<string, string>()
+          const isScopeOn = env.flagEnabled(SCOPE_FLAG, { orgId: tx.orgId, userId: person.userId })
           const made: Array<{ id: string; key: string }> = []
           const duplicates: Array<{ key: string; title: string }> = []
           for (const item of proposal.items) {
@@ -1391,6 +1395,8 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
               ...(item.acceptance?.length ? { acceptance: item.acceptance } : {}),
               ...(item.outOfScope ? { outOfScope: item.outOfScope } : {}),
             }
+            // SCP-11: left out for now since the proposal
+            if (isScopeOn && proposal.specId) await refuseNotNow(tx, proposal.specId, item.criteria ?? [])
             const phase = await phaseOfItems()
             const row = await createWorkItem(
               tx,

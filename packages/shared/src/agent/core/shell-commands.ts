@@ -389,9 +389,15 @@ export function plainCommand(argv: readonly string[]): string[] {
 /** Device files commands write to as a matter of course; never a path in a folder. */
 const DEVICE_TARGETS = new Set(['/dev/null', '/dev/stdout', '/dev/stderr', '/dev/stdin', '/dev/tty', '/dev/zero', '/dev/random', '/dev/urandom']);
 
-/** `2>/dev/null`, `>/dev/stderr`, `>nul` (cmd/Git Bash on Windows), `/dev/fd/3`. */
+/**
+ * No file but a connection that Bash opens, here to a port of this machine: `(echo > /dev/tcp/localhost/3306)` asks whether a database
+ * answers. A cloud run asked about it "Writes outside the connected folders", with nobody there to answer (#1117). Another host still asks.
+ */
+const LOCAL_PORT = /^\/dev\/(?:tcp|udp)\/(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0|::1)\/\d{1,5}$/;
+
+/** `2>/dev/null`, `>/dev/stderr`, `>nul` (cmd/Git Bash on Windows), `/dev/fd/3`, `/dev/tcp/localhost/5432`. */
 export function isDeviceTarget(word: string): boolean {
-  return DEVICE_TARGETS.has(word) || /^\/dev\/fd\/\d+$/.test(word) || /^nul$/i.test(word);
+  return DEVICE_TARGETS.has(word) || /^\/dev\/fd\/\d+$/.test(word) || LOCAL_PORT.test(word) || /^nul$/i.test(word);
 }
 
 /**

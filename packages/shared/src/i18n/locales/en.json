@@ -29567,6 +29567,7 @@
   "specs.workItems.ticket.problem.labelsTooMany": "{{key}} has more labels than a work item can have, so the labels here stay as they were.",
   "specs.workItems.ticket.problem.needsField": "{{key}} did not get the new status, because {{tracker}} wants a field filled in with it: {{value}}. Fill it in there, or move the ticket there.",
   "specs.workItems.ticket.problem.noAccount": "{{key}} is not assigned to {{value}}. Nobody has said yet which account in {{tracker}} that is. You say who the people of {{tracker}} are under Project settings, Tickets. Everybody is there who has a ticket of this project.",
+  "specs.workItems.ticket.problem.noAccountUnnamed": "{{key}} has no assignee. The assignee of this work item is no longer here, or nobody has said yet which account in {{tracker}} that is. Choose another assignee here, or say who the people of {{tracker}} are under Project settings, Tickets.",
   "specs.workItems.ticket.problem.noPriority": "{{key}} did not get the priority, because no priority of this {{tracker}} project means it. You can say what each one means under Project settings, Tickets.",
   "specs.workItems.ticket.problem.noStatus": "{{key}} did not get the status {{value}}, because this {{tracker}} project has no way to say it. You can choose a status under Project settings, Tickets.",
   "specs.workItems.ticket.problem.noTransition": "{{key}} did not get the status “{{value}}”, because the workflow in {{tracker}} does not lead there from where the ticket is.",

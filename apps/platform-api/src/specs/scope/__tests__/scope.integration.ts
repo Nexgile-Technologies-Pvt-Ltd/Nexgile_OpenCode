@@ -116,6 +116,12 @@ const cut = (s: { projectId: string }, body: Record<string, unknown>, who: Perso
 const importances = (b: ScopeBoard) => Object.fromEntries(b.requirements.map((r) => [r.anchor, r.importance]))
 const audits = async (action: string, projectId: string) => (await w.t.admin`select details from audit_events where org_id = ${A} and action = ${action} and details->>'project_id' = ${projectId} order by id`).map((r: { details: Record<string, unknown> }) => r.details)
 
+/** Turns the switch `specs.scope` on or off for the organisation. */
+const flip = async (on: boolean) => {
+  await changeFlag(w.t.db, 'specs.scope', () => ({ enabled: true, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SCP-11 test' })
+  await Promise.all([w.deps.flags.refresh(), app.deps.flags.refresh()])
+}
+
 describe('the board of a spec', () => {
   test('lists every requirement in the order of the text, unsorted until somebody says something', async () => {
     const s = await aSpec(await aProject())
@@ -472,6 +478,35 @@ describe('what is "not now"', () => {
     expect((await items(s)).slice(4)).toEqual(['Invoices', 'The form', 'The letter'])
   })
 
+  test('a coding agent makes no item of it either, and hears why; with the switch off it does', async () => {
+    const s = await aSpec(await aProject(), FOUR, TASKS)
+    await ok(await say(s, '2', { importance: 'not_now' }))
+    const { key } = (await w.t.admin`select key from spec_projects where id = ${s.projectId}`)[0] as { key: string }
+    const slug = (await board(s)).specs[0]!.slug
+    const make = async (criteria: string[]) => {
+      const grant = await issueTestGrant({ db: w.t.db, userId: P.editor.userId, scopes: ['specs:read', 'specs:write'], resources: ['/mcp'], now: new Date(w.clock.now) })
+      const client = new Client({ name: 'Scope test', version: '1.0.0' })
+      await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => app.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${grant.accessToken}` } } }))
+      try {
+        const r = await client.callTool({ name: 'create_work_item', arguments: { project: key, spec: slug, title: `For ${criteria.join(' and ')}`, criteria } })
+        return r.isError ? (r.structuredContent as { code: string; message: string }) : null
+      } finally {
+        await client.close()
+      }
+    }
+    expect(await make(['2.1', `${slug}:2.2`])).toMatchObject({ code: 'invalid_input', message: expect.stringContaining('The team left out for now what these criteria are about ("not now" on the Scope board): 2.1, 2.2 (criteria).') })
+    expect(await items(s)).toEqual([])
+    // one that is for something wanted as well is made, as everywhere else
+    expect(await make(['2.1', '1.1'])).toBeNull()
+    await flip(false)
+    try {
+      expect(await make(['2.1'])).toBeNull()
+    } finally {
+      await flip(true)
+    }
+    expect(await items(s)).toEqual(['For 2.1 and 1.1', 'For 2.1'])
+  })
+
   test('nobody is told that no task covers it', async () => {
     const s = await aSpec(await aProject(), FOUR, TASKS)
     const trace = async () => SpecTraceabilityResult.parse((await w.call(P.viewer, 'GET', `/api/v1/orgs/${A}/specs/${s.specId}/traceability`)).body)
@@ -573,10 +608,6 @@ describe('who may do what', () => {
   test('with the switch off nothing changes, what was decided can be read, and "not now" keeps nothing out', async () => {
     const s = await aSpec(await aProject(), FOUR, '# Implementation Plan\n\n- [ ] 1. Invoices\n  - _Requirements: 2.1_\n')
     await ok(await say(s, '2', { importance: 'not_now' }))
-    const flip = async (on: boolean) => {
-      await changeFlag(w.t.db, 'specs.scope', () => ({ enabled: true, ...(on ? {} : { denyOrgs: [A] }) }), { audit: w.deps.auditSink, operator: 'ops@nexgile.test', reason: 'SCP-11 test' })
-      await w.deps.flags.refresh()
-    }
     await flip(false)
     try {
       expect((await say(s, '1', { importance: 'must' })).body.error).toMatchObject({ code: 'feature_disabled', details: { flag: 'specs.scope' } })
