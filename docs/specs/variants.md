@@ -75,6 +75,12 @@ A document in German has `_Varianten: nicht CH_` and `_Wert: …_`, one in Frenc
 Every document understands all of them. A value can be used in other rules of the document too, by its name in `{ }`; when
 two rules have a value of the same name, each rule takes its own.
 
+**A rule of a feature outside its document**, in the list of rules, for an expert who checks it, in a test case or for an agent,
+has its values behind its words: "Goods come back within {Days to return} days. (Days to return: 14; DE: 30)". What people and
+agents say of a rule is said of these values too. When one of them changes, somebody has to confirm the rule again, the lines of
+code named for it were named for an earlier wording, and its test cases ask whether they still fit. A test case can be below, at
+or above each value. An expert who corrects the rule changes its words; a value is changed in the document.
+
 The lines are part of the text. An export to a repository, a download of the Markdown, an import and an edit in Suggesting
 keep them, and an agent that reads the file sees them.
 

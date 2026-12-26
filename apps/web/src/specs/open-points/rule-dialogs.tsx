@@ -11,6 +11,7 @@ import { useId, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { OPEN_POINT_LIMITS, type OpenPoint } from '@nexgile/platform-client'
 import { ruleKey } from '@nexgile/spec-model/feature-rules'
+import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { Shell, TextArea, tooLong, useSend, type DialogProps, type Outcome } from './dialogs'
 import { today } from './model'
 import { FIELD, OwnerOptions, type Members } from './parts'
@@ -102,7 +103,7 @@ export function FixRuleDialog({ point, bugsOn, odditiesOn = false, onClose, onSe
   const relied = useRelied(point, odditiesOn)
   const { busy, problem, send } = useSend({ onSend, onDone })
   // what is right starts with the words of a rule; an oddity's say what the product does, never what it should do
-  const now = oddity ? '' : wordsOfNow(point)
+  const now = oddity ? '' : ruleWords(wordsOfNow(point))
   /** Null while nobody typed: the field follows the rule's words, also when they change meanwhile. */
   const [typed, setTyped] = useState<string | null>(null)
   const [reason, setReason] = useState('')

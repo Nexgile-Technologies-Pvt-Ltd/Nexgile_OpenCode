@@ -142,6 +142,8 @@ describe('the rules of a case', () => {
   test('the numbers of a rule', () => {
     expect(numbersOf('At most 5 pieces, from 50 EUR; again 50 EUR.')).toEqual(['5', '50 EUR'])
     expect(numbersOf('A name is needed.')).toEqual([])
+    // SCP-10: a value is said as the rule says it, for each variant
+    expect(numbersOf('From {Limit} a yes is needed. (Limit: 50 EUR; BANK: 25 EUR)')).toEqual(['50 EUR', '25 EUR'])
     // no case is below or above the code of an answer
     expect(numbersOf('It requires inDate (HTTP 400 "Please specify inDate" when missing) and hotelId (400 "Please specify hotelId").')).toEqual([])
     expect(numbersOf('More than 10 rooms are refused with HTTP 422; a price of 1,000.50 EUR is not.')).toEqual(['10', '1,000.50 EUR'])

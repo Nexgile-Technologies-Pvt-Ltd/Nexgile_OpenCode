@@ -12,7 +12,8 @@
 import { FEATURE_RULE_LIMITS } from '@nexgile/platform-client'
 import { proposeSuggestion, suggestionMark, suggestionPartKind, type CollabDocAdapter, type SpecDocumentKind } from '@nexgile/spec-editor'
 import { typedCodeNames } from '@nexgile/spec-model/code-names'
-import { parseFeatureRules, plainRuleText, splitRuleRef } from '@nexgile/spec-model/feature-rules'
+import { plainRuleText, splitRuleRef } from '@nexgile/spec-model/feature-rules'
+import { rewordedRule, rulesWithValues, ruleWords } from '@nexgile/spec-model/rule-values'
 import { removedRuleNote } from '@nexgile/spec-model/urgent-fix'
 import { wordingKey } from '../rule-certainty.ts'
 import { textBlocks, type LiveDoc } from '../rule-ids.ts'
@@ -23,6 +24,9 @@ export function rightWords(typed: string, ref: string | null): string {
   const { ref: named, rest } = splitRuleRef(typed.trim())
   return plainRuleText(typedCodeNames(ref !== null && named === ref ? rest : typed))
 }
+
+/** What somebody typed as the right words of a rule, as the platform keeps the rule once they are in the document: with the rule's own values. */
+export const rightRule = (typed: string, rule: { ref: string | null; text: string }): string => rewordedRule(rule.text, rightWords(typed, rule.ref))
 
 export interface WordChange {
   /** The part of the words before that goes: from here to here; the same place twice when nothing goes. */
@@ -76,7 +80,7 @@ type LiveWriter = (live: LiveDoc, adapter: CollabDocAdapter, kind: SpecDocumentK
 function onRuleLine(rule: RuleInText, write: (tr: Parameters<SuggestionWriter>[0], id: string, line: RuleLine) => boolean): LiveWriter {
   return (live, adapter, kind) => {
     const { markdown, of } = textBlocks(live, adapter, kind)
-    const line = parseFeatureRules(markdown).filter((r) => r.ref === rule.ref && wordingKey(r.text.slice(0, FEATURE_RULE_LIMITS.ruleChars)) === rule.key)[rule.nth]
+    const line = rulesWithValues(markdown).filter((r) => r.ref === rule.ref && wordingKey(r.text.slice(0, FEATURE_RULE_LIMITS.ruleChars)) === rule.key)[rule.nth]
     const block = line ? of(line.line) : null
     return (tr, id) => {
       if (!block || block.leaving) return false
@@ -102,7 +106,7 @@ export const correctRule = (rule: RuleInText, right: string): LiveWriter =>
   onRuleLine(rule, (tr, id, { start: lineStart, letters, inserted }) => {
     const text = letters.map((l) => l.char).join('')
     const start = text.length - splitRuleRef(text.trimStart()).rest.length
-    const change = changedWords(text.slice(start), right)
+    const change = changedWords(text.slice(start), ruleWords(right))
     if (!change) return false
     const gone = letters.slice(start + change.from, start + change.to)
     if (gone.length === 0) {

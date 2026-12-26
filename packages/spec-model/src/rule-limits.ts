@@ -9,6 +9,7 @@
  * Pure and browser-safe.
  */
 import { ruleNumbers, type RuleNumber } from './rule-numbers.ts';
+import { ruleWords, valuesOfRule } from './rule-values.ts';
 
 export const LIMIT_SIDES = ['below', 'at', 'above'] as const;
 export type LimitSide = (typeof LIMIT_SIDES)[number];
@@ -25,8 +26,34 @@ const AFTER = /^[^.;:!?\d]{0,24}?(?:\b(?:or|and) (?:more|less|fewer|over|under|a
 /** "between 5 and 10": what follows the first number of a range is its second one. */
 const RANGE = /(?:\b(?:between|from)\b|(?<!\p{L})(?:zwischen|von)(?!\p{L}))[^.;:!?]{0,40}\d[^.;:!?]{0,24}?(?:\band\b|\bto\b|\bund\b|\bbis\b|[-–])[^.;:!?\d]{0,12}$/iu;
 
-/** The limits of a rule in the order of its text, each once. */
+/**
+ * What a rule says to a reader who knows its values (`rulesWithValues`): "from {Events} events on (Events: 500; BANK: 250)" is
+ * "from 500 events on", and "from 250 events on" for the bank. Of a rule without values its own text.
+ */
+export function ruleReadings(text: string): string[] {
+  const values = valuesOfRule(text);
+  if (values.size === 0) return [text];
+  const saidOf = (value: string) => value.replace(/^[^:]*: /, '');
+  const put = (words: string, name: string, value: string) => words.replaceAll(`{${name}}`, value);
+  const words = ruleWords(text);
+  const readings = [...values].flatMap(([name, said]) =>
+    said.map((value) => {
+      let reading = put(words, name, saidOf(value));
+      for (const [other, [first]] of values) reading = put(reading, other, saidOf(first ?? ''));
+      return reading;
+    }),
+  );
+  return [...new Set(readings)];
+}
+
+/** The limits of a rule in the order of its text, each once; those of a value that differs between variants too. */
 export function ruleLimits(text: string): RuleNumber[] {
+  const out = new Map<string, RuleNumber>();
+  for (const reading of ruleReadings(text)) for (const n of limitsIn(reading)) if (!out.has(n.key)) out.set(n.key, n);
+  return [...out.values()];
+}
+
+function limitsIn(text: string): RuleNumber[] {
   const plain = text.normalize('NFC');
   const out: RuleNumber[] = [];
   let from = 0;
@@ -50,7 +77,7 @@ export const limitKey = (written: string): string | null => ruleNumbers(written)
 export function rulesNumber(text: string, written: string): boolean {
   const key = limitKey(written);
   // "50" for a rule's "50 EUR": the amount without its unit, as people write it
-  return key !== null && ruleNumbers(text).some((n) => !n.article && (n.key === key || bare(n.written) === key));
+  return key !== null && ruleReadings(text).some((reading) => ruleNumbers(reading).some((n) => !n.article && (n.key === key || bare(n.written) === key)));
 }
 
 export interface RuleToTest {

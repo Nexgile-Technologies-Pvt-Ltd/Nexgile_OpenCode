@@ -36,6 +36,7 @@ import { ensureInternalAgentClient, issueInternalAgentToken } from '../../../mod
 import { WebSocketRouteRegistry } from '../../../server.ts'
 import { applyServerChange, startCollab, type CollabService } from '../../collab/index.ts'
 import { connectRepository, createProject, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../../store.ts'
+import { wordingKey } from '../../rule-certainty.ts'
 import { confirmRule } from '../../rule-confirmations.ts'
 import { EVIDENCE_CHECK_JOB } from '../jobs.ts'
 
@@ -775,6 +776,42 @@ describe('RUL-2: read, concluded, confirmed', () => {
     expect((await confirm(documentId, { id: Bun.randomUUIDv7(), text: 'x' })).status).toBe(404)
     expect((await confirm(documentId, one!, P.editor, 'x'.repeat(4001))).body.error.code).toBe('validation_failed')
     expect((await confirm(documentId, one!, P.editor, '')).status).toBeGreaterThanOrEqual(400)
+  })
+
+  describe('SCP-10: a rule that names a value', () => {
+    const NAMED = 'Refunds over {Limit} need approval.'
+    const KEPT = `${NAMED} (Limit: 500; BANK: 250)`
+    const WITH_VALUE = FEATURE(`REQ-BIL-001: ${NAMED}\n  _Value: Limit: 500; BANK: 250_`, 'REQ-BIL-002: Every other refund is paid at once.')
+
+    test('is kept with what the value is: another number for one customer takes its confirmation and its lines, the old one brings them back', async () => {
+      const documentId = await aFeature(await aProject(), WITH_VALUE)
+      const one = await rule(documentId, 'REQ-BIL-001')
+      expect(one.text).toBe(KEPT)
+      expect((await w.call(P.editor, 'POST', sources(documentId), codeBody())).status).toBe(201)
+      expect((await rule(documentId, 'REQ-BIL-001')).certainty).toMatchObject({ state: 'read', evidence: { pieces: 1, earlierWording: 0 } })
+      expect((await confirm(documentId, one)).status).toBe(200)
+      await change(documentId, 'BANK: 250', 'BANK: 300')
+      const after = await rule(documentId, 'REQ-BIL-001')
+      expect([after.id, after.text]).toEqual([one.id, KEPT.replace('250', '300')])
+      expect(after.certainty).toMatchObject({ state: 'without_evidence', evidence: { earlierWording: 1 }, confirmation: { text: KEPT, current: false } })
+      expect((await confirm(documentId, one)).body.error).toMatchObject({ details: { reason: 'reworded' } })
+      await change(documentId, 'BANK: 300', 'BANK: 250')
+      expect((await rule(documentId, 'REQ-BIL-001')).certainty).toMatchObject({ state: 'confirmed', confirmation: { current: true } })
+    })
+
+    test('from before it was kept so is read again, and what was said of it stays', async () => {
+      const documentId = await aFeature(await aProject(), WITH_VALUE)
+      const one = await rule(documentId, 'REQ-BIL-001')
+      await w.call(P.editor, 'POST', sources(documentId), codeBody())
+      await confirm(documentId, one)
+      const old = wordingKey(NAMED)
+      await w.t.admin`update feature_rules set text = ${NAMED}, text_key = null, confirmed_text = ${NAMED}, confirmed_key = ${old} where id = ${one.id}`
+      await w.t.admin`update requirement_sources set wording_key = ${old} where document_id = ${documentId}`
+      const after = await rule(documentId, 'REQ-BIL-001')
+      expect([after.id, after.text]).toEqual([one.id, KEPT])
+      expect(after.certainty).toMatchObject({ state: 'confirmed', evidence: { earlierWording: 0 }, confirmation: { by: P.editor.userId, text: KEPT, current: true } })
+      expect((await takeBack(documentId, one.id)).body).toMatchObject({ certainty: { state: 'read' } })
+    })
   })
 
   test('lines and conclusions are of words too: a reworded rule is no longer read, and named again it is, with nothing twice', async () => {

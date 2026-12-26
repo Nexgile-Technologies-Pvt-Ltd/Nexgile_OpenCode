@@ -94,6 +94,9 @@ describe('an answer that was not stored', () => {
   test('each kind of answer opens its own form again, a plain one none', () => {
     expect(draftOf(check(1), back({ answer: 'wrong', text: 'x', codeWrong: false }))).toMatchObject({ right: 'Rule number 1 holds.', today: 'right' })
     expect(draftOf(check(1), back({ answer: 'wrong', text: 'x' }))).toMatchObject({ today: 'unknown' })
+    // SCP-10: the values behind the rule's words are changed in the document, so nobody types over them here
+    const kept = 'At most {Limit} pieces. (Limit: 5; BANK: 2)'
+    expect(draftOf({ ...check(1), rule: { ...check(1).rule, text: kept } }, back({ answer: 'wrong', text: kept }))).toMatchObject({ right: 'At most {Limit} pieces.' })
     expect(draftOf(check(1), back({ answer: 'not_mine', passTo: id(5) }))).toMatchObject({ form: 'not_mine', wanted: id(5) })
     expect(draftOf(check(1), back({ answer: 'right', text: 'x' }))).toBeNull()
     expect(draftOf(check(1), null)).toBeNull()

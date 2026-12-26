@@ -15,6 +15,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { isFinalAgentJobStatus, SECOND_LOOK_LIMITS, type OpenPointState, type SecondLook, type SecondLookPair, type SecondLookRefusal, type TakenSecondLook, type TakeSecondLookBody } from '@nexgile/platform-client'
 import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
+import { ruleWords } from '@nexgile/spec-model/rule-values'
 import type { Principal } from '../../http/context.ts'
 import { ApiError } from '../../http/errors.ts'
 import { opensOnDemand } from '../agent-jobs/project-repositories.ts'
@@ -99,7 +100,8 @@ async function readNow(tx: OrgTx, env: SecondLookEnv, asked: LookAsked): Promise
   const rules = await rulesOfFeature(tx, documentId)
   return {
     rules: new Map(rules.map((r) => [r.id, r])),
-    keys: new Set(rules.map((r) => wordingKey(r.text))),
+    // the second look reads the code and knows no values of the document
+    keys: new Set(rules.flatMap((r) => [wordingKey(r.text), wordingKey(ruleWords(r.text))])),
     approved: doc?.approved === true,
     suggest: access.actions.has('specs.document.suggest') && env.flagEnabled({ orgId: tx.orgId, userId: actor.userId }),
     points: raisesPoints(env.points, tx.orgId, actor.userId),

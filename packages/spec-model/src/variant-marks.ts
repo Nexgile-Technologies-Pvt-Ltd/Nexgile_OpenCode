@@ -195,13 +195,16 @@ export function formatVariantMark(mark: VariantMark, language: SpecLanguage): st
   return `_${w.variants}${colonOf(language)} ${said}_`;
 }
 
-/** The value's line, `_Value: Days to return: 14; DE: 30_`, in the document's language. */
-export function formatVariantValue(value: VariantValue, language: SpecLanguage): string {
+/** What a value says without the line's own word: `Days to return: 14; DE: 30`. */
+export function variantValueText(value: VariantValue, language: SpecLanguage = 'en'): string {
   const colon = colonOf(language);
   const entries = value.entries.map((e) => `${e.codes.map(markText).join(', ')}${colon} ${markText(e.text)}`);
   const parts = [...(value.base === null ? [] : [markText(value.base)]), ...entries];
-  return `_${VARIANT_WORDS[language].value}${colon} ${markText(value.name)}${colon} ${parts.join('; ')}_`;
+  return `${markText(value.name)}${colon} ${parts.join('; ')}`;
 }
+
+/** The value's line, `_Value: Days to return: 14; DE: 30_`, in the document's language. */
+export const formatVariantValue = (value: VariantValue, language: SpecLanguage): string => `_${VARIANT_WORDS[language].value}${colonOf(language)} ${variantValueText(value, language)}_`;
 
 // ── which variants ─────────────────────────────────────────────────────────
 

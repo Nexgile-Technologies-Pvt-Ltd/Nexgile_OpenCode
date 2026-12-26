@@ -9,8 +9,9 @@
  */
 import { escapeUntrustedData, untrustedAttr } from './agent-jobs.ts';
 import { CODE_EVIDENCE_MAX_LINES } from './code-evidence.ts';
-import { namedRuleLine, parseFeatureRules, RULE_NAMES_PROMPT, ruleKey, ruleNamed, ruleNames, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
+import { namedRuleLine, RULE_NAMES_PROMPT, ruleKey, ruleNamed, ruleNames, splitRuleRef, type FeatureRule, type FeatureRuleSection } from './feature-rules.ts';
 import { WEAKNESS_SHAPE, weaknessesOf, weaknessPrompt, type JobWeakness } from './job-weaknesses.ts';
+import { rulesWithValues } from './rule-values.ts';
 
 export const RECHECK_LANGUAGE = 'feature-recheck';
 
@@ -75,7 +76,7 @@ const lineRange = (r: { from: number; to: number }) => (r.from === r.to ? `line 
 
 /** The rules of a feature document that a prompt lists, and how many are left out. */
 export function recheckRulesOf(markdown: string): { rules: FeatureRule[]; left: number } {
-  const all = parseFeatureRules(markdown);
+  const all = rulesWithValues(markdown);
   const rules: FeatureRule[] = [];
   let chars = 0;
   for (const rule of all) {

@@ -4,6 +4,7 @@
  */
 import { RULE_TEST_LIMITS, TEST_RULE_LIMITS, testCaseKey, type DecideTestRuleLinksResult, type ProposedTestRuleLink, type TestLimitSide, type TestRule, type TestRuleLinkList } from '@nexgile/platform-client'
 import { isAmountOf } from '@nexgile/spec-model/hold-behavior'
+import { ruleReadings } from '@nexgile/spec-model/rule-limits'
 import { ruleNumbers } from '@nexgile/spec-model/rule-numbers'
 import { formatNumber } from '../../format'
 import { codeOf, detailString } from '../../shell/errors'
@@ -55,7 +56,7 @@ export const caseKeyOf = (link: Pick<ProposedTestRuleLink, 'case'>): string => t
 /** The numbers of a rule, as it writes them: what a case can be below, at or above (RUL-8). No case is above the code of an answer (`HTTP 400`). */
 export function numbersOf(text: string): string[] {
   const isAmount = isAmountOf(text)
-  return [...new Set(ruleNumbers(text).filter((n) => !n.article).map((n) => n.written))].filter((w) => w.length <= RULE_TEST_LIMITS.limitChars && isAmount(w))
+  return [...new Set(ruleReadings(text).flatMap(ruleNumbers).filter((n) => !n.article).map((n) => n.written))].filter((w) => w.length <= RULE_TEST_LIMITS.limitChars && isAmount(w))
 }
 
 export const SIDE_KEYS: Readonly<Record<TestLimitSide, string>> = {

@@ -11,9 +11,9 @@
  * an ID (`REQ-CHK-029: …`). Other kinds of document have none. Pure and browser-safe.
  */
 
-import { parseFeatureRules } from './feature-rules.ts';
 import { parseBugfix, parseRequirements } from './grammar/spec/requirements.ts';
 import { isStableRequirementId, normalizeCriterionId } from './requirement-ids.ts';
+import { rulesWithValues } from './rule-values.ts';
 import { followSourceAnchors, wordOverlap, wordsOf, type SourceAnchor } from './source-anchors.ts';
 
 export interface RequirementItem {
@@ -71,7 +71,7 @@ export function requirementItemsOf(markdown: string, kind: string): RequirementI
   } else if (kind === 'bugfix') {
     for (const c of parseBugfix(markdown).criteria) if (!out.has(c.id)) out.set(c.id, { id: c.id, title: '', text: flat(c.text), criteria: [] });
   } else if (kind === 'feature') {
-    for (const r of parseFeatureRules(markdown)) if (r.ref && !out.has(r.ref)) out.set(r.ref, { id: r.ref, title: '', text: flat(r.text), criteria: [] });
+    for (const r of rulesWithValues(markdown)) if (r.ref && !out.has(r.ref)) out.set(r.ref, { id: r.ref, title: '', text: flat(r.text), criteria: [] });
   }
   return [...out.values()];
 }

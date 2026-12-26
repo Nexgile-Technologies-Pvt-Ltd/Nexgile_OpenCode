@@ -28,7 +28,8 @@
  */
 import type { Db, OrgTx, SpecRow } from '@nexgile/db'
 import { FEATURE_RULE_LIMITS, type CreateRuleChangeBody, type FeatureRuleChange, type FeatureRuleList, type FeatureRuleView, type RuleCertaintyCounts, type RuleSpec, type SPECS_FEATURE_RULE_ROUTES, type SpecRuleChange, type SpecRuleChangeList, type UpdateRuleChangeBody } from '@nexgile/platform-client'
-import { isTouchUp, matchFeatureRules, parseFeatureRules, ruleKey, ruleSimilarity, saysWording, specRuleState, wordingLanded, type FeatureRuleSection, type RuleChangeAction, type SpecRuleState } from '@nexgile/spec-model/feature-rules'
+import { isTouchUp, matchFeatureRules, ruleKey, ruleSimilarity, saysWording, specRuleState, wordingLanded, type FeatureRuleSection, type RuleChangeAction, type SpecRuleState } from '@nexgile/spec-model/feature-rules'
+import { rulesWithValues, ruleWords } from '@nexgile/spec-model/rule-values'
 import type { FinishItemStatus, FinishWorkflow } from '@nexgile/spec-model/features'
 import { isMarked } from '@nexgile/spec-model/rule-certainty'
 import { orgScope } from '../authz/authorize.ts'
@@ -47,7 +48,7 @@ import { offDocumentMaterialized, onDocumentMaterialized } from './collab/materi
 import { actorOf, documentResource, OWN_AUDIT, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
 import { ruleDecisions } from './open-points/behaviour-rows.ts'
 import { criterionWords, isCriterionOf } from './rule-change-rows.ts'
-import { certaintyOf, countsOf, keyOldEvidence, projectRuleCounts, RULE_CERTAINTY_FLAG, rulesOfFeature, uncertainRules, wordingKey, type Uncertain } from './rule-certainty.ts'
+import { certaintyOf, countsOf, keyOldEvidence, projectRuleCounts, rekeyRules, RULE_CERTAINTY_FLAG, rulesOfFeature, uncertainRules, wordingKey, type RekeyedRule, type Uncertain } from './rule-certainty.ts'
 import { retiredWith } from './retirement/store.ts'
 import { noteRuleIds } from './rule-ids.ts'
 import { getSpecRow, limitReached, type SpecsChangeActor, type SpecsContext } from './store.ts'
@@ -240,7 +241,7 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   if (!locked.behind && !opts.force) return doc
 
   const rows = await ruleRows(tx, documentId)
-  const parsed = parseFeatureRules(locked.markdown).map((r) => ({ ...r, text: clean(r.text, FEATURE_RULE_LIMITS.ruleChars), heading: r.heading ? clean(r.heading, 200) : null }))
+  const parsed = rulesWithValues(locked.markdown).map((r) => ({ ...r, text: clean(r.text, FEATURE_RULE_LIMITS.ruleChars), heading: r.heading ? clean(r.heading, 200) : null }))
   const links = rows.length > 0 ? await linksOfDocument(tx, documentId) : []
   const waiting = links.filter(isWaiting)
   const wording = waiting.length > 0 ? await wordingsOf(tx, waiting) : () => null
@@ -254,6 +255,9 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
   const writes = new Map<string, RuleWrite>()
   const landed = new Set<string>()
   const added: Array<{ id: string; text: string }> = []
+  const rekeyed: RekeyedRule[] = []
+  // a spec's criterion names a value, and says it on a line of its own
+  const says = (text: string, wording: string | null) => saysWording(text, wording) || saysWording(ruleWords(text), wording)
   const liveOf = (link: RuleLink) => ({ live_since: (link.finishedAt ?? at).toISOString(), live_spec_id: link.specId })
 
   parsed.forEach((line, position) => {
@@ -271,14 +275,17 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
       return
     }
     const next: RuleWrite = { ...writeOf(row), ...place, gone_at: null, retired_at: null, retired_reason: null, retired_spec_id: null, replaced_by: null }
-    const before = row.text
+    // a row from before a rule was kept with its values says the same as its line now
+    const isRekeyed = row.textKey === null && row.text !== line.text && ruleKey(row.text) === ruleKey(ruleWords(line.text))
+    if (isRekeyed) rekeyed.push({ id: row.id, old: wordingKey(row.text), key: place.text_key, text: line.text })
+    const before = isRekeyed ? line.text : row.text
     const candidates = waitingOf(row.id).filter((l) => l.action !== 'remove')
-    const lands = candidates.filter((l) => saysWording(line.text, wording(l)) || wordingLanded({ before, after: line.text, wording: wording(l) }))
+    const lands = candidates.filter((l) => says(line.text, wording(l)) || wordingLanded({ before, after: line.text, wording: wording(l) }))
     if (lands.length > 0) {
       // two finished specs on one rule: the one whose words these are, the other still waits
       const likeness = (l: RuleLink) => ruleSimilarity(line.text, wording(l) ?? '')
       const best = lands.reduce((a, b) => (likeness(b) > likeness(a) ? b : a))
-      for (const l of lands) if (l === best || saysWording(line.text, wording(l))) landed.add(l.id)
+      for (const l of lands) if (l === best || says(line.text, wording(l))) landed.add(l.id)
       Object.assign(next, liveOf(best))
     } else if (!isTouchUp(before, line.text)) {
       // new words by hand: since when they are live, nobody said
@@ -326,6 +333,7 @@ export async function syncFeatureRules(tx: OrgTx, documentId: string, at: Date, 
         live_since = excluded.live_since, live_spec_id = excluded.live_spec_id, gone_at = excluded.gone_at, retired_at = excluded.retired_at, retired_reason = excluded.retired_reason,
         retired_spec_id = excluded.retired_spec_id, replaced_by = excluded.replaced_by, text_key = excluded.text_key, updated_at = excluded.updated_at`
   }
+  if (rekeyed.length > 0) await rekeyRules(tx, doc.id, rekeyed)
   if (rows.length === 0 || rows.some((r) => r.goneAt === null && r.textKey === null)) await keyOldEvidence(tx, doc.id)
   if (landed.size > 0) {
     await tx.named('specs.feature_rules.landed')`

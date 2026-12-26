@@ -23,7 +23,7 @@
 import type { OrgTx } from '@nexgile/db'
 import { FEATURE_RULE_LIMITS, OPEN_POINT_LIMITS, openPointKey, TEST_BUG_LIMITS, type DecideOpenPointBody, type OpenPointBug, type OpenPointState, type RequirementSourceCode } from '@nexgile/platform-client'
 import { isExportedPlace } from '@nexgile/shared/codebase-index/exported-place'
-import { rightWords } from '../rule-checks/correction.ts'
+import { rightRule, rightWords } from '../rule-checks/correction.ts'
 import { ApiError } from '../../http/errors.ts'
 import { enforceText } from '../../knowledge/personal-data/texts.ts'
 import { addTestBugComment, createTestBug } from '../../testing/bugs.ts'
@@ -121,7 +121,7 @@ export async function decideRule(tx: OrgTx, env: RuleDecisionsEnv, actor: SpecsC
   let decision = cut(rule.text, L.decisionChars)
   let bugId = point.bugId
   if (body.outcome === 'fix') {
-    decision = rightWords(await enforceText(tx, body.right, L.decisionChars), rule.ref)
+    decision = cut(rightRule(await enforceText(tx, body.right, L.decisionChars), rule), L.decisionChars)
     if (!/[\p{L}\p{N}]/u.test(decision)) throw invalid('body.right', 'must say what is right')
     if (wordingKey(decision) === rule.textKey) throw invalid('body.right', 'says what the rule says already')
     lines.push({ event: 'fix', body: decision, reason })

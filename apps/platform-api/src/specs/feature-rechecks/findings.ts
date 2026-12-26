@@ -17,6 +17,7 @@ import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import type { RecheckCode, RecheckFinding } from '@nexgile/spec-model/feature-recheck'
 import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
 import { FEATURE_RULE_SECTIONS, featureRuleSectionOf, type FeatureRule, type FeatureRuleSection } from '@nexgile/spec-model/feature-rules'
+import { rewordedRule } from '@nexgile/spec-model/rule-values'
 import { isStableRequirementId } from '@nexgile/spec-model/requirement-ids'
 import { applyUrgentFixChanges } from '@nexgile/spec-model/urgent-fix'
 import { ApiError } from '../../http/errors.ts'
@@ -185,7 +186,7 @@ export async function writeFindings(env: FindingsEnv, input: FindingsInput): Pro
       ].join('\n'),
       SUGGESTION_LIMITS.noteChars,
     )
-    const kept: StoredFinding = { verdict: f.verdict, ref, before: f.verdict === 'new' ? null : mask(f.rule.text), after: f.verdict === 'gone' ? null : mask(f.text), why, suggestionId: null, asked: [], sources: f.verdict === 'changed' ? sourcesOf(rule) : [] }
+    const kept: StoredFinding = { verdict: f.verdict, ref, before: f.verdict === 'new' ? null : mask(f.rule.text), after: f.verdict === 'gone' ? null : mask(f.verdict === 'new' ? f.text : rewordedRule(f.rule.text, f.text)), why, suggestionId: null, asked: [], sources: f.verdict === 'changed' ? sourcesOf(rule) : [] }
     out.push(kept)
     if (document.approved || error !== null) continue
     const sources = sourceFor(i, ref)
@@ -261,7 +262,7 @@ const piecesOf = (tx: OrgTx, documentId: string) => tx.named('specs.feature_rech
     left join feature_code_commits c on c.org_id = s.org_id and c.document_id = s.document_id and c.repository_id = x.repository_id
   order by r.position, s.created_at, s.id`
 
-/** The first rules of a feature's text (`parseFeatureRules`, its rows read up to the text by the caller), by their line. */
+/** The first rules of a feature's text (`rulesWithValues`, its rows read up to the text by the caller), by their line. */
 export async function knownRules(tx: OrgTx, documentId: string, rules: readonly FeatureRule[]): Promise<Map<number, KnownRule>> {
   const rows = await tx.named('specs.feature_rechecks.rules')<{ id: string; ref: string | null; text: string }>`
     select id, ref, text from feature_rules where org_id = ${tx.orgId} and document_id = ${documentId} and gone_at is null order by position, id`

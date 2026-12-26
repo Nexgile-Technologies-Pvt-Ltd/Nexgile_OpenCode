@@ -549,6 +549,23 @@ describe('what is right instead', () => {
     expect(answered(await put(project, P.anna, bare.check.id, { answer: 'wrong', text: bare.check.rule.text, right: `REQ-BIL-002: ${bare.check.rule.text.toLowerCase()}` }))).toEqual([400, 'validation_failed'])
   })
 
+  test('SCP-10: of a rule that names a value changes its words only, and the rule keeps the value', async () => {
+    const project = await aProject()
+    const doc = await aFeature(project, `# Billing\n\n## Requirements\n\n- REQ-BIL-001: From {Pieces} pieces on, the ${SECRET} costs 5 percent less.\n  _Value: Pieces: 500; BANK: 250_\n`)
+    await sent(project, { areas: [to(doc, P.anna)] })
+    const rule = (percent: number, values = ' (Pieces: 500; BANK: 250)') => `From {Pieces} pieces on, the ${SECRET} costs ${percent} percent less.${values}`
+    expect((await mine(project, P.anna)).items[0]!.rule.text).toBe(rule(5))
+    const same = await put(project, P.anna, (await mine(project, P.anna)).items[0]!.id, { answer: 'wrong', text: rule(5), right: rule(5, '') })
+    expect(answered(same)).toEqual([400, 'validation_failed'])
+    const out = await sayOf(project, P.anna, 'REQ-BIL-001', { answer: 'wrong', right: rule(6, '') })
+    expect(out).toMatchObject({ notSuggested: null, check: { answer: { state: 'corrected', right: rule(6) } } })
+    const id = out.check.suggestion!.id
+    expect(await suggestion(id)).toMatchObject({ before: '5', after: '6' })
+    expect((await decide(id, 'accept')).status).toBe(200)
+    expect((await until(() => certainties(doc), (r) => r[0]!.state === 'confirmed')).map((r) => [r.text, r.state, r.by])).toEqual([[rule(6), 'confirmed', 'Anna Arndt']])
+    expect(await markdownOf(doc)).toContain('_Value: Pieces: 500; BANK: 250_')
+  })
+
   test('finds its line without an id, with the same words twice, under a sub-heading and in bold; the id never changes', async () => {
     const project = await aProject()
     const doc = await aFeature(project, `# Billing\n\n## Requirements\n\n- Same ${SECRET} words here.\n- **REQ-BIL-004**: The *big* ${SECRET} costs 10 euros.\n\n### Refunds\n\n- Same ${SECRET} words here.\n  - A ${SECRET} within a ${SECRET}.\n\nA paragraph of the ${SECRET} is a rule too.\n\n## Behaviour and rules\n\n1. First ${SECRET}.\n`)

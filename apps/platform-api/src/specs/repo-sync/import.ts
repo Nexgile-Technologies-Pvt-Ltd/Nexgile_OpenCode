@@ -83,12 +83,12 @@ import {
 } from '@nexgile/platform-client'
 import { documentMaxBytes } from '@nexgile/spec-editor'
 import { isContractName, MAX_CONTRACT_BYTES, MAX_CONTRACTS_PER_SPEC } from '@nexgile/spec-model/contracts/files'
-import { parseFeatureRules } from '@nexgile/spec-model/feature-rules'
 import { flowPhases, isPhaseApproved, parseWorkflowState, type SpecWorkflowState } from '@nexgile/spec-model/flows'
 import { SPEC_NAME_REGEX } from '@nexgile/spec-model/grammar'
 import { slugifySpecName } from '@nexgile/spec-model/spec-names'
 import { FEATURES_ROOT, featureTitleOf } from '@nexgile/spec-model/features'
 import { designFrontMatterOf, MAX_PROJECT_DOC_BYTES, starterProjectDoc } from '@nexgile/spec-model/project-docs'
+import { rulesWithValues } from '@nexgile/spec-model/rule-values'
 import { MAX_SKILL_BYTES, SKILL_FILE, SKILLS_ROOT, skillTitleOf } from '@nexgile/spec-model/skills'
 import { GLOSSARY_DOC_NAME, isExportedGlossary } from '@nexgile/spec-model/terms'
 import { ApiError } from '../../http/errors.ts'
@@ -864,7 +864,7 @@ async function featureSourcesTarget(tx: OrgTx, input: PreviewImport, listing: Li
     for (const [name, entries] of Object.entries(file.confirmed)) {
       const theirs = listing.features.get(name)
       const markdown = (theirs && texts.get(theirs.path)) ?? documents.find((d) => d.name === name)?.document.markdown
-      if (markdown) confirmations += await countImportable(tx, env.confirmations.keys, { id: ids.get(name) ?? null, name }, parseFeatureRules(markdown), entries)
+      if (markdown) confirmations += await countImportable(tx, env.confirmations.keys, { id: ids.get(name) ?? null, name }, rulesWithValues(markdown), entries)
     }
   }
   return { sources: plan.add.length + plan.found.length, confirmations }

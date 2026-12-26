@@ -15,11 +15,11 @@
  */
 
 import { englishRequirementHeading } from './ears-languages.ts';
-import { parseFeatureRules } from './feature-rules.ts';
 import { headingOf, specLines } from './grammar/spec/lines.ts';
 import { parseBugfix, parseRequirements } from './grammar/spec/requirements.ts';
 import { plainHeading } from './plain-heading.ts';
 import { normalizeCriterionId, parseStableRequirementId } from './requirement-ids.ts';
+import { rulesWithValues } from './rule-values.ts';
 
 export type SourceAnchorKind = 'criterion' | 'requirement' | 'heading';
 
@@ -109,7 +109,7 @@ export function sourceAnchorsOf(markdown: string, kind: string): SourceAnchor[] 
   } else if (kind === 'bugfix') {
     for (const c of parseBugfix(markdown).criteria) add({ id: c.id, kind: 'criterion', text: c.text, line: c.line, endLine: c.endLine });
   } else if (kind === 'feature') {
-    for (const r of parseFeatureRules(markdown)) {
+    for (const r of rulesWithValues(markdown)) {
       if (!r.ref) continue;
       requirementLines.add(r.line + 1);
       add({ id: r.ref, kind: 'requirement', text: r.text, line: r.line + 1, endLine: r.endLine });

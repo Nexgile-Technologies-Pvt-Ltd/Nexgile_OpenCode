@@ -16,6 +16,7 @@ import type { OrgTx } from '@nexgile/db'
 import { FEATURE_RULE_LIMITS, SUGGESTION_LIMITS, type ExpertStatementProblem } from '@nexgile/platform-client'
 import { redactSecretsInText } from '@nexgile/shared/utils/redaction'
 import { ruleIdsOf } from '@nexgile/spec-model/feature-rule-ids'
+import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { sourceAnchorsOf } from '@nexgile/spec-model/source-anchors'
 import { ApiError } from '../../http/errors.ts'
 import { findLiveProject } from '../authz.ts'
@@ -172,7 +173,9 @@ export async function followStatements(tx: OrgTx, env: Pick<ExpertInterviewsEnv,
   const rules = await checkableRules(tx, waiting[0]!.projectId, [documentId])
   let landed = 0
   for (const s of waiting) {
-    const same = rules.filter((r) => r.textKey === wordingKey(cutText(redactSecretsInText(s.text), FEATURE_RULE_LIMITS.ruleChars)))
+    const said = wordingKey(cutText(redactSecretsInText(s.text), FEATURE_RULE_LIMITS.ruleChars))
+    // an expert says the words of a rule, not what a value in them is for each variant
+    const same = rules.filter((r) => r.textKey === said || wordingKey(ruleWords(r.text)) === said)
     const rule = same.find((r) => r.id === s.ruleId) ?? same[0]
     const locked = rule && (await lockRule(tx, rule.id))
     if (!locked || locked.gone || locked.textKey !== rule.textKey) continue

@@ -12,6 +12,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FEATURE_RULE_LIMITS, type AnswerRuleCheckBody, type Member, type RuleCheck, type RuleCheckAnswer } from '@nexgile/platform-client'
+import { ruleWords } from '@nexgile/spec-model/rule-values'
 import { formatDate } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
@@ -43,8 +44,8 @@ const isProposed = (check: RuleCheck, body: AnswerRuleCheckBody): boolean => che
 export function draftOf(check: RuleCheck, back: Returned | null): Draft | null {
   const body = back?.body
   if (body && isProposed(check, body)) return null
-  if (body?.answer === 'wrong') return { ...EMPTY, form: 'wrong', right: body.right ?? check.rule.text, today: body.codeWrong === undefined ? 'unknown' : body.codeWrong ? 'rule' : 'right' }
-  if (body?.answer === 'not_mine') return { ...EMPTY, form: 'not_mine', right: check.rule.text, wanted: body.passTo ?? null }
+  if (body?.answer === 'wrong') return { ...EMPTY, form: 'wrong', right: ruleWords(body.right ?? check.rule.text), today: body.codeWrong === undefined ? 'unknown' : body.codeWrong ? 'rule' : 'right' }
+  if (body?.answer === 'not_mine') return { ...EMPTY, form: 'not_mine', right: ruleWords(check.rule.text), wanted: body.passTo ?? null }
   return null
 }
 
@@ -102,7 +103,7 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
     if (answer === 'right') onAnswer({ answer, text: rule.text })
     else if (answer === 'proposed') onAnswer({ answer: 'wrong', text: rule.text, ...(proposal?.text ? { right: proposal.text } : {}) })
     else if (answer === 'unknown') onAnswer({ answer })
-    else setDraft((d) => (d?.form === answer ? d : { ...EMPTY, form: answer, right: rule.text }))
+    else setDraft((d) => (d?.form === answer ? d : { ...EMPTY, form: answer, right: ruleWords(rule.text) }))
   }
   const latest = useRef(choose)
   latest.current = choose
@@ -186,7 +187,7 @@ export function RuleCard({ check, back, mayAnswer, keysOn, people, me, featureHr
         <p className="text-label-sm" data-rule-check-read-only="">{t('specs.ruleChecks.card.mayNot')}</p>
       ) : draft ? (
         draft.form === 'wrong' ? (
-          <WrongForm rule={rule.text} draft={draft} onDraft={setDraft} onCancel={close} onSend={(right, codeWrong) => onAnswer({ answer: 'wrong', text: rule.text, right, ...(codeWrong === undefined ? {} : { codeWrong }) })} />
+          <WrongForm rule={ruleWords(rule.text)} draft={draft} onDraft={setDraft} onCancel={close} onSend={(right, codeWrong) => onAnswer({ answer: 'wrong', text: rule.text, right, ...(codeWrong === undefined ? {} : { codeWrong }) })} />
         ) : (
           <WhoForm draft={draft} people={people} me={me} onDraft={setDraft} onCancel={close} onSend={(passTo) => onAnswer({ answer: 'not_mine', ...(passTo ? { passTo } : {}) })} />
         )

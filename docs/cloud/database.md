@@ -1586,6 +1586,8 @@ The base tables:
 - `0387_knowledge_search_ties.sql` (SRC-3, #1712) writes `knowledge_search_languages()` of 0333 anew, for a question that needs only one
   of its words: among passages with the same score, the one with the word that the fewest of them have comes first, and the oldest file
   after that. Every other question is asked with the same statement as before. Each of the two is planned once for a connection. Expand only.
+- `0388_rules_with_values.sql` (SCP-10, #1116) takes the key (`text_key`) from the rules of features that name a value for variants, so that
+  the platform reads these features again and keeps each such rule with its values. What was said of the rule stays with it. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

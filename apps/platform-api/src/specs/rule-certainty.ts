@@ -229,6 +229,31 @@ export async function projectRuleCounts(tx: OrgTx, projectId: string): Promise<{
   return { features: new Set(rows.map((r) => r.documentId)).size, counts }
 }
 
+/** A rule whose words are the same and whose key is another one, because its values are kept with it now. */
+export interface RekeyedRule {
+  id: string
+  old: string
+  key: string
+  text: string
+}
+
+/** What was said of the words of these rules is said of them still: their confirmations and checks, evidence, test cases and decisions. */
+export async function rekeyRules(tx: OrgTx, documentId: string, rules: readonly RekeyedRule[]): Promise<void> {
+  const of = tx.fragment`jsonb_to_recordset(${rules}::jsonb) as n(id uuid, old text, key text, text text)`
+  await tx.named('specs.rule_certainty.rekey_confirmed')`
+    update feature_rules r set confirmed_key = n.key, confirmed_text = n.text from ${of} where r.org_id = ${tx.orgId} and r.id = n.id and r.confirmed_key = n.old`
+  await tx.named('specs.rule_certainty.rekey_evidence')`
+    update requirement_sources s set wording_key = n.key from ${of} where s.org_id = ${tx.orgId} and s.document_id = ${documentId} and s.wording_key = n.old`
+  await tx.named('specs.rule_certainty.rekey_checks')`
+    update rule_checks c set wording_key = n.key, wording = n.text from ${of} where c.org_id = ${tx.orgId} and c.rule_id = n.id and c.wording_key = n.old`
+  await tx.named('specs.rule_certainty.rekey_tests')`
+    update test_case_rules l set rule_key = n.key from ${of} where l.org_id = ${tx.orgId} and l.rule_id = n.id and l.rule_key = n.old`
+  await tx.named('specs.rule_certainty.rekey_sightings')`
+    update rule_sightings s set rule_key = n.key from ${of} where s.org_id = ${tx.orgId} and s.rule_id = n.id and s.rule_key = n.old`
+  await tx.named('specs.rule_certainty.rekey_points')`
+    update open_points p set rule_key = n.key, rule_text = n.text from ${of} where p.org_id = ${tx.orgId} and p.rule_id = n.id and p.rule_key = n.old`
+}
+
 /**
  * Evidence that was named before the words were kept with it (before RUL-2) is of the words the rule has when they are
  * read first. A reader of the rules calls this once for a document whose rows had no key yet.

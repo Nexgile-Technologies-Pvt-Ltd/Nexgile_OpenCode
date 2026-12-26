@@ -1,6 +1,7 @@
 /** RPO-16: what a look reads of the features of some projects. */
 import type { OrgTx } from '@nexgile/db'
-import { featureRuleSectionOf, parseFeatureRules } from '@nexgile/spec-model/feature-rules'
+import { featureRuleSectionOf } from '@nexgile/spec-model/feature-rules'
+import { rulesWithValues } from '@nexgile/spec-model/rule-values'
 import type { ScoredFeature } from './score.ts'
 
 /** Pieces of code read for one feature. */
@@ -40,5 +41,5 @@ export async function featuresOf(tx: OrgTx, projectId: string): Promise<ReadFeat
       where x.org_id = ${tx.orgId} and x.project_id = ${projectId} and x.lines is not null and r.kind = 'code' and r.removed_at is null and r.activated_at is not null and r.anchor_gone_at is null
     ) read where nth <= ${PIECES}`
   const codeOf = Map.groupBy(pieces, (p) => p.documentId)
-  return documents.map(({ id, title, markdown }) => ({ id, title, overview: overviewOf(markdown), rules: parseFeatureRules(markdown).map((r) => r.text), code: (codeOf.get(id) ?? []).map((p) => p.lines) }))
+  return documents.map(({ id, title, markdown }) => ({ id, title, overview: overviewOf(markdown), rules: rulesWithValues(markdown).map((r) => r.text), code: (codeOf.get(id) ?? []).map((p) => p.lines) }))
 }

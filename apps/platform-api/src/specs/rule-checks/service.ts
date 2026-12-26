@@ -38,7 +38,7 @@ import type { OpenPointsEnv } from '../open-points/service.ts'
 import { checkableRules, RULE_CERTAINTY_FLAG, wordingKey, type CheckableRule } from '../rule-certainty.ts'
 import type { SpecsChangeActor } from '../store.ts'
 import { createWrittenSuggestion, decideSuggestion, getSuggestion, suggestionsEnv, withdrawSuggestion, type SuggestionsEnv } from '../suggestions.ts'
-import { correctRule, rightWords } from './correction.ts'
+import { correctRule, rightRule } from './correction.ts'
 import { notifySent } from './notify.ts'
 import { queueCounts, viewChecks } from './read.ts'
 import { raiseCodeWrong, raisesPoints, takeCodeWrongBack } from './code-wrong.ts'
@@ -251,7 +251,7 @@ export async function answerCheck(env: RuleChecksEnv, principal: Principal, acto
   )
   const { check, rule } = read
   const { proposal } = check
-  const right = body.answer === 'wrong' && body.right ? rightWords(body.right, rule.ref) : null
+  const right = body.answer === 'wrong' && body.right ? rightRule(body.right, rule) : null
   const rightKey = right ? wordingKey(right) : null
   if (rightKey !== null && rightKey === rule.textKey) throw invalid('body.right', 'says what the rule says already')
   const answer: NewAnswer = {

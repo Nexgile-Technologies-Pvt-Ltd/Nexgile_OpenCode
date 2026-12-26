@@ -12,6 +12,7 @@
  *
  * Pure and browser-safe.
  */
+import { ruleReadings } from './rule-limits.ts';
 
 export interface RuleLimit {
   /** The words of the rule it was read from: `100 EUR or more`. */
@@ -205,8 +206,14 @@ const COUNTED = new RegExp(
 const isAnswerCode = (number: string, before: string, after: string): boolean =>
   HTTP_CODES.has(number) && (REASON_AFTER.test(after) || (ANSWER_BEFORE.test(before) && (ANSWER_AFTER.test(after) || !COUNTED.test(after))));
 
-/** The limits a rule names, in its order, at most five. */
+/** The limits a rule names, in its order, at most five; of a value that differs between variants each one. */
 export function limitsOfRule(rule: string): RuleLimit[] {
+  const out = new Map<string, RuleLimit>();
+  for (const reading of ruleReadings(rule)) for (const l of limitsIn(reading)) if (!out.has(l.values[1])) out.set(l.values[1], l);
+  return [...out.values()].slice(0, MAX_LIMITS);
+}
+
+function limitsIn(rule: string): RuleLimit[] {
   const text = rule.replace(/\s+/g, ' ').trim();
   const numbers = numbersIn(text);
   const limits = numbers.filter((n) => n.isLimit);
@@ -217,7 +224,7 @@ export function limitsOfRule(rule: string): RuleLimit[] {
     const after = AFTER.exec(text.slice(n.to))?.[0] ?? MONEY_AFTER.exec(text.slice(n.to))?.[0] ?? (COUNTED.exec(text.slice(n.to))?.[0] ?? '');
     if (!out.has(values[1])) out.set(values[1], { words: `${before}${text.slice(n.from, n.to)}${after}`.trim(), values });
   }
-  return [...out.values()].slice(0, MAX_LIMITS);
+  return [...out.values()];
 }
 
 // ── the work item ───────────────────────────────────────────────────────────
