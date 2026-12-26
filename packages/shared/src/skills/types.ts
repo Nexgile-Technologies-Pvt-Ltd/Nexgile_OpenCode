@@ -13,14 +13,14 @@ export interface SkillMetadata {
   name: string;
   /** Brief description shown in skill list */
   description: string;
-  /** Optional file patterns that trigger this skill */
+  /** Older skills' name for file patterns. Read and shown nowhere: `paths` is what counts. */
   globs?: string[];
   /**
    * `paths` (SKL-06): globs of the files the skill applies to, relative to the folder. Such a
    * skill is left out of the agent's skill list until it works on a matching file.
    */
   paths?: string[];
-  /** Optional tools to always allow when skill is active */
+  /** Tools the skill would like to run without asking. Shown on its page only: a skill gives itself no permission. */
   alwaysAllow?: string[];
   /**
    * Optional icon - emoji or URL only.

@@ -15,8 +15,6 @@ import { sendPrompt, setUpFakeModel, startNewSession } from './support/chat'
 const SCREENSHOTS = process.env.COW05_SCREENSHOTS
 /** The chip menu's levels, in its order */
 const LEVELS = ['Manual', 'Edit automatically', 'Plan', 'Auto', 'Bypass permissions']
-/** The skill info page's table (Edit automatically adds nothing there) */
-const SKILL_TABLE_LEVELS = ['Plan', 'Manual', 'Auto', 'Bypass permissions']
 
 /** A level's row in the chip menu: its name, then its description on the next line */
 const levelOption = (window: Page, level: string) => window.getByRole('option', { name: new RegExp(`^${level}(?![a-z])`) })
@@ -115,7 +113,7 @@ test('the Permissions control names its levels the same on every screen', async 
   await expect(window.getByTestId('workspace-permission-defaults')).toHaveCount(0)
   await window.keyboard.press('Escape')
 
-  // The skill info page: a Permissions section naming the levels the same way
+  // The skill info page: a Permissions section
   const skillDir = join(workspaceRoot(profile.configDir), 'skills', 'release-notes')
   mkdirSync(skillDir, { recursive: true })
   writeFileSync(join(skillDir, 'SKILL.md'), '---\nname: Release notes\ndescription: Drafts release notes\nalwaysAllow: [Bash]\n---\nDraft the release notes.\n')
@@ -123,11 +121,10 @@ test('the Permissions control names its levels the same on every screen', async 
   // The skills folder is watched: the new skill shows up in the list
   await expect(window.getByText('Release notes').first()).toBeVisible({ timeout: 30_000 })
   await openLink(app, 'nexgilecode://skills/skill/release-notes')
-  const section = window.locator('section, div').filter({ has: window.getByText('How "Always Allowed Tools" interacts with permission levels:') }).last()
-  await expect(window.getByText('How "Always Allowed Tools" interacts with permission levels:')).toBeVisible({ timeout: 15_000 })
+  // It names the tools the skill would like to run without asking, and says that the chat's level decides
+  await expect(window.getByText('This skill asks for these tools without a prompt: Bash. A skill cannot give itself permission: the chat\'s permission level and your rules decide what runs without asking.', { exact: true })).toBeVisible({ timeout: 15_000 })
   await expect(window.getByText('Permissions', { exact: true }).first()).toBeVisible()
-  for (const level of SKILL_TABLE_LEVELS) await expect(section.getByRole('cell', { name: level, exact: true })).toBeVisible()
-  for (const old of ['Explore', 'Ask to Edit', 'Guarded', 'Execute']) await expect(section.getByRole('cell', { name: old, exact: true })).toHaveCount(0)
+  await expect(window.getByText('Auto-approved')).toHaveCount(0)
   await screenshot(window, 'skill-info')
 
   expect(pageErrors).toEqual([])

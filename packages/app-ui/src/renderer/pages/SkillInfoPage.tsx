@@ -9,7 +9,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { useEffect, useState, useCallback } from 'react'
-import { Check, X, Minus, FolderOpen } from 'lucide-react'
+import { FolderOpen } from 'lucide-react'
 import { toast } from 'sonner'
 import { SkillMenu } from '@/components/app-shell/SkillMenu'
 import { SkillAvatar } from '@/components/ui/skill-avatar'
@@ -24,7 +24,6 @@ import {
   Info_HeaderMenu,
 } from '@/components/info'
 import type { LoadedSkill } from '../../shared/types'
-import { PERMISSION_LEVEL_LABEL_KEYS } from '@/lib/permission-labels'
 import { SkillEditAction } from './skill-info/SkillEditAction'
 import { SkillPublishSection } from './skill-info/SkillPublishSection'
 
@@ -228,48 +227,13 @@ export default function SkillInfoPage({ skillSlug, workspaceId, workingDirectory
             </Info_Table>
           </Info_Section>
 
-          {/* Permissions (COW-05): the levels by the names the Permissions control uses */}
+          {/* A skill's file is written by anyone, the agent included, so its `alwaysAllow` gives no permission: said here,
+              where the list is shown */}
           {skill.metadata.alwaysAllow && skill.metadata.alwaysAllow.length > 0 && (
             <Info_Section title={t('skillInfo.permissionModes')}>
-              <div className="space-y-2 px-3.5 py-3">
-                <p className="text-label-sm text-tertiary">
-                  {t('skillInfo.permissionModesDesc')}
-                </p>
-                <div className="overflow-hidden rounded-md shadow-elev-0">
-                  <table className="w-full text-label">
-                    <tbody>
-                      <tr className="border-b border-subtle">
-                        <td className="w-[140px] px-3 py-2 font-medium text-secondary">{t(PERMISSION_LEVEL_LABEL_KEYS.safe)}</td>
-                        <td className="px-3 py-2 flex items-center gap-2">
-                          <X className="size-3.5 shrink-0 text-destructive" aria-hidden />
-                          <span className="text-foreground">{t('skillInfo.exploreDesc')}</span>
-                        </td>
-                      </tr>
-                      <tr className="border-b border-subtle">
-                        <td className="px-3 py-2 font-medium text-secondary">{t(PERMISSION_LEVEL_LABEL_KEYS.ask)}</td>
-                        <td className="px-3 py-2 flex items-center gap-2">
-                          <Check className="size-3.5 shrink-0 text-success" aria-hidden />
-                          <span className="text-foreground">{t('skillInfo.askToEditDesc')}</span>
-                        </td>
-                      </tr>
-                      <tr className="border-b border-subtle">
-                        <td className="px-3 py-2 font-medium text-secondary">{t(PERMISSION_LEVEL_LABEL_KEYS.guarded)}</td>
-                        <td className="px-3 py-2 flex items-center gap-2">
-                          <Minus className="size-3.5 shrink-0 text-tertiary" aria-hidden />
-                          <span className="text-foreground">{t('skillInfo.guardedDesc')}</span>
-                        </td>
-                      </tr>
-                      <tr>
-                        <td className="px-3 py-2 font-medium text-secondary">{t(PERMISSION_LEVEL_LABEL_KEYS['allow-all'])}</td>
-                        <td className="px-3 py-2 flex items-center gap-2">
-                          <Minus className="size-3.5 shrink-0 text-tertiary" aria-hidden />
-                          <span className="text-foreground">{t('skillInfo.autoDesc')}</span>
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <p className="px-3.5 py-3 text-label text-secondary [overflow-wrap:anywhere]">
+                {t('skillInfo.alwaysAllowNote', { tools: skill.metadata.alwaysAllow.join(', ') })}
+              </p>
             </Info_Section>
           )}
 
