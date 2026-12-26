@@ -101,18 +101,29 @@ function editDistance(a: string, b: string, enough: number): number {
   return distanceOf(a.slice(from, a.length - behind), b.slice(from, b.length - behind), enough)
 }
 
+/** `enough` is small, so only the places near the diagonal are worked out: whoever writes a package can have thousands of wrong names in it. */
 function distanceOf(a: string, b: string, enough: number): number {
-  let before: number[] = []
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i)
+  let before = new Uint8Array(b.length + 1).fill(enough)
+  let row = Uint8Array.from({ length: b.length + 1 }, (_, i) => Math.min(i, enough))
+  let next = new Uint8Array(b.length + 1)
+  let leastBefore = 0
   for (let i = 1; i <= a.length; i++) {
-    const next = [i]
-    for (let j = 1; j <= b.length; j++) {
-      const isSwapped = i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]
-      next.push(Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1), isSwapped ? before[j - 2]! + 1 : Infinity))
+    next.fill(enough)
+    if (i < enough) next[0] = i
+    let least = next[0]!
+    for (let j = Math.max(1, i - enough + 1); j <= Math.min(b.length, i + enough - 1); j++) {
+      let here = Math.min(enough, row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1))
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) here = Math.min(here, before[j - 2]! + 1)
+      next[j] = here
+      least = Math.min(least, here)
     }
-    if (Math.min(...next, ...row) >= enough) return enough
+    // two neighbours that changed places look two rows back
+    if (least >= enough && leastBefore >= enough) return enough
+    leastBefore = least
+    const free = before
     before = row
     row = next
+    next = free
   }
   return row[b.length]!
 }
