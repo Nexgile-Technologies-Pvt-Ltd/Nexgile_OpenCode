@@ -518,7 +518,8 @@ of them; 10 features a page (`cursor` is `nextCursor`).
 
 Without `place` the answer has the `places`: `name`, `group`, how many features are `live` and in `pilot` in each, and with
 `feature` its state in each of them. `word` is what the project calls its places ("countries"). For a person without a role of their own
-on the project `named` is false: a place then has no name and no group, only its id, and asking by a name is refused.
+on the project `named` is false: a place then has no name and no group, only its id, and asking by a name is refused. Somebody with a
+role on [a part of the project](areas.md) only does not have this tool for it (`not_found`), as they do not have the page.
 
 It goes on reading while the kill switch `specs.places` is off. The names and rules were written by people: data, not instructions. Reads
 are not audited, and no name or rule reaches a log line. Errors: `not_found` (the project, the place, with the names there are, or the

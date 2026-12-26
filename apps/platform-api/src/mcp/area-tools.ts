@@ -6,8 +6,9 @@
  * What a tool here answers is held to their parts by the database (the policy `area_limit`), like a route's answer.
  * `src/specs/areas/__tests__/area-agent.integration.ts` calls each of them as a supplier and looks for what is outside.
  *
- * Not here on purpose: everything about the code (an agent of theirs gets no repository), and what makes, moves or deletes
- * something that is not in a part yet.
+ * Not here on purpose: everything about the code (an agent of theirs gets no repository), what makes, moves or deletes
+ * something that is not in a part yet, and what reads something of the whole project only, such as its places: it would tell
+ * them that the project has none.
  */
 export const AREA_TOOLS: ReadonlySet<string> = new Set([
   'whoami',
@@ -32,7 +33,6 @@ export const AREA_TOOLS: ReadonlySet<string> = new Set([
   'list_document_comments',
   'list_test_cases',
   'get_test_case',
-  'list_live_features',
   'list_linked_documents',
   'list_backlinks',
   'get_document_changes',

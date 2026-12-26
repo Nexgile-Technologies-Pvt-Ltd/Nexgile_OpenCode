@@ -159,7 +159,6 @@ const across: Record<string, Record<string, unknown>> = {
   search_specs: { query: SECRET },
   search_knowledge: { project: KEY, query: SECRET },
   list_test_cases: { project: KEY },
-  list_live_features: { project: KEY },
   list_linked_documents: { project: KEY },
 }
 /** Of a part, but not to be asked with these rows (a picture, a wireframe, the web, a skill): what they read is a table with the policy, or nothing of the project. */
@@ -172,6 +171,8 @@ const closed: Record<string, Record<string, unknown>> = {
   list_terms: { project: KEY },
   list_quality_questions: { project: KEY, system: 'web_shop' },
   list_parity: { project: KEY },
+  // it said that the project has no places, whether it has some or not
+  list_live_features: { project: KEY },
   list_tracker_items: { project: KEY },
   list_repository_templates: { project: KEY },
   list_open_points: { project: KEY },
