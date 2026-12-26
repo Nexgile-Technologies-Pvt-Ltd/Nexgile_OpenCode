@@ -139,6 +139,17 @@ for (const start of [githubUnderTest, gitlabUnderTest, azureUnderTest, bitbucket
       expect((await read('README.md'))?.sha).toBe(gitBlobSha('# Shop\n'))
     })
 
+    test('RPO-10: what is at one path of a commit, where a host tells it', async () => {
+      if (!h.host.pathAt) return
+      const at = (path: string, commit = first) => h.host.pathAt!(h.ref, commit, path)
+      expect(await at(ODD)).toEqual({ path: ODD, mode: '100644', type: 'blob', sha: gitBlobSha('Ä\n'), size: 3 })
+      expect(await at('src/refunds')).toMatchObject({ path: 'src/refunds', mode: '040000', type: 'tree' })
+      expect(await at('vendor/lib')).toMatchObject({ mode: '160000', type: 'commit', sha: '1'.repeat(40) })
+      expect(await at('link.md')).toMatchObject({ mode: '120000', type: 'blob' })
+      for (const nothing of ['src/none.ts', 'src/refunds/none', 'none/at/all.ts']) expect(await at(nothing)).toBeNull()
+      expect(await at('README.md', NOWHERE)).toBeNull()
+    })
+
     test('RPO-14: the commits a commit came after, and the last one that two have in common', async () => {
       const { sha: made, name } = branch({ 'src/fix.ts': 'export const fix = 1\n' })
       const other = branch({ 'src/other.ts': 'export const other = 1\n' })

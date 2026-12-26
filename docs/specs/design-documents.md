@@ -388,8 +388,10 @@ built and cannot have one (409 `not_project_document`).
 - **The evidence of its rules** ([rule-evidence.md](rule-evidence.md)) stays at the lines it was found in: a push to the default
   branch changes nothing in it, and [What changed?](feature-rechecks.md) leaves the feature out. Evidence that names no commit is
   looked for in the release's code. A feature that is about the code of today again is followed from where it stood.
-- **Lists of files.** Of GitHub's repositories with more than 100,000 files and folders the list of a release's commit is cut, so a
-  link that it does not have stays `unchecked`. On GitLab, Azure DevOps and Bitbucket only the folders of the links are asked for.
+- **Lists of files.** GitHub cuts the list of a large repository's commit (at 100,000 files and folders or 7 MB, which 20,000 files
+  with long paths can reach). What the list does not have of a document's links is then asked for path by path, at most 200 of
+  them for a check; a link beyond these stays `unchecked`. On GitLab, Azure DevOps and Bitbucket only the folders of the links are
+  asked for.
 
 A release that is set, changed or taken away is in the activity and the audit log (`specs.document.release_changed`). Kill switch:
 `specs.code_releases` ([kill switches](../runbooks/kill-switches.md#specscode_releases)); while it is off nothing is asked of the

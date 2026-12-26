@@ -181,6 +181,11 @@ export interface GitHostClient {
    * `readTreePage`; null when it is no folder there.
    */
   readFolder?(repo: RepoRef, commitSha: string, path: string): Promise<GitTreeEntry[] | null>
+  /**
+   * What is at one path of a commit (a file, a link, a folder or a submodule), without the repository's tree, for a host
+   * whose one list of a large repository is cut (GitHub); null when nothing is there.
+   */
+  pathAt?(repo: RepoRef, commitSha: string, path: string): Promise<GitTreeEntry | null>
   /** RPO-2.1: a file's blob and size at a commit, for a tree entry whose blob is not known; null when it is not there. */
   blobAt?(repo: RepoRef, commitSha: string, path: string): Promise<{ sha: string; size: number | null } | null>
   /** `readBlob` that stops at `maxBytes` (null): for a host whose tree does not tell the size of a file. */
@@ -262,6 +267,21 @@ export function gitBlobSha(content: string | Uint8Array): string {
 
 const enc = encodeURIComponent
 const SHA = /^[0-9a-f]{40,64}$/
+/** A type of GitHub's `/contents/` as a tree's entry has it. */
+const ENTRY_OF: Record<string, Pick<GitTreeEntry, 'mode' | 'type'>> = {
+  file: { mode: '100644', type: 'blob' },
+  symlink: { mode: '120000', type: 'blob' },
+  submodule: { mode: '160000', type: 'commit' },
+  dir: { mode: '040000', type: 'tree' },
+}
+/** What `/contents/` answers for one path. */
+interface GitHubContents {
+  type?: unknown
+  sha?: unknown
+  size?: unknown
+  content?: unknown
+  encoding?: unknown
+}
 /** The commit ids among what a host answered. */
 export const commitIds = (values: readonly unknown[]): string[] => values.filter((v): v is string => typeof v === 'string' && SHA.test(v))
 
@@ -515,19 +535,32 @@ export class GitHubHostClient implements GitHostClient {
 
   async readFileAt(repo: RepoRef, commitSha: string, path: string, maxBytes: number): Promise<GitFileAt | null> {
     if (!SHA.test(commitSha)) throw new TypeError('readFileAt takes a commit id')
-    let f: { type?: unknown; sha?: unknown; size?: unknown; content?: unknown; encoding?: unknown }
-    try {
-      // the `object` type answers a folder as one object too, and a file of 1 to 100 MB with its size and no content
-      f = await this.call(repo, { endpoint: 'repos.contents', path: `/contents/${path.split('/').map(enc).join('/')}`, query: { ref: commitSha }, accept: 'application/vnd.github.object+json' })
-    } catch (err) {
-      if (err instanceof GitHubNotFoundError) return null
-      throw err
-    }
-    if (f.type !== 'file') return null
+    const f = await this.contentsAt(repo, commitSha, path)
+    if (f?.type !== 'file') return null
     if (typeof f.sha !== 'string' || !SHA.test(f.sha)) throw new GitHubRequestError('repos.contents', 200, 'the file has no blob', false)
     if (typeof f.size === 'number' && f.size > maxBytes) return { sha: f.sha, bytes: null }
     if (f.encoding === 'base64' && typeof f.content === 'string') return { sha: f.sha, bytes: Uint8Array.from(Buffer.from(f.content.replace(/\s+/g, ''), 'base64')) }
     return { sha: f.sha, bytes: await this.readBlob(repo, f.sha) }
+  }
+
+  async pathAt(repo: RepoRef, commitSha: string, path: string): Promise<GitTreeEntry | null> {
+    if (!SHA.test(commitSha)) throw new TypeError('pathAt takes a commit id')
+    const c = await this.contentsAt(repo, commitSha, path)
+    if (!c) return null
+    const kind = ENTRY_OF[String(c.type)]
+    if (!kind || typeof c.sha !== 'string' || !SHA.test(c.sha)) throw new GitHubRequestError('repos.contents', 200, 'the path has no type or no id', false)
+    return { path, ...kind, sha: c.sha, ...(kind.type === 'blob' && typeof c.size === 'number' ? { size: c.size } : {}) }
+  }
+
+  /** What `/contents/` has at a path of a commit; null when nothing is there. */
+  private async contentsAt(repo: RepoRef, commitSha: string, path: string): Promise<GitHubContents | null> {
+    try {
+      // the `object` type answers a folder as one object too, and a file of 1 to 100 MB with its size and no content
+      return await this.call(repo, { endpoint: 'repos.contents', path: `/contents/${path.split('/').map(enc).join('/')}`, query: { ref: commitSha }, accept: 'application/vnd.github.object+json' })
+    } catch (err) {
+      if (err instanceof GitHubNotFoundError) return null
+      throw err
+    }
   }
 
   async textOfCommit(repo: RepoRef, commitSha: string): Promise<GitCommitText | null> {

@@ -55,6 +55,8 @@ export interface SubmodulesOptions {
 const AT_ONCE = 8
 /** Folders of a submodule that are listed for links, where the host lists a tree in pages (GitLab). */
 const FOLDERS_LISTED = 100
+/** Paths that are asked for one by one, where the host's one list of a large repository is cut (GitHub). */
+const PATHS_ASKED = 200
 
 const refOf = (orgId: string, repo: ConnectedRepository): RepoRef => ({ orgId, repositoryId: repo.id, owner: repo.owner, name: repo.name })
 const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')))
@@ -203,17 +205,47 @@ async function foldersOf(host: GitHostClient, ref: RepoRef, commitSha: string, p
 /**
  * The files of a repository at a commit that is not its default branch's (a submodule's pinned one, a release's: RPO-10):
  * the whole list where the host gives it in one call (kept like the others), else those of the folders that `paths` are
- * in, which is no list of the repository and is not kept.
+ * in, which is no list of the repository and is not kept. A list that GitHub cut is kept as it is, and what it does not
+ * have of `paths` is asked for.
  */
 export async function treeAt(trees: TreeCache, host: GitHostClient, ref: RepoRef, at: { commitSha: string; treeSha: string }, paths: readonly string[]): Promise<RepositoryTree> {
   const known = trees.tree(ref.repositoryId, at.commitSha)
   // a list that was cut says less than the folders that are asked for
-  if (known && !(known.truncated && host.readFolder)) return known
+  if (known && !(known.truncated && host.readFolder)) return withAsked(host, ref, known, paths)
   if (host.readFolder) return treeOf(ref.repositoryId, at.commitSha, { entries: await foldersOf(host, ref, at.commitSha, paths), truncated: new Set(paths.map(parentOf)).size > FOLDERS_LISTED })
   const tree = treeOf(ref.repositoryId, at.commitSha, await host.readTreeListing(ref, at.treeSha))
   trees.putTree(tree)
-  return tree
+  return withAsked(host, ref, tree, paths)
 }
+
+const depthOf = (path: string): number => path.split('/').length
+
+/**
+ * `tree`, when it was cut, with what the host has at those of `paths` that it does not list: the deepest first, because one that is there says
+ * that its folders are. It is whole for these paths then, unless there are more than `PATHS_ASKED`.
+ */
+async function withAsked(host: GitHostClient, ref: RepoRef, tree: RepositoryTree, paths: readonly string[]): Promise<RepositoryTree> {
+  if (!tree.truncated || !host.pathAt) return tree
+  const listed = (of: RepositoryTree, path: string) => of.files.has(path) || of.folders.has(path)
+  const absent = [...new Set(paths)].filter((p) => !listed(tree, p)).sort((a, b) => depthOf(b) - depthOf(a))
+  if (absent.length === 0) return tree
+  const found: GitTreeEntry[] = []
+  let there = treeOf(tree.repositoryId, tree.commitSha, { entries: [], truncated: false })
+  let asked = 0
+  for (let i = 0; i < absent.length && asked < PATHS_ASKED; ) {
+    // one depth at a time: what was found there is known before its folders are asked for
+    const depth = depthOf(absent[i]!)
+    const next: string[] = []
+    for (; i < absent.length && next.length < AT_ONCE && depthOf(absent[i]!) === depth; i++) if (!listed(there, absent[i]!)) next.push(absent[i]!)
+    asked += next.length
+    for (const entry of await Promise.all(next.map((path) => host.pathAt!(ref, tree.commitSha, path)))) if (entry) found.push(entry)
+    there = treeOf(tree.repositoryId, tree.commitSha, { entries: found, truncated: false })
+    if (asked >= PATHS_ASKED && i < absent.length) return { ...merged(tree, there), truncated: true }
+  }
+  return { ...merged(tree, there), truncated: false }
+}
+
+const merged = (a: RepositoryTree, b: RepositoryTree): RepositoryTree => ({ ...a, files: new Map([...a.files, ...b.files]), folders: new Set([...a.folders, ...b.folders]) })
 
 /** `paths` and the folders above each, the paths first: what `treeAt` needs to know whether a folder on the way is a submodule. */
 export function withFoldersAbove(paths: readonly string[]): string[] {

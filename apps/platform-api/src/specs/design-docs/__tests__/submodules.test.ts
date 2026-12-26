@@ -34,6 +34,22 @@ class PagedHost extends InMemoryGitHostClient {
   }
 }
 
+/** GitHub's way with a large repository: its one list stops after `most` entries, and one path can be asked for. */
+class CutHost extends InMemoryGitHostClient {
+  most = 1
+  readonly asked: string[] = []
+  override async readTreeListing(repo: RepoRef, treeSha: string) {
+    const { entries } = await super.readTreeListing(repo, treeSha)
+    return { entries: entries.slice(0, this.most), truncated: true }
+  }
+  async pathAt(_repo: RepoRef, commitSha: string, path: string): Promise<GitTreeEntry | null> {
+    this.asked.push(path)
+    const tree = this.trees.get(this.commits.get(commitSha)!.treeSha)!
+    if (tree.has(path)) return { ...tree.get(path)! }
+    return [...tree.keys()].some((p) => p.startsWith(`${path}/`)) ? { path, mode: '040000', type: 'tree', sha: 'f'.repeat(40) } : null
+  }
+}
+
 const module = (sha: string) => ({ mode: '160000', type: 'commit' as const, sha })
 const gitmodules = (entries: Record<string, string | null>) =>
   Object.entries(entries).map(([path, url], i) => `[submodule "m${i}"]\n\tpath = ${path}\n${url === null ? '' : `\turl = ${url}\n`}`).join('')
@@ -46,11 +62,11 @@ class World {
   on = true
   unread = new Set<string>()
 
-  constructor(readonly paged = false) {}
+  constructor(readonly paged: boolean | 'cut' = false) {}
 
   /** A connected repository with its files on the default branch; returns the commit. */
   connect(fullName: string, files: Record<string, string | ReturnType<typeof module>>, cloneUrl = `https://github.com/${fullName}.git`): string {
-    const host = new (this.paged ? PagedHost : InMemoryGitHostClient)('main', {})
+    const host = new (this.paged === 'cut' ? CutHost : this.paged ? PagedHost : InMemoryGitHostClient)('main', {})
     const commit = host.push('main', files)
     const n = this.repositories.length + 1
     const [owner, name] = [fullName.slice(0, fullName.lastIndexOf('/')), fullName.slice(fullName.lastIndexOf('/') + 1)]
@@ -357,5 +373,34 @@ describe('links at the commit that a release names', () => {
     const links: CheckedLink[] = ['src/a.ts', 'z/b.ts', 'z/c.ts'].map((p) => ({ href: p, targetPath: p, lineFrom: null, lineTo: null }))
     const out = await checkLinksAgainst({ trees: w.trees }, host, { orgId: ORG, repositoryId: parent.id, owner: parent.owner, name: parent.name }, parent, links, undefined, { type: 'tag', name: 'v5' })
     expect(links.map((l) => out.statuses.get(l.href))).toEqual(['ok', 'ok', 'missing'])
+  })
+
+  test('a large repository whose one list GitHub cuts: a path that the list does not have is asked for, so that a file that is gone is said to be missing', async () => {
+    const w = new World('cut')
+    const util = w.connect('acme/util', { 'src/log.ts': 'log\n' })
+    const sha = w.connect('acme/shop', { '.gitmodules': gitmodules({ 'z/util': '../util' }), 'src/a.ts': 'a\n', 'z/deep/b.ts': '1\n2\n', 'z/deep/c.ts': 'c\n', 'z/util': module(util) })
+    const [parent, host] = [w.repo('acme/shop'), w.hosts.get('acme/shop') as CutHost]
+    host.most = 2
+    host.tags.set('v5', sha)
+    const ref = { orgId: ORG, repositoryId: parent.id, owner: parent.owner, name: parent.name }
+    const check = async (paths: Array<[string, number?]>) => {
+      host.asked.length = 0
+      const links: CheckedLink[] = paths.map(([p, line]) => ({ href: `${p}${line ? `#L${line}` : ''}`, targetPath: p, lineFrom: line ?? null, lineTo: null }))
+      const out = await checkLinksAgainst({ trees: w.trees }, host, ref, parent, links, { env: w.env, repositories: w.repositories, readable: w.readable }, { type: 'tag', name: 'v5' })
+      return links.map((l) => out.statuses.get(l.href))
+    }
+    expect(await check([['src/a.ts'], ['z/deep/b.ts'], ['z/deep/b.ts', 2], ['z/deep/b.ts', 3], ['z/deep'], ['z/deep/gone.ts'], ['gone/at/all.ts'], ['z/util/src/log.ts']]))
+      .toEqual(['ok', 'ok', 'ok', 'missing', 'ok', 'missing', 'missing', 'ok'])
+    // what one that is there tells is not asked for: its folders
+    expect(host.asked).not.toContain('z/deep')
+    expect(host.asked).not.toContain('src/a.ts')
+    expect(await check([['src/a.ts']])).toEqual(['ok'])
+    expect(host.asked).toEqual([])
+    // more than 200 paths are not asked for: what was not looked at is not said to be gone
+    const many = await check(Array.from({ length: 300 }, (_, i): [string] => [`none/${i}.ts`]))
+    expect(new Set(many)).toEqual(new Set(['unchecked']))
+    expect(host.asked.length).toBe(200)
+    // the cut list itself was asked for once
+    expect(host.count('readTreeListing')).toBe(1)
   })
 })
