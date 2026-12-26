@@ -68,6 +68,18 @@ export function withPlaceholders(action: WebhookAction, env: Record<string, stri
   return filled;
 }
 
+let lastTime = 0;
+
+/**
+ * The time of now, and never the same twice: Retry finds a run by its automation and its time, and two webhooks of
+ * one automation often fail in the same millisecond. A clock that was set back is followed.
+ */
+function timeOfItsOwn(): number {
+  const now = Date.now();
+  lastTime = now <= lastTime && lastTime - now < 1000 ? lastTime + 1 : now;
+  return lastTime;
+}
+
 /**
  * Create a webhook history entry for appending to the history JSONL file.
  */
@@ -86,7 +98,7 @@ export function createWebhookHistoryEntry(opts: {
 }): Record<string, unknown> {
   return {
     id: opts.matcherId,
-    ts: Date.now(),
+    ts: timeOfItsOwn(),
     ok: opts.ok,
     ...(!opts.ok && opts.replay ? { replay: opts.replay } : {}),
     webhook: {

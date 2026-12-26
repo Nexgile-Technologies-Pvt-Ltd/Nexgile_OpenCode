@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'bun:test'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, setSystemTime } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -97,7 +97,10 @@ describe('a webhook sent again', () => {
   }
 
   it('Retry sends the one webhook that failed, with what the event said and the secret of now', async () => {
+    // both webhooks fail in the same millisecond, as two of one automation often do
+    setSystemTime(new Date())
     const runs = await fireAndFail()
+    setSystemTime()
     expect(runs.map(run => run.ok)).toEqual([false, false])
     const second = runs.find(run => run.webhook.url.endsWith('/second'))!
     received = []

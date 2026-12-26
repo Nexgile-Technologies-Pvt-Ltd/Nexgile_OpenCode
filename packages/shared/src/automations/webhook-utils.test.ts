@@ -2,8 +2,8 @@
  * Tests for webhook utility functions (expandWebhookAction, etc.)
  */
 
-import { describe, it, expect, afterEach } from 'bun:test';
-import { expandWebhookAction, executeWebhookRequest } from './webhook-utils.ts';
+import { describe, it, expect, afterEach, setSystemTime } from 'bun:test';
+import { createWebhookHistoryEntry, expandWebhookAction, executeWebhookRequest } from './webhook-utils.ts';
 import type { WebhookAction } from './types.ts';
 
 const env = {
@@ -125,5 +125,28 @@ describe('variable values', () => {
 
     expect(result.success).toBe(true);
     expect(JSON.parse(sentBody!)).toEqual(expectedBody);
+  });
+});
+
+describe('createWebhookHistoryEntry', () => {
+  const timeOfNext = () => createWebhookHistoryEntry({ matcherId: 'pager1', ok: false, url: 'https://example.test/', statusCode: 503, durationMs: 1 }).ts as number;
+  afterEach(() => { setSystemTime(); });
+
+  it('gives runs that end in the same millisecond a time each, because Retry finds a run by its time', () => {
+    const now = Date.now() + 60_000;
+    setSystemTime(now);
+    expect([timeOfNext(), timeOfNext(), timeOfNext()]).toEqual([now, now + 1, now + 2]);
+    setSystemTime(now + 1);
+    expect(timeOfNext()).toBe(now + 3);
+    setSystemTime(now + 50);
+    expect(timeOfNext()).toBe(now + 50);
+  });
+
+  it('follows a clock that was set back', () => {
+    const now = Date.now() + 120_000;
+    setSystemTime(now);
+    timeOfNext();
+    setSystemTime(now - 3_600_000);
+    expect(timeOfNext()).toBe(now - 3_600_000);
   });
 });
