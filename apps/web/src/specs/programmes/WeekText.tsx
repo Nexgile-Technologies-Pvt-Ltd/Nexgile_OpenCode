@@ -2,6 +2,7 @@
 import { Fragment, type ReactNode } from 'react'
 import { ShellLink } from '../components/parts'
 import type { AnswerInline, AnswerList } from '../agent/chat/answer'
+import { ListItem } from '../comments/markdown'
 import { innerHref, weekBlocks } from './week-markdown'
 
 const LINK = 'text-accent underline underline-offset-2'
@@ -46,10 +47,9 @@ function List({ list, base }: { list: AnswerList; base: string }) {
   return (
     <Tag className={`${list.ordered ? 'list-decimal' : 'list-disc'} flex flex-col gap-1 pl-5`}>
       {list.items.map((item, i) => (
-        <li key={i}>
-          <Inline parts={item.content} base={base} />
+        <ListItem key={i} box={item.box} ordered={list.ordered} words={<Inline parts={item.content} base={base} />}>
           {item.list && <List list={item.list} base={base} />}
-        </li>
+        </ListItem>
       ))}
     </Tag>
   )

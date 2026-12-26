@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { ShellLink } from '../../components/parts'
+import { ListItem } from '../../comments/markdown'
 import { previewOf } from '../../design-docs/mermaid-preview'
 import { answerBlocks, citationHref, citationLabel, type AnswerInline, type AnswerList, type ChatPlace } from './answer'
 
@@ -192,10 +193,9 @@ function ListBlock({ list, depth, ...shared }: { list: AnswerList; depth: number
   return (
     <Tag className={`${marker} pl-4`} data-answer-list-depth={depth}>
       {list.items.map((item, j) => (
-        <li key={j}>
-          <Inline parts={item.content} {...shared} />
+        <ListItem key={j} box={item.box} ordered={list.ordered} words={<Inline parts={item.content} {...shared} />}>
           {item.list && <ListBlock list={item.list} depth={depth + 1} {...shared} />}
-        </li>
+        </ListItem>
       ))}
     </Tag>
   )

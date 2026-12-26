@@ -2,7 +2,7 @@
  * A comment body as React elements (SPC-05 step 6). The body is Markdown, read with a small reader of its own and
  * drawn as elements, never as HTML: raw HTML (`<script>`, `<img onerror=…>`) shows as the text it is.
  *
- * What it reads: paragraphs and line breaks, `#` headings, `>` quotes, `-` and `1.` lists, a backslash that takes a sign as it is (`\\<`),
+ * What it reads: paragraphs and line breaks, `#` headings, `>` quotes, `-` and `1.` lists, an item's box (`- [ ]`, `- [x]`), a backslash that takes a sign as it is (`\\<`),
  * fenced code blocks, `` `code` `` (in the words of a link too), `**bold**`, `*italic*`, links `[text](href)` (a link only when SPC-15's `isSafeHref` allows its target: otherwise the text
  * alone), images `![alt](src)` (never drawn: their alt text, as attachments are SPC-17's) and mentions
  * `@[Name](user:<id>)` (the name, marked as a mention).
@@ -21,7 +21,10 @@ export type CommentInline =
   | { type: 'mention'; name: string; userId: string }
   | { type: 'break' }
 
-export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { type: 'heading'; level: number; content: CommentInline[] } | { type: 'quote'; blocks: CommentBlock[] } | { type: 'list'; ordered: boolean; items: CommentInline[][] } | { type: 'code'; text: string }
+/** The box in front of an item (`- [x] a step`): whether it is ticked; null for an item without one. */
+export type ItemBox = boolean | null
+
+export type CommentBlock = { type: 'paragraph'; content: CommentInline[] } | { type: 'heading'; level: number; content: CommentInline[] } | { type: 'quote'; blocks: CommentBlock[] } | { type: 'list'; ordered: boolean; items: CommentInline[][]; /** Each item's box, when one has a box. */ boxes?: ItemBox[] } | { type: 'code'; text: string }
 
 // a link's target may hold one level of parentheses (`javascript:alert(1)` is read whole, then refused); bold may hold italics
 // (`**Section 5 (*Shops*)**`) and italics bold; a star with a space behind it is a star (`5 * 3 * 2`)
@@ -68,6 +71,14 @@ const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/
 const BULLET = /^\s{0,3}[-*+]\s+(.*)$/
 const NUMBERED = /^\s{0,3}\d{1,9}[.)]\s+(.*)$/
 const QUOTED = /^\s{0,3}>\s?(.*)$/
+const BOXED = /^\[([ xX])\]\s+(.*)$/
+
+/** An item's box and its words. */
+export function boxOf(item: string): { box: ItemBox; words: string } {
+  const m = BOXED.exec(item)
+  return m ? { box: m[1] !== ' ', words: m[2]! } : { box: null, words: item }
+}
+
 /** A quote in a quote in a quote; the signs of a deeper one are text. */
 const MAX_QUOTES = 3
 
@@ -110,14 +121,17 @@ export function parseCommentMarkdown(body: string, quotes = 0): CommentBlock[] {
       flush()
       const ordered = numbered !== null
       const items: CommentInline[][] = []
+      const boxes: ItemBox[] = []
       let j = i
       while (j < lines.length) {
         const m = (ordered ? NUMBERED : BULLET).exec(lines[j]!)
         if (!m) break
-        items.push(parseCommentInline(m[1]!))
+        const { box, words } = boxOf(m[1]!)
+        items.push(parseCommentInline(words))
+        boxes.push(box)
         j++
       }
-      blocks.push({ type: 'list', ordered, items })
+      blocks.push({ type: 'list', ordered, items, ...(boxes.some((box) => box !== null) ? { boxes } : {}) })
       i = j - 1
       continue
     }
@@ -176,6 +190,29 @@ function Inline({ parts, mentionLabel, mayFollow }: { parts: CommentInline[]; me
   })
 }
 
+/**
+ * An item of a list, its words behind its box when it has one (the box takes the place of the dot, not of a number). The
+ * box says what the text says and takes no click: the text is changed where it is written.
+ */
+export function ListItem({ box, ordered, words, children }: { box: ItemBox; ordered: boolean; words: ReactNode; children?: ReactNode }) {
+  if (box === null)
+    return (
+      <li>
+        {words}
+        {children}
+      </li>
+    )
+  return (
+    <li className={ordered ? undefined : '-ml-4 list-none'}>
+      <label>
+        <input type="checkbox" checked={box} disabled className="mr-1.5 align-middle" />
+        {words}
+      </label>
+      {children}
+    </li>
+  )
+}
+
 type DrawnLinks = { mentionLabel: (name: string) => string; mayFollow?: (href: string) => boolean }
 
 function Blocks({ blocks, ...links }: { blocks: CommentBlock[] } & DrawnLinks): ReactNode {
@@ -210,9 +247,7 @@ function Blocks({ blocks, ...links }: { blocks: CommentBlock[] } & DrawnLinks): 
         return (
           <Tag key={i} className={`${b.ordered ? 'list-decimal' : 'list-disc'} pl-4`}>
             {b.items.map((item, j) => (
-              <li key={j}>
-                <Inline parts={item} {...links} />
-              </li>
+              <ListItem key={j} box={b.boxes?.[j] ?? null} ordered={b.ordered} words={<Inline parts={item} {...links} />} />
             ))}
           </Tag>
         )

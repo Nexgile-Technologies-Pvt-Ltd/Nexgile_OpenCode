@@ -18,7 +18,7 @@ import { isSafeHref } from '@nexgile/spec-editor'
 import type { AgentChatCitation } from '@nexgile/platform-client'
 import { citedLinksAsCitations, codeReferencesAsCitations } from '@nexgile/spec-model/code-reference'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { emphasisOf, parseCommentInline, type CommentInline } from '../../comments/markdown'
+import { boxOf, emphasisOf, parseCommentInline, type CommentInline, type ItemBox } from '../../comments/markdown'
 import { knowledgeFilePath, ownDocPath, specPartPath, workItemPath } from '../../paths'
 
 export type AnswerInline = CommentInline | { type: 'citation'; index: number }
@@ -31,6 +31,7 @@ export interface AnswerList {
 }
 export interface AnswerListItem {
   content: AnswerInline[]
+  box: ItemBox
   list: AnswerList | null
 }
 
@@ -116,7 +117,8 @@ function listFrom(lines: readonly string[], start: number): { list: AnswerList; 
       level = { indent, list: last.list }
       stack.push(level)
     } else if (stack.length === 1 && ordered !== root.ordered) break
-    level.list.items.push({ content: inline(m[3]!), list: null })
+    const { box, words } = boxOf(m[3]!)
+    level.list.items.push({ content: inline(words), box, list: null })
   }
   return { list: root, next: i }
 }

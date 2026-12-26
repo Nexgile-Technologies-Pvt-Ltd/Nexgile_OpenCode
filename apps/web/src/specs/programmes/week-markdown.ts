@@ -43,7 +43,7 @@ const inline = (parts: readonly AnswerInline[]): AnswerInline[] =>
     }
   })
 
-const list = (l: AnswerList): AnswerList => ({ ...l, items: l.items.map(i => ({ content: inline(i.content), list: i.list && list(i.list) })) })
+const list = (l: AnswerList): AnswerList => ({ ...l, items: l.items.map(i => ({ ...i, content: inline(i.content), list: i.list && list(i.list) })) })
 
 function block(b: AnswerBlock): WeekBlock {
   if (b.type === 'list') return list(b)

@@ -116,6 +116,19 @@ describe('comment bodies are safe Markdown', () => {
     expect(markup).toContain('#12 is no heading')
   })
 
+  test("an item's box is drawn, not shown as signs: the description of a test case has them", () => {
+    const html = body('- [ ] with **one** address\n- [x] with none\n- and a dot\n- [x](https://x.test/r)\n\n1. [X] first')
+    expect(html).toMatch(/<li class="-ml-4 list-none"><label><input[^>]*type="checkbox"[^>]*\/><span>with <\/span><strong>one<\/strong><span> address<\/span><\/label><\/li>/)
+    expect([...html.matchAll(/<input[^>]*>/g)].map(([input]) => /checked/.test(input))).toEqual([false, true, true])
+    expect(html).not.toMatch(/<input(?![^>]*disabled)/)
+    expect(html).toContain('<li><span>and a dot</span></li>')
+    // a link whose word is an x, and a number stays beside its box
+    expect(html).toContain('<li><a href="https://x.test/r"')
+    expect(html).toMatch(/<ol[^>]*><li><label>/)
+    expect(textOf(html)).not.toMatch(/\[[ xX]\]/)
+    expect(body('[ ] in a line')).toContain('[ ] in a line')
+  })
+
   test('quotes and code in the words of a link, as the text of a bug and of a work item has them', () => {
     const html = body(['Before', '## What is right ##', '> The last **account** too.', '> - one', '>', '> <b>two</b>', 'After', '- [`app/a.cbl`, lines 3 to 5](https://git.example/a)', '#5 is no heading, and 5 > 3'].join('\n'))
     expect(html).toContain('aria-level="5"><span>What is right</span></p>')

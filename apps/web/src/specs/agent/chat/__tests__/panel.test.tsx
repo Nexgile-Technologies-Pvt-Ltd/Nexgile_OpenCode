@@ -566,6 +566,9 @@ describe('the chat', () => {
     expect(textOf(view(empty, { layout: 'split' }))).toContain(en('specs.agent.chat.noChats'))
     expect(view({ problem: { key: 'specs.agent.chat.errors.featureDisabled' } })).toContain('data-chat-problem="specs.agent.chat.errors.featureDisabled"')
     expect(textOf(view({ opening: true }))).toContain(en('specs.agent.chat.loading'))
+    // an area's chat is not in the list: its title is unknown while it opens, which is not to be without one
+    expect(textOf(view({ opening: true, chats: [], messages: [] }))).not.toContain(en('specs.agent.chat.untitled'))
+    expect(textOf(view({ chats: [{ ...chat, title: '' }] }))).toContain(en('specs.agent.chat.untitled'))
   })
 })
 

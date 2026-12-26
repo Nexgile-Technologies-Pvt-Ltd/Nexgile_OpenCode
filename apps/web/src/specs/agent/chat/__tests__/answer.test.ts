@@ -122,6 +122,14 @@ describe('the Markdown of an answer', () => {
     const html = render(createElement(AnswerMarkdown, { text: '- **Checkout**\n  - **Card payments**\n    - **Saved cards**', citations: [], place }))
     expect(html).toContain('<li><strong>Checkout</strong><ul class="list-[circle] pl-4" data-answer-list-depth="2"><li><strong>Card payments</strong><ul class="list-disc pl-4" data-answer-list-depth="3"><li><strong>Saved cards</strong></li></ul></li></ul></li>')
   })
+
+  test("an item's box is drawn, not shown as signs, with the list under it", () => {
+    const [list] = answerBlocks('- [x] 1. Set up\n  - [ ] 1.1 The schema\n- Ship')
+    expect((list as AnswerList).items.map((item) => [item.box, item.list?.items[0]?.box])).toEqual([[true, false], [null, undefined]])
+    const html = render(createElement(AnswerMarkdown, { text: '- [x] 1. Set up\n  - [ ] 1.1 The schema\n- Ship', citations: [], place }))
+    expect(html).toMatch(/<label><input[^>]*checked=""[^>]*\/><span>1\. Set up<\/span><\/label><ul/)
+    expect(html).not.toMatch(/\[[ x]\]/)
+  })
 })
 
 describe('citations', () => {

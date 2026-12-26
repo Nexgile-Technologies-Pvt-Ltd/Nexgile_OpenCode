@@ -17,6 +17,13 @@ const draw = (markdown: string) => render(<WeekText markdown={markdown} base={BA
 const links = (html: string) => [...html.matchAll(/<a href="([^"]+)"/g)].map(m => m[1])
 
 describe('the text', () => {
+  test("an item's box is drawn, not shown as signs", () => {
+    const html = draw('- [x] the interface is **agreed**\n- [ ] the first run')
+    expect([...html.matchAll(/<input[^>]*>/g)].map(([input]) => /checked/.test(input))).toEqual([true, false])
+    expect(html).toMatch(/<label><input[^>]*\/>the interface is <strong>agreed<\/strong><\/label>/)
+    expect(textOf(html)).not.toMatch(/\[[ x]\]/)
+  })
+
   test('what the server writes: a name is never markup, and the links of the page stay in the app', () => {
     const name = 'Pay_roll* [x](https://evil.test) \\ <b>|'
     const text = weekText({

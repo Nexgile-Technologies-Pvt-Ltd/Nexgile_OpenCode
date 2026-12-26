@@ -1210,7 +1210,8 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
       {state.chatId !== null && (
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="min-w-0 flex-1 truncate text-label-sm font-medium" data-chat-title="">
-            {open?.title || t('specs.agent.chat.untitled')}
+            {/* a chat that is not in the list (an area's of a recovery run) has no title here until it was read */}
+            {open ? open.title || t('specs.agent.chat.untitled') : null}
           </span>
           {open?.archivedAt && (
             <span className="shrink-0 rounded border border-border px-1 text-label-sm text-foreground/65" data-chat-title-archived="">
