@@ -206,7 +206,9 @@ Once every other section is read, the demands are compared:
 
 A further file can say a demand again whose own section stayed as it was, as an amendment does with a clause of the
 contract. When it has the same number and enough of the same words, it is a change of that demand; otherwise it waits as a
-new one. Declined ("Keep the old words"), the demand stays where it stands.
+new one. Declined ("Keep the old words"), the demand stays where it stands. Either way one of the two places has no demand
+of its own afterwards, and its section counts it as a place nobody named: the old words once the change is accepted, the new
+ones once it is declined.
 
 A declined demand can be taken back in the view **Declined**.
 

@@ -19,11 +19,13 @@
  * of it goes into a log line or an audit entry. Kill switch `specs.demands`.
  */
 import type { OrgTx } from '@nexgile/db'
-import type { Demand, DemandList, DemandListKind } from '@nexgile/platform-client'
+import type { ControlCounts, ControlReason, ControlState, Demand, DemandList, DemandListKind } from '@nexgile/platform-client'
 import { SPECS_MCP_LIMITS, type SpecsMcpDemandLinkWhy, type SpecsMcpDemandWhy } from '@nexgile/platform-client/mcp-tools'
 import { escapeUntrustedData, untrustedAttr } from '@nexgile/spec-model'
 import type { DemandPlace } from '@nexgile/spec-model/demands'
 import { SpecsForbidden } from '../../specs/authz.ts'
+import { dayOf, loadControls } from '../../specs/controls/chain.ts'
+import { countStates } from '../../specs/controls/page.ts'
 import { addFound, compareEdition, missedOf, recordFound, type FoundResult, type NewDemand } from '../../specs/demands/finds.ts'
 import { DEMANDS_FLAG, demandsOn } from '../../specs/demands/handlers.ts'
 import { proposeRequirements, requirementPlaces, type LinkResult } from '../../specs/demands/links.ts'
@@ -311,34 +313,62 @@ export interface DemandsAsked {
   /** Lists the answer could have been from too: all `kind` ones when a kind was asked for. */
   others?: ReadonlyArray<{ id: string; name: string }>
   kind?: DemandListKind | undefined
+  /** SCP-7: of a regulation, the state of each control as the product works it out, by demand. */
+  controls?: ReadonlyMap<string, { state: ControlState; reasons: readonly ControlReason[] }> | undefined
 }
+
+const CONTROL_STATE_WORDS: Readonly<Record<ControlState, string>> = {
+  covered_proved: 'covered and proved',
+  covered_no_proof: 'covered without proof',
+  proof_too_old: 'proof too old',
+  not_covered: 'not covered',
+  not_relevant: 'not relevant',
+}
+const CONTROL_REASON_WORDS: Readonly<Record<ControlReason, string>> = {
+  control_changed: 'its words changed and nobody looked at it since',
+  test_failed: 'a test failed',
+  proof_ended: 'a proof ended',
+  not_tested: 'not all of it is tested',
+  requirement_gone: 'a requirement was deleted',
+  no_requirement: 'no requirement and no proof',
+  organisation: 'the organisation said so for all its projects',
+}
+/** A control's state in the words of the page, with the reasons, the most important first. */
+const controlWords = (c: { state: ControlState; reasons: readonly ControlReason[] }) =>
+  `${CONTROL_STATE_WORDS[c.state]}${c.reasons.length > 0 ? `: ${c.reasons.map((r) => CONTROL_REASON_WORDS[r]).join('; ')}` : ''}`
 
 /** What `list_demands` answers for a page of a list. */
 export function demandsAnswer(
   list: Pick<DemandList, 'id' | 'name' | 'kind' | 'edition' | 'counts'>,
-  page: { items: ReadonlyArray<Pick<Demand, 'id' | 'number' | 'text' | 'kind' | 'state' | 'requirements' | 'clause' | 'dueOn'>>; total: number; nextCursor: string | null },
+  page: { items: ReadonlyArray<Pick<Demand, 'id' | 'number' | 'text' | 'kind' | 'state' | 'reason' | 'requirements' | 'clause' | 'dueOn'>>; total: number; nextCursor: string | null },
   url: string,
-  { query, progress, others = [], kind }: DemandsAsked,
+  { query, progress, others = [], kind, controls }: DemandsAsked,
 ) {
   const { waiting: _waiting, ...counts } = list.counts
+  const controlCounts: ControlCounts | null = controls ? countStates(controls.values()) : null
   const demands = page.items.map((d) => ({
     id: d.id,
     number: d.number,
     text: cutTo(d.text, SPECS_MCP_LIMITS.demandReadChars),
     kind: d.kind,
     state: d.state,
+    control: controlOf(controls?.get(d.id), d.reason),
     clause: clauseRef(d),
     requirements: d.requirements.filter((r) => !r.isGone).map((r) => ({ document: r.documentId, title: r.title, place: r.anchor, text: r.text, status: r.status })),
   }))
   const lines = demands.flatMap((d) => [
     // Of a clause two things are asked: what the project answered, and how far the delivery is. "open" alone read as if
     // the customer had not accepted it yet.
-    `- id ${d.id} ${d.number === null ? '' : `[${flat(d.number)}] `}(${d.kind}, ${d.clause ? `our answer: ${d.state}` : d.state}) ${flat(d.text)}`,
+    // Of a control nobody types a state: "open" read as if nothing covered or proved it.
+    `- id ${d.id} ${d.number === null ? '' : `[${flat(d.number)}] `}(${d.kind}, ${d.control ? controlWords(d.control) : controls ? 'only explains: it has no state' : d.clause ? `our answer: ${d.state}` : d.state}) ${flat(d.text)}`,
     ...(d.clause && clauseLine(d.clause) !== '' ? [`  - ${clauseLine(d.clause)}`] : []),
+    ...(d.control?.reason ? [`  - the reason a person gave for "not relevant": ${flat(d.control.reason)}`] : []),
     ...d.requirements.map((r) => `  - ${r.status === 'accepted' ? 'answered by' : 'proposed, waits for a person'}: ${flat(r.title)}, ${r.place}: ${flat(r.text)}`),
   ])
   const text = [
-    `The list ${list.id} has ${counts.listed} demands: ${counts.open} open, ${counts.met} met, ${counts.partly_met} partly met, ${counts.refused} refused, ${counts.not_a_demand} not a demand. A requirement answers ${counts.linked}; ${counts.proposed} proposed requirements wait for a person.`,
+    controlCounts
+      ? `The list ${list.id} is a regulation. Nobody types the state of a control: the product works it out from the requirements a person linked, their tests and the proofs people added. Of its ${Object.values(controlCounts).reduce((a, b) => a + b, 0)} controls ${controlCounts.covered_proved} are covered and proved, ${controlCounts.covered_no_proof} covered without proof, ${controlCounts.proof_too_old} have a proof that is too old, ${controlCounts.not_covered} are not covered and ${controlCounts.not_relevant} not relevant; ${counts.listed} demands are in the list with those that only explain. A requirement answers ${counts.linked}; ${counts.proposed} proposed requirements wait for a person. Say "covered" and "proved" as here; never say that the regulation is met or that anybody is compliant: that is the auditor's answer.`
+      : `The list ${list.id} has ${counts.listed} demands: ${counts.open} open, ${counts.met} met, ${counts.partly_met} partly met, ${counts.refused} refused, ${counts.not_a_demand} not a demand. A requirement answers ${counts.linked}; ${counts.proposed} proposed requirements wait for a person.`,
     demands.length === 0 ? 'No demand of it fits what you asked for.' : `${demands.length} of ${page.total}:`,
     ...(demands.length === 0 && query !== undefined && list.kind === 'contract'
       ? [`Look once or twice more, with other words for the same thing, in the language of the contract too. When none finds one, answer "no clause found" and name the words you looked for: that says nothing about what the contract covers.`]
@@ -351,8 +381,12 @@ export function demandsAnswer(
     ...(others.length > 0 ? [kind ? `The project has more lists of this kind: ${listNames(others)}. Look in them too.` : `No list was named: this is the newest. The project has more: ${listNames(others)}. When the person named one of them, call again with it.`] : []),
     url,
   ]
-  return { result: { list: { id: list.id, name: list.name, kind: list.kind, edition: list.edition }, counts, demands, total: page.total, nextCursor: page.nextCursor, others: [...others], url }, text: text.join('\n') }
+  return { result: { list: { id: list.id, name: list.name, kind: list.kind, edition: list.edition }, counts, controls: controlCounts, demands, total: page.total, nextCursor: page.nextCursor, others: [...others], url }, text: text.join('\n') }
 }
+
+/** A control for the agent; the reason is the one a person of the project typed when they said that it is not relevant here. */
+const controlOf = (c: { state: ControlState; reasons: readonly ControlReason[] } | undefined, reason: string) =>
+  c ? { state: c.state, reasons: [...c.reasons], reason: c.state === 'not_relevant' && !c.reasons.includes('organisation') && reason !== '' ? cutTo(reason, SPECS_MCP_LIMITS.demandReadChars) : null } : null
 
 export const listDemandsTool = defineSpecsTool('list_demands', async (deps, input, ctx) => {
   requireScope(ctx, 'document.read')
@@ -366,7 +400,9 @@ export const listDemandsTool = defineSpecsTool('list_demands', async (deps, inpu
     const others = lists.slice(1).map(({ id, name }) => ({ id, name }))
     const [json] = await listJson(tx, ctx.principal.userId, place.projectId, list.id)
     const page = await demandPage(tx, list, { view: 'listed', limit: SPECS_MCP_LIMITS.demandsRead, requirement: input.requirement, state: input.state, q: input.query, cursor: input.cursor })
-    return demandsAnswer(json!, page, await listUrl(deps, tx, place, list.id), { query: input.query, progress: await demandProgress(tx, list), others, kind })
+    // a regulation: the states of its controls in this project, as the Matrix has them (a list of the organisation has one state for each project)
+    const controls = list.kind === 'regulation' ? (await loadControls(tx, { listId: list.id, projectIds: [list.projectId] }, dayOf(new Date(deps.app.now())))).get(list.projectId) : undefined
+    return demandsAnswer(json!, page, await listUrl(deps, tx, place, list.id), { query: input.query, progress: await demandProgress(tx, list), others, kind, controls })
   })
 })
 
