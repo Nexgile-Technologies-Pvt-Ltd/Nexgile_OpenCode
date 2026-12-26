@@ -240,6 +240,20 @@ describe('PrWatchRegistry fetching and pushing', () => {
     expect(t.calls).toHaveLength(2)
   })
 
+  it('answers Refresh with the new time when nothing changed, and only the client that asked', async () => {
+    const t = setup()
+    await t.registry.subscribe(sub('s1', 'c1'))
+    await t.registry.subscribe(sub('s1', 'c2'))
+    await t.flush()
+    const first = firstPr(t.pushes.at(-1)?.state)!.summary.fetchedAt
+    await t.advance(4_000)
+    const count = t.pushes.length
+    await t.registry.nudge('s1', 'c1')
+    const pushed = t.pushes.slice(count)
+    expect(pushed.map(push => push.clientId)).toEqual(['c1'])
+    expect(firstPr(pushed[0]!.state)!.summary.fetchedAt).toBe(first + 4_000)
+  })
+
   it('keeps the last good state on errors and backs off', async () => {
     const t = setup()
     await t.registry.subscribe(sub())

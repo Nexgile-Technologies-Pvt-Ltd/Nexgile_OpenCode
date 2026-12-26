@@ -275,7 +275,9 @@ export class PrWatchRegistry {
 
   /**
    * Something may have changed for a session (agent turn ended, Refresh): re-resolve the branch
-   * (switches, `git init`, a new remote) and refetch every target, then push.
+   * (switches, `git init`, a new remote) and refetch every target, then push. With a `clientId` a
+   * person pressed Refresh there: that client is answered even when nothing changed, so the card
+   * says "Updated 0s ago" and reads its details again.
    */
   async nudge(sessionId: string, clientId?: string): Promise<void> {
     const subs = this.subsForSession(sessionId).filter(s => !clientId || s.clientId === clientId)
@@ -289,6 +291,7 @@ export class PrWatchRegistry {
         if (watcher) await this.refresh(watcher)
       }
     }
+    if (clientId) this.lastPushed.delete(`${clientId}|${sessionId}`)
     this.pushSession(sessionId)
   }
 
