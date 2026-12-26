@@ -5,6 +5,27 @@ export interface InlineMenuSurfaceOptions<T> {
   render: (container: HTMLElement, items: T[], selectedIndex: number) => void
 }
 
+/** Space between the caret's line and the menu. */
+const CARET_GAP = 8
+/** Space the menu keeps to the edges of the window. */
+const EDGE_GAP = 8
+
+/**
+ * Where a menu goes that belongs to the caret: under its line, over it when the window ends before the menu does (the
+ * last line of a page), and inside the window in any case.
+ */
+export function placeAtCaret(
+  caret: { top: number; bottom: number; left: number },
+  menu: { width: number; height: number },
+  view: { width: number; height: number },
+): { top: number; left: number } {
+  const below = caret.bottom + CARET_GAP
+  const above = caret.top - CARET_GAP - menu.height
+  const lowest = view.height - EDGE_GAP - menu.height
+  const top = below <= lowest || above < EDGE_GAP ? Math.min(below, Math.max(EDGE_GAP, lowest)) : above
+  return { top, left: Math.max(EDGE_GAP, Math.min(caret.left, view.width - EDGE_GAP - menu.width)) }
+}
+
 /**
  * Headless inline menu surface for caret-anchored menus (slash, mention, label, etc.).
  *
@@ -12,7 +33,7 @@ export interface InlineMenuSurfaceOptions<T> {
  * - delegated click selection via data-index
  * - keyboard selection helpers
  * - scroll-follow for selected row
- * - manual positioning
+ * - a place at the caret that stays inside the window
  */
 export class InlineMenuSurface<T> {
   readonly element: HTMLElement
@@ -68,7 +89,9 @@ export class InlineMenuSurface<T> {
     return this.items[this.selectedIndex]
   }
 
-  setPosition(top: number, left: number) {
+  /** Puts the menu at the caret's line; call it again after `update`, as its height follows its items. */
+  setPosition(caret: DOMRect) {
+    const { top, left } = placeAtCaret(caret, this.element.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight })
     this.element.style.top = `${top}px`
     this.element.style.left = `${left}px`
   }

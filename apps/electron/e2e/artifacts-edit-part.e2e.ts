@@ -271,6 +271,12 @@ test("ART-49: selecting slide 2's title sends its slideId and changes slide 2 on
   await expect(bar).toBeVisible({ timeout: 10_000 })
   await expect(bar).toHaveAttribute('data-selection-kind', 'slide')
   await expect(bar.getByTestId('artifact-ask-part')).toHaveText('Slide 2')
+  // Cancel puts the card away although the slide stays the chosen one; a press on the deck brings it back
+  await bar.getByTestId('artifact-ask-cancel').click()
+  await expect(bar).toHaveCount(0)
+  await expect(view.getByTestId('artifact-edit-hint')).toBeVisible()
+  await deck.getByRole('button', { name: 'Slide 2: Roadmap' }).filter({ visible: true }).click()
+  await expect(bar.getByTestId('artifact-ask-part')).toHaveText('Slide 2')
   await bar.getByTestId('artifact-ask-field').selectOption('title')
   await shot(window, 'art49-slide-bar')
   await askToChange(window, 'Say Q1 roadmap')

@@ -50,6 +50,9 @@ interface Picked {
   anchor?: { frame: HTMLIFrameElement; rect: { x: number; y: number; width: number; height: number } }
 }
 
+/** Two selections of the same part have the same key. */
+const partKey = (selection: ArtifactSelection) => JSON.stringify(selection)
+
 /** The page frames drawn in `root` (the html renderer's, `nexgile-artifact-…`). */
 function pageFrames(root: HTMLElement | null): HTMLIFrameElement[] {
   return root ? Array.from(root.querySelectorAll<HTMLIFrameElement>('iframe')) : []
@@ -140,6 +143,9 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
   const [place, setPlace] = React.useState<{ top: number; left: number } | null>(null)
   const modeRef = React.useRef(mode)
   modeRef.current = mode
+  // A slide, cells or a frame stay chosen in the renderer when their card is closed: the card of this part stays away
+  // until the person presses on the content again or another part is chosen
+  const [putAway, setPutAway] = React.useState<string | null>(null)
 
   const enabled = Boolean(kind) && isLatest && active
 
@@ -223,6 +229,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
     setPicked(null)
     setMode('actions')
     setInstruction('')
+    setPutAway(null)
   }, [active])
 
   // A slide, cells or a frame: what the renderer shows now, followed as the person moves
@@ -240,6 +247,18 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
     observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: PART_SELECTION_ATTRIBUTES })
     return () => observer.disconnect()
   }, [enabled, kind, artifact.type, contentRef, version])
+
+  const pickedPart = picked ? partKey(picked.selection) : null
+  React.useEffect(() => {
+    if (pickedPart) setPutAway(away => (away === pickedPart ? away : null))
+  }, [pickedPart])
+  React.useEffect(() => {
+    if (!putAway) return
+    const root = contentRef.current
+    const back = () => setPutAway(null)
+    root?.addEventListener('pointerdown', back)
+    return () => root?.removeEventListener('pointerdown', back)
+  }, [putAway, contentRef])
 
   // Where the bar goes: under the selected text (kept in view as the content scrolls) or the picked
   // element of a page, else at the foot
@@ -300,6 +319,7 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
     setPicked(null)
     setMode('actions')
     setInstruction('')
+    setPutAway(null)
   }, [artifact.id, version])
 
   const close = React.useCallback(() => {
@@ -313,13 +333,14 @@ export function ArtifactAskToChange({ workspaceId, artifact, version, isLatest, 
       setPicked(null)
       tellPages(contentRef.current, { clear: true })
     }
-  }, [kind, contentRef])
+    if (kind !== 'text' && kind !== 'element' && picked) setPutAway(partKey(picked.selection))
+  }, [kind, contentRef, picked])
   closeRef.current = close
 
   const selection = React.useMemo((): ArtifactSelection | null => {
-    if (!picked) return null
+    if (!picked || partKey(picked.selection) === putAway) return null
     return picked.selection.kind === 'slide' && field ? { ...picked.selection, field } : picked.selection
-  }, [picked, field])
+  }, [picked, field, putAway])
 
   const sendAsk = useSendAskToChange(workspaceId, artifact.id, besideSessionId)
   const send = React.useCallback(async () => {

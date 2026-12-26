@@ -1399,6 +1399,7 @@ Screenshots: `art31-dialog-light.png`, `art31-card-light.png`, `art31-card-dark.
 | 282.13 | **Ask agent** (no change) | Puts the part, quoted, in a chat's message box with the artifact open beside it | code `ArtifactAskToChange.tsx` (no test title names it) |
 | 282.14 | A page (html): Edit on, point at the heading, click it, type the change | The element under the pointer gets the teal box in the page; the card opens under the heading naming `<h1> "…"`; the agent gets the heading's HTML as the part; only the heading changes in v2; with Edit off the page is a page again | e2e artifacts-edit-part › ART-49 on a page…; unit page-elements.test.ts |
 | 282.15 | Corner: two elements with the same text; an element a script draws; a page change outside the element | Told apart by which one it is; refused as not in the page as written; refused as outside the selected part | unit page-elements.test.ts |
+| 282.16 | Slides, a sheet or a design with Edit on: Cancel (or Escape) in the card | The card goes away although the slide, the cells or the frame stay chosen, and the tip shows again; a press on the content, or another part, brings the card back | e2e artifacts-edit-part › ART-49: selecting slide 2's title… |
 
 **Tests:** `apps/electron/e2e/artifacts-edit-part.e2e.ts`, `packages/server-core/src/artifacts/__tests__/selection-guards.test.ts`, `packages/server-core/src/artifacts/__tests__/page-elements.test.ts`, `packages/server-core/src/handlers/rpc/artifacts-ask-to-change.test.ts`.
 

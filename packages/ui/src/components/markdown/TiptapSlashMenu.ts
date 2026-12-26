@@ -492,7 +492,7 @@ class SlashMenuView {
     const rect = getRectFromClientRect(props.clientRect)
     if (!rect) return
 
-    this.surface.setPosition(rect.bottom + 8, rect.left)
+    this.surface.setPosition(rect)
   }
 
   destroy() {
