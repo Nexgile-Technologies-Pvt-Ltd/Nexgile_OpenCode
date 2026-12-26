@@ -216,7 +216,7 @@ describe('the project that shares', () => {
     const text = textOf(markup)
     expect(text).toContain('8 taken over, 3 open, 1 different on purpose')
     expect(text).toContain('Different on purpose: “nobody works at night” (Ben Builder,')
-    expect(text).toContain('It has version 1. A suggestion with the new text waits there.')
+    expect(text).toContain('It has version 1. A suggestion for it waits there.')
     expect(text).toContain('3 more projects use it that you cannot open.')
     // twelve places: four are listed, five are hidden
     expect(text).toContain('3 more places are not listed here.')

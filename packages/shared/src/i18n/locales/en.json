@@ -24702,7 +24702,7 @@
   "specs.shared.uses.more_one": "{{formatted}} more place is not listed here.",
   "specs.shared.uses.more_other": "{{formatted}} more places are not listed here.",
   "specs.shared.uses.place": "{{spec}}, {{id}}: {{title}}",
-  "specs.shared.uses.suggested": "A suggestion with the new text waits there.",
+  "specs.shared.uses.suggested": "A suggestion for it waits there.",
   "specs.shared.uses.title": "Where used",
   "specs.shared.uses.version": "It has version {{version}}.",
   "specs.shared.version": "Version {{version}}, {{date}}",
