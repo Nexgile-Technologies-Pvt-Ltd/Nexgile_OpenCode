@@ -139,8 +139,11 @@ export function buildFilterArgs(query: WorkbenchSearchQuery, root: string): stri
   if (!insideGitRepo(root)) args.push('--no-require-git', '--no-ignore-parent')
   for (const glob of includeGlobs(query.include)) args.push('--glob', glob)
   for (const glob of splitGlobs(query.exclude)) args.push('--glob', glob.startsWith('!') ? glob.slice(1) : `!${glob}`)
-  // A session folder holds the transcript and checkpoint snapshots next to the user's files.
+  // A session folder holds the transcript and checkpoint snapshots next to the user's files, and the agent's own in
+  // folders that start with a dot. Elsewhere such names are searched as in VS Code and as the file list shows them
+  // (.github, .nexgile/specs), but not git's own.
   if (existsSync(join(root, 'session.jsonl'))) args.push('--glob', '!/session.jsonl', '--glob', '!/checkpoints/**')
+  else args.push('--hidden', '--glob', '!.git')
   return args
 }
 

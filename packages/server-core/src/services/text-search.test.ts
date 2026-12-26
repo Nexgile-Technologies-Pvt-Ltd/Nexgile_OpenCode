@@ -101,16 +101,29 @@ describe('searchText', () => {
     expect(await files({ include: 'src/**/*.{md,txt}' })).toEqual(['src/sub/b.md'])
   })
 
-  it('respects .gitignore, skips hidden and sensitive files and a session folder\'s own data', async () => {
+  it('respects .gitignore, skips sensitive files and git\'s own, and searches the other files that start with a dot', async () => {
     const root = folder({
       '.gitignore': 'build/\n*.log\n',
       'build/out.js': 'needle\n',
       'debug.log': 'needle\n',
-      '.hidden/x.txt': 'needle\n',
+      '.env': 'KEY=needle\n',
       'secrets.json': 'needle\n',
+      '.git/description': 'needle\n',
+      'sub/.git': 'gitdir: needle\n',
+      '.github/workflows/test.yml': 'needle\n',
+      '.nexgile/specs/fees/requirements.md': 'needle\n',
+      'keep.txt': 'needle\n',
+    })
+    expect((await search(root, 'needle')).files.map(f => f.relativePath).sort())
+      .toEqual(['.github/workflows/test.yml', '.nexgile/specs/fees/requirements.md', 'keep.txt'])
+  })
+
+  it('leaves out a session folder\'s own data', async () => {
+    const root = folder({
       'keep.txt': 'needle\n',
       'session.jsonl': '{"needle":1}\n',
       'checkpoints/1/keep.txt': 'needle\n',
+      '.pi-sessions/1.jsonl': '{"needle":1}\n',
     })
     expect((await search(root, 'needle')).files.map(f => f.relativePath)).toEqual(['keep.txt'])
   })
