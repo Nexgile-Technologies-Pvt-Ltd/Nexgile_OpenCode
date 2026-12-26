@@ -27,6 +27,7 @@ import {
 } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt } from './support/setup'
 import { composerForm, pickMode } from './support/modes'
+import { expectAccessible } from './support/axe'
 import { ATTEMPT_COMPLETION_NUDGE } from '@nexgile/shared/modes'
 
 let llm: FakeLlmServer | undefined
@@ -65,6 +66,8 @@ test('completion reports appear once in parent and reminded child, with closing 
   const parentRow = window.locator(`[data-session-id="${parentId}"]`).first()
   const expand = parentRow.getByRole('button', { name: /^Show \d+ sub-session/ })
   if (await expand.count()) await expand.click()
+  // The button of the sub-sessions stands beside the row's own button, not in it
+  await expectAccessible(window, `[data-session-id="${parentId}"]`)
   await window.locator(`[data-session-id="${child.id}"]`).first().click()
   await expect(answer.filter({ hasText: 'CHILD_CANONICAL_REPORT' })).toHaveCount(1)
   await expect(answer.filter({ hasText: /CHILD_EARLY_NOTE|CHILD_CLOSING_NOTE/ })).toHaveCount(0)

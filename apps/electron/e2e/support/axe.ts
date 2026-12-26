@@ -5,7 +5,7 @@
  * block, and runs against the live DOM. Rules: the WCAG levels in apps/electron/quality/budgets.json.
  */
 import { createRequire } from 'node:module'
-import type { Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { budgets } from './budgets'
 
 const require = createRequire(import.meta.url)
@@ -51,4 +51,10 @@ export function formatViolations(violations: AxeViolation[]): string {
   return violations
     .flatMap(v => v.nodes.map(n => `[${v.impact}] ${v.id}: ${v.help}\n    ${n.target.join(' ')}\n    ${n.html}${n.failureSummary ? `\n    ${n.failureSummary.replace(/\n/g, '\n    ')}` : ''}`))
     .join('\n')
+}
+
+/** Fails with a line per element when a screen (or only `include`) has a violation of a failing impact. */
+export async function expectAccessible(window: Page, include?: string): Promise<void> {
+  const failing = (await scanAccessibility(window, include)).filter(v => v.impact && FAILING_IMPACTS.includes(v.impact))
+  expect(formatViolations(failing)).toBe('')
 }

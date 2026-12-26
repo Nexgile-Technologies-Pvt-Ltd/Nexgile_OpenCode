@@ -7,6 +7,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
+import { expectAccessible } from './support/axe'
 import { expect, test } from './support/fixtures'
 import { lastUserText, startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry } from './support/setup'
@@ -149,6 +150,7 @@ test('hooks are created, listed, toggled and run from the Hooks panel; older hoo
   await window.getByRole('button', { name: 'Run', exact: true }).click()
   await expect(window.getByLabel('Run output')).toContainText('hook-ran', { timeout: 30_000 })
   await expect(window.getByTestId('hook-run-status')).toHaveText('Exit code 0')
+  await expectAccessible(window)
   await expect(window.getByRole('heading', { name: 'Run history' })).toBeVisible()
   const history = readFileSync(join(workspaceDir, 'hooks-history.jsonl'), 'utf-8')
   expect(history).toContain('"hookId":"say-hello"')

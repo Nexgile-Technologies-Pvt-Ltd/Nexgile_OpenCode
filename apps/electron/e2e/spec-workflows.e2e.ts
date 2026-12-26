@@ -15,6 +15,7 @@ import { expect, test } from './support/fixtures'
 import { allMessagesText, lastMessageRole, lastUserText, startFakeLlmServer, systemPromptText, toolResultTexts, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, openCustomizeEntry, sendPrompt, transcriptMessage } from './support/setup'
 import { pickMode } from './support/modes'
+import { expectAccessible } from './support/axe'
 
 const REPLY = 'Done with this step.'
 
@@ -135,6 +136,7 @@ test('writes requirements in EARS form from templates and flags criteria that ar
     await expect(check.locator(`[data-ears-pattern="${pattern}"]`)).toBeVisible()
   }
   await expect(check.getByRole('button', { name: 'Copy the Event-driven template' })).toBeVisible()
+  await expectAccessible(window)
 
   // Criteria written outside EARS are flagged, live, when the file changes
   writeFileSync(join(specDir, 'requirements.md'), [
