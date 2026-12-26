@@ -28,6 +28,9 @@ export default defineConfig({
     { name: 'chromium', use: devices['Desktop Chrome'] },
     // Firefox's handling of the opener policy off: Playwright's driver loses navigations with it (apps/web/e2e/support/firefox.ts)
     { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: { firefoxUserPrefs: { 'browser.tabs.remote.useCrossOriginOpenerPolicy': false } } } },
-    { name: 'webkit', use: devices['Desktop Safari'] },
+    // WebKit loses a navigation now and then when the opener policy takes the tab to a new group (https://bugs.webkit.org/show_bug.cgi?id=327297), and has no
+    // switch for it that Playwright's pages follow. Of 925 pages of the Console 4 never came, although the Runtime had answered at once; without the header 0 of 777 of a
+    // plain page. So a test may try once more here, and Playwright calls it flaky then
+    { name: 'webkit', use: devices['Desktop Safari'], retries: 1 },
   ],
 })
