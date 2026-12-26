@@ -15,7 +15,8 @@
  *   rarest words and those nearest to the start of their files (migration 0230_knowledge_search_many says which).
  *   A person's query needs every word (web search syntax: quotes, `or`, `-`); the agent's (`match: 'any'`, a spec's
  *   name, titles and text) needs one of its words, since a passage rarely holds them all, and the rank puts the closest
- *   first.
+ *   first. The rank does not know how rare a word is, so among passages with the same score the rarest word comes first
+ *   (0387_knowledge_search_ties).
  * - LNG-2: each passage is asked in the language it is written in, among those the organisation's passages use
  *   (`text-search/`, the function `knowledge_search_languages`, migration 0160): "Rechnung" finds "Rechnungen", and 請求書
  *   is found inside a sentence. An English passage is asked as it always was. While the kill switch
@@ -176,7 +177,7 @@ interface AskInput {
 /** The hits by words, those of preferred files first, then the best of each file by rank. */
 async function byWords(tx: OrgTx, questions: QuestionQueries | null, { scopes, prefer, languages, aside, standing }: AskInput, limit: number): Promise<HitRow[]> {
   if (!questions) return []
-  // A function (migration 0274_knowledge_search_once, after SRC-6's 0269, SCP-2's 0257, TRC-3's 0249, SRC-3.2's 0230, REG-2's 0209, LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
+  // A function (migration 0387_knowledge_search_ties, after SRC-15's 0333, SRC-8's 0320, 0274_knowledge_search_once, SRC-6's 0269, SCP-2's 0257, TRC-3's 0249, SRC-3.2's 0230, REG-2's 0209, LNG-2's 0160 and SAG-02's 0072), run so the GIN indexes serve `@@`; it reads only rows of
   // this transaction's organisation (app.org_id), and the scopes say which files.
   return tx.named('knowledge.search')<HitRow>`
     select k.file_id as "fileId", k.name, k.version, k.project_id as "projectId", k.heading_path as "headingPath", k.text, k.score::float8 as score

@@ -1583,6 +1583,9 @@ The base tables:
   (`apps/platform-api/src/privacy/in-parts.ts`), so a new table needs nothing. Expand only.
 - `0386_shared_requirement_places.sql` (#1710) writes `shared_requirement_places()` of 0312 anew: it reads each table once, so it answers in time
   also right after many rows were written.
+- `0387_knowledge_search_ties.sql` (SRC-3, #1712) writes `knowledge_search_languages()` of 0333 anew, for a question that needs only one
+  of its words: among passages with the same score, the one with the word that the fewest of them have comes first, and the oldest file
+  after that. Every other question is asked with the same statement as before. Each of the two is planned once for a connection. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

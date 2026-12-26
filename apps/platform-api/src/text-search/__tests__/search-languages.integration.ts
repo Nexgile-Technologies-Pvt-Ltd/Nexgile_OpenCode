@@ -257,9 +257,12 @@ describe('eleven languages', () => {
       select p.proname as name, p.prosecdef as definer, p.proconfig as config, has_function_privilege('nexgile_app', p.oid, 'execute') as app,
         has_function_privilege('nexgile_system', p.oid, 'execute') as system, exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0) as public
       from pg_proc p where p.proname in ('knowledge_search_languages', 'spec_search_languages') order by 1`) as unknown[]
-    // three for knowledge: the one that asks which files are hidden from the person (SRC-6.2), REG-2's, which leaves out
-    // replaced files, and the one that the release before that asks
-    expect([...fns]).toEqual(['knowledge_search_languages', 'knowledge_search_languages', 'knowledge_search_languages', 'spec_search_languages'].map((name) => ({ name, definer: true, config: ['search_path=pg_catalog, public'], app: true, system: false, public: false })))
+    // three for knowledge: the one that asks which files are hidden from the person (SRC-6.2), which is planned once for a connection
+    // (#1712), REG-2's, which leaves out replaced files, and the one that the release before that asks
+    const PATH = 'search_path=pg_catalog, public'
+    const expected = [[PATH], [PATH], [PATH, 'plan_cache_mode=force_generic_plan', 'jit=off'], [PATH]].map((config, i) => ({ name: i < 3 ? 'knowledge_search_languages' : 'spec_search_languages', definer: true, config, app: true, system: false, public: false }))
+    const inOrder = (rows: unknown[]) => rows.map((row) => JSON.stringify(row)).sort()
+    expect(inOrder([...fns])).toEqual(inOrder(expected))
   })
 
   test('while the kill switch is off, every passage is asked in English, as before', async () => {
@@ -345,6 +348,7 @@ describe('English results do not change', () => {
              (select count(*) from spec_search_chunks where org_id = ${at.B.orgId} and search_words is not null)::int as s`) as Array<{ k: number; s: number }>
     expect(left).toEqual({ k: 0, s: 0 })
     let hits = 0
+    let alternatives = 0
     for (let i = 0; i < 300; i++) {
       const parts = Array.from({ length: 1 + next(4) }, () => WORDS[next(WORDS.length)]!)
       const q = [parts.join(' '), `"${parts.join(' ')}"`, parts.join(' or '), `${parts.join(' ')}`][next(4)]!
@@ -352,7 +356,15 @@ describe('English results do not change', () => {
         const kq = await questionQueries(tx, readQuestion(q), { asWritten: false })
         const before = [...(await tx.sql`select * from knowledge_search(websearch_to_tsquery('english', ${q}), true, ${at.B.projectId}::uuid, '{}'::uuid[], 2, 20)`)]
         const after = kq ? [...(await tx.sql`select * from knowledge_search_languages(${kq.english}::tsquery, ${kq.configs}::text[], ${kq.queries}::text[]::tsquery[], true, ${at.B.projectId}::uuid, '{}'::uuid[], 2, 20)`)] : []
-        expect([q, after]).toEqual([q, before])
+        if (kq?.english?.includes(' | ')) {
+          // one of its words is enough: among passages with the same score the rarest word comes first since 0387 (#1712). The scores are the same,
+          // and each row is one that the old function finds with this score when it may give all
+          const all = (await tx.sql`select * from knowledge_search(websearch_to_tsquery('english', ${q}), true, ${at.B.projectId}::uuid, '{}'::uuid[], 100, 1000)`) as unknown[]
+          const scores = (rows: unknown[]) => rows.map((row) => (row as { score: number }).score)
+          expect([q, scores(after)]).toEqual([q, scores(before)])
+          for (const row of after) expect(all).toContainEqual(row)
+          alternatives += 1
+        } else expect([q, after]).toEqual([q, before])
         const sq = await questionQueries(tx, readQuestion(q), { asWritten: true })
         const none = null
         const old = sq
@@ -371,6 +383,7 @@ describe('English results do not change', () => {
     }
     // the comparison compared something
     expect(hits).toBeGreaterThan(1000)
+    expect(alternatives).toBeGreaterThan(40)
   })
 
   test('an excluded word is now excluded in each of its forms', async () => {
@@ -513,6 +526,20 @@ describe('passages indexed before LNG-2 (the job search.languages)', () => {
     await readUnread(w.t.db)
     expect(await headings('Rechnung')).toContain('Part de')
   })
+})
+
+test('a question that needs one of its words: in each language the rarest word comes first among passages with the same score (#1712)', async () => {
+  const by = c.members.B.owner
+  // twelve older files with the common word, then one with the other
+  for (let i = 0; i < 12; i++) await aFile(at.B, `mahnung-${i}.md`, `Die Mahnung ${i} liegt noch immer bei der Abteilung im zweiten Stock, und niemand hat sie bis heute gelesen oder beantwortet.`)
+  await aFile(at.B, 'quittung.md', 'Die Quittung liegt noch immer bei der Abteilung im zweiten Stock, und niemand hat sie bis heute gelesen oder beantwortet.')
+  await aFile(at.B, 'parrot.md', 'The parrot is still with the department on the second floor, and nobody has read or answered it until today.')
+  const found = (await knowledge(by, 'Mahnungen or Quittungen or parrots', at.B)).map((h) => h.name)
+  expect(found.slice(0, 2).sort()).toEqual(['parrot.md', 'quittung.md'])
+  expect(found.slice(2)).toEqual(Array.from({ length: 12 }, (_, i) => `mahnung-${i}.md`))
+  // a question of one word, and one that needs both, as ever: the oldest file first
+  expect((await knowledge(by, 'Mahnungen', at.B)).map((h) => h.name)).toEqual(Array.from({ length: 12 }, (_, i) => `mahnung-${i}.md`))
+  expect((await knowledge(by, 'Mahnungen Abteilung', at.B)).map((h) => h.name)).toHaveLength(12)
 })
 
 test('queriesOf gives PostgreSQL arrays of the same length, and English apart', () => {

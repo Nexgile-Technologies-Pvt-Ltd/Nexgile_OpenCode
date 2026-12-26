@@ -22,11 +22,11 @@ async function aFile(orgId: string, name: string, passages: string[]): Promise<s
   return id
 }
 
-/** 600 files of 20 passages: `ledger` in all, `harbour` in the even ones, `meadow` in the odd ones. */
+/** 600 files of 20 passages, older than every other file: `ledger` in all, `harbour` in the even ones, `meadow` in the odd ones. */
 async function aLibrary(orgId: string): Promise<void> {
   await w.t.admin`
     insert into knowledge_files (id, org_id, project_id, name, kind, current_version, status, created_by)
-    select gen_random_uuid(), ${orgId}, null, 'library-' || n || '.md', 'file', 1, 'ready', ${owner} from generate_series(1, 600) as n`
+    select ('00000000' || substr(gen_random_uuid()::text, 9))::uuid, ${orgId}, null, 'library-' || n || '.md', 'file', 1, 'ready', ${owner} from generate_series(1, 600) as n`
   await w.t.admin`
     insert into knowledge_chunks (org_id, file_id, version, project_id, ordinal, heading_path, heading_text, text)
     select ${orgId}, f.id, 1, null, o, array['Part ' || o], 'Part ' || o, 'The ledger of this page names ' || case when o % 2 = 0 then 'a harbour' else 'a meadow' end || ' and entry e' || md5(f.id::text || o)
@@ -67,6 +67,21 @@ describe('more passages than are ranked', () => {
     expect(hits[0]).toBe('deep.md')
     expect(hits).toHaveLength(20)
     expect(await names(c.orgA.id, 'harbour meadow')).toEqual(['deep.md'])
+  })
+
+  test('passages with the same score: the word that the fewest of them have decides, and the oldest file after that (#1712)', async () => {
+    // one word each, once: `heron` in two files, `quarry` in one, the others in thousands of passages
+    await aFile(c.orgA.id, 'heron-1.md', ['Harbour one.', 'Harbour two.', 'Harbour three.', 'A heron, after three passages of its file with a word that is everywhere.'])
+    await aFile(c.orgA.id, 'heron-2.md', ['Only a heron.'])
+    await aFile(c.orgA.id, 'quarry.md', ['Only a quarry.'])
+    await w.t.admin`analyze knowledge_chunks`
+    const hits = await w.t.db.withOrg(c.orgA.id, (tx) => createPgKnowledgeRetriever().search(tx, { viewerId: owner, query: 'harbour meadow heron quarry', match: 'any', limit: 20 }), { userId: owner })
+    // deep.md has two of the words in one passage
+    expect(hits.slice(0, 4).map((h) => [h.name, h.snippet.slice(0, 12)])).toEqual([['deep.md', 'The meadow o'], ['quarry.md', 'Only a quarr'], ['heron-1.md', 'A heron, aft'], ['heron-2.md', 'Only a heron']])
+    expect(hits).toHaveLength(20)
+    expect(hits.slice(4).every((h) => h.name.startsWith('library-'))).toBe(true)
+    // the same again, and on a short page
+    expect(await names(c.orgA.id, 'quarry heron meadow harbour', { match: 'any', limit: 3 })).toEqual(['deep.md', 'quarry.md', 'heron-1.md'])
   })
 
   test('a word that is everywhere: a full page of hits, from the start of the files', async () => {
