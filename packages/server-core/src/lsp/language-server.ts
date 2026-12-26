@@ -177,6 +177,11 @@ export class LanguageServer {
     return this.starting
   }
 
+  private endedBy(signalOrCode: string): string {
+    const detail = lastWords(this.stderrTail)
+    return `${this.spec.name} language server exited (${signalOrCode})${detail ? `: ${detail}` : ''}`
+  }
+
   private setState(state: LspServerState, error?: string): void {
     this.state = state
     this.error = error
@@ -221,8 +226,7 @@ export class LanguageServer {
       // What it wrote last can still be on its way
       void endOf(child).then(() => {
         if (this.stopping || this.child !== child) return
-        const detail = lastWords(this.stderrTail)
-        this.fail(`${this.spec.name} language server exited (${signal ?? `code ${code}`})${detail ? `: ${detail}` : ''}`)
+        this.fail(this.endedBy(signal ?? `code ${code}`))
       })
     })
 
@@ -383,7 +387,10 @@ export class LanguageServer {
     }
     if (method === 'window/logMessage' || method === 'window/showMessage') {
       const message = (params as { message?: unknown } | undefined)?.message
-      if (typeof message === 'string') this.events.onLog?.(message)
+      if (typeof message !== 'string') return
+      this.events.onLog?.(message)
+      const signal = this.spec.killedInside?.exec(message)?.[1]
+      if (signal) this.fail(this.endedBy(signal))
     }
   }
 

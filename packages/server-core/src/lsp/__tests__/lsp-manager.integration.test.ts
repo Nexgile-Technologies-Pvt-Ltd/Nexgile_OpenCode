@@ -57,6 +57,21 @@ class Recorder {
   }
 }
 
+/** The tsserver this test's language server started: a process below this one. */
+function tsserverPid(): number | undefined {
+  const processes = execFileSync('ps', ['-A', '-o', 'pid=,ppid=,args='], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
+    .split('\n')
+    .map(line => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(line))
+    .filter(match => match !== null)
+    .map(match => ({ pid: Number(match[1]), parent: Number(match[2]), args: match[3]! }))
+  const parentOf = new Map(processes.map(({ pid, parent }) => [pid, parent]))
+  const isBelow = (pid: number): boolean => {
+    for (let at = parentOf.get(pid); at; at = parentOf.get(at)) if (at === process.pid) return true
+    return false
+  }
+  return processes.find(({ pid, args }) => args.includes('tsserver.js') && isBelow(pid))?.pid
+}
+
 let dir: string
 let recorder: Recorder | null = null
 
@@ -109,6 +124,29 @@ describe.skipIf(!hasTypeScriptServer)('TypeScript (typescript-language-server)',
     expect(state.servers.map(s => [s.serverId, s.state])).toEqual([['typescript', 'running']])
     expect(state.diagnostics.map(d => d.path)).toEqual([file])
     expect(manager.getState('/elsewhere').servers).toEqual([])
+  }, 120_000)
+
+  it.skipIf(process.platform === 'win32')('says that the program that checks was killed, takes its problems away, and starts again', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'nexgile-lsp-killed-'))
+    const file = join(dir, 'app.ts')
+    const text = 'const count: number = "three"\nexport { count }\n'
+    writeFileSync(file, text)
+    recorder = new Recorder()
+    const { manager } = recorder
+    const open = () => manager.didOpen('client-1', { root: dir, path: file, languageId: 'typescript', version: 1, text })
+    open()
+    await recorder.waitFor(() => recorder!.latest(file, 'typescript')?.diagnostics.length, 'a type error')
+
+    // What the system does to it when the memory is used up
+    process.kill(tsserverPid()!, 'SIGKILL')
+    const failed = await recorder.waitFor(() => recorder!.statuses.find(s => s.state === 'error'), 'the server to be reported', 10_000)
+    expect(failed.error).toBe('TypeScript language server exited (SIGKILL)')
+    expect(recorder.latest(file, 'typescript')?.diagnostics).toEqual([])
+    expect(manager.getState(dir).servers.map(s => s.state)).toEqual(['error'])
+
+    open()
+    await recorder.waitFor(() => recorder!.latest(file, 'typescript')?.diagnostics.length, 'the type error again')
+    expect(await manager.ask({ root: dir, path: file, feature: 'definition', line: 2, column: 10 })).toMatchObject({ places: [{ path: file, line: 1 }] })
   }, 120_000)
 
   it('opens .tsx files as TypeScript React', async () => {
