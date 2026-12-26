@@ -19,6 +19,8 @@ interface Case {
   runId: string
   /** What somebody still has to do, in this order. */
   moves: Move[]
+  /** When it had failed that an operator let go again. */
+  wentOnFrom?: number
   expected: { output: object | null; paid: Record<string, string[]> }
 }
 
@@ -61,7 +63,7 @@ export class OpenCases {
   async begin(group: string, places: readonly Place[], seconds: number): Promise<void> {
     await Promise.all(places.map(async (place) => {
       const id = `${place}-${group}-1`
-      const input = { invoiceId: id, until: new Date(Date.now() + seconds * 1000).toISOString(), parts: ['a', 'b', 'c'].map((part) => `${id}.${part}`) }
+      const input = { invoiceId: id, until: new Date(this.world.now() + seconds * 1000).toISOString(), parts: ['a', 'b', 'c'].map((part) => `${id}.${part}`) }
       if (place === 'failed') this.company.setBroken(id, true)
       const runId = place === 'door' ? await this.comeToTheDoor(id) : (await this.post('program', `/workflows/${place}/runs`, { input }, ({ isNew }) => isNew)).runId
       const one: Case = { id, place, runId, moves: [], expected: { output: {}, paid: {} } }
@@ -101,8 +103,9 @@ export class OpenCases {
 
   private async end(one: Case): Promise<void> {
     await this.see(one, 'its end', async () => {
-      const { ended } = await this.run(one)
-      return ended === 'failed' && this.around.isBadDay ? null : ended
+      const { ended, endedAt } = await this.run(one)
+      // a run that an operator let go again stays as it was until a program takes it up
+      return ended === 'failed' && (this.around.isBadDay || endedAt === one.wentOnFrom) ? null : ended
     })
   }
 
@@ -175,7 +178,7 @@ export class OpenCases {
   }
 
   private newDoorKey(): Promise<AccessKey> {
-    return this.post('operator', '/access-keys', { name: 'The clerk of another kit', role: 'agent', agent: { package: 'every-kind', agent: 'clerk', workflow: 'door' }, endsAt: new Date(Date.now() + DAY).toISOString() })
+    return this.post('operator', '/access-keys', { name: 'The clerk of another kit', role: 'agent', agent: { package: 'every-kind', agent: 'clerk', workflow: 'door' }, endsAt: new Date(this.world.now() + 364 * DAY).toISOString() })
   }
 
   private async takeBack({ id }: AccessKey): Promise<void> {
@@ -203,10 +206,10 @@ export class OpenCases {
     })
   }
 
-  private async run({ runId }: Case): Promise<{ state: string; output: unknown; error: unknown; ended: string | null }> {
-    const [row] = await this.world.owner<Array<{ state: string; output: { inline?: unknown } | null; error: unknown }>>`select state, output, error from runs where id = ${runId}`
-    const { state, output, error } = row!
-    return { state, output: output?.inline ?? output, error, ended: ['done', 'failed', 'canceled', 'overdue'].includes(state) ? state : null }
+  private async run({ runId }: Case): Promise<{ state: string; output: unknown; error: unknown; ended: string | null; endedAt: number | undefined }> {
+    const [row] = await this.world.owner<Array<{ state: string; output: { inline?: unknown } | null; error: unknown; ended_at: Date | null }>>`select state, output, error, ended_at from runs where id = ${runId}`
+    const { state, output, error, ended_at: endedAt } = row!
+    return { state, output: output?.inline ?? output, error, ended: ['done', 'failed', 'canceled', 'overdue'].includes(state) ? state : null, endedAt: endedAt?.getTime() }
   }
 
   // ── What somebody does ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -302,6 +305,7 @@ export class OpenCases {
             ready: async () => ((await this.run(one)).state === 'failed' ? one.runId : null),
             make: async () => {
               this.company.setBroken(id, false)
+              one.wentOnFrom = (await this.run(one)).endedAt
               // in the first moment after its end, a run cannot go on yet
               await until(`${id} going on`, async () => {
                 const { status } = await this.ask('operator', 'POST', `/runs/${one.runId}/retry-step`, { step: 'entry', reason: 'The register is open again.' })
@@ -375,9 +379,9 @@ export class OpenCases {
 
   /** The action worker of the customer is there for a while. */
   private async withWorker(work: () => Promise<void>): Promise<void> {
-    const { key } = await this.post('operator', '/access-keys', { name: 'The worker', role: 'worker', worker: { connection: 'own', functions: ['tax'] }, endsAt: new Date(Date.now() + DAY).toISOString() })
+    const made = await this.post('operator', '/access-keys', { name: 'The worker', role: 'worker', worker: { connection: 'own', functions: ['tax'] }, endsAt: new Date(this.world.now() + DAY).toISOString() })
     const tax = defineFunction({ name: 'tax', version: '1', kind: 'read', input: { amount: decimal() }, output: { tax: 'decimal' }, run: async () => ({ tax: '9.50' }) })
-    const start = () => startWorker({ address: this.world.programs.at(-1)!.address, key, connection: 'own', functions: [tax], log: () => {}, stopsAtSignals: false, blockedSeconds: 0 })
+    const start = () => startWorker({ address: this.world.programs.at(-1)!.address, key: made.key, connection: 'own', functions: [tax], log: () => {}, stopsAtSignals: false, blockedSeconds: 0 })
     let worker = start()
     const { isBadDay } = this.around
     // on a bad day its program can be gone, and a balancer would lead it to another one
@@ -387,6 +391,7 @@ export class OpenCases {
     } finally {
       if (change) clearInterval(change)
       await worker.stop({ withinSeconds: 1 })
+      if (!isBadDay) await this.takeBack(made)
     }
   }
 }

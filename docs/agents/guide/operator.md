@@ -42,6 +42,22 @@ Open **Problems**. Each line says what is wrong and leads to the place.
 
 **Cost** shows what the models cost, by day, agent and workflow.
 
+## What ends in the course of a year
+
+What somebody has agreed to ends one day, so that somebody agrees to it again. You read it on **Problems** 14 days before. Do it in these days, and no case notices:
+
+| What ends | After that | What to do before |
+| --- | --- | --- |
+| Who answers for an agent or a workflow | It pauses, and its cases wait | An administrator gives it a new last day on the page **People and keys** |
+| An entry of the business map | Each step that needs it fails, also in open cases | Its owner gets an email too. They name a later day, and you activate the new version. Open cases go on with it when nothing else in the entry is different |
+| An access key | Each call with it is refused | An administrator makes a new one, gives it to whoever uses it, and takes the old one back |
+| The key with which releases are signed | What is installed goes on. Nothing new that it has signed can be installed | An administrator writes [another key](../releases.md#when-the-time-of-a-key-ends) beside it into the settings |
+| A document that agents decide with | No agent decides with it | Nothing: its owner gets the email. You read it only when nobody has the role of the owner |
+
+The tests of a release count for 90 days. Then it goes on, and you read that they should run again.
+
+A line goes away by itself when it is done. What you have noted and what is still so after 90 days comes back.
+
 ## A result that nobody knows
 
 An action was sent, and the business system did not say whether it happened. The Runtime has asked again for as long as the package allows, and it does not send it a second time. Somebody has to look:

@@ -52,7 +52,7 @@ export async function madeUpReport(files: ReadonlyMap<string, Uint8Array>, model
   const [read, digest] = [readPackage(files), await digestPackage(files)]
   if (!read.ok || !digest.ok) throw new Error('A release with mistakes has no made-up report. Give one, or null.')
   const pkg = read.package.model
-  const at = TESTED
+  const at = more.madeAt ?? TESTED
   return writeReport(await makeReport({ package: pkg, digest: digest.digest, parts: [madeUpPart(pkg, models, at)], oneAgent: { outcome: 'not_possible', message: 'Made up for a test.' }, madeAt: at, madeBy: 'person:mia@acme.test', program: { name: 'made-up', version: '1' }, ...more }))
 }
 

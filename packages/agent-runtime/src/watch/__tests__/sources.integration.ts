@@ -425,6 +425,22 @@ Used to the end of the last day, and not after it until a new version names a la
     expect([await w.findings(), await w.troubles(), await w.states(), w.mails.length]).toEqual([[], [], [], 1])
   })
 
+  test('an operator goes back to the version before, whose last day is near: that is said again, and going forward again ends it', async () => {
+    w.packages = [until('2027-01-18')]
+    await w.round()
+    w.packages = [until('2028-01-18', {}, '1.0.1')]
+    await w.round()
+    expect([await w.troubles(), w.mails.length]).toEqual([[], 1])
+    w.clock.forward(DAY)
+    w.packages = [until('2027-01-18')]
+    expect(await w.round()).toMatchObject({ asked: 1, told: 1 })
+    expect(await w.troubles()).toMatchObject([{ code: 'map.ends_soon', about: { until: '2027-01-18' }, times: 1 }])
+    expect(w.mails).toHaveLength(2)
+    w.packages = [until('2028-01-18', {}, '1.0.1')]
+    await w.round()
+    expect([await w.findings(), await w.troubles(), w.mails.length]).toEqual([[], [], 2])
+  })
+
   test('it is near already when the release becomes active, also when the entry begins and ends today', async () => {
     w.packages = [withEntries(financePackage(), { rules: { 'another-rule': { title: 'Only today', valid: { from: '2027-01-04', until: '2027-01-04' } } } })]
     expect(await w.round()).toMatchObject({ asked: 1, stopped: 0, told: 1 })

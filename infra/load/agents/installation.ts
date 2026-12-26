@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process'
 import { copyFileSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
-import { testKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
+import { testKey, type TestKey, testRelease } from '@nexgile/agent-runtime/releases/testing'
 import { sha256 } from '@nexgile/agent-runtime/store'
 import { readPackage } from '@nexgile/agent-spec/files'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
@@ -23,6 +23,7 @@ import type { Behaviour, Books } from './company.ts'
 
 const REPO = resolve(import.meta.dir, '..', '..', '..')
 const PACKAGE = join(import.meta.dir, 'package')
+const MOVED_CLOCK = join(REPO, 'apps/agent-runtime/src/__tests__/moved-clock.ts')
 export const AREA = 'finance'
 const DAY = 86_400_000
 
@@ -75,6 +76,10 @@ export interface InstallationOptions {
   database?: string
   /** What the first programs run from. Without it, the sources of this folder. */
   from?: Version
+  /** Emails go into the folder `mail`, as files. Without it, nobody gets one. */
+  mails?: boolean
+  /** The clock of the programs can be put forward: see `forward`. Not for a program from an image. */
+  movesClock?: boolean
 }
 
 /** A program from an image, with no more rights than the guide for administrators gives it. Only on Linux: it uses the network of the machine. */
@@ -206,13 +211,34 @@ export class Installation {
   /** The last one is in use. There is a second one only while the database moves. */
   private readonly databases: OwnDatabase[] = []
   private address = ''
-  private headers!: Record<Who, Record<string, string>>
+  private readonly headers: Record<Who, Record<string, string>> = { operator: {}, lead: {}, second: {}, program: {} }
   private next = 0
+  private key!: TestKey
+  /** By how many milliseconds the clock of the programs is ahead. */
+  private ahead = 0
 
   private constructor(private readonly options: InstallationOptions) {}
 
   get eventSecret(): string {
     return this.secrets.LOAD_EVENTS
+  }
+
+  /** The time as the programs have it. */
+  now = (): number => Date.now() + this.ahead
+
+  /** Puts the clock of all programs and of the database forward. What waits for a minute or longer waits by it. */
+  async forward(days: number): Promise<void> {
+    if (!this.options.movesClock) throw new Error('Open the installation with `movesClock`.')
+    this.ahead += days * DAY
+    // the programs take the time of the database for what they decide together
+    await this.owner`update moved_clock.ahead set ms = ${this.ahead}`
+    writeFileSync(this.clockFile, String(this.ahead))
+    // they look every 50 milliseconds. What one of them begins before that would last for all of these days
+    await Bun.sleep(500)
+  }
+
+  private get clockFile(): string {
+    return join(this.folder, 'clock')
   }
 
   private get database(): OwnDatabase {
@@ -239,16 +265,17 @@ export class Installation {
 
     if (!this.options.around) await this.startCompany()
 
-    const key = await testKey('Load')
-    writeFileSync(join(this.folder, 'release-key.pem'), key.trust.public_key)
+    writeFileSync(this.clockFile, '0')
+    this.key = await testKey('Load')
+    writeFileSync(join(this.folder, 'release-key.pem'), this.key.trust.public_key)
     mkdirSync(join(this.folder, 'objects'))
     this.after.unshift(() => this.owner?.close())
+    this.connect()
+    if (this.options.movesClock) await this.owner.unsafe(movedClock(this.databaseName))
     // the first program makes the tables
     await this.addProgram()
-    this.connect()
     await this.people()
-    const { files = loadFiles() } = this.options
-    await this.release(await testRelease(key, { files, ...(this.options.from?.isOlder && { report: withoutLaterRules }) }), files)
+    await this.release(this.options.files ?? loadFiles())
     while (this.programs.length < (this.options.programs ?? 1)) await this.addProgram()
   }
 
@@ -275,7 +302,7 @@ export class Installation {
     const [number, port] = [places.size + 1, await freePort()]
     this.address ||= `http://127.0.0.1:${port}`
     const place: Place = { folder, settings: join(folder, `runtime-${number}.yaml`), port, processors: options.processors?.[number - 1], env, from, child: null }
-    writeFileSync(place.settings, settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault }))
+    writeFileSync(place.settings, settingsOf({ address: this.address, port, systems: options.around ?? { connections: companyConnections(this.companyUrl, options.vault !== undefined), modelUrl: `${this.companyUrl}/model/v1` }, connections: options.connections ?? 10, event: options.event, vault: options.vault, mails: options.mails }))
     const program: Program = { address: `http://127.0.0.1:${port}`, pid: 0, logFile: join(folder, `runtime-${number}.log`) }
     places.set(program, place)
     await this.startUntilItStays(program)
@@ -299,7 +326,7 @@ export class Installation {
   private environment(place: Place): Record<string, string> {
     const { around, databaseAt } = this.options
     const { urls } = this.database
-    return { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), LOAD_DATABASE: at(urls.program, databaseAt), LOAD_DATABASE_OWNER: at(urls.owner, databaseAt), ...this.secrets, ...around?.env, ...place.env }
+    return { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', TMPDIR: process.env.TMPDIR ?? tmpdir(), LOAD_DATABASE: at(urls.program, databaseAt), LOAD_DATABASE_OWNER: at(urls.owner, databaseAt), ...(this.options.movesClock && { MOVED_CLOCK: this.clockFile }), ...this.secrets, ...around?.env, ...place.env }
   }
 
   private async start(program: Program): Promise<void> {
@@ -308,7 +335,7 @@ export class Installation {
     const pin = place.processors === undefined || process.platform !== 'linux' ? [] : ['taskset', '-c', place.processors]
     const out = openSync(program.logFile, 'a')
     const env = this.environment(place)
-    const command = place.from ? inContainer(place, env, 'run') : [...pin, 'bun', '--no-env-file', ...(main ? [main] : [join(REPO, 'apps/agent-runtime/src/main.ts'), 'run'])]
+    const command = place.from ? inContainer(place, env, 'run') : [...pin, 'bun', '--no-env-file', ...(this.options.movesClock ? ['--preload', MOVED_CLOCK] : []), ...(main ? [main] : [join(REPO, 'apps/agent-runtime/src/main.ts'), 'run'])]
     const child = (place.child = Bun.spawn([...command, '--settings', place.settings], { cwd: place.folder, stdin: 'ignore', stdout: out, stderr: out, env }))
     program.pid = child.pid
     await until(`the program (${program.logFile})`, async () => {
@@ -347,6 +374,17 @@ export class Installation {
     const from = performance.now()
     await this.start(program)
     return (performance.now() - from) / 1000
+  }
+
+  /** Changes the settings of every program and starts one after the other again, so that one always answers. */
+  async changeSettings(change: (settings: string) => string): Promise<void> {
+    for (const [at, program] of this.programs.entries()) {
+      const { settings } = this.places.get(program)!
+      const before = readFileSync(settings, 'utf8')
+      if (change(before) === before) throw new Error('This changes nothing in the settings.')
+      writeFileSync(settings, change(before))
+      await this.restart(at)
+    }
   }
 
   /**
@@ -388,7 +426,7 @@ export class Installation {
     for (const program of this.programs) await this.start(program)
     this.connect()
     // after a restore nobody is signed in any more
-    Object.assign(this.headers, { operator: await this.signIn('otto'), lead: await this.signIn('lea'), second: await this.signIn('mia') })
+    await this.signInAgain()
   }
 
   private async stopAll(): Promise<void> {
@@ -430,25 +468,45 @@ export class Installation {
   /** Three people with their roles, and a key for the program that starts the runs. Only with columns that every version has had: see `from`. */
   private async people(): Promise<void> {
     const { owner } = this
-    const [at, key] = [new Date(), `${KEY_START}${newSessionToken()}`]
+    const [at, key] = [new Date(this.now()), `${KEY_START}${newSessionToken()}`]
     for (const id of ['otto', 'lea', 'mia']) await owner`insert into people (id, issuer, subject, email, name, created_at) values (${id}, 'https://id.example.com', ${id}, ${`${id}@acme.test`}, ${id}, ${at})`
     for (const [personId, role] of [['otto', 'operator'], ['otto', 'administrator'], ['lea', 'finance-lead'], ['mia', 'finance-lead']] as const)
       await owner`insert into area_roles (area_id, person_id, role, source, given_by, given_at) values (${AREA}, ${personId}, ${role}, 'hand', 'load', ${at})`
     await owner`
       insert into access_keys (area_id, id, name, key_hash, key_start, role, created_by, created_at, ends_at)
       values (${AREA}, 'load', 'load', ${sha256(key)}, ${key.slice(0, 10)}, 'operator', 'otto', ${at}, ${new Date(at.getTime() + 30 * DAY)})`
-    this.headers = { operator: await this.signIn('otto'), lead: await this.signIn('lea'), second: await this.signIn('mia'), program: { authorization: `Bearer ${key}` } }
+    this.useKey(key)
+    await this.signInAgain()
+  }
+
+  /** The people sign in, or once more after some weeks: a sign-in ends after 30 days. */
+  async signInAgain(): Promise<void> {
+    Object.assign(this.headers, { operator: await this.signIn('otto'), lead: await this.signIn('lea'), second: await this.signIn('mia') })
+  }
+
+  /** The program that starts the runs has another access key from now on. */
+  useKey(key: string): void {
+    this.headers.program = { authorization: `Bearer ${key}` }
   }
 
   private async signIn(personId: string): Promise<Record<string, string>> {
-    const [token, at] = [newSessionToken(), new Date()]
+    const [token, at] = [newSessionToken(), new Date(this.now())]
     await this.owner`
       insert into sign_ins (id, person_id, token_hash, started_at, checked_at, last_seen_at, ends_at)
       values (${`sign-in-${crypto.randomUUID()}`}, ${personId}, ${sha256(token)}, ${at}, ${at}, ${at}, ${new Date(at.getTime() + 30 * DAY)})`
     return { cookie: `${cookieName({ secure: false, origin: this.address })}=${token}`, origin: this.address }
   }
 
-  private async release(archive: Uint8Array, files: ReadonlyMap<string, Uint8Array>): Promise<void> {
+  /** The next releases are signed with a new key, whose public half this gives. */
+  async anotherReleaseKey(name: string): Promise<string> {
+    this.key = await testKey(name)
+    return this.key.trust.public_key
+  }
+
+  /** Signs these files, installs them, gives everything in them its access, and activates them: the operator does it. */
+  async release(files: ReadonlyMap<string, Uint8Array>, version = '1.0.0'): Promise<void> {
+    const report = this.options.from?.isOlder && withoutLaterRules
+    const archive = await testRelease(this.key, { files, version, ...(report && { report }), ...(this.ahead > 0 && { signedAt: new Date(this.now()), tested: { madeAt: new Date(this.now()) } }) })
     const installed = await this.call('operator', 'POST', '/releases', archive)
     if (installed.status !== 201) throw new Error(`The release was not installed: ${JSON.stringify(installed.body)}`)
     const read = readPackage(files)
@@ -460,7 +518,7 @@ export class Installation {
 
   /** Each agent and each workflow may use every connection that its package names. The program writes it: an older one has other columns. */
   private async giveAccess({ manifest, agents, workflows, connections }: AgentPackage): Promise<void> {
-    const until = new Date(Date.now() + 300 * DAY).toISOString().slice(0, 10)
+    const until = new Date(this.now() + 300 * DAY).toISOString().slice(0, 10)
     const names = Object.fromEntries(Object.keys(connections?.connections ?? {}).map((name) => [name, name]))
     for (const who of [...Object.keys(agents).map((id) => `agent/${manifest.name}/${id}`), ...Object.keys(workflows).map((id) => `workflow/${manifest.name}/${id}`)]) {
       const { status, body } = await this.call('operator', 'PUT', `/identities/${who}`, { sponsor: 'otto', until, connections: names })
@@ -501,6 +559,17 @@ export class Installation {
   }
 }
 
+/** Another time for the login of the programs: their `now()` is found here first, and not in PostgreSQL itself. */
+const movedClock = (login: string): string => `
+  create schema moved_clock;
+  create table moved_clock.ahead (ms bigint not null);
+  insert into moved_clock.ahead values (0);
+  create function moved_clock.now() returns timestamptz language sql stable as $$ select pg_catalog.now() + ms * interval '1 millisecond' from moved_clock.ahead $$;
+  create function moved_clock.clock_timestamp() returns timestamptz language sql volatile as $$ select pg_catalog.clock_timestamp() + ms * interval '1 millisecond' from moved_clock.ahead $$;
+  grant usage on schema moved_clock to ${login};
+  grant select on moved_clock.ahead to ${login};
+  alter role ${login} in database ${login} set search_path = moved_clock, pg_catalog, public;`
+
 const nameOf = ({ folder, port }: Place): string => `${basename(folder).toLowerCase()}-${port}`
 
 /** The command that runs the program of a version in a container. Docker reads the values from `env`, so that no secret is in the arguments. */
@@ -528,7 +597,7 @@ const companyConnections = (url: string, isInVault: boolean): string => `      l
       archive: { kind: http, settings: { url: "${url}/archive", sign_in: bearer }, secret: { env: LOAD_SYSTEM } }
 `
 
-function settingsOf({ address, port, systems, connections, event, vault }: { address: string; port: number; systems: { connections: string; modelUrl: string; modelKey?: string }; connections: number; event?: string; vault?: string }): string {
+function settingsOf({ address, port, systems, connections, event, vault, mails = false }: { address: string; port: number; systems: { connections: string; modelUrl: string; modelKey?: string }; connections: number; event?: string; vault?: string; mails?: boolean }): string {
   return `address: ${address}
 listen: 127.0.0.1:${port}
 database:
@@ -536,7 +605,7 @@ database:
   ownerUrl: { env: LOAD_DATABASE_OWNER }
   connections: ${connections}
 objects: { folder: ./objects }
-encryptionKeys:
+${mails ? 'mail: { folder: ./mail }\n' : ''}encryptionKeys:
   - { id: load, key: { env: LOAD_KEY } }
 signIn:
   # nobody signs in through it: the sessions of the load test stand in the database

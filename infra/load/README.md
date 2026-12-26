@@ -81,6 +81,15 @@ two days for an answer that nobody gives, and here the clock is the real one.
 `agents/templates-as-tested.integration.ts` does the first half with the five templates, three copies of each test.
 `agents/as-tested.ts` is what both share: another package needs its files and what goes wrong.
 
+### Two years in a minute
+
+`agents/two-years.integration.ts` puts the clock of two real programs and of their database forward, from one last day to
+the next: who answers for the agents, two access keys, the business map, an approved document and the release key. Each
+time it reads what the operators and the owner are told, does just that, and lets a case at each of 15 places go on. No
+case may fail, also none that was open in the night in which the business map of its version ended, and everything is told
+in time and once. `movesClock` and `forward(days)` of the [installation](agents/installation.ts) are there for other tests
+too: a wait of a minute or longer lasts by this clock, a shorter one as long as it says.
+
 ### The Agent Runtime when things go wrong
 
 ```bash
