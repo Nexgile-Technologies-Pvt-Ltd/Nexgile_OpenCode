@@ -9409,7 +9409,7 @@ describe('Missing topics in a made-up wine shop and an API product (SCP-12)', ()
     outages_of_others: ['rates', 'answer the last rate it has and say how old it is'],
     quality_targets: ['rates', 'answer 99 of 100 requests within 200 ms, with 500 requests per second'],
   }
-  const RATES_LEFT_OUT = ['deletion_keeping', 'search', 'notifications', 'several_at_once', 'support', 'audit', 'switching_off']
+  const RATES_LEFT_OUT = ['deletion_keeping', 'search', 'notifications', 'several_at_once', 'support', 'counting_figures', 'audit', 'switching_off']
 
   interface Listed {
     topics: Array<{ topic: string; passages: Array<{ document: string; text: string }> }>
