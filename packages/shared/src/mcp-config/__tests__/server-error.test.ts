@@ -43,6 +43,10 @@ describe('summariseServerError', () => {
     // The proxy's refusal read as "Your account does not have access to this server"
     ['Proxy refused to open a tunnel: 403 Forbidden', 'blockedByPolicy'],
     ['Streamable HTTP error: Error POSTing to endpoint: Blocked by the Nexgile sandbox network policy: this host is not on the allow-list.', 'blockedByPolicy'],
+    // An allowed name that leads into the workspace's own network read as "Your account does not have access"
+    ['Error POSTing to endpoint: Blocked by the Nexgile network policy: desk.example.test resolves to an address that may not be reached (private_address).', 'blockedByPolicy'],
+    // Nobody at the address read as "This server ran into a problem on its own side"
+    ['Proxy refused to open a tunnel: 502 Bad Gateway', 'unreachable'],
     // What the agent's source test keeps for the row: it read as "Could not connect to this server", with no advice
     ["The organisation's network does not allow localhost:4791", 'blockedByPolicy'],
     ["The organisation's network does not allow mcp.example.test", 'blockedByPolicy'],

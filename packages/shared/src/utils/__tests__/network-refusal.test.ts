@@ -85,6 +85,7 @@ describe('refusedByNetworkRules', () => {
 
   it("not the server's own answer, nor a proxy that is down", () => {
     expect(refusedByNetworkRules('HTTP 403 Forbidden')).toBe(false)
+    expect(refusedByNetworkRules('Blocked by the Nexgile network policy: x.test resolves to an address that may not be reached (private_address).')).toBe(true)
     expect(refusedByNetworkRules('Proxy refused to open a tunnel: 502 Bad Gateway')).toBe(false)
     expect(refusedByNetworkRules('')).toBe(false)
   })

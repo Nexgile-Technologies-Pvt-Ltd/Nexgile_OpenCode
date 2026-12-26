@@ -12,6 +12,8 @@ export function refusedByNetworkRules(text: string): boolean {
     || lower.includes('connect tunnel failed, response 403')
     // The answer to a plain http:// request (`sandbox/egress-proxy.ts`)
     || lower.includes('blocked by the nexgile sandbox network policy')
+    // ...and to one for an allowed name that leads to an address of its own network
+    || lower.includes('blocked by the nexgile network policy')
 }
 
 /**

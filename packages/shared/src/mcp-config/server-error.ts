@@ -9,7 +9,7 @@
  * `mcpServers.serverError.`) and keeps the original text for the row's Show details toggle.
  */
 
-import { refusedByNetworkRules } from '../utils/network-refusal.ts'
+import { refusedByNetworkRules, unreachableBehindProxy } from '../utils/network-refusal.ts'
 
 /** i18n key under `mcpServers.serverError.`, with the raw text kept alongside. */
 export interface ServerErrorSummary {
@@ -66,6 +66,11 @@ const PATTERNS: { key: ServerErrorKey; matches: (text: string) => boolean }[] = 
     // words of its own (`source-test.ts` of session-tools-core).
     key: 'blockedByPolicy',
     matches: (text) => refusedByNetworkRules(text) || text.startsWith("the organisation's network does not allow "),
+  },
+  {
+    // The proxy found nobody at the address: its 502 is not the server's
+    key: 'unreachable',
+    matches: unreachableBehindProxy,
   },
   {
     // The sandbox's own words when the server's program is not there (`sandbox/bridge-script.ts`).
