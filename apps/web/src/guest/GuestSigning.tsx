@@ -105,7 +105,7 @@ export function GuestSigning(props: GuestSigningProps) {
               {approval.guestDomain && <span className="text-foreground/70"> ({t('specs.guests.mark', { domain: approval.guestDomain })})</span>}
               <span className="text-foreground/70">
                 {approval.stepName ? `, ${approval.stepName}` : ''}, <time dateTime={approval.at}>{formatDateTime(approval.at, { locale: i18n.language || 'en' })}</time>
-                {approval.outdated ? `. ${t('web.guest.signing.outdated')}` : ''}
+                {approval.outdated ? `, ${t('web.guest.signing.outdated')}` : ''}
               </span>
             </li>
           ))}

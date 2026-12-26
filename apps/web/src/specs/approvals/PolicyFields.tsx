@@ -8,6 +8,7 @@
  * step stands now, and a checkbox to run it at the same time as the step above. What a step still misses is said under
  * its fields, and a policy that the people there are cannot fulfil says so before it is saved (`shortOf`).
  */
+import { formatList } from '../../format'
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -18,7 +19,7 @@ import { ROLE_KEYS } from '../components/parts'
 import { folded } from '../org-people'
 import { SignaturePolicyFields } from '../signatures/SignatureFields'
 import { nameOf } from './model'
-import { draftHasSteps, freshStepId, moveStep, remindersOk, removeStep, stepFaults, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type RuleDraft, type RuleScope, type ShortRule, type StepDraft, type StepFault } from './policy-draft'
+import { draftHasSteps, freshStepId, listOfSteps, moveStep, remindersOk, removeStep, stepFaults, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type RuleDraft, type RuleScope, type ShortRule, type StepDraft, type StepFault } from './policy-draft'
 
 const FIELD = 'h-9 rounded-md border bg-background px-3 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent'
 const SMALL_BUTTON = 'h-8 px-2.5 text-label-sm'
@@ -73,7 +74,7 @@ export interface PolicyFieldsProps {
 }
 
 export function PolicyFields({ draft, onChange, candidates, phases, short, stepsAllowed, savedStepIds = [], openPoints = false, rehearsal = false, contracts = false, impact = false, signatures = false, plans = false, busy = false, peopleHint }: PolicyFieldsProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const id = useId()
   const [scope, setScope] = useState<RuleScope>(null)
   const hasOwn = scope !== null && draft.phases[scope] !== undefined
@@ -153,6 +154,11 @@ export function PolicyFields({ draft, onChange, candidates, phases, short, steps
                     : s.step === null
                       ? t('specs.approvals.policy.short.list', { people: s.people, required: s.required })
                       : t('specs.approvals.policy.short.step', { people: s.people, step: s.step, required: s.required })}
+                  {s.guests?.map((guest, at) => (
+                    <span key={at} className="block" data-policy-short-guest="">
+                      {t('specs.approvals.policy.short.guest', { name: nameOf(guest.name, t('specs.approvals.someone')), files: formatList(guest.phases.map((phase) => SPEC_DOC_FILE_NAMES[phase]), { locale: i18n.language, type: 'disjunction' }) })}
+                    </span>
+                  ))}
                 </li>
               ))}
           </ul>
@@ -254,7 +260,7 @@ function RuleFields({ rule, onChange, candidates, stepsAllowed, freshId, busy, p
   }
   const useList = () => {
     focusNext.current = ['[data-policy-use-steps]', '[data-policy-role]']
-    onChange({ ...rule, steps: null })
+    onChange(listOfSteps(rule))
   }
 
   if (!steps) {

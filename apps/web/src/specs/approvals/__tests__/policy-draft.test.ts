@@ -4,7 +4,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { ApprovalPolicy, DEFAULT_APPROVAL_POLICY, UpdateApprovalPolicyBody, type ApprovalStep } from '@nexgile/platform-client'
-import { draftComplete, draftOf, freshStepId, moveStep, policyChanges, policyOfDraft, removeStep, shortOf, stepFaults, stepIdsOf, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type StepDraft } from '../policy-draft'
+import { draftComplete, draftOf, freshStepId, listOfSteps, moveStep, policyChanges, policyOfDraft, removeStep, shortOf, stepFaults, stepIdsOf, turnsOf, unfinishedScopes, type PolicyCandidate, type PolicyDraft, type StepDraft } from '../policy-draft'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const [ANN, BEN, CAT] = [id(1), id(2), id(3)]
@@ -33,6 +33,15 @@ describe('a policy as a draft and back', () => {
     // stored out of order, and with gaps between the numbers: listed by turn, saved as 1, 2, 3
     const gaps = policy([step('Business', 9), step('Legal', 2), step('Security', 5), step('Privacy', 5)])
     expect(names(draftOf(gaps).rule.steps!)).toEqual(['1 Legal', '2 Security', '2 Privacy', '3 Business'])
+  })
+
+  test('one list instead of steps names the people whom the steps name now, not those of the policy as it was saved', () => {
+    const saved = draftOf(policy([step('Legal', 1, { approverRoles: [], approvers: [ANN] }), step('Business', 2, { approverRoles: ['owner'], approvers: [], required: 2 })])).rule
+    const changed = { ...saved, steps: saved.steps!.map((s) => (s.name === 'Legal' ? { ...s, approvers: [BEN] } : s)) }
+    expect(listOfSteps(changed)).toEqual({ approverRoles: ['owner'], approvers: [BEN], required: 3, steps: null })
+    // steps that name nobody yet leave the list as it was, and five approvals are the most
+    expect(listOfSteps({ ...changed, steps: [{ ...changed.steps[0]!, approvers: [] }] })).toEqual({ ...saved, steps: null })
+    expect(listOfSteps({ ...changed, steps: changed.steps.map((s) => ({ ...s, required: 4 })) }).required).toBe(5)
   })
 
   test('a change of the steps sends the steps, and never the list and number that follow from them', () => {
@@ -164,7 +173,7 @@ describe('what is said before a policy is saved', () => {
     // no role of a step takes a guest in
     expect(shortOf(draftOf(policy([step('Client', 1, { approverRoles: ['admin'], approvers: [] })])), all, phases)).toEqual([{ scope: null, step: 'Client', people: 0, required: 1, shared: false }])
     // named for every phase, and invited for one: the others could not be approved
-    expect(shortOf(draftOf(client([GUS])), withGuest, phases)).toEqual([{ scope: null, step: 'Client', people: 0, required: 1, shared: false }])
+    expect(shortOf(draftOf(client([GUS])), withGuest, phases)).toEqual([{ scope: null, step: 'Client', people: 0, required: 1, shared: false, guests: [{ name: 'Gus', phases: ['design', 'tasks'] }] }])
     const onlyThere = { ...policy([step('Legal', 1)]), phases: { requirements: { approverRoles: [], approvers: [], required: 1, steps: [step('Client', 1, { approverRoles: [], approvers: [GUS] })] } } }
     expect(shortOf(draftOf(onlyThere), withGuest, phases)).toEqual([])
   })

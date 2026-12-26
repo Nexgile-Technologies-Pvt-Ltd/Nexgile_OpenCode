@@ -258,6 +258,17 @@ export function draftComplete(draft: PolicyDraft): boolean {
   return remindersOk(draft) && (draft.signature === null || meaningsFault(draft.signature) === null) && unfinishedScopes(draft).length === 0
 }
 
+/** One list instead of steps: everyone the steps name now, and as many approvals as they need together (at most 5). */
+export function listOfSteps(rule: RuleDraft): RuleDraft {
+  const steps = rule.steps ?? []
+  const approverRoles = APPROVER_ROLES.filter((role) => steps.some((s) => s.approverRoles.includes(role)))
+  const approvers = [...new Set(steps.flatMap((s) => s.approvers))]
+  // steps that name nobody yet say nothing: the list stays as it was
+  if (approverRoles.length + approvers.length === 0) return { ...rule, steps: null }
+  const needed = steps.reduce((sum, s) => sum + (Number.isInteger(s.required) ? s.required : 0), 0)
+  return { ...rule, approverRoles, approvers, required: Math.min(Math.max(needed, APPROVAL_LIMITS.requiredMin), APPROVAL_LIMITS.requiredMax), steps: null }
+}
+
 export interface ShortRule {
   scope: RuleScope
   /** The step that lacks people; null for a rule of one list. */
@@ -266,6 +277,8 @@ export interface ShortRule {
   required: number
   /** There are enough people for the step alone, but another step needs them too. */
   shared: boolean
+  /** Guests named here who may not approve every phase that goes by the rule, with the phases they were not invited for. */
+  guests?: Array<{ name: string | null; phases: SpecPhase[] }>
 }
 
 /**
@@ -291,7 +304,14 @@ export function shortOf(draft: PolicyDraft, everyone: readonly PolicyCandidate[]
       if (byRole) return candidates.filter((c) => inRole(c.role) || named.includes(c.userId)).map((c) => c.userId)
       return step.approverRoles.length > 0 ? [...named, ...Array.from({ length: most }, (_, i) => `someone ${i}`)] : named
     }
-    for (const s of shortSteps(steps, people, { allowSamePerson: draft.allowSamePerson })) out.push({ scope, step: s.name, people: s.people, required: s.required, shared: s.people >= s.required })
+    const guestsOf = (step: string | null) => {
+      const named = new Set(steps.find((s) => s.name === step)?.approvers)
+      return everyone.filter((c) => c.guest && named.has(c.userId) && !known.has(c.userId)).map((c) => ({ name: c.displayName, phases: covered.filter((phase) => !c.guest!.phases.includes(phase)) }))
+    }
+    for (const s of shortSteps(steps, people, { allowSamePerson: draft.allowSamePerson })) {
+      const guests = guestsOf(s.name)
+      out.push({ scope, step: s.name, people: s.people, required: s.required, shared: s.people >= s.required, ...(guests.length > 0 ? { guests } : {}) })
+    }
   }
   return out
 }

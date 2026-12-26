@@ -374,6 +374,15 @@ describe('the fields of a policy', () => {
     expect(textOf(fields(alone))).toContain('Nobody can complete Legal. Approvals it needs: 2. People who can approve there: 0.')
   })
 
+  test('a step that only a guest invited for one document could do says which documents they may not approve', () => {
+    const guest: PolicyCandidate = { userId: SUE, displayName: 'Sue Client', role: 'guest', guest: { domain: 'client.test', phases: ['requirements'] } }
+    const client = { ...POLICY, steps: [step('Client', 1, { approverRoles: [], approvers: [SUE] })] }
+    const everyone = [...people, guest]
+    const text = textOf(fields(client, { candidates: everyone, short: shortOf(draftOf(client), everyone, ['requirements', 'design', 'tasks']) }))
+    expect(text).toContain('Nobody can complete Client. Approvals it needs: 1. People who can approve there: 0.')
+    expect(text).toContain('Sue Client is a guest who may not approve design.md or tasks.md. Under Set up, name somebody else there.')
+  })
+
   test('the kill switch off: no steps are offered; the ones there are are shown and can go', () => {
     expect(fields(DEFAULT_APPROVAL_POLICY, { stepsAllowed: false, short: [] })).not.toContain('data-policy-use-steps')
     const html = fields(POLICY, { stepsAllowed: false })

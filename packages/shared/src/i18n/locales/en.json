@@ -9394,6 +9394,7 @@
   "specs.approvals.policy.scopeOwn": "{{file}} (its own approvers)",
   "specs.approvals.policy.scopeSame": "{{file}} goes by the settings of all phases.",
   "specs.approvals.policy.scopeUseSame": "Use the settings of all phases",
+  "specs.approvals.policy.short.guest": "{{name}} is a guest who may not approve {{files}}. Under Set up, name somebody else there.",
   "specs.approvals.policy.short.list": "Too few people may approve. Approvals needed: {{required}}. People who may approve: {{people}}.",
   "specs.approvals.policy.short.shared": "{{step}} needs people who are needed in another step too. One person counts in one step only.",
   "specs.approvals.policy.short.step": "Nobody can complete {{step}}. Approvals it needs: {{required}}. People who can approve there: {{people}}.",
