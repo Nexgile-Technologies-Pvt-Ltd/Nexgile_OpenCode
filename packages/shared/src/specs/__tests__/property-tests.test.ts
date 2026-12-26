@@ -99,6 +99,54 @@ describe('detectPbtFramework', () => {
     writeFileSync(join(rs, 'Cargo.toml'), '[package]');
     expect(detectPbtFramework(rs).library).toBe('proptest');
   });
+
+  /** A folder with these files: their paths and texts. */
+  function project(files: Record<string, string>): string {
+    const root = tmp();
+    for (const [path, text] of Object.entries(files)) {
+      mkdirSync(join(root, path, '..'), { recursive: true });
+      writeFileSync(join(root, path), text);
+    }
+    return root;
+  }
+  /** A .NET shop as dotnet/eShop is built: a `.slnx`, code in subfolders, and a package.json for its browser tests. */
+  const SHOP = {
+    'package.json': JSON.stringify({ devDependencies: { '@playwright/test': '1' } }),
+    'e2e/Cart.spec.ts': '',
+    'eShop.slnx': '<Solution/>',
+    'global.json': JSON.stringify({ 'msbuild-sdks': { 'MSTest.Sdk': '4.0.2' } }),
+    'src/Cards/Cards.csproj': '<Project Sdk="Microsoft.NET.Sdk"/>',
+    'src/Cards/Card.cs': '',
+    'src/Cards/Mask.cs': '',
+    'src/Cards/obj/a.js': '',
+    'src/Cards/obj/b.js': '',
+    'src/Cards/obj/c.js': '',
+  };
+
+  it('takes the language most of the code is written in, not the package.json beside it', () => {
+    expect(detectPbtFramework(project(SHOP))).toEqual({ language: 'C#', library: 'FsCheck', install: 'dotnet add package FsCheck', installed: false });
+    expect(detectPbtFramework(project({ 'package.json': '{}', 'pom.xml': '<project/>', 'src/main/java/A.java': '' })).library).toBe('jqwik');
+    expect(detectPbtFramework(project({ 'package.json': '{}', 'services/api/pyproject.toml': 'hypothesis = "6"', 'services/api/a.py': '' }))).toMatchObject({ library: 'Hypothesis', installed: true });
+    expect(detectPbtFramework(project({ 'package.json': '{}', 'app/models/a.rb': '', 'app/models/b.rb': '', 'app/js/a.js': '' })).library).toContain('for the language');
+  });
+
+  it('takes the language of the files the spec names, also when most of the project is in another one', () => {
+    const shop = project(SHOP);
+    expect(detectPbtFramework(shop, 'The page asks `e2e/Cart.spec.ts` and [the helper](e2e/cart-helpers.ts).')).toMatchObject({ language: 'TypeScript', library: 'fast-check', install: 'npm install -D fast-check' });
+    expect(detectPbtFramework(shop, 'The page is built with Next.js, not with Node.js alone.').library).toBe('FsCheck');
+    expect(detectPbtFramework(tmp(), 'Create `src/Cards/Mask.cs`.').library).toBe('FsCheck');
+  });
+
+  it('names the package of FsCheck for the test framework, and says when it is there', () => {
+    const of = (reference: string) => {
+      const { install, installed } = detectPbtFramework(project({ 'A.sln': '', 'src/A.cs': '', 'tests/T.csproj': `<PackageReference Include="${reference}" />` }));
+      return [install, installed];
+    };
+    expect(of('xunit')).toEqual(['dotnet add package FsCheck.Xunit', false]);
+    expect(of('xunit.v3.mtp-v2')).toEqual(['dotnet add package FsCheck.Xunit.v3', false]);
+    expect(of('NUnit')).toEqual(['dotnet add package FsCheck.NUnit', false]);
+    expect(of('FsCheck.NUnit')).toEqual(['dotnet add package FsCheck', true]);
+  });
 });
 
 describe('preparePropertyTests', () => {
@@ -119,6 +167,18 @@ describe('preparePropertyTests', () => {
     expect(plan.prompt).toContain('.nexgile/specs/cart/properties.md');
     expect(plan.prompt).not.toContain(project);
     expect(plan.prompt).not.toContain('not installed yet');
+  });
+
+  it('asks for the library of the code that the design and the tasks speak of', () => {
+    const root = tmp();
+    writeFileSync(join(root, 'package.json'), '{}');
+    const specDir = join(root, '.nexgile', 'specs', 'mask');
+    mkdirSync(specDir, { recursive: true });
+    writeFileSync(join(specDir, 'requirements.md'), REQUIREMENTS);
+    writeFileSync(join(specDir, 'tasks.md'), '- [ ] 1. Create `src/GiftCards.API/Security/GiftCardCodeMask.cs`');
+    const { prompt } = preparePropertyTests(specDir, root, 'mask');
+    expect(prompt).toContain('property-based test with FsCheck (C#)');
+    expect(prompt).not.toContain('fast-check');
   });
 
   it('explains what is missing', () => {

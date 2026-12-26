@@ -6,8 +6,9 @@
  * 1. The app reads the spec's `requirements.md`, turns every acceptance
  *    criterion (EARS: WHEN / IF / WHILE / WHERE / THE … SHALL) into a
  *    correctness property, and writes them to the spec's `properties.md`.
- * 2. It detects the project's property-based testing library (fast-check,
- *    Hypothesis, proptest, jqwik, rapid, …) and starts an agent turn that
+ * 2. It picks the property-based testing library of the language the spec is
+ *    about (`property-test-library.ts`: fast-check, Hypothesis, proptest,
+ *    jqwik, rapid, FsCheck) and starts an agent turn that
  *    writes one property-based test per property, runs them, and records the
  *    test location and result for each property in `properties.md`.
  *
@@ -15,13 +16,15 @@
  * criteria become properties.
  */
 
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'fs';
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { isAbsolute, join, relative, sep } from 'path';
 import { parseEarsStatement } from '@nexgile/spec-model/ears';
 import { criterionLanguage, englishRequirementHeading, isTranslatedCriteriaLabel, isTranslatedHeading, translatedUserStory, type SpecHeadingId } from '@nexgile/spec-model/ears-languages';
 import type { PropertyTestEntry, PropertyTestStatus } from '@nexgile/spec-model/types';
+import { detectPbtFramework, type PbtFramework } from './property-test-library.ts';
 
 export type { PropertyTestEntry, PropertyTestStatus } from '@nexgile/spec-model/types';
+export { detectPbtFramework, type PbtFramework } from './property-test-library.ts';
 
 // ============================================================
 // Requirements parsing
@@ -246,56 +249,6 @@ export function deriveProperties(requirements: ParsedRequirement[]): Correctness
 }
 
 // ============================================================
-// Property-based testing library
-// ============================================================
-
-export interface PbtFramework {
-  language: string;
-  library: string;
-  /** Install command when the library is missing. */
-  install: string;
-  /** Whether the library is already a dependency of the project. */
-  installed: boolean;
-}
-
-function fileText(path: string): string {
-  try {
-    return readFileSync(path, 'utf-8');
-  } catch {
-    return '';
-  }
-}
-
-/** Pick the property-based testing library for the project's main language. */
-export function detectPbtFramework(projectRoot: string): PbtFramework {
-  const pkg = fileText(join(projectRoot, 'package.json'));
-  if (pkg) {
-    const pm = existsSync(join(projectRoot, 'bun.lock')) || existsSync(join(projectRoot, 'bun.lockb')) ? 'bun add -d'
-      : existsSync(join(projectRoot, 'pnpm-lock.yaml')) ? 'pnpm add -D'
-        : existsSync(join(projectRoot, 'yarn.lock')) ? 'yarn add -D' : 'npm install -D';
-    return { language: /typescript/.test(pkg) ? 'TypeScript' : 'JavaScript', library: 'fast-check', install: `${pm} fast-check`, installed: /"fast-check"/.test(pkg) };
-  }
-  const py = fileText(join(projectRoot, 'pyproject.toml')) + fileText(join(projectRoot, 'requirements.txt')) + fileText(join(projectRoot, 'requirements-dev.txt'));
-  const hasPy = py.length > 0 || existsSync(join(projectRoot, 'setup.py'));
-  if (hasPy) return { language: 'Python', library: 'Hypothesis', install: 'pip install hypothesis', installed: /hypothesis/i.test(py) };
-  const cargo = fileText(join(projectRoot, 'Cargo.toml'));
-  if (cargo) return { language: 'Rust', library: 'proptest', install: 'cargo add --dev proptest', installed: /proptest/.test(cargo) };
-  const gomod = fileText(join(projectRoot, 'go.mod'));
-  if (gomod) return { language: 'Go', library: 'rapid (pgregory.net/rapid)', install: 'go get pgregory.net/rapid', installed: /pgregory\.net\/rapid/.test(gomod) };
-  const jvm = fileText(join(projectRoot, 'pom.xml')) + fileText(join(projectRoot, 'build.gradle')) + fileText(join(projectRoot, 'build.gradle.kts'));
-  if (jvm) return { language: 'Java/Kotlin', library: 'jqwik', install: 'add net.jqwik:jqwik to the test dependencies', installed: /jqwik/.test(jvm) };
-  const csproj = (() => {
-    try {
-      return readdirSync(projectRoot).some(name => name.endsWith('.csproj') || name.endsWith('.sln'));
-    } catch {
-      return false;
-    }
-  })();
-  if (csproj) return { language: 'C#', library: 'FsCheck', install: 'dotnet add package FsCheck.Xunit', installed: false };
-  return { language: 'the project language', library: 'the standard property-based testing library for the language', install: '', installed: false };
-}
-
-// ============================================================
 // properties.md and the agent prompt
 // ============================================================
 
@@ -435,7 +388,9 @@ export function preparePropertyTests(specDir: string, projectRoot: string, specN
   if (properties.length === 0) {
     throw new Error(`No acceptance criteria found in ${sourceFile}. Add numbered criteria (for example "WHEN … THE SYSTEM SHALL …") first.`);
   }
-  const framework = detectPbtFramework(projectRoot);
+  // what the spec says of its code decides, so the design and the tasks are read beside the requirements
+  const documents = [sourceFile, 'design.md', 'tasks.md'].map(name => join(specDir, name)).filter(path => existsSync(path)).map(path => readFileSync(path, 'utf-8'));
+  const framework = detectPbtFramework(projectRoot, documents.join('\n'));
   const propertiesPath = join(specDir, PROPERTIES_FILE_NAME);
   writeFileSync(propertiesPath, renderPropertiesDoc(specName, properties, framework, sourceFile), 'utf-8');
   const base = { specDir, sourceFile, propertiesPath, properties, framework };
