@@ -23,11 +23,11 @@
     "@cedar-policy/cedar-wasm": "4.16.0",
     "@nexgile/agent-ontology": "workspace:*",
     "@nexgile/agent-spec": "workspace:*",
-    "pg": "8.16.3",
+    "pg": "8.23.1",
     "tedious": "20.6.0",
-    "yaml": "^2.8.2"
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
-    "@types/pg": "8.15.5"
+    "@types/pg": "8.23.1"
   }
 }
