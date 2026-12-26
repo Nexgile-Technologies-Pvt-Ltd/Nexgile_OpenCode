@@ -321,6 +321,15 @@ describe('RPO-3.3, RPO-4: news of a request on GitLab, Azure DevOps and Bitbucke
     }
   })
 
+  it('says where the words of a check are that has no log, and what of a drift check is for a person', () => {
+    const text = prChecksMessage(12, [{ key: 'd', name: 'Nexgile drift check', check: 'Nexgile drift check', url: 'https://app.test/o/a/specs/A/settings/drift-checks?check=1' }])
+    expect(text).toContain("gh api repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/check-runs --jq '.check_runs[] | .name, .output.title, .output.summary'")
+    expect(text).toContain('A section of the spec that would change is a suggestion that a person accepts or rejects')
+    expect(text).toContain('change no code for either')
+    expect(prChecksMessage(12, checks)).not.toContain('compares the change with the spec')
+    expect(prChecksMessage(12, [{ key: 'd', name: 'nexgile/Nexgile drift check', check: 'nexgile/Nexgile drift check' }], undefined, 'azure_devops')).toContain('Its comment on the request says what differs')
+  })
+
   it('without a host it is GitHub, as before', () => {
     const text = prChecksMessage(12, checks)
     expect(text).toStartWith('GitHub: a check fails on pull request #12.')

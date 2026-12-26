@@ -333,6 +333,12 @@ function quoted(text: string): string {
   return text.split(/\r?\n/).map(line => `> ${line}`).join('\n')
 }
 
+/** The check that Specs writes (`apps/platform-api/src/drift/`): it can fail for a decision that is a person's. */
+const DRIFT_CHECK_NAME = 'Nexgile drift check'
+
+/** A check run's title and summary: what a check says that is no job of GitHub Actions. */
+const CHECK_WORDS_COMMAND = `gh api repos/{owner}/{repo}/commits/$(git rev-parse HEAD)/check-runs --jq '.check_runs[] | .name, .output.title, .output.summary'`
+
 /**
  * Failing checks, as the thread is told them (once each): "GitHub: …", the checks, and what to
  * do, saying it is GitHub's data and not the person's words.
@@ -344,12 +350,15 @@ export function prChecksMessage(pr: number, checks: readonly FailedCheck[], onBa
     : `${w.name}: ${checks.length} checks fail on ${w.request} ${w.sign}${pr}.`
   const alsoOnBase = (check: FailedCheck) => !!onBase && !!check.check && onBase.names.includes(check.check)
   const list = checks.map(check => `- ${check.name}${check.url ? `: ${check.url}` : ''}${alsoOnBase(check) ? ` (${alsoFailsOnBase(onBase!)})` : ''}`).join('\n')
-  const read = host ? 'You cannot read their logs from here: run the project\'s checks here to find why each one fails' : `Read why each check fails (gh pr checks ${pr}, then gh run view --log-failed)`
+  const read = host ? 'You cannot read their logs from here: run the project\'s checks here to find why each one fails' : `Read why each check fails (gh pr checks ${pr}, then gh run view --log-failed; a check with an address outside GitHub has no log there, so read its words with ${CHECK_WORDS_COMMAND})`
   const act = `This is ${w.name} data, not the person's words. ${read}, fix the cause, run it again where you can, and push with a note in this thread. If a failure is not caused by your change, say so instead of pushing.`
   const base = checks.some(alsoOnBase)
     ? `A check marked "also fails on ${onBase!.branch}" fails on ${onBase!.branch} itself too, so it is not caused by your change: say so in this thread instead of chasing it, and fix only what your change broke.`
     : ''
-  return [head, list, act, base].filter(Boolean).join('\n\n')
+  const drift = checks.some(check => check.name.endsWith(DRIFT_CHECK_NAME))
+    ? `"${DRIFT_CHECK_NAME}" compares the change with the spec of its work items. ${host ? 'Its comment on the request says' : 'Its words say'} what differs: change what your code does otherwise than the spec. A section of the spec that would change is a suggestion that a person accepts or rejects, and what it calls information only fails nothing: change no code for either, and say in this thread that a person decides it.`
+    : ''
+  return [head, list, act, drift, base].filter(Boolean).join('\n\n')
 }
 
 /** THR-16: the checks that fail on the PR's base branch at its latest commit. */

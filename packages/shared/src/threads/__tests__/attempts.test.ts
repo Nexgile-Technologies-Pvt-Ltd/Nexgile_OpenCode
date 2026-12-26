@@ -72,7 +72,7 @@ describe('attempts (THR-17)', () => {
     expect(long.endsWith('… (attempt 1 of 4)')).toBe(true)
     expect(attemptTaskNote(1, 2)).toContain('1 other attempt works on the same task')
     expect(attemptTaskNote(1, 3)).toContain('2 other attempts work')
-    expect(attemptTaskNote(1, 3)).toContain('do not push or open a pull request')
+    expect(attemptTaskNote(1, 3)).toContain('Do not push or open a pull request unless the person asks')
   })
 
   it('reads the card and records, and shows the card under the message, Keep under the kept card', () => {
