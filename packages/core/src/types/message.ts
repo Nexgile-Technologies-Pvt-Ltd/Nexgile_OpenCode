@@ -549,6 +549,8 @@ export interface StoredMessage {
   timestamp?: number;
   /** Persisted copy of `Message.hidden`: reaches the model, never shown (nor used as the session's preview) */
   hidden?: boolean;
+  /** Persisted copy of `Message.sender`: who wrote it when it was not the person */
+  sender?: MessageSender;
   // Tool-specific fields
   toolName?: string;
   toolUseId?: string;

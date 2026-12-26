@@ -13,6 +13,7 @@ import {
   sameAsks,
   THREAD_ASK_ANSWERS,
   threadAskLine,
+  threadAskReason,
   threadCommandNeverCovered,
   threadOwnBranches,
   threadQuestionNow,
@@ -51,6 +52,21 @@ describe('ask lines', () => {
     expect(detail.length).toBe(200)
     expect(detail.endsWith('…')).toBe(true)
     expect(detail).not.toContain('\n')
+  })
+
+  it('gives the reason of an ask, and none when its description only repeats the tool and the command', () => {
+    const deletes = 'Always asks (permanent deletion) · Permanently deletes /repo/Old.java'
+    expect(threadAskReason(ask({ command: 'rm Old.java', description: deletes }))).toBe(deletes)
+    expect(threadAskReason(ask({ kind: 'mcp_mutation', tool: 'mcp__chat__post', command: undefined, description: 'Always asks (rule: mcp__chat) · mcp__chat__post' }))).toBe('Always asks (rule: mcp__chat)')
+    for (const same of [
+      ask(),
+      ask({ description: 'npm test' }),
+      ask({ description: 'Execute: npm test' }),
+      ask({ kind: 'file_write', tool: 'Write', command: '/repo/a.ts', description: 'Write: /repo/a.ts' }),
+      ask({ kind: 'mcp_mutation', tool: 'mcp__chat__post', command: undefined, description: 'MCP: chat/post' }),
+      ask({ kind: 'supervised_review', command: undefined, description: '3 changed files' }),
+      ask({ kind: 'other', command: undefined, description: 'Switch to Code mode' }),
+    ]) expect(threadAskReason(same)).toBeUndefined()
   })
 
   it('lets Allow for this thread answer neither admin prompts, reviews nor the always-ask class', () => {

@@ -3,8 +3,9 @@
  * chat and its pane: "Approve: run `npm test`", with **Approve** (this once), **Allow for this
  * thread** (until its chat stops) and **Deny**. Only the person answers; the first answer counts,
  * from here or from the thread's own chat. Each is a card like the chat's permission prompt: what it
- * asks, the command (or file) in full width under it, and the answers under that. A sub-task's ask
- * (a Reviewer the thread delegated to and waits for) says so under its first line.
+ * asks, why (what a command would delete), the command (or file) in full width under it, and the
+ * answers under that. A sub-task's ask (a Reviewer the thread delegated to and waits for) says so
+ * under its command.
  */
 
 import * as React from 'react'
@@ -16,8 +17,9 @@ import { emptyAtOnce, writtenSince } from '@nexgile/ui/after-sending'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { useMessageBox } from '@/hooks/useMessageBox'
+import { cn } from '@/lib/utils'
 import type { ThreadAsk, ThreadRecord } from '@nexgile/shared/threads/types'
-import { askCoveredByAllowForThread, threadAskLine, threadQuestionNow, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
+import { askCoveredByAllowForThread, threadAskLine, threadAskReason, threadQuestionNow, type ThreadAskAnswer } from '@nexgile/shared/threads/approvals'
 import { FileChangePreview, PermissionArguments } from '@/components/app-shell/input/structured/PermissionPreviews'
 import { TextWithCode } from './TextWithCode'
 
@@ -54,6 +56,7 @@ function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadA
   const { t } = useTranslation()
   const [busy, setBusy] = useState(false)
   const line = threadAskLine(ask)
+  const reason = threadAskReason(ask)
   const answer = async (choice: ThreadAskAnswer) => {
     setBusy(true)
     try {
@@ -71,6 +74,7 @@ function ThreadAskLine({ ask, thread, workspaceId, projectSlug }: { ask: ThreadA
           <ShieldQuestion className="size-4 shrink-0 text-info" aria-hidden="true" />
           <span>{t(line.key)}{' '}</span>
         </div>
+        {reason && <p className={cn('break-words', ask.alwaysAsk ? 'text-destructive' : 'text-secondary')} data-testid="thread-ask-reason">{reason}</p>}
         <pre className="max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md bg-background px-2.5 py-2 font-mono text-label-sm text-foreground inset-ring inset-ring-border">{line.whole}</pre>
         {ask.arguments && <PermissionArguments list={ask.arguments} />}
         {ask.change && <FileChangePreview change={ask.change} />}

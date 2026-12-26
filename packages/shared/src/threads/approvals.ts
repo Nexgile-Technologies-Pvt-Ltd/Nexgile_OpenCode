@@ -82,6 +82,26 @@ export function threadAskLine(ask: ThreadAsk): { key: string; detail: string; wh
   return { key, detail: cut(whole), whole }
 }
 
+/**
+ * Why an ask is made, in the words of the check that stopped the action ("Always asks (permanent
+ * deletion) · Permanently deletes …/Trigger.java"), or undefined when its description only says the
+ * tool and the command again. A card with an **Approve** button shows it: in a long command nobody
+ * finds the one line that deletes something.
+ */
+export function threadAskReason(ask: ThreadAsk): string | undefined {
+  const tool = ` · ${ask.tool}`
+  const said = ask.description?.endsWith(tool) ? ask.description.slice(0, -tool.length) : ask.description
+  const reason = said?.trim()
+  if (!reason) return undefined
+  const repeats = [
+    ask.tool,
+    `MCP: ${ask.tool.replace('mcp__', '').replace(/__/g, '/')}`,
+    askWords(ask).whole.trim(),
+    ...(ask.command ? [ask.command, `Execute: ${ask.command}`, `${ask.tool}: ${ask.command}`].map((text) => text.trim()) : []),
+  ]
+  return repeats.includes(reason) ? undefined : reason
+}
+
 /** Whether **Allow for this thread** may answer this ask (it never answers the always-ask kinds). */
 export function askCoveredByAllowForThread(ask: Pick<ThreadAsk, 'kind' | 'alwaysAsk'>): boolean {
   // A folder's skill commands (SKL-07) are approved only by the person, on their own card

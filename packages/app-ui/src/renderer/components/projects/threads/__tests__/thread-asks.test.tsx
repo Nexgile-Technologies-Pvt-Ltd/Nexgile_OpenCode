@@ -32,6 +32,17 @@ describe('ThreadAsks', () => {
     expect(html).not.toContain('…')
   })
 
+  test('the card says why it asks: what a long command would delete', () => {
+    const html = card({
+      command: `cat > Trigger.java <<'JAVA'\n${'line\n'.repeat(80)}JAVA\nrm Old.java`,
+      description: 'Always asks (permanent deletion) · Permanently deletes /repo/Old.java',
+      alwaysAsk: 'deletion',
+    })
+    expect(html).toContain('Permanently deletes /repo/Old.java')
+    expect(html.indexOf('Permanently deletes')).toBeLessThan(html.indexOf('Trigger.java'))
+    expect(card({ command: 'npm test', description: 'Execute: npm test' })).not.toContain('thread-ask-reason')
+  })
+
   test("a connector's call shows what it is called with", () => {
     const html = card({ kind: 'mcp_mutation', tool: 'mcp__chat__post', arguments: [{ name: 'text', value: 'The tables are done.' }] })
     expect(html).toContain('mcp__chat__post')
