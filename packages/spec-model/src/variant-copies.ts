@@ -213,6 +213,8 @@ class Copies {
   private readonly given = new Map<VariantValue, string>();
   /** The next number of each numbered list. */
   private readonly next = new Map<number | null, number>();
+  /** The rules that read otherwise, to be written as one more rule each. */
+  private readonly wordings: Array<() => void> = [];
   readonly out: CopyComparison = { same: 0, differences: [] };
 
   constructor(
@@ -268,7 +270,11 @@ class Copies {
       const { parent } = this.copy.units[at]!;
       if (!this.taken.has(at) && (parent === null || this.taken.has(parent))) this.added(at);
     }
-    return this.out;
+    // most of them only say the same in other words and are not taken: the next number is for what is new
+    for (const write of this.wordings) write();
+    // in the order of their numbers, which is the one they are written in
+    const isLate = (d: CopyDifference) => d.kind === 'wording';
+    return { ...this.out, differences: [...this.out.differences.filter((d) => !isLate(d)), ...this.out.differences.filter(isLate)] };
   }
 
   // ── which is which ──
@@ -406,9 +412,13 @@ class Copies {
     const values = names?.length === 0 ? null : this.valuesOf(at, other, names);
     if (values) return this.add('value', at, other, { id, ...values });
     const mark = this.markable(at) && kind !== 'heading' && !this.copy.children.has(other) && !this.base.children.has(at) ? this.without(this.linesOf(at).mark) : null;
-    const addition = mark && this.addition(other, at);
-    if (mark && addition) this.add('wording', at, other, { id, edits: [{ ...this.linesOf(at), mark }], addition });
-    else this.add('other', at, other, { id });
+    const place = this.out.differences.length;
+    this.add('other', at, other, { id });
+    if (!mark) return;
+    this.wordings.push(() => {
+      const addition = this.addition(other, at);
+      if (addition) this.out.differences[place] = { ...this.out.differences[place]!, kind: 'wording', edits: [{ ...this.linesOf(at), mark }], addition };
+    });
   }
 
   private added(other: number): void {

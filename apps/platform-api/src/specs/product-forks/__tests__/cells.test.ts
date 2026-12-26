@@ -142,4 +142,11 @@ describe('compareItems', () => {
     expect(seen.slice(0, 3).map((s) => [s.verdict, s.reason])).toEqual([['different', null], ['unknown', 'too_many_files'], ['different', null]])
     expect(reads).toEqual(['src/c/main.ts', 'src/a/main.ts'])
   })
+
+  test('in one folder too: what the fork changed stands before what only the product went on with', async () => {
+    const before: Repo = { 'src/a/admin.ts': 'export const a = 1', 'src/a/limits.ts': 'export const max = 500' }
+    const { items, sides, differing, read } = prepared({ ...before, 'src/a/admin.ts': 'export const a = 2' }, { ...before, 'src/a/limits.ts': 'export const max = 200' }, ['src/a'], before)
+    const [seen] = await compareItems(items, sides, differing, { files: 100 }, read)
+    expect(seen).toMatchObject({ cause: 'both', pairs: [{ base: 'src/a/limits.ts', cause: 'fork' }, { base: 'src/a/admin.ts', cause: 'base' }], places: [{ base: { path: 'src/a/limits.ts' } }, { base: { path: 'src/a/admin.ts' } }] })
+  })
 })

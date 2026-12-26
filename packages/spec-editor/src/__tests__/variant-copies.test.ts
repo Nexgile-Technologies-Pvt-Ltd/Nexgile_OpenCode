@@ -245,6 +245,15 @@ describe('what the comparison says', () => {
     expect(find(found, 'added')).toHaveLength(1)
   })
 
+  test('the next number is for a rule that is new; what reads otherwise, and may not be taken, has the ones after it', () => {
+    const [base, copy] = [one('THE shop SHALL pay by card within 5 days', 'THE shop SHALL keep the receipt'), one('THE shop SHALL pay within 5 days by card to the customer', 'THE shop SHALL keep the receipt', 'THE shop SHALL offer Swish')]
+    const { differences } = compare(base, copy)
+    expect(differences.map((d) => [d.kind, d.addition?.markdown.split('\n')[0]])).toEqual([
+      ['added', '3. THE shop SHALL offer Swish'],
+      ['wording', '4. THE shop SHALL pay within 5 days by card to the customer'],
+    ])
+    for (const how of ['directly', 'suggested'] as const) expect(together(base, copy, 'requirements', 'AT', how).match(/^\d+\. .*$/gm)).toEqual(['1. THE shop SHALL pay by card within 5 days', '2. THE shop SHALL keep the receipt', '3. THE shop SHALL offer Swish', '4. THE shop SHALL pay within 5 days by card to the customer'])
+  })
   test('the same difference keeps its id when other rules come and go', () => {
     const id = (base: string, copy: string) => compare(base, copy).differences.find((d) => d.kind === 'value')!.id
     expect(id(one('THE shop SHALL a', 'THE shop SHALL answer within 5 hours'), one('THE shop SHALL a', 'THE shop SHALL answer within 9 hours'))).toBe(id(one('THE shop SHALL answer within 5 hours'), one('THE shop SHALL answer within 9 hours', 'THE shop SHALL b')))

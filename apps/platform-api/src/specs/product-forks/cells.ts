@@ -118,7 +118,11 @@ export function digestOf(sides: Pick<Sides, 'base' | 'fork'>, pairs: readonly St
   return new Bun.CryptoHasher('sha256').update(lines.join('\n')).digest('hex')
 }
 
-const ownOf = (item: Item) => item.files.filter((f) => !f.isSame)
+/** What only the base went on with comes last: a list that is cut keeps what the fork did itself. */
+const ownOf = (item: Item) => {
+  const own = item.files.filter((f) => !f.isSame)
+  return [...own.filter((f) => f.cause !== 'base'), ...own.filter((f) => f.cause === 'base')]
+}
 
 /**
  * Compares the features and folders, one after another: the files of all of them are not in memory together. When they have more

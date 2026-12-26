@@ -201,7 +201,7 @@ describe('suggest_from_copy', () => {
     await withTurn(f.people.editor, async (c) => {
       const answer = await call(c, 'suggest_from_copy', { document, copy, variant: 'at' })
       const found = ok(answer) as { same: number; differences: Difference[]; suggestions: unknown[] }
-      expect(found.differences.map((d) => [d.kind, d.rule])).toEqual([['value', '1.1'], ['wording', '1.2'], ['missing', '1.3'], ['added', null]])
+      expect(found.differences.map((d) => [d.kind, d.rule])).toEqual([['value', '1.1'], ['missing', '1.3'], ['added', null], ['wording', '1.2']])
       expect(found.differences[0]!.values).toEqual([{ name: 'Days', common: '14 days', copy: '30 days' }])
       expect(found.suggestions).toEqual([])
       expect(textOf(answer)).toContain('4 differ')
