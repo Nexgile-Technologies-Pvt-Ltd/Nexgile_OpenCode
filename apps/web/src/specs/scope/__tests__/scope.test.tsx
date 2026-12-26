@@ -148,6 +148,11 @@ describe('the plan and the cut', () => {
   test('without days it asks for them; a reader sees text and no field', () => {
     expect(textOf(plan(board(ROWS)))).toContain('Write how many days there are, and the board shows what fits.')
     expect(cut(board(ROWS))).toBe('')
+    // whoever may not write a number is not asked for one (#1121)
+    const none = textOf(plan(board(ROWS), false))
+    expect(none).toContain('Must, should and could take')
+    expect(none).not.toContain('Write how many days there are')
+    expect(none).toContain('Nobody has said yet how many days there are.')
     const read = plan(board(ROWS, 10, { plan: { capacityDays: 10, until: '2027-03-31' } }), false)
     expect(read).not.toContain('<input')
     expect(textOf(read)).toContain('Available: 10 days.')

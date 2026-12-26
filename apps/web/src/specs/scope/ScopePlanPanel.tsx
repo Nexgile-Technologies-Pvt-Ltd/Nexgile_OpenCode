@@ -105,7 +105,7 @@ export function PlanPanel({ board, editable, releasesHref, onPlan, onStale }: Pl
       )}
       <SpecsProblemNotice problem={problem} />
       <p data-scope-planned={sums.planned}>
-        {plan.capacityDays === null ? t('specs.scope.plan.planned', { days: inDays(sums.planned) }) : t('specs.scope.plan.plannedOf', { days: inDays(sums.planned), capacity: inDays(plan.capacityDays) })}
+        {plan.capacityDays === null ? t(editable ? 'specs.scope.plan.planned' : 'specs.scope.plan.plannedRead', { days: inDays(sums.planned) }) : t('specs.scope.plan.plannedOf', { days: inDays(sums.planned), capacity: inDays(plan.capacityDays) })}
         {over > 0 && <strong className="font-semibold text-destructive" data-scope-over={over}> {t('specs.scope.plan.over', { days: inDays(over) })}</strong>}
       </p>
       {without > 0 && <p data-scope-without={without}>{t('specs.scope.plan.without', { count: without })}</p>}

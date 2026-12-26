@@ -242,7 +242,10 @@ function Goals({ org, project, client }: { org: CurrentOrg; project: SpecProject
         </div>
         <SpecsProblemNotice problem={dialog ? null : problem} />
         <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
-          <p className="max-w-3xl min-w-0 flex-1 basis-64 text-label-sm text-foreground/70">{t(INTRO_KEYS[view])}</p>
+          <p className="max-w-3xl min-w-0 flex-1 basis-64 text-label-sm text-foreground/70">
+            {t(INTRO_KEYS[view])}
+            {value.enabled && !mayEdit && view !== 'goals' && <span data-goals-read=""> {t('specs.goals.intro.read')}</span>}
+          </p>
           {view === 'without' && mayEdit && agentOn && value.withoutGoal > 0 && <PrimaryButton onClick={(event) => ask('specs.goals.agent.link', event.currentTarget)} data-goals-agent="link">{t('specs.goals.agent.linkButton')}</PrimaryButton>}
         </div>
         {view === 'goals' ? goalList(value) : lists(value, view)}

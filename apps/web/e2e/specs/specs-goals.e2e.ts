@@ -379,12 +379,15 @@ test('who may do what, two people at once, 320 px, and the switch off', async ({
       await openGoals(page, team, target)
       await expect(page.locator('[data-goal-link-state="open"]')).toHaveCount(4)
       await expect(page.locator('[data-goal-act], [data-goal-all], [data-goal-tick], [data-goal-explain], [data-goals-agent]')).toHaveCount(0)
+      // they are not told to keep or drop anything without hearing who does that (#1121)
+      await expect(page.locator('[data-goals-read]')).toHaveText(en('specs.goals.intro.read'))
       await expect(clientOf(team, team.people[email]!).call('specs.goals.decide', { params: params(team, target), body: { action: 'drop', from: 'open', linkIds: [first!.links[0]!.id] } })).rejects.toMatchObject({ code: 'forbidden' })
     }
   })
 
   await test.step('what somebody else decided first is said, and not done twice', async () => {
     await openGoals(eddie, team, target, 'open')
+    await expect(eddie.locator('[data-goals-read]')).toHaveCount(0)
     // the page does not hear of it: its next read comes with the answer
     await eddie.route('**/goals/requirements?**', (route) => route.abort())
     const { items } = await clientOf(team).call('specs.goals.requirements', { params: params(team, target), query: { view: 'open' } })
