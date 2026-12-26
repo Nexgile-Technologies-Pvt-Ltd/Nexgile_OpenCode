@@ -95,4 +95,4 @@ The environment variable `NEXGILE_MANAGED_SETTINGS_FILE` names one more JSON pol
 
 ## Problems
 
-A value that cannot be used (an unknown permission mode, a list that is not a list, invalid JSON) is skipped and listed under **Problem** on the Enterprise page; the other keys still apply. The app log records the settings it loaded and any problems.
+A value that cannot be used (an unknown permission mode, a list that is not a list, invalid JSON) is skipped and listed under **Problem** on the Enterprise page; the other keys still apply. A key this version does not know, such as a misspelled `allowedModel`, has no effect and is listed there too. Notes for the reader (`$schema`, keys that begin with `_`) and a profile's `Payload…` fields are left alone. The app log records the settings it loaded and any problems.

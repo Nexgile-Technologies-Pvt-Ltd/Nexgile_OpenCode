@@ -110,7 +110,15 @@ export function canonicalManagedKey(raw: string): ManagedSettingKey | null {
   return MANAGED_SETTING_KEYS.find(k => k.toLowerCase() === flat) ?? null;
 }
 
-/** Validate the raw values of one policy source. Unknown keys are ignored. */
+/** What a policy may hold beside settings: a profile's own fields and notes for its reader. */
+function isNoSetting(rawKey: string): boolean {
+  return /^(payload|\$|_|\/\/|#|comment$)/i.test(rawKey.trim());
+}
+
+/**
+ * Validate the raw values of one policy source. An unknown key sets nothing and
+ * is named as a problem: a misspelled allow-list must not look as if it held.
+ */
 export function parseManagedSettings(raw: unknown, location: string): ParsedManagedSettings {
   const settings: ManagedSettings = {};
   const problems: ManagedSettingsProblem[] = [];
@@ -142,7 +150,11 @@ export function parseManagedSettings(raw: unknown, location: string): ParsedMana
 
   for (const [rawKey, value] of Object.entries(raw)) {
     const key = canonicalManagedKey(rawKey);
-    if (!key || key === 'artifacts') continue;
+    if (key === 'artifacts' || /^artifacts\./i.test(rawKey.trim())) continue;
+    if (!key) {
+      if (!isNoSetting(rawKey)) problem(rawKey, 'This version knows no setting of this name, so it has no effect.');
+      continue;
+    }
     switch (key) {
       case 'defaultPermissionMode': {
         const mode = typeof value === 'string' ? parsePermissionMode(value) : null;
