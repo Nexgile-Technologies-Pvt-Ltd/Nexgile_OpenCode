@@ -26,6 +26,14 @@ describe('repositoryChoices', () => {
     expect(offered([server])).toEqual([['1', 'shop/web']])
   })
 
+  test('of two connections that can do the same, the one that another project uses is offered, so that both have one and the same repository', () => {
+    const both = [repo('1', 'shop/web', 'git.contoso.test'), repo('2', 'shop/web', 'git.contoso.test')]
+    const ids = (elsewhere: string[], repositories = both) => repositoryChoices(repositories, new Set(), new Set(elsewhere)).map(r => r.id)
+    expect(ids(['2'])).toEqual(['2'])
+    expect(ids(['1'])).toEqual(['1'])
+    expect(ids(['2'], [both[0]!, { ...both[1]!, canPush: false }])).toEqual(['1'])
+  })
+
   test('one that the project has is not offered, through another connection neither', () => {
     expect(offered([repo('1', 'shop/web', 'bitbucket.org'), repo('2', 'shop/web', 'bitbucket.org'), repo('3', 'shop/web')], ['1'])).toEqual([['3', 'shop/web']])
   })

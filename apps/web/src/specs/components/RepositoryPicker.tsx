@@ -375,8 +375,8 @@ export function RepositoryPicker({ org, project, client, repositories, connected
   const offered = useMemo(() => {
     const listed = search.found ?? repositories
     // the one that was chosen stays when the next search does not find it
-    return repositoryChoices(picked && !listed.some(r => r.id === picked.id) ? [picked, ...listed] : listed, connected)
-  }, [search.found, repositories, connected, picked])
+    return repositoryChoices(picked && !listed.some(r => r.id === picked.id) ? [picked, ...listed] : listed, connected, elsewhere)
+  }, [search.found, repositories, connected, elsewhere, picked])
   const finding = useMemo(() => search.found && searchFinding(search.found, search.hasMore, connected), [search.found, search.hasMore, connected])
   const [specsRoot, setSpecsRoot] = useState(DEFAULT_SPECS_ROOT)
   const [steeringRoot, setSteeringRoot] = useState(DEFAULT_STEERING_ROOT)
