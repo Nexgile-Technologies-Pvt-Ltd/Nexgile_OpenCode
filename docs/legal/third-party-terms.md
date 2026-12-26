@@ -41,7 +41,7 @@ recorded in `policy.json`'s `approvedBy`:
 
 ## Services in the local development stack only
 
-`infra/compose.yaml` (OPS-01) runs these on a developer's machine and in CI's `stack` job. None of them is part of any
+`infra/compose.yaml` (OPS-01) runs these on a developer's machine and in CI's `stack` jobs. None of them is part of any
 image, of the web app or of the hosted service, and none is offered to customers; their licences are recorded here
 once so that they are not reviewed again.
 

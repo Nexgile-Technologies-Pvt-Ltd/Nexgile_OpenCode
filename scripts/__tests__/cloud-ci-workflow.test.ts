@@ -15,6 +15,7 @@ import { workspaceFoldersLoadedBy } from '../../infra/image-rules.ts'
 import { readImageList } from '../../infra/image-rules.ts'
 import { WATCHED_WORKFLOWS } from '../ci/main-health.ts'
 import { checkWorkflow } from '../ci/workflow-rules.ts'
+import { STACK_JOB } from '../launch/gate.ts'
 import { main as stackEnvMain, secretsOf, testKeys } from '../ci/stack-env.ts'
 
 const ROOT = resolve(import.meta.dir, '../..')
@@ -30,11 +31,12 @@ interface Step {
   with?: Record<string, unknown>
 }
 interface Job {
+  name?: string
   'runs-on'?: string
   'timeout-minutes'?: number
   permissions?: Record<string, string>
   services?: Record<string, { image: string; env?: Record<string, string> }>
-  strategy?: { 'fail-fast'?: boolean; matrix?: { include?: Array<Record<string, string>> } }
+  strategy?: { 'fail-fast'?: boolean; matrix?: { include?: Array<Record<string, string>>; shard?: number[] } }
   steps?: Step[]
   uses?: string
   env?: Record<string, string>
@@ -73,7 +75,7 @@ describe('cloud-ci.yml', () => {
     expect(workflow.concurrency['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}")
     // One waiting run on main, so that the queue does not grow with every push; a run by hand is never replaced
     expect(workflow.concurrency.group).toBe("cloud-ci-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}")
-    expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'stack', 'unit', 'web', 'web-e2e'])
+    expect(Object.keys(workflow.jobs).sort()).toEqual(['images', 'licenses', 'migrations', 'stack', 'unit', 'unit-runner', 'web', 'web-e2e'])
   })
 
   test('the pull request filter covers the issue list and every workspace package the API, runner, web app and agent Runtime load', () => {
@@ -98,7 +100,18 @@ describe('cloud-ci.yml', () => {
 
   test('unit: type checks and the unit tests of the platform packages', () => {
     expect(step('unit', 'Type check the platform packages').run).toBe('bun run typecheck:platform')
-    expect(step('unit', 'Unit tests').run).toBe('bun test apps/platform-api apps/cloud-runner apps/web packages/db packages/platform-client')
+    expect(step('unit', 'Unit tests').run).toBe('bun test apps/platform-api apps/web packages/db packages/platform-client')
+    expect(step('unit-runner', 'Unit tests').run).toBe('bun test apps/cloud-runner')
+  })
+
+  test('stack: a job per eighth of the integration files, named for the launch gate', () => {
+    const { name, strategy } = workflow.jobs.stack!
+    expect(strategy).toEqual({ 'fail-fast': false, matrix: { shard: [1, 2, 3, 4, 5, 6, 7, 8] } })
+    const names = [1, 2, 3, 4, 5, 6, 7, 8].map((shard) => name!.replace('${{ matrix.shard }}', String(shard)))
+    expect(names).toEqual(['stack (1/8)', 'stack (2/8)', 'stack (3/8)', 'stack (4/8)', 'stack (5/8)', 'stack (6/8)', 'stack (7/8)', 'stack (8/8)'])
+    expect(names.every((n) => STACK_JOB.test(n))).toBe(true)
+    // The eight upload next to each other
+    expect(step('stack', "Upload the stack's logs").with?.name).toBe('cloud-stack-logs-${{ matrix.shard }}')
   })
 
   test('stack: cloud:dev --detach, the stack settings, test:platform, the isolation suite and its results, cloud:down and the logs always', () => {
@@ -107,12 +120,12 @@ describe('cloud-ci.yml', () => {
     expect(order.map((n) => names.indexOf(n))).not.toContain(-1)
     expect(order.map((n) => names.indexOf(n))).toEqual([...order.map((n) => names.indexOf(n))].sort((a, b) => a - b))
     expect(step('stack', 'Start the local stack').run).toBe('bun run cloud:dev --detach')
-    expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform')
-    expect(step('stack', 'Isolation suite').run).toBe('bun run test:isolation')
+    expect(step('stack', 'Platform integration tests').run).toBe('bun run test:platform --shard=${{ matrix.shard }}/8')
+    expect(step('stack', 'Isolation suite')).toMatchObject({ if: '${{ matrix.shard == 8 }}', run: 'bun run test:isolation' })
     const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
     expect(pkg.scripts['test:isolation']).toBe('bun scripts/run-isolation-tests.ts')
     const results = step('stack', 'Upload the isolation results')
-    expect(results.if).toBe('${{ always() }}')
+    expect(results.if).toBe('${{ always() && matrix.shard == 8 }}')
     expect(results.with).toMatchObject({ path: 'infra/tests/isolation/results/', 'retention-days': 14 })
     expect(step('stack', 'Stop the stack').if).toBe('${{ always() }}')
     const logs = step('stack', "Upload the stack's logs")
