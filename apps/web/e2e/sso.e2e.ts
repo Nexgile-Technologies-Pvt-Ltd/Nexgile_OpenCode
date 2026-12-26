@@ -208,6 +208,14 @@ test.describe('single sign-on (PLT-18)', () => {
     await expect(row).toHaveAttribute('data-state', 'active')
     await expect(row.getByText(en('web.sso.testSucceededOnly'))).toBeVisible()
 
+    // What the administrator gives to the identity provider: the address of this service's own metadata answers without a
+    // sign-in, and names the address the answers go to
+    const shown = (name: string) => row.locator(`[data-sso-copy="${name}"] code`).innerText()
+    const own = await page.context().request.get(await shown('metadata-url'))
+    expect(own.status()).toBe(200)
+    expect(own.headers()['content-type']).toContain('xml')
+    expect(await own.text()).toContain(await shown('acs-url'))
+
     // The next certificate, alone in its metadata as most identity providers give it: beside the one in use, and the
     // provider stays on. Saved again, once the identity provider signs with it, it is the only one
     const next = makeKeyPair({ cn: 'next' })
