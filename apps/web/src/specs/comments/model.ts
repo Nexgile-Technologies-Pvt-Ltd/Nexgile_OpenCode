@@ -7,6 +7,7 @@
  */
 import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { codeOf, statusOf } from '../../shell/errors'
+import { documentAddress, threadHref } from '../paths'
 import { personalDataErrorKey } from '../personal-data/model'
 
 export type Translate = (key: string, values?: Record<string, unknown>) => string
@@ -189,9 +190,7 @@ export function charactersLeft(body: string): number {
  * `/o/:orgSlug/specs/:projectKey/s/:specSlug/:doc`), from the page the person is on.
  */
 export function threadLink(location: Pick<Location, 'origin' | 'pathname'>, kind: string, threadId: string): string {
-  const m = /^(\/o\/[^/]+\/specs\/[^/]+\/s\/[^/]+)(?:\/[^/]+)?\/?$/.exec(location.pathname)
-  const base = m ? `${m[1]}/${encodeURIComponent(kind)}` : location.pathname
-  return `${location.origin}${base}?thread=${encodeURIComponent(threadId)}`
+  return threadHref(documentAddress(location, kind), threadId)
 }
 
 /** The `thread` of an address, when it is an id. */

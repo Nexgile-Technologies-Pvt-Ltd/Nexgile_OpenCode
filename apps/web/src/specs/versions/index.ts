@@ -6,6 +6,7 @@
 import { createElement } from 'react'
 import { platform } from '../../shell/platform'
 import { registerSpecSidePanel } from '../editor/registries'
+import { docVersionOf } from '../paths'
 import { HistoryPanel, HISTORY_PANEL_ID } from './HistoryPanel'
 import { resetVersionStores } from './store'
 
@@ -21,6 +22,8 @@ if (typeof window !== 'undefined') {
     part: true,
     visible: () => true,
     shared: true,
+    // a version's own address (#1319)
+    openOnLoad: (search) => docVersionOf(search) !== null,
   })
   if (import.meta.hot)
     import.meta.hot.dispose(() => {

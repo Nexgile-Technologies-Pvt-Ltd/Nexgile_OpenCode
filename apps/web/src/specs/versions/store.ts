@@ -41,6 +41,17 @@ function subscribeViews(listener: () => void): () => void {
   return () => viewListeners.delete(listener)
 }
 
+/** Hears each view of the document that is set from now on. */
+export function onVersionView(documentId: string, heard: (view: VersionView) => void): () => void {
+  let last = versionViewOf(documentId)
+  return subscribeViews(() => {
+    const view = versionViewOf(documentId)
+    if (view === last) return
+    last = view
+    heard(view)
+  })
+}
+
 export function useVersionView(documentId: string): VersionView {
   const read = () => versionViewOf(documentId)
   return useSyncExternalStore(subscribeViews, read, read)

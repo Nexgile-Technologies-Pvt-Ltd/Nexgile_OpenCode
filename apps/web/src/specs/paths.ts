@@ -996,6 +996,21 @@ export function suggestionOf(search: string): string | null {
   return id && /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null
 }
 
+/** A document's page with one of its versions in place of the text (#1319). */
+export const docVersionHref = (documentHref: string, versionId: string): string => `${documentHref}${documentHref.includes('?') ? '&' : '?'}docVersion=${encodeURIComponent(versionId)}`
+
+/** The version a document's address asks for; null without one. */
+export function docVersionOf(search: string): string | null {
+  const id = new URLSearchParams(search).get('docVersion')
+  return id && /^[0-9a-f-]{36}$/i.test(id) ? id.toLowerCase() : null
+}
+
+/** The absolute address of the document of `kind` that the person has open: a spec's page may be open without naming the document. */
+export function documentAddress(location: Pick<Location, 'origin' | 'pathname'>, kind: string): string {
+  const m = /^(\/o\/[^/]+\/specs\/[^/]+\/s\/[^/]+)(?:\/[^/]+)?\/?$/.exec(location.pathname)
+  return `${location.origin}${m ? `${m[1]}/${encodeURIComponent(kind)}` : location.pathname}`
+}
+
 /** The signature that a page's address asks for: its person signed in again for it and came back (SGN-11); null without one. */
 export function signingIdOf(search: string): string | null {
   const id = new URLSearchParams(search).get('sign')

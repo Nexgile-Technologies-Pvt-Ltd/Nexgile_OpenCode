@@ -88,6 +88,7 @@ import { UnsentChangesBanner } from './UnsentChangesBanner'
 import { WorkItemsInDocument } from '../items/CreateWorkItemsBar'
 import { useCollabDocument } from './useCollabDocument'
 import { RestoreNotice } from '../versions/RestoreNotice'
+import { useLinkedVersion } from '../versions/linked-version'
 import { setVersionView, useVersionView } from '../versions/store'
 import { VersionStage } from '../versions/VersionStage'
 import { useProjectVariants } from '../variants/project-variants'
@@ -175,6 +176,8 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const mac = isMac
   // SPC-06: a version or a compare shows in place of the live editor, which stays connected underneath
   const view = useVersionView(documentInfo.id)
+  // before the effect below: leaving the page is not looking at something else
+  useLinkedVersion(documentInfo.id)
   useEffect(() => () => setVersionView(documentInfo.id, { kind: 'live' }), [documentInfo.id])
 
   const featureOff = !flagOn || collab.readOnlyReason === 'feature_disabled'

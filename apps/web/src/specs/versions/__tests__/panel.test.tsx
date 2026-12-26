@@ -52,6 +52,12 @@ describe('rows', () => {
     expect(restoredRow).not.toContain('data-history-rename')
   })
 
+  test('#1319: Copy link on every row, for whoever may read', async () => {
+    const html = await shown('viewer')
+    expect(html.match(/data-history-copy-link=""/g)).toHaveLength(3)
+    expect(html).toContain('aria-label="Copy the link to Shared with the client"')
+  })
+
   test('the version open in the document area is marked; Current when none is', async () => {
     expect(await shown('viewer')).toMatch(/aria-current="true"[^>]*data-history-current=""/)
     setVersionView(DOC, { kind: 'preview', versionId: named.id })

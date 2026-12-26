@@ -41,13 +41,14 @@ export function VersionPreview({ client, orgId, documentId, kind, versionId, can
     let live = true
     setState({ status: 'loading' })
     client.call('specs.versions.get', { params: { orgId, versionId } }).then(
-      (version) => live && setState({ status: 'ready', version }),
+      // an address may name a version of another document: here it is not found
+      (version) => live && setState(version.documentId === documentId ? { status: 'ready', version } : { status: 'error', error: { code: 'not_found', status: 404 } }),
       (error) => live && setState({ status: 'error', error }),
     )
     return () => {
       live = false
     }
-  }, [client, orgId, versionId, round])
+  }, [client, orgId, documentId, versionId, round])
 
   const back = () => setVersionView(documentId, { kind: 'live' })
   if (state.status === 'loading') return <SkeletonRows rows={8} label={t('specs.versions.preview.loading')} />

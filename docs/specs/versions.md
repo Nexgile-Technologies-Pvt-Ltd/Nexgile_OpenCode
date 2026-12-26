@@ -33,6 +33,9 @@ is named to nobody (AGT-2.4).
 - **Choosing a version** shows it read-only in place of the editor, under a banner with **Back to current**, **Compare
   with current**, **Restore** (Admins and Owners) and **Download this version**. The editor stays connected underneath,
   so going back is instant.
+- **Copy link** in a version's row copies its address (`…/<document>?docVersion=<id>`): whoever can read the document
+  opens that version from it, and nobody else learns that it exists. The address bar drops it again once you look at
+  something else.
 - **The project's History tab** (`/o/<organisation>/specs/<KEY>/history`) lists the versions of every document of the
   project the person can read, narrowed by spec, document, person, kind and dates; the address keeps what was chosen, so
   a reload, a link and Back show the same list. **Open** shows that version on its document. **Project history** in a document's History tab opens it narrowed to that document.

@@ -15,6 +15,7 @@ import { PastVersions } from '../past-versions/PastVersions'
 import { projectHistoryPath, projectOfPath } from '../paths'
 import { SecondaryButton } from '../../pages/page-parts'
 import { comparePairFor, historyGroups, historyRights } from './history-model'
+import { versionLink } from './linked-version'
 import { NameVersionDialog } from './NameVersionDialog'
 import { Authors, KindBadge, SourceBadges, useVersionTimes, useVersionTitle, VersionChats } from './parts'
 import { SpecRestoreDialog } from './SpecRestoreDialog'
@@ -33,6 +34,7 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
   const view = useVersionView(ctx.documentId)
   const [dialog, setDialog] = useState<Dialog>(null)
   const [said, setSaid] = useState('')
+  const [copied, setCopied] = useState<{ id: string; ok: boolean } | null>(null)
   const rights = historyRights(ctx.allowed, false)
 
   // EDT-7: a document shared with the person has no project events for them (404); the list is read when opened.
@@ -61,6 +63,24 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
       }
     }
     setVersionView(ctx.documentId, { kind: 'compare', ...(comparePairFor(versionId, snapshot.items, revision) ?? { from: versionId, to: 'current' }) })
+  }
+  // #1319: the version's own address, to send to somebody who may read the document
+  function copyLink(versionId: string) {
+    const link = versionLink(window.location, ctx.kind, versionId)
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(link))
+      .then(
+        () => {
+          setCopied({ id: versionId, ok: true })
+          setSaid(t('cloud.common.copied'))
+        },
+        () => {
+          // the address bar then has it to copy, with the version shown
+          window.history.replaceState(window.history.state, '', link)
+          setVersionView(ctx.documentId, { kind: 'preview', versionId })
+          setCopied({ id: versionId, ok: false })
+        },
+      )
   }
   const where = typeof window === 'undefined' ? null : projectOfPath(window.location.pathname)
   const shownId = view.kind === 'preview' ? view.versionId : view.kind === 'compare' ? view.from : null
@@ -124,6 +144,10 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
                         {t('specs.versions.panel.compare')}
                       </button>
                     )}
+                    <button type="button" className="min-h-6 underline underline-offset-2" onClick={() => copyLink(version.id)} aria-label={t('specs.versions.panel.copyLinkOf', { name: title })} data-history-copy-link="">
+                      {t(copied?.ok && copied.id === version.id ? 'cloud.common.copied' : 'cloud.common.copyLink')}
+                    </button>
+                    {copied?.ok === false && copied.id === version.id && <span role="alert" className="basis-full">{t('cloud.common.copyFailed')}</span>}
                     {rights.name && (version.kind === 'auto' || version.kind === 'named') && (
                       <button type="button" className="min-h-6 underline underline-offset-2" onClick={() => setDialog({ kind: 'rename', id: version.id, name: version.name })} aria-label={t('specs.versions.panel.renameOf', { name: title })} data-history-rename="">
                         {version.name === null ? t('specs.versions.panel.name') : t('specs.versions.panel.rename')}
