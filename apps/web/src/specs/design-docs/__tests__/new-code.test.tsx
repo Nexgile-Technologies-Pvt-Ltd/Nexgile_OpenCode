@@ -135,7 +135,7 @@ describe('Link to a document', () => {
 })
 
 describe('the notices about new code', () => {
-  const form = (settings = DEFAULT_NEW_CODE_SETTINGS, mayChange = true) => render(<NewCodeNoticesForm settings={settings} mayChange={mayChange} onSave={() => Promise.resolve()} />)
+  const form = (settings = DEFAULT_NEW_CODE_SETTINGS, mayChange = true) => render(<NewCodeNoticesForm settings={settings} mayChange={mayChange} onSave={() => Promise.resolve(settings)} />)
 
   test('the form shows what is set; only who may manage the project changes it', () => {
     expect(form()).toMatch(/data-new-code-notice="weekly" checked=""/)

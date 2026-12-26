@@ -270,7 +270,7 @@ describe('the forms', () => {
 
 describe('the settings', () => {
   const people = [{ userId: id(11), name: 'Eddie Editor' }]
-  const form = (o: Partial<Parameters<typeof RequestSettingsForm>[0]> = {}) => render(<RequestSettingsForm settings={{ allowed: true, person: null }} people={people} mayChange onSave={done} {...o} />)
+  const form = (o: Partial<Parameters<typeof RequestSettingsForm>[0]> = {}) => render(<RequestSettingsForm settings={{ allowed: true, person: null }} people={people} mayChange onSave={() => Promise.resolve({ allowed: true, person: null })} {...o} />)
 
   test('the switch and the person; nothing to save until something changed', () => {
     const html = form()

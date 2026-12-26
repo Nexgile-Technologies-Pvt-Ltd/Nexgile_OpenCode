@@ -309,10 +309,10 @@ describe('the screens', () => {
 
   test('the settings are read-only without project.manage', () => {
     const settings = { label: 'urgent-fix', workingDays: 2, blockAt: null }
-    const read = render(<SettingsForm settings={settings} mayChange={false} onSave={async () => {}} />)
+    const read = render(<SettingsForm settings={settings} mayChange={false} onSave={async () => settings} />)
     expect(read).toContain('data-urgent-settings="read"')
     expect(read).not.toContain('data-urgent-settings-save')
     expect(textOf(read)).toContain(en('specs.urgentFixes.settings.readOnly'))
-    expect(render(<SettingsForm settings={settings} mayChange onSave={async () => {}} />)).toContain('data-urgent-settings-save')
+    expect(render(<SettingsForm settings={settings} mayChange onSave={async () => settings} />)).toContain('data-urgent-settings-save')
   })
 })
