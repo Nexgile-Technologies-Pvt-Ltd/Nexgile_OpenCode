@@ -186,12 +186,13 @@ describe('a look that fails says why, without a secret', () => {
     shop.connections.away = { settings: { ...shop.settings, port: 1 }, password: 'x' }
     expect(await failed('nothing')).toMatchObject({ code: 'no_connection' })
     expect(await failed('away')).toMatchObject({ code: 'not_reachable' })
-    // the test cluster lets everybody in, so only a role that is not there is refused
+    // a test cluster may let everybody in without a password, so the refused one is a role that is not there
     shop.connections.nobody = { settings: { ...shop.settings, user: 'nobody_here' }, password: 'not-the-password' }
     const refused = await failed('nobody')
     expect(refused).toMatchObject({ code: 'no_login' })
     expect(JSON.stringify(refused)).not.toContain('not-the-password')
-    shop.connections.root = { settings: { ...shop.settings, user: 'postgres' }, password: 'x' }
+    const owner = new URL(process.env.TEST_DATABASE_URL!)
+    shop.connections.root = { settings: { ...shop.settings, user: decodeURIComponent(owner.username) }, password: decodeURIComponent(owner.password) || 'x' }
     expect(await failed('root')).toMatchObject({ code: 'too_many_rights' })
   })
   test('the program ends', async () => {
@@ -223,7 +224,7 @@ describe('a look that fails says why, without a secret', () => {
 })
 
 test('takes one of the connections that reads may have, and a second look waits', async () => {
-  shop.connections.narrow = { settings: { ...shop.settings, at_once: 1 }, password: 'x' }
+  shop.connections.narrow = { settings: { ...shop.settings, at_once: 1 }, password: shop.connections.warehouse!.password }
   let most = 0
   const count = setInterval(async () => {
     const { rows } = await shop.admin.query('select count(*)::int as n from pg_stat_activity where usename = $1', [shop.reader])

@@ -194,7 +194,7 @@ describe('a setting that shows its mistake only when it is used', () => {
     const cases: Array<[string, typeof base]> = [
       ['SettingsError: database.url: The database refuses the login', { ...base, database: { ...base.database, ownerUrl: null, url: nobody } }],
       ['SettingsError: database.ownerUrl: ', { ...base, database: { ...base.database, ownerUrl: nobody } }],
-      ['SettingsError: database.url: The login "postgres" is a superuser', { ...base, database: { ...base.database, ownerUrl: null, url: t.env.DB_OWNER_URL! } }],
+      [`SettingsError: database.url: The login "${new URL(t.env.DB_OWNER_URL!).username}" is a superuser`, { ...base, database: { ...base.database, ownerUrl: null, url: t.env.DB_OWNER_URL! } }],
       ['SettingsError: database.url: The database does not answer', { ...base, database: { ...base.database, ownerUrl: null, url: nowhere } }],
       ['SettingsError: objects.folder: ', { ...base, objects: { kind: 'folder', folder: join(t.folder, 'a-file', 'objects') } }],
       ['SettingsError: objects.s3: ', { ...base, objects: { kind: 's3', bucket: 'b', endpoint: 'http://127.0.0.1:1', access: { accessKeyId: 'a', secretAccessKey: 'hidden-word' } } }],

@@ -5,19 +5,23 @@
  *   With the keyboard alone: the form opens and Escape closes it, a wrong password says so, the right one makes the file
  *   ready and search finds its words. Its preview says that the pages stay locked. A new version of the file asks again.
  * - Five wrong passwords, and the sixth is refused in words that say when to try again.
- * - A file under rights management and an old Excel file say what to do instead, without a form.
+ * - A file under rights management and an old Excel file say what to do instead, without a form. Where LibreOffice is
+ *   missing, as on GitHub's machines, the old Excel file is refused before anything is stored.
  * - Axe with the form open, and a phone's width.
  */
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readFileSync } from 'node:fs'
+import { delimiter, join } from 'node:path'
 import type { Page } from '@playwright/test'
 import { expectNoSeriousViolations } from '../support/axe.ts'
+import { en } from '../support/session-checks.ts'
 import { addProjectMember, createProject, expect, openShown, specsPaths, test } from './support/specs-fixtures.ts'
 
 const EDITOR = 'editor@acme.test'
 const VIEWER = 'viewer@acme.test'
 /** A file is read within this on the local stack. */
 const READ_MS = 60_000
+/** Whether the local stack's platform-api, which runs on this machine, reads old Office files: `extractor.ts` looks for LibreOffice in PATH. */
+const READS_OLD_OFFICE = (process.env.PATH ?? '').split(delimiter).some((folder) => existsSync(join(folder, 'soffice')))
 const LOCKED = join(import.meta.dirname, '../../../platform-api/src/knowledge/__tests__/fixtures/locked')
 
 const knowledgePath = (orgSlug: string, key: string) => `${specsPaths.project(orgSlug, key)}/knowledge`
@@ -122,9 +126,14 @@ test('what cannot be entered says what to do instead, and the sixth try has to w
   await addProjectMember(team, project.id, EDITOR, 'editor')
   const { page, consoleGuard } = team.people[EDITOR]!
   await openShown(page, team, knowledgePath(team.orgSlug, project.key), panel(page))
+  if (!READS_OLD_OFFICE) consoleGuard.allow(/\b415\b/)
   await upload(page, [['Rights.pdf', 'rights.pdf'], ['Old.xls', 'pricing.xls'], ['Limits.pdf', 'rate-limits.pdf']])
   await expect(reason(page, 'Rights.pdf')).toContainText('Upload an unprotected copy.', { timeout: READ_MS })
-  await expect(reason(page, 'Old.xls')).toContainText('Save a copy without the password and upload that.', { timeout: READ_MS })
+  if (READS_OLD_OFFICE) await expect(reason(page, 'Old.xls')).toContainText('Save a copy without the password and upload that.', { timeout: READ_MS })
+  else {
+    await expect(panel(page).getByRole('alert')).toContainText(en('specs.knowledge.errors.cannotReadHere'))
+    await expect(row(page, 'Old.xls')).toHaveCount(0)
+  }
   await expect(reason(page, 'Limits.pdf')).toHaveText(NEEDS, { timeout: READ_MS })
   await expect(page.locator('[data-knowledge-password-ask]')).toHaveCount(1)
 
