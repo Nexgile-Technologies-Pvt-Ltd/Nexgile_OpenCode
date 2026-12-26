@@ -1595,7 +1595,7 @@ Until the person allows it you may not use that folder, and you may not read out
 
   change_instructions: `Change the project instructions, only when the person asked: posts a Project instructions card with the whole new text. Nothing is saved until the person clicks Save; Dismiss leaves them as they were, and you hear which. New threads get the new instructions; threads already working keep theirs.`,
 
-  add_folder: `Set the project's folder, only to a folder the person named by its full path (or its ~ form) in one of their own messages in the project chat: pass it exactly as they wrote it. It is added at once, with no card. For any other folder, ask the person for its full path. A project has one folder for now: when it already has one, say so and send the person to Project settings > Folders.`,
+  add_folder: `Set the project's folder, only to a folder the person named by its full path (or its ~ form) in one of their own messages in the project chat: pass it exactly as they wrote it. It is added at once, with no card. For any other folder, ask the person for its full path. A project has one folder for now: when it already has one, say so and send the person to Workstream settings > Environment.`,
 
   remove_folder: `Remove the project's folder, when the person asked: posts a card naming the threads still working there. Nothing is removed until the person clicks Remove, and removing it stops none of those threads; you hear what they chose.`,
 

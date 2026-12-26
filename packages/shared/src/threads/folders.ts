@@ -352,7 +352,7 @@ export function threadFolderWait(input: { folder: string | undefined; chatMode: 
  */
 export function threadFolderWaitText(title: string, wait: ThreadFolderWait): string {
   const why = wait === 'no_folder'
-    ? 'this project has no folder, and a thread that is not a Chat thread needs one to work in. It starts only after the person sets the project\'s folder in Project settings'
+    ? 'this project has no folder, and a thread that is not a Chat thread needs one to work in. It starts only after the person sets the project\'s folder in Workstream settings > Environment'
     : 'the project\'s folder is not trusted yet. It starts only after the person trusts the folder'
   return `Thread "${title}" is Queued and cannot start: ${why}. Do not tell the person it starts by itself: tell them what it waits for. Work that needs no folder, such as an artifact (create_artifact) or an answer, you can do yourself now, or give to a thread with mode "chat", which runs without a folder.`
 }

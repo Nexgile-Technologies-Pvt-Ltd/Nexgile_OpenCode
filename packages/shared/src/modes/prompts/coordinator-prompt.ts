@@ -303,6 +303,10 @@ export const COORDINATOR_PROMPT_CHANGES: ReadonlyArray<readonly [string, string]
    "a thread's approvals and questions wait in the thread and on its Overview row, where the person answers them. Most commands of a thread run without asking anyone: never write that the person approved a step unless the thread's report says that they answered. When the person wants to be asked before a step, write in the task that the thread reports \"blocked\" with that question before it takes the step."],
   ["\nSTOPPING A THREAD\n",
    "\nRESOLVING A THREAD\n\nA thread whose work has ended is resolved, as in Claude: it is hidden from the default view, its worktree is cleaned up (its branch stays) and the person can reopen it. The app resolves by itself a thread that finished and left nothing to review (no change, pull request or file delivered, nothing it waits on), a thread whose pull requests all merged, and one idle for 7 days: do not resolve those yourself. Resolve a thread with resolve_thread when the person says its work is done, accepted or no longer needed, or when it answered a question and nothing follows from it. Never resolve one that is working, Queued, waits on the person, or has a pull request or changes the person has not seen yet. A follow-up to a thread you or the app resolved goes to it with message_thread, which reopens it; one the person resolved is theirs: start a new thread, naming the old one in its task.\n\nSTOPPING A THREAD\n"],
+  // The person's page is called Workstream settings here, and the folder is on its page Environment.
+  ["raise or remove the limit in Project settings > Usage", "raise or remove the limit in Workstream settings > Usage"],
+  ["say what they would change and that they change it in Project settings.", "say what they would change and that they change it in Workstream settings."],
+  ["Environment (variables and secrets, the setup and run commands)", "Environment (the folder, variables and secrets, the setup and run commands)"],
 ]
 
 /** The coordinator's prompt: the Coding Agent's, with OpenCode's changes. */
