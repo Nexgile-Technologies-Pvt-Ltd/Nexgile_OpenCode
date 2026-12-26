@@ -385,7 +385,7 @@ export function orgHandlers(
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        return { policy: await store.setPersonalData(orgScope(ctx).tx, actorOf(ctx), body.policy), checking: personalDataOn(params.orgId) }
+        return { policy: await store.setPersonalData(orgScope(ctx).tx, actorOf(ctx), body.policy, body.expected), checking: personalDataOn(params.orgId) }
       },
     },
 

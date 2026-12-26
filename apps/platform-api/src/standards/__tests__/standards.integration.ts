@@ -594,6 +594,10 @@ describe('checking a design', () => {
     expect(await refusal(P.orgOwner, 'PUT', `${org()}/standards/settings`, { version: v, enabled: true, dailyCostUsd: 5, kinds: ['Web app'] })).toEqual([409, 'conflict', 'kind_in_use'])
     expect(await refusal(P.orgOwner, 'PATCH', `${org()}/standard-rules/${file.rules[1]!.id}`, { kinds: ['Desktop'] })).toEqual([400, 'validation_failed'])
     expect(await refusal(P.admin, 'PUT', `${org()}/spec-projects/${web.id}/standards/kinds`, { kinds: ['Desktop'] })).toEqual([400, 'validation_failed'])
+    // two admins at once (#1148): the second one is told what the first one saved
+    const late = await w.call(P.owner, 'PUT', `${org()}/spec-projects/${web.id}/standards/kinds`, { kinds: [], expected: ['Web app'] })
+    expect(late).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: ['Web app', 'Batch job'] } } } })
+    expect(ProjectStandards.parse(await ok(P.owner, 'PUT', `${org()}/spec-projects/${web.id}/standards/kinds`, { kinds: ['Batch job'], expected: ['Batch job', 'Web app'] })).kinds).toEqual(['Batch job'])
     expect(await refusal(P.orgOwner, 'PUT', `${org()}/standards/settings`, { version: v - 1, enabled: true, dailyCostUsd: 5, kinds: ['Web app', 'Batch job'] })).toEqual([409, 'version_conflict'])
     expect(await refusal(P.orgOwner, 'PUT', `${org()}/standards/settings`, { version: v, enabled: true, dailyCostUsd: 5, kinds: ['Web app', 'web app', 'Batch job'] })).toEqual([400, 'validation_failed'])
   })

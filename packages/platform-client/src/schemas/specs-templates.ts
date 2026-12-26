@@ -86,6 +86,12 @@ export const TemplateDetail = TemplateSummary.extend({
 /** The body of a save: the whole text. Its UTF-8 size is checked by the server (422 `limit_reached`). */
 export const PutTemplateBody = z.strictObject({
   markdown: z.string().max(MAX_TEMPLATE_BYTES),
+  /**
+   * `updatedAt` of the template the text was made from (null: the built-in one). When somebody saved or reset it since,
+   * nothing changes: 409 `conflict` with `details: { reason: 'settings_changed', current: { updatedAt } }`. Left out,
+   * the new text always replaces it.
+   */
+  updatedAt: Timestamp.nullable().optional(),
 })
 
 /**

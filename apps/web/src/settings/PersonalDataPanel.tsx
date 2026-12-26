@@ -18,6 +18,7 @@ import { forgetPersonalDataPolicy } from '../specs/personal-data/PersonalDataHin
 import { ProblemNotice } from './components/ProblemNotice'
 import { SettingsLoading } from './components/SettingsLoading'
 import { reportSettingsProblem } from './settings-crash'
+import { mergeSettings, settingsNow } from './merge-settings'
 import { settingsProblem, type SettingsProblem } from './settings-errors'
 
 const RULE_KEYS: Readonly<Record<PersonalDataRule, string>> = {
@@ -35,6 +36,8 @@ export function PersonalDataPanel({ canEdit }: { canEdit: boolean }) {
   const [saveProblem, setSaveProblem] = useState<SettingsProblem | null>(null)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
+  // somebody else saved meanwhile: their rules with this person's changes, to look at and save again
+  const [merged, setMerged] = useState<PersonalDataPolicy | null>(null)
   const [round, setRound] = useState(0)
 
   useEffect(() => {
@@ -48,15 +51,23 @@ export function PersonalDataPanel({ canEdit }: { canEdit: boolean }) {
   }, [org.orgId, round])
 
   async function save(policy: PersonalDataPolicy) {
-    if (busy) return
+    if (busy || !settings) return
     setBusy(true)
     setSaved(false)
+    setMerged(null)
     setSaveProblem(null)
     try {
-      setSettings(await platform.call('orgs.personalData.set', { params: { orgId: org.orgId }, body: { policy } }))
+      setSettings(await platform.call('orgs.personalData.set', { params: { orgId: org.orgId }, body: { policy, expected: settings.policy } }))
       forgetPersonalDataPolicy(org.orgId)
       setSaved(true)
     } catch (error) {
+      const now = settingsNow<PersonalDataPolicy>(error)
+      if (now) {
+        setMerged(mergeSettings(policy, settings.policy, now))
+        setSettings({ ...settings, policy: now })
+        forgetPersonalDataPolicy(org.orgId)
+        return
+      }
       const problem = settingsProblem(error)
       if (problem.key.startsWith('web.common.unexpected')) reportSettingsProblem(error, 'knowledge')
       setSaveProblem(problem)
@@ -74,7 +85,7 @@ export function PersonalDataPanel({ canEdit }: { canEdit: boolean }) {
     )
   }
   if (!settings) return <SettingsLoading />
-  return <PersonalDataPolicyView settings={settings} canEdit={canEdit} busy={busy} saved={saved} problem={saveProblem} onSave={(policy) => void save(policy)} onChange={() => setSaved(false)} />
+  return <PersonalDataPolicyView settings={settings} canEdit={canEdit} busy={busy} saved={saved} merged={merged} problem={saveProblem} onSave={(policy) => void save(policy)} onChange={() => setSaved(false)} />
 }
 
 export interface PersonalDataPolicyViewProps {
@@ -83,6 +94,8 @@ export interface PersonalDataPolicyViewProps {
   canEdit: boolean
   busy: boolean
   saved: boolean
+  /** The rules somebody else saved meanwhile, with this person's changes: the choices start from them again. */
+  merged?: PersonalDataPolicy | null
   problem: SettingsProblem | null
   onSave(policy: PersonalDataPolicy): void
   /** A rule was changed and is not stored yet. */
@@ -90,10 +103,11 @@ export interface PersonalDataPolicyViewProps {
 }
 
 /** The section once read (tested on its own: `personal-data-policy.test.tsx`). */
-export function PersonalDataPolicyView({ settings, canEdit, busy, saved, problem, onSave, onChange }: PersonalDataPolicyViewProps) {
+export function PersonalDataPolicyView({ settings, canEdit, busy, saved, merged = null, problem, onSave, onChange }: PersonalDataPolicyViewProps) {
   const { t } = useTranslation()
   const id = useId()
-  const [draft, setDraft] = useState(settings.policy)
+  const [draft, setDraft] = useState(merged ?? settings.policy)
+  useEffect(() => { if (merged) setDraft(merged) }, [merged])
   const changed = PERSONAL_DATA_KINDS.some((kind) => draft[kind] !== settings.policy[kind])
   return (
     <form
@@ -146,6 +160,7 @@ export function PersonalDataPolicyView({ settings, canEdit, busy, saved, problem
         <p className="text-label-sm text-secondary">{t('specs.personalData.policy.readOnly')}</p>
       )}
       {saved && !changed && <Notice tone="info">{t('specs.personalData.policy.saved')}</Notice>}
+      {merged && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
       {problem && <ProblemNotice problem={problem} />}
     </form>
   )

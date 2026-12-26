@@ -85,6 +85,26 @@ async function activity(projectId: string, verb: string) {
 
 const REQUIREMENTS = '# Requirements: {{title}}\n\n## Overview\n\n{{description}}\n\n## Terminology\n\n## Requirements\n'
 
+/** Two people who have the same template open save it one after the other, and in the same moment. */
+async function twoAtOnce(who: Person, path: string) {
+  const put = (markdown: string, updatedAt?: string | null) => w.call(who, 'PUT', path, { markdown, ...(updatedAt === undefined ? {} : { updatedAt }) })
+  const start = (await w.call(who, 'GET', path)).body.updatedAt
+  const first = await put('# First {{title}}\n', start)
+  expect(first.status).toBe(200)
+  expect(await put('# Second {{title}}\n', start)).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: { updatedAt: first.body.updatedAt } } } } })
+  expect((await w.call(who, 'GET', path)).body.markdown).toBe('# First {{title}}\n')
+  expect((await put('# Second {{title}}\n', first.body.updatedAt)).status).toBe(200)
+  // reset meanwhile: the text that was changed is gone
+  expect((await w.call(who, 'DELETE', path)).status).toBe(204)
+  expect((await put('# Third {{title}}\n', first.body.updatedAt)).status).toBe(409)
+  // both start from the built-in text
+  const both = await Promise.all(['A', 'B'].map((name) => put(`# ${name} {{title}}\n`, null)))
+  expect(both.map((r) => r.status).sort()).toEqual([200, 409])
+  // a program that does not say what it read replaces it, as before
+  expect((await put('# Fourth {{title}}\n')).status).toBe(200)
+  expect((await w.call(who, 'DELETE', path)).status).toBe(204)
+}
+
 describe('a project\'s templates', () => {
   test('every type is listed in order, built-in until saved; each reads with its built-in text', async () => {
     const projectId = await aProject()
@@ -185,6 +205,10 @@ describe('a project\'s templates', () => {
     expect((await w.call(P.outsider, 'GET', templates(projectId))).status).toBe(404)
     expect((await w.call(P.outsider, 'PUT', `${templates(projectId)}/work-item`, { markdown: 'x' })).status).toBe(404)
     expect((await w.call(P.outsider, 'GET', `${org(c.orgB.id)}/spec-projects/${projectId}/templates`)).status).toBe(404)
+  })
+
+  test('two people at once: the second one is told, and no text is lost (#1148)', async () => {
+    await twoAtOnce(P.admin, `${templates(await aProject())}/spec-design-low-level`)
   })
 
   test('a template holds at most 256 KB', async () => {
@@ -296,6 +320,10 @@ describe('organisation templates', () => {
     expect(audits[0]!.details).toEqual({ template_type: 'spec-requirements', size_bytes: Buffer.byteLength(REQUIREMENTS) })
     // tidy up for the other tests: the organisation's work item template
     await w.call(P.owner, 'DELETE', `${orgTemplates()}/work-item`)
+  })
+
+  test('two people at once: the second one is told, and no text is lost (#1148)', async () => {
+    await twoAtOnce(P.owner, `${orgTemplates()}/spec-design-low-level`)
   })
 
   test('only organisation owners and admins change them; another organisation gets 404', async () => {

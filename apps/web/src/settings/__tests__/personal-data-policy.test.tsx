@@ -39,4 +39,12 @@ describe("the organisation's rules for personal data (DSI-6)", () => {
     expect(textOf(view({ saved: true }))).toContain('The rules were saved.')
     expect(view({ busy: true })).toMatch(/<select[^>]*disabled=""/)
   })
+
+  test('somebody else saved meanwhile: their rules and this person\'s are in the form, and Save waits to be pressed again (#1148)', () => {
+    const html = view({ settings: { policy: { ...policy, phone: 'refuse' }, checking: true }, merged: { ...policy, phone: 'refuse', email: 'mask' } })
+    expect(html).toMatch(/data-personal-data-rule="phone".*?<option value="refuse" selected=""/s)
+    expect(html).toMatch(/data-personal-data-rule="email".*?<option value="mask" selected=""/s)
+    expect(textOf(html)).toContain('nothing of yours is saved yet')
+    expect(html).not.toMatch(/<button[^>]*(disabled=""[^>]*data-personal-data-policy-save|data-personal-data-policy-save[^>]*disabled="")/)
+  })
 })

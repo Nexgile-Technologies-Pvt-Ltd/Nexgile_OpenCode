@@ -165,6 +165,19 @@ describe('feature documents', () => {
 })
 
 describe('the features of a spec', () => {
+  test('two people choose the features of a spec at once: the second one is told what the first one chose (#1148)', async () => {
+    const projectId = await aProject()
+    const [checkout, refunds, search] = [await aFeature(projectId, 'checkout'), await aFeature(projectId, 'refunds'), await aFeature(projectId, 'search')]
+    const spec = (await aSpec(projectId, 'Pay later', { features: [checkout.id] })).body as { id: string }
+    const put = (documentIds: string[], expected?: string[]) => w.call(P.editor, 'PUT', featuresOf(spec.id), { documentIds, ...(expected && { expected }) })
+    expect(ids((await put([checkout.id, refunds.id], [checkout.id])).body)).toEqual([checkout.id, refunds.id])
+    expect(await put([checkout.id, search.id], [checkout.id])).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: [checkout.id, refunds.id] } } } })
+    expect(ids((await w.call(P.editor, 'GET', featuresOf(spec.id))).body)).toEqual([checkout.id, refunds.id])
+    // the order says nothing, and a program that says nothing about what it read replaces the list, as before
+    expect(ids((await put([checkout.id, refunds.id, search.id], [refunds.id, checkout.id])).body)).toEqual([checkout.id, refunds.id, search.id])
+    expect(ids((await put([search.id])).body)).toEqual([search.id])
+  })
+
   test('New spec links "Saved cards" to "Checkout"; the spec lists it, the feature lists the spec; a Viewer reads both', async () => {
     const projectId = await aProject()
     const checkout = await aFeature(projectId, 'checkout', 'Checkout')

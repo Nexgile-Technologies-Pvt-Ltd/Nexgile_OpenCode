@@ -11,6 +11,7 @@ import { SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { PersonPicker, type PeopleLoad } from '../components/PersonPicker'
+import { saveList } from '../../settings/merge-settings'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -116,7 +117,7 @@ export function SecurityContactsSettings({ org, project, client, onChanged }: { 
     setProblem(null)
     setSaid('')
     try {
-      const value = await client.call('specs.securityContacts.set', { params: { orgId: org.orgId, projectId: project.id }, body: { userIds: change(named) } })
+      const value = await saveList(change(named), named, (userIds, expected) => client.call('specs.securityContacts.set', { params: { orgId: org.orgId, projectId: project.id }, body: { userIds, expected } }))
       setContacts({ status: 'ready', value })
       setSaid(words)
       // the navigation shows Security findings to a contact

@@ -16,6 +16,7 @@ import { nameProps } from '../../shell/display'
 import { codeOf } from '../../shell/errors'
 import { DeletedReadersNote, SpecReadersNote } from '../areas/PartReaders'
 import { LostRuleLinksNote } from '../feature-rules/LostRuleLinks'
+import { saveList } from '../../settings/merge-settings'
 import { SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import type { SpecsProblem } from '../specs-errors'
@@ -341,12 +342,14 @@ export function FeaturePicker({ features, selected, onChange, busy, legend, hint
 
 /**
  * The spec header's **Edit features**: the project's features (read when the dialog opens) with the spec's chosen,
- * saved with `specs.features.setForSpec` (the whole set; another person's change at the same time leaves one of the two).
+ * saved with `specs.features.setForSpec` (the whole set; another person's change at the same time is kept, see `saveList`).
  */
 export function SpecFeaturesDialog({ orgId, projectId, specId, client, current, onClose, onSaved }: FeatureDialogBase & { projectId: string; specId: string; current: readonly SpecFeature[]; onSaved(next: SpecFeature[]): void }) {
   const { t } = useTranslation()
   const [features, setFeatures] = useState<{ status: 'loading' } | { status: 'ready'; items: PickableFeature[] } | { status: 'error'; error: unknown }>({ status: 'loading' })
   const [selected, setSelected] = useState<string[]>(() => current.map((f) => f.id))
+  // what this person's choice is made from
+  const [read] = useState(selected)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const open = useOpen()
@@ -394,7 +397,7 @@ export function SpecFeaturesDialog({ orgId, projectId, specId, client, current, 
     try {
       // only features that still exist: one deleted since the dialog opened is left out
       const live = new Set(features.items.map((f) => f.id))
-      const out = await client.call('specs.features.setForSpec', { params: { orgId, specId }, body: { documentIds: selected.filter((x) => live.has(x)) } })
+      const out = await saveList(selected.filter((x) => live.has(x)), read, (documentIds, expected) => client.call('specs.features.setForSpec', { params: { orgId, specId }, body: { documentIds, expected } }))
       if (open.current) onSaved(out.items)
     } catch (error) {
       if (!open.current) return

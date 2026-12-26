@@ -32,6 +32,7 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { requireUnchanged } from '../http/unchanged.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { actorOf, OWN_AUDIT, projectResource, READS, specsContext, WRITES } from './http.ts'
 import { getProject, type SpecsChangeActor, type SpecsContext } from './store.ts'
@@ -210,8 +211,16 @@ async function requireProject(tx: OrgTx, projectId: string): Promise<void> {
   if (!(await getProject(tx, projectId, { forUpdate: true }))) throw new ApiError('not_found')
 }
 
-/** Insert or replace a template's text; returns the row. */
-async function upsert(tx: OrgTx, projectId: string | null, type: TemplateType, markdown: string, userId: string, at: Date): Promise<TemplateRow> {
+/** Insert or replace a template's text; returns the row. `from`: when the text that was changed was saved (`PutTemplateBody.updatedAt`). */
+async function upsert(tx: OrgTx, projectId: string | null, type: TemplateType, markdown: string, userId: string, at: Date, from?: string | null): Promise<TemplateRow> {
+  if (from !== undefined) {
+    // one save of this template at a time, also of one that nobody saved yet
+    await tx.named('specs.templates.lock')`select pg_advisory_xact_lock(hashtextextended(${`spec-template:${tx.orgId}:${projectId ?? ''}:${type}`}, 0))`
+    const [row] = await tx.named('specs.templates.saved_at')<{ updatedAt: Date }>`
+      select updated_at as "updatedAt" from spec_templates
+      where org_id = ${tx.orgId} and project_id is not distinct from ${projectId}::uuid and template_type = ${type} for update`
+    requireUnchanged({ updatedAt: from }, { updatedAt: row?.updatedAt.toISOString() ?? null })
+  }
   const sha = sha256Hex(markdown)
   const rows =
     projectId === null
@@ -231,10 +240,10 @@ async function upsert(tx: OrgTx, projectId: string | null, type: TemplateType, m
 }
 
 /** Save a project's template of a type. 422 `limit_reached` (`template_bytes`); 404 for a project that is gone. */
-export async function putProjectTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, type: TemplateType, markdown: string): Promise<TemplateDetail> {
+export async function putProjectTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, projectId: string, type: TemplateType, markdown: string, from?: string | null): Promise<TemplateDetail> {
   const size = checkSize(ctx, type, markdown)
   await requireProject(tx, projectId)
-  const row = await upsert(tx, projectId, type, markdown, actor.userId, new Date(ctx.now()))
+  const row = await upsert(tx, projectId, type, markdown, actor.userId, new Date(ctx.now()), from)
   await recordSpecsEvent(tx, ctx, {
     projectId,
     verb: 'specs.template.updated',
@@ -267,9 +276,9 @@ export async function resetProjectTemplate(tx: OrgTx, ctx: SpecsContext, actor: 
 }
 
 /** Save an organisation template of a type (owners and admins). 422 `limit_reached` (`template_bytes`). */
-export async function putOrgTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, type: TemplateType, markdown: string): Promise<TemplateDetail> {
+export async function putOrgTemplate(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, type: TemplateType, markdown: string, from?: string | null): Promise<TemplateDetail> {
   const size = checkSize(ctx, type, markdown)
-  const row = await upsert(tx, null, type, markdown, actor.userId, new Date(ctx.now()))
+  const row = await upsert(tx, null, type, markdown, actor.userId, new Date(ctx.now()), from)
   await ctx.audit.record(
     {
       action: 'specs.org_template.updated',
@@ -367,7 +376,7 @@ export function templateHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const detail = await putProjectTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, typeOf(params.type), body.markdown)
+        const detail = await putProjectTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.projectId, typeOf(params.type), body.markdown, body.updatedAt)
         ctx.log.info('Project template saved', { event: 'specs.template.updated', project_id: params.projectId, template_type: params.type })
         return detail
       },
@@ -429,7 +438,7 @@ export function templateHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const detail = await putOrgTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), typeOf(params.type), body.markdown)
+        const detail = await putOrgTemplate(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), typeOf(params.type), body.markdown, body.updatedAt)
         ctx.log.info('Organisation template saved', { event: 'specs.org_template.updated', template_type: params.type })
         return detail
       },

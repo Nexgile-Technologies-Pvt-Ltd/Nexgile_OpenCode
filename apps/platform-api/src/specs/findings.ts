@@ -41,6 +41,7 @@ import type { Handlers } from '../http/bind-routes.ts'
 import type { RequestContext } from '../http/context.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { requireUnchanged } from '../http/unchanged.ts'
 import { decodeCursor, encodeCursor } from '../modules/orgs/store.ts'
 import { createSpecsNotifier, type SpecsNotifier } from '../notifications/producers.ts'
 import { auditActorOf } from './activity.ts'
@@ -115,7 +116,7 @@ async function contactsJson(tx: OrgTx, projectId: string, userId: string): Promi
 }
 
 /** Replace the project's named contacts (an empty list: its Owners again). Each must have a role on the project. */
-export async function setContacts(tx: OrgTx, env: FindingsEnv, actor: SpecsChangeActor, projectId: string, userIds: readonly string[]): Promise<void> {
+export async function setContacts(tx: OrgTx, env: FindingsEnv, actor: SpecsChangeActor, projectId: string, userIds: readonly string[], expected?: readonly string[]): Promise<void> {
   const project = await findLiveProject(tx, projectId)
   if (!project) throw new ApiError('not_found')
   if (!mayChangeContacts(await effectiveAccess(tx, actor, project))) throw new ApiError('forbidden')
@@ -123,6 +124,7 @@ export async function setContacts(tx: OrgTx, env: FindingsEnv, actor: SpecsChang
   for (const userId of wanted) await requirePersonOfProject(tx, projectId, userId, 'body.userIds')
   await lockProject(tx, projectId)
   const before = (await tx.named('specs.findings.named_contacts')<{ userId: string }>`select user_id as "userId" from spec_security_contacts where org_id = ${tx.orgId} and project_id = ${projectId}`).map((r) => r.userId)
+  requireUnchanged(expected?.map((id) => id.toLowerCase()), before)
   const added = wanted.filter((id) => !before.includes(id))
   const removed = before.filter((id) => !wanted.includes(id))
   if (added.length === 0 && removed.length === 0) return
@@ -382,7 +384,7 @@ export function findingHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
-        await setContacts(tx, env, actorOf(ctx), params.projectId, body.userIds)
+        await setContacts(tx, env, actorOf(ctx), params.projectId, body.userIds, body.expected)
         return contactsJson(tx, params.projectId, actorOf(ctx).userId)
       },
     },

@@ -31,6 +31,7 @@ import { SettingsTable, type SettingsColumn as Column } from '../components/Sett
 import { useLoaded } from '../components/use-loaded'
 import { usePagedList } from '../components/use-paged-list'
 import { formatDate } from '../format'
+import { mergeSettings, settingsNow } from '../merge-settings'
 import { settingsProblem, type SettingsProblem } from '../settings-errors'
 import { answersOf, parseDomains, REVIEW_CHOICES, settingsChanged } from './guests-model'
 
@@ -192,16 +193,26 @@ function GuestsCard({ orgId, allowedDomains, onSaid }: { orgId: string; allowedD
 function RulesCard({ orgId, rules: { state, reload, set }, onSaved }: { orgId: string; rules: ReturnType<typeof useLoaded<GuestSettings>>; onSaved(): void }) {
   // kept here: the form starts again with what was saved. Said beside its button, where the person looks
   const [said, setSaid] = useState<string | null>(null)
+  // somebody else saved the rules meanwhile: theirs with this person's changes, to look at and save again
+  const [merged, setMerged] = useState<GuestSettings | null>(null)
   if (state.status === 'loading') return <SettingsLoading />
   if (state.status === 'error') return <LoadFailed error={state.error} onRetry={reload} />
   return (
     <RulesForm
-      key={JSON.stringify(state.data)}
+      key={JSON.stringify([state.data, merged])}
       orgId={orgId}
       saved={state.data}
+      merged={merged}
       said={said}
       onEdited={() => setSaid(null)}
+      onChangedMeanwhile={(theirs, draft) => {
+        const now = { ...theirs, ssoEnforced: state.data.ssoEnforced }
+        setMerged(mergeSettings({ ...draft, ssoEnforced: state.data.ssoEnforced }, state.data, now))
+        set(now)
+        setSaid(null)
+      }}
       onSaved={(data, sentence) => {
+        setMerged(null)
         set(data)
         setSaid(sentence)
         onSaved()
@@ -210,17 +221,20 @@ function RulesCard({ orgId, rules: { state, reload, set }, onSaved }: { orgId: s
   )
 }
 
-function RulesForm({ orgId, saved, said, onEdited, onSaved }: { orgId: string; saved: GuestSettings; said: string | null; onEdited(): void; onSaved(data: GuestSettings, sentence: string): void }) {
+type GuestRules = Omit<GuestSettings, 'ssoEnforced'>
+
+function RulesForm({ orgId, saved, merged, said, onEdited, onChangedMeanwhile, onSaved }: { orgId: string; saved: GuestSettings; merged: GuestSettings | null; said: string | null; onEdited(): void; onChangedMeanwhile(theirs: GuestRules, draft: GuestRules): void; onSaved(data: GuestSettings, sentence: string): void }) {
   const { t } = useTranslation()
   const id = useId()
-  const [enabled, setEnabled] = useState(saved.enabled)
-  const [domains, setDomains] = useState(saved.allowedDomains.join('\n'))
-  const [allowWithSso, setAllowWithSso] = useState(saved.allowWithSso)
+  const start = merged ?? saved
+  const [enabled, setEnabled] = useState(start.enabled)
+  const [domains, setDomains] = useState(start.allowedDomains.join('\n'))
+  const [allowWithSso, setAllowWithSso] = useState(start.allowWithSso)
   // SGN-10: roles on whole projects
   const projectsOn = useFlag(PROJECT_GUESTS_FLAG, orgId)
-  const [reviewMonths, setReviewMonths] = useState(saved.reviewMonths)
-  const [agent, setAgent] = useState(saved.agent)
-  const [answers, setAnswers] = useState(String(saved.agentAnswers))
+  const [reviewMonths, setReviewMonths] = useState(start.reviewMonths)
+  const [agent, setAgent] = useState(start.agent)
+  const [answers, setAnswers] = useState(String(start.agentAnswers))
   const [busy, setBusy] = useState(false)
   const [asked, setAsked] = useState(false)
   const [problem, setProblem] = useState<SettingsProblem | null>(null)
@@ -232,7 +246,15 @@ function RulesForm({ orgId, saved, said, onEdited, onSaved }: { orgId: string; s
   const fault = parsed.wrong !== null ? t('web.settings.guests.domainWrong', { domain: shortName(parsed.wrong) }) : parsed.domains.length > GUEST_LIMITS.domains ? t('web.settings.guests.domainsTooMany', { max: GUEST_LIMITS.domains }) : null
 
   const save = async () => {
-    const data = await platform.call('guests.updateSettings', { params: { orgId }, body: next })
+    const { ssoEnforced: _, ...expected } = saved
+    let data: GuestSettings
+    try {
+      data = await platform.call('guests.updateSettings', { params: { orgId }, body: { ...next, expected } })
+    } catch (error) {
+      const now = settingsNow<GuestRules>(error)
+      if (now) return onChangedMeanwhile(now, next)
+      throw error
+    }
     onSaved(data, t(saved.enabled && !enabled ? 'web.settings.guests.turnedOff' : 'web.settings.guests.saved'))
   }
   async function submit() {
@@ -329,6 +351,7 @@ function RulesForm({ orgId, saved, said, onEdited, onSaved }: { orgId: string; s
             )}
           </>
         )}
+        {merged && <Notice tone="info">{t('web.settings.changedMeanwhile')}</Notice>}
         <ProblemNotice problem={problem} />
         <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
           <p role="status" className="min-w-0 text-label-sm text-secondary empty:hidden" data-guest-rules-said="">{said}</p>

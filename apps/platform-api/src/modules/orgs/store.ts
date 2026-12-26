@@ -21,6 +21,7 @@ import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditS
 import { PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type InvitableRole, type OrgRole, type PersonalDataPolicy } from '@nexgile/platform-client'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
+import { requireUnchanged } from '../../http/unchanged.ts'
 import { refusesSecretFiles } from '../../knowledge/hide-secrets.ts'
 import { keepsRecordings } from '../../knowledge/recordings/store.ts'
 import { personalDataPolicy } from '../../knowledge/personal-data/policy.ts'
@@ -534,10 +535,11 @@ export class OrgStore {
   }
 
   /** DSI-6: change that policy; `org.personal_data_policy_changed` names the kinds that changed. */
-  async setPersonalData(tx: OrgTx, actor: Actor, policy: PersonalDataPolicy): Promise<PersonalDataPolicy> {
+  async setPersonalData(tx: OrgTx, actor: Actor, policy: PersonalDataPolicy, expected?: PersonalDataPolicy): Promise<PersonalDataPolicy> {
     const rows = await tx.named('orgs.personal_data_lock')<{ id: string }>`select id from organizations where id = ${tx.orgId} and deleted_at is null for update`
     if (rows.length === 0) throw new ApiError('not_found')
     const before = await personalDataPolicy(tx)
+    requireUnchanged(expected, before)
     const changed = PERSONAL_DATA_KINDS.filter((kind) => before[kind] !== policy[kind])
     if (changed.length === 0) return policy
     await tx.named('orgs.personal_data_set')`

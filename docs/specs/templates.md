@@ -22,8 +22,9 @@ before you reload or close the page with such changes.
 - **Reset to built-in**, confirmed with **Reset and lose this template**, removes the project's text, so the next new document starts from the
   code's text again. The text box then shows the built-in text.
 
-The text is plain Markdown in a text box, not a co-edited document: two people saving one template at once keep the
-last save. A template is up to 256 KB; the work item template is up to 16 KB, the size of a work item's Purpose
+The text is plain Markdown in a text box, not a co-edited document. When somebody else saved the template since you
+opened it, **Save template** saves nothing and says so; your text stays in the box, and pressing it again replaces theirs.
+**Discard changes** shows their text. A template is up to 256 KB; the work item template is up to 16 KB, the size of a work item's Purpose
 section. Under the box, a line shows the size and the limit; past the limit it turns red and **Save template** is turned
 off, and the server refuses a longer text too (422 `limit_reached`).
 

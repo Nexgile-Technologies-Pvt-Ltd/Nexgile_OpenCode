@@ -19,6 +19,7 @@ import type { AuditAction } from '../../audit/catalogue.ts'
 import type { AuditEventInput, AuditSink } from '../../audit/sink.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
+import { requireUnchanged } from '../../http/unchanged.ts'
 import { toldAtStart } from '../../modules/orgs/last-day.ts'
 import { INVITATION_TTL_MS, maskEmail, newInvitationToken } from '../../modules/orgs/invitation-token.ts'
 import type { QuotaService } from '../../modules/usage/quotas.ts'
@@ -396,9 +397,11 @@ export async function endGuests(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeAct
 }
 
 /** The organisation's rules for guests. A stay they shut out is not ended: it counts again when they let it in. */
-export async function updateGuestSettings(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, next: { enabled: boolean; allowedDomains: readonly string[]; allowWithSso: boolean; reviewMonths?: number | undefined; agent?: boolean | undefined; agentAnswers?: number | undefined }): Promise<GuestSettings> {
+export async function updateGuestSettings(env: GuestsEnv, tx: OrgTx, actor: SpecsChangeActor, next: { enabled: boolean; allowedDomains: readonly string[]; allowWithSso: boolean; reviewMonths?: number | undefined; agent?: boolean | undefined; agentAnswers?: number | undefined; expected?: Omit<GuestSettings, 'ssoEnforced'> | undefined }): Promise<GuestSettings> {
   await lockGuests(tx)
   const now = await readGuestSettings(tx)
+  const { ssoEnforced: _, ...rules } = now
+  requireUnchanged(next.expected, rules)
   const { reviewMonths = now.reviewMonths, agent = now.agent, agentAnswers = now.agentAnswers } = next
   const domains = [...next.allowedDomains].map((d) => d.toLowerCase()).sort()
   await tx.named('guests.settings_put')`

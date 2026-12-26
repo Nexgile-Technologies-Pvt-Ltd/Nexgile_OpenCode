@@ -344,7 +344,8 @@ export const SPECS_STANDARDS_ROUTES = {
     method: 'PUT',
     path: '/api/v1/orgs/:orgId/spec-projects/:projectId/standards/kinds',
     params: ProjectParams,
-    body: z.strictObject({ kinds: Kinds }),
+    /** `expected`: the kinds the page had read; when somebody else saved meanwhile, 409 `conflict` with `details: { reason: 'settings_changed', current }`. */
+    body: z.strictObject({ kinds: Kinds, expected: Kinds.optional() }),
     response: ProjectStandards,
     ...SESSION,
   }),

@@ -27,6 +27,7 @@ import { orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { requireUnchanged } from '../http/unchanged.ts'
 import { isShared } from '../knowledge/shared/rule.ts'
 import { agentJobsEnvOf } from '../specs/agent-jobs/env.ts'
 import { configuredAgentJobsEnv, type AgentJobsEnv } from '../specs/agent-jobs/service.ts'
@@ -322,12 +323,16 @@ async function designJson(tx: OrgTx, design: DesignRow, userId: string, now: num
 
 // ── a project ───────────────────────────────────────────────────────────────
 
+async function projectKinds(tx: OrgTx, projectId: string): Promise<string[]> {
+  const [row] = await tx.named('standards.project_kinds')<{ kinds: string[] }>`select standards_kinds as kinds from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
+  return row?.kinds ?? []
+}
+
 async function projectJson(tx: OrgTx, projectId: string, reader: Reader): Promise<ProjectStandards> {
   const project = await findLiveProject(tx, projectId)
   if (!project) throw new ApiError('not_found')
   const { allowed } = await allowedSpecsActions(tx, { userId: reader.userId }, project)
   const settings = await standardsSettings(tx)
-  const [row] = await tx.named('standards.project_kinds')<{ kinds: string[] }>`select standards_kinds as kinds from spec_projects where org_id = ${tx.orgId} and id = ${projectId}`
   const rules = await tx.named('standards.project_rules')<RuleColumns>`
     select ${RULE_COLUMNS(tx)} from ${FROM_RULES(tx)} join spec_projects p on p.org_id = r.org_id and p.id = ${projectId} where r.org_id = ${tx.orgId} and ${FOR_PROJECT(tx)} order by ${RULE_ORDER(tx)}`
   const exceptions = await projectExceptions(tx, projectId, utcDayOf(reader.now))
@@ -336,7 +341,7 @@ async function projectJson(tx: OrgTx, projectId: string, reader: Reader): Promis
   return {
     enabled: settings.enabled,
     allKinds: settings.kinds,
-    kinds: row?.kinds ?? [],
+    kinds: await projectKinds(tx, projectId),
     mayChangeKinds: manage,
     mayAsk: allowed.includes('document.edit'),
     rules: rules.map(ruleRef),
@@ -344,8 +349,9 @@ async function projectJson(tx: OrgTx, projectId: string, reader: Reader): Promis
   }
 }
 
-async function setKinds(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor, projectId: string, kinds: readonly string[]): Promise<void> {
+async function setKinds(tx: OrgTx, env: StandardsEnv, actor: SpecsChangeActor, projectId: string, kinds: readonly string[], expected?: readonly string[]): Promise<void> {
   await lockStandards(tx)
+  requireUnchanged(expected, await projectKinds(tx, projectId))
   const settings = await standardsSettings(tx)
   if (kinds.some((k) => !settings.kinds.includes(k))) throw invalid('body.kinds', "names a kind that is not one of the organisation's")
   const wanted = settings.kinds.filter((k) => kinds.includes(k))
@@ -457,7 +463,7 @@ export function standardsHandlers(deps: AppDeps): Handlers<R> {
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
         const { tx } = orgScope(ctx)
-        await setKinds(tx, env, actorOf(ctx), params.projectId, body.kinds)
+        await setKinds(tx, env, actorOf(ctx), params.projectId, body.kinds, body.expected)
         return projectJson(tx, params.projectId, readerOf(ctx))
       },
     },

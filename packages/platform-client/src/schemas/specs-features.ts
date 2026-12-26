@@ -75,6 +75,8 @@ export const SetSpecFeaturesBody = z.strictObject({
    * `SPEC_FEATURE_LIMITS.perSpec` different ids is 422 `limit_reached` (`features_per_spec`).
    */
   documentIds: z.array(Id).max(SPEC_FEATURE_LIMITS.perSpec * 2),
+  /** The features the page had read: when somebody else changed them meanwhile, nothing changes and the answer is 409 `conflict` with `details: { reason: 'settings_changed', current }`. */
+  expected: z.array(Id).max(SPEC_FEATURE_LIMITS.perSpec * 2).optional(),
 })
 
 /** Where a linked spec stands: still open, or finished (`specFinished`). */

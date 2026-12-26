@@ -143,8 +143,12 @@ export const SecurityContacts = z.strictObject({
 })
 export type SecurityContacts = z.infer<typeof SecurityContacts>
 
-/** The whole list; an empty one makes the project's Owners the contacts again. */
-export const SetSecurityContactsBody = z.strictObject({ userIds: z.array(Id).max(SECURITY_FINDING_LIMITS.contacts) })
+/**
+ * The whole list; an empty one makes the project's Owners the contacts again. `expected`: the named people the page had
+ * read; when somebody else saved meanwhile, nothing changes and the answer is 409 `conflict` with
+ * `details: { reason: 'settings_changed', current }`.
+ */
+export const SetSecurityContactsBody = z.strictObject({ userIds: z.array(Id).max(SECURITY_FINDING_LIMITS.contacts), expected: z.array(Id).max(SECURITY_FINDING_LIMITS.contacts).optional() })
 export type SetSecurityContactsBody = z.infer<typeof SetSecurityContactsBody>
 
 export const UpdateSecurityFindingBody = z

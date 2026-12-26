@@ -22,6 +22,7 @@ import { memberIdOf, orgScope } from '../authz/authorize.ts'
 import type { Handlers } from '../http/bind-routes.ts'
 import type { AppDeps } from '../http/deps.ts'
 import { ApiError } from '../http/errors.ts'
+import { requireUnchanged } from '../http/unchanged.ts'
 import { eventActor, recordSpecsEvent } from './activity.ts'
 import { notifyRightsChanged } from './collab/rights.ts'
 import { actorOf, documentResource, OWN_AUDIT, projectResource, READS, specResource, specsContext, traceProject, WRITES } from './http.ts'
@@ -61,11 +62,12 @@ export async function specFeatures(tx: OrgTx, specId: string): Promise<SpecFeatu
  * first. 404 for a spec that is gone or a document that is not a live feature of its project; 422 `limit_reached`
  * over `MAX_FEATURES_PER_SPEC`. Records `specs.spec.features_changed` when the set changed.
  */
-export async function setSpecFeatures(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string, documentIds: readonly string[]): Promise<{ spec: SpecRow; features: SpecFeature[] }> {
+export async function setSpecFeatures(tx: OrgTx, ctx: SpecsContext, actor: SpecsChangeActor, specId: string, documentIds: readonly string[], expected?: readonly string[]): Promise<{ spec: SpecRow; features: SpecFeature[] }> {
   const ids = [...new Set(documentIds.map((id) => id.toLowerCase()))]
   if (ids.length > MAX_FEATURES_PER_SPEC) throw limitReached(ctx, 'features_per_spec', MAX_FEATURES_PER_SPEC)
   const spec = await getSpecRow(tx, specId, { forUpdate: true })
   if (!spec) throw new ApiError('not_found')
+  if (expected) requireUnchanged(expected.map((id) => id.toLowerCase()), (await specFeatures(tx, spec.id)).map((f) => f.id))
   if (ids.length > 0) {
     const found = await tx.named('specs.features.check')<{ id: string }>`
       select id from spec_documents
@@ -220,7 +222,7 @@ export function featureHandlers(deps: AppDeps): Handlers<R> {
       rateLimit: WRITES,
       audit: { none: OWN_AUDIT },
       async handle(ctx, { params, body }) {
-        const { spec, features } = await setSpecFeatures(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.specId, body.documentIds)
+        const { spec, features } = await setSpecFeatures(orgScope(ctx).tx, specsContext(deps, ctx), actorOf(ctx), params.specId, body.documentIds, body.expected)
         traceProject(ctx, spec.projectId)
         return { items: features }
       },

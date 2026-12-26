@@ -10,6 +10,7 @@ import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { PROJECT_SETTINGS_SECTION, ProjectSettingsHeading } from '../components/ProjectSettingsParts'
+import { saveList } from '../../settings/merge-settings'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { standardsPath } from '../paths'
 import { AskExceptionDialog, DecideExceptionDialog, WithdrawExceptionDialog } from './exception-dialogs'
@@ -132,12 +133,12 @@ export function ProjectStandardsSettings({ org, project, client, onNotAllowed }:
   }, [load])
 
   async function saveKinds() {
-    if (busy) return
+    if (busy || state.status !== 'ready') return
     setBusy(true)
     setProblem(null)
     setSaid('')
     try {
-      const value = await client.call('specs.standards.setKinds', { params, body: { kinds: [...kinds] } })
+      const value = await saveList(kinds, state.value.kinds, (list, expected) => client.call('specs.standards.setKinds', { params, body: { kinds: list, expected } }))
       setState({ status: 'ready', value })
       setKinds(value.kinds)
       setSaid(t('specs.standards.saved'))

@@ -41,7 +41,14 @@ export type PersonalDataPolicy = z.infer<typeof PersonalDataPolicy>
 /** The settings of an organisation: `checking` is false while the kill switch `specs.personal_data` is off. */
 export const PersonalDataSettings = z.strictObject({ policy: PersonalDataPolicy, checking: z.boolean() })
 export type PersonalDataSettings = z.infer<typeof PersonalDataSettings>
-export const PersonalDataSettingsBody = z.strictObject({ policy: PersonalDataPolicy })
+export const PersonalDataSettingsBody = z.strictObject({
+  policy: PersonalDataPolicy,
+  /**
+   * The policy the change was made from. When somebody changed it since, nothing changes: 409 `conflict` with
+   * `details: { reason: 'settings_changed', current }`. Left out, the new one always replaces it.
+   */
+  expected: PersonalDataPolicy.optional(),
+})
 export type PersonalDataSettingsBody = z.infer<typeof PersonalDataSettingsBody>
 
 /** Places one finding names; `count` says how many there are in all. */

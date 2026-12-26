@@ -517,6 +517,11 @@ describe('security contacts', () => {
     expect(set.body).toMatchObject({ source: 'named', people: [{ userId: P.editor.userId }] })
     expect((await named(p, [P.editor])).status).toBe(200)
     expect(await audited('specs.security_contacts.changed', p.id)).toMatchObject([{ details: { projectId: p.id, added: [P.editor.userId], removed: [] } }])
+    // two owners at once (#1148): the second one is told who is named now, and nobody drops out
+    const late = await call(P.owner, 'PUT', `${org()}/spec-projects/${p.id}/security-contacts`, { userIds: [P.commenter.userId], expected: [] })
+    expect(late).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: [P.editor.userId] } } } })
+    const both = await call(P.owner, 'PUT', `${org()}/spec-projects/${p.id}/security-contacts`, { userIds: [P.editor.userId, P.commenter.userId], expected: [P.editor.userId.toUpperCase()] })
+    expect(both.body.people.map((x: { userId: string }) => x.userId).sort()).toEqual([P.editor.userId, P.commenter.userId].sort())
   })
 
   test('a contact who may only read is told apart, and a finding on whose list nobody may change it says so', async () => {

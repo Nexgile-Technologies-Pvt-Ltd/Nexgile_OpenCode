@@ -415,6 +415,19 @@ describe("the organisation's policy", () => {
     expect(rows.at(-1)!.details).toEqual({ changes: [{ kind: 'iban', from: 'ask', to: 'refuse' }] })
   })
 
+  test('two admins at once: the second one is told, with the policy as it is, and nothing is lost (#1148)', async () => {
+    const path = `${org()}/settings/personal-data`
+    const read = (await w.call(P.admin, 'GET', path)).body.policy
+    const first = { ...read, phone: 'refuse' }
+    expect((await w.call(P.admin, 'PUT', path, { policy: first, expected: read })).status).toBe(200)
+    const late = await w.call(P.owner, 'PUT', path, { policy: { ...read, email: 'mask' }, expected: read })
+    expect(late).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current: first } } } })
+    expect((await w.call(P.admin, 'GET', path)).body.policy).toEqual(first)
+    expect((await w.call(P.owner, 'PUT', path, { policy: { ...first, email: 'mask' }, expected: first })).status).toBe(200)
+    // a program that says nothing about what it read replaces it, as before
+    expect((await w.call(P.owner, 'PUT', path, { policy: read })).status).toBe(200)
+  })
+
   test('refuse: the file is refused and its bytes are gone, and no call stores it', async () => {
     await setPolicy({ email: 'refuse', phone: 'mask' })
     const r = await read('refused.csv', text(CSV), 'text/csv')

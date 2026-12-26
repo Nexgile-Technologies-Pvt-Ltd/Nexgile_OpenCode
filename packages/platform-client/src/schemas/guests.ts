@@ -244,6 +244,8 @@ export const GuestSettings = z.strictObject({
   agentAnswers: z.number().int().min(1).max(GUEST_LIMITS.agentAnswersMax),
 })
 export type GuestSettings = z.infer<typeof GuestSettings>
+/** What of the settings a person changes: `ssoEnforced` belongs to the sign-in. */
+const GuestRules = GuestSettings.omit({ ssoEnforced: true })
 export const UpdateGuestSettingsBody = z.strictObject({
   enabled: z.boolean(),
   allowedDomains: z.array(MailDomain).max(GUEST_LIMITS.domains).refine((a) => new Set(a).size === a.length, { message: 'must not repeat a domain' }),
@@ -251,6 +253,11 @@ export const UpdateGuestSettingsBody = z.strictObject({
   reviewMonths: z.number().int().min(0).max(GUEST_LIMITS.reviewMonthsMax).optional(),
   agent: z.boolean().optional(),
   agentAnswers: z.number().int().min(1).max(GUEST_LIMITS.agentAnswersMax).optional(),
+  /**
+   * The settings the change was made from. When somebody changed them since, nothing changes: 409 `conflict` with
+   * `details: { reason: 'settings_changed', current }`. Left out, the new ones always replace them.
+   */
+  expected: GuestRules.optional(),
 })
 export type UpdateGuestSettingsBody = z.infer<typeof UpdateGuestSettingsBody>
 

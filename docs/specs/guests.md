@@ -156,6 +156,9 @@ its open invitations. Guests who are gone are in the same list under **Past**.
 - **Guests may use the agent**, and how many answers each gets a month: see
   [a role on a whole project](#a-role-on-a-whole-project).
 
+When two people change these rules at the same time, the second one's **Save** changes nothing: the page shows both changes
+together and asks to save again.
+
 A personal space has no guests.
 
 ### The last day of a member

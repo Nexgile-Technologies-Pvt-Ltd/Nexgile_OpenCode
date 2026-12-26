@@ -1161,6 +1161,21 @@ describe("the organisation's rules", () => {
     expect((await accept(waiting, tokenOf(invited.body.acceptUrl))).status).toBe(200)
   })
 
+  test('two admins at once: the second one is told, with the rules as they are, and nothing is lost (#1148)', async () => {
+    const read = GuestSettings.parse((await w.call(P.owner, 'GET', `${org()}/guest-settings`)).body)
+    const { ssoEnforced: _, ...expected } = read
+    const first = await settings({ ...expected, allowedDomains: ['client.test', 'audit.test'], expected })
+    expect(first.status).toBe(200)
+    const { ssoEnforced: __, ...current } = GuestSettings.parse(first.body)
+    const late = await settings({ ...expected, allowedDomains: ['client.test', 'law.test'], expected }, P.orgAdmin)
+    expect(late).toMatchObject({ status: 409, body: { error: { code: 'conflict', details: { reason: 'settings_changed', current } } } })
+    // the order of the domains says nothing
+    const again = await settings({ ...current, allowedDomains: [...current.allowedDomains, 'law.test'], expected: { ...current, allowedDomains: [...current.allowedDomains].reverse() } }, P.orgAdmin)
+    expect(GuestSettings.parse(again.body).allowedDomains).toEqual(['audit.test', 'client.test', 'law.test'])
+    // a program that says nothing about what it read replaces them, as before
+    expect((await settings({ ...expected })).status).toBe(200)
+  })
+
   test('only guests of the listed mail domains, for new ones and for those who are here; what is no domain is 400', async () => {
     const s = await newSpec()
     const [stays, goes] = [await newGuest(s, {}, { domain: 'partner.test' }), await newGuest(s, {}, { domain: 'client.test' })]

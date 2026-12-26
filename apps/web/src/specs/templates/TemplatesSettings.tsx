@@ -20,6 +20,7 @@ import { FileText, Layers3, ListTodo, Palette } from 'lucide-react'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import type { CurrentOrg } from '../../shell/OrgRoute'
+import { settingsNow } from '../../settings/merge-settings'
 import { SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectSettingsHeading } from '../components/ProjectSettingsParts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -99,6 +100,9 @@ export function keepTemplateDrafts(place: string, drafts: Record<string, string>
   else keptDrafts.delete(place)
 }
 
+/** `updatedAt` of the template each unsaved text was made from (`<place>:<scope>:<type>`): somebody may save it meanwhile. */
+const draftMadeFrom = new Map<string, string | null>()
+
 /** The unsaved texts without the one of `key`; with `ifStill`, only while it is still that text (typing during a save stays). */
 export function withoutDraft(all: Record<string, string>, key: string, ifStill?: string): Record<string, string> {
   if (!Object.hasOwn(all, key) || (ifStill !== undefined && all[key] !== ifStill)) return all
@@ -122,7 +126,8 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
   const [selected, setSelected] = useState<TemplateTypeName>(TEMPLATE_TYPES[0])
   /** The template on screen, with the scope and type it was read for (`scope:type`). */
   const [detail, setDetail] = useState<Loaded<TemplateDetail & { key: string }>>({ status: 'loading' })
-  const [drafts, setDrafts] = useTemplateDrafts(`${org.orgId}:${project.id}`)
+  const place = `${org.orgId}:${project.id}`
+  const [drafts, setDrafts] = useTemplateDrafts(place)
   const [busy, setBusy] = useState<'save' | 'reset' | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
   const [saved, setSaved] = useState<'saved' | 'reset' | null>(null)
@@ -192,6 +197,7 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
   const tooLong = bytes > limit
 
   function edit(next: string) {
+    if (current && !Object.hasOwn(drafts, draftKey)) draftMadeFrom.set(`${place}:${draftKey}`, current.updatedAt)
     // the stored text typed again is nothing to save
     setDrafts(all => (next === current?.markdown ? withoutDraft(all, draftKey) : { ...all, [draftKey]: next }))
     setSaved(null)
@@ -214,17 +220,29 @@ export function TemplatesSettings({ org, project, client, onNotAllowed }: { org:
     if (!current || busy || !dirty) return
     if (tooLong) return setProblem({ key: 'specs.project.templates.tooLong', values: { kb: Math.round(limit / 1024) } })
     const key = draftKey
+    const updatedAt = draftMadeFrom.has(`${place}:${key}`) ? draftMadeFrom.get(`${place}:${key}`) ?? null : current.updatedAt
     setBusy('save')
     setProblem(null)
     setSaved(null)
     try {
       const answer = scope === 'org'
-        ? await client.call('specs.orgTemplates.put', { params: { orgId: org.orgId, type: selected }, body: { markdown: text } })
-        : await client.call('specs.templates.put', { params: { orgId: org.orgId, projectId: project.id, type: selected }, body: { markdown: text } })
+        ? await client.call('specs.orgTemplates.put', { params: { orgId: org.orgId, type: selected }, body: { markdown: text, updatedAt } })
+        : await client.call('specs.templates.put', { params: { orgId: org.orgId, projectId: project.id, type: selected }, body: { markdown: text, updatedAt } })
       applyAnswer(answer, key)
       forgetDraft(key, text)
       if (showing.current === key) setSaved('saved')
     } catch (error) {
+      const now = settingsNow<{ updatedAt: string | null }>(error)
+      if (now) {
+        // the text stays, and Save replaces the other one once the person was told
+        draftMadeFrom.set(`${place}:${key}`, now.updatedAt)
+        if (showing.current === key) {
+          await loadDetail()
+          setProblem({ key: 'specs.project.templates.changedMeanwhile' })
+        }
+        void loadList()
+        return
+      }
       const found = failed(error, selected)
       if (showing.current === key) setProblem(found)
     } finally {
