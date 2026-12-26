@@ -123,6 +123,7 @@ export const PICK_KEYS: Record<KnowledgePickReason, string> = {
   name: 'specs.knowledge.pick.name',
   count: 'specs.knowledge.pick.count',
   imageSize: 'specs.knowledge.pick.imageSize',
+  busy: 'specs.knowledge.pick.busy',
 }
 
 /** The files of a pick that were not sent, each with its reason; the others of the pick are uploaded. */
@@ -985,17 +986,23 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
 
   /** What cannot be sent is named and the rest goes on. DRD-14: a pick with a recording waits until the person said that everyone in it agreed. */
   function pick(picked: PickedFile[]) {
-    if (picked.length === 0 || progress) return
+    if (picked.length === 0) return
     setActionProblem(null)
-    setLeftOut({ problems: [], others: false })
+    // files dropped while others are on their way: what is said of those stays, and these are refused with a sentence
+    if (!progress) setLeftOut({ problems: [], others: false })
     let taken: PickedFile[] = []
     try {
-      const sorted = sortPick(picked, { recordings: recordingsOn })
+      const sorted = sortPick(picked, { recordings: recordingsOn, uploading: progress !== null })
       taken = sorted.taken
       setLeftOut({ problems: sorted.refused.map(({ file, reason }) => pickProblem(reason, file.name)), others: taken.length > 0 })
     } catch (error) {
       if (!(error instanceof KnowledgePickError)) throw error
       setActionProblem(pickProblem(error.reason, ''))
+      if (error.reason === 'busy') {
+        // the upload that runs goes on, so it did not fail: only these files were not taken
+        setAnnouncement(t(PICK_KEYS.busy))
+        return
+      }
     }
     if (taken.length === 0) {
       setAnnouncement(t('specs.knowledge.announce.uploadFailed'))

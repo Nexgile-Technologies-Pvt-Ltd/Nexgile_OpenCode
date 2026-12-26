@@ -16720,6 +16720,7 @@
   "specs.knowledge.password.label": "Password of the file",
   "specs.knowledge.password.send": "Read the file",
   "specs.knowledge.password.sending": "Sending…",
+  "specs.knowledge.pick.busy": "These files were not added, because other files are still uploading. Add them again when those are done.",
   "specs.knowledge.pick.count": "Choose at most {{max}} files at a time.",
   "specs.knowledge.pick.empty": "{{name}} is empty.",
   "specs.knowledge.pick.imageSize": "{{name}} is larger than the {{size}} an image may be.",

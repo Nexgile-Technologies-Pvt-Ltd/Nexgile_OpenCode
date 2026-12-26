@@ -16,7 +16,7 @@ import { knowledgeContentTypeOf, type KnowledgeScope } from './model'
 import { recordingTypeOf } from './recordings-model'
 
 /** Why a picked file is refused before anything is sent. */
-export type KnowledgePickReason = 'type' | 'empty' | 'name' | 'count' | 'imageSize'
+export type KnowledgePickReason = 'type' | 'empty' | 'name' | 'count' | 'imageSize' | 'busy'
 
 export class KnowledgePickError extends Error {
   constructor(
@@ -45,7 +45,7 @@ export interface PickedFile extends UploadFile {
 export type KnowledgeUploadProgress = { phase: 'hashing' | 'uploading'; percent: number }
 
 /** Why one picked file cannot be sent; null when it can. */
-function reasonAgainst(file: PickedFile, recordings: boolean): Exclude<KnowledgePickReason, 'count'> | null {
+function reasonAgainst(file: PickedFile, recordings: boolean): Exclude<KnowledgePickReason, 'count' | 'busy'> | null {
   const type = (recordings ? recordingTypeOf(file) : null) ?? knowledgeContentTypeOf(file)
   if (!type) return 'type'
   if (file.size === 0) return 'empty'
@@ -69,11 +69,16 @@ export interface SortedPick {
   /** What can be sent, in the order of the pick. */
   taken: PickedFile[]
   /** What {@link checkPick} would refuse. */
-  refused: Array<{ file: PickedFile; reason: Exclude<KnowledgePickReason, 'count'> }>
+  refused: Array<{ file: PickedFile; reason: Exclude<KnowledgePickReason, 'count' | 'busy'> }>
 }
 
-/** Tells the files of a pick that can be sent from those that cannot, so that one empty file does not hold up nineteen others. Too many files are refused together. */
-export function sortPick(files: readonly PickedFile[], { recordings = false }: { recordings?: boolean } = {}): SortedPick {
+/**
+ * Tells the files of a pick that can be sent from those that cannot, so that one empty file does not hold up nineteen others. Too
+ * many files are refused together, and so is a pick that comes while another one is `uploading` (files dropped on the page
+ * meanwhile): it is refused with its reason, never left out without a word.
+ */
+export function sortPick(files: readonly PickedFile[], { recordings = false, uploading = false }: { recordings?: boolean; uploading?: boolean } = {}): SortedPick {
+  if (uploading) throw new KnowledgePickError('busy', 0)
   if (files.length > KNOWLEDGE_FILES_PER_REQUEST) throw new KnowledgePickError('count', 0)
   const sorted: SortedPick = { taken: [], refused: [] }
   for (const file of files) {

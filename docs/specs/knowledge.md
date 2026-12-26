@@ -20,7 +20,8 @@ the web app's help link. The browser side is `apps/web/src/specs/knowledge/`; th
   [transcript of a meeting](#recorded-meetings) (`.vtt`, `.srt`), a drawing of Visio (`.vsdx`) or draw.io (`.drawio`), CSV, Markdown, plain text or HTML, up to 50 MB each (a PDF and a `.docx`
   file [up to 200 MB](#very-long-files)), or images: PNG, JPEG, GIF or WebP, up to 20 MB each (SVG is not taken: it can hold
   a script). A file that cannot be added, because it is empty, too large or of another type, is named with the reason, and the others are
-  added.
+  added. Files dropped on the page while others are still uploading are not added, and the page says so: add them again when
+  those are done.
 - **Images** are found by the text in them ([Scanned pages](#scanned-pages)), by their name and by their **description**, what
   the image shows in your words (up to 2,000 characters). Editors and above write it with **Describe** on the image's row, and
   change it with **Edit description**; an empty description takes it away. A new description is checked for secrets

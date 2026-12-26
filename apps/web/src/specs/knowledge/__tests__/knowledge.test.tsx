@@ -289,6 +289,19 @@ describe('the upload', () => {
     expect(sorted.refused.map(({ file: f, reason }) => [f.name, reason])).toEqual([['empty.md', 'empty'], ['setup.exe', 'type']])
     expect(() => sortPick(Array.from({ length: 21 }, (_, i) => picked(`${i}.md`, 1)))).toThrow(KnowledgePickError)
 
+    // files dropped on the page while others are still uploading: refused with a sentence, never left out without a word
+    const whileUploading = (files: PickedFile[]) => {
+      try {
+        return sortPick(files, { uploading: true })
+      } catch (error) {
+        return error instanceof KnowledgePickError ? error.reason : error
+      }
+    }
+    expect(whileUploading([good, pdf])).toBe('busy')
+    expect(whileUploading([picked('empty.md', 0)])).toBe('busy')
+    expect(en(PICK_KEYS.busy)).toBe('These files were not added, because other files are still uploading. Add them again when those are done.')
+    expect(sortPick([good], { uploading: false }).taken).toEqual([good])
+
     const problems = sorted.refused.map(({ file: f, reason }) => ({ key: PICK_KEYS[reason], values: { name: f.name } }))
     const words = textOf(render(<LeftOutFiles problems={problems} others />))
     expect(words).toContain(en('specs.knowledge.pick.leftOut', { count: 2 }))
