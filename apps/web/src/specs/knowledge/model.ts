@@ -38,6 +38,13 @@ export async function readAgain<T>(read: (cursor?: string) => Promise<Page<T>>, 
   return { items, nextCursor: cursor }
 }
 
+/** The files of `before` that `keep` names and that `page`, the list read again, does not reach: they stand on a later one. At the end of the list they are gone. */
+export function onLaterPages<T extends { id: string }>(page: Page<T>, before: readonly T[], keep: ReadonlySet<string>): T[] {
+  if (page.nextCursor === null) return []
+  const here = new Set(page.items.map((item) => item.id))
+  return before.filter((item) => keep.has(item.id) && !here.has(item.id))
+}
+
 /** The version's file through the person's session (`specs.knowledge.download`, a 302 to the stored copy). */
 export function knowledgeDownloadPath(orgId: string, fileId: string, version: number): string {
   return `/api/v1/orgs/${encodeURIComponent(orgId)}/knowledge/${encodeURIComponent(fileId)}/versions/${version}/download`

@@ -108,7 +108,7 @@ import { KNOWLEDGE_WITHDRAWALS_FLAG } from './withdrawn-model'
 import { KnowledgePreview, previewOffered } from './KnowledgePreview'
 import { OpenAtSource } from './OpenAtSource'
 import { ReadingNoteLine, readingNoteKeys, ReadingNotes } from './ReadingNotes'
-import { addedByWords, arrivals, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, passageWords, readAgain, readingWords, reasonWords, rereadEach, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
+import { addedByWords, arrivals, canRetry, isImageFile, isLocked, KNOWLEDGE_ACCEPT, KNOWLEDGE_PAGE, KNOWLEDGE_POLL_MS, KNOWLEDGE_SCANS_POLL_MS, knowledgeDownloadPath, knowledgeProblem, onLaterPages, passageWords, readAgain, readingWords, reasonWords, rereadEach, sizeWords, statusWords, stillReading, stillWorking, TONES, type KnowledgeScope, type StatusTone } from './model'
 import { isBeingWrittenDown, KNOWLEDGE_RECORDINGS_FLAG, RECORDINGS_ACCEPT, recordingStatus, recordingTypeOf, recordingUploadProblem, refusedFileProblem, speakersProblem } from './recordings-model'
 import { RecordingsAgreedDialog } from './RecordingsAgreedDialog'
 import { SpeakersDialog } from './SpeakersDialog'
@@ -803,6 +803,8 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
   const picker = useRef<HTMLInputElement>(null)
   const filesList = useRef<HTMLUListElement>(null)
   const filesRef = useRef<KnowledgeFile[]>([])
+  /** What stays in the list when it is read again: the files of the last upload, and the one that somebody asked to see. */
+  const keptRef = useRef<ReadonlySet<string>>(new Set())
   const { orgId, projectId } = scope
 
   const listQuery = useCallback(
@@ -859,6 +861,16 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     if (next !== `${window.location.pathname}${window.location.search}${window.location.hash}`) window.history.replaceState(window.history.state, '', next)
   }, [folderId])
 
+  /** The files as they are now, in the list too; one that is not there any more leaves the list, so it is not asked for again. */
+  const rereadFiles = useCallback(
+    async (wanted: readonly KnowledgeFile[]): Promise<KnowledgeFile[]> => {
+      const { changed, gone } = await rereadEach(wanted, async (fileId) => (await client.call('specs.knowledge.get', { params: { orgId, fileId } })).file)
+      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, changed).filter((f) => !gone.includes(f.id)) } : l))
+      return changed
+    },
+    [client, orgId],
+  )
+
   /** Which reading of the list is the newest: an older answer, or one of the folder shown before, changes nothing. */
   const reads = useRef(0)
   /** KB-2: the folders and the files shown again, without the loading state (another person's change, or a refresh). */
@@ -867,10 +879,16 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     void loadUndecided()
     const read = ++reads.current
     readAgain(listQuery, () => filesRef.current.length).then(
-      (page) => read === reads.current && setList((l) => (l.status === 'ready' && !l.loadingMore ? { status: 'ready', files: page.items, nextCursor: page.nextCursor, loadingMore: false } : l)),
+      (page) => {
+        if (read !== reads.current) return
+        // the event of an upload comes at once: what was just added stays, though its name stands on a later page
+        const kept = onLaterPages(page, filesRef.current, keptRef.current)
+        setList((l) => (l.status === 'ready' && !l.loadingMore ? { status: 'ready', files: merged(page.items, kept), nextCursor: page.nextCursor, loadingMore: false } : l))
+        if (kept.length > 0) void rereadFiles(kept)
+      },
       () => undefined,
     )
-  }, [loadFolders, loadUndecided, listQuery])
+  }, [loadFolders, loadUndecided, listQuery, rereadFiles])
   useProjectEvents(orgId, projectId, refreshQuietly)
   usePeriodicRefresh(() => {
     if (projectId === null) refreshQuietly()
@@ -915,6 +933,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
 
   const files = list.status === 'ready' ? list.files : []
   filesRef.current = files
+  keptRef.current = shown ? new Set([...addedIds, shown.fileId]) : addedIds
   const working = stillWorking(files)
   // DRD-14: a meeting takes long: while nothing else is on its way, the list is read again less often
   const onlyMeetings = working && files.every((f) => !stillWorking([f]) || isBeingWrittenDown(f))
@@ -949,16 +968,6 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
     row?.scrollIntoView?.({ block: 'center' })
     if (row instanceof HTMLElement) row.focus({ preventScroll: true })
   }, [shown, shownIsHere])
-
-  /** The files as they are now, in the list too; one that is not there any more leaves the list, so it is not asked for again. */
-  const rereadFiles = useCallback(
-    async (wanted: readonly KnowledgeFile[]): Promise<KnowledgeFile[]> => {
-      const { changed, gone } = await rereadEach(wanted, async (fileId) => (await client.call('specs.knowledge.get', { params: { orgId, fileId } })).file)
-      setList((l) => (l.status === 'ready' ? { ...l, files: merged(l.files, changed).filter((f) => !gone.includes(f.id)) } : l))
-      return changed
-    },
-    [client, orgId],
-  )
 
   // Files on their way: each is read again until it is Ready, Refused or Failed
   useEffect(() => {

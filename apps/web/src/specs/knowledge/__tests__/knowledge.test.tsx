@@ -19,7 +19,7 @@ import { ProjectFrame } from '../../components/ProjectFrame'
 import { en, project, render, textOf } from '../../__tests__/fixtures'
 import { orgSettingsRegistry } from '../../../settings/pages/index'
 import { AddedWithoutText, askedName, DescriptionForm, FileRow, LeftOutFiles, NamedFiles, NotChecked, PICK_KEYS, SearchHits, StatusBadge, type FileRowProps } from '../KnowledgePanel'
-import { addedByWords, arrivals, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, readAgain, reasonWords, rereadEach, sizeWords, statusWords, stillWorking } from '../model'
+import { addedByWords, arrivals, canManageKnowledge, isImageFile, KNOWLEDGE_ACCEPT, knowledgeContentTypeOf, knowledgeDownloadPath, knowledgeProblem, originalHref, passageWords, readAgain, reasonWords, rereadEach, sizeWords, statusWords, stillWorking, onLaterPages } from '../model'
 import { noteFileName } from '../KnowledgeNotePage'
 import { eventsProjectOf } from '../../editor/registries'
 import { KnowledgePreview, loadPreview, PREVIEW_TEXT_MAX_CHARS, PreviewBody, previewOffered, previewProblemOf, previewText } from '../KnowledgePreview'
@@ -325,6 +325,21 @@ describe('the upload', () => {
     }
     expect(textOf(render(<AddedWithoutText files={files.slice(0, 1)} onShow={() => {}} />))).toContain('1 file that you just added cannot be searched as it is:')
     expect(render(<AddedWithoutText files={[]} onShow={() => {}} />)).toBe('')
+  })
+})
+
+describe('the list read again while files are on their way', () => {
+  const page = (names: string[], nextCursor: string | null) => ({ items: names.map((id) => ({ id })), nextCursor })
+  const before = ['a', 'b', 'new', 'shown', 'old'].map((id) => ({ id }))
+
+  test('keeps the files that were just added and the one to be shown, though they stand on a later page', () => {
+    expect(onLaterPages(page(['a', 'b', 'c'], 'next'), before, new Set(['new', 'shown']))).toEqual([{ id: 'new' }, { id: 'shown' }])
+    expect(onLaterPages(page(['a', 'new'], 'next'), before, new Set(['new', 'shown']))).toEqual([{ id: 'shown' }])
+  })
+
+  test('keeps nothing that the whole list does not hold any more, and nothing else', () => {
+    expect(onLaterPages(page(['a', 'b'], null), before, new Set(['new']))).toEqual([])
+    expect(onLaterPages(page(['a'], 'next'), before, new Set(['never here']))).toEqual([])
   })
 })
 
