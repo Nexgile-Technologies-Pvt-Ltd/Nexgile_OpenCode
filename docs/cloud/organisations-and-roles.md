@@ -329,21 +329,24 @@ forgotten filter still find nothing of another organisation. Never read a resour
 ## The tenant-isolation suite and writing a fixture
 
 `apps/platform-api/test/tenant-isolation.integration.ts` proves, for every route of `ROUTES`, that organisation B
-cannot read or change organisation A. It builds two organisations with a member of every role
-(`test/helpers/two-orgs.ts`, `twoOrgs(world)`), and runs four passes:
+cannot read or change organisation A. For each pass it builds two organisations with a member of every role
+(`test/helpers/two-orgs.ts`, `twoOrgs(world)`):
 
 - **cross-organisation**: each member of B (owner, admin, editor, viewer) calls the route with A's ids;
 - **mixed ids**: B's owner calls each route that takes a resource id with B's `orgId` and A's resource id;
 - **signed out**: every route that is not public, with no cookie and with a signed-out session's cookie (401
   `unauthenticated`);
 - **role matrix**: A's own members call each organisation route their role may not use (403, and an `authz.denied`
-  row).
+  row);
+- **API tokens**: a personal and a service token of B call each route that takes a token, with A's ids.
 
 Every call must answer the expected status, hold none of A's values in its body (ids, names, slugs, emails, display
 names), and leave every row of A unchanged (an md5 of A's rows before and after). It prints one summary line, for
-example `tenant isolation: 27 routes, 21 with fixtures, 6 exempt; … 0 problems; 1214 ms`, and each exemption with
-its reason. Meta tests show that a route without a fixture is reported and that a route reading or changing a row by
-id through `Db.system()` fails the mixed-ids pass.
+example `tenant isolation: 27 routes, 21 with fixtures, 6 exempt; … 0 problems; 1214 ms`, and each exemption with its
+reason. The callers of one route share what its fixture made for as long as each was refused and changed nothing;
+after a problem, or for a route whose fixture has an `expect`, the next caller gets a fixture of its own. Meta tests
+show that a route without a fixture is reported and that a route reading or changing a row by id through `Db.system()`
+fails the mixed-ids pass.
 
 **Every new route adds its fixture** to `apps/platform-api/test/isolation-fixtures.ts`, in the same commit. The type
 `Record<RouteId, IsolationFixture>` makes a missing one a compile error, and the suite names it too. A fixture is:

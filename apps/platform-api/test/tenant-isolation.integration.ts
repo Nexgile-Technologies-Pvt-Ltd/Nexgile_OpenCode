@@ -7,7 +7,8 @@
  * - signed out: no cookie, and the cookie of a session that signed out;
  * - role matrix: A's own members call each organisation route their role may not use.
  *
- * Each pass is a test of its own, with its own time limit (#832); they run in this order on the same two organisations.
+ * Each pass is a test of its own, with its own time limit (#832) and two organisations of its own: each snapshot reads
+ * all of A, so what the fixtures of one pass made would slow down every call of the next (#1119).
  * A call must answer the expected status, hold none of A's values, and leave every row of A as it was. The meta
  * tests show that the suite catches a route without a fixture and a route that reads by id through `Db.system`.
  * Every new route adds its fixture (the type of ISOLATION_FIXTURES makes a missing one a compile error).
@@ -47,10 +48,10 @@ afterAll(async () => {
   await w?.close()
 })
 
-const input = (): PassInput => ({ app: w, routes: ROUTES, fixtures: ISOLATION_FIXTURES, ctx, handlers })
+const input = (of: TwoOrgContext): PassInput => ({ app: w, routes: ROUTES, fixtures: ISOLATION_FIXTURES, ctx: of, handlers })
 
 /** B's tokens with every scope: a personal token of B's owner and an admin service token B's owner created (PLT-14). */
-async function tokensOfB(): Promise<Record<string, string>> {
+async function tokensOfB(ctx: TwoOrgContext): Promise<Record<string, string>> {
   const at = new Date(w.clock.now)
   const expiresAt = new Date(w.clock.now + 30 * 86_400_000)
   const owner = ctx.members.B.owner.userId
@@ -74,14 +75,14 @@ describe('tenant isolation over every route', () => {
   /**
    * Each pass is a test of its own with its own limit (#832): one limit for all five passes was 600 s, sized for about
    * 300 routes, and 551 routes overran it. About 1 s a route for each pass leaves room for the routes still to come;
-   * the passes run in this order, on the same two organisations, as they did in one test.
+   * the passes run in this order.
    */
   const PASS_LIMIT = Math.max(300_000, ids.length * 1_000)
   const counts: Record<string, number> = {}
   const started = performance.now()
-  async function pass<T extends PassResult>(name: string, run: () => Promise<T>): Promise<T> {
+  async function pass<T extends PassResult>(name: string, run: (of: TwoOrgContext) => Promise<T>): Promise<T> {
     const at = performance.now()
-    const result = await run()
+    const result = await run(await twoOrgs(w, 'iso'))
     counts[name] = result.calls
     console.info(`tenant isolation, ${name}: ${result.calls} calls, ${result.problems.length} problems, ${Math.round(performance.now() - at)} ms`)
     return result
@@ -94,25 +95,25 @@ describe('tenant isolation over every route', () => {
   })
 
   test("cross-organisation: B's members of every role call every route with A's ids", async () => {
-    const cross = await pass('cross-org', () => crossOrgPass(input()))
+    const cross = await pass('cross-org', (of) => crossOrgPass(input(of)))
     expect(cross.problems).toEqual([])
     expect(cross.calls).toBe((ids.length - exempt.length) * 4)
   }, PASS_LIMIT)
 
   test("mixed ids: B's owner calls each route that takes a resource id with B's organisation and A's resource", async () => {
-    const mixed = await pass('mixed ids', () => mixedIdsPass(input()))
+    const mixed = await pass('mixed ids', (of) => mixedIdsPass(input(of)))
     expect(mixed.problems).toEqual([])
     expect(mixed.calls).toBeGreaterThanOrEqual(5)
   }, PASS_LIMIT)
 
   test('signed out: no cookie, and the cookie of a session that signed out', async () => {
-    const signedOut = await pass('signed out', async () => signedOutPass(input(), await signedOutPerson()))
+    const signedOut = await pass('signed out', async (of) => signedOutPass(input(of), await signedOutPerson()))
     expect(signedOut.problems).toEqual([])
     expect(signedOut.calls).toBe(ids.filter((id) => ROUTES[id as keyof typeof ROUTES].auth !== 'public' && responseKind(ROUTES[id as keyof typeof ROUTES]) !== 'websocket').length * 2)
   }, PASS_LIMIT)
 
   test("role matrix: A's own members call each organisation route their role may not use", async () => {
-    const matrix = await pass('role matrix', () => roleMatrixPass(input()))
+    const matrix = await pass('role matrix', (of) => roleMatrixPass(input(of)))
     expect(matrix.problems).toEqual([])
     expect(matrix.pairs).toContain('orgs.delete:admin')
     expect(matrix.pairs).toContain('orgs.update:viewer')
@@ -120,7 +121,7 @@ describe('tenant isolation over every route', () => {
   }, PASS_LIMIT)
 
   test("API tokens: B's personal and service tokens call every session_or_token route with A's ids", async () => {
-    const tokens = await pass('API tokens', async () => tokenPass(input(), await tokensOfB()))
+    const tokens = await pass('API tokens', async (of) => tokenPass(input(of), await tokensOfB(of)))
     expect(tokens.problems).toEqual([])
     // every session_or_token route with a fixture, with both tokens of B
     const tokenRoutes = ids.filter((id) => ROUTES[id as keyof typeof ROUTES].auth === 'session_or_token' && !exempt.includes(id))
@@ -231,6 +232,44 @@ describe('the suite catches what it exists to catch', () => {
     const touch = await mixedIdsPass(only('test.touch'))
     expect(touch.calls).toBe(1)
     expect(touch.problems).toEqual(['test.touch [mixed ids, B owner]: a row of A changed'])
+  })
+
+  test('the callers of a route share its fixture until one of them changes a row of A: then the next one gets its own', async () => {
+    const route = defineRoute({
+      id: 'test.once',
+      method: 'GET',
+      path: '/api/v1/once/:invitationId',
+      params: z.strictObject({ invitationId: z.string().uuid() }),
+      response: z.object({}),
+      auth: 'session',
+      scope: 'user',
+    })
+    // an invitation can be revoked once: a second caller with the same one would change nothing, and nobody would hear of it
+    const revoke = (yes: boolean): HandlerDef => ({
+      authz: async () => 'allow',
+      rateLimit: { key: 'user', limit: 300, windowSeconds: 60 },
+      audit: null,
+      async handle(_c, req) {
+        const { invitationId } = (req as { params: { invitationId: string } }).params
+        if (yes) await w.t.db.system('retention.sweep', (tx) => tx.sql`update invitations set revoked_at = now() where id = ${invitationId} and revoked_at is null`)
+        throw new ApiError('not_found', 'No such invitation.')
+      },
+    })
+    const walk = async (yes: boolean) => {
+      const app = w.app({ routes: { ...ROUTES, 'test.once': route }, handlers: { 'test.once': revoke(yes) } })
+      let made = 0
+      const fixture: IsolationFixture = {
+        async setup(c) {
+          made++
+          const s = await (fixtureFor() as Exclude<IsolationFixture, { exempt: string }>).setup(c)
+          return { input: { params: { invitationId: s.ids[0] as string } }, ids: s.ids }
+        },
+      }
+      const { problems, calls } = await crossOrgPass({ app, routes: { 'test.once': route }, fixtures: { 'test.once': fixture }, ctx, handlers })
+      return { problems, calls, made }
+    }
+    expect(await walk(false)).toEqual({ problems: [], calls: 4, made: 1 })
+    expect(await walk(true)).toEqual({ problems: ['owner', 'admin', 'editor', 'viewer'].map((role) => `test.once [B ${role}]: a row of A changed`), calls: 4, made: 4 })
   })
 
   test("a write to one of A's spec documents or versions changes the snapshot, even one of the same values (they count by xmin)", async () => {

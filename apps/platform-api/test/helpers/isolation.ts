@@ -258,6 +258,31 @@ function leaked(answer: Answer, values: readonly string[]): string[] {
   return values.filter((v) => has(text, v))
 }
 
+/** What a route's fixture made, and what A held then: its snapshot and the values that no answer may hold. */
+interface Standing {
+  s: FixtureSetup
+  before: string
+  values: readonly string[]
+}
+
+async function standingOf(ctx: TwoOrgContext, s: FixtureSetup): Promise<Standing> {
+  return { s, before: await snapshotA(ctx), values: [...(await valuesOfA(ctx)), ...s.ids.map((id) => id.toLowerCase())] }
+}
+
+/**
+ * What a route's fixture made, for several callers one after the other. `clean` says that the call before was refused and
+ * left every row of A as it was: then what stands serves the next caller too. A fixture for each call made 13,000 of them
+ * in a run, and with A the time of each snapshot grew: 43 minutes for 1,422 routes, which are 12 this way (#1119).
+ */
+function standingFor(fixture: IsolationFixture | undefined, ctx: TwoOrgContext): (clean: boolean) => Promise<Standing | null> {
+  let standing: Standing | null = null
+  return async (clean) => {
+    if (clean && standing) return standing
+    const s = await setupOf(fixture, ctx)
+    return (standing = s && (await standingOf(ctx, s)))
+  }
+}
+
 async function check(
   input: PassInput,
   label: string,
@@ -265,10 +290,8 @@ async function check(
   route: AnyRouteDef,
   req: FixtureRequest,
   expected: number,
-  extraIds: readonly string[],
+  { before, values }: Standing,
 ): Promise<string[]> {
-  const before = await snapshotA(input.ctx)
-  const values = [...(await valuesOfA(input.ctx)), ...extraIds.map((id) => id.toLowerCase())]
   const { method, path, body } = requestFor(route, req)
   const answer = who && 'bearer' in who ? await input.app.call(null, method, path, body, { authorization: `Bearer ${who.bearer}` }) : await input.app.call(who, method, path, body)
   const problems: string[] = []
@@ -289,9 +312,15 @@ export async function crossOrgPass(input: PassInput, roles: readonly OrgRole[] =
   let calls = 0
   for (const [id, route] of Object.entries(input.routes)) {
     if (!setupOfExists(input.fixtures[id])) continue
+    const stand = standingFor(input.fixtures[id], input.ctx)
+    let clean = true
     for (const role of roles) {
-      const s = (await setupOf(input.fixtures[id], input.ctx)) as FixtureSetup
-      problems.push(...(await check(input, `B ${role}`, input.ctx.members.B[role], route, s.input, s.expect ?? 404, s.ids)))
+      const standing = (await stand(clean)) as Standing
+      const { s } = standing
+      const found = await check(input, `B ${role}`, input.ctx.members.B[role], route, s.input, s.expect ?? 404, standing)
+      problems.push(...found)
+      // a route that answers something else than "not found" may have used what the fixture made
+      clean = found.length === 0 && s.expect === undefined
       calls++
     }
   }
@@ -308,9 +337,14 @@ export async function tokenPass(input: PassInput, tokens: Record<string, string>
   let calls = 0
   for (const [id, route] of Object.entries(input.routes)) {
     if (route.auth !== 'session_or_token' || !setupOfExists(input.fixtures[id])) continue
+    const stand = standingFor(input.fixtures[id], input.ctx)
+    let clean = true
     for (const [label, bearer] of Object.entries(tokens)) {
-      const s = (await setupOf(input.fixtures[id], input.ctx)) as FixtureSetup
-      problems.push(...(await check(input, `B ${label} token`, { bearer }, route, s.input, s.expect ?? 404, s.ids)))
+      const standing = (await stand(clean)) as Standing
+      const { s } = standing
+      const found = await check(input, `B ${label} token`, { bearer }, route, s.input, s.expect ?? 404, standing)
+      problems.push(...found)
+      clean = found.length === 0 && s.expect === undefined
       calls++
     }
   }
@@ -328,7 +362,7 @@ export async function mixedIdsPass(input: PassInput): Promise<PassResult> {
   for (const [id, route] of Object.entries(input.routes)) {
     const s = await setupOf(input.fixtures[id], input.ctx)
     if (!s?.mixed) continue
-    problems.push(...(await check(input, 'mixed ids, B owner', input.ctx.members.B.owner, route, s.mixed, 404, s.ids)))
+    problems.push(...(await check(input, 'mixed ids, B owner', input.ctx.members.B.owner, route, s.mixed, 404, await standingOf(input.ctx, s))))
     calls++
   }
   return { problems, calls }
@@ -421,10 +455,14 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
   let calls = 0
   for (const [id, route] of Object.entries(input.routes)) {
     if (route.scope !== 'org') continue
+    const stand = standingFor(input.fixtures[id], input.ctx)
+    let clean = true
     for (const role of ORG_ROLES) {
       const who = input.ctx.members.A[role]
-      const s = await setupOf(input.fixtures[id], input.ctx)
-      if (!s) continue
+      const standing = await stand(clean)
+      if (!standing) continue
+      const { s, before } = standing
+      clean = true
       const action = routeAction(input.handlers[id], s.input, who)
       if (!action) {
         problems.push(`${id}: no declared action`)
@@ -435,14 +473,16 @@ export async function roleMatrixPass(input: PassInput): Promise<PassResult & { p
       if (grant?.allow) continue
       const expected = grant ? grant.status : 403
       pairs.push(`${id}:${role}`)
-      const before = await snapshotA(input.ctx)
       const deniedBefore = await deniedRowsOfA(input.ctx, who.userId, action)
       const { method, path, body } = requestFor(route, s.input)
       const answer = await input.app.call(who, method, path, body)
       calls++
-      if (answer.status !== expected) problems.push(`${id} [A ${role}, ${action}]: answered ${answer.status}, expected ${expected}`)
-      if ((await snapshotA(input.ctx)) !== before) problems.push(`${id} [A ${role}]: a row of A changed`)
-      if ((await deniedRowsOfA(input.ctx, who.userId, action)) !== deniedBefore + 1) problems.push(`${id} [A ${role}]: no authz.denied row in A's audit log`)
+      const found: string[] = []
+      if (answer.status !== expected) found.push(`${id} [A ${role}, ${action}]: answered ${answer.status}, expected ${expected}`)
+      if ((await snapshotA(input.ctx)) !== before) found.push(`${id} [A ${role}]: a row of A changed`)
+      if ((await deniedRowsOfA(input.ctx, who.userId, action)) !== deniedBefore + 1) found.push(`${id} [A ${role}]: no authz.denied row in A's audit log`)
+      problems.push(...found)
+      clean = found.length === 0
     }
   }
   return { problems, calls, pairs }
@@ -469,7 +509,7 @@ export async function guestPass(input: PassInput, guest: Person, give: () => Pro
     if (named.has(id) || !setupOfExists(input.fixtures[id])) continue
     const s = (await setupOf(input.fixtures[id], input.ctx)) as FixtureSetup
     await give()
-    problems.push(...(await check(input, 'guest of A', guest, route, s.input, s.expect ?? 404, s.ids)))
+    problems.push(...(await check(input, 'guest of A', guest, route, s.input, s.expect ?? 404, await standingOf(input.ctx, s))))
     calls++
   }
   return { problems, calls }
