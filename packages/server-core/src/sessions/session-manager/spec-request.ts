@@ -11,7 +11,8 @@
  * Workflow gates (E5-2): the session that writes a spec is bound to it (the
  * spec's workflow.json names it), so approvals made on the spec page reach it.
  * A short approval reply in that session ("looks good, go ahead") approves the
- * current document and tells the agent which one to write next.
+ * current document and tells the agent which one to write next. In any other
+ * chat such a reply counts when a write was just refused for want of the approval.
  */
 
 import { statSync } from 'fs'
@@ -28,15 +29,19 @@ import {
   createSpec,
   currentPhase,
   findSpecForSession,
+  getSpecWorkflow,
   isApprovalReply,
   isApprovalWithChanges,
   isGatedFlow,
   nextAvailableSpecName,
+  parseGateBlockReason,
   parseSpecMentions,
   specExists,
   getSpecDir,
   SPEC_DOC_FILE_NAMES,
+  type SpecDocKind,
   type SpecType,
+  type SpecWorkflowState,
 } from '@nexgile/shared/specs'
 import { sessionLog } from './runtime'
 import type { ManagedSession } from './managed-session'
@@ -188,9 +193,10 @@ export function prepareSpecRequest(
 ): string | null {
   // A spec-writing mode (Spec, Bug Fix, Quick Spec; MSH-02) shares its agent's workflow
   const specAgentId = specAgentIdForMode(managed.modeSlug) ?? (isSpecWritingAgentId(managed.agentId) ? managed.agentId : undefined)
-  if (!specAgentId || options?.hidden) return null
+  if (options?.hidden) return null
 
   const projectRoot = sessionProjectRoot(managed)
+  if (!specAgentId) return approveAfterRefusedWrite.call(this, managed, message, projectRoot)
   const visibleUserMessages = managed.messages.filter(m => m.role === 'user' && !m.hidden).length
 
   // A retry of the request turn (auth refresh, source activation) reuses the spec it created
@@ -257,11 +263,75 @@ export function prepareSpecWorkflowTurn(
     // "Approved with one change: … Then go on" is the approval too: read as mere feedback it left the gate shut,
     // and the agent searched the whole disk for a way to record what the user had just said
     if (!(isApprovalReply(message) || isApprovalWithChanges(message)) || !lastReplyAskedForReview(managed)) return null
-    return approveCurrentSpecPhase.call(this, managed, projectRoot, 'message')
+    return approveCurrentSpecPhase.call(this, managed, projectRoot, 'message') ?? approveAfterRefusedWrite.call(this, managed, message, projectRoot)
   } catch (error) {
     sessionLog.warn(`Session ${managed.id}: spec workflow update failed:`, error)
     return null
   }
+}
+
+/** Specs that refused a write since the user's message before this one, each with the document it waits for. */
+function specsThatRefusedAWrite(managed: ManagedSession): Map<string, SpecDocKind> {
+  const refused = new Map<string, SpecDocKind>()
+  let userMessages = 0
+  for (let i = managed.messages.length - 1; i >= 0; i--) {
+    const m = managed.messages[i]!
+    // The newest one is the reply itself
+    if (m.role === 'user' && !m.hidden && ++userMessages === 2) break
+    const reason = m.role === 'tool' ? parseGateBlockReason(m.toolResult || m.content || '') : null
+    if (reason && !refused.has(reason.specName)) refused.set(reason.specName, reason.waitingFor)
+  }
+  return refused
+}
+
+/**
+ * The refusal of a write tells the agent to ask for the document's approval, "or by replying that they approve", in
+ * whichever chat it works. Only the chat that wrote the spec took such a reply: in any other one "I approve design.md."
+ * recorded nothing, and the next write was refused again. So the reply that follows a refused write approves the document
+ * which that spec waits for, unless it names another document or two specs refused.
+ */
+function approveAfterRefusedWrite(
+  this: SessionManager,
+  managed: ManagedSession,
+  message: string,
+  projectRoot: string,
+): string | null {
+  try {
+    if (!(isApprovalReply(message) || isApprovalWithChanges(message)) || !lastReplyAskedForReview(managed)) return null
+    const refused = [...specsThatRefusedAWrite(managed)]
+    if (refused.length !== 1) return null
+    const [specName, phase] = refused[0]!
+    const file = SPEC_DOC_FILE_NAMES[phase]
+    const named = Object.values(SPEC_DOC_FILE_NAMES).filter(name => message.toLowerCase().includes(name))
+    if (named.length > 0 && !named.includes(file)) return null
+    const workflow = specExists(projectRoot, specName) ? getSpecWorkflow(projectRoot, specName) : null
+    if (!workflow || !isGatedFlow(workflow.flow) || currentPhase(workflow) !== phase) return null
+    recordApproval.call(this, managed, projectRoot, specName, phase, 'message')
+    return [
+      `<spec_gate spec="${escapeAttr(specName)}" approved="${file}">`,
+      `The user's message approves ${file}; the approval is recorded in the spec's workflow.json.`,
+      `When it also names changes to ${file}, make those there first. Then go on with the write that was refused.`,
+      `</spec_gate>`,
+    ].join('\n')
+  } catch (error) {
+    sessionLog.warn(`Session ${managed.id}: spec approval after a refused write failed:`, error)
+    return null
+  }
+}
+
+/** Record the user's approval of a document and tell the spec's open pages. */
+function recordApproval(
+  this: SessionManager,
+  managed: ManagedSession,
+  projectRoot: string,
+  specName: string,
+  phase: SpecDocKind,
+  by: 'message' | 'answer',
+): SpecWorkflowState {
+  const approved = approveSpecPhase(projectRoot, specName, phase)
+  sessionLog.info(`Session ${managed.id}: the user approved ${SPEC_DOC_FILE_NAMES[phase]} of spec "${specName}" in chat (${by})`)
+  this.eventSink?.(RPC_CHANNELS.specs.CHANGED, { to: 'workspace', workspaceId: managed.workspace.id }, managed.workspace.id, projectRoot)
+  return approved
 }
 
 /**
@@ -282,9 +352,7 @@ function approveCurrentSpecPhase(
   // An answer approves only a document written since the workflow last changed: not a starter
   // document, and not the next one after the user pressed Approve on the page ("Done, I approved it")
   if (by === 'answer' && !writtenSinceWorkflowChanged(getSpecDir(projectRoot, spec.name), SPEC_DOC_FILE_NAMES[phase])) return null
-  const approved = approveSpecPhase(projectRoot, spec.name, phase)
-  sessionLog.info(`Session ${managed.id}: the user approved ${SPEC_DOC_FILE_NAMES[phase]} of spec "${spec.name}" in chat (${by})`)
-  this.eventSink?.(RPC_CHANNELS.specs.CHANGED, { to: 'workspace', workspaceId: managed.workspace.id }, managed.workspace.id, projectRoot)
+  const approved = recordApproval.call(this, managed, projectRoot, spec.name, phase, by)
   const next = currentPhase(approved)
   const specDir = `${NEXGILE_PROJECT_DIR_NAME}/${NEXGILE_SPECS_DIR_NAME}/${spec.name}`
   return [

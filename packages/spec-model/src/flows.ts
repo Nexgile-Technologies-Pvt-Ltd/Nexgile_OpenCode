@@ -221,6 +221,13 @@ export function gateBlockReason(specName: string, state: SpecWorkflowState, doc:
   ].join(' ');
 }
 
+/** The spec and the document that a refused write waits for, read back from `gateBlockReason`'s text; null when it is another text. */
+export function parseGateBlockReason(text: string): { specName: string; waitingFor: SpecDocKind } | null {
+  const match = /Spec "([^"\n]+)" is waiting for the user to approve (\S+) before \S+ can be written\./.exec(text);
+  const waitingFor = match ? docKindForFile(match[2]!) : null;
+  return match && waitingFor ? { specName: match[1]!, waitingFor } : null;
+}
+
 // ---------------------------------------------------------------------------
 // Design templates (KR-68)
 // ---------------------------------------------------------------------------

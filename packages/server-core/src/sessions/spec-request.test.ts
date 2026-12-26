@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { dirname, join } from 'path'
-import { approveSpecPhase, createSpec } from '@nexgile/shared/specs'
+import { approveSpecPhase, checkSpecWriteGate, createSpec } from '@nexgile/shared/specs'
 import { setSpecDefaultWorkflow } from '@nexgile/shared/config/storage'
 import { CONFIG_FILE } from '@nexgile/shared/config/storage/config-file'
 import { formatSpecRequestContext, prepareSpecRequest, settleSpecApprovalAnswer, settleSpecWorkflowChoice, SPEC_WORKFLOW_QUESTION_CONTEXT, specNameFromRequest } from './session-manager/spec-request.ts'
@@ -228,6 +228,53 @@ describe('spec workflow turns (E5-2: approval gates)', () => {
     expect(run('Write the documents of [spec:existing]')).toBeNull()
     const state = JSON.parse(readFileSync(join(workspaceRoot, '.nexgile', 'specs', 'existing', 'workflow.json'), 'utf-8'))
     expect(state).toMatchObject({ flow: 'design-first', designLevel: 'low-level', sessionId: 's1' })
+  })
+})
+
+// Seen with a real model: a chat about a spec's tests corrected design.md and was refused tasks.md. The refusal said that a
+// reply approves; "I approve design.md." was that reply, and the next write was refused again
+describe('an approval in a chat that did not write the spec', () => {
+  function refusedChat(names: string[] = ['late-notice']) {
+    const { workspaceRoot, pushed, managed, run } = setup(undefined, 1)
+    const dirOf = (name: string) => join(workspaceRoot, '.nexgile', 'specs', name)
+    const messages = managed.messages as Array<Record<string, unknown>>
+    for (const name of names) {
+      createSpec(workspaceRoot, name, 'feature', { flow: 'requirements-first' })
+      approveSpecPhase(workspaceRoot, name, 'requirements')
+      const gate = checkSpecWriteGate('Write', { file_path: join(dirOf(name), 'tasks.md'), content: '- [ ] 1. x' }, workspaceRoot)
+      expect(gate.blocked).toBe(true)
+      messages.push({ role: 'tool', content: '', toolResult: (gate as { reason: string }).reason, isError: true })
+    }
+    messages.push({ role: 'assistant', content: 'design.md is corrected. Please approve it, then I change tasks.md.' }, { role: 'user', content: '' })
+    pushed.length = 0
+    const approvals = (name = names[0]!) => Object.keys(JSON.parse(readFileSync(join(dirOf(name), 'workflow.json'), 'utf-8')).approvals)
+    return { workspaceRoot, pushed, messages, run, approvals, dirOf }
+  }
+
+  it('is recorded for the document that the refused write waits for, and the write goes through', () => {
+    const { workspaceRoot, pushed, run, approvals, dirOf } = refusedChat()
+    const context = run('I approve design.md.')
+    expect(context).toContain('<spec_gate spec="late-notice" approved="design.md">')
+    expect(context).toContain('go on with the write that was refused')
+    expect(approvals()).toEqual(['requirements', 'design'])
+    expect(checkSpecWriteGate('Write', { file_path: join(dirOf('late-notice'), 'tasks.md'), content: 'x' }, workspaceRoot).blocked).toBe(false)
+    expect(pushed).toEqual([{ channel: 'specs:changed', args: ['ws1', workspaceRoot] }])
+  })
+
+  it('is none when it holds back, names another document, answers something else or could mean two specs', () => {
+    const { messages, run, approvals } = refusedChat()
+    expect(run('Looks good, but change the queue name first')).toBeNull()
+    expect(run('I approve requirements.md')).toBeNull()
+    messages.push({ role: 'assistant', content: 'Which queue name do you want?' }, { role: 'user', content: '' })
+    expect(run('ok')).toBeNull()
+    // A refusal of an earlier turn is not what this reply is about
+    messages.push({ role: 'assistant', content: 'Please review the test I wrote.' }, { role: 'user', content: '' })
+    expect(run('looks good')).toBeNull()
+    expect(approvals()).toEqual(['requirements'])
+
+    const two = refusedChat(['late-notice', 'coach-tickets'])
+    expect(two.run('approved')).toBeNull()
+    expect(two.approvals('coach-tickets')).toEqual(['requirements'])
   })
 })
 

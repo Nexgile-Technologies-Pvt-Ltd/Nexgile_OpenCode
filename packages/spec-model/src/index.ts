@@ -140,6 +140,7 @@ export {
   nextPhase,
   docKindForFile,
   gateBlockReason,
+  parseGateBlockReason,
   buildDesignTemplate,
   buildPhasePrompt,
   buildQuickSpecPrompt,
