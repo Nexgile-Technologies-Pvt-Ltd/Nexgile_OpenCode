@@ -21,6 +21,7 @@ import { cn } from '@/lib/utils'
 import { useRoleAllows } from '@/host'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import { navigate, routes } from '@/lib/navigate'
+import { preferencesEditContext } from '@/lib/preferences-form'
 import { closeSettings } from '@/atoms/workbench'
 import { usePlatform } from '@nexgile/ui'
 import type { ContentBadge, Session, CreateSessionOptions } from '../../../shared/types'
@@ -269,12 +270,7 @@ const EDIT_CONFIGS: Record<EditContextKey, (location: string) => EditConfig> = {
     context: {
       label: 'Preferences Notes',
       filePath: location, // location is the full path for preferences
-      context:
-        'The user is editing the notes field in their preferences (~/.nexgile-opencode/preferences.json). ' +
-        'This is a JSON file. Only modify the "notes" field unless explicitly asked otherwise. ' +
-        'The notes field is free-form text that provides context about the user to the AI. ' +
-        'After editing, call config_validate with target "preferences" to verify the changes. ' +
-        'Confirm clearly when done.',
+      context: preferencesEditContext(),
     },
     example: 'Add coding style preferences',
     displayLabelKey: 'editPopover.label.preferencesNotes',

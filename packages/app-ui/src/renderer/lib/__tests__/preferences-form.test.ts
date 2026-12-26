@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { changedPreferences, emptyPreferencesForm, readPreferencesForm, withPreferencesForm } from '../preferences-form'
+import { changedPreferences, emptyPreferencesForm, preferencesEditContext, readPreferencesForm, withPreferencesForm } from '../preferences-form'
 
 const FILE = JSON.stringify({
   name: 'Priya',
@@ -44,5 +44,18 @@ describe('the preferences page and its file', () => {
       expect(() => readPreferencesForm(broken)).toThrow()
       expect(() => withPreferencesForm(broken, before, emptyPreferencesForm, 5)).toThrow()
     }
+  })
+})
+
+describe('what the agent is told when asked to change the preferences (#1121)', () => {
+  test('the tool comes before the file, which its file tools may not open in a cloud workspace', () => {
+    const context = preferencesEditContext()
+    expect(context.indexOf('update_user_preferences')).toBeGreaterThan(-1)
+    expect(context.indexOf('update_user_preferences')).toBeLessThan(context.indexOf('edit the JSON file'))
+    expect(context).toContain('do not look for it')
+  })
+
+  test('the notes as they stand are in it: the tool replaces the whole text', () => {
+    expect(preferencesEditContext('Short answers\nsay "street" 🚰')).toContain('as a JSON string: "Short answers\\nsay \\"street\\" 🚰".')
   })
 })

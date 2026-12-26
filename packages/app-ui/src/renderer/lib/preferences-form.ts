@@ -14,6 +14,21 @@ export interface PreferencesFormState {
 
 export const emptyPreferencesForm: PreferencesFormState = { name: '', timezone: '', city: '', country: '', notes: '' }
 
+/**
+ * What the agent is told when the person asks it to change their preferences. The tool comes first: in a cloud
+ * workspace the agent's file tools are refused at the settings files, this one among them (`cloud-path-guard.ts`).
+ */
+export function preferencesEditContext(notes = ''): string {
+  return 'The user is on the Settings screen, at the notes of their preferences: free-form text that provides context about them to the AI. '
+    + 'Change it with the update_user_preferences tool, which also sets the name, timezone, city and country. '
+    + 'The notes given to it replace the whole text, so pass the text in full, with the change made. '
+    + 'Only change the notes unless explicitly asked otherwise. '
+    + `The notes now, as a JSON string: ${JSON.stringify(notes)}. `
+    + 'Only when you do not have that tool, edit the JSON file and call config_validate with target "preferences" to verify the changes. '
+    + 'If the file is not available either, do not look for it: say that the user can type the text on this screen themselves. '
+    + 'Confirm clearly when done.'
+}
+
 type JsonObject = Record<string, unknown>
 
 const isObject = (value: unknown): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)

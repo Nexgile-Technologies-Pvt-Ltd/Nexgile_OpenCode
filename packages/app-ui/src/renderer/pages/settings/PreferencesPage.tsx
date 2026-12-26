@@ -19,7 +19,7 @@ import { Spinner } from '@nexgile/ui'
 import { Button } from '@/components/ui/button'
 import { openFileFromSettings } from '@/atoms/workbench'
 import { useRoleAllows } from '@/host'
-import { changedPreferences, emptyPreferencesForm, readPreferencesForm, withPreferencesForm, type PreferencesFormState } from '@/lib/preferences-form'
+import { changedPreferences, emptyPreferencesForm, preferencesEditContext, readPreferencesForm, withPreferencesForm, type PreferencesFormState } from '@/lib/preferences-form'
 import {
   SettingsPage,
   SettingsSection,
@@ -50,7 +50,8 @@ export default function PreferencesPage() {
   const savingRef = useRef<Promise<void>>(Promise.resolve())
 
   const load = useCallback(async () => {
-    setLoadState('loading')
+    // Read again, the page stays as it is until the answer is there
+    setLoadState(state => state === 'ready' ? state : 'loading')
     try {
       const { content, path } = await window.electronAPI.readPreferences()
       setPreferencesPath(path)
@@ -99,6 +100,14 @@ export default function PreferencesPage() {
     saveTimeoutRef.current = setTimeout(save, SAVE_WAIT_MS)
   }, [save])
 
+  // The agent changes the file, not the page: when its panel closes, the page shows what the file says now
+  const [askOpen, setAskOpen] = useState(false)
+  const openAsk = (open: boolean) => {
+    setAskOpen(open)
+    save()
+    if (!open) void savingRef.current.then(load)
+  }
+
   if (loadState === 'loading') {
     return (
       <div className="h-full flex items-center justify-center">
@@ -120,6 +129,8 @@ export default function PreferencesPage() {
       </SettingsPage>
     )
   }
+
+  const askConfig = getEditConfig('preferences-notes', preferencesPath ?? '')
 
   return (
     <SettingsPage
@@ -190,7 +201,10 @@ export default function PreferencesPage() {
           preferencesPath ? (
             <EditPopover
               trigger={<EditButton />}
-              {...getEditConfig('preferences-notes', preferencesPath)}
+              {...askConfig}
+              context={{ ...askConfig.context, context: preferencesEditContext(formState.notes) }}
+              open={askOpen}
+              onOpenChange={openAsk}
               secondaryAction={{
                 label: t("common.editFile"),
                 filePath: preferencesPath!,
