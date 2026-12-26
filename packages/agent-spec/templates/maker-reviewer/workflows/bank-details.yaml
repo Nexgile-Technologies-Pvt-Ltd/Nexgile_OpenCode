@@ -60,6 +60,12 @@ steps:
     title: Do they agree?
     kind: choose
     branches:
+      # Code sees this better than two agents, and nobody is asked for an approval that changes nothing.
+      - id: known-already
+        title: It is the account that we have
+        when: ${steps.review.output.verdict} == 'right' and ${steps.make.output.iban} == ${steps.supplier.output.iban}
+        steps:
+          - { id: already-there, title: Nothing to change, kind: end, result: no-change, message: "The bank account in the letter ${input.letterId} is the one that we have." }
       - id: they-agree
         title: The reviewer found nothing
         when: ${steps.review.output.verdict} == 'right'
@@ -116,7 +122,7 @@ steps:
           branches:
             - id: change-it-now
               title: They agree, and it may be changed
-              when: ${steps.make-again.output.wants_change} and ${steps.make-again.output.iban} != 'none' and ${steps.review-again.output.verdict} == 'right' and ${steps.possible-now.output.possible}
+              when: ${steps.make-again.output.wants_change} and ${steps.make-again.output.iban} != 'none' and ${steps.make-again.output.iban} != ${steps.supplier.output.iban} and ${steps.review-again.output.verdict} == 'right' and ${steps.possible-now.output.possible}
               steps:
                 - id: change-now
                   title: Change the bank account

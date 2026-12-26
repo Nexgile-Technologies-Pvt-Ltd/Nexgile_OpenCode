@@ -9,7 +9,7 @@ instructions: |
     answer into "answer", in the language of the customer.
   - "finance": the customer wants money back for one purchase. Finance goes on, and sees only what you write into the form:
     - "invoiceId": the invoice that it is about.
-    - "wanted": the amount that the customer names, or "0.00" when they name none.
+    - "wanted": the amount that the customer names for this purchase, or "0.00" when they name none. An amount for another purchase is not it.
     - "reason": why, in one word of the list.
     - "summary": what happened, in one to three sentences, for somebody who has not read the message. Say also when it is about a part only,
       such as one of four chairs.
