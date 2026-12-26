@@ -634,6 +634,31 @@ describe('approvers who lose their rights', () => {
     expect((await approve(P.admin, other, 'requirements')).body.count).toBe(1)
   })
 
+  test('Finish approval is offered only for a text somebody approved: after a change it is approved again, also by who approved before (#1117)', async () => {
+    const spec = await newSpec('requirements-first', { requirements: '# Requirements Document\n\n## Introduction\n\nBefore the change.\n' })
+    const reqId = spec.docs.requirements as string
+    expect((await policy(P.owner, spec, { required: 2 })).status).toBe(200)
+    expect((await approve(P.admin, spec, 'requirements')).body).toMatchObject({ count: 1, approved: false })
+    // the same person has their turn already, whatever happens to the text
+    expect((await approve(P.admin, spec, 'requirements')).body.error).toMatchObject({ code: 'already_approved' })
+    const writer = await connect(P.editor, reqId, 'requirements')
+    const before = await revisionOf(reqId)
+    typeOne(writer, 'requirements')
+    await until(async () => (await revisionOf(reqId)) > before, 'the change is stored')
+    expect((await approvals(P.admin, spec)).phases[0]).toMatchObject({ mayFinish: false, mayApprove: false, approvedByMe: true })
+    expect((await approve(P.admin, spec, 'requirements', { revision: await revisionOf(reqId) })).body.error).toMatchObject({ code: 'already_approved' })
+
+    expect((await policy(P.owner, spec, { required: 1 })).status).toBe(200)
+    // the number is reached, but nobody approved the text as it is now
+    expect((await approvals(P.admin, spec)).phases[0]).toMatchObject({ mayFinish: false, mayApprove: true, approvedByMe: true })
+    expect((await approvals(P.owner, spec)).phases[0]).toMatchObject({ mayFinish: false, mayApprove: true })
+    expect((await finish(P.owner, spec, 'requirements')).body.error).toMatchObject({ code: 'stale_revision' })
+    const again = await approve(P.admin, spec, 'requirements', { revision: await revisionOf(reqId) })
+    expect(again.body).toMatchObject({ count: 1, required: 1, approved: true })
+    expect((await allRows(spec.id)).map((r) => [r.userId, r.reason])).toEqual([[P.admin.userId, 'text_changed'], [P.admin.userId, null]])
+    expect(await lockOf(reqId)).toBe('approved')
+  })
+
   test('who approved and who reopened keep their name after they left, as long as they have an account; nobody else does (#1323)', async () => {
     const [gone, quiet] = [await w.signIn(`apv-gone-${Date.now().toString(36)}@a.test`), await w.signIn(`apv-quiet-${Date.now().toString(36)}@a.test`)]
     await w.t.admin`update users set display_name = 'Greta Gone 💳' where id = ${gone.userId}`

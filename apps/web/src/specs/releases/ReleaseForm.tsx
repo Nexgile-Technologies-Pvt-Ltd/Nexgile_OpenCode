@@ -21,7 +21,7 @@ import { SpecsProblemNotice } from '../components/parts'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { Submitter } from '../submission'
 import { VersionChoice } from '../uploads/VersionChoice'
-import { branchMissing, emptyRelease, releaseBody, releaseFaults, releaseProblem, releaseValues, scopeOf, warningsOf, WARNING_KEYS, type ReleaseFault, type ReleaseProblem, type ReleaseValues } from './model'
+import { branchMissing, emptyRelease, releaseBody, releaseFaults, releaseProblem, releaseValues, scopeOf, taggedCode, warningsOf, WARNING_KEYS, type ReleaseFault, type ReleaseProblem, type ReleaseValues } from './model'
 
 const LABEL = 'text-label-sm font-medium'
 const FIELD = 'rounded-md border border-[color:var(--border-control)] bg-background px-2 text-label-sm outline-none focus-visible:ring-2 focus-visible:ring-accent disabled:opacity-60'
@@ -39,7 +39,7 @@ const KIND_CHOICES = {
   release: { label: 'specs.releases.kind.release', hint: 'specs.releases.form.releaseHint' },
 } as const
 const SCOPE_KEYS = { project: 'specs.releases.form.scopeProject', features: 'specs.releases.form.scopeFeatures', specs: 'specs.releases.form.scopeSpecs' } as const
-const REF_KEYS = { branch: 'specs.releases.form.branch', tag: 'specs.releases.form.tag', commit: 'specs.releases.form.commit' } as const
+export const REF_KEYS = { branch: 'specs.releases.form.branch', tag: 'specs.releases.form.tag', commit: 'specs.releases.form.commit' } as const
 
 /** What a freeze of this scope would take and what is open in it. */
 export function CheckResult({ check, problem, checking }: { check: ReleaseCheck | null; problem: ReleaseProblem | null; checking: boolean }) {
@@ -177,7 +177,7 @@ function BranchMissing({ orgId, repositoryId, name, client }: { orgId: string; r
   )
 }
 
-function Repositories({ orgId, projectId, client, repositories, values, busy, faults, onChange }: { orgId: string; projectId: string; client: SpecsClient; repositories: readonly CodeChoice[]; values: ReleaseValues; busy: boolean; faults: readonly ReleaseFault[]; onChange(next: ReleaseValues['repositories']): void }) {
+function Repositories({ orgId, projectId, client, repositories, values, busy, faults, missing, onChange }: { orgId: string; projectId: string; client: SpecsClient; repositories: readonly CodeChoice[]; values: ReleaseValues; busy: boolean; missing: NonNullable<ReleaseCheck['codeMissing']>; faults: readonly ReleaseFault[]; onChange(next: ReleaseValues['repositories']): void }) {
   const { t } = useTranslation()
   const id = useId()
   const set = (repositoryId: string, value: { refType: (typeof RELEASE_REF_TYPES)[number]; ref: string } | null) => {
@@ -220,6 +220,11 @@ function Repositories({ orgId, projectId, client, repositories, values, busy, fa
                 />
                 {fault && <p id={`${id}-${r.id}`} className="basis-full text-label-sm text-destructive">{t(fault.key)}</p>}
                 {value.refType === 'branch' && !fault && <BranchMissing orgId={orgId} repositoryId={r.gitRepositoryId} name={value.ref} client={client} />}
+                {value.refType !== 'branch' && !fault && (
+                  <p role="status" className="basis-full text-label-sm text-foreground/70 empty:hidden" data-release-code-missing="">
+                    {missing.some((m) => m.repositoryId === r.id && m.refType === value.refType && m.ref === value.ref.trim()) ? t(value.refType === 'tag' ? 'specs.releases.form.tagMissing' : 'specs.releases.form.commitMissing') : ''}
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -295,6 +300,8 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
 
   // what a freeze of this choice would take, now
   const scope = JSON.stringify(scopeOf(values))
+  // a tag or a commit is looked up with it; a branch says so itself (BranchMissing)
+  const code = JSON.stringify(taggedCode(values, (repositories ?? []).filter((r) => !r.upload)))
   const scopeEmpty = values.scope === 'features' ? values.featureIds.size === 0 : values.scope === 'specs' ? values.specIds.size === 0 : false
   useEffect(() => {
     if (scopeEmpty) {
@@ -304,7 +311,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
     let live = true
     setCheck((c) => ({ ...c, problem: null, checking: true }))
     const timer = setTimeout(() => {
-      client.call('specs.releases.check', { params: { orgId, projectId }, body: { scope: JSON.parse(scope) } }).then(
+      client.call('specs.releases.check', { params: { orgId, projectId }, body: { scope: JSON.parse(scope), ...(code !== '[]' && { repositories: JSON.parse(code) }) } }).then(
         (value) => live && setCheck({ value, problem: null, checking: false }),
         (error) => live && setCheck({ value: null, problem: releaseProblem(error), checking: false }),
       )
@@ -313,7 +320,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
       live = false
       clearTimeout(timer)
     }
-  }, [client, orgId, projectId, scope, scopeEmpty])
+  }, [client, code, orgId, projectId, scope, scopeEmpty])
 
   const submitter = useMemo(() => new Submitter<CreateReleaseBody, ReleaseAnswer>((body, idempotencyKey) => client.call('specs.releases.create', { params: { orgId, projectId }, body }, { idempotencyKey })), [client, orgId, projectId])
   const sending = useRef(false)
@@ -419,7 +426,7 @@ export function ReleaseForm({ orgId, projectId, client, release, onClose, onSave
         <textarea id={`${id}-note`} rows={3} className={`${FIELD} py-1.5 ${fault('note') ? 'border-destructive' : ''}`} value={values.note} disabled={running} aria-invalid={fault('note') ? true : undefined} aria-describedby={fault('note') ? `${id}-note-fault` : undefined} onChange={(event) => setValues((v) => ({ ...v, note: event.target.value }))} data-release-note-input="" />
         {fault('note') && <p id={`${id}-note-fault`} className="text-label-sm text-destructive">{t(fault('note')!.key, fault('note')!.values)}</p>}
       </div>
-      {repositories !== null && repositories.length > 0 && <Repositories orgId={orgId} projectId={projectId} client={client} repositories={repositories} values={values} busy={running} faults={faults} onChange={(next) => setValues((v) => ({ ...v, repositories: next }))} />}
+      {repositories !== null && repositories.length > 0 && <Repositories orgId={orgId} projectId={projectId} client={client} repositories={repositories} values={values} busy={running} faults={faults} missing={check.value?.codeMissing ?? []} onChange={(next) => setValues((v) => ({ ...v, repositories: next }))} />}
       {fault('repositories') && <p role="alert" className="text-label-sm text-destructive">{t(fault('repositories')!.key, fault('repositories')!.values)}</p>}
       {problem && problem.field !== 'name' && <SpecsProblemNotice problem={problem} />}
     </SettingsDialog>

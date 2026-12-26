@@ -549,6 +549,20 @@ export function standingFrom(policy: ApprovalPolicy, phase: SpecPhase, rows: App
   return { stepped, holdsText, steps, rows, given, progress, count: stepped ? progress.count : given.filter((a) => !a.outdated).length, required: progress.required }
 }
 
+/**
+ * A phase without steps has the approvals it needs, because their number was lowered, and its text changed after the
+ * last one. Nobody approved the text it would be locked with, so nobody can finish it: somebody approves the text as
+ * it is now, also a person whose approval is of an earlier one.
+ */
+const lacksNewestText = (now: Standing): boolean => !now.stepped && !now.holdsText && now.progress.complete && now.rows[now.rows.length - 1]?.textChanged === true
+
+/** The approvals as they take somebody's turn: while the newest text lacks one, an approval of an earlier text takes none. */
+const givenForTurn = (now: Standing): GivenApproval[] => {
+  if (!lacksNewestText(now)) return now.given
+  const earlier = new Set(now.rows.filter((r) => r.textChanged).map((r) => r.id))
+  return now.given.map((a) => (earlier.has(a.id) ? { ...a, outdated: true } : a))
+}
+
 async function standingOf(tx: OrgTx, spec: SpecLocked, phase: SpecPhase): Promise<Standing> {
   return standingFrom(spec.approvalPolicy, phase, await openApprovals(tx, spec.id, phase))
 }
@@ -962,7 +976,9 @@ async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: st
         const stepped = hasSteps(spec.approvalPolicy, phase)
         // which approvals count is known once the text is stored
         const late = stepped || holdsTextOf(spec.approvalPolicy, phase)
-        const free = late ? null : requireFreeTurn(await standingOf(tx, spec, phase), acting)
+        const stood = late ? null : await standingOf(tx, spec, phase)
+        const early = stood && { ...stood, given: givenForTurn(stood) }
+        const free = early && requireFreeTurn(early, acting)
         if (!stepped && input.stepId !== undefined) throw new ApiError('validation_failed', 'This phase has no approval steps.', { details: [{ path: 'stepId', message: 'names a step of a phase without steps' }] })
         requireCurrent(spec.workflow, phase, new Date(env.now()).toISOString())
         const asked = spec.approvalPolicy.signature
@@ -1012,7 +1028,7 @@ async function runApproval(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: st
         if (signing) requireMeaning(asked, signing.meaning)
         // SGN-1: their approval of an earlier text is given again (in every step, when they count in one only), and with it
         // that of the person it is for
-        const again = (before?.given ?? []).filter((a) => a.outdated && (isApprovalOf(a, actor.userId) || (forUserId !== null && isApprovalOf(a, forUserId))) && (a.stepId === (step?.id ?? DEFAULT_STEP_ID) || !spec.approvalPolicy.allowSamePerson))
+        const again = ((before ?? early)?.given ?? []).filter((a) => a.outdated && (isApprovalOf(a, actor.userId) || (forUserId !== null && isApprovalOf(a, forUserId))) && (a.stepId === (step?.id ?? DEFAULT_STEP_ID) || !spec.approvalPolicy.allowSamePerson))
         await withdrawRows(tx, again.map((a) => a.id), actor.userId, 'text_changed', at)
         const inserted = await tx.named('specs.approvals.insert')<{ id: string }>`
           insert into spec_phase_approvals (id, org_id, project_id, spec_id, phase, user_id, source, version_id, revision, note, step_id, step_name, contracts, guest_domain, signed_name, for_user_id, as_deputy, created_at)
@@ -1090,7 +1106,8 @@ export async function rehearseApproval(env: ApprovalsEnv, actor: SpecsChangeActo
 
 /**
  * Finish approval: after `required` was lowered to the open approvals, a person who may approve completes the phase
- * with the newest open approval's version. 409 `approvals_missing` while they are fewer than `required`, and
+ * with the newest open approval's version. 409 `approvals_missing` while they are fewer than `required`, 409
+ * `stale_revision` when the text changed after the newest one (it is not offered then: `lacksNewestText`), and
  * `open_points`, `rehearsal_missing` and `impact_not_looked_at` as Approve.
  */
 export async function finishPhaseOf(env: ApprovalsEnv, actor: SpecsChangeActor, orgId: string, specId: string, phase: SpecPhase): Promise<SpecPhaseApprovalResult> {
@@ -1948,7 +1965,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
         const byDeputy = mine.find((a) => a.forUserId === actor.userId)
         const canApprove = now.steps.some(belongs)
         const progress = now.stepped ? now.progress : { ...now.progress, steps: now.progress.steps.map((s) => ({ ...s, state: 'open' as const })) }
-        const turn = may && state === 'current' ? turnToApprove(progress, now.given, approverOf(acting), { allowSamePerson }) : null
+        const turn = may && state === 'current' ? turnToApprove(progress, givenForTurn(now), approverOf(acting), { allowSamePerson }) : null
         /** What an approval of the caller in one step would be. */
         const turnIn = (step: ApprovalStepRule) => {
           const here = may && turn ? turnToApprove(progress, now.given, approverOf(acting), { allowSamePerson, stepId: step.id }) : null
@@ -1969,7 +1986,7 @@ export async function readApprovals(tx: OrgTx, actor: SpecsActor, specId: string
           approvedByMe: mine.length > 0,
           ...(turn ? untilOf(turn.forUserId) : {}),
           ...(byDeputy ? { approvedForMe: { userId: byDeputy.userId, displayName: byDeputy.displayName?.slice(0, 200) ?? null } } : {}),
-          mayFinish: state === 'current' && canApprove && approvals.length > 0 && now.progress.complete,
+          mayFinish: state === 'current' && canApprove && approvals.length > 0 && now.progress.complete && !lacksNewestText(now),
           revision: doc ? doc.revision : null,
           ...(state === 'current' ? { starter } : {}),
           pendingSuggestions: count?.suggestions ?? 0,

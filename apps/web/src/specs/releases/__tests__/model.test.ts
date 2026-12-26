@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { CreateReleaseBody, PlatformApiError, RELEASE_LIMITS, RELEASE_WARNINGS, Release, ReleaseCompare, ReleaseContents } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
-import { branchMissing, changeKeys, compareSides, documentGroups, emptyRelease, filterGroups, refFault, releaseBody, releaseFaults, releaseProblem, releaseValues, requirementGroups, retryUnlessGone, sameEverywhere, scopeOf, WARNING_KEYS, warningsOf, type ReleaseValues } from '../model'
+import { branchMissing, changeKeys, compareSides, documentGroups, emptyRelease, filterGroups, refFault, releaseBody, releaseFaults, releaseProblem, releaseValues, requirementGroups, retryUnlessGone, sameEverywhere, scopeOf, taggedCode, WARNING_KEYS, warningsOf, type ReleaseValues } from '../model'
 import { check, compare, contents, documentChange, documents, held, release, requirementChange, specs, uid } from './fixtures'
 
 const failed = (status: number, code: string, details?: Record<string, unknown>) => new PlatformApiError({ status, code, message: 'no', ...(details ? { details } : {}) } as ConstructorParameters<typeof PlatformApiError>[0])
@@ -14,6 +14,12 @@ test('a branch is missing when no name is the same, and unknown while more names
   expect(branchMissing(page(['Release/5', 'release/50']), 'release/5')).toBe(true)
   expect(branchMissing(page(['release/5', 'release/50']), 'release/5')).toBe(false)
   expect(branchMissing(page(['release/50'], 'more'), 'release/5')).toBe(false)
+})
+
+test('#1117: the tags and commits of Git hosts are looked up, when they are written as one', () => {
+  const named = values({ repositories: new Map([[uid(1), { refType: 'tag', ref: ' v5 ' }], [uid(2), { refType: 'commit', ref: 'deadbeef' }], [uid(3), { refType: 'commit', ref: 'dead' }], [uid(4), { refType: 'branch', ref: 'main' }], [uid(5), { refType: 'tag', ref: 'version-2' }]]) })
+  expect(taggedCode(named, [1, 2, 3, 4].map((n) => ({ id: uid(n) })))).toEqual([{ repositoryId: uid(1), refType: 'tag', ref: 'v5' }, { repositoryId: uid(2), refType: 'commit', ref: 'deadbeef' }])
+  expect(taggedCode(values(), [])).toEqual([])
 })
 
 test('of two releases the older one is the state before, whichever page the comparison starts from', () => {

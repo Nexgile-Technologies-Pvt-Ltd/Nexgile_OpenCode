@@ -8,7 +8,7 @@
  * `bun run test:platform releases` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { attachmentUrl, RELEASE_LIMITS, ReleaseAnswer, ReleaseCheck, ReleasePage, type Release } from '@nexgile/platform-client'
+import { attachmentUrl, RELEASE_LIMITS, ReleaseAnswer, ReleaseCheck, ReleasePage, type Release, type ReleaseRepositoryInput } from '@nexgile/platform-client'
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { yjsAdapter } from '@nexgile/spec-editor'
 import * as Y from 'yjs'
@@ -30,7 +30,7 @@ import { createTestRun, updateTestExecution } from '../../../testing/runs.ts'
 import { createFrozenRelease, freezeRelease, type FreezeEnv } from '../freeze.ts'
 import { checkDocumentsOfRef, releaseRefs } from '../../design-docs/document-release.ts'
 import { releasesWithCode } from '../code.ts'
-import { keepBranchCommits } from '../frozen-commits.ts'
+import { codeNotFound, keepBranchCommits } from '../frozen-commits.ts'
 import { freezeEnv } from '../routes.ts'
 import { createRelease, registerReleaseGuard } from '../store.ts'
 
@@ -832,6 +832,34 @@ describe('planning', () => {
     heads['acme/shop main'] = '2'.repeat(40)
     await keepCommits(A, [planned.id])
     expect((await codeOf())['acme/shop']![1]).toBe('1'.repeat(40))
+  })
+
+  test('#1117: the check before a freeze names the code that the Git hosts do not have, and stops nothing', async () => {
+    const p = await project()
+    const [shop, web, slow, gone, down] = [await connect(p, 'acme/shop'), await connect(p, 'acme/web'), await connect(p, 'acme/slow'), await connect(p, 'acme/gone'), await connect(p, 'acme/down')]
+    const foreign = await connect(await project(), 'acme/foreign')
+    const there = new Set(['acme/shop branch main', 'acme/web tag v5'])
+    const asked: string[] = []
+    const missingOf = (repositories: ReleaseRepositoryInput[]) =>
+      codeNotFound({ db: w.t.db, waitMs: 300, host: () => ({
+        getReleaseCommit: async (r, ref) => {
+          asked.push(`${r.owner}/${r.name}`)
+          if (r.name === 'slow') await Bun.sleep(1_000)
+          if (r.name === 'down') throw new Error('502')
+          return there.has(`${r.owner}/${r.name} ${ref.type} ${ref.name}`) ? { commitSha: 'a'.repeat(40), treeSha: 't' } : null
+        },
+        // the repository itself is no longer shown to the app: nothing is known about its code
+        assertReadable: async (r) => { if (r.name === 'gone') throw new Error('404') },
+      }) }, A, p, repositories)
+    const typo = { repositoryId: shop, refType: 'commit', ref: 'deadbeefdeadbeef' } as const
+    expect(await missingOf([typo, { repositoryId: web, refType: 'tag', ref: 'v5' }, { repositoryId: slow, refType: 'tag', ref: 'x' }, { repositoryId: gone, refType: 'tag', ref: 'x' }, { repositoryId: down, refType: 'tag', ref: 'x' }, { repositoryId: foreign, refType: 'tag', ref: 'x' }])).toEqual([{ ...typo, fullName: 'acme/shop' }])
+    expect(asked.sort()).toEqual(['acme/down', 'acme/gone', 'acme/shop', 'acme/slow', 'acme/web'])
+    expect(await missingOf([{ repositoryId: shop, refType: 'branch', ref: 'main' }, { repositoryId: web, refType: 'tag', ref: 'v6' }])).toEqual([{ repositoryId: web, refType: 'tag', ref: 'v6', fullName: 'acme/web' }])
+    // the route: absent when nothing was asked, empty when no host answers, and the counts are there in any case
+    const check = async (body: Record<string, unknown>) => ReleaseCheck.parse((await call(P.admin, 'POST', `${releasesPath(p)}/check`, body)).body)
+    expect(await check({})).not.toHaveProperty('codeMissing')
+    expect(await check({ repositories: [typo] })).toMatchObject({ documents: 0, codeMissing: [] })
+    expect((await call(P.admin, 'POST', `${releasesPath(p)}/check`, { repositories: [{ ...typo, ref: 'main' }] })).status).toBe(400)
   })
 
   test('a planned release changes until it is frozen; each repository names a branch, tag or commit and is remembered when it is disconnected', async () => {

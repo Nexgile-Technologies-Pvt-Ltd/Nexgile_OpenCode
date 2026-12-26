@@ -329,7 +329,7 @@ export function PhaseConfirmDialog({ target, step, kind, onClose, onDone }: { ta
         </>
       }
     >
-      {kind === 'finish' && step.earlierNames.length > 0 && <p className="break-words" data-approve-earlier={step.earlierNames.length}>{t('specs.approvals.step.earlierText', { names: step.earlierNames.join(', ') })}</p>}
+      {kind === 'finish' && step.earlierNames.length > 0 && <p className="break-words text-label-sm" data-approve-earlier={step.earlierNames.length}>{t('specs.approvals.step.earlierText', { names: step.earlierNames.join(', ') })}</p>}
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )

@@ -137,7 +137,9 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
   return approvals.phases.map((status, index) => {
     const reviewers = [...new Set(stillAsked(status).map((person) => approverName(person, words)))]
     const steps = status.state === 'current' ? (status.steps ?? []) : []
-    const outdated = status.state === 'current' ? status.approvals.filter((a) => a.outdated) : []
+    // an approval of an earlier text that its person may give again (the text changed after the last one the phase needs)
+    const again = (a: SpecPhaseStatus['approvals'][number]) => a.earlierText === true && status.mayApprove && userId !== undefined && (a.standingInFor?.userId ?? a.userId) === userId
+    const outdated = status.state === 'current' ? status.approvals.filter((a) => a.outdated || again(a)) : []
     const mine = userId === undefined ? undefined : outdated.find((a) => (a.standingInFor?.userId ?? a.userId) === userId) ?? outdated.find((a) => a.userId === userId)
     const turn = steps.some((s) => s.mayApprove) || status.approvedByMe ? -Infinity : Math.min(...steps.filter((s) => s.mine && s.state === 'waiting').map((s) => s.order))
     return {
@@ -166,7 +168,7 @@ export function stepsOf(approvals: SpecApprovals, words: NameWords, userId?: str
       approvedForMe: status.approvedForMe ? nameOf(status.approvedForMe.displayName, words.someone) : null,
       outdatedNames: outdated.map((a) => approverName(a, words)),
       myOutdated: mine ? { versionId: mine.versionId } : null,
-      earlierNames: status.state === 'current' ? approverNames(status.approvals.filter((a) => a.earlierText), words) : [],
+      earlierNames: status.state === 'current' ? approverNames(status.approvals.filter((a) => a.earlierText && !again(a)), words) : [],
       sentBack: status.state === 'current' ? lastSentBack(approvals, status.phase, words) : null,
     }
   })

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { RELEASE_ROLES, RELEASES_ACTIONS, type ReleasesAction } from '@nexgile/platform-client'
 import { en, render, textOf } from '../../__tests__/fixtures'
+import { CodeMissing } from '../ReleaseDialogs'
 import { CheckResult } from '../ReleaseForm'
 import { CompareResult } from '../ReleaseComparePage'
 import { FrozenBanner } from '../ReleasePage'
@@ -80,6 +81,15 @@ describe('what a freeze would take', () => {
     expect(html).toContain('“Tech”: an AWS access key')
     expect(html).toContain('and 5 more')
     expect(said({})).not.toContain('data-release-secrets')
+  })
+
+  test('#1117: names the code that the Git hosts do not have, and nothing when there is none', () => {
+    const html = render(createElement(CodeMissing, { missing: [{ repositoryId: uid(4), fullName: 'acme/shop', refType: 'commit', ref: 'deadbeefdeadbeef' }, { repositoryId: uid(5), fullName: 'acme/<b>web</b>', refType: 'tag', ref: 'v6' }] }))
+    expect(html).toContain('data-release-code-missing="2"')
+    expect(textOf(html)).toContain('This code was not found. Check it: what a frozen release names cannot be changed.')
+    expect(textOf(html)).toContain('acme/shop: Commit deadbeefdeadbeef')
+    expect(html).toContain('acme/&lt;b&gt;web&lt;/b&gt;: Tag v6')
+    expect(render(createElement(CodeMissing, { missing: [] }))).toBe('')
   })
 
   test('a choice without a document cannot be frozen, and says so', () => {

@@ -10,8 +10,9 @@
  *   read as it is, and the agent is told so (mcp/tools/code-releases.ts).
  */
 import type { Db, OrgTx } from '@nexgile/db'
+import type { ReleaseCheck, ReleaseRepositoryInput } from '@nexgile/platform-client'
 import type { Logger } from '../../observability/logger.ts'
-import type { GitHostClient } from '../repo-sync/git-host.ts'
+import type { GitHostClient, RepoRef } from '../repo-sync/git-host.ts'
 import type { RepositoryPlace } from '../repo-sync/hosts.ts'
 
 /** How long the answer of a freeze waits for the Git hosts, all of them together. */
@@ -32,6 +33,18 @@ export interface FrozenCommitsEnv {
 export const readAt = (tx: OrgTx) => {
   const kept = tx.fragment`c.ref_type = 'branch' and c.frozen_commit is not null and c.ref = g.default_branch`
   return { type: tx.fragment`case when ${kept} then 'commit' else c.ref_type end`, name: tx.fragment`case when ${kept} then c.frozen_commit else c.ref end` }
+}
+
+const repoOf = (orgId: string, row: { gitRepositoryId: string; fullName: string }): RepoRef => {
+  const [owner = '', ...name] = row.fullName.split('/')
+  return { orgId, repositoryId: row.gitRepositoryId, owner, name: name.join('/') }
+}
+
+/** Waits for the answers of the Git hosts, all of them together, and no longer than the freeze waits. */
+async function inTime(env: Pick<FrozenCommitsEnv, 'waitMs'>, asked: ReadonlyArray<Promise<void>>): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([Promise.all(asked), new Promise<void>((done) => (timer = setTimeout(done, env.waitMs ?? WAIT_MS)))])
+  clearTimeout(timer)
 }
 
 interface BranchRow extends RepositoryPlace {
@@ -60,16 +73,10 @@ export async function keepBranchCommits(env: FrozenCommitsEnv, orgId: string, re
     const found = new Map<string, string>()
     let failed = 0
     const ask = async (row: BranchRow) => {
-      const [owner = '', ...name] = row.fullName.split('/')
-      const head = await env.host(orgId, row).getBranchHead({ orgId, repositoryId: row.gitRepositoryId, owner, name: name.join('/') }, row.branch)
+      const head = await env.host(orgId, row).getBranchHead(repoOf(orgId, row), row.branch)
       if (head && COMMIT.test(head.commitSha)) found.set(row.id, head.commitSha)
     }
-    let timer: ReturnType<typeof setTimeout> | undefined
-    await Promise.race([
-      Promise.all(rows.map((row) => ask(row).catch(() => void failed++))),
-      new Promise<void>((done) => (timer = setTimeout(done, env.waitMs ?? WAIT_MS))),
-    ])
-    clearTimeout(timer)
+    await inTime(env, rows.map((row) => ask(row).catch(() => void failed++)))
     const kept = [...found].map(([id, commit]) => ({ id, commit }))
     if (kept.length > 0)
       await env.db.withOrg(
@@ -84,4 +91,42 @@ export async function keepBranchCommits(env: FrozenCommitsEnv, orgId: string, re
   } catch (err) {
     env.logger.warn('The commits of a frozen release could not be kept', { event: 'specs.release.commits_failed', org_id: orgId, releases: releaseIds.length, err: err as Error })
   }
+}
+
+export interface CodeCheckEnv extends Pick<FrozenCommitsEnv, 'db' | 'waitMs'> {
+  host: (orgId: string, repo: RepositoryPlace) => Pick<GitHostClient, 'getReleaseCommit' | 'assertReadable'>
+}
+
+/**
+ * What the Git hosts say they do not have, of the code that a release would name: asked before a freeze, since a frozen
+ * release keeps a typing mistake for good. A host that does not answer, or that no longer shows the repository, says
+ * nothing about it. The versions of uploaded code are on no host and are not asked about.
+ */
+export async function codeNotFound(env: CodeCheckEnv, orgId: string, projectId: string, wanted: readonly ReleaseRepositoryInput[]): Promise<NonNullable<ReleaseCheck['codeMissing']>> {
+  if (wanted.length === 0) return []
+  const rows = await env.db.withOrg(
+    orgId,
+    (tx) => tx.named('specs.releases.check.code')<RepositoryPlace & { id: string; fullName: string }>`
+      select p.id, g.id as "gitRepositoryId", g.installation_id as "installationId", g.provider, g.full_name as "fullName"
+      from spec_project_repositories p join repositories g on g.org_id = p.org_id and g.id = p.git_repository_id and g.removed_at is null
+      where p.org_id = ${tx.orgId} and p.project_id = ${projectId} and p.id = any(${`{${wanted.map((w) => w.repositoryId).join(',')}}`}::uuid[]) and g.provider <> 'import'`,
+    { name: 'specs.releases.check.code' },
+  )
+  const missing = new Set<ReleaseRepositoryInput>()
+  await inTime(
+    env,
+    wanted.map(async (w) => {
+      const row = rows.find((r) => r.id === w.repositoryId)
+      if (!row) return
+      try {
+        const [host, repo] = [env.host(orgId, row), repoOf(orgId, row)]
+        if (await host.getReleaseCommit(repo, { type: w.refType, name: w.ref })) return
+        await host.assertReadable?.(repo)
+        missing.add(w)
+      } catch {
+        // not known, so nothing is said
+      }
+    }),
+  )
+  return wanted.filter((w) => missing.has(w)).map((w) => ({ ...w, fullName: rows.find((r) => r.id === w.repositoryId)!.fullName }))
 }

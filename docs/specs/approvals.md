@@ -87,7 +87,9 @@ Each spec has an approval policy, which its project's Owners and Admins can chan
 - An approver who leaves the project or the organisation, loses the role, or is taken out of the policy loses their
   open approvals (shown as "Approver removed"); approvals of phases that are already approved stay. Their place in the
   steps and in open reviews can be given to somebody else in one step ([handover.md](handover.md)).
-- Lowering the number of approvals needed approves nothing by itself: an approver chooses **Finish approval**.
+- Lowering the number of approvals needed approves nothing by itself: an approver chooses **Finish approval**. When
+  the text changed after the last approval, nobody approved it as it is now, so **Finish approval** is not offered: an approver
+  approves the newest text, also one who approved the earlier one.
 - The spec agent and automations never approve, and neither does a program with an API token or an MCP client: a person
   approves, signed in to the web app.
 

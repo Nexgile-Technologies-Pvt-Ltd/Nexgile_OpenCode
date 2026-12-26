@@ -54,6 +54,14 @@ describe('filters and order', () => {
     expect(all.filter((x) => inFilter(x, 'mentions', ANA))).toEqual([mentioning])
   })
 
+  test('a change made on a published page is not Mine for the person who stands behind it, until they answer (#1117)', () => {
+    const page = { authorUserId: ANA, source: 'automation', sourceRef: { automationName: 'Confluence', publishedPage: true } } as const
+    const changed = thread({ createdBy: ANA, comments: [comment(page)] })
+    const answered = thread({ createdBy: ANA, comments: [comment(page), comment({ authorUserId: ANA })] })
+    expect([changed, answered].map((x) => inFilter(x, 'open', ANA))).toEqual([true, true])
+    expect([changed, answered].map((x) => inFilter(x, 'mine', ANA))).toEqual([false, true])
+  })
+
   test('placed threads by where their text starts, then the rest by when they were started', () => {
     const a = { id: 'a', createdAt: '2026-12-02T10:00:03Z' }
     const b = { id: 'b', createdAt: '2026-12-02T10:00:01Z' }

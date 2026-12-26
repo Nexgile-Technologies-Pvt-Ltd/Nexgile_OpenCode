@@ -362,7 +362,7 @@ export const SpecPhaseStatus = z.strictObject({
   mayReopen: z.boolean(),
   /** The caller has an open approval of this phase. */
   approvedByMe: z.boolean(),
-  /** The caller may Finish approval: `required` was lowered to (or below) the open approvals. */
+  /** The caller may Finish approval: `required` was lowered to (or below) the open approvals, and the text did not change after the newest. */
   mayFinish: z.boolean(),
   /** The phase document's revision (what Approve sends), its pending suggestions and open comment threads. */
   revision: z.number().int().min(0).nullable(),

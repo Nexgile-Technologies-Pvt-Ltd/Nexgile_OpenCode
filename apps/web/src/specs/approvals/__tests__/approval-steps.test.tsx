@@ -92,6 +92,18 @@ describe('the workflow bar with steps', () => {
     expect(textOf(bar(view({ approvals: [approval(1)] }), SAM))).not.toContain('earlier text')
   })
 
+  test('the phase has its approvals, but none of its newest text: who gave one approves again, and others do not read that as theirs (#1117)', () => {
+    const value = view({ mayApprove: true, approvedByMe: true, approvals: [approval(1, { earlierText: true }), approval(2, { earlierText: true, userId: SAM, displayName: 'Sam Security' })] })
+    const lena = stepsOf(value, WORDS, LENA)[0]!
+    expect(lena.myOutdated).toEqual({ versionId: id(201) })
+    expect(lena.earlierNames).toEqual(['Sam Security'])
+    const mine = bar(value, LENA)
+    expect(textOf(mine)).toContain('Approved an earlier text: Lena Legal. The text changed since your approval.')
+    expect(actionsIn(mine)).toEqual(['approve: Approve again requirements.md', 'withdraw: Withdraw my approval of requirements.md'])
+    // their approval stands as long as they may not give another
+    expect(stepsOf(view({ ...value.phases[0], mayApprove: false }), WORDS, LENA)[0]!.myOutdated).toBeNull()
+  })
+
   test('approvals of an earlier text are named; their person approves again', () => {
     const value = view({ mayApprove: true, progress: { count: 0, required: 4 }, approvals: [approval(1, { outdated: true })], steps: [status('Legal', 'open', { mine: true, mayApprove: true }), status('Security', 'waiting')] })
     const mine = bar(value, LENA)

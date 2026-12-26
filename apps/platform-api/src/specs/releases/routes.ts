@@ -26,7 +26,7 @@ import { readFrozen, releaseContents, releaseDocument, releaseStates } from './c
 import { exportRelease } from './export.ts'
 import { createFrozenRelease, freezeRelease, type FreezeEnv } from './freeze.ts'
 import { repoSyncHost } from '../repo-sync/hosts.ts'
-import { keepBranchCommits } from './frozen-commits.ts'
+import { codeNotFound, keepBranchCommits } from './frozen-commits.ts'
 import { cleanScope, readReleasePolicy } from './scope.ts'
 import { checkRelease } from './secrets.ts'
 import { createRelease, deleteRelease, listReleases, readRelease, releaseJson, setReleasePolicy, updateRelease, type ReleaseRow, type ReleasesEnv } from './store.ts'
@@ -93,12 +93,18 @@ export function releasesHandlers(deps: AppDeps): Handlers<R> {
     },
 
     'specs.releases.check': {
-      authz: { action: 'releases.write', orgFrom: 'params.orgId', resource: releasesProjectResource },
+      // no transaction stays open while the Git hosts are asked
+      authz: { action: 'releases.write', orgFrom: 'params.orgId', resource: releasesProjectResource, transaction: 'authz-only' },
       rateLimit: WRITES,
       audit: { none: 'counts what a freeze would take; changes nothing' },
       async handle(ctx, { params, body }) {
         traceProject(ctx, params.projectId)
-        return checkRelease(orgScope(ctx).tx, params.projectId, cleanScope((body.scope ?? { type: 'project' }) as ReleaseScope))
+        const scope = cleanScope((body.scope ?? { type: 'project' }) as ReleaseScope)
+        const [check, codeMissing] = await Promise.all([
+          deps.db.withOrg(params.orgId, (tx) => checkRelease(tx, params.projectId, scope), { userId: actorOf(ctx).userId, name: 'specs.releases.check' }),
+          body.repositories && codeNotFound({ db: deps.db, host: repoSyncHost(deps, 'repository_read') }, params.orgId, params.projectId, body.repositories),
+        ])
+        return { ...check, ...(codeMissing && { codeMissing }) }
       },
     },
 

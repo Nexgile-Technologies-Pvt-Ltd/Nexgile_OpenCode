@@ -175,6 +175,11 @@ export const ReleaseCheck = z.strictObject({
       )
       .max(5),
   }),
+  /**
+   * The code that was asked about and that the Git hosts do not have: what a frozen release names cannot be changed. It
+   * stops no freeze. A repository whose host did not answer is not in it; absent when no code was asked about.
+   */
+  codeMissing: z.array(z.strictObject({ repositoryId: Id, fullName: z.string().max(400), refType: z.enum(RELEASE_REF_TYPES), ref: RefName })).max(RELEASE_LIMITS.repositories).optional(),
 })
 export type ReleaseCheck = z.infer<typeof ReleaseCheck>
 
@@ -286,7 +291,11 @@ export const DeleteReleaseBody = z.strictObject({
 })
 export type DeleteReleaseBody = z.input<typeof DeleteReleaseBody>
 
-export const ReleaseCheckBody = z.strictObject({ scope: ReleaseScope.optional() })
+export const ReleaseCheckBody = z.strictObject({
+  scope: ReleaseScope.optional(),
+  /** The code the release would name: whether the Git hosts have it. */
+  repositories: z.array(ReleaseRepositoryInput).max(RELEASE_LIMITS.repositories).optional(),
+})
 export type ReleaseCheckBody = z.input<typeof ReleaseCheckBody>
 
 // ---- what a frozen release holds ----

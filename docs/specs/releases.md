@@ -53,6 +53,10 @@ Before it, `POST …/releases/check` says what a freeze would hold and what is s
 | Open points | open comment threads on the documents in it |
 | Phases without approval | phases of its specs that need an approval and do not have it (Quick specs have none) |
 
+It also names the branches, tags and commits the release stands for that the Git host does not have, since a frozen
+release keeps a typing mistake for good. The form says so beside the field. That stops nothing, and nothing is said when
+the host does not answer.
+
 It also names the texts that hold what looks like a password or a key, with the line, but not the text itself. A
 release with such a text can be frozen, but never [downloaded](#the-download): a frozen text cannot change. So take it out
 of the document first.

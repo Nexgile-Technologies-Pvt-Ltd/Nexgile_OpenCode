@@ -246,6 +246,10 @@ export function releaseBody(v: ReleaseValues): Omit<CreateReleaseBody, 'freeze'>
 /** Whether the repository has no branch of this name, by the first branches whose names start with it: unknown while there are more. */
 export const branchMissing = (page: { items: ReadonlyArray<{ name: string }>; nextCursor: string | null }, name: string): boolean => page.nextCursor === null && !page.items.some((branch) => branch.name === name)
 
+/** The tags and commits that a check looks up on the Git hosts: those that are written as one, in these repositories. */
+export const taggedCode = (v: ReleaseValues, onHosts: ReadonlyArray<{ id: string }>): ReleaseRepositoryInput[] =>
+  (releaseBody(v).repositories ?? []).filter((r) => r.refType !== 'branch' && refFault(r.refType, r.ref) === null && onHosts.some((one) => one.id === r.repositoryId))
+
 /** The warnings a freeze has, each with its count and whether it stops the freeze. */
 export function warningsOf(check: ReleaseCheck): Array<{ warning: ReleaseWarning; count: number; stops: boolean }> {
   return RELEASE_WARNINGS.filter((w) => check[w] > 0).map((w) => ({ warning: w, count: check[w], stops: check.blockedBy.includes(w) }))

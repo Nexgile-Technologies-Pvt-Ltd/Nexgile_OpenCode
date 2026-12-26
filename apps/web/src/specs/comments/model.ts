@@ -6,6 +6,7 @@
  * reload, nothing more).
  */
 import { writtenSince } from '@nexgile/ui/after-sending'
+import { isFromPage } from '@nexgile/shared/specs/comment-author'
 import { COMMENT_LIMITS, COMMENT_MENTION, commentMention, type SpecComment, type SpecCommentThread } from '@nexgile/platform-client'
 import { codeOf, statusOf } from '../../shell/errors'
 import { documentAddress, threadHref } from '../paths'
@@ -23,7 +24,10 @@ export const FILTER_KEYS: Readonly<Record<CommentFilter, string>> = {
   mentions: 'specs.comments.panel.filterMentions',
 }
 
-/** Whether `thread` is in the list `filter` shows to `userId`. Mine and Mentions me hold open threads only. */
+/**
+ * Whether `thread` is in the list `filter` shows to `userId`. Mine and Mentions me hold open threads only. A change that
+ * somebody made on a published page (SRC-18) is not theirs, though they stand behind it in the records.
+ */
 export function inFilter(thread: SpecCommentThread, filter: CommentFilter, userId: string): boolean {
   switch (filter) {
     case 'open':
@@ -31,7 +35,7 @@ export function inFilter(thread: SpecCommentThread, filter: CommentFilter, userI
     case 'resolved':
       return thread.status === 'resolved'
     case 'mine':
-      return thread.status === 'open' && (thread.createdBy === userId || thread.comments.some((c) => c.authorUserId === userId))
+      return thread.status === 'open' && (thread.comments.some((c) => c.authorUserId === userId && !isFromPage(c)) || (thread.createdBy === userId && !thread.comments.some(isFromPage)))
     case 'mentions':
       return thread.status === 'open' && thread.comments.some((c) => c.mentions.includes(userId))
   }

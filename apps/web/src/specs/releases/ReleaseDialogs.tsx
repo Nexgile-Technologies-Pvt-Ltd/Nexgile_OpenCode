@@ -11,9 +11,23 @@ import { SpecsProblemNotice } from '../components/parts'
 import { useOneAction } from '../hooks/useOneAction'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { POLICY_KEYS, releaseProblem, type ReleaseProblem } from './model'
-import { CheckResult } from './ReleaseForm'
+import { CheckResult, REF_KEYS } from './ReleaseForm'
 
 const useAction = () => useOneAction(releaseProblem)
+
+/** What the Git hosts do not have of the code that is named: a frozen release keeps a typing mistake for good. It stops nothing. */
+export function CodeMissing({ missing }: { missing: NonNullable<ReleaseCheck['codeMissing']> }) {
+  const { t } = useTranslation()
+  if (missing.length === 0) return null
+  return (
+    <div className="flex flex-col gap-2 rounded-md border border-border bg-sunken p-3 text-label-sm" role="status" data-release-code-missing={missing.length}>
+      <p className="font-medium">{t('specs.releases.check.codeMissing')}</p>
+      <ul className="flex list-disc flex-col gap-1 pl-5">
+        {missing.map((m) => <li key={m.repositoryId} className="wrap-anywhere">{t('specs.releases.check.codePlace', { repository: m.fullName, kind: t(REF_KEYS[m.refType]), ref: m.ref })}</li>)}
+      </ul>
+    </div>
+  )
+}
 
 export function FreezeDialog({ orgId, projectId, client, release, onClose, onFrozen }: { orgId: string; projectId: string; client: SpecsClient; release: Release; onClose(): void; onFrozen(answer: ReleaseAnswer): void }) {
   const { t } = useTranslation()
@@ -23,14 +37,15 @@ export function FreezeDialog({ orgId, projectId, client, release, onClose, onFro
   const [key] = useState(createIdempotencyKey)
   useEffect(() => {
     let live = true
-    client.call('specs.releases.check', { params: { orgId, projectId }, body: { scope: release.scope } }).then(
+    const code = release.repositories.flatMap(({ repositoryId, refType, ref }) => (repositoryId ? [{ repositoryId, refType, ref }] : []))
+    client.call('specs.releases.check', { params: { orgId, projectId }, body: { scope: release.scope, ...(code.length > 0 && { repositories: code }) } }).then(
       (value) => live && setCheck({ value, problem: null }),
       (error) => live && setCheck({ value: null, problem: releaseProblem(error) }),
     )
     return () => {
       live = false
     }
-  }, [client, orgId, projectId, release.scope])
+  }, [client, orgId, projectId, release.repositories, release.scope])
   const checking = check.value === null && check.problem === null
   // a freeze cannot be taken back: first what is open in it
   const stopped = checking || (check.value?.blockedBy.length ?? 0) > 0 || check.value?.documents === 0
@@ -53,6 +68,7 @@ export function FreezeDialog({ orgId, projectId, client, release, onClose, onFro
       }
     >
       <CheckResult check={check.value} problem={check.problem} checking={checking} />
+      <CodeMissing missing={check.value?.codeMissing ?? []} />
       <SpecsProblemNotice problem={problem} />
     </SettingsDialog>
   )
