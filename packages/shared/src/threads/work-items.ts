@@ -14,7 +14,8 @@
  * - `workItemPrBodyLine`: "Work item: [NEX-12](url)", in the body **Create PR** writes (`threadPrBody`).
  * - `workItemSyncFor`: the status table of step 1, from the thread's state before and now to what SPC-10's item gets
  *   (a status, a blocked reason, a comment, a PR link). Text from the thread (its summary, its stop reason) is
- *   masked with `redactSecretsInText` and cut to `WORK_ITEM_SYNC_TEXT_MAX` before it reaches the item.
+ *   masked with `redactSecretsInText` and cut to `WORK_ITEM_SYNC_TEXT_MAX` (the answer of a run that only reads:
+ *   `WORK_ITEM_ANSWER_MAX`) before it reaches the item.
  * - A run with "Open a pull request when done" off (`noPullRequest`): the task says to open none
  *   (`NO_PULL_REQUEST_RULE`), and the runner leaves the landing rules out of the first message.
  * - A run that was asked to read only (`readOnly`): the task asks for an answer, not for the work (`readOnlyRules`), its
@@ -122,6 +123,12 @@ export const WORK_ITEM_CONTRACTS_MAX = 60
 export const WORK_ITEM_CONTRACTS_MAX_BYTES = 8 * 1024 * 1024
 /** A blocked reason or a comment from the thread's text is cut to this many characters. */
 export const WORK_ITEM_SYNC_TEXT_MAX = 2_000
+/**
+ * The answer of a run that only reads is cut to this many characters, which is what a comment holds. The agent is asked
+ * for `WORK_ITEM_SYNC_TEXT_MAX`: a model does not count its characters, and what it says last (what is open or risky) is
+ * what a cut takes away.
+ */
+export const WORK_ITEM_ANSWER_MAX = 4_000
 
 /** The tags the brief and the spec documents sit in. */
 export const WORK_ITEM_BRIEF_TAG = 'work_item_brief'
@@ -395,9 +402,9 @@ export function workItemStopReasonWords(reason: string | undefined): string {
   return (STOP_REASON_WORDS as Record<string, string>)[reason] ?? reason
 }
 
-/** Text from the thread as the item stores it: secrets masked, at most `WORK_ITEM_SYNC_TEXT_MAX` characters. */
-export function workItemSyncText(text: string): string {
-  return cutLine(redactSecretsInText(text.trim()), WORK_ITEM_SYNC_TEXT_MAX)
+/** Text from the thread as the item stores it: secrets masked, at most `max` characters. */
+export function workItemSyncText(text: string, max: number = WORK_ITEM_SYNC_TEXT_MAX): string {
+  return cutLine(redactSecretsInText(text.trim()), max)
 }
 
 /**
@@ -413,7 +420,7 @@ export function workItemNoPrComment(summary: string | null | undefined, run: Wor
 
 /** The comment on an item whose run was asked to read only: its answer. */
 export function workItemReadOnlyComment(summary: string | null | undefined, run: WorkItemRunName = 'cloud run'): string {
-  return workItemSyncText(`The ${run} read the code and changed nothing.\n\n${summary?.trim() || 'It gave no answer.'}`)
+  return workItemSyncText(`The ${run} read the code and changed nothing.\n\n${summary?.trim() || 'It gave no answer.'}`, WORK_ITEM_ANSWER_MAX)
 }
 
 /**
@@ -530,7 +537,7 @@ export interface WorkItemThreadChange {
   pr?: { url: string; number: number; state: ThreadPr['state'] }
   /** Its branch, once its worktree was made. */
   branch?: string
-  /** Its last report's summary, secrets masked, cut to `WORK_ITEM_SYNC_TEXT_MAX`. */
+  /** Its last report's summary, secrets masked, cut to `WORK_ITEM_SYNC_TEXT_MAX` (a run that only reads: `WORK_ITEM_ANSWER_MAX`). */
   summary?: string
   /** `ThreadRecord.stopped.reason`, while it is stopped. */
   stopReason?: ThreadStopReason
@@ -563,7 +570,7 @@ export function workItemThreadChange(
     // A run that only reads has a branch for its checkout alone: nothing is ever on it
     ...(thread.branch && thread.mode !== 'chat' ? { branch: thread.branch } : {}),
     // Model text: secrets masked before it leaves the runner (the platform stores the event)
-    ...(summary ? { summary: workItemSyncText(summary) } : {}),
+    ...(summary ? { summary: workItemSyncText(summary, thread.mode === 'chat' ? WORK_ITEM_ANSWER_MAX : WORK_ITEM_SYNC_TEXT_MAX) } : {}),
     ...(thread.stopped && state === 'stopped' ? { stopReason: thread.stopped.reason } : {}),
     spentUsd: Math.round((thread.budget?.spentUsd ?? 0) * 10_000) / 10_000,
     ...(thread.budget && thread.budget.usd > thread.budget.base ? { budgetUsd: Math.round(thread.budget.usd * 100) / 100 } : {}),

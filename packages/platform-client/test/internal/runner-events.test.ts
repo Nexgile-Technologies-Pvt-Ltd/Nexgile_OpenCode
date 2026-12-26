@@ -138,12 +138,12 @@ describe('RUNNER_EVENT_TYPES', () => {
     expect(runnerEventRejection(event('browser_project_file.revoked', { path: 'p'.repeat(201), contentHash: 'a'.repeat(64) }))).toBe('invalid_data')
   })
 
-  test('HND-02: work_item_thread.changed takes a state, the PR, the branch, a summary of at most 2,000 characters and a stop code', () => {
+  test('HND-02: work_item_thread.changed takes a state, the PR, the branch, a summary of at most 4,000 characters and a stop code', () => {
     const base = { runId: 'run_1', threadId: 'thr_1', state: 'working', spentUsd: 0, at: '2026-12-02T12:00:00.000Z' }
     expect(runnerEventRejection(event('work_item_thread.changed', base))).toBeNull()
     expect(runnerEventRejection(event('work_item_thread.changed', { ...base, state: 'stopped', stopReason: 'cost_limit' }))).toBeNull()
     expect(runnerEventRejection(event('work_item_thread.changed', { ...base, state: 'sleeping' }))).toBe('invalid_data')
-    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, summary: 's'.repeat(2_001) }))).toBe('invalid_data')
+    expect(runnerEventRejection(event('work_item_thread.changed', { ...base, summary: 's'.repeat(4_001) }))).toBe('invalid_data')
     expect(runnerEventRejection(event('work_item_thread.changed', { ...base, stopReason: 'Stopped at its budget' }))).toBe('invalid_data')
     expect(runnerEventRejection(event('work_item_thread.changed', { ...base, spentUsd: -1 }))).toBe('invalid_data')
     expect(runnerEventRejection(event('work_item_thread.changed', { ...base, budgetUsd: 10 }))).toBeNull()

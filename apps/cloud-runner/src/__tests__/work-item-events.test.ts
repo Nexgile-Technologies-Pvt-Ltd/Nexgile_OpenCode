@@ -66,7 +66,7 @@ describe('workItemThreadEvent', () => {
   })
 
   it('one the schema would refuse is not sent, and the log names the thread and state only', () => {
-    for (const bad of [change({ state: 'exploded' }), change({ summary: 'x'.repeat(2_001) }), change({ spentUsd: -1 })]) {
+    for (const bad of [change({ state: 'exploded' }), change({ summary: 'x'.repeat(4_001) }), change({ spentUsd: -1 })]) {
       expect(workItemThreadEvent(bad, () => NOW)).toBeNull()
     }
     expect(lines).toHaveLength(3)

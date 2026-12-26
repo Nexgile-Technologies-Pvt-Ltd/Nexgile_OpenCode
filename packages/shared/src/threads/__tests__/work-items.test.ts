@@ -13,6 +13,7 @@ import {
   NO_PULL_REQUEST_RULE,
   threadCloudRunId,
   WORK_ITEM_BRIEF_MAX,
+  WORK_ITEM_ANSWER_MAX,
   WORK_ITEM_SYNC_TEXT_MAX,
   workItemDoneWhen,
   workItemPrBodyLine,
@@ -283,7 +284,7 @@ describe('workItemSyncFor (the status table, row by row)', () => {
       comment: 'The cloud run read the code and changed nothing.\n\n- `app.ts:3` has it\n- **Open:** the name',
     })
     expect(workItemSyncFor('working', { state: 'finished', summary: ' ', ...now }).comment).toBe('The cloud run read the code and changed nothing.\n\nIt gave no answer.')
-    expect(workItemSyncFor('working', { state: 'finished', summary: 'x'.repeat(5_000), ...now }).comment).toHaveLength(WORK_ITEM_SYNC_TEXT_MAX)
+    expect(workItemSyncFor('working', { state: 'finished', summary: 'x'.repeat(9_000), ...now }).comment).toHaveLength(WORK_ITEM_ANSWER_MAX)
     expect(workItemSyncFor('finished', { state: 'finished', summary: 'Said already', ...now })).toEqual({})
     expect(workItemSyncFor('working', { state: 'blocked', summary: 'The repository is empty.', ...now })).toEqual({ comment: 'The cloud run is blocked: The repository is empty.' })
     expect(workItemSyncFor('working', { state: 'blocked', ...now })).toEqual({ comment: 'The cloud run is blocked: no reason was given.' })
@@ -410,6 +411,16 @@ describe('workItemThreadChange (step 3: what the runner tells the platform)', ()
     expect(change.pr).toEqual({ url: 'https://github.com/acme/web/pull/7', number: 7, state: 'open' })
     expect(change.summary).not.toContain(key)
     expect(change.summary!.length).toBeLessThanOrEqual(WORK_ITEM_SYNC_TEXT_MAX)
+  })
+
+  it('the answer of a run that only reads arrives whole, also when it is longer than the agent was asked for', () => {
+    const answer = `${'- `src/a.ts:12` has it already.\n'.repeat(80)}**Open:** nobody says what happens to a traveller without an address.`
+    expect(answer.length).toBeGreaterThan(WORK_ITEM_SYNC_TEXT_MAX)
+    const thread = { ...base, mode: 'chat', sessionId: 's1', lastReport: { at: at.toISOString(), report: { outcome: 'finished', summary: answer } } }
+    const change = workItemThreadChange(thread as never, at)!
+    expect(change.summary).toBe(answer)
+    const comment = workItemSyncFor('working', { state: 'finished', summary: change.summary, readOnly: true }).comment!
+    expect(comment.endsWith('a traveller without an address.')).toBe(true)
   })
 
   it('the stop reason only while the thread is stopped', () => {

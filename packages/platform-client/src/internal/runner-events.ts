@@ -174,15 +174,15 @@ export const BrowserProjectFileChangedData = z.strictObject({
 /** A thread's state (`ThreadState` of `packages/shared/src/threads/state.ts`). */
 const ThreadStateName = z.enum(['working', 'queued', 'needs_you', 'finished', 'blocked', 'failed', 'stopped', 'resolved'])
 
-/** The most characters of a summary the event carries (HND-02's `WORK_ITEM_SYNC_TEXT_MAX`). */
-export const WORK_ITEM_EVENT_SUMMARY_MAX = 2_000
+/** The most characters of a summary the event carries (HND-02's `WORK_ITEM_ANSWER_MAX`: the answer of a run that only reads). */
+export const WORK_ITEM_EVENT_SUMMARY_MAX = 4_000
 
 /**
  * HND-02: a work item thread (Run in cloud) changed: its state, its pull request, its branch or why it stopped, at most
  * one every 2 seconds per thread (the latest wins). `runId` names the cloud run that started it; platform-api finds the
  * run by it and checks the run's workspace against the runner's token, never this event's. `summary` is the thread's
- * last report summary (model text, cut to 2,000 characters): platform-api masks secrets in it before an item stores it,
- * as the blocked reason or a comment. Never the task, the brief or messages.
+ * last report summary (model text, cut to 2,000 characters, the answer of a run that only reads to 4,000): platform-api
+ * masks secrets in it before an item stores it, as the blocked reason or a comment. Never the task, the brief or messages.
  */
 export const WorkItemThreadChangedData = z.strictObject({
   runId: z.string().min(1).max(200),
