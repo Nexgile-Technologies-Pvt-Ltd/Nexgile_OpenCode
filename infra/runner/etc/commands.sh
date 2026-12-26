@@ -36,3 +36,30 @@ if [ -n "${HTTPS_PROXY:-}" ] && [ "${JAVA_TOOL_OPTIONS#*proxyHost}" = "${JAVA_TO
   export JAVA_TOOL_OPTIONS
   unset nexgile_proxy
 fi
+# Two threads build with Gradle at the same time. Gradle asks the other one over the loopback network to give up its lock
+# on ~/.gradle, and here each command has a network of its own: the second build waited until the first one ended, and
+# failed after a minute. So a command that finds ~/.gradle in use takes another home beside it. It begins with the
+# libraries that are there already (links, since Gradle never changes a downloaded file; its index is copied).
+nexgile_build='(^|[[:space:];&|(/])gradlew?([[:space:];&|)]|$)'
+if [ -z "${GRADLE_USER_HOME:-}" ] && [ -w "$HOME/.gradle" ] && [[ "${BASH_EXECUTION_STRING:-}" =~ $nexgile_build ]]; then
+  for nexgile_dir in "$HOME/.gradle" "$HOME/.gradle"/beside/{1..9}; do
+    mkdir -p "$nexgile_dir/caches" || break
+    # What the command starts keeps this open too, so the home is in use until the last of it has ended
+    exec 9> "$nexgile_dir/.command" || break
+    # Two seconds for ~/.gradle itself: another command may only have asked for Gradle's version
+    if [ "$nexgile_dir" = "$HOME/.gradle" ]; then flock -w 2 9 && break; continue; fi
+    flock -n 9 || continue
+    export GRADLE_USER_HOME="$nexgile_dir"
+    for nexgile_part in wrapper gradle.properties init.gradle init.gradle.kts init.d; do
+      [ -e "$HOME/.gradle/$nexgile_part" ] && [ ! -e "$nexgile_dir/$nexgile_part" ] && ln -s "../../$nexgile_part" "$nexgile_dir/$nexgile_part"
+    done
+    if [ -d "$HOME/.gradle/caches/modules-2/files-2.1" ] && [ ! -e "$nexgile_dir/caches/modules-2" ]; then
+      mkdir "$nexgile_dir/caches/modules-2"
+      cp -al "$HOME/.gradle/caches/modules-2/files-2.1" "$nexgile_dir/caches/modules-2/"
+      cp -a "$HOME"/.gradle/caches/modules-2/metadata-* "$nexgile_dir/caches/modules-2/"
+    fi 2> /dev/null
+    break
+  done
+  unset nexgile_dir nexgile_part
+fi
+unset nexgile_build

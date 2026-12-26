@@ -123,7 +123,8 @@ and the like); a file of your own goes into the working folder, or into `/tmp` u
   Python, `uv python install 3.11` puts it in the workspace, and `uv venv --python 3.11` uses it.
 - **Java, .NET, Go, Rust, PHP, Ruby**: ask the agent to install the version your project needs. An owner or admin first
   allows the download hosts, a button for each language under Settings > Network access; a workspace gets them when it
-  next starts.
+  next starts. Two threads may build with Gradle at the same time: the second build gets a folder of its own beside
+  `~/.gradle`, which begins with the same downloaded libraries.
 - **A database for tests**: a workspace has no Docker, so Testcontainers and Docker Compose do not start in it, and tests that
   need them are skipped or fail. A database that starts as a normal program works, such as the library
   `io.zonky.test:embedded-postgres` for PostgreSQL in Java and Kotlin.

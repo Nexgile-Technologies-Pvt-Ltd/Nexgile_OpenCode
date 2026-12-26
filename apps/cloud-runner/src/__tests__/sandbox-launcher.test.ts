@@ -6,7 +6,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'bun:test'
 import { spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import { join } from 'node:path'
 import { SandboxUnavailableError, detectSandboxBackend } from '@nexgile/shared/sandbox'
@@ -103,6 +103,51 @@ describe('makeToolFolders', () => {
       rmSync(home, { recursive: true, force: true })
     }
   })
+
+  it.skipIf(process.platform !== 'linux')('gives a Gradle build beside another one a home of its own that begins with the same libraries (#1111)', async () => {
+    const home = mkdtempSync('/tmp/nx-gradle-')
+    const shared = join(home, '.gradle')
+    const beside = join(shared, 'beside', '1')
+    const run = (command: string, env: Record<string, string> = {}) =>
+      Bun.spawn(['bash', '-c', command], { stdout: 'pipe', stderr: 'pipe', env: { PATH: process.env.PATH!, HOME: home, BASH_ENV: join(import.meta.dir, '../../../../infra/runner/etc/commands.sh'), ...env } })
+    const says = async (command: string, env?: Record<string, string>) => {
+      const child = run(command, env)
+      return [(await new Response(child.stdout).text()).trim(), (await new Response(child.stderr).text()).trim()]
+    }
+    const homeOf = 'echo "${GRADLE_USER_HOME:-shared}"; true ./gradlew test'
+    try {
+      // no Gradle here yet: nothing is made
+      expect(await says(homeOf)).toEqual(['shared', ''])
+      expect(existsSync(shared)).toBe(false)
+      for (const folder of ['wrapper/dists', 'caches/modules-2/files-2.1/g', 'caches/modules-2/metadata-2.107']) mkdirSync(join(shared, folder), { recursive: true })
+      writeFileSync(join(shared, 'caches/modules-2/files-2.1/g/a.jar'), 'jar')
+      writeFileSync(join(shared, 'caches/modules-2/metadata-2.107/index.bin'), 'index')
+      writeFileSync(join(shared, 'gradle.properties'), 'token=1')
+      expect(await says(homeOf)).toEqual(['shared', ''])
+
+      // `exec`: the lock stays with the program that takes the place of the shell
+      const build = run('echo started; exec sleep 60 # ./gradlew build')
+      const reader = build.stdout.getReader()
+      await reader.read()
+      expect(await says(homeOf)).toEqual([beside, ''])
+      expect(readFileSync(join(beside, 'gradle.properties'), 'utf8')).toBe('token=1')
+      expect(existsSync(join(beside, 'wrapper/dists'))).toBe(true)
+      const inode = (path: string) => statSync(join(path, 'caches/modules-2/files-2.1/g/a.jar')).ino
+      expect(inode(beside)).toBe(inode(shared))
+      // its index is a copy, because Gradle writes into it
+      writeFileSync(join(beside, 'caches/modules-2/metadata-2.107/index.bin'), 'other')
+      expect(readFileSync(join(shared, 'caches/modules-2/metadata-2.107/index.bin'), 'utf8')).toBe('index')
+      // what only names a file of Gradle, and a home that somebody chose, stay as they are
+      expect((await says('echo "${GRADLE_USER_HOME:-shared}"; true build.gradle.kts'))[0]).toBe('shared')
+      expect((await says(homeOf, { GRADLE_USER_HOME: '/data/mine' }))[0]).toBe('/data/mine')
+
+      build.kill()
+      await build.exited
+      expect(await says(homeOf)).toEqual(['shared', ''])
+    } finally {
+      rmSync(home, { recursive: true, force: true })
+    }
+  }, 30_000)
 })
 
 describe('linkImagePythons', () => {
