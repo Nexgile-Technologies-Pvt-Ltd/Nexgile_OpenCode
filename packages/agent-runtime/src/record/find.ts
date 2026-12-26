@@ -5,6 +5,7 @@
  */
 import type { Json } from '../contracts/index.ts'
 import { CannotDecrypt, type RuntimeKeys } from './case-keys.ts'
+import { BadEvent } from './event-schemas.ts'
 import { type PersonText, textsIn } from './person-text.ts'
 import { PrivatePartLost } from './private-part.ts'
 import { openRow, readCaseKey } from './run-record.ts'
@@ -193,7 +194,8 @@ function add(seen: Seen, texts: readonly PersonText[], value: Json, place: Found
   return found
 }
 
-const isLost = (err: unknown): err is Error => err instanceof CannotDecrypt || err instanceof PrivatePartLost || (err instanceof StoreError && err.code === 'value_lost')
+/** Also an event that somebody changed in the database, so that it is no event any more: the check of the record names it. */
+const isLost = (err: unknown): err is Error => err instanceof CannotDecrypt || err instanceof PrivatePartLost || err instanceof BadEvent || (err instanceof StoreError && err.code === 'value_lost')
 const caseKeyOr = (read: () => Promise<Uint8Array | null>): Promise<Uint8Array | null | Error> =>
   read().catch((err: unknown) => {
     if (isLost(err)) return err

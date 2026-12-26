@@ -126,6 +126,19 @@ describe('the search for a person', () => {
     expect(more.filter(({ runId }) => runId === after.runId).map(({ what, message }) => [what, /changed/.test(message)])).toEqual([['event 1', true], [`a large value of run ${after.runId}`, true]])
   })
 
+  test('an event that somebody changed in the database, so that it is none any more, is named, and the search goes on', async () => {
+    const [changed, after] = [await w.newRun(), await w.newRun()]
+    await w.record.append(step(changed, 'read'))
+    for (const scope of [changed, after]) await output(scope, 'answer', 'Ada Example')
+    await w.sql`update run_events set details = details - 'kind' where run_id = ${changed.runId} and number = 1`
+    const { cases, notRead, runs } = await find(['Ada Example'])
+    const places = Object.fromEntries(cases.map((one) => [one.caseId, one.places]))
+    const found = (scope: RunScope, number: number) => [{ in: 'event' as const, runId: scope.runId, number, type: 'step.finished' }]
+    expect(places).toEqual({ [changed.caseId]: found(changed, 2), [after.caseId]: found(after, 1) })
+    expect(notRead).toEqual([{ areaId: 'finance', caseId: changed.caseId, runId: changed.runId, what: 'event 1', message: expect.stringContaining('does not have its form: kind') as unknown as string }])
+    expect(runs).toBe(2)
+  })
+
   test('says it when the settings lack a key: then nothing of such a case can be read', async () => {
     const scope = await w.newRun()
     await output(scope, 'read', 'Ada Example')
