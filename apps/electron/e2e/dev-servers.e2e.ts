@@ -108,7 +108,7 @@ test('KR-45: the agent runs a dev server in a named terminal, reuses it, and bot
   await expect(panel).toHaveAttribute('data-terminal-state', 'exited')
   await expect(panel.locator('.xterm-rows')).toContainText('press Enter to run it again')
   const afterStop = await ask(window, 'List the dev servers', /Dev servers in this session/)
-  expect(afterStop).toContain(`${terminalId}: "${NAME}" · exited`)
+  expect(afterStop).toContain(`${terminalId}: "${NAME}" · stopped`)
 
   // "Run again" starts the same command in the same tab; the agent stops it
   await panel.getByRole('button', { name: 'Run again' }).click()

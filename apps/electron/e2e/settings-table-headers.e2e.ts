@@ -109,18 +109,22 @@ test('settings tables keep the header above the scrolling rows, the scrollbar st
   expectAligned(await scrollAndRead(toolIcons, 0), 'Tool Icons after sorting')
   await closeSettings(window)
 
-  // Permissions → Global permissions → Global Plan-mode rules: wider than its card, with a fullscreen button
+  // Permissions → Global permissions → Global Plan-mode rules, with a fullscreen button
   await openSettingsPage(window, 'Permissions')
   await window.getByRole('tab', { name: 'Global permissions', exact: true }).click()
   const rules = section(window, 'Global Plan-mode rules')
   await expect(rules.getByRole('table').getByRole('row').nth(1)).toBeVisible()
   const rulesAtRest = await scrollAndRead(rules, 0)
   expectHeaderAboveScrollingRows(rulesAtRest, await scrollAndRead(rules, 200), 'Global Plan-mode rules')
-  // Sideways: the header follows the rows
+  // Long comments break into two lines, so the rules fit their card. Rows wider than the card are scrolled sideways, and
+  // the header follows them
+  expect((await scrollAndRead(rules, 200, 120)).bodyScrollLeft, 'the rules table fits its card').toBe(0)
+  await rules.locator('table').evaluateAll(tables => { for (const table of tables) table.style.minWidth = '1600px' })
   const sideways = await scrollAndRead(rules, 200, 120)
   expect(sideways.bodyScrollLeft, 'the rules table scrolls sideways').toBeGreaterThan(0)
   expect(sideways.headerScrollLeft, 'the header scrolled with it').toBe(sideways.bodyScrollLeft)
   expectAligned(sideways, 'Global Plan-mode rules scrolled sideways')
+  await rules.locator('table').evaluateAll(tables => { for (const table of tables) table.style.minWidth = '' })
   await scrollAndRead(rules, 200, 0)
   // The fullscreen button: in the header row, at its right end
   const fullscreen = rules.getByRole('button', { name: 'View Fullscreen' })

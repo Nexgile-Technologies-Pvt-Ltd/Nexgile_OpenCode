@@ -253,7 +253,7 @@ test('the project chat runs its own / commands, and threads keep their mode', as
   await closeWithEscape(window, rename)
 
   await run(window, '/context')
-  await expect(toast(window, "Coordinator's context")).toContainText('the coordinator has not answered')
+  await expect(toast(window, "Coordinator's context")).toContainText('the coordinator starts afresh with its next answer')
   await shot(window, '09-context')
 
   await run(window, '/feedback')

@@ -87,6 +87,8 @@ test('MCP-12: an MCP server is a server on every MCP surface; an API source stay
   await expect(window.getByRole('menuitem', { name: 'Delete Source' })).toHaveCount(0)
   if (SCREENSHOTS) await window.screenshot({ path: join(SCREENSHOTS, 'mcp12-delete-server.png') })
   await window.getByRole('menuitem', { name: 'Delete server' }).click()
+  const sure = window.getByRole('dialog', { name: 'Delete Notes server?' })
+  await sure.getByRole('button', { name: 'Delete', exact: true }).click()
   await expect(window.getByText('Deleted server: Notes server')).toBeVisible()
 
   expect(pageErrors).toEqual([])

@@ -66,7 +66,8 @@ test('runs a bundled workflow recipe from /workflow-run and drives it in the Wor
 
   // KR-125: the run shows in the Workflows view with its step tree.
   await openWorkflows(window)
-  const runRow = window.getByRole('button', { name: new RegExp(`^Run .+ of ${RECIPE_TITLE}$`) })
+  // A run is listed by its state and when it started
+  const runRow = window.getByRole('button', { name: new RegExp(`^${RECIPE_TITLE} Running \\d+:\\d\\d`) })
   await expect(runRow).toHaveCount(1)
   await runRow.click()
   const detail = window.getByRole('region', { name: 'Run steps' })

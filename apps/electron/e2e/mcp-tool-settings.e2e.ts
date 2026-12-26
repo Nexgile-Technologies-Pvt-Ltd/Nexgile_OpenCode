@@ -205,7 +205,7 @@ test('MCP-09: Always loads MCP tools by search, a script calls two tools in one 
   await sendPrompt(window, 'then SCRIPT_WRITE')
   const prompt = window.getByText('Permission required').filter({ visible: true }).first()
   await expect(prompt).toBeVisible({ timeout: 60_000 })
-  await expect(window.getByText('Tool: mcp__issues__create_issue', { exact: false }).filter({ visible: true }).first()).toBeVisible()
+  await expect(window.getByText('Tool: create_issue (issues)', { exact: false }).filter({ visible: true }).first()).toBeVisible()
   await window.getByRole('button', { name: 'No', exact: true }).filter({ visible: true }).first().click()
   await expect.poll(() => piResults('SCRIPT_WRITE'), { timeout: 60_000 }).toContain('mcp__issues__create_issue refused')
   expect(piResults('SCRIPT_WRITE')).not.toContain('"id":99')

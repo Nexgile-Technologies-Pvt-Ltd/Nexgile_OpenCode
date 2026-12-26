@@ -172,7 +172,7 @@ test('reviews a thread\'s changes, applies them to the folder, and moves a chat 
   await window.getByTestId('review-comment-box').getByRole('textbox').fill('Spell it out: "Alpha".')
   await screenshot(window, 'thr11-2-comment')
   await window.getByTestId('review-comment-send').click()
-  await expect.poll(() => llm.requests.some(r => JSON.stringify(r.body).includes('app.txt:1\\n> A\\nSpell it out')), { timeout: 30_000 }).toBe(true)
+  await expect.poll(() => llm.requests.some(r => JSON.stringify(r.body).includes('app.txt:1\\n> A\\n\\nSpell it out')), { timeout: 30_000 }).toBe(true)
   await expect.poll(() => threadRunning(window, projectSlug), { timeout: 60_000 }).toEqual([false])
 
   // ── Apply to my folder ──

@@ -174,10 +174,15 @@ test('quitting the app mid-thread and reopening resumes the thread; Pause in the
   await expect(window.getByTestId('thread-pane-resume-project')).toBeVisible()
   await screenshot(window, 'thr23-3-paused-from-the-pane')
   await window.getByTestId('thread-pane-resume-project').click()
-  await pane.getByTestId('thread-pane-more').click()
-  await expect(window.getByTestId('thread-pane-pause-project')).toBeVisible()
+  // The menu opened before the pane knows of the resuming can close under the pointer: opened again then
+  await expect(async () => {
+    if (!await window.getByTestId('thread-pane-pause-project').isVisible()) await pane.getByTestId('thread-pane-more').click()
+    await expect(window.getByTestId('thread-pane-pause-project')).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
   await window.keyboard.press('Escape')
-  // The coordinator read, at its next turn, that the thread stopped when the app closed.
+  // The coordinator is not woken for it: with the person's next message it reads that the thread stopped when the app closed.
+  expect(coordinatorWakes.length).toBe(wakesBefore)
+  await send(window, 'How is it going?')
   await expect.poll(() => coordinatorWakes.slice(wakesBefore).join('\n'), { timeout: 60_000 }).toContain('Stopped when Nexgile Code stopped, before reporting: "Long job"')
 
   // The thread's own Resume carries it on.

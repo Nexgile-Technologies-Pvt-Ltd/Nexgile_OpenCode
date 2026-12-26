@@ -125,10 +125,12 @@ test('project chat: spaces are not sent, a very long message is, and Threads off
   await expect(input).toHaveValue('')
   await expect(users).toHaveCount(1)
   await expect(window.locator('[data-chat-kind="coordinator"]')).toContainText('Read it.', { timeout: 60_000 })
-  // The coordinator's wake carries the message cut to a bounded size, with a note of what was left out.
+  // The coordinator's wake carries the message cut to a bounded size, and names the file that has all of it.
   const wake = coordinatorWakes().map(r => lastUserText(r.body)).find(text => text.includes('Please read this.'))
   expect(wake).toBeTruthy()
-  expect(wake!).toMatch(/\[\d+ more characters not shown\]/)
+  const file = /\[\d+ more characters not shown; the whole message is in the file (.+?): read it there before you act on it\]/.exec(wake!)?.[1]
+  expect(file).toBeTruthy()
+  expect(readFileSync(file!, 'utf-8')).toContain(long)
   expect(wake!.length).toBeLessThan(long.length)
   await input.fill('still typing')
   await expect(input).toHaveValue('still typing')

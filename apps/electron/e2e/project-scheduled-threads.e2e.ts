@@ -146,7 +146,7 @@ test('a scheduled task made in the project chat runs as threads: Run now and a w
   await screenshot(window, 'thr20-1-chat')
 
   await openProjectPanel(window, 'schedules')
-  await expect(window.getByText("Each run starts a new thread in this workstream, titled with the task's name and the run's date.")).toBeVisible()
+  await expect(window.getByText("Each run starts a new thread in this workstream, titled with the task's name and the run's date, unless the task continues one thread.")).toBeVisible()
   const row = window.getByRole('list', { name: 'Scheduled tasks' }).getByRole('listitem').filter({ hasText: TASK }).first()
   await expect(row.getByText(/Every weekday at 09:00/)).toBeVisible()
   const nextRun = row.getByText(/Next run:/)
@@ -203,7 +203,7 @@ test('a scheduled task made in the project chat runs as threads: Run now and a w
   await expect(pane).toBeVisible()
   await window.getByTestId('thread-pane-more').click()
   await window.getByTestId('thread-pane-copy-wake-link').click()
-  await expect(window.getByText('Wake link copied')).toBeVisible()
+  await expect(window.getByText('Wake link copied').last()).toBeVisible()
   const threadLink = await app.evaluate(({ clipboard }) => clipboard.readText())
   expect(threadLink).toMatch(/^nexgilecode:\/\/threads\/wake\?workspace=.+&project=.+&thread=.+&token=.+$/)
   await openLink(app, `${threadLink}&text=${encodeURIComponent('Thread ping 7')}`)

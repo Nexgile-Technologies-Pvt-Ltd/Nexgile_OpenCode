@@ -102,7 +102,7 @@ test('#codebase adds relevant code from the local index of the session folder, a
   const firstText = lastUserText(streamed('applyDiscountCode')!.body)
   expect(firstText).toContain('#codebase how is a discount code applied to the cart?')
   expect(firstText).toMatch(/<context provider="codebase" path="[^"]*shop" language="markdown">/)
-  expect(firstText).toContain('### src/cart/discount.ts:1-7 (Cart, applyDiscountCode)')
+  expect(firstText).toContain('### src/cart/discount.ts:1-7 (line 1: Cart, line 4: applyDiscountCode)')
   expect(firstText).toContain("const rate = code === 'WELCOME10' ? 0.1 : 0")
   expect(firstText).not.toContain('IGNORED_BUILD_OUTPUT')
   expect(firstText).not.toContain('formatUserName')

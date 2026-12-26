@@ -8,7 +8,7 @@
  */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { completeOnboardingWithFakeLlm, sendPrompt, transcriptMessage } from './support/setup'
@@ -37,11 +37,14 @@ const sessions = (window: Page) => window.evaluate(async () => {
   return (await api.getSessions()).map(s => ({ id: s.id, llmConnection: s.llmConnection, model: s.model, thinkingLevel: s.thinkingLevel, permissionMode: s.permissionMode, projectId: s.projectId }))
 })
 
+/** The button of a menu: its name says the menu and what is chosen ("Model: Deep small"). */
+const menuButton = (block: Locator, menu: string): Locator => block.getByRole('button', { name: new RegExp(`^${menu}: `) })
+
 /** Picks an option of one of the New sessions menus (a pop-over above the project's Settings pop-up). */
 async function choose(window: Page, menu: string, option: string): Promise<void> {
   const block = window.getByTestId('project-session-defaults')
   const picker = window.getByRole('dialog').and(window.locator(':not([data-testid="project-settings-dialog"])'))
-  await block.getByRole('button', { name: menu, exact: true }).click()
+  await menuButton(block, menu).click()
   await picker.getByRole('button', { name: option, exact: true }).click()
   await expect(picker).toHaveCount(0)
 }
@@ -72,17 +75,17 @@ test('"New session in {project}" starts with the project\'s defaults; changing t
   const block = window.getByTestId('project-session-defaults')
   await expect(block).toBeVisible()
   await expect(block).toContainText('New sessions')
-  await expect(block.getByRole('button', { name: 'AI connection', exact: true })).toContainText('The workspace default')
-  await expect(block.getByRole('button', { name: 'Model', exact: true })).toBeDisabled()
+  await expect(menuButton(block, 'AI connection')).toContainText('The workspace default')
+  await expect(menuButton(block, 'Model')).toBeDisabled()
 
   await choose(window, 'AI connection', 'Deep thinker')
-  await expect(block.getByRole('button', { name: 'Model', exact: true })).toBeEnabled()
-  await expect(block.getByRole('button', { name: 'Model', exact: true })).toContainText('The connection\'s default model')
+  await expect(menuButton(block, 'Model')).toBeEnabled()
+  await expect(menuButton(block, 'Model')).toContainText('The connection\'s default model')
   await choose(window, 'Model', 'Deep small')
   await choose(window, 'Thinking level', 'High')
   await choose(window, 'Permissions', 'Plan')
-  await expect(block.getByRole('button', { name: 'Model', exact: true })).toContainText('Deep small')
-  await expect(block.getByRole('button', { name: 'Permissions', exact: true })).toContainText('Plan')
+  await expect(menuButton(block, 'Model')).toContainText('Deep small')
+  await expect(menuButton(block, 'Permissions')).toContainText('Plan')
   await block.scrollIntoViewIfNeeded()
   await screenshot(window, 'prj09-1-settings')
 
@@ -120,7 +123,7 @@ test('"New session in {project}" starts with the project\'s defaults; changing t
   await choose(window, 'AI connection', 'The workspace default')
   await choose(window, 'Thinking level', 'Low')
   await choose(window, 'Permissions', 'Bypass permissions')
-  await expect(block.getByRole('button', { name: 'Model', exact: true })).toBeDisabled()
+  await expect(menuButton(block, 'Model')).toBeDisabled()
   await screenshot(window, 'prj09-4-settings-changed')
 
   await closeProjectSettings(window)

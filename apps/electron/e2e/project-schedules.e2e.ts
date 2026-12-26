@@ -68,9 +68,8 @@ test('creates a schedule on a project page, runs it on its cron in that project,
   const dialog = window.getByRole('dialog')
   await dialog.getByPlaceholder('Summarize what changed', { exact: false }).fill(PROMPT)
   await dialog.getByPlaceholder('* * * * *', { exact: true }).fill('61 9 * * *')
-  await dialog.getByRole('button', { name: 'Create task' }).click()
-  await expect(window.getByText("Couldn't create the scheduled task")).toBeVisible()
-  await expect(dialog).toBeVisible()
+  await expect(dialog.getByText('Minute cannot be "61". It takes 0 to 59', { exact: false })).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Create task' })).toBeDisabled()
 
   // An every-minute schedule is created and listed on the project.
   await dialog.getByPlaceholder('Weekly status report').fill(TASK)

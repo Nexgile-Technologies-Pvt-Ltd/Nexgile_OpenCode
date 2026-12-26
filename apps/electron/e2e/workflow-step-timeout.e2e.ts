@@ -70,7 +70,8 @@ test('a step past its timeout is stopped and fails with the reason', async ({ la
   await expect(window.getByText(/Started workflow "Timeout check"/)).toBeVisible({ timeout: 30_000 })
 
   await openWorkflows(window)
-  await window.getByRole('button', { name: /^Run .+ of Timeout check$/ }).click()
+  // A run is listed by its state and when it started
+  await window.getByRole('button', { name: /^Timeout check (Running|Failed) \d+:\d\d/ }).click()
   const steps = window.getByRole('region', { name: 'Run steps' }).getByRole('list', { name: 'Steps' })
   await expect(steps.getByRole('listitem', { name: 'Step Slow step: failed' })).toBeVisible({ timeout: 30_000 })
   await expect(steps.getByText("timed out: still running after 3 s (the step's timeout), so its turn was stopped")).toBeVisible()

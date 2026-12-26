@@ -129,6 +129,10 @@ test('Enable hooks stops every hook, and Create project hooks, Review and Revoke
   const projectFile = join(project, '.nexgile', 'hooks.json')
   await expect.poll(() => existsSync(projectFile)).toBe(true)
   expect(readFileSync(projectFile, 'utf-8')).toContain('"event": "TaskStart"')
+  // the settings make room for the file, which opens in the editor
+  await expect(window.getByRole('tab', { name: 'hooks.json' })).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  await openSettingsPage(window, 'Hooks')
   const banner = dialog.getByTestId('hooks-trust-banner')
   await expect(banner).toHaveAttribute('data-trust-state', 'untrusted', { timeout: 30_000 })
   await expect(banner).toContainText('They will not run until you review them.')

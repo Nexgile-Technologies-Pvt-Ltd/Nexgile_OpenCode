@@ -149,8 +149,8 @@ test('Codex rate limits for a ChatGPT sign-in, and the OpenRouter and Requesty b
 
   if (process.env.PRV06_SCREENSHOTS) await settings.screenshot({ path: `${process.env.PRV06_SCREENSHOTS}/provider-usage.png` })
 
-  // The custom endpoint profile shows none
-  await expect(settings.locator('[data-layout="settings-row"]').filter({ hasText: '127.0.0.1' })).toHaveCount(3)
+  // The custom endpoint profile shows none (its name stands in the row of the default connection too, which has no menu)
+  await expect(settings.locator('[data-layout="settings-row"]').filter({ hasText: '127.0.0.1' }).filter({ has: window.getByRole('button', { name: 'More', exact: true }) })).toHaveCount(3)
   expect(await settings.getByTestId(/^provider-usage-/).count()).toBe(3)
   await expect(settings.getByTestId('provider-usage-pi-api-key')).toHaveCount(0)
 

@@ -90,7 +90,7 @@ test('KR-36: accept and reject agent edits per hunk, per file and for the whole 
   expect(read(created)).toBe('hello\nworld\n')
 
   await window.getByRole('button', { name: /^See all/ }).first().click()
-  await expect(window.getByText('Review changes in 2 files')).toBeVisible()
+  await expect(window.getByTitle('Review changes in 2 files')).toBeVisible()
   await expect(window.getByText('3 changes to review')).toBeVisible()
 
   const nativeWindow = await app.browserWindow(window)
@@ -109,7 +109,7 @@ test('KR-36: accept and reject agent edits per hunk, per file and for the whole 
       window.getByRole('button', { name: 'Reject all changes', exact: true })]) {
       await control.click({ trial: true })
     }
-    const title = window.getByText('Review changes in 2 files', { exact: true })
+    const title = window.getByTitle('Review changes in 2 files')
     await expect.poll(() => title.evaluate(el => {
       const rect = el.getBoundingClientRect()
       const target = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
@@ -181,7 +181,7 @@ test('KR-36: accept and reject agent edits per hunk, per file and for the whole 
   expect([read(a), read(b)]).toEqual(['ALPHA\n', 'BRAVO\n'])
 
   await window.getByRole('button', { name: /^See all/ }).last().click()
-  await expect(window.getByText('Review changes in 2 files')).toBeVisible()
+  await expect(window.getByTitle('Review changes in 2 files')).toBeVisible()
   await window.getByRole('button', { name: 'Reject all changes in a.txt' }).click()
   await expect(window.getByText('1 change to review')).toBeVisible()
   expect(read(a)).toBe('alpha\n')

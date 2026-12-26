@@ -120,7 +120,8 @@ test('browser tabs shrink from titles to icons without scrolling and close insid
   const tabs = strip.getByRole('tab')
   await expect(tabs).toHaveCount(1)
   await expect(tabs.first().getByText('New tab', { exact: true })).toBeVisible()
-  for (let count = 2; count <= 6; count++) {
+  // In a narrow panel the tabs have a row of their own, about 400 px wide: a tab of eight is under the 56 px of a title
+  for (let count = 2; count <= 8; count++) {
     await window.getByRole('button', { name: 'New tab', exact: true }).click()
     await expect(tabs).toHaveCount(count)
   }
@@ -150,7 +151,7 @@ test('browser tabs shrink from titles to icons without scrolling and close insid
   // the click (CI run 48431981712), so the click's hit test found the tab's icon where Close shows and waited 30 s
   await middle.locator('xpath=..').hover()
   await closeMiddle.click()
-  await expect(tabs).toHaveCount(5)
+  await expect(tabs).toHaveCount(7)
   expect(await closedTab!.evaluate(el => el.isConnected)).toBe(false)
   await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true')
 
@@ -158,7 +159,7 @@ test('browser tabs shrink from titles to icons without scrolling and close insid
   await tabs.last().click()
   await expect(tabs.last()).toHaveAttribute('aria-keyshortcuts', 'Delete')
   await tabs.last().press('Delete')
-  await expect(tabs).toHaveCount(4)
+  await expect(tabs).toHaveCount(6)
   await expect(tabs.last()).toHaveAttribute('aria-selected', 'true')
   await expect(tabs.last()).toBeFocused()
   await window.locator('[data-browser-tab-row]').getByRole('button', { name: 'Expand', exact: true }).click()

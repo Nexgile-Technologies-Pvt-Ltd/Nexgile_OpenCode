@@ -133,7 +133,7 @@ test('project chat and threads: an empty turn says so with Retry; a thread tries
   // Project chat: the coordinator's empty turn could not answer, with Retry
   await send(window, 'What does this project do?')
   const failed = window.locator('[data-chat-kind="coordinator-failed"]')
-  await expect(failed).toContainText('The coordinator could not answer: the turn failed', { timeout: 60_000 })
+  await expect(failed).toContainText('The coordinator could not answer: No reply from the model: The model ended its turn without a reply or a step.', { timeout: 60_000 })
   await screenshot(window, 'project-chat-empty')
   await window.getByTestId('coordinator-retry').click()
   await expect(window.locator('[data-chat-kind="coordinator"]')).toContainText('A small shop.', { timeout: 60_000 })

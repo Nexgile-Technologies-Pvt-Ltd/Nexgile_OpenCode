@@ -718,7 +718,7 @@ test('voice input: press and hold the mic to record, let go to transcribe; a cli
   expect(pageErrors).toEqual([])
 })
 
-test('voice input says why when the connection has no speech-to-text endpoint', async ({ launch }) => {
+test('voice input goes to the model on this computer when the connection has no speech-to-text endpoint, and says why that one cannot', async ({ launch }) => {
   // No `transcription`: the server answers 404, as a chat-only endpoint does
   llm = await startFakeLlmServer({ reply: 'ok', model: 'fake-model' })
   const dir = mkdtempSync(join(tmpdir(), 'voice-e2e-'))
@@ -727,13 +727,26 @@ test('voice input says why when the connection has no speech-to-text endpoint', 
   const running = await launch({ args: fakeMicrophoneArgs(wav) })
   const { window } = running
   await completeOnboardingWithFakeLlm(window, llm)
+  // The model of this computer cannot be downloaded: no network
+  let asked = 0
+  await window.route(/^https:\/\/([^/]+\.)?(huggingface\.co|hf\.co)\//, route => { asked++; return route.abort('internetdisconnected') })
   await composerInput(window).click()
 
-  await window.getByRole('button', { name: 'Dictate' }).click()
-  await expect(window.getByTestId('voice-elapsed')).toHaveText('0:01', { timeout: 10_000 })
-  await window.keyboard.press('Enter')
-  await expect(window.getByText(/has no speech-to-text endpoint \(404\)/)).toBeVisible({ timeout: 30_000 })
-  if (SHOTS) await window.screenshot({ path: join(SHOTS, '08-no-endpoint-error.png') })
+  const transcriptions = () => llm.requests.filter(r => r.url.endsWith('/audio/transcriptions')).length
+  const dictate = async () => {
+    await window.getByRole('button', { name: 'Dictate' }).click()
+    await expect(window.getByTestId('voice-elapsed')).toHaveText('0:01', { timeout: 10_000 })
+    await window.keyboard.press('Enter')
+    await expect(window.getByText(/The speech model could not be downloaded/).first()).toBeVisible({ timeout: 60_000 })
+    await expect(window.getByRole('button', { name: 'Dictate' })).toBeVisible()
+  }
+  await dictate()
+  if (SHOTS) await window.screenshot({ path: join(SHOTS, '08-no-model-error.png') })
+  expect(asked).toBeGreaterThan(0)
+  expect(transcriptions()).toBe(1)
+  // The connection is not asked again so soon
+  await dictate()
+  expect(transcriptions()).toBe(1)
   // The box is left as it was
   await expect(composerInput(window)).toHaveText('')
   expect(running.pageErrors).toEqual([])

@@ -131,8 +131,9 @@ test('"Try this three ways" shows the attempts card first; side by side shows ea
   await expect(card.locator('[data-attempt-index]')).toHaveCount(3)
   await expect(card.locator('[data-attempt-index="3"]')).toContainText('Attempt 3')
   await expect(card.locator('[data-attempt-index="3"]')).toContainText('high effort')
-  await expect(card.getByTestId('attempt-cost').first()).toHaveText(/^(about \$\d+\.\d\d|cost not known)$/)
-  await expect(card.getByTestId('attempts-basis')).toContainText('Estimated')
+  // The fake model has no price, so nothing is estimated and nothing says what an estimate rests on
+  await expect(card.getByTestId('attempt-cost')).toHaveText(['cost not known', 'cost not known', 'cost not known'])
+  await expect(card.getByTestId('attempts-basis')).toHaveText('')
   await expect(card.getByTestId('attempts-start')).toHaveText('Start 3 attempts')
   await expect(window.locator('[data-chat-kind="coordinator"]').last()).toContainText('Three attempts are ready')
   await expect(window.locator('[data-chat-kind="thread-card"]')).toHaveCount(0)
