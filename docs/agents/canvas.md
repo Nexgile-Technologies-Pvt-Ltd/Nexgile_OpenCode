@@ -47,7 +47,8 @@ changes the lines that it is about, and comments, the order and fields that this
 - **A new step** comes with the "+" at its place, or with **Add a step**. In a picture below 60% there is no room for the "+".
 - **Move up, Move down, Move to…, Copy, Delete** are at the top of the form. A step that would use a result before it is there does not move,
   and the page names what it uses. Whoever deletes something that others use sees who, and is asked.
-- **A step can be pulled** to another place too, with the mouse, or with a finger after a long press; a finger that moves at once scrolls.
+- **A step can be pulled** to another place too, with the mouse, or with a finger after a long press; a finger that moves at once scrolls,
+  and so does one that is put down while the picture still rolls.
   While a step is held there is a line at each place that takes it, also in another branch and in an empty one, and at the edge the view
   scrolls. A place that would not take the step has no line, and says why when the step is held over it. Letting go there, letting go beside
   the picture and Esc change nothing. It is the same change as **Move to…**, which does it with the keyboard and with a screen reader. When

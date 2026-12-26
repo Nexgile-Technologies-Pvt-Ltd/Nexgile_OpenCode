@@ -8,7 +8,7 @@ import { expect, test } from '../support/fixtures.ts'
 import { STAGING_DIR } from '../support/people.ts'
 import { platformClient } from '../support/platform.ts'
 import { en } from '../support/session-checks.ts'
-import { steady } from '../support/waits.ts'
+import { holds, steady } from '../support/waits.ts'
 import { colleagueSaves } from './support/code.ts'
 import { example, makeProject, projectPath, workflow } from './support/projects.ts'
 import { leaveStudio, openStudio, type StudioOrg } from './support/studio.ts'
@@ -242,6 +242,62 @@ test('with a finger: a long press holds the step, and a finger that moves at onc
   await expect.poll(() => steps(hand)).toEqual(['invoice', 'read-letter', ...ORDER.slice(2)])
   await isSaved(hand)
   await expect(hand.locator('[data-step-form]')).toHaveCount(0)
+  await phone.close()
+})
+
+test('with a finger: a press on a list that still rolls takes no step in the hand, and the next one on a list that stands still does', async ({ page, org, browser, browserName }) => {
+  test.skip(browserName !== 'chromium', 'only Chromium takes a finger from a test that scrolls the page by itself')
+  const project = await makeProject(page.request, org, 'Many', [workflow('many', 'Many', { steps: Array.from({ length: 60 }, (_, n) => ({ id: `s${n}`, title: `Wait ${n}`, kind: 'wait', for: '1h' })) })])
+  const phone = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true, baseURL: test.info().project.use.baseURL! })
+  const hand = await phone.newPage()
+  await hand.goto(projectPath(org, project, { workflow: 'many' }))
+  await expect(step(hand, 's0')).toBeVisible()
+  // What the last touch met, and whether the browser would let the page keep it
+  await hand.evaluate(() => {
+    window.addEventListener('touchstart', (event) => {
+      const met = (event.target as Element).closest('[data-step]') ? 'step' : 'no step'
+      document.documentElement.dataset.lastTouch = `${met}, ${event.cancelable ? 'may keep' : 'may not keep'}`
+    }, { capture: true, passive: false })
+  })
+  const lastTouch = () => hand.evaluate(() => document.documentElement.dataset.lastTouch)
+  const touch = await phone.newCDPSession(hand)
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: { x: number; y: number }) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: at ? [at] : [] })
+  const top = () => step(hand, 's0').evaluate(card => card.getBoundingClientRect().top)
+  /** The middle of a step that is in the middle of the window. */
+  const near = () => hand.evaluate(() => {
+    const at = innerHeight / 2
+    const boxes = [...document.querySelectorAll('[data-step]')].map(card => card.getBoundingClientRect())
+    const { left, width, top: from, height } = boxes.sort((a, b) => Math.abs(a.top + a.height / 2 - at) - Math.abs(b.top + b.height / 2 - at))[0]!
+    return { x: left + width / 2, y: from + height / 2 }
+  })
+
+  await step(hand, 's3').scrollIntoViewIfNeeded()
+  // The push, and the next touch while the list rolls on. Three times, because now and then the browser takes the finger away before it is held
+  for (let time = 1; time <= 3; time++) {
+    await expect(async () => {
+      const start = await near()
+      await send('touchStart', start)
+      for (let by = 15; by <= 180; by += 15) await send('touchMove', { x: start.x, y: start.y - by })
+      await send('touchEnd')
+      await send('touchStart', await near())
+      const caught = await lastTouch()
+      if (caught !== 'step, may not keep') await send('touchEnd')
+      expect(caught).toBe('step, may not keep')
+    }).toPass({ timeout: 15_000 })
+    await holds(() => held(hand).count(), 0, 800, 'the steps in the hand')
+    await send('touchEnd')
+  }
+  await steady(top, 200)
+
+  const from = await near()
+  await send('touchStart', from)
+  expect(await lastTouch()).toBe('step, may keep')
+  await expect(held(hand)).toBeVisible()
+  for (let by = 5; by <= 60; by += 5) await send('touchMove', { x: from.x, y: from.y + by })
+  await holds(() => held(hand).count(), 1, 300, 'the steps in the hand')
+  await hand.keyboard.press('Escape')
+  await expect(held(hand)).toHaveCount(0)
+  await send('touchEnd')
   await phone.close()
 })
 
