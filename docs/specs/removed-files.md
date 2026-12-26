@@ -44,7 +44,7 @@ are deleted right away.
 - Copies that a removed connection left behind, and the files of [a script](knowledge-sources.md), have no such rule. A script
   deletes a file itself (`DELETE …/files?externalId=`).
 - A file that proves something in [a document's history](past-versions.md#the-proof-stays) goes as well. The entry stays, says
-  "The file was removed", and keeps its day and its names.
+  "The passage was removed on" and the day, and keeps its own day and its names.
 
 ## Delete for legal reasons
 
@@ -76,8 +76,8 @@ With the rule and with a legal deletion the same goes, in the database and in th
   pictures and what was found of personal data. Search, agents and other programs find nothing of it from the first moment;
 - the name of the file, its folder, its address and the names of its people;
 - **the words that were quoted from it**, with the headings above them: in the sources of requirements, in the two sides of an
-  open point and in the history entries of documents. The source, the point and the entry stay and say "This passage was
-  removed", so everybody sees that a requirement once rested on a file. Older versions of a document show it so too.
+  open point and in the history entries of documents. The source, the point and the entry stay and say "The passage was
+  removed on" and the day, so everybody sees that a requirement once rested on a file. Older versions of a document show it so too.
 
 ## What stays, and how to find it
 

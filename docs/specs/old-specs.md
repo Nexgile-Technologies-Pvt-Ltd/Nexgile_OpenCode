@@ -80,7 +80,8 @@ name it as such ([knowledge.md](knowledge.md)).
 
 - One comparison of a folder or source in a project, and 50 comparisons in a project.
 - 1,000 files in one comparison. The page says how many did not fit: compare their folders by themselves.
-- What it may cost: 1 to 10,000 US dollars. A run that has begun ends, so it can be a little more.
+- What it may cost: 1 to 10,000 US dollars. A run that has begun ends, so it can be a little more. A run whose machine went away
+  before it said what it cost counts with all that it was allowed to use, so the page can show more than the runs did cost.
 - 60 differences and 60 statements that no document has, of one file in one run. A file that has as many says that there may be more.
 - A file is tried three times before it counts as not compared.
 
