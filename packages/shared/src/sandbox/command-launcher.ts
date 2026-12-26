@@ -64,7 +64,14 @@ export interface LaunchPlan {
 }
 
 /** Turns a request into what to spawn. It throws when the command must not run (no sandbox where one is required). */
-export type CommandLauncher = (req: LaunchRequest) => Promise<LaunchPlan>
+export interface CommandLauncher {
+  (request: LaunchRequest): Promise<LaunchPlan>
+  /**
+   * Removes the sandbox of a chat's commands of one purpose, with its /tmp, once nothing runs in it. The next such
+   * command gets a new one.
+   */
+  release?(of: Pick<LaunchRequest, 'purpose' | 'sessionId' | 'interactive'>): void
+}
 
 let current: CommandLauncher | null = null
 

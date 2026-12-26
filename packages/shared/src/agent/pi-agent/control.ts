@@ -290,6 +290,9 @@ export async function leaveFormerFolder(this: PiAgent): Promise<void> {
   await this.killSubprocessGracefully();
 }
 
+/** So long a process that was told to end may take before it is killed. */
+const KILL_AFTER_MS = 5_000;
+
 export function killSubprocess(this: PiAgent): void {
   this.cancelPendingCompactions();
   this.rejectAllPendingEphemeral(new Error('Pi subprocess stopped'));
@@ -306,7 +309,11 @@ export function killSubprocess(this: PiAgent): void {
     } catch {
       // stdin may already be closed
     }
-    this.subprocess.kill('SIGTERM');
+    const child = this.subprocess;
+    child.kill('SIGTERM');
+    // It cleans up on SIGTERM; one that hangs does not get to it
+    const hangs = setTimeout(() => { if (child.exitCode === null && !child.signalCode) child.kill('SIGKILL'); }, KILL_AFTER_MS);
+    hangs.unref?.();
     this.subprocess = null;
   }
 

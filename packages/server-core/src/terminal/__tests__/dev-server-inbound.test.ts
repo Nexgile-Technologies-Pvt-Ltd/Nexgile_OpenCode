@@ -38,7 +38,7 @@ class FakePty implements PtyProcess {
 }
 
 let hostCount = 0
-function setup(options: { makesSockets?: boolean; inbound?: boolean } = {}) {
+function setup(options: { makesSockets?: boolean; inbound?: boolean; idleSandboxMs?: number } = {}) {
   hostCount += 1
   const base = join(work, `h${hostCount}`)
   const spawned: FakePty[] = []
@@ -59,6 +59,8 @@ function setup(options: { makesSockets?: boolean; inbound?: boolean } = {}) {
   manager.setEvents({ onData: () => {}, onExit: () => {} })
   /** What each `wrapSpawn` was given, by session. */
   const extras: Array<{ sessionId: string; extra?: WrapSpawnExtra }> = []
+  /** The sessions whose sandbox was removed. */
+  const removed: string[] = []
   const host = createDevServerHost({
     manager: () => manager,
     resolveCwd: () => '/tmp',
@@ -70,14 +72,35 @@ function setup(options: { makesSockets?: boolean; inbound?: boolean } = {}) {
         mkdirSync(dir, { recursive: true, mode: 0o700 })
         return { file: 'bwrap', args: ['--', file, ...args], env: {}, sandboxed: true, inboundSocket: join(dir, 'in.sock') }
       },
-      dispose: async () => {},
+      dispose: async () => { removed.push(sessionId) },
     }),
+    ...(options.idleSandboxMs ? { idleSandboxMs: options.idleSandboxMs } : {}),
     settle: { maxMs: 1, quietMs: 1 },
     inbound: options.inbound ?? true,
   })
   const ptyOf = (terminalId: string, owner: string) => spawned.find(p => p.pid === manager.list(owner).find(t => t.terminalId === terminalId)?.pid)!
-  return { manager, host, extras, ptyOf, spawnedEnvs }
+  return { manager, host, extras, ptyOf, spawnedEnvs, removed }
 }
+
+describe('the sandbox of a session\'s dev servers', () => {
+  it('goes with its /tmp some time after the last command ended, not while one runs, and only once (#1111)', async () => {
+    const { host, ptyOf, removed } = setup({ idleSandboxMs: 60 })
+    const build = await host.start('s1', { command: './gradlew test' })
+    await host.start('s2', { command: 'bun run dev' })
+    await Bun.sleep(200)
+    expect(removed).toEqual([])
+    ptyOf(build.server.id, 's1').exit(0)
+    await Bun.sleep(20)
+    expect(removed).toEqual([])
+    await Bun.sleep(250)
+    expect(removed).toEqual(['s1'])
+    // The next command of the chat gets a new one, which goes with the chat
+    await host.start('s1', { command: './gradlew test' })
+    host.closeSession('s1')
+    host.closeAll()
+    expect(removed).toEqual(['s1', 's1', 's2'])
+  })
+})
 
 describe('the dev-server host\'s inbound sockets', () => {
   it('asks each start for a socket with an id of its own, and lists the running ones with owner and start time', async () => {

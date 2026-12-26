@@ -158,7 +158,11 @@ memory gets short, the chats that nobody has used the longest give theirs back, 
 next message, with the whole conversation. A tool server that keeps something in its own memory begins afresh then, and
 so do commands you allowed for one chat only. A chat that works, waits with a message or has a command in the background
 is left alone. When work needs more than there is all the same, the system ends a process, and the chat says so: do less
-at the same time, or make a workspace with a larger size.
+at the same time, or make a workspace with a larger size. Most often that is a build that runs beside the builds of other
+threads. The agent knows how much memory the workspace has, and tries again with fewer workers, or waits for the others.
+
+What commands write to `/tmp` is in the memory too. Each chat has its own `/tmp`. It goes when the chat's agent gives its
+memory back, and that of its dev servers and builds five minutes after the last of them has ended.
 
 ## Mentioning a file, a skill or a source
 

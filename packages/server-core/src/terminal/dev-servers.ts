@@ -54,7 +54,11 @@ export interface DevServerHostOptions {
   log?: (message: string) => void
   /** RUN-17: ask each start's sandbox for an inbound socket (the cloud runner); off on the desktop */
   inbound?: boolean
+  /** After so long without a running command a session's sandbox goes, with what its commands left in /tmp (default: 5 minutes) */
+  idleSandboxMs?: number
 }
+
+const IDLE_SANDBOX_MS = 5 * 60_000
 
 /** Lines of output `start` returns */
 const START_OUTPUT_LINES = 40
@@ -161,7 +165,42 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
     }
   }
 
+  /** When a command of each session was last seen running in its sandbox. */
+  const usedAt = new Map<string, number>()
+  const idleMs = options.idleSandboxMs ?? IDLE_SANDBOX_MS
+  let watch: ReturnType<typeof setInterval> | null = null
+  /**
+   * Builds and tests run here too, and leave databases and compilers' files in the sandbox's /tmp. In a cloud workspace
+   * that is memory: a thread that was finished kept 60 to 100 MB of it until the workspace stopped.
+   */
+  const releaseIdleSandboxes = () => {
+    const now = Date.now()
+    for (const [sessionId, sandbox] of sandboxes) {
+      let runs = true
+      try {
+        runs = options.manager().list(sessionId).some(t => t.kind === 'task' && t.running)
+      } catch { /* not known: it stays */ }
+      if (runs) usedAt.set(sessionId, now)
+      else if (now - (usedAt.get(sessionId) ?? now) >= idleMs) dropSandbox(sessionId, sandbox)
+    }
+    if (sandboxes.size === 0) stopWatch()
+  }
+  const dropSandbox = (sessionId: string, sandbox: Pick<SessionSandbox, 'dispose'>) => {
+    sandboxes.delete(sessionId)
+    usedAt.delete(sessionId)
+    void sandbox.dispose()
+  }
+  const stopWatch = () => {
+    if (watch) clearInterval(watch)
+    watch = null
+  }
+
   const sandboxFor = (sessionId: string) => {
+    usedAt.set(sessionId, Date.now())
+    if (!watch) {
+      watch = setInterval(releaseIdleSandboxes, Math.max(10, Math.min(60_000, idleMs / 5)))
+      watch.unref?.()
+    }
     let sandbox = sandboxes.get(sessionId)
     if (!sandbox) {
       sandbox = options.createSandbox?.(sessionId) ?? new SessionSandbox({
@@ -287,16 +326,15 @@ export function createDevServerHost(options: DevServerHostOptions): DevServerHos
       }
       for (const terminalId of masks.keys()) if (!findTerminal(sessionId, terminalId)) masks.delete(terminalId)
       const sandbox = sandboxes.get(sessionId)
-      sandboxes.delete(sessionId)
-      void sandbox?.dispose()
+      if (sandbox) dropSandbox(sessionId, sandbox)
     },
 
     closeAll(): void {
       for (const entry of inbound.values()) removeInboundFolder(entry.socket)
       inbound.clear()
       masks.clear()
-      for (const sandbox of sandboxes.values()) void sandbox.dispose()
-      sandboxes.clear()
+      for (const [sessionId, sandbox] of sandboxes) dropSandbox(sessionId, sandbox)
+      stopWatch()
     },
 
     inboundSockets(): InboundSocket[] {

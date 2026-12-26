@@ -26,7 +26,7 @@ import { existsSync } from 'node:fs'
 // Paths inside the Linux sandbox (bubblewrap): POSIX on every OS the tests run on (DSK-06)
 import { posix } from 'node:path'
 import type { EgressPortRoute } from '@nexgile/shared/sandbox/egress-proxy'
-import { shellArgv, type CommandLauncher, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
+import { shellArgv, type CommandLauncher, type LaunchPlan, type LaunchPurpose, type LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { isSessionKeptApart } from '@nexgile/shared/agent/session-callbacks'
 import { SANDBOX_BASH_ENV_ENV, SANDBOX_EXTRA_BINDS_ENV, SANDBOX_EXTRA_HIDDEN_ENV, SandboxUnavailableError, SessionSandbox, type SandboxSettings } from '@nexgile/shared/sandbox'
 
@@ -165,8 +165,9 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
   /** The inbound sockets of the commands that reach dev servers, by their sandbox's key, newest first. */
   const ownSockets = new Map<string, string[]>()
   const hidden = runnerHiddenPaths(opts.paths)
-  const reachesDevServers = (req: LaunchRequest) => req.devServers === true && opts.devServerRoute !== undefined
-  const keyOf = (req: LaunchRequest) => `${req.purpose}:${req.sessionId ?? 'runner'}:${req.interactive === true ? 'pty' : 'pipe'}${reachesDevServers(req) ? ':dev' : ''}`
+  type SandboxKey = Pick<LaunchRequest, 'purpose' | 'sessionId' | 'interactive' | 'devServers'>
+  const reachesDevServers = (req: SandboxKey) => req.devServers === true && opts.devServerRoute !== undefined
+  const keyOf = (req: SandboxKey) => `${req.purpose}:${req.sessionId ?? 'runner'}:${req.interactive === true ? 'pty' : 'pipe'}${reachesDevServers(req) ? ':dev' : ''}`
   const sandboxFor = (req: LaunchRequest) => {
     const interactive = req.interactive === true
     const key = keyOf(req)
@@ -192,7 +193,15 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
     return sandbox
   }
 
-  const launch: CommandLauncher = async (req) => {
+  const release: NonNullable<CommandLauncher['release']> = (of) => {
+    const key = keyOf(of)
+    const sandbox = sandboxes.get(key)
+    sandboxes.delete(key)
+    ownSockets.delete(key)
+    void sandbox?.dispose().catch(() => undefined)
+  }
+
+  const launch: CommandLauncher = Object.assign(async (req: LaunchRequest): Promise<LaunchPlan> => {
     const inner = shellArgv(req)
     const devServers = reachesDevServers(req)
     const inbound = req.inbound ?? (devServers ? { id: randomBytes(6).toString('hex') } : undefined)
@@ -231,7 +240,7 @@ export function createSandboxLauncher(opts: SandboxLauncherOptions): SandboxLaun
       ...(wrapped.inboundSocket ? { inboundSocket: wrapped.inboundSocket } : {}),
       ...(devServers ? { devServers: true as const } : {}),
     }
-  }
+  }, { release })
 
   return {
     launch,

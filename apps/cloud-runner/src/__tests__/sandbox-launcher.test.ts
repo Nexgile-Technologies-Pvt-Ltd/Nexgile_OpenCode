@@ -231,6 +231,25 @@ describe('createSandboxLauncher with a stand-in sandbox', () => {
   const paths = { dataDir: '/data', configDir: '/data/config', homeDir: '/data/home', workspaceRoot: '/data/workspace' }
   const req = (over: Partial<LaunchRequest> = {}): LaunchRequest => ({ command: 'npm ci', shell: true, cwd: '/', env: { PATH: '/usr/bin', NEXGILE_RUNNER_MODE: 'platform' }, purpose: 'setup', ...over })
 
+  it('gives back the sandbox of a chat\'s dev servers alone, and makes a new one for the next (#1111)', async () => {
+    const made: string[] = []
+    const gone: string[] = []
+    const launcher = createSandboxLauncher({
+      paths, env: rules, limitRun: () => [],
+      createSandbox: ({ purpose, sessionId, interactive }) => {
+        const name = `${purpose}:${sessionId}:${interactive}`
+        made.push(name)
+        return { wrapSpawn: async (file, args) => ({ file: 'bwrap', args: ['--', file, ...args], env: {}, sandboxed: true }), dispose: async () => { gone.push(name) } }
+      },
+    })
+    for (const over of [{ sessionId: 'a' }, { sessionId: 'a', interactive: true }, { sessionId: 'b' }]) await launcher.launch(req({ purpose: 'terminal', ...over }))
+    launcher.launch.release!({ purpose: 'terminal', sessionId: 'a' })
+    launcher.launch.release!({ purpose: 'terminal', sessionId: 'nobody' })
+    expect(gone).toEqual(['terminal:a:false'])
+    await launcher.launch(req({ purpose: 'terminal', sessionId: 'a' }))
+    expect(made).toEqual(['terminal:a:false', 'terminal:a:true', 'terminal:b:false', 'terminal:a:false'])
+  })
+
   it('puts limit-run in front of bwrap, and the sandbox\'s variables over the command\'s', async () => {
     const seen: Array<{ file: string; args: string[]; cwd: string }> = []
     const outcomes: LaunchOutcome[] = []

@@ -446,7 +446,8 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
               const plan = await launch({ command: file, args, cwd, env: {}, purpose: 'terminal', sessionId, ...(extra?.inbound ? { inbound: extra.inbound } : {}) })
               return { file: plan.file, args: plan.args, env: plan.env, sandboxed: true, ...(plan.inboundSocket ? { inboundSocket: plan.inboundSocket } : {}) }
             },
-            dispose: async () => {},
+            // The launcher keeps the sandbox: it goes with what the chat's dev servers left in its /tmp, which is the workspace's memory
+            dispose: async () => launcher()?.release?.({ purpose: 'terminal', sessionId }),
           }),
         }
       : {}),
@@ -537,6 +538,7 @@ export function createRunnerTerminals(options: RunnerTerminalsOptions): RunnerTe
       manager.closeSession(sessionId)
       devHost.closeSession(sessionId)
       dropShellInbound(sessionId)
+      launcher()?.release?.({ purpose: 'terminal', sessionId, interactive: true })
     },
     applySwitch,
     async shutdown() {

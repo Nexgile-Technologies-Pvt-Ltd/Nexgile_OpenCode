@@ -11,7 +11,7 @@
  * applies to the next command.
  */
 
-import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'fs';
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'fs';
 import { homedir, tmpdir } from 'os';
 import { delimiter, dirname, join, posix, resolve, win32 } from 'path';
 import { CONFIG_DIR } from '../config/paths.ts';
@@ -288,6 +288,41 @@ export function canHidePath(path: string, stat: (path: string) => { nlink: numbe
   }
 }
 
+const FOLDER_PREFIX = 'nxsbx-';
+/** In a sandbox's folder: the process that made it, and removes it when it ends */
+const OWNER_FILE = 'owner';
+
+/**
+ * Removes the folders of processes that ended before they could do it: an agent that was killed, a computer that was
+ * switched off. Each holds the /tmp of all commands of a chat, and in a cloud workspace /tmp is memory: seven finished
+ * threads had left so much that a test database of the next one did not start.
+ */
+export function removeAbandonedFolders(root: string): void {
+  let names: string[];
+  try {
+    names = readdirSync(root);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (!name.startsWith(FOLDER_PREFIX)) continue;
+    const folder = join(root, name);
+    try {
+      const owner = Number(readFileSync(join(folder, OWNER_FILE), 'utf8'));
+      if (Number.isInteger(owner) && owner > 0 && !processRuns(owner)) rmSync(folder, { recursive: true, force: true });
+    } catch { /* another user's, or one without an owner: it stays */ }
+  }
+}
+
+function processRuns(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code !== 'ESRCH';
+  }
+}
+
 /**
  * Whether `path` is one of `paths`, sits inside one or holds one (POSIX or Windows separators). RUN-21: a folder
  * that a command wrote the name of is bound into a sandbox only when this is false for every hidden path.
@@ -351,7 +386,9 @@ export class SessionSandbox {
     const safeId = this.options.sessionId.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 40) || 'session';
     // Short base path: Unix socket paths are limited to ~100 bytes
     const root = this.platform === 'win32' ? tmpdir() : (existsSync('/tmp') ? '/tmp' : tmpdir());
-    this.baseDir = mkdtempSync(join(root, `nxsbx-${safeId.slice(0, 12)}-`));
+    removeAbandonedFolders(root);
+    this.baseDir = mkdtempSync(join(root, `${FOLDER_PREFIX}${safeId.slice(0, 12)}-`));
+    writeFileSync(join(this.baseDir, OWNER_FILE), String(process.pid));
     mkdirSync(join(this.baseDir, 'tmp'), { recursive: true });
     mkdirSync(join(this.baseDir, 'bridge'), { recursive: true });
     return this.baseDir;

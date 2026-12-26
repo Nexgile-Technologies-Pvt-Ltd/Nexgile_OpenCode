@@ -2476,6 +2476,10 @@ function main(): void {
     handleShutdown();
   });
 
+  // The app ends this process with a `shutdown` message and SIGTERM right after it. Without a handler the signal came
+  // first, and the sandbox's folder in /tmp stayed: in a cloud workspace that is memory, which nothing gave back.
+  process.on('SIGTERM', handleShutdown);
+
   // Handle unexpected errors — process state is unreliable after these,
   // so we attempt to report and then exit immediately.
   // send() is wrapped in try/catch because stdout itself may be broken

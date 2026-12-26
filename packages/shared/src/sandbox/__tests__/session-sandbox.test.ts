@@ -6,12 +6,12 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
 import { spawn } from 'child_process'
 import { createServer, type Server } from 'http'
 import net from 'net'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { bypassesUpstream, startEgressProxy } from '../egress-proxy.ts'
 import { detectSandboxBackend } from '../backends.ts'
-import { PRLIMIT_PATHS, SANDBOX_NPROC_ENV, SessionSandbox, SandboxUnavailableError, sandboxNprocFromEnv } from '../session-sandbox.ts'
+import { PRLIMIT_PATHS, removeAbandonedFolders, SANDBOX_NPROC_ENV, SessionSandbox, SandboxUnavailableError, sandboxNprocFromEnv } from '../session-sandbox.ts'
 import { normalizeSandboxSettings, type SandboxSettings } from '../settings.ts'
 import { McpClientPool } from '../../mcp/mcp-pool.ts'
 
@@ -61,6 +61,28 @@ function viaProxy(connect: () => net.Socket, request: string): Promise<string> {
     setTimeout(() => { socket.destroy(); resolve(data) }, 3000)
   })
 }
+
+describe('removeAbandonedFolders', () => {
+  it('removes what an ended process left behind, and nothing else', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'nx-abandoned-'))
+    const ended = spawn(process.execPath, ['-e', ''])
+    await new Promise(resolve => ended.once('exit', resolve))
+    const make = (name: string, owner?: string) => {
+      mkdirSync(join(root, name, 'tmp', 'embedded-pg'), { recursive: true })
+      if (owner !== undefined) writeFileSync(join(root, name, 'owner'), owner)
+    }
+    make('nxsbx-ended-1', String(ended.pid))
+    make('nxsbx-mine-1', String(process.pid))
+    make('nxsbx-older-version', undefined)
+    make('nxsbx-unreadable', 'x')
+    make('nxsbx-zero', '0')
+    make('somebody-else', String(ended.pid))
+    removeAbandonedFolders(root)
+    expect(readdirSync(root).sort()).toEqual(['nxsbx-mine-1', 'nxsbx-older-version', 'nxsbx-unreadable', 'nxsbx-zero', 'somebody-else'])
+    expect(() => removeAbandonedFolders(join(root, 'missing'))).not.toThrow()
+    rmSync(root, { recursive: true, force: true })
+  })
+})
 
 describe('egress proxy', () => {
   it('lets allowed hosts through (HTTP and CONNECT) and refuses the rest', async () => {
