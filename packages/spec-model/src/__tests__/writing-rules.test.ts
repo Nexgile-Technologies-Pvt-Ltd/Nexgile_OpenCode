@@ -9,7 +9,7 @@ import { describe, expect, it } from 'bun:test';
 import { readdirSync } from 'node:fs';
 import { generatedWritingRules, GENERATED_PATH, WRITING_RULES_DIR, writingRulesFolderFiles } from '../../scripts/writing-rules.ts';
 import { BUGFIX_SECTIONS, buildBugfixDesignTemplate } from '../bugfix.ts';
-import { EARS_PATTERNS, parseEarsStatement } from '../ears.ts';
+import { EARS_PATTERNS, parseEarsStatement, parseRequirementsMd } from '../ears.ts';
 import { buildDesignTemplate } from '../flows.ts';
 import { isProjectDocName } from '../project-docs.ts';
 import { MAX_SKILL_BYTES, MAX_SKILL_DESCRIPTION_CHARS, readSkillFrontMatter, skillIssues } from '../skills.ts';
@@ -94,6 +94,23 @@ describe('the requirements writing rules', () => {
     expect(text).toContain('Steps to Reproduce');
     const good = /`(IF .+ SHALL .+)`/.exec(text)![1]!;
     expect(parseEarsStatement(good)?.pattern).toBe('unwanted');
+  });
+});
+
+// #1736: criteria keep their numbers (docs/specs/editing.md), so a list can begin at 4 or have a gap. The agent took that for a
+// mistake and cited them by their place.
+describe('the number of a criterion', () => {
+  it('is the written one for the app', () => {
+    const list = ['### Requirement 3: Enter the price', '', '#### Acceptance Criteria', '', '4. THE shop SHALL show a price.', '7. THE shop SHALL keep it.'];
+    const [requirement] = parseRequirementsMd(['# Requirements Document: Price', '', '## Requirements', '', ...list, ''].join('\n')).requirements;
+    expect(requirement!.criteria.map((c) => c.id)).toEqual(['3.4', '3.7']);
+  });
+
+  it('is the written one in each of the rules, and nobody closes a gap', () => {
+    for (const source of WRITING_RULES_SOURCES) expect(rules(source)).toMatch(/number (?:as it is )?written in front of (?:it|the criterion),? (?:not|never) its place in the list/);
+    expect(rules('writing-rules/requirements')).toContain('a criterion that is there keeps its number');
+    expect(rules('writing-rules/requirements')).not.toContain('when you renumber');
+    expect(rules('writing-rules/design')).toContain('A list with a gap, or one that begins at 4, is as it should be');
   });
 });
 

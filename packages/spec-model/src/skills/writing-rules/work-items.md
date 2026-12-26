@@ -3,7 +3,7 @@ name: work-item-writing-rules
 description: "How this project writes work items and task lists: titles, types, priorities, each item's purpose, acceptance and out of scope, links to requirements, dependencies, and how big an item may be. Read it before creating or changing work items or a tasks.md."
 category: work_items
 rules: [work_items.write]
-version: 7
+version: 8
 ---
 
 # Work item writing rules
@@ -33,7 +33,7 @@ Every item has three parts:
 - **Acceptance:** a list of checks, each one observable and testable by someone who did not do the work ("Uploading a 30 MB file shows 'Files can be at most 25 MB' and stores nothing"). Reuse the wording of the acceptance criteria the item covers rather than restating them loosely, and name the tests that must exist and pass.
 - **Out of scope:** what a reader might expect the item to do that it does not, and where that work is tracked instead.
 
-Link the item to the criteria it meets (requirement ids such as 1.2), to the items it depends on, and to the pull requests that do it.
+Link the item to the criteria it meets (ids such as 1.2, with the number written in front of the criterion, never its place in the list), to the items it depends on, and to the pull requests that do it.
 
 ## Size
 

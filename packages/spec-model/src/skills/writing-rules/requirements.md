@@ -3,7 +3,7 @@ name: requirements-writing-rules
 description: "How this project writes requirements: the sections of requirements.md, user stories, and acceptance criteria in EARS form. Read it before writing or changing a requirements document or the Expected Behaviour of a bug report."
 category: requirements
 rules: [requirements.write]
-version: 5
+version: 6
 ---
 
 # Requirements writing rules
@@ -25,7 +25,7 @@ Keep the layout of the project's template, in this order:
 Under each requirement:
 
 - `**User Story:** As a <role>, I want <capability>, so that <benefit>`. The role is a real kind of person (an Editor, a project owner, someone signed out), not "the user" when roles differ. The benefit is why the capability matters, not the capability said again.
-- `#### Acceptance Criteria`: a numbered list, one EARS criterion per item. A criterion's id is `<requirement>.<item>` (2.3): designs, tasks and work items cite criteria by these ids, so when you renumber, update what cites them.
+- `#### Acceptance Criteria`: a numbered list, one EARS criterion per item. A criterion's id is `<requirement>.<number>` (2.3), with the number as it is written in front of it, not its place in the list. Designs, tasks and work items cite criteria by these ids, so a criterion that is there keeps its number: one you take out leaves a gap, a new one gets the next number that the requirement has not used, and a list may begin at 4. Never number the others again to close a gap.
 
 The writing standard can add two sections. `## Terminology` goes between the Introduction and the Requirements: one `- **<term>**: <definition>` for each term of this feature a reader could take another way, and none for terms everyone in the field knows. `## Behaviour and rules` goes after the last requirement: paragraphs on how the requirements behave together (defaults, limits, order, and the edge cases that apply across them), never screens or flows.
 

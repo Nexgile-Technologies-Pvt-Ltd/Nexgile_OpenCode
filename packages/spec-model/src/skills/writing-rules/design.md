@@ -3,7 +3,7 @@ name: design-writing-rules
 description: "How this project writes designs: the sections of design.md at each level, how a design traces to the requirements, and what it leaves to the tasks. Read it before writing or changing a design document or a system design document."
 category: design
 rules: [design.write]
-version: 2
+version: 3
 ---
 
 # Design writing rules
@@ -36,7 +36,7 @@ What the sections hold:
 
 ## How to write a design
 
-- **Trace every decision to the requirements.** Cite criteria by their ids ("meets 2.1 and 2.4"). Every criterion is met somewhere in the design; say so when existing behaviour already meets one. When the design needs something the requirements do not ask for, add it to the requirements first, or record it as a decision with its reason.
+- **Trace every decision to the requirements.** Cite criteria by their ids ("meets 2.1 and 2.4"): the number written in front of the criterion, never its place in the list. A list with a gap, or one that begins at 4, is as it should be, since criteria keep their numbers when others are taken out. Every criterion is met somewhere in the design; say so when existing behaviour already meets one. When the design needs something the requirements do not ask for, add it to the requirements first, or record it as a decision with its reason.
 - **Build on what exists.** Name the modules, tables, routes and screens the design extends, by their real names. Do not describe a second version of something that already exists.
 - **Decide, and say why.** For each real choice, name the option chosen, the alternatives and the reason: cost, risk, consistency, a limit. A design that lists options without choosing one is not finished.
 - **Be exact.** Give names, types, limits, status codes and error codes. Not "an appropriate error" but its code and message; not "a cache" but what is cached, under which key, and when it is cleared.
