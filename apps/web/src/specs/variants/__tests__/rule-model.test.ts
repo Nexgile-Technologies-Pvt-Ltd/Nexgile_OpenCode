@@ -4,7 +4,7 @@ import { EditorState } from '@tiptap/pm/state'
 import { parseSpecMarkdown, specSchema } from '@nexgile/spec-editor'
 import { decideSuggestion, suggestionsIn } from '@nexgile/spec-editor/suggestions'
 import { hasVariantMarks, variantView } from '@nexgile/spec-model/variant-view'
-import { faultsOf, freePlaces, newValue, newValueRow, ruleAt, writeRule, type RuleForm } from '../rule-model'
+import { faultsOf, freePlaces, newTypedValue, newValue, newValueRow, ruleAt, withTypedPlaces, writeRule, type RuleForm } from '../rule-model'
 import { COUNTRIES, EDITIONS, markdownOf, RETURNS, stateAt } from './fixtures'
 
 const readyAt = (state: EditorState, variants = COUNTRIES) => {
@@ -59,6 +59,26 @@ describe('the document that a form makes', () => {
     expect(['DE', 'AT', 'FR', 'CH'].map((code) => /within (\d+) days/.exec(viewOf(markdown, [code]).markdown)?.[1])).toEqual(['30', '30', '14', '14'])
     // everything else is as it was
     expect(markdown.split('\n').filter((line) => !line.includes('Days to return')).join('\n').trimEnd()).toBe(RETURNS.split('\n').filter((line) => !line.includes('14 days')).join('\n').trimEnd())
+  })
+  test('words that were typed take their place in the rule, as whole words and wherever it says them', () => {
+    const twice = RETURNS.replace('take goods back within 14 days for 5 EUR', 'refuse goods after two weeks (14+ days) and say "two weeks"')
+    const state = stateAt(twice, 'customer asks')
+    const { form, rule } = readyAt(state)
+    const typed = (base: string) => withTypedPlaces({ ...form, values: [{ ...newTypedValue(), name: 'Time', base, rows: [newValueRow(['DE'], 'a month')] }] }, rule).values[0]!
+    expect([typed('two weeks').place?.around, typed('two weeks').also.map((p) => p.around)]).toEqual(['goods after two weeks (14+ days)', ['say "two weeks"']])
+    // not in the middle of a word, not in the mark of a rule, and signs are signs
+    expect(['two week', 'refund', '', 'Two weeks', '14.'].map((base) => typed(base).place)).toEqual([null, null, null, null, null])
+    expect(typed('(14+ days)').place?.text).toBe('(14+ days)')
+    const markdown = markdownOf(written(state, (f) => withTypedPlaces({ ...f, values: [{ ...newTypedValue(), name: 'Time', base: 'two weeks', rows: [newValueRow(['DE'], 'a month')] }] }, rule))!)
+    expect(markdown).toContain('refuse goods after {Time} (14+ days) and say "{Time}"')
+    expect(viewOf(markdown, ['DE']).markdown).toContain('refuse goods after a month (14+ days) and say "a month"')
+    // a place that somebody unticked stays unticked while the words are the same, and other words are looked for again
+    const one = { ...typed('two weeks'), also: [] }
+    expect(withTypedPlaces({ ...form, values: [one] }, rule).values[0]!.also).toEqual([])
+    expect(withTypedPlaces({ ...form, values: [{ ...one, base: '14' }] }, rule).values[0]!.place?.text).toBe('14')
+    // a number that another value has is taken
+    const both = withTypedPlaces({ ...form, values: [{ ...typed('14'), name: 'A' }, { ...newTypedValue(), name: 'B', base: '14' }] }, rule)
+    expect(both.values.map((v) => v.place?.text ?? null)).toEqual(['14', null])
   })
   test('a number that the rule says twice is one value in both places, or in one of them', () => {
     const twice = RETURNS.replace('take goods back within 14 days for 5 EUR', 'refuse more than 14 days with "at most 14 days", for 5 EUR')

@@ -14,7 +14,8 @@ each variant with a short **code** (`DE`) and a **name** (Germany). A second lis
 Germany and Professional. A project has at most 2 lists and 50 variants in both together.
 
 Codes are what the documents hold. Letters of every script, digits, and single dots, dashes and underscores inside are
-allowed; "not", "nicht" and "sauf" are not, because they are words of the marks. Capitals do not matter.
+allowed. Words that the marks use themselves are not: "not", "except", "all", and in German and French "nicht", "außer", "alle",
+"sauf", "tous" and "toutes". Capitals do not matter.
 
 Changing a variant's name changes nothing in the documents. Removing one, or giving it another code, asks first: the
 documents stay as they are, and each rule that names the old code shows an error in the checks until somebody changes it.
@@ -39,7 +40,7 @@ Put the cursor in a rule and choose **Variants and values** in the toolbar, unde
 A rule is a requirement, one of its acceptance criteria, an item of a list, a paragraph, or a heading. A heading's mark
 counts for all under it, and a requirement's for all its criteria. A rule inside another is only for those both are for.
 
-**What differs in it** gives a number or a few words another value for some. Choose the words, such as "14", give the value
+**What differs in it** gives a number or a few words another value for some. Choose the words, such as "14", or type them, give the value
 a name, such as "Days to return", then the value for everybody else and one for each variant that has another. The rule then
 has the name in place of the number, and the values are listed under it. Change one there later, or in the text. When the
 rule says the same number more than once, such as a limit and the message that names it, the value takes all these places:

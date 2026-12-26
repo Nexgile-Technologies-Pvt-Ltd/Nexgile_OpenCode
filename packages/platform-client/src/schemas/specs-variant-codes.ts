@@ -22,13 +22,16 @@ const RESERVED = new Set(['not', 'nicht', 'sauf', 'except', 'außer', 'all', 'al
 /** One key for codes and names that differ only in case, spaces or the form of their letters. */
 export const variantCodeKey = (text: string) => text.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase()
 
+/** A word that the marks use themselves: `_Variants: not CH_` is no variant "not". */
+export const isVariantMarkWord = (code: string): boolean => RESERVED.has(variantCodeKey(code))
+
 export const SpecVariantCode = z
   .string()
   .trim()
   .min(1)
   .max(SPEC_VARIANT_LIMITS.codeChars)
   .regex(SPEC_VARIANT_CODE, { message: 'must be letters and digits, with ".", "_" or "-" inside' })
-  .refine((code) => !RESERVED.has(variantCodeKey(code)), { message: 'is a word of the marks' })
+  .refine((code) => !isVariantMarkWord(code), { message: 'is a word of the marks' })
 
 /** `DE` or `DE,PRO`: one code of each dimension at most. */
 export const SpecVariantParam = z

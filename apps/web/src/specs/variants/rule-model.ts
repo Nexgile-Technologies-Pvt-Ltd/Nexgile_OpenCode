@@ -41,6 +41,8 @@ export interface ValueForm {
   place: RulePlace | null
   /** The same words elsewhere in the rule that its name takes the place of too: a limit, and the message that says it. */
   also: RulePlace[]
+  /** Its words were typed and not chosen in the rule: where the rule says them. Null: they were chosen, or it is no new value. */
+  typed: RulePlace[] | null
 }
 export interface RuleForm {
   mark: MarkForm
@@ -61,7 +63,9 @@ function choicesOf(entry: VariantValueEntry, index: VariantIndex): string[][] {
 }
 const rowsOf = (value: VariantValue, index: VariantIndex): ValueRow[] => value.entries.flatMap((e) => choicesOf(e, index).map((codes) => newValueRow(codes, e.text)))
 
-export const newValue = (place: RulePlace | null, name = '', also: RulePlace[] = []): ValueForm => ({ key: ++keys, name, base: place?.text ?? '', rows: [newValueRow()], old: null, place, also })
+export const newValue = (place: RulePlace | null, name = '', also: RulePlace[] = []): ValueForm => ({ key: ++keys, name, base: place?.text ?? '', rows: [newValueRow()], old: null, place, also, typed: null })
+/** One that names no words of the rule yet: it takes their place as soon as they are typed (`withTypedPlaces`). */
+export const newTypedValue = (): ValueForm => ({ ...newValue(null), typed: [] })
 
 /** The places that no value took yet. */
 export const freePlaces = (places: readonly RulePlace[], values: readonly ValueForm[]): RulePlace[] => {
@@ -96,34 +100,61 @@ const WORDS_AROUND = 2
 /** For a language without spaces between its words. */
 const SIGNS_AROUND = 24
 
-/** What a value can take the place of: the words that are selected in the rule, then its numbers. */
-function placesIn({ node, pos }: VariantRule, selection: { from: number; to: number }): RulePlace[] {
+/** The text of the rule that nobody suggests to change, and no code. */
+const isFree = (child: ProseMirrorNode) => child.isText && !child.marks.some((m) => m.type.name === N.suggestionInsert || m.type.name === N.suggestionDelete || m.type.name === N.code)
+
+/** `text` of the block's part, and where the words of a place begin in it. */
+function withWordsAround(text: string, start: number, place: Omit<RulePlace, 'around'>): RulePlace {
+  const before = text.slice(0, start).split('\n').at(-1)!.split(/(?<=\s)/).slice(-WORDS_AROUND).join('').slice(-SIGNS_AROUND)
+  const after = text.slice(start + place.text.length).split('\n')[0]!.split(/(?=\s)/).slice(0, WORDS_AROUND).join('').slice(0, SIGNS_AROUND)
+  return { ...place, around: `${before}${place.text}${after}`.trim() }
+}
+
+/** Where the rule's own text, without the lines of its marks, has the pattern. */
+function matchesIn({ node }: VariantRule, pattern: RegExp): RulePlace[] {
   const out: RulePlace[] = []
-  /** `text` of the block's part, and where the words begin in it. */
-  const add = (text: string, start: number, place: Omit<RulePlace, 'around'>) => {
-    if (out.some((p) => p.from < place.to && place.from < p.to)) return
-    const before = text.slice(0, start).split('\n').at(-1)!.split(/(?<=\s)/).slice(-WORDS_AROUND).join('').slice(-SIGNS_AROUND)
-    const after = text.slice(start + place.text.length).split('\n')[0]!.split(/(?=\s)/).slice(0, WORDS_AROUND).join('').slice(0, SIGNS_AROUND)
-    out.push({ ...place, around: `${before}${place.text}${after}`.trim() })
-  }
-  const free = (child: ProseMirrorNode) => child.isText && !child.marks.some((m) => m.type.name === N.suggestionInsert || m.type.name === N.suggestionDelete || m.type.name === N.code)
-  const [from, to] = [selection.from - pos - 1, selection.to - pos - 1]
   node.forEach((child, offset) => {
-    if (!free(child) || from < offset || to > offset + child.nodeSize || from >= to) return
-    const text = child.text!.slice(from - offset, to - offset)
-    const [start, end] = [text.length - text.trimStart().length, text.trimEnd().length]
-    const words = text.trim()
-    if (words !== '' && !/[{}\n]/.test(words) && words.length <= VARIANT_LIMITS.valueChars) add(child.text!, from - offset + start, { from: from + start, to: from + end, text: words })
-  })
-  node.forEach((child, offset) => {
-    if (!free(child)) return
+    if (!isFree(child)) return
     let at = 0
     for (const line of child.text!.split(/(\n)/)) {
-      if (!isMark(line)) for (const m of line.matchAll(NUMBER)) add(child.text!, at + m.index, { from: offset + at + m.index, to: offset + at + m.index + m[0].length, text: m[0] })
+      if (!isMark(line)) for (const m of line.matchAll(pattern)) out.push(withWordsAround(child.text!, at + m.index, { from: offset + at + m.index, to: offset + at + m.index + m[0].length, text: m[0] }))
       at += line.length
     }
   })
-  return out.slice(0, PLACES)
+  return out
+}
+
+/** What a value can take the place of: the words that are selected in the rule, then its numbers. */
+function placesIn(rule: VariantRule, selection: { from: number; to: number }): RulePlace[] {
+  const out: RulePlace[] = []
+  const [from, to] = [selection.from - rule.pos - 1, selection.to - rule.pos - 1]
+  rule.node.forEach((child, offset) => {
+    if (!isFree(child) || from < offset || to > offset + child.nodeSize || from >= to) return
+    const text = child.text!.slice(from - offset, to - offset)
+    const [start, end] = [text.length - text.trimStart().length, text.trimEnd().length]
+    const words = text.trim()
+    if (words !== '' && !/[{}\n]/.test(words) && words.length <= VARIANT_LIMITS.valueChars) out.push(withWordsAround(child.text!, from - offset + start, { from: from + start, to: from + end, text: words }))
+  })
+  const numbers = matchesIn(rule, NUMBER).filter((n) => !out.some((p) => p.from < n.to && n.from < p.to))
+  return [...out, ...numbers].slice(0, PLACES)
+}
+
+/** Where the rule says these words as whole words. */
+function placesOfWords(rule: VariantRule, words: string): RulePlace[] {
+  const text = markText(words)
+  if (text === '') return []
+  const literal = text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&')
+  return matchesIn(rule, new RegExp(`(?<![\\p{L}\\p{N}_{])${literal}(?![\\p{L}\\p{N}_}])`, 'gu')).slice(0, PLACES)
+}
+
+/** The form after a change: a value whose words were typed takes their place in the rule, where the rule has them. */
+export function withTypedPlaces(form: RuleForm, rule: VariantRule): RuleForm {
+  const values = form.values.map((value) => {
+    if (value.typed === null || (value.place !== null && value.place.text === markText(value.base))) return value
+    const typed = freePlaces(placesOfWords(rule, value.base), form.values.filter((v) => v !== value))
+    return { ...value, typed, place: typed[0] ?? null, also: typed.slice(1) }
+  })
+  return { ...form, values }
 }
 
 /** The rule at the caret, as a form. */
@@ -133,7 +164,7 @@ export function ruleAt(state: EditorState, kind: SpecDocumentKind, variants: Pro
   const { rules, rule } = found
   if (waits(rule)) return { status: 'waiting', rule }
   const index = new VariantIndex(variants)
-  const values = rule.unit.values.map(({ value }) => ({ key: ++keys, name: value.name, base: value.base ?? '', rows: rowsOf(value, index), old: value, place: null, also: [] }))
+  const values = rule.unit.values.map(({ value }) => ({ key: ++keys, name: value.name, base: value.base ?? '', rows: rowsOf(value, index), old: value, place: null, also: [], typed: null }))
   // a name in braces that nobody gave a value for yet
   const defined = new Set(rules.units.flatMap((u) => u.values).map((v) => variantKey(v.value.name)))
   const open = [...new Set(placeholdersIn(rule.node.textBetween(0, rule.node.content.size, '\n', ' ')))].filter((name) => !defined.has(variantKey(name)) && isValueName(name))

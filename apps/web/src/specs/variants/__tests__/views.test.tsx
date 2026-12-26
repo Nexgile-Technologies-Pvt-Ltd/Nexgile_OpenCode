@@ -7,7 +7,7 @@ import { CaseVariants, variantLines } from '../../tests/CaseVariants'
 import { MarkFields, markFormOf, markOfForm, VariantSelects } from '../fields'
 import { formOf, listOfForm, newDimension } from '../model'
 import { ruleVariantsVisible } from '../open-state'
-import { ruleAt } from '../rule-model'
+import { newTypedValue, ruleAt, withTypedPlaces } from '../rule-model'
 import { RuleFields } from '../RuleVariantsDialog'
 import { hasVariantTexts, VariantBar, VariantStage } from '../VariantReading'
 import { VariantsForm, VariantsList, VariantsState } from '../VariantsSettings'
@@ -80,7 +80,7 @@ describe('the fields of a rule', () => {
   test('every input has a label; each fault stands at its field', () => {
     const found = ruleAt(stateAt(RETURNS, 'customer asks'), 'requirements', COUNTRIES)
     if (found.status !== 'ready') throw new Error(found.status)
-    const form = { ...found.form, values: [{ key: 700, name: '', base: '', rows: [{ key: 701, codes: [], text: '' }], old: null, place: found.places[0]!, also: [] }] }
+    const form = { ...found.form, values: [{ key: 700, name: '', base: '', rows: [{ key: 701, codes: [], text: '' }], old: null, place: found.places[0]!, also: [], typed: null }] }
     const html = render(
       <RuleFields variants={COUNTRIES} form={form} places={found.places} faults={[{ field: 'name700', key: 'specs.variants.rule.nameMissing' }, { field: 'codes701', key: 'specs.variants.rule.whom' }]} onChange={noop} onAdded={noop} />,
     )
@@ -98,12 +98,22 @@ describe('the fields of a rule', () => {
     const before = fields(found.form)
     expect(at(before, 'data-variant-place')).toEqual(['14', '14', '5'])
     expect(at(before, 'aria-label').filter((l) => l.startsWith('Make a value'))).toEqual(['Make a value of back within 14 days, &quot;at', 'Make a value of &quot;at most 14 days&quot; for', 'Make a value of 5'])
-    const withValue = (also: typeof found.places) => fields({ ...found.form, values: [{ key: 700, name: 'Days', base: '14', rows: [], old: null, place: found.places[0]!, also }] })
+    const withValue = (also: typeof found.places) => fields({ ...found.form, values: [{ key: 700, name: 'Days', base: '14', rows: [], old: null, place: found.places[0]!, also, typed: null }] })
     expect(textOf(withValue([found.places[1]!]))).toContain('Also here: "at most 14 days" for')
     expect(at(withValue([found.places[1]!]), 'data-variant-place')).toEqual(['5'])
     expect(/data-variant-also="\d+"[^>]*checked/.test(withValue([found.places[1]!])) || /checked=""[^>]*data-variant-also/.test(withValue([found.places[1]!]))).toBe(true)
     // unticked, it can become a value of its own
     expect(at(withValue([]), 'data-variant-place')).toEqual(['14', '5'])
+  })
+  test('a value whose words were typed says where they stand in the rule, or that they do not', () => {
+    const found = ruleAt(stateAt(RETURNS, 'customer asks'), 'requirements', COUNTRIES)
+    if (found.status !== 'ready') throw new Error(found.status)
+    const fields = (base: string) => render(<RuleFields variants={COUNTRIES} form={withTypedPlaces({ ...found.form, values: [{ ...newTypedValue(), name: 'Goods', base }] }, found.rule)} places={found.places} faults={[]} onChange={noop} onAdded={noop} />)
+    expect(textOf(fields('goods'))).toContain('In the place of: goods')
+    expect(fields('goods')).not.toContain('data-variant-nowhere')
+    expect(textOf(fields('gifts'))).toContain('Write {Goods} into it, at the place where the value belongs.')
+    // nothing typed yet: nothing to say
+    expect(fields('')).not.toContain('data-variant-nowhere')
   })
 })
 

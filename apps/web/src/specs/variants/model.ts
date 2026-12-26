@@ -2,7 +2,7 @@
  * SCP-10 in the web app, without React: for whom a rule or a test is in words, the variant in a page's address, and the
  * form of the project's list.
  */
-import { SPEC_VARIANT_LIMITS, SpecVariantCode, variantCodeKey, type SpecVariantDimension } from '@nexgile/platform-client'
+import { isVariantMarkWord, SPEC_VARIANT_LIMITS, SpecVariantCode, variantCodeKey, type SpecVariantDimension } from '@nexgile/platform-client'
 import { VariantIndex, type ProjectVariants, type VariantMark } from '@nexgile/spec-model/variant-marks'
 import { formatList } from '../../format'
 import { codeOf } from '../../shell/errors'
@@ -110,6 +110,7 @@ export function listOfForm(form: readonly DimensionForm[]): { dimensions: SpecVa
       const variant = { code: tidy(row.code), name: tidy(row.name) }
       if (variant.code === '') faults.push({ field: `c${row.key}`, key: 'specs.variants.form.required' })
       else if (variant.code.length > L.codeChars) faults.push({ field: `c${row.key}`, key: 'specs.variants.form.tooLong', values: { max: L.codeChars } })
+      else if (isVariantMarkWord(variant.code)) faults.push({ field: `c${row.key}`, key: 'specs.variants.form.codeWord', values: { code: variant.code } })
       else if (!SpecVariantCode.safeParse(variant.code).success) faults.push({ field: `c${row.key}`, key: 'specs.variants.form.code' })
       else if (codes.has(variantCodeKey(variant.code))) faults.push({ field: `c${row.key}`, key: 'specs.variants.form.repeatedCode' })
       codes.add(variantCodeKey(variant.code))

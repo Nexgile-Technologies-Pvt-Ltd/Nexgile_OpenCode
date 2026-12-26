@@ -18,7 +18,7 @@ import type { SpecDocumentContext } from '../editor/registries'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { quoteOf } from '../suggestions/suggest-plugin'
 import { MarkFields, VariantSelects } from './fields'
-import { faultsOf, freePlaces, newValue, newValueRow, ruleAt, writeRule, type RuleAt, type RuleFault, type RuleForm, type RulePlace, type ValueForm, type ValueRow } from './rule-model'
+import { faultsOf, freePlaces, newTypedValue, newValue, newValueRow, ruleAt, withTypedPlaces, writeRule, type RuleAt, type RuleFault, type RuleForm, type RulePlace, type ValueForm, type ValueRow } from './rule-model'
 
 export interface RuleFieldsProps {
   variants: ProjectVariants
@@ -46,12 +46,18 @@ export function RuleFields({ variants, form, places, faults, onChange, onAdded }
   const free = freePlaces(places, form.values)
   const add = (place: RulePlace | null) => {
     // a limit and the message that says it are one number: the value takes every place with the same words, until somebody unticks one
-    const value = newValue(place, '', free.filter((p) => p !== place && p.text === place?.text))
+    const value = place ? newValue(place, '', free.filter((p) => p !== place && p.text === place.text)) : newTypedValue()
     onChange({ ...form, values: [...form.values, value] })
     onAdded(value)
   }
   /** The other places with the words of a value: those it takes, and those that are free. */
-  const samePlaces = (value: ValueForm) => places.filter((p) => p !== value.place && p.text === value.place?.text && (value.also.includes(p) || free.includes(p)))
+  const samePlaces = (value: ValueForm) => {
+    const all = value.typed ?? places
+    const open = value.typed ? freePlaces(all, form.values) : free
+    return all.filter((p) => p !== value.place && p.text === value.place?.text && (value.also.includes(p) || open.includes(p)))
+  }
+  /** Its words were typed, and the rule does not say them: the name is not in its text then. */
+  const isNowhere = (value: ValueForm) => value.typed !== null && value.place === null && (value.base.trim() !== '' || value.rows.some((r) => r.text.trim() !== ''))
   return (
     <>
       <MarkFields variants={variants} form={form.mark} onChange={(mark) => onChange({ ...form, mark })} empty={faultOf('mark') !== undefined} legend={t('specs.variants.rule.whomFor')} />
@@ -83,6 +89,7 @@ export function RuleFields({ variants, form, places, faults, onChange, onAdded }
               <label htmlFor={`${id}-base-${value.key}`} className="text-label-sm">{t('specs.variants.rule.forOthers')}</label>
               <input id={`${id}-base-${value.key}`} value={value.base} maxLength={VARIANT_LIMITS.valueChars} dir="auto" onChange={(event) => put(value.key, { base: event.target.value })} className={SPECS_FIELD} data-variant-base="" {...aria(`base${value.key}`)} />
               {said(`base${value.key}`)}
+              {isNowhere(value) && <p role="status" className="text-label-sm text-foreground/70 wrap-anywhere" data-variant-nowhere="">{t('specs.variants.rule.nowhere', { name: `{${value.name.trim() || '…'}}` })}</p>}
             </div>
             <ul className="flex min-w-0 flex-col gap-3" aria-label={t('specs.variants.rule.rows', { name: value.name })}>
               {value.rows.map((row) => (
@@ -201,7 +208,7 @@ export default function RuleVariantsDialog({ ctx, variants, onClose, onDone, cli
       <div ref={body} className="flex min-w-0 flex-col gap-5" data-variant-rule-state={at.status}>
         {failed && <Notice>{t(failed === 'changed' ? 'specs.variants.rule.changed' : 'specs.variants.rule.readOnly')}</Notice>}
         {at.status === 'waiting' && <Notice tone="info">{t('specs.variants.rule.waiting')}</Notice>}
-        {at.status === 'ready' && form && <RuleFields variants={variants} form={form} places={at.places} faults={faults} onChange={setForm} onAdded={(value) => setAdded(value.key)} />}
+        {at.status === 'ready' && form && <RuleFields variants={variants} form={form} places={at.places} faults={faults} onChange={(next) => setForm(withTypedPlaces(next, at.rule))} onAdded={(value) => setAdded(value.key)} />}
       </div>
     </SettingsDialog>
   )
