@@ -6,7 +6,7 @@
  */
 
 export type Severity = 'error' | 'warning'
-export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'documents'
+export type CodeGroup = 'order' | 'names' | 'safety' | 'signs' | 'rights' | 'calls' | 'texts' | 'tables' | 'teams' | 'documents' | 'given'
 
 export interface CodeInfo {
   group: CodeGroup
@@ -27,6 +27,7 @@ export const CODE_GROUPS: Readonly<Record<CodeGroup, { title: string; about: str
   texts: { title: 'Texts with values', about: 'A reference is filled in only where [the guide of the expressions](expressions.md#texts-with-values) says it. Everywhere else it stays in the text.' },
   tables: { title: 'Decision tables', about: 'What the rows of a rule forget together. A rule with several inputs is seldom complete at the first try, and a run finds out only when such a case comes.' },
   teams: { title: 'Teams of agents', about: 'An agent that asks others can never give them more than it has itself, and only one of them changes an object at a time.' },
+  given: { title: 'Files that people give', about: 'What a step hands on is the number of the file. An agent reads the text behind it when [its field says that it holds a file](agent-step.md#a-file-in-the-input).' },
   documents: { title: 'Documents', about: 'What an agent has read in a document leads to an action only when approved documents say it. Else a person looks first.' },
 }
 
@@ -225,6 +226,11 @@ export const CODES = codes({
     why: 'Who approves reads "Pay ${input.amount} euros back", and a model gets "${input.letter}" and not the letter.',
   },
 
+  FILE_NOT_OPENED: {
+    group: 'given', severity: 'warning',
+    says: 'A file that a person gives goes into a field that does not say "format: file".',
+    why: 'An agent is asked about a letter and gets only its number. It answers all the same, and nobody sees that it never read the letter.',
+  },
 
   TABLE_CASE_WITHOUT_ROW: {
     group: 'tables', severity: 'warning',

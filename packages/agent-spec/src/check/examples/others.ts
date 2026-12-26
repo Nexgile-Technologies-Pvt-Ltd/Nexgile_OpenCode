@@ -85,6 +85,27 @@ export const OTHER_EXAMPLES: readonly Example[] = [
     code: 'NOT_FILLED_IN', name: 'the-letter-in-the-instructions', base: 'refund', at: { file: READER, path: 'instructions' },
     changes: [swap(READER, 'instructions: |\n', 'instructions: |\n  This is the letter: {{letter}}\n')],
   },
+  // --- files that people give ---
+  {
+    code: 'FILE_NOT_OPENED', name: 'the-agent-gets-the-number-of-the-letter', base: 'refund', at: { file: REFUND, path: 'steps[1].with.letter' },
+    changes: [
+      swap(REFUND, 'letter: ${input.letter}', 'letter: ${steps.ask-letter.output.letter}'),
+      swap(REFUND, 'steps:\n  - id: read-letter\n', `steps:
+  - id: ask-letter
+    title: Ask for the letter
+    kind: ask
+    to: role:finance-lead
+    question: Which letter came about invoice \${input.invoiceId}?
+    form:
+      - { id: letter, label: The letter, kind: file, required: true, types: [application/pdf] }
+    deadline: 48h
+    stand_in: role:finance-head
+
+  - id: read-letter
+`),
+    ],
+    repair: [swap(READER, 'letter: { type: string, maxLength: 20000 }', 'letter: { type: string, format: file }')],
+  },
   // --- the order of the steps ---
   {
     code: 'STEP_CIRCLE', name: 'two-steps-wait-for-each-other', base: 'refund', at: { file: REFUND, path: 'steps[1].after' },

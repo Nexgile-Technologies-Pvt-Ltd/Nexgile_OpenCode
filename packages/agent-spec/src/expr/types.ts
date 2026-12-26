@@ -1,8 +1,11 @@
 /** The types of an expression. They come from the schemas of the package, before anything runs. */
 
 export type ExprType =
-  /** `oneOf` holds the only possible texts, when the schema names them. `most`: how many characters it can have, when the schema says it. */
-  | { kind: 'text'; oneOf?: readonly string[]; most?: number }
+  /**
+   * `oneOf` holds the only possible texts, when the schema names them. `most`: how many characters it can have, when the schema says it.
+   * `isFile`: the text is the number of a file that a person gave, and not what is in it.
+   */
+  | { kind: 'text'; oneOf?: readonly string[]; most?: number; isFile?: true }
   | { kind: 'whole' }
   /** An exact number with digits after the point. In JSON it is a text such as `"12.50"`, never a number. */
   | { kind: 'decimal' }

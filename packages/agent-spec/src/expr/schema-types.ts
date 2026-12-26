@@ -38,7 +38,7 @@ function madeOf(schema: DataSchema): ExprType {
         return schema.currency_field === undefined ? { kind: 'decimal' } : { kind: 'money', currency: null, currencyField: schema.currency_field }
       }
       if (schema.enum) return { kind: 'text', oneOf: schema.enum }
-      return { kind: 'text', ...(schema.maxLength !== undefined && { most: schema.maxLength }) }
+      return { kind: 'text', ...(schema.maxLength !== undefined && { most: schema.maxLength }), ...(schema.format === 'file' && { isFile: true }) }
   }
 }
 
@@ -87,7 +87,7 @@ function commonOf(types: readonly ExprType[]): ExprType {
   const largest = (all: readonly { most?: number }[]) => (all.every(({ most }) => most !== undefined) ? { most: all.reduce((so, { most }) => Math.max(so, most!), 0) } : {})
 
   const texts = every('text')
-  if (texts) return texts.every(({ oneOf }) => oneOf) ? { kind: 'text', oneOf: [...new Set(texts.flatMap(({ oneOf }) => oneOf!))] } : { kind: 'text', ...largest(texts) }
+  if (texts) return texts.every(({ oneOf }) => oneOf) ? { kind: 'text', oneOf: [...new Set(texts.flatMap(({ oneOf }) => oneOf!))] } : { kind: 'text', ...largest(texts), ...(texts.every(({ isFile }) => isFile) && { isFile: true }) }
   const lists = every('list')
   if (lists) {
     const least = lists.reduce((so, list) => Math.min(so, list.least ?? 0), Infinity)

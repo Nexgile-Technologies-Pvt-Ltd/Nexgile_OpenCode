@@ -255,6 +255,9 @@ describe('the type of a written list', () => {
   test('the longest text and the longest list count', () => {
     expect(commonType([{ kind: 'text', most: 5 }, { kind: 'text', most: 9 }])).toEqual({ kind: 'text', most: 9 })
     expect(commonType([{ kind: 'text', most: 5 }, { kind: 'text' }])).toEqual({ kind: 'text' })
+    // a file only when each of them is one
+    expect(commonType([{ kind: 'text', isFile: true }, { kind: 'text', isFile: true }])).toEqual({ kind: 'text', isFile: true })
+    expect(commonType([{ kind: 'text', isFile: true }, { kind: 'text' }])).toEqual({ kind: 'text' })
     expect(commonType([{ kind: 'list', of: { kind: 'whole' }, most: 5 }, { kind: 'list', of: { kind: 'whole' }, most: 2 }])).toEqual({ kind: 'list', of: { kind: 'whole' }, most: 5 })
     expect(commonType([{ kind: 'list', of: { kind: 'whole' }, most: 5 }, { kind: 'list', of: { kind: 'whole' } }])).toEqual({ kind: 'list', of: { kind: 'whole' } })
   })

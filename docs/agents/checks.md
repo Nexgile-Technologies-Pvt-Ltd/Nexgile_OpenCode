@@ -925,6 +925,32 @@ What an agent has read in a document leads to an action only when approved docum
 
 <!-- end -->
 
+## Files that people give
+
+A step can [ask a person for a file](package-format.md#workflows). What it hands on is the number of the file, and not what is in it. An
+agent reads the text behind the number when [its field says that it holds a file](agent-step.md#a-file-in-the-input). Nobody else can open
+it. Whoever may see the case can: the Console shows the file wherever its number stands.
+
+<!-- codes: given -->
+
+### FILE_NOT_OPENED
+
+**A warning.** A file that a person gives goes into a field that does not say "format: file". An agent is asked about a letter and gets only its number. It answers all the same, and nobody sees that it never read the letter.
+
+`agents/letter-reader.yaml`, where `-` is wrong and `+` is right:
+
+```diff
+   invoiceId: { type: string, maxLength: 40 }
+-  letter: { type: string, maxLength: 20000 }
++  letter: { type: string, format: file }
+ required: [invoiceId, letter]
+```
+
+- **The check says:** The field "letter" of the agent "letter-reader" gets the number of a file here, and not what is in it. The model never sees the text of the file.
+- **Repair:** Write "format: file" for "letter" in the "input" of agents/letter-reader.yaml. Then the agent reads the text of the file.
+
+<!-- end -->
+
 ## One file alone
 
 What can stand in each file is in [the package format](package-format.md).

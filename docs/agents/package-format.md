@@ -268,7 +268,8 @@ Each of them may have `title`, `description` and `nullable`.
 
 - `format` is one of `decimal`, `date`, `date-time`, `time`, `email`, `uri` and `file`.
 - `format: file` holds the number of a file that a person gave with an answer. An agent with such a field in its `input`
-  [reads the text of the file](agent-step.md#a-file-in-the-input).
+  [reads the text of the file](agent-step.md#a-file-in-the-input). Everybody else gets the number alone, and the check
+  [says so](checks.md#files-that-people-give) when a field does not say that it holds a file.
 - There is no type `number`. An amount is `type: string` with `format: decimal`. When the business system wants a JSON
   number, add `sent_as: number`: then it is changed on the way out and on the way in. An amount has at most 18 digits before the point
   and 6 behind it. For a number of an answer with more of them, such as a coordinate, leave `format` out: then it is a text with every digit.

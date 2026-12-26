@@ -8,6 +8,7 @@ import { Conditions } from './conditions.ts'
 import { checkDocuments } from './documents.ts'
 import { Consequences, fixOf } from './expressions.ts'
 import { HERE, type Finding, type Found } from './finding.ts'
+import { checkGivenFiles } from './given-files.ts'
 import { Known } from './known.ts'
 import { checkNames } from './names.ts'
 import { checkOrder } from './order.ts'
@@ -77,6 +78,7 @@ export function checkPackage(source: PackageFiles | ReadResult, { cedar = null, 
     writes.see(place, check)
     unsent.see(place, check)
     unfilled.see(place)
+    checkGivenFiles(known, place, check, add)
   })
   for (const problem of documentProblems(pkg)) addUnplaced({ severity: 'error', ...problem, fix: repairOf(problem) }, problem.code)
   checkNames(known, add)

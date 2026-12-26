@@ -34,7 +34,7 @@ input:
 - **How much:** 40,000 characters of a file, and 100,000 of all files of one step. What is longer ends with a note that says how much is missing. A list of files works too, with at most 10 of them. The text counts against the [budget](#limits) of the agent as everything else that it reads.
 - **Which files:** only those that a person gave with an answer in the same case. For any other number the model reads that there is no such file. A helper reads a file when the agent hands the number over.
 - **What is in it is checked** as everything from outside ([content checks](content-checks.md)). When it seems to give orders to a model, the next action of the run waits for a person. A value that the area hides has a sign in its place, and what the area refuses ends the step with `content_refused`.
-- **A field without `format: file`** gives the model the number alone, and nobody can do anything with it.
+- **A field without `format: file`** gives the model the number alone, and nobody can do anything with it. The check of the package says so: [`FILE_NOT_OPENED`](checks.md#files-that-people-give).
 - The file is read once, in a process of its own that has no secret and ends after 15 seconds. After a stop of the program the model gets the same text again.
 
 ## Tools
