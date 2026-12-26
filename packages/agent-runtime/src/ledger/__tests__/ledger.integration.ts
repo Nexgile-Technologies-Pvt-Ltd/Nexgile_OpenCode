@@ -104,6 +104,12 @@ describe('the key', () => {
     expect(await used(l)).toBe('100 reserved, 0 spent')
   })
 
+  test('a person who ends it before the call left says enough: nobody has to look for it later', async () => {
+    const a = claimed(await w.ledger.claim(refund()))
+    const by = { actor: { kind: 'person', id: 'p-ivan' } as const, saw: 'I stopped it.' }
+    expect(await w.ledger.settle('finance', a.attemptId, { state: 'failed', problem: { code: 'stopped', message: 'Stopped.' } }, by)).toMatchObject({ state: 'failed', endedBy: 'person', lookAt: null })
+  })
+
   test('without a key for the business system nobody can send it twice', async () => {
     const a = await sent(refund())
     await expect(w.ledger.send('finance', a.attemptId)).rejects.toThrow('the call may be on its way')
@@ -311,6 +317,54 @@ describe('the end of an attempt', () => {
     expect(await used(l)).toBe('100 reserved, 0 spent')
     expect((await w.ledger.unknown('finance')).map((x) => x.attemptId)).toContain(a.attemptId)
     expect((await w.ledger.unknown('sales')).map((x) => x.attemptId)).not.toContain(a.attemptId)
+  })
+
+  test('a look an hour after the unclear one shows nothing: failed, the amount is free, and half an hour later it is looked for once more', async () => {
+    const l = limit('100.00')
+    const a = await unknown(refund({ limits: [l] }))
+    w.clock.forward(HOUR)
+    const r = await w.ledger.saw('finance', a.attemptId, NOT_THERE, 'check')
+    expect(r).toMatchObject({ kind: 'settled', attempt: { state: 'failed', endedBy: 'check', problem: { code: 'not_there' } } })
+    expect(r.attempt.lookAt).toEqual(new Date(w.clock.now().getTime() + 30 * MINUTE))
+    expect(await used(l)).toBe('0 reserved, 0 spent')
+  })
+
+  test('the system said that it did it and no look shows it: it stays unknown for a person, whatever the later looks show', async () => {
+    const l = limit('100.00')
+    const a = await sent(refund({ limits: [l] }))
+    await w.ledger.saw('finance', a.attemptId, { saw: 'said_done', output: { refund: 'rf-said' } }, 'answer')
+    w.clock.forward(30_000 + LATE_ANSWER_MS)
+    expect(await w.ledger.saw('finance', a.attemptId, NOT_THERE, 'check')).toMatchObject({ kind: 'settled', attempt: { state: 'unknown', problem: { code: 'not_shown' } } })
+    w.clock.forward(HOUR)
+    expect(await w.ledger.saw('finance', a.attemptId, NOT_THERE, 'check')).toMatchObject({ kind: 'same', attempt: { state: 'unknown' } })
+    expect(await used(l)).toBe('100 reserved, 0 spent')
+  })
+
+  test('an attempt with no look ahead of it gets none from a look that somebody asks for, and a late answer moves no look', async () => {
+    const done = await sent(refund())
+    await w.ledger.saw('finance', done.attemptId, { saw: 'happened', output: null }, 'check')
+    w.clock.forward(HOUR)
+    for (const seen of [NOT_THERE, UNCLEAR]) expect((await w.ledger.saw('finance', done.attemptId, seen, 'check')).attempt).toMatchObject({ state: 'done', lookAt: null })
+
+    const failed = await unknown(refund())
+    await w.ledger.saw('finance', failed.attemptId, NOT_THERE, 'check')
+    const { lookAt } = (await w.ledger.get('finance', failed.attemptId))!
+    w.clock.forward(HOUR)
+    expect((await w.ledger.saw('finance', failed.attemptId, NOT_THERE, 'answer')).attempt.lookAt).toEqual(lookAt)
+    expect(await w.ledger.due('finance')).toContain(failed.attemptId)
+  })
+
+  test('an answer that proves nothing ends the wait for an answer, and one that comes late does not begin the time for late answers again', async () => {
+    const early = await sent(refund())
+    w.clock.forward(10_000)
+    expect((await w.ledger.saw('finance', early.attemptId, UNCLEAR, 'answer')).attempt.answerBy).toEqual(w.clock.now())
+    const late = await sent(refund())
+    w.clock.forward(31_000)
+    expect((await w.ledger.saw('finance', late.attemptId, UNCLEAR, 'answer')).attempt).toMatchObject({ state: 'sent', answerBy: late.answerBy })
+    // and a look before the end of the wait does not end it
+    const looked = await sent(refund())
+    w.clock.forward(10_000)
+    expect((await w.ledger.saw('finance', looked.attemptId, UNCLEAR, 'check')).attempt).toMatchObject({ state: 'sent', answerBy: looked.answerBy })
   })
 
   test('a refusal of a repeated call is no proof: the first call may have done it', async () => {

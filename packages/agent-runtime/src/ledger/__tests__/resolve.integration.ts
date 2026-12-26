@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Claim, Clock } from '../../contracts/index.ts'
+import { StoreError } from '../../store/index.ts'
 import { carryOut, resolveAttempt, sweepArea, type ResolveOptions } from '../resolve.ts'
 import { LATE_ANSWER_MS } from '../states.ts'
 import type { LedgerAttempt } from '../types.ts'
@@ -102,6 +103,16 @@ describe('each fault ends in the state that is true', () => {
     const a = await carryOut(w.ledger, await claimed(refund()), bank.tools, options({ lateMs: 10 * MINUTE }))
     expect([a.state, bank.booked(a)]).toEqual(['done', 1])
   })
+})
+
+test('an action that takes longer than others has its own time for the answer, and without one the time of all of them', async () => {
+  for (const [answerWithinMs, expected] of [[3 * MINUTE, 3 * MINUTE], [undefined, 30_000]] as const) {
+    const bank = new Bank(clock, false)
+    const times: number[] = []
+    const call: typeof bank.tools.call = (sent, signal) => (times.push(sent.answerBy!.getTime() - w.clock.at), bank.tools.call(sent, signal))
+    await carryOut(w.ledger, await claimed(refund()), { ...bank.tools, call, ...(answerWithinMs && { answerWithinMs }) }, options())
+    expect(times).toEqual([expected])
+  }
 })
 
 describe('the system says yes, and a look has to show it', () => {
@@ -459,6 +470,38 @@ describe('the sweep', () => {
     expect(await w.ledger.get('finance', a.attemptId)).toMatchObject({ state: 'unknown', sent: 1, problem: { code: 'release_gone' } })
   })
 
+  test('a claim that nobody sent has failed; when the database came back from a backup, it is looked for instead', async () => {
+    for (const isRestored of [undefined, false, true]) {
+      await quiet()
+      const bank = new Bank(clock, false)
+      const a = await claimed(refund())
+      w.clock.forward(HOUR)
+      const round = () => sweepArea(w.ledger, 'finance', async () => bank.tools, { ...options({ patienceMs: 0 }), ...(isRestored !== undefined && { isRestored }) })
+      expect(await round()).toMatchObject({ neverSent: 1, looked: isRestored ? 1 : 0, failed: 0 })
+      expect(await w.ledger.get('finance', a.attemptId)).toMatchObject(isRestored ? { state: 'sent', sent: 1, problem: null } : { state: 'failed', sent: 0, problem: { code: 'never_sent' } })
+    }
+  })
+
+  test('what goes wrong with one attempt is told with its number, and the others go on', async () => {
+    await quiet()
+    const bank = new Bank(clock, true)
+    const ids: string[] = []
+    for (let i = 0; i < 3; i++) {
+      const { attemptId } = await claimed(refund({ keyIsSent: true }))
+      await w.ledger.send('finance', attemptId, { answerWithinMs: 30_000 })
+      ids.push(attemptId)
+    }
+    w.clock.forward(30_000 + LATE_ANSWER_MS)
+    const told: unknown[] = []
+    const toolsOf = async (a: LedgerAttempt) => (a.attemptId === ids[1] ? Promise.reject(new Error('the package cannot be read')) : bank.tools)
+    const onFailure = (id: string, err: unknown) => void told.push([id, (err as Error).message])
+    expect(await sweepArea(w.ledger, 'finance', toolsOf, { ...options({ patienceMs: 0 }), onFailure })).toEqual({ neverSent: 0, looked: 2, settled: 2, contradicted: 0, failed: 1 })
+    expect(told).toEqual([[ids[1], 'the package cannot be read']])
+    // it stays due, and without a listener the round ends all the same
+    expect(await sweepArea(w.ledger, 'finance', toolsOf, options({ patienceMs: 0 }))).toMatchObject({ looked: 0, failed: 1 })
+    expect(await w.ledger.due('finance')).toEqual([ids[1]!])
+  })
+
   test('after a second attempt with the same key only that one is looked at: a look at the first would see the second one', async () => {
     await quiet()
     const bank = new Bank(clock, false)
@@ -491,6 +534,28 @@ describe('several workers and a stop', () => {
     expect(new Set(all.map((x) => x.state))).toEqual(new Set(['done']))
     expect(bank.booked(a)).toBe(1)
     expect(bank.calls).toBeLessThanOrEqual(3)
+  })
+
+  test('the database is away when a call begins: the first call is given up at once, because nothing has left, and a repeat waits for it', async () => {
+    const away = new StoreError('unreachable', 'The database does not answer (test).')
+    /** The ledger, whose first notes that a call goes out cannot be written. */
+    const without = (notes: number) =>
+      new Proxy(w.ledger, {
+        get(ledger, name) {
+          const own = Reflect.get(ledger, name) as unknown
+          if (name === 'send' && notes-- > 0) return () => Promise.reject(away)
+          return typeof own === 'function' ? own.bind(ledger) : own
+        },
+      })
+    const bank = new Bank(clock, true)
+    await expect(carryOut(without(1), await claimed(refund({ keyIsSent: true })), bank.tools, options())).rejects.toBe(away)
+    expect(bank.calls).toBe(0)
+
+    const { attemptId } = await claimed(refund({ keyIsSent: true }))
+    const sent = await w.ledger.send('finance', attemptId, { answerWithinMs: 30_000 })
+    w.clock.forward(MINUTE)
+    expect(await resolveAttempt(without(3), sent, bank.tools, options())).toMatchObject({ state: 'done', sent: 2 })
+    expect(bank.calls).toBe(1)
   })
 
   test('a stop before the call: nothing is called', async () => {
