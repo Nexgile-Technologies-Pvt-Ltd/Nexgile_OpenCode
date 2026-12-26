@@ -20600,7 +20600,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "expectedVersion": {
-          "description": "The version get_work_item returned; a newer item answers version_conflict",
+          "description": "The version that get_work_item or your last change returned; a newer item answers version_conflict",
           "minimum": 1,
           "type": "integer",
         },
@@ -20825,9 +20825,14 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
               ],
               "type": "object",
             },
+            "version": {
+              "minimum": 1,
+              "type": "integer",
+            },
           },
           "required": [
             "link",
+            "version",
           ],
           "type": "object",
         },
@@ -31262,7 +31267,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "array",
         },
         "expectedVersion": {
-          "description": "The version get_work_item returned; a newer item answers version_conflict",
+          "description": "The version that get_work_item or your last change returned; a newer item answers version_conflict",
           "minimum": 1,
           "type": "integer",
         },

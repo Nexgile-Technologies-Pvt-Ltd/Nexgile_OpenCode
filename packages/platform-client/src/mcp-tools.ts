@@ -1442,7 +1442,7 @@ const UpdateWorkItemStatusInput = z.strictObject({
   status: z.enum(SPECS_MCP_AGENT_STATUSES),
   note: Note.optional().describe('Added as a comment; required for blocked, where it is also the reason shown on the item'),
   takeOver: z.boolean().optional().describe('in_progress on an item assigned to someone else: take it over'),
-  expectedVersion: z.number().int().min(1).optional().describe('The version get_work_item returned; a newer item answers version_conflict'),
+  expectedVersion: z.number().int().min(1).optional().describe('The version that get_work_item or your last change returned; a newer item answers version_conflict'),
   requestId: RequestId.optional(),
 })
 
@@ -1800,7 +1800,7 @@ const UpdateWorkItemInput = z
       labels: WorkItemLabels.optional().describe("The item's labels, replacing them all ([] removes every label)"),
       addDependencies: ItemRefs.optional().describe('Items of the same project this one now waits for'),
       removeDependencies: ItemRefs.optional().describe('Items this one no longer waits for'),
-      expectedVersion: z.number().int().min(1).optional().describe('The version get_work_item returned; a newer item answers version_conflict'),
+      expectedVersion: z.number().int().min(1).optional().describe('The version that get_work_item or your last change returned; a newer item answers version_conflict'),
       requestId: RequestId.optional(),
     },
     { error: statusIsElsewhere },
@@ -4217,6 +4217,8 @@ const UpdateWorkItemStatusOutput = z.strictObject({
 
 const LinkPullRequestOutput = z.strictObject({
   link: z.strictObject({ id: Id, url: Url, state: z.enum(WORK_ITEM_PR_STATES).nullable() }),
+  /** The item's version with the link: the next change of the same agent names it, without reading the item again. */
+  version: z.number().int().min(1),
 })
 
 const AddCommentOutput = z.strictObject({ comment: z.strictObject({ id: Id, url: Url }) })
