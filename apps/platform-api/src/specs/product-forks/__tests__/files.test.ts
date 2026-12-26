@@ -81,6 +81,14 @@ describe('itemsOf', () => {
     const { items } = itemsOf(pairFiles({ base, fork: base, ancestor: null }), { base, fork: base }, [], { base: (p) => !p.startsWith('vendor/'), fork: (p) => !p.startsWith('vendor/') }, [], 20)
     expect(listed(items)).toEqual({ '/src': ['src/a.ts'] })
   })
+
+  test('what the product knows to be written by a tool is no code of the fork either, although nobody has read the fork yet', () => {
+    const base = tree({ 'src/a.ts': '1', 'gen/api.ts': '2' })
+    const fork = tree({ 'src/a.ts': '1', 'gen/api.ts': '2', 'src/kiosk.ts': '3' })
+    const { items, differing } = itemsOf(pairFiles({ base, fork, ancestor: null }), { base, fork }, [], { base: (p) => !p.startsWith('gen/'), fork: () => true }, [], 20)
+    expect(listed(items)).toEqual({ '/src': ['src/a.ts', '+src/kiosk.ts'] })
+    expect(differing.map((f) => f.fork)).toEqual(['src/kiosk.ts'])
+  })
 })
 
 describe('areasOf', () => {

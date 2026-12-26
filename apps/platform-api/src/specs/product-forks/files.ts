@@ -157,7 +157,8 @@ export interface Items {
 export function itemsOf(files: readonly ForkFile[], sides: Pick<TwoSides, 'base' | 'fork'>, features: readonly FeaturePlaces[], isCode: CodeRules, knownAreas: readonly string[], maxAreas: number, where: Counterparts = counterpartsOf(files)): Items {
   const inBase = (path: string | null) => path !== null && isPlain(sides.base.get(path)) && isCode.base(path, sides.base.get(path)!)
   const inFork = (path: string | null) => path !== null && isPlain(sides.fork.get(path)) && isCode.fork(path, sides.fork.get(path)!)
-  const isWorth = (f: ForkFile) => (f.base !== null && isWorthDocumenting(f.base) && inBase(f.base)) || (f.fork !== null && isWorthDocumenting(f.fork) && inFork(f.fork))
+  // what the product has is judged as the product's own code is: of a fork nobody may have read yet which files a tool wrote
+  const isWorth = (f: ForkFile) => (f.base !== null ? isWorthDocumenting(f.base) && inBase(f.base) : isWorthDocumenting(f.fork!) && inFork(f.fork))
   const [named, linked] = [new Map<string, number[]>(), new Map<string, number[]>()]
   const add = (map: typeof named, path: string, feature: number) => map.set(path, [...(map.get(path) ?? []), feature])
   features.forEach(({ targets, evidence }, i) => {
