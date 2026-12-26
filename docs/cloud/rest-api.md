@@ -38,6 +38,10 @@ Every error has the same body (PLT-01):
 
 `code` is stable; `message` is for people and may change; `requestId` is also in the `X-Request-Id` header.
 
+One exception: a link of the web app that a person pressed, such as **Download**, gets a page with the same status and
+headers, words and a way back. A browser tells it by `Sec-Fetch-Mode: navigate` and `Sec-Fetch-Dest: document`; no other
+request gets it.
+
 | Status | Codes |
 | --- | --- |
 | 400 | `bad_request`, `validation_failed` (`details`: the paths and messages), `confirm_mismatch` |

@@ -10,6 +10,7 @@ import { ANONYMOUS, type AppEnv } from './context.ts'
 import type { AppDeps } from './deps.ts'
 import { isDbUnavailable } from '@nexgile/db'
 import { isKeyUnavailable } from '../modules/keys/provider.ts'
+import { isPageLoad, toErrorPage } from './error-page.ts'
 import { ApiError, toErrorResponse, unstorableText } from './errors.ts'
 import { bindRoutes, type BoundRoute, type Listener } from './bind-routes.ts'
 import { bearerToken } from './middleware/authenticate.ts'
@@ -144,8 +145,13 @@ function onError(deps: AppDeps) {
         requestId,
       })
     }
-    return toErrorResponse(apiError, requestId)
+    return refused(c, apiError, requestId)
   }
+}
+
+/** The JSON of an error, or a page with words when a person's browser shows the answer in its tab. */
+function refused(c: Context<AppEnv>, err: ApiError, requestId: string): Response {
+  return isPageLoad(c.req.method, c.req.raw.headers) ? toErrorPage(err, requestId) : toErrorResponse(err, requestId)
 }
 
 /** 404 or, when another method of the same path exists, 405 with `Allow`. */
@@ -158,7 +164,7 @@ function notFound(bound: BoundRoute[]) {
       if (methods.includes('GET')) methods.push('HEAD')
       return toErrorResponse(new ApiError('method_not_allowed', undefined, { headers: { Allow: methods.join(', ') } }), requestId)
     }
-    return toErrorResponse(new ApiError('not_found'), requestId)
+    return refused(c, new ApiError('not_found'), requestId)
   }
 }
 
