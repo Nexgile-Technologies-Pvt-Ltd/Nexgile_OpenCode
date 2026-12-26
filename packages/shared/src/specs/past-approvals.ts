@@ -137,6 +137,32 @@ export function dayMatches(written: string, day: string): boolean {
   return /\p{L}{3}/u.test(written) || take([month, String(Number(month))]);
 }
 
+/** `03/04/2023`, `3/4/23`: only with slashes does anybody write the month first, so such a date can be two days. */
+const SLASHED = /(?<![\p{N}/])(\d{1,2})\/(\d{1,2})\/(\d{4}|\d{2})(?![\p{N}/])/gu;
+
+/** Which number of the file's slashed dates is the day: a number above 12 tells. Null when none tells, or they tell both. */
+export function slashedOrderOf(text: string): 'day_first' | 'month_first' | null {
+  let [day, month] = [false, false];
+  for (const found of text.matchAll(SLASHED)) {
+    if (Number(found[1]) > 12) day = true;
+    if (Number(found[2]) > 12) month = true;
+  }
+  return day === month ? null : day ? 'day_first' : 'month_first';
+}
+
+/**
+ * Whether `day` is the only day `written` can mean in a file whose slashed dates read as `order`. `03/04/2023` is 3 April
+ * or 4 March: it counts only when another date of the file tells which number is the day, and then as that reading. What
+ * the agent makes of it otherwise is a guess, and the person enters the day.
+ */
+export function daySure(written: string, day: string, order: 'day_first' | 'month_first' | null): boolean {
+  const found = [...written.matchAll(SLASHED)][0];
+  if (!found) return true;
+  const [first, second] = [Number(found[1]), Number(found[2])];
+  if (first === second || first > 12 || second > 12) return true;
+  return order !== null && Number(day.slice(5, 7)) === (order === 'day_first' ? second : first);
+}
+
 const str = (value: unknown): string | null => (typeof value === 'string' && oneLine(value) ? oneLine(value) : typeof value === 'number' ? String(value) : null);
 
 /** The entries of an answer, unchecked; null when it holds no JSON block with an `entries` list. */
@@ -156,11 +182,13 @@ function entriesOf(reply: string): unknown[] | null {
  * The rows of an answer that the file bears out, or null when it holds no list. `text` is the whole text of the file, not
  * only the prompt's part. A name, a version, a meaning or a date that does not stand there is left out of its entry, so is
  * the approval of a row that says that nobody gave it, and an entry without a name and without a version is left out whole.
+ * A slashed date that can be two days keeps its day only as the file's other slashed dates read (`daySure`).
  */
 export function checkedPastVersions(reply: string, text: string, limits: { versionChars: number; nameChars: number; meaningChars: number }): PastApprovalsReply | null {
   const entries = entriesOf(reply);
   if (!entries) return null;
   const file = folded(text);
+  const order = slashedOrderOf(text);
   const seen = new Set<string>();
   const rows: PastApprovalRow[] = [];
   const written = (value: unknown, max: number): string | null => {
@@ -170,7 +198,7 @@ export function checkedPastVersions(reply: string, text: string, limits: { versi
   const dayOf = (value: unknown): string | null => {
     const { written: said, day } = (value ?? {}) as { written?: unknown; day?: unknown };
     const words = str(said);
-    return words && typeof day === 'string' && stands(file, folded(words)) && dayMatches(words, day) ? day : null;
+    return words && typeof day === 'string' && stands(file, folded(words)) && dayMatches(words, day) && daySure(words, day, order) ? day : null;
   };
   for (const entry of entries as Array<Record<string, unknown> | null>) {
     if (rows.length === PAST_APPROVALS_MAX_ROWS) break;

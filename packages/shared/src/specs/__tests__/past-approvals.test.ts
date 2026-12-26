@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { buildPastApprovalsPrompt, checkedPastVersions, dayMatches, PAST_APPROVALS_MAX_ROWS, tellingParts, type PastApprovalRow } from '../past-approvals';
+import { buildPastApprovalsPrompt, checkedPastVersions, dayMatches, daySure, PAST_APPROVALS_MAX_ROWS, slashedOrderOf, tellingParts, type PastApprovalRow } from '../past-approvals';
 
 const LIMITS = { versionChars: 100, nameChars: 200, meaningChars: 200 };
 /** The text of a made-up Word file as the converter writes it: a signature table with an empty line in it. */
@@ -38,6 +38,33 @@ describe('what an answer may say', () => {
       ],
       skipped: 0,
     });
+  });
+
+  test('a day that can be two is left open also when the agent chose one; another date of the file can tell which it is', () => {
+    const guessed = (day: string) => said({ row: 'Works council | J. Moreau | 03/04/2023', approvedBy: 'J. Moreau', approvedOn: { written: '03/04/2023', day } });
+    // nothing in the file says whether 03/04/2023 is in March or in April: neither guess is kept
+    for (const day of ['2023-04-03', '2023-03-04']) expect(checkedPastVersions(answer(guessed(day)), FILE, LIMITS)!.rows).toEqual([row({ approvedBy: 'J. Moreau', quote: 'Works council | J. Moreau | 03/04/2023' })]);
+    // a date of the same file with a number above 12 tells which number is the day, and only that reading counts
+    const dayFirst = `${FILE}\n\nPrinted on 25/04/2023.`;
+    expect(checkedPastVersions(answer(guessed('2023-04-03')), dayFirst, LIMITS)!.rows[0]!.approvedOn).toBe('2023-04-03');
+    expect(checkedPastVersions(answer(guessed('2023-03-04')), dayFirst, LIMITS)!.rows[0]!.approvedOn).toBeNull();
+    const monthFirst = `${FILE}\n\nPrinted on 04/25/2023.`;
+    expect(checkedPastVersions(answer(guessed('2023-03-04')), monthFirst, LIMITS)!.rows[0]!.approvedOn).toBe('2023-03-04');
+    expect(checkedPastVersions(answer(guessed('2023-04-03')), monthFirst, LIMITS)!.rows[0]!.approvedOn).toBeNull();
+    // dates that tell both ways tell nothing
+    expect(checkedPastVersions(answer(guessed('2023-04-03')), `${dayFirst}\nSent on 04/25/2023.`, LIMITS)!.rows[0]!.approvedOn).toBeNull();
+  });
+
+  test('which dates can be two days: only slashed ones whose two numbers could each be the month', () => {
+    expect(slashedOrderOf('12/03/2021, 3/4/23 and 2021-03-25')).toBeNull();
+    expect(slashedOrderOf('on 31/12/2021')).toBe('day_first');
+    expect(slashedOrderOf('on 12/31/21')).toBe('month_first');
+    for (const [written, day] of [['14.03.2023', '2023-03-14'], ['03.04.2023', '2023-04-03'], ['2023-04-03', '2023-04-03'], ['4 March 2023', '2023-03-04'], ['04/04/2023', '2023-04-04'], ['25/04/2023', '2023-04-25'], ['04/25/2023', '2023-04-25']] as const) {
+      expect(daySure(written, day, null)).toBe(true);
+    }
+    expect(daySure('03/04/2023', '2023-04-03', null)).toBe(false);
+    expect(daySure('signed 3/4/23 on paper', '2023-04-03', 'day_first')).toBe(true);
+    expect(daySure('signed 3/4/23 on paper', '2023-04-03', 'month_first')).toBe(false);
   });
 
   test('an empty line of the table, and one with only its role, give nothing', () => {
