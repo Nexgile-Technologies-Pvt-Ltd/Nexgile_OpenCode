@@ -8,7 +8,7 @@
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { startFakeLlmServer, type FakeLlmServer } from './support/fake-llm-server'
 import { sendPrompt, setUpFakeModel, startNewSession, transcriptMessage } from './support/chat'
@@ -192,6 +192,26 @@ test('finds and replaces text in the session folder', async ({ launch, profile }
   )
   await expect.poll(() => editorText(window)).toContain("console.log(welcome('world'))")
   await expect(status).toHaveText('No results found.Files over 5 MB are not searched.')
+  // A double click replaces once: the second press must not replace in the text that was just written. Both presses come
+  // in one step here, because a fast machine draws the button switched off between two real ones
+  const pressTwice = (button: Locator) => button.evaluate((element: HTMLElement) => { element.click(); element.click() })
+  const notices = window.locator('[data-sonner-toast]')
+  await view.getByTestId('search-replacement').fill('again and again')
+  await view.getByTestId('search-query').fill('again')
+  await expect(status).toHaveText('1 result in 1 file')
+  await expect(notices).toHaveCount(0)
+  await view.getByTestId('search-match').hover()
+  await pressTwice(view.getByTestId('search-replace-match'))
+  await expect(status).toHaveText('2 results in 1 file')
+  expect(await notices.allInnerTexts()).toEqual(['Replaced 1 result in 1 file'])
+  expect(readFileSync(file('src/extra.ts'), 'utf8')).toBe("welcome('again and again')\r\n")
+  await expect(notices).toHaveCount(0)
+  await view.getByRole('button', { name: 'Replace all' }).click()
+  await pressTwice(dialog.getByRole('button', { name: 'Replace', exact: true }))
+  await expect(status).toHaveText('4 results in 1 file')
+  expect(await notices.allInnerTexts()).toEqual(['Replaced 2 results in 1 file'])
+  expect(readFileSync(file('src/extra.ts'), 'utf8')).toBe("welcome('again and again and again and again')\r\n")
+
   // Ignored and untouched files
   expect(readFileSync(file('build/out.ts'), 'utf8')).toBe('greet()\n')
   expect(readFileSync(file('notes.md'), 'utf8')).toBe(FILES['notes.md'])

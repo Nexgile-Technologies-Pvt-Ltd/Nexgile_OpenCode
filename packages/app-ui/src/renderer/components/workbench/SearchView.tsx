@@ -154,6 +154,10 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
   const [collapsed, setCollapsed] = React.useState<Set<string>>(() => new Set())
   const [pending, setPending] = React.useState<PendingReplace | null>(null)
   const [busy, setBusy] = React.useState(false)
+  // The second press of a double click comes before `busy` is drawn: it replaced again, in the text just written
+  const working = React.useRef(false)
+  /** The matches and the confirmed previews that were replaced: each only once, also while the list still shows it. */
+  const replaced = React.useRef(new WeakSet<object>())
   const [focusIndex, setFocusIndex] = React.useState(0)
   const inputRef = React.useRef<HTMLInputElement>(null)
   const listRef = React.useRef<HTMLUListElement>(null)
@@ -260,8 +264,22 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
   const replaceRequest = (extra: Partial<WorkbenchReplaceRequest>, skipPaths: string[]): WorkbenchReplaceRequest | null =>
     baseQuery ? { ...baseQuery, replacement, skipPaths, ...extra } : null
 
-  const replaceMatch = async (file: WorkbenchSearchFileResult, match: WorkbenchSearchMatch) => {
-    if (busy || outdated) return
+  const exclusively = async (task: () => Promise<void>) => {
+    if (working.current) return
+    working.current = true
+    setBusy(true)
+    try {
+      await task()
+    } catch (error) {
+      toast.error(t('search.replaceFailed', { error: error instanceof Error ? error.message : String(error) }))
+    } finally {
+      working.current = false
+      setBusy(false)
+    }
+  }
+
+  const replaceMatch = (file: WorkbenchSearchFileResult, match: WorkbenchSearchMatch) => exclusively(async () => {
+    if (outdated || replaced.current.has(match)) return
     const skip = await unsavedPaths()
     if (skip.includes(file.path)) {
       toast.warning(t('search.skippedUnsaved', { count: 1 }))
@@ -269,22 +287,19 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
     }
     const request = replaceRequest({ matches: [{ path: file.path, line: match.line, column: match.column, text: match.text }] }, skip)
     if (!request) return
-    setBusy(true)
-    try {
-      await finishReplace(await window.electronAPI.workbenchReplaceText(request))
-    } catch (error) {
-      toast.error(t('search.replaceFailed', { error: error instanceof Error ? error.message : String(error) }))
-    } finally {
-      setBusy(false)
-    }
-  }
+    const outcome = await window.electronAPI.workbenchReplaceText(request)
+    replaced.current.add(match)
+    await finishReplace(outcome)
+  })
 
   /** What a replace left alone, and why. */
   const sayLeftAlone = (outcome: WorkbenchReplaceResult) => {
     const unsaved = outcome.skipped.filter(s => s.reason === 'unsaved').length
-    const changed = outcome.skipped.filter(s => s.reason === 'changed' || s.reason === 'error').length + (outcome.staleMatches > 0 ? 1 : 0)
+    const changed = outcome.skipped.filter(s => s.reason === 'changed').length + (outcome.staleMatches > 0 ? 1 : 0)
     if (unsaved > 0) toast.warning(t('search.skippedUnsaved', { count: unsaved }))
     if (changed > 0) toast.warning(t('search.skippedChanged'))
+    const refused = outcome.skipped.filter(s => s.reason === 'error').map(s => getPathBasename(s.path))
+    if (refused.length > 0) toast.warning(t('search.skippedNotWritten', { count: refused.length, files: refused.slice(0, 5).join(', ') }))
     const charsets = outcome.skipped.filter(s => s.reason === 'characters')
     if (charsets.length > 0) {
       toast.warning(t('search.skippedCharacters', { count: charsets.length, charset: [...new Set(charsets.map(s => s.message))].join(', ') }))
@@ -292,48 +307,33 @@ export default function SearchView({ root, roots: rawRoots, sessionId }: SideVie
   }
 
   // Per file and all: preview first (dry run), then confirm.
-  const previewReplace = async (scope: PendingReplace['scope'], paths: string[]) => {
-    if (busy || outdated || paths.length === 0) return
+  const previewReplace = (scope: PendingReplace['scope'], paths: string[]) => exclusively(async () => {
+    if (outdated || paths.length === 0) return
     const skip = await unsavedPaths()
     const request = replaceRequest({ paths, dryRun: true }, skip)
     if (!request) return
-    setBusy(true)
-    try {
-      const preview = await window.electronAPI.workbenchReplaceText(request)
-      if (preview.error) {
-        toast.error(t('search.replaceFailed', { error: preview.error }))
-        return
-      }
-      const unsaved = preview.skipped.filter(s => s.reason === 'unsaved').map(s => s.path)
-      // Nothing to confirm: say why (unsaved, another character set), and search again when the files hold no match any more
-      if (preview.totalReplacements === 0) {
-        sayLeftAlone(preview)
-        if (preview.skipped.length === 0) setRefreshToken(n => n + 1)
-        return
-      }
-      setPending({ scope, paths, preview, unsaved })
-    } catch (error) {
-      toast.error(t('search.replaceFailed', { error: error instanceof Error ? error.message : String(error) }))
-    } finally {
-      setBusy(false)
+    const preview = await window.electronAPI.workbenchReplaceText(request)
+    if (preview.error) {
+      toast.error(t('search.replaceFailed', { error: preview.error }))
+      return
     }
-  }
+    const unsaved = preview.skipped.filter(s => s.reason === 'unsaved').map(s => s.path)
+    // Nothing to confirm: say why (unsaved, another character set), and search again when the files hold no match any more
+    if (preview.totalReplacements === 0) {
+      sayLeftAlone(preview)
+      if (preview.skipped.length === 0) setRefreshToken(n => n + 1)
+      return
+    }
+    setPending({ scope, paths, preview, unsaved })
+  })
 
-  const confirmReplace = async () => {
-    if (!pending) return
-    const skip = await unsavedPaths()
-    const request = replaceRequest({ paths: pending.paths }, skip)
+  const confirmReplace = () => exclusively(async () => {
+    if (!pending || replaced.current.has(pending)) return
+    replaced.current.add(pending)
     setPending(null)
-    if (!request) return
-    setBusy(true)
-    try {
-      await finishReplace(await window.electronAPI.workbenchReplaceText(request))
-    } catch (error) {
-      toast.error(t('search.replaceFailed', { error: error instanceof Error ? error.message : String(error) }))
-    } finally {
-      setBusy(false)
-    }
-  }
+    const request = replaceRequest({ paths: pending.paths }, await unsavedPaths())
+    if (request) await finishReplace(await window.electronAPI.workbenchReplaceText(request))
+  })
 
   const focusRow = (index: number) => {
     const clamped = Math.max(0, Math.min(rows.length - 1, index))
