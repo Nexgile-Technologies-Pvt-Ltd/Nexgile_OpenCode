@@ -99,14 +99,15 @@ describe('init', () => {
     }
   })
 
-  test('with a template: a whole process under its own name, without findings, and with tests', async () => {
-    for (const template of TEMPLATE_IDS) {
-      const made = await call('init', `my ${template}`, '--template', template, '--json')
-      expect([made.exit, made.json]).toEqual([0, expect.objectContaining({ ok: true, name: `my-${template}` })])
-      expect((await call('check', `my ${template}`, '--json')).json).toMatchObject({ ok: true, name: `my-${template}`, findings: [] })
-      expect(made.json.files.filter((path: string) => path.startsWith('tests/')).length).toBeGreaterThanOrEqual(10)
-      expect(read(`my ${template}/.gitignore`)).toContain('.nexgile/')
-    }
+  test.each([...TEMPLATE_IDS])('with the template %s: a whole process under its own name, without findings, and with tests', async (template) => {
+    const made = await call('init', `my ${template}`, '--template', template, '--json')
+    expect([made.exit, made.json]).toEqual([0, expect.objectContaining({ ok: true, name: `my-${template}` })])
+    expect((await call('check', `my ${template}`, '--json')).json).toMatchObject({ ok: true, name: `my-${template}`, findings: [] })
+    expect(made.json.files.filter((path: string) => path.startsWith('tests/')).length).toBeGreaterThanOrEqual(10)
+    expect(read(`my ${template}/.gitignore`)).toContain('.nexgile/')
+  })
+
+  test('a template that does not exist: says which ones there are, as the help does', async () => {
     const { exit, error } = await call('init', 'other', '--template', 'swarm')
     expect({ exit, error }).toEqual({ exit: 2, error: 'There is no template "swarm". Choose one of these: fixed-flow, supervisor, side-by-side, maker-reviewer, handover.\n' })
     expect(readdirSync(cwd)).not.toContain('other')
