@@ -552,6 +552,8 @@ export interface ArtifactDraftMerge {
   conflicts: number;
   /** The version merged with: the new draft's base */
   current: number;
+  /** When the merged text was written as the draft */
+  savedAt: string;
 }
 
 /** Result of `artifacts:getVersion`: the version, or why it cannot be read. */

@@ -830,34 +830,39 @@ export function registerArtifactsHandlers(server: RpcServer, deps: HandlerDeps):
     }))
   })
 
-  // Drafts (ART-39): the person's unsaved edits, written by the editor every few seconds.
-  server.handle(RPC_CHANNELS.artifacts.GET_DRAFT, async (_ctx, workspaceId: string, id: string): Promise<ArtifactDraftState | null> => {
-    return artifactDraftState(workspaceOf(workspaceId).rootPath, id)
+  // Drafts (ART-39): the person's unsaved edits, written by the editor every few seconds. In a cloud
+  // workspace each person has their own.
+  server.handle(RPC_CHANNELS.artifacts.GET_DRAFT, async (ctx, workspaceId: string, id: string): Promise<ArtifactDraftState | null> => {
+    return artifactDraftState(workspaceOf(workspaceId).rootPath, id, authorOf(ctx.principal)?.id)
   })
 
   server.handle(
     RPC_CHANNELS.artifacts.SAVE_DRAFT,
-    async (_ctx, workspaceId: string, id: string, base: number, content: string): Promise<ArtifactDraft> => {
+    async (ctx, workspaceId: string, id: string, base: number, content: string): Promise<ArtifactDraft> => {
       await assertWritableArtifact(workspaceOf(workspaceId), id)
-      return saveArtifactDraft(workspaceOf(workspaceId).rootPath, id, { base, content })
+      return saveArtifactDraft(workspaceOf(workspaceId).rootPath, id, { base, content }, undefined, authorOf(ctx.principal)?.id)
     },
   )
 
-  server.handle(RPC_CHANNELS.artifacts.DISCARD_DRAFT, async (_ctx, workspaceId: string, id: string): Promise<void> => {
-    await discardArtifactDraft(workspaceOf(workspaceId).rootPath, id)
+  server.handle(RPC_CHANNELS.artifacts.DISCARD_DRAFT, async (ctx, workspaceId: string, id: string, savedAt?: string): Promise<void> => {
+    await discardArtifactDraft(workspaceOf(workspaceId).rootPath, id, {
+      person: authorOf(ctx.principal)?.id,
+      ...(typeof savedAt === 'string' ? { savedAt } : {}),
+    })
   })
 
   server.handle(
     RPC_CHANNELS.artifacts.MERGE_DRAFT,
-    async (_ctx, workspaceId: string, id: string, labels?: { mine: string; theirs: string }): Promise<ArtifactDraftMerge> => {
+    async (ctx, workspaceId: string, id: string, labels?: { mine: string; theirs: string }): Promise<ArtifactDraftMerge> => {
       const root = workspaceOf(workspaceId).rootPath
+      const person = authorOf(ctx.principal)?.id
       await assertWritableArtifact(workspaceOf(workspaceId), id)
-      const draft = await readArtifactDraft(root, id)
+      const draft = await readArtifactDraft(root, id, person)
       if (!draft) throw new Error(`Artifact "${id}" has no draft.`)
       const merged = await mergeArtifactDraft(root, id, draft, labels)
       // The merged text is the draft now, on top of the version it was merged with.
-      await saveArtifactDraft(root, id, { base: merged.current, content: merged.text })
-      return merged
+      const { savedAt } = await saveArtifactDraft(root, id, { base: merged.current, content: merged.text }, undefined, person)
+      return { ...merged, savedAt }
     },
   )
 

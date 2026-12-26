@@ -198,8 +198,8 @@ export const BROWSER_TOOLBAR_CHANNELS = {
 export interface ToolIconMapping {
   id: string
   displayName: string
-  /** Data URL of the icon (e.g., data:image/png;base64,...) */
-  iconDataUrl: string
+  /** Data URL of the icon (e.g., data:image/png;base64,...); missing when its file is not there or cannot be read */
+  iconDataUrl?: string
   commands: string[]
 }
 
@@ -1855,7 +1855,8 @@ export interface ElectronAPI {
   /** The person's unsaved edits (ART-39), and the version the agent saved since they started, if any. */
   getArtifactDraft(workspaceId: string, id: string): Promise<import('@nexgile/core/types').ArtifactDraftState | null>
   saveArtifactDraft(workspaceId: string, id: string, base: number, content: string): Promise<import('@nexgile/core/types').ArtifactDraft>
-  discardArtifactDraft(workspaceId: string, id: string): Promise<void>
+  /** Removes the person's draft; with `savedAt`, only the one written at that time (another window's stays). */
+  discardArtifactDraft(workspaceId: string, id: string, savedAt?: string): Promise<void>
   /** A sheet artifact's version (current when `n` is left out), or `content` the grid shows, as an .xlsx workbook, base64. */
   exportArtifactXlsx(workspaceId: string, id: string, n?: number, content?: string): Promise<{ base64: string; fileName: string }>
   /** ART-36: export a version to a format; `download` hands the files back for Save as… */

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, rmSync } from 'fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
 import { createArtifact, updateArtifact } from '../store'
-import { artifactDraftState, discardArtifactDraft, draftConflict, mergeArtifactDraft, readArtifactDraft, saveArtifactDraft } from '../drafts'
+import { artifactDraftPath, artifactDraftState, discardArtifactDraft, draftConflict, mergeArtifactDraft, readArtifactDraft, saveArtifactDraft } from '../drafts'
 
 let root: string
 beforeEach(() => {
@@ -63,5 +63,46 @@ describe('artifact drafts', () => {
     await updateArtifact(root, id, { base: 2, content: 'mine', author: 'user' })
     expect(await artifactDraftState(root, id)).toBeNull()
     expect(await readArtifactDraft(root, id)).toBeNull()
+  })
+
+  it('keeps one draft for each person of a shared workspace', async () => {
+    const id = await makeDoc()
+    const omar = 'user-omar'
+    const kofi = '../../kofi 🚰'
+    await saveArtifactDraft(root, id, { base: 1, content: 'Omar types.' }, undefined, omar)
+    await saveArtifactDraft(root, id, { base: 1, content: 'Kofi types.' }, undefined, kofi)
+    expect((await artifactDraftState(root, id, omar))?.draft.content).toBe('Omar types.')
+    expect((await artifactDraftState(root, id, kofi))?.draft.content).toBe('Kofi types.')
+    expect(await artifactDraftState(root, id, 'user-lena')).toBeNull()
+    // An id with a path in it stays in the creation's own folder
+    expect(readdirSync(join(artifactDraftPath(root, id), '..', 'drafts'))).toHaveLength(2)
+    await discardArtifactDraft(root, id, { person: kofi })
+    expect(await readArtifactDraft(root, id, kofi)).toBeNull()
+    expect((await readArtifactDraft(root, id, omar))?.content).toBe('Omar types.')
+  })
+
+  it('removes only the draft that a window wrote itself', async () => {
+    const id = await makeDoc()
+    const mine = await saveArtifactDraft(root, id, { base: 1, content: 'first window' }, () => '2026-12-26T10:00:00.000Z')
+    await saveArtifactDraft(root, id, { base: 1, content: 'second window' }, () => '2026-12-26T10:00:01.000Z')
+    await discardArtifactDraft(root, id, { savedAt: mine.savedAt })
+    expect((await readArtifactDraft(root, id))?.content).toBe('second window')
+    await discardArtifactDraft(root, id, { savedAt: '2026-12-26T10:00:01.000Z' })
+    expect(await readArtifactDraft(root, id)).toBeNull()
+  })
+
+  it('gives a draft from before each person had one to the first who opens the creation', async () => {
+    const id = await makeDoc()
+    await saveArtifactDraft(root, id, { base: 1, content: 'typed before the update' })
+    expect((await artifactDraftState(root, id, 'user-omar'))?.draft.content).toBe('typed before the update')
+    expect(await artifactDraftState(root, id, 'user-kofi')).toBeNull()
+    expect(existsSync(artifactDraftPath(root, id))).toBe(false)
+  })
+
+  it("an agent's second write of a turn becomes a new version while somebody edits the first", async () => {
+    const id = await makeDoc()
+    await saveArtifactDraft(root, id, { base: 1, content: 'Kofi types.' }, undefined, 'user-kofi')
+    const again = await updateArtifact(root, id, { base: 1, content: `${DOC}More.\n`, author: 'agent', sessionId: 's1', turnId: 't1', fold: true })
+    expect(again.version.n).toBe(2)
   })
 })

@@ -473,6 +473,10 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   editRef.current = edit
   /** The text last written as the draft (null: no draft) */
   const lastDraft = React.useRef<string | null>(null)
+  /** When the server wrote it: this window removes only its own draft, never one that another window wrote since */
+  const lastDraftAt = React.useRef<string | undefined>(undefined)
+  /** The write of a draft that is on its way */
+  const draftWrite = React.useRef<Promise<boolean>>(Promise.resolve(true))
   const [draftSavedAt, setDraftSavedAt] = React.useState<number | null>(null)
   const [confirmingCancel, setConfirmingCancel] = React.useState(false)
   const [editBusy, setEditBusy] = React.useState(false)
@@ -507,6 +511,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         const base = await readVersionText(state.draft.base)
         if (stale || editRef.current) return
         lastDraft.current = state.draft.content
+        lastDraftAt.current = state.draft.savedAt
         setDraftSavedAt(Date.parse(state.draft.savedAt) || Date.now())
         setChosen(null)
         setTab('preview')
@@ -519,26 +524,34 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     return () => { stale = true }
   }, [activeWorkspaceId, artifactId, hasConfig, editorKind, readVersionText, t])
 
-  const writeDraft = React.useCallback(async (): Promise<boolean> => {
+  const writeDraft = React.useCallback((): Promise<boolean> => {
+    // The text of this moment: the view may be on another creation when its turn comes
     const now = editRef.current
-    if (!activeWorkspaceId || !now) return true
-    const action = draftAction(now, lastDraft.current, currentRef.current)
-    if (action === 'none') return true
-    try {
-      if (action === 'discard') {
-        await window.electronAPI.discardArtifactDraft(activeWorkspaceId, artifactId)
-        lastDraft.current = null
-        setDraftSavedAt(null)
-      } else {
-        await window.electronAPI.saveArtifactDraft(activeWorkspaceId, artifactId, now.base, now.text)
-        lastDraft.current = now.text
-        setDraftSavedAt(Date.now())
+    const currentNow = currentRef.current
+    if (!activeWorkspaceId || !now) return Promise.resolve(true)
+    const write = async (): Promise<boolean> => {
+      const action = draftAction(now, lastDraft.current, currentNow)
+      if (action === 'none') return true
+      try {
+        if (action === 'discard') {
+          await window.electronAPI.discardArtifactDraft(activeWorkspaceId, artifactId, lastDraftAt.current)
+          lastDraft.current = null
+          setDraftSavedAt(null)
+        } else {
+          const written = await window.electronAPI.saveArtifactDraft(activeWorkspaceId, artifactId, now.base, now.text)
+          lastDraft.current = now.text
+          lastDraftAt.current = written.savedAt
+          setDraftSavedAt(Date.now())
+        }
+        return true
+      } catch (err) {
+        toast.error(t('artifacts.edit.draftFailed'), { description: err instanceof Error ? err.message : String(err) })
+        return false
       }
-      return true
-    } catch (err) {
-      toast.error(t('artifacts.edit.draftFailed'), { description: err instanceof Error ? err.message : String(err) })
-      return false
     }
+    // One after the other: each knows what the one before wrote
+    draftWrite.current = draftWrite.current.then(write)
+    return draftWrite.current
   }, [activeWorkspaceId, artifactId, t])
 
   const editing = edit !== null
@@ -616,6 +629,13 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
 
   // A version written while editing: untouched, the editor moves to it; changed, the banner shows
   const afterNewVersion = editAfterNewVersion(edit, current)
+  // Another window of the same person that saved a version removed the draft that both wrote to: what was
+  // typed here becomes the draft again, as the banner says
+  React.useEffect(() => {
+    if (afterNewVersion !== 'conflict') return
+    lastDraft.current = null
+    void writeDraft()
+  }, [afterNewVersion, current, writeDraft])
   // An untouched editor on the current version also follows a fix pass that replaced it
   const editsCurrent = edit !== null && edit.base === current && !editIsDirty(edit)
   React.useEffect(() => {
@@ -657,9 +677,11 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     setConfirmingCancel(false)
     setDraftSavedAt(null)
     setChosen(null)
+    // A draft that is on its way is written first: only then is it known, and can be removed
+    await draftWrite.current
     if (activeWorkspaceId && lastDraft.current !== null) {
       lastDraft.current = null
-      await window.electronAPI.discardArtifactDraft(activeWorkspaceId, artifactId).catch(() => {})
+      await window.electronAPI.discardArtifactDraft(activeWorkspaceId, artifactId, lastDraftAt.current).catch(() => {})
     }
   }, [activeWorkspaceId, artifactId])
 
@@ -676,7 +698,6 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         ...(base === now.base && now.baseDigest ? { baseDigest: now.baseDigest } : {}),
         content: now.text,
       })
-      lastDraft.current = lastDraft.current ?? ''
       await leaveEditing()
       setChangeStamp(n => n + 1)
       toast.success(t('artifacts.edit.saved', { n: written.version.n }))
@@ -734,6 +755,9 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
     if (!activeWorkspaceId || !editRef.current) return
     setEditBusy(true)
     try {
+      // The server merges the draft: written again also when this window wrote it before, because the
+      // same person's other window writes to the same draft
+      lastDraft.current = null
       if (!(await writeDraft())) return
       const merged = await window.electronAPI.mergeArtifactDraft(activeWorkspaceId, artifactId, {
         mine: t('artifacts.edit.mergeMine'),
@@ -741,6 +765,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
       })
       const base = await readVersionText(merged.current)
       lastDraft.current = merged.text
+      lastDraftAt.current = merged.savedAt
       setDraftSavedAt(Date.now())
       setEdit(e => ({ base: merged.current, baseText: base.text, baseDigest: base.digest, start: merged.text, text: merged.text, stamp: (e?.stamp ?? 0) + 1 }))
       if (merged.conflicts > 0) toast.warning(t('artifacts.edit.mergedConflicts', { count: merged.conflicts }))
@@ -937,6 +962,12 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
   const TypeIcon = artifactTypeIcon(config.type)
   const updated = artifactTime(config.updatedAt)
   const maker = otherAuthor(config.provenance?.person, memberId)
+  // Who saved the version that an unsaved edit does not have: the agent, somebody else, or this person elsewhere
+  const newer = versionList.find(v => v.n === current)
+  const newerWriter = otherAuthor(newer?.person, memberId)
+  const newerSavedBy = newer?.author !== 'user' ? t('artifacts.edit.conflict', { n: current })
+    : newerWriter ? t('artifacts.edit.conflictPerson', { n: current, name: newerWriter })
+      : t('artifacts.edit.conflictOther', { n: current })
   const byline = [
     // An artifact opened from someone's copy (ART-41) was not made by the person or their agent
     config.shared
@@ -1687,7 +1718,7 @@ export function ArtifactView({ artifactId, version: routeVersion, surface = 'vie
         >
           <AlertTriangle className="size-3.5 text-info" aria-hidden />
           <span className="min-w-0 flex-1">
-            <span className="font-medium">{t(versionList.find(v => v.n === current)?.author === 'user' ? 'artifacts.edit.conflictOther' : 'artifacts.edit.conflict', { n: current })}</span>{' '}
+            <span className="font-medium">{newerSavedBy}</span>{' '}
             <span className="text-secondary">{t('artifacts.edit.conflictDescription')}</span>
           </span>
           <Button type="button" variant="secondary" className="h-7" disabled={editBusy} onClick={() => void mergeEdit()} data-testid="artifact-edit-merge">

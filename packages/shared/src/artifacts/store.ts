@@ -755,18 +755,28 @@ function foldsInto(config: ArtifactConfig, latest: ArtifactVersion | null, updat
   return !comments.some((comment) => !!comment && typeof comment === 'object' && (comment as { version?: unknown }).version === latest.n);
 }
 
+/** The file of a person's unsaved edits (`drafts.ts`), and the folder with one per person of a shared workspace. */
+export const ARTIFACT_DRAFT_FILENAME = 'draft.json';
+export const ARTIFACT_DRAFTS_FOLDER = 'drafts';
+
 /**
- * Whether the person has unsaved edits made on version `n` (ART-39's `draft.json`, read here, not
+ * Whether somebody has unsaved edits made on version `n` (ART-39's drafts, read here, not
  * through drafts.ts, which imports this file): their editor holds that version's text, so it is
  * kept and the write becomes the next version, which the editor shows as a conflict to merge.
  */
 async function personEditsVersion(workspaceRootPath: string, id: string, n: number): Promise<boolean> {
-  try {
-    const draft: unknown = JSON.parse(await fs.readFile(nodePath.join(artifactPaths(workspaceRootPath, id).folder, 'draft.json'), 'utf8'));
-    return !!draft && typeof draft === 'object' && (draft as { base?: unknown }).base === n;
-  } catch {
-    return false;
-  }
+  const { folder } = artifactPaths(workspaceRootPath, id);
+  const perPerson = await fs.readdir(nodePath.join(folder, ARTIFACT_DRAFTS_FOLDER)).catch(() => [] as string[]);
+  const files = [ARTIFACT_DRAFT_FILENAME, ...perPerson.filter((name) => name.endsWith('.json')).map((name) => nodePath.join(ARTIFACT_DRAFTS_FOLDER, name))];
+  const bases = await Promise.all(files.map(async (name) => {
+    try {
+      const draft: unknown = JSON.parse(await fs.readFile(nodePath.join(folder, name), 'utf8'));
+      return draft && typeof draft === 'object' ? (draft as { base?: unknown }).base : undefined;
+    } catch {
+      return undefined;
+    }
+  }));
+  return bases.includes(n);
 }
 
 /** Replaces version `latest.n`'s content and check in place (`fold`): its number and first time stay. */

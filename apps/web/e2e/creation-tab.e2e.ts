@@ -7,6 +7,7 @@
  *   name as its title, and has no serious axe violation at 1280 and 390 px.
  * - In a shared workspace a viewer is offered nothing that would be refused, everybody sees who wrote a version or a
  *   comment, and two people's cells of one sheet both stay (#1113).
+ * - Two people, and one person in two windows, write in one document: each keeps what they typed, and Merge joins it.
  * - A viewer sees a page and the rows it keeps, and changes nothing with it; a page's question is put to the owner only.
  * - The route of a workspace the person may not open (another organisation's, or an admin's `manage` row) is the
  *   not-found page, with no WebSocket and nothing of the workspace's name.
@@ -177,6 +178,80 @@ test.describe('a creation in a tab of its own', () => {
       await expect(victor.getByRole('menuitem', { name: en('artifacts.viewer.rename') })).toHaveCount(0)
     } finally {
       await Promise.all(contexts.map(context => context.close()))
+    }
+  })
+
+  test('two people, and one person in two windows, write in one document: nobody loses what they typed', async ({ page, context, browser, org, fakeGithub, fakeModel, addMember, signInAs }) => {
+    test.setTimeout(300_000)
+    const { workspace } = await createReadyWorkspace(page, org, { fakeGithub, model: fakeModel })
+    const userId = await addMember(org, 'member@acme.test', 'editor')
+    await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: workspace.id, userId }, body: { role: 'editor' } }))
+    const { id } = await createCreation(page)
+    const address = `/o/${org.slug}/agents/w/${workspace.id}?route=artifacts/${id}`
+    const view = (of: Page) => of.getByTestId('artifact-view')
+    const editor = (of: Page) => view(of).getByTestId('artifact-doc-editor')
+    const status = (of: Page) => view(of).getByTestId('artifact-edit-status')
+    const openPlan = async (of: Page) => {
+      await expect(view(of)).toHaveAttribute('data-artifact-id', id, { timeout: 60_000 })
+      await expect(view(of).getByText(/Open the creation on/).first()).toBeVisible()
+    }
+    const edit = async (of: Page) => {
+      await view(of).getByTestId('artifact-more-actions').click()
+      await of.getByTestId('artifact-edit-by-hand').click()
+      await expect(editor(of)).toBeVisible()
+    }
+    const typeAfter = async (of: Page, block: string | RegExp, text: string) => {
+      await editor(of).getByText(block).first().click()
+      await of.keyboard.press('End')
+      await of.keyboard.type(text)
+      await expect(status(of)).toHaveText(en('artifacts.edit.draftSaved'), { timeout: 15_000 })
+    }
+    const other = await browser.newContext()
+    try {
+      const mia = await other.newPage()
+      await signInAs(mia, 'member@acme.test', address)
+      await openPlan(mia)
+      await page.goto(address)
+      await openPlan(page)
+
+      // Each has a draft of their own: what the other types meanwhile is neither shown to them nor written over theirs
+      await edit(page)
+      await typeAfter(page, PLAN_TEXT, ' By Olivia.')
+      await edit(mia)
+      await expect(editor(mia)).not.toContainText('By Olivia.')
+      await typeAfter(mia, PLAN_NAME, ' of Mia')
+      await page.reload()
+      await expect(editor(page)).toContainText(`${PLAN_TEXT} By Olivia.`, { timeout: 60_000 })
+      await expect(editor(page)).not.toContainText('of Mia')
+
+      // Mia saves first; Olivia's text is still there and goes into Mia's version
+      await view(mia).getByTestId('artifact-edit-save').click()
+      await expect(view(mia).getByTestId('artifact-edit-bar')).toHaveCount(0)
+      await expect(view(page).getByTestId('artifact-edit-conflict')).toContainText('Mia Member saved v2 while you were editing.', { timeout: 15_000 })
+      await view(page).getByTestId('artifact-edit-merge').click()
+      await expect(editor(page)).toContainText(`${PLAN_NAME} of Mia`)
+      await expect(editor(page)).toContainText(`${PLAN_TEXT} By Olivia.`)
+      await view(page).getByTestId('artifact-edit-save').click()
+      await expect(view(page).getByTestId('artifact-version-label')).toHaveText('v3 of 3')
+
+      // The same person in two windows: the window that saves removes its own draft, not what the other one typed
+      const second = await context.newPage()
+      await second.goto(address)
+      await openPlan(second)
+      await edit(page)
+      await edit(second)
+      await typeAfter(page, /By Olivia\./, ' First window.')
+      await typeAfter(second, `${PLAN_NAME} of Mia`, ', second window')
+      await view(second).getByTestId('artifact-edit-save').click()
+      await expect(view(second).getByTestId('artifact-version-label')).toHaveText('v4 of 4')
+      await expect(view(page).getByTestId('artifact-edit-conflict')).toBeVisible({ timeout: 15_000 })
+      await view(page).getByTestId('artifact-edit-merge').click()
+      await expect(editor(page)).toContainText('of Mia, second window')
+      await expect(editor(page)).toContainText('By Olivia. First window.')
+      await view(page).getByTestId('artifact-edit-save').click()
+      await expect(view(page).getByTestId('artifact-version-label')).toHaveText('v5 of 5')
+    } finally {
+      await other.close()
     }
   })
 
