@@ -1555,7 +1555,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '## What you may change',
       '',
       'You suggest; you never decide. Everything you change waits for a person of the team to accept or answer it:',
-      '- suggest_spec_change proposes an insert, delete or replace in a document, anchored by quoting its text exactly. The document does not change until a person accepts the suggestion. Make one suggestion per change, in as many documents as the request needs.',
+      '- suggest_spec_change proposes an insert, delete or replace in a document, anchored by quoting its text exactly. The document does not change until a person accepts the suggestion. Make one suggestion per change, in as many documents as the request needs. To write anew what you suggested and nobody decided yet, name the ids of the old ones in insteadOf: never leave two versions waiting side by side.',
       ...(input.qualityAvailable === true ? [AGENT_CHAT_QUALITY_TOOL_LINE] : []),
       ...(input.variantsAvailable === true ? [AGENT_CHAT_VARIANTS_TOOL_LINE] : []),
       ...(input.measurementsAvailable === true ? [AGENT_CHAT_MEASUREMENTS_TOOL_LINE] : []),

@@ -17,6 +17,8 @@
  * the suggestion: accepting it resolves that thread with a note naming it. A thread that is not an open one of this
  * document answers `invalid_input`, and `forbidden` while `specs.suggestion_answers` is off, each saying to suggest the
  * change without it.
+ * `insteadOf` names waiting suggestions that the caller made itself and writes anew, such as criteria whose person decided
+ * otherwise meanwhile: they are withdrawn right before this one is made, so their numbers are free and nobody has to choose.
  * TRC-1: `sources` names the knowledge files a changed or added criterion, requirement or section rests on, with their
  * words (named-sources.ts): a quote that is not in the file refuses the call `source_refused` and says which. They are
  * stored with the suggestion and count once a person accepts it.
@@ -38,7 +40,7 @@ import { skillRuleActionOfKind } from '@nexgile/spec-model/skills'
 import { secretIn } from '../../knowledge/hide-secrets.ts'
 import { unconnectedNamesIn, unconnectedSentence } from '../../specs/design-docs/proposal-links.ts'
 import type { SuggestedSources } from '../../specs/requirement-sources.ts'
-import { suggestionJson, createBlockSuggestion, makeSuggestion, SuggestionTrialDone, trialEnv, type SuggestionsEnv } from '../../specs/suggestions.ts'
+import { suggestionJson, createBlockSuggestion, makeSuggestion, SuggestionTrialDone, trialEnv, withdrawOwn, type SuggestionsEnv } from '../../specs/suggestions.ts'
 import { checkTurnWrite, withTurnWrite } from '../agent-turn.ts'
 import { checkTurnRules } from '../turn-rules.ts'
 import { McpToolFailure } from '../errors.ts'
@@ -103,8 +105,18 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const items = namedItems(kept, checked, lines.checked)
   const sources: SuggestedSources | undefined = items.length > 0 ? { strict: true, items } : undefined
   const ids = await suggestedRuleIds(deps, ctx, found.org.id, found.hit, input.text)
+  let gone: string[] = []
   const make = <T>(run: () => Promise<T>) =>
-    refusingRuleIds(deps, found.org.id, found.hit.projectId, ids, () => withTurnWrite(deps, ctx, write, () => refusingSources(kept, () => answeringThread(answers, run))))
+    refusingRuleIds(deps, found.org.id, found.hit.projectId, ids, () =>
+      withTurnWrite(deps, ctx, write, async () => {
+        gone = input.insteadOf ? await takeBack(env, ctx, found.org.id, found.hit.id, input.insteadOf) : []
+        try {
+          return await refusingSources(kept, () => answeringThread(answers, run))
+        } catch (err) {
+          throw gone.length > 0 && err instanceof McpToolFailure ? new McpToolFailure(err.code, `${err.message} ${GONE}`, err.details) : err
+        }
+      }),
+    )
   let ownLines = false
   const made =
     input.quote === undefined
@@ -145,7 +157,7 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
   const what = input.quote === undefined ? 'an addition at the end' : ownLines && input.kind === 'insert' ? 'new lines after the quoted passage' : `a change (${input.kind})`
   const resolves = s.answersThreadId ? `; accepting it resolves the comment thread ${s.answersThreadId}` : ''
   const said = [
-    supersededNote(made.superseded.length),
+    supersededNote(made.superseded.length + gone.length),
     sources ? sourcesNote(made.sources, kept) : '',
     uncheckedNote(lines.unchecked),
     named.length > 0 && !sourcesKept ? SOURCES_OFF_NOTE : '',
@@ -154,6 +166,16 @@ async function suggest(deps: McpToolDeps, given: SpecsMcpToolInput<'suggest_spec
     markers,
   ].join('')
   return { result: { suggestion: { id: s.id, status: s.status, url } }, text: `Suggested ${what} to the ${found.hit.kind} document; it waits for a person to accept it${resolves}: ${url}${said ? `.${said}` : ''}` }
+}
+
+const GONE = 'What you named in insteadOf is withdrawn already: call again with the same ids, or say in your answer that it is gone.'
+
+/** The suggestions named in `insteadOf` go before the new one is made; one that is not the caller's, or is decided, refuses the call. */
+async function takeBack(env: SuggestionsEnv, ctx: McpToolContext, orgId: string, documentId: string, ids: readonly string[]): Promise<string[]> {
+  const out = await withdrawOwn(env, changeActorOf(ctx), orgId, documentId, ids)
+  if ('withdrawn' in out) return out.withdrawn
+  const why = out.refused === 'decided' ? 'was accepted or rejected meanwhile, so read the document again' : 'is not a suggestion of yours in this document: only the person who made one, or their agent, takes it back'
+  throw new McpToolFailure('invalid_input', `insteadOf: ${out.id} ${why}. Nothing was suggested or withdrawn.`)
 }
 
 /** #1345: a later change of this chat to the same text takes the place of its earlier one. */
@@ -170,6 +192,8 @@ export const suggestSpecChangeTool = defineSpecsTool('suggest_spec_change', (dep
   // skill of the project that was not read, a quote that is not in its file, a place that the document will not have. The
   // agent can still correct it; the person who says yes cannot
   async beforeHold(deps, given, ctx) {
+    // a trial takes nothing back, and without that the place is not the one it will have
+    if (given.insteadOf) return
     try {
       await suggest(deps, given, ctx, trialEnv(suggestionsEnvOf(deps)))
     } catch (err) {

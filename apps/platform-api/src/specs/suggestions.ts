@@ -1558,6 +1558,34 @@ export async function withdrawSuggestion(env: SuggestionsEnv, actor: SuggestionA
   )
 }
 
+/**
+ * An agent takes back suggestions of its own that it writes anew (`insteadOf` of `suggest_spec_change`): they are its
+ * person's, came the same way (`source`), and wait in this document. One that is withdrawn already is passed over, so a
+ * call that was refused afterwards can name it again. All are checked before the first one goes; the ids of those that went.
+ */
+export async function withdrawOwn(env: SuggestionsEnv, actor: SuggestionActor, orgId: string, documentId: string, ids: readonly string[]): Promise<{ withdrawn: string[] } | { id: string; refused: 'not_yours' | 'decided' }> {
+  const rows = await env.db.withOrg(
+    orgId,
+    (tx) => tx.named('specs.suggestions.own')<Pick<SuggestionRow, 'id' | 'status'>>`
+      select id, status from spec_suggestions
+      where org_id = ${tx.orgId} and document_id = ${documentId} and author_user_id = ${actor.userId} and source = ${actor.source} and id = any(${`{${ids.join(',')}}`}::uuid[])`,
+    { userId: actor.userId, name: 'specs.suggestions.own' },
+  )
+  const statusOf = new Map(rows.map((r) => [r.id, r.status]))
+  for (const id of ids) {
+    const status = statusOf.get(id)
+    if (status === undefined) return { id, refused: 'not_yours' }
+    if (status !== 'pending' && status !== 'withdrawn') return { id, refused: 'decided' }
+  }
+  const withdrawn: string[] = []
+  for (const id of new Set(ids)) {
+    if (statusOf.get(id) !== 'pending') continue
+    await withdrawSuggestion(env, actor, orgId, id)
+    withdrawn.push(id)
+  }
+  return { withdrawn }
+}
+
 // ── after each new revision ─────────────────────────────────────────────────
 
 interface PendingOfDocument {

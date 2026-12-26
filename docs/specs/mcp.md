@@ -1555,7 +1555,10 @@ to be renamed and started again. SYNC-4: `answersThread`, the id of an open comm
 `list_document_comments`), links the suggestion to the comment it answers, such as a drift comment it fixes: when a
 person accepts it, that thread is resolved with a note naming the change. A thread that is not an open one of this
 document is `invalid_input`, and `forbidden` while operators turn the link off (`specs.suggestion_answers`); each
-message says to suggest the change without it. DBR-2: a source may name one value of a [configuration table](#read_config_tables) in place of a file (`cell`: the `table`, its `system` when several
+message says to suggest the change without it. `insteadOf` (up to 20 ids) names waiting suggestions of the caller that this one
+is written in place of, for example after a person decided something about them: they are withdrawn right before the new one is
+made, so their numbers are free. One of somebody else, of another document, or that was decided refuses the call
+(`invalid_input`), and nothing is withdrawn; one that is withdrawn already is passed over. DBR-2: a source may name one value of a [configuration table](#read_config_tables) in place of a file (`cell`: the `table`, its `system` when several
 have the name, the `row` by its key columns, the `column` and the `value`): a table, a row or a value that is not there refuses the
 call. REG-4: a source may name an assumption by its key (`point`: `OP-12`) in
 place of `fileId` and `quote`. TRC-1: `sources` (up to 50, not with `delete`) says which sentence of
@@ -2584,6 +2587,7 @@ listed here and its snapshot updated. A removed or renamed tool keeps its old na
 - **2026-12:** the output schema of every tool is its answer **or** a refusal (`anyOf`). A client that lists the tools checks
   `structuredContent` against the schema also when `isError` is set, as the TypeScript SDK does, and so threw "Structured content
   does not match the tool's output schema" in place of the reason of a refusal. The refusals themselves are as before.
+- **2026-12:** `suggest_spec_change` takes `insteadOf`: the caller's own waiting suggestions that the new one is written in place of.
 - **2026-12 (SCP-3):** `list_change_requests`, a read tool of every client (`specs:read`): what people asked to change after a
   version was frozen, and one request as a whole. No tool writes, sends, decides or finishes one.
 - **2026-12 (IMP-4):** `read_spec_document` answers `apiCallers` for an API contract: who calls its routes, in code and from outside.

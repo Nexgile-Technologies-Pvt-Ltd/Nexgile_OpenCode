@@ -123,6 +123,51 @@ describe('a text with lines of its own', () => {
     expect([refusal(waiting), textOf(waiting)]).toEqual(['invalid_input', expect.stringContaining('Number the new one 5')])
   })
 
+  // Found in #1111: told of a decision, the agent could not write its waiting criteria anew: their numbers were taken by themselves
+  test('its own waiting suggestions are written anew with insteadOf: they are withdrawn, and their numbers are free', async () => {
+    const doc = await newDoc(3)
+    const turn = await writer()
+    const idOf = (r: ToolResult) => r.structuredContent!.suggestion.id as string
+    const statusOf = async (id: string) => ((await world.w.t.admin`select status from spec_suggestions where id = ${id}`) as Array<{ status: string }>)[0]!.status
+    const lines = await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL y\n5. WHEN v THE SYSTEM SHALL w')
+    const words = await suggest(turn, doc, ' It tells the owner.')
+    const taken = await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL z')
+    expect([refusal(taken), textOf(taken)]).toEqual(['invalid_input', expect.stringContaining('name its id in insteadOf')])
+
+    // a refusal says that the old ones are gone, and the corrected call may name them again
+    const passed = await suggest(turn, doc, '\n3. WHEN x THE SYSTEM SHALL z', { insteadOf: [idOf(lines), idOf(words)] })
+    expect([refusal(passed), textOf(passed)]).toEqual(['invalid_input', expect.stringContaining('withdrawn already')])
+    const anew = await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL z', { insteadOf: [idOf(lines), idOf(words)] })
+    expect(anew.isError).toBeFalsy()
+    expect(await Promise.all([lines, words].map((r) => statusOf(idOf(r))))).toEqual(['withdrawn', 'withdrawn'])
+    const again = await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL say z', { insteadOf: [idOf(anew)] })
+    expect(textOf(again)).toContain('It takes the place of the suggestion you made')
+    good(await accept(again))
+    expect(await criteriaOf(doc)).toEqual(['1.1', '1.2', '1.3', '1.4'])
+    expect(await markdownOf(doc)).toContain('4. WHEN x THE SYSTEM SHALL say z')
+  })
+
+  test("insteadOf takes nothing of anybody else's back, and nothing that was decided", async () => {
+    const doc = await newDoc(3)
+    const other = await newDoc(3)
+    const turn = await writer()
+    const idOf = (r: ToolResult) => r.structuredContent!.suggestion.id as string
+    const mine = await suggest(turn, doc, ' It tells the owner.')
+    const elsewhere = await suggest(turn, other, ' It tells the owner.')
+    const byHand = await call(P.editor, 'POST', orgPath(`/documents/${doc.id}/suggestions`), { kind: 'insert', anchor: { quote: { exact: LAST } }, text: ' By hand.' })
+    good(byHand, 201)
+    for (const id of [idOf(elsewhere), byHand.body.id as string, crypto.randomUUID()]) {
+      const res = await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL y', { insteadOf: [idOf(mine), id] })
+      expect([refusal(res), textOf(res)]).toEqual(['invalid_input', expect.stringContaining('is not a suggestion of yours in this document')])
+    }
+    const colleague = await turnOf(P.owner)
+    await colleague.call('read_skill', { project: 'SHO', skill: 'requirements-writing-rules' })
+    expect(textOf(await suggest(colleague, doc, '\n4. WHEN x THE SYSTEM SHALL y', { insteadOf: [idOf(mine)] }))).toContain('is not a suggestion of yours')
+    // still there: nothing went with a refused call
+    good(await accept(mine))
+    expect(textOf(await suggest(turn, doc, '\n4. WHEN x THE SYSTEM SHALL y', { insteadOf: [idOf(mine)] }))).toContain('was accepted or rejected meanwhile')
+  })
+
   // Found in #1123: the agent "renumbered" criteria, the numbers stayed as they were, and it said that they were in order
   test('an item keeps its number: a new text for it with another number is refused, and with its own it is the item', async () => {
     const doc = await newDoc(3)

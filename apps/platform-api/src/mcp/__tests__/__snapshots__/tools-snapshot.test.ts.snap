@@ -21739,6 +21739,15 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "maxItems": 200,
           "type": "array",
         },
+        "insteadOf": {
+          "description": "Ids of waiting suggestions of yours that this one replaces; they are withdrawn",
+          "items": {
+            "format": "uuid",
+            "type": "string",
+          },
+          "maxItems": 20,
+          "type": "array",
+        },
         "kind": {
           "enum": [
             "insert",

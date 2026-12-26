@@ -382,6 +382,8 @@ export const SPECS_MCP_LIMITS = {
   /** IMP-4: routes of an API that the note under a contract names, and callers of one in code and outside. */
   apiCallerRoutes: 40,
   apiCallersPerRoute: 5,
+  /** `suggest_spec_change`: suggestions of its own that one takes the place of (`insteadOf`). */
+  insteadOf: 20,
   /** REG-1 `list_open_points`: points of one page, and the newest lines of one point's history. */
   openPointsPage: 20,
   openPointHistory: 50,
@@ -1634,6 +1636,7 @@ const SuggestSpecChangeInput = z
     answersThread: Id.optional().describe(
       'The id of an open comment thread on this document (list_document_comments) that this change answers, such as a drift comment it fixes: when a person accepts the suggestion, the thread is resolved with a note naming it',
     ),
+    insteadOf: z.array(Id).min(1).max(SPECS_MCP_LIMITS.insteadOf).optional().describe('Ids of waiting suggestions of yours that this one replaces; they are withdrawn'),
     sources: NamedSources,
     evidence: NamedEvidenceList,
     states: NamedRuleStates,

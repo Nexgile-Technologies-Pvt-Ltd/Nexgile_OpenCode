@@ -72,7 +72,8 @@ a badge for its source, when it was made, the text it deletes and inserts, and t
 - Suggestions that write different words for the same text wait for you as well: a bulk accept takes neither, and says that
   one of them has to be chosen. Accept the one you want; its words take the place of the text, and the others for that text
   become **Outdated**. When the same chat of the agent suggests a text again that it changed already, its new suggestion takes
-  the place of its first one, which is withdrawn.
+  the place of its first one, which is withdrawn. Lines that it added and nobody decided yet it writes anew as well when you tell
+  it what you decided; it takes back its own suggestions only, never yours or a colleague's.
 - A suggestion inside the text of another one that still waits belongs to that one: accepted, its words wait with it.
   They come into the document when the outer one is accepted, and go when it is rejected.
 - **Decided** lists the latest accepted, rejected, withdrawn and outdated suggestions with who decided and when.
