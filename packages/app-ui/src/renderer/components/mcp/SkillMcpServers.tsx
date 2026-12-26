@@ -23,9 +23,10 @@ import { settingsUI } from '@/components/settings/SettingsUIConstants'
 import { useRegisterModal } from '@/context/ModalContext'
 import { useRoleAllows } from '@/host'
 import { cn } from '@/lib/utils'
-import type { SkillMcpServerEntry, SkillMcpServerState } from '@nexgile/shared/skills/skill-mcp-types'
+import { SKILL_MCP_STATE_ORDER, type SkillMcpServerEntry, type SkillMcpServerState } from '@nexgile/shared/skills/skill-mcp-types'
 
-const STATE_LABEL_KEYS: Record<SkillMcpServerState, string> = {
+/** What a server's state is called, here and beside its skill in Settings → Skills. */
+export const SKILL_MCP_STATE_LABEL_KEYS: Record<SkillMcpServerState, string> = {
   'pending-approval': 'mcpServers.skillServers.state.pendingApproval',
   connecting: 'mcpServers.skillServers.state.connecting',
   connected: 'mcpServers.skillServers.state.connected',
@@ -33,9 +34,6 @@ const STATE_LABEL_KEYS: Record<SkillMcpServerState, string> = {
   failed: 'mcpServers.skillServers.state.failed',
   disconnected: 'mcpServers.skillServers.state.disconnected',
 }
-
-/** Which state a definition shows when sessions differ: the liveliest first. */
-const STATE_ORDER: SkillMcpServerState[] = ['connected', 'connecting', 'pending-approval', 'failed', 'declined', 'disconnected']
 
 /** The servers skills started in the workspace's sessions, kept current. */
 export function useSkillMcpServers(workspaceId: string | null | undefined): { entries: SkillMcpServerEntry[]; reload: () => void } {
@@ -74,7 +72,7 @@ function groupByDefinition(entries: SkillMcpServerEntry[]): SkillServerGroup[] {
     }
     group.sessions++
     group.tools = Math.max(group.tools, entry.tools.length)
-    if (STATE_ORDER.indexOf(entry.state) < STATE_ORDER.indexOf(group.state)) group.state = entry.state
+    if (SKILL_MCP_STATE_ORDER.indexOf(entry.state) < SKILL_MCP_STATE_ORDER.indexOf(group.state)) group.state = entry.state
   }
   return [...groups.values()]
 }
@@ -130,7 +128,7 @@ export function SkillMcpServersSection({ workspaceId }: { workspaceId: string })
                 <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className={cn(settingsUI.label, 'truncate')}>{group.first.server}</span>
                   <span className="text-caption text-tertiary" data-skill-mcp-summary>
-                    {t('mcpServers.skillServers.row', { skill: group.first.skillName, state: t(STATE_LABEL_KEYS[group.state]), count: group.tools })}
+                    {t('mcpServers.skillServers.row', { skill: group.first.skillName, state: t(SKILL_MCP_STATE_LABEL_KEYS[group.state]), count: group.tools })}
                   </span>
                 </div>
                 {mayDecide && (group.state === 'pending-approval' || group.state === 'declined') && (

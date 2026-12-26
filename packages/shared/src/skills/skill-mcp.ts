@@ -25,7 +25,7 @@ import type { SdkMcpServerConfig } from '../agent/backend/types.ts'
 import { networkRefusalText, refusedByNetworkRules } from '../utils/network-refusal.ts'
 import { currentSkillsPolicy } from './policy-state.ts'
 import type { LoadedSkill } from './types.ts'
-import type { SkillMcpDecision, SkillMcpServerEntry, SkillMcpServerState, SkillMcpSummary } from './skill-mcp-types.ts'
+import { SKILL_MCP_STATE_ORDER, type SkillMcpDecision, type SkillMcpServerEntry, type SkillMcpServerState, type SkillMcpSummary } from './skill-mcp-types.ts'
 
 export type { SkillMcpDecision, SkillMcpServerEntry, SkillMcpServerState, SkillMcpSummary } from './skill-mcp-types.ts'
 
@@ -295,7 +295,12 @@ export function summarizeSkillMcp(skillDir: string): SkillMcpSummary | undefined
     : entries.some(entry => entry.state === 'connected') ? 'running'
     : entries.some(entry => entry.state === 'disconnected') ? 'stopped'
     : 'idle'
-  return { servers, state, ...(file.problem ? { problem: file.problem } : {}) }
+  // One server may run while another failed or was declined: each has a state of its own
+  const states = state === 'policyOff' ? {} : Object.fromEntries(servers.flatMap(name => {
+    const found = SKILL_MCP_STATE_ORDER.find(s => entries.some(entry => entry.server === name && entry.state === s))
+    return found ? [[name, found]] : []
+  }))
+  return { servers, state, ...(Object.keys(states).length > 0 ? { states } : {}), ...(file.problem ? { problem: file.problem } : {}) }
 }
 
 /**

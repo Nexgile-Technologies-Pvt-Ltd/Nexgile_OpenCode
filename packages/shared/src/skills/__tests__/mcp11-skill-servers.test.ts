@@ -141,7 +141,7 @@ describe('a skill\'s server in a session (AC 1)', () => {
       // Settings: running, in session-a
       const [entry] = listSkillMcpServers('/ws')
       expect(entry).toMatchObject({ sessionId: 'session-a', skill: 'db-tools', server: 'echo', state: 'connected', scope: 'global', tools: ['echo'] })
-      expect(summarizeSkillMcp(dir)).toEqual({ servers: ['echo'], state: 'running' })
+      expect(summarizeSkillMcp(dir)).toEqual({ servers: ['echo'], state: 'running', states: { echo: 'connected' } })
       // A second load does nothing more
       await a.load(loaded(dir, 'db-tools'))
       expect(listSkillMcpServers('/ws')).toHaveLength(1)
@@ -211,6 +211,21 @@ describe('approval (AC 2)', () => {
       far: ['failed', 'The network rules do not let Nexgile reach far.example. Ask an admin to allow this address.'],
       gone: ['failed', 'Server answered 404'],
     })
+    s.dispose()
+  })
+
+  it('Settings → Skills has the state of each server: one that runs does not speak for one that failed or was never started', async () => {
+    const dir = makeSkill(tmp, 'three', { runs: { command: 'node' }, fails: { url: 'https://far.example/mcp' }, declined: { command: 'deno' } })
+    const pool: SkillMcpPool = {
+      addSkillServer: async (slug) => { if (slug === skillMcpPoolSlug('three', 'fails')) throw new Error('Server answered 404') },
+      removeSkillServer: async () => {},
+      getTools: () => [],
+    }
+    expect(summarizeSkillMcp(dir)).toEqual({ servers: ['runs', 'fails', 'declined'], state: 'idle' })
+    for (const server of readSkillMcpFile(dir)!.servers) recordSkillMcpDecision(skillMcpApprovalKey('global', server.hash, undefined), server.name !== 'declined')
+    const s = session(pool, 'session-three')
+    await s.load(loaded(dir, 'three'))
+    expect(summarizeSkillMcp(dir)).toEqual({ servers: ['runs', 'fails', 'declined'], state: 'running', states: { runs: 'connected', fails: 'failed', declined: 'declined' } })
     s.dispose()
   })
 

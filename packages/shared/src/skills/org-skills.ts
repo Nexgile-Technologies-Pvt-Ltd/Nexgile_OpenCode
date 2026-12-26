@@ -39,6 +39,7 @@ import fs from 'fs/promises';
 import { homedir } from 'os';
 import path from 'path';
 import { resolveConfigDir } from '../config/paths.ts';
+import { networkRefusalText, refusedByNetworkRules } from '../utils/network-refusal.ts';
 import { readLibraryBundle, sha256Hex, unpackLibraryBundle } from './library-bundle.ts';
 import { currentSkillsPolicy } from './policy-state.ts';
 import { withoutUserInfo, type SkillsPolicyDecision, type SkillsRepository } from './skills-policy.ts';
@@ -286,6 +287,8 @@ export function safeGitConfig(scheme: OrgUrlScheme, noHooksFolder: string): stri
 function reasonFrom(result: GitResult, entry: OrgSkillsEntry, fallback: string): string {
   const lines = result.stderr.split(/\r?\n/).map(line => line.trim()).filter(line => line !== '' && !/^hint:/i.test(line));
   const last = lines.find(line => /^(fatal|error):/i.test(line)) ?? lines[lines.length - 1] ?? fallback;
+  // Git's words for a refusal of the network rules name neither the address nor who can allow it
+  if (refusedByNetworkRules(result.stderr)) return networkRefusalText(entry.shownUrl);
   const text = last.split(entry.url).join(entry.shownUrl).replace(/(https?:\/\/)[^/@\s]*@/gi, '$1');
   return text.length > MAX_REASON_LENGTH ? `${text.slice(0, MAX_REASON_LENGTH - 1)}…` : text;
 }

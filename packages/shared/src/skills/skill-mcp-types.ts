@@ -50,12 +50,17 @@ export interface SkillMcpDecision {
   approve: boolean;
 }
 
+/** Which state a server shows when sessions differ: the liveliest first. */
+export const SKILL_MCP_STATE_ORDER: readonly SkillMcpServerState[] = ['connected', 'connecting', 'pending-approval', 'failed', 'declined', 'disconnected'];
+
 /** What Settings → Skills shows of a skill's mcp.json. */
 export interface SkillMcpSummary {
   /** The server names its mcp.json declares. */
   servers: string[];
   /** running: a session runs one; stopped: one ran and stopped; idle: none has started. */
   state: 'running' | 'stopped' | 'idle' | 'policyOff';
+  /** The state of each server that a session has started or offered for approval, by its name; not when the skills policy turns this off. */
+  states?: Record<string, SkillMcpServerState>;
   /** Why the file could not be used in full. */
   problem?: string;
   /**

@@ -64,6 +64,7 @@ import { LibraryInstallList, libraryOrgId } from './LibraryInstallList'
 import SkillsMarketplacePage from './SkillsMarketplacePage'
 import { useCustomModes } from '@/hooks/useCustomModes'
 import { useModeText } from '@/components/app-shell/input/mode-text'
+import { SKILL_MCP_STATE_LABEL_KEYS } from '@/components/mcp/SkillMcpServers'
 import { getAllModes, listedModes } from '@nexgile/shared/modes'
 import { SettingsPage, SettingsSection, SettingsCard, SettingsToggle } from '@/components/settings'
 import type { DetailsPageMeta } from '@/lib/navigation-registry'
@@ -351,8 +352,15 @@ function mcpLine(t: (key: string, options?: Record<string, unknown>) => string, 
   if (!row.mcp || (own.length === 0 && existing.length === 0)) return null
   const policyOff = row.mcp.state === 'policyOff'
   const entry = (name: string, state: string) => t('settings.skills.mcp.entry', { name, state })
+  // Each has its own state once a session loaded the skill; a runner of an earlier version knows one for all
+  const states = row.mcp.states
+  const stateKey = (name: string): string => {
+    const own = states?.[name]
+    if (own) return SKILL_MCP_STATE_LABEL_KEYS[own]
+    return SKILL_MCP_STATE_KEYS[states ? 'idle' : row.mcp!.state]
+  }
   const entries = [
-    ...own.map(name => entry(name, t(SKILL_MCP_STATE_KEYS[row.mcp!.state]))),
+    ...own.map(name => entry(name, t(stateKey(name)))),
     // A claimed server is offered once a session loads the skill; one the workspace lacks says so
     ...existing.map(server => entry(server.name, t(policyOff
       ? 'settings.skills.mcp.policyOff'

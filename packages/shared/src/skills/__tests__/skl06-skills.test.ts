@@ -308,6 +308,16 @@ describe('organisation skills (org-skills.ts)', () => {
     expect(fetch.slice(-3)).toEqual(['--end-of-options', 'https://git.example.com/team/skills.git', '+main:refs/nexgile/fetched']);
   });
 
+  it('a repository at an address that the network rules refuse says which one and who can allow it', async () => {
+    const git: GitRunner = async args => args.includes('init')
+      ? { code: 0, stdout: '', stderr: '', timedOut: false }
+      : { code: 128, stdout: '', stderr: "fatal: unable to access 'https://git.example.com/team/skills.git/': CONNECT tunnel failed, response 403", timedOut: false };
+    setOrgSkillsEnvironmentForTests(orgEnv({ git }));
+    await addOwnOrgSkillsRepository({ url: 'https://git.example.com/team/skills.git' });
+    const [result] = await syncOrgSkills();
+    expect(result!.error).toEqual({ code: 'git', values: { reason: 'The network rules do not let Nexgile reach git.example.com. Ask an admin to allow this address.' } });
+  });
+
   it('a repository the policy does not allow is never contacted; the policy\'s list replaces your own', async () => {
     const calls: string[][] = [];
     const git: GitRunner = async args => { calls.push(args); return { code: 1, stdout: '', stderr: '', timedOut: false }; };
