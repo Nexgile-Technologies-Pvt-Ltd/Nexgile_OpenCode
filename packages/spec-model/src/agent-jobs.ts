@@ -1385,6 +1385,34 @@ export function parseSpecAgentDocumentReply(text: string): { markdown: string } 
   return parsed.ok ? { markdown: parsed.markdown } : null;
 }
 
+/**
+ * The tag of the code block that a job's prompt asks for: every kind says "Answer with exactly one fenced code block
+ * tagged `…`" under its last `## Answer`. Null for a prompt that asks for none.
+ */
+export function specAgentAnswerTag(prompt: string): string | null {
+  const at = prompt.lastIndexOf('\n## Answer\n');
+  return at < 0 ? null : (/^Answer with (?:exactly )?one fenced code block tagged `([\w-]+)`/m.exec(prompt.slice(at))?.[1] ?? null);
+}
+
+/**
+ * Whether a reply holds the block that its prompt asked for. A document needs one of its own tag, because a document
+ * written without its fence can still hold others (a diagram). The other kinds ask for JSON, and their readers also take
+ * a block with another tag and an object without one. A block that the reply never closes counts: its reader says so.
+ */
+export function holdsSpecAgentAnswer(reply: string, tag: string): boolean {
+  const { blocks, unclosed } = replyBlocks(reply);
+  const tags = [...blocks.map((block) => block.tag), ...(unclosed === undefined ? [] : [unclosed])];
+  return isDocumentTag(tag) ? tags.some(isDocumentTag) : tags.length > 0 || /\{[\s\S]*\}/.test(reply);
+}
+
+/**
+ * What the runner asks once in the same session when the agent's last message holds no such block: a model that read
+ * with its tools sometimes ends with a sentence about its work, or writes the document without the fence.
+ */
+export function askForSpecAgentAnswer(tag: string): string {
+  return `Your last message holds no code block tagged \`${tag}\`, so nothing of it can be used. Answer now in the form that "## Answer" in my first message asks for: write the whole answer inside the code block, not a part of it, and nothing about this message. Do not read anything more.`;
+}
+
 // ---------------------------------------------------------------------------
 // Runner channels (`specs:runAgentJob`, `specs:cancelAgentJob`, `specs:agentJobFinished`)
 // ---------------------------------------------------------------------------

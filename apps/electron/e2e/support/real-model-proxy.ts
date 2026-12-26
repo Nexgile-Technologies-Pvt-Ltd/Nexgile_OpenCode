@@ -19,6 +19,8 @@ export interface UpstreamResponse {
   status: number
   /** Bytes of the body as streamed */
   bytes: number
+  /** The reply's text: what the model wrote, without its thinking */
+  text: string
   /** Characters of reply text in the stream, and tool calls started */
   textChars: number
   toolCalls: number
@@ -62,8 +64,8 @@ export interface RealModelProxy extends FakeLlmServer {
  * Reads an OpenAI-style SSE body for the reply's size, its tool calls, how it finished and the tokens it used (the
  * chunk with `usage` the agent asks for with `stream_options.include_usage`); a JSON body (not streamed) for its usage.
  */
-export function summarizeStream(body: string): Pick<UpstreamResponse, 'textChars' | 'toolCalls' | 'finish' | 'streamed' | 'usage'> {
-  let textChars = 0
+export function summarizeStream(body: string): Pick<UpstreamResponse, 'text' | 'textChars' | 'toolCalls' | 'finish' | 'streamed' | 'usage'> {
+  let text = ''
   let toolCalls = 0
   let finish: string | undefined
   let usage: TokenUsage | undefined
@@ -76,7 +78,7 @@ export function summarizeStream(body: string): Pick<UpstreamResponse, 'textChars
     try {
       const chunk = JSON.parse(data)
       for (const choice of chunk.choices ?? []) {
-        textChars += typeof choice.delta?.content === 'string' ? choice.delta.content.length : 0
+        if (typeof choice.delta?.content === 'string') text += choice.delta.content
         for (const call of choice.delta?.tool_calls ?? []) if (call?.id) toolCalls++
         if (choice.finish_reason) finish = choice.finish_reason
       }
@@ -86,7 +88,7 @@ export function summarizeStream(body: string): Pick<UpstreamResponse, 'textChars
   if (!streamed) {
     try { usage = usageOf(JSON.parse(body)?.usage) } catch { /* not JSON */ }
   }
-  return { textChars, toolCalls, ...(finish ? { finish } : {}), streamed, ...(usage ? { usage } : {}) }
+  return { text, textChars: text.length, toolCalls, ...(finish ? { finish } : {}), streamed, ...(usage ? { usage } : {}) }
 }
 
 /** The tool calls in an OpenAI-style SSE body, put together from their deltas (by `index`, else a new `id` starts one). */

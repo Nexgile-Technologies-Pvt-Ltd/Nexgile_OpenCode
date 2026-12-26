@@ -390,13 +390,20 @@ test.describe('agent drafting with runner containers', () => {
     const held = gate()
     const running = gate()
     const asked: Array<{ spec: string; kind: string; instruction: boolean }> = []
+    /** How often the model was asked for the document that its answer did not hold. */
+    let askedAgain = 0
     const model = await scriptedModel(body => {
+      if (lastUserText(body).includes('no code block tagged `markdown`')) {
+        askedAgain++
+        // Refine's document comes with the second answer, Ask agent's never
+        return { content: askedAgain === 1 ? fenced(REFINED) : 'There is still none.' }
+      }
       const job = jobAsked(body)
       if (!job) return undefined
       asked.push(job)
       if (job.spec.startsWith('Busy ')) return { content: fenced(DRAFTED), holdUntil: held.promise }
       if (job.kind === 'draft') return { content: fenced(DRAFTED), holdUntil: running.promise }
-      if (job.kind === 'refine') return { content: fenced(job.instruction ? REFINED : DRAFTED) }
+      if (job.kind === 'refine') return { content: job.instruction ? 'I have read the document and know what to add.' : fenced(DRAFTED) }
       return { content: 'I could not work out what to change, so here is no document.' }
     }, { reply: 'ok' })
 
@@ -523,6 +530,7 @@ test.describe('agent drafting with runner containers', () => {
     expect(refined[0]!.afterText).toContain('WHEN an expired session sends a request')
     expect(refined[0]!.afterText).not.toContain('idle for 15 minutes')
     expect(asked.find(a => a.kind === 'refine')?.instruction, 'the instruction reached the prompt').toBe(true)
+    expect(askedAgain, 'an answer without the document is asked for once more').toBe(1)
     await expect.poll(async () => (await inserted(owner).allTextContents()).join(''), { timeout: 10_000 }).toContain('WHEN an expired session sends a request')
     // the markup in the answer created no element and ran nothing, on either page (C17)
     for (const page of [owner, editor]) {
@@ -552,6 +560,7 @@ test.describe('agent drafting with runner containers', () => {
     await panel(editor).locator('[data-agent-submit]').click()
     await expect(status(editor)).toHaveText(statusLine('Refine', en('specs.agent.status.failed')), { timeout: 90_000 })
     await expect(panel(editor).locator('[data-agent-error="no_document"]')).toHaveText(en('specs.agent.errors.noDocument'))
+    expect(askedAgain, 'once more, and not a third time').toBe(2)
     await expectNoSeriousViolations(editor)
     expect(await pending(team, documentId)).toHaveLength(0)
     await editor.screenshot({ path: test.info().outputPath('agent-run-failed.png') })
@@ -1067,7 +1076,9 @@ test.describe('agent drafting with runner containers', () => {
       return job.finishedAt !== null
     }, { message: 'the draft ends', timeout: 600_000, intervals: [2_000] }).toBe(true)
     const facts = `${job.status}${job.errorCode ? ` (${job.errorCode})` : ''}, ${job.suggestionCount} suggestions, ${job.inputTokens ?? '?'} in / ${job.outputTokens ?? '?'} out tokens, cost ${job.costUsd ?? '?'} USD`
-    expect(job, facts).toMatchObject({ status: 'succeeded' })
+    // an answer without a document is kept nowhere: say what the model wrote instead
+    const said = realModel.proxy.responses.filter(r => r.streamed).map(r => `${r.finish} ${r.toolCalls} tool calls, ${JSON.stringify(r.text.slice(0, 1_500))}`)
+    expect(job, `${facts}\n${said.join('\n')}`).toMatchObject({ status: 'succeeded' })
     // the rule reached the model inside the writing rules skill's tag
     const prompt = realModel.proxy.requests.map(r => lastUserText(r.body)).find(t => t.includes('# Specs agent job')) ?? ''
     expect(prompt).toContain('<skill name="requirements-writing-rules"')
