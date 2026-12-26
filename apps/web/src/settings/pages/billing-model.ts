@@ -142,6 +142,10 @@ export function billingSettled(view: Pick<BillingViewData, 'status' | 'plan' | '
 /** The subscription was cancelled: its period ends and is not renewed, whether the provider says `canceled` at once or at the end. */
 export const billingEnds = (view: Pick<BillingViewData, 'status' | 'cancelAtPeriodEnd'>): boolean => view.cancelAtPeriodEnd || view.status === 'canceled'
 
+/** What the end of the paid period is called: the day it goes on, or the one it ends on, or ended on. */
+export const periodEndKey = (view: Pick<BillingViewData, 'status' | 'cancelAtPeriodEnd' | 'currentPeriodEnd'>, now: number): string =>
+  !billingEnds(view) ? 'web.settings.billing.renewsOn' : Date.parse(view.currentPeriodEnd ?? '') > now ? 'web.settings.billing.endsOn' : 'web.settings.billing.endedOn'
+
 /** After a failed payment: until when the plan stays, or since when it is gone. */
 export function pastDueWords(view: Pick<BillingViewData, 'graceEndsAt'>, now: number): { key: string; on: string | null } {
   if (!view.graceEndsAt) return { key: 'web.settings.billing.pastDue', on: null }

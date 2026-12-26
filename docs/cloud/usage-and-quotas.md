@@ -138,7 +138,7 @@ that has one are compared with use:
   period, limit and threshold. A `quota_notices` row makes sure two instances crossing at once send one. Use that
   passes several at once, after a limit was lowered, is told once, with the last of them. From 100%, no workspace
   starts or wakes.
-- **100% plus `quota.grace_percent`.** A final notice says when running workspaces will stop: 10 minutes later, so a
+- **100% plus `quota.grace_percent`.** A final notice, in the app and by email, says when running workspaces will stop: 10 minutes later, so a
   running turn can finish. When the 10 minutes are over, `usage.quota_check` checks again and stops every running
   workspace of the organisation with reason `quota` (PLT-07). Each stop logs `quota_stop` (organisation,
   `limit_name`, workspace ids) and adds to `quota_stops_total`.

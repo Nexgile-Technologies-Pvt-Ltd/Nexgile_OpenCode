@@ -19,6 +19,7 @@ import {
   hasSubscription,
   mayChoosePlan,
   pastDueWords,
+  periodEndKey,
   pollBilling,
   readBillingLeave,
   rememberBillingLeave,
@@ -154,6 +155,15 @@ describe('the return from the provider', () => {
     expect(billingEnds(view({ status: 'active', cancelAtPeriodEnd: true }))).toBe(true)
     expect(billingEnds(view({ status: 'active' }))).toBe(false)
     expect(billingEnds(view({ status: 'past_due' }))).toBe(false)
+  })
+
+  test('a subscription that is over ended on a day, and does not end on it', () => {
+    const now = Date.parse('2027-01-02T10:00:00Z')
+    const said = (over: Partial<BillingViewData>) => words[periodEndKey(view({ currentPeriodEnd: '2027-01-26T13:04:00.000Z', ...over }), now)]
+    expect(said({ status: 'active' })).toBe('Renews on')
+    expect(said({ status: 'active', cancelAtPeriodEnd: true })).toBe('Ends on')
+    expect(said({ status: 'canceled' })).toBe('Ends on')
+    expect(said({ status: 'canceled', currentPeriodEnd: '2027-01-01T13:04:00.000Z' })).toBe('Ended on')
   })
 
   test('after a failed payment the page says until when the plan stays, and afterwards since when it is gone', () => {

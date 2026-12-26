@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { API_TOKEN_SCOPES, NOTIFICATION_TYPES_PUBLIC, RECOVERY_PAUSES } from '@nexgile/platform-client'
 import { splitMessages } from '../../../build/locale-split'
+import { formatDateTime } from '../../format'
 import { descriptionKeyOf, detailOf, isEmailOnly, linesOf, NEVER_IN_A_PERSONAL_SPACE, NOTIFICATION_CATEGORIES, notificationTypeInfo, referenceOf, subjectOf, titleKeyOf, typesListedFor } from '../catalogue'
 
 const en = JSON.parse(readFileSync(join(import.meta.dir, '../../../../../packages/shared/src/i18n/locales/en.json'), 'utf8')) as Record<string, string>
@@ -127,7 +128,16 @@ describe('linesOf', () => {
     expect(said('quota.warning', { limitKey: 'runner.seconds.monthly', threshold: '80', percent: 83 })).toEqual([null, 'inbox.quota.runner', { percent: 83 }])
     expect(said('quota.warning', { limitKey: 'ai.cost_estimate_microusd.monthly', threshold: '100', percent: 100 })).toEqual([null, 'inbox.quota.ai', { percent: 100 }])
     expect(said('quota.warning', { limitKey: 'toString', percent: 80 })).toEqual([null, null, null])
-    for (const key of ['ai', 'runner']) expect(en[`web.notifications.inbox.quota.${key}`]).toContain('{{percent}}%')
+    for (const key of ['ai', 'runner', 'aiStops', 'runnerStops']) expect(en[`web.notifications.inbox.quota.${key}`]).toContain('{{percent}}%')
+  })
+
+  test('the last notice before the workspaces stop says when', () => {
+    const [, key, values] = said('quota.warning', { limitKey: 'runner.seconds.monthly', threshold: 'grace', percent: 116, stopsAt: '2026-12-26T13:30:00.000Z' })
+    expect(key).toBe('inbox.quota.runnerStops')
+    expect(values).toEqual({ percent: 116, when: formatDateTime('2026-12-26T13:30:00.000Z', { locale: 'en' }) })
+    expect((said('quota.warning', { limitKey: 'ai.cost_estimate_microusd.monthly', threshold: 'grace', percent: 111, stopsAt: '2026-12-26T13:30:00.000Z' }))[1]).toBe('inbox.quota.aiStops')
+    for (const stopsAt of [null, 'soon', 5]) expect((said('quota.warning', { limitKey: 'runner.seconds.monthly', threshold: '100', percent: 100, stopsAt }))[1]).toBe('inbox.quota.runner')
+    for (const k of ['ai', 'runner']) expect(en[`web.notifications.inbox.quota.${k}Stops`]).toContain('{{when}}')
   })
 
   test('an item says which thing it is about', () => {

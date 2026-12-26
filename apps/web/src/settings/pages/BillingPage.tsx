@@ -45,6 +45,7 @@ import {
   hasSubscription,
   mayChoosePlan,
   pastDueWords,
+  periodEndKey,
   pollBilling,
   readBillingLeave,
   rememberBillingLeave,
@@ -187,7 +188,7 @@ export default function BillingPage() {
               <Row label={t('web.settings.billing.plan')}><span data-billing-plan={view.plan.id}>{view.plan.name}</span></Row>
               <Row label={t('web.settings.billing.statusLabel')}><span className={`inline-flex rounded-full px-2.5 py-1 text-caption font-medium ${view.status === 'past_due' ? 'bg-destructive-tint text-destructive' : view.status === 'active' ? 'bg-success-tint text-success' : 'bg-fill-selected text-secondary'}`} data-billing-status={view.status ?? 'none'}>{t(billingStatusKey(view.status))}</span></Row>
               {view.currentPeriodEnd && view.status !== 'past_due' && (
-                <Row label={t(billingEnds(view) ? 'web.settings.billing.endsOn' : 'web.settings.billing.renewsOn')}>{formatDate(view.currentPeriodEnd, locale) ?? ''}</Row>
+                <Row label={t(periodEndKey(view, serverNow()))}>{formatDate(view.currentPeriodEnd, locale) ?? ''}</Row>
               )}
               <Row label={t('web.settings.billing.provider')}><span data-billing-provider={view.provider}>{view.provider}</span></Row>
             </dl>

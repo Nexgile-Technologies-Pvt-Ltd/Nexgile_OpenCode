@@ -10,7 +10,7 @@
  *   name), always rendered as text.
  */
 import { NOTIFICATION_TYPES_PUBLIC, type PublicNotificationTypeEntry } from '@nexgile/platform-client'
-import { formatDate, formatMoney } from '../format'
+import { formatDate, formatDateTime, formatMoney } from '../format'
 
 export type NotificationTypeInfo = PublicNotificationTypeEntry
 export type NotificationCategory = PublicNotificationTypeEntry['category']
@@ -226,7 +226,12 @@ const studioReleaseDetail = (what: unknown, payload: Record<string, unknown>, { 
 
 /** Items whose payload has a number or a person and neither a name nor a key: their title alone does not say what happened. */
 const COUNTED: Readonly<Record<string, (payload: Record<string, unknown>, words: { somebody: string; locale: string }) => NotificationDetail | null>> = {
-  'quota.warning': ({ limitKey, percent }) => typeof percent === 'number' && typeof limitKey === 'string' && Object.hasOwn(QUOTA_KEYS, limitKey) ? { key: QUOTA_KEYS[limitKey]!, values: { percent } } : null,
+  // The last notice names the time when running workspaces stop: whoever reads it here may never open the email
+  'quota.warning': ({ limitKey, percent, stopsAt }, { locale }) => {
+    if (typeof percent !== 'number' || typeof limitKey !== 'string' || !Object.hasOwn(QUOTA_KEYS, limitKey)) return null
+    const when = typeof stopsAt === 'string' ? formatDateTime(stopsAt, { locale }) : null
+    return when ? { key: `${QUOTA_KEYS[limitKey]!}Stops`, values: { percent, when } } : { key: QUOTA_KEYS[limitKey]!, values: { percent } }
+  },
   'git.token_expiring': ({ expiresAt }, { locale }) => {
     const date = day(typeof expiresAt === 'string' ? expiresAt.slice(0, 10) : null, locale)
     return date ? { key: 'web.notifications.inbox.signInEnds', values: { date } } : null
