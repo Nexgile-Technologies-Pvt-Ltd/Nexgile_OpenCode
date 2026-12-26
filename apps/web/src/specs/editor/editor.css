@@ -583,6 +583,8 @@
   max-width: 100%;
   border: 1px solid var(--border);
   border-radius: 0.25rem;
+  /* Firefox draws a list of this text 23 px high: too small to press */
+  min-height: 1.5rem;
   padding: 0.125rem 0.25rem;
   background: var(--background);
   color: var(--foreground);

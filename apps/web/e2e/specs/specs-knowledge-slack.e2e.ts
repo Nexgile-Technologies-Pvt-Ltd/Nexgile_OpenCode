@@ -69,7 +69,7 @@ async function fits320(page: Page) {
   await page.setViewportSize(before)
 }
 
-test('an Owner connects a workspace of Slack with the token and the signing secret of the app', async ({ page, browser, specsTeam, consoleGuard }) => {
+test('an Owner connects a workspace of Slack with the token and the signing secret of the app', async ({ page, browser, browserName, specsTeam, consoleGuard }) => {
   test.setTimeout(120_000)
   // the refused token
   consoleGuard.allow(/status of 400/)
@@ -88,10 +88,11 @@ test('an Owner connects a workspace of Slack with the token and the signing secr
   await page.locator('[data-choice="kind:slack"]').check()
   await expect(page.locator('[data-connection-rights="slack"] [data-connection-guide]')).toHaveAttribute('href', '/guides/connect-slack')
   // what the app is made from has the address of this Nexgile
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  // only Chromium lets a test read the clipboard back
+  if (browserName === 'chromium') await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.locator('[data-slack-app]').getByRole('button', { name: w('slack.manifestCopy') }).click()
   await expect(page.locator('[data-slack-app] [role="status"]')).toHaveText(en('web.common.valueCopied'))
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`${new URL(page.url()).origin}/api/v1/webhooks/slack`)
+  if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toContain(`${new URL(page.url()).origin}/api/v1/webhooks/slack`)
   await fits320(page)
 
   await field(page, 'name').fill('Our Slack')

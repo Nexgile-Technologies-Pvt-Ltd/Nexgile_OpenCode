@@ -302,3 +302,27 @@ test("a starting document's hint: what is written over it or below it does not t
   const expected = ['## Typed', '', 'Guests, and _hosts_', '', '## Below', '', '_What it does._', '', 'It books a room.', '', '## Pasted', '', 'All year round.', '', '## Composed', '', '東京の', ''].join('\n')
   await untilStored(team, documentId, md => md === expected, 'plain text in place of the hints')
 })
+
+test('what the browser writes into the text is read before the page draws it again: a render of the page gives the editor nothing new', async ({ browser, specsTeam }) => {
+  // The browser writes first and ProseMirror reads it a moment later (an input method, a correction, dictation). The first
+  // character over a hint got lost in Firefox, because the page's own render between the two drew the old text again.
+  const { team, documentId, page } = await setUp(browser, specsTeam)
+  const given = await page.evaluateHandle(() => {
+    const { view } = (document.querySelector('[data-spec-editor-content]') as HTMLElement & { editor: { view: { setProps(props: object): void } } }).editor
+    const seen: string[] = []
+    const setProps = view.setProps.bind(view)
+    view.setProps = (props) => {
+      seen.push(Object.keys(props).join(', '))
+      setProps(props)
+    }
+    return seen
+  })
+  // each of these is a render of the page: the selection's menu comes and goes, the text is changed, saved and checked
+  await selectText(page, 'Paste below')
+  await expect(page.locator('[data-selection-menu]')).toBeVisible()
+  await caretAtEndOf(page, 'Paste below this line.')
+  await expect(page.locator('[data-selection-menu]')).toHaveCount(0)
+  await page.keyboard.type(' More of it.')
+  await untilStored(team, documentId, md => md.includes('Paste below this line. More of it.'), 'the typed words')
+  expect(await given.jsonValue()).toEqual([])
+})

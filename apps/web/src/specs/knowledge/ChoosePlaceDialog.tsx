@@ -455,7 +455,8 @@ export function ChoosePlaceDialog({ scope, orgSlug, client, review, change, dele
           </>
         ) : (
           <>
-            <SecondaryButton onClick={() => void giveUp()} disabled={busy !== null} data-choose-back="">
+            {/* What it does hangs on the count (`giveUp`): while an opened one is still being read, nobody can press it */}
+            <SecondaryButton onClick={() => void giveUp()} disabled={busy !== null || (state === null && problem === null)} data-choose-back="">
               {t(keeps ? 'specs.knowledge.choose.keepOld' : 'specs.knowledge.choose.another')}
             </SecondaryButton>
             {shownPreview && 'place' in shownPreview.choice && canLeaveOut(shownPreview.choice.place.kind) && shownPreview.state !== 'counting' && (

@@ -186,6 +186,8 @@ test('an Owner chooses a library by keyboard, reads the numbers before anything 
     await enter(page, '[data-place-another]')
     await expect(dialog(page).locator('[data-place-here]')).toHaveText(sp.open.name)
     await expect(dialog(page).locator('[data-place-here]')).toBeFocused()
+    // Tab before the list has come goes to the buttons behind it; in Firefox it then leaves the page and does not come round
+    await expect(dialog(page).locator('[data-place="library"]')).toHaveCount(1)
     await enter(page, '[data-place-choose]')
     await fits320(page)
   })
@@ -322,7 +324,14 @@ test('what is copied is changed only after its numbers were confirmed', async ({
     await expectNoSeriousViolations(theirs)
   }
 
+  // Until the numbers are there nobody can press the way back: it does not know yet that the source is copied already, and
+  // asked for a new place instead of leaving everything as it is
+  await page.route(/\/preview$/, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1_000))
+    await route.continue()
+  })
   await mine.locator('[data-knowledge-review]').click()
+  await expect(dialog(page).locator('[data-choose-back]')).toBeDisabled()
   await dialog(page).locator('[data-choose-back]').click()
   // Said at once: the sync that waited for the numbers follows, and the page says that it ended
   await expect(page.locator('[data-knowledge-sources-announcement]')).toHaveText(c('kept', { source: nameOf(sp.open.name) }))

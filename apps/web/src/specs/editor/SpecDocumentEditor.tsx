@@ -637,22 +637,27 @@ function LiveEditor({ provider, doc, kind, title, user, mode, usable, synced, co
       }),
     [doc, guest, kind, provider, t, user.name, ctx.documentId, ctx.orgId, ctx.projectId],
   )
-  const editor = useEditor({
-    extensions,
-    editable: false,
-    editorProps: {
-      attributes: {
-        class: 'spec-editor-content',
-        role: 'textbox',
-        'aria-multiline': 'true',
-        'aria-label': t('specs.editor.editorLabel', { title }),
-        'data-spec-editor-content': kind,
-        spellcheck: kindIsSource(kind) ? 'false' : 'true',
-      },
-    },
-    immediatelyRender: true,
-    shouldRerenderOnTransaction: false,
-  })
+  const attributes = useMemo(
+    () => ({
+      class: 'spec-editor-content',
+      role: 'textbox',
+      'aria-multiline': 'true',
+      'aria-label': t('specs.editor.editorLabel', { title }),
+      'data-spec-editor-content': kind,
+      spellcheck: kindIsSource(kind) ? 'false' : 'true',
+    }),
+    [kind, t, title],
+  )
+  // One editor for the document (`[doc]`). Without that list TipTap hands the editor its options again after every render of
+  // this component, and ProseMirror then draws the text from its own state: what the browser had just written (an input
+  // method, a correction of the spelling, dictation) and ProseMirror had not read yet was gone.
+  const editor = useEditor({ extensions, editable: false, editorProps: { attributes }, immediatelyRender: true, shouldRerenderOnTransaction: false }, [doc])
+  const drawnAttributes = useRef(attributes)
+  useEffect(() => {
+    if (!editor || editor.isDestroyed || drawnAttributes.current === attributes) return
+    drawnAttributes.current = attributes
+    editor.view.setProps({ attributes })
+  }, [editor, attributes])
 
   useEffect(() => {
     onEditor(editor)

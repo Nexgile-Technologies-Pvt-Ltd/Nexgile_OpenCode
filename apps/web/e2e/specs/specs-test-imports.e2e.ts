@@ -329,7 +329,7 @@ test('the agent proposes which rules imported cases check; an Editor decides in 
     })
 
     await test.step("the feature's page lists the cases that check its rules", async () => {
-      await openShown(reader, team, `${specsPaths.project(team.orgSlug, KEY)}/features/vouchers`, reader.locator('[data-side-panel-tab="feature-connected"]'))
+      await openShown(reader, team, `${specsPaths.project(team.orgSlug, KEY)}/features/vouchers`, reader.locator('[data-editor-ready="true"]'))
       await reader.locator('[data-side-panel-tab="feature-connected"]').click()
       await expect(reader.locator('[data-connected-test-case]')).toHaveCount(3)
       await expect(reader.locator('[data-connected-test-case="1"]')).toContainText(en('specs.features.connected.testCase.rules_one', { count: 1 }))

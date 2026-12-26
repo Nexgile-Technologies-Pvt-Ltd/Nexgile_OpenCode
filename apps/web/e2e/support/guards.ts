@@ -170,6 +170,13 @@ export type Pattern = string | RegExp
 export const OFFLINE_ERRORS = /net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED|net::ERR_NETWORK_CHANGED|^Failed to load resource: WebKit encountered an internal error$/
 
 /**
+ * A project's event stream that the server refuses, because the project is archived or the person lost it: Firefox says
+ * so in its own words, with the address in the sentence and without the status (the others log the 404). A test that
+ * allows the 404 allows this too.
+ */
+export const EVENTS_REFUSED = /^\[JavaScript Error: "Firefox can.t establish a connection to the server at https?:\/\/[^"\s]+\/spec-projects\/[^/"\s]+\/events(\?[^"\s]*)?\." /
+
+/**
  * React's note about an error an error boundary caught ("The above error occurred in the <X> component" or "in one of
  * your React components", with the component stack). The browser reports that error right next to it, so the note
  * is allowed when the error beside it is: a boundary that caught an allowed error (a cancelled import) is not a

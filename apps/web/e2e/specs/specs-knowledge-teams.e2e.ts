@@ -78,7 +78,7 @@ async function fits320(page: Page) {
   await page.setViewportSize(before)
 }
 
-test('an Owner connects Teams with the app of its bot, which they download for their IT; a new secret keeps the app', async ({ page, browser, specsTeam, consoleGuard }) => {
+test('an Owner connects Teams with the app of its bot, which they download for their IT; a new secret keeps the app', async ({ page, browser, browserName, specsTeam, consoleGuard }) => {
   test.setTimeout(120_000)
   // the refused secret
   consoleGuard.allow(/status of 400/)
@@ -100,10 +100,11 @@ test('an Owner connects Teams with the app of its bot, which they download for t
   // the address for the bot, and the app, which there is only with the bot's id
   const app = page.locator('[data-teams-app]')
   const origin = new URL(page.url()).origin
-  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  // only Chromium lets a test read the clipboard back
+  if (browserName === 'chromium') await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await app.locator('[data-told="endpoint"]').getByRole('button').click()
   await expect(app.locator('[data-told="endpoint"] [role="status"]')).toHaveText(en('web.common.valueCopied'))
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${origin}/api/v1/webhooks/teams`)
+  if (browserName === 'chromium') expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${origin}/api/v1/webhooks/teams`)
   const download = app.getByRole('button', { name: w('teams.download') })
   await download.click()
   await expect(app.getByText(w('teams.downloadNoId'))).toBeVisible()

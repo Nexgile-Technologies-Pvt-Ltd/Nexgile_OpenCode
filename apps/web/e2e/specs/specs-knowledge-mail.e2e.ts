@@ -79,14 +79,15 @@ const people = [
   { email: VIEWER, orgRole: 'viewer' },
 ] as const
 
-test('an Editor makes the address and forwards an email with a PDF: two files that lead to each other', async ({ browser, specsTeam }) => {
+test('an Editor makes the address and forwards an email with a PDF: two files that lead to each other', async ({ browser, browserName, specsTeam }) => {
   test.setTimeout(240_000)
   const team = await specsTeam(browser, [...people])
   const project = await shop(team)
   const path = pathOf(team, project.key)
   const editor = team.people[EDITOR]!.page
   const viewer = team.people[VIEWER]!.page
-  await editor.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  // only Chromium lets a test read the clipboard back
+  if (browserName === 'chromium') await editor.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await openShown(editor, team, path, card(editor))
   await expect(card(editor)).toContainText(words('introNone'))
   await editor.locator('[data-knowledge-mail-make]').click()
@@ -99,7 +100,7 @@ test('an Editor makes the address and forwards an email with a PDF: two files th
   const to = await address(editor).innerText()
   await card(editor).getByRole('button', { name: /^Copy/ }).click()
   await expect(card(editor)).toContainText('Copied')
-  expect(await editor.evaluate(() => navigator.clipboard.readText())).toBe(to)
+  if (browserName === 'chromium') expect(await editor.evaluate(() => navigator.clipboard.readText())).toBe(to)
   await expectNoSeriousViolations(editor)
 
   await openShown(viewer, team, path, panel(viewer))

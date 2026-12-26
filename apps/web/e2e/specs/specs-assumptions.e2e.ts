@@ -21,7 +21,7 @@ import { expectNoSeriousViolations } from '../support/axe.ts'
 import { en } from '../support/session-checks.ts'
 import { finishWith, finishWithCard, literal, shareConnection, systemSql } from './support/chat-turns.ts'
 import { clientOf, createSpec, expect, openShown, reloadShown, specsPaths, test, type SpecsTeam } from './support/specs-fixtures.ts'
-import { editorSpec, seedDocument, type EditorSpec } from './support/spec-editor.ts'
+import { editorSpec, openDocument, seedDocument, type EditorSpec } from './support/spec-editor.ts'
 
 const EDITOR = 'editor@acme.test'
 const COMMENTER = 'member@acme.test'
@@ -158,7 +158,7 @@ test('an assumption by keyboard: its owner is the spec\'s author, the criterion 
   await test.step('the place it concerns names it as an assumption', async () => {
     const params = { orgId: team.orgId, projectId: target.project.id, number: 1 }
     await clientOf(team).call('specs.openPoints.link', { params, body: { documentId: target.documents.requirements!, anchor: '1.1' } })
-    await openShown(editor, team, specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'), editor.locator('[data-side-panel-tab="sources"]'))
+    await openDocument(editor, team, target, 'requirements')
     await editor.locator('[data-side-panel-tab="sources"]').click()
     const source = editor.locator('[data-source-assumption]')
     await expect(source).toHaveCount(1)
@@ -194,7 +194,7 @@ test('an assumption by keyboard: its owner is the spec\'s author, the criterion 
     await expect(editor.locator('[data-point-heading]')).toBeFocused()
     await expectNoSeriousViolations(editor)
     // the owner, on another page, sees the source as anybody's words: no assumption any more
-    await openShown(page, team, specsPaths.spec(team.orgSlug, target.project.key, target.spec.slug, 'requirements'), page.locator('[data-side-panel-tab="sources"]'))
+    await openDocument(page, team, target, 'requirements')
     await page.locator('[data-side-panel-tab="sources"]').click()
     const panel = page.locator('[data-sources-panel]')
     await expect(panel.locator('[data-source-quote]')).toHaveText(/Within 14 days/)
