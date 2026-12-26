@@ -9,7 +9,7 @@
  */
 
 import { z } from 'zod'
-import { type Json, type JsonObject, type NewerEvent, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
+import { type Json, type JsonObject, MOST_OBSERVATIONS, type NewerEvent, notJson, PROBLEM_SAID_BY, type RunEvent, type RunEventType } from '../contracts/index.ts'
 import { LEFT_OUT } from '../contracts/documents.ts'
 import { CONTENT_GAPS, CONTENT_KINDS, CONTENT_MARKS, CONTENT_PLACES, CONTENT_RULES } from '../contracts/content.ts'
 
@@ -84,7 +84,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       result: z.enum(['done', 'failed', 'skipped', 'canceled']),
       output: personal(json),
       problem: problem.nullable(),
-      observationIds: z.array(name).max(10_000),
+      observationIds: z.array(name).max(MOST_OBSERVATIONS),
     }),
     2: z.strictObject({
       type: z.literal('step.finished'),
@@ -93,7 +93,7 @@ export const EVENT_FORMS: { readonly [T in RunEventType]: FormOf<T> } = {
       result: z.enum(['done', 'failed', 'skipped', 'canceled']),
       output: personal(json),
       problem: recordedProblem.nullable(),
-      observationIds: z.array(name).max(10_000),
+      observationIds: z.array(name).max(MOST_OBSERVATIONS),
     }),
   },
   'helper.asked': {

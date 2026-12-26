@@ -19,6 +19,12 @@ export interface Observation {
   documents?: SeenPage[]
 }
 
+/**
+ * A step remembers at most so many observations, as many as the longest `each` of a package has items. A list of this length may have been
+ * longer, so an action that rests on so many is refused: nobody knows any more what the others were (#1722).
+ */
+export const MOST_OBSERVATIONS = 100_000
+
 /** What of an answer must still be so when an action is done. */
 export interface Counts {
   /** The business object that these fields belong to. */

@@ -16,7 +16,7 @@ export { ATTEMPT_STATES, LedgerRefused, type Attempt, type AttemptState, type Cl
 export type { PolicyAnswer, PolicyDecider, PolicyQuestion, Principal } from './policy.ts'
 export type { Approval, ApprovalDecision, ApprovalRequest, Approvals, ApprovalState, AskedPeople, Question, QuestionFieldDetails, QuestionRequest, Questions } from './approvals.ts'
 export { continueSignal, type Stop, type StopPlace, type StopQuestion, type Stops } from './stops.ts'
-export type { Change, Comparison, Counts, Observation, Observations } from './observations.ts'
+export { MOST_OBSERVATIONS, type Change, type Comparison, type Counts, type Observation, type Observations } from './observations.ts'
 export {
   CONTENT_GAPS,
   CONTENT_KINDS,

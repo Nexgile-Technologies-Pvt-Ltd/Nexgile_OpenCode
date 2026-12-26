@@ -1,7 +1,7 @@
 /** What the parts of the interpreter hand to each other about one step, and how a step or a list of steps ends. */
 import type { StepResult } from '@nexgile/agent-spec/expr'
 import { listsInside, type Step } from '@nexgile/agent-spec/schema'
-import type { Json, Problem, StepFailed } from '../contracts/index.ts'
+import { type Json, MOST_OBSERVATIONS, type Problem, type StepFailed } from '../contracts/index.ts'
 import { problemOf, type StepProblem } from './problems.ts'
 import type { StepName } from './services.ts'
 
@@ -118,8 +118,7 @@ export interface Tries {
   timeoutMs?: number
 }
 
-/** An event holds at most so many numbers of observations. */
-const MOST_OBSERVATIONS = 10_000
+/** All of them, each once. The gateway refuses an action that rests on a list of the full length. */
 export const together = (...all: ReadonlyArray<readonly string[]>): string[] => [...new Set(all.flat())].slice(0, MOST_OBSERVATIONS)
 
 /** The engine gave a step up. */

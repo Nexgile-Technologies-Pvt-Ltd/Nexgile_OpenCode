@@ -532,6 +532,22 @@ describe('loops', () => {
     expect((run.output as { all: Array<{ of: string }> }).all.map(({ of }) => of)).toEqual(list)
   }, 60_000)
 
+  test('an action after "each" over more than 10,000 items rests on what each of them has read (#1722)', async () => {
+    const gateway = new MemoryGateway({
+      reads: { 'get-invoice': { run: ({ invoiceId }) => ({ invoiceId: invoiceId!, amount: '40.00', status: 'paid' }) } }, actions: { 'book-refund': { key: ['invoiceId'], run: () => ({ refundId: 'G-1' }) } },
+    })
+    let rests: string[] = []
+    const act = gateway.act.bind(gateway)
+    gateway.act = (request, signal) => {
+      if (request.tool.kind !== 'action') return act(request, signal)
+      rests = request.observationIds
+      return act({ ...request, observationIds: [] }, signal)
+    }
+    const workflows = make('- { id: all, title: All, kind: each, items: "${input.list}", at_once: 100, max: 20000, steps: [{ id: look, title: Look, kind: read, read: get-invoice, with: { invoiceId: "${item}" } }], output: { of: "${steps.look.output.status}" } }\n- { id: book, title: Book, kind: action, action: book-refund, when: "len(${steps.all.output}) > 1", with: { invoiceId: R-1, amount: "1.00" } }', '', { gateway })
+    expect(await workflows.run('flow', { list: Array.from({ length: 10_020 }, (_, at) => `R-${at}`) })).toMatchObject({ result: 'done' })
+    expect(new Set(rests).size).toBe(10_020)
+  }, 60_000)
+
   test.each([['true', 'done'], ['false', 'failed']])('"repeat" with one round, and "until" is %s', async (until, result) => {
     const workflows = make(`- { id: again, title: Again, kind: repeat, max: 1, until: "${until}", steps: [${read('look')}] }\n- ${read('after')}`)
     const run = await workflows.run('flow')

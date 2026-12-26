@@ -1,6 +1,6 @@
 /** What the journal keeps when a call comes twice, late or in another order than one thinks. */
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { type Json, type RunScope, UnknownRun } from '../../contracts/index.ts'
+import { type Json, MOST_OBSERVATIONS, type RunScope, UnknownRun } from '../../contracts/index.ts'
 import { flow } from '../../interpreter/__tests__/made-up.ts'
 import type { RunEnding, StepEnding, StepName } from '../../interpreter/index.ts'
 import { addRun, getRun, sha256, takeCase } from '../../store/index.ts'
@@ -81,6 +81,16 @@ test('a large result that was written before a stop comes back whole from the se
   const observationIds = Array.from({ length: 5_000 }, (_, at) => `observation-${at}-${'x'.repeat(20)}`)
   await w.journal.stepEnds(scope, ending('look', { output, observationIds }))
   expect(await w.journal.stepEnds(scope, ending('look', { output: 'other' }))).toEqual({ output, observationIds })
+})
+
+test('a step that rests on as many reads as the longest "each" has items is written, and comes back whole (#1722)', async () => {
+  await begin()
+  await stepBegins('look')
+  const observationIds = Array.from({ length: MOST_OBSERVATIONS }, () => Bun.randomUUIDv7())
+  expect(await w.journal.stepEnds(scope, ending('look', { observationIds }))).toMatchObject({ observationIds })
+  expect(await w.journal.stepEnds(scope, ending('look', { output: 'other' }))).toEqual({ output: null, observationIds })
+  await w.journal.runEnds(scope, runEnding({ observationIds }))
+  expect((await w.journal.resultOf('finance', scope.runId))!.observationIds).toHaveLength(MOST_OBSERVATIONS)
 })
 
 test('two that end the same step at once: one is written, and both are given it', async () => {
