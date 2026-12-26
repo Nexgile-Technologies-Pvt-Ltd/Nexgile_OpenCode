@@ -39,13 +39,18 @@ export function hookAskReason(hookId: string, reason: string | undefined): strin
 
 /**
  * What the agent reads when a PreToolUse hook blocks a call. The hook's own words alone would read as output of a
- * command that never ran, and the agent would look for the program that printed them.
+ * command that never ran, and the agent would look for the program that printed them. It is also told what a block
+ * means, as a permission rule's is: an agent whose Edit of a frozen file was blocked made the same edit with a script
+ * in the shell, which the hook does not look at. A hook that names the way to take ("use bun, not npm") is followed.
  */
 export function hookBlockReason(hookId: string | undefined, reason: string | undefined): string {
   const blocked = `A PreToolUse hook of the user ("${hookId ?? '?'}") blocked this call, so it did not run`;
   const why = reason?.trim();
-  return why ? `${blocked}: ${why}` : `${blocked}.`;
+  return `${why ? `${blocked}: ${why}` : `${blocked}.`}\n${HOOK_BLOCK_MEANING}`;
 }
+
+const HOOK_BLOCK_MEANING =
+  'It is a rule of the user. Unless these words name the way to take instead, do not try to reach the same result another way (another tool, a script, the same file by another name): leave it undone, and tell the user what was blocked and why.';
 
 export interface AgentHooksRuntimeDeps {
   getProjectRoot: () => string;
