@@ -166,7 +166,8 @@ function Asking({ look, title, confirm, reasonLabel, children, send, failed, ref
             {confirm}
           </Button>
           <Button onClick={() => dialog.current?.close()}>{t('reason.back')}</Button>
-          {isSending && <span className="text-label text-secondary">{t('reason.sends')}</span>}
+          {/* Away from the buttons: beside them it would push them along, and the second click of a person who clicks twice would hit "Go back" */}
+          {isSending && <span className="order-first me-auto max-sm:basis-full text-label text-secondary">{t('reason.sends')}</span>}
         </div>
       </form>
     </dialog>

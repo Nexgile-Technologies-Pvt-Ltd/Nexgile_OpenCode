@@ -5,7 +5,7 @@
  */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import type { BrowserContext, Locator, Page, Route } from '@playwright/test'
+import type { BrowserContext, Locator, Page, Route, ViewportSize } from '@playwright/test'
 import { API_ROUTES, type RouteId } from '../src/api/routes.ts'
 import { type Bench, expect, test } from './support/bench.ts'
 import { heardOn, listen, type Heard } from './support/heard.ts'
@@ -33,10 +33,11 @@ interface Wrong extends Opened, Pick<PressedButton, 'endsSession' | 'hears'> {
 }
 
 /** Opens the page and presses the button once, for which everything goes wrong. */
-async function pressed(button: PressedButton, fault: Fault, bench: Bench, context: BrowserContext): Promise<Wrong & { before: number }> {
+async function pressed(button: PressedButton, fault: Fault, bench: Bench, context: BrowserContext, screen?: ViewportSize): Promise<Wrong & { before: number }> {
   await listen(context)
   const opened = await button.open(bench, context)
   const { page, made, carries } = opened
+  if (screen) await page.setViewportSize(screen)
   let sent = 0
   let isWrong = false
   const passOn = (route: Route) => (made ? route.fulfill({ json: made() }) : route.fallback())
@@ -139,6 +140,20 @@ for (const [name, button] of Object.entries(BUTTONS)) {
     }
   })
 }
+
+test('on a phone, the button of a dialog stays under the finger while it is sent: a second tap must not hit "Go back"', async ({ bench, context }) => {
+  const wrong = await pressed(BUTTONS['a release that is retired']!, 'slow', bench, context, { width: 360, height: 740 })
+  const place = wrong.place!
+  await expect(wrong.page.getByText(TEXTS['reason.sends']!)).toBeVisible()
+  await wrong.page.mouse.click(place.x + place.width / 2, place.y + place.height / 2)
+  await expect(wrong.button()).toBeVisible({ timeout: 500 })
+  const now = (await wrong.button().boundingBox())!
+  expect(now.x).toBe(place.x)
+  expect(now.y).toBeLessThan(place.y + place.height / 2)
+  expect(now.y + now.height).toBeGreaterThan(place.y + place.height / 2)
+  await expectDone(wrong)
+  expect(wrong.sent()).toBe(1)
+})
 
 test('each request of the Console that changes something has its button here', () => {
   // a search whose text is too long for an address
