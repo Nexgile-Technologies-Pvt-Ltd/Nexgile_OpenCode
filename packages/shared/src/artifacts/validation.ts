@@ -109,12 +109,13 @@ export function validateArtifactName(name: unknown): ArtifactFieldProblem | null
   if (CONTROL_CHARACTER.test(name.trim())) {
     return { field: 'name', message: 'name must be one line, with no line breaks or tabs.' };
   }
+  // Before the words: that message quotes the name, and a pasted page of text would fill the screen.
+  if (name.trim().length > MAX_NAME_LENGTH) {
+    return { field: 'name', message: `name must be at most ${MAX_NAME_LENGTH} characters, 2 to 4 words.` };
+  }
   const fit = nameWordsFit(name);
   if (fit !== true) {
     return { field: 'name', message: fit };
-  }
-  if (name.trim().length > MAX_NAME_LENGTH) {
-    return { field: 'name', message: `name must be at most ${MAX_NAME_LENGTH} characters.` };
   }
   return null;
 }
