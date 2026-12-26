@@ -749,6 +749,20 @@
       "issue": 1744,
       "commit": "ecc3ac08fb",
       "at": "2026-12-26T13:28:19.518Z"
+    },
+    "cloud/usage-and-quotas": {
+      "outcome": "fixed",
+      "checked": "Every split and odd date of the daily numbers, CSV export, previous period, the operator script with wrong uses; warnings at 80 and 100 percent by app and mail, a sleeping agent refused with the reason, the notice with the time of the stop, all workspaces stopped on the minute, start refused, limit raised",
+      "issue": 1744,
+      "commit": "ecc3ac08fb",
+      "at": "2026-12-26T13:31:17.991Z"
+    },
+    "specs/test-accounts-file": {
+      "outcome": "fixed",
+      "checked": "Wrote the file from the page alone, approved it, set, replaced and deleted secrets with every wrong entry, revoked and approved again, ran the test agent with it; the page is now a guide of its own at /guides/test-accounts, opened from Settings, Test accounts",
+      "issue": 1740,
+      "commit": "2570e371b5",
+      "at": "2026-12-26T13:33:01.580Z"
     }
   },
   "unreachable": {
@@ -954,6 +968,7 @@
       "objects.complete",
       "objects.downloadUrl",
       "objects.get",
+      "openapi.get",
       "orgs.apiTokens.create",
       "orgs.apiTokens.list",
       "orgs.apiTokens.revoke",
