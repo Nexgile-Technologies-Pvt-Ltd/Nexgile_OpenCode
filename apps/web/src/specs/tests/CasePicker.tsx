@@ -187,6 +187,7 @@ export function CasePicker({
   const forVariant = variant.join(',')
   const labels = useRef(new Map<string, string>())
   const read = useRef(0)
+  const picking = useRef(0)
   const alive = useRef(true)
   useEffect(() => {
     alive.current = true
@@ -227,8 +228,21 @@ export function CasePicker({
     return () => clearTimeout(timer)
   }, [load, q])
 
+  // for another variant other cases are ticked (the dialog takes the ones before back): a **Select all** that still reads
+  // for the variant before does not tick them again, and its note no longer says how many are
+  const selecting = useRef(onSelecting)
+  selecting.current = onSelecting
+  useEffect(() => {
+    picking.current++
+    setNote(null)
+    setSelectingAll(false)
+    selecting.current(false)
+  }, [forVariant])
+
   async function selectAll() {
     if (selectingAll) return
+    const mine = ++picking.current
+    const stands = () => alive.current && mine === picking.current
     setSelectingAll(true)
     onSelecting(true)
     setNote(null)
@@ -250,14 +264,14 @@ export function CasePicker({
         }
         cursor = page.nextCursor
       } while (cursor && ids.length <= room)
-      if (!alive.current) return
+      if (!stands()) return
       const all = selectAllOf(ids, state.draft)
       onSelected(new Map(all.ids.map((id) => [id, keys.get(id) ?? ''])))
       setNote({ picked: all.ids.length, skippedDraft: all.skippedDraft, overLimit: all.overLimit })
     } catch (error) {
-      if (alive.current) setState((s) => ({ ...s, problem: testsProblem(error), status: s.items.length > 0 ? 'error' : s.status }))
+      if (stands()) setState((s) => ({ ...s, problem: testsProblem(error), status: s.items.length > 0 ? 'error' : s.status }))
     } finally {
-      if (alive.current) {
+      if (stands()) {
         setSelectingAll(false)
         onSelecting(false)
       }
