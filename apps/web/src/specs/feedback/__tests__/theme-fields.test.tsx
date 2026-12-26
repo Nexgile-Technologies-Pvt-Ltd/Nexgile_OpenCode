@@ -136,6 +136,12 @@ describe("a theme's Details", () => {
     expect(textOf(html)).toContain(en('specs.feedback.themes.field.noBrief'))
   })
 
+  test('a Viewer of a theme without a brief is not asked to write one', () => {
+    const html = render(<ThemeDetails theme={detail({ brief: null })} orgSlug="acme" projectKey="NEX" canTriage={false} choices={choices} busy={false} onChange={noop} />)
+    expect(textOf(html)).toContain('No brief yet.')
+    expect(textOf(html)).not.toContain('Write a few lines')
+  })
+
   test("a Viewer reads the values: no select, no ×, no editor; the brief is drawn from Markdown as elements, never HTML", () => {
     const html = render(
       <ThemeDetails

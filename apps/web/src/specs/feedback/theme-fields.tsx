@@ -352,7 +352,7 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
               <CommentMarkdown body={theme.brief} mentionLabel={(name) => name} />
             </div>
           ) : (
-            <p className="text-label-sm text-foreground/70" data-theme-brief-empty="">{t('specs.feedback.themes.field.noBrief')}</p>
+            <p className="text-label-sm text-foreground/70" data-theme-brief-empty="">{t(canTriage ? 'specs.feedback.themes.field.noBrief' : 'specs.feedback.themes.field.noBriefRead')}</p>
           )
         ) : (
           <form

@@ -338,6 +338,8 @@ export function feedbackProblem(error: unknown): FeedbackProblem {
   const path = refusedPath(error)
   if (code === 'validation_failed' && path === 'body.featureId') return { key: 'specs.feedback.theme.errors.feature', retryable: true }
   if (code === 'validation_failed' && path === 'body.assigneeId') return { key: 'specs.feedback.theme.errors.assignee', retryable: true }
+  // the item it names was marked as a duplicate of this one before
+  if (code === 'validation_failed' && path === 'body.duplicateOf') return { key: 'specs.feedback.item.duplicateLoop' }
   // the labels a colleague added meanwhile leave no room for these
   if (code === 'validation_failed' && path === 'body.labelsAdd') return { key: 'specs.feedback.themes.field.tooManyLabels', values: { max: FEEDBACK_LIMITS.themeLabels }, conflict: true }
   if (code === 'stale' && detailString(error, 'field') === 'brief') return { key: 'specs.feedback.themes.field.briefChanged', field: 'brief', conflict: true }

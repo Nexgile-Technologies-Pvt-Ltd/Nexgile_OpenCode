@@ -163,6 +163,9 @@ describe('quotes on an item and on a theme', () => {
     expect(textOf(listed)).toContain('2 quotes')
     expect(listed).not.toContain('data-quote-remove')
     expect(render(<ThemeView {...props} quotes={[]} quoteTotal={0} />)).toContain('data-theme-quotes-empty')
+    // how a quote is made is said to those who can make one
+    expect(textOf(render(<ThemeView {...props} quotes={[]} quoteTotal={0} />))).not.toContain('select the words')
+    expect(textOf(render(<ThemeView {...props} canTriage quotes={[]} quoteTotal={0} />))).toContain('select the words')
     expect(render(<ThemeView {...props} quotes={null} />)).not.toContain('data-theme-quotes-empty')
     const more = render(<ThemeView {...props} canTriage quotes={[quote(1)]} quoteTotal={600} />)
     expect(textOf(more)).toContain('The newest 1 of 600 quotes are shown.')

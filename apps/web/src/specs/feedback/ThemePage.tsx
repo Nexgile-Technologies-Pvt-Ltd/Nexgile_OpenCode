@@ -148,7 +148,7 @@ export function ThemeView(props: ThemeViewProps) {
         {props.quotes === undefined || props.quotes === null ? (
           <SkeletonRows rows={2} label={t('specs.feedback.quotes.loading')} />
         ) : props.quotes.length === 0 ? (
-          <p className="text-label-sm text-foreground/70" data-theme-quotes-empty="">{t('specs.feedback.quotes.empty')}</p>
+          <p className="text-label-sm text-foreground/70" data-theme-quotes-empty="">{t(canTriage ? 'specs.feedback.quotes.empty' : 'specs.feedback.quotes.emptyRead')}</p>
         ) : (
           <QuoteList orgSlug={orgSlug} projectKey={projectKey} quotes={props.quotes} of="theme" canTriage={canTriage} busy={props.busy ?? null} onRemove={(quoteId) => props.onRemoveQuote?.(quoteId)} />
         )}

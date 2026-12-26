@@ -119,6 +119,11 @@ describe('the sentence of a refused call', () => {
     expect(feedbackProblem(err('feature_disabled', 403)).key).toBe('specs.feedback.errors.disabled')
   })
 
+  test('two items that would be duplicates of each other: the words name that, not control characters', () => {
+    const refused = feedbackProblem(err('validation_failed', 400, [{ path: 'body.duplicateOf', message: 'must not be an item that is a duplicate of this one' }] as never))
+    expect(en(refused.key, refused.values)).toBe("The other item is marked as a duplicate of this one already. Change that item's status first.")
+  })
+
   test("everything else reads as the specs pages' sentence (a 403 says the person may no longer, a 404 that it is gone)", () => {
     expect(feedbackProblem(err('forbidden', 403))).toMatchObject({ notAllowed: true })
     expect(feedbackProblem(err('not_found', 404))).toMatchObject({ gone: true })
