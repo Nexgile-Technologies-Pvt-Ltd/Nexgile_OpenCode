@@ -123,8 +123,31 @@ export async function lookThenAnswer<T>({
   accept: (value: Record<string, unknown>) => T | undefined
   timeoutMs?: number
 }): Promise<{ ok: true; value: T } | { ok: false; why: string }> {
+  const started = Date.now()
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  let timer = setTimeout(() => controller.abort(), timeoutMs)
+  // A model may never answer one of the questions (its connection hangs, or it thinks without end): a check whose other
+  // answers took seconds waited more than six minutes for one, and ended without a verdict (#1111). A question that has
+  // no answer after half of the check's time is asked once more, and the check gets that time back.
+  let askedAgain = false
+  const answerTo = async (prompt: string): Promise<string> => {
+    const request = { systemPrompt: system, prompt, timeoutMs }
+    if (askedAgain) return ask({ ...request, signal: controller.signal })
+    const asked = Date.now()
+    const tooLong = new AbortController()
+    const turnTimer = setTimeout(() => tooLong.abort(), timeoutMs / 2)
+    try {
+      return await ask({ ...request, signal: AbortSignal.any([controller.signal, tooLong.signal]) })
+    } catch (error) {
+      if (!tooLong.signal.aborted || controller.signal.aborted) throw error
+      askedAgain = true
+      clearTimeout(timer)
+      timer = setTimeout(() => controller.abort(), timeoutMs - (asked - started))
+      return ask({ ...request, signal: controller.signal })
+    } finally {
+      clearTimeout(turnTimer)
+    }
+  }
   const transcript: string[] = []
   let spent = 0
   try {
@@ -138,7 +161,7 @@ export async function lookThenAnswer<T>({
           ? `Turn ${Math.min(turn, CHECK_MAX_TURNS)} of ${CHECK_MAX_TURNS}: this is your last turn. Answer now with {"tool": "verdict", …}.`
           : `Turn ${turn} of ${CHECK_MAX_TURNS}: reply with one JSON object, a tool call or your verdict.`,
       ].join('\n')
-      const reply = await ask({ systemPrompt: system, prompt, signal: controller.signal, timeoutMs })
+      const reply = await answerTo(prompt)
       const step = parseCheckReply(reply)
       if (step?.tool === 'verdict') {
         const value = accept(step.value)
@@ -163,7 +186,7 @@ export async function lookThenAnswer<T>({
     }
     return { ok: false, why: 'reached no verdict' }
   } catch (error) {
-    if (controller.signal.aborted) return { ok: false, why: `timed out after ${Math.round(timeoutMs / 1000)} s` }
+    if (controller.signal.aborted) return { ok: false, why: `timed out after ${Math.round((Date.now() - started) / 1000)} s` }
     return { ok: false, why: `could not ask the model: ${error instanceof Error ? error.message : String(error)}` }
   } finally {
     clearTimeout(timer)

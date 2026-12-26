@@ -102,6 +102,28 @@ describe('lookThenAnswer', () => {
     expect(await runSecondOpinion(broken, { asked: 'a', doneWhen: [], files: [], diff: '' }, folder)).toEqual({ ok: false, note: 'the review could not ask the model: 401 Unauthorized.' })
   })
 
+  it('asks a question once more when the model does not answer it in half of the time, and gives the check that time back (#1111)', async () => {
+    const hang = (signal: AbortSignal) => new Promise<string>((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted')), { once: true }))
+    const prompts: string[] = []
+    const once: ThreadCheckAsk = async ({ prompt, signal }) => {
+      prompts.push(prompt)
+      if (prompts.length === 1) return '{"tool": "glob", "pattern": "**/*.ts"}'
+      if (prompts.length === 2) return hang(signal)
+      await Bun.sleep(250) // with the 200 ms that were lost, later than the check's own 400
+      return '{"tool": "verdict", "ok": true}'
+    }
+    const check = { asked: 'a', doneWhen: ['b'], lastMessage: '' }
+    expect((await runVerifyCheck(once, check, folder, 400)).state).toBe('passed')
+    expect(prompts).toHaveLength(3)
+    expect(prompts[2]).toBe(prompts[1]!)
+
+    // one that never answers is asked twice, not without end
+    let asked = 0
+    const never: ThreadCheckAsk = ({ signal }) => { asked++; return hang(signal) }
+    expect((await runVerifyCheck(never, check, folder, 40)).state).toBe('unchecked')
+    expect(asked).toBe(2)
+  })
+
   it('gives the review of a large change more time, and asks the model with it', async () => {
     const of = (added: number, removed = 0) => reviewTimeoutMs([{ added, removed }])
     expect([of(0), of(100, 100), of(560, 40), of(1_000_000)]).toEqual([CHECK_TIMEOUT_MS, CHECK_TIMEOUT_MS + 100_000, CHECK_TIMEOUT_MS + 300_000, CHECK_TIMEOUT_MAX_MS])
