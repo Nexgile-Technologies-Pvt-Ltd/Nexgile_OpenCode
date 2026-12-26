@@ -724,6 +724,11 @@ export const threadsIndexSchema = z.object({
   /** THR-03: the project's coordinator chat (a hidden session of the project in Coordinator mode). */
   coordinatorSessionId: nonEmpty.optional(),
   /**
+   * The profile and model that the project's settings last gave to that chat. A chat keeps its own
+   * model, so this is how a choice taken back (Same as threads, the default) is seen and undone.
+   */
+  coordinatorChoice: z.object({ connection: nonEmpty.optional(), model: nonEmpty.optional() }).optional().catch(undefined),
+  /**
    * THR-03: made while Threads was on and not opened yet: its first open may take a first look
    * (`exploreOnFirstOpen`). A project made before has none, so it never takes one.
    */

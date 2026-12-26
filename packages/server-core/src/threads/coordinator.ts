@@ -140,6 +140,8 @@ import { personWordsFromThread, threadTookWorkNote } from '@nexgile/shared/threa
 import type { ISessionManager } from '../handlers/session-manager-interface'
 import type { MessageAuthor } from '@nexgile/core'
 import { getLlmConnection } from '@nexgile/shared/config'
+import { resolveSessionConnection } from '@nexgile/shared/agent/backend'
+import { loadWorkspaceConfig } from '@nexgile/shared/workspaces'
 import { sameEngine } from '../sessions/session-manager/connection-switch'
 import { findGitRoot } from '../services/project-folder-check'
 import { forgetWholeMessage, keepWholeMessage } from './attached-files'
@@ -1093,20 +1095,38 @@ export class ProjectCoordinator {
     // Its model goes with its own profile (its model chip saves both); else the connection's default.
     const model = coordinator.connection ? coordinator.model : undefined
     const effort = coordinator.effort
-    const recorded = readThreadsIndex(root, config.slug).coordinatorSessionId
+    const { coordinatorSessionId: recorded, coordinatorChoice: given } = readThreadsIndex(root, config.slug)
     const existing = recorded ? await this.host.sessions.getSession(recorded) : null
     const folder = config.workingDirectory?.trim() ? expandPath(config.workingDirectory.trim()) : null
+    const remember = () => {
+      if (given?.connection === connection && given?.model === model) return
+      updateThreadsIndex(root, config.slug, index => {
+        index.coordinatorChoice = connection || model ? { ...(connection ? { connection } : {}), ...(model ? { model } : {}) } : undefined
+      })
+    }
+    // The settings chose a profile before and choose none now: back to the default one, as a new
+    // coordinator chat would start on it.
+    const target = connection ?? (given?.connection
+      ? resolveSessionConnection(undefined, loadWorkspaceConfig(root)?.defaults?.defaultLlmConnection)?.slug
+      : undefined)
     // Another profile on the same engine (Pi): the coordinator's chat moves to it in place, keeping
     // its own conversation (connection-switch.ts)
-    const moved = !!recorded && !!existing && !!connection && !!existing.llmConnection && existing.llmConnection !== connection
-      && await this.moveCoordinatorChat(workspaceId, config.slug, recorded, existing.llmConnection, connection, model)
+    const moved = !!recorded && !!existing && !!target && !!existing.llmConnection && existing.llmConnection !== target
+      && await this.moveCoordinatorChat(workspaceId, config.slug, recorded, existing.llmConnection, target, model)
     // Across engines, or when it could not move, another profile takes a fresh coordinator chat.
-    if (recorded && existing && (!connection || existing.llmConnection === connection || moved)) {
+    if (recorded && existing && (!target || existing.llmConnection === target || moved)) {
       if (effort && (moved || existing.thinkingLevel !== effort)) this.host.sessions.setSessionThinkingLevel?.(recorded, effort)
-      if (!moved && model && existing.model !== model) {
-        await this.host.sessions.updateSessionModel?.(recorded, workspaceId, model, existing.llmConnection ?? undefined)
-          .catch(error => this.host.log?.warn(`[threads] ${config.slug}: could not set the coordinator's model ${model}: ${error instanceof Error ? error.message : String(error)}`))
+      // The model chosen now; null (the profile's default) when the settings took theirs back
+      const change = moved ? undefined : model ? (existing.model !== model ? model : undefined) : given?.model ? null : undefined
+      let applied = true
+      if (change !== undefined) {
+        await this.host.sessions.updateSessionModel?.(recorded, workspaceId, change, existing.llmConnection ?? undefined)
+          .catch(error => {
+            applied = false
+            this.host.log?.warn(`[threads] ${config.slug}: could not set the coordinator's model ${change ?? '(default)'}: ${error instanceof Error ? error.message : String(error)}`)
+          })
       }
+      if (applied) remember()
       // Started before the person trusted the folder: it reads the folder from now on.
       if (folder && this.host.isFolderTrusted(folder) && existing.workingDirectory !== folder) {
         this.host.sessions.updateWorkingDirectory?.(recorded, folder)
@@ -1132,6 +1152,7 @@ export class ProjectCoordinator {
       workingDirectory: folder && this.host.isFolderTrusted(folder) ? folder : 'none',
     })
     updateThreadsIndex(root, config.slug, index => { index.coordinatorSessionId = session.id })
+    remember()
     this.host.log?.info(`[threads] coordinator of ${config.slug} is session ${session.id}`)
     return session.id
   }

@@ -1025,6 +1025,11 @@
       "outcome": "pass",
       "checked": "tests pass; by hand: light and dark, search over sessions, pages and creations, settings",
       "at": "2026-12-26T05:34:27.744Z"
+    },
+    "desktop/E14-quality": {
+      "outcome": "pass",
+      "checked": "every named test passes in the real app: accessibility with axe, speed, recovery after a crash, languages",
+      "at": "2026-12-26T05:34:44.166Z"
     }
   },
   "unreachable": {

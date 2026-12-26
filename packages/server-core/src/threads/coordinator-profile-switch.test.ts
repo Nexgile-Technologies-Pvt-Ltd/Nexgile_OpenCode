@@ -101,7 +101,7 @@ async function say(slug: string, id: string, text: string) {
   await coordinator.idle('ws', id)
 }
 
-const setCoordinator = (slug: string, coordinatorProfile: { connection: string; model?: string }) =>
+const setCoordinator = (slug: string, coordinatorProfile: { connection?: string; model?: string }) =>
   updateProject(root, slug, { threadSettings: { coordinator: coordinatorProfile } })
 
 describe("the coordinator's profile set to another provider", () => {
@@ -141,5 +141,36 @@ describe("the coordinator's profile set to another provider", () => {
     expect(sessions.moves).toEqual([['coord-1', null, 'chatgpt']])
     expect(sessions.created.map(c => c.llmConnection)).toEqual(['deepseek', 'chatgpt'])
     expect(readThreadsIndex(root, project.slug).coordinatorSessionId).toBe('coord-2')
+  })
+
+  it('a model taken back: the same chat goes to the default model of its profile, once', async () => {
+    const project = createProject(root, { name: 'Shop' })
+    setCoordinator(project.slug, { connection: 'deepseek', model: 'deepseek-v4-flash' })
+    await say(project.slug, project.id, 'What is in the repo?')
+
+    setCoordinator(project.slug, { connection: 'deepseek' })
+    await say(project.slug, project.id, 'And the tests?')
+    await say(project.slug, project.id, 'And the docs?')
+    expect(sessions.moves).toEqual([['coord-1', null, 'deepseek']])
+    expect(sessions.created).toHaveLength(1)
+  })
+
+  it('a profile taken back: the chat goes back to the default profile and model', async () => {
+    const project = createProject(root, { name: 'Shop' })
+    setCoordinator(project.slug, { connection: 'chatgpt', model: 'gpt-6-astra' })
+    await say(project.slug, project.id, 'What is in the repo?')
+
+    setCoordinator(project.slug, {})
+    await say(project.slug, project.id, 'And the tests?')
+    await say(project.slug, project.id, 'And the docs?')
+    expect(sessions.moves).toEqual([['coord-1', null, 'deepseek']])
+    expect(readThreadsIndex(root, project.slug).coordinatorChoice).toBeUndefined()
+  })
+
+  it('a chat that never had a choice stays as it is', async () => {
+    const project = createProject(root, { name: 'Shop' })
+    await say(project.slug, project.id, 'What is in the repo?')
+    await say(project.slug, project.id, 'And the tests?')
+    expect(sessions.moves).toEqual([])
   })
 })
