@@ -15,7 +15,7 @@ import { CLOUD_CHANNELS } from '@nexgile/shared/protocol/cloud-availability'
 import { createChannelGuard } from '../../channel-guard.ts'
 import { setLogWriters } from '../../log.ts'
 import { registerTrustHandlers, setTrustService, trustOverrides } from '../channels.ts'
-import { REFUSED_PATH, REFUSED_WORKSPACE_ROOT, TrustService } from '../service.ts'
+import { REFUSED_EMPTY_WORKSPACE, REFUSED_PATH, REFUSED_WORKSPACE_ROOT, TrustService } from '../service.ts'
 import { clonedCheckout, git, restoreTrustedFolders, saveTrustedFolders, untrustAllIn } from './fixtures.ts'
 
 const posix = process.platform !== 'win32'
@@ -197,5 +197,19 @@ describe.skipIf(!posix)('trust channels', () => {
     setTrustService(null)
     expect(await guardedServer().call(RPC_CHANNELS.trust.REFUSAL, ctx(person('owner')), app.checkout)).toBe(REFUSED_PATH)
     expect(coreCalls).toEqual([])
+  })
+
+  it('a workspace without a repository does not ask to trust its repositories one by one', async () => {
+    let checkouts: { nameWithOwner: string; path: string }[] = []
+    const workspaceRoot = join(base, 'workspace')
+    mkdirSync(workspaceRoot, { recursive: true })
+    setTrustService(new TrustService({ configDir: join(base, 'config'), workspaceRoot, checkouts: () => checkouts, emit: () => {}, statusChanged: () => {} }))
+    const why = () => guardedServer().call(RPC_CHANNELS.trust.REFUSAL, ctx(person('owner')), workspaceRoot, { repository: true })
+    expect(await why()).toBe(REFUSED_EMPTY_WORKSPACE)
+    expect(REFUSED_EMPTY_WORKSPACE).not.toContain('one by one')
+    // Once one is connected, that is what to do
+    checkouts = [{ nameWithOwner: 'acme/first', path: join(workspaceRoot, 'acme', 'first') }]
+    expect(await why()).toBe(REFUSED_WORKSPACE_ROOT)
+    setTrustService(null)
   })
 })

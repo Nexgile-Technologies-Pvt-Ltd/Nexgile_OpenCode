@@ -50,7 +50,8 @@ it find the repositories by themselves:
 To let the agent work in one repository only, choose it with the folder button under the message box.
 
 The folder above the repositories is trusted once each repository in it is; until then a command there asks first. A
-repository that could not be checked out does not count, since nothing of it is there.
+repository that could not be checked out does not count, since nothing of it is there. In a workspace without a
+repository, such as a personal one, there is nothing to trust: a command that can change something asks first.
 
 ## Opening a workspace
 

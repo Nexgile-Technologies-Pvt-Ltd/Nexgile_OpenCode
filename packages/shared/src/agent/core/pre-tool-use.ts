@@ -80,7 +80,7 @@ import { readScopeRefusal } from './read-scope.ts';
 import { isComputerUseToolName } from '../../computer-use/types.ts';
 import { isDevServerToolName } from '../../dev-servers/types.ts';
 import { devServerStartCommand } from '../../dev-servers/tool.ts';
-import { isFolderTrusted } from '../../config/trusted-folders.ts';
+import { isFolderTrusted, mayFolderBeTrusted } from '../../config/trusted-folders.ts';
 import { readBrowserProjectFile } from '../../config/browser-project-approval.ts';
 import {
   folderScopeBlockReason,
@@ -1616,7 +1616,7 @@ function runChecks(ctx: PreToolUseInput): PreToolUseCheckResult {
       return {
         type: 'prompt',
         promptType: 'bash',
-        description: `Untrusted folder (trust it to run commands without asking) · ${command}`,
+        description: `Untrusted folder${mayFolderBeTrusted(workingDirectory) ? ' (trust it to run commands without asking)' : ''} · ${command}`,
         command,
         modifiedInput: wasModified ? currentInput : undefined,
         remember: rememberKey ? { kind: 'command', key: rememberKey } : undefined,

@@ -10,6 +10,7 @@ import {
   listTrustedFolders,
   normalizeFolderPath,
   removeTrustedFolder,
+  setHostTrustableRule,
 } from '../../../config/trusted-folders.ts';
 import { loadAllSkills } from '../../../skills/storage.ts';
 import { setBuiltinSkillsDirForTests } from '../../../skills/builtin-skills.ts';
@@ -138,6 +139,20 @@ describe('until the folder is trusted (KR-130)', () => {
     }
     addTrustedFolder(project);
     expect((await decide('Bash', { command: 'npm test' }, 'allow-all')).type).toBe('allow');
+  });
+
+  it('does not advise to trust a folder that nobody can trust, as in a cloud workspace without a repository', async () => {
+    const words = async () => {
+      const result = await decide('Bash', { command: 'npm test' }, 'guarded');
+      return result.type === 'prompt' ? result.description : result.type;
+    };
+    expect(await words()).toBe('Untrusted folder (trust it to run commands without asking) · npm test');
+    setHostTrustableRule(folder => folder !== project);
+    try {
+      expect(await words()).toBe('Untrusted folder · npm test');
+    } finally {
+      setHostTrustableRule(null);
+    }
   });
 
   it('"Always Allow" on the prompt remembers the command for the session', async () => {
