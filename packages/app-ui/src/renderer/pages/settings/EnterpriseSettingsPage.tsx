@@ -231,14 +231,14 @@ function ManagedSettingsSection() {
             label={t(MANAGED_KEY_LABELS[key])}
             description={t(words.origin, { location: state.origins[key] ?? '' })}
           >
-            <span className="text-label-sm text-secondary break-all text-right max-w-[22rem]" data-testid={`managed-setting-${key}`}>
+            <span className="text-label-sm text-secondary break-words text-right max-w-[22rem]" data-testid={`managed-setting-${key}`}>
               {formatValue(key, state.settings)}
             </span>
           </SettingsRow>
         ))}
         {state.problems.map((problem, index) => (
           <SettingsRow key={`problem-${index}`} label={t('settings.enterprise.managed.problem')} description={problem.location}>
-            <span className="text-label-sm text-destructive break-all text-right max-w-[22rem]" data-testid="managed-settings-problem">
+            <span className="text-label-sm text-destructive break-words text-right max-w-[22rem]" data-testid="managed-settings-problem">
               {problem.key ? `${problem.key}: ` : ''}{problem.message}
             </span>
           </SettingsRow>
