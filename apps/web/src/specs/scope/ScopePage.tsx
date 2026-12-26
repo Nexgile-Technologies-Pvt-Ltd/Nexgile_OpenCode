@@ -243,7 +243,7 @@ function Board({ org, project, client, of, onTitle }: { org: CurrentOrg; project
 
   return (
     <div ref={area} className="flex min-w-0 flex-col gap-4" data-scope-board={`${board.of.type}:${board.of.id}`}>
-      <p className="sr-only" aria-live="polite" data-scope-said="">{said}</p>
+      <p className="sr-only" role="status" data-scope-said="">{said}</p>
       {!board.enabled && <Notice tone="info">{t('specs.scope.off')}</Notice>}
       {board.requirements.length === 0 ? (
         <ProjectEmpty icon={Scale} data-scope-empty="requirements"><p className="text-label-sm text-muted-foreground">{t(board.of.type === 'release' ? 'specs.scope.emptyRelease' : 'specs.scope.emptySpec')}</p></ProjectEmpty>

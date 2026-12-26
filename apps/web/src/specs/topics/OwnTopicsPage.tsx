@@ -151,7 +151,7 @@ export default function OwnTopicsPage({ client = platform }: { client?: Client }
 
   return (
     <SpecsScreen orgSlug={org.slug} title={t('specs.topics.own.title')} description={t('specs.topics.own.intro')} data-org-topics-page="">
-      <p className="sr-only" aria-live="polite" data-org-topics-said="">{said}</p>
+      <p className="sr-only" role="status" data-org-topics-said="">{said}</p>
       {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.topics.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={topicsProblem(state.error)} onRetry={() => void load()} />}
       {state.status === 'ready' && (

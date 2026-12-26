@@ -489,7 +489,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
         {!source && <EditorOutline editor={editor} />}
         <SidePanel ctx={ctx} onReveal={expand} />
       </div>
-      <div className="sr-only" aria-live="polite" data-editor-announcement="">{announcement}</div>
+      <div className="sr-only" role="status" data-editor-announcement="">{announcement}</div>
     </div>
   )
 }

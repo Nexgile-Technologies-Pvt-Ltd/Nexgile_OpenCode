@@ -247,7 +247,7 @@ export function TestAccountsSettings({ org, project, client, onNotAllowed }: { o
       <div className="col-span-full">
         <ProjectSettingsHeading title={t('specs.project.settings.testAccounts')} description={t('specs.tests.accounts.intro')} />
       </div>
-      <p className="sr-only" aria-live="polite">{announcement}</p>
+      <p className="sr-only" role="status">{announcement}</p>
 
       <section aria-labelledby="test-accounts-file" className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>
         <h3 id="test-accounts-file" className="text-label font-semibold">{t('specs.tests.accounts.fileTitle')}</h3>

@@ -271,7 +271,7 @@ export function TermsSettings({ org, project, client, onNotAllowed }: { org: Cur
   return (
     <div ref={root} className="flex min-w-0 flex-col gap-5" data-terms-settings={scope}>
       <ProjectSettingsHeading title={t('specs.terms.title')} description={t('specs.terms.intro')} />
-      <p className="sr-only" aria-live="polite">{announcement}</p>
+      <p className="sr-only" role="status">{announcement}</p>
       <fieldset className="flex min-w-0 flex-col gap-2" data-terms-scope-picker="">
         <legend className="mb-1.5 text-label-sm font-semibold">{t('specs.terms.scope.label')}</legend>
         <div data-specs-segments="filter" className="flex w-fit max-w-full flex-wrap gap-1 border border-border bg-sunken">

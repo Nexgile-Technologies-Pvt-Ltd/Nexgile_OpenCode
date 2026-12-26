@@ -94,7 +94,7 @@ export function KnowledgeLabels({ orgId, client, onChanged, onUndecided }: Knowl
   if (!list) return isOn ? <LabelsCard><SpecsProblemNotice problem={problem!} onRetry={() => void read()} /></LabelsCard> : null
   return (
     <LabelsCard>
-      <p role="status" aria-live="polite" className="sr-only" data-knowledge-labels-said="">{announcement}</p>
+      <p role="status" className="sr-only" data-knowledge-labels-said="">{announcement}</p>
       {problem && <SpecsProblemNotice problem={problem} onRetry={() => void read()} />}
       {gone && <p ref={goneNotice} role="alert" tabIndex={-1} className="text-label-sm text-destructive focus-visible:outline-none" data-knowledge-label-gone="">{t(gone.key, gone.values)}</p>}
       {!isOn && list.mayDecide && <Notice tone="info">{t('specs.knowledge.labels.off')}</Notice>}

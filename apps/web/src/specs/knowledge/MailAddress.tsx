@@ -153,7 +153,7 @@ export function MailAddressCard({ found, busy, said, problem, heading, onMake, o
           </SecondaryButton>
         )}
       </div>
-      <p role="status" aria-live="polite" className="sr-only" data-knowledge-mail-said="">
+      <p role="status" className="sr-only" data-knowledge-mail-said="">
         {said}
       </p>
       {mail && (

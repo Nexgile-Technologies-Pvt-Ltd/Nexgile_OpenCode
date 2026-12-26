@@ -65,7 +65,7 @@ export function ContactsView({ contacts, people, busy, problem, said, onAdd, onR
         {contacts.mayChange && full && <p className="text-label-sm text-foreground/70">{t('specs.security.contacts.full', { max: SECURITY_FINDING_LIMITS.contacts })}</p>}
         {!contacts.mayChange && <p className="text-label-sm text-foreground/70" data-security-contacts-read-only="">{t('specs.security.contacts.ownersChange')}</p>}
         <SpecsProblemNotice problem={problem} />
-        <p className="sr-only" aria-live="polite" data-security-contacts-said="">{said}</p>
+        <p className="sr-only" role="status" data-security-contacts-said="">{said}</p>
       </section>
     </div>
   )

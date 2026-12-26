@@ -187,7 +187,7 @@ export function DesignCategoriesSettings({ org, project, client, onNotAllowed }:
   return (
     <div className="flex flex-col gap-6" data-design-categories="">
       <ProjectSettingsHeading title={t('specs.designCategories.title')} description={t('specs.designCategories.intro')} />
-      <p className="sr-only" aria-live="polite">{announcement}</p>
+      <p className="sr-only" role="status">{announcement}</p>
       {state.items.length === 0 ? (
         <ProjectEmpty icon={Palette}><p className="text-label-sm text-muted-foreground" data-design-categories-none="">{t('specs.designCategories.none')}</p></ProjectEmpty>
       ) : (

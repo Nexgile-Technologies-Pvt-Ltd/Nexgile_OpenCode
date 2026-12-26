@@ -75,7 +75,7 @@ test('a PDF and an Excel file with a password are read once somebody enters it, 
   await enter(editor, 'Limits.pdf', 'walnut-77')
   await expect(row(editor, 'Limits.pdf')).toBeFocused()
   await expect(reason(editor, 'Limits.pdf')).toHaveText(WRONG, { timeout: READ_MS })
-  await expect(panel(editor).locator('[aria-live="polite"]').filter({ hasText: WRONG })).toHaveCount(1)
+  await expect(panel(editor).locator('[role="status"]').filter({ hasText: WRONG })).toHaveCount(1)
   // Tab from the row leads to the button again, after those of what the file is (its owner, its labels)
   for (let press = 0; press < 6; press++) {
     await editor.keyboard.press('Tab')

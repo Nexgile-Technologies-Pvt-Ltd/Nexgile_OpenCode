@@ -171,7 +171,7 @@ export function StandardsPanel({ ctx, client }: { ctx: SpecDocumentContext; clie
           </div>
         )}
         <SpecsProblemNotice problem={problem} />
-        <p className="sr-only" aria-live="polite" data-standards-said="">{said}</p>
+        <p className="sr-only" role="status" data-standards-said="">{said}</p>
       </div>
       <StandardsPanelView rows={value.rows} mayAsk={value.mayAsk} onAsk={setAsking} onPassage={onPassage} onThread={onThread} />
       {asking && (

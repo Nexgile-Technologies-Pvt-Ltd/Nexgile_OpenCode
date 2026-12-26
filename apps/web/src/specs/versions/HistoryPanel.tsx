@@ -180,7 +180,7 @@ export function HistoryPanel({ ctx, deps }: { ctx: SpecDocumentContext; deps: { 
           </ShellLink>
         )}
       </div>
-      <div className="sr-only" aria-live="polite" data-history-announcement="">{said}</div>
+      <div className="sr-only" role="status" data-history-announcement="">{said}</div>
       {dialog?.kind === 'name' && (
         <NameVersionDialog
           client={deps.client}

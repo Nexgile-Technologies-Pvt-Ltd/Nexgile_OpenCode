@@ -168,7 +168,7 @@ export function ReleaseChoices({ programmeId, org, projectId, projectKey, client
       <ul className="flex min-w-0 flex-col gap-2">
         {planned.map(r => <ReleaseChoice key={r.id} release={shown(r)} own={own} busy={busy !== null} problem={problem?.id === r.id ? problem.problem : null} onSay={body => void say(r, body)} />)}
       </ul>
-      <p aria-live="polite" className="text-label-sm empty:sr-only" data-programme-choice-said="">{said}</p>
+      <p role="status" className="text-label-sm empty:sr-only" data-programme-choice-said="">{said}</p>
     </div>
   )
 }

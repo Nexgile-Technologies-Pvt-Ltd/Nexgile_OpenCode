@@ -345,7 +345,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
           </SecondaryButton>
         )}
       </div>
-      <p role="status" aria-live="polite" className="sr-only" data-knowledge-sources-announcement="">
+      <p role="status" className="sr-only" data-knowledge-sources-announcement="">
         {announcement}
       </p>
       {ready && (

@@ -250,7 +250,7 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
             )}
           </div>
           <FactsPanel {...at} fix={fix} now={now} busy={busy} onEdit={() => setEditing(fix)} />
-          <p className="sr-only" aria-live="polite" data-urgent-said="">{said}</p>
+          <p className="sr-only" role="status" data-urgent-said="">{said}</p>
         </div>
       )}
       {editing && (

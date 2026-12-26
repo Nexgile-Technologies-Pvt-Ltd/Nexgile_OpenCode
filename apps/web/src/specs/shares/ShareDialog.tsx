@@ -178,7 +178,7 @@ export function ShareDialog({ orgId, projectId, specId, documentId, title, featu
           <ProjectGuests orgId={orgId} projectId={projectId} from={{ documentId, title, specId, feature }} client={client} />
         </section>
       )}
-      <p className="sr-only" aria-live="polite" data-share-said="">{said}</p>
+      <p className="sr-only" role="status" data-share-said="">{said}</p>
     </SettingsDialog>
   )
 }

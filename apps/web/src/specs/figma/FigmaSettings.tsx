@@ -245,7 +245,7 @@ export function FigmaSettings({ org, project, client, onNotAllowed }: { org: Cur
       <ProjectSettingsHeading title={t('specs.figma.title')} description={t('specs.figma.intro')} />
       {figma && !figma.enabled && <Notice tone="info">{t('specs.figma.off')}</Notice>}
       {notice && <div ref={told} tabIndex={-1} className="outline-none" data-figma-notice=""><Notice tone="info">{notice.text}</Notice></div>}
-      <p role="status" aria-live="polite" className="sr-only" data-figma-announcement="">{announcement}</p>
+      <p role="status" className="sr-only" data-figma-announcement="">{announcement}</p>
       {!figma && !loadProblem && <SkeletonRows rows={2} label={t('specs.figma.loading')} />}
       {loadProblem && <SpecsProblemNotice problem={loadProblem} onRetry={() => void refresh()} />}
       {figma?.enabled && canChoose && (

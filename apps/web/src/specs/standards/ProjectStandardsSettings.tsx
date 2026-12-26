@@ -50,7 +50,7 @@ export function ProjectStandardsView(p: ProjectStandardsViewProps) {
           {t('specs.standards.project.off')} <ShellLink href={standardsPath(p.orgSlug)} className="underline underline-offset-2">{t('specs.standards.project.open')}</ShellLink>
         </Notice>
       )}
-      <p className="sr-only" aria-live="polite" data-project-standards-said="">{p.said}</p>
+      <p className="sr-only" role="status" data-project-standards-said="">{p.said}</p>
       <SpecsProblemNotice problem={p.problem} />
       <section aria-labelledby="standards-kinds" className={`${PROJECT_SETTINGS_SECTION} flex flex-col gap-3`}>
         <h3 id="standards-kinds" className="text-label font-semibold">{t('specs.standards.project.kinds')}</h3>

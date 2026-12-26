@@ -304,6 +304,8 @@ manual checks run before each release.
 | The journey works from the keyboard alone, with no pointer event | Playwright keyboard input; pointer, mouse and touch events counted | `apps/web/e2e/keyboard.e2e.ts` |
 | A long press on a chat row opens its menu, targets at least 24 × 24 px | pointer events with `pointerType: 'touch'` | `apps/web/e2e/touch.e2e.ts` (phones only) |
 | No sideways scroll at 320 to 1280 px, headings whole at 200% text | layout measured in the page | `apps/web/e2e/responsive.e2e.ts` |
+| What became of a press is read out once, after the place where the focus is, and the focus is somewhere | the sentences that the page gives to a screen reader ([how](agents/code-editor.md#what-a-person-hears-who-does-not-see-the-page)) | `apps/web/e2e/heard.e2e.ts`, `apps/web/e2e/studio/heard.e2e.ts` |
+| A person hears it | by hand, with the screen reader Orca in a container: `bun run test:by-ear` in `apps/web` | `apps/web/e2e/by-ear` |
 
 Projects (`apps/web/e2e/playwright.config.ts`): `chromium`, `firefox` and
 `webkit` at 1280 px; `mobile-chromium` (Pixel 7 at 390 × 844) and
@@ -340,6 +342,9 @@ invalid field.
 
 Conventions for web pages, on top of the desktop's above:
 
+- **A sentence about a press stands in `role="status"`.** The page gets it read out (`src/shell/voice.ts`). `aria-live` is only for what comes
+  sentence by sentence.
+- **A button of `page-parts.tsx` keeps the focus when its press locks it.** A page that has something better gives the focus to that.
 - **No fixed waits.** `scanAccessibility` waits for the page's finite
   animations to end (`document.getAnimations()`), not for a time.
 - **A modal surface is scanned on its own.** An open menu or popover makes the

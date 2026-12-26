@@ -185,7 +185,7 @@ export function FindingView({ orgSlug, projectKey, finding, me, people, now, bus
           {finding.people.some(p => p.userId === me) && finding.people.length === 1 && finding.mayChange && <p className="text-label-sm text-foreground/70" data-finding-only-you="">{t('specs.security.people.onlyYou')}</p>}
         </section>
       </div>
-      <p className="sr-only" aria-live="polite" data-finding-said="">{said}</p>
+      <p className="sr-only" role="status" data-finding-said="">{said}</p>
     </div>
   )
 }

@@ -276,7 +276,7 @@ export default function StandardsPage({ client = platform }: { client?: Client }
 
   return (
     <SpecsScreen orgSlug={org.slug} title={t('specs.standards.title')} description={t('specs.standards.intro')} data-standards-page="">
-      <p className="sr-only" aria-live="polite" data-standards-said="">{said}</p>
+      <p className="sr-only" role="status" data-standards-said="">{said}</p>
       {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.standards.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={standardsProblem(state.error)} onRetry={() => void load()} />}
       {state.status === 'ready' && (

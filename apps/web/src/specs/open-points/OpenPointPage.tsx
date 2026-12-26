@@ -321,7 +321,7 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
           {rights.comment && point.links.length < OPEN_POINT_LIMITS.links && <div><SecondaryButton onClick={() => onOpen('link')} disabled={busy} data-point-action="link">{t('specs.openPoints.links.add')}</SecondaryButton></div>}
         </section>
       </div>
-      <p className="sr-only" aria-live="polite" data-point-said="">{said}</p>
+      <p className="sr-only" role="status" data-point-said="">{said}</p>
     </div>
   )
 }

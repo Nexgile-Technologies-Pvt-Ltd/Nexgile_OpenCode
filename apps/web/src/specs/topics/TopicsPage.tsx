@@ -311,7 +311,7 @@ function Topics({ org, project, client }: { org: CurrentOrg; project: SpecProjec
           </div>
           {value?.enabled && rights.edit && rights.agent && <PrimaryButton onClick={(event) => askAboutTopics(params, t('specs.topics.agent.check'), TOPICS_SKILL_SOURCE, event.currentTarget)} data-topics-check="">{t('specs.topics.agent.checkButton')}</PrimaryButton>}
         </div>
-        <p className="sr-only" aria-live="polite" data-topics-said="">{said}</p>
+        <p className="sr-only" role="status" data-topics-said="">{said}</p>
         {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.topics.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={topicsProblem(state.error)} onRetry={() => void load()} />}
         {value && <TopicsView value={value} at={{ orgSlug: org.slug, projectKey: project.key }} rights={rights} busy={busy} problem={problem} onAction={act} onSystems={() => setDialog({ kind: 'systems' })} />}

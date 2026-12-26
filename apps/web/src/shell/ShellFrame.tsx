@@ -20,6 +20,7 @@ import { BetaBadge } from './BetaBadge'
 import { HelpMenu } from './HelpMenu'
 import { ProductNav } from './ProductNav'
 import { dismissSelectOnScroll } from './menu-scroll'
+import { speakFor } from './voice'
 
 export function ShellFrame({ children, headerEnd }: { children: ReactNode; headerEnd?: ReactNode }) {
   const { t } = useTranslation()
@@ -29,6 +30,8 @@ export function ShellFrame({ children, headerEnd }: { children: ReactNode; heade
   useEffect(dismissSelectOnScroll, [])
   // After an answer that took the place of a form, or a link to another view, the focus is at what is there now
   useEffect(() => keepFocusIn(main.current!), [])
+  // What became of a press comes after what is read out there
+  useEffect(() => speakFor(main.current!), [])
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== 'Tab' || event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return

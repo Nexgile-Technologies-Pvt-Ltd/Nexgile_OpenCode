@@ -204,7 +204,7 @@ export function TrackersSettings({ org, project, client, onNotAllowed }: { org: 
       <ProjectSettingsHeading title={t('specs.project.settings.tickets')} description={t('specs.trackers.intro')} />
       {list && !list.enabled && <Notice tone="info">{t('specs.trackers.off')}</Notice>}
       {notice && <div ref={told} tabIndex={-1} className="outline-none"><Notice tone="info">{notice}</Notice></div>}
-      <p role="status" aria-live="polite" className="sr-only" data-trackers-announcement="">{announcement}</p>
+      <p role="status" className="sr-only" data-trackers-announcement="">{announcement}</p>
       {!list && !loadProblem && <SkeletonRows rows={2} label={t('specs.trackers.detail.loading')} />}
       {loadProblem && <SpecsProblemNotice problem={loadProblem} onRetry={() => void refresh()} />}
       {list?.canManage && (

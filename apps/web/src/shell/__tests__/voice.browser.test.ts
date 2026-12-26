@@ -16,6 +16,7 @@ const PAGE = `<!doctype html><html><body>
 <main id="main"><h2 id="heading" tabindex="-1">Refund allowed</h2>
   <p id="done" role="status"></p><p id="total" role="status" data-aside>7 entries</p><p id="other" role="status"></p>
   <button id="one">Approve</button><button id="two">Reject</button><section id="slot"></section>
+  <p id="streams" role="status" aria-live="polite"></p><div contenteditable="true"><p id="written" role="status"></p></div>
 </main><p id="outside" role="status"></p><dialog id="dialog"><p id="in-dialog" role="status"></p><button>Close</button></dialog>
 <script>${CODE}
   // The box is closed for the page. This is what the browser gives to a screen reader
@@ -50,8 +51,10 @@ describe.skipIf(typeof browser === 'string')('what is read out', () => {
   async function heard(...steps: (string | number)[]): Promise<string[]> {
     const page = await (browser as Browser).newPage()
     try {
-      await page.clock.install()
+      await page.clock.install({ time: 0 })
       await page.setContent(PAGE)
+      // From here on time goes by only where a step says so, also on a busy computer
+      await page.clock.pauseAt(60_000)
       for (const step of steps) await (typeof step === 'number' ? page.clock.runFor(step) : page.evaluate(step))
       return await page.evaluate('said')
     } finally {
@@ -109,23 +112,23 @@ describe.skipIf(typeof browser === 'string')('what is read out', () => {
     const wordsLeft = `said.push('left: ' + box.textContent.trim())`
     expect(await heard(say('done', 'Saved.'), 400, wordsLeft)).toEqual(['Saved.', 'left: Saved.'])
     expect(await heard(say('done', 'Saved.'), 400, `by('dialog').showModal()`, wordsLeft)).toEqual(['Saved.', 'left: '])
-    // outside of the area nothing is ours
-    expect(await heard(say('outside', 'You are offline.'), 400)).toEqual([])
+    // outside of the area nothing is ours, and in it neither a place that the browser reads out sentence by sentence nor what is in an editor
+    expect(await heard(say('outside', 'You are offline.'), say('streams', 'The first sentence.'), say('written', 'Saved.'), 400)).toEqual([])
   }, 30_000)
 
   test('the browser is silent about our places, and nobody finds the sentence twice on the page', async () => {
     const page = await (browser as Browser).newPage()
     try {
       await page.setContent(PAGE)
-      const live = () => page.evaluate(`['done', 'total', 'outside', 'in-dialog'].map((id) => by(id).getAttribute('aria-live'))`)
-      expect(await live()).toEqual(['off', 'off', null, null])
+      const live = () => page.evaluate(`['done', 'total', 'outside', 'in-dialog', 'streams', 'written'].map((id) => by(id).getAttribute('aria-live'))`)
+      expect(await live()).toEqual(['off', 'off', null, null, 'polite', null])
       await page.evaluate(say('done', 'Approved.'))
       await page.waitForFunction(`said.length === 1`)
       expect(await page.getByText('Approved.').count()).toBe(1)
       expect(await page.getByRole('status').filter({ hasText: 'Approved.' }).count()).toBe(1)
       expect(await page.locator('[data-voice]').count()).toBe(1)
       await page.evaluate('end()')
-      expect(await live()).toEqual([null, null, null, null])
+      expect(await live()).toEqual([null, null, null, null, 'polite', null])
       expect(await page.locator('[data-voice]').count()).toBe(0)
     } finally {
       await page.close()

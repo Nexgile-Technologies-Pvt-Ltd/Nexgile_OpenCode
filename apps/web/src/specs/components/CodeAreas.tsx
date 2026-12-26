@@ -320,7 +320,7 @@ function RepositoryAreas({ orgId, projectId, repository, client, openFirst }: { 
                   )}
                 </>
               )}
-              <p aria-live="polite" className="sr-only">{said}</p>
+              <p role="status" className="sr-only">{said}</p>
             </>
           )}
         </div>

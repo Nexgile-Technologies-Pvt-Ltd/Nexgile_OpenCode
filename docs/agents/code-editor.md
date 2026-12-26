@@ -149,13 +149,15 @@ through these. `e2e/studio/slow-answers.e2e.ts` holds the answers back.
 | A form is not sent, because something in it is missing or wrong | the first field that is wrong, with what is wrong about it (`first-wrong.ts`, for every form of Studio) |
 
 A sentence for it stands in a place with `role="status"`: `SaidHere`, which is on the page before its first sentence. The browser does not read
-these places out itself. One voice does (`apps/web/src/shell/voice.ts`): it waits until the focus has rested for a third of a second, because what
-is read out with the focus cuts off what was said before it, and it leaves out what the focus has read out. A place with `data-aside` is left out
-beside other sentences, such as the number of entries after "You approved the rule". In a dialog the browser reads out what its places say.
+these places out itself. One voice does, for Studio, Specs and the settings (`apps/web/src/shell/voice.ts`, started in `ShellFrame`): it waits
+until the focus has rested for a third of a second, because what is read out with the focus cuts off what was said before it, and it leaves out
+what the focus has read out. A place with `data-aside` is left out beside other sentences, such as the number of entries after "You approved the
+rule". In a dialog the browser reads out what its places say. A place with an `aria-live` of its own is left to the browser too: use it only for
+what comes sentence by sentence, such as the answer of an agent.
 
 What went wrong stands in a place with `role="alert"`, which the browser reads out at once.
 
-`e2e/studio/heard.e2e.ts` tests what a page gives to a screen reader. Whether a person hears it, this command answers with
+`e2e/studio/heard.e2e.ts` and `e2e/heard.e2e.ts` test what a page gives to a screen reader. Whether a person hears it, this command answers with
 [Orca](https://orca.gnome.org), the screen reader of Linux, in the container of the [Console's tests](console.md#listening-to-it). It needs Docker
 and the local stack (`bun run cloud:dev`), and takes about three minutes:
 

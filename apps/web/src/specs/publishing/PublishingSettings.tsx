@@ -197,7 +197,7 @@ export function PublishingSettings({ org, project, client, onNotAllowed }: { org
           </div>
         </form>
       )}
-      <p role="status" aria-live="polite" className="text-label-sm" data-publishing-said="">{said}</p>
+      <p role="status" className="text-label-sm" data-publishing-said="">{said}</p>
     </div>
   )
 }

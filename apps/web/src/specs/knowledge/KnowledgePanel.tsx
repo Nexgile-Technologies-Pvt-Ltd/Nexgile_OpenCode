@@ -1755,7 +1755,7 @@ export function KnowledgePanel({ scope, canManage, client, uploadDeps, orgSlug, 
 
   return (
     <div className={orgSettings ? 'flex min-w-0 flex-col gap-6' : 'flex flex-col gap-5'} data-knowledge-panel={orgSettings ? 'org' : 'project'}>
-      <p className="sr-only" aria-live="polite" data-knowledge-announcement="">{announcement}</p>
+      <p className="sr-only" role="status" data-knowledge-announcement="">{announcement}</p>
       {projectId !== null && (
         <section aria-labelledby={`${id}-search`} className="flex flex-col gap-2">
           <h2 id={`${id}-search`} className="text-label-lg font-semibold">{t('specs.knowledge.search.title')}</h2>

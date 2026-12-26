@@ -96,6 +96,22 @@ html {
   }
 }
 
+/* A place for messages with `empty:hidden` is only out of sight while it is empty, like `sr-only`. A screen reader reads out what
+ * changes in a place that it knows, and a browser does not show it one that is hidden: the first message would not be heard. */
+@layer utilities {
+  :is([role="status"], [aria-live="polite"]).empty\:hidden:empty {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    border-width: 0;
+  }
+}
+
 #root {
   position: fixed;
   top: var(--webui-viewport-top, 0px);

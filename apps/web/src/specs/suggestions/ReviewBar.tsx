@@ -297,7 +297,7 @@ export function ReviewBarView(props: ReviewBarViewProps) {
           )}
         </div>
       )}
-      <div className="sr-only" role="status" aria-live="polite" data-review-announcement="">
+      <div className="sr-only" role="status" data-review-announcement="">
         {props.announcement}
       </div>
     </section>

@@ -140,7 +140,7 @@ export function ProjectGuests({ orgId, projectId, from, client = platform }: Pro
           onSees={seesOn ? entry => entry.userId && setAsked({ kind: 'sees', person: { userId: entry.userId, name: guestName(entry) } }) : undefined}
         />
       )}
-      <p id={`${id}-said`} className="sr-only" aria-live="polite" data-guests-said="">{said}</p>
+      <p id={`${id}-said`} className="sr-only" role="status" data-guests-said="">{said}</p>
       {asked?.kind === 'invite' && value && <InviteGuestDialog orgId={orgId} projectId={projectId} from={from} allowedDomains={value.allowedDomains} client={client} onClose={close} onInvited={() => void load()} />}
       {asked?.kind === 'sees' && <SeesDialog client={client} orgId={orgId} projectId={projectId} person={asked.person} onClose={close} />}
       {asked?.kind === 'link' && (

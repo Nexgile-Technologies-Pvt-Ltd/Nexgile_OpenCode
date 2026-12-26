@@ -142,7 +142,7 @@ function RequestController({ org, project, requestId, client }: { org: CurrentOr
           }}
         />
       )}
-      <p className="sr-only" aria-live="polite" data-request-said="">{said}</p>
+      <p className="sr-only" role="status" data-request-said="">{said}</p>
       {open?.act === 'accept' && <AcceptDialog request={open.request} projectKey={project.key} today={today} onClose={close} onAccept={body => inDialog(() => client.call('specs.projectRequests.accept', { params, body: { version, ...body } }), t('specs.projectRequests.said.accepted'))} />}
       {open?.act === 'refuse' && <RefuseDialog request={open.request} onClose={close} onRefuse={reason => inDialog(() => client.call('specs.projectRequests.refuse', { params, body: { version, reason } }), t('specs.projectRequests.said.refused'))} />}
       {open?.act === 'move' && <MoveDialog request={open.request} today={today} onClose={close} onMove={date => inDialog(() => client.call('specs.projectRequests.move', { params, body: { version, date } }), t('specs.projectRequests.said.moved'))} />}

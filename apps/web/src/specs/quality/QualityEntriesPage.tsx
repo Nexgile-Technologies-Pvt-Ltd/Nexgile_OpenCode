@@ -188,7 +188,7 @@ export default function QualityEntriesPage({ client = platform }: { client?: Cli
 
   return (
     <SpecsScreen orgSlug={org.slug} title={t('specs.quality.entries.title')} description={t('specs.quality.entries.intro')} data-quality-entries="">
-      <p className="sr-only" aria-live="polite" data-entries-said="">{said}</p>
+      <p className="sr-only" role="status" data-entries-said="">{said}</p>
       {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.quality.loading')} />}
       {state.status === 'error' && <SpecsProblemNotice problem={entriesProblem(state.error)} onRetry={() => void load()} />}
       {state.status === 'ready' && (

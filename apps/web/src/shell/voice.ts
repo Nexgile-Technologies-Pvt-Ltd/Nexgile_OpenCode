@@ -7,7 +7,8 @@
  * the focus rests, and leaves out what the person has just heard with the focus.
  *
  * A place needs nothing for it but its role. With `data-aside` it is left out beside other sentences: how many entries a list has now, after
- * "You approved the rule". Places in a dialog are read out where they stand: nothing outside of an open dialog can be heard.
+ * "You approved the rule". Places in a dialog are read out where they stand: nothing outside of an open dialog can be heard. So are those with
+ * an `aria-live` of their own: an answer that comes sentence by sentence, of which none may be left out.
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 
@@ -73,7 +74,8 @@ export function speakFor(area: HTMLElement): () => void {
   const waiting = new Map<Element, number>()
   let timer: ReturnType<typeof setTimeout> | undefined
 
-  const isOurs = (place: Element) => area.contains(place) && !place.closest('dialog') && ['off', null].includes(place.getAttribute('aria-live'))
+  // An editor puts back what somebody else changes in what is written in it
+  const isOurs = (place: Element) => area.contains(place) && !place.closest('dialog, [contenteditable="true"]') && ['off', null].includes(place.getAttribute('aria-live'))
   const inside = (node: Element) => [...(node.matches(PLACE) ? [node] : []), ...node.querySelectorAll(PLACE)].filter(isOurs)
   const know = (place: Element) => {
     // The browser is silent about it from now on
