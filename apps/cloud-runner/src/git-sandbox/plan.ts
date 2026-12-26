@@ -260,12 +260,13 @@ export function planGitCall(call: GitCall, ctx: GitPlanContext): GitCallPlan {
   // folder is in its checkout, in the workspace root)
   const repoDir = workTree ? at(workTree) : workDir
   const clear = (path: string) => !overlapsAny(path, ctx.hidden)
-  for (const path of gitWriteFolders(repoDir)) if (clear(path)) writable.add(path)
+  const covered = (path: string, by: Iterable<string> = writable) => [...by].some(dir => path === dir || path.startsWith(`${dir}/`))
+  const written = gitWriteFolders(repoDir).filter(path => clear(path) && !covered(path))
+  for (const path of written) if (!covered(path, written.filter(other => other !== path))) writable.add(path)
 
   // Shown read-only when clear of every hidden folder, or inside a worktree root (a thread worktree)
   const roots = ctx.worktreeRoots.map(root => real(root))
   const bindable = (path: string) => clear(path) || roots.some(root => path.startsWith(`${root}/`))
-  const covered = (path: string) => [...writable].some(dir => path === dir || path.startsWith(`${dir}/`))
   const readable = new Set<string>()
   const common = gitDir ? (isDirectory(at(gitDir)) ? real(at(gitDir)) : null) : commonGitDir(repoDir)
   if (common && clear(common)) {
@@ -281,14 +282,14 @@ export function planGitCall(call: GitCall, ctx: GitPlanContext): GitCallPlan {
 
   const action = subcommand === 'worktree' ? positionals(rest, WORKTREE_WITH_VALUE)[0] : undefined
   const offline = OFFLINE_SUBCOMMANDS.has(subcommand) || (subcommand === 'worktree' && !WORKTREE_ONLINE.has(action ?? ''))
-  // A folder inside another writable one adds nothing
-  const kept = [...writable].filter(path => ![...writable].some(other => other !== path && path.startsWith(`${other}/`)))
   return {
     mode: 'sandbox',
     subcommand: subcommand || '(none)',
     network: offline ? 'blocked' : 'limited',
     workDir,
-    writable: kept,
+    // A named folder inside another stays: the sandbox shows the checkouts of an organisation's skills read-only between
+    // the two
+    writable: [...writable],
     readable: [...readable].filter(path => !writable.has(path)),
   }
 }

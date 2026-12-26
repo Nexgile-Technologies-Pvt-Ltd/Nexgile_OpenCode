@@ -12,6 +12,8 @@ import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { detectSandboxBackend, overlapsAny } from '@nexgile/shared/sandbox'
+import { addOwnOrgSkillsRepository, syncOrgSkills, type OrgSkillsEnvironment } from '@nexgile/shared/skills'
+import { evaluateSkillsPolicy, NO_SKILLS_POLICY } from '@nexgile/shared/skills/skills-policy'
 import type { CommandLauncher, LaunchRequest } from '@nexgile/shared/sandbox/command-launcher'
 import { bunStartFlags, isBunRuntime } from '@nexgile/shared/utils/bun-start-flags'
 import { commandEnv, pathWithout } from '../sandbox-launcher.ts'
@@ -180,6 +182,11 @@ describe.skipIf(NOT_ON_WINDOWS)('planGitCall', () => {
     if (plan.mode !== 'sandbox') throw new Error('sandbox')
     expect(plan.writable).toEqual([join(skills, 'git'), join(skills, 'checkouts', 'abc')])
     expect(plan.network).toBe('limited')
+    // A temporary index beside them makes the folder around them writable: the checkout stays named, as it is shown
+    // read-only between the two
+    const written = planGitCall({ argv: ['--git-dir', join(skills, 'git'), '--work-tree', join(skills, 'checkouts', 'abc'), 'checkout', '-f', 'abc'], cwd: skills, env: { GIT_INDEX_FILE: join(skills, 'index-1') } }, ctx)
+    if (written.mode !== 'sandbox') throw new Error('sandbox')
+    expect(written.writable).toEqual([join(skills, 'git'), join(skills, 'checkouts', 'abc'), skills])
   })
 
   it('unknown subcommands and aliases get the network (a partial clone may fetch); reads of contents too', () => {
@@ -741,6 +748,25 @@ describe.skipIf(!!bwrapSkip)('the break-out (bubblewrap)', () => {
     expect({ code: committed.code, stderr: committed.stderr }).toMatchObject({ code: 0 })
     expect(gitDirect(repo, 'log', '-1', '--format=%s', 'thread/1')).toBe('thread commit')
     expect(outsideMarkers()).toEqual([])
+  })
+
+  it('an organisation\'s skills from a Git repository are written out, though commands see the checkouts read-only', async () => {
+    const source = join(cfg.workspaceRoot, 'org-skills')
+    mkdirSync(join(source, 'moon-phase'), { recursive: true })
+    writeFileSync(join(source, 'moon-phase', 'SKILL.md'), '---\nname: moon-phase\ndescription: Moon\n---\nText\n')
+    gitDirect(source, 'init', '-q', '-b', 'main')
+    gitDirect(source, 'add', '-A')
+    gitDirect(source, '-c', 'user.email=t@e', '-c', 'user.name=t', 'commit', '-q', '-m', 'one')
+    const folder = join(cfg.configDir, 'org-skills')
+    const skills: OrgSkillsEnvironment = {
+      root: folder, home: cfg.homeDir, now: Date.now, policy: () => evaluateSkillsPolicy(NO_SKILLS_POLICY),
+      git: async (args, options) => ({ ...await runShim(started.binDir, args, options.cwd, { env: { PATH: env.PATH!, HOME: cfg.homeDir, ...options.env } }), timedOut: false }),
+    }
+    const added = await addOwnOrgSkillsRepository({ url: `file://${source}`, path: '.' }, skills)
+    if (!added.ok) throw new Error(added.error.code)
+    const [result] = await syncOrgSkills(skills)
+    expect(result).toMatchObject({ outcome: 'synced', skills: ['moon-phase'] })
+    expect(readFileSync(join(folder, added.id, 'checkouts', result!.sha!, 'moon-phase', 'SKILL.md'), 'utf8')).toContain('name: moon-phase')
   })
 
   it('a commit that is stopped while it holds index.lock leaves none', async () => {

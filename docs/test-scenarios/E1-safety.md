@@ -128,9 +128,10 @@ Test scenarios for issues #9 to #17. See [README.md](README.md) for how to run t
 | ID | Scenario | Expected result | Test |
 |---|---|---|---|
 | 12.1 | Delete a file in Execute mode (file tool and rm) | Always asks; "Always allow" is never remembered for deletion | e2e always-ask |
-| 12.2 | Corner: write to .git/**, agent config or hook config | Always asks in every mode | e2e always-ask + unit always-ask.test.ts |
+| 12.2 | Corner: write to .git/**, agent config or hook config | Always asks in Manual and Edit automatically, refused in Plan; left to the reviewer in Auto and not asked in Bypass permissions, as in Claude Code | e2e always-ask + unit always-ask.test.ts |
 | 12.3 | Corner: deletion hidden in a compound shell command (`a && rm -rf x`, find -delete, git clean) | Detected and asks | unit always-ask.test.ts |
-| 12.4 | Every mode: Explore, Ask, Guarded, Execute | Same rule in all | unit always-ask.test.ts |
+| 12.4 | Deletion in every mode: Manual, Edit automatically, Plan, Auto, Bypass permissions | Same rule in all | unit always-ask.test.ts |
+| 12.5 | Corner: the message box after "No" to an action | No suggested next message: a guess there was another way to do what was just refused | unit prompt-suggestions, permission-resolution |
 
 **End-to-end tests (real app)**
 

@@ -22,20 +22,21 @@ mock.module('../monaco', () => ({
   },
 }))
 
+const opened: string[] = []
 let report: (status: LspServerStatus) => void = () => {}
 ;(globalThis as { window?: unknown }).window = {
   electronAPI: {
     lsp: {
       onDiagnostics: () => {},
       onStatus: (listener: typeof report) => { report = listener },
-      didOpen: async () => {},
+      didOpen: async (request: { path: string }) => { opened.push(request.path) },
       didClose: async () => {},
       getState: async () => ({ servers: [], diagnostics: [] }),
     },
   },
 }
 
-const { setLanguageClientRoot, trackModel } = await import('../language-client')
+const { setLanguageClientRoot, startLanguageServersAgain, trackModel } = await import('../language-client')
 
 const ROOT = '/work/settlement'
 const status = (state: LspServerStatus['state']) => ({ root: ROOT, serverId: 'typescript', name: 'TypeScript', languages: ['typescript', 'javascript'], state }) as LspServerStatus
@@ -58,5 +59,14 @@ describe('the TypeScript server takes over the syntax check', () => {
   it('does so too when the server ends and the check comes back', () => {
     report(status('error'))
     expect(calls).toEqual(['typescript: syntax check on', 'javascript: syntax check on', 'editors ask for the symbols'])
+  })
+})
+
+describe('a server that failed', () => {
+  it('starts again when its open files are opened in it once more', () => {
+    trackModel(`${ROOT}/src/fees.ts`, model as never)
+    opened.length = 0
+    startLanguageServersAgain()
+    expect(opened).toEqual([`${ROOT}/src/refunds.ts`, `${ROOT}/src/fees.ts`])
   })
 })

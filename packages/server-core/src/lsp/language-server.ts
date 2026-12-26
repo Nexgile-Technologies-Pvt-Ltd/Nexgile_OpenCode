@@ -11,6 +11,7 @@ import { basename } from 'node:path'
 import type { LspAnswer, LspAskRequest, LspContentChange, LspDiagnostic, LspDiagnosticSeverity, LspFeature, LspServerState } from '@nexgile/shared/protocol'
 import { getCommandLauncher, type CommandLauncher } from '@nexgile/shared/sandbox/command-launcher'
 import { StreamMessageTransport, type MessageTransport } from '../debug/dap-protocol'
+import type { DiskChange } from './disk-changes'
 import { FEATURE_CAPABILITIES, featuresOf, toAnswer, toWireRequest } from './features'
 import { JsonRpcConnection, METHOD_NOT_FOUND, type JsonRpcMessage } from './jsonrpc'
 import { lspLanguageId, type LanguageServerSpec } from './servers'
@@ -38,11 +39,13 @@ const SYNC_INCREMENTAL = 2
 
 const SEVERITIES: Record<number, LspDiagnosticSeverity> = { 1: 'error', 2: 'warning', 3: 'info', 4: 'hint' }
 const MAX_DIAGNOSTICS_PER_FILE = 500
-const STDERR_TAIL = 2000
+const STDERR_TAIL = 8000
+/** How long a server that closed its output may take to end, and to say why */
+const LAST_WORDS_MS = 1_000
 /** A rename or a search for uses in a large folder takes longer than the other questions */
 const ASK_TIMEOUT_MS = 60_000
-/** FileChangeType: the file's text is another one */
-const FILE_CHANGED = 2
+/** Kotlin's and Java's servers answer the first one only when Gradle or Maven has the project's libraries. */
+const INITIALIZE_TIMEOUT_MS = 5 * 60_000
 
 /** A published diagnostic in the editor's 1-based terms. Exported for tests. */
 export function toDiagnostic(wire: LspWireDiagnostic): LspDiagnostic {
@@ -85,6 +88,20 @@ function syncKindOf(capabilities: Record<string, unknown> | undefined): { kind: 
     return { kind: options.change ?? SYNC_NONE, openClose: options.openClose ?? false, save: !!options.save }
   }
   return { kind: SYNC_NONE, openClose: false, save: false }
+}
+
+/** When a process has ended and its output is read, at the latest after {@link LAST_WORDS_MS}. */
+function endOf(child: ChildProcess): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, LAST_WORDS_MS)
+    child.once('close', () => { clearTimeout(timer); resolve() })
+  })
+}
+
+/** What a server that ended wrote last, without the lines of a stack trace: Ruby and Node.js name the reason above them. */
+export function lastWords(stderr: string): string {
+  const lines = stderr.split('\n').map(line => line.trim()).filter(line => line !== '' && !/^(?:from|at) \S/.test(line))
+  return lines.slice(-3).join(' ').slice(0, 500)
 }
 
 export interface LanguageServerEvents {
@@ -148,7 +165,13 @@ export class LanguageServer {
   /** Starts the process and the handshake (once); `documents` are opened when it is ready. */
   start(documents: () => OpenDocument[]): Promise<void> {
     if (this.starting) return this.starting
-    this.starting = this.run(documents).catch((error: unknown) => {
+    this.starting = this.run(documents).catch(async (error: unknown) => {
+      const child = this.child
+      if (child && this.connection?.isClosed) {
+        // A server that ends closes its output first; its end says why, and is told where it is heard of
+        await endOf(child)
+        if (child.exitCode !== null || child.signalCode !== null) return
+      }
       this.fail(error instanceof Error ? error.message : String(error))
     })
     return this.starting
@@ -195,9 +218,12 @@ export class LanguageServer {
       this.stderrTail = (this.stderrTail + chunk.toString('utf8')).slice(-STDERR_TAIL)
     })
     child.on('exit', (code, signal) => {
-      if (this.stopping || this.child !== child) return
-      const detail = this.stderrTail.trim().split('\n').slice(-3).join(' ').trim()
-      this.fail(`${this.spec.name} language server exited (${signal ?? `code ${code}`})${detail ? `: ${detail}` : ''}`)
+      // What it wrote last can still be on its way
+      void endOf(child).then(() => {
+        if (this.stopping || this.child !== child) return
+        const detail = lastWords(this.stderrTail)
+        this.fail(`${this.spec.name} language server exited (${signal ?? `code ${code}`})${detail ? `: ${detail}` : ''}`)
+      })
     })
 
     const transport: MessageTransport<JsonRpcMessage> = new StreamMessageTransport<JsonRpcMessage>(child.stdout!, child.stdin!)
@@ -231,7 +257,7 @@ export class LanguageServer {
         },
         window: { workDoneProgress: true, showMessage: {} },
       },
-    }, this.options.initializeTimeoutMs ?? 60_000)
+    }, this.options.initializeTimeoutMs ?? INITIALIZE_TIMEOUT_MS)
     if (this.stopping) return
     this.sync = syncKindOf(result?.capabilities)
     this.features = featuresOf(result?.capabilities)
@@ -274,11 +300,15 @@ export class LanguageServer {
     this.connection.notify('textDocument/didClose', { textDocument: { uri: document.uri } })
   }
 
-  /** Files that the editor wrote: servers check some things only then, and see other text in closed files only so. */
-  saved(documents: readonly OpenDocument[], paths: readonly string[]): void {
-    if (this.state !== 'running' || !this.connection) return
-    this.connection.notify('workspace/didChangeWatchedFiles', { changes: paths.map(path => ({ uri: fileUri(path), type: FILE_CHANGED })) })
-    if (!this.sync.save) return
+  /** Files are other ones on disk: a server sees another text in a file that is not open only when it is told. */
+  filesChanged(changes: readonly DiskChange[]): void {
+    if (this.state !== 'running' || changes.length === 0) return
+    this.connection?.notify('workspace/didChangeWatchedFiles', { changes: changes.map(({ path, type }) => ({ uri: fileUri(path), type })) })
+  }
+
+  /** The editor wrote these open files: some servers check only then (Rust's). */
+  saved(documents: readonly OpenDocument[]): void {
+    if (this.state !== 'running' || !this.connection || !this.sync.save) return
     for (const document of documents) {
       if (this.opened.has(document.uri)) this.connection.notify('textDocument/didSave', { textDocument: { uri: document.uri } })
     }

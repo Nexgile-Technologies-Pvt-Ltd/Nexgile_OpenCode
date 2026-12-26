@@ -284,6 +284,8 @@ export interface ManagedSession {
   createdAt?: number
   // Total message count (pre-computed in JSONL header for fast list loading)
   messageCount?: number
+  /** The person's message in whose turn they last refused an action: no next message is guessed after it */
+  refusedAfterMessageId?: string
   // Message queue for handling new messages while processing
   // When a message arrives during processing, we interrupt and queue
   messageQueue: Array<{

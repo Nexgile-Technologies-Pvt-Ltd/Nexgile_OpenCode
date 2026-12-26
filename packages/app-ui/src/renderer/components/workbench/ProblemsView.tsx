@@ -15,7 +15,7 @@ import type { LspServerStatus } from '@nexgile/shared/protocol'
 import { cn } from '@/lib/utils'
 import { openFileInWorkbench } from '@/atoms/workbench'
 import { useEditorStatus, type Problem, type ProblemSeverity } from '@/lib/editor-status'
-import { useLanguageServerStatuses } from './language-client'
+import { startLanguageServersAgain, useLanguageServerStatuses } from './language-client'
 import { groupProblems, type ProblemFileGroup } from './problem-groups'
 import type { SideViewProps } from './side-views'
 
@@ -56,6 +56,7 @@ function SeverityToggle({ severity, count, pressed, onToggle }: { severity: Prob
 /** Servers that aren't running (starting, missing, failed), and the ones that are. */
 function ServerNotices({ statuses }: { statuses: LspServerStatus[] }) {
   const { t } = useTranslation()
+  const id = React.useId()
   if (statuses.length === 0) return null
   const running = statuses.filter(s => s.state === 'running').map(s => s.name)
   const others = statuses.filter(s => s.state !== 'running' && s.state !== 'stopped')
@@ -69,9 +70,22 @@ function ServerNotices({ statuses }: { statuses: LspServerStatus[] }) {
           data-state={status.state}
           className={cn('break-words', status.state === 'error' ? 'text-destructive' : 'text-secondary')}
         >
-          {status.state === 'error'
-            ? t('problems.serverFailed', { name: status.name, error: status.error ?? '' })
-            : t('problems.serverStarting', { name: status.name })}
+          <span id={`${id}-${status.serverId}`}>
+            {status.state === 'error'
+              ? t('problems.serverFailed', { name: status.name, error: status.error ?? '' })
+              : t('problems.serverStarting', { name: status.name })}
+          </span>
+          {status.state === 'error' && (
+            <button
+              type="button"
+              aria-describedby={`${id}-${status.serverId}`}
+              data-testid="problems-server-start-again"
+              onClick={startLanguageServersAgain}
+              className="ml-1.5 rounded-sm text-foreground underline underline-offset-2 hover:text-accent"
+            >
+              {t('problems.serverStartAgain')}
+            </button>
+          )}
         </div>
       ))}
       {running.length > 0 && (

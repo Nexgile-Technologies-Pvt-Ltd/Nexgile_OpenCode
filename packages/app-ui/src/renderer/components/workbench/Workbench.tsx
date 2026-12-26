@@ -50,6 +50,7 @@ import { followSelectedTab } from './tab-strip'
 import { fileModels, useFileModelsVersion } from './file-models'
 import { MarkdownReviewTab, markdownReviewPathsAtom } from './MarkdownReviewTab'
 import { isMarkdownReviewPath } from '@/lib/markdown-review'
+import { focusEditorWhenReady, getActiveEditor } from '@/lib/workbench-bridge'
 import { SIDE_VIEWS, getSideView } from './side-views'
 import { useDebugCommands } from './debug-commands'
 import { debugKeyFor, useBreakpointPersistence } from './debug-store'
@@ -200,7 +201,12 @@ function EditorGroupView({ group, isActive, canSplit }: GroupViewProps) {
                   aria-keyshortcuts="Delete"
                   tabIndex={selected ? 0 : -1}
                   className="flex h-full min-w-0 items-center gap-1.5 pl-3 -outline-offset-2"
-                  onClick={() => update(state => activateTab(state, group.id, tab.id))}
+                  onClick={() => {
+                    update(state => activateTab(state, group.id, tab.id))
+                    // The text takes the focus, so the next key is for the file: Ctrl+S saved nothing from its tab.
+                    // Not when the other group shows the same file: that one has the editor now
+                    if (tab.path && (isActive || getActiveEditor()?.path !== tab.path)) focusEditorWhenReady(tab.path)
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') update(state => activateTab(state, group.id, tab.id))
                     // Delete closes the tab (the close button is for the mouse)

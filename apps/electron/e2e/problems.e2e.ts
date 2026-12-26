@@ -235,3 +235,48 @@ test('Python with Pyright: errors in files that are not open are listed too', as
 
   expect(pageErrors).toEqual([])
 })
+
+/** Answers what the editor asks at the start, and reports one error in each file that opens. */
+const SMALL_SERVER = `
+let rest = Buffer.alloc(0)
+const send = (message) => { const body = Buffer.from(JSON.stringify({ jsonrpc: '2.0', ...message })); process.stdout.write('Content-Length: ' + body.length + '\\r\\n\\r\\n'); process.stdout.write(body) }
+process.stdin.on('data', (chunk) => {
+  rest = Buffer.concat([rest, chunk])
+  for (;;) {
+    const head = rest.indexOf('\\r\\n\\r\\n')
+    if (head < 0) return
+    const length = Number(/Content-Length: (\\d+)/.exec(rest.subarray(0, head).toString())[1])
+    if (rest.length < head + 4 + length) return
+    const message = JSON.parse(rest.subarray(head + 4, head + 4 + length).toString())
+    rest = rest.subarray(head + 4 + length)
+    if (message.method === 'exit') process.exit(0)
+    if (message.method === 'textDocument/didOpen') send({ method: 'textDocument/publishDiagnostics', params: { uri: message.params.textDocument.uri, diagnostics: [{ range: { start: { line: 0, character: 0 }, end: { line: 0, character: 4 } }, severity: 1, message: 'No such star' }] } })
+    if (message.id !== undefined) send({ id: message.id, result: message.method === 'initialize' ? { capabilities: { textDocumentSync: { openClose: true, change: 1 } } } : null })
+  }
+})
+`
+
+test('a language server that ends says why, and starts again without closing the file', async ({ launch, profile }) => {
+  const script = join(profile.home, 'star server.cjs')
+  writeFileSync(script, "process.stderr.write('stars: no catalogue found\\n    at internal (node:1)\\n'); process.exit(3)")
+  mkdirSync(profile.configDir, { recursive: true })
+  writeFileSync(join(profile.configDir, 'editor-settings.json'), JSON.stringify({
+    'languageServers.servers': [{ id: 'stars', name: 'Stars', command: process.execPath, args: [script], env: { ELECTRON_RUN_AS_NODE: '1' }, languages: ['lua'], extensions: ['.lua'] }],
+  }))
+  const { window, pageErrors } = await launch()
+  await sessionWithFiles(window, profile, { 'vega.lua': 'local vega = 1\n' })
+  await openSessionFile(window, 'vega.lua', 'local vega')
+  await window.keyboard.press(`${MOD}+Shift+M`)
+  const view = window.getByTestId('problems-view')
+  const failed = view.locator('[data-testid="problems-server"][data-server="stars"]')
+  await expect(failed).toHaveText('Stars language server: Stars language server exited (code 3): stars: no catalogue foundStart again', { timeout: 60_000 })
+
+  // The person repairs it and presses the button: the file stays open
+  writeFileSync(script, SMALL_SERVER)
+  await failed.getByRole('button', { name: 'Start again' }).click()
+  await expect(view.getByTestId('problems-item')).toContainText('No such star', { timeout: 60_000 })
+  await expect(view.getByTestId('problems-servers-running')).toContainText('Stars')
+  await expect(failed).toHaveCount(0)
+
+  expect(pageErrors).toEqual([])
+})

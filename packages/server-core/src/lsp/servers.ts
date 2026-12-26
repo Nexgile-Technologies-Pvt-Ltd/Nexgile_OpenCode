@@ -31,6 +31,8 @@ export interface LanguageServerSpec {
   initializationOptionsFor?: (root: string) => unknown
   /** Answers to the server's workspace/configuration requests, by section */
   settings?: Record<string, unknown>
+  /** It notices by itself what changes on disk; the others are told (disk-changes.ts) */
+  watchesFiles?: boolean
   /** Why it can't run, when `command` is null */
   unavailable?: string
 }
@@ -63,7 +65,7 @@ const TS_LANGUAGES = ['typescript', 'javascript', 'typescriptreact', 'javascript
 const TS_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']
 
 function typescriptServer(ctx: ServerResolveContext): LanguageServerSpec {
-  const base = { id: TYPESCRIPT_SERVER_ID, name: 'TypeScript', args: [] as string[], languages: TS_LANGUAGES, extensions: TS_EXTENSIONS }
+  const base = { id: TYPESCRIPT_SERVER_ID, name: 'TypeScript', args: [] as string[], languages: TS_LANGUAGES, extensions: TS_EXTENSIONS, watchesFiles: true }
   const serverDir = ctx.findPackage('typescript-language-server')
   const cli = serverDir ? join(serverDir, 'lib', 'cli.mjs') : null
   if (!cli || !existsSync(cli)) return { ...base, command: null, unavailable: 'typescript-language-server is missing from this installation' }
@@ -105,7 +107,7 @@ const PYTHON_SERVERS: Array<{ command: string; args: string[]; name: string }> =
 ]
 
 function pythonServer(ctx: ServerResolveContext): LanguageServerSpec {
-  const base = { id: PYTHON_SERVER_ID, languages: ['python'], extensions: ['.py', '.pyi'] }
+  const base = { id: PYTHON_SERVER_ID, languages: ['python'], extensions: ['.py', '.pyi'], watchesFiles: true }
   for (const candidate of PYTHON_SERVERS) {
     const command = ctx.findOnPath(candidate.command)
     if (!command) continue

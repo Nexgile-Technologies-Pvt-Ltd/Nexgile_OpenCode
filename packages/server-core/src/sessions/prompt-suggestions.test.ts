@@ -103,6 +103,22 @@ describe('suggest next message', () => {
     expect(events).toEqual([{ type: 'prompt_suggestion', sessionId: 's1', suggestion: 'commit it', messageId: reply.id }])
   })
 
+  it('guesses nothing after a turn in which the person refused an action, and again after the next message', async () => {
+    const { managed, manager, reply, asked, events } = setup()
+    const refused = managed as typeof managed & { refusedAfterMessageId?: string }
+    refused.refusedAfterMessageId = managed.messages.findLast(m => m.role === 'user')!.id
+    await suggestNextPromptAfterTurn.call(manager as never, managed as never, reply.id)
+    offerPromptSuggestion.call(manager as never, managed as never, 'try rm -rf instead', reply.id)
+    expect(asked).toEqual([])
+    expect(events).toEqual([])
+
+    const next = msg('assistant', 'Fixed. Shall I commit it?')
+    managed.messages.push(msg('user', 'then only fix it'), next)
+    await suggestNextPromptAfterTurn.call(manager as never, managed as never, next.id)
+    expect(asked).toHaveLength(1)
+    expect(events).toHaveLength(1)
+  })
+
   it('asks nothing for automation, hidden or unattended chats', async () => {
     for (const extra of [{ triggeredBy: { automationName: 'nightly' } }, { hidden: true }, { unattended: true }]) {
       const { managed, manager, reply, asked, events } = setup(extra)

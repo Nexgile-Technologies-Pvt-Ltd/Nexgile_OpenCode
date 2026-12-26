@@ -211,6 +211,11 @@ function sendOpen(entry: TrackedModel): void {
     })
 }
 
+/** Opening a file starts its servers that failed or were not installed, as long as one of its files stays open too. */
+export function startLanguageServersAgain(): void {
+  for (const entry of tracked.values()) if (entry.openIn) sendOpen(entry)
+}
+
 /** Takes in what the servers of a repository below the folder report, and what they reported before this was known. */
 async function joinRepository(repository: string): Promise<void> {
   if (repositories.has(repository)) return

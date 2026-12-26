@@ -4,14 +4,15 @@
  * what it needs is missing.
  */
 import { afterEach, describe, expect, it } from 'bun:test'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { LspFileDiagnostics, LspServerStatus } from '@nexgile/shared/protocol'
 import { findOnPath } from '../../debug/runtimes'
 import { LspManager } from '../lsp-manager'
 import { findPackageDir, resolveServerSpecs, type LanguageServerSpec } from '../servers'
-import { fileUri } from '../uri'
+import { fileUri, uriToPath } from '../uri'
 
 const node = findOnPath('node')
 const hasTypeScriptServer = !!node && !!findPackageDir('typescript-language-server', [__dirname])
@@ -33,7 +34,7 @@ class Recorder {
   statuses: LspServerStatus[] = []
   readonly manager: LspManager
   constructor(resolve: () => LanguageServerSpec[] = () => servers(), idleStopMs = 60_000) {
-    this.manager = new LspManager({ resolveServers: resolve, idleStopMs })
+    this.manager = new LspManager({ resolveServers: resolve, idleStopMs, lookEveryMs: 100 })
     this.manager.setEvents({
       onDiagnostics: d => { this.diagnostics.push(d) },
       onStatus: s => { this.statuses.push(s) },
@@ -225,6 +226,19 @@ process.stdin.on('data', (chunk) => {
 })
 `
 
+describe.skipIf(!node)('a server that ends', () => {
+  it('says why, also when it closes its output first, without the lines of the stack trace', async () => {
+    dir = mkdtempSync(join(tmpdir(), 'nexgile-lsp-why-'))
+    const script = join(dir, 'server.cjs')
+    const trace = Array.from({ length: 30 }, (_, i) => `\\tfrom /opt/rbenv/versions/3.3.6/lib/ruby/3.3.0/rubygems.rb:${i}:in \`activate\'`).join('\\n')
+    writeFileSync(script, `require('node:fs').closeSync(1); setTimeout(() => { process.stderr.write("dependency.rb:301: Could not find 'rbs' among 73 gems\\n${trace}\\n"); process.exit(1) }, 200)`)
+    recorder = new Recorder(() => servers([{ id: 'ruby', name: 'Ruby', command: node!, args: [script], languages: ['ruby'], extensions: ['.rb'] }]))
+    recorder.manager.didOpen('client-1', { root: dir, path: join(dir, 'a.rb'), languageId: 'ruby', version: 1, text: '' })
+    const status = await recorder.waitFor(() => recorder!.statuses.find(s => s.state === 'error'), 'the failure')
+    expect(status.error).toBe("Ruby language server exited (code 1): dependency.rb:301: Could not find 'rbs' among 73 gems")
+  }, 30_000)
+})
+
 describe.skipIf(!node)('files that the editor writes', () => {
   it('every server of the folder hears of them, and which of its open files were saved', async () => {
     dir = mkdtempSync(join(tmpdir(), 'nexgile-lsp-saved-'))
@@ -249,6 +263,38 @@ describe.skipIf(!node)('files that the editor writes', () => {
     ])
     // It cannot rename, and says nothing about it
     expect(await manager.ask({ root: dir, path: open, feature: 'rename', line: 1, column: 9, newName: 'x' })).toEqual({})
+  }, 60_000)
+})
+
+describe.skipIf(!node)('files that somebody else changes', () => {
+  it('a server that does not watch the folder is told of its files: new, changed and gone, not of ignored ones', async () => {
+    dir = realpathSync(mkdtempSync(join(tmpdir(), 'nexgile-lsp-disk-')))
+    execFileSync('git', ['init', '-q'], { cwd: dir })
+    const script = join(dir, 'server.cjs')
+    const told = join(dir, 'told.log')
+    const path = (name: string) => join(dir, name)
+    writeFileSync(script, TELLTALE)
+    writeFileSync(told, '')
+    writeFileSync(path('.gitignore'), 'vendor/\n')
+    for (const name of ['a.go', 'b.go', 'notes.md']) writeFileSync(path(name), 'package main\n')
+    recorder = new Recorder(() => servers([{ id: 'go', name: 'Go', command: node!, args: [script, told], languages: ['go'], extensions: ['.go'] }]))
+    recorder.manager.didOpen('client-1', { root: dir, path: path('main.go'), languageId: 'go', version: 1, text: 'package main\n' })
+    await recorder.waitFor(() => recorder!.statuses.at(-1)?.state === 'running', 'the server to run')
+    await new Promise(resolve => setTimeout(resolve, 500))
+    expect(readFileSync(told, 'utf8')).toBe('')
+
+    writeFileSync(path('a.go'), 'package other\n')
+    rmSync(path('b.go'))
+    writeFileSync(path('new 望.go'), 'package main\n')
+    writeFileSync(path('notes.md'), 'other\n')
+    mkdirSync(path('vendor'))
+    writeFileSync(path('vendor/x.go'), 'package x\n')
+    const changes = () => readFileSync(told, 'utf8').split('\n').filter(Boolean)
+      .flatMap(line => (JSON.parse(line.slice(line.indexOf(' ') + 1)) as { changes: Array<{ uri: string; type: number }> }).changes)
+      .map(change => `${change.type} ${uriToPath(change.uri)!.slice(dir.length + 1)}`).sort()
+    await recorder.waitFor(() => changes().length >= 3, 'the changes')
+    await new Promise(resolve => setTimeout(resolve, 300))
+    expect(changes()).toEqual(['1 new 望.go', '2 a.go', '3 b.go'])
   }, 60_000)
 })
 

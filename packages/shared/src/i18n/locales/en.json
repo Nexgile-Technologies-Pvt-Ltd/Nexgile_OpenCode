@@ -3940,6 +3940,7 @@
   "problems.problemCount_one": "{{count}} problem",
   "problems.problemCount_other": "{{count}} problems",
   "problems.serverFailed": "{{name}} language server: {{error}}",
+  "problems.serverStartAgain": "Start again",
   "problems.serverStarting": "Starting the {{name}} language server…",
   "problems.serversRunning": "Language servers: {{names}}",
   "problems.severities": "Show by severity",

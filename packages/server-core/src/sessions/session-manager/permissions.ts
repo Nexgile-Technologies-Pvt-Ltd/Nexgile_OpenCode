@@ -14,6 +14,7 @@ import {
   resumeAutoMode,
   type PermissionMode,
 } from '@nexgile/shared/agent'
+import { lastPersonMessageId } from './prompt-suggestions'
 import { sessionLog } from './runtime'
 import { MAX_ADMIN_REMEMBER_MINUTES } from './constants'
 import type { SessionManager } from '../SessionManager'
@@ -104,6 +105,7 @@ export function respondToPermission(
       return false
     }
     this.pendingPermissionRequests.delete(requestId)
+    if (!allowed) managed.refusedAfterMessageId = lastPersonMessageId(managed.messages)
 
     if (requestMeta.type === 'admin_approval') {
       const brokerResult = this.privilegedExecutionBroker.resolveApproval(requestId, allowed, {

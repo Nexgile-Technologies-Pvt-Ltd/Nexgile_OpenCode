@@ -97,7 +97,7 @@ test('definition, uses, rename and format reach files that are not open', async 
   await workbench.getByRole('tab', { name: /card\.ts/ }).click()
   await expect(text).toContainText('withTax(10)')
   expect(readFileSync(file('card.ts'), 'utf8')).toBe(CARD)
-  await text.click({ position: { x: 5, y: 5 } })
+  // A click on the tab gives the text the focus, so the key is for the file
   await window.keyboard.press(`${MOD}+S`)
   await expect.poll(() => readFileSync(file('card.ts'), 'utf8')).toBe("import { withTax } from './price'\nexport const card = withTax(10)\n")
 

@@ -9,7 +9,8 @@
  *   utility model once after a completed reply, in the background.
  *
  * A guess is only offered while the chat is idle on the reply it follows; the renderer also drops
- * it once a later message of the person's is in the chat.
+ * it once a later message of the person's is in the chat. After a turn in which the person refused
+ * an action there is none: a guess there is another way to do what they just refused.
  */
 
 import type { Message } from '@nexgile/core/types'
@@ -33,13 +34,22 @@ export function recentPersonMessages(messages: Message[], count = PROMPT_SUGGEST
     .map(m => m.content)
 }
 
+/** The person's message that the current turn answers. */
+export function lastPersonMessageId(messages: Message[]): string | undefined {
+  return messages.findLast(m => m.role === 'user')?.id
+}
+
+function refusedInThisTurn(managed: ManagedSession): boolean {
+  return managed.refusedAfterMessageId !== undefined && managed.refusedAfterMessageId === lastPersonMessageId(managed.messages)
+}
+
 /**
  * Send a guess to the message box when the chat still waits on the reply `messageId`: not
  * working, no message queued and that reply still its last one.
  */
 export function offerPromptSuggestion(this: SessionManager, managed: ManagedSession, suggestion: string, messageId: string): void {
   if (!wantsPromptSuggestions(managed)) return
-  if (managed.isProcessing || managed.messageQueue.length > 0) return
+  if (managed.isProcessing || managed.messageQueue.length > 0 || refusedInThisTurn(managed)) return
   if (this.getLastFinalAssistantMessageId(managed.messages) !== messageId) return
   const text = cleanPromptSuggestion(suggestion)
   if (!text) return
@@ -51,7 +61,7 @@ export function offerPromptSuggestion(this: SessionManager, managed: ManagedSess
  * the person's next message. Never awaited by the turn; a failure only means no guess.
  */
 export async function suggestNextPromptAfterTurn(this: SessionManager, managed: ManagedSession, finalMessageId: string): Promise<void> {
-  if (!wantsPromptSuggestions(managed)) return
+  if (!wantsPromptSuggestions(managed) || refusedInThisTurn(managed)) return
   // Only the chat's live agent: a guess is not worth starting an engine for
   const agent = managed.agent
   if (!agent?.suggestNextPrompt || agent.reportsPromptSuggestions) return

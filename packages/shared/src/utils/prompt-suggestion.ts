@@ -45,6 +45,7 @@ export function buildPromptSuggestionPrompt(recentUserMessages: string[], lastAs
     'Write it exactly as the user would type it: their voice, their style, short (2-12 words).',
     'If the assistant asked a question or offered to do something, the user\'s likely answer (for example "yes, go ahead").',
     'If the work is done, the natural next step the user would ask for.',
+    'Never write a message that deletes, overwrites, sends or publishes something, unless the assistant just offered that.',
     'Never write what the assistant would say ("Let me…", "Here is…"), and never explain.',
     'If there is no clear next message, reply with NONE.',
     'Reply in the same language as the user\'s messages, with ONLY the message: no quotes, no markdown.',

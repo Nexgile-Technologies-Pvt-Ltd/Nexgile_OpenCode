@@ -18,6 +18,7 @@ import type {
   LspServerStatus,
   LspTextDocument,
 } from '@nexgile/shared/protocol'
+import { DiskChanges, FILE_CHANGED } from './disk-changes'
 import { joinAnswers } from './features'
 import { LanguageServer, type LanguageServerOptions } from './language-server'
 import { serverHandles, type LanguageServerSpec } from './servers'
@@ -51,12 +52,16 @@ export interface LspManagerOptions extends LanguageServerOptions {
    * nothing. Default: no limit (the desktop).
    */
   maxDocumentBytes?: number
+  /** The shortest time between two looks at what changed on disk (ms), for servers that do not watch it themselves */
+  lookEveryMs?: number
   log?: (message: string) => void
 }
 
 interface ServerEntry {
   server: LanguageServer
   idleTimer: ReturnType<typeof setTimeout> | null
+  /** The next look at what changed on disk */
+  lookTimer: ReturnType<typeof setTimeout> | null
   /** The last status, also kept for a server that failed (so the view can say why) */
   status: LspServerStatus
   /** diagnostics by path */
@@ -150,6 +155,7 @@ export class LspManager {
     const entry: ServerEntry = {
       server: null as unknown as LanguageServer,
       idleTimer: null,
+      lookTimer: null,
       status: { root, serverId: spec.id, name: spec.name, state: 'starting', languages: spec.languages },
       diagnostics: previous?.diagnostics ?? new Map(),
     }
@@ -159,6 +165,7 @@ export class LspManager {
         entry.status = { root, serverId: spec.id, name: spec.name, state, languages: spec.languages, ...(error ? { error } : {}), ...(state === 'running' ? { features: entry.server.features } : {}) }
         if (state === 'error') this.options.log?.(`[lsp] ${spec.name} (${root}): ${error}`)
         this.events.onStatus(entry.status)
+        if (state === 'running' && !spec.watchesFiles) this.watchDisk(serverKey, entry, new DiskChanges(root, spec.extensions))
       },
       onDiagnostics: (path, diagnostics) => {
         if (this.servers.get(serverKey) !== entry) return
@@ -171,6 +178,19 @@ export class LspManager {
     this.servers.set(serverKey, entry)
     void entry.server.start(() => this.documentsFor(serverKey))
     return entry
+  }
+
+  /** Tells the server what changed on disk, for as long as it runs. A large folder is looked at less often. */
+  private watchDisk(serverKey: string, entry: ServerEntry, changes: DiskChanges): void {
+    const look = async (): Promise<void> => {
+      const started = Date.now()
+      const found = await changes.look()
+      if (this.servers.get(serverKey) !== entry || entry.server.state !== 'running') return
+      entry.server.filesChanged(found)
+      entry.lookTimer = setTimeout(() => { void look() }, Math.max(this.options.lookEveryMs ?? 3_000, (Date.now() - started) * 50))
+      entry.lookTimer.unref?.()
+    }
+    void look()
   }
 
   private documentsFor(serverKey: string): OpenDocument[] {
@@ -191,7 +211,9 @@ export class LspManager {
   didSave(root: string, paths: readonly string[]): void {
     if (!Array.isArray(paths) || paths.length === 0) return
     for (const [serverKey, entry] of this.servers) {
-      if (entry.status.root === root) entry.server.saved(this.documentsFor(serverKey).filter(document => paths.includes(document.path)), paths)
+      if (entry.status.root !== root) continue
+      entry.server.filesChanged(paths.map(path => ({ path, type: FILE_CHANGED })))
+      entry.server.saved(this.documentsFor(serverKey).filter(document => paths.includes(document.path)))
     }
   }
 
@@ -244,6 +266,7 @@ export class LspManager {
   private async stopEntry(serverKey: string, entry: ServerEntry): Promise<void> {
     if (entry.idleTimer) clearTimeout(entry.idleTimer)
     entry.idleTimer = null
+    if (entry.lookTimer) clearTimeout(entry.lookTimer)
     await entry.server.stop()
     if (this.servers.get(serverKey) === entry) this.servers.delete(serverKey)
   }
@@ -283,6 +306,7 @@ export class LspManager {
     this.documents.clear()
     await Promise.all(entries.map(([, entry]) => {
       if (entry.idleTimer) clearTimeout(entry.idleTimer)
+      if (entry.lookTimer) clearTimeout(entry.lookTimer)
       return entry.server.stop().catch(() => {})
     }))
   }

@@ -37,6 +37,17 @@ describe('respondToPermission', () => {
     expect(resolved()).toEqual([{ type: 'permission_answered', sessionId: 's1', requestId: 'req-1' }])
   })
 
+  it('remembers the message in whose turn the person refused, not one they allowed', () => {
+    const managed = (sm as unknown as { sessions: Map<string, { messages: unknown[]; refusedAfterMessageId?: string }> }).sessions.get('s1')!
+    managed.messages.push({ id: 'm1', role: 'user', content: 'rm it', timestamp: 1 }, { id: 'm2', role: 'tool', content: '', timestamp: 2 })
+    pending('req-1', { sessionId: 's1' })
+    pending('req-2', { sessionId: 's1' })
+    sm.respondToPermission('s1', 'req-1', true, false)
+    expect(managed.refusedAfterMessageId).toBeUndefined()
+    sm.respondToPermission('s1', 'req-2', false, false)
+    expect(managed.refusedAfterMessageId).toBe('m1')
+  })
+
   it('reports false for a prompt that was already answered, without answering it again', () => {
     pending('req-1', { sessionId: 's1' })
     sm.respondToPermission('s1', 'req-1', true, false)
