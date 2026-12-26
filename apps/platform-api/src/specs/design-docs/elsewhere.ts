@@ -81,7 +81,8 @@ export function elsewhereRewriter(documentPath: string, found: ReadonlyMap<strin
 /**
  * How many links of the project's documents are missing in the document's own repository, and in how many documents:
  * what the Design page's note counts; `readable`: the hosts whose files are read here now. Null when the project has no second repository, or no such link. A document whose
- * suggestions of an earlier press are pending is not counted, nor is one that describes a release (RPO-10).
+ * suggestions of an earlier press are pending is not counted, nor is one that describes a release (RPO-10), nor a skill: a
+ * path in its text is an example, and the Design page does not show it.
  */
 export async function missingHere(tx: OrgTx, projectId: string, readable: readonly SpecsRepositoryProvider[]): Promise<MissingHere | null> {
   const [row] = await tx.named('specs.design_docs.elsewhere.count')<{ repositories: number; links: number; documents: number }>`
@@ -91,7 +92,7 @@ export async function missingHere(tx: OrgTx, projectId: string, readable: readon
            count(*)::int as links, count(distinct l.document_id)::int as documents
     from spec_document_links l join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'code' and l.status = 'missing' and l.link_repository is null and l.target_path is not null
-      and d.spec_id is null and d.deleted_at is null and d.code_release_id is null and d.retired_at is null
+      and d.spec_id is null and d.kind <> 'skill' and d.deleted_at is null and d.code_release_id is null and d.retired_at is null
       and not exists (select 1 from spec_suggestions g where g.org_id = l.org_id and g.document_id = l.document_id and g.status = 'pending' and g.source_key = ${SOURCE_KEY})`
   return row && row.repositories > 1 && row.links > 0 ? { links: row.links, documents: row.documents } : null
 }
@@ -113,7 +114,7 @@ const missingByDocument = (tx: OrgTx, projectId: string): Promise<MissingOf[]> =
            exists (select 1 from spec_suggestions g where g.org_id = d.org_id and g.document_id = d.id and g.status = 'pending' and g.source_key = ${SOURCE_KEY}) as waiting
     from spec_document_links l join spec_documents d on d.org_id = l.org_id and d.id = l.document_id
     where l.org_id = ${tx.orgId} and l.project_id = ${projectId} and l.kind = 'code' and l.status = 'missing' and l.link_repository is null and l.target_path is not null
-      and d.spec_id is null and d.deleted_at is null and d.code_release_id is null and d.retired_at is null
+      and d.spec_id is null and d.kind <> 'skill' and d.deleted_at is null and d.code_release_id is null and d.retired_at is null
     group by d.org_id, d.id
     order by min(l.checked_at) nulls first, d.id`
 
