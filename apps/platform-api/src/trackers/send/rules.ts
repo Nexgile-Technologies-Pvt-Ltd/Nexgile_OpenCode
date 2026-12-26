@@ -86,9 +86,10 @@ export interface Plan {
   edit: { title?: string; purpose?: string; priority?: WorkItemPriority; dueDate?: string | null; labels?: string[]; assignee?: string | null }
   /**
    * The statuses that will do, the best one first. `closes`: as one that was built or one that was dropped, which the
-   * resolution says; `byResolution`: nothing but the resolution would say that it was dropped.
+   * resolution says; `byResolution`: nothing but the resolution would say that it was dropped. `near`: the ones for a ticket
+   * of a type that has none of them.
    */
-  status: { wanted: NamedStatus[]; closes: 'built' | 'dropped' | null; byResolution: boolean } | null
+  status: { wanted: NamedStatus[]; near: NamedStatus[]; closes: 'built' | 'dropped' | null; byResolution: boolean } | null
   steps: Step[]
   /** The fields that need nothing, as they are on both sides. */
   known: Known
@@ -129,6 +130,9 @@ export function statusesFor(state: WorkItemStatus, { statuses, chosen }: Pick<Me
   const near = NEAREST[state].find((other) => statuses.some((s) => s.means === other))
   return { to: near ? statuses.filter((s) => s.means === near) : [], decided: false }
 }
+
+/** The statuses for a ticket whose type has none that means `state`. A ticket is not closed as built for want of a word for "dropped". */
+const nearTo = (state: WorkItemStatus, statuses: readonly MeantStatus[]): MeantStatus[] => (state === 'canceled' ? [] : NEAREST[state].flatMap((other) => statuses.filter((s) => s.means === other)))
 
 /** Whether a ticket is where an item of this status wants it. */
 function isThere(state: WorkItemStatus, ticket: Pick<TicketNow, 'state' | 'statusId'>, { to, decided }: ReturnType<typeof statusesFor>): boolean {
@@ -186,7 +190,7 @@ export function planFor(sends: readonly WorkItemTicketField[], ticket: TicketNow
         }
         const same = isThere(item.status, ticket, found)
         const closes = item.status === 'canceled' ? 'dropped' : item.status === 'done' ? 'built' : null
-        if (goes('status', { theirs: ticket.statusName, ours: item.status, same, from: ticket.statusName, to: to[0]!.name })) plan.status = { wanted: to.map(({ id, name }) => ({ id, name })), closes, byResolution: closes === 'dropped' && to[0]!.means !== 'canceled' }
+        if (goes('status', { theirs: ticket.statusName, ours: item.status, same, from: ticket.statusName, to: to[0]!.name })) plan.status = { wanted: to.map(({ id, name }) => ({ id, name })), near: nearTo(item.status, mean.statuses).map(({ id, name }) => ({ id, name })), closes, byResolution: closes === 'dropped' && to[0]!.means !== 'canceled' }
         break
       }
       case 'title': {

@@ -308,8 +308,8 @@ The token belongs to the connection. Another project of the same connection star
 - **The work item as it is.** Ten changes in a minute are one change of the ticket. A change is there within seconds.
 - **The status**: the ticket goes to a status that has this meaning under
   [What the tickets become](#what-the-tickets-become). **Statuses in Jira** on the page lets you choose one for each; without a
-  choice Nexgile takes the one that fits, and says which. When the project has no status for "In review" or "Blocked", the
-  ticket stays in progress. The workflow of your Jira decides whether the ticket can go there.
+  choice Nexgile takes the one that fits, and says which. When the project has no status for "In review" or "Blocked", or the
+  type of the ticket has none, the ticket is in progress. The workflow of your Jira decides whether the ticket can go there.
 - **The assignee**: the account that you said this member is, under **People**.
 - **The title** in one line of at most 255 characters. **The purpose** as the description, with its headings, lists, tables,
   code and links. A picture becomes a link with its description.

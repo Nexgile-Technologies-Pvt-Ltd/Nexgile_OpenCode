@@ -17,7 +17,7 @@ const way = (id: string, to: [string, string], more: Partial<Transition> = {}): 
 const DONE = { id: '3', name: 'Done' }
 const RESOLUTIONS = [{ id: '10', name: "Won't Do" }, { id: '11', name: 'Duplicate' }, { id: '12', name: 'Fertig' }]
 
-function writer(of: { edit?: (n: number, change: Record<string, unknown>) => Refused | null; move?: Refused | null; ways?: Transition[]; comment?: Refused | null } = {}) {
+function writer(of: { edit?: (n: number, change: Record<string, unknown>) => Refused | null; move?: Refused | null; ways?: Transition[]; statuses?: Array<[id: string, name: string]>; comment?: Refused | null } = {}) {
   const said: string[] = []
   let edits = 0
   const to: TicketWriter = {
@@ -28,6 +28,7 @@ function writer(of: { edit?: (n: number, change: Record<string, unknown>) => Ref
     },
     priorities: async () => [{ id: '1', name: 'Hoch' }, { id: '2', name: 'Low' }],
     transitions: async () => of.ways ?? [way('21', ['2', 'In Progress']), way('31', ['3', 'Done'], { resolutions: RESOLUTIONS })],
+    statuses: async () => (of.statuses ?? []).map(([id, name]) => ({ id, name })),
     move: async (_, id, resolution) => {
       said.push(`move ${id}${resolution ? ` as ${resolution}` : ''}`)
       return of.move ?? null
@@ -44,10 +45,10 @@ const step = (field: WorkItemTicketField, from: string | null = 'a', to: string 
 const planned = (p: Partial<Plan>): Plan => ({ edit: {}, status: null, steps: [], known: {}, sent: {}, problems: [], ...p })
 const MEAN = { priority: priorityProposal, dropped: (name: string) => /won't|duplicate/i.test(name) }
 const ITEM = { key: 'NEX-1', url: 'https://app.nexgile.test/o/acme/specs/NEX/items/NEX-1' }
-async function go(p: Partial<Plan>, of: Parameters<typeof writer>[0] = {}, o: { closed?: boolean; stopAt?: number } = {}) {
+async function go(p: Partial<Plan>, of: Parameters<typeof writer>[0] = {}, o: { closed?: boolean; stopAt?: number; statusId?: string } = {}) {
   const w = writer(of)
   let asked = 0
-  const out = await deliver(w.to, { id: '7', closed: o.closed ?? false }, planned(p), ITEM, MEAN, async () => asked++ !== o.stopAt)
+  const out = await deliver(w.to, { id: '7', closed: o.closed ?? false, statusId: o.statusId ?? '1' }, planned(p), ITEM, MEAN, async () => asked++ !== o.stopAt)
   return { said: w.said, took: [...out.took], problems: out.problems, end: out.end }
 }
 
@@ -77,7 +78,7 @@ describe('fields', () => {
 })
 
 describe('the status', () => {
-  const status = (wanted: Array<{ id: string; name: string }>, closes: 'built' | 'dropped' | null = null, byResolution = false) => ({ status: { wanted, closes, byResolution } })
+  const status = (wanted: Array<{ id: string; name: string }>, closes: 'built' | 'dropped' | null = null, byResolution = false, near: Array<{ id: string; name: string }> = []) => ({ status: { wanted, near, closes, byResolution } })
   test('the first of the wanted ones that can be reached without a field; the words say what is in the way', async () => {
     const IN = { id: '2', name: 'In Progress' }
     expect((await go(status([{ id: '9', name: 'Coding' }, IN]))).said).toEqual(['move 21'])
@@ -86,6 +87,20 @@ describe('the status', () => {
     expect((await go(status([IN]), { ways })).said).toEqual(['move 22'])
     expect(await go(status([IN]), { ways: ways.slice(0, 1) })).toMatchObject({ said: [], problems: [{ field: 'status', code: 'needs_field', value: 'Cause, Team' }] })
     expect(await go(status([IN]), { move: refused('Only the lead.') })).toMatchObject({ took: [], problems: [{ field: 'status', code: 'refused', value: 'Only the lead.' }] })
+  })
+
+  test('#1116: a type of ticket that has none of the wanted ones goes to the nearest; one that has it and cannot get there says so', async () => {
+    const REVIEW = { id: '4', name: 'In Review' }
+    const review = (statuses?: Array<[string, string]>, statusId?: string, steps: Plan['steps'] = []) => go({ ...status([REVIEW], null, false, [{ id: '2', name: 'In Progress' }]), steps }, { statuses }, { statusId })
+    const ofATask: Array<[string, string]> = [['1', 'To Do'], ['2', 'In Progress'], ['3', 'Done']]
+    expect(await review(ofATask)).toEqual({ said: ['move 21'], took: ['status'], problems: [], end: 'done' })
+    // it is there already: nothing moves, and nothing is said of it on the ticket
+    expect(await review(ofATask, '2', [step('status', 'To Do', 'In Review', true)])).toEqual({ said: [], took: ['status'], problems: [], end: 'done' })
+    const cannot = { said: [], took: [], problems: [{ field: 'status', code: 'no_transition', value: 'In Review' }] }
+    expect(await review([...ofATask, ['4', 'In Review']])).toMatchObject(cannot)
+    // the tracker does not tell which statuses there are
+    expect(await review([])).toMatchObject(cannot)
+    expect(await go(status([REVIEW]), { statuses: ofATask })).toMatchObject(cannot)
   })
 
   test('closed as built or as dropped, by the resolutions that Jira offers', async () => {
@@ -101,7 +116,7 @@ describe('the status', () => {
 })
 
 describe('order, Stop and tickets that are gone', () => {
-  const both = { edit: { title: 'x' }, status: { wanted: [DONE], closes: 'built' as const, byResolution: false } }
+  const both = { edit: { title: 'x' }, status: { wanted: [DONE], near: [], closes: 'built' as const, byResolution: false } }
   test('an open ticket is changed and then moved; a closed one the other way round', async () => {
     expect((await go(both)).said).toEqual(['edit title', 'move 31 as 12'])
     expect((await go(both, {}, { closed: true })).said).toEqual(['move 31 as 12', 'edit title'])
@@ -133,8 +148,8 @@ describe('the comment', () => {
   })
 
   test('a status is said with the name of the one that the ticket got: of several that mean the same, its type may have the second only', async () => {
-    const status = { wanted: [{ id: '9', name: 'To Do' }, { id: '2', name: 'In Progress' }], closes: null, byResolution: false } as const
-    const out = await go({ status: { ...status, wanted: [...status.wanted] }, steps: [step('status', 'Done', 'To Do', true)] })
+    const status = { wanted: [{ id: '9', name: 'To Do' }, { id: '2', name: 'In Progress' }], near: [], closes: null, byResolution: false } as const
+    const out = await go({ status: { ...status, wanted: [...status.wanted], near: [] }, steps: [step('status', 'Done', 'To Do', true)] })
     expect(out.said).toEqual(['move 21', expect.stringContaining('- Status: it was “Done” here and is “In Progress” again.')])
   })
 

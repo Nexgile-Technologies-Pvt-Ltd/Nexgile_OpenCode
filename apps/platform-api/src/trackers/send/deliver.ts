@@ -5,11 +5,12 @@
  * - **A field that Jira refuses** is left out and the others are sent again without it, so one bad value keeps no other back.
  * - **A ticket that is done** may not be changed in many workflows: it is moved first and changed then, any other one the
  *   other way round.
+ * - **A type of ticket without the status** that its project has, such as a task that knows no "In review", gets the nearest one.
  * - `may` is asked before each call: a person who pressed Stop stops the next one.
  */
 import type { WorkItemPriority, WorkItemTicket, WorkItemTicketField, WorkItemTicketProblem } from '@nexgile/platform-client'
 import { lineOf } from '../jira/fields.ts'
-import type { Refused, TicketEdit, TicketWriter } from '../writer.ts'
+import type { NamedChoice, Refused, TicketEdit, TicketWriter } from '../writer.ts'
 import { priorityThere, PUT_RIGHT, type MeaningsThere, type Plan } from './rules.ts'
 
 export interface Delivered {
@@ -38,7 +39,7 @@ export function putRightComment(plan: Pick<Plan, 'steps'>, took: ReadonlySet<Wor
   return `${PUT_RIGHT}, so a change that was made here was put right:\n\n${lines.join('\n')}\n\nChange them in the work item [${item.key}](${item.url}).`
 }
 
-export async function deliver(writer: TicketWriter, ticket: { id: string; closed: boolean }, plan: Plan, item: { key: string; url: string }, mean: Pick<MeaningsThere, 'priority' | 'dropped'>, may: () => Promise<boolean>): Promise<Delivered> {
+export async function deliver(writer: TicketWriter, ticket: { id: string; closed: boolean; statusId: string }, plan: Plan, item: { key: string; url: string }, mean: Pick<MeaningsThere, 'priority' | 'dropped'>, may: () => Promise<boolean>): Promise<Delivered> {
   const out: Delivered = { took: new Set(), problems: [], end: 'done' }
   const problem = (field: WorkItemTicketField, code: WorkItemTicketProblem, value: string | null) => void out.problems.push({ field, code, value: value === null ? null : lineOf(value) })
   const refused = (fields: readonly WorkItemTicketField[], why: Refused) => fields.forEach((f) => problem(f, 'refused', why.fields[f] ?? why.words))
@@ -74,9 +75,19 @@ export async function deliver(writer: TicketWriter, ticket: { id: string; closed
 
   async function moves(): Promise<void> {
     if (!plan.status) return
-    const { wanted, closes, byResolution } = plan.status
+    const { wanted, near, closes, byResolution } = plan.status
     const ways = await writer.transitions(ticket.id)
-    const way = wanted.flatMap((status) => ways.filter((t) => t.to.id === status.id)).toSorted((a, b) => a.needs.length - b.needs.length)[0]
+    const wayTo = (statuses: readonly NamedChoice[]) => statuses.flatMap((status) => ways.filter((t) => t.to.id === status.id)).toSorted((a, b) => a.needs.length - b.needs.length)[0]
+    let way = wayTo(wanted)
+    if (!way && near.length > 0) {
+      const own = await writer.statuses(ticket.id)
+      const has = ({ id }: NamedChoice) => own.some((s) => s.id === id)
+      if (own.length > 0 && !wanted.some(has)) {
+        // it is as near as this type of ticket gets
+        if (near.some((s) => s.id === ticket.statusId)) return void out.took.add('status')
+        way = wayTo(near)
+      }
+    }
     if (!way) return problem('status', 'no_transition', wanted[0]!.name)
     if (way.needs.length > 0) return problem('status', 'needs_field', way.needs.join(', '))
     const fitting = closes === null ? [] : way.resolutions.filter((r) => mean.dropped(r.name) === (closes === 'dropped'))
@@ -97,7 +108,9 @@ export async function deliver(writer: TicketWriter, ticket: { id: string; closed
     await step()
     if (out.end !== 'done') return out
   }
-  const comment = putRightComment(plan, out.took, item, { priority: priorityName, status: statusName })
+  // nothing is said of a status that stays
+  const steps = plan.steps.filter((s) => s.field !== 'status' || statusName !== null)
+  const comment = putRightComment({ steps }, out.took, item, { priority: priorityName, status: statusName })
   // what it was is in the ticket's own history too: a comment that Jira does not take holds nothing up
   if (comment !== null && (await may())) await writer.comment(ticket.id, comment)
   return out

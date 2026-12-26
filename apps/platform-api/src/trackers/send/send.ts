@@ -265,7 +265,7 @@ export function createSendHandler(deps: SendDeps, options: SendOptions = {}) {
       })
       if (!found) return null
       const { pair, item, plan } = found
-      const delivered = await deliver(to, { id: pair.externalId, closed: pair.ticket.category === 'done' }, plan, { key: keyOf(item), url: address(keyOf(item)) }, meant.there, may)
+      const delivered = await deliver(to, { id: pair.externalId, closed: pair.ticket.category === 'done', statusId: pair.ticket.statusId }, plan, { key: keyOf(item), url: address(keyOf(item)) }, meant.there, may)
       if (delivered.end === 'gone') await missed([found])
       if (delivered.took.size > 0) sentAt = ctx.now()
       // at once, so that it is said also when Jira cannot be reached for the next question

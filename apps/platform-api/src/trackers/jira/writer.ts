@@ -77,6 +77,17 @@ export function jiraWriter(session: ConnectionSession): TicketWriter {
     throw new TrackerError('not_understood')
   }
 
+  /** One that answers a list; nothing for what the account may not see. */
+  const readList = async (path: string): Promise<Json[]> => {
+    const res = await session.request(path)
+    if (res.status !== 200) return []
+    try {
+      return listOf(res.json())
+    } catch {
+      throw new TrackerError('not_understood')
+    }
+  }
+
   /** How Data Center names the person to assign; the key itself for one it does not tell. */
   async function nameOf(account: string): Promise<string> {
     const known = names.get(account)
@@ -145,6 +156,15 @@ export function jiraWriter(session: ConnectionSession): TicketWriter {
           },
         ]
       })
+    },
+
+    async statuses(ticket) {
+      const { fields } = await read(issue(ticket, '?fields=project,issuetype'))
+      const { project, issuetype } = isObject(fields) ? fields : {}
+      const [inProject, ofType] = [idOf(isObject(project) ? project.id : null), idOf(isObject(issuetype) ? issuetype.id : null)]
+      if (!inProject || !ofType) return []
+      const byType = await readList(`${api}/project/${encodeURIComponent(inProject)}/statuses`)
+      return listOf(byType.find((t) => idOf(t.id) === ofType)?.statuses).flatMap((s) => (idOf(s.id) && lineOf(s.name) ? [{ id: idOf(s.id)!, name: lineOf(s.name)! }] : []))
     },
 
     move: (ticket, transition, resolution) => write(issue(ticket, '/transitions'), asJson('POST', { transition: { id: transition }, ...(resolution === null ? {} : { fields: { resolution: { id: resolution } } }) })),

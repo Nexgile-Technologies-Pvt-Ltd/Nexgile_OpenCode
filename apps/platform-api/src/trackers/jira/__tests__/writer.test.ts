@@ -77,6 +77,17 @@ describe('transitions', () => {
     expect(await jira('jira_cloud', () => [404, {}]).to.transitions('7')).toEqual([])
     await expect(jira('jira_cloud', () => [418, {}]).to.transitions('7')).rejects.toThrow()
   })
+  test('#1116: all statuses of the type that the ticket has; none where Jira does not tell', async () => {
+    const types = [{ id: '10', name: 'Story', statuses: [{ id: '1', name: 'To Do' }, { id: '4', name: 'In Review' }] }, { id: '11', name: 'Task', statuses: [{ id: '1', name: 'To Do' }, { id: '3', name: 'Done' }, { id: '5' }, null] }]
+    const issue = { fields: { project: { id: '10000' }, issuetype: { id: '11' } } }
+    const { to, asked } = jira('jira_cloud', (path) => [200, path.includes('/issue/') ? issue : types])
+    expect(await to.statuses('7')).toEqual([{ id: '1', name: 'To Do' }, { id: '3', name: 'Done' }])
+    expect(asked.map(([, path]) => path)).toEqual(['/rest/api/3/issue/7?fields=project,issuetype', '/rest/api/3/project/10000/statuses'])
+    for (const answer of [[404, {}], [200, {}], [200, { fields: { project: null, issuetype: { id: '11' } } }]] as Array<[number, unknown]>) expect(await jira('jira_datacenter', () => answer).to.statuses('7')).toEqual([])
+    for (const answer of [[403, {}], [200, {}], [200, [{ id: '10', statuses: [] }]], [200, [{ id: '11' }]]] as Array<[number, unknown]>)
+      expect(await jira('jira_datacenter', (path) => (path.includes('/issue/') ? [200, issue] : answer)).to.statuses('7')).toEqual([])
+    await expect(jira('jira_cloud', (path) => [200, path.includes('/issue/') ? issue : 'no list']).to.statuses('7')).rejects.toThrow()
+  })
   test('moved, with a resolution or without; a comment; the priorities of this ticket', async () => {
     const { to, asked } = jira('jira_datacenter', (path) => (path.endsWith('/editmeta') ? [200, { fields: { priority: { allowedValues: [{ id: '1', name: 'Hoch' }, {}, 3] } } }] : [path.endsWith('/comment') ? 201 : 204]))
     expect([await to.move('7', '21', null), await to.move('7', '21', '1'), await to.comment('7', '**b**'), await to.priorities('7')]).toEqual([null, null, null, [{ id: '1', name: 'Hoch' }]])

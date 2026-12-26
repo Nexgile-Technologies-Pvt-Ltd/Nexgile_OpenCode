@@ -112,6 +112,9 @@ describe('the status', () => {
     const all = { statuses: FULL }
     for (const state of WORK_ITEM_STATUSES) expect(statusesFor(state, mean(all)).to.map((s) => s.means)).toEqual([state])
     expect(goes('canceled', {}, all)).toEqual({ to: ['Rejected'], closes: 'dropped', byResolution: false })
+    const near = (state: WorkItemStatus) => plan({ statusId: '99', state: 'backlog' }, { status: state }, {}, all).status?.near.map((s) => s.name)
+    expect(near('in_review')).toEqual(FULL.filter((s) => s.means === 'in_progress').map((s) => s.name))
+    expect(near('canceled')).toEqual([])
     expect(goes('blocked', { statusId: '2', statusName: 'In Progress', state: 'in_progress' }, all)).toEqual({ to: ['On hold'], closes: null, byResolution: false })
   })
 

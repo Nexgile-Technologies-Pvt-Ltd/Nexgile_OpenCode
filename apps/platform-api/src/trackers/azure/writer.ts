@@ -139,6 +139,10 @@ export function azureWriter(session: ConnectionSession): TicketWriter {
       })
     },
 
+    async statuses(ticket) {
+      return ((await now(ticket))?.type?.states ?? []).map(({ id, name }) => ({ id, name }))
+    },
+
     move: (ticket, state) => change(ticket, [set(STATE, state)]),
 
     comment: (ticket, markdown) => change(ticket, [set('System.History', textThere(markdown, 'html'))]),

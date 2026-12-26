@@ -48,6 +48,8 @@ export interface TicketWriter {
   /** The priorities that this ticket can get. */
   priorities(ticket: string): Promise<NamedChoice[]>
   transitions(ticket: string): Promise<Transition[]>
+  /** All statuses that a ticket of its type can have, wherever it is now: a chore of a project may have no "In review" where a story has one. */
+  statuses(ticket: string): Promise<NamedChoice[]>
   move(ticket: string, transition: string, resolution: string | null): Promise<Refused | null>
   comment(ticket: string, markdown: string): Promise<Refused | null>
   create(of: { project: string; type: string; title: string; purpose: string }): Promise<{ id: string; key: string } | Refused>

@@ -74,6 +74,8 @@ you choose.
 
 - **A work item of Nexgile that is canceled** moves its ticket to **Removed**. A type without such a state, such as **Bug** in the process
   Agile, stays where it is, and the work item says so.
+- **Each type has its own states.** A **Task** in the process Agile knows no **Resolved**: while its work item is in review, it is
+  **Active**.
 - **The reason** beside a state is the one that Azure DevOps sets when the state changes.
 - **Labels are tags.** A tag has no comma and no semicolon: they become spaces there.
 - **The due date** goes to the field that the type has: **Due Date**, **Target Date** or **Finish Date**.

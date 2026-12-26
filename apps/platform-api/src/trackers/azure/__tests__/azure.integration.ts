@@ -357,7 +357,8 @@ describe('from a work item to Azure DevOps', () => {
     })
   }
 
-  test.each([['Scrum', 'Product Backlog Item', ['New', 'Approved', 'Committed', 'Committed', 'Done', 'Removed']], ['CMMI', 'Requirement', ['Proposed', 'Proposed', 'Active', 'Resolved', 'Closed', 'Closed']], ['Basic', 'Issue', ['To Do', 'To Do', 'Doing', 'Doing', 'Done', 'Done']]] as const)('%s: each status has a state of its type', async (process, type, states) => {
+  // #1116: a task of Agile has no Resolved, which its stories have
+  test.each([['Agile', 'Task', ['New', 'New', 'Active', 'Active', 'Closed', 'Closed']], ['Scrum', 'Product Backlog Item', ['New', 'Approved', 'Committed', 'Committed', 'Done', 'Removed']], ['CMMI', 'Requirement', ['Proposed', 'Proposed', 'Active', 'Resolved', 'Closed', 'Closed']], ['Basic', 'Issue', ['To Do', 'To Do', 'Doing', 'Doing', 'Done', 'Done']]] as const)('%s: each status has a state of its type', async (process, type, states) => {
     const s = await shop([{ title: 'One', type }], { status: 'nexgile' }, process)
     writers()
     await started(s.id, WITH_TOKEN)
@@ -368,6 +369,7 @@ describe('from a work item to Azure DevOps', () => {
       expect(a.status).toBe(200)
       await settle()
       seen.push(boards.see(s.ids[0]!).state)
+      if (status !== 'canceled') expect((await read(s.items[0]!)).ticket?.problems).toEqual([])
     }
     expect(seen).toEqual([...states])
     await minutes(s.id, 12)
