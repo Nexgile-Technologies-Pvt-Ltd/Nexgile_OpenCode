@@ -82,7 +82,7 @@ export default function AgentsSettingsPage() {
   const setDefault = async (id: string) => {
     if (!workspaceId || id === listing.defaultAgentId) return
     try {
-      await window.electronAPI.setDefaultCustomAgent(workspaceId, id)
+      await window.electronAPI.setDefaultCustomAgent(workspaceId, id, workingDirectory)
       await refresh()
       toast.success(t('agents.picker.defaultSet', { name: defaultOptions.find(option => option.value === id)?.label ?? id }))
     } catch (error) {

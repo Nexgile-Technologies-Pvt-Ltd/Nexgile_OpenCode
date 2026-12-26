@@ -977,7 +977,7 @@ export interface ElectronAPI {
   // Custom agents (E9-7): built-in, user (~/.nexgile-opencode/agents) and workspace (.nexgile/agents)
   listCustomAgents(workspaceId: string, workingDirectory?: string): Promise<CustomAgentsListing>
   createCustomAgent(workspaceId: string, workingDirectory: string | undefined, input: NewCustomAgentInput): Promise<string>
-  setDefaultCustomAgent(workspaceId: string, agentId: string): Promise<void>
+  setDefaultCustomAgent(workspaceId: string, agentId: string, workingDirectory?: string): Promise<void>
   // Settings → Modes (MSH-05). `workingDirectory` picks the folder whose .nexgilemodes is read.
   listModes(workspaceId: string, workingDirectory?: string): Promise<import('@nexgile/shared/modes').ModesListing>
   /** A mode file or rules folder changed (MSH-06) */

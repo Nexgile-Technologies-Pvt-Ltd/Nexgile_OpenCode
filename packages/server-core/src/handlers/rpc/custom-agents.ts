@@ -42,9 +42,13 @@ export function registerCustomAgentsHandlers(server: RpcServer, deps: HandlerDep
   })
 
   // Default agent for new sessions in the workspace (`default` clears it)
-  server.handle(RPC_CHANNELS.customAgents.SET_DEFAULT, async (_ctx, workspaceId: string, agentId: string): Promise<void> => {
-    const { workspace } = await locate(workspaceId)
-    const { setDefaultCustomAgentId } = await import('@nexgile/shared/custom-agents')
+  server.handle(RPC_CHANNELS.customAgents.SET_DEFAULT, async (_ctx, workspaceId: string, agentId: string, workingDirectory?: string): Promise<void> => {
+    const { workspace, projectRoot } = await locate(workspaceId, workingDirectory)
+    const { listCustomAgents, setDefaultCustomAgentId } = await import('@nexgile/shared/custom-agents')
+    // An agent that is not there (its file was deleted meanwhile) would leave every new chat without the one that was chosen
+    if (agentId && !listCustomAgents({ projectRoot, workspaceRootPath: workspace.rootPath }).agents.some(agent => agent.id === agentId)) {
+      throw new Error(`There is no agent "${agentId}" here`)
+    }
     setDefaultCustomAgentId(workspace.rootPath, agentId)
     deps.platform.logger?.info(`CUSTOM_AGENTS_SET_DEFAULT: ${workspaceId} → ${agentId}`)
   })

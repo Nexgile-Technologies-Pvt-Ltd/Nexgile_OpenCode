@@ -250,6 +250,7 @@ export const CONFINED_PATH_CHANNELS: Readonly<Record<string, PathsOf>> = {
   [RPC_CHANNELS.steeringDocs.GENERATE]: arg(1),
   [RPC_CHANNELS.customAgents.LIST]: arg(1),
   [RPC_CHANNELS.customAgents.CREATE]: arg(1),
+  [RPC_CHANNELS.customAgents.SET_DEFAULT]: arg(2),
   [RPC_CHANNELS.modes.LIST]: arg(1),
   [RPC_CHANNELS.modes.SAVE]: arg(1),
   [RPC_CHANNELS.modes.DELETE_CHECK]: arg(1),
