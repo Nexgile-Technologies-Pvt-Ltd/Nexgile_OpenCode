@@ -135,6 +135,13 @@ export function codesGone(before: ProjectVariants, after: ProjectVariants): stri
   return before.flatMap((d) => d.variants).map((v) => v.code).filter((code) => !index.find(code))
 }
 
+/** Whether each of these codes went because its variant got another one: nothing is removed then. */
+export function areRecoded(codes: readonly string[], before: ProjectVariants, after: ProjectVariants): boolean {
+  const [was, is] = [before, after].map((list) => new VariantIndex(list)) as [VariantIndex, VariantIndex]
+  const fresh = new Set(is.variants.flatMap((d) => d.variants.flatMap((v) => (was.find(v.code) ? [] : [variantCodeKey(v.name)]))))
+  return codes.length > 0 && codes.every((code) => fresh.has(variantCodeKey(was.find(code)?.variant.name ?? '')))
+}
+
 export type VariantsProblem = SpecsProblem & {
   /** Somebody else was first: the list is read again. */
   stale?: boolean
@@ -145,22 +152,34 @@ export function variantsProblem(error: unknown): VariantsProblem {
 
 /**
  * The form after somebody else saved the list first (`base` is the list the form was made from, `now` the list as it is):
- * what they added is added, what they took away and nobody changed here goes, and everything typed here stays.
+ * what they added is added, what they took away or named otherwise and nobody changed here goes or gets that name, and
+ * everything typed here stays.
  */
 export function mergedForm(form: readonly DimensionForm[], base: ProjectVariants, now: ProjectVariants): DimensionForm[] {
   const was = new VariantIndex(base)
   const is = new VariantIndex(now)
-  const hasGone = (row: VariantRow) => {
-    const before = was.find(tidy(row.code))
-    return before !== undefined && before.variant.name === tidy(row.name) && !is.find(row.code)
+  /** The row as the others left it; the row itself when it was typed here, null when they took it away. */
+  const rowNow = (row: VariantRow): VariantRow | null => {
+    const before = was.find(tidy(row.code))?.variant
+    if (before === undefined || before.name !== tidy(row.name)) return row
+    const after = is.find(row.code)?.variant
+    return after === undefined ? null : after.name === before.name ? row : { ...row, name: after.name }
   }
-  const out = form.map((d) => ({ ...d, variants: d.variants.filter((row) => !hasGone(row)) }))
+  /** Their name of a list, which has at least one of the variants it had: a name typed here stays. */
+  const nameNow = (d: DimensionForm): string => {
+    const before = base.find((b) => b.name === tidy(d.name))
+    if (!before || now.some((n) => n.name === before.name)) return d.name
+    return now.find((n) => n.variants.some((v) => before.variants.some((b) => variantCodeKey(b.code) === variantCodeKey(v.code))))?.name ?? d.name
+  }
+  const out = form.map((d) => ({ ...d, name: nameNow(d), variants: d.variants.flatMap((row) => rowNow(row) ?? []) }))
   const typed = new Set(form.flatMap((d) => d.variants.map((row) => variantCodeKey(tidy(row.code)))))
   for (const dimension of now) {
     const added = dimension.variants.filter((v) => !was.find(v.code) && !typed.has(variantCodeKey(v.code)))
     if (added.length === 0) continue
     const rows = added.map((v) => newRow(v.code, v.name))
-    const same = out.find((d) => variantCodeKey(tidy(d.name)) === variantCodeKey(dimension.name))
+    const codes = new Set(dimension.variants.map((v) => variantCodeKey(v.code)))
+    // a list that got another name here is still the one with their other variants
+    const same = out.find((d) => variantCodeKey(tidy(d.name)) === variantCodeKey(dimension.name)) ?? out.find((d) => d.variants.some((row) => codes.has(variantCodeKey(tidy(row.code)))))
     if (same) same.variants.push(...rows)
     else out.push({ key: ++keys, name: dimension.name, variants: rows })
   }

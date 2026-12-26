@@ -26,7 +26,7 @@ import { DOCUMENT_KIND_KEYS } from '../items/context-model'
 import { projectAllows } from '../permissions'
 import { specsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
-import { codesGone, formDiffers, formOf, listOfForm, mergedForm, namesOf, newDimension, newRow, rowsIn, variantsProblem, type DimensionForm, type FormFault, type VariantRow, type VariantsProblem } from './model'
+import { areRecoded, codesGone, formDiffers, formOf, listOfForm, mergedForm, namesOf, newDimension, newRow, rowsIn, variantsProblem, type DimensionForm, type FormFault, type VariantRow, type VariantsProblem } from './model'
 import { projectVariantsFor } from './project-variants'
 
 /** `BRING_COPIES_TOGETHER_SOURCE` of `@nexgile/spec-model/skills/rubric-checks`, whose catalogue stays out of the web app. */
@@ -359,8 +359,8 @@ export function VariantsSettings({ org, project, client, onNotAllowed }: { org: 
         <ConfirmDialog
           name="remove-variants"
           danger
-          title={t('specs.variants.gone.title', { count: going.codes.length, names: namesOf(going.codes, dimensions).join(', ') })}
-          description={t('specs.variants.gone.body')}
+          title={t(areRecoded(going.codes, dimensions, going.dimensions) ? 'specs.variants.gone.recoded' : 'specs.variants.gone.title', { count: going.codes.length, names: namesOf(going.codes, dimensions).join(', ') })}
+          description={t(areRecoded(going.codes, dimensions, going.dimensions) ? 'specs.variants.gone.recodedBody' : 'specs.variants.gone.body')}
           confirmLabel={t('specs.variants.save')}
           busyLabel={t('specs.variants.saving')}
           onClose={() => setGoing(null)}

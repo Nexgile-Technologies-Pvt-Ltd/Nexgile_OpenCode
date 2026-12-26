@@ -1,7 +1,7 @@
 /** SCP-10: names of variants, the variant in an address, and the form of the project's list. */
 import { describe, expect, test } from 'bun:test'
 import { en } from '../../__tests__/fixtures'
-import { chosenWith, codesGone, formDiffers, formOf, listOfForm, markWords, mergedForm, namesOf, newDimension, newRow, oneName, rowsIn, searchWithVariant, variantOfSearch, variantsProblem, writtenMarkWords, type DimensionForm } from '../model'
+import { areRecoded, chosenWith, codesGone, formDiffers, formOf, listOfForm, markWords, mergedForm, namesOf, newDimension, newRow, oneName, rowsIn, searchWithVariant, variantOfSearch, variantsProblem, writtenMarkWords, type DimensionForm } from '../model'
 import { COUNTRIES, EDITIONS } from './fixtures'
 
 const listed = (form: readonly DimensionForm[]) => form.map((d) => [d.name, ...d.variants.map((v) => `${v.code}=${v.name}`)])
@@ -96,6 +96,22 @@ describe('the form of the list', () => {
     expect(listed(mergedForm(form, COUNTRIES, now))[0]).toEqual(['Country', 'DE=Germany', 'FR=France métropolitaine', 'CH=Switzerland', 'IT=Italy', 'es=España'])
     // all of it taken away meanwhile
     expect(mergedForm(formOf(COUNTRIES), COUNTRIES, [])).toEqual([])
+  })
+  test('a variant with another code is not removed', () => {
+    const recoded = [{ name: 'Country', variants: COUNTRIES[0]!.variants.map((v) => (v.code === 'AT' ? { ...v, code: 'AUT' } : v)) }]
+    expect(areRecoded(codesGone(COUNTRIES, recoded), COUNTRIES, recoded)).toBe(true)
+    const without = [{ name: 'Country', variants: recoded[0]!.variants.filter((v) => v.code !== 'FR') }]
+    expect(areRecoded(codesGone(COUNTRIES, without), COUNTRIES, without)).toBe(false)
+    expect(areRecoded([], COUNTRIES, COUNTRIES)).toBe(false)
+  })
+  test('another name that somebody else gave comes in too; one that was typed here stays', () => {
+    const now = [{ name: 'Market', variants: COUNTRIES[0]!.variants.map((v) => (v.code === 'AT' || v.code === 'FR' ? { ...v, name: `${v.name} (new)` } : v)) }]
+    const form = formOf(COUNTRIES)
+    form[0]!.variants.find((v) => v.code === 'FR')!.name = 'France métropolitaine'
+    expect(listed(mergedForm(form, COUNTRIES, now))).toEqual([['Market', 'DE=Germany', 'AT=Austria (new)', 'FR=France métropolitaine', 'CH=Switzerland']])
+    // a list that got its name here takes what they added to it
+    form[0]!.name = 'Land'
+    expect(listed(mergedForm(form, COUNTRIES, [{ ...now[0]!, variants: [...now[0]!.variants, { code: 'ES', name: 'Spain' }] }])).map((l) => [l[0], l.at(-1)])).toEqual([['Land', 'ES=Spain']])
   })
   test('a refusal says whether somebody else was first', () => {
     expect(variantsProblem(Object.assign(new Error('x'), { status: 409, code: 'version_conflict' }))).toEqual({ key: 'specs.variants.errors.stale', stale: true })
