@@ -112,6 +112,15 @@ describe('errors', () => {
     expect((await call()).retryable).toBe(true)
   })
 
+  test('a repository without a commit is a repository whose branch is not there; another 409 is not', async () => {
+    const { c } = client([json({ message: 'Git Repository is empty.' }, 409), json({ message: 'Reference update failed' }, 409)])
+    const call = () => c.request({ endpoint: 'git.ref', path: '/repos/acme/new/git/ref/tags/v1', auth: { kind: 'none' } }).catch((e) => e)
+    const empty = await call()
+    expect(empty).toBeInstanceOf(GitHubNotFoundError)
+    expect(empty.status).toBe(409)
+    expect(await call()).toBeInstanceOf(GitHubRequestError)
+  })
+
   test('no answer is a retryable request error; a timeout says so', async () => {
     const { c } = client([
       () => {

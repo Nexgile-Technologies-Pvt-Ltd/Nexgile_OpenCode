@@ -58,6 +58,24 @@ async function commitOn(parent: string, files: Record<string, string>, message =
 }
 
 describe('Git Data routes', () => {
+  it('a repository without a commit answers 409, as GitHub does, and its branch is not found', async () => {
+    const repo = 'acme-dev/poisoned'
+    const dir = gh.state.gitDir(repo)
+    const head = git(['rev-parse', 'refs/heads/main'], { cwd: dir }).stdout.trim()
+    const get = async (path: string) => {
+      const res = await fetch(`${gh.apiUrl}/repos/${repo}${path}`, { headers: { authorization: `token ${writer}` } })
+      return [res.status, ((await res.json()) as { message?: string }).message]
+    }
+    git(['update-ref', '-d', 'refs/heads/main'], { cwd: dir })
+    try {
+      for (const path of ['/commits', '/git/ref/tags/v1', `/git/trees/${head}`]) expect(await get(path)).toEqual([409, 'Git Repository is empty.'])
+      expect((await get('/branches/main'))[0]).toBe(404)
+    } finally {
+      git(['update-ref', 'refs/heads/main', head], { cwd: dir })
+    }
+    expect((await get('/commits'))[0]).toBe(200)
+  })
+
   it('reads a branch with its tree, the tree recursively and a blob as base64', async () => {
     const branch = await api('/branches/main')
     expect(branch.status).toBe(200)

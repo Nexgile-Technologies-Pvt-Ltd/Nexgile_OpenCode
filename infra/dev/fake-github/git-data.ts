@@ -192,6 +192,10 @@ function compareJson(s: FakeState, fullName: string, basehead: string, b: Bases,
 
 /** The Git Data routes (see the file comment); null when `rest` is not one of them. */
 export async function gitDataRoute(s: FakeState, actor: Actor, req: Request, fullName: string, rest: string[], b: Bases, url: URL): Promise<Response | null> {
+  // "Git Database API: 409 Conflict if the Git repository is empty", and so does the list of commits
+  if ((rest[0] === 'git' || (rest[0] === 'commits' && rest.length === 1)) && gitBytes(s.gitDir(fullName), ['for-each-ref', '--count=1']).stdout.length === 0) {
+    return json({ message: 'Git Repository is empty.', documentation_url: 'https://docs.github.com/rest/git' }, 409)
+  }
   if (req.method === 'GET' && rest[0] === 'commits' && rest.length === 1) {
     const dir = s.gitDir(fullName)
     const ref = url.searchParams.get('sha') || 'HEAD'

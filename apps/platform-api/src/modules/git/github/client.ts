@@ -4,7 +4,7 @@
  *
  * - `GitHubAuthError`: 401, or 403 that is not a rate limit (bad JWT, revoked token, missing permission);
  * - `GitHubRateLimitError`: 403 or 429 with `x-ratelimit-remaining: 0` or `retry-after` (carries the reset time);
- * - `GitHubNotFoundError`: 404;
+ * - `GitHubNotFoundError`: 404, and 409 "Git Repository is empty.": no branch and no commit is there yet;
  * - `GitHubRequestError`: everything else, `retryable` for 5xx, timeouts and network errors (not for 4xx).
  *
  * Credentials are passed per call and never logged: errors carry the endpoint id and GitHub's status and message,
@@ -202,7 +202,7 @@ export class GitHubClient {
     const resetAt = rateLimitOf(res.status, res.headers, this.now())
     if (resetAt !== null) throw new GitHubRateLimitError(req.endpoint, res.status, message, resetAt)
     if (res.status === 401 || res.status === 403) throw new GitHubAuthError(req.endpoint, res.status, message)
-    if (res.status === 404) throw new GitHubNotFoundError(req.endpoint, res.status, message)
+    if (res.status === 404 || (res.status === 409 && /^Git Repository is empty/i.test(message))) throw new GitHubNotFoundError(req.endpoint, res.status, message)
     throw new GitHubRequestError(req.endpoint, res.status, message, res.status >= 500 || res.status === 408)
   }
 
