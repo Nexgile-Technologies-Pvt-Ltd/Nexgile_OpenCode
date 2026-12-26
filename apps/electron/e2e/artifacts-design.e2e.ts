@@ -31,7 +31,7 @@ import { unzipSync } from 'fflate'
 import { changedDesignFrames } from '@nexgile/shared/artifact-types/design'
 import { expect, test } from './support/fixtures'
 import { enterWithoutConnection } from './support/setup'
-import { sendPrompt, setUpFakeModel } from './support/chat'
+import { closeSessionDetails, sendPrompt, setUpFakeModel } from './support/chat'
 import { lastUserText, startFakeLlmServer, toolResultTexts, type FakeLlmServer } from './support/fake-llm-server'
 import { AXE_TAGS, FAILING_IMPACTS, formatViolations, scanAccessibility, type AxeViolation } from './support/axe'
 import type { ElectronAPI } from '@nexgile/app-ui/shared/types'
@@ -336,10 +336,9 @@ test('design artifacts: three frames side by side, design rules, PNG per frame, 
     await sendPrompt(window, 'Design three Instagram posts announcing our launch')
     await expect.poll(() => toolResults().find(t => t.includes('"action": "created"')) ?? '', { timeout: 90_000 }).toContain('"type": "design"')
     designId = JSON.parse(toolResults().find(t => t.includes('"action": "created"'))!).id
-    // With the design open beside the chat, the Session details panel (open by default, 6aa5a55) is
-    // drawn on top of the conversation, Send included; this test is about the design, so close it
-    await window.getByRole('button', { name: 'Session details', exact: true }).click()
-    await expect(window.locator('[data-session-details]')).toHaveCount(0)
+    // With the design open beside the chat, Session details is drawn on top of the conversation, Send included, once
+    // it has something to say; this test is about the design, so close it
+    await closeSessionDetails(window)
     const ws = await window.evaluate(async () => (await (globalThis as unknown as { electronAPI: ElectronAPI }).electronAPI.getWorkspaces())[0]!.id)
 
     // "Make the second frame's headline bigger": a frame edit, so v2 changes only post-2

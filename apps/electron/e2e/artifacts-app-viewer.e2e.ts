@@ -22,7 +22,7 @@ import type { ElectronApplication, Locator, Page } from '@playwright/test'
 import { expect, test } from './support/fixtures'
 import { sendPrompt, setUpFakeModel, startNewSession, transcriptMessage } from './support/chat'
 import { agentTurnRequests, lastMessageRole, lastUserText, offeredToolName, startFakeLlmServer, type FakeLlmServer, type FakeTurn } from './support/fake-llm-server'
-import { artifactCard, openArtifactPage, openArtifactsHome, setAppTheme, stubNextSave, waitForSavedFile } from './support/artifacts'
+import { artifactCard, openArtifactPage, openArtifactsHome, pressArtifactTool, setAppTheme, stubNextSave, waitForSavedFile } from './support/artifacts'
 import { APP_COUNTER, APP_COUNTER_V2, APP_ERROR_TEXT } from './support/app-fixtures'
 import { FAILING_IMPACTS, formatViolations, scanAccessibility } from './support/axe'
 
@@ -125,11 +125,11 @@ test('an app in the panel, the card and the viewer: Code, Copy and Download, for
   await screenshot(window, 'art68-panel-code-light')
 
   // Copy and Download give the .tsx source
-  await view.getByRole('button', { name: 'Copy', exact: true }).click()
+  await pressArtifactTool(window, view, 'Copy')
   // (Windows' clipboard gives the lines back with CRLF ends)
   await expect.poll(() => app.evaluate(async ({ clipboard }) => (await clipboard.readText()).replace(/\r\n/g, '\n'))).toBe(APP_COUNTER)
   const folder = await stubNextSave(app, mkdtempSync(join(tmpdir(), 'art68-')))
-  await view.getByRole('button', { name: 'Download', exact: true }).click()
+  await pressArtifactTool(window, view, 'Download')
   const saved = await waitForSavedFile(folder, '.tsx')
   expect(readFileSync(saved, 'utf-8')).toBe(APP_COUNTER)
   await view.getByTestId('artifact-view-preview').click()

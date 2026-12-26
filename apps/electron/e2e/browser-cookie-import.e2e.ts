@@ -47,7 +47,8 @@ async function openBrowserSettings(window: Page): Promise<void> {
 async function chooseSource(window: Page, label: string): Promise<void> {
   await window.getByRole('button', { name: 'Import from' }).click()
   // Each option reads "<browser> · <profile>" followed by the profile's folder
-  await window.getByRole('button', { name: label }).click()
+  // (the menu's own button is named by the choice it shows too, and has no pressed state)
+  await window.locator('button[aria-pressed]').filter({ hasText: label }).click()
 }
 
 test('imports cookies from Chrome and Firefox into the built-in browser (CW-52)', async ({ profile, launch }) => {

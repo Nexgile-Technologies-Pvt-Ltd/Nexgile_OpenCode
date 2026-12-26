@@ -491,6 +491,20 @@ export async function openArtifactInPanel(window: Page, id: string, version?: nu
   return panel
 }
 
+/**
+ * Presses a tool of a creation's header, such as Copy or Download. A header without room for it has it in its ⋯ menu: how
+ * much room there is depends on the kind of creation, its permissions and the width of the panel.
+ */
+export async function pressArtifactTool(window: Page, view: Locator, name: string): Promise<void> {
+  const header = view.locator('[data-panel-header]')
+  const button = header.getByRole('button', { name, exact: true })
+  const more = header.getByRole('button', { name: 'More', exact: true })
+  await expect(button.or(more).first()).toBeVisible()
+  if (await button.isVisible()) return button.click()
+  await more.click()
+  await window.getByRole('menuitem', { name, exact: true }).click()
+}
+
 // ─── Exported files ──────────────────────────────────────────────────────────
 
 /**
