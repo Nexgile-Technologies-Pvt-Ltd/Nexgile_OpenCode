@@ -223,6 +223,9 @@ describe('a wrong call', () => {
     expect(await wrong(['--database', 'X'], { X: url.href })).toEqual({ code: 1, said: [], err: 'The database does not answer any more.' })
     const other = new URL(env.ORDERS!)
     other.username = 'nobody_of_this_server'
-    expect(await wrong(['--database', 'X'], { X: other.href })).toEqual({ code: 1, said: [], err: 'role "nobody_of_this_server" does not exist' })
+    // A server that asks for a password doesn't say that it has no such login, so that nobody can guess names
+    const refused = await wrong(['--database', 'X'], { X: other.href })
+    expect(refused).toMatchObject({ code: 1, said: [] })
+    expect(['role "nobody_of_this_server" does not exist', 'password authentication failed for user "nobody_of_this_server"']).toContain(refused.err)
   })
 })
