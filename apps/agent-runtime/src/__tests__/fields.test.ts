@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { Json } from '@nexgile/agent-runtime/contracts'
 import type { DataSchema } from '@nexgile/agent-spec/schema'
-import { inOrder, titlesOf } from '../inbox/fields.ts'
+import { fieldsOf, inOrder } from '../inbox/fields.ts'
 
 const SCHEMA: DataSchema = {
   type: 'object',
@@ -29,6 +29,26 @@ test('nothing is lost and nothing is made up when a value has another form, or n
 })
 
 test('the names of the fields by their place, without the numbers of a list', () => {
-  expect(titlesOf(SCHEMA)).toEqual({ reason: 'Reason', invoice: 'Invoice', 'lines.at': 'Price', to: 'Receiver', 'to.iban': 'Account' })
-  expect(titlesOf(undefined)).toEqual({})
+  expect(fieldsOf(SCHEMA).titles).toEqual({ reason: 'Reason', invoice: 'Invoice', 'lines.at': 'Price', to: 'Receiver', 'to.iban': 'Account' })
+  expect(fieldsOf(undefined)).toEqual({ titles: {}, forms: {} })
+})
+
+test('two fields with one title beside each other keep the name of the package too', () => {
+  const properties = { from: { type: 'string', title: 'Account' }, to: { type: 'string', title: ' account' }, account: { type: 'string' }, other: { type: 'object', properties: { from: { type: 'string', title: 'Account' } } } } as const
+  expect(fieldsOf({ type: 'object', properties } as DataSchema).titles).toEqual({ from: 'Account (from)', to: ' account (to)', 'other.from': 'Account' })
+})
+
+test('what a text means stands at its place: an amount with its currency, a decimal, a moment, also in a list', () => {
+  const properties = {
+    total: { type: 'string', format: 'decimal', currency: 'EUR' },
+    lines: { type: 'array', items: { type: 'object', properties: { price: { type: 'string', format: 'decimal', currency_field: 'in' }, in: { type: 'string' }, days: { type: 'array', items: { type: 'string', format: 'date-time' } } } } },
+    weights: { type: 'array', items: { type: 'string', format: 'decimal' } },
+    day: { type: 'string', format: 'date' },
+  }
+  expect(fieldsOf({ type: 'object', properties } as DataSchema).forms).toEqual({
+    total: { format: 'decimal', currency: 'EUR', currencyField: null },
+    'lines.price': { format: 'decimal', currency: null, currencyField: 'in' },
+    'lines.days': { format: 'date-time', currency: null, currencyField: null },
+    weights: { format: 'decimal', currency: null, currencyField: null },
+  })
 })

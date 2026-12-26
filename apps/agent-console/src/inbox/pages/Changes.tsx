@@ -1,15 +1,16 @@
 /** What is different from the request before, which somebody refused or which the run took back: the old value beside the new one. */
+import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
 import { visible } from '../../ui/outside.ts'
 import { moneyIn, type Money } from '../money.ts'
-import { nameOf } from '../rows.ts'
+import { insideOf, nameOf, NO_FIELDS, wayOf, type Fields } from '../rows.ts'
 import { toolName, type Approval } from '../words.ts'
 import { Section } from './parts.tsx'
 import { OutsideBox, Values } from './Values.tsx'
 
 type Change = Approval['changes'][number]
 
-export function Changes({ view }: { view: Approval }) {
+export function Changes({ view, times }: { view: Approval; times: Times }) {
   const { t } = useTexts()
   if (view.earlier.length === 0) return null
   return (
@@ -25,32 +26,38 @@ export function Changes({ view }: { view: Approval }) {
                   <bdi>{nameOfChange(change)}</bdi>
                 </p>
                 <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-                  <Side title={t('inbox.changes.before')} of={change} is="before" />
-                  <Side title={t('inbox.changes.now')} of={change} is="now" />
+                  <Side title={t('inbox.changes.before')} of={change} is="before" fields={insideOf(wayOf(change.path), fieldsOf(change))} times={times} />
+                  <Side title={t('inbox.changes.now')} of={change} is="now" fields={insideOf(wayOf(change.path), fieldsOf(change))} times={times} />
                 </dl>
               </li>
             ))}
           </ul>
+          {view.hasMoreChanges && <p className="mt-2 font-medium">{t('inbox.changes.more')}</p>}
         </OutsideBox>
       )}
     </Section>
   )
 
-  function nameOfChange({ in: part, source, path }: Change): string {
+  function fieldsOf({ in: part, source }: Change): Fields {
+    if (part === 'input') return view.inputFields
+    return (part === 'data' && view.seen.find((one) => one.source.id === source)?.fields) || NO_FIELDS
+  }
+  function nameOfChange(change: Change): string {
+    const { in: part, source, path } = change
     if (part === 'amount') return t('inbox.changes.amount')
-    const place = visible(nameOf(path, part === 'input' ? view.inputTitles : view.seen.find((one) => one.source.id === source)?.titles))
+    const place = visible(nameOf(wayOf(path), fieldsOf(change)))
     return part === 'data' ? `${toolName(view.names, 'read', source ?? '')}: ${place}` : place
   }
 }
 
-function Side({ title, of, is }: { title: string; of: Change; is: 'before' | 'now' }) {
+function Side({ title, of, is, fields, times }: { title: string; of: Change; is: 'before' | 'now'; fields: Fields; times: Times }) {
   const { t, language } = useTexts()
   const value = of[is]
   return (
     <div className="min-w-0">
       <dt className="text-secondary">{title}</dt>
       <dd className={is === 'now' ? 'font-medium' : ''}>
-        {!Object.hasOwn(of, is) || value === undefined ? t('inbox.changes.notThere') : of.in === 'amount' && value !== null ? moneyIn(language, value as Money) : <Values value={value} />}
+        {!Object.hasOwn(of, is) || value === undefined ? t('inbox.changes.notThere') : of.in === 'amount' && value !== null ? moneyIn(language, value as Money) : <Values value={value} fields={fields} times={times} />}
       </dd>
     </div>
   )

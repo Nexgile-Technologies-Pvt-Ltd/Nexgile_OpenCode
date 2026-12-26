@@ -45,7 +45,7 @@ export function ActionPage({ area, receipt }: { area: AreaOfMe; receipt: string 
             <CaseLine area={area} run={view.run} />
           </div>
           <Done view={view} times={times} />
-          {view.undo && !view.undone && <TakeBack area={area.id} view={view} undo={view.undo} at={known.at} refresh={known.refresh} />}
+          {view.undo && !view.undone && <TakeBack area={area.id} view={view} undo={view.undo} at={known.at} refresh={known.refresh} times={times} />}
           <p className="text-label text-secondary">{t('runs.head.zone', { zone: times.timeZone })}</p>
           <p className="border-t border-subtle pt-4">
             <Link to={areaPath(area.id, 'runs', view.run.id)} className="underline underline-offset-2">
@@ -118,11 +118,11 @@ function Done({ view, times }: { view: Action; times: Times }) {
       ) : (
         <div className="space-y-3">
           <OutsideBox source={t('inbox.input.source', { action })} note={t('inbox.fromOutside')}>
-            <Values value={view.input} />
+            <Values value={view.input} fields={view.inputFields} times={times} />
           </OutsideBox>
           {view.output !== null && view.output !== undefined && (
             <OutsideBox source={t('undo.answer')} note={t('inbox.fromOutside')}>
-              <Values value={view.output} />
+              <Values value={view.output} fields={view.outputFields} times={times} />
             </OutsideBox>
           )}
         </div>
@@ -131,7 +131,7 @@ function Done({ view, times }: { view: Action; times: Times }) {
   )
 }
 
-function TakeBack({ area, view, undo, at, refresh }: { area: string; view: Action; undo: NonNullable<Action['undo']>; at: number | null; refresh(): Promise<void> }) {
+function TakeBack({ area, view, undo, at, refresh, times }: { area: string; view: Action; undo: NonNullable<Action['undo']>; at: number | null; refresh(): Promise<void>; times: Times }) {
   const { t } = useTexts()
   const { client } = useConsole()
   const { state, send } = useSend(refresh)
@@ -154,7 +154,7 @@ function TakeBack({ area, view, undo, at, refresh }: { area: string; view: Actio
     <Section title={t('undo.how')}>
       <p className="mb-2">{t('undo.how.more', { action })}</p>
       <OutsideBox source={t('inbox.input.source', { action })} note={t('inbox.fromOutside')}>
-        <Values value={undo.input} />
+        <Values value={undo.input} fields={undo.inputFields} times={times} />
       </OutsideBox>
       <div className="mt-4 space-y-3">
         {mayUndo && !isRefused && (

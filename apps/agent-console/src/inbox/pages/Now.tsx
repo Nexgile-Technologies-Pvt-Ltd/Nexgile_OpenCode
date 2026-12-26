@@ -4,8 +4,8 @@ import type { Times } from '../../runs/times.ts'
 import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import type { Approval, Now, NowChange } from '../words.ts'
-import { nameOf } from '../rows.ts'
+import type { Now, NowChange } from '../words.ts'
+import { insideOf, nameOf, type Fields } from '../rows.ts'
 import type { InboxPlace } from './parts.tsx'
 import { Values } from './Values.tsx'
 
@@ -45,7 +45,7 @@ export function NowOfAll({ now, times }: { now: ReturnType<typeof useNowOf>; tim
 }
 
 /** In the box of the source that it came from. */
-export function NowOfOne({ now, receipt, titles }: { now: Now | undefined; receipt: string; titles: Approval['seen'][number]['titles'] }) {
+export function NowOfOne({ now, receipt, fields, times }: { now: Now | undefined; receipt: string; fields: Fields; times: Times }) {
   const { t } = useTexts()
   const changes = now?.changes.filter((change) => change.receipt === receipt) ?? []
   if (changes.length === 0) return null
@@ -55,7 +55,7 @@ export function NowOfOne({ now, receipt, titles }: { now: Now | undefined; recei
       <ul className="divide-y divide-subtle">
         {changes.map((change, index) => (
           <li key={index} className="py-1">
-            <Change change={change} titles={titles} />
+            <Change change={change} fields={fields} times={times} />
           </li>
         ))}
       </ul>
@@ -63,10 +63,11 @@ export function NowOfOne({ now, receipt, titles }: { now: Now | undefined; recei
   )
 }
 
-function Change({ change, titles }: { change: NowChange; titles: Record<string, string> }) {
+function Change({ change, fields, times }: { change: NowChange; fields: Fields; times: Times }) {
   const { t } = useTexts()
   if (change.values === 'other_person') return <p>{t('inbox.now.other_person')}</p>
-  const name = [change.record, change.field === null ? null : nameOf([change.field], titles)].filter((part) => part !== null).map(visible).join(': ')
+  const name = [change.record, change.field === null ? null : nameOf([change.field], fields)].filter((part) => part !== null).map(visible).join(': ')
+  const inside = change.field === null ? fields : insideOf([change.field], fields)
   return (
     <>
       <p className="break-words">
@@ -78,20 +79,20 @@ function Change({ change, titles }: { change: NowChange; titles: Record<string, 
         <p>{t('inbox.data.too_large')}</p>
       ) : (
         <dl className="grid gap-x-4 gap-y-1 sm:grid-cols-2">
-          <Side title={t('inbox.now.then')} value={change.before} />
-          <Side title={t('inbox.changes.now')} value={change.now} isNow />
+          <Side title={t('inbox.now.then')} value={change.before} fields={inside} times={times} />
+          <Side title={t('inbox.changes.now')} value={change.now} fields={inside} times={times} isNow />
         </dl>
       )}
     </>
   )
 }
 
-function Side({ title, value, isNow = false }: { title: string; value: unknown; isNow?: boolean }) {
+function Side({ title, value, fields, times, isNow = false }: { title: string; value: unknown; fields: Fields; times: Times; isNow?: boolean }) {
   const { t } = useTexts()
   return (
     <div className="min-w-0">
       <dt className="text-secondary">{title}</dt>
-      <dd className={isNow ? 'font-medium' : ''}>{value === undefined ? t('inbox.changes.notThere') : <Values value={value} />}</dd>
+      <dd className={isNow ? 'font-medium' : ''}>{value === undefined ? t('inbox.changes.notThere') : <Values value={value} fields={fields} times={times} />}</dd>
     </div>
   )
 }

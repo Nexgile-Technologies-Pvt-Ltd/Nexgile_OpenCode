@@ -13,7 +13,7 @@ export interface Difference {
 const isObject = (value: Json | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /** At most `most` differences, in the order of the fields; those that are new come last. */
-export function differences(before: Json | undefined, now: Json | undefined, most = 50): Difference[] {
+export function differences(before: Json | undefined, now: Json | undefined, most: number): Difference[] {
   const found: Difference[] = []
   const go = (path: string[], one: Json | undefined, other: Json | undefined): void => {
     if (found.length >= most) return

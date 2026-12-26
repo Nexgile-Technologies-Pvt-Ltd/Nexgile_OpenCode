@@ -85,7 +85,7 @@ export function UnknownPage({ place, id }: { place: InboxPlace; id: string }) {
               <Notice>{t('runs.values.deleted')}</Notice>
             ) : (
               <OutsideBox source={t('inbox.input.source', { action: toolName(view.names, 'action', view.action) })} note={t('inbox.fromOutside')}>
-                <Values value={view.input} />
+                <Values value={view.input} fields={view.inputFields} times={times} />
               </OutsideBox>
             )}
           </Section>

@@ -24,6 +24,7 @@ import { addKey, addPerson } from './callers.ts'
 import { changedSource } from './changed-source.ts'
 import { changedTool } from './changed-tool.ts'
 import { askApproval, askQuestion, openRun, readBefore, unknownResult } from './inbox-things.ts'
+import { freePort } from './free-port.ts'
 import { installedRelease, newRelease } from './installed-release.ts'
 import { activate } from './orders.ts'
 import { addEvents, recordedRun, scopeOf } from './recorded-run.ts'
@@ -88,9 +89,7 @@ valid: { from: 2026-01-01, until: null }
 `,
 }
 
-const free = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response() })
-const { port } = free
-await free.stop(true)
+const port = await freePort()
 const address = `http://127.0.0.1:${port}/agents`
 
 const service = await startFakeSignIn({
@@ -220,10 +219,11 @@ const DEEDS: Record<string, (input: any) => Promise<unknown>> = {
   },
   /**
    * An approval as a run asks for it: `AskOptions` of inbox-things.ts. `reads`: what the run read before, `{ output, tool, input, forPerson }`.
-   * Without `run`, it opens one with `caseKey` and `startedBy`; `isOfRefund`: one of the example "refund", whose names a page shows.
+   * Without `run`, it opens one with `caseKey` and `startedBy`; `isOfRefund`: one of the example "refund", whose names a page shows,
+   * or of that example with the changes of `installedRelease`.
    */
   async ask({ reads = [], run, caseKey, startedBy, isTest, isOfRefund, ...options }) {
-    const release = isOfRefund ? { id: await installedRelease(program!), package: 'refund' } : undefined
+    const release = isOfRefund ? { id: await installedRelease(program!, isOfRefund === true ? {} : isOfRefund), package: 'refund' } : undefined
     const id = run ?? (await openRun(program!, { ...(caseKey && { caseKey }), ...(startedBy && { startedBy }), ...(isTest && { isTest }), ...(release && { release }) }))
     const observationIds: string[] = []
     for (const { output, ...more } of reads) observationIds.push(await readBefore(program!, id, output, more))

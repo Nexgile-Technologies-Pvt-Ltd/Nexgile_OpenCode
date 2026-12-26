@@ -149,7 +149,7 @@ An email links to `inbox/<id>`, an approval or a question.
 | What happens after a yes, whether it can be undone, the amount, and what the limits have left now and after a yes | The action in the package, and the ledger |
 | The values of the action, and the data behind them with their source and time | What the run asked for, and its receipts |
 | What is different in that data now | The business system, which is asked while the page is open: [observations.md](observations.md#while-an-approval-waits) |
-| What is different from the last request for the same step, with the old value beside the new one | The request before |
+| What is different from the last request for the same step, with the old value beside the new one. At most 50 values, and the page says when there are more | The request before |
 | The rule that asked for a person, and its condition | The package |
 | What the agent did before, in sentences without the values | The record. At most the last 200 events |
 | Questions and answers, and earlier requests with their decisions | [approvals.md](approvals.md) |
@@ -158,7 +158,7 @@ An email links to `inbox/<id>`, an approval or a question.
 - **The newest answer counts.** When a run asked a system the same several times, as a run with rounds does, the page shows the newest answer. The earlier ones are folded behind it, and the page says when one of them was another one. It shows at most 30 answers, the newest one to each question first, and says how many are left out.
 - **The button says what happens**, such as "Book the refund: EUR 800.00". It is red when the action cannot be undone. A decision cannot be taken back, and the page says so before.
 - **No** needs a reason, and can carry the values that the person wants instead. **Ask first** puts a question to who started the run. **Give it to the stand-in** is there before the deadline.
-- **Several at once** only when the package has `approval.together`: at most 50, each in a list with its amount and what is different. A person ticks each of them. There is no "select all".
+- **Several at once** only when the package has `approval.together`: at most 50, each in a list with its amount and the first six values that are not the same in all of them. The line says how many more there are and when a text is cut, and **All values** below it shows the whole request. A person ticks each of them. There is no "select all".
 - **After a decision the next one opens**, with a sentence about the last one. A page takes no decision in its first 0.7 seconds, so the second click of a double click never decides the next request. The buttons stay off until the next page is there.
 - **The page asks every 5 seconds what holds.** When somebody else was faster, or the time is over, or the run does not need it any more, it says so and has no buttons. When people said yes and a rule or a limit refused the action all the same, it says that nothing was done, and why.
 - **No answer to the click**: the page says that nobody knows whether it arrived, asks the Runtime, and takes no second click until it knows. Then it says of an answer, a question, a file or the way to the stand-in that it arrived, that it did not arrive, or that somebody was faster. For **several at once** it says what became of each, and what still waits stays ticked. That list stays until the person goes on.
@@ -166,6 +166,17 @@ An email links to `inbox/<id>`, an approval or a question.
 **Who sees what.** Before the stand-in is asked, they see that something is coming, and no values. Data that was read with a person's own access is shown to that person and to auditors; for everybody else, also for operators, the page says whose access it was ([the rule](database.md#who-reads-what-was-read)). The Runtime leaves out what is hidden, and does not send it.
 
 **Text from outside.** Values and texts stand in a box that says "From outside, shown as text". Nothing in it becomes a link, a button or a format, signs that nobody sees are written out (`[U+202E]`), and nothing reaches out of the box over the page. A new part of the inbox puts such values into `OutsideBox` or `Quote` (`src/inbox/pages/Values.tsx`).
+
+**What a value looks like.** Two different values never look the same, because a yes rests on what the page says. What the package knows about a field comes with the values (`inputFields`, `fields`):
+
+- **A decimal** (`format: decimal`) is written in the reader's language, with the currency that the package names or that stands in the field beside it: `1.250` dinar are `KWD 1.250` in English and `1,250 KWD` in German. Without `format: decimal` it is a text and stays as it is. In a **No** with other values, a decimal can have a point or a comma, and what can be read in two ways, such as `1.250`, is asked again.
+- **A moment** (`format: date-time`) stands in the reader's time zone, with the original beside it.
+- **Two fields with one title** have their names behind it: `Account (from)`, `Account (to)`.
+- **No value, an empty text, an empty list and an empty group** have words of their own. A text that is one of these words stands in quotation marks.
+- **A sign that nobody sees** has a mark, and so has a space or a line break at the beginning or the end of a text. Joiners in Persian or Hindi, emoji and flags are not marked, because there the sign belongs to what is written.
+- **Letters of another alphabet that look like Latin ones**, such as a Cyrillic "а" in `pаypal`, are named below the text. A text that is written in that alphabet has no such note.
+
+What has no mark: another kind of space inside a text, such as one that does not break, an accent that is a sign of its own, and letters that look alike in one alphabet, such as `l` and `I`. The rules for signs are in `packages/agent-spec/src/signs`, and the text that the record keeps uses them too.
 
 ### A question
 

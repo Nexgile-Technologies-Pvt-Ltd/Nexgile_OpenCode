@@ -63,7 +63,7 @@ How the page of the [Console](console.md#inbox) shows all this, and what it hide
 
 When two people answer at the same moment, the first answer counts, and the second person sees it.
 
-The record of the run keeps for each yes and each no the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word. It is written at that moment, so of two people the first yes stands there too while the second person is still asked.
+The record of the run keeps for each yes and each no the person, the time, the role, the rule that asked for the approval, and the text that the person saw, word for word. In that text, signs that nobody sees are written out, letters that only look like Latin ones are named, and a text that would look like no value, or that begins or ends with a space, stands in quotation marks. It is written at that moment, so of two people the first yes stands there too while the second person is still asked.
 
 ## Questions
 

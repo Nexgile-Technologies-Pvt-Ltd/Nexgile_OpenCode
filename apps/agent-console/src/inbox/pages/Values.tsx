@@ -3,10 +3,13 @@
  * everything is text: no link, no format, no sign that nobody sees, and nothing that reaches out of the box over a part of our page.
  */
 import { useId, useState, type ReactNode } from 'react'
+import { lookAlikes, nameOfSign, partsOf } from '@nexgile/agent-spec/signs'
+import type { Times } from '../../runs/times.ts'
 import { useTexts } from '../../state/console.tsx'
 import { Button } from '../../ui/Button.tsx'
 import { visible } from '../../ui/outside.ts'
-import { rowsOf } from '../rows.ts'
+import { decimalIn, moneyIn } from '../money.ts'
+import { rowsOf, type Fields, type Row } from '../rows.ts'
 
 /** So many lines at first, and so many more with each click. */
 const FIRST_ROWS = 12
@@ -28,11 +31,11 @@ export function OutsideBox({ source, note, children }: { source: string; note?: 
   )
 }
 
-/** The lines of a value: what each is called, and what stands in it. `titles`: how the package calls the fields, by their place. */
-export function Values({ value, titles }: { value: unknown; titles?: Record<string, string> }) {
-  const { t, language } = useTexts()
+/** The lines of a value: what each is called, and what stands in it. `fields`: what the package says about them. `times`: how the page writes a moment. */
+export function Values({ value, fields, times }: { value: unknown; fields?: Fields; times: Times }) {
+  const { t } = useTexts()
   const [shown, setShown] = useState(FIRST_ROWS)
-  const { rows, isCut } = rowsOf(value, titles)
+  const { rows, isCut } = rowsOf(value, fields)
   if (rows.length === 0) return <p className="text-secondary">{t('runs.none')}</p>
   // two more lines need no button
   const visibleRows = rows.length <= shown + 2 ? rows : rows.slice(0, shown)
@@ -40,15 +43,15 @@ export function Values({ value, titles }: { value: unknown; titles?: Record<stri
   return (
     <>
       <dl className="space-y-1">
-        {visibleRows.map(({ name, value: one }, index) => (
+        {visibleRows.map((row, index) => (
           <div key={index} className="grid gap-x-3 sm:grid-cols-[minmax(6rem,12rem)_minmax(0,1fr)]">
-            {name !== '' && (
+            {row.name !== '' && (
               <dt className="min-w-0 break-words text-secondary">
-                <bdi>{visible(name)}</bdi>
+                <bdi>{visible(row.name)}</bdi>
               </dt>
             )}
-            <dd className={`min-w-0 ${name === '' ? 'sm:col-span-2' : ''}`}>
-              {typeof one === 'string' && one !== '' ? <LongText text={one} label={name} /> : one === null || one === '' ? <span className="text-secondary">{t('runs.none')}</span> : typeof one === 'boolean' ? t(one ? 'runs.yes' : 'runs.no') : new Intl.NumberFormat(language, { maximumFractionDigits: 20, useGrouping: false }).format(one as number)}
+            <dd className={`min-w-0 ${row.name === '' ? 'sm:col-span-2' : ''}`}>
+              <One row={row} times={times} />
             </dd>
           </div>
         ))}
@@ -63,8 +66,75 @@ export function Values({ value, titles }: { value: unknown; titles?: Record<stri
   )
 }
 
+/** What the page says where nothing stands. */
+const WORDS = { nothing: 'runs.none', text: 'inbox.values.empty.text', list: 'inbox.values.empty.list', group: 'inbox.values.empty.group' } as const
+
+/** What stands in a row. `most`: so many characters of a text, and nothing to click, for a line that holds several of them. */
+export function One({ row: { name, value, empty, as }, times, most }: { row: Row; times: Times; most?: number }) {
+  const { t, language } = useTexts()
+  if (value === null || value === '') return <span className="text-secondary">{t(WORDS[empty ?? (value === '' ? 'text' : 'nothing')])}</span>
+  if (typeof value === 'boolean') return t(value ? 'runs.yes' : 'runs.no')
+  if (typeof value === 'number') return new Intl.NumberFormat(language, { maximumFractionDigits: 20, useGrouping: false }).format(value)
+  // somebody wrote the very words that the page has for nothing: “nothing” is a text, and nothing is none
+  const bare = value.replace(/^“+|”+$/g, '').toLowerCase()
+  const written = Object.values(WORDS).some((word) => t(word).toLowerCase() === bare) ? `“${value}”` : value
+  const text = as?.format !== 'decimal' ? written : as.currency === null ? decimalIn(language, value) : moneyIn(language, { value, currency: as.currency })
+  // the original stands beside it: it can have seconds, and it is what the system gets
+  if (as?.format === 'date-time' && !Number.isNaN(Date.parse(value)))
+    return (
+      <>
+        {times.moment(value)} <span className="text-secondary">({visible(value)})</span>
+      </>
+    )
+  if (most === undefined) return <LongText text={text} label={name} />
+  const isLong = text.length > most
+  return (
+    <bdi>
+      <Signs text={isLong ? beginning(text, most) : text} isEnd={!isLong} />
+      {isLong && '…'}
+      {lookAlikes(text).length > 0 && ' '}
+      <LookAlikes text={text} />
+    </bdi>
+  )
+}
+
+function LookAlikes({ text }: { text: string }) {
+  const { t } = useTexts()
+  const letters = lookAlikes(text)
+  return letters.length > 0 && <span className="font-medium text-destructive">{t('inbox.values.lookAlike', { letters: letters.map((letter) => `${letter} (${nameOfSign(letter)})`).join(', ') })}</span>
+}
+
+const MOST_MARKS = 1000
+const SPACES = { ' ': ['␣', 'space'], '\n': ['↵', 'line'], '\t': ['⇥', 'tab'] } as const
+
+/** The text, with a mark for what nobody sees: a sign without a picture, and a space or a line break at its beginning and end. */
+function Signs({ text, isEnd = true }: { text: string; isEnd?: boolean }) {
+  const { t } = useTexts()
+  const start = /^\s*/.exec(text)![0].length
+  const end = isEnd ? Math.max(start, text.trimEnd().length) : text.length
+  const mark = (sign: string, key: string): ReactNode => {
+    const [picture, word] = Object.hasOwn(SPACES, sign) ? SPACES[sign as keyof typeof SPACES] : [`[${nameOfSign(sign)}]`, 'unseen' as const]
+    return (
+      <span key={key} role="img" aria-label={t(`inbox.values.sign.${word}`, { sign: nameOfSign(sign) })} className="mx-px rounded-sm bg-info-tint px-0.5 font-mono text-mono-ui">
+        {picture}
+      </span>
+    )
+  }
+  const parts = partsOf(text.slice(start, end))
+  // thousands of such signs are an attack or a broken file, and no page has to draw a mark for each of them
+  if (start + parts.length + text.length - end > MOST_MARKS) return `${visible(text.slice(0, end))}${text.slice(end).replace(/\s/g, (sign) => `[${nameOfSign(sign)}]`)}`
+  const edge = (part: string, at: string): ReactNode[] => [...part].map((sign, index) => mark(sign, `${at}${index}`))
+  return (
+    <>
+      {edge(text.slice(0, start), 'start')}
+      {parts.map((part, index) => (part.isUnseen ? mark(part.text, String(index)) : part.text))}
+      {edge(text.slice(end), 'end')}
+    </>
+  )
+}
+
 /** Half of a sign of two would be shown as a sign that nobody wrote. */
-const beginning = (text: string): string => text.slice(0, FIRST_SIGNS).replace(/[\ud800-\udbff]$/, '')
+const beginning = (text: string, most = FIRST_SIGNS): string => text.slice(0, most).replace(/[\ud800-\udbff]$/, '')
 
 export function LongText({ text, label = '' }: { text: string; label?: string }) {
   const { t } = useTexts()
@@ -75,14 +145,15 @@ export function LongText({ text, label = '' }: { text: string; label?: string })
       {isLong && isWhole ? (
         // it scrolls, so the keyboard has to reach it
         <div tabIndex={0} role="region" aria-label={visible(label) || t('inbox.values.text')} dir="auto" className="max-h-96 overflow-auto break-words whitespace-pre-wrap">
-          {visible(text)}
+          <Signs text={text} />
         </div>
       ) : (
         <p dir="auto" className="break-words whitespace-pre-wrap">
-          {visible(isLong ? beginning(text) : text)}
+          <Signs text={isLong ? beginning(text) : text} isEnd={!isLong} />
           {isLong && '…'}
         </p>
       )}
+      <LookAlikes text={text} />
       {isLong && (
         <Button className="mt-1" aria-expanded={isWhole} onClick={() => setWhole(!isWhole)}>
           {isWhole ? t('inbox.values.less') : t('inbox.values.whole', { count: text.length })}

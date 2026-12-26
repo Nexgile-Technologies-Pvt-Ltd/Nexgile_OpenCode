@@ -265,7 +265,7 @@ describe('one approval', () => {
     const receipt = await readBefore(program, run, { salary: '4711.00' }, { forPerson: ivan.id, tool: 'get-salary' })
     const id = await askApproval(program, { run, role, observationIds: [receipt] })
     const seenBy = async (caller: TestCaller) => (await get(caller, `/approvals/${id}`)).body.seen[0]
-    for (const caller of [mia, await person('Otto', 'operator')]) expect(await seenBy(caller)).toEqual({ receipt, source: { kind: 'read', id: 'get-salary' }, at: expect.any(String), forPerson: 'Ivan', values: 'other_person', question: null, titles: {}, data: null, newest: null })
+    for (const caller of [mia, await person('Otto', 'operator')]) expect(await seenBy(caller)).toEqual({ receipt, source: { kind: 'read', id: 'get-salary' }, at: expect.any(String), forPerson: 'Ivan', values: 'other_person', question: null, questionFields: { titles: {}, forms: {} }, fields: { titles: {}, forms: {} }, data: null, newest: null })
     for (const caller of [ivan, olga]) expect(await seenBy(caller)).toMatchObject({ forPerson: 'Ivan', values: 'shown', data: { salary: '4711.00' } })
     // that the same was asked twice is a part of what was asked
     const again = await readBefore(program, run, { salary: '4712.00' }, { forPerson: ivan.id, tool: 'get-salary' })
@@ -462,6 +462,20 @@ describe('equal small ones', () => {
     expect((await get(mia, `/approvals/${second}/alike`)).body.approvals.map(({ id }: { id: string }) => id)).toEqual([second, soon, middle, late, first])
     const alone = await askApproval(program, { role })
     expect((await get(mia, `/approvals/${alone}/alike`)).body).toEqual({ reason: null, approvals: [] })
+  })
+
+  test('each has the titles of its own release, and its values in the order of its fields', async () => {
+    const { role, mia } = await approver()
+    const path = 'ontology/actions/book-refund.yaml'
+    const line = '    invoiceId: { type: string, minLength: 1, maxLength: 40 }\n'
+    const asked: string[] = []
+    for (const title of ['Invoice', 'Bill']) {
+      const release = await installedRelease(program, { change: { [path]: [line, line.replace('string,', `string, title: ${title},`)] } })
+      asked.push(await small(role, { run: await openRun(program, { release: { id: release, package: 'refund' } }), input: { amount: '20.00', invoiceId: 'INV-1' } }))
+    }
+    const { approvals } = (await get(mia, `/approvals/${asked[0]}/alike`)).body
+    expect(approvals.map(({ inputFields }: { inputFields: object }) => inputFields)).toEqual(['Invoice', 'Bill'].map((title) => ({ titles: { invoiceId: title }, forms: { amount: { format: 'decimal', currency: 'EUR', currencyField: null } } })))
+    expect(approvals.map(({ input }: { input: object }) => Object.keys(input))).toEqual([['invoiceId', 'amount'], ['invoiceId', 'amount']])
   })
 
   test('each is decided by itself: one that somebody was faster with is late, one that is no small one is left out', async () => {

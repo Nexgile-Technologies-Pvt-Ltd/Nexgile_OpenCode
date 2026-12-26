@@ -2,6 +2,7 @@
  * What an approver reads, as plain text. The page of the inbox shows the same content with a better look; this text is what is kept word for
  * word with the decision, so that an auditor sees in two years what the person saw.
  */
+import { lookAlikes, nameOfSign, written } from '@nexgile/agent-spec/signs'
 import type { ApprovalRequest, Json } from '../contracts/index.ts'
 import type { LimitLeft } from '../ledger/index.ts'
 
@@ -20,15 +21,18 @@ export const EFFECT_WORDS: Record<ApprovalRequest['effect'], string> = {
 }
 
 /**
- * What JSON leaves as it is, but what begins a new line in some viewers (U+0085, U+2028, U+2029), turns the text around (U+202E and its
- * relatives) or cannot be seen. The two joiners stay: Persian, Hindi and many emojis are written with them.
+ * One line for a value. Text of somebody else cannot begin a line of its own, so it cannot look like one of ours. What nobody sees, turns
+ * the text around or begins a new line in some viewers is written out.
  */
-const HIDDEN = /(?![\u200c\u200d])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
-
-/** One line for a value. Text of somebody else cannot begin a line of its own, so it cannot look like one of ours. */
 const line = (value: Json): string => {
-  const json = JSON.stringify(value).replace(HIDDEN, (sign) => [...sign].map((c) => `\\u{${c.codePointAt(0)!.toString(16)}}`).join(''))
+  const json = written(JSON.stringify(value), (sign) => `\\u{${sign.codePointAt(0)!.toString(16)}}`)
   return typeof value === 'string' ? json.slice(1, -1).replaceAll('\\"', '"') : json
+}
+
+/** Two different values never have the same line: a text stands in quotation marks where it would look like nothing, or like another one. */
+const valueLine = (value: Json): string => {
+  const text = line(value)
+  return typeof value === 'string' && (value === 'null' || value !== value.trim() || /^(?:".*"|\[.*\]|\{.*\}|)$/s.test(value)) ? `"${text}"` : text
 }
 
 const limitLine = ({ use: { counter, max, currency, per }, left }: LimitLeft): string =>
@@ -42,7 +46,11 @@ export function shownText(request: ApprovalRequest, askedBack: ReadonlyArray<Ask
   if (request.takenBack) lines.push(`Done before, and taken back${request.takenBack.person === null ? '' : ` by ${line(request.takenBack.person)}`} at ${request.takenBack.at}. A yes does it once more.`)
   lines.push(`Case: ${line(request.scope.caseId)}`)
   lines.push(`Action: ${request.actionId}`)
-  for (const [name, value] of Object.entries(request.input)) lines.push(`  ${line(name)}: ${line(value)}`)
+  for (const [name, value] of Object.entries(request.input)) {
+    lines.push(`  ${line(name)}: ${valueLine(value)}`)
+    const alike = lookAlikes(line(value))
+    if (alike.length > 0) lines.push(`    Letters of another alphabet that look like Latin ones: ${alike.map(nameOfSign).join(', ')}`)
+  }
   if (request.observationIds.length > 0) lines.push(`Rests on: ${request.observationIds.join(', ')}`)
   if (request.ownAllowed) lines.push(`Own requests may be approved: ${line(request.ownAllowed)}`)
   for (const q of askedBack) {

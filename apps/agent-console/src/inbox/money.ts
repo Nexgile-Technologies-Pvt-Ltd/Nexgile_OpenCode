@@ -11,16 +11,23 @@ const placesIn = (value: string): number => /\.(\d+)$/.exec(value)?.[1]!.length 
 
 /** `EUR 1,800.00`, `1.800,00 EUR`. Every digit that is there is shown, and the currency by its code: "$" has many. */
 export function moneyIn(language: Language, { value, currency }: Money): string {
+  if (!/^-?\d+(?:\.\d+)?$/.test(value)) return `${value} ${currency}`.trim()
   try {
     const options = { style: 'currency', currency, currencyDisplay: 'code' } as const
     const usual = new Intl.NumberFormat(tagOf(language), options).resolvedOptions().maximumFractionDigits ?? 0
     const digits = Math.max(placesIn(value), usual)
     return new Intl.NumberFormat(tagOf(language), { ...options, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(value as `${number}`)
   } catch {
-    // no code of three letters, or no number: as it came
-    return `${value} ${currency}`.trim()
+    // no code of three letters
+    return `${decimalIn(language, value)} ${currency}`.trim()
   }
 }
+
+/**
+ * `1250.5`, `1250,5`: with every digit that is there, also the last zeros. It has no sign between the thousands, because `1.250` is a thousand to one person
+ * and one to another. What is no decimal stays as it came.
+ */
+export const decimalIn = (language: Language, value: string): string => (language === 'de' && /^-?\d+\.\d+$/.test(value) ? value.replace('.', ',') : value)
 
 /** A decimal as a whole number of its smallest part. */
 const scaled = (value: string, places: number): bigint => {

@@ -148,7 +148,7 @@ export const BUTTONS: Record<string, PressedButton> = {
   'an approval for the stand-in': {
     route: 'approvals.hand_over',
     async open(bench, context) {
-      const { page, view, button } = await approval(bench, context, { standIn: 'finance-head' })
+      const { page, view, button } = await approval(bench, context, { standIn: unique('head') })
       await button('Give it to the stand-in').click()
       return { page, button: () => button(/^Give it to (?!the stand-in)/), shows: says(page, 'can decide “Book the refund: EUR 800.00” now.'), count: async () => ((await view()).handedOverBy === null ? 0 : 1) }
     },

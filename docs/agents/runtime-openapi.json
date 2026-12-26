@@ -16819,7 +16819,117 @@
                       },
                       "additionalProperties": {}
                     },
+                    "inputFields": {
+                      "type": "object",
+                      "properties": {
+                        "titles": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "forms": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "enum": [
+                                  "decimal",
+                                  "date-time"
+                                ]
+                              },
+                              "currency": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "currencyField": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "currency",
+                              "currencyField"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "titles",
+                        "forms"
+                      ],
+                      "additionalProperties": false
+                    },
                     "output": {},
+                    "outputFields": {
+                      "type": "object",
+                      "properties": {
+                        "titles": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "forms": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "enum": [
+                                  "decimal",
+                                  "date-time"
+                                ]
+                              },
+                              "currency": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "currencyField": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "currency",
+                              "currencyField"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "titles",
+                        "forms"
+                      ],
+                      "additionalProperties": false
+                    },
                     "undo": {
                       "anyOf": [
                         {
@@ -16834,11 +16944,67 @@
                                 "type": "string"
                               },
                               "additionalProperties": {}
+                            },
+                            "inputFields": {
+                              "type": "object",
+                              "properties": {
+                                "titles": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {
+                                    "type": "string"
+                                  }
+                                },
+                                "forms": {
+                                  "type": "object",
+                                  "propertyNames": {
+                                    "type": "string"
+                                  },
+                                  "additionalProperties": {
+                                    "type": "object",
+                                    "properties": {
+                                      "format": {
+                                        "type": "string",
+                                        "enum": [
+                                          "decimal",
+                                          "date-time"
+                                        ]
+                                      },
+                                      "currency": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "currencyField": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "format",
+                                      "currency",
+                                      "currencyField"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "titles",
+                                "forms"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
                             "action",
-                            "input"
+                            "input",
+                            "inputFields"
                           ],
                           "additionalProperties": false
                         },
@@ -17165,7 +17331,9 @@
                     "at",
                     "values",
                     "input",
+                    "inputFields",
                     "output",
+                    "outputFields",
                     "undo",
                     "why",
                     "undone",
@@ -17359,7 +17527,117 @@
                           },
                           "additionalProperties": {}
                         },
+                        "inputFields": {
+                          "type": "object",
+                          "properties": {
+                            "titles": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "forms": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "enum": [
+                                      "decimal",
+                                      "date-time"
+                                    ]
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "currencyField": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "currency",
+                                  "currencyField"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "titles",
+                            "forms"
+                          ],
+                          "additionalProperties": false
+                        },
                         "output": {},
+                        "outputFields": {
+                          "type": "object",
+                          "properties": {
+                            "titles": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "forms": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "enum": [
+                                      "decimal",
+                                      "date-time"
+                                    ]
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "currencyField": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "currency",
+                                  "currencyField"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "titles",
+                            "forms"
+                          ],
+                          "additionalProperties": false
+                        },
                         "undo": {
                           "anyOf": [
                             {
@@ -17374,11 +17652,67 @@
                                     "type": "string"
                                   },
                                   "additionalProperties": {}
+                                },
+                                "inputFields": {
+                                  "type": "object",
+                                  "properties": {
+                                    "titles": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "string"
+                                      }
+                                    },
+                                    "forms": {
+                                      "type": "object",
+                                      "propertyNames": {
+                                        "type": "string"
+                                      },
+                                      "additionalProperties": {
+                                        "type": "object",
+                                        "properties": {
+                                          "format": {
+                                            "type": "string",
+                                            "enum": [
+                                              "decimal",
+                                              "date-time"
+                                            ]
+                                          },
+                                          "currency": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          },
+                                          "currencyField": {
+                                            "type": [
+                                              "string",
+                                              "null"
+                                            ]
+                                          }
+                                        },
+                                        "required": [
+                                          "format",
+                                          "currency",
+                                          "currencyField"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "titles",
+                                    "forms"
+                                  ],
+                                  "additionalProperties": false
                                 }
                               },
                               "required": [
                                 "action",
-                                "input"
+                                "input",
+                                "inputFields"
                               ],
                               "additionalProperties": false
                             },
@@ -17705,7 +18039,9 @@
                         "at",
                         "values",
                         "input",
+                        "inputFields",
                         "output",
+                        "outputFields",
                         "undo",
                         "why",
                         "undone",
@@ -18625,14 +18961,60 @@
                       },
                       "additionalProperties": {}
                     },
-                    "inputTitles": {
+                    "inputFields": {
                       "type": "object",
-                      "propertyNames": {
-                        "type": "string"
+                      "properties": {
+                        "titles": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "forms": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "enum": [
+                                  "decimal",
+                                  "date-time"
+                                ]
+                              },
+                              "currency": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "currencyField": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "currency",
+                              "currencyField"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
                       },
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "required": [
+                        "titles",
+                        "forms"
+                      ],
+                      "additionalProperties": false
                     },
                     "seen": {
                       "type": "array",
@@ -18699,14 +19081,115 @@
                               "null"
                             ]
                           },
-                          "titles": {
+                          "questionFields": {
                             "type": "object",
-                            "propertyNames": {
-                              "type": "string"
+                            "properties": {
+                              "titles": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "forms": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "object",
+                                  "properties": {
+                                    "format": {
+                                      "type": "string",
+                                      "enum": [
+                                        "decimal",
+                                        "date-time"
+                                      ]
+                                    },
+                                    "currency": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "currencyField": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "format",
+                                    "currency",
+                                    "currencyField"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
                             },
-                            "additionalProperties": {
-                              "type": "string"
-                            }
+                            "required": [
+                              "titles",
+                              "forms"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "fields": {
+                            "type": "object",
+                            "properties": {
+                              "titles": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "forms": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "object",
+                                  "properties": {
+                                    "format": {
+                                      "type": "string",
+                                      "enum": [
+                                        "decimal",
+                                        "date-time"
+                                      ]
+                                    },
+                                    "currency": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "currencyField": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "format",
+                                    "currency",
+                                    "currencyField"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "titles",
+                              "forms"
+                            ],
+                            "additionalProperties": false
                           }
                         },
                         "required": [
@@ -18718,7 +19201,8 @@
                           "question",
                           "data",
                           "newest",
-                          "titles"
+                          "questionFields",
+                          "fields"
                         ],
                         "additionalProperties": false
                       }
@@ -19027,6 +19511,9 @@
                         ],
                         "additionalProperties": false
                       }
+                    },
+                    "hasMoreChanges": {
+                      "type": "boolean"
                     },
                     "questions": {
                       "type": "array",
@@ -19415,7 +19902,7 @@
                     "amount",
                     "limits",
                     "input",
-                    "inputTitles",
+                    "inputFields",
                     "seen",
                     "seenLeftOut",
                     "askedBy",
@@ -19437,6 +19924,7 @@
                     "replacedBy",
                     "earlier",
                     "changes",
+                    "hasMoreChanges",
                     "questions",
                     "decisions",
                     "run",
@@ -20012,14 +20500,60 @@
                           },
                           "additionalProperties": {}
                         },
-                        "inputTitles": {
+                        "inputFields": {
                           "type": "object",
-                          "propertyNames": {
-                            "type": "string"
+                          "properties": {
+                            "titles": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "forms": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "enum": [
+                                      "decimal",
+                                      "date-time"
+                                    ]
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "currencyField": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "currency",
+                                  "currencyField"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
                           },
-                          "additionalProperties": {
-                            "type": "string"
-                          }
+                          "required": [
+                            "titles",
+                            "forms"
+                          ],
+                          "additionalProperties": false
                         },
                         "seen": {
                           "type": "array",
@@ -20086,14 +20620,115 @@
                                   "null"
                                 ]
                               },
-                              "titles": {
+                              "questionFields": {
                                 "type": "object",
-                                "propertyNames": {
-                                  "type": "string"
+                                "properties": {
+                                  "titles": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "forms": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "decimal",
+                                            "date-time"
+                                          ]
+                                        },
+                                        "currency": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "currencyField": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "format",
+                                        "currency",
+                                        "currencyField"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
                                 },
-                                "additionalProperties": {
-                                  "type": "string"
-                                }
+                                "required": [
+                                  "titles",
+                                  "forms"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "fields": {
+                                "type": "object",
+                                "properties": {
+                                  "titles": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "forms": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "decimal",
+                                            "date-time"
+                                          ]
+                                        },
+                                        "currency": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "currencyField": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "format",
+                                        "currency",
+                                        "currencyField"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "titles",
+                                  "forms"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -20105,7 +20740,8 @@
                               "question",
                               "data",
                               "newest",
-                              "titles"
+                              "questionFields",
+                              "fields"
                             ],
                             "additionalProperties": false
                           }
@@ -20414,6 +21050,9 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "hasMoreChanges": {
+                          "type": "boolean"
                         },
                         "questions": {
                           "type": "array",
@@ -20802,7 +21441,7 @@
                         "amount",
                         "limits",
                         "input",
-                        "inputTitles",
+                        "inputFields",
                         "seen",
                         "seenLeftOut",
                         "askedBy",
@@ -20824,6 +21463,7 @@
                         "replacedBy",
                         "earlier",
                         "changes",
+                        "hasMoreChanges",
                         "questions",
                         "decisions",
                         "run",
@@ -21198,14 +21838,60 @@
                           },
                           "additionalProperties": {}
                         },
-                        "inputTitles": {
+                        "inputFields": {
                           "type": "object",
-                          "propertyNames": {
-                            "type": "string"
+                          "properties": {
+                            "titles": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "forms": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "enum": [
+                                      "decimal",
+                                      "date-time"
+                                    ]
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "currencyField": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "currency",
+                                  "currencyField"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
                           },
-                          "additionalProperties": {
-                            "type": "string"
-                          }
+                          "required": [
+                            "titles",
+                            "forms"
+                          ],
+                          "additionalProperties": false
                         },
                         "seen": {
                           "type": "array",
@@ -21272,14 +21958,115 @@
                                   "null"
                                 ]
                               },
-                              "titles": {
+                              "questionFields": {
                                 "type": "object",
-                                "propertyNames": {
-                                  "type": "string"
+                                "properties": {
+                                  "titles": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "forms": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "decimal",
+                                            "date-time"
+                                          ]
+                                        },
+                                        "currency": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "currencyField": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "format",
+                                        "currency",
+                                        "currencyField"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
                                 },
-                                "additionalProperties": {
-                                  "type": "string"
-                                }
+                                "required": [
+                                  "titles",
+                                  "forms"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "fields": {
+                                "type": "object",
+                                "properties": {
+                                  "titles": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "forms": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "decimal",
+                                            "date-time"
+                                          ]
+                                        },
+                                        "currency": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "currencyField": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "format",
+                                        "currency",
+                                        "currencyField"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "titles",
+                                  "forms"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -21291,7 +22078,8 @@
                               "question",
                               "data",
                               "newest",
-                              "titles"
+                              "questionFields",
+                              "fields"
                             ],
                             "additionalProperties": false
                           }
@@ -21600,6 +22388,9 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "hasMoreChanges": {
+                          "type": "boolean"
                         },
                         "questions": {
                           "type": "array",
@@ -21988,7 +22779,7 @@
                         "amount",
                         "limits",
                         "input",
-                        "inputTitles",
+                        "inputFields",
                         "seen",
                         "seenLeftOut",
                         "askedBy",
@@ -22010,6 +22801,7 @@
                         "replacedBy",
                         "earlier",
                         "changes",
+                        "hasMoreChanges",
                         "questions",
                         "decisions",
                         "run",
@@ -22365,14 +23157,60 @@
                           },
                           "additionalProperties": {}
                         },
-                        "inputTitles": {
+                        "inputFields": {
                           "type": "object",
-                          "propertyNames": {
-                            "type": "string"
+                          "properties": {
+                            "titles": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "forms": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "enum": [
+                                      "decimal",
+                                      "date-time"
+                                    ]
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "currencyField": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "currency",
+                                  "currencyField"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
                           },
-                          "additionalProperties": {
-                            "type": "string"
-                          }
+                          "required": [
+                            "titles",
+                            "forms"
+                          ],
+                          "additionalProperties": false
                         },
                         "seen": {
                           "type": "array",
@@ -22439,14 +23277,115 @@
                                   "null"
                                 ]
                               },
-                              "titles": {
+                              "questionFields": {
                                 "type": "object",
-                                "propertyNames": {
-                                  "type": "string"
+                                "properties": {
+                                  "titles": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "forms": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "decimal",
+                                            "date-time"
+                                          ]
+                                        },
+                                        "currency": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "currencyField": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "format",
+                                        "currency",
+                                        "currencyField"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
                                 },
-                                "additionalProperties": {
-                                  "type": "string"
-                                }
+                                "required": [
+                                  "titles",
+                                  "forms"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "fields": {
+                                "type": "object",
+                                "properties": {
+                                  "titles": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "forms": {
+                                    "type": "object",
+                                    "propertyNames": {
+                                      "type": "string"
+                                    },
+                                    "additionalProperties": {
+                                      "type": "object",
+                                      "properties": {
+                                        "format": {
+                                          "type": "string",
+                                          "enum": [
+                                            "decimal",
+                                            "date-time"
+                                          ]
+                                        },
+                                        "currency": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        },
+                                        "currencyField": {
+                                          "type": [
+                                            "string",
+                                            "null"
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "format",
+                                        "currency",
+                                        "currencyField"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "titles",
+                                  "forms"
+                                ],
+                                "additionalProperties": false
                               }
                             },
                             "required": [
@@ -22458,7 +23397,8 @@
                               "question",
                               "data",
                               "newest",
-                              "titles"
+                              "questionFields",
+                              "fields"
                             ],
                             "additionalProperties": false
                           }
@@ -22767,6 +23707,9 @@
                             ],
                             "additionalProperties": false
                           }
+                        },
+                        "hasMoreChanges": {
+                          "type": "boolean"
                         },
                         "questions": {
                           "type": "array",
@@ -23155,7 +24098,7 @@
                         "amount",
                         "limits",
                         "input",
-                        "inputTitles",
+                        "inputFields",
                         "seen",
                         "seenLeftOut",
                         "askedBy",
@@ -23177,6 +24120,7 @@
                         "replacedBy",
                         "earlier",
                         "changes",
+                        "hasMoreChanges",
                         "questions",
                         "decisions",
                         "run",
@@ -23570,6 +24514,61 @@
                             },
                             "additionalProperties": {}
                           },
+                          "inputFields": {
+                            "type": "object",
+                            "properties": {
+                              "titles": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "string"
+                                }
+                              },
+                              "forms": {
+                                "type": "object",
+                                "propertyNames": {
+                                  "type": "string"
+                                },
+                                "additionalProperties": {
+                                  "type": "object",
+                                  "properties": {
+                                    "format": {
+                                      "type": "string",
+                                      "enum": [
+                                        "decimal",
+                                        "date-time"
+                                      ]
+                                    },
+                                    "currency": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "currencyField": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "format",
+                                    "currency",
+                                    "currencyField"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "titles",
+                              "forms"
+                            ],
+                            "additionalProperties": false
+                          },
                           "until": {
                             "type": "string",
                             "format": "date-time",
@@ -23596,6 +24595,7 @@
                           "title",
                           "amount",
                           "input",
+                          "inputFields",
                           "until",
                           "run",
                           "caseKey",
@@ -25549,6 +26549,61 @@
                       },
                       "additionalProperties": {}
                     },
+                    "inputFields": {
+                      "type": "object",
+                      "properties": {
+                        "titles": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "forms": {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "type": "object",
+                            "properties": {
+                              "format": {
+                                "type": "string",
+                                "enum": [
+                                  "decimal",
+                                  "date-time"
+                                ]
+                              },
+                              "currency": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "currencyField": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "format",
+                              "currency",
+                              "currencyField"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "titles",
+                        "forms"
+                      ],
+                      "additionalProperties": false
+                    },
                     "key": {
                       "type": "array",
                       "items": {
@@ -25953,6 +27008,7 @@
                     "action",
                     "values",
                     "input",
+                    "inputFields",
                     "key",
                     "sentKey",
                     "sentAt",
@@ -26156,6 +27212,61 @@
                           },
                           "additionalProperties": {}
                         },
+                        "inputFields": {
+                          "type": "object",
+                          "properties": {
+                            "titles": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "forms": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "enum": [
+                                      "decimal",
+                                      "date-time"
+                                    ]
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "currencyField": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "currency",
+                                  "currencyField"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "titles",
+                            "forms"
+                          ],
+                          "additionalProperties": false
+                        },
                         "key": {
                           "type": "array",
                           "items": {
@@ -26560,6 +27671,7 @@
                         "action",
                         "values",
                         "input",
+                        "inputFields",
                         "key",
                         "sentKey",
                         "sentAt",
@@ -26753,6 +27865,61 @@
                           },
                           "additionalProperties": {}
                         },
+                        "inputFields": {
+                          "type": "object",
+                          "properties": {
+                            "titles": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "string"
+                              }
+                            },
+                            "forms": {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {
+                                "type": "object",
+                                "properties": {
+                                  "format": {
+                                    "type": "string",
+                                    "enum": [
+                                      "decimal",
+                                      "date-time"
+                                    ]
+                                  },
+                                  "currency": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "currencyField": {
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "format",
+                                  "currency",
+                                  "currencyField"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "titles",
+                            "forms"
+                          ],
+                          "additionalProperties": false
+                        },
                         "key": {
                           "type": "array",
                           "items": {
@@ -27157,6 +28324,7 @@
                         "action",
                         "values",
                         "input",
+                        "inputFields",
                         "key",
                         "sentKey",
                         "sentAt",

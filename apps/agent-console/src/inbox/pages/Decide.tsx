@@ -3,6 +3,7 @@
  * that it cannot be taken back, so that whoever listens to the page has heard both before a button.
  */
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { decimalOf, isUnclear } from '@nexgile/agent-spec/answers'
 import type { Answer } from '../../api/client.ts'
 import type { Times } from '../../runs/times.ts'
 import { useConsole, useTexts } from '../../state/console.tsx'
@@ -11,7 +12,8 @@ import { Button } from '../../ui/Button.tsx'
 import { FIELD } from '../../ui/field.ts'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
-import { nameOf } from '../rows.ts'
+import { decimalIn } from '../money.ts'
+import { meaningOf, nameOf } from '../rows.ts'
 import { isBlocked, useSend } from '../use-send.ts'
 import { deedOf, problemText, roleName, type Approval } from '../words.ts'
 import { Undo } from './ApprovalPage.tsx'
@@ -207,15 +209,21 @@ export function useNeeded(name: string): { error: boolean; read(event: FormEvent
 const isScalar = (value: unknown): value is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof value)
 
 function SayNo({ view, isOff, onSend }: { view: Approval; isOff: boolean; onSend(reason: string, wanted: Record<string, unknown> | null): void }) {
-  const { t } = useTexts()
+  const { t, language } = useTexts()
   const reason = useNeeded('reason')
-  const [bad, setBad] = useState<string | null>(null)
+  const [bad, setBad] = useState<{ name: string; isUnclear: boolean } | null>(null)
   const written = useRef<Record<string, unknown>>({})
   const fields = Object.entries(view.input).filter(([, value]) => isScalar(value))
+  const isDecimal = (name: string): boolean => typeof view.input[name] === 'string' && meaningOf([name], view.inputFields)?.format === 'decimal'
+  /** An amount stands in its field as the page above has it. */
+  const shownOf = (name: string): unknown => (isDecimal(name) ? decimalIn(language, view.input[name] as string) : view.input[name])
   const send = (event: FormEvent<HTMLFormElement>): void => {
     const text = reason.read(event)
-    const changed = Object.entries(written.current).filter(([name, value]) => value !== view.input[name])
-    const wrong = changed.find(([, value]) => typeof value === 'number' && !Number.isFinite(value))?.[0] ?? null
+    const changed = Object.entries(written.current).filter(([name, value]) => value !== shownOf(name)).map(([name, value]) => [name, isDecimal(name) ? decimalOf(String(value).trim()) : value] as const)
+    const wrong = changed.flatMap(([name, value]) => {
+      const isUnclearHere = isDecimal(name) && isUnclear(String(value))
+      return isUnclearHere || (typeof value === 'number' && !Number.isFinite(value)) || (isDecimal(name) && !/^-?\d+(?:\.\d+)?$/.test(String(value))) ? [{ name, isUnclear: isUnclearHere }] : []
+    })[0] ?? null
     setBad(wrong)
     if (text !== null && wrong === null) onSend(text, changed.length === 0 ? null : { ...view.input, ...Object.fromEntries(changed) })
   }
@@ -227,14 +235,14 @@ function SayNo({ view, isOff, onSend }: { view: Approval; isOff: boolean; onSend
           <summary className="min-h-8 cursor-pointer text-label pointer-coarse:min-h-11">{t('inbox.no.wanted')}</summary>
           <p className="mb-2 text-label text-secondary">{t('inbox.no.wanted.more')}</p>
           <div className="grid gap-3 sm:grid-cols-2">
-            {fields.map(([name, value]) => (
+            {fields.map(([name]) => (
               <label key={name} className="min-w-0 text-label">
-                <span className="mb-1 block break-words text-secondary">{visible(nameOf([name], view.inputTitles))}</span>
-                <Wanted value={value as string | number | boolean} isBad={bad === name} onChange={(next) => (written.current[name] = next)} />
+                <span className="mb-1 block break-words text-secondary">{visible(nameOf([name], view.inputFields))}</span>
+                <Wanted value={shownOf(name) as string | number | boolean} isBad={bad?.name === name} onChange={(next) => (written.current[name] = next)} />
               </label>
             ))}
           </div>
-          {bad && <p className="mt-1 text-label font-medium text-destructive">{t('inbox.no.wanted.number', { field: visible(nameOf([bad], view.inputTitles)) })}</p>}
+          {bad && <p className="mt-1 text-label font-medium text-destructive">{bad.isUnclear ? `${visible(nameOf([bad.name], view.inputFields))}: ${t('inbox.field.unclear')}` : t('inbox.no.wanted.number', { field: visible(nameOf([bad.name], view.inputFields)) })}</p>}
         </details>
       )}
       <Button type="submit" disabled={isOff}>
@@ -255,7 +263,7 @@ function Wanted({ value, isBad, onChange }: { value: string | number | boolean; 
       </select>
     )
   if (typeof value === 'number') return <input inputMode="decimal" defaultValue={String(value)} aria-invalid={isBad} onChange={(event) => onChange(event.target.value.trim() === '' ? Number.NaN : Number(event.target.value))} className={FIELD} />
-  return /\n/.test(value) || value.length > 80 ? <textarea rows={3} defaultValue={value} onChange={(event) => onChange(event.target.value)} className={`${FIELD} py-1`} /> : <input defaultValue={value} onChange={(event) => onChange(event.target.value)} className={FIELD} />
+  return /\n/.test(value) || value.length > 80 ? <textarea rows={3} defaultValue={value} onChange={(event) => onChange(event.target.value)} className={`${FIELD} py-1`} /> : <input defaultValue={value} aria-invalid={isBad} onChange={(event) => onChange(event.target.value)} className={FIELD} />
 }
 
 function AskBack({ isOff, onSend, endsAt }: { isOff: boolean; onSend(question: string): void; endsAt: string }) {

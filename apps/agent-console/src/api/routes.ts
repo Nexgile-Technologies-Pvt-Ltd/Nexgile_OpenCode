@@ -2072,10 +2072,34 @@ export interface ApiRoutes {
       at: string
       values: "shown" | "deleted"
       input: Record<string, unknown>
+      inputFields: {
+        titles: Record<string, string>
+        forms: Record<string, {
+          format: "decimal" | "date-time"
+          currency: string | null
+          currencyField: string | null
+        }>
+      }
       output: unknown
+      outputFields: {
+        titles: Record<string, string>
+        forms: Record<string, {
+          format: "decimal" | "date-time"
+          currency: string | null
+          currencyField: string | null
+        }>
+      }
       undo: {
         action: string
         input: Record<string, unknown>
+        inputFields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+        }
       } | null
       why: {
         reason: "is_undo" | "final" | "did_not_happen" | "unknown" | "not_in_release" | "missing_field" | "no_release"
@@ -2148,10 +2172,34 @@ export interface ApiRoutes {
         at: string
         values: "shown" | "deleted"
         input: Record<string, unknown>
+        inputFields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+        }
         output: unknown
+        outputFields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+        }
         undo: {
           action: string
           input: Record<string, unknown>
+          inputFields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+          }
         } | null
         why: {
           reason: "is_undo" | "final" | "did_not_happen" | "unknown" | "not_in_release" | "missing_field" | "no_release"
@@ -2308,7 +2356,14 @@ export interface ApiRoutes {
         until: string | null
       }>
       input: Record<string, unknown>
-      inputTitles: Record<string, string>
+      inputFields: {
+        titles: Record<string, string>
+        forms: Record<string, {
+          format: "decimal" | "date-time"
+          currency: string | null
+          currencyField: string | null
+        }>
+      }
       seen: Array<{
         receipt: string
         source: {
@@ -2321,7 +2376,22 @@ export interface ApiRoutes {
         question: unknown
         data: unknown
         newest: string | null
-        titles: Record<string, string>
+        questionFields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+        }
+        fields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+        }
       }>
       seenLeftOut: number
       askedBy: string
@@ -2371,6 +2441,7 @@ export interface ApiRoutes {
         before?: unknown
         now?: unknown
       }>
+      hasMoreChanges: boolean
       questions: Array<{
         id: string
         text: string
@@ -2501,7 +2572,14 @@ export interface ApiRoutes {
           until: string | null
         }>
         input: Record<string, unknown>
-        inputTitles: Record<string, string>
+        inputFields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+        }
         seen: Array<{
           receipt: string
           source: {
@@ -2514,7 +2592,22 @@ export interface ApiRoutes {
           question: unknown
           data: unknown
           newest: string | null
-          titles: Record<string, string>
+          questionFields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+          }
+          fields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+          }
         }>
         seenLeftOut: number
         askedBy: string
@@ -2564,6 +2657,7 @@ export interface ApiRoutes {
           before?: unknown
           now?: unknown
         }>
+        hasMoreChanges: boolean
         questions: Array<{
           id: string
           text: string
@@ -2669,7 +2763,14 @@ export interface ApiRoutes {
           until: string | null
         }>
         input: Record<string, unknown>
-        inputTitles: Record<string, string>
+        inputFields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+        }
         seen: Array<{
           receipt: string
           source: {
@@ -2682,7 +2783,22 @@ export interface ApiRoutes {
           question: unknown
           data: unknown
           newest: string | null
-          titles: Record<string, string>
+          questionFields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+          }
+          fields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+          }
         }>
         seenLeftOut: number
         askedBy: string
@@ -2732,6 +2848,7 @@ export interface ApiRoutes {
           before?: unknown
           now?: unknown
         }>
+        hasMoreChanges: boolean
         questions: Array<{
           id: string
           text: string
@@ -2835,7 +2952,14 @@ export interface ApiRoutes {
           until: string | null
         }>
         input: Record<string, unknown>
-        inputTitles: Record<string, string>
+        inputFields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+        }
         seen: Array<{
           receipt: string
           source: {
@@ -2848,7 +2972,22 @@ export interface ApiRoutes {
           question: unknown
           data: unknown
           newest: string | null
-          titles: Record<string, string>
+          questionFields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+          }
+          fields: {
+            titles: Record<string, string>
+            forms: Record<string, {
+              format: "decimal" | "date-time"
+              currency: string | null
+              currencyField: string | null
+            }>
+          }
         }>
         seenLeftOut: number
         askedBy: string
@@ -2898,6 +3037,7 @@ export interface ApiRoutes {
           before?: unknown
           now?: unknown
         }>
+        hasMoreChanges: boolean
         questions: Array<{
           id: string
           text: string
@@ -3008,6 +3148,14 @@ export interface ApiRoutes {
           currency: string
         } | null
         input: Record<string, unknown>
+        inputFields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+        }
         until: string
         run: string
         caseKey: string
@@ -3257,6 +3405,14 @@ export interface ApiRoutes {
       action: string
       values: "shown" | "deleted"
       input: Record<string, unknown>
+      inputFields: {
+        titles: Record<string, string>
+        forms: Record<string, {
+          format: "decimal" | "date-time"
+          currency: string | null
+          currencyField: string | null
+        }>
+      }
       key: Array<string>
       sentKey: string | null
       sentAt: string | null
@@ -3346,6 +3502,14 @@ export interface ApiRoutes {
         action: string
         values: "shown" | "deleted"
         input: Record<string, unknown>
+        inputFields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+        }
         key: Array<string>
         sentKey: string | null
         sentAt: string | null
@@ -3432,6 +3596,14 @@ export interface ApiRoutes {
         action: string
         values: "shown" | "deleted"
         input: Record<string, unknown>
+        inputFields: {
+          titles: Record<string, string>
+          forms: Record<string, {
+            format: "decimal" | "date-time"
+            currency: string | null
+            currencyField: string | null
+          }>
+        }
         key: Array<string>
         sentKey: string | null
         sentAt: string | null

@@ -1,0 +1,76 @@
+import { describe, expect, test } from 'bun:test'
+import { lookAlikes, nameOfSign, partsOf, written } from '../index.ts'
+
+describe('signs that nobody sees', () => {
+  test('each sign that a browser draws as nothing is written out, wherever it stands', () => {
+    // counted in Chromium: these have no picture there, or only turn the text around
+    const ranges: Array<[number, number]> = [
+      [0x00, 0x08], [0x0b, 0x1f], [0x7f, 0x9f], [0xad, 0xad], [0x34f, 0x34f], [0x61c, 0x61c], [0x115f, 0x1160], [0x17b4, 0x17b5], [0x180b, 0x180f], [0x200b, 0x200f], [0x2028, 0x202e], [0x2060, 0x206f],
+      [0x2800, 0x2800], [0x3164, 0x3164], [0xfe00, 0xfe0f], [0xfeff, 0xfeff], [0xffa0, 0xffa0], [0xfff9, 0xfffc], [0xe0001, 0xe0001], [0xe0020, 0xe007f], [0xe0100, 0xe01ef],
+    ]
+    for (const [first, last] of ranges)
+      for (let point = first; point <= last; point++) {
+        const sign = String.fromCodePoint(point)
+        for (const text of [`IN${sign}V`, `INV${sign}`, `${sign}INV`]) expect(written(text)).toBe(text.replace(sign, () => `[${nameOfSign(sign)}]`))
+      }
+  })
+
+  test('a line break, a tab and a space are none, and neither is a letter or a picture', () => {
+    for (const text of ['', 'a\nb\tc d', 'Größe “ß” – 退款', 'a\u00a0b', '€ § ½ e\u0301', '\u00e9', '👍🏽 ❤ ✔']) expect(written(text)).toBe(text)
+    expect(partsOf('')).toEqual([])
+  })
+
+  test('half a character and a place that Unicode has given to nobody', () => {
+    expect(written('a\ud83db')).toBe('a[U+D83D]b')
+    expect(written('\udc4d')).toBe('[U+DC4D]')
+    expect(written('\ue000\u0378\uffff')).toBe('[U+E000][U+0378][U+FFFF]')
+  })
+
+  test('a sign that belongs to what is written there is not marked', () => {
+    for (const text of [
+      '\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645', '\u0915\u094d\u200d\u0937', '\u0dc1\u0dca\u200d\u0dbb\u0dd3', '👨\u200d👩\u200d👧', '👩🏽\u200d💻', '❤\ufe0f', '❤\ufe0f\u200d🔥', '1\ufe0f\u20e3 #\ufe0f\u20e3', '\u{1f3f4}\u{e0067}\u{e0062}\u{e0073}\u{e0063}\u{e0074}\u{e007f}', '\u1820\u180b',
+    ])
+      expect(written(text)).toBe(text)
+  })
+
+  test('the same sign where it does not belong is marked', () => {
+    expect(written('IN\u200cV')).toBe('IN[U+200C]V')
+    expect(written('\u0645\u200c')).toBe('\u0645[U+200C]')
+    expect(written('\u0645\u200c\u200c\u062e')).toBe('\u0645[U+200C][U+200C]\u062e')
+    expect(written('👨\u200d')).toBe('👨[U+200D]')
+    expect(written('A\ufe0f')).toBe('A[U+FE0F]')
+    expect(written('1\ufe0f')).toBe('1[U+FE0F]')
+    // a text of tags behind the flag, which only a machine reads
+    expect(written('\u{1f3f4}\u{e0070}\u{e0061}')).toBe('\u{1f3f4}[U+E0070][U+E0061]')
+    expect(written('IN\u180bV')).toBe('IN[U+180B]V')
+  })
+
+  test('the parts are the whole text', () => {
+    for (const text of ['a\u200bb', '👨\u200d👩\u200d👧\u200b', '\u200b'.repeat(3), 'x\ud83d👍'])
+      expect(partsOf(text).map((part) => part.text).join('')).toBe(text)
+    expect(partsOf('a\u200bb')).toEqual([{ text: 'a', isUnseen: false }, { text: '\u200b', isUnseen: true }, { text: 'b', isUnseen: false }])
+  })
+
+  test('a long text takes no long time, whatever it holds', () => {
+    const began = performance.now()
+    for (const part of ['\u200b', 'a\u200b', '👨\u200d', '\u0645\u200c', '\u0645\u064b', '\u{1f3f4}\u{e0067}', 'p\u0430']) {
+      partsOf(part.repeat(50_000))
+      lookAlikes(part.repeat(50_000))
+    }
+    expect(performance.now() - began).toBeLessThan(5000)
+  })
+})
+
+describe('letters that look like Latin ones', () => {
+  test('beside Latin letters, or in a word of such letters alone', () => {
+    expect(lookAlikes('p\u0430yp\u0430l.com')).toEqual(['\u0430'])
+    expect(lookAlikes('\u0391CME GmbH')).toEqual(['\u0391'])
+    expect(lookAlikes('\u0410\u0412\u0421-100')).toEqual(['\u0410', '\u0412', '\u0421'])
+    expect(lookAlikes('Pay to \u0440\u0430\u0443')).toEqual(['\u0440', '\u0430', '\u0443'])
+  })
+
+  test('whoever writes Russian, Ukrainian or Greek gets no warning', () => {
+    for (const text of ['\u041c\u043e\u0441\u043a\u0432\u0430', '\u041e\u041e\u041e \u00ab\u0420\u043e\u043c\u0430\u0448\u043a\u0430\u00bb, \u0441\u0447\u0451\u0442 100', '\u041a\u0438\u0457\u0432', '\u0391\u03b8\u03ae\u03bd\u03b1', 'ACME GmbH', '', '\u03bc = 5 \u03a9'])
+      expect(lookAlikes(text)).toEqual([])
+  })
+})

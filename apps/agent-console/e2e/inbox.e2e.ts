@@ -746,7 +746,7 @@ test('a question: every kind of field, what does not fit beside its field, a fil
   await expect(page.getByText('Mia answered this.')).toBeVisible()
   const answer = page.getByRole('figure', { name: 'Written by Mia' })
   // with the words of the form, in its order
-  await expect(answer).toHaveText(/Which address is right\?The one in <b>your mail<\/b>.*Did they agree\?no.*Which parts\?door, wall.*Which country\?Switzerland.*How much\?1250\.5.*When did they call\?24 Dec 2026, 14:30.*09:15.*mia@example\.com.*https:\/\/example\.com\/a.*The letterBrief ä\.txt.*They called twice, and paid with \[card 1 \w{5}\]\./s)
+  await expect(answer).toHaveText(/Which address is right\?The one in <b>your mail<\/b>.*Did they agree\?no.*Which parts\?door, wall.*Which country\?Switzerland.*How much\?EUR\s1,250\.50.*When did they call\?24 Dec 2026, 14:30.*09:15.*mia@example\.com.*https:\/\/example\.com\/a.*The letterBrief ä\.txt.*They called twice, and paid with \[card 1 \w{5}\]\./s)
   await expect(send).toHaveCount(0)
 })
 

@@ -12,6 +12,7 @@ import { stringify } from 'yaml'
 import type { JsonObject, ToolConnector } from '@nexgile/agent-runtime/contracts'
 import { ReadSchema, fitData, pathText, type Read } from '@nexgile/agent-spec/schema'
 import { checkPlace, placesOfRead } from '@nexgile/agent-spec/places'
+import { written } from '@nexgile/agent-spec/signs'
 import { openConnectionFile, yamlIn, type OpenedConnection } from './connection-file.ts'
 import { count, WrongCall } from './draft-map-file.ts'
 import type { Output } from './main.ts'
@@ -208,7 +209,7 @@ function serverIn({ kind, connector }: Opened<'mcp'>, options: Options, output: 
 }
 
 /** Signs that a server can use to change what a terminal shows are written out: "[U+001B]". */
-const plain = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, (sign) => (sign === '\n' ? sign : `[U+${sign.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}]`))
+const plain = (text: string): string => written(text)
 
 function optionsOf(args: string[]): Options {
   let values

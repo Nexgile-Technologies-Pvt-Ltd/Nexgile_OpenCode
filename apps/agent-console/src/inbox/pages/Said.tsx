@@ -5,6 +5,7 @@ import { areaPath } from '../../state/address.ts'
 import { Link } from '../../ui/Link.tsx'
 import { visible } from '../../ui/outside.ts'
 import { moneyIn } from '../money.ts'
+import type { Fields } from '../rows.ts'
 import { roleName, type Approval } from '../words.ts'
 import { Section } from './parts.tsx'
 import { OutsideBox, Quote, Values } from './Values.tsx'
@@ -39,7 +40,7 @@ export function SaidBefore({ view, times }: { view: Approval; times: Times }) {
         ))}
         {view.decisions.map((decision, index) => (
           <li key={index} className="text-label">
-            <DecisionLine decision={decision} titles={view.inputTitles} times={times} />
+            <DecisionLine decision={decision} fields={view.inputFields} times={times} />
           </li>
         ))}
       </ul>
@@ -47,7 +48,7 @@ export function SaidBefore({ view, times }: { view: Approval; times: Times }) {
   )
 }
 
-function DecisionLine({ decision: { person, answer, reason, wanted, at }, titles, times }: { decision: Decision; titles: Record<string, string>; times: Times }) {
+function DecisionLine({ decision: { person, answer, reason, wanted, at }, fields, times }: { decision: Decision; fields: Fields; times: Times }) {
   const { t } = useTexts()
   return (
     <>
@@ -58,7 +59,7 @@ function DecisionLine({ decision: { person, answer, reason, wanted, at }, titles
       {wanted && (
         <div className="mt-1">
           <OutsideBox source={t('inbox.said.wanted', { who: visible(person) })}>
-            <Values value={wanted} titles={titles} />
+            <Values value={wanted} fields={fields} times={times} />
           </OutsideBox>
         </div>
       )}
@@ -84,7 +85,7 @@ export function Earlier({ view, times }: { view: Approval; times: Times }) {
             </p>
             {decisions.length === 0 && endedReason && <p className="break-words text-secondary">{visible(endedReason)}</p>}
             {decisions.map((decision, index) => (
-              <DecisionLine key={index} decision={decision} titles={view.inputTitles} times={times} />
+              <DecisionLine key={index} decision={decision} fields={view.inputFields} times={times} />
             ))}
           </li>
         ))}

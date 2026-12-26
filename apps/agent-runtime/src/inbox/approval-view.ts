@@ -17,13 +17,12 @@ import { packageOf } from '../runs/packages.ts'
 import type { Runtime } from '../runtime.ts'
 import { differences, type Difference } from './changes.ts'
 import { dataBehind, Seen } from './data-behind.ts'
-import { inOrder, titlesOf } from './fields.ts'
+import { Fields, fieldsOf, inOrder } from './fields.ts'
 import { RunOf, runOf } from './run-of.ts'
 import { mayDecideNow, seesAll, Sight, sightOf } from './sight.ts'
 
 /** Values of a case, in the form in which the action or the system has them. */
 const Values = z.record(z.string(), z.unknown())
-const Titles = z.record(z.string(), z.string())
 const Money = z.object({ value: z.string(), currency: z.string() })
 const Effect = z.enum(['reversible', 'compensated', 'final'])
 const State = z.enum(['open', 'given', 'refused', 'over', 'withdrawn', 'used'])
@@ -57,10 +56,9 @@ export const ApprovalView = z.object({
   limits: z.array(z.object({ name: z.string(), per: z.string(), max: z.string(), takes: z.string(), left: z.string(), currency: z.string().nullable(), until: Time.nullable() })),
   /** What the action is done with, in the order of the package. */
   input: Values,
-  /** What the package calls the fields of `input`, by their place: `lines.price`. */
-  inputTitles: Titles,
+  inputFields: Fields,
   /** The data on which it rests. */
-  seen: z.array(Seen.extend({ titles: Titles })),
+  seen: z.array(Seen.extend({ questionFields: Fields, fields: Fields })),
   /** It rests on so many more answers. The record of the run has all of them. */
   seenLeftOut: z.int(),
   /** The rule or the action of the package that asks for people, and its condition. */
@@ -92,6 +90,8 @@ export const ApprovalView = z.object({
   earlier: z.array(z.object({ id: Id, state: State, amount: Money.nullable(), askedAt: Time, endedReason: z.string().nullable(), decisions: z.array(Decision) })),
   /** What is different from the newest of them. `data`: of a system, whose name is `source`. */
   changes: z.array(z.object({ in: z.enum(['input', 'amount', 'data']), source: z.string().nullable(), path: z.array(z.string()), before: z.unknown().optional(), now: z.unknown().optional() })),
+  /** There are more differences than those in `changes`. */
+  hasMoreChanges: z.boolean(),
   questions: z.array(z.object({ id: Id, text: z.string(), askedBy: z.string(), askedAt: Time, state: z.enum(['open', 'answered', 'over', 'withdrawn']), to: z.array(z.string()), role: z.string().nullable(), answer: z.string().nullable(), answeredBy: z.string().nullable(), answeredAt: Time.nullable() })),
   decisions: z.array(Decision),
   run: RunOf,
@@ -172,7 +172,7 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
   const before = shows && earlier[0] ? await load(earlier[0].request) : null
   const pack = await packageOf(runtime, area, found.release)
   const action = pack && Object.hasOwn(pack.actions, request?.actionId ?? '') ? pack.actions[request!.actionId] : undefined
-  const changes = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : []
+  const { changes, hasMore: hasMoreChanges } = request && before ? changesOf(before, (await dataBehind(runtime, area, row.runId, before.observationIds, person)).seen, request, seen) : { changes: [], hasMore: false }
 
   const decisionsOf = (rows: readonly DecisionRow[]): z.input<typeof Decision>[] =>
     rows.flatMap(({ person: by, personName, answer, reason, wanted, role, at, saw }) =>
@@ -182,13 +182,13 @@ export async function approvalView(runtime: Runtime, area: string, personId: str
 
   return {
     id, state: row.state, values: sight, title: shows ? row.title : '', action: request?.actionId ?? '', takesBack: isUndoKey(row.requestKey), effect: row.effect, amount: shows ? row.amount : null,
-    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputTitles: titlesOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
+    limits: limits.map(limitView), input: request ? (inOrder(action?.input, request.input) as JsonObject) : {}, inputFields: fieldsOf(action?.input), seen: seen.map((one) => ({ ...one, ...readable(pack, one) })), seenLeftOut: leftOut,
     askedBy: row.rule, hasOpenDocuments: request?.hasOpenDocuments ?? false, takenBack: await takenBackOf(runtime, area, request), because: request?.because ?? null, ownAllowed: row.ownAllowed, together: request?.together ?? null,
     peopleNeeded: row.peopleNeeded, role: row.role, standIn: row.standIn, standInAskedAt: row.standInAskedAt, handedOverBy: row.handedOverBy && (names[row.handedOverBy] ?? row.handedOverBy),
     askedAt: row.askedAt, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, endsAt: row.endsAt, endedAt: row.endedAt, endedReason: shows ? row.endedReason : null,
     replacedBy: newest?.id ?? null,
     earlier: earlier.map((each) => ({ id: each.id, state: each.state, amount: shows ? each.amount : null, askedAt: each.askedAt, endedReason: shows ? each.endedReason : null, decisions: decisionsOf(found.decisionsOf.get(each.id) ?? []) })),
-    changes,
+    changes, hasMoreChanges,
     questions: found.questions.map((q) => ({
       id: q.id, text: shows ? textOf(q.request) : '', askedBy: q.askedByName ?? '', askedAt: q.askedAt, state: q.state, to: (q.toPeople ?? []).map((one) => names[one] ?? one), role: q.role,
       answer: shows && q.answer ? textOf(q.answer) : null, answeredBy: q.answeredBy?.name ?? null, answeredAt: q.answeredBy ? q.endedAt : null,
@@ -210,10 +210,10 @@ async function takenBackOf(runtime: Runtime, area: string, request: ApprovalRequ
 }
 
 /** What a system was asked and what it answered, as the package of the run describes both. */
-function readable(pack: AgentPackage | null, { source: { kind, id }, question, data }: z.input<typeof Seen>): { question: Json; data: Json; titles: Record<string, string> } {
+function readable(pack: AgentPackage | null, { source: { kind, id }, question, data }: z.input<typeof Seen>): { question: Json; data: Json; questionFields: Fields; fields: Fields } {
   const parts = kind === 'read' ? pack?.reads : kind === 'action' ? pack?.actions : undefined
   const tool = parts && Object.hasOwn(parts, id) ? parts[id] : undefined
-  return { question: inOrder(tool?.input, question as Json), data: inOrder(tool?.output, data as Json), titles: { ...titlesOf(tool?.input), ...titlesOf(tool?.output) } }
+  return { question: inOrder(tool?.input, question as Json), data: inOrder(tool?.output, data as Json), questionFields: fieldsOf(tool?.input), fields: fieldsOf(tool?.output) }
 }
 
 function rightsOf(row: ApprovalRow, may: MayDecide, hasSaidYes: boolean): ApprovalView['you'] {
@@ -235,13 +235,24 @@ const limitView = ({ use, left, until }: LimitLeft): ApprovalView['limits'][numb
 /** What was asked back, or answered to it: always one text, which stands in its row. */
 const textOf = (kept: Kept): string => ('inline' in kept ? String((kept.inline as { text?: Json } | null)?.text ?? '') : '')
 
-function changesOf(before: ApprovalRequest, dataBefore: readonly z.input<typeof Seen>[], now: ApprovalRequest, dataNow: readonly z.input<typeof Seen>[]): ApprovalView['changes'] {
+/** Of the input, and of one answer of a system. */
+const MOST_CHANGES = 50
+const MOST_CHANGES_OF_ALL = 100
+
+function changesOf(before: ApprovalRequest, dataBefore: readonly z.input<typeof Seen>[], now: ApprovalRequest, dataNow: readonly z.input<typeof Seen>[]): { changes: ApprovalView['changes']; hasMore: boolean } {
+  let hasMore = false
+  const between = (one: Json, other: Json): Difference[] => {
+    const all = differences(one, other, MOST_CHANGES + 1)
+    hasMore ||= all.length > MOST_CHANGES
+    return all.slice(0, MOST_CHANGES)
+  }
   const as = (part: 'input' | 'amount' | 'data', source: string | null, list: Difference[]) => list.map(({ path, ...values }) => ({ in: part, source, path, ...values }))
   const amounts = before.amount?.value === now.amount?.value && before.amount?.currency === now.amount?.currency ? [] : [{ path: [], before: before.amount, now: now.amount }]
   const data = dataNow.flatMap((one) => {
     if (one.values !== 'shown' || one.newest !== null) return []
     const same = dataBefore.find((other) => other.values === 'shown' && other.newest === null && other.source.id === one.source.id && differences(other.question as Json, one.question as Json, 1).length === 0)
-    return same ? as('data', one.source.id, differences(same.data as Json, one.data as Json)) : []
+    return same ? as('data', one.source.id, between(same.data as Json, one.data as Json)) : []
   })
-  return [...as('amount', null, amounts), ...as('input', null, differences(before.input, now.input)), ...data].slice(0, 100)
+  const all = [...as('amount', null, amounts), ...as('input', null, between(before.input, now.input)), ...data]
+  return { changes: all.slice(0, MOST_CHANGES_OF_ALL), hasMore: hasMore || all.length > MOST_CHANGES_OF_ALL }
 }

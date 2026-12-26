@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { calculate, moneyIn } from '../money.ts'
+import { calculate, decimalIn, moneyIn } from '../money.ts'
 
 const plain = (text: string): string => text.replace(/\s/g, ' ')
 
@@ -32,4 +32,10 @@ test('sums and differences are exact', () => {
   expect(calculate('999999999999999999.999999', '+', '0.000001')).toBe('1000000000000000000.000000')
   expect(calculate('0', '+', '0')).toBe('0')
   for (const bad of ['', '1,5', '1e3', 'x', '.5']) expect([bad, calculate(bad, '+', '1')]).toEqual([bad, null])
+})
+
+test('a decimal without a currency has the comma of the language, each of its zeros, and nothing between the thousands', () => {
+  expect(['1.250', '1250', '-0.50', '1234567.8'].map((value) => decimalIn('de', value))).toEqual(['1,250', '1250', '-0,50', '1234567,8'])
+  expect(['1.250', '1250', '-0.50', '1234567.8'].map((value) => decimalIn('en', value))).toEqual(['1.250', '1250', '-0.50', '1234567.8'])
+  for (const text of ['', '1.2.3', 'v1.5', '1,5', '1e5']) expect(decimalIn('de', text)).toBe(text)
 })

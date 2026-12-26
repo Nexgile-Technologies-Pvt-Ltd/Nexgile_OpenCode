@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'bun:test'
 import { byQuestion, type Seen } from '../earlier.ts'
+import { NO_FIELDS } from '../rows.ts'
 
 const seen = (receipt: string, data: unknown, newest: string | null = null, values: Seen['values'] = 'shown'): Seen =>
-  ({ receipt, source: { kind: 'read', id: 'get-invoice' }, at: '2026-12-25T10:00:00.000Z', forPerson: null, values, question: {}, data, newest, titles: {} })
+  ({ receipt, source: { kind: 'read', id: 'get-invoice' }, at: '2026-12-25T10:00:00.000Z', forPerson: null, values, question: {}, data, newest, questionFields: NO_FIELDS, fields: NO_FIELDS })
 const short = (all: Seen[]) => byQuestion(all).map(({ seen: { receipt }, before }) => [receipt, ...before.map(({ seen: one, is }) => `${one.receipt} ${is}`)])
 
 describe('the answers to the same question', () => {

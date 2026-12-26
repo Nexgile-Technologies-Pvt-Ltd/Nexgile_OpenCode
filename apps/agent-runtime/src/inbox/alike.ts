@@ -1,9 +1,11 @@
 /** Equal small approvals that a person can decide at once, because the package says so (`approval.together`). */
-import type { ApprovalRequest } from '@nexgile/agent-runtime/contracts'
+import type { ApprovalRequest, JsonObject } from '@nexgile/agent-runtime/contracts'
 import { listApprovalsAlike, listDecisions, listRuns, type ApprovalRow, type PersonInArea } from '@nexgile/agent-runtime/store'
 import { z } from 'zod'
 import { Id, RunNames, runNames, Time } from '../http/fields.ts'
 import type { Runtime } from '../runtime.ts'
+import { packageOf } from '../runs/packages.ts'
+import { Fields, fieldsOf, inOrder } from './fields.ts'
 import { mayDecideNow } from './sight.ts'
 
 export const AlikeLine = z.object({
@@ -11,6 +13,7 @@ export const AlikeLine = z.object({
   title: z.string(),
   amount: z.object({ value: z.string(), currency: z.string() }).nullable(),
   input: z.record(z.string(), z.unknown()),
+  inputFields: Fields,
   until: Time,
   run: Id,
   ...RunNames,
@@ -38,8 +41,16 @@ export async function alikeOf(runtime: Runtime, area: string, person: PersonInAr
   const first = all.find(({ row }) => row.id === approvalId)
   if (!first?.request.together) return { reason: null, approvals: [] }
   const alike = all.filter(({ row, request }) => row !== first.row && Boolean(request.together) && request.actionId === first.request.actionId && row.amount?.currency === first.row.amount?.currency)
+  const shown = [first, ...alike].slice(0, most)
+  // each as its own release has it: a new one can wait beside one of the release before
+  const digests = [...new Set(shown.map(({ request }) => request.scope.releaseDigest))]
+  const packages = new Map(await Promise.all(digests.map(async (digest) => [digest, await packageOf(runtime, area, digest)] as const)))
+  const schemaOf = ({ scope, actionId }: ApprovalRequest) => {
+    const actions = packages.get(scope.releaseDigest)?.actions ?? {}
+    return Object.hasOwn(actions, actionId) ? actions[actionId]!.input : undefined
+  }
   return {
     reason: first.request.together,
-    approvals: [first, ...alike].slice(0, most).map(({ row, request }) => ({ id: row.id, title: row.title, amount: row.amount, input: request.input, until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, run: row.runId, ...runNames(runs.get(row.runId)) })),
+    approvals: shown.map(({ row, request }) => ({ id: row.id, title: row.title, amount: row.amount, input: inOrder(schemaOf(request), request.input) as JsonObject, inputFields: fieldsOf(schemaOf(request)), until: row.standInAskedAt === null ? row.deadlineAt : row.endsAt, run: row.runId, ...runNames(runs.get(row.runId)) })),
   }
 }

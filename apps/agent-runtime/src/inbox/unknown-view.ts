@@ -12,6 +12,7 @@ import { PackageNames } from '../runs/package-names.ts'
 import { looksAs, type Reader } from '../runs/others-data.ts'
 import { namesOfRun, packageOf } from '../runs/packages.ts'
 import type { Runtime } from '../runtime.ts'
+import { Fields, fieldsOf, inOrder } from './fields.ts'
 import { RunOf, runOf } from './run-of.ts'
 
 const ContradictionKind = z.enum(['happened_after_all', 'did_not_happen', 'more_than_once'])
@@ -37,6 +38,7 @@ export const UnknownView = z.object({
   values: z.enum(['shown', 'deleted']),
   /** What was sent, and the fields that make it one and the same work. */
   input: z.record(z.string(), z.unknown()),
+  inputFields: Fields,
   key: z.array(z.string()),
   /** The number that the system got with the call: it may show it. Null: it is not sure that it got one. */
   sentKey: z.string().nullable(),
@@ -108,12 +110,14 @@ export async function unknownView(runtime: Runtime, area: string, id: string, { 
   // the sentence of a person stands in `answered`
   const problem = sayer ? null : attempt.problem
   const forPerson = typeof attempt.note?.forPerson === 'string' ? attempt.note.forPerson : null
-  const asPerson = forPerson !== null && looksAs(await packageOf(runtime, area, found.release), attempt.actionId) !== 'itself' ? forPerson : null
+  const pack = await packageOf(runtime, area, found.release)
+  const schema = pack && Object.hasOwn(pack.actions, attempt.actionId) ? pack.actions[attempt.actionId]!.input : undefined
+  const asPerson = forPerson !== null && looksAs(pack, attempt.actionId) !== 'itself' ? forPerson : null
   const isHidden = !reader.isAuditor && asPerson !== null && asPerson !== reader.person && problem !== null && mayQuoteSystem(problem)
   const { people } = await store.inArea(area, (tx) => namesOfIds(tx, { people: [...new Set([...looks.map(({ person }) => person), ...[sayer, asPerson].flatMap((one) => one ?? [])])] }), 'inbox.unknown')
   const isNoted = attempt.notedBy !== null
   return {
-    id, state: attempt.state, action: attempt.actionId, values: found.valuesDeleted ? 'deleted' : 'shown', input: attempt.input satisfies JsonObject, key: attempt.key,
+    id, state: attempt.state, action: attempt.actionId, values: found.valuesDeleted ? 'deleted' : 'shown', input: inOrder(schema, attempt.input) as JsonObject, inputFields: fieldsOf(schema), key: attempt.key,
     sentKey: attempt.keyIsSent ? attempt.sentKey : null, sentAt: attempt.sentAt, sent: attempt.sent,
     system: {
       code: problem?.code ?? '', message: isHidden ? '' : (problem?.message ?? ''), at: attempt.lookedAt, nextAt: attempt.lookAt, saidDone: attempt.isAnswered,

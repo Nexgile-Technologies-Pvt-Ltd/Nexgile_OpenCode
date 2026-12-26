@@ -65,7 +65,9 @@ export function fieldsOf(form: Record<string, unknown>, details: Readonly<Record
 }
 
 /** `1.250` is a thousand to one person and one to another. Nobody may guess which. */
-const isUnclear = (text: string): boolean => /^-?[1-9]\d{0,2}[.,]\d{3}$/.test(text)
+export const isUnclear = (text: string): boolean => /^-?[1-9]\d{0,2}[.,]\d{3}$/.test(text)
+/** What somebody wrote as a decimal, with a point. What cannot be read as one stays as it is. */
+export const decimalOf = (text: string): string => (/^-?\d+,\d+$/.test(text) ? text.replace(',', '.') : text)
 
 /**
  * What the Runtime gets. An empty field is left out: the Runtime says when it is needed. What cannot be read as the kind of its field goes
@@ -97,7 +99,7 @@ function valueOf(kind: FieldKind, text: string): unknown {
     case 'integer':
       return /^[+-]?\d{1,15}$/.test(text) ? Number(text) : text
     case 'decimal':
-      return /^-?\d+,\d+$/.test(text) ? text.replace(',', '.') : text
+      return decimalOf(text)
     case 'date-time': {
       // the field of the browser has the time of the person, without a zone
       const at = new Date(text)

@@ -37,7 +37,7 @@ test('from the sentence about the action to the end: what was done, what takes i
   await expect(page).toHaveURL(actionAt(bench, refund))
   await expect(h1(page)).toHaveText('Take back: Book a refund')
   await expect(standing(page)).toHaveText('It can be taken back. Nobody has done so yet.')
-  await expect(main(page).getByRole('figure', { name: 'Values for “Book a refund”' })).toContainText(/amount\s*40\.00.*reason\s*late.*invoiceId\s*inv-/s)
+  await expect(main(page).getByRole('figure', { name: 'Values for “Book a refund”' })).toContainText(/invoiceId\s*inv-.*amount\s*EUR\s40\.00.*reason\s*late/s)
   await expect(main(page).getByRole('figure', { name: 'What the system answered' })).toContainText(/id\s*re/s)
   await expect(main(page).getByRole('figure', { name: 'Values for “Cancel a refund”' })).toContainText(refund.invoice)
   await expectAccessible(page)

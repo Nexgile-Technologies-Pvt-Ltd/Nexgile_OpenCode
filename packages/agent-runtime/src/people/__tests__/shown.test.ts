@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { ApprovalRequest } from '../../contracts/index.ts'
+import type { ApprovalRequest, Json } from '../../contracts/index.ts'
 import { shownText } from '../shown.ts'
 
 const request: ApprovalRequest = {
@@ -83,4 +83,42 @@ test('what was asked back and answered belongs to it', () => {
   expect(text).not.toContain('Amount: 8')
   expect(text).toContain('Own requests may be approved: One person runs this shop')
   expect(text).toEndWith('Asked back by Kim: Is this the "blue" one?\n  Ada: Yes\nAsked back by Kim: And the receipt?\n  No answer yet.')
+})
+
+test('nothing, an empty text, a space at the end and the word "null" are not one line', () => {
+  const noteOf = (note: Json): string => shownText({ ...request, input: { note } }).split('\n').find((l) => l.startsWith('  note: '))!.slice(8)
+  expect([null, 'null', '"null"', '', '""', 'x', 'x ', ' x', '"x "', 'x\n', [], [''], '[]', '{"a":1}'].map((note) => noteOf(note as Json))).toEqual(['null', '"null"', '""null""', '""', '""""', 'x', '"x "', '" x"', '""x ""', '"x\\n"', '[]', '[""]', '"[]"', '"{"a":1}"'])
+  expect(noteOf('Is this the "blue" one?')).toBe('Is this the "blue" one?')
+})
+
+test('letters that look like Latin ones are named on a line of their own', () => {
+  expect(shownText({ ...request, input: { to: 'p\u0430ypal.com', deep: [{ to: '\u0391CME' }], from: '\u041c\u043e\u0441\u043a\u0432\u0430' } }).split('\n').slice(6, 11)).toEqual([
+    '  to: p\u0430ypal.com',
+    '    Letters of another alphabet that look like Latin ones: U+0430',
+    '  deep: [{"to":"\u0391CME"}]',
+    '    Letters of another alphabet that look like Latin ones: U+0391',
+    '  from: \u041c\u043e\u0441\u043a\u0432\u0430',
+  ])
+})
+
+test('two different requests never have the same text, for thousands of made-up ones', () => {
+  let state = 1
+  const any = (below: number): number => ((state = (Math.imul(state, 1103515245) + 12345) & 0x7fffffff) >>> 8) % below
+  const pieces = ['a', '\u0430', 'null', '"', '\\', 'n', '\n', '\t', ' ', '\u00a0', '\u200b', '\\u{200b}', '\u3164', '\ufe0f', '\u200d', '\u2028', '[]', '{"', '":', ',', '1', '\n  to: ']
+  const text = (): string => Array.from({ length: any(4) }, () => pieces[any(pieces.length)]).join('')
+  const value = (): Json => [() => text(), () => text(), () => null, () => Array.from({ length: any(3) }, text), () => ({ x: text() }), () => ({})][any(6)]!()
+  const input = (): Record<string, Json> => (any(4) === 0 ? { to: value() } : { to: value(), note: value() })
+  // as a person reads it, who does not see a sign without a picture, or a space at the end of a line
+  const read = (one: Record<string, Json>): string =>
+    shownText({ ...request, input: one }).replace(/(?!\n)[\p{Cc}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}\u2800]/gu, '').replaceAll('\u0430', 'a').split('\n').map((l) => l.trimEnd()).join('\n')
+  const seen = new Map<string, string>()
+  for (let count = 0; count < 20_000; count++) {
+    const one = input()
+    const whole = JSON.stringify(one)
+    // the text says that there are such letters, and not which of the letters they are
+    const [page, is] = [read(one), whole.includes('\u0430') ? `${whole.replaceAll('\u0430', 'a')} with U+0430` : whole]
+    if (seen.has(page) && seen.get(page) !== is) throw new Error(`${seen.get(page)} and ${is} are one text:\n${page}`)
+    seen.set(page, is)
+  }
+  expect(seen.size).toBeGreaterThan(5000)
 })

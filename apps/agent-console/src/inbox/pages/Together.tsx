@@ -2,7 +2,7 @@
  * Several equal small ones at once, only where the package allows it. Each stands in the list with its amount and what is different, and a
  * person ticks each one that they mean: there is no "all of them".
  */
-import { useEffect, useId, useState } from 'react'
+import { Fragment, useEffect, useId, useState } from 'react'
 import { ApiError, type Answer, type Client } from '../../api/client.ts'
 import { nameOfRun } from '../../runs/name.ts'
 import type { Times } from '../../runs/times.ts'
@@ -12,10 +12,11 @@ import { Button } from '../../ui/Button.tsx'
 import { Notice } from '../../ui/Notice.tsx'
 import { visible } from '../../ui/outside.ts'
 import { calculate, moneyIn } from '../money.ts'
-import { nameOf, rowsOf } from '../rows.ts'
+import { rowsOf, type Row } from '../rows.ts'
 import { isBlocked, useSend } from '../use-send.ts'
 import { deedOf, problemText, type Approval } from '../words.ts'
 import { SendingNotice, type InboxPlace } from './parts.tsx'
+import { One, Values } from './Values.tsx'
 
 type Line = Answer<'approvals.alike'>['approvals'][number]
 type Result = Omit<Answer<'approvals.decide_together'>['results'][number], 'outcome'> & {
@@ -36,7 +37,7 @@ export function Together({ place, view, reason, isOpen, times }: { place: InboxP
   const [sent, setSent] = useState<ReadonlyMap<string, string> | null>(null)
   const heading = useId()
   const lines = isOpen ? (known.data?.approvals ?? []) : []
-  const names = differentIn(lines)
+  const different = differentIn(lines)
   // one that is not in the list any more is not sent, whatever was ticked
   const chosen = lines.filter(({ id }) => ticked.has(id))
   const sum = chosen.reduce<string | null>((all, { amount }) => (all === null || amount === null ? null : calculate(all, '+', amount.value)), '0')
@@ -103,10 +104,16 @@ export function Together({ place, view, reason, isOpen, times }: { place: InboxP
                 <span className="block font-medium break-words">
                   {deedOf(texts, line)} · <bdi>{visible(nameOfRun(line))}</bdi>
                 </span>
-                <span className="block break-words text-secondary">{names.map((name) => `${visible(nameOf([name], view.inputTitles))}: ${shortValue(line.input[name])}`).join(' · ')}</span>
+                <Differences rows={different.get(line.id) ?? []} times={times} />
                 <span className="block text-secondary">{t('inbox.together.until', { at: times.moment(line.until) })}</span>
               </span>
             </label>
+            <details className="ms-7 text-label">
+              <summary className="min-h-6 cursor-pointer text-secondary pointer-coarse:min-h-11">
+                {t('inbox.together.all')} <span className="sr-only">{visible(nameOfRun(line))}</span>
+              </summary>
+              <Values value={line.input} fields={line.inputFields} times={times} />
+            </details>
           </li>
         ))}
       </ul>
@@ -148,14 +155,37 @@ async function becameOf(client: Client, area: string, id: string): Promise<Resul
   }
 }
 
-const MOST_NAMES = 6
-/** The fields in which the lines are not the same: by them a person tells one from the other. */
-function differentIn(lines: readonly Line[]): string[] {
-  const [first, ...others] = lines
-  return first ? Object.keys(first.input).filter((name) => others.some(({ input }) => JSON.stringify(input[name]) !== JSON.stringify(first.input[name]))).slice(0, MOST_NAMES) : []
+/** So many differences stand in one line, and so many characters of each. */
+const MOST_DIFFERENT = 6
+const MOST_SIGNS = 120
+
+function Differences({ rows, times }: { rows: readonly Row[]; times: Times }) {
+  const { t } = useTexts()
+  const shown = rows.slice(0, MOST_DIFFERENT)
+  const isCut = shown.some(({ value }) => typeof value === 'string' && value.length > MOST_SIGNS)
+  return (
+    <>
+      <span className="block break-words text-secondary">
+        {shown.map((row, index) => (
+          <Fragment key={row.name}>
+            {index > 0 && ' · '}
+            <bdi>{visible(row.name)}</bdi>: <One row={row} times={times} most={MOST_SIGNS} />
+          </Fragment>
+        ))}
+      </span>
+      {(rows.length > shown.length || isCut) && (
+        <span className="block font-medium">
+          {[rows.length > shown.length && t('inbox.together.more', { count: rows.length - shown.length }), isCut && t('inbox.together.cut')].filter(Boolean).join(' ')}
+        </span>
+      )}
+    </>
+  )
 }
 
-function shortValue(value: unknown): string {
-  const text = rowsOf(value).rows.map((row) => String(row.value ?? '')).join(', ')
-  return visible(text.length > 120 ? `${text.slice(0, 120)}…` : text)
+/** Of each one, the values that are not the same in all of them: by them a person tells one from the other. */
+function differentIn(lines: readonly Line[]): Map<string, Row[]> {
+  const all = lines.map(({ id, input, inputFields }) => ({ id, rows: new Map(rowsOf(input, inputFields).rows.map((row) => [row.name, row])) }))
+  const names = new Set(all.flatMap(({ rows }) => [...rows.keys()]))
+  const different = [...names].filter((name) => new Set(all.map(({ rows }) => JSON.stringify(rows.get(name)))).size > 1)
+  return new Map(all.map(({ id, rows }) => [id, different.flatMap((name) => rows.get(name) ?? [])]))
 }
