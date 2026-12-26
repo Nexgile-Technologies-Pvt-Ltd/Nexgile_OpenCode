@@ -171,7 +171,7 @@ export const DocumentLink = z.strictObject({
    */
   url: z.string().max(4096).regex(/^https?:\/\//).optional(),
   /** The document a `document` link opens: a spec's (`specSlug`), or one of the project's own (`name`). */
-  document: z.strictObject({ kind: SpecDocumentKindSchema, name: z.string().max(64).nullable(), specSlug: z.string().max(64).nullable() }).optional(),
+  document: z.strictObject({ kind: SpecDocumentKindSchema, name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(), specSlug: z.string().max(64).nullable() }).optional(),
 })
 export type DocumentLink = z.infer<typeof DocumentLink>
 
@@ -322,7 +322,7 @@ export const Backlink = z.strictObject({
   kind: SpecDocumentKindSchema,
   title: z.string().max(200),
   /** A project document's name; null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   specId: Id.nullable(),
   specSlug: z.string().max(64).nullable(),
   specTitle: z.string().max(200).nullable(),
@@ -866,7 +866,7 @@ export const DesignComponentEntry = z.strictObject({
   kind: DesignBlockKindSchema,
   documentId: Id,
   documentKind: SpecDocumentKindSchema,
-  documentName: z.string().max(64).nullable(),
+  documentName: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   documentTitle: z.string().max(200),
   specSlug: z.string().max(64).nullable(),
   specTitle: z.string().max(200).nullable(),

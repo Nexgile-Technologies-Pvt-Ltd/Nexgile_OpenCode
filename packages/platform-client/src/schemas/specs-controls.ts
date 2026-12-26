@@ -29,7 +29,7 @@
 import { z } from 'zod'
 import { defineRoute } from '../define.ts'
 import { ExternalLinkTitle, ExternalUrl, Id, Timestamp } from './common.ts'
-import { SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema } from './specs.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema } from './specs.ts'
 import { AttachmentSummary } from './specs-attachments.ts'
 import { CONTROL_STATES, CreateDemandListBody, Demand, DEMAND_LIMITS, DemandList } from './specs-demands.ts'
 
@@ -92,7 +92,7 @@ export const ControlProof = z.strictObject({
   title: z.string().max(L.proofTitleChars),
   url: z.string().max(2_048).nullable(),
   /** Null while the document is deleted, too. */
-  document: z.strictObject({ id: Id, kind: SpecDocumentKindSchema, title: z.string().max(200), specSlug: z.string().max(80).nullable(), name: z.string().max(80).nullable() }).nullable(),
+  document: z.strictObject({ id: Id, kind: SpecDocumentKindSchema, title: z.string().max(200), specSlug: z.string().max(80).nullable(), name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable() }).nullable(),
   /** Null until the file is uploaded and checked. */
   file: AttachmentSummary.nullable(),
   /** The last day it is good, in UTC. */

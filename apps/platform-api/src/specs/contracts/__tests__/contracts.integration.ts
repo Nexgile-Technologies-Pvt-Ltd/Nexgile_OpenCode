@@ -452,6 +452,11 @@ describe('comparing', () => {
     const heldText = `/spec-releases/${june.id}/documents/${shared.id}`
     const read = await x.call(viewer, 'GET', heldText)
     expect(read.body).toMatchObject({ kind: 'contract', name: 'shapes.yaml', path: `.nexgile/specs/${slug}/api/shapes.yaml`, markdown: shapes('amount: { type: integer }, currency: { type: string }') })
+    // a contract with the longest name as well, in the list and by itself
+    const contents = await x.call(viewer, 'GET', `/spec-releases/${june.id}/contents`)
+    expect({ status: contents.status, names: contents.body.documents?.filter((d: { kind: string }) => d.kind === 'contract').map((d: { name: string }) => d.name).sort() }).toEqual({ status: 200, names: [long, 'shapes.yaml'] })
+    const readLong = await x.call(viewer, 'GET', `/spec-releases/${june.id}/documents/${made.id}`)
+    expect([readLong.status, readLong.body.name]).toEqual([200, long])
     const beside = (await x.call(viewer, 'GET', `/spec-releases/${june.id}/compare?to=current`)).body
     expect(beside.documents.find((d: { documentId: string }) => d.documentId === shared.id)).toMatchObject({ change: 'changed', kind: 'contract', title: 'forms.yaml', fromTitle: 'shapes.yaml', text: true })
     expect((await x.call(viewer, 'GET', `/spec-releases/${june.id}/compare/${shared.id}?to=current`)).body.stats).toMatchObject({ changedLines: 1, addedLines: 0, removedLines: 0 })

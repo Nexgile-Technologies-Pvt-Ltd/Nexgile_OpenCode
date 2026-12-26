@@ -39,7 +39,7 @@ import { StandingInFor } from './specs-approvals.ts'
 import { RequirementDecision, SCOPE_LIMITS } from './specs-scope.ts'
 import { ApprovalSignature } from './specs-signature-parts.ts'
 import { VersionCompare } from './specs-versions.ts'
-import { SPECS_ROLES, SpecDocumentKindSchema } from './specs.ts'
+import { SPEC_DOCUMENT_NAME_CHARS, SPECS_ROLES, SpecDocumentKindSchema } from './specs.ts'
 import { AcceptRestrictedQuery } from './specs-restricted.ts'
 
 export const RELEASE_LIMITS = {
@@ -308,7 +308,7 @@ export const ReleaseDocument = z.strictObject({
   documentId: Id,
   kind: SpecDocumentKindSchema,
   /** A project document's name; null for a spec's document. */
-  name: z.string().max(64).nullable(),
+  name: z.string().max(SPEC_DOCUMENT_NAME_CHARS).nullable(),
   title: Title,
   /** The spec it belonged to; null for a document of the project itself. */
   spec: z.strictObject({ id: Id, slug: z.string().max(64), title: Title, type: z.enum(['feature', 'bugfix']) }).nullable(),

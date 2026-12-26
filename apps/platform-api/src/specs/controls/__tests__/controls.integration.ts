@@ -449,6 +449,16 @@ describe('a proof a person adds', () => {
     expect(await control(at, ids[1]!)).toMatchObject({ state: 'covered_proved', proofs: [{ isThere: true }] })
   })
 
+  test('may be an API contract with the longest name it can have', async () => {
+    const projectId = await aProject()
+    const [spec, { at, ids }] = [await aSpec(projectId), await aList(projectId)]
+    const long = `${'n'.repeat(94)}.yaml`
+    const contract = await w.call(P.editor, 'POST', `${org()}/specs/${spec.specId}/contracts`, { name: long, text: 'openapi: 3.1.0\ninfo: { title: Orders, version: "1" }\npaths: {}\n' })
+    expect({ status: contract.status, error: contract.status === 201 ? null : contract.body }).toEqual({ status: 201, error: null })
+    const made = await prove(at, ids[0]!, { kind: 'document', url: undefined, documentId: contract.body.id })
+    expect({ status: made.status, names: made.body.control?.proofs.map((p: { document: { name: string | null } }) => p.document.name) }).toEqual({ status: 201, names: [long] })
+  })
+
   test('is a file with the rights of the project, and counts once it is checked', async () => {
     const projectId = await aProject()
     const { at, ids } = await aList(projectId)
