@@ -18,6 +18,7 @@ import {
   type Actor, type DurableContext, type Json, type JsonObject, NothingHappened, NotNow, type Problem, type SeenBy, StepFailed, type StepOptions, type StopQuestion,
 } from '../contracts/index.ts'
 import { besideTheStep } from '../engine/step-at-work.ts'
+import { isKeyAway } from '../keys/not-here.ts'
 import { isDown } from '../store/index.ts'
 import { untilContinued } from '../stops/index.ts'
 import { type CheckedWorkflow, hasStop, type Part } from './checked.ts'
@@ -412,7 +413,7 @@ export class WorkflowRun {
           if (error instanceof StepProblem && !(error.again && ++failures < attempts)) throw error
           if (NotNow.is(error)) throw error
           const message = error instanceof Error ? error.message : String(error)
-          throw isDown(error) ? new NotNow(message) : new NothingHappened(message)
+          throw isDown(error) || isKeyAway(error) ? new NotNow(message) : new NothingHappened(message)
         }
       },
       { timeoutMs, attempts: attempts + SPARE_ATTEMPTS, backoffMs: waitMs, retryOn: 'before_effect' },

@@ -3,11 +3,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import type { ActionRequest, ActionResult, RunEvent, RunScope } from '../../contracts/index.ts'
 import { DEFAULT_CONTENT_POLICY } from '../../content-checks/index.ts'
 import { InboxClockwork } from '../../people/index.ts'
+import { KeyNotHere } from '../../record/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
 import { StoreError } from '../../store/index.ts'
 import { gate, rejection, until } from '../../testing/index.ts'
 import { refundsPackage } from './package.ts'
 import { book, codeOf, type GatewayWorld, gatewayWorld, STOP } from './world.ts'
+
+const KEYS = { current: 'k2', keys: new Map([['k2', new Uint8Array(32)]]) }
 
 let w: GatewayWorld
 let scope: RunScope
@@ -80,16 +83,22 @@ describe('when something cannot be asked, nothing is allowed', () => {
     try {
       for (const [why, isAway] of [
         [new StoreError('unreachable', 'gone'), true], [new StoreError('busy', 'gone'), true], [new StoreError('full', 'gone'), true], [new SecretUnreadable('away', 'gone'), true],
+        [new KeyNotHere(KEYS, 'k1', 'gone'), true], [new SecretUnreadable('away', 'gone', 'k1'), true], [new KeyNotHere({ ...KEYS, lost: ['k1'] }, 'k1', 'gone'), undefined],
         [new StoreError('too_slow', 'gone'), undefined], [new StoreError('value_lost', 'gone'), undefined], [new SecretUnreadable('not_there', 'gone'), undefined], [new TypeError('gone'), undefined],
       ] as const) {
         w.whyBroken = () => why
         w.broken.add('observations')
         const read: ActionRequest = { ...book(scope), tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-seen' } }
         w.finance.invoices.set('inv-seen', { invoiceId: 'inv-seen', amount: '1.00' })
-        expect([why.message, await act(read)]).toEqual(['gone', { kind: 'refused', code: 'unavailable', message: expect.any(String), ...(isAway && { isAway }) }])
+        expect([why.message, await act(read)]).toEqual([expect.stringMatching(/^gone$|"k1".*gone$/), { kind: 'refused', code: 'unavailable', message: expect.any(String), ...(isAway && { isAway }) }])
         w.broken.clear()
         expect((await act(read)).kind).toBe('done')
       }
+      // a key that nobody has any more has a name, for whoever asks why nothing goes on
+      w.whyBroken = () => new KeyNotHere({ ...KEYS, lost: ['k1'] }, 'k1', 'gone')
+      w.broken.add('observations')
+      expect(await act({ ...book(scope), tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-seen' } })).toMatchObject({ code: 'unavailable', message: 'Nobody has the key "k1" of the Runtime any more that opens the data of this case, so nothing was done.' })
+      w.broken.clear()
       // the log has the reason of the object store, and of the database only that it is away
       const problem = async (why: StoreError) => {
         w.whyBroken = () => why

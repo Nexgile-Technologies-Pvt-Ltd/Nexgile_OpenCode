@@ -166,8 +166,9 @@ const LONGEST_PAUSE_S = 60
 /**
  * Asks. The same question that is open or went well stays as it is, and so does the one of an action however it ended: its id comes back.
  * Without `call`, the run only says that it needs such a worker. What this step asked in vain before gives it its place in the queue.
+ * `inputKey`: with what the input of one that stays is encrypted, while no worker has it.
  */
-export async function askWorkers(tx: AreaTx, asked: NewCall, call: { repeatKey: string; timeoutMs: number; beginBy: Date | null } | null): Promise<{ id: string; isNew: boolean }> {
+export async function askWorkers(tx: AreaTx, asked: NewCall, call: { repeatKey: string; timeoutMs: number; beginBy: Date | null } | null): Promise<{ id: string; isNew: boolean; inputKey: string | null }> {
   const sql = sqlOf(tx)
   for (;;) {
     const made = await sql`
@@ -183,15 +184,20 @@ export async function askWorkers(tx: AreaTx, asked: NewCall, call: { repeatKey: 
           and (state = 'invited' or error ->> 'code' = ${NO_WORKER})
       ) before
       on conflict do nothing returning id`
-    if (made.length > 0) return { id: asked.id, isNew: true }
+    if (made.length > 0) return { id: asked.id, isNew: true, inputKey: null }
     const there = one(
-      await sql<{ id: string }>`
-        select id from worker_calls where area_id = ${tx.area} and run_id = ${asked.runId} and question = ${asked.question}
+      await sql<{ id: string; inputKey: string | null }>`
+        select id, case when state in ('wanted', 'waiting') then input_key end as "inputKey" from worker_calls where area_id = ${tx.area} and run_id = ${asked.runId} and question = ${asked.question}
           and (state in ('wanted', 'waiting', 'given', 'begun', 'done') or (kind = 'action' and state in ('failed', 'unknown', 'canceled')))`,
     )
     // else it ended between the two questions
-    if (there) return { id: there.id, isNew: false }
+    if (there) return { ...there, isNew: false }
   }
+}
+
+/** The same input, encrypted with another key, as long as no worker has it. */
+export async function putInputOfCall(tx: AreaTx, id: string, input: Sealed): Promise<void> {
+  await sqlOf(tx)`update worker_calls set input = ${input.ciphertext}, input_key = ${input.keyId} where area_id = ${tx.area} and id = ${id} and state in ('wanted', 'waiting')`
 }
 
 export interface CallEnd {

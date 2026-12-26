@@ -4,6 +4,7 @@ import { DBOS, DBOSWorkflowConflictError } from '@dbos-inc/dbos-sdk'
 import { requireOwnerXid } from '@dbos-inc/dbos-sdk/internal/context'
 import { pause } from '../clock/index.ts'
 import { notJson, NothingHappened, NotNow, notNowPauseMs, RunCanceled, StepFailed, type DurableContext, type Json, type StepFailure, type StepOptions, type StepWork } from '../contracts/index.ts'
+import { isKeyAway } from '../keys/not-here.ts'
 import { isDown } from '../store/index.ts'
 import type { AtWork } from './at-work.ts'
 import type { History, Kept } from './history.ts'
@@ -436,7 +437,7 @@ export class Execution implements DurableContext {
           return problem === null ? { ok: true, value } : { ok: false, code: 'not_json', message: `Its result cannot be kept: ${problem}`, nothingHappened: false }
         },
         // an error of the store proves nothing by itself: work that may have changed something throws `NotNow` when it knows
-        (err: unknown): Tried => ({ ok: false, code: 'error', message: errorText(err), nothingHappened: NothingHappened.is(err) || NotNow.is(err), isAway: NotNow.is(err) || isDown(err) }),
+        (err: unknown): Tried => ({ ok: false, code: 'error', message: errorText(err), nothingHappened: NothingHappened.is(err) || NotNow.is(err), isAway: NotNow.is(err) || isDown(err) || isKeyAway(err) }),
       )
     const first = await Promise.race([working, over])
     clearTimeout(timer)

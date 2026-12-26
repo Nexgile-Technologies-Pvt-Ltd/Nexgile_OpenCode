@@ -37,6 +37,7 @@ import { approvalDigest, OPERATOR_ROLE } from '../people/index.ts'
 import { SecretUnreadable } from '../secrets/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { HELD_BACK } from '../workers/index.ts'
+import { isKeyAway, keyNotHere } from '../keys/not-here.ts'
 import { isDown, NO_WORKER } from '../store/index.ts'
 import { plainAmounts } from './amounts.ts'
 import { type AttemptNote, askedEvent, askedKey, BY_GATEWAY, BY_STOP, endKey, endOf, mayQuoteSystem, MOST_CHANGES, saidBy, stepOf } from './events.ts'
@@ -1076,8 +1077,9 @@ export class Gateway implements ActionGateway {
 
   private unavailable(tool: string | null, err: unknown): Refused {
     this.parts.log.warn('gateway_check_failed', { tool, problem: errorName(err) })
-    const [message, details] = ['A check could not be made, so nothing was done now. Try it again later.', { problem: errorName(err) }]
-    return isDown(err) || (err instanceof SecretUnreadable && err.code === 'away') ? new RefusedForNow(message, details) : new Refused('unavailable', message, details)
+    const key = keyNotHere(err)
+    const [message, details] = [key?.isLost ? `Nobody has the key "${key.keyId}" of the Runtime any more that opens the data of this case, so nothing was done.` : 'A check could not be made, so nothing was done now. Try it again later.', { problem: errorName(err) }]
+    return isDown(err) || isKeyAway(err) || (err instanceof SecretUnreadable && err.code === 'away') ? new RefusedForNow(message, details) : new Refused('unavailable', message, details)
   }
 
   private async refuse(asked: Asked, refused: Refused): Promise<ActionResult & { kind: 'refused' }> {

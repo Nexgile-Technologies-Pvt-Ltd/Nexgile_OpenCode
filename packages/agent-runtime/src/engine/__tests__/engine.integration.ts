@@ -2,6 +2,7 @@
 import { SQL } from 'bun'
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { type Json, NothingHappened, NotNow, type StepOptions } from '../../contracts/index.ts'
+import { KeyNotHere } from '../../record/index.ts'
 import { FolderObjects, PROGRAM_ROLE, StoreError } from '../../store/index.ts'
 import { createTestStore } from '../../store/testing/index.ts'
 import { migrateEngine, stepAtWork, type EngineNotice, type OpenRun, type PostgresEngine } from '../index.ts'
@@ -199,7 +200,7 @@ describe('what a step needs is away', () => {
     ends = plan
     await engine.start({ runId, program: 'needs@1', input: retryOn })
   }
-  afterAll(async () => void (await Promise.all(['n-1', 'n-2', 'n-3', 'n-4'].map((runId) => engine.forget(runId)))))
+  afterAll(async () => void (await Promise.all(['n-1', 'n-2', 'n-3', 'n-4', 'n-5', 'n-6'].map((runId) => engine.forget(runId)))))
   const gone = () => new StoreError('unreachable', 'The object store cannot be reached.')
 
   test('an operator sees what it waits for. It counts neither as a failure nor as a stop of the process, also for the next worker', async () => {
@@ -219,6 +220,16 @@ describe('what a step needs is away', () => {
     expect(await rowOf('n-2')).toEqual({ attempt: 4, failures: 1, away: 2 })
     await begin('n-3', 'before_effect', [gone()])
     expect(await over('n-3')).toMatchObject({ status: 'failed', message: expect.stringContaining('cannot be reached') })
+  })
+
+  test('a key that this program lacks counts as away, because another one has it. One that nobody has any more is a failure', async () => {
+    const keys = { current: 'k2', keys: new Map([['k2', new Uint8Array(32)]]) }
+    const [away, lost] = [() => new KeyNotHere(keys, 'k1', 'x'), () => new KeyNotHere({ ...keys, lost: ['k1'] }, 'k1', 'x')]
+    await begin('n-5', 'any_error', [away(), away(), away()])
+    expect(await over('n-5')).toEqual({ status: 'done', output: 'there' })
+    expect(await rowOf('n-5')).toEqual({ attempt: 4, failures: 0, away: 3 })
+    await begin('n-6', 'any_error', [lost(), lost()])
+    expect(await over('n-6')).toMatchObject({ status: 'failed', message: expect.stringContaining('"k1"') })
   })
 
   test('one statement that takes too long is a failure: it can be too large for ever', async () => {

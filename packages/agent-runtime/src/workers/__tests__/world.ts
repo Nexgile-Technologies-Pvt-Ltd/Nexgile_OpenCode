@@ -2,13 +2,14 @@
 import { SQL } from 'bun'
 import { expect } from 'bun:test'
 import type { Json, JsonObject } from '../../contracts/index.ts'
+import type { RuntimeKeys } from '../../record/index.ts'
 import { SecretUnreadable } from '../../secrets/index.ts'
 import { addAccessKey, addRun, getRun, putConnection, revokeAccessKey, type OfferedFunction, type Store, StoreError, takeCase } from '../../store/index.ts'
 import { addTestRelease, createTestStore, type TestStore } from '../../store/testing/index.ts'
 import { type AskedCall, type CallInput, type GivenCall, type SaidEnd, WorkerExchange, type WorkerKey, type WorkerTimes } from '../index.ts'
 
 const DAY = 86_400_000
-export const KEYS = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(5)]]) }
+export const KEYS: RuntimeKeys = { current: 'test', keys: new Map([['test', new Uint8Array(32).fill(5)]]) }
 export const TAX: OfferedFunction = { name: 'computeTax', version: '1.2', kind: 'read' }
 export const BOOK: OfferedFunction = { name: 'book', version: '1', kind: 'action' }
 
@@ -59,10 +60,10 @@ export class WorkersWorld {
   }
 
   /** One program of the Runtime. */
-  exchange(times: Partial<WorkerTimes> = {}, databaseUrl = this.t.ownerUrl): WorkerExchange {
+  exchange(times: Partial<WorkerTimes> = {}, databaseUrl = this.t.ownerUrl, keys: RuntimeKeys = KEYS): WorkerExchange {
     const made = new WorkerExchange(
       {
-        store: this.store, clock: this.clock, keys: KEYS, databaseUrl,
+        store: this.store, clock: this.clock, keys, databaseUrl,
         engine: {
           signal: async ({ runId, name }) => {
             if (this.engineIsAway) throw new Error('away')

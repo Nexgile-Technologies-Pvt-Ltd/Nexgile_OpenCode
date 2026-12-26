@@ -3,6 +3,7 @@ import { mkdir, open, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import { useKeyOfPrograms } from '@nexgile/agent-runtime/keys'
 import {
   CannotDecrypt, type CaseCopy, CaseIsOpen, createRecordVerifier, deletePersonalData, exportCase, exportRecords, type ExportCount, fileNameFor, findCases, type FoundCase, type FoundPlace, type PersonText, personText, type RecordProblem,
   SIGNING_KEY_BYTES, signersOf, TextTooShort, verifyArea, verifyRecord,
@@ -279,6 +280,7 @@ function placesOf(places: readonly FoundPlace[]): string[] {
 
 async function forget(store: Store, { areas: [areaId = ''], cases, reason }: RecordCommand, settings: Settings, output: Output): Promise<number> {
   let failed = 0
+  await useKeyOfPrograms(store, settings.encryptionKeys)
   for (const caseId of new Set(cases)) {
     try {
       const runs = await deletePersonalData({ store, clock: systemClock, keys: settings.encryptionKeys }, areaId, caseId, { actor: { kind: 'system' }, reason: reason! })

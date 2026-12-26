@@ -165,7 +165,7 @@ export class PostgresEngine implements DurableEngine {
     )
     this.workers = new Workers(
       new EngineTables(this.beatPool, this.patiently),
-      { id: workerId, codeVersion: this.settings.codeVersion, programs: () => [...this.programs.keys()] },
+      { id: workerId, codeVersion: this.settings.codeVersion, keys: this.settings.keys, programs: () => [...this.programs.keys()] },
       { beatMs: this.settings.beatEveryMs, deadMs: this.settings.deadAfterMs },
       (workerId) => this.takeOver(workerId),
       () => this.beginAgain(),

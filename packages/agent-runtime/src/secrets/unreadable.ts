@@ -4,7 +4,7 @@
  * - `not_there`: nobody has stored it, or its place is empty
  * - `not_allowed`: the place is not open to the area, or the key service says no
  * - `not_usable`: what lies there is no secret that can be used
- * - `away`: the key service does not answer now. The only one that passes by itself.
+ * - `away`: the key service does not answer now, or this program lacks the key that opens it and another one has it. The only one that passes by itself.
  */
 export type UnreadableCode = 'not_there' | 'not_allowed' | 'not_usable' | 'away'
 
@@ -14,6 +14,8 @@ export class SecretUnreadable extends Error {
   constructor(
     readonly code: UnreadableCode,
     message: string,
+    /** It is encrypted with this key of the Runtime, which its settings do not have. */
+    readonly keyId?: string,
   ) {
     super(message)
   }

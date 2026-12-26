@@ -11,7 +11,7 @@ import { checkKeys } from '@nexgile/agent-runtime/keys'
 import { PageDesk, StoredPages } from '@nexgile/agent-runtime/knowledge'
 import { KeptSecrets } from '@nexgile/agent-runtime/secrets'
 import { StoredStops } from '@nexgile/agent-runtime/stops'
-import { createRecordVerifier, recordRetry, setRecordDays, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
+import { createRecordVerifier, currentSigner, recordRetry, setRecordDays, signersOf, StoredRunRecord } from '@nexgile/agent-runtime/record'
 import { holdRunThatGoesOn } from '@nexgile/agent-runtime/releases'
 import { LogSender } from '@nexgile/agent-runtime/telemetry'
 import type { ConnectorsParts } from '@nexgile/agent-runtime/connectors'
@@ -33,6 +33,7 @@ import { RouteTable, type Route } from './http/routes.ts'
 import { createInbox } from './inbox-part.ts'
 import { connectInterpreter } from './interpreter-part.ts'
 import { sayKeyProblem } from './keys-command.ts'
+import { keysPart } from './keys-part.ts'
 import { cleaning } from './cleaning.ts'
 import { alsoTo, errorWords, jsonLog, type Log } from './log.ts'
 import { createModels, openOutside, type Environment } from './models-part.ts'
@@ -119,12 +120,13 @@ export type PartsBase = Pick<Runtime, 'settings' | 'store' | 'record' | 'engine'
 
 /**
  * What works by itself, in the order in which it starts. The systems that hear of events come before anything that makes one. The releases
- * come before the engine, which lets open runs go on: by then it is known whose key is trusted no more. Before anything can act, it is known
+ * come before the engine, which lets open runs go on: by then it is known whose key is trusted no more. Right after it, a new first key of the
+ * settings begins to encrypt, if every program has it. Before anything can act, it is known
  * whether the database came back from a backup. A replay looks at no system.
  */
 export function partsOf(base: PartsBase): Part[] {
   const telemetry = telemetryPart(base)
-  return [telemetry, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), base.inbox, base.stopKeeper, base.startKeeper, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), cleaning(base)]
+  return [telemetry, base.recovery, releasesPart(base), base.actions, base.workers, base.door, enginePart(base.engine, base.clock), keysPart(base), base.inbox, base.stopKeeper, base.startKeeper, base.recordKeeper, base.tries, ...(base.studio ? [studioPart(base.studio, telemetry)] : []), ...(base.settings.development?.recording?.play ? [] : [base.watch]), cleaning(base)]
 }
 
 export interface Program {
@@ -201,7 +203,7 @@ async function openDatabase(settings: Settings, objects: ObjectStore, waitMs: nu
 
 /** Without a key that something needs, people would meet it much later: in a case that cannot be read. So the program does not start, and the one before it goes on. */
 async function checkOwnKeys({ encryptionKeys: keys }: Settings, store: Store, log: Log): Promise<void> {
-  const problems = await checkKeys({ store, keys, lost: keys.lost })
+  const problems = await checkKeys({ store, keys })
   if (problems.length > 0) throw new SettingsError(problems.map((problem) => ({ field: 'encryptionKeys', message: sayKeyProblem(problem) })))
   if (keys.lost.length > 0) log.warn('keys_lost', { keys: keys.lost.join(', '), why: 'what they have encrypted cannot be read' })
 }
@@ -272,7 +274,7 @@ export async function startProgram(settings: Settings, options: ProgramOptions =
       lookAtDatabase: (area, connection, questions, signal) => connectors.lookAtDatabase(area, connection, questions, signal),
       descriptionOf: (area, connection, signal) => connectors.descriptionOf(area, connection, signal),
     })
-    const { part: recovery, installation, recoveries } = createRecovery({ isDevelopment: settings.development !== null, store, questions, signer: signersOf(settings.encryptionKeys)[0], copies, clock, log })
+    const { part: recovery, installation, recoveries } = createRecovery({ isDevelopment: settings.development !== null, store, questions, signer: currentSigner(settings.encryptionKeys), copies, clock, log })
     const { part: actions, gateway, facts, ledger } = await createGateway({ settings, store, releases, record, approvals, content, stops, observations: new StoredObservations({ store, keys: settings.encryptionKeys }), connectors, trySystems, aroundCalls: tape?.aroundCalls ?? options.aroundCalls, personAccess: tape?.people(personAccess) ?? personAccess, operators: recoveries, log, time })
     const pages = new PageDesk({ store, clock, connectors, stops, pages: new StoredPages({ store, clock }), ownersOf: (area) => settings.areas.find(({ id }) => id === area)?.pageOwners ?? [] })
     const workflows = connectInterpreter({ settings, store, record, engine, gateway, approvals, questions, content, models, stops, releases, facts, workers, clock, ...(tape ? { around: tape } : {}) })

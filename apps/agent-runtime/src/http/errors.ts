@@ -1,4 +1,5 @@
 /** What a route answers when it cannot do what was asked: `{ "error": { "code", "message" } }`, or a page for whoever has opened the address in a browser (error-page.ts). */
+import { keyNotHere } from '@nexgile/agent-runtime/keys'
 import { StoreError } from '@nexgile/agent-runtime/store'
 
 /** The status of each code. A program reads the code; the message is for a person. */
@@ -36,5 +37,8 @@ export function httpError(err: unknown): HttpError {
     if (err.code === 'busy' || err.code === 'unreachable' || err.code === 'too_slow' || err.code === 'closed') return new HttpError('unavailable', `The Runtime cannot reach its ${err.objectStore === undefined ? 'database' : 'object store'} now. Try again in a moment.`, { headers: { 'retry-after': '5' } })
     if (err.code === 'full') return new HttpError('unavailable', 'The disk of the database or of the object store is full. Nothing was changed.')
   }
+  const key = keyNotHere(err)
+  if (key?.isLost) return new HttpError('conflict', `This is encrypted with the key "${key.keyId}" of the Runtime, and nobody has that any more. It cannot be read again.`, { reason: 'key_lost' })
+  if (key) return new HttpError('unavailable', `This is encrypted with the key "${key.keyId}", which this program of the Runtime does not have. Nothing was changed. An operator puts the key into its settings ("encryptionKeys").`, { reason: 'key_missing' })
   return new HttpError('internal', 'Something went wrong in the Runtime. The log has the details under this number.')
 }

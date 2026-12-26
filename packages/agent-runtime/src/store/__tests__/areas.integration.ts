@@ -23,8 +23,10 @@ const NO_QUERY = ['ACQUIRE_TIMEOUT_MS', 'AccessProblem', 'AzureObjects', 'EVENT_
 const OVER_ALL_AREAS: Record<string, string> = {
   putArea: 'the settings of the installation make the areas',
   listKnownKeys: 'the keys of the settings are those of all areas; names of keys and no key',
+  lockKnownKeys: 'as listKnownKeys',
   putKnownKeys: 'as listKnownKeys',
   deleteKnownKey: 'as listKnownKeys',
+  listProgramKeys: 'the names of the keys that each program has in its settings',
   countKeyUsesBesides: 'the sessions and the connection with Studio belong to no area',
   takeEncryptedSessions: 'as countKeyUsesBesides',
   putEncryptedSessions: 'as countKeyUsesBesides',
@@ -589,6 +591,7 @@ const ATTEMPTS: Record<string, { call(tx: AreaTx, ids: Ids): Promise<unknown>; a
   deleteWorkerCall: { call: (tx) => store.deleteWorkerCall(tx, 'open-call'), answer: undefined },
   listWaiting: { call: (tx) => store.listWaiting(tx, 'waiting', { connection: 'prices', functions: [TAX], now: at, after: null, limit: 10 }), answer: [] },
   inputOfCall: { call: (tx) => store.inputOfCall(tx, 'open-call'), answer: null },
+  putInputOfCall: { call: (tx) => store.putInputOfCall(tx, 'open-call', { ciphertext: new Uint8Array([9]), keyId: 'other' }), answer: undefined },
   // the ids are true, and the area is another one
   listOpenCalls: { call: (tx) => store.listOpenCalls(tx), answer: [] },
   giveCall: { call: (tx) => store.giveCall(tx, 'open-call', { ticket: 't', keyId: WORKER_KEY, worker: 'w', at }), answer: null },

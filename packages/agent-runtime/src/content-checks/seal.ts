@@ -5,7 +5,7 @@
  */
 import { createHmac, hkdfSync } from 'node:crypto'
 import { canonicalJson } from '../ledger/key.ts'
-import { CannotDecrypt, decrypt, encrypt, type RuntimeKeys } from '../record/case-keys.ts'
+import { currentFirst, decrypt, encrypt, KeyNotHere, type RuntimeKeys } from '../record/case-keys.ts'
 
 export interface Sealed {
   bytes: Uint8Array
@@ -25,20 +25,23 @@ export interface Sealer {
   digests(text: string, about: readonly string[]): string[]
 }
 
-export function createSealer({ current, keys }: RuntimeKeys): Sealer {
-  const names = [current, ...[...keys.keys()].filter((name) => name !== current)]
+export function createSealer(runtime: RuntimeKeys): Sealer {
+  const { keys } = runtime
   // a key for each use, so that nothing of one says anything about another
   const derive = (name: string, use: string) => new Uint8Array(hkdfSync('sha256', keys.get(name)!, new Uint8Array(0), `hidden values: ${use}`, 32))
-  if (!keys.has(current)) throw new TypeError('The current key of the Runtime is missing')
-  const sealing = new Map(names.map((name) => [name, derive(name, 'encrypt')]))
-  const digesting = names.map((name) => derive(name, 'digest'))
+  if (!keys.has(runtime.current)) throw new TypeError('The current key of the Runtime is missing')
+  const sealing = new Map([...keys.keys()].map((name) => [name, derive(name, 'encrypt')]))
+  const digesting = new Map([...keys.keys()].map((name) => [name, derive(name, 'digest')]))
   return {
-    seal: (text, about) => ({ bytes: encrypt(sealing.get(current)!, canonicalJson([...about]), new TextEncoder().encode(text)), keyId: current }),
+    seal(text, about) {
+      const keyId = runtime.current
+      return { bytes: encrypt(sealing.get(keyId)!, canonicalJson([...about]), new TextEncoder().encode(text)), keyId }
+    },
     open({ bytes, keyId }, about) {
       const key = sealing.get(keyId)
-      if (!key) throw new CannotDecrypt(`The settings lack the key ${JSON.stringify(keyId)}, which opens the hidden values of this case`)
+      if (!key) throw new KeyNotHere(runtime, keyId, 'the hidden values of this case')
       return new TextDecoder().decode(decrypt(key, canonicalJson([...about]), bytes))
     },
-    digests: (text, about) => digesting.map((key) => createHmac('sha256', key).update(canonicalJson([...about, text])).digest('hex')),
+    digests: (text, about) => currentFirst(runtime).map((name) => createHmac('sha256', digesting.get(name)!).update(canonicalJson([...about, text])).digest('hex')),
   }
 }

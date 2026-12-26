@@ -26,6 +26,8 @@ export interface EngineSettings {
   workerId?: string
   /** The version of the program, shown to the operator. */
   codeVersion?: string
+  /** The names of the keys that this program can open. A new key encrypts nothing before every worker has it (`../keys/first.ts`). */
+  keys?: readonly string[]
   poolSize?: number
   clock?: Clock
   /** Where values lie that are too large for the engine's tables. */
@@ -65,6 +67,7 @@ export function completeSettings(settings: EngineSettings): CompleteSettings {
     role: settings.role ?? PROGRAM_ROLE,
     workerId: settings.workerId ?? `${hostname()}-${process.pid}-${randomBytes(4).toString('hex')}`,
     codeVersion: settings.codeVersion ?? 'unknown',
+    keys: settings.keys ?? [],
     poolSize: settings.poolSize ?? 10,
     clock: settings.clock ?? systemClock,
     objects: settings.objects,

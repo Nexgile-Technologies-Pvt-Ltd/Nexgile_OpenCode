@@ -15,16 +15,34 @@ const TAG_BYTES = 16
 /** The first byte of what is encrypted: AES-256-GCM with the nonce in front and the tag behind. */
 const FORM = 1
 
-/** The keys of the Runtime by name. New keys of cases are encrypted with `current`; the others only open old ones. */
+/** The keys of the Runtime by name, in the order of the settings. */
 export interface RuntimeKeys {
+  /** What is new is encrypted with it; the others only open what is older. It changes while a program works, when every program has a new first key (`../keys/first.ts`): read it anew each time. */
   current: string
   keys: ReadonlyMap<string, Uint8Array>
+  /** The names of those of which the settings say that nobody has them any more. */
+  lost?: readonly string[]
 }
 
 /** A key of the Runtime that the settings do not have, or bytes that were changed or belong to another place. */
 export class CannotDecrypt extends Error {
-  override readonly name = 'CannotDecrypt'
+  override readonly name: string = 'CannotDecrypt'
 }
+
+/** This program does not have the key. `isLost`: nobody has it any more, and else somebody can put it into the settings. */
+export class KeyNotHere extends CannotDecrypt {
+  override readonly name = 'KeyNotHere'
+  readonly isLost: boolean
+  /** `opens`: what is encrypted with it. */
+  constructor({ lost }: RuntimeKeys, readonly keyId: string, opens: string) {
+    const isLost = lost?.includes(keyId) === true
+    super(isLost ? `Nobody has the key ${JSON.stringify(keyId)} any more, which opens ${opens}` : `The settings lack the key ${JSON.stringify(keyId)}, which opens ${opens}`)
+    this.isLost = isLost
+  }
+}
+
+/** The names of all keys, the one that encrypts now first. */
+export const currentFirst = ({ current, keys }: RuntimeKeys): string[] => [current, ...[...keys.keys()].filter((name) => name !== current)]
 
 /** Keys as the settings hold them: a name and 32 bytes in Base64. The first one is the current one. */
 export function readRuntimeKeys(entries: ReadonlyArray<{ id: string; key: string }>): RuntimeKeys {
@@ -59,7 +77,7 @@ export function unwrapCaseKey(runtime: RuntimeKeys, place: CasePlace, wrapped: U
   const end = bytes.indexOf(0)
   const id = bytes.subarray(0, Math.max(0, end)).toString()
   const key = runtime.keys.get(id)
-  if (!key) throw new CannotDecrypt(`The settings lack the key ${JSON.stringify(id)}, which opens the personal data of this case`)
+  if (!key) throw new KeyNotHere(runtime, id, 'the personal data of this case')
   return decrypt(key, placeOf(place), bytes.subarray(end + 1))
 }
 

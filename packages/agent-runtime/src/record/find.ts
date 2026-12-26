@@ -4,7 +4,7 @@
  * keeps nothing of it. It writes nothing down, also not that somebody looked.
  */
 import type { Json } from '../contracts/index.ts'
-import { CannotDecrypt, type RuntimeKeys } from './case-keys.ts'
+import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey } from './case-keys.ts'
 import { BadEvent } from './event-schemas.ts'
 import { type PersonText, textsIn } from './person-text.ts'
 import { PrivatePartLost } from './private-part.ts'
@@ -150,7 +150,7 @@ async function lookInto({ store, keys }: FindOptions, areaId: string, run: RunOf
   const seen: Seen = { places: [], notRead: [] }
   if (run.subject !== null) add(seen, texts, run.subject, { in: 'name', runId })
   const about = (what: string): Omit<NotRead, 'message'> => ({ areaId, caseId, runId, what })
-  const first = await store.inArea(areaId, async (tx) => ({ key: await caseKeyOr(() => readCaseKey(keys, tx, { areaId, caseId })), events: await listRunEvents(tx, runId, { limit: EVENTS_AT_ONCE }), held: await listHeldValues(tx, runId, { limit: VALUES_AT_ONCE }) }), 'record.find')
+  const first = await store.inArea(areaId, async (tx) => ({ key: await caseKeyOr(() => readCaseKey(keys, tx, { areaId, caseId }, unwrapCaseKey)), events: await listRunEvents(tx, runId, { limit: EVENTS_AT_ONCE }), held: await listHeldValues(tx, runId, { limit: VALUES_AT_ONCE }) }), 'record.find')
   if (first.key instanceof Error) seen.notRead.push({ ...about('the key of the case'), message: first.key.message })
   const caseKey = first.key instanceof Error ? null : first.key
 

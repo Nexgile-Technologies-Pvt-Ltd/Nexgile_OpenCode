@@ -27,7 +27,8 @@ export function sealSecret(keys: RuntimeKeys, place: SealedPlace, value: string)
 
 export function openSecret(keys: RuntimeKeys, place: SealedPlace, { ciphertext, keyId }: SealedSecret): string {
   const key = keyOf(keys, keyId)
-  if (!key) throw new SecretUnreadable('not_usable', `It was encrypted with the key "${keyId}", which is not in the settings ("encryptionKeys") any more. Store it again.`)
+  if (!key && keys.lost?.includes(keyId)) throw new SecretUnreadable('not_usable', `It was encrypted with the key "${keyId}", and nobody has that any more. Store it again.`, keyId)
+  if (!key) throw new SecretUnreadable('away', `It is encrypted with the key "${keyId}", which is not in the settings of this program ("encryptionKeys"). Put the key in, and start the program again.`, keyId)
   try {
     return new TextDecoder().decode(decrypt(key, canonicalJson([...place]), ciphertext))
   } catch (error) {

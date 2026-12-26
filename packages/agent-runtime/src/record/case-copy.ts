@@ -34,7 +34,9 @@ export async function exportCase({ store, keys }: { store: Store; keys: RuntimeK
   for (const row of found.hidden) {
     const sign = signOf(row.kind, row.number, row.tag)
     const line = { kind: 'hidden-value', caseId, sign }
-    await writeLine(row.kind === 'secret' ? { ...line, value: null, why: 'a key or a password is never given out' } : { ...line, value: openHiddenValue(sealer, { areaId, caseId }, row) })
+    if (row.kind === 'secret') await writeLine({ ...line, value: null, why: 'a key or a password is never given out' })
+    else if (keys.lost?.includes(row.keyId)) await writeLine({ ...line, value: null, why: 'nobody has the key any more that opens it' })
+    else await writeLine({ ...line, value: openHiddenValue(sealer, { areaId, caseId }, row) })
   }
   for (let after: { caseId: string; runId: string } | undefined; ; ) {
     const page = await store.inArea(areaId, (tx) => listRunsByCase(tx, { caseId, limit: 1000, ...(after && { after }) }), 'record.copy')

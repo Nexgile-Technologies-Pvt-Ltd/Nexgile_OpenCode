@@ -52,6 +52,7 @@ export function createEngine(base: { settings: Settings; objects: ObjectStore; l
     // The engine needs three to work at all
     poolSize: Math.max(settings.database.connections, 3),
     codeVersion: VERSION,
+    keys: [...settings.encryptionKeys.keys.keys()],
     objects,
     clock,
     onRetry,

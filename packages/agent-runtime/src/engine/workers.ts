@@ -18,7 +18,7 @@ export class Workers {
 
   constructor(
     private readonly tables: EngineTables,
-    private readonly me: { id: string; codeVersion: string; programs(): string[] },
+    private readonly me: { id: string; codeVersion: string; keys: readonly string[]; programs(): string[] },
     private readonly every: { beatMs: number; deadMs: number },
     /** Takes the runs of a worker that is gone. */
     private readonly takeOver: (workerId: string) => Promise<void>,
@@ -39,7 +39,7 @@ export class Workers {
 
   private async beat(): Promise<void> {
     const at = performance.now()
-    await this.tables.beat({ id: this.me.id, codeVersion: this.me.codeVersion, programs: this.me.programs() })
+    await this.tables.beat({ id: this.me.id, codeVersion: this.me.codeVersion, keys: this.me.keys, programs: this.me.programs() })
     this.beatAt = at
   }
 

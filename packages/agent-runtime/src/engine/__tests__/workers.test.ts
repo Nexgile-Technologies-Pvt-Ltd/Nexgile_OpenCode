@@ -24,7 +24,7 @@ function made(options: { takeOver?: () => Promise<void>; lookAfter?: () => Promi
   } as unknown as EngineTables
   const workers = new Workers(
     tables,
-    { id: 'me', codeVersion: '1', programs: () => [] },
+    { id: 'me', codeVersion: '1', keys: [], programs: () => [] },
     EVERY,
     async (id) => {
       seen.taken.push(id)

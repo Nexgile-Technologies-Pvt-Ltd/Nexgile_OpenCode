@@ -5,7 +5,7 @@
 import { open } from 'node:fs/promises'
 import type { Json } from '../contracts/index.ts'
 import { canonicalJson } from '../ledger/key.ts'
-import { areaEventLine, PrivatePartLost, readCaseKey, runEventLine, type RuntimeKeys } from '../record/index.ts'
+import { areaEventLine, PrivatePartLost, openCase, type OpenedCase, runEventLine, type RuntimeKeys } from '../record/index.ts'
 import { StoreError, type Store, type UnsentEvent } from '../store/index.ts'
 import type { Receiver } from './follow.ts'
 import { NotSent, post, type Post, type Target } from './post.ts'
@@ -56,9 +56,9 @@ export function recordStream(options: RecordStreamOptions): Receiver {
 
       let entries: Entry[] = []
       let bytes = 0
-      const caseKeys = new Map<string, Uint8Array | null>()
+      const cases = new Map<string, OpenedCase>()
       for (const event of events) {
-        const line = textOf(await lineOf(options, areaId, event, caseKeys))
+        const line = textOf(await lineOf(options, areaId, event, cases))
         const size = Buffer.byteLength(line)
         if (bytes > 0 && bytes + size > MAX_BYTES) {
           await sendEntries(entries)
@@ -75,14 +75,14 @@ export function recordStream(options: RecordStreamOptions): Receiver {
 
 const textOf = (line: Json | null): string => (line === null ? '' : `${canonicalJson(line)}\n`)
 
-async function lineOf({ store, keys }: RecordStreamOptions, areaId: string, unsent: UnsentEvent, caseKeys: Map<string, Uint8Array | null>): Promise<Json | null> {
+async function lineOf({ store, keys }: RecordStreamOptions, areaId: string, unsent: UnsentEvent, cases: Map<string, OpenedCase>): Promise<Json | null> {
   const { about } = unsent
   if (about.kind === 'gone') return null
   if (about.kind === 'area') return areaEventLine(areaId, about.event)
   const run = { areaId, runId: about.runId, caseId: about.caseId }
-  if (keys && !caseKeys.has(run.caseId)) caseKeys.set(run.caseId, await store.inArea(areaId, (tx) => readCaseKey(keys, tx, run), 'telemetry.case-key'))
+  if (keys && !cases.has(run.caseId)) cases.set(run.caseId, await store.inArea(areaId, (tx) => openCase(keys, tx, run), 'telemetry.case-key'))
   try {
-    return await runEventLine(store, run, about.event, keys ? { caseKey: caseKeys.get(run.caseId)! } : null)
+    return await runEventLine(store, run, about.event, keys ? cases.get(run.caseId)! : null)
   } catch (err) {
     // The bytes of a large value are lost. The other events go on, and an operator hears of it from the check of the record
     if (err instanceof PrivatePartLost || (err instanceof StoreError && err.code === 'value_lost')) return shortLine(areaId, unsent, 'value_lost')

@@ -5,6 +5,7 @@
  */
 import { pause } from '../clock/index.ts'
 import { LedgerRefused, type Clock, type Problem } from '../contracts/index.ts'
+import { isKeyAway } from '../keys/not-here.ts'
 import { NotRecorded } from '../record/run-record.ts'
 import { isAway } from '../store/index.ts'
 import type { PostgresLedger } from './ledger.ts'
@@ -78,7 +79,7 @@ const unclear = (err: unknown): Evidence => ({ saw: 'unclear', code: 'not_known'
 /** One look. It rejects when our own database cut it short: such a look has asked nothing, so it must not count as one that proved nothing. */
 const lookAt = (a: LedgerAttempt, tools: AttemptTools, signal: AbortSignal): Promise<Evidence> =>
   tools.look(a, signal).catch((err: unknown) => {
-    if (isAway(err)) throw err
+    if (isAway(err) || isKeyAway(err)) throw err
     return unclear(err)
   })
 

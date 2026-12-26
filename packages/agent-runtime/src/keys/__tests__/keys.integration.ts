@@ -4,35 +4,52 @@
  */
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { sameValueKey } from '../../content-checks/find.ts'
+import { createSealer } from '../../content-checks/seal.ts'
 import { storedHiddenValues } from '../../content-checks/stored-hidden-values.ts'
 import type { RunScope } from '../../contracts/index.ts'
+import { keyedDigests } from '../../ledger/keyed-digest.ts'
 import { finished, type RecordWorld, recordWorld } from '../../record/__tests__/db.ts'
-import { type RuntimeKeys, wrapCaseKey } from '../../record/case-keys.ts'
+import { exportCase } from '../../record/case-copy.ts'
+import { type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from '../../record/case-keys.ts'
 import { deletePersonalData } from '../../record/deletion.ts'
+import { exportRecords } from '../../record/export.ts'
+import { findCases } from '../../record/find.ts'
 import { RecordLists } from '../../record/lists.ts'
-import { StoredRunRecord } from '../../record/run-record.ts'
-import { marksOf, signersOf } from '../../record/signing.ts'
+import { personText } from '../../record/person-text.ts'
+import { readCaseKey, StoredRunRecord } from '../../record/run-record.ts'
+import { currentSigner, marksOf, signersOf } from '../../record/signing.ts'
 import { openSecret, sealSecret, type SealedPlace } from '../../secrets/stored.ts'
+import { SecretUnreadable } from '../../secrets/unreadable.ts'
 import {
   addAttempt, addSignIn, addStudioLink, askWorkers, getPersonAccess, getStudioLink, listKnownKeys, putConnection, putPerson, putPersonAccess, putSecret, type Store,
 } from '../../store/index.ts'
-import { checkKeys, type KeyInUse, keysInUse, type NotOpened, renewOnce } from '../index.ts'
+import { checkKeys, isKeyAway, keyNotHere, type KeyInUse, keysInUse, type NotOpened, renewOnce, takeFirstKey, useKeyOfPrograms } from '../index.ts'
 
 const at = new Date('2027-01-04T09:00:00Z')
 const FILL = { test: 7, next: 8, third: 9 }
 const keysOf = (...names: Array<keyof typeof FILL>): RuntimeKeys => ({ current: names[0]!, keys: new Map(names.map((name) => [name, new Uint8Array(32).fill(FILL[name])])) })
-const [OLD, BOTH, NEW] = [keysOf('test'), keysOf('next', 'test'), keysOf('next')]
+/** The settings say of these that nobody has them any more. */
+const without = (keys: RuntimeKeys, lost?: string[]): RuntimeKeys => (lost ? { ...keys, lost } : keys)
+/** Of the settings before a change, of those after it, and of those once the old key has gone. A program changes which of them encrypts. */
+let [OLD, BOTH, NEW] = [keysOf('test'), keysOf('next', 'test'), keysOf('next')]
 
 let w: RecordWorld
 let store: Store
 beforeEach(async () => {
+  [OLD, BOTH, NEW] = [keysOf('test'), keysOf('next', 'test'), keysOf('next')]
   w = await recordWorld({ connections: 8 })
   store = w.t.store
 })
 afterEach(() => w?.drop())
 
-const inUse = async (keys: RuntimeKeys, lost: string[] = []): Promise<Array<[string | null, KeyInUse['place'], KeyInUse['needs']]>> => (await keysInUse({ store, keys, lost })).map(({ name, place, needs }) => [name, place, needs])
-const check = (keys: RuntimeKeys, lost: string[] = []) => checkKeys({ store, keys, lost })
+const inUse = async (keys: RuntimeKeys, lost?: string[]): Promise<Array<[string | null, KeyInUse['place'], KeyInUse['needs']]>> => (await keysInUse({ store, keys: without(keys, lost) })).map(({ name, place, needs }) => [name, place, needs])
+const check = (keys: RuntimeKeys, lost?: string[]) => checkKeys({ store, keys: without(keys, lost) })
+const take = (keys: RuntimeKeys) => takeFirstKey({ store, keys })
+/** Programs that work now, as the engine tells it of each. Null: one of an older version. */
+const programs = async (all: Record<string, string[] | null>) => {
+  await w.sql`delete from agent_engine.workers`
+  for (const [id, keys] of Object.entries(all)) await w.sql`insert into agent_engine.workers (worker_id, code_version, programs, keys) select ${id}, '0', '{}', case when ${keys !== null} then string_to_array(${(keys ?? []).join(',')}, ',') end`
+}
 const known = async () => Object.fromEntries((await store.asAdministrator(listKnownKeys)).map(({ name, mark }) => [name, mark]))
 
 /** What the sign-in keeps for a session is its own business: here, the name of the key, a zero byte and the text. */
@@ -110,7 +127,7 @@ describe('what needs a key', () => {
     // once a program had it, the list of keys knows whose signature it is
     expect(await check(BOTH)).toEqual([])
     expect(await inUse(NEW)).toEqual([['next', 'first', { case: 1 }], ['test', 'missing', all]])
-    expect(await inUse(keysOf('third', 'next', 'test'))).toEqual([['third', 'first', {}], ['next', 'behind', { case: 1 }], ['test', 'behind', all]])
+    expect(await inUse(keysOf('third', 'next', 'test'))).toEqual([['third', 'next', {}], ['next', 'still_first', { case: 1 }], ['test', 'behind', all]])
   })
 })
 
@@ -232,7 +249,7 @@ describe('a program looks at its keys when it starts', () => {
     expect([await check(OLD), await known()]).toEqual([[], { test: marksOf(OLD).get('test')! }])
     expect(await check(NEW)).toEqual([{ kind: 'missing', name: 'test', needs: ONE_OF_EACH }])
     expect(Object.keys(await known())).toEqual(['test'])
-    expect(await check(BOTH)).toEqual([])
+    expect([await check(BOTH), await take(BOTH)]).toEqual([[], { kind: 'ready', isNew: true }])
     await renew(BOTH)
     // now it can go, and nobody asks for it again
     expect([await check(NEW), Object.keys(await known())]).toEqual([[], ['next']])
@@ -244,6 +261,7 @@ describe('a program looks at its keys when it starts', () => {
     await sign(OLD)
     await forgottenAction(scope, 'test')
     await check(BOTH)
+    await take(BOTH)
     await renew(BOTH)
     expect(await check(NEW)).toEqual([{ kind: 'missing', name: 'test', needs: { forgotten_action: 1, signed_list: 1 } }])
     expect(await check(NEW, ['test'])).toEqual([])
@@ -271,5 +289,166 @@ describe('a program looks at its keys when it starts', () => {
     await write(await w.newRun(), OLD, 'Ada Example')
     expect(await check(NEW)).toEqual([{ kind: 'missing', name: 'test', needs: { case: 1 } }])
     expect(await check(NEW, ['test'])).toEqual([])
+  })
+})
+
+describe('a new first key encrypts when every program has it', () => {
+  const [before, after] = [['test'], ['next', 'test']]
+  /** What a program does at its start: it looks at its keys, tells the others that it is there, and asks for the first one. */
+  const begin = async (keys: RuntimeKeys, others: Record<string, string[] | null>) => {
+    expect(await check(keys)).toEqual([])
+    await programs({ ...others, me: [...keys.keys.keys()] })
+    return take(keys)
+  }
+
+  test('until then the old one does, and everything can be read by all; nobody has to do anything for that', async () => {
+    await begin(OLD, {})
+    const scope = await everything(OLD)
+    expect(await begin(BOTH, { 'agents-1': before, 'agents-2': before })).toEqual({ kind: 'waits', programs: ['agents-1', 'agents-2'] })
+    expect(BOTH.current).toBe('test')
+    expect((await inUse(BOTH)).map(([name, place]) => [name, place])).toEqual([['next', 'next'], ['test', 'still_first']])
+    // each thing that encrypts asks for the key when it does
+    const [checks, digests, signer] = [storedHiddenValues({ store, keys: BOTH }), keyedDigests(BOTH, 'x'), currentSigner(BOTH)]
+    const hideOne = async (value: string) => (await checks.signsFor(scope, [{ kind: 'iban', key: sameValueKey({ kind: 'iban', value }), value }]))[0]!
+    const later = await w.newRun()
+    await write(later, BOTH, 'Bo')
+    await hideOne('FR14 2004 1010 0505 0001 3M02 606')
+    expect(await textsOf(later, OLD)).toEqual(['Bo'])
+    expect([digests('x')[0].key, signer.keyId]).toEqual(['test', marksOf(OLD).get('test')!])
+    expect((await inUse(BOTH)).find(([name]) => name === 'next')![2]).toEqual({})
+
+    await programs({ me: after, 'agents-2': before })
+    expect(await take(BOTH)).toEqual({ kind: 'waits', programs: ['agents-2'] })
+    await programs({ me: after, 'agents-3': after })
+    expect([await take(BOTH), BOTH.current]).toEqual([{ kind: 'ready', isNew: true }, 'next'])
+    expect(await take(BOTH)).toEqual({ kind: 'ready', isNew: false })
+    await hideOne('BE71 0961 2345 6769')
+    expect((await inUse(BOTH)).find(([name]) => name === 'next')![2]).toEqual({ hidden_value: 1 })
+    expect([digests('x')[0].key, digests('x')[1]!.key, signer.keyId]).toEqual(['next', 'test', marksOf(NEW).get('next')!])
+    // a value that both keys know keeps its sign
+    expect(await hideOne('BE71 0961 2345 6769')).toBe(await hideOne('BE71 0961 2345 6769'))
+    expect(await textsOf(later, BOTH)).toEqual(['Bo'])
+  })
+
+  test('a program of an older version says nothing about its keys, so it counts as one without; one that was killed counts for a minute', async () => {
+    await write(await w.newRun(), OLD, 'Ada Example')
+    expect(await begin(BOTH, { 'agents-0': null })).toEqual({ kind: 'waits', programs: ['agents-0'] })
+    await w.sql`update agent_engine.workers set seen_at = now() - interval '61 seconds' where worker_id = 'agents-0'`
+    expect(await take(BOTH)).toEqual({ kind: 'ready', isNew: true })
+  })
+
+  test('of three programs with the new settings, all go over; one that has the key behind the old one keeps the old one', async () => {
+    await begin(OLD, {})
+    const [second, behind] = [keysOf('next', 'test'), keysOf('test', 'next')]
+    await begin(BOTH, { 'agents-1': before })
+    await begin(second, { 'agents-1': before })
+    await programs({ me: after, 'agents-2': after, 'agents-3': ['test', 'next'] })
+    expect([await take(BOTH), await take(second), await take(behind)]).toEqual([{ kind: 'ready', isNew: true }, { kind: 'ready', isNew: true }, { kind: 'ready', isNew: false }])
+    expect([BOTH.current, second.current, behind.current]).toEqual(['next', 'next', 'test'])
+  })
+
+  test('a step back while it waits is free; after that, the older settings need the new key too', async () => {
+    await begin(OLD, {})
+    await begin(BOTH, { 'agents-1': before })
+    expect(await begin(OLD, { 'agents-2': after })).toEqual({ kind: 'ready', isNew: false })
+    await programs({ 'agents-2': after })
+    await take(BOTH)
+    // nothing is encrypted with it yet, and the other program may do so at any moment
+    expect(await check(OLD)).toEqual([{ kind: 'missing', name: 'next', needs: {} }])
+    expect(await take(OLD)).toEqual({ kind: 'lacks', names: ['next'] })
+    expect(await check(OLD, ['next'])).toEqual([])
+    // the other one is gone, and nothing needs its key
+    await programs({})
+    expect([await check(OLD), Object.keys(await known())]).toEqual([[], ['test']])
+  })
+
+  test('an old key that nothing needs goes from the settings while a program still has it behind', async () => {
+    await begin(OLD, {})
+    await everything(OLD)
+    await begin(BOTH, {})
+    await renew(BOTH)
+    expect(await begin(NEW, { 'agents-1': after })).toEqual({ kind: 'ready', isNew: false })
+    expect(Object.keys(await known())).toEqual(['next', 'test'])
+    await programs({})
+    await begin(NEW, {})
+    expect(Object.keys(await known())).toEqual(['next'])
+  })
+
+  test('two programs with different settings that start at the same moment: never does one encrypt with a key that the other lacks', async () => {
+    await begin(OLD, {})
+    for (let i = 0; i < 20; i++) {
+      await w.sql`delete from encryption_keys where name = 'next'`
+      await w.sql`delete from agent_engine.workers`
+      const [old, both] = [keysOf('test'), keysOf('next', 'test')]
+      const start = async (id: string, keys: RuntimeKeys) => {
+        if ((await check(keys)).length > 0) return 'refused'
+        await w.sql`insert into agent_engine.workers (worker_id, code_version, programs, keys) values (${id}, '0', '{}', string_to_array(${[...keys.keys.keys()].join(',')}, ','))`
+        await Bun.sleep(Math.random() * 3)
+        return (await take(keys)).kind
+      }
+      const [a, b] = await Promise.all([start('a', old), start('b', both)])
+      expect(both.current === 'next' ? ['refused', 'lacks'].includes(a) : a === 'ready' && b === 'waits').toBe(true)
+    }
+  })
+
+  test('a command beside the programs encrypts with the key that they use', async () => {
+    await begin(OLD, {})
+    await begin(BOTH, { 'agents-1': before })
+    const command = keysOf('next', 'test')
+    await useKeyOfPrograms(store, command)
+    expect(command.current).toBe('test')
+    await programs({ me: after })
+    await take(BOTH)
+    await useKeyOfPrograms(store, command)
+    expect(command.current).toBe('next')
+  })
+})
+
+describe('a key that nobody has any more', () => {
+  const LOST = () => without(NEW, ['test'])
+  const linesOf = async (keys: RuntimeKeys, about: Partial<RunScope> = {}) => {
+    const lines: Array<{ [name: string]: unknown }> = []
+    await exportRecords({ store, keys }, { areaId: 'finance', ...about }, (line) => void lines.push(JSON.parse(line)))
+    return lines
+  }
+
+  test('takes the personal data of its cases with it, and nothing else: they are read and go on, and with the key everything is there again', async () => {
+    const scope = await everything(OLD)
+    const [lost, other] = [LOST(), await w.newRun()]
+    // written after the loss, in the same case and in a new one
+    await recordWith(lost).append(finished(scope, 'later', 'written later'))
+    await write(other, lost, 'Bo')
+    expect((await recordWith(lost).read({ ...scope, after: 0, limit: 10 })).map(({ event, personalDataDeleted }) => [(event as { step?: string }).step, (event as { output?: unknown }).output, personalDataDeleted])).toEqual([['Ada Example', null, true], ['later', null, true]])
+    expect(await textsOf(other, lost)).toEqual(['Bo'])
+    expect((await linesOf(lost, { runId: scope.runId })).filter(({ kind }) => kind === 'run-event').map(({ personalData }) => personalData)).toEqual(['key lost', 'key lost'])
+    expect((await linesOf(lost, { runId: other.runId })).at(-1)!.personalData).toBeUndefined()
+
+    // somebody finds it after all
+    expect(await textsOf(scope, BOTH)).toEqual(['Ada Example', null])
+    expect(await textsOf(scope, OLD)).toEqual(['Ada Example', null])
+  })
+
+  test('is no reason for silence: a copy of the case and the search for a person say what they could not read', async () => {
+    const scope = await everything(OLD)
+    const lines: Array<{ [name: string]: unknown }> = []
+    await exportCase({ store, keys: LOST() }, scope, (line) => void lines.push(JSON.parse(line)))
+    expect(lines.filter(({ kind }) => kind === 'hidden-value')).toEqual([expect.objectContaining({ value: null, why: 'nobody has the key any more that opens it' })])
+    const notRead: unknown[] = []
+    await findCases({ store, keys: LOST() }, 'finance', [personText('Ada Example')], { found: () => {}, notRead: ({ what, message }) => void notRead.push([what, message]) })
+    expect(notRead).toContainEqual(['the key of the case', 'Nobody has the key "test" any more, which opens the personal data of this case'])
+  })
+
+  test('is another thing than one that this program lacks: that one is an error, and who has time waits', async () => {
+    const scope = await everything(OLD)
+    const failure = async (work: () => unknown) => (async () => work())().then(() => null, (err: unknown) => err)
+    const place: SealedPlace = ['secret', 'finance', 'desk-key']
+    const [sealed, bytes] = [sealSecret(OLD, place, 'x'), createSealer(OLD).seal('x', ['y'])]
+    const all = (keys: RuntimeKeys) => Promise.all([
+      failure(() => store.inArea('finance', (tx) => readCaseKey(keys, tx, scope, unwrapCaseKey))), failure(() => openSecret(keys, place, sealed)), failure(() => createSealer(keys).open(bytes, ['y'])),
+    ])
+    expect((await all(NEW)).map((err) => [keyNotHere(err), isKeyAway(err)])).toEqual(Array(3).fill([{ keyId: 'test', isLost: false }, true]))
+    expect((await all(LOST())).map((err) => [keyNotHere(err), isKeyAway(err)])).toEqual(Array(3).fill([{ keyId: 'test', isLost: true }, false]))
+    for (const err of [new Error('x'), new SecretUnreadable('away', 'x'), null]) expect([keyNotHere(err), isKeyAway(err)]).toEqual([null, false])
+    expect(await textsOf(scope, NEW).catch((err: Error) => err.message)).toBe('The settings lack the key "test", which opens the personal data of this case')
   })
 })

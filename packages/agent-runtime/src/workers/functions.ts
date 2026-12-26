@@ -1,6 +1,7 @@
 /** The steps of the kind `code` (ADK-4): functions of the customer that read or calculate, each one a call of an action worker. */
 import type { JsonObject, Stops } from '../contracts/index.ts'
 import type { FunctionCall, FunctionResult, Functions } from '../interpreter/index.ts'
+import { NO_WORKER } from '../store/index.ts'
 import { type AskedCall, HELD_BACK, WorkerExchange, WorkerRefused } from './exchange.ts'
 
 /** So long a call is waited for here. After it the run waits in the engine, where it needs no place and outlives a restart. */
@@ -47,8 +48,8 @@ export class WorkerFunctions implements Functions {
       if (ended === null) return { kind: 'waiting', waitId: id }
       if (ended.state === 'done') return { kind: 'done', output: ended.output }
       const { code, message, again } = ended.error
-      // the stop came between our question and the begin of the function
-      if (code !== HELD_BACK) return { kind: 'failed', code, message, again }
+      // the stop came between our question and the begin of the function, or no worker can hear the question any more
+      if (code !== HELD_BACK && code !== NO_WORKER) return { kind: 'failed', code, message, again }
     }
   }
 }

@@ -7,7 +7,9 @@ import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT } from 'jose'
 import { deactivatePerson, findPeople, getPersonInArea, giveRole, listAreaPeople, takeRole } from '@nexgile/agent-runtime/store'
 import { gate, ManualClock, until } from '@nexgile/agent-runtime/testing'
 import { startFakeSignIn, type FakeSignIn } from '../../../../infra/dev/fake-sign-in.ts'
-import type { Program } from '../program.ts'
+import { keysPart } from '../keys-part.ts'
+import type { Part } from '../parts.ts'
+import type { PartsBase, Program } from '../program.ts'
 import type { Fetch } from '../sign-in/service.ts'
 import { TestBrowser, type Visit } from './browser.ts'
 import { addKey, call } from './callers.ts'
@@ -71,7 +73,7 @@ beforeEach(() => {
 })
 
 /** Without the engine and the inbox: a process can have one engine only, and nothing else here waits for the clock. */
-const start = (settings = t.settings()) => t.start({ clock, fetch: askService, parts: () => [] }, settings)
+const start = (settings = t.settings(), parts: (base: PartsBase) => Part[] = () => []) => t.start({ clock, fetch: askService, parts }, settings)
 
 /** A browser for which it is as late as for the program. */
 const newBrowser = (headers: Record<string, string> = {}) => new TestBrowser(headers, () => clock.now().getTime())
@@ -604,7 +606,7 @@ describe('while somebody is signed in', () => {
     await program.stop()
     t.env.NEW_KEY = Buffer.alloc(32, 9).toString('base64')
     const both = t.settings((text) => text.replace('encryptionKeys:\n', 'encryptionKeys:\n  - { id: key-2, key: { env: NEW_KEY } }\n'))
-    program = await start(both)
+    program = await start(both, (base) => [keysPart(base)])
     behind.url = program.url
     groups['lea@acme.test'] = ['sales-admins']
     await pass(11 * MINUTE)

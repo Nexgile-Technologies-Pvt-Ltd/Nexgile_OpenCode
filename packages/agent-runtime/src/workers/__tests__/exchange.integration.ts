@@ -3,6 +3,7 @@ import { getEventListeners } from 'node:events'
 import { NO_PERSON_ACCESS, VERSION_CHANGED } from '../../connectors/failure.ts'
 import { workerSignal } from '../../contracts/index.ts'
 import { addAttempt, awaitSignal, getRun, listTroubles, listWaitingFor, listWorkers, NO_WORKER, type OfferedFunction, putConnection } from '../../store/index.ts'
+import type { RuntimeKeys } from '../../record/index.ts'
 import { callIdOf, HELD_BACK, withSystem, type WorkerExchange, type WorkerKey } from '../index.ts'
 import { BOOK, done, failure, named, output, shape, TAX, WorkersWorld } from './world.ts'
 
@@ -128,7 +129,10 @@ describe('one call', () => {
     // bytes of another call do not open here
     const other = await w.ask(x, TAX)
     await w.sql`update worker_calls set input = ${row.input} where id = ${other}`
-    await expect(w.next(x, key)).rejects.toThrow('changed or belong to another place')
+    w.warnings.length = 0
+    expect(await w.next(x, key)).toBeNull()
+    expect(w.warnings).toEqual(['worker_call_unreadable'])
+    expect((await w.row(other)).state).toBe('waiting')
   })
 
   test('is only for the area, the connection, the name, the version and the kind that a worker offers', async () => {
@@ -1259,4 +1263,78 @@ test('a program that goes round for weeks keeps nothing of a round, and ends in 
   const began = performance.now()
   await slow.stop()
   expect(performance.now() - began).toBeLessThan(2_000)
+})
+
+describe('a call whose input cannot be opened, because this program has not the key that encrypted it', () => {
+  const [ONE, OTHER] = [1, 2].map((fill) => ({ current: `key-${fill}`, keys: new Map([[`key-${fill}`, new Uint8Array(32).fill(fill)]]) }))
+  const TIMES = {}
+
+  test('stands in nobody\'s way: the worker gets the next one, and the program says once which call it could not open', async () => {
+    await fresh()
+    const [before, now, key] = [w.exchange(TIMES, undefined, ONE), w.exchange(TIMES, undefined, OTHER), await w.key()]
+    const [closed, open] = [await w.ask(before, TAX), await w.ask(now, TAX)]
+    w.warnings.length = 0
+    expect(callIdOf((await w.next(now, key))!.ticket)).toBe(open)
+    expect(await w.next(now, key)).toBeNull()
+    expect((await w.row(closed)).state).toBe('waiting')
+    expect(w.warnings.filter((event) => event === 'worker_call_unreadable')).toEqual(['worker_call_unreadable'])
+    // whoever has the key gives it out as ever
+    expect(callIdOf((await w.next(before, key))!.ticket)).toBe(closed)
+  })
+
+  test('its run asks once more, and then the call has an input that opens: the same call, once', async () => {
+    await fresh()
+    const [before, now, key] = [w.exchange(TIMES, undefined, ONE), w.exchange(TIMES, undefined, OTHER), await w.key()]
+    const runId = await w.run()
+    const closed = await w.ask(before, TAX, { runId })
+    // also one that waits already hears of it
+    const waits = w.next(now, key, [TAX], { waitMs: 20_000 })
+    await Bun.sleep(300)
+    expect(await w.ask(now, TAX, { runId })).toBe(closed)
+    const given = (await waits)!
+    expect([callIdOf(given.ticket), given.input]).toEqual([closed, { amount: '120.00' }])
+    // one that a worker has keeps what it was given
+    const row = await w.row(closed)
+    expect(await w.ask(before, TAX, { runId })).toBe(closed)
+    expect(await w.row(closed)).toEqual(row)
+  })
+
+  test('when nobody has its key any more, it ends without having begun, so its run asks again and a worker takes that', async () => {
+    await fresh()
+    const lost: RuntimeKeys = { ...OTHER!, lost: ['key-1'] }
+    const [before, now, key] = [w.exchange(TIMES, undefined, ONE), w.exchange(TIMES, undefined, lost), await w.key()]
+    const runId = await w.run()
+    const [read, action, other] = [await w.ask(before, TAX, { runId }), await w.ask(before, BOOK), await w.ask(now, TAX)]
+    const held = await w.ask(before, BOOK, { runId })
+    expect(await w.store.inArea('finance', (tx) => awaitSignal(tx, read))).toBeTrue()
+    // a worker has this one, and knows what it is asked
+    const { ticket } = (await w.next(before, key, [BOOK]))!
+    await before.alive(key, ticket)
+    expect(callIdOf(ticket)).toBe(action)
+    await w.exchange(TIMES, undefined, { ...OTHER! }).round()
+    expect((await w.row(read)).state).toBe('waiting')
+
+    w.signals.length = 0
+    await now.round()
+    for (const id of [read, held]) expect(await now.wait('finance', id, 0)).toMatchObject({ state: 'failed', error: { code: 'no_worker', again: true, nothingHappened: true } })
+    expect(w.signals.map(({ runId }) => runId)).toEqual([runId])
+    expect([(await w.row(action)).state, (await w.row(other)).state]).toEqual(['begun', 'waiting'])
+    const again = await w.ask(now, TAX, { runId })
+    expect(again).not.toBe(read)
+    // it has kept its place before the other one
+    expect(callIdOf((await w.next(now, key))!.ticket)).toBe(again)
+  })
+
+  test('an answer that nobody can open any more is no answer: the run hears that it is lost, and why', async () => {
+    await fresh()
+    const lost: RuntimeKeys = { ...OTHER!, lost: ['key-1'] }
+    const [before, now, key] = [w.exchange(TIMES, undefined, ONE), w.exchange(TIMES, undefined, lost), await w.key()]
+    const id = await w.ask(before, TAX)
+    const { ticket } = (await w.next(before, key))!
+    await before.alive(key, ticket)
+    await before.result(key, ticket, output({ tax: '1.00' }))
+    const ended = await now.wait('finance', id, 1_000)
+    expect(ended).toMatchObject({ error: { code: 'key_lost' } })
+    expect(JSON.stringify(ended)).toContain('key-1')
+  })
 })

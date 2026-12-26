@@ -343,11 +343,11 @@ export class EngineTables {
 
   // ---- workers
 
-  async beat(worker: { id: string; codeVersion: string; programs: string[] }): Promise<void> {
+  async beat(worker: { id: string; codeVersion: string; keys: readonly string[]; programs: string[] }): Promise<void> {
     await this.pool.query(
-      `insert into ${ENGINE_SCHEMA}.workers as w (worker_id, code_version, programs) values ($1, $2, $3)
-       on conflict (worker_id) do update set beat = w.beat + 1, seen_at = now(), programs = $3`,
-      [worker.id, worker.codeVersion, worker.programs],
+      `insert into ${ENGINE_SCHEMA}.workers as w (worker_id, code_version, programs, keys) values ($1, $2, $3, $4)
+       on conflict (worker_id) do update set beat = w.beat + 1, seen_at = now(), programs = $3, keys = $4`,
+      [worker.id, worker.codeVersion, worker.programs, worker.keys],
     )
   }
 

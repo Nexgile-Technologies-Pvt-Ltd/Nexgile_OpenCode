@@ -45,6 +45,17 @@ export function signersOf({ current, keys }: RuntimeKeys): [RecordSigner, ...Rec
   return [signerOf(keys.get(current)!), ...older.map(([, key]) => signerOf(key))]
 }
 
+/** Signs with the key that encrypts at that moment. */
+export function currentSigner(runtime: RuntimeKeys): RecordSigner {
+  const signers = new Map([...runtime.keys].map(([name, key]) => [name, signerOf(key)]))
+  const now = () => signers.get(runtime.current)!
+  return {
+    get keyId() { return now().keyId },
+    get publicKey() { return now().publicKey },
+    sign: (text) => now().sign(text),
+  }
+}
+
 /** What only this key makes, by the name of each: the id of the public key of its signatures. It says whether a key is the same one, and nothing about it. */
 export const marksOf = ({ keys }: RuntimeKeys): Map<string, string> => new Map([...keys].map(([name, key]) => [name, signerOf(key).keyId]))
 

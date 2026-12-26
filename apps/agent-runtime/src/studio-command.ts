@@ -2,6 +2,7 @@
 import { parseArgs } from 'node:util'
 import { PAIRING_CODE, STUDIO_LINK_LIMITS } from '@nexgile/agent-spec/studio-link'
 import { systemClock } from '@nexgile/agent-runtime/clock'
+import { useKeyOfPrograms } from '@nexgile/agent-runtime/keys'
 import { getStudioLink, listUntoldDays, openStore, type Store, type StudioLinkRow } from '@nexgile/agent-runtime/store'
 import { clockWords, leaveStudio, pairRuntime, StudioAway, StudioRefused } from '@nexgile/agent-runtime/studio-link'
 import { loginName } from './login.ts'
@@ -90,6 +91,7 @@ async function pair({ code: written, by }: Extract<StudioCommand, { what: 'pair'
   const { address } = settings.studio
   try {
     const { fetch } = await openOutside(settings, env)
+    await useKeyOfPrograms(store, settings.encryptionKeys)
     const result = await pairRuntime({ store, clock: systemClock, keys: settings.encryptionKeys, fetch, address }, { code, version: VERSION, by })
     if (result.kind === 'there_is_one') {
       output.err(`This Runtime is connected already: it is ${placeOf(result.link)}. A Runtime belongs to one organisation. To connect it with another one, first: studio leave`)

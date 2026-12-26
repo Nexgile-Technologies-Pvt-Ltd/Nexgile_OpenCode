@@ -141,7 +141,7 @@ export function requestHandler(runtime: Runtime, table: RouteTable, identify: Id
       response = await answerRoute(route, request, runtime, requestId, caller, params, url)
     } catch (err) {
       const error = httpError(err)
-      if (error.code === 'internal' || error.code === 'unavailable') runtime.log.error('request_failed', { request: requestId, route: routeId, ...errorWords(err) })
+      if (error.code === 'internal' || error.code === 'unavailable' || error.more.reason === 'key_lost') runtime.log.error('request_failed', { request: requestId, route: routeId, ...errorWords(err) })
       if (asked?.errorsAs === 'json-rpc') response = rpcErrorResponse(error, requestId)
       else response = isOpenedByPerson(request) ? errorPage(error, { request, requestId, base, wanted }) : errorResponse(error, requestId)
     }

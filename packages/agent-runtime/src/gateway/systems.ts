@@ -7,6 +7,7 @@ import { type DataSchema, fitData, sentData } from '@nexgile/agent-spec/schema'
 import { type ApprovedVersion, type ContentAnswer, type FoundDocument, type FoundWrite, type Json, type JsonObject, type RunScope, TOO_MANY_CALLS, type ToolCall, type ToolConnector, type ToolOutcome } from '../contracts/index.ts'
 import { type Evidence, untilItAnswers } from '../ledger/index.ts'
 import { SETTINGS_AWAY } from '../connectors/failure.ts'
+import { isKeyAway } from '../keys/not-here.ts'
 import { isAway, madeSaveable, StoreError } from '../store/index.ts'
 import { notForTests } from '../tries/not-for-tests.ts'
 import { BY_SYSTEM } from './events.ts'
@@ -238,7 +239,7 @@ export class Systems {
     } catch (err) {
       // Our own database is away, and the way to an action worker goes through it. So a read or a look has no answer, and it says nothing
       // about the system. A call that changes something may have left
-      if (signal.aborted || (!changesSomething && isAway(err))) throw err
+      if (signal.aborted || (!changesSomething && (isAway(err) || isKeyAway(err)))) throw err
       // it never should. What it says may hold the true input, so only its kind is told
       this.parts.log.warn('connector_failed', { connection: tool.connection.name, tool: tool.id, problem: errorName(err) })
       return { kind: 'not_known', code: 'connector_failed', message: 'The connector failed.' }

@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { notPutBack } from '../../content-checks/signs.ts'
 import { type ActionGateway, type ActionRequest, type ActionResult, approvalSignal, continueSignal, type JsonObject, questionSignal, type RunEvent, workerSignal } from '../../contracts/index.ts'
+import { KeyNotHere } from '../../record/index.ts'
 import { StoreError } from '../../store/index.ts'
 import type { AgentPackage } from '@nexgile/agent-spec/schema'
 import type { FunctionCall, FunctionResult, RunStart } from '../index.ts'
@@ -312,11 +313,12 @@ describe('retries', () => {
       expect(workflows.clock.now().getTime() - begun).toBeLessThan(60_000)
     })
 
-    test('the record itself: the step waits for the store and does not fail', async () => {
+    const NO_KEY = new KeyNotHere({ current: 'k2', keys: new Map() }, 'k1', 'the personal data of this case')
+    test.each([['the store', new StoreError('unreachable', 'The object store cannot be reached.')], ['a program that has the key', NO_KEY]] as const)('the record itself: the step waits for %s and does not fail', async (_, why) => {
       const workflows = make(BOOK)
       const { append } = workflows.record
       let left = 40
-      workflows.record.append = input => (input.event.type === 'step.finished' && left-- > 0 ? Promise.reject(new StoreError('unreachable', 'The object store cannot be reached.')) : append.call(workflows.record, input))
+      workflows.record.append = input => (input.event.type === 'step.finished' && left-- > 0 ? Promise.reject(why) : append.call(workflows.record, input))
       expect(await workflows.run('flow')).toMatchObject({ result: 'done' })
       expect((workflows.gateway as MemoryGateway).calls).toHaveLength(1)
     })

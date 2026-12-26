@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import type { Claim, Clock } from '../../contracts/index.ts'
+import { KeyNotHere } from '../../record/index.ts'
 import { StoreError } from '../../store/index.ts'
 import { carryOut, resolveAttempt, sweepArea, type ResolveOptions } from '../resolve.ts'
 import { LATE_ANSWER_MS } from '../states.ts'
@@ -561,6 +562,16 @@ describe('several workers and a stop', () => {
     w.clock.forward(MINUTE)
     expect(await resolveAttempt(without(3), sent, bank.tools, options())).toMatchObject({ state: 'done', sent: 2 })
     expect(bank.calls).toBe(1)
+  })
+
+  test('a look that had not the key of its question proves nothing: the attempt stays as it is, and the next look says what happened', async () => {
+    const bank = new Bank(clock, false)
+    const { attemptId } = await claimed(refund())
+    const sent = await w.ledger.send('finance', attemptId, { answerWithinMs: 30_000 })
+    w.clock.forward(MINUTE)
+    const noKey = new KeyNotHere({ current: 'k2', keys: new Map() }, 'k1', 'x')
+    await expect(resolveAttempt(w.ledger, sent, { ...bank.tools, look: () => Promise.reject(noKey) }, options())).rejects.toBe(noKey)
+    expect(await resolveAttempt(w.ledger, sent, { ...bank.tools, look: async () => ({ saw: 'happened', output: null }) }, options())).toMatchObject({ state: 'done' })
   })
 
   test('a stop before the call: nothing is called', async () => {

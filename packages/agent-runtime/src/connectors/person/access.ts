@@ -9,6 +9,7 @@
 import { createHash } from 'node:crypto'
 import type { Clock, RunScope } from '../../contracts/index.ts'
 import type { Fetch } from '../../http/index.ts'
+import { isKeyAway } from '../../keys/not-here.ts'
 import { untilItAnswers } from '../../ledger/index.ts'
 import type { PostgresQuestions } from '../../people/index.ts'
 import { addAreaEvent, type RuntimeKeys } from '../../record/index.ts'
@@ -250,8 +251,10 @@ export class PersonAccess {
       if (kept.of === fingerprint(found)) return { ...kept, found }
     } catch (error) {
       if (!(error instanceof SecretUnreadable)) throw error
+      // nobody has to connect their account again for that
+      if (isKeyAway(error)) throw error
     }
-    // the key is not in the settings any more, or the address is another one than the person agreed to
+    // nobody has the key any more, or the address is another one than the person agreed to
     throw new NoAccess('over', connection)
   }
 

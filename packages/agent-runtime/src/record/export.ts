@@ -9,7 +9,7 @@ import { type AreaEventRow, followAreaEvents, listRecordLists, listRunEvents, li
 import type { RuntimeKeys } from './case-keys.ts'
 import { asWritten } from './event-schemas.ts'
 import { listFile } from './lists.ts'
-import { openRow, readCaseKey } from './run-record.ts'
+import { openCase, type OpenedCase, openRow } from './run-record.ts'
 
 export type IsLeftOut = (event: RunEvent, number: number) => boolean
 
@@ -95,22 +95,22 @@ export const areaEventLine = (areaId: string, { at, ...event }: AreaEventRow): J
  * An event of a run as a line. `opened`: with the personal data of the case, as far as its key is there. Null: without it. The line of an event
  * whose form this version does not know has everything that the event has, and says so (`formNotKnown`).
  */
-export async function runEventLine(store: Pick<Store, 'load' | 'objects'>, run: Omit<RunScope, 'releaseDigest'>, row: RunEventRow, opened: { caseKey: Uint8Array | null } | null): Promise<Json> {
+export async function runEventLine(store: Pick<Store, 'load' | 'objects'>, run: Omit<RunScope, 'releaseDigest'>, row: RunEventRow, opened: OpenedCase | null): Promise<Json> {
   const { personalDataDeleted, event, ...kept } = await openRow(store, run, row, opened?.caseKey ?? null)
-  const personalData = personalDataDeleted ? { personalData: opened ? 'deleted' : 'left out' } : {}
+  const personalData = personalDataDeleted ? { personalData: opened ? (opened.isLost ? 'key lost' : 'deleted') : 'left out' } : {}
   return { kind: 'run-event', key: row.key, ...kept, event: asWritten(event), ...(event.type === 'newer' ? { formNotKnown: true } : {}), ...personalData } as unknown as Json
 }
 
 /** The events up to the one that the line of the run names as its last. Later ones are for the next export. */
 async function exportRun({ store, keys, leftOut }: ExportOptions, run: Omit<RunScope, 'releaseDigest'>, last: number, count: { events: number }, writeLine: (value: Json) => Promise<void> | void): Promise<void> {
-  const caseKey = keys ? await store.inArea(run.areaId, (tx) => readCaseKey(keys, tx, run), 'record.export') : null
+  const opened = keys ? await store.inArea(run.areaId, (tx) => openCase(keys, tx, run), 'record.export') : null
   const isLeftOut = keys && leftOut ? await leftOut(run.runId) : null
   for (let after = 0; after < last; ) {
     const page = await store.inArea(run.areaId, (tx) => listRunEvents(tx, run.runId, { after, limit: Math.min(EVENTS_AT_ONCE, last - after) }), 'record.export')
     if (page.length === 0) return
     for (const row of page) {
       const isOut = !keys || (isLeftOut !== null && (await isWithout(isLeftOut, store, run, row)))
-      await writeLine(await runEventLine(store, run, row, isOut ? null : { caseKey }))
+      await writeLine(await runEventLine(store, run, row, isOut ? null : opened))
       after = row.number
       count.events++
     }

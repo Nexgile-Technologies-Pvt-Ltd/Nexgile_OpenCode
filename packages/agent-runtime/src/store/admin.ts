@@ -437,12 +437,14 @@ export interface LookAfter {
   now: Date
   /** Given before this and not begun: the worker never got it. */
   givenBefore: Date
+  /** Nobody has these any more, so no worker can hear what a waiting call asks. Its run asks again. */
+  lostKeys: readonly string[]
   /** Null: this program or its database was away, so nobody knows which workers are lost, or late. */
   lost: { /** No sign since then. */ silentBefore: Date; /** A result that is on its way may be so late. */ graceMs: number; /** So often a read is begun. */ mostTimes: number } | null
 }
 
 /** Brings the calls to their next state that no worker brings there. Gives those that have ended, and what waits again. */
-export async function lookAfterCalls(tx: AdminTx, { now, givenBefore, lost }: LookAfter): Promise<{ ended: string[]; again: AskedFor[] }> {
+export async function lookAfterCalls(tx: AdminTx, { now, givenBefore, lostKeys, lost }: LookAfter): Promise<{ ended: string[]; again: AskedFor[] }> {
   const sql = sqlOf(tx)
   const words = (code: string, message: string, nothingHappened: boolean): string => JSON.stringify({ code, message, again: true, nothingHappened } satisfies CallError)
   const ended = [
@@ -452,6 +454,9 @@ export async function lookAfterCalls(tx: AdminTx, { now, givenBefore, lost }: Lo
     ...(await sql<{ id: string }>`
       update worker_calls set state = 'failed', ended_at = ${now}, error = ${words(NO_WORKER, 'No worker began with it in time.', true)}::text::jsonb
       where ended_at is null and state in ('waiting', 'given') and begin_by <= ${now} returning id`),
+    ...(await sql<{ id: string }>`
+      update worker_calls set state = 'failed', ended_at = ${now}, error = ${words(NO_WORKER, 'Nobody has the key of the Runtime any more that opens what it asks.', true)}::text::jsonb
+      where ended_at is null and state = 'waiting' and input_key = any(array(select jsonb_array_elements_text(${JSON.stringify(lostKeys)}::text::jsonb))) returning id`),
   ]
   const again = [
     ...(await sql<AskedFor>`
@@ -610,17 +615,34 @@ export async function areasToTellOfRecovery(tx: AdminTx): Promise<string[]> {
 export interface KnownKey {
   name: string
   mark: string | null
+  /** A program encrypts with it, or has done so. A new one waits until every program that works has it. */
+  isInUse: boolean
+}
+
+/** So that no program begins to encrypt with a key while another one that lacks it starts. Until the end of the transaction. */
+export async function lockKnownKeys(tx: AdminTx): Promise<void> {
+  await sqlOf(tx)`select pg_advisory_xact_lock(hashtextextended('encryption_keys', 0))`
 }
 
 export async function listKnownKeys(tx: AdminTx): Promise<KnownKey[]> {
-  return all(await sqlOf(tx)<KnownKey>`select name, mark from encryption_keys order by name`)
+  return all(await sqlOf(tx)<KnownKey>`select name, mark, in_use_since is not null as "isInUse" from encryption_keys order by name`)
 }
 
-/** Notes keys. A mark that is there already stays. */
+/** Notes keys. A mark that is there already stays, and so does what is in use. */
 export async function putKnownKeys(tx: AdminTx, keys: readonly KnownKey[]): Promise<void> {
   await sqlOf(tx)`
-    insert into encryption_keys as k (name, mark) select n.name, n.mark from jsonb_to_recordset(${JSON.stringify(keys)}::text::jsonb) as n (name text, mark text)
-    on conflict (name) do update set mark = excluded.mark where k.mark is null and excluded.mark is not null`
+    insert into encryption_keys as k (name, mark, in_use_since)
+    select n.name, n.mark, case when n."isInUse" then now() end from jsonb_to_recordset(${JSON.stringify(keys)}::text::jsonb) as n (name text, mark text, "isInUse" boolean)
+    on conflict (name) do update set mark = coalesce(k.mark, excluded.mark), in_use_since = coalesce(k.in_use_since, excluded.in_use_since)
+      where (k.mark is null and excluded.mark is not null) or (k.in_use_since is null and excluded.in_use_since is not null)`
+}
+
+/** The programs that work now, each with the names of the keys that it can open. Null: one of an older version, which does not say so. */
+export async function listProgramKeys(tx: AdminTx): Promise<Array<{ program: string; keys: string[] | null }>> {
+  // a row of a program that was killed stays until another one looks after it, and there may be none
+  const rows = all(await sqlOf(tx)<{ program: string; keys: string | null }>`
+    select worker_id as program, to_jsonb(keys)::text as keys from agent_engine.workers where seen_at > now() - interval '1 minute' order by worker_id`)
+  return rows.map(({ program, keys }) => ({ program, keys: keys === null ? null : (JSON.parse(keys) as string[]) }))
 }
 
 export async function deleteKnownKey(tx: AdminTx, name: string): Promise<void> {

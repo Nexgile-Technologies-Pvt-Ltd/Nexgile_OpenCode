@@ -74,9 +74,12 @@ describe('a stored secret', () => {
   test('of an older key opens as long as the settings have this key', async () => {
     await store('ledger', 'old', { keys: OLD })
     expect(await secrets.read('finance', 'ledger')).toBe('old')
-    const without = make({ current: 'k-2027', keys: new Map([['k-2027', KEYS.keys.get('k-2027')!]]) })
-    expect(await codeOf('ledger', 'finance', without)).toBe('not_usable')
-    expect((await troubles())[0]!.message).toContain('the key "k-2026", which is not in the settings')
+    const without = { current: 'k-2027', keys: new Map([['k-2027', KEYS.keys.get('k-2027')!]]) }
+    expect(await codeOf('ledger', 'finance', make(without))).toBe('away')
+    expect((await troubles())[0]!.message).toContain('the key "k-2026", which is not in the settings of this program')
+    // waiting does not help any more
+    expect(await codeOf('ledger', 'finance', make({ ...without, lost: ['k-2026'] }))).toBe('not_usable')
+    expect((await troubles())[0]!.message).toContain('the key "k-2026", and nobody has that any more. Store it again.')
   })
 
   test('that somebody copied to another name or area does not open there', async () => {

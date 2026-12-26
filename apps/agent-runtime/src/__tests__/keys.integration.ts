@@ -2,11 +2,14 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { addSignIn, putPerson, putSecret, sha256 } from '@nexgile/agent-runtime/store'
+import { addSignIn, listKnownKeys, putPerson, putSecret, sha256 } from '@nexgile/agent-runtime/store'
 import { openSecret, sealSecret } from '@nexgile/agent-runtime/secrets'
 import { addTestRelease, addTestRun } from '@nexgile/agent-runtime/store/testing'
 import { main } from '../main.ts'
-import type { Program } from '../program.ts'
+import { enginePart } from '../engine-part.ts'
+import { keysPart } from '../keys-part.ts'
+import type { Part } from '../parts.ts'
+import type { PartsBase, Program } from '../program.ts'
 import { SettingsError } from '../settings.ts'
 import { refreshPlace } from '../sign-in/checks.ts'
 import { open, seal } from '../sign-in/sealed.ts'
@@ -31,7 +34,21 @@ beforeAll(async () => {
 })
 afterAll(() => t.drop())
 
-const start = (...lines: Line[]): Promise<Program> => t.start({ parts: () => [] }, t.settings(withKeys(...lines)))
+/** The parts that a change of the keys goes through: the engine says who works, and with which keys. */
+const parts = (base: PartsBase): Part[] => [enginePart(base.engine, base.clock), keysPart(base)]
+const start = (...lines: Line[]): Promise<Program> => t.start({ parts }, t.settings(withKeys(...lines)))
+/** Another program of this installation, as the engine tells it. */
+const another = async (keys: string | null) => {
+  await t.owner`delete from agent_engine.workers where worker_id = 'agents-7'`
+  if (keys !== null) await t.owner`insert into agent_engine.workers (worker_id, code_version, programs, keys) values ('agents-7', '0', '{}', string_to_array(${keys}, ','))`
+}
+const until = async (what: string, holds: () => Promise<boolean> | boolean) => {
+  const end = performance.now() + 10_000
+  while (!(await holds())) {
+    if (performance.now() > end) throw new Error(`It did not happen: ${what}`)
+    await Bun.sleep(20)
+  }
+}
 const refusal = async (...lines: Line[]): Promise<string> => {
   const err = await start(...lines).then(() => null, (err: unknown) => err)
   expect(err).toBeInstanceOf(SettingsError)
@@ -81,17 +98,40 @@ test('a program does not start without a key that something needs, and changes n
   await (await start('first')).stop()
 })
 
+test('nor without one with which another program encrypts now, also when nothing needs it yet; and none begins beside one that it cannot read', async () => {
+  const store = await start('first')
+  await store.stop()
+  await another('key-9')
+  await t.owner`insert into encryption_keys (name, mark, in_use_since) values ('key-9', '0123456789abcdef', now())`
+  expect(await refusal('first')).toContain('encryptionKeys: lacks the key "key-9". Another program that works now encrypts with it. Put it in, also when only this program shall have other settings')
+  await t.owner`delete from encryption_keys where name = 'key-9'`
+  // it begins to encrypt between the look at the start and the moment in which the others can see this one
+  const late = await t.start({ parts: (base) => [enginePart(base.engine, base.clock), { name: 'in between', start: async () => void (await t.owner`insert into encryption_keys (name, mark, in_use_since) values ('key-9', '0123456789abcdef', now())`), stop: async () => {} }, keysPart(base)] }, t.settings(withKeys('first'))).then(() => 'it started', String)
+  expect(late).toContain('lacks the key "key-9". Another program that works now encrypts with it.')
+  await another(null)
+  await (await start('first')).stop()
+  expect(((await t.owner`select name from encryption_keys`) as Array<{ name: string }>).map(({ name }) => name)).toEqual(['key-1'])
+})
+
 test('nor with another key under the same name', async () => {
   expect(await refusal('changed')).toContain('encryptionKeys: has another key under the name "key-1" than before, and it does not open what that one has encrypted. Give the new key a name of its own, and put the old one back behind it')
   await (await start('first')).stop()
 })
 
 test('a new key goes in front, everything goes over to it while the program works, and then the old one goes', async () => {
-  const early = await keys('renew', 'second', 'first')
-  expect([early.code, early.out]).toEqual([1, []])
-  expect(early.err[0]).toStartWith('No program has started with the key "key-2" yet, so none could open what this command encrypts with it.')
-
+  // as in a rollout: another program works with the settings from before
+  await another('key-1')
   const program = await start('second', 'first')
+  const { store, settings } = program.runtime
+  expect(settings.encryptionKeys.current).toBe('key-1')
+  expect(t.lines.filter(({ event }) => event === 'first_key_waits')).toEqual([expect.objectContaining({ level: 'info', key: 'key-2', encryptsNow: 'key-1', programsWithoutIt: 'agents-7' })])
+  expect(await keys('renew', 'second', 'first')).toEqual({ code: 1, out: [], err: ['These programs work now and do not have the first key "key-2": agents-7. Put the same settings into every program, start them again, and give the command then.'] })
+  expect((await keys('list', 'second', 'first')).out.filter((line) => !line.startsWith(' '))).toEqual(['key-2: the first key. It encrypts nothing yet, because not every program that works now has it. It begins by itself when they all have.', 'key-1: encrypts what is new until then.'])
+  await another(null)
+  await until('the new key encrypts', () => settings.encryptionKeys.current === 'key-2')
+  expect(t.lines.filter(({ event, key }) => event === 'first_key_encrypts' && key === 'key-2')).toHaveLength(1)
+  expect((await store.asAdministrator(listKnownKeys)).map(({ name, isInUse }) => [name, isInUse])).toEqual([['key-1', true], ['key-2', true]])
+
   await everything(program)
   // the secret has one row
   expect(await keys('list', 'second', 'first')).toEqual({
@@ -113,9 +153,9 @@ test('a key that nobody has any more: the settings say so, the program starts an
   // what the old key still opens is nothing. So this one is lost now
   t.env.THIRD_KEY = Buffer.alloc(32, 11).toString('base64')
   const third = (lost: boolean) => (text: string) => text.replace(/encryptionKeys:\n(  - .*\n)+/, `encryptionKeys:\n  - { id: key-3, key: { env: THIRD_KEY } }\n${lost ? '  - { id: key-2, lost: true }\n' : ''}`)
-  const without = await t.start({ parts: () => [] }, t.settings(third(false))).then(() => 'it started', String)
+  const without = await t.start({ parts }, t.settings(third(false))).then(() => 'it started', String)
   expect(without).toContain('lacks the key "key-2". 2 cases, 1 secret of a connection and 2 sessions of people need it.')
-  const program = await t.start({ parts: () => [] }, t.settings(third(true)))
+  const program = await t.start({ parts }, t.settings(third(true)))
   expect(t.lines.filter(({ event }) => event === 'keys_lost')).toEqual([expect.objectContaining({ level: 'warn', keys: 'key-2', why: 'what they have encrypted cannot be read' })])
   await everything(program)
   await program.stop()

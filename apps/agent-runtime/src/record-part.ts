@@ -4,7 +4,7 @@
  */
 import { pause } from '@nexgile/agent-runtime/clock'
 import type { Clock } from '@nexgile/agent-runtime/contracts'
-import { cleanUp, type ForgettingEngine, keepRecords, type RecordProblem, signersOf } from '@nexgile/agent-runtime/record'
+import { cleanUp, currentSigner, type ForgettingEngine, keepRecords, type RecordProblem } from '@nexgile/agent-runtime/record'
 import { addTrouble, listAreas, type ObjectStore, type Store } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 import type { Part } from './parts.ts'
@@ -16,7 +16,7 @@ const TRY_AGAIN_MS = 5 * MINUTE_MS
 
 export function recordPart(base: { settings: Settings; store: Store; engine: ForgettingEngine; log: Log; clock: Clock }, copies: ObjectStore | null): Part {
   const { settings, store, engine, log, clock } = base
-  const options = { store, clock, engine, keys: settings.encryptionKeys, signer: signersOf(settings.encryptionKeys)[0], ...(copies ? { copies } : {}) }
+  const options = { store, clock, engine, keys: settings.encryptionKeys, signer: currentSigner(settings.encryptionKeys), ...(copies ? { copies } : {}) }
   const over = new AbortController()
   let working: Promise<void> = Promise.resolve()
   /** What is wrong stays wrong. It is said once after each start, and not every hour. */

@@ -4,9 +4,12 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 import { DEV_SERVICELY, startFakeBusiness, type FakeBusiness } from '../../../../../../infra/dev/fake-business.ts'
 import type { Clock, JsonObject, RunScope } from '../../../contracts/index.ts'
 import type { Fetch } from '../../../http/index.ts'
+import { isKeyAway } from '../../../keys/index.ts'
 import { peopleWorld, type PeopleWorld } from '../../../people/__tests__/world.ts'
 import type { RuntimeKeys } from '../../../record/index.ts'
+import { SecretUnreadable } from '../../../secrets/index.ts'
 import { getSecret, openStore, putConnection, putSecret, type Store, StoreError } from '../../../store/index.ts'
+import { whyNoSettings } from '../../failure.ts'
 import { callOf, object, text } from '../../http/__tests__/world.ts'
 import { connectorsOf } from '../../index.ts'
 import { PersonAccess, type PersonAccessDeps } from '../index.ts'
@@ -531,10 +534,13 @@ test('a token goes only to the address for which the person agreed', async () =>
   expect(await incidentsOf('sam')).toBe('not_sent bad_connection')
 })
 
-test('a key that is not in the settings any more: the person agrees again', async () => {
+test('a key that nobody has any more: the person agrees again. One that only this program lacks is no reason for that: the call can come again', async () => {
   await agree('sam', 'rita.requester')
-  const later = open({ keys: { current: 'k2', keys: new Map([['k2', new Uint8Array(32).fill(2)]]) } })
-  expect(await later.look('finance', 'desk', 'sam')).toBe('missing')
+  const keys = { current: 'k2', keys: new Map([['k2', new Uint8Array(32).fill(2)]]) }
+  expect(await open({ keys: { ...keys, lost: ['k1'] } }).look('finance', 'desk', 'sam')).toBe('missing')
+  const error = await open({ keys }).look('finance', 'desk', 'sam').catch((err: unknown) => err)
+  expect([error, isKeyAway(error)]).toEqual([expect.any(SecretUnreadable), true])
+  expect(whyNoSettings(error)).toEqual({ code: 'settings_away', mayPass: true })
   // with both keys the old one still opens it
   const both = open({ keys: { current: 'k2', keys: new Map([['k2', new Uint8Array(32).fill(2)], ...KEY.keys]) } })
   expect(await both.look('finance', 'desk', 'sam')).toBe('ready')

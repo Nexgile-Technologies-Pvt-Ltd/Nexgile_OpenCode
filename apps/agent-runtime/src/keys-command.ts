@@ -3,9 +3,8 @@
  * (RTM-8, #1643). They need the settings and the database and nothing else. docs/agents/change-secrets.md is the guide.
  */
 import { parseArgs } from 'node:util'
-import { type KeyInUse, type KeyNeed, type KeyProblem, keysInUse, type KeysOptions, type NotOpened, renewOnce, STAYS } from '@nexgile/agent-runtime/keys'
-import { marksOf } from '@nexgile/agent-runtime/record'
-import { listKnownKeys, openStore } from '@nexgile/agent-runtime/store'
+import { checkKeys, firstOf, type KeyInUse, type KeyNeed, type KeyProblem, keysInUse, type KeysOptions, type NotOpened, renewOnce, STAYS, takeFirstKey } from '@nexgile/agent-runtime/keys'
+import { openStore } from '@nexgile/agent-runtime/store'
 import type { Output } from './main.ts'
 import type { Environment } from './models-part.ts'
 import { objectsForCommand } from './objects-part.ts'
@@ -60,6 +59,7 @@ export function sayNeeds(needs: Needs): string {
 export function sayKeyProblem(problem: KeyProblem): string {
   const name = JSON.stringify(problem.name)
   if (problem.kind === 'other') return `has another key under the name ${name} than before, and it does not open what that one has encrypted. Give the new key a name of its own, and put the old one back behind it`
+  if (Object.keys(problem.needs).length === 0) return `lacks the key ${name}. Another program that works now encrypts with it. Put it in, also when only this program shall have other settings`
   const { forgotten_action: actions = 0 } = problem.needs
   return `lacks the key ${name}. ${sayNeeds(problem.needs)} ${sum(problem.needs, () => true) === 1 ? 'needs' : 'need'} it. Put it back behind the others: there it does no harm, also when it has leaked. If nobody has it any more, write { id: ${problem.name}, lost: true }: then what it has encrypted can never be read again${actions > 0 ? ', and one of these actions could be done a second time' : ''}`
 }
@@ -70,7 +70,7 @@ export async function keysCommand({ what }: KeysCommand, settings: Settings, out
   const store = await openStore({ url: settings.database.url, objects, connections: Math.min(settings.database.connections, 4) })
   try {
     const { encryptionKeys: keys } = settings
-    const options: KeysOptions = { store, keys, lost: keys.lost }
+    const options: KeysOptions = { store, keys }
     if (what === 'renew') return await renew(options, output)
     const found = await keysInUse(options)
     for (const line of found.flatMap(linesOf)) output.out(line)
@@ -87,6 +87,10 @@ function linesOf({ name, place, needs }: KeyInUse): string[] {
   switch (place) {
     case 'first':
       return [`${name}: the first key. It encrypts what is new.`, ...needed]
+    case 'next':
+      return [`${name}: the first key. It encrypts nothing yet, because not every program that works now has it. It begins by itself when they all have.`, ...needed]
+    case 'still_first':
+      return [`${name}: encrypts what is new until then.`, ...needed]
     case 'behind':
       if (all === 0) return [`${name}: nothing needs it any more. Take it out of the settings.`]
       return [`${name}: ${encrypted > 0 ? 'opens what is older. "keys renew" encrypts that anew with the first key.' : 'nothing is encrypted with it any more. It stays in the settings for the rest, and does no harm there.'}`, ...needed]
@@ -102,13 +106,17 @@ const MOST_ROUNDS = 20
 
 async function renew(options: KeysOptions, output: Output): Promise<number> {
   const { store, keys } = options
-  const first = JSON.stringify(keys.current)
-  const known = await store.asAdministrator(listKnownKeys, 'keys.known')
+  const others = (await checkKeys(options)).filter(({ kind }) => kind === 'other')
+  for (const problem of others) output.err(`encryptionKeys: ${sayKeyProblem(problem)}`)
+  if (others.length > 0) return 1
   // else the programs could not open what they find
-  if (!known.some(({ name, mark }) => name === keys.current && mark === marksOf(keys).get(name))) {
-    output.err(`No program has started with the key ${first} yet, so none could open what this command encrypts with it. Put the key into the settings of every program, start them again, and give the command then.`)
+  const found = await takeFirstKey(options)
+  if (found.kind !== 'ready') {
+    const [who, what] = found.kind === 'waits' ? [`These programs work now and do not have the first key ${JSON.stringify(firstOf(keys))}`, found.programs] : ['Another program encrypts with keys that these settings lack', found.names]
+    output.err(`${who}: ${what.join(', ')}. Put the same settings into every program, start them again, and give the command then.`)
     return 1
   }
+  const first = JSON.stringify(keys.current)
 
   let [all, said] = [0, performance.now()]
   const notOpened = new Map<string, NotOpened>()
@@ -136,9 +144,9 @@ async function renew(options: KeysOptions, output: Output): Promise<number> {
   for (const { areaId, use, id } of [...notOpened.values()].slice(0, 20)) output.err(`Does not open, and stays as it is, because somebody changed it in the database: the ${NAMES[use][0]} ${id}${areaId === null ? '' : ` in the area ${areaId}`}`)
   if (notOpened.size > 20) output.err(`and ${number(notOpened.size - 20)} more`)
 
-  const others = (await keysInUse(options)).filter(({ place }) => place !== 'first')
-  for (const line of others.flatMap(linesOf)) output.out(line)
-  return others.some(({ place, needs }) => place === 'missing' || (place === 'behind' && sum(needs, isEncrypted) > 0)) ? 1 : 0
+  const rest = (await keysInUse(options)).filter(({ place }) => place !== 'first')
+  for (const line of rest.flatMap(linesOf)) output.out(line)
+  return rest.some(({ place, needs }) => place === 'missing' || (place === 'behind' && sum(needs, isEncrypted) > 0)) ? 1 : 0
 }
 
 function sessionAnew({ keys }: KeysOptions, id: string, sealed: Uint8Array): Uint8Array | null {

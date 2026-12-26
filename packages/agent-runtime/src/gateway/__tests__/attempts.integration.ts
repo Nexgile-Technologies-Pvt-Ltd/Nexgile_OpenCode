@@ -5,6 +5,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import type { ActionRequest, ActionResult, FoundWrite, RunEvent, RunScope, StopQuestion, ToolCall, ToolConnector } from '../../contracts/index.ts'
 import { sweepArea } from '../../ledger/index.ts'
+import { SecretUnreadable } from '../../secrets/index.ts'
 import { StoreError } from '../../store/index.ts'
 import { rejection, until } from '../../testing/cases.ts'
 import { Gateway } from '../index.ts'
@@ -655,6 +656,19 @@ describe('no clear answer', () => {
     const rows = await w.people.sql`select * from action_attempts where run_id = ${scope.runId}`
     expect(JSON.stringify([await w.events(scope.runId), rows, w.people.warnings])).not.toContain(iban)
     expect(w.people.warnings.at(-1)).toMatchObject({ event: 'connector_failed', details: { connection: 'ledgerly', tool: 'book-refund' } })
+  })
+
+  test('a read whose answer is encrypted with a key that this program lacks: nothing is known of the system, and the call can come again', async () => {
+    const { read } = w.finance
+    w.finance.invoices.set('inv-seen', { invoiceId: 'inv-seen', amount: '1.00' })
+    const request: ActionRequest = { ...book(scope), tool: { kind: 'read', id: 'get-invoice' }, input: { invoiceId: 'inv-seen' } }
+    w.finance.read = () => Promise.reject(new SecretUnreadable('away', 'The Runtime lacks the key "k1".', 'k1'))
+    try {
+      expect(await act(request)).toMatchObject({ kind: 'refused', code: 'unavailable', isAway: true })
+    } finally {
+      w.finance.read = read
+    }
+    expect((await act(request)).kind).toBe('done')
   })
 
   test('the system says no in words that a model must not get as they are', async () => {

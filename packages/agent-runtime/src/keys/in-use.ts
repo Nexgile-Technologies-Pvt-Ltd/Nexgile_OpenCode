@@ -5,8 +5,9 @@
 import { CannotDecrypt, type RuntimeKeys, unwrapCaseKey } from '../record/case-keys.ts'
 import { marksOf } from '../record/signing.ts'
 import {
-  countKeyUses, countKeyUsesBesides, countListsBySigner, deleteKnownKey, findCaseWithKey, type KeyUse, type KeyUseRow, type KnownKey, listAreas, listKnownKeys, putKnownKeys, type Store,
+  countKeyUses, countKeyUsesBesides, countListsBySigner, deleteKnownKey, findCaseWithKey, type KeyUse, type KeyUseRow, type KnownKey, listAreas, listKnownKeys, listProgramKeys, lockKnownKeys, putKnownKeys, type Store,
 } from '../store/index.ts'
+import { encryptsWith, firstOf, lackedOfOthers } from './first.ts'
 
 /** What needs a key: something that is encrypted with it or known only with it, or a list of the record that it signed. */
 export type KeyNeed = KeyUse | 'signed_list'
@@ -14,8 +15,12 @@ export type KeyNeed = KeyUse | 'signed_list'
 export interface KeyInUse {
   /** Null: lists of the record that a key signed which nobody named since. */
   name: string | null
-  /** `first`: it encrypts what is new. `behind`: it opens what is older. `lost`: the settings say that nobody has it. `missing`: the settings do not name it. */
-  place: 'first' | 'behind' | 'lost' | 'missing'
+  /**
+   * `first`: the first one of the settings, which encrypts what is new. `next`: the first one too, but it encrypts nothing yet, because not every
+   * program has it, and until then `still_first` does. `behind`: it opens what is older. `lost`: the settings say that nobody has it.
+   * `missing`: the settings do not name it.
+   */
+  place: 'first' | 'next' | 'still_first' | 'behind' | 'lost' | 'missing'
   /** How much needs it. Nothing: it can go. */
   needs: Partial<Record<KeyNeed, number>>
 }
@@ -26,12 +31,10 @@ export const STAYS: readonly KeyNeed[] = ['forgotten_action', 'signed_list']
 export interface KeysOptions {
   store: Store
   keys: RuntimeKeys
-  /** The names of the keys of which the settings say that nobody has them any more. */
-  lost: readonly string[]
 }
 
 /** Every key that the settings name or that something needs, over all areas: first those of the settings, in their order. */
-export async function keysInUse({ store, keys, lost }: KeysOptions): Promise<KeyInUse[]> {
+export async function keysInUse({ store, keys }: KeysOptions): Promise<KeyInUse[]> {
   const known = await store.asAdministrator(listKnownKeys, 'keys.known')
   const { rows, lists } = await countNeeds(store)
   const nameOfMark = new Map([...known.flatMap(({ name, mark }): Array<[string, string]> => (mark === null ? [] : [[mark, name]])), ...[...marksOf(keys)].map(([name, mark]): [string, string] => [mark, name])])
@@ -44,9 +47,15 @@ export async function keysInUse({ store, keys, lost }: KeysOptions): Promise<Key
   for (const { keyId, use, count } of rows) add(keyId, use, count)
   for (const { keyId, count } of lists) add(nameOfMark.get(keyId) ?? null, 'signed_list', count)
 
-  const named = [...new Set([keys.current, ...keys.keys.keys(), ...lost])]
+  const [first, current] = [firstOf(keys), encryptsWith([...keys.keys.keys()], known)]
+  const named = [...new Set([...keys.keys.keys(), ...(keys.lost ?? [])])]
   const others = [...needs.keys()].filter((name) => name === null || !named.includes(name))
-  const placeOf = (name: string | null): KeyInUse['place'] => (name === keys.current ? 'first' : name !== null && keys.keys.has(name) ? 'behind' : name !== null && lost.includes(name) ? 'lost' : 'missing')
+  const placeOf = (name: string | null): KeyInUse['place'] => {
+    if (name === first) return current === first ? 'first' : 'next'
+    if (name === current) return 'still_first'
+    if (name !== null && keys.keys.has(name)) return 'behind'
+    return name !== null && keys.lost?.includes(name) ? 'lost' : 'missing'
+  }
   return [...named, ...others].map((name) => ({ name, place: placeOf(name), needs: needs.get(name) ?? {} }))
 }
 
@@ -62,15 +71,16 @@ async function countNeeds(store: Store): Promise<{ rows: KeyUseRow[]; lists: Arr
   return { rows, lists }
 }
 
-/** `missing`: the settings lack a key that something needs. `other`: they have another key under its name. */
+/** `missing`: the settings lack a key that something needs, or with which another program encrypts now. `other`: they have another key under its name. */
 export type KeyProblem = { kind: 'missing'; name: string; needs: KeyInUse['needs'] } | { kind: 'other'; name: string }
 
 /**
  * Whether the settings have the keys that the database rests on. Without problems, it notes the keys of the settings, before anything is
- * encrypted with them. The database is asked what needs a key only when one is not in the settings any more, so a start does not get slower with it.
+ * encrypted with them, and `keys.current` is the one that encrypts from here on. The database is asked what needs a key only when one is not in
+ * the settings any more, so a start does not get slower with it.
  */
 export async function checkKeys(options: KeysOptions): Promise<KeyProblem[]> {
-  const { store, keys, lost } = options
+  const { store, keys } = options
   const marks = marksOf(keys)
   const known = await knownKeys(store)
   const problems: KeyProblem[] = []
@@ -80,26 +90,36 @@ export async function checkKeys(options: KeysOptions): Promise<KeyProblem[]> {
     if (own !== undefined && !(mark === null ? await opens(store, keys, name) : mark === own)) problems.push({ kind: 'other', name })
   }
 
-  const gone = known.map(({ name }) => name).filter((name) => !marks.has(name) && !lost.includes(name))
+  const gone = known.filter(({ name }) => !marks.has(name) && !keys.lost?.includes(name))
   if (gone.length > 0) {
     const inUse = await keysInUse(options)
-    for (const name of gone) {
+    const ofOthers = lackedOfOthers(keys, known, await store.asAdministrator(listProgramKeys, 'keys.programs'))
+    for (const { name } of gone) {
       const needs = inUse.find((one) => one.name === name)?.needs ?? {}
-      if (Object.keys(needs).length > 0) problems.push({ kind: 'missing', name, needs })
-      else await store.asAdministrator((tx) => deleteKnownKey(tx, name), 'keys.let_go')
+      if (Object.keys(needs).length > 0 || ofOthers.includes(name)) problems.push({ kind: 'missing', name, needs })
+      else await letGo(store, name)
     }
   }
+  if (problems.length > 0) return problems
 
-  if (problems.length === 0) await store.asAdministrator((tx) => putKnownKeys(tx, [...marks].map(([name, mark]) => ({ name, mark }))), 'keys.note')
-  return problems
+  const noted = [...marks].map(([name, mark]) => ({ name, mark, isInUse: known.some((one) => one.name === name && one.isInUse) }))
+  await store.asAdministrator((tx) => putKnownKeys(tx, noted), 'keys.note')
+  keys.current = encryptsWith([...keys.keys.keys()], noted)
+  return []
 }
 
-/** The keys that the database has seen. A database from before there was a list of them is asked once what it needs. */
+/** Takes a key that nothing needs from the list, unless a program that works now has it. */
+const letGo = (store: Store, name: string): Promise<void> => store.asAdministrator(async (tx) => {
+  await lockKnownKeys(tx)
+  if (!(await listProgramKeys(tx)).some(({ keys }) => keys?.includes(name))) await deleteKnownKey(tx, name)
+}, 'keys.let_go')
+
+/** The keys that the database has seen. One from before it kept a list of those in use is asked once what it needs. */
 async function knownKeys(store: Store): Promise<KnownKey[]> {
   const known = await store.asAdministrator(listKnownKeys, 'keys.known')
-  if (known.length > 0) return known
-  const names = new Set((await countNeeds(store)).rows.map(({ keyId }) => keyId))
-  return [...names].map((name) => ({ name, mark: null }))
+  if (known.some(({ isInUse }) => isInUse)) return known
+  const needed = new Set((await countNeeds(store)).rows.map(({ keyId }) => keyId))
+  return [...known.map((one) => ({ ...one, isInUse: needed.has(one.name) })), ...[...needed].filter((name) => !known.some((one) => one.name === name)).map((name) => ({ name, mark: null, isInUse: true }))]
 }
 
 /** Whether the key of the settings opens what one of its name encrypted, by the key of one case. True when there is none. */

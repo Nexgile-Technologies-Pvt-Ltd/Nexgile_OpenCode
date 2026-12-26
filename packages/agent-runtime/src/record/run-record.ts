@@ -10,7 +10,7 @@
 import { inTurns, Turns } from '../clock/index.ts'
 import type { Actor, Clock, JsonObject, KeptEvent, RunEvent, RunRecord, RunScope } from '../contracts/index.ts'
 import { addCost, appendRunEvent, type AreaTx, getCaseKey, getRun, holdRunRecord, type Kept, listRunEvents, listRunEventsOf, listRunEventsWithin, type RunEventRow, setCaseKey, type Store } from '../store/index.ts'
-import { newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from './case-keys.ts'
+import { KeyNotHere, newCaseKey, type RuntimeKeys, unwrapCaseKey, wrapCaseKey } from './case-keys.ts'
 import { digestOf, jsonDigest, runEventDigest } from './digest.ts'
 import { checkEvent, isKnownForm, joinPersonal, newerEvent, personalFieldsOf, splitPersonal } from './event-schemas.ts'
 import { secretsHidden } from './hide-secrets.ts'
@@ -225,22 +225,53 @@ export class StoredRunRecord implements RunRecord {
 /** How many bytes the values of an event have, wherever they lie. */
 const sizeOf = ({ private: hidden, details }: RunEventRow): number => (hidden ? sizeOfPrivate(hidden) : 0) + (details && 'size' in details ? details.size : 0)
 
-/** The key of the case, made when it is needed for the first time. Null: it was destroyed. */
-export async function openCaseKey(keys: RuntimeKeys, tx: AreaTx, scope: Pick<RunScope, 'areaId' | 'caseId'>): Promise<Uint8Array | null> {
+/** The key of the case, made when it is needed for the first time. Null: it was destroyed, or nobody has the key of the Runtime any more that opens it. */
+export async function openCaseKey(keys: RuntimeKeys, tx: AreaTx, scope: Pick<RunScope, 'areaId' | 'caseId'>, unwrap = unwrapUnlessLost): Promise<Uint8Array | null> {
   for (;;) {
     const state = await getCaseKey(tx, scope.caseId)
     if (!state) throw new NotRecorded(`There is no case ${JSON.stringify(scope.caseId)} in the area ${JSON.stringify(scope.areaId)}`)
     if (state.kind === 'destroyed') return null
-    if (state.kind === 'kept') return unwrapCaseKey(keys, scope, state.key)
+    if (state.kind === 'kept') return unwrap(keys, scope, state.key)
     const made = newCaseKey()
     if (await setCaseKey(tx, scope.caseId, wrapCaseKey(keys, scope, made))) return made
   }
 }
 
-/** The key of a case that was made before. Null: there is none, or it was destroyed. */
-export async function readCaseKey(keys: RuntimeKeys, tx: AreaTx, scope: Pick<RunScope, 'areaId' | 'caseId'>): Promise<Uint8Array | null> {
+/** The key of a case that was made before. Null: there is none, it was destroyed, or nobody can open it any more. */
+export async function readCaseKey(keys: RuntimeKeys, tx: AreaTx, scope: Pick<RunScope, 'areaId' | 'caseId'>, unwrap = unwrapUnlessLost): Promise<Uint8Array | null> {
   const state = await getCaseKey(tx, scope.caseId)
-  return state?.kind === 'kept' ? unwrapCaseKey(keys, scope, state.key) : null
+  return state?.kind === 'kept' ? unwrap(keys, scope, state.key) : null
+}
+
+export interface OpenedCase {
+  /** Null: there is none, it was destroyed, or it is lost. */
+  caseKey: Uint8Array | null
+  /** Nobody has the key of the Runtime any more that opens the one of the case. */
+  isLost?: boolean
+}
+
+/** The same for whoever writes down what became of the personal data. */
+export async function openCase(keys: RuntimeKeys, tx: AreaTx, scope: Pick<RunScope, 'areaId' | 'caseId'>): Promise<OpenedCase> {
+  try {
+    return { caseKey: await readCaseKey(keys, tx, scope, unwrapCaseKey) }
+  } catch (err) {
+    if (err instanceof KeyNotHere && err.isLost) return { caseKey: null, isLost: true }
+    throw err
+  }
+}
+
+/**
+ * Null when the settings say that nobody has the key of the Runtime any more. Then the personal data of the case is gone, as if somebody had deleted
+ * it, and all else goes on: the record is read, and an open case can be ended. The key of the case stays as it is, for the day on which the other one
+ * turns up again. Whoever has to say that something cannot be read gives `unwrapCaseKey` in its place.
+ */
+function unwrapUnlessLost(keys: RuntimeKeys, scope: Pick<RunScope, 'areaId' | 'caseId'>, wrapped: Uint8Array): Uint8Array | null {
+  try {
+    return unwrapCaseKey(keys, scope, wrapped)
+  } catch (err) {
+    if (err instanceof KeyNotHere && err.isLost) return null
+    throw err
+  }
 }
 
 /** A row as the event that it was. Without the key of the case, its personal fields are empty and it says so. One of a newer version comes as a `NewerEvent`. */

@@ -97,7 +97,7 @@ Two schemas in the [Runtime's database](database.md), beside the tables of the a
 
 | Schema | Holds | How long rows stay |
 | --- | --- | --- |
-| `agent_engine` (`migrations/0005_engine.sql`, `0010_retries_recorded.sql`, `0046_aside.sql`, `0052_steps_that_wait.sql`) | `workers`; for each run its `steps` with their attempts, `waits`, `signals`, `cancels` and `retries` | `workers`: until the worker is gone. The others: until `forget(runId)` |
+| `agent_engine` (`migrations/0005_engine.sql`, `0010_retries_recorded.sql`, `0046_aside.sql`, `0052_steps_that_wait.sql`, `0066_key_in_use.sql`) | `workers`, with the names of the `encryptionKeys` that each program has; for each run its `steps` with their attempts, `waits`, `signals`, `cancels` and `retries` | `workers`: until the worker is gone. The others: until `forget(runId)` |
 | `agent_engine_dbos` (made by `migrateEngine`) | The library's own tables: each run with its input, the result of each step, its output | Until `forget(runId)` |
 
 - Results and signals up to 64 KB stand in these tables, larger ones in the object store under `_engine/<run>/<sha256>`. So the tables hold what the run read and wrote, also personal data. Whoever deletes a run calls `forget(runId)`.

@@ -11,11 +11,12 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { Clock, DurableEngine, Json, JsonObject, RunScope, StopQuestion } from '../contracts/index.ts'
 import { workerSignal } from '../contracts/index.ts'
+import { keyNotHere } from '../keys/not-here.ts'
 import type { RuntimeKeys } from '../record/case-keys.ts'
 import { cleanedValue, openSecret, sealSecret, secretCleaner, SecretUnreadable, type SealedPlace } from '../secrets/index.ts'
 import {
   addTrouble, areasWithUnanswered, askWorkers, type AskedFor, awaitSignal, type CallEnd, callOfQuestion, type CallError, type AreaTx, deleteOldWorkerRows, deleteWorkerCall, endCall, endCallSignal, endedCalls, endOfCall, type FunctionName, getConnection,
-  giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listOffered, listOpenCalls, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, type OpenCall, returnCall, runToTell, secretsOfCall, type Store, takeCallBack,
+  giveCall, hearOfCall, holdCall, inputOfCall, inviteRun, keepCallSecrets, listAskedFor, listDueSignals, listOffered, listOpenCalls, listWaiting, listWorkers, lookAfterCalls, NO_WORKER, type NotWanted, noteWorker, type OfferedFunction, type OpenCall, putInputOfCall, returnCall, runToTell, secretsOfCall, type Store, takeCallBack,
   takeUnanswered, tellAllWorkers, tellWorkers, touchWorker, type NewCall, type Ticket, type Unanswered, type WaitingCall, withdrawCall, workerKeyHolds, type WorkerRow,
 } from '../store/index.ts'
 import { Bell } from './bell.ts'
@@ -183,6 +184,8 @@ export class WorkerExchange {
   /** What those who wait offer, by their key and the hash of it: once in memory, however many of them offer the same. */
   private readonly offered = new Map<string, Map<string, { functions: OfferedFunction[]; polls: number }>>()
   private readonly waits = new Map<string, Set<() => void>>()
+  /** The calls of which the log already says that this program cannot open them. */
+  private readonly unreadable = new Set<string>()
   private readonly closing = new AbortController()
   private rounds: Promise<void> = Promise.resolve()
   /** From this moment on, a worker that says nothing is lost: before it, the silence may have been ours. */
@@ -382,20 +385,32 @@ export class WorkerExchange {
     const made = await this.deps.store.inArea(wanted.area, async (tx) => {
       await this.connectionIn(tx, asked.connection)
       const made = await askWorkers(tx, row, { repeatKey, timeoutMs, beginBy: beginWithinMs === null ? null : new Date(row.at.getTime() + beginWithinMs) })
-      if (made.isNew) await tellWorkers(tx, { by: this.me, asked: wanted })
-      return made
+      const isGiven = made.isNew || (await this.sealAnew(tx, made, asked))
+      if (isGiven) await tellWorkers(tx, { by: this.me, asked: wanted })
+      return { id: made.id, isGiven }
     }, 'workers.ask')
-    if (made.isNew) this.ring(wanted)
+    if (made.isGiven) this.ring(wanted)
     return made.id
   }
 
   /** A run needs such a worker, and none is there or free. The run hears `workerSignal(id)` as soon as one is. */
   async want(asked: AskedCall): Promise<string> {
     const [row, wanted] = this.rowOf(asked)
-    const { id } = await this.deps.store.inArea(wanted.area, (tx) => askWorkers(tx, row, null), 'workers.want')
+    const { id } = await this.deps.store.inArea(wanted.area, async (tx) => {
+      const made = await askWorkers(tx, row, null)
+      await this.sealAnew(tx, made, asked)
+      return made
+    }, 'workers.want')
     // one may have come in the moment before this was written
     this.ring(wanted)
     return id
+  }
+
+  /** The run knows what it asked: when the key of its question is not here any more, a worker can take the call all the same. */
+  private async sealAnew(tx: AreaTx, { id, inputKey }: { id: string; inputKey: string | null }, { input }: AskedCall): Promise<boolean> {
+    if (inputKey === null || this.deps.keys.keys.has(inputKey)) return false
+    await putInputOfCall(tx, id, sealSecret(this.deps.keys, place(tx.area, id, 'input'), JSON.stringify(input)))
+    return true
   }
 
   private rowOf({ scope: { areaId: area, runId }, input, ...asked }: AskedCall): [NewCall, AskedFor] {
@@ -478,7 +493,8 @@ export class WorkerExchange {
 
   /** Why none of these functions can take this call, or null. */
   async whyNot(area: string, call: OpenCall, functions: readonly OfferedFunction[]): Promise<string | null> {
-    return misfit(call, await this.deps.store.inArea(area, (tx) => this.inputOf(tx, call.id), 'workers.open'), functions)
+    const input = await this.deps.store.inArea(area, (tx) => this.inputOf(tx, call.id), 'workers.open')
+    return misfit(call, input === 'unreadable' ? null : input, functions)
   }
 
   // --- Giving out ---------------------------------------------------------------------------------------------------------------
@@ -503,7 +519,8 @@ export class WorkerExchange {
         for (const call of page) {
           if (skipped.has(call.id)) continue
           const input = await this.fits(tx, call, functions)
-          if (input === null) {
+          if (input === 'unreadable') continue
+          if (input === 'no') {
             skipped.add(call.id)
             // another worker may be of the version that fits
             this.ring({ area: key.area, connection, name: call.name, version: call.version, kind: call.kind }, 1, (other) => !other.skipped.has(call.id))
@@ -521,7 +538,8 @@ export class WorkerExchange {
       if (mayInvite) {
         for (const call of await listWaiting(tx, 'wanted', { connection, functions, now, after: null, limit: PAGE })) {
           if (skipped.has(call.id)) continue
-          if ((await this.fits(tx, call, functions)) === null) skipped.add(call.id)
+          // one that does not open here is asked once more by its run, which knows what it wants
+          if ((await this.fits(tx, call, functions)) === 'no') skipped.add(call.id)
           else if (await inviteRun(tx, call.id, now)) return { given: null, invited: call.id }
         }
       }
@@ -529,15 +547,26 @@ export class WorkerExchange {
     }, 'workers.next')
   }
 
-  /** The input of a call that one of these functions can take, or null. */
-  private async fits(tx: AreaTx, call: WaitingCall, functions: readonly OfferedFunction[]): Promise<JsonObject | null> {
+  /** The input of a call that one of these functions can take. */
+  private async fits(tx: AreaTx, call: WaitingCall, functions: readonly OfferedFunction[]): Promise<JsonObject | 'no' | 'unreadable'> {
     const input = await this.inputOf(tx, call.id)
-    return input !== null && functions.some((offered) => offers(offered, call) && outputFits(offered, call.outputSchema) && inputFits(offered, input)) ? input : null
+    if (input === 'unreadable') return input
+    return input !== null && functions.some((offered) => offers(offered, call) && outputFits(offered, call.outputSchema) && inputFits(offered, input)) ? input : 'no'
   }
 
-  private async inputOf(tx: AreaTx, id: string): Promise<JsonObject | null> {
+  /** `unreadable`: its key is not here, or its bytes were changed. No worker gets it from this program then, and the other calls go on. */
+  private async inputOf(tx: AreaTx, id: string): Promise<JsonObject | null | 'unreadable'> {
     const sealed = await inputOfCall(tx, id)
-    return sealed && (JSON.parse(openSecret(this.deps.keys, place(tx.area, id, 'input'), sealed)) as JsonObject)
+    try {
+      return sealed && (JSON.parse(openSecret(this.deps.keys, place(tx.area, id, 'input'), sealed)) as JsonObject)
+    } catch (error) {
+      if (!(error instanceof SecretUnreadable)) throw error
+      // each worker that asks comes by here
+      if (!this.unreadable.has(id)) this.deps.log.warn('worker_call_unreadable', { area: tx.area, call: id, ...(error.keyId === undefined ? {} : { key: error.keyId }) })
+      if (this.unreadable.size >= 1_000) this.unreadable.clear()
+      this.unreadable.add(id)
+      return 'unreadable'
+    }
   }
 
   /** Adds the secrets of the function. Without one of them it cannot run, and nothing has happened. */
@@ -561,7 +590,13 @@ export class WorkerExchange {
   /** A function can give its secrets back, for example in the words of an error. What a run gets, and people read, holds none of them. */
   private async withoutSecrets(area: string, ticket: Ticket, said: SaidEnd): Promise<SaidEnd> {
     const sealed = await this.deps.store.inArea(area, (tx) => secretsOfCall(tx, ticket), 'workers.result')
-    const clean = secretCleaner(sealed ? (JSON.parse(openSecret(this.deps.keys, place(area, ticket.id, 'secrets'), sealed)) as string[]) : [])
+    let clean: (text: string) => string
+    try {
+      clean = secretCleaner(sealed ? (JSON.parse(openSecret(this.deps.keys, place(area, ticket.id, 'secrets'), sealed)) as string[]) : [])
+    } catch (error) {
+      if (keyNotHere(error)?.isLost !== true) throw error
+      return { error: keyLost(error as SecretUnreadable) }
+    }
     if ('output' in said) return sealed ? { output: cleanedValue(said.output, clean) } : said
     const { code, message, ...more } = said.error
     return { error: { ...more, code: OUR_CODES.has(code) ? 'failed' : code, message: clean(message) } }
@@ -643,7 +678,7 @@ export class WorkerExchange {
     this.judgesFrom ??= at + silentMs + givenMs
     const lost = at < this.judgesFrom ? null : { silentBefore: before(silentMs), graceMs, mostTimes: MOST_TIMES }
     const { ended, again } = await store.asAdministrator(async (tx) => {
-      const result = await lookAfterCalls(tx, { now, givenBefore: before(givenMs), lost })
+      const result = await lookAfterCalls(tx, { now, givenBefore: before(givenMs), lostKeys: this.deps.keys.lost ?? [], lost })
       for (let i = 0; i < result.ended.length; i += 100) await tellAllWorkers(tx, { by: this.me, ended: result.ended.slice(i, i + 100) })
       for (const asked of result.again) await tellAllWorkers(tx, { by: this.me, asked })
       return result
@@ -688,7 +723,7 @@ export class WorkerExchange {
         await addTrouble(tx, {
           code: 'worker.missing',
           about: { connection, function: name, version },
-          message: `No worker takes the ${kind === 'read' ? 'function' : 'action'} "${name}" in the version "${version}" of the connection "${connection}". ${runs === 1 ? 'A run waits' : `${runs} runs wait`} for it since ${since.toISOString()}. ${whyNobody(late, input, here.filter((worker) => worker.connection === connection), await listOffered(tx, late, this.thereNow()))}`,
+          message: `No worker takes the ${kind === 'read' ? 'function' : 'action'} "${name}" in the version "${version}" of the connection "${connection}". ${runs === 1 ? 'A run waits' : `${runs} runs wait`} for it since ${since.toISOString()}. ${input === 'unreadable' ? 'What it is asked cannot be read, because its key is not in the settings of this program or its bytes were changed in the database. The log says more.' : whyNobody(late, input, here.filter((worker) => worker.connection === connection), await listOffered(tx, late, this.thereNow()))}`,
           at: now,
         })
       }
@@ -697,9 +732,17 @@ export class WorkerExchange {
 
   private opened(area: string, id: string, { state, output, error, at }: CallEnd): Ended {
     if (state !== 'done') return { state, error: error ?? GONE }
-    return { state, at, output: JSON.parse(openSecret(this.deps.keys, place(area, id, 'output'), output!)) as Json }
+    try {
+      return { state, at, output: JSON.parse(openSecret(this.deps.keys, place(area, id, 'output'), output!)) as Json }
+    } catch (error) {
+      // it was done, and nobody can say with what result
+      if (keyNotHere(error)?.isLost !== true) throw error
+      return { state: 'unknown', error: keyLost(error as SecretUnreadable) }
+    }
   }
 }
+
+const keyLost = ({ keyId }: SecretUnreadable): CallError => ({ code: 'key_lost', message: `What the function gave back is encrypted with the key "${keyId}" of the Runtime, and nobody has that any more.`, again: false, nothingHappened: false })
 
 /** Why nobody takes a call, for the person who looks after the workers. */
 export function whyNobody(call: Pick<Unanswered, 'name' | 'version' | 'kind' | 'outputSchema'>, input: JsonObject | null, here: readonly WorkerRow[], offered: readonly OfferedFunction[]): string {

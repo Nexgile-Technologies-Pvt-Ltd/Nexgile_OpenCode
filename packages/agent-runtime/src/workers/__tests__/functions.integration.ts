@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { workerSignal, type Stop, type StopPlace, type StopQuestion } from '../../contracts/index.ts'
 import type { FunctionCall } from '../../interpreter/index.ts'
 import { STOP } from '../../gateway/__tests__/world.ts'
+import { until } from '../../testing/index.ts'
 import { WorkerFunctions } from '../index.ts'
 import { failure, output, shape, TAX, WorkersWorld } from './world.ts'
 
@@ -155,6 +156,23 @@ test('a stop that comes before a worker begins holds it back too', async () => {
   w.stopped.clear()
   await t.work(output({ tax: '1' }))
   expect(await next).toMatchObject({ kind: 'done' })
+})
+
+test('nobody has the key any more with which the run asked: it asks again, whether it waits here or in the engine', async () => {
+  for (const waitHereMs of [5_000, 100]) {
+    const t = await fresh(waitHereMs)
+    // it hears of an end that another program has brought about
+    t.exchange.start()
+    const later = w.exchange({}, undefined, { current: 'key-2', keys: new Map([['key-2', new Uint8Array(32).fill(2)]]), lost: ['test'] })
+    const result = t.functions.call(t.call(), never)
+    await until('the call waits', async () => (await w.sql`select id from worker_calls where state = 'waiting' and (${waitHereMs > 1_000} or signal_due)`).length > 0)
+    await later.round()
+    if (waitHereMs < 1_000) expect(w.signals).toHaveLength(1)
+    const next = waitHereMs > 1_000 ? result : t.functions.call(t.call(), never)
+    await t.work(output({ tax: '1' }))
+    expect(await next).toMatchObject({ kind: 'done' })
+    await t.exchange.stop()
+  }
 })
 
 test('a worker that says that it gives something else does not get the call', async () => {
