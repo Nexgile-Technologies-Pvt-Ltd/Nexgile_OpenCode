@@ -57,7 +57,7 @@ describe('what is personal stays in the database', () => {
     const people = object('people', 'people', ['email', 'boss', 'office'], ['email'])
     const badge = object('badge', 'badges', { id: { type: 'integer' }, holder: { type: 'integer', nullable: true, personal: true }, spare: { type: 'integer', nullable: true } }, ['id'])
     const numbers = object('number', 'numbers', ['id'], ['id'])
-    const asked: unknown[] = []
+    const asked: Array<readonly string[]> = []
     const rows: RowQuestions = { ...opened.rows, partners: (question) => { asked.push(question.show); return opened.rows.partners(question) } }
     await admin`update badges set holder = 900 where id = 2`
     const found = await check([people, badge, numbers, link('boss', ['people', 'boss'], ['people', 'email']), link('holder', ['badge', 'holder'], ['number', 'id'])], { rows })
@@ -65,7 +65,8 @@ describe('what is personal stays in the database', () => {
     // "boss" is no word for something personal, but the link says whose value it is
     expect(says(found['link/boss'])).toEqual(['partner: passed. 1 of 18 rows (6%) finds no partner (which ones is personal, so they are not shown here).', 'how many: passed'])
     expect(says(found['link/holder'])).toEqual(['partner: failed. 1 of 2 rows (50%) finds no partner, such as id "2".', 'how many: passed'])
-    expect(asked).toEqual([[], ['id']])
+    // two checks beside each other, and either may be the first to ask
+    expect(asked.sort((a, b) => a.length - b.length)).toEqual([[], ['id']])
   })
 })
 
