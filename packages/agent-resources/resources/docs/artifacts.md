@@ -202,9 +202,9 @@ Work the way the design lead at a small, versatile studio would: give each subje
 - A diagram earns its place only when it shows a mechanism a reader would otherwise assemble from prose. If a sentence says it faster, write the sentence.
 - Draw the mechanism, not its name: the path a request takes, the boundary it crosses. To compare options, draw the difference.
 - Label every node, and label arrows with what flows or happens ("writes", "polls every 30 s"). A legend only when an encoding repeats.
-- Inline SVG: size it by `viewBox` and let CSS scale it; strokes and text in `currentColor` or tokens so both themes work; one hue only for the element that carries the meaning; text 11 to 13 px; shapes on a grid; every shape with an explicit fill.
+- Boxes joined by arrows (services, modules, a flow, a sequence, states) are Mermaid: a `mermaid` artifact, or [the kit's](#the-bundled-kit) `kit:mermaid.js` inside a page. It makes each box as wide as its label and leads the lines round the boxes; coordinates written without seeing them send lines through labels.
+- Inline SVG is for what Mermaid cannot draw (a scale, a cross-section, an annotated shape, two or three boxes in a row): size it by `viewBox` and let CSS scale it; strokes and text in `currentColor` or tokens so both themes work; one hue only for the element that carries the meaning; text 11 to 13 px; shapes on a grid; every shape with an explicit fill.
 - One `<figure>` per claim with a `<figcaption>`; the `<svg>` has `role="img"` and an `aria-label` that says what it shows. No `<script>`, `<style>` with remote content, or `<foreignObject>` inside an SVG.
-- A flow, a sequence or a state machine may be a `mermaid` artifact, or a Mermaid diagram from the kit inside a page, its edges labelled the same way.
 - Check that it is legible in both themes: no black text on a dark ground, no pale lines on white.
 
 ## Accessibility
