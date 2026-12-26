@@ -5,7 +5,7 @@
 The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinnaker) at `26f6fa2ab56b` (Java, Kotlin, Groovy, TypeScript), which replaces
 [Netflix/asgard](https://github.com/Netflix/asgard) (Groovy, GSP). How it is done: [README](../README.md).
 
-92 pages pass, 67 were repaired, 0 are blocked, 16 are not checked yet.
+105 pages pass, 67 were repaired, 0 are blocked, 3 are not checked yet.
 
 | Group | Pages | Routes used | Channels used |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | Replacing an old system: batch jobs, lost programs, parity, data, switch-over | 12 of 12 | 110 of 110 | 0 of 0 |
 | Several projects and products: programmes, requests, forks, variants, places, goals | 9 of 9 | 86 of 86 | 0 of 0 |
 | Test cases, test runs and bugs; plans, limits, operation of the cloud | 7 of 7 | 72 of 72 | 0 of 0 |
-| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 0 of 16 | 0 of 0 | 120 of 122 |
+| The desktop app and what it shares with the web app: editor, artifacts, pages, settings | 13 of 16 | 0 of 0 | 120 of 122 |
 
 ## Accounts, organisations, roles and sign-in
 
@@ -247,6 +247,24 @@ The product tested with [spinnaker/spinnaker](https://github.com/spinnaker/spinn
 | [cloud/feature-flags](../../../../docs/cloud/feature-flags.md) | fixed (`b1b2ad13d`) | All 187 kill switches turned off for the organisation at once: 169 pages visited, no crash, no error of the server, each says what is off; back on within seconds; beta list, waitlist, invite, sign-up closed, history, wrong commands. Repaired: a document names that editing is what is turned off |
 | [cloud/rest-api](../../../../docs/cloud/rest-api.md) | pass | Personal token with three scopes: lists with cursors, limits, unknown fields, bad JSON, 415, 405, 404, 401, cookie with token, idempotency (replay, other body, in progress), odd characters, OpenAPI 3.1 with 102 paths, another organisation's path 404 |
 | [cloud/supported-browsers](../../../../docs/cloud/supported-browsers.md) | pass | Two features taken away: the page names them, Continue anyway holds for the tab; Alt+J opens and closes the agent; contrast theme and text of 24 px drawn without overflow. Only Chromium is installed here: Firefox and Safari were not opened |
+
+## The desktop app and what it shares with the web app: editor, artifacts, pages, settings
+
+| Page | Result | What was checked |
+| --- | --- | --- |
+| [desktop/E0-independence](../../../../docs/test-scenarios/E0-independence.md) | pass | All 10 test files of the desktop suite run (desktop app built from main 713a17bacd, Linux under Xvfb): 31 pass. Not run: the 9 tests of an installed .deb/AppImage and its updates (they need a built installer) and one that only Windows has |
+| [desktop/E2-ide-shell](../../../../docs/test-scenarios/E2-ide-shell.md) | pass | All 12 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): editor, explorer, search, problems, source control, multi-root, language features, debugging of a Node.js program and of a Python script with debugpy |
+| [desktop/E3-terminal](../../../../docs/test-scenarios/E3-terminal.md) | pass | All 4 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): terminal, profiles, development servers, time limit of a command |
+| [desktop/E4-review](../../../../docs/test-scenarios/E4-review.md) | pass | All 3 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): checkpoints, review of changes, supervised mode |
+| [desktop/E5-specs](../../../../docs/test-scenarios/E5-specs.md) | pass | All 4 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): specs, workflows and property tests in a local folder |
+| [desktop/E6-steering](../../../../docs/test-scenarios/E6-steering.md) | pass | All 4 test files run (desktop app built from main 713a17bacd, Linux under Xvfb) |
+| [desktop/E7-hooks](../../../../docs/test-scenarios/E7-hooks.md) | pass | All 6 test files run (desktop app built from main 713a17bacd, Linux under Xvfb) |
+| [desktop/E8-context-memory](../../../../docs/test-scenarios/E8-context-memory.md) | pass | All 7 test files run (desktop app built from main 713a17bacd, Linux under Xvfb) |
+| [desktop/E9-plugins-agents](../../../../docs/test-scenarios/E9-plugins-agents.md) | pass | All 8 test files run (desktop app built from main 713a17bacd, Linux under Xvfb) |
+| [desktop/E10-outputs-browser](../../../../docs/test-scenarios/E10-outputs-browser.md) | pass | All 7 test files run (desktop app built from main 713a17bacd, Linux under Xvfb) |
+| [desktop/E11-background](../../../../docs/test-scenarios/E11-background.md) | pass | Both test files run (desktop app built from main 713a17bacd, Linux under Xvfb) |
+| [desktop/E12-enterprise](../../../../docs/test-scenarios/E12-enterprise.md) | pass | Both test files run (desktop app built from main 713a17bacd, Linux under Xvfb) |
+| [desktop/E13-polish](../../../../docs/test-scenarios/E13-polish.md) | pass | All 7 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): 11 pass. Not run: the 9 tests of an installed .deb/AppImage (they need a built installer) |
 
 ## Not reachable on a local stack
 

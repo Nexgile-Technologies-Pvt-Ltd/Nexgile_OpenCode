@@ -876,6 +876,71 @@
       "outcome": "pass",
       "checked": "Two features taken away: the page names them, Continue anyway holds for the tab; Alt+J opens and closes the agent; contrast theme and text of 24 px drawn without overflow. Only Chromium is installed here: Firefox and Safari were not opened",
       "at": "2026-12-26T03:31:31.273Z"
+    },
+    "desktop/E0-independence": {
+      "outcome": "pass",
+      "checked": "All 10 test files of the desktop suite run (desktop app built from main 713a17bacd, Linux under Xvfb): 31 pass. Not run: the 9 tests of an installed .deb/AppImage and its updates (they need a built installer) and one that only Windows has",
+      "at": "2026-12-26T06:47:23.767Z"
+    },
+    "desktop/E2-ide-shell": {
+      "outcome": "pass",
+      "checked": "All 12 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): editor, explorer, search, problems, source control, multi-root, language features, debugging of a Node.js program and of a Python script with debugpy",
+      "at": "2026-12-26T06:47:24.956Z"
+    },
+    "desktop/E3-terminal": {
+      "outcome": "pass",
+      "checked": "All 4 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): terminal, profiles, development servers, time limit of a command",
+      "at": "2026-12-26T06:47:25.960Z"
+    },
+    "desktop/E4-review": {
+      "outcome": "pass",
+      "checked": "All 3 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): checkpoints, review of changes, supervised mode",
+      "at": "2026-12-26T06:47:27.159Z"
+    },
+    "desktop/E5-specs": {
+      "outcome": "pass",
+      "checked": "All 4 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): specs, workflows and property tests in a local folder",
+      "at": "2026-12-26T06:47:28.684Z"
+    },
+    "desktop/E6-steering": {
+      "outcome": "pass",
+      "checked": "All 4 test files run (desktop app built from main 713a17bacd, Linux under Xvfb)",
+      "at": "2026-12-26T06:47:30.252Z"
+    },
+    "desktop/E7-hooks": {
+      "outcome": "pass",
+      "checked": "All 6 test files run (desktop app built from main 713a17bacd, Linux under Xvfb)",
+      "at": "2026-12-26T06:47:31.665Z"
+    },
+    "desktop/E8-context-memory": {
+      "outcome": "pass",
+      "checked": "All 7 test files run (desktop app built from main 713a17bacd, Linux under Xvfb)",
+      "at": "2026-12-26T06:47:33.400Z"
+    },
+    "desktop/E9-plugins-agents": {
+      "outcome": "pass",
+      "checked": "All 8 test files run (desktop app built from main 713a17bacd, Linux under Xvfb)",
+      "at": "2026-12-26T06:47:35.271Z"
+    },
+    "desktop/E10-outputs-browser": {
+      "outcome": "pass",
+      "checked": "All 7 test files run (desktop app built from main 713a17bacd, Linux under Xvfb)",
+      "at": "2026-12-26T06:47:36.975Z"
+    },
+    "desktop/E11-background": {
+      "outcome": "pass",
+      "checked": "Both test files run (desktop app built from main 713a17bacd, Linux under Xvfb)",
+      "at": "2026-12-26T06:47:38.457Z"
+    },
+    "desktop/E12-enterprise": {
+      "outcome": "pass",
+      "checked": "Both test files run (desktop app built from main 713a17bacd, Linux under Xvfb)",
+      "at": "2026-12-26T06:47:40.128Z"
+    },
+    "desktop/E13-polish": {
+      "outcome": "pass",
+      "checked": "All 7 test files run (desktop app built from main 713a17bacd, Linux under Xvfb): 11 pass. Not run: the 9 tests of an installed .deb/AppImage (they need a built installer)",
+      "at": "2026-12-26T06:47:41.511Z"
     }
   },
   "unreachable": {
