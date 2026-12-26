@@ -23,7 +23,7 @@ import type { SessionManager } from '../SessionManager'
 
 /** Whether this chat shows next-message guesses: the setting is on and a person is at its message box. */
 export function wantsPromptSuggestions(managed: ManagedSession): boolean {
-  return getPromptSuggestionsEnabled() && isAttendedSession(managed) && !isThreadSession(managed.id)
+  return getPromptSuggestionsEnabled() && isAttendedSession(managed) && !isThreadSession(managed.id) && !managed.turnReadByApp
 }
 
 /** The person's own latest messages, oldest first (no hidden messages and no app-sent words). */

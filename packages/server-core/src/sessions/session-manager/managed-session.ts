@@ -436,6 +436,8 @@ export interface ManagedSession {
    * background-task wake-up). Source-activation and auth retries keep it.
    */
   turnFromUser?: boolean
+  /** The current request is the app's own, which reads the answer itself (`SendMessageOptions.appReadsAnswer`). */
+  turnReadByApp?: boolean
   /** Who wrote the current request, by user id; null for a message no known person wrote (turn-authors.ts). */
   turnAuthors?: Set<string | null>
   /** Smart intent detection's read of the current request; a retry keeps it (turn-intent.ts). */

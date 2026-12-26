@@ -9,12 +9,14 @@
  *   unattended chats, or with the setting off.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test'
-import { rmSync } from 'fs'
+import { mkdtempSync, rmSync } from 'fs'
+import { tmpdir } from 'os'
 import { join } from 'path'
 import type { Message } from '@nexgile/core/types'
 import { resolveConfigDir } from '@nexgile/shared/config/paths'
 import { loadStoredConfig, saveConfig, setPromptSuggestionsEnabled } from '@nexgile/shared/config/storage'
-import { offerPromptSuggestion, recentPersonMessages, suggestNextPromptAfterTurn } from './session-manager/prompt-suggestions.ts'
+import { offerPromptSuggestion, recentPersonMessages, suggestNextPromptAfterTurn, wantsPromptSuggestions } from './session-manager/prompt-suggestions.ts'
+import { SessionManager, createManagedSession } from './SessionManager.ts'
 
 let hadConfig: boolean
 
@@ -119,8 +121,8 @@ describe('suggest next message', () => {
     expect(events).toHaveLength(1)
   })
 
-  it('asks nothing for automation, hidden or unattended chats', async () => {
-    for (const extra of [{ triggeredBy: { automationName: 'nightly' } }, { hidden: true }, { unattended: true }]) {
+  it("asks nothing for automation, hidden or unattended chats, or after the app's own request", async () => {
+    for (const extra of [{ triggeredBy: { automationName: 'nightly' } }, { hidden: true }, { unattended: true }, { turnReadByApp: true }]) {
       const { managed, manager, reply, asked, events } = setup(extra)
       await suggestNextPromptAfterTurn.call(manager as never, managed as never, reply.id)
       offerPromptSuggestion.call(manager as never, managed as never, 'commit it', reply.id)
@@ -153,5 +155,27 @@ describe('suggest next message', () => {
       msg('user', 'hidden', { hidden: true }), msg('user', 'three'), msg('user', 'four'), msg('user', '   '),
     ]
     expect(recentPersonMessages(messages)).toEqual(['two', 'three', 'four'])
+  })
+})
+
+describe('SendMessageOptions.appReadsAnswer', () => {
+  it("holds for the app's own request only: the person's next message in the same chat gets its guess", async () => {
+    const root = mkdtempSync(join(tmpdir(), 'sm-app-reads-'))
+    try {
+      const sm = new SessionManager()
+      const managed = createManagedSession({ id: 'check', name: 'Sync Files: parcel-numbers' }, { id: 'ws-test', name: 'Test', rootPath: root, createdAt: 1 } as never, { messagesLoaded: true })
+      ;(sm as unknown as { sessions: Map<string, unknown> }).sessions.set('check', managed)
+      const wanted: boolean[] = []
+      const agent = {
+        getModel: () => 'm', setModel: () => {}, setAllSources: () => {}, getSessionId: () => 'sdk',
+        chat: async function* () { wanted.push(wantsPromptSuggestions(managed)); yield { type: 'complete' } },
+      }
+      Object.assign(sm, { getOrCreateAgent: async () => agent, startPreTurnDecisions: () => null, decisionFeatureActive: () => false })
+      await sm.sendMessage('check', 'Which of these tasks does the code already do?', undefined, undefined, { appReadsAnswer: true })
+      await sm.sendMessage('check', 'And what is missing for task 3?')
+      expect(wanted).toEqual([false, true])
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
   })
 })

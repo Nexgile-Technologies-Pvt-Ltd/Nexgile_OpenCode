@@ -67,6 +67,7 @@ export async function proposeSkillAfterTurn(this: SessionManager, managed: Manag
   // Nobody to review it: automations, task runs, hidden, mini and unattended sessions; a
   // subtask's work comes back to its parent, which is judged instead.
   if (!isAttendedSession(managed)) return undefined
+  if (managed.turnReadByApp) return none("the app's own request, whose answer it reads itself")
   if (managed.parentSessionId) return none("a subtask's session; its parent is judged instead")
   // Checked before anything is read: most turns stop here, with no model call
   const skipped = skillProposalSkipReason(managed.messages)

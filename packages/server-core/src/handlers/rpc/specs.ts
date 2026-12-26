@@ -413,7 +413,7 @@ export function registerSpecsHandlers(server: RpcServer, deps: HandlerDeps): voi
       pushTyped(server, RPC_CHANNELS.specs.SYNCED, { to: 'workspace', workspaceId }, workspaceId, { specName: spec.name, sessionId: session.id, ...result })
     void (async () => {
       try {
-        const reply = await waitForTurnReply(deps.sessionManager, session.id, () => deps.sessionManager.sendMessage(session.id, prompt), {
+        const reply = await waitForTurnReply(deps.sessionManager, session.id, () => deps.sessionManager.sendMessage(session.id, prompt, undefined, undefined, { appReadsAnswer: true }), {
           // It may ask to run the project's tests; the page says that the check waits for the person
           asksPerson: () => deps.sessionManager.pendingPermissionAsks(session.id).length > 0,
         })

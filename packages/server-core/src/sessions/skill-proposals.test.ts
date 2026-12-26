@@ -112,7 +112,10 @@ describe('proposeSkillAfterTurn', () => {
     expect(await automation.propose()).toBeUndefined()
     const subtask = setup(6, { parentSessionId: 'parent' })
     expect(await subtask.propose()).toBeUndefined()
-    expect(short.queries.length + automation.queries.length + subtask.queries.length).toBe(0)
+    // Sync Files of a spec: the app wrote the request and reads the answer, so it is no work of the person
+    const syncFiles = setup(6, { turnReadByApp: true })
+    expect(await syncFiles.propose()).toBeUndefined()
+    expect(short.queries.length + automation.queries.length + subtask.queries.length + syncFiles.queries.length).toBe(0)
   })
 
   it('asks nothing while Suggest skills from my work is off', async () => {

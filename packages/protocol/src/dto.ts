@@ -751,6 +751,11 @@ export interface SendMessageOptions {
    */
   turnNote?: string
   /**
+   * The app wrote this request and reads the answer itself (Sync Files of a spec). The chat shows it as
+   * any message, but no skill is suggested from it and no next message is guessed after it.
+   */
+  appReadsAnswer?: boolean
+  /**
    * The artifact open in the side panel beside the chat (ART-22), unless the person removed the
    * composer's "Looking at" chip: the turn's context names it (`openArtifactTurnNote`).
    */
