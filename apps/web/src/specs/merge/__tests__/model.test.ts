@@ -3,7 +3,8 @@ import { describe, expect, test } from 'bun:test'
 import en from '@nexgile/shared/i18n/locales/en.json'
 import { AnswerMergeProposalsBody, ChooseMergeRowsBody, MERGE_SHOWS, PRODUCT_MERGE_LIMITS, PRODUCT_MERGE_REFUSALS, UpdateMergeRowBody } from '@nexgile/platform-client'
 import { askToCompareShown, MERGE_AGENT_FLAGS } from '../ask-agent'
-import { chooseBody, mayChange, mergeProblem, mergeSearch, nameOfSide, pickOf, promisesLost, readMergeQuery, reasonFault, refOf, rowChange, rowFaults, rowForm, SHOW_KEYS, showsOf, sidesInAll, wholeNumber } from '../model'
+import { bothChanged } from '../../edit-version'
+import { changeFields, choiceFields, chooseBody, chosenFields, mayChange, mergeProblem, mergeSearch, nameOfSide, pickOf, promisesLost, readMergeQuery, reasonFault, refOf, rowChange, rowFaults, rowFields, rowForm, SHOW_KEYS, showsOf, sidesInAll, wholeNumber } from '../model'
 import { basket, feature, ID, merge, promise, row, sideOf, taken } from './fixtures'
 
 const refused = (code: string, details?: object) => Object.assign(new Error('x'), { code, details })
@@ -63,6 +64,22 @@ describe('a choice', () => {
     expect(ChooseMergeRowsBody.parse(chooseBody([row()], 'drop', 'Nobody uses it.', ''))).toEqual({ rows: [{ id: ID.row, version: 2 }], choice: 'drop', reason: 'Nobody uses it.' })
     expect(AnswerMergeProposalsBody.safeParse({ rows: rows.map(refOf), answer: 'accept' }).success).toBe(true)
   })
+  test('what somebody else chose since the dialog was opened is not written over without a word', () => {
+    const [opened, mine] = [row(), { pick: 'drop' as const, reason: ' Nobody uses it. ', owner: ID.me }]
+    const changed = (live: Parameters<typeof choiceFields>[0], was = opened, chosen: Parameters<typeof chosenFields>[1] = mine) => bothChanged(choiceFields(was), choiceFields(live), chosenFields(was, chosen))
+    expect(changed(opened)).toBe(false)
+    expect(changed(row({ version: 3, newName: 'Basket', features: [basket(), feature({ customers: 12 })] }))).toBe(false)
+    expect(changed(row({ version: 3, choice: taken() }))).toBe(true)
+    // the same choice in the same words
+    expect(changed(row({ version: 3, choice: taken({ kind: 'drop', side: null, reason: 'Nobody uses it.', owner: { id: ID.me, name: null } }) }))).toBe(false)
+    // another feature stands in the row now
+    expect(changed(row({ version: 3, features: [feature()] }))).toBe(true)
+    // to take a choice back: that one, and not the next
+    const chosen = row({ choice: taken() })
+    expect(changed(chosen, chosen, null)).toBe(false)
+    expect(changed(row({ version: 3 }), chosen, null)).toBe(false)
+    expect(changed(row({ version: 3, choice: taken({ side: 'b', reason: 'It is ours.' }) }), chosen, null)).toBe(true)
+  })
   test('is read back into the form', () => {
     expect([pickOf(null), pickOf(taken()), pickOf(taken({ kind: 'new', side: null }))]).toEqual([null, 'side:a', 'new'])
   })
@@ -93,6 +110,17 @@ describe('the facts', () => {
     expect(UpdateMergeRowBody.safeParse(body).success).toBe(true)
     // the basket got a row of its own meanwhile
     expect(rowChange(opened, form, row({ version: 8, features: [feature()] }))).toMatchObject({ version: 8, features: [{ id: ID.cartA }] })
+  })
+  test('one that somebody else typed since is told from one that only this person typed', () => {
+    const opened = row({ features: [feature({ customers: 1200 }), basket()] })
+    const form = rowForm(opened)
+    form.features[ID.cartA]!.customers = '1300'
+    const body = changeFields(rowChange(opened, form, opened)!)
+    expect(body).toEqual({ [`customers:${ID.cartA}`]: 1300 })
+    const live = (over: Parameters<typeof feature>[0], rest: Parameters<typeof row>[0] = {}) => rowFields(row({ version: 3, features: [feature(over), basket()], ...rest }))
+    expect(bothChanged(rowFields(opened), live({ customers: 1200, risk: 'high' }, { newName: 'Basket' }), body)).toBe(false)
+    expect(bothChanged(rowFields(opened), live({ customers: 50 }), body)).toBe(true)
+    expect(bothChanged(rowFields(opened), live({ customers: 1300 }), body)).toBe(false)
   })
   test('a wrong one is named by its field, in the order of the form', () => {
     const form = rowForm(row())

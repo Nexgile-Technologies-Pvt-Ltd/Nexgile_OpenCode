@@ -94,7 +94,20 @@ export type Choice = `side:${MergeSide}` | Exclude<MergeChoice, 'side'>
 export const sideOfPick = (pick: Choice): MergeSide | null => (pick.startsWith('side:') ? (pick.slice(5) as MergeSide) : null)
 export const pickOf = (choice: ProductMergeRow['choice']): Choice | null => (choice === null ? null : choice.kind === 'side' ? `side:${choice.side!}` : choice.kind)
 
-export function chooseBody(rows: readonly ProductMergeRow[], pick: Choice, reason: string, ownerId: string): ChooseMergeRowsBody {
+/** A row's choice and what stands in it, to tell whether somebody else chose for it, or made it another row, since a dialog was opened. */
+export const choiceFields = ({ choice, features }: Pick<ProductMergeRow, 'choice' | 'features'>) => ({
+  pick: pickOf(choice),
+  reason: choice?.reason ?? null,
+  owner: choice?.owner?.id ?? null,
+  features: features.map((f) => f.id).sort(),
+})
+/** What a dialog says of a row, in the same words; null takes the choice back. It is about the features that the row had when it was opened. */
+export const chosenFields = (opened: Pick<ProductMergeRow, 'features'>, chosen: { pick: Choice; reason: string; owner: string } | null) => ({
+  ...choiceFields({ choice: null, features: opened.features }),
+  ...(chosen && { ...chosen, reason: chosen.reason.trim() }),
+})
+
+export function chooseBody(rows: ReadonlyArray<Pick<ProductMergeRow, 'id' | 'version'>>, pick: Choice, reason: string, ownerId: string): ChooseMergeRowsBody {
   const side = sideOfPick(pick)
   return { rows: rows.map(refOf), ...(side ? { choice: 'side', side } : { choice: pick as 'new' | 'drop' }), reason: reason.trim(), ...(ownerId ? { ownerId } : {}) }
 }
@@ -170,6 +183,13 @@ export function rowChange(opened: ProductMergeRow, form: RowForm, now: Pick<Prod
   }
   return Object.keys(change).length === 0 ? null : { version: now.version, ...change }
 }
+
+type Typed = Partial<Pick<MergeFeature, 'customers' | 'since' | 'risk' | 'cost'>>
+const typedFields = (features: ReadonlyArray<{ id: string } & Typed>) =>
+  Object.fromEntries(features.flatMap((f) => (['customers', 'since', 'risk', 'cost'] as const).flatMap((field) => (f[field] === undefined ? [] : [[`${field}:${f.id}`, f[field]]]))))
+/** What people type about a row, each fact by itself, as `rowChange` sends it. */
+export const rowFields = (row: Pick<ProductMergeRow, 'newName' | 'difference' | 'features'>) => ({ newName: row.newName, difference: row.difference?.text ?? null, ...typedFields(row.features) })
+export const changeFields = ({ version: _, features = [], ...own }: UpdateMergeRowBody) => ({ ...own, ...typedFields(features) })
 
 // ---- what goes wrong ----
 

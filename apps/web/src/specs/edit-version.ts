@@ -1,11 +1,11 @@
 /**
  * Two people change the same thing: which version a form sends (cutover, transition steps, closing the old system, rules of
- * compared results, retiring a feature, parity plans).
+ * compared results, retiring a feature, parity plans, products that become one).
  *
  * The page behind an open form goes on: it reads what somebody else saved, and the form's row is then the newest one. A form
  * that sends that row's version is never refused, so it would write over the other person's words without a sign.
  */
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 
 /** While a form was open, somebody else changed one of the fields that this person changes too (`body`), to something else. */
 export function bothChanged(was: object, live: object, body: object): boolean {
@@ -29,6 +29,18 @@ export function useEditVersion<Row extends { version: number }>(opened: Row | un
   return (was: Row, live: Row, body: object): number => {
     if (told.current === live.version || !bothChanged(fields(was), fields(live), body)) return live.version
     told.current = live.version
+    return was.version
+  }
+}
+
+/** The same for a form about several rows at once: the version each is sent with. A row that is not one of `opened` goes as it is. */
+export function useEditVersions<Row extends { id: string; version: number }>(opened: readonly Row[], fields: (row: Row) => object) {
+  const [first] = useState(() => new Map(opened.map((row) => [row.id, row])))
+  const told = useRef(new Map<string, number>())
+  return (live: Row, body: object): number => {
+    const was = first.get(live.id)
+    if (!was || told.current.get(live.id) === live.version || !bothChanged(fields(was), fields(live), body)) return live.version
+    told.current.set(live.id, live.version)
     return was.version
   }
 }

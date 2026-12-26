@@ -23,7 +23,7 @@ import { useMembers } from '../open-points/parts'
 import { useSave } from '../parity/closing/dialogs'
 import type { ParityProblem } from '../parity/model'
 import { askToCompare, askToCompareShown, MERGE_AGENT_FLAGS } from './ask-agent'
-import { ChooseDialog, JoinDialog, MakeDialog, RenameDialog, RowDialog, SplitDialog } from './dialogs'
+import { ChooseDialog, JoinDialog, MakeDialog, RenameDialog, RowDialog, SplitDialog, TakeBackDialog } from './dialogs'
 import { mayChange, mergeProblem, mergeSearch, nameOfSide, refOf, SEARCH_CHARS, SHOW_KEYS, showsOf, type MergeQuery } from './model'
 import { LIST, Progress, Row, Sides, Tree } from './parts'
 
@@ -272,22 +272,7 @@ export function MergeView({ org, project, client, mergeId, enabled, query, seq, 
       {dialog?.kind === 'join' && <JoinDialog {...common} rows={dialog.rows.map(now)} onChanged={changed(t('specs.productMerge.done.joined'))} />}
       {dialog?.kind === 'row' && <RowDialog {...common} row={now(dialog.row)} onChanged={changed(t('specs.productMerge.done.changed', { name: dialog.row.name }))} />}
       {dialog?.kind === 'split' && <SplitDialog {...common} row={now(dialog.row)} onChanged={changed(t('specs.productMerge.done.split'))} />}
-      {dialog?.kind === 'open' && (
-        <ConfirmDialog
-          name="merge-open"
-          title={t('specs.productMerge.takeBack.title', { name: dialog.row.name })}
-          description={<p>{t('specs.productMerge.takeBack.intro')}</p>}
-          confirmLabel={t('specs.productMerge.choose.takeBack')}
-          busyLabel={t('specs.parity.form.saving')}
-          describe={(error) => {
-            const found = mergeProblem(error)
-            if (found.stale) again()
-            return found
-          }}
-          onClose={() => setDialog(null)}
-          onConfirm={async () => changed(t('specs.productMerge.done.opened'))(await client.call('specs.productMerges.choose', { params, body: { rows: [refOf(now(dialog.row))], choice: 'open' } }))}
-        />
-      )}
+      {dialog?.kind === 'open' && <TakeBackDialog {...common} row={now(dialog.row)} onChanged={changed(t('specs.productMerge.done.opened'))} />}
       {dialog?.kind === 'make' && tree && (
         <MakeDialog
           {...common}

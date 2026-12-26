@@ -16,15 +16,17 @@ import {
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_FIELD } from '../components/SpecsScreen'
+import { useEditVersion, useEditVersions } from '../edit-version'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { OwnerOptions, type Members } from '../open-points/parts'
 import { Text, useKey, useSave } from '../parity/closing/dialogs'
 import { every, FolderSelect, useOnce } from '../parity/dialogs'
 import { describedBy, Field } from '../parity/parts'
-import { chooseBody, LETTERS, mergeProblem, nameOfSide, pickOf, promisesLost, reasonFault, refOf, RISK_KEYS, rowChange, rowFaults, rowForm, sideOfPick, sidesInAll, stillIn, tooLong, type Fault, type FeatureForm, type Choice } from './model'
+import { changeFields, choiceFields, chooseBody, chosenFields, LETTERS, mergeProblem, nameOfSide, pickOf, promisesLost, reasonFault, refOf, RISK_KEYS, rowChange, rowFaults, rowFields, rowForm, sideOfPick, sidesInAll, stillIn, tooLong, type Fault, type FeatureForm, type Choice } from './model'
 
 export interface MergeParams {
   orgId: string
@@ -155,6 +157,8 @@ export function RenameDialog({ client, params, merge, onClose, onStale, onSaved 
   const words = useWords()
   const id = useId()
   const { busy, problem, run } = useSave(onStale, mergeProblem)
+  const [opened] = useState(merge)
+  const versionOf = useEditVersion(opened)
   const [name, setName] = useState(merge.name)
   const [touched, setTouched] = useState(false)
   const fault = nameFault(name)
@@ -168,7 +172,9 @@ export function RenameDialog({ client, params, merge, onClose, onStale, onSaved 
         setTouched(true)
         if (fault) return focusOn(`${id}-name`)
         if (name.trim() === merge.name) return onClose()
-        void run(async () => onSaved(await client.call('specs.productMerges.update', { params, body: { version: merge.version, name: name.trim() } })))
+        const body = { name: name.trim() }
+        const version = versionOf(opened, merge, body)
+        void run(async () => onSaved(await client.call('specs.productMerges.update', { params, body: { ...body, version } })))
       }}
       actions={<Buttons busy={busy} save={t('specs.parity.form.save')} onClose={onClose} />}
     >
@@ -187,6 +193,9 @@ export function ChooseDialog({ client, params, merge, rows, members, me, onClose
   const id = useId()
   const { busy, problem, run } = useSave(onStale, mergeProblem)
   const one = rows.length === 1 ? rows[0]! : null
+  // a choice that somebody else made meanwhile is not written over without a word
+  const [opened] = useState(rows)
+  const versionOf = useEditVersions(opened, choiceFields)
   const [pick, setPick] = useState<Choice | null>(pickOf(one?.choice ?? null))
   const [reason, setReason] = useState(one?.choice?.reason ?? '')
   const [owner, setOwner] = useState(one?.choice?.owner?.id ?? me)
@@ -211,7 +220,8 @@ export function ChooseDialog({ client, params, merge, rows, members, me, onClose
         setTouched(true)
         if (known === null) return focusOn(`${id}-${picks[0]![0]}`)
         if (fault) return focusOn(`${id}-reason`)
-        void run(async () => onChanged(await client.call('specs.productMerges.choose', { params, body: chooseBody(rows, known, reason, owner) })))
+        const seen = rows.map((r) => ({ id: r.id, version: versionOf(r, chosenFields(opened.find((o) => o.id === r.id) ?? r, { pick: known, reason, owner })) }))
+        void run(async () => onChanged(await client.call('specs.productMerges.choose', { params, body: chooseBody(seen, known, reason, owner) })))
       }}
       actions={<Buttons busy={busy} save={t('specs.productMerge.choose.save')} onClose={onClose} />}
     >
@@ -243,6 +253,29 @@ export function ChooseDialog({ client, params, merge, rows, members, me, onClose
   )
 }
 
+/** The row is without a choice again. */
+export function TakeBackDialog({ client, params, row, onClose, onStale, onChanged }: RowsProps & { row: ProductMergeRow }) {
+  const { t } = useTranslation()
+  const [opened] = useState(row)
+  const versionOf = useEditVersions([opened], choiceFields)
+  return (
+    <ConfirmDialog
+      name="merge-open"
+      title={t('specs.productMerge.takeBack.title', { name: opened.name })}
+      description={<p>{t('specs.productMerge.takeBack.intro')}</p>}
+      confirmLabel={t('specs.productMerge.choose.takeBack')}
+      busyLabel={t('specs.parity.form.saving')}
+      describe={(error) => {
+        const found = mergeProblem(error)
+        if (found.stale) onStale()
+        return found
+      }}
+      onClose={onClose}
+      onConfirm={async () => onChanged(await client.call('specs.productMerges.choose', { params, body: { rows: [{ id: row.id, version: versionOf(row, chosenFields(opened, null)) }], choice: 'open' } }))}
+    />
+  )
+}
+
 /** The facts that people know and no document says, the name in the target, and the difference in a person's own words. */
 export function RowDialog({ client, params, merge, row, onClose, onStale, onChanged }: RowsProps & { row: ProductMergeRow }) {
   const { t } = useTranslation()
@@ -251,6 +284,7 @@ export function RowDialog({ client, params, merge, row, onClose, onStale, onChan
   const { busy, problem, run } = useSave(onStale, mergeProblem)
   // only what differs from what the person saw is sent: what somebody else typed meanwhile stays
   const [opened] = useState(row)
+  const versionOf = useEditVersion(opened, rowFields)
   const [form, setForm] = useState(() => rowForm(row))
   const [touched, setTouched] = useState(false)
   const faults = rowFaults(form)
@@ -270,7 +304,8 @@ export function RowDialog({ client, params, merge, row, onClose, onStale, onChan
         if (first) return focusOn(`${id}-${first}`)
         const body = rowChange(opened, form, row)
         if (body === null) return onClose()
-        void run(async () => onChanged(await client.call('specs.productMerges.updateRow', { params: { ...params, rowId: row.id }, body })))
+        const version = versionOf(opened, row, changeFields(body))
+        void run(async () => onChanged(await client.call('specs.productMerges.updateRow', { params: { ...params, rowId: row.id }, body: { ...body, version } })))
       }}
       actions={<Buttons busy={busy} save={t('specs.parity.form.save')} onClose={onClose} />}
     >

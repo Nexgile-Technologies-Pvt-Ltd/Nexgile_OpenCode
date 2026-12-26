@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { render } from './fixtures'
-import { bothChanged, useEditVersion, withTheirs } from '../edit-version'
+import { bothChanged, useEditVersion, useEditVersions, withTheirs } from '../edit-version'
 
 interface Step { version: number; name: string; minutes: number; waitsFor: string[] }
 const WAS: Step = { version: 1, name: 'Copy', minutes: 10, waitsFor: ['a'] }
@@ -38,6 +38,18 @@ describe('two people change the same thing', () => {
     const of = versionOf(row(1, 'a'), (r) => ({ ownerId: r.owner.userId }))
     expect(of(row(1, 'a'), row(2, 'b'), { ownerId: 'c' })).toBe(1)
     expect(versionOf(row(1, 'a'))(row(1, 'a'), row(2, 'b'), { ownerId: 'c' })).toBe(2)
+  })
+
+  test('a form about several rows: each goes with its own version', () => {
+    const row = (id: string, version: number, pick: string | null) => ({ id, version, pick })
+    let of: ReturnType<typeof useEditVersions<ReturnType<typeof row>>>
+    render(createElement(() => { of = useEditVersions([row('a', 1, null), row('b', 4, null)], (r) => ({ pick: r.pick })); return null }))
+    const sent = (rows: Array<ReturnType<typeof row>>) => rows.map((r) => of(r, { pick: 'drop' }))
+    expect(sent([row('a', 1, null), row('b', 5, null)])).toEqual([1, 5]) // somebody typed a number at the second one: no choice
+    expect(sent([row('a', 2, 'new'), row('b', 5, null)])).toEqual([1, 5]) // the server refuses it, and the page says so
+    expect(sent([row('a', 2, 'new'), row('b', 5, null)])).toEqual([2, 5]) // the person has read that, and saves again
+    expect(sent([row('a', 3, 'drop'), row('b', 6, 'new')])).toEqual([3, 4])
+    expect(of!(row('c', 7, 'new'), { pick: 'drop' })).toBe(7)
   })
 
   test('a form that sends every field takes what somebody else changed in the ones that this person left alone', () => {
