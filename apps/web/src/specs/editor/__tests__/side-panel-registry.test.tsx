@@ -7,7 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { DocumentToolbar, SelectionMenu } from '../DocumentActions'
 import { registerSpecDocumentAction, refreshSpecSidePanels, registerSpecSidePanel, registerSuggestModeController, showSpecSidePanel, shownActions, suggestModeController, documentActions, sidePanels, isShown, useSpecSidePanelRequest, type SpecDocumentAction, type SpecDocumentContext, type SpecSidePanel } from '../registries'
-import { SidePanel, shownPanels } from '../SidePanel'
+import { SidePanel, outOfSight, shownPanels } from '../SidePanel'
 import { render, textOf } from '../../__tests__/fixtures'
 
 const ctx = (overrides: Partial<SpecDocumentContext> = {}): SpecDocumentContext => ({
@@ -204,4 +204,14 @@ describe('drawn', () => {
     expect(menu).toContain('data-document-action="sel"')
     expect(textOf(menu)).toContain('Suggesting')
   })
+})
+
+test('a panel below or above the window is out of sight, one beside the text is not', () => {
+  // a phone: the panel stands below 14,000 px of document
+  expect(outOfSight({ top: 14_873, bottom: 15_600 }, 844)).toBe(true)
+  // only its first line looks in from below, or only its last one from above
+  expect(outOfSight({ top: 800, bottom: 1_500 }, 844)).toBe(true)
+  expect(outOfSight({ top: -900, bottom: 60 }, 844)).toBe(true)
+  // a wide window: beside the document
+  expect(outOfSight({ top: 210, bottom: 900 }, 900)).toBe(false)
 })

@@ -83,7 +83,7 @@ import { useRecordOpened } from '../home/recent'
 import { followSearchBlock } from '../search/jump'
 import { platform } from '../../shell/platform'
 import { reportEditorProblem } from './report'
-import { SidePanel } from './SidePanel'
+import { SidePanel, goToPanel, panelOutOfSight } from './SidePanel'
 import { frontMatterRefusalKey, isProjectDocKind, pasteRefusalKey, readOnlyReasonKey } from './status'
 import { UnsentChangesBanner } from './UnsentChangesBanner'
 import { WorkItemsInDocument } from '../items/CreateWorkItemsBar'
@@ -169,6 +169,13 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
   const sidebarId = useId()
   const [collapsed, setCollapsed] = useState(false)
   const expand = useCallback(() => setCollapsed(false), [])
+  // the button shows and hides the panels; where they stand below the document (a phone, the open agent) it goes to them
+  const sidebar = useRef<HTMLDivElement>(null)
+  const togglePanels = () => {
+    if (!collapsed && !panelOutOfSight(sidebar.current)) return setCollapsed(true)
+    setCollapsed(false)
+    requestAnimationFrame(() => goToPanel(panelOutOfSight(sidebar.current)))
+  }
   const PanelIcon = collapsed ? PanelRightOpen : PanelRightClose
   const [unsentDismissed, setUnsentDismissed] = useState<string | null>(null)
   const [removedDismissed, setRemovedDismissed] = useState<string | null>(null)
@@ -378,7 +385,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
           <Presence provider={collab.provider} generation={collab.generation} user={user} />
           {props.groupedControls && (
             <button type="button" aria-expanded={!collapsed} aria-controls={sidebarId} title={t('specs.editor.sidePanel.label')}
-              aria-label={t('specs.editor.sidePanel.label')} onClick={() => setCollapsed(value => !value)}
+              aria-label={t('specs.editor.sidePanel.label')} onClick={togglePanels}
               className="grid size-9 shrink-0 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-accent-tint hover:text-accent">
               <PanelIcon aria-hidden className="size-4" />
             </button>
@@ -473,6 +480,7 @@ export function SpecDocumentEditor(props: SpecDocumentEditorProps) {
       </section>
       {/* it stays beside a long text and scrolls on its own: the end of a long panel is reached from anywhere in the text */}
       <div
+        ref={sidebar}
         id={sidebarId}
         hidden={collapsed}
         className="flex w-full shrink-0 flex-col gap-4 lg:sticky lg:top-4 lg:-mx-1 lg:max-h-[calc(100dvh-5.5rem)] lg:w-[16.5rem] lg:overflow-y-auto lg:px-1 lg:pb-1 lg:[&>*]:shrink-0"

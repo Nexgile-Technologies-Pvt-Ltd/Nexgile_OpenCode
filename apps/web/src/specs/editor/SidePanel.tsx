@@ -2,7 +2,8 @@
  * The side panel's tabs (SPC-03 step 7): the panels later issues register with `registerSpecSidePanel` (SPC-04
  * Suggestions, SPC-05 Comments, SPC-06 History, SPC-07 Approvals, SPC-08 Checks), those whose `visible` says so.
  * Nothing registered, nothing shown. A tab opened by a button elsewhere on the page (`showSpecSidePanel`) is scrolled to
- * when the panel is out of sight, as on a phone, where it is below the document. A panel that throws while drawing shows its own error line, never a blank page.
+ * when the panel is out of sight, as on a phone or beside the open agent, where it is below the document; the button "Document panels" goes there
+ * too, because hiding what nobody sees would look as if it did nothing. A panel that throws while drawing shows its own error line, never a blank page.
  */
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -32,10 +33,27 @@ export function shownPanels(panels: readonly SpecSidePanel[], ctx: SpecDocumentC
 /** At least this much of the panel must be in the window for it to count as seen. */
 const SEEN_PX = 120
 
+/** Whether a panel at `box` counts as out of sight in a window of this height. */
+export function outOfSight(box: { top: number; bottom: number }, windowHeight: number): boolean {
+  return box.top > windowHeight - SEEN_PX || box.bottom < SEEN_PX
+}
+
+const isOutOfSight = (element: HTMLElement) => outOfSight(element.getBoundingClientRect(), window.innerHeight)
+
 function revealIfOutOfSight(panel: HTMLElement | null): void {
+  if (panel && isOutOfSight(panel)) panel.scrollIntoView({ block: 'start' })
+}
+
+/** The panel in the column `sidebar` when that column is out of sight: on a phone, or beside the open agent, it stands below the whole document. */
+export function panelOutOfSight(sidebar: HTMLElement | null): HTMLElement | null {
+  return sidebar && isOutOfSight(sidebar) ? sidebar.querySelector<HTMLElement>('[data-side-panel]') : null
+}
+
+/** Goes to a panel and puts the keyboard on its open tab. */
+export function goToPanel(panel: HTMLElement | null): void {
   if (!panel) return
-  const { top, bottom } = panel.getBoundingClientRect()
-  if (top > window.innerHeight - SEEN_PX || bottom < SEEN_PX) panel.scrollIntoView({ block: 'start' })
+  panel.scrollIntoView({ block: 'start' })
+  panel.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus({ preventScroll: true })
 }
 
 export function SidePanel({ ctx, onReveal }: { ctx: SpecDocumentContext; onReveal?: () => void }) {
