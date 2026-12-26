@@ -977,9 +977,10 @@
       "at": "2026-12-26T04:25:56.638Z"
     },
     "desktop/E15-artifacts": {
-      "outcome": "pass",
-      "checked": "Again on the main of 26 December 09:32 UTC, for the five lines the team changed. 262.2: a blank document opens with the keyboard in the editor (artifacts-make-new, passed). 276.23 and 283.9: an exported workbook holds what its formulas show, arrows run behind no other box (26 unit tests passed). 282.16: Cancel puts the edit card away (artifacts-edit-part, passed). 300.5: a click picks an element of a page and an svg picture; for a word of a diagram and a shape of a whiteboard, tried only by hand so far, two new desktop tests, both pass. All 33 desktop tests of comments, edit parts, templates and new artifacts pass.",
-      "at": "2026-12-26T09:42:00.733Z"
+      "outcome": "fixed",
+      "checked": "All 229 artifact tests with DeepSeek on Linux: gallery, kinds, editor, history, templates, saving; a diagram and an Excel file by hand. Defect: a new chat opened over the page that somebody had just gone to. Again on the main of 26 December 09:32 UTC for the five lines the team changed: a blank document opens with the keyboard in the editor (262.2), an exported workbook holds what its formulas show (276.23), arrows run behind no other box (283.9), Cancel puts the edit card away (282.16), a click picks a part of a page, an svg picture, a diagram and a whiteboard (300.5; the last two had been tried by hand only and have a desktop test now, 3c3e376c45). 33 desktop and 26 unit tests pass. Not checked: macOS and Windows, real Office.",
+      "commit": "c5a59abfe3",
+      "at": "2026-12-26T09:58:20.962Z"
     }
   },
   "unreachable": {
