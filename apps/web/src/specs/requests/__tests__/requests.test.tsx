@@ -15,7 +15,7 @@ import { dayWords, ownerChoices } from '../../urgent/model'
 import { DateField } from '../AnswerDialogs'
 import { AskForm, type AskFormProps } from '../AskProject'
 import { ItemRequestsSection } from '../ItemRequests'
-import { askBodyOf, editBodyOf, LIST_FILTERS, promiseOf, requestProblem, todayOf, viewOf, viewSearch, withdrawKeyOf, type AskValues } from '../model'
+import { askBodyOf, editBodyOf, LIST_FILTERS, missingOf, promiseOf, requestProblem, todayOf, viewOf, viewSearch, withdrawKeyOf, type AskValues } from '../model'
 import { RequestSettingsForm } from '../RequestSettings'
 import { RequestView } from '../RequestPage'
 import { RequestsView, type RequestsViewProps } from '../RequestsPage'
@@ -85,6 +85,15 @@ describe('what the forms send', () => {
     expect(askBodyOf({ ...values, item: '' }, { specId: id(4) })).toEqual({ ...sent, specId: id(4) })
     for (const field of ['toProjectId', 'title', 'need', 'neededBy', 'item'] as const) expect([field, askBodyOf({ ...values, [field]: '' }, null)]).toEqual([field, null])
     expect(askBodyOf({ ...values, need: ' \n ' }, null)).toBeNull()
+  })
+
+  test('what is missing is named by the words of its field, in the order of the form', () => {
+    expect(missingOf({ toProjectId: id(2), title: 'x', need: ' ', neededBy: '', item: '' }, null)).toEqual(['need', 'neededBy', 'item'])
+    expect(missingOf({ toProjectId: '', title: ' ', need: 'x', neededBy: '2027-05-15', item: '' }, { item: id(3) })).toEqual(['toProject', 'title'])
+    expect(missingOf(values, null)).toEqual([])
+    const form = (missing: AskFormProps['missing']) => textOf(render(<AskForm values={values} subject={null} targets={null} search="" searchable={false} projectKey="ORD" today="2027-05-03" busy={false} problem={null} missing={missing} onChange={noop} onSearch={noop} />))
+    expect(form(['need', 'neededBy'])).toContain('Fill in “What it must do, and why” and “Needed by” first.')
+    expect(form([])).not.toContain('Fill in')
   })
 
   test('a change sends only what changed', () => {

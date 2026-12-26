@@ -82,6 +82,12 @@ export function askBodyOf(v: AskValues, about: { item: string } | { specId: stri
   return { toProjectId: v.toProjectId, title, need, neededBy: v.neededBy, ...(about ?? { item }) }
 }
 
+/** The fields of a new request, in their order, that `askBodyOf` still needs. */
+export function missingOf(v: AskValues, about: { item: string } | { specId: string } | null): Array<'toProject' | 'title' | 'need' | 'neededBy' | 'item'> {
+  const empty = { toProject: !v.toProjectId, title: !v.title.trim(), need: !v.need.trim(), neededBy: !v.neededBy, item: !about && !v.item.trim() }
+  return (['toProject', 'title', 'need', 'neededBy', 'item'] as const).filter(field => empty[field])
+}
+
 /** The date a yes starts with: the one it is needed by, or none once that has passed. */
 export const promiseOf = (r: Pick<ProjectRequest, 'neededBy'>, today: string): string => (r.neededBy < today ? '' : r.neededBy)
 

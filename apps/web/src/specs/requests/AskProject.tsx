@@ -8,7 +8,8 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Forward } from 'lucide-react'
 import { PROJECT_REQUEST_LIMITS, type CreateProjectRequestBody, type ProjectRequest, type ProjectRequestTargets, type SpecProjectDetail, type UpdateProjectRequestBody } from '@nexgile/platform-client'
-import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
+import { formatList } from '../../format'
+import { Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
@@ -19,7 +20,7 @@ import { projectRequestPath } from '../paths'
 import { projectAllows } from '../permissions'
 import { Submitter } from '../submission'
 import { FIELD, Labelled, TEXT_AREA } from '../urgent/parts'
-import { askBodyOf, editBodyOf, requestProblem, todayOf, type AskValues, type RequestProblem } from './model'
+import { askBodyOf, editBodyOf, missingOf, requestProblem, todayOf, type AskValues, type RequestProblem } from './model'
 import { useRun } from './parts'
 
 /** What a request is for, when the page it is sent from knows. */
@@ -28,6 +29,14 @@ export type RequestSubject = { kind: 'item'; id: string; key: string } | { kind:
 const TITLE_CHARS = PROJECT_REQUEST_LIMITS.titleChars
 /** While typing the name of a project, the list is read again this long after the last key. */
 const SEARCH_MS = 250
+
+const FIELD_KEYS = {
+  toProject: 'specs.projectRequests.field.toProject',
+  title: 'specs.projectRequests.field.title',
+  need: 'specs.projectRequests.field.need',
+  neededBy: 'specs.projectRequests.field.neededBy',
+  item: 'specs.projectRequests.field.item',
+} as const
 
 type Texts = Pick<AskValues, 'title' | 'need' | 'neededBy'>
 
@@ -61,11 +70,13 @@ export interface AskFormProps {
   today: string
   busy: boolean
   problem: RequestProblem | null
+  /** What Send was pressed without. */
+  missing?: ReturnType<typeof missingOf>
   onChange(change: Partial<AskValues>): void
   onSearch(search: string): void
 }
 
-export function AskForm({ values, subject, targets, search, searchable, projectKey, today, busy, problem, onChange, onSearch }: AskFormProps) {
+export function AskForm({ values, subject, targets, search, searchable, projectKey, today, busy, problem, missing = [], onChange, onSearch }: AskFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const none = targets !== null && targets.items.length === 0
@@ -83,6 +94,7 @@ export function AskForm({ values, subject, targets, search, searchable, projectK
         <TextField id={`${id}-item`} label={t('specs.projectRequests.field.item')} className="max-w-48 font-mono" value={values.item} maxLength={16} autoComplete="off" spellCheck={false} placeholder={`${projectKey}-1`} disabled={busy} hint={t('specs.projectRequests.ask.itemHint')} onChange={event => onChange({ item: event.target.value })} data-request-item="" />
       )}
       {subject && <p className="text-label-sm text-foreground/70 wrap-anywhere" data-request-subject={subject.kind}>{subject.kind === 'item' ? t('specs.projectRequests.ask.forItem', { key: subject.key }) : t('specs.projectRequests.ask.forSpec', { title: subject.title })}</p>}
+      {missing.length > 0 && <Notice>{t('specs.projectRequests.ask.missing', { fields: formatList(missing.map(field => `“${t(FIELD_KEYS[field])}”`)) })}</Notice>}
       <SpecsProblemNotice problem={problem} />
     </>
   )
@@ -128,7 +140,11 @@ export function AskProjectDialog({ org, project, client, subject, onClose, onSen
   )
   // a project the search no longer lists is not sent unseen
   const listed = targets?.items.some(p => p.id === values.toProjectId) ?? false
-  const body = askBodyOf({ ...values, toProjectId: listed ? values.toProjectId : '' }, subject && (subject.kind === 'item' ? { item: subject.id } : { specId: subject.id }))
+  const chosen = { ...values, toProjectId: listed ? values.toProjectId : '' }
+  const about = subject && (subject.kind === 'item' ? { item: subject.id } : { specId: subject.id })
+  const body = askBodyOf(chosen, about)
+  // said once Send was pressed, and gone field by field as the person fills them in
+  const [pressed, setPressed] = useState(false)
 
   // what was refused is said until the person changes something
   const change = (next: Partial<AskValues>) => {
@@ -137,7 +153,8 @@ export function AskProjectDialog({ org, project, client, subject, onClose, onSen
   }
 
   async function send() {
-    if (!body || submitter.busy) return
+    if (submitter.busy) return
+    if (!body) return setPressed(true)
     setBusy(true)
     setProblem(null)
     const outcome = await submitter.submit(body)
@@ -160,11 +177,11 @@ export function AskProjectDialog({ org, project, client, subject, onClose, onSen
       actions={
         <>
           <SecondaryButton onClick={onClose} disabled={busy}>{t('specs.project.cancel')}</SecondaryButton>
-          <PrimaryButton type="submit" disabled={busy || !body} aria-disabled={busy || !body} data-request-send="">{busy ? t('specs.projectRequests.ask.sending') : t('specs.projectRequests.ask.send')}</PrimaryButton>
+          <PrimaryButton type="submit" disabled={busy} aria-disabled={busy} data-request-send="">{busy ? t('specs.projectRequests.ask.sending') : t('specs.projectRequests.ask.send')}</PrimaryButton>
         </>
       }
     >
-      <AskForm values={listed || !values.toProjectId ? values : { ...values, toProjectId: '' }} subject={subject} targets={targets} search={search} searchable={searchable} projectKey={project.key} today={todayOf(Date.now())} busy={busy} problem={problem ?? unread} onChange={change} onSearch={setSearch} />
+      <AskForm values={chosen} subject={subject} targets={targets} search={search} searchable={searchable} projectKey={project.key} today={todayOf(Date.now())} busy={busy} problem={problem ?? unread} missing={pressed ? missingOf(chosen, about) : []} onChange={change} onSearch={setSearch} />
     </SettingsDialog>
   )
 }

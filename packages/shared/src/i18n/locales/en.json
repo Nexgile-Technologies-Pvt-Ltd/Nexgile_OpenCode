@@ -22007,6 +22007,7 @@
   "specs.projectRequests.ask.forItem": "{{key}} waits until the request is done.",
   "specs.projectRequests.ask.forSpec": "The request is for the spec {{title}}. It is listed there, and no work item waits for it.",
   "specs.projectRequests.ask.itemHint": "The key of a work item of this project.",
+  "specs.projectRequests.ask.missing": "Fill in {{fields}} first.",
   "specs.projectRequests.ask.moreProjects": "More projects match. Type more of the name.",
   "specs.projectRequests.ask.needHint": "The other project may see none of your documents, so write down all it needs to know.",
   "specs.projectRequests.ask.noMatch": "No project with this name takes requests.",
