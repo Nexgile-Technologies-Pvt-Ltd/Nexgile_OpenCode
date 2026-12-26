@@ -489,6 +489,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['guest.*', 'SGN-2'],
   ['handover.*', 'SGN-9'],
   ['studio.assistant.*', 'STU-3'],
+  ['studio.documents.*', '#1765'],
   ['studio.git.*', 'STU-11'],
   ['studio.home.get', 'STU-1'],
   ['studio.map.*', 'ONT-6'],

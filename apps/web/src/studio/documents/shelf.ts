@@ -1,0 +1,149 @@
+/**
+ * The documents of a project and who searches in them (docs/agents/knowledge.md, "Documents of a package"), without React: what the page
+ * shows, and the commands for each press. An agent finds something only with a connection to the documents, a read that searches there, and a
+ * policy that allows it, so the page makes what is missing of them.
+ */
+import type { TFunction } from 'i18next'
+import { idFrom, rightOf, type Command } from '@nexgile/agent-spec/edit'
+import { divide } from '@nexgile/agent-spec/documents'
+import type { PackageFiles, PackageModel } from '@nexgile/agent-spec/files'
+import { filePath, PACKAGE_LIMITS, type Agent, type Json, type PackageDocument, type Read } from '@nexgile/agent-spec/schema'
+import { ownerOf } from '../edit/new-things'
+
+type Fields = { [name: string]: Json }
+
+/** By title, as people sort. */
+export const documentsOf = ({ documents }: PackageModel): PackageDocument[] => Object.values(documents).sort((one, other) => one.title.localeCompare(other.title, undefined, { numeric: true }) || (one.id < other.id ? -1 : 1))
+
+const isOwn = (model: PackageModel, connection: string): boolean => {
+  const all = model.connections?.connections ?? {}
+  return Object.hasOwn(all, connection) && all[connection]!.kind === 'documents'
+}
+/** The reads that search in the documents of this package. */
+export const searchesOf = (model: PackageModel): Read[] => Object.values(model.reads).filter((read) => isOwn(model, read.connection) && 'search' in read.call)
+
+const refOf = (read: string) => `read:${read}`
+export const toolsOf = (agent: Agent): readonly string[] => agent.tools ?? []
+
+export interface Searcher {
+  agent: Agent
+  /** `not_allowed`: it has the read, and no policy allows it. */
+  searches: 'yes' | 'no' | 'not_allowed'
+}
+export function searchersOf(files: PackageFiles, model: PackageModel): Searcher[] {
+  const reads = searchesOf(model).map(({ id }) => id)
+  return Object.values(model.agents).sort((one, other) => one.title.localeCompare(other.title) || (one.id < other.id ? -1 : 1)).map((agent) => {
+    const own = reads.filter((id) => toolsOf(agent).includes(refOf(id)))
+    if (own.length === 0) return { agent, searches: 'no' }
+    return { agent, searches: own.some((id) => rightOf(files, { part: 'agents', id: agent.id }, id) !== 'nobody') ? 'yes' : 'not_allowed' }
+  })
+}
+
+const PART = {
+  type: 'object',
+  properties: { title: { type: 'string' }, address: { type: 'string' }, version: { type: 'string' }, changed_at: { type: 'string', nullable: true }, place: { type: 'string' }, text: { type: 'string' } },
+  required: ['title', 'address', 'version', 'place', 'text'],
+}
+/** So many parts an agent gets for one question. A search gives the best ones first. */
+export const PARTS = 5
+
+/** The connection and the read, when the package has none. `day`: as the year, the month and the day. */
+export function searchCommands(t: TFunction, files: PackageFiles, model: PackageModel, day: string): { commands: Command[]; read: string } {
+  const [known] = searchesOf(model).filter(({ use }) => use !== 'decide')
+  if (known) return { commands: [], read: known.id }
+  const connections = model.connections?.connections ?? {}
+  const commands: Command[] = []
+  let connection = Object.keys(connections).find((name) => isOwn(model, name))
+  if (connection === undefined) {
+    connection = idFrom('documents', 'documents', new Set(Object.keys(connections)))
+    commands.push({ do: 'addThing', part: 'connections', id: connection, value: { kind: 'documents', title: t('studio.documents.made.connection'), access: 'itself' } })
+  }
+  const read = idFrom('search-documents', 'search-documents', new Set(Object.keys(model.reads)))
+  const owner = ownerOf(files)
+  const value: Fields = {
+    title: t('studio.documents.made.read'), description: t('studio.documents.made.about'), connection,
+    call: { search: '${input.question}', limit: PARTS }, use: 'explain',
+    input: { type: 'object', properties: { question: { type: 'string', description: t('studio.documents.made.question') } }, required: ['question'] },
+    output: { type: 'array', maxItems: PARTS, items: PART },
+    state: 'draft', source: { kind: 'document', ref: 'documents/' }, ...(owner !== undefined && { owner }), valid: { from: day, until: null },
+  }
+  commands.push({ do: 'addThing', part: 'reads', id: read, value })
+  return { commands, read }
+}
+
+/** One agent more that searches. */
+export function letSearch(t: TFunction, files: PackageFiles, model: PackageModel, agent: Agent, day: string): Command[] {
+  const has = searchesOf(model).find(({ id }) => toolsOf(agent).includes(refOf(id)))
+  const { commands, read } = has ? { commands: [], read: has.id } : searchCommands(t, files, model, day)
+  if (!has) commands.push({ do: 'setField', file: filePath('agents', agent.id), path: ['tools'], value: [...toolsOf(agent), refOf(read)] })
+  commands.push({ do: 'allow', who: { part: 'agents', id: agent.id }, id: read })
+  return commands
+}
+
+/** The policy stays: it allows only what an agent has. */
+export function stopSearch(model: PackageModel, agent: Agent): Command[] {
+  const reads = new Set(searchesOf(model).map(({ id }) => refOf(id)))
+  return [{ do: 'setField', file: filePath('agents', agent.id), path: ['tools'], value: toolsOf(agent).filter((tool) => !reads.has(tool)) }]
+}
+
+// --- New documents --------------------------------------------------------------------------------------------------------------------------
+
+export interface NewDocument {
+  title: string
+  /** The name of the file. */
+  source: string
+  text: string
+  /** Take the place of the documents that came from a file with this name. */
+  replaces: boolean
+}
+
+const cut = (text: string, most: number): string => [...text].slice(0, most).join('').trim()
+const onOneLine = (text: string): string => text.replace(/[\p{Cc}\p{Zl}\p{Zp}\s]+/gu, ' ').trim()
+
+/** Those that came from a file with this name, in the order of their parts. */
+export const cameFrom = (model: PackageModel, source: string): PackageDocument[] =>
+  documentsOf(model).filter((one) => one.source === onOneLine(source))
+
+/** As a file of the package keeps it: one kind of line end, and no empty lines before the first words. */
+const asInFile = (text: string): string => text.replaceAll(/\r\n?/g, '\n').replace(/^(?:[^\S\n]*\n)+/, '')
+
+export interface Added {
+  commands: Command[]
+  /** How many documents there are more than before, and how many got another text. */
+  added: number
+  replaced: number
+  /** Their ids, in the order of the files. */
+  ids: string[]
+}
+
+/** The commands for some files that were read. A text that is too long for one document becomes several. */
+export function addCommands(t: TFunction, model: PackageModel, news: readonly NewDocument[]): Added {
+  const taken = new Set(Object.keys(model.documents))
+  const result: Added = { commands: [], added: 0, replaced: 0, ids: [] }
+  for (const { title, source: name, text, replaces } of news) {
+    const source = cut(onOneLine(name), PACKAGE_LIMITS.value)
+    const whole = onOneLine(title) || source
+    const old = replaces ? cameFrom(model, source) : []
+    const texts = divide(asInFile(text)).map(asInFile)
+    for (const [index, body] of texts.entries()) {
+      const said = texts.length === 1 ? cut(whole, PACKAGE_LIMITS.title) : t('studio.documents.partOf', { title: cut(whole, PACKAGE_LIMITS.title - 20), part: index + 1, of: texts.length })
+      const before = old[index]
+      if (before) {
+        const file = filePath('documents', before.id)
+        result.commands.push({ do: 'setField', file, path: ['body'], value: body }, { do: 'setField', file, path: ['title'], value: said })
+        // the day was that of the old text
+        if (before.date !== undefined) result.commands.push({ do: 'setField', file, path: ['date'] })
+        result.replaced++
+        result.ids.push(before.id)
+        continue
+      }
+      const id = idFrom(texts.length === 1 ? whole : `${cut(whole, 34)} ${index + 1}`, 'document', taken)
+      taken.add(id)
+      result.commands.push({ do: 'addThing', part: 'documents', id, value: { title: said, source, body } })
+      result.added++
+      result.ids.push(id)
+    }
+    for (const { id } of old.slice(texts.length)) result.commands.push({ do: 'removeThing', part: 'documents', id })
+  }
+  return result
+}

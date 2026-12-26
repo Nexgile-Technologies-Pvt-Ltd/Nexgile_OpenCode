@@ -1,0 +1,151 @@
+/**
+ * The files that a person gives to a project (docs/agents/knowledge.md): each one is read by the service, and the page shows what was read
+ * before anything is saved. Nothing is kept: whoever leaves the page chooses the files again.
+ */
+import type { PlatformClient, StudioReadDocument } from '@nexgile/platform-client'
+import { documentProblem, documentTypeOf, pickProblem } from '../assistant/attached'
+import { retryAfterOf, statusOf } from '../../shell/errors'
+import { studioProblem, type StudioProblem } from '../studio-errors'
+
+export interface GivenDocument {
+  /** Of this page: a file can be there twice. */
+  key: string
+  name: string
+  state: 'reading' | 'ready' | 'failed'
+  read: StudioReadDocument | null
+  problem: StudioProblem | null
+  /** The file itself is not the reason, so another try can help. */
+  canRetry: boolean
+  /** As the person says it. At first the first heading, or the name of the file. */
+  title: string
+  /** Null until the person has chosen: then a file with a known name takes the place of the old one. */
+  replaces: boolean | null
+}
+
+/** So many are read at the same time. */
+const AT_ONCE = 3
+/** Too many files in a minute: the page waits by itself. When the service says a longer time, the person hears it. */
+const LONGEST_WAIT = 60
+
+/** The sentences for the assistant say what to do in a chat. These say it for a project. */
+const ofThisPage = (problem: StudioProblem): StudioProblem => ({ ...problem, key: problem.key.replace(/^studio\.assistant\.documents\.errors\./, 'studio.documents.errors.') })
+const withoutEnding = (name: string): string => name.replace(/\.[a-z0-9]{1,8}$/i, '').replace(/[_]+/g, ' ').trim() || name
+
+const pause = (seconds: number, signal: AbortSignal): Promise<void> => new Promise((go, stop) => {
+  const timer = setTimeout(go, seconds * 1000)
+  signal.addEventListener('abort', () => { clearTimeout(timer); stop(signal.reason as Error) }, { once: true })
+})
+
+export class ReadingStore {
+  private list: readonly GivenDocument[] = []
+  private readonly waiting: Array<() => Promise<void>> = []
+  private readonly files = new Map<string, File>()
+  private readonly running = new Map<string, AbortController>()
+  private readonly listeners = new Set<() => void>()
+  private atWork = 0
+  private count = 0
+
+  constructor(
+    private readonly client: Pick<PlatformClient, 'call'>, private readonly params: { orgId: string; projectId: string },
+    private readonly wait: (seconds: number, signal: AbortSignal) => Promise<void> = pause,
+  ) {}
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener)
+    return () => this.listeners.delete(listener)
+  }
+  readonly getSnapshot = (): readonly GivenDocument[] => this.list
+  private set(list: readonly GivenDocument[]): void {
+    this.list = list
+    for (const listener of [...this.listeners]) listener()
+  }
+
+  add(files: readonly File[]): void {
+    const added = files.map((file): GivenDocument => {
+      const problem = pickProblem(file)
+      const key = `d${++this.count}`
+      if (!problem) this.queue(key, file)
+      return { key, name: file.name, state: problem ? 'failed' : 'reading', read: null, problem: problem && ofThisPage(problem), canRetry: false, title: '', replaces: null }
+    })
+    this.set([...this.list, ...added])
+    this.start()
+  }
+
+  /** One more try for a file that was not read for a reason outside of it. */
+  again(key: string): void {
+    const file = this.files.get(key)
+    if (!file || !this.list.some((one) => one.key === key && one.state === 'failed')) return
+    this.change(key, { state: 'reading', problem: null, canRetry: false })
+    this.queue(key, file)
+    this.start()
+  }
+
+  private queue(key: string, file: File): void {
+    this.files.set(key, file)
+    this.waiting.push(() => this.read(key, file))
+  }
+
+  private start(): void {
+    while (this.atWork < AT_ONCE && this.waiting.length > 0) void this.work()
+  }
+
+  private async work(): Promise<void> {
+    this.atWork++
+    for (let next = this.waiting.shift(); next; next = this.waiting.shift()) await next()
+    this.atWork--
+  }
+
+  private async read(key: string, file: File): Promise<void> {
+    // taken out while it waited
+    if (!this.list.some((one) => one.key === key)) return
+    const stop = new AbortController()
+    this.running.set(key, stop)
+    try {
+      const read = await this.ask(file, stop.signal)
+      this.change(key, { state: 'ready', name: read.name, read, title: read.title ?? withoutEnding(read.name) })
+      this.files.delete(key)
+    } catch (error) {
+      if (stop.signal.aborted) return
+      const ofFile = documentProblem(error)
+      this.change(key, { state: 'failed', problem: ofThisPage(ofFile ?? studioProblem(error)), canRetry: !ofFile })
+    } finally {
+      this.running.delete(key)
+    }
+  }
+
+  private async ask(file: File, signal: AbortSignal): Promise<StudioReadDocument> {
+    const bytes = new Uint8Array(await file.arrayBuffer())
+    for (;;) {
+      try {
+        return await this.client.call('studio.documents.read', { params: this.params, query: { name: file.name.trim().slice(0, 200).toWellFormed() } }, { signal, rawBody: { contentType: documentTypeOf(file)!, bytes } })
+      } catch (error) {
+        const seconds = statusOf(error) === 429 ? retryAfterOf(error) ?? LONGEST_WAIT : Infinity
+        if (seconds > LONGEST_WAIT) throw error
+        await this.wait(seconds, signal)
+      }
+    }
+  }
+
+  change(key: string, next: Partial<GivenDocument>): void {
+    this.set(this.list.map((one) => (one.key === key ? { ...one, ...next } : one)))
+  }
+
+  remove(key: string): void {
+    this.running.get(key)?.abort()
+    this.files.delete(key)
+    this.set(this.list.filter((one) => one.key !== key))
+  }
+
+  /** Those that were read are documents now. What was not read stays with its reason. */
+  taken(keys: ReadonlySet<string>): void {
+    this.set(this.list.filter(({ key }) => !keys.has(key)))
+  }
+
+  /** The page is gone. */
+  leave(): void {
+    this.waiting.length = 0
+    for (const stop of this.running.values()) stop.abort()
+    this.running.clear()
+    this.files.clear()
+  }
+}

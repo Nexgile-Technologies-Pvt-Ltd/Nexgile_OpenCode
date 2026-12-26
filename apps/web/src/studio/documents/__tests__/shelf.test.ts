@@ -1,0 +1,112 @@
+/** What the page of the documents does to the files of a project (#1765): everything that a press makes passes the check of the package. */
+import { describe, expect, test } from 'bun:test'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative } from 'node:path'
+import { checkPackage } from '@nexgile/agent-spec/check'
+import { edit, type Command } from '@nexgile/agent-spec/edit'
+import { readPackage, type PackageFiles } from '@nexgile/agent-spec/files'
+import { i18n, setupI18n } from '@nexgile/shared/i18n'
+import { marked, Shelf } from '../asking'
+import { addCommands, cameFrom, documentsOf, letSearch, searchersOf, searchesOf, stopSearch, type NewDocument } from '../shelf'
+
+setupI18n()
+const { t } = i18n
+const DAY = '2026-12-26'
+const FIXTURE = join(import.meta.dir, '../../../../../../packages/agent-spec/fixtures/v1/refund')
+const all = (folder: string): string[] => readdirSync(folder).flatMap((name) => (statSync(join(folder, name)).isDirectory() ? all(join(folder, name)) : [join(folder, name)]))
+const REFUND: PackageFiles = new Map(all(FIXTURE).map((path) => [relative(FIXTURE, path).replaceAll('\\', '/'), new Uint8Array(readFileSync(path))]))
+const modelOf = (files: PackageFiles) => readPackage(files).package.model
+const after = (files: PackageFiles, commands: readonly Command[]): PackageFiles => commands.reduce((now, command) => {
+  const done = edit(now, command)
+  if (!done.ok) throw new Error(done.problem.message)
+  return done.files
+}, files)
+const errorsOf = (files: PackageFiles) => checkPackage(files).findings.filter(({ severity }) => severity === 'error').map(({ code, file, message }) => `${code} ${file}: ${message}`)
+const doc = (title: string, text = `# ${title}\n\nSome words about it.\n`, more: Partial<NewDocument> = {}): NewDocument => ({ title, source: `${title}.pdf`, text, replaces: true, ...more })
+const add = (files: PackageFiles, ...news: NewDocument[]) => {
+  const added = addCommands(t, modelOf(files), news)
+  return { ...added, files: after(files, added.commands) }
+}
+
+describe('files that are added', () => {
+  test('become documents of the package, and the package is still right', () => {
+    const { files, ids, added } = add(REFUND, doc('Returns of the shop'), doc('Rücknahme: "Geräte" # 1'), doc('配送说明'), doc('  '), doc('a: b\nc', undefined, { source: 'folder/a:b.md' }))
+    expect([ids, added]).toEqual([['returns-of-the-shop', 'rucknahme-gerate-1', 'document', 'pdf', 'a-b-c'], 5])
+    expect(errorsOf(files)).toEqual([])
+    expect(documentsOf(modelOf(files)).map(({ title }) => title)).toContain('Rücknahme: "Geräte" # 1')
+    expect(modelOf(files).documents['a-b-c']).toMatchObject({ title: 'a: b c', source: 'folder/a:b.md' })
+  })
+  test('any text comes out as it went in', () => {
+    for (const body of ['---\nid: x\n---\n', '\n\n  spaces first', '```\n---\n```\n', 'no end of line', '| a | b |\n| --- | --- |\n', '# كل شيء\n\n🧰\n', '%YAML\n...\n', 'one\r\n\r\ntwo\rthree']) {
+      const { files, ids } = add(REFUND, doc('Text', body))
+      expect([errorsOf(files), modelOf(files).documents[ids[0]!]!.body.trim()]).toEqual([[], body.replaceAll(/\r\n?/g, '\n').trim()])
+    }
+  })
+  test('two with one title get two names', () => expect(add(REFUND, doc('Returns'), doc('Returns', undefined, { source: 'b.pdf' })).ids).toEqual(['returns', 'returns-2']))
+  test('one with more than 900,000 characters becomes several, each a right document', () => {
+    const text = Array.from({ length: 5_000 }, (_, i) => `## Chapter ${i + 1}\n\n${'A sentence about lamps. '.repeat(16)}\n`).join('\n')
+    const { files, ids } = add(REFUND, doc('Handbook', text))
+    expect(ids).toEqual(['handbook-1', 'handbook-2', 'handbook-3'])
+    expect(errorsOf(files)).toEqual([])
+    expect(documentsOf(modelOf(files)).map(({ title }) => title)).toEqual(['Handbook (part 1 of 3)', 'Handbook (part 2 of 3)', 'Handbook (part 3 of 3)'])
+
+    // the same file again, and shorter: the parts that are not needed any more go
+    const again = add(files, doc('Handbook', '# Handbook\n\nOnly a page.\n'))
+    expect([again.ids, again.added, again.replaced]).toEqual([['handbook-1'], 0, 1])
+    expect(documentsOf(modelOf(again.files)).map(({ id, title }) => [id, title])).toEqual([['handbook-1', 'Handbook']])
+    expect(errorsOf(again.files)).toEqual([])
+  })
+  test('a new version of a file takes the place of the old one, unless the person keeps both', () => {
+    const { files } = add(REFUND, doc('Returns'))
+    const dated = after(files, [{ do: 'setField', file: 'documents/returns.md', path: ['date'], value: '2026-01-01' }])
+    expect(cameFrom(modelOf(dated), 'Returns.pdf')).toHaveLength(1)
+    const newer = add(dated, doc('Returns', '# New\n\nWithin 14 days.\n'))
+    expect(modelOf(newer.files).documents.returns).toEqual({ id: 'returns', title: 'Returns', source: 'Returns.pdf', body: '# New\n\nWithin 14 days.\n' })
+    expect(add(dated, doc('Returns', undefined, { replaces: false })).ids).toEqual(['returns-2'])
+  })
+})
+
+describe('an agent that searches', () => {
+  const { files } = add(REFUND, doc('Returns'))
+  const model = modelOf(files)
+  const agent = Object.values(model.agents)[0]!
+
+  test('gets the connection, the read and a policy, and the package is still right', () => {
+    expect(searchersOf(files, model).map(({ searches }) => searches)).toEqual(Object.values(model.agents).map(() => 'no'))
+    const searching = after(files, letSearch(t, files, model, agent, DAY))
+    expect(searchersOf(searching, modelOf(searching)).find((one) => one.agent.id === agent.id)!.searches).toBe('yes')
+    // a person has to look at the search once; nothing else is left to do
+    expect(errorsOf(searching)).toEqual([expect.stringContaining('READ_NOT_APPROVED ontology/reads/search-documents.yaml')])
+    expect(searchesOf(modelOf(searching))).toEqual([expect.objectContaining({ id: 'search-documents', connection: 'documents', use: 'explain', state: 'draft' })])
+    // a second press makes nothing twice
+    expect(after(searching, letSearch(t, searching, modelOf(searching), modelOf(searching).agents[agent.id]!, DAY))).toEqual(searching)
+
+    const stopped = after(searching, stopSearch(modelOf(searching), modelOf(searching).agents[agent.id]!))
+    expect(searchersOf(stopped, modelOf(stopped)).find((one) => one.agent.id === agent.id)!.searches).toBe('no')
+    expect(errorsOf(stopped)).toEqual([])
+  })
+  test('whose policy is missing is shown as such, and the press repairs it', () => {
+    const searching = after(files, letSearch(t, files, model, agent, DAY).filter((command) => command.do !== 'allow'))
+    expect(searchersOf(searching, modelOf(searching))[0]!.searches).toBe('not_allowed')
+    const repaired = after(searching, letSearch(t, searching, modelOf(searching), modelOf(searching).agents[agent.id]!, DAY))
+    expect(searchersOf(repaired, modelOf(repaired))[0]!.searches).toBe('yes')
+  })
+  test('names that are taken already stay as they are', () => {
+    const taken = after(files, [{ do: 'addThing', part: 'connections', id: 'documents', value: { kind: 'sharepoint', access: 'person' } }])
+    const searching = after(taken, letSearch(t, taken, modelOf(taken), agent, DAY))
+    expect(searchesOf(modelOf(searching))[0]!.connection).toBe('documents-2')
+    expect(errorsOf(searching)).toHaveLength(1)
+  })
+})
+
+describe('a question', () => {
+  const { files } = add(REFUND, doc('Returns', '# Returns\n\n## Time\n\nA lamp can be returned within 30 days.\n'))
+  const ask = (question: string) => new Shelf().ask(question, documentsOf(modelOf(files)), 5, new AbortController().signal)
+  test('gives the parts with their place', async () => {
+    const { chosen, words } = await ask('returning a lamp')
+    expect(chosen.map(({ of, place }) => [of.id, place])).toEqual([['returns', 'Returns > Time']])
+    expect(marked(chosen[0]!.text, words).filter(({ isFound }) => isFound).map(({ text }) => text)).toEqual(['lamp', 'returned'])
+    expect(marked(chosen[0]!.text, words).map(({ text }) => text).join('')).toBe(chosen[0]!.text)
+  })
+  test('of which nothing stands there gives nothing', async () => expect((await ask('helicopter')).chosen).toEqual([]))
+})

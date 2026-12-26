@@ -22,7 +22,8 @@ export function studioDocumentHandlers(deps: AppDeps): Handlers<typeof STUDIO_DO
     'studio.documents.read': {
       // each transaction is a short one: the converter can take a minute
       authz: { action: 'studio.package.edit', orgFrom: 'params.orgId', transaction: 'authz-only' },
-      rateLimit: { key: 'user', limit: 300, windowSeconds: 3_600 },
+      // a shelf of 500 files at once, and no more
+      rateLimit: [{ key: 'user', limit: 120, windowSeconds: 60 }, { key: 'user', limit: 600, windowSeconds: 3_600 }],
       audit: { none: 'nothing is kept: the person sees the text, and the version with it is audited' },
       async handle(ctx, { params: { orgId, projectId }, query, bodyStream }) {
         const { userId } = actorOf(ctx)

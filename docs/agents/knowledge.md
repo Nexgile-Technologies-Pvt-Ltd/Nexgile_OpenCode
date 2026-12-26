@@ -181,7 +181,9 @@ A paragraph that quotes another document begins with `> `: quotes on web pages a
 
 Many companies have what agents need in a few files: a manual, a price list, a policy for returns. Nobody needs a document system for them. They are put into the project in Studio, on the page **Documents**, and go with the package through its versions, its tests and its release ([#1765](https://github.com/Nexgile-Technologies-Pvt-Ltd/Nexgile_OpenCode/issues/1765)).
 
-Two things are needed besides the document. Studio makes both when the first one is added:
+The page shows what was read of each file before it is added, takes a new version of a file in the place of the old one, and answers a question with the parts that an agent would get, without a model and without a Runtime. There a person also says which agents may search.
+
+Two things are needed besides the document. Studio makes both, and the policy, when the first agent is allowed to search:
 
 ```yaml
 # connections.yaml
