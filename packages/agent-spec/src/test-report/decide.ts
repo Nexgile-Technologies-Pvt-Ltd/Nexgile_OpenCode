@@ -52,6 +52,7 @@ type Check = (cases: readonly ReportCase[], rules: GateRules, comparison: Compar
 const CHECKS: Record<Exclude<Rule, 'better_than_one_agent'>, Check> = {
   has_must: (cases) => {
     const must = cases.filter((one) => one.must).length
+    if (cases.length === 0) return broken('has_must', 'The package has no tests, so nothing is proved. It needs at least one that has to pass.')
     return must > 0 ? held('has_must', `${count(must, 'case')} of ${cases.length} ${must === 1 ? 'has' : 'have'} to pass before a release.`) : broken('has_must', 'No case is marked "must". Tests that nothing has to pass prove nothing.')
   },
   must_pass: (cases) => {

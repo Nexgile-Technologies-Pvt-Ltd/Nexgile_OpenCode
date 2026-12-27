@@ -27,7 +27,7 @@ import { bringUpToDate, noteOutdated, ontoNewest, textsOf } from './draft.ts'
 import { listDocuments, readDocumentTexts, type DocumentRow } from './documents.ts'
 import { formatHelp } from './format-help.ts'
 import { documentLinesOf, entryLines, fileOfFound, foundEntries, missingLines, partsOf, type FoundEntry } from './found.ts'
-import { layOver, type Changes, type DraftCheck, type Proposed, type Refused } from './propose.ts'
+import { isTest, layOver, type Changes, type DraftCheck, type Proposed, type Refused } from './propose.ts'
 import { readFound, type Found } from './reading.ts'
 import { findChat, findMessage, isStreaming, lockChat, readDraft, roleOf, storeQuestions, takeRound, writeDraft } from './store.ts'
 
@@ -454,10 +454,14 @@ export async function proposeChange(env: ToolsEnv, turn: StudioTurnRef, input: S
     const check = now?.check ?? null
     const roundsLeft = L.rounds - kept.round
     const { outdated } = kept
-    const doesNothing = !layOver(kept.newest ?? seen.files, kept.files).some(([path]) => path.startsWith('workflows/'))
+    const project = new Map(kept.newest ?? seen.files)
+    const after = layOver([...project], kept.files).map(([path]) => path)
+    const isWorkflow = (path: string): boolean => path.startsWith('workflows/')
+    const doesNothing = !after.some(isWorkflow)
+    const provesNothing = !after.some(isTest) && kept.files.some(([path, content]) => content !== null && isWorkflow(path) && !project.has(path))
     return {
       result: { round: kept.round, roundsLeft, taken: taken.filter((path) => !outdated.includes(path)), refused: over.refused, outdated, ok: check?.ok === true && over.refused.length === 0, draftFiles: kept.files.length },
-      text: proposedText({ given, taken, refused: over.refused, outdated, moved: kept.moved, check, files: kept.files, same: now?.same ?? [], tests: now?.tests ?? [], doesNothing, roundsLeft }),
+      text: proposedText({ given, taken, refused: over.refused, outdated, moved: kept.moved, check, files: kept.files, same: now?.same ?? [], tests: now?.tests ?? [], doesNothing, provesNothing, roundsLeft }),
     }
   }
   throw new ToolRefusal('unavailable', 'The project changes too fast at the moment. Try again.')
@@ -469,7 +473,7 @@ function wordsOfLine(content: string | null | undefined, line: number | undefine
   return words === '' ? '' : ` The line: ${words.length > LINE_CHARS ? `${words.slice(0, LINE_CHARS - 1)}…` : words}`
 }
 
-function proposedText({ given, taken, refused, outdated, moved, check, files, same, tests, doesNothing, roundsLeft }: { given: ReadonlyMap<string, string | null>; taken: string[]; refused: Refused[]; outdated: string[]; moved: string[]; check: DraftCheck | null; files: Changes; same: string[]; tests: Proposed['tests']; doesNothing: boolean; roundsLeft: number }): string {
+function proposedText({ given, taken, refused, outdated, moved, check, files, same, tests, doesNothing, provesNothing, roundsLeft }: { given: ReadonlyMap<string, string | null>; taken: string[]; refused: Refused[]; outdated: string[]; moved: string[]; check: DraftCheck | null; files: Changes; same: string[]; tests: Proposed['tests']; doesNothing: boolean; provesNothing: boolean; roundsLeft: number }): string {
   const isRight = check?.ok === true && refused.length === 0 && outdated.length === 0
   return [
     ...(refused.length > 0 ? [`These files were not taken. The draft has them as they were before:\n${list(refused.map(({ file, line, message }) => `${file}${line === undefined ? '' : `, line ${line}`}: ${message}${wordsOfLine(given.get(file), line)}`))}`] : []),
@@ -482,8 +486,10 @@ function proposedText({ given, taken, refused, outdated, moved, check, files, sa
     ...checkLines(check),
     // some models hand in one kind of file after the other, and have no round left for the workflow
     ...(doesNothing && roundsLeft > 0 ? [`The package has no workflow yet, so nothing in it runs. When the person wants one, put everything that is still missing into the next call: only ${plural(roundsLeft, 'more call')} ${roundsLeft === 1 ? 'is' : 'are'} possible in this answer.`] : []),
+    // without a test nobody can release it, and nothing else would tell the person before they try to
+    ...(provesNothing ? [`The new workflow has no test yet, and nobody can release a package without one. ${roundsLeft > 0 ? 'Hand in tests with your next call, before you answer: for the usual case, for each limit, and for what must not happen.' : 'Say so to the person.'}`] : []),
     isRight
-      ? 'Tell the person now what the draft does, what you assumed and what is still open.'
+      ? `Tell the person ${provesNothing && roundsLeft > 0 ? 'after that' : 'now'} what the draft does, what you assumed and what is still open.`
       : roundsLeft > 0
         ? `Repair this and propose again. You can do that ${plural(roundsLeft, 'more time')} in this answer.`
         : 'You cannot propose again in this answer. Tell the person plainly what is still wrong.',

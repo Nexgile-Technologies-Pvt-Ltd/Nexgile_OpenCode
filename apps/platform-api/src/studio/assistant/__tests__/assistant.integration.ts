@@ -338,6 +338,27 @@ describe('a package without a workflow', () => {
   })
 })
 
+describe('a new workflow without a test', () => {
+  const HINT = 'The new workflow has no test yet, and nobody can release a package without one.'
+  const second = { path: 'workflows/second.yaml', content: REFUND.find(({ path }) => path === WORKFLOW)!.content.replace(/^id: .*$/m, 'id: second') }
+  const TEST = { path: 'tests/second-works.yaml', content: 'id: second-works\ntitle: The usual case\nworkflow: second\ninput: {}\nexpect: { state: done }\n' }
+
+  test('the answer says so until one is there, and says to the last call that the person has to know', async () => {
+    const id = await world.project(REFUND.filter(({ path }) => !path.startsWith('tests/')))
+    const said: ToolSaid[] = []
+    await world.ask(editor, id, 'One more workflow.', async (turn) => {
+      for (const files of [[TITLE], [second], [TEST]]) said.push(await turn.call('propose_package_change', { summary: 'One more.', files }))
+      said.push(await turn.call('propose_package_change', { summary: 'Without the test.', deleted: [TEST.path] }))
+      said.push(await turn.call('propose_package_change', { summary: 'Another title.', files: [edited(WORKFLOW, 'title: ', 'title: New ')] }))
+      turn.done('Done.')
+    })
+    // a project that had no tests before is left alone when only something in it changes
+    expect(said.map(({ text }) => text.includes(HINT))).toEqual([false, true, false, true, true])
+    expect(said[1]!.text).toContain('Hand in tests with your next call, before you answer')
+    expect(said[4]!.text).toContain(`${HINT} Say so to the person.`)
+  })
+})
+
 describe('what stays with a person', () => {
   const NONE = edited(ACTION, 'limit: { sum_of: "${input.amount}", currency: EUR, max: "5000.00", per: day, for: agent }', 'limit: { max: none, reason: The policy says so. }')
 

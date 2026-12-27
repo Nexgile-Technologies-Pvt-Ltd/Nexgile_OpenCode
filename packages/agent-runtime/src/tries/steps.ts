@@ -185,7 +185,7 @@ export class TrySteps {
       case 'action.asked': {
         const told = about(event.step)
         this.stepOf.set(event.requestKey, withoutAttempt(event.step))
-        told.tools.set(event.requestKey, { key: event.requestKey, kind: event.tool.kind, id: event.tool.id, input: shown(event.input, L.toolValueBytes), state: 'asked', output: null, problem: null })
+        told.tools.set(event.requestKey, { key: event.requestKey, kind: event.tool.kind, id: event.tool.id.slice(0, 300), input: shown(event.input, L.toolValueBytes), state: 'asked', output: null, problem: null })
         keepNewest(told, told.tools)
         return
       }

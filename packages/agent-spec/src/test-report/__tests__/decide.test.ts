@@ -22,6 +22,7 @@ describe('for each rule there is a release that fails only because of it', () =>
   test('no case at all', async () => {
     const report = await reportOf({ cases: [], isFirst: true })
     expect([report.result, broken(report)]).toEqual(['failed', ['has_must']])
+    expect(sentence(report, 'has_must')).toBe('The package has no tests, so nothing is proved. It needs at least one that has to pass.')
   })
 
   test('a case that must pass failed in one run of three', async () => {

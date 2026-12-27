@@ -612,6 +612,44 @@ describe('the limits', () => {
     expect(few.requests).toHaveLength(3)
   })
 
+  test('an agent that only reads hears once that its calls are used, and answers with what it knows', async () => {
+    const limits = { ...stepRequest().agent.limits, toolCalls: 3 }
+    const request = stepRequest({ limits, tools: [readInvoice] })
+    const gateway = invoice(), four = Array.from({ length: 4 }, () => again('0'))
+    const answers = new PlayedModel([...four, says(GOOD)])
+    const { result } = await runOnce(answers, gateway, request)
+    expect(result).toMatchObject({ kind: 'done', use: { modelCalls: 5, toolCalls: 3 } })
+    expect(gateway.requests).toHaveLength(3)
+    expect(answers.requests.at(-1)!.messages.at(-1)).toMatchObject({ role: 'tool', isError: true, text: expect.stringMatching(/^This call was not started: .* Give your final answer now/) })
+
+    // once is enough: who asks again gets no further
+    const asksOn = new PlayedModel([again('0')]), reads = invoice()
+    const { result: end } = await runOnce(asksOn, reads, request)
+    expect([failure(end), asksOn.requests.length, reads.requests.length]).toEqual(['too_many_calls', 5, 3])
+
+  })
+
+  test('and before the last call of its model, so that this one is no search', async () => {
+    const limits = { ...stepRequest().agent.limits, modelCalls: 3, toolCalls: 100 }
+    const heard = ({ requests }: PlayedModel) => requests.map(({ messages }) => messages.filter(({ role, text }) => role === 'user' && /^This is your last answer in this step/.test(text)).length)
+    const reads = new PlayedModel([again('0'), again('0'), says(GOOD)])
+    const { result } = await runOnce(reads, invoice(), stepRequest({ limits, tools: [readInvoice] }))
+    expect([result.kind, heard(reads)]).toEqual(['done', [0, 0, 1]])
+
+    const asksOn = new PlayedModel([again('0')])
+    expect(failure((await runOnce(asksOn, invoice(), stepRequest({ limits, tools: [readInvoice] }))).result)).toBe('too_many_calls')
+    expect(heard(asksOn)).toEqual([0, 0, 1])
+
+    // whoever can change something could say that it was done
+    const acts = new PlayedModel([again('0')])
+    expect(failure((await runOnce(acts, invoice(), stepRequest({ limits, tools: [readInvoice, bookRefund] }))).result)).toBe('too_many_calls')
+    expect(heard(acts)).toEqual([0, 0, 0])
+    // and whoever has called nothing has nothing to tell
+    const alone = new PlayedModel([says(GOOD)])
+    await runOnce(alone, invoice(), stepRequest({ limits: { ...limits, modelCalls: 1 }, tools: [readInvoice] }))
+    expect(heard(alone)).toEqual([0])
+  })
+
   test('calls of a tool that does not exist count too', async () => {
     const { result } = await runOnce(new PlayedModel([says('', calls(['nope', {}]))]))
     expect(failure(result)).toBe('too_many_calls')

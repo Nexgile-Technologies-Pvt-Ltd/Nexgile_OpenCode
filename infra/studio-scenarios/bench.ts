@@ -116,8 +116,10 @@ const ledgerly = async (path: string, body: unknown): Promise<any> => {
   must(answer.ok, `${path} answered ${answer.status} ${short(await answer.clone().text())}`)
   return answer.json()
 }
+/** A new customer. The system lists 50 invoices of one at a time, so whoever reads such a list gets a customer of their own. */
+export const customer = async (name = 'Vera Lamp'): Promise<string> => ((await ledgerly('/customers', { name, email: 'vera@lamp.test', country: 'DE' })) as { id: string }).id
 /** A new paid invoice, for one scenario alone. */
-export const invoice = async (total = '10000.00'): Promise<string> => ((await ledgerly('/invoices', { customerId: 'cus-1006', total, currency: 'EUR' })) as { id: string }).id
+export const invoice = async (total = '10000.00', customerId = 'cus-1006'): Promise<string> => ((await ledgerly('/invoices', { customerId, total, currency: 'EUR' })) as { id: string }).id
 export interface Booked { id: string; invoiceId: string; amount: string; status: string; reason: string }
 /** What the finance system really has, looked at past the Runtime. */
 const refunds = async (): Promise<Booked[]> => ((await (await fetch(`${BUSINESS}/_dev/state`)).json()) as { ledgerly: { refunds: Booked[] } }).ledgerly.refunds

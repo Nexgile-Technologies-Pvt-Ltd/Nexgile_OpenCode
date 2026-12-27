@@ -53,6 +53,7 @@ An agent with `memory` has two more tools, `recall` and `remember`, which stand 
 - A rule cannot decide about a value that is [hidden from the model](content-checks.md). The model is told so. Let a [step of the workflow](content-checks.md#what-a-workflow-does-with-it) ask such a rule: there it decides about the true value.
 - A business system that takes [no more calls for now](gateway.md#when-a-system-takes-no-more-calls) is asked again for up to an hour, and one that [does not answer](gateway.md#when-a-system-is-away) for five minutes. The model hears of it only then, and the wait counts for no limit but the `deadline` of the workflow.
 - An answer with several calls starts all of them or none. When they do not fit into `max_tool_calls` any more, none is started.
+- An agent that can change nothing, with no action and no helper among its tools, hears once that it can call no more tools: when an answer asks for more than `max_tool_calls`, and before the last of its `max_model_calls`. Then it gives its answer with what it has read. When it asks for one more call instead, the step ends with `too_many_calls`. An agent with an action does not hear it and ends at the limit, because its answer could say that something was done.
 - The result of a tool has at most 40,000 characters. A longer one is cut with a note, and the whole text is kept as an observation.
 
 ## Limits
@@ -63,8 +64,8 @@ Each limit is checked before a call, with the most that this call can cost. A ca
 | --- | --- | --- |
 | `budget.money` | Always there | `budget_reached` |
 | `budget.tokens` | No limit | `too_many_tokens` |
-| `max_model_calls` | Always there | `too_many_calls` |
-| `max_tool_calls` | 50 | `too_many_calls` |
+| `max_model_calls` | Always there | `too_many_calls`, as the next one |
+| `max_tool_calls` | 50 | `too_many_calls`. An agent that only reads has [one more answer](#tools) before |
 | `max_answer_tokens` | 4096 | `answer_cut`, after two tries to write a shorter answer |
 | `timeout` | 10 minutes | `too_slow`. Waiting for a person, or for a [model that is away](#a-model-that-is-away), does not count |
 

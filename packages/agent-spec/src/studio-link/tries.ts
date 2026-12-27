@@ -43,7 +43,8 @@ const tool = z.object({
   /** Names the request in its run. */
   key: z.string().max(2_000),
   kind: z.enum(['read', 'action']),
-  id: Id,
+  /** As the agent wrote it. A model can ask for a tool that does not exist, under any name: the gateway refuses it, and the person sees it. */
+  id: Name,
   input: TryValue,
   state: z.enum(['asked', 'done', 'refused', 'failed', 'unknown']),
   output: TryValue.nullable(),
