@@ -188,6 +188,63 @@ describe('cancel and restore', () => {
     expect(w.md).not.toContain('NEX-5')
   })
 
+  test('#1815: restoring an item puts its line back with what the task said: its detail lines', () => {
+    const w = new World()
+    w.type((md) => md.replace('  - Create the folders\n', '  - Create the folders `src/` and `test/`, see [the layout](https://example.test/layout)\n  - Keep **every** old path <script>alert(1)</script> 📁\n'))
+    w.settle()
+    const before = w.md
+    expect(before).toContain('- [ ] 1. Set up the project structure\n  - Create the folders `src/` and `test/`, see [the layout](https://example.test/layout)\n  - Keep **every** old path <script>alert(1)</script> 📁\n  - _Requirements: 1.1, 2.3_\n  - _Item: NEX-1_\n')
+    w.setStatus('NEX-1', 'canceled')
+    expect(w.settle()).toBe(1)
+    expect(w.md).not.toContain('Create the folders')
+    expect(w.item('NEX-1').taskRef?.details).toEqual(['Create the folders `src/` and `test/`, see [the layout](https://example.test/layout)', 'Keep **every** old path <script>alert(1)</script> 📁'])
+    w.setStatus('NEX-1', 'ready')
+    w.settle()
+    // the plan says again what it said: the same lines under the task (the line itself is written at the end of the plan)
+    expect(w.md).toContain('- [ ] 1. Set up the project structure\n  - Create the folders `src/` and `test/`, see [the layout](https://example.test/layout)\n  - Keep **every** old path <script>alert(1)</script> 📁\n  - _Requirements: 1.1, 2.3_\n  - _Item: NEX-1_\n')
+    expect(w.md.length).toBe(before.length)
+    // and they are kept once: the next cancel takes what the line says then
+    expect(w.item('NEX-1').taskRef).toEqual(ref('1', ' '))
+    expect(w.settle()).toBe(0)
+  })
+
+  test('#1815: a title with signs of Markdown comes back as it was', () => {
+    const w = new World()
+    w.type((md) => md.replace('3. Wire the API', '3. Wire `GET /v1/items` to the *new* API_v2 [docs]'))
+    w.settle()
+    const before = w.md
+    const title = w.item('NEX-5').title
+    w.setStatus('NEX-5', 'canceled')
+    w.settle()
+    w.setStatus('NEX-5', 'in_progress')
+    w.settle()
+    expect(w.md).toBe(before)
+    expect(w.item('NEX-5').title).toBe(title)
+    expect(w.history.filter((h) => h.key === 'NEX-5' && h.field === 'title')).toEqual([{ key: 'NEX-5', field: 'title', value: title }])
+  })
+
+  test('#1815: a title that a person changed on the record while the item was canceled is written as plain words', () => {
+    const w = new World()
+    w.setStatus('NEX-5', 'canceled')
+    w.settle()
+    w.item('NEX-5').title = 'Wire the *API* [x](javascript:x)'
+    w.setStatus('NEX-5', 'ready')
+    w.settle()
+    expect(w.md).toContain('3. Wire the \\*API\\* \\[x\\](javascript:x)\n')
+  })
+
+  test('#1815: a bare line that somebody types for a canceled item does not take away what its task said', () => {
+    const w = new World()
+    w.setStatus('NEX-1', 'canceled')
+    w.settle()
+    w.type((md) => `${md}- [ ] 9. Set up the project structure\n  - _Item: NEX-1_\n`)
+    w.settle()
+    expect(w.md).not.toContain('NEX-1')
+    w.setStatus('NEX-1', 'ready')
+    w.settle()
+    expect(w.md).toContain('Set up the project structure\n  - Create the folders\n  - _Requirements: 1.1, 2.3_\n  - _Item: NEX-1_\n')
+  })
+
   test('restoring an item keeps what it waits for: its new line names it again', () => {
     const w = new World()
     w.settle()

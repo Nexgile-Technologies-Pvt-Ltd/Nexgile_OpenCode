@@ -20,7 +20,7 @@ import type { Transaction } from '@tiptap/pm/state'
 import { specIdList } from '@nexgile/spec-model/grammar/spec/tasks'
 import { specDocMetaOf } from './codec.ts'
 import { nodeHash } from './fingerprint.ts'
-import { type InlineJSON, writeInline } from './inline.ts'
+import { type InlineJSON, parseInline, writeInline } from './inline.ts'
 import { indentOf, metaLine, splitLines, taskLine } from './lines.ts'
 import { END_OF_DOCUMENT, N, TASK_STATES, type TaskStateChar } from './nodes.ts'
 import { specSchema } from './schema.ts'
@@ -69,6 +69,11 @@ export interface SpecTaskNode {
 /** What `insertTask` writes. */
 export interface NewSpecTask {
   title: string
+  /**
+   * The title is the Markdown of a task line, as `readSpecTasks` gave it, and is written as it is. Left out, the title is
+   * a person's plain words: a sign that Markdown would read is written so that it stays a sign.
+   */
+  titleMarkdown?: boolean
   /** The task to put it under; null or left out for the top level. */
   parentId?: string | null
   /** The sibling to put it after (after that sibling's sub-tasks); left out for the end of its parent (or of the plan). */
@@ -81,6 +86,11 @@ export interface NewSpecTask {
   optional?: boolean
   /** Meta lines to write under it, in order (`Item`, `Requirements` …). */
   meta?: Readonly<Record<string, string>> | ReadonlyArray<readonly [string, string]>
+  /**
+   * Its detail lines, as `readSpecTasks` gives them (`details`: the Markdown of each line without its bullet). They are
+   * written between the task line and its meta lines, each with a `-`. An empty one is left out.
+   */
+  details?: readonly string[]
 }
 
 /** The grammar's meta keys (`specTaskMetaEdit`): a letter, then letters, digits, spaces and hyphens, at most 40. */
@@ -511,11 +521,14 @@ export function insertTask(tr: Transaction, task: NewSpecTask): string | null {
   // A sibling's marker (the next number of an ordered one, but not before it); a first sub-task's parent's bullet.
   const marker = before ? String(before.node.attrs.marker) : reference ? nextMarker(reference.node.attrs.marker) : /^[-*+]$/.test(String(parent?.node.attrs.marker)) ? String(parent!.node.attrs.marker) : '-'
   const title = task.title.replace(/[\r\n]+/g, ' ').trim()
+  const taskAttrs = { state: task.state ?? ' ', optional: task.optional === true, id, idDot: null, marker, indent: indentText }
   const lines = [
-    schema.nodes[N.specTaskItem]!.create(
-      { state: task.state ?? ' ', optional: task.optional === true, id, idDot: null, marker, indent: indentText },
-      title ? schema.text(title) : null,
-    ),
+    task.titleMarkdown && title ? schema.nodeFromJSON({ type: N.specTaskItem, attrs: taskAttrs, content: parseInline(title) }) : schema.nodes[N.specTaskItem]!.create(taskAttrs, title ? schema.text(title) : null),
+    ...(task.details ?? []).flatMap((detail) => {
+      const words = detail.replace(/[\r\n]+/g, ' ').trim()
+      // the line's Markdown is read as Markdown: plain text would come out with a backslash before each of its signs
+      return words ? [schema.nodeFromJSON({ type: N.specListLine, attrs: { marker: '-', indent: indentText + '  ' }, content: parseInline(words) })] : []
+    }),
     ...meta.map(([key, value]) => schema.nodes[N.specMetaLine]!.create({ key: key.trim(), value: cleanMetaValue(value), bullet: '-', indent: indentText + '  ' })),
   ]
 

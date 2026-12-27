@@ -49,7 +49,8 @@ an API token, `tasks.md`, GitHub, a ticket or Nexgile itself) and when. Changes 
 - **In progress**, **In review**, **Done**.
 - **Canceled**: will not be done. A canceled item's task line is removed from `tasks.md`, so agents never run it.
   **Restore item** brings back the status it had (Blocked comes back as Ready) and puts its line back, with the tasks
-  it waits for.
+  it waits for and the lines under it that said what to do, as they were when the item was canceled. The line stands at
+  the end of its parent's tasks, or of the plan.
 
 Agents and other programs (automations, MCP clients, API tokens) may set In progress, In review and Blocked, and move a
 Blocked item back to In progress. Done from a program needs a merged pull request linked to the item. Canceled,

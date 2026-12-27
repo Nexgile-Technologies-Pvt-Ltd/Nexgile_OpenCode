@@ -1056,6 +1056,38 @@ describe('tasks.md', () => {
     expect(again.body.error.details).toMatchObject({ reason: 'not_canceled' })
   })
 
+  test('#1815: a canceled item that is restored gets its line back with what the task said, and its title as it was', async () => {
+    const s = await aPlan(PLAN.replace('  - Create the folders\n', '  - Create the folders `src/` and `test/`\n  - Keep **every** old path\n').replace('3. Wire the API', '3. Wire `GET /v1/items` to the *new* API'))
+    await generate(s.planId)
+    const [k1, k5] = [`${s.key}-1`, `${s.key}-5`]
+    const task1 = `1. Set up the project structure\n  - Create the folders \`src/\` and \`test/\`\n  - Keep **every** old path\n  - _Requirements: 1.1, 2.3_\n  - _Item: ${k1}_`
+    const task3 = `3. Wire \`GET /v1/items\` to the *new* API\n  - _Item: ${k5}_`
+    expect(await markdown(s.documentId)).toContain(task1)
+    for (const key of [k1, k5]) expect((await api(P.editor, 'POST', `${item(key)}/cancel`, {})).status).toBe(200)
+    await runJobs(RECONCILE_JOB)
+    await settle()
+    const without = await markdown(s.documentId)
+    expect(without).not.toContain('Create the folders')
+    expect(without).not.toContain('GET /v1/items')
+    for (const key of [k1, k5]) expect((await api(P.editor, 'POST', `${item(key)}/restore`, {})).status).toBe(200)
+    await runJobs(RECONCILE_JOB)
+    await settle()
+    const back = await markdown(s.documentId)
+    expect(back).toContain(task1)
+    expect(back).toContain(task3)
+    expect((await getItem(k5)).title).toBe('Wire `GET /v1/items` to the *new* API')
+    const titles = (await api(P.viewer, 'GET', `${item(k5)}/events`)).body.items as Array<{ field: string }>
+    expect(titles.filter((e) => e.field === 'title')).toEqual([])
+    // canceled once more: the lines are kept again, as they are now
+    expect((await api(P.editor, 'POST', `${item(k1)}/cancel`, {})).status).toBe(200)
+    await runJobs(RECONCILE_JOB)
+    await settle()
+    expect((await api(P.editor, 'POST', `${item(k1)}/restore`, {})).status).toBe(200)
+    await runJobs(RECONCILE_JOB)
+    await settle()
+    expect(await markdown(s.documentId)).toContain(task1)
+  })
+
   test('a line pasted with `_Item: NEX-2_` gets a new item, its meta line is rewritten, and its history says "copied from NEX-2"', async () => {
     const s = await aPlan()
     await generate(s.planId)

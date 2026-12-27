@@ -45,6 +45,27 @@ export interface StoredTaskRef {
    * these are the line's from here on.
    */
   line?: 'wanted' | 'writing'
+  /**
+   * The detail lines that the task had when its line was removed because the item was canceled (#1815). Restoring the
+   * item writes them under its new line, so that the plan gets back what it said. Gone once a line is written.
+   */
+  details?: string[]
+  /** The title that this line had, as its Markdown. While the item still has it, the new line gets it as it was. */
+  title?: string
+}
+
+/** The detail lines of a task that is removed, to keep for its restore: whole lines, at most 64 KiB of them. */
+const TASK_DETAILS_KEPT_BYTES = 65_536
+function keptDetails(task: Pick<SpecTaskNode, 'details'>): string[] {
+  const kept: string[] = []
+  let bytes = 0
+  for (const line of task.details) {
+    if (!line.trim()) continue
+    bytes += Buffer.byteLength(line, 'utf8') + 1
+    if (bytes > TASK_DETAILS_KEPT_BYTES) break
+    kept.push(line)
+  }
+  return kept
 }
 
 /** The item fields the planner reads. */
@@ -156,7 +177,7 @@ export type DocOp =
    * With `before` (IMP-2) it goes to the start of the plan, after the lines of these items that are there already.
    * `waitsFor`: what its `_Depends:_` line names, each item with the task id that its line had.
    */
-  | { kind: 'insert'; itemId: string; key: string; title: string; parentKey: string | null; id?: string; mark: TaskStateChar; requirements: string[]; requests?: string[]; before?: readonly string[]; waitsFor?: ReadonlyArray<{ key: string; taskId: string }> }
+  | { kind: 'insert'; itemId: string; key: string; title: string; parentKey: string | null; id?: string; mark: TaskStateChar; requirements: string[]; details?: readonly string[]; titleMarkdown?: boolean; requests?: string[]; before?: readonly string[]; waitsFor?: ReadonlyArray<{ key: string; taskId: string }> }
   /** Write `_Request: <value>_` on the line of the item with this key, or remove it (SGN-5). */
   | { kind: 'request'; key: string; value: string | null }
 
@@ -220,7 +241,7 @@ export function applyDocOps(tr: DocTransaction, ops: readonly DocOp[]): DocOpsRe
       if (!under) return !op.id.includes('.')
       return under.writtenId !== null && op.id.startsWith(`${under.writtenId}.`) && !op.id.slice(under.writtenId.length + 1).includes('.')
     }
-    const base = { title: op.title, state: op.mark, meta }
+    const base = { title: op.title, state: op.mark, meta, ...(op.details?.length ? { details: op.details } : {}), ...(op.titleMarkdown ? { titleMarkdown: true } : {}) }
     const at = op.before && !parent ? startOfPlan(lines, op.before) : {}
     dropLeftKey(tr, lines, op.key)
     const id = (parent ? insertTask(tr, { ...base, parentId: parent.id, ...(fits(parent) ? { id: op.id } : {}) }) : null) ?? insertTask(tr, { ...base, ...('first' in at ? {} : { parentId: null }), ...at, ...(fits(undefined) ? { id: op.id } : {}) })
@@ -305,7 +326,7 @@ export interface SyncPlan {
 export const wantsLine = (item: Pick<PlanItem, 'status' | 'pendingLink' | 'taskRef'>): boolean => item.status !== 'canceled' && !item.pendingLink && (!item.taskRef || item.taskRef.line !== undefined)
 
 const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x, i) => x === b[i])
-const sameRef = (a: StoredTaskRef | null, b: StoredTaskRef) => !!a && a.taskId === b.taskId && a.mark === b.mark && a.line === b.line && a.specId === b.specId && a.documentId === b.documentId
+const sameRef = (a: StoredTaskRef | null, b: StoredTaskRef) => !!a && a.taskId === b.taskId && a.mark === b.mark && a.line === b.line && a.specId === b.specId && a.documentId === b.documentId && sameList(a.details ?? [], b.details ?? []) && a.title === b.title
 
 /**
  * What a sync of one document changes. `items` are the items of the document and the spec's items made on the record
@@ -344,7 +365,13 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
       if (item.pendingLink) plan.clearPending.push(item.id)
       if (item.status === 'canceled') {
         plan.docOps.push({ kind: 'remove', key: item.key })
+        // what the task said goes with its line: kept for the day the item is restored
+        const details = keptDetails(task)
+        if (details.length) ref.details = details
+        ref.title = titleOf(task)
       } else {
+        delete ref.title
+        delete ref.details
         const title = titleOf(task)
         if (title !== item.title) change(item.id, { title })
         const parentTask = task.parentId ? byTaskId.get(task.parentId) : undefined
@@ -397,6 +424,8 @@ export function planSync(input: { specId: string; documentId: string; tasks: rea
           ...(item.taskRef?.taskId ? { id: item.taskRef.taskId } : {}),
           mark: markForStatus(item.status),
           requirements: item.requirementIds,
+          ...(item.taskRef?.details?.length ? { details: item.taskRef.details } : {}),
+          ...(item.taskRef?.title !== undefined && item.taskRef.title === item.title ? { titleMarkdown: true } : {}),
           ...(item.requests?.length ? { requests: item.requests } : {}),
           ...(waitsFor.length ? { waitsFor } : {}),
           ...(item.holds ? { before: items.filter((i) => i.holds).map((i) => i.key) } : {}),
