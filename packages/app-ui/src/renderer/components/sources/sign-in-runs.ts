@@ -39,6 +39,13 @@ export function updateSignInRun(key: string, attempt: number, run: SignInRun | n
   emit()
 }
 
+/** The person signed out: how the last attempt ended says nothing of the sign-in any more. An attempt that runs goes on. */
+export function forgetFailedSignIn(key: string): void {
+  if (runs.get(key)?.run.kind !== 'failed') return
+  runs.delete(key)
+  emit()
+}
+
 /**
  * Signs in in the browser and keeps the attempt under `key`: the wait with its link, then nothing when it ended well,
  * or the words of why not (declined, expired, refused). Every screen with a sign-in button shows them, or the person

@@ -1188,8 +1188,8 @@ export interface ProjectThreadsChangedEvent {
 
 // ─── New project: "Before you start" (THR-02) ───────────────────────────────
 
-/** What the GitHub CLI check found wrong: not installed, not signed in, or it failed to run. */
-export type GitHubCliProblem = 'gh-missing' | 'gh-signed-out' | 'gh-error'
+/** What the GitHub CLI check found wrong: not installed, not signed in, it failed to run, or the repository has no remote to push to. */
+export type GitHubCliProblem = 'gh-missing' | 'gh-signed-out' | 'gh-error' | 'no-remote'
 
 /**
  * Whether `gh` is installed and signed in, for a project whose threads open pull requests.

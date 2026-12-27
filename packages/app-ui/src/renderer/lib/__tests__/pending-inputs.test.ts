@@ -1,10 +1,21 @@
 import { describe, expect, test } from 'bun:test'
 import type { PermissionRequest, SessionEvent } from '@nexgile/shared/protocol'
-import { applyPendingInputEvent, emptyPendingInputs, inputsFromSessions, waitingFor } from '../pending-inputs'
+import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
+import { applyPendingInputEvent, emptyPendingInputs, inputsFromSessions, waitingFor, waitingKey } from '../pending-inputs'
 
 const request = (requestId: string, sessionId = 'child'): PermissionRequest => ({ requestId, sessionId, toolName: 'Write', type: 'file_write', description: requestId })
 const asks = ['source', 'test'].map(id => ({ type: 'permission_request', sessionId: 'child', request: request(id) }) as SessionEvent)
 const answer: SessionEvent = { type: 'permission_answered', sessionId: 'child', requestId: 'source' }
+
+describe('what a chat waits for, in words', () => {
+  test('is "your" approval only for a person who may give it', () => {
+    const said = (waiting: 'approval' | 'input', mayAnswer: boolean) => (en as Record<string, string>)[waitingKey(waiting, mayAnswer)]
+    expect(said('approval', true)).toBe('Waiting for your approval')
+    expect(said('input', true)).toBe('Needs your input')
+    expect(said('approval', false)).toBe("Waiting for an editor's approval")
+    expect(said('input', false)).toBe("Waiting for an editor's answer")
+  })
+})
 
 describe('pending approval recovery', () => {
   test('broadcast before RPC acknowledgement cannot consume the second parallel approval', () => {

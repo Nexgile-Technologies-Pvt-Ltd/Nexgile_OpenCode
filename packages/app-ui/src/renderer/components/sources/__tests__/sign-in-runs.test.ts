@@ -3,7 +3,7 @@
  * Continue sign-in link and how it ended; a newer attempt for the same source or request replaces the older one.
  */
 import { describe, expect, it } from 'bun:test'
-import { authRequestSignInKey, runSignIn, signInRun, sourceSignInKey, startSignInRun, updateSignInRun } from '../sign-in-runs'
+import { authRequestSignInKey, forgetFailedSignIn, runSignIn, signInRun, sourceSignInKey, startSignInRun, updateSignInRun } from '../sign-in-runs'
 
 describe('sign-in runs', () => {
   it('an attempt runs, gets its link, and ends well (nothing kept) or fails (its words kept)', () => {
@@ -19,6 +19,17 @@ describe('sign-in runs', () => {
     const again = startSignInRun(key)
     updateSignInRun(key, again, { kind: 'failed', error: 'declined' })
     expect(signInRun(key)).toEqual({ kind: 'failed', error: 'declined' })
+  })
+
+  it('a sign-out ends the words of an attempt that failed, and leaves one that runs', () => {
+    const key = sourceSignInKey('ws-1', 'signed-out')
+    forgetFailedSignIn(key)
+    const attempt = startSignInRun(key)
+    forgetFailedSignIn(key)
+    expect(signInRun(key)).toEqual({ kind: 'running', link: null })
+    updateSignInRun(key, attempt, { kind: 'failed', error: 'This sign-in link was used already.' })
+    forgetFailedSignIn(key)
+    expect(signInRun(key)).toBeNull()
   })
 
   it('a newer attempt replaces the older one, whose late answers are ignored', () => {

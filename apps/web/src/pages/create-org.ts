@@ -15,7 +15,7 @@
  */
 import { createIdempotencyKey, type PlatformClient } from '@nexgile/platform-client'
 import { codeOf, detailNumber, detailString, invalidFields, isHandledBySession, reasonOf, requestIdOf, retryAfterOf } from '../shell/errors'
-import { isSlugShape } from '../shell/slug'
+import { isSlugShape, slugFromName } from '../shell/slug'
 
 export const ORG_NAME_MAX = 80
 
@@ -38,6 +38,11 @@ export function checkName(name: string): NameFault | undefined {
 export function checkSlug(slug: string): SlugFault | undefined {
   if (slug.length === 0) return 'required'
   return isSlugShape(slug) ? undefined : 'invalid'
+}
+
+/** Whether the URL name goes on following the name while that is typed: until it has one of its own, and again once that is emptied. */
+export function followsName(slug: string, name: string): boolean {
+  return slug === '' || slug === slugFromName(name)
 }
 
 export function checkCreateOrg(values: { name: string; slug: string }): FieldFaults {

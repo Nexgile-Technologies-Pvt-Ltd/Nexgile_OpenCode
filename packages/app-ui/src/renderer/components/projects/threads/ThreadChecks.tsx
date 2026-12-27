@@ -182,7 +182,7 @@ export function ThreadCardChecks({ workspaceId, projectSlug, thread, folded = fa
           })}
         </ul>
       ) : (
-        <div className="text-tertiary">{t('threads.doneWhen.none')}</div>
+        <div className="text-tertiary">{t(thread.lastReport?.report.doneWhen.length ? 'threads.doneWhen.inReport' : 'threads.doneWhen.none')}</div>
       )}
       {verify && (
         <div className="flex items-start gap-1.5" data-testid="thread-verification" data-verify-state={thread.verification?.state}>

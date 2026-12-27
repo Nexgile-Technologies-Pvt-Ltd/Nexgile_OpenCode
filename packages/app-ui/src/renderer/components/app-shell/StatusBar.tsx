@@ -18,14 +18,16 @@ import {
   GitBranch,
   XCircle,
 } from 'lucide-react'
-import type { SourceControlStatus } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, type SourceControlStatus } from '@nexgile/shared/protocol'
 import { StarSpinner } from '@nexgile/ui'
 import { cn } from '@/lib/utils'
 import { sessionMetaMapAtom, type SessionMeta } from '@/atoms/sessions'
 import { workbenchOpenAtom, openFileInWorkbench, showWorkbenchSideView } from '@/atoms/workbench'
 import { useAppShellContext } from '@/context/AppShellContext'
+import { useRoleAllows } from '@/host'
 import { useWaitingFor } from '@/hooks/useWaitingFor'
 import { useEditorStatus } from '@/lib/editor-status'
+import { waitingKey } from '@/lib/pending-inputs'
 import { navigate, routes } from '@/lib/navigate'
 import { getSessionTitle } from '@/utils/session'
 import { useExtensionWorkspaceFolder } from '@/lib/extensions'
@@ -132,6 +134,7 @@ export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) 
   const meta = sessionId ? metaMap.get(sessionId) : undefined
   const workingDirectory = meta?.workingDirectory
   useExtensionWorkspaceFolder(workingDirectory)
+  const mayAnswer = useRoleAllows(RPC_CHANNELS.sessions.RESPOND_TO_PERMISSION)
   const agent = sessionId ? agentStateOf(meta, waitingFor(sessionId)) : null
   // Other sessions the agent is working in, and those of them that wait for the person
   let othersWorking = 0
@@ -188,7 +191,7 @@ export function StatusBar({ sessionId, onToggleSourceControl }: StatusBarProps) 
             {(agent === 'approval' || agent === 'input') && <CircleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden />}
             {agent === 'error' && <XCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />}
             {agent === 'idle' && <CircleCheck className="h-3.5 w-3.5 shrink-0" aria-hidden />}
-            <span className="truncate">{t(`statusBar.agent.${agent}`)}</span>
+            <span className="truncate">{t(agent === 'approval' || agent === 'input' ? waitingKey(agent, mayAnswer) : `statusBar.agent.${agent}`)}</span>
             {othersWorking > 0 && <span className="text-muted-foreground">{t('statusBar.othersWorking', { count: othersWorking })}</span>}
           </span>
         )}

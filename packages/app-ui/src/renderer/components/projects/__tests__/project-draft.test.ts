@@ -53,6 +53,9 @@ describe('"Before you start" in the cloud (#1113)', () => {
     expect(githubReadyKey({}, true)).toBe('newProject.checkPullRequestsReady')
     expect(githubReadyKey({}, false)).toBe('newProject.checkGhReady')
     expect(githubProblemKey({ problem: 'gh-signed-out' }, true)).toBe('newProject.problem.no-pull-requests')
+    // A repository without a remote says so in the cloud too, where nobody's `gh` is to blame
+    expect(githubProblemKey({ problem: 'no-remote' }, true)).toBe('newProject.problem.no-remote')
+    expect(githubProblemKey({ problem: 'no-remote' }, false)).toBe('newProject.problem.no-remote')
     expect(githubProblemKey({ requests: 'none' }, true)).toBe('newProject.problem.read-only-copy')
     expect(githubProblemKey({ problem: 'gh-signed-out' }, false)).toBe('newProject.problem.gh-signed-out')
   })

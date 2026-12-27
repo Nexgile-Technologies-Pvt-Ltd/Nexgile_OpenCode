@@ -7,6 +7,9 @@
  * read (so the folder's own `gh` settings count), else in the home folder. It is the only call that
  * leaves the computer, to the person's own GitHub.
  *
+ * A Git repository without any remote has nowhere to push to, so its threads open no pull request whatever `gh` says
+ * (`no-remote`).
+ *
  * Where the app opens the requests itself (`requestsBy` names the host: the cloud runner's GitLab, Azure
  * DevOps and Bitbucket), `gh` has no part in it and is not asked.
  */
@@ -63,6 +66,12 @@ export const probeGhAuthStatus = (cwd: string, timeoutMs: number = GH_TIMEOUT_MS
     )
   })
 
+/** Whether the folder is in a Git repository that has no remote. A folder outside one, or without Git, says false: `gh` decides there. */
+export const hasNoRemote = (cwd: string): Promise<boolean> =>
+  new Promise((done) => {
+    execFile('git', ['remote'], { cwd, timeout: GH_TIMEOUT_MS, windowsHide: true }, (error, stdout) => done(!error && !String(stdout).trim()))
+  })
+
 /** Where `gh` runs: the folder when it is an absolute, existing folder, else the home folder. */
 export function ghWorkingFolder(folder: string | undefined | null, home: string = homedir()): string {
   const trimmed = folder?.trim()
@@ -83,10 +92,12 @@ export async function checkGitHubCli(
   folder?: string | null,
   probe: GhProbe = probeGhAuthStatus,
   requestsBy: (cwd: string) => Promise<RequestsBy> = async () => 'agent',
+  noRemote: (cwd: string) => Promise<boolean> = hasNoRemote,
 ): Promise<GitHubCliCheck> {
   const cwd = ghWorkingFolder(folder)
   const requests = folder?.trim() ? await requestsBy(cwd) : 'agent'
   if (requests !== 'agent') return { ok: requests !== 'none', requests, checkedAt: Date.now() }
+  if (folder?.trim() && await noRemote(cwd)) return { ok: false, problem: 'no-remote', checkedAt: Date.now() }
   const result = await probe(cwd)
   const checkedAt = Date.now()
   if (result.ok) return { ok: true, checkedAt }

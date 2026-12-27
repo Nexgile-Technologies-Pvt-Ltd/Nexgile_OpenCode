@@ -66,6 +66,11 @@ export function applyPendingInputEvent(state: PendingInputs, event: SessionEvent
 /** What a chat waits for: the person's approval, or an answer (a question, a server's form, a sign-in). */
 export type WaitingFor = 'approval' | 'input'
 
+/** The words for what a chat waits for. A viewer of a shared workspace cannot answer (`mayAnswer`), so it is not "your" approval. */
+export function waitingKey(waiting: WaitingFor, mayAnswer: boolean): string {
+  return `turnCard.waiting.${waiting}${mayAnswer ? '' : 'ByOthers'}`
+}
+
 /** Everything that can stand in a chat's message box until the person answers. */
 export interface WaitingAsks {
   permissions: ReadonlyMap<string, readonly unknown[]>

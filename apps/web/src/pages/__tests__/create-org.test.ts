@@ -8,7 +8,7 @@ import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { PlatformApiError } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer } from '../../shell/__tests__/fake-fetch'
-import { checkCreateOrg, checkName, checkSlug, CreateOrgForm, createOrgProblem, ORG_NAME_MAX } from '../create-org'
+import { checkCreateOrg, checkName, checkSlug, CreateOrgForm, createOrgProblem, followsName, ORG_NAME_MAX } from '../create-org'
 
 const CREATED: Answer = { status: 201, body: { org: { id: IDS.created, slug: 'example-team', name: 'Example Team', createdAt: '2026-11-30T01:00:00.000Z' } } }
 const VALUES = { name: 'Example Team', slug: 'example-team' }
@@ -39,6 +39,14 @@ function form(answers: Array<Answer | (() => Promise<Answer>)>, options: { setCu
 }
 
 describe('the fields', () => {
+  test('the URL name follows the name until it has one of its own, and again once that is emptied', () => {
+    expect(followsName('', '')).toBe(true)
+    expect(followsName('open-data', 'Open Data')).toBe(true)
+    expect(followsName('open-data', 'Open Data ')).toBe(true)
+    expect(followsName('data', 'Open Data')).toBe(false)
+    expect(followsName('', 'Open Data')).toBe(true)
+  })
+
   test('name: required, at most 80 characters after trimming, no control characters', () => {
     expect(checkName('')).toBe('required')
     expect(checkName('   ')).toBe('required')

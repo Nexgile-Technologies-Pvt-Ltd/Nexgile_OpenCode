@@ -47,6 +47,24 @@ describe('checkGitHubCli', () => {
     }
   })
 
+  it('says that a repository without a remote has nowhere to open a pull request, though gh is signed in', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'oss-1118-gh-'))
+    const signedIn = probe({ missing: false, ok: true, output: '' })
+    const git = (...args: string[]) => expect(spawnSync('git', args, { cwd: folder }).status).toBe(0)
+    try {
+      // Not a repository yet: gh decides, as before
+      expect(await checkGitHubCli(folder, signedIn)).toMatchObject({ ok: true })
+      git('init', '-q')
+      expect(await checkGitHubCli(folder, signedIn)).toMatchObject({ ok: false, problem: 'no-remote' })
+      // Requests the app opens itself are the host's business
+      expect(await checkGitHubCli(folder, signedIn, async () => 'none')).toMatchObject({ ok: false, requests: 'none' })
+      git('remote', 'add', 'upstream', 'https://github.com/example/app.git')
+      expect(await checkGitHubCli(folder, signedIn)).toMatchObject({ ok: true })
+    } finally {
+      rmSync(folder, { recursive: true, force: true })
+    }
+  })
+
   it('runs in the folder when it can be read, else in the home folder', async () => {
     const folder = mkdtempSync(join(tmpdir(), 'thr02-gh-'))
     try {

@@ -129,6 +129,7 @@ export function githubReadyKey(check: Pick<GitHubCliCheck, 'requests'>, inCloud:
 /** … and when they cannot: nobody signs in to `gh` in a cloud workspace, its connections do that. */
 export function githubProblemKey(check: Pick<GitHubCliCheck, 'problem' | 'requests'>, inCloud: boolean): string {
   if (check.requests === 'none') return 'newProject.problem.read-only-copy'
+  if (check.problem === 'no-remote') return 'newProject.problem.no-remote'
   return inCloud ? 'newProject.problem.no-pull-requests' : `newProject.problem.${check.problem ?? 'gh-error'}`
 }
 

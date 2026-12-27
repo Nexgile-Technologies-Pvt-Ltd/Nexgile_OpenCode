@@ -7,6 +7,9 @@ import type { Session } from "@nexgile/protocol/dto"
 import { StarSpinner, type AssistantTurn } from "@nexgile/ui"
 import { TWEEN } from "@nexgile/ui/motion"
 import { withEllipsis } from "@nexgile/shared/sessions/spinner-verbs"
+import { RPC_CHANNELS } from "@nexgile/shared/protocol"
+import { useRoleAllows } from "@/host"
+import { waitingKey } from "@/lib/pending-inputs"
 import { rotatingVerb, useSpinnerVerbs } from "@/lib/spinner-verbs"
 
 /**
@@ -111,6 +114,7 @@ export function ProcessingIndicator({ startTime, statusMessage, modelWork, activ
   // The working word for this moment of the request: a new one every few seconds. Hooks stay above
   // the waiting branch: a turn that starts waiting for approval must not render fewer hooks
   const words = useSpinnerVerbs()
+  const mayAnswer = useRoleAllows(RPC_CHANNELS.sessions.RESPOND_TO_PERMISSION)
   const [mountedAt] = React.useState(() => Date.now())
 
   // Since when nothing has come: the person's message, or the last thing that reached the chat (a chat opened in the
@@ -121,7 +125,7 @@ export function ProcessingIndicator({ startTime, statusMessage, modelWork, activ
   }
 
   if (waitingFor) {
-    const label = waitingFor === 'approval' ? t('turnCard.waiting.approval') : t('turnCard.waiting.input')
+    const label = t(waitingKey(waitingFor, mayAnswer))
     return (
       <div className="flex min-h-7 min-w-0 items-center gap-2 text-label" role="status">
         <span className="flex size-4 shrink-0 items-center justify-center text-info">

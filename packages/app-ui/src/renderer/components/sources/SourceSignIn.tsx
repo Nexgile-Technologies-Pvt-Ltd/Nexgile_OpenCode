@@ -25,7 +25,7 @@ import { deriveConnectionStatus } from '@/components/ui/source-status-indicator'
 import { peekAppHost, useRoleAllows, useSharedWorkspace } from '@/host'
 import type { LoadedSource } from '../../../shared/types'
 import { CHECK_EGRESS_MAX_HOSTS, isOAuthSource, REFUSED_HOST_KEYS, signInLinkHref, watchRefusedHosts, type RefusedHost } from './source-hosts'
-import { runSignIn, sourceSignInKey, useSignInRun } from './sign-in-runs'
+import { forgetFailedSignIn, runSignIn, sourceSignInKey, useSignInRun } from './sign-in-runs'
 
 export { CHECK_EGRESS_CHANNEL, hostOf, isOAuthSource, refusedHosts, signInLinkHref, sourceHosts, sourcesNotAllowed, type RefusedHost } from './source-hosts'
 
@@ -149,6 +149,7 @@ export function SourceSignInPanel({ source }: { source: LoadedSource }) {
     setSignOut('running')
     try {
       await window.electronAPI.oauthRevoke({ sourceSlug: slug })
+      forgetFailedSignIn(key)
       setSignOut('idle')
     } catch {
       setSignOut('failed')

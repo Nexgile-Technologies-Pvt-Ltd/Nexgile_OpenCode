@@ -13,7 +13,7 @@ import { usePageHeadingFocus } from '../shell/page-heading'
 import { navigateShell } from '../shell/router'
 import { orgHomePath, sessionStore } from '../shell/session'
 import { slugFromName, SLUG_MAX_CHARS } from '../shell/slug'
-import { checkName, checkSlug, CreateOrgForm, ORG_NAME_MAX, type CreateOrgProblem } from './create-org'
+import { checkName, checkSlug, CreateOrgForm, followsName, ORG_NAME_MAX, type CreateOrgProblem } from './create-org'
 import { NAME_FAULT_KEYS, SLUG_FAULT_KEYS } from './create-org-messages'
 import { useErrorSummary } from './error-summary'
 import { RequestError } from '../notifications/RequestError'
@@ -58,7 +58,6 @@ function CreateOrg() {
   const [form] = useState(() => new CreateOrgForm({ client: platform, setCurrentOrg: orgId => sessionStore.setCurrentOrg(orgId) }))
   const [name, setName] = useState('')
   const [slug, setSlug] = useState('')
-  const [slugEdited, setSlugEdited] = useState(false)
   const [touched, setTouched] = useState({ name: false, slug: false })
   const [problem, setProblem] = useState<CreateOrgProblem | null>(null)
   const [busy, setBusy] = useState(false)
@@ -153,7 +152,7 @@ function CreateOrg() {
                 const next = event.target.value
                 setName(next)
                 setTouched(was => ({ ...was, name: true }))
-                if (!slugEdited) setSlug(slugFromName(next))
+                if (followsName(slug, name)) setSlug(slugFromName(next))
                 if (problem?.field === 'name') setProblem(null)
               }}
             />
@@ -174,7 +173,6 @@ function CreateOrg() {
               error={slugError}
               onChange={event => {
                 setSlug(event.target.value)
-                setSlugEdited(true)
                 setTouched(was => ({ ...was, slug: true }))
                 if (problem?.field === 'slug') setProblem(null)
               }}
