@@ -177,11 +177,18 @@ export function azureWriter(session: ConnectionSession): TicketWriter {
     async create({ project, type: id, title, purpose, above = null, fields = {} }) {
       const type = [...(await typesIn(project)).values()].find((t) => t.id === id)
       if (!type) return { gone: false, words: 'The project has this type of work item no more.', fields: {} }
-      const text = textThere(purpose, 'html')
       const asked = Object.keys(fields).length === 0 ? [] : await putAll(await wants(project, id, Object.keys(fields)), fields)
-      const given = [set(TITLE, title), ...(text ? [set(bodyField(type, {}), text)] : []), ...asked.map(([field, value]) => set(field, value))]
-      const res = await make(project, type, [...given, ...(above ? [{ op: 'add' as const, path: '/relations/-', value: { rel: PARENT, url: `${session.config.address}/_apis/wit/workItems/${above.id}` } }] : [])], false)
-      if (res.status !== 200) return refusedOf(res, given.map((c) => c.path.slice('/fields/'.length)))
+      const beside: Change[] = above ? [{ op: 'add', path: '/relations/-', value: { rel: PARENT, url: `${session.config.address}/_apis/wit/workItems/${above.id}` } }] : []
+      const send = async (text: string) => {
+        const given = [set(TITLE, title), ...(text ? [set(bodyField(type, {}), text)] : []), ...asked.map(([field, value]) => set(field, value))]
+        const res = await make(project, type, [...given, ...beside], false)
+        return { res, refused: res.status === 200 ? null : refusedOf(res, given.map((c) => c.path.slice('/fields/'.length))) }
+      }
+      const text = textThere(purpose, 'html')
+      let { res, refused } = await send(text)
+      // the project wants a text in each work item, and this one says no more than its title
+      if (refused?.fields.purpose && !text) ({ res, refused } = await send(textThere(title, 'html')))
+      if (refused) return refused
       const made = numberIdOf(answerOf(res).id)
       if (!made) throw new TrackerError('not_understood')
       return { id: made, key: keyOf(made) }

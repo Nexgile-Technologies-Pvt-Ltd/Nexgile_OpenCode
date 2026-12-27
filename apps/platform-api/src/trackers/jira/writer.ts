@@ -212,13 +212,19 @@ export function jiraWriter(session: ConnectionSession): TicketWriter {
     wants,
 
     async create({ project, type, title, purpose, epic = false, above = null, epicField = null, fields: said = {} }) {
-      const text = textThere(purpose)
       const named = epic && !cloud ? await epicName() : null
       const under = above === null ? {} : !cloud && above.epic && epicField ? { [epicField]: above.key } : { parent: { id: above.id } }
       const asked = Object.keys(said).length === 0 ? [] : await putAll(await wants(project, type, Object.keys(said)), said)
-      const fields: Json = { ...Object.fromEntries(asked), project: { id: project }, issuetype: { id: type }, summary: title, ...(text ? { description: text } : {}), ...(named ? { [named]: title } : {}), ...under }
-      const res = await session.request(`${api}/issue`, asJson('POST', { fields }))
-      if (res.status !== 201) return refusedOf(res, Object.keys(fields))
+      const send = async (text: ReturnType<typeof textThere>) => {
+        const fields: Json = { ...Object.fromEntries(asked), project: { id: project }, issuetype: { id: type }, summary: title, ...(text ? { description: text } : {}), ...(named ? { [named]: title } : {}), ...under }
+        const res = await session.request(`${api}/issue`, asJson('POST', { fields }))
+        return { res, refused: res.status === 201 ? null : refusedOf(res, Object.keys(fields)) }
+      }
+      const text = textThere(purpose)
+      let { res, refused } = await send(text)
+      // the project wants a text in each ticket, and the item says no more than its title
+      if (refused?.fields.purpose && !text) ({ res, refused } = await send(textThere(title)))
+      if (refused) return refused
       const made = jsonOf(res)
       const [id, key] = [numberIdOf(made.id), lineOf(made.key)]
       if (!id || !key) throw new TrackerError('not_understood')

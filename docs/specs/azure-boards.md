@@ -101,6 +101,8 @@ task goes under its story also when it is no **Task**.
 **The fields that your project wants** are asked for [above the button](jira.md#fields-that-your-project-wants), as for Jira: those that
 your process requires and that have no default. **Optional** has the **Area** and the **Iteration**. The board of a team shows only
 what is in its area, so choose it here when your project has areas. Without it a new work item is in the project itself.
+When your process wants a description, or the **Repro Steps** of a bug, and the work item here has no text yet, the new one gets the
+title as its text.
 
 ## How much it reads
 

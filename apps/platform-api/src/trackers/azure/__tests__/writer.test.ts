@@ -201,6 +201,17 @@ describe('what a project wants of a new work item', () => {
     })
   })
 
+  test('a process that wants a text gets the title as text of an item that says no more', async () => {
+    boards.demand('Web shop', 'User Story', 'System.Description')
+    boards.demand('Web shop', 'Bug', 'Microsoft.VSTS.TCM.ReproSteps')
+    const to = writer()
+    for (const [name, field] of [['User Story', 'System.Description'], ['Bug', 'Microsoft.VSTS.TCM.ReproSteps']] as const) {
+      const made = await to.create({ project: shop, type: type(name), title: 'Pay <now>', purpose: '' })
+      if (!('id' in made)) throw new Error(made.words)
+      expect(boards.fieldsOf(Number(made.id))[field]).toBe('<p>Pay &lt;now&gt;</p>')
+    }
+  })
+
   test('a field that only a rule of the process wants is asked for once a work item was refused for it', async () => {
     boards.field('Web shop', 'Custom.Reference', 'Reference', 'string')
     boards.demand('Web shop', 'Bug', 'Custom.Reference', { byRule: true })

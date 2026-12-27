@@ -117,6 +117,21 @@ describe('what a project wants', () => {
     expect(wrong).not.toHaveProperty('wants')
   })
 
+  for (const product of ['cloud', 'own'] as const) {
+    test(`${product}: a project that wants a text in each ticket gets the title as text of an item that says no more`, async () => {
+      const jira = product === 'cloud' ? cloud : own
+      jira.createScreen('SHOP', [{ id: 'description', required: true }])
+      const [to, project, type] = [await writerOf(jira), shop[product], typeId(jira, 'Story')]
+      expect(await to.create({ project, type, title: 'Pay by card', purpose: '' })).toMatchObject({ key: 'SHOP-1' })
+      expect(jira.see('SHOP-1')).toMatchObject({ title: 'Pay by card', text: 'Pay by card' })
+      expect(await to.create({ project, type, title: 'Pay by card', purpose: 'For the shop.' })).toMatchObject({ key: 'SHOP-2' })
+      expect(jira.see('SHOP-2').text).toBe('For the shop.')
+      // a field that a person has to say something for is still named
+      jira.createScreen('SHOP', [{ id: 'description', required: true }, { id: 'customfield_10104', required: true }])
+      expect(await to.create({ project, type, title: 'Pay', purpose: '' })).toMatchObject({ words: 'Reference is required.', wants: ['customfield_10104'] })
+    })
+  }
+
   test('nothing is asked for without values, and a Jira that does not tell its fields wants none', async () => {
     const to = await writerOf(own)
     await to.create({ project: shop.own, type: typeId(own, 'Task'), title: 'Pay', purpose: '' })

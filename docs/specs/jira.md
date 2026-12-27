@@ -384,12 +384,15 @@ the screen for a new ticket has, at the moment when somebody makes one, and show
 - **Optional**: the components of the project. They may stay empty.
 
 For a whole spec you say them once, and each ticket gets those that its type has. The next time, also for another spec, what was said
-last for this Jira project is there already, and everybody can change it. Nexgile asks for texts, numbers, days, lists to choose
+last for this type of ticket in this Jira project is there already, and everybody can change it. Nexgile asks for texts, numbers, days, lists to choose
 from, labels, and people who have a ticket in this project. It cannot fill in a field of another kind, such as one of an app of
 Jira. The form names it, and somebody who looks after the project gives it a default in Jira.
 
 A rule of your workflow can want a field that Jira itself calls optional. Jira then refuses the first ticket and says which field it
 is, and from then on the form asks for it, too.
+
+The title and the description are never asked for, because they come from the work item. When Jira wants a description and the work
+item has none yet, the ticket gets the title as its description.
 
 ### Make a whole spec in Jira
 
