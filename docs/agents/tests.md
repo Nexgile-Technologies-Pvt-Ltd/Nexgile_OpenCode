@@ -56,6 +56,17 @@ answers:
   - { step: hand-over, by: role:accounts-lead, answer: "yes", after: 3h }    # or "no", or "none" when nobody else answers
 ```
 
+**When the first one does not answer and the [stand-in](approvals.md#time) does**, write the answer of the stand-in with its role. The time goes on to the deadline by itself, and `after`
+counts from the moment when the stand-in is asked. You may say before it, in the role that was asked first, that nobody answers there:
+
+```yaml
+answers:
+  - { step: book, by: role:finance-lead, answer: "none" }             # may be left out
+  - { step: book, by: role:finance-head, answer: "yes", after: 2h }   # two hours after the deadline
+```
+
+When nobody answers at all, `answer: none` without `by` is enough. The same can be said for each of the two, one after the other.
+
 **When a step asks for several items at the same time**, such as `each` with `at_once: 5`, the answers for this step go to them in the order of the list:
 the first answer belongs to the first item that waits. When an approval needs two people, their two answers stand together.
 

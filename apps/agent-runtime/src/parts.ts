@@ -3,6 +3,7 @@
  * starts them in their order, asks them for `/health/ready`, and stops them when it ends.
  */
 import type { Clock } from '@nexgile/agent-runtime/contracts'
+import { openingError } from '@nexgile/agent-runtime/store'
 import { errorWords, type Log } from './log.ts'
 
 export interface Part {
@@ -23,7 +24,7 @@ export const STOP_MS = 30_000
 /** What a part gets on top, to hand over what it did not finish. */
 const HAND_OVER_MS = 2000
 
-/** Starts the parts one after the other. When one fails, those before it are stopped again, and its error is thrown. */
+/** Starts the parts one after the other. When one fails, those before it are stopped again, and its error is thrown: a sentence when it is the database's. */
 export async function startParts(parts: readonly Part[], log: Log, clock: Clock): Promise<void> {
   for (const [index, part] of parts.entries()) {
     try {
@@ -32,7 +33,7 @@ export async function startParts(parts: readonly Part[], log: Log, clock: Clock)
     } catch (err) {
       log.error('part_failed_to_start', { part: part.name, ...errorWords(err) })
       await stopParts(parts.slice(0, index), new Date(clock.now().getTime() + STOP_MS), log, clock)
-      throw err
+      throw openingError(err, `the start of the part "${part.name}"`)
     }
   }
 }

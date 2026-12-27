@@ -181,7 +181,7 @@
               "by": {
                 "type": "string",
                 "pattern": "^(role):[a-z0-9][a-z0-9-]*$",
-                "description": "In which role the person answers."
+                "description": "In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over."
               },
               "answer": {
                 "type": "string",
@@ -211,7 +211,7 @@
               "after": {
                 "type": "string",
                 "pattern": "^([1-9][0-9]{0,6})([smhd])$",
-                "description": "How long the person takes."
+                "description": "How long the person takes, counted from the moment when they are asked. A stand-in is asked at the deadline."
               }
             },
             "required": [

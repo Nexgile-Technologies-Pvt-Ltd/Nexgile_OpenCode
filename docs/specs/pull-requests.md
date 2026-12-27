@@ -41,6 +41,12 @@ A pull request is linked to an item when it names the item's key (`NEX-12`):
 - The pull request of an [export of documents](repository.md) lists the work items of its specs in its description. That
   list links nothing and its merge finishes nothing: the pull request holds the documents, not the work. A key somebody
   writes into its title counts as in any other pull request.
+- **A story that an agent builds in the cloud** ([run-in-cloud.md](run-in-cloud.md#stories)). The run links its pull
+  request to every task of the story. A task that the description leaves out loses that link, and is Ready again when
+  the run had moved it: one that the description names without a closing word ("NEX-16 belongs to the other repository
+  and is not changed here"), and one that it does not name at all while it lists two or more items as done. A
+  description without such a list leaves nothing out. The run does not link the task again; a person can, with **Link
+  a pull request**.
 - The key's project must be connected to the pull request's repository, and the item must exist. A key of another
   project, of another organisation, or in lower case in the title or description is not linked.
 - At most 20 items are linked from one pull request; an item has at most 50 links.

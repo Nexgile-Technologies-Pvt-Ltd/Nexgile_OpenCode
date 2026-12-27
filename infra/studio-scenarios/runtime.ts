@@ -15,7 +15,7 @@ export interface Said<T = any> { status: number; body: T; text: string }
 /** Somebody who has signed in at the Runtime with their company's sign-in. */
 export class Visitor {
   readonly #cookies = new Map<string, Map<string, string>>()
-  constructor(readonly email: string) {}
+  constructor(readonly email: string, readonly url: string = RUNTIME_URL) {}
 
   async #fetch(url: string, init: RequestInit = {}): Promise<Response> {
     const { host } = new URL(url)
@@ -31,11 +31,11 @@ export class Visitor {
   }
 
   get cookies(): string {
-    return [...(this.#cookies.get(new URL(RUNTIME_URL).host) ?? [])].map((pair) => pair.join('=')).join('; ')
+    return [...(this.#cookies.get(new URL(this.url).host) ?? [])].map((pair) => pair.join('=')).join('; ')
   }
 
   async signIn(): Promise<this> {
-    let url = new URL(`${RUNTIME_URL}/sign-in`)
+    let url = new URL(`${this.url}/sign-in`)
     for (let step = 0; step < 10; step++) {
       const response = await this.#fetch(url.toString())
       const next = response.headers.get('location')
@@ -44,7 +44,7 @@ export class Visitor {
       url = new URL(next, url)
       // the sign-in for development takes this person without a page
       if (url.pathname === '/authorize') url.searchParams.set('login_hint', this.email)
-      if (url.origin === RUNTIME_URL && !url.pathname.startsWith('/sign-in')) break
+      if (url.origin === this.url && !url.pathname.startsWith('/sign-in')) break
     }
     const { status, text } = await this.ask('/api/v1/me')
     must(status === 200, `${this.email} is not signed in at the Runtime: ${status} ${short(text)}`)
@@ -53,9 +53,9 @@ export class Visitor {
 
   async ask<T = any>(path: string, { method = 'GET', body, raw, headers = {} }: Asked = {}): Promise<Said<T>> {
     const sent = raw ?? (body === undefined ? undefined : JSON.stringify(body))
-    const response = await this.#fetch(`${RUNTIME_URL}${path}`, {
+    const response = await this.#fetch(`${this.url}${path}`, {
       method, ...(sent !== undefined && { body: sent as BodyInit }),
-      headers: { ...(method !== 'GET' && { origin: RUNTIME_URL, 'idempotency-key': crypto.randomUUID() }), ...(sent !== undefined && { 'content-type': raw ? 'application/gzip' : 'application/json' }), ...headers },
+      headers: { ...(method !== 'GET' && { origin: this.url, 'idempotency-key': crypto.randomUUID() }), ...(sent !== undefined && { 'content-type': raw ? 'application/gzip' : 'application/json' }), ...headers },
     })
     const text = await response.text()
     let parsed: any = null
@@ -82,20 +82,28 @@ export const visitor = (email: string): Promise<Visitor> => {
 /** Administrator, operator, approver and the lead of finance in each area. */
 export const operator = () => visitor('owner@acme.test')
 
-export async function signed(files: readonly TextFile[], by = 'person:owner@acme.test'): Promise<Uint8Array> {
+export async function signed(files: readonly TextFile[], by = 'person:owner@acme.test', report?: Uint8Array): Promise<Uint8Array> {
   const key = await keySigner(readFileSync(join(ROOT, 'infra/.data', RELEASE_KEY_FILE), 'utf8'))
   must(key.ok, 'the key of agents:dev cannot be read')
-  const release = await signRelease({ files: packageOf(files), released_by: by, signers: [key.signer] })
+  const release = await signRelease({ files: packageOf(files), released_by: by, signers: [key.signer], ...(report && { report }) })
   must(release.ok, `not signed: ${short(release)}`)
   return release.archive
 }
 export const areaPath = (area: string, rest = ''): string => `/api/v1/areas/${area}${rest}`
 
-/** Installs a signed package and lets it work. Its version has to be a new one, as `newVersion` gives it. */
-export async function releaseTo(area: string, files: readonly TextFile[]): Promise<string> {
-  const by = await operator()
-  const { release } = await by.take<{ release: { id: string } }>(areaPath(area, '/releases'), { method: 'POST', raw: await signed(files) })
-  await by.take(areaPath(area, `/releases/${release.id}/activate`), { method: 'POST', body: { reason: 'A scenario' } })
+export interface Access { kind: string; package: string; id: string; connections: string[] }
+/** An administrator says who answers for them and gives them the systems that they ask for. */
+export async function giveAccess(area: string, lacks: readonly Access[], who: Visitor | Promise<Visitor> = operator()): Promise<void> {
+  const by = await who, { id: sponsor } = await by.take<{ id: string }>('/api/v1/me'), until = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10)
+  for (const { kind, package: of, id, connections } of lacks) await by.take(areaPath(area, `/identities/${kind}/${of}/${id}`), { method: 'PUT', body: { sponsor, until, connections: Object.fromEntries(connections.map((one) => [one, one])) } })
+}
+
+/** Installs a signed package and lets it work. Its version has to be a new one, as `newVersion` gives it. An area for real work asks for a report of its tests, and gives access to what the package names. */
+export async function releaseTo(area: string, files: readonly TextFile[], who: Visitor | Promise<Visitor> = operator(), report?: Uint8Array): Promise<string> {
+  const by = await who
+  const { release } = await by.take<{ release: { id: string } }>(areaPath(area, '/releases'), { method: 'POST', raw: await signed(files, undefined, report) })
+  const { missingAccess } = await by.take<{ missingAccess: Access[] }>(areaPath(area, `/releases/${release.id}/activate`), { method: 'POST', body: { reason: 'A scenario' } })
+  if (report) await giveAccess(area, missingAccess, by)
   return release.id
 }
 /** The same package with a version that no release here has. */
@@ -107,8 +115,8 @@ export async function startRun(area: string, workflow: string, input: unknown): 
   const { runId } = await (await operator()).take<{ runId: string }>(areaPath(area, `/workflows/${workflow}/runs`), { method: 'POST', body: { input } })
   return runId
 }
-export async function runToEnd(area: string, id: string, limitMs = 200_000): Promise<RunPage> {
-  const by = await operator()
+export async function runToEnd(area: string, id: string, limitMs = 200_000, who: Visitor | Promise<Visitor> = operator()): Promise<RunPage> {
+  const by = await who
   for (const end = Date.now() + limitMs; ;) {
     const run = await by.take<RunPage>(areaPath(area, `/runs/${id}`))
     if (['done', 'failed', 'canceled', 'overdue'].includes(run.state)) return run
@@ -117,8 +125,8 @@ export async function runToEnd(area: string, id: string, limitMs = 200_000): Pro
   }
 }
 /** The record of a run, whole. */
-export async function eventsOf(area: string, id: string): Promise<Array<{ number: number; event: any }>> {
-  const by = await operator(), all: Array<{ number: number; event: any }> = []
+export async function eventsOf(area: string, id: string, who: Visitor | Promise<Visitor> = operator()): Promise<Array<{ number: number; event: any }>> {
+  const by = await who, all: Array<{ number: number; event: any }> = []
   for (;;) {
     const { events } = await by.take(areaPath(area, `/runs/${id}/events?after=${all.at(-1)?.number ?? 0}&limit=100`))
     all.push(...events)

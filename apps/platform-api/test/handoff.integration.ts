@@ -32,7 +32,7 @@ import { forgetRunnerWorkspace } from '../src/specs/agent-jobs/runner-workspace.
 import { connectRepository, createProject, createSpec, DEFAULT_SPECS_LIMITS, putMember, type SpecsContext } from '../src/specs/store.ts'
 import { specsActivityJobKind } from '../src/specs/activity.ts'
 import { registerSpecsJobs } from '../src/specs/jobs.ts'
-import { addDependency, createWorkItem, removeDependency, updateWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
+import { addDependency, createWorkItem, removeDependency, unlinkLeftOut, updateWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
 import { registerHandoffJobs } from '../src/handoff/dispatcher.ts'
 import { handoffEnvOf } from '../src/handoff/env.ts'
 import { configureHandoff, createCloudRun, DISPATCH_JOB, registerHandoffClaimCheck, RESYNC_EVERY_MS, RESYNC_JOB, WAITING_EVERY_MS, WAITING_JOB, WATCHDOG_JOB, type HandoffEnv } from '../src/handoff/service.ts'
@@ -299,7 +299,7 @@ async function event(run: Pick<RunRow, 'id' | 'workspaceId' | 'threadId'>, chang
 const item = async (key: string, who: Person = P.owner) => {
   const res = await api.call(who, 'GET', `/api/v1/orgs/${A}/work-items/${key}`)
   expect(res.status, res.text).toBe(200)
-  return res.body as { id: string; status: string; assigneeId: string | null; blockedReason: string | null; version: number; links: Array<{ kind: string; ref: Record<string, unknown>; origin: string }> }
+  return res.body as { id: string; status: string; assigneeId: string | null; blockedReason: string | null; version: number; links: Array<{ id: string; kind: string; ref: Record<string, unknown>; origin: string }> }
 }
 const comments = async (key: string) => {
   const res = await api.call(P.owner, 'GET', `/api/v1/orgs/${A}/work-items/${key}/comments?limit=50`)
@@ -1723,6 +1723,38 @@ describe('stories of a spec', () => {
     await runQueued()
     expect((await runRow(two!.id))!.status).toBe('running')
     expect(startsOf(two!.id)[0]!.input!.forcedWaits).toBeUndefined()
+    await stopActive()
+  })
+
+  test("a task of a story whose link to the run's pull request was taken away no longer follows the run (#1835)", async () => {
+    const s = await returns()
+    const [one] = (await start(P.dana, s.specId, ['1'])).body.runs as Array<{ id: string }>
+    await due(DISPATCH_JOB, one!.id)
+    await runQueued()
+    const row = (await runRow(one!.id))!
+    await event(row, { state: 'working' })
+    await event(row, { state: 'finished', pr: pr(41), summary: 'The first task is built.' })
+    expect([(await item(s.a.key)).status, (await item(s.b.key)).status]).toEqual(['in_review', 'in_review'])
+    // the pull request's description leaves the second task out: the read of the pull request takes its link away,
+    // and the task is Ready again
+    const [link] = (await item(s.b.key)).links.filter((l) => l.kind === 'pull_request')
+    expect(await inA((tx) => unlinkLeftOut(tx, wctx, s.b.id, link!.id, { host: 'github', name: `${repoName}#41` }))).toEqual({ key: s.b.key, from: 'in_review' })
+    expect(await inA((tx) => unlinkLeftOut(tx, wctx, s.b.id, link!.id, { host: 'github', name: `${repoName}#41` }))).toBeNull()
+    // the thread asks, goes on and finishes again, each time with its pull request: the first task follows it, the
+    // second is neither linked nor moved
+    await event(row, { state: 'blocked', pr: pr(41), summary: 'Which colour?' })
+    await event(row, { state: 'working', pr: pr(41) })
+    expect([(await item(s.a.key)).status, (await item(s.b.key)).status]).toEqual(['in_progress', 'ready'])
+    await event(row, { state: 'finished', pr: pr(41), summary: 'Changed after the review.' })
+    const second = await item(s.b.key)
+    expect([(await item(s.a.key)).status, second.status]).toEqual(['in_review', 'ready'])
+    expect(second.links.filter((l) => l.kind === 'pull_request')).toEqual([])
+    expect(((await w.t.admin`select count(*)::int as n from work_item_links where item_id = ${s.b.id} and kind = 'pull_request'`) as Array<{ n: number }>)[0]!.n).toBe(1)
+    // linked again by a person, it follows the run again
+    expect((await api.call(P.dana, 'POST', `/api/v1/orgs/${A}/work-items/${s.b.key}/links`, { kind: 'pull_request', url: pr(41).url })).status).toBe(201)
+    await event(row, { state: 'blocked', pr: pr(41), summary: 'One more question.' })
+    await event(row, { state: 'working', pr: pr(41) })
+    expect((await item(s.b.key)).status).toBe('in_progress')
     await stopActive()
   })
 

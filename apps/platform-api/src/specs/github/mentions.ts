@@ -108,3 +108,20 @@ export function mentionedKeys(pr: { title?: string | null; body?: string | null;
   for (const m of (pr.headRef ?? '').matchAll(BRANCH_KEY)) push(out, seen, m[1]!.toUpperCase(), m[2]!, 'branch')
   return out
 }
+
+/**
+ * The items among `byRun` (those a cloud run linked to its pull request, origin `thread`) that the pull request leaves
+ * out. The brief of a story's run asks the agent to name each task it finished in the description ("Closes NEX-3,
+ * NEX-4"), so a task is left out when the description
+ *
+ * - names it without saying that the pull request does it, while it claims another item ("NEX-7 is of the other
+ *   repository and is not changed here"), or
+ * - does not name it at all, while it claims two or more items: that is the list of what was finished.
+ *
+ * A description that claims one item at most (the title and the branch name the first task) lists nothing, so every
+ * task follows the pull request, as before the rule.
+ */
+export function leftOut(byRun: readonly string[], claimed: ReadonlySet<string>, inPassing: ReadonlySet<string>): string[] {
+  if (claimed.size === 0) return []
+  return byRun.filter((id) => !claimed.has(id) && (inPassing.has(id) || claimed.size >= 2))
+}

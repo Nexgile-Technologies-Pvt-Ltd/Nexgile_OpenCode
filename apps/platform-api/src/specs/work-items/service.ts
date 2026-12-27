@@ -821,6 +821,47 @@ export async function linkMentioned(tx: OrgTx, c: WorkItemsContext, itemId: stri
 }
 
 /**
+ * Take the link `linkId` of a pull request away from an item because the pull request's description leaves the item out
+ * (`leftOut` of `github/apply.ts`, #1835): a cloud run had linked it for a task of its story that the agent did not do.
+ * The history's source is the pull request's host with the pull request as `source_ref`, no actor; the row stays with `unlinked_at`, so
+ * neither a mention nor the run links it again. The item goes back to Ready when the run had moved it: it is In
+ * progress or In review, an agent set that, and no other pull request is linked. Answers the item's key and the status
+ * it left (null: it kept its status), or null when nothing was unlinked: the item is gone, Done or Canceled, or the
+ * link is not an active one of it.
+ */
+export async function unlinkLeftOut(tx: OrgTx, c: WorkItemsContext, itemId: string, linkId: string, by: PullRequestSource): Promise<{ key: string; from: WorkItemStatus | null } | null> {
+  const row = await readItem(tx, itemId, { forUpdate: true })
+  if (!row || row.status === 'done' || row.status === 'canceled') return null
+  const at = new Date(c.now())
+  const rows = await tx.named('specs.work_items.link_unlink_left_out')<LinkRow>`
+    update work_item_links set unlinked_at = ${at}, unlinked_by = null
+    where org_id = ${tx.orgId} and id = ${linkId} and item_id = ${row.id} and kind = 'pull_request' and unlinked_at is null
+    returning id, item_id as "itemId", kind, ref, origin, created_by as "createdBy", created_at as "createdAt"`
+  const link = rows[0]
+  if (!link) return null
+  await writeEvents(tx, row, by.host, null, [{ field: 'links', old: linkSummary(link), new: null }], at, by.name)
+  await recordSpecsEvent(tx, c, {
+    projectId: row.projectId,
+    verb: 'specs.work_item.unlinked',
+    objectType: 'work_item',
+    objectId: row.id,
+    ...(row.specId ? { specId: row.specId } : {}),
+    source: by.host,
+    actorUserId: null,
+    sourceRef: by.name.slice(0, 200),
+    data: { item: keyOf(row), fields: ['links'], linkId: link.id, linkKind: link.kind, origin: link.origin },
+  })
+  if (row.status !== 'in_progress' && row.status !== 'in_review') return { key: keyOf(row), from: null }
+  const [last] = await tx.named('specs.work_items.last_status_source')<{ source: string }>`
+    select source from work_item_events where org_id = ${tx.orgId} and item_id = ${row.id} and field = 'status' order by at desc, id desc limit 1`
+  const [{ n }] = (await tx.named('specs.work_items.pr_links_active')<{ n: number }>`
+    select count(*)::int as n from work_item_links where org_id = ${tx.orgId} and item_id = ${row.id} and kind = 'pull_request' and unlinked_at is null`) as [{ n: number }]
+  if (last?.source !== 'agent' || n > 0) return { key: keyOf(row), from: null }
+  const moved = await applyStatusFromPullRequest(tx, c, row.id, 'ready', by)
+  return { key: keyOf(row), from: moved ? row.status : null }
+}
+
+/**
  * Set the status the pull request rules gave (status-rules.ts): one history event of the pull request, the activity and audit row, a new version, and the task line's checkbox written
  * back like any status change. Done only with a merged pull request linked, like any program; Blocked and Canceled are
  * never set or left. Answers the item after the change, or null when nothing changed.

@@ -21,11 +21,11 @@ const list = <T extends z.ZodType>(item: T) => z.array(item).min(1).max(PACKAGE_
 export const AnswerSchema = z
   .strictObject({
     step: IdSchema.describe('The step that asks, or the action step that needs an approval. Also one in a workflow that this one starts.'),
-    by: RoleSchema.describe('In which role the person answers.').optional(),
+    by: RoleSchema.describe('In which role the person answers: the one that is asked, or the stand-in, who is asked when the deadline is over.').optional(),
     answer: z.enum(['yes', 'no', 'none']).describe('For an approval. "none", for a question too: nobody answers.').optional(),
     value: z.record(FieldNameSchema, BroughtJsonSchema).describe('For a question: the filled form. For a file, its name and its text: { name: letter.pdf, text: "..." }.').optional(),
     reason: ReasonSchema.optional(),
-    after: DurationSchema.describe('How long the person takes.').optional(),
+    after: DurationSchema.describe('How long the person takes, counted from the moment when they are asked. A stand-in is asked at the deadline.').optional(),
   })
   .superRefine((value, ctx) => {
     if ((value.answer === undefined) === (value.value === undefined)) ctx.addIssue({ code: 'custom', message: 'Write either "answer" for an approval, or "value" for a question, or "answer: none" when nobody answers.' })

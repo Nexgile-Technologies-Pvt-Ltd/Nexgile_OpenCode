@@ -88,6 +88,10 @@ export class OwnProcess implements RunnerWorker {
     this.end()
   }
 
+  get isWarm(): boolean {
+    return this.child !== null
+  }
+
   /** In memory now. 0: it is gone, or nobody tells it. */
   async bytes(): Promise<number> {
     return this.child ? ((await residentBytes(this.child.pid)) ?? 0) : 0

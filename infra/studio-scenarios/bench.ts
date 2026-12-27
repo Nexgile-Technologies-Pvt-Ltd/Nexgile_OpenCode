@@ -122,7 +122,7 @@ export const customer = async (name = 'Vera Lamp'): Promise<string> => ((await l
 export const invoice = async (total = '10000.00', customerId = 'cus-1006'): Promise<string> => ((await ledgerly('/invoices', { customerId, total, currency: 'EUR' })) as { id: string }).id
 export interface Booked { id: string; invoiceId: string; amount: string; status: string; reason: string }
 /** What the finance system really has, looked at past the Runtime. */
-const refunds = async (): Promise<Booked[]> => ((await (await fetch(`${BUSINESS}/_dev/state`)).json()) as { ledgerly: { refunds: Booked[] } }).ledgerly.refunds
+export const refunds = async (): Promise<Booked[]> => ((await (await fetch(`${BUSINESS}/_dev/state`)).json()) as { ledgerly: { refunds: Booked[] } }).ledgerly.refunds
 export const booked = async (reference: string): Promise<Booked[]> => (await refunds()).filter(({ reason }) => reason === reference)
 /** The refunds of an invoice, whoever booked them. */
 export const refundsOf = async (invoice: string): Promise<Booked[]> => (await refunds()).filter(({ invoiceId }) => invoiceId === invoice)

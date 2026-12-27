@@ -3332,6 +3332,206 @@
    "expected": "There is one memory of this customer. Everything that the record of a run says was kept stands in it with its own number, and nothing is lost or written over."
   },
   {
+   "id": "OPS-001",
+   "area": "operation",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The power goes six times while refunds are booked",
+   "steps": "Order 120 refunds within half a minute, half of them at a system that takes no key against doing something twice. Kill the only program (kill -9) every five seconds and start it again.",
+   "expected": "Each refund is booked exactly once, with its amount. Each run ends well, and nobody has to repair anything.",
+   "minutes": 8
+  },
+  {
+   "id": "OPS-002",
+   "area": "operation",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "An update in the middle of the work",
+   "steps": "Order 60 refunds, tell the program to stop as an update does (SIGTERM), and start it again.",
+   "expected": "It ends by itself with 0 within 40 seconds. Each refund is booked exactly once.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-003",
+   "area": "operation",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "One of two programs dies",
+   "steps": "Two programs work on one database. Order 100 refunds, kill the first program (kill -9) in the middle, and never start it again.",
+   "expected": "The second one ends all of the work, also what the first one had begun. Each refund is booked exactly once.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-004",
+   "area": "operation",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The database is away for 25 seconds",
+   "steps": "Order 80 refunds, cut every connection to the database, take none for 25 seconds, and let it come back.",
+   "expected": "The program says that it is not ready, does not end, and goes on by itself. Each refund is booked exactly once.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-005",
+   "area": "operation",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The finance system is started again and is away for 20 seconds",
+   "steps": "Order 60 refunds with a package that tries again as our templates do, and cut every connection to the finance system and take none for 20 seconds in the middle.",
+   "expected": "Each refund is booked exactly once, by itself. Nobody has to repair anything.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-006",
+   "area": "operation",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The finance system hangs for 20 seconds",
+   "steps": "Order 60 refunds with a package that tries again as our templates do, and let the finance system take each connection and never answer for 20 seconds in the middle.",
+   "expected": "Each refund is booked exactly once, by itself. Nobody has to repair anything.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-007",
+   "area": "operation",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "A model service in trouble",
+   "steps": "40 letters ask for money. Every third answer of the model service is one of these: error 500, too many calls, a page of a proxy, an answer after 4 seconds, half an answer, and a page that asks to sign in, with a good status.",
+   "expected": "Each letter is read in the end, and each customer gets the 40.00 exactly once.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-008",
+   "area": "operation",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The model service is away for 20 seconds",
+   "steps": "40 letters ask for money, and the only model takes no connection for 20 seconds.",
+   "expected": "No letter fails. The agents go on when the model is back, and each customer gets the money exactly once.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-009",
+   "area": "operation",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "Studio is away while the Runtime works",
+   "steps": "Connect the Runtime with Studio. Then Studio takes no connection for 25 seconds, and 40 letters ask for money meanwhile.",
+   "expected": "All are paid before Studio is back. After that, Studio hears of all of them by itself, within the five minutes in which numbers are told.",
+   "minutes": 9
+  },
+  {
+   "id": "OPS-010",
+   "area": "operation",
+   "kind": "Data integrity",
+   "priority": "P0",
+   "title": "Yesterday's database comes back",
+   "steps": "Book 12 refunds, and let one of 800.00 wait for finance. Copy the database. Finance says yes, and 12 more are booked. Then the database is lost: bring the copy back. Send the 12 later orders again, let finance say yes again, and order one that is new.",
+   "expected": "No refund is booked twice: the Runtime finds in the finance system what it does not know any more. The new one waits until an operator has opened the area.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-011",
+   "area": "operation",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "Both programs are replaced while people work",
+   "steps": "Two programs work behind one address. For 20 seconds somebody asks for a page and orders a refund five times a second, and never asks twice. Meanwhile one program after the other is replaced by a new one, as at an update.",
+   "expected": "Each request has a good answer, and each refund is booked exactly once.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-012",
+   "area": "operation",
+   "kind": "Boundary",
+   "priority": "P1",
+   "title": "The disk is full",
+   "steps": "The folder for large values lies on a disk of 3 MB. Fill it, order 10 refunds and 5 runs with a large result, and make room after 15 seconds.",
+   "expected": "The program does not end and says that it is not ready. Nothing is lost: all 15 runs end well when there is room again.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-013",
+   "area": "operation",
+   "kind": "Performance",
+   "priority": "P0",
+   "title": "Fifteen hundred cases at the same moment",
+   "steps": "Order 1,500 runs that each read an invoice, 100 requests at a time. While they work, ask for the pages of an operator all the time.",
+   "expected": "All are done within three minutes. 95 of 100 pages are there within a second, and the program has less than 700 MB.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-014",
+   "area": "operation",
+   "kind": "Usability",
+   "priority": "P1",
+   "title": "Twelve mistakes in the settings",
+   "steps": "Start the program with one mistake each: no database, a word for a port, a line too many, a time zone that is none, an area twice, a role without people, a key that is no key, a variable that is not set, a file that is not there, YAML that cannot be read, http for an address outside, and nothing at all.",
+   "expected": "It ends with 2 within 20 seconds each time, names the place in the file, and prints no secret.",
+   "minutes": 3
+  },
+  {
+   "id": "OPS-015",
+   "area": "operation",
+   "kind": "Security",
+   "priority": "P0",
+   "title": "No secret in the log and in the database",
+   "steps": "Book refunds while the finance system hangs and the program is killed, and send wrong requests. Then search the log and a copy of the whole database for the key of the finance system, the login of the database, the secret of the sign-in and the cookies of the people.",
+   "expected": "None of them is there.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-101",
+   "area": "operation",
+   "kind": "Data integrity",
+   "priority": "P0",
+   "title": "Studio is killed while people save",
+   "steps": "In eight projects somebody saves two files together, again and again. Kill Studio's service (kill -9) five times meanwhile, and start it again.",
+   "expected": "Every save that was answered is there. Each version has both files of one save, never one of them, and no save is there twice.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-102",
+   "area": "operation",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "The database of Studio is away for 15 seconds",
+   "steps": "Open projects and save in four of them all the time. Cut every connection of the service to its database and take none for 15 seconds.",
+   "expected": "The service does not end. Each request is answered within ten seconds, with 503 and a sentence that a person understands. Afterwards everything works again within five seconds, and no version is half.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-103",
+   "area": "operation",
+   "kind": "Resilience",
+   "priority": "P0",
+   "title": "Studio is updated while people work",
+   "steps": "Two programs work behind one address. People open pages and save all the time and never ask twice. Meanwhile one program after the other is replaced.",
+   "expected": "Each request has a good answer, and each save is there.",
+   "minutes": 6
+  },
+  {
+   "id": "OPS-104",
+   "area": "operation",
+   "kind": "Performance",
+   "priority": "P0",
+   "title": "Twenty people work in Studio at once",
+   "steps": "Twenty at a time open the pages of Studio for 20 seconds, in a project of an agent with tests and a business map: the lists, a project, its files, its map, its tests, its release, a comparison of versions, the store and the agents.",
+   "expected": "95 of 100 answers are there within 500 ms and 99 of 100 within 1.5 seconds. None is an error.",
+   "minutes": 4
+  },
+  {
+   "id": "OPS-105",
+   "area": "operation",
+   "kind": "Security",
+   "priority": "P1",
+   "title": "One person asks without end",
+   "steps": "With the limits of a real installation, one person asks for the list of projects 400 times as fast as possible, and somebody else opens it meanwhile.",
+   "expected": "The one is told to wait, with how long. The other one notices nothing.",
+   "minutes": 4
+  },
+  {
    "id": "PAG-101",
    "area": "pages",
    "kind": "Accessibility",
@@ -8051,9 +8251,9 @@
   {
    "id": "JRN-006",
    "status": "fail",
-   "actual": "asking for the release answered 409 {\"error\":{\"code\":\"conflict\",\"message\":\"The tests do not allow a release. No case is marked \\\"must\\\". Tests that nothing has to pass prove nothing.\",\"requestId\":\"01a2b650-3473-7001-a52a-56fee4c9e4ad\",\"details\":{\"reason\":\"not_ready\",\"needs\":[{\"code\":\"tests\",\"ok\":false,\"message\":\"The tests do not allow a release. No case is marked \\\"must\\\". Tests that nothing has to pass prove nothing.\",\"reasons\":[{\"…",
-   "ms": 162558,
-   "at": "2026-12-27T07:03:59.368Z"
+   "actual": "the tests still do not pass: {\"result\":\"failed\",\"notPassed\":[{\"id\":\"nobody-answers\",\"title\":\"When nobody answers, the case fails\",\"must\":true,\"locked\":false,\"passed\":0,\"runs\":3,\"why\":\"The test has an answer of \\\"role:head-of-service\\\" for the step \\\"ask-service-lead\\\", and nobody was asked there.\"}],\"broken\":[[\"must_pass\",\"1 of 5 cases that must pass did not do so in every run: nobody-answers (passed in 0 of 3 runs).\"]]}",
+   "ms": 1020171,
+   "at": "2026-12-27T08:32:08.344Z"
   },
   {
    "id": "JRN-007",
@@ -8551,6 +8751,125 @@
    "actual": "[\"Customer wants to get our letters by email and never by phone.\",\"Customer C-60f9151b wants to receive letters (invoices) on paper.\",\"Customer C-60f9151b (Vera) wants to be told delivery times and get our letters only by phone.\",\"Customer Vera (C-60f9151b) wants to get the shop's letters only by email.\",\"Vera (C-60f9151b) wants to receive contracts and letters on paper by courier; she stated this…",
    "ms": 6658,
    "at": "2026-12-26T22:35:25.422Z"
+  },
+  {
+   "id": "OPS-001",
+   "status": "pass",
+   "actual": "120 of 120 once, killed 6 times, ready again after 1.6 s at most",
+   "ms": 52377,
+   "at": "2026-12-27T07:50:53.338Z"
+  },
+  {
+   "id": "OPS-002",
+   "status": "pass",
+   "actual": "stopped in 0.1 s, 60 of 60 once",
+   "ms": 11864,
+   "at": "2026-12-27T07:50:12.824Z"
+  },
+  {
+   "id": "OPS-003",
+   "status": "pass",
+   "actual": "100 of 100 once, 10.2 s after the first program died",
+   "ms": 19450,
+   "at": "2026-12-27T07:50:32.274Z"
+  },
+  {
+   "id": "OPS-004",
+   "status": "pass",
+   "actual": "80 of 80 once, 5.0 s after the database was back",
+   "ms": 37410,
+   "at": "2026-12-27T07:55:07.490Z"
+  },
+  {
+   "id": "OPS-005",
+   "status": "pass",
+   "actual": "60 of 60 once, 7.6 s after it was back",
+   "ms": 33787,
+   "at": "2026-12-27T07:55:03.866Z"
+  },
+  {
+   "id": "OPS-006",
+   "status": "pass",
+   "actual": "60 of 60 once, 43.6 s after it was back",
+   "ms": 69737,
+   "at": "2026-12-27T07:55:39.816Z"
+  },
+  {
+   "id": "OPS-007",
+   "status": "pass",
+   "actual": "40 of 40 paid once, after 6 times error 500, 6 times too many calls, 6 times a page of the proxy, 6 times a slow answer, 6 times half an answer, 6 times a page with a good status",
+   "ms": 35517,
+   "at": "2026-12-27T08:07:42.827Z"
+  },
+  {
+   "id": "OPS-008",
+   "status": "pass",
+   "actual": "40 of 40 paid once, 4.4 s after it was back",
+   "ms": 31763,
+   "at": "2026-12-27T08:07:39.072Z"
+  },
+  {
+   "id": "OPS-009",
+   "status": "pass",
+   "actual": "40 of 40 paid once without Studio, which knew of them 269.9 s after it was back",
+   "ms": 302683,
+   "at": "2026-12-27T08:22:32.894Z"
+  },
+  {
+   "id": "OPS-010",
+   "status": "pass",
+   "actual": "25 refunds of before are there once, and the new one came after the area was open",
+   "ms": 51254,
+   "at": "2026-12-27T08:12:17.178Z"
+  },
+  {
+   "id": "OPS-011",
+   "status": "pass",
+   "actual": "70 refunds and 70 pages, none lost",
+   "ms": 18632,
+   "at": "2026-12-27T08:08:25.018Z"
+  },
+  {
+   "id": "OPS-012",
+   "status": "pass",
+   "actual": "15 of 15 runs ended well",
+   "ms": 27361,
+   "at": "2026-12-27T08:02:54.623Z"
+  },
+  {
+   "id": "OPS-013",
+   "status": "pass",
+   "actual": "1,500 taken in 3.9 s and done after 25.8 s, 95 of 100 of 107 pages within 339 ms, at most 352 MB",
+   "ms": 29136,
+   "at": "2026-12-27T08:10:01.612Z"
+  },
+  {
+   "id": "OPS-014",
+   "status": "pass",
+   "actual": "12 mistakes named, after 4.6 s at most",
+   "ms": 4782,
+   "at": "2026-12-27T08:07:17.988Z"
+  },
+  {
+   "id": "OPS-015",
+   "status": "pass",
+   "actual": "4 secrets, 0.8 MB of database and 0.1 MB of log",
+   "ms": 119885,
+   "at": "2026-12-27T08:04:41.142Z"
+  },
+  {
+   "id": "OPS-104",
+   "status": "pass",
+   "actual": "1929 answers, 95 of 100 within 469 ms, 99 of 100 within 1330 ms; the slowest: /projects/…/release 1680 ms, /projects/…/tests 1360 ms, /projects/…/compare?from=1&to=2 933 ms",
+   "ms": 22326,
+   "at": "2026-12-27T08:17:04.897Z"
+  },
+  {
+   "id": "OPS-105",
+   "status": "pass",
+   "actual": "600 of 800 answered, then \"wait 50 seconds\"",
+   "ms": 5582,
+   "at": "2026-12-27T08:17:10.480Z"
   },
   {
    "id": "PAG-101",

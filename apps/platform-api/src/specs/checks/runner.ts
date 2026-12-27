@@ -46,6 +46,8 @@ export interface ChecksRunner {
 export interface RunnerWorker {
   postMessage(request: unknown): void
   terminate(): void
+  /** False: it has to start first, before it can take a request. A thread has started as soon as it is there. */
+  readonly isWarm?: boolean
   onmessage: ((event: MessageEvent) => void) | null
   /** With the message `TOO_MUCH`: this request needs more than it may have, so asking again does not help. */
   onerror: ((event: ErrorEvent) => void) | null
@@ -145,8 +147,10 @@ export function createThreadRunner<Request extends { id: number }, Result>(optio
     return worker
   }
 
+  const isWarm = ({ worker }: Slot<Request, Result>): boolean => worker !== null && worker.isWarm !== false
   const pump = () => {
-    for (const slot of slots) {
+    // one that runs already takes the next request: to start another one takes longer than most requests
+    for (const slot of [...slots.filter(isWarm), ...slots.filter((one) => !isWarm(one))]) {
       if (slot.job || queue.length === 0 || closed) continue
       const job = queue.shift()!
       slot.job = job

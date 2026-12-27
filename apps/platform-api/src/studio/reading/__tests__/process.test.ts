@@ -85,6 +85,14 @@ describe('a process that works like a thread', () => {
     await Bun.sleep(300)
     expect(pids.filter(isAlive)).toHaveLength(2)
   })
+
+  test('one that waits takes the next task, also when the place before it is empty', async () => {
+    const one = runner({}, { workers: 3 })
+    // the first one is over last, and two wait already
+    const [first, ...others] = (await Promise.all([300, 50, 50].map((wait) => one.run({ wait })))).map(({ pid }) => pid)
+    expect(await isGone(first!)).toBe(true)
+    for (let i = 0; i < 4; i++) expect(others).toContain((await one.run({})).pid)
+  })
 })
 
 describe.skipIf(process.platform !== 'linux')('its memory', () => {
