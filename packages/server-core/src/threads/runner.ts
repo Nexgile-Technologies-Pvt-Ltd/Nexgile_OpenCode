@@ -3479,13 +3479,15 @@ export class ThreadRunner {
 
   /**
    * #344: a Finished report flagged `no_change` when the thread edits files and its worktree holds no change since its
-   * base; not that of a scheduled task's run, nor of a thread with a pull request.
+   * base; not that of a scheduled task's run, nor of a thread with a pull request or whose work is a creation.
    */
   private async flagNoChange(project: LoadedProject, thread: ThreadRecord, report: ThreadReport): Promise<ThreadReport> {
     const mode = getModeBySlug(threadModeSlug(thread.mode))
     if (!mode || !modeGroupNames(mode).has('edit') || !this.workBaseOf(thread)) return report
     // A scheduled run often has only something to say (a count, an audit with nothing to fix): no change is no surprise
     if (thread.scheduled) return report
+    // What it made is a creation (a page, a sheet, a document), which is kept beside the folder and not in it
+    if (report.artifacts?.length) return report
     // Its change is in its pull request: once that is merged, its base holds it and nothing differs any more
     if (thread.pr || thread.repos?.some(repo => repo.pr)) return report
     if (!(await this.changedNothing(project, thread))) return report

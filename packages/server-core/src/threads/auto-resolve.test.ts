@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { getThreadReportCallbacks, forgetThreadSessions } from '@nexgile/shared/agent'
+import { createArtifact } from '@nexgile/shared/artifacts/store'
 import { addTrustedFolder, removeTrustedFolder } from '@nexgile/shared/config'
 import { createProject, updateProject } from '@nexgile/shared/projects'
 import { COORDINATOR_MODE_SLUG } from '@nexgile/shared/modes'
@@ -189,6 +190,24 @@ describe('a thread that finishes with nothing left', () => {
     const report = record(project.slug, started.threadId).lastReport!.report
     expect(report).toMatchObject({ outcome: 'finished', summary: '89 .sql files.' })
     expect(report.appChecks).toBeUndefined()
+  })
+
+  it('a thread whose work is a creation is not said to have failed to change a file, and stays for the person', async () => {
+    const project = createAutoStartProject()
+    const [id] = await startThreads(project.id, [{ title: 'Fee calculator', task: 'Make an app creation that multiplies.' }])
+    await until(() => !!record(project.slug, id!).sessionId)
+    const sessionId = record(project.slug, id!).sessionId!
+    const made = await createArtifact(root, {
+      type: 'doc', name: 'Fee calculator', icon: 'chart', description: 'Multiplies.', content: '# Fees',
+      provenance: { sessionId, turnId: 't', place: 'thread', projectId: project.id, threadId: id!, createdBy: 'agent' },
+      owner: { kind: 'thread', projectId: project.id, threadId: id!, sessionId },
+    })
+    await finish(sessionId, { artifacts: [made.config.id] })
+    await until(() => !!record(project.slug, id!).lastReport)
+    const report = record(project.slug, id!).lastReport!.report
+    expect(report.artifacts).toMatchObject([{ id: made.config.id }])
+    expect(report.appChecks).toBeUndefined()
+    expect(record(project.slug, id!).resolvedAt).toBeUndefined()
   })
 
   it('is resolved by itself, its worktree removed; one with a change stays for review', async () => {
