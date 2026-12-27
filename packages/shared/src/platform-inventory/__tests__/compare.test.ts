@@ -52,6 +52,15 @@ cl_abap_typedescr=>describe_by_name( 'X' ).`
     expect(found).toEqual(expect.arrayContaining(['vbak', 'cl_gui_alv_grid', 'bapisditm', 'bapi_salesorder_createfromdat1', 'vbap', 'rvkred77', 'sapmv45a', 'cl_abap_typedescr']))
     expect(found.filter(n => n.includes('comment') || n === 'table')).toEqual([])
   })
+  test('each of a chain, not the first alone', () => {
+    const found = uses('src/zfee.prog.abap', 'REPORT zfee.\nTABLES: bseg,\n  mara, " materials\n  /acme/log.\nINTERFACES: if_salv_events, if_serializable_object.\nINCLUDE: zfee_top, zfee_f01.\nWRITE: lv_a, lv_b.')
+    expect(found).toEqual(['/acme/log', 'bseg', 'if_salv_events', 'if_serializable_object', 'mara', 'zfee_f01', 'zfee_top'])
+  })
+  test('the fields of the tables of SAP that it names, and not those of its own', () => {
+    const found = uses('src/zfee.prog.abap', 'REPORT zfee.\nTABLES: mara, zfee_rows.\nSELECT-OPTIONS s_matnr FOR mara-matnr.\nDATA: ls_row TYPE zfee_rows, lv_day TYPE vbak-erdat.\nls_row-status = zfee_rows-remark.\nlv_a = lv_b - lv_c.')
+    expect(found).toEqual(expect.arrayContaining(['mara', 'matnr', 'vbak', 'erdat']))
+    expect(found.filter(n => ['status', 'remark', 'lv_c', 's_matnr', 'options'].includes(n))).toEqual([])
+  })
   test('a comment after a text with a quotation mark', () => {
     expect(withoutComments(`WRITE 'say "x"'. " it's a comment`, 'abap')).toBe(`WRITE 'say "x"'. `)
   })

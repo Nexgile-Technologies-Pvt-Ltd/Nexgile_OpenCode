@@ -75,8 +75,8 @@ Put the vendor's notes into the project's or the organisation's [knowledge](know
 SAP's simplification list, a readme file. Then choose **New upgrade**, with a name, the planned day and up to 20 of these files.
 
 The repositories are read again, and each component is held against the notes by name: classes and methods, objects and fields,
-tags, function modules, tables, transactions. Your settings in an object of the vendor, such as the entries of a table of SAP, are
-found by the name of that object, too. A repository whose Git host does not answer is asked again for about five minutes;
+tags, function modules, programs, tables, transactions. Your settings in an object of the vendor, such as the entries of a table
+of SAP, are found by the name of that object, too, and so are an enhancement in a program of SAP and a copy of one. A repository whose Git host does not answer is asked again for about five minutes;
 then the page names it and goes on with the others.
 
 | List | Meaning |
