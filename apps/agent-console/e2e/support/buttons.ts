@@ -122,6 +122,20 @@ async function inDialog(page: Page, button: Locator, label: string, confirm: str
   return { written, words: 'For a good reason.', button: () => dialog(page).getByRole('button', { name: confirm }) }
 }
 
+/** What an agent remembers about a customer of its own: two entries, open on the page. */
+async function memory(bench: Bench, context: BrowserContext) {
+  const { id } = await bench.tell('remembered', { value: unique('C'), texts: ['Wants letters on paper.', 'Pays late.'] })
+  const opened = await at(bench, context, 'finance', `memory/${id}`, ['operator'])
+  const first = (): Locator => main(opened.page).getByRole('listitem').filter({ hasText: /Entry 1\.\d/ })
+  await settled(opened.page)
+  /** Null: everything in it is deleted. */
+  const entries = async (): Promise<any[] | null> => {
+    const answer = await opened.page.request.get(`${bench.address}/api/v1/areas/finance/memory/${id}`)
+    return answer.status() === 404 ? null : (await answer.json()).entries
+  }
+  return { ...opened, first, entries }
+}
+
 /** A release that is installed, and not active. */
 async function release(bench: Bench, context: BrowserContext) {
   await bench.tell('bookings', { area: AREA, limit: LIMIT('5000.00') })
@@ -471,6 +485,35 @@ export const BUTTONS: Record<string, PressedButton> = {
       const { page, get } = await at(bench, context, 'finance', `pages/${name.connection}/${encodeURIComponent(name.page)}`, [role])
       await page.getByRole('button', { name: 'Withdraw', exact: true }).click()
       return { page, button: () => page.getByRole('button', { name: 'Withdraw the approval' }), shows: says(page, 'The approval is withdrawn.'), count: async () => ((await get('pages')).pages.some((one: any) => one.page === name.page) ? 0 : 1) }
+    },
+  },
+  'an entry of a memory that is corrected': {
+    route: 'memory.correct',
+    hears: /^The entry is corrected\./,
+    async open(bench, context) {
+      const { page, first, entries } = await memory(bench, context)
+      const form = await inDialog(page, first().getByRole('button', { name: 'Correct' }), 'Why?', 'Save')
+      const written = (): Locator => dialog(page).getByLabel('What the agent remembers')
+      await written().fill('Wants mail.')
+      return { page, ...form, written, words: 'Wants mail.', shows: async () => { await expect(dialog(page)).toHaveCount(0); await expect(first()).toContainText('Wants mail.') }, count: async () => (await entries())![0].versions.length - 1 }
+    },
+  },
+  'an entry of a memory that is deleted': {
+    route: 'memory.delete_entry',
+    hears: /^The entry is deleted\./,
+    async open(bench, context) {
+      const { page, first, entries } = await memory(bench, context)
+      const form = await inDialog(page, first().getByRole('button', { name: 'Delete' }), 'Why?', 'Delete it')
+      return { page, ...form, shows: isGone(first), count: async () => 2 - (await entries())!.length }
+    },
+  },
+  'a memory that is deleted': {
+    route: 'memory.delete',
+    hears: /^Everything in this memory is deleted\./,
+    async open(bench, context) {
+      const { page, entries } = await memory(bench, context)
+      const form = await inDialog(page, main(page).getByRole('button', { name: 'Delete everything' }), 'Why?', 'Delete everything')
+      return { page, ...form, shows: () => expect(page.getByLabel('A word, or the number of a customer')).toBeVisible(), count: async () => ((await entries()) === null ? 1 : 0) }
     },
   },
   'a changed source that is still right': {

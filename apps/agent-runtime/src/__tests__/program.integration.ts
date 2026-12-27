@@ -8,6 +8,7 @@ import { listAreas, usedBy } from '@nexgile/agent-runtime/store'
 import { startTransactionPooler } from '@nexgile/agent-runtime/testing'
 import { startTcpProxy } from '@nexgile/db/src/testing.ts'
 import { route } from '../http/routes.ts'
+import { main } from '../main.ts'
 import type { Part } from '../parts.ts'
 import { CALL_INSIDE, migrateDatabase } from '../program.ts'
 import { ROUTES } from '../routes/index.ts'
@@ -161,6 +162,23 @@ describe('the start', () => {
       await program.stop()
     } finally {
       await mayHave(-1)
+      await admin.end()
+    }
+  })
+
+  test('a database that has room for the tables and not for the engine: it ends with a sentence and no lines of code', async () => {
+    const path = join(t.folder, 'few-connections.yaml')
+    writeFileSync(path, SOUND)
+    const admin = new SQL(process.env.TEST_DATABASE_URL!, { max: 1 })
+    const database = new URL(t.env.DB_URL!).pathname.slice(1)
+    const err: string[] = []
+    try {
+      const [{ open }] = await admin`select count(*)::int as open from pg_stat_activity where datname = ${database}`
+      await admin.unsafe(`alter database "${database}" connection limit ${open + 3}`)
+      expect(await main(['run', '--settings', path], { out: () => {}, err: (line) => err.push(line) }, t.env)).toBe(1)
+      expect(err).toEqual(['The database server takes no more connections (the start of the program).'])
+    } finally {
+      await admin.unsafe(`alter database "${database}" connection limit -1`)
       await admin.end()
     }
   })

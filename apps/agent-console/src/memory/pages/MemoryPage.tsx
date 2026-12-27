@@ -1,5 +1,5 @@
 /** What an agent remembers about one subject: each entry with what stood there before, and for operators the ways to put it right and to delete it. */
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { ApiError, type Answer } from '../../api/client.ts'
 import { API_ROUTES } from '../../api/routes.ts'
 import { LongText, OutsideBox } from '../../inbox/pages/Values.tsx'
@@ -20,12 +20,14 @@ type Entry = Answer<'memory.get'>['entries'][number]
 type Version = Entry['versions'][number]
 const MOST_TEXT = 2000
 
-/** What was to be deleted is gone, whoever did it. */
-async function isGone(work: Promise<unknown>): Promise<void> {
+/** What was to be deleted is gone, whoever did it. `onLost`: no answer came, and it is gone then, or still there. */
+async function isGone(work: Promise<unknown>, onLost: () => void): Promise<void> {
   try {
     await work
   } catch (error) {
-    if (!(error instanceof ApiError && error.code === 'not_found')) throw error
+    if (error instanceof ApiError && error.code === 'not_found') return
+    if (!(error instanceof ApiError)) onLost()
+    throw error
   }
 }
 
@@ -38,6 +40,13 @@ export function MemoryPage({ area: { id: area, roles }, id }: { area: AreaOfMe; 
   const mayChange = (API_ROUTES['memory.correct'].roles as readonly string[]).some((role) => roles.includes(role))
   const refresh = (): void => void known.refresh()
   const toList = (): void => address.go(areaPath(area, 'memory'))
+  const [isUnsure, setUnsure] = useState(false)
+  const onLost = (): void => setUnsure(true)
+  // the answer to a deletion got lost, and nothing is there any more: it was done
+  const wasDeleted = isUnsure && known.error?.code === 'not_found'
+  useEffect(() => {
+    if (wasDeleted) toList()
+  }, [wasDeleted])
   return (
     <Page
       title={data ? aboutText(texts, data.about) : t('memory.title')}
@@ -50,7 +59,7 @@ export function MemoryPage({ area: { id: area, roles }, id }: { area: AreaOfMe; 
             title={t('memory.deleteAll.title')}
             confirm={t('memory.deleteAll.now')}
             reasonLabel={t('memory.reason')}
-            send={(reason) => isGone(client('memory.delete', { params: { area, memory: id }, body: { reason } }))}
+            send={(reason) => isGone(client('memory.delete', { params: { area, memory: id }, body: { reason } }), onLost)}
             failed={(failure) => <NotDone failure={failure} />}
             refresh={refresh}
             at={known.at}
@@ -68,7 +77,7 @@ export function MemoryPage({ area: { id: area, roles }, id }: { area: AreaOfMe; 
           <p className="mb-4 max-w-prose break-words text-secondary">{t('memory.of', { agent: data.agent, package: data.package })}</p>
           <ul className="max-w-3xl space-y-4">
             {data.entries.map((entry) => (
-              <OneEntry key={entry.number} area={area} memory={id} entry={entry} at={known.at} mayChange={mayChange} refresh={refresh} onDeleted={data.entries.length === 1 ? toList : refresh} />
+              <OneEntry key={entry.number} area={area} memory={id} entry={entry} at={known.at} mayChange={mayChange} refresh={refresh} onLost={onLost} onDeleted={data.entries.length === 1 ? toList : refresh} />
             ))}
           </ul>
         </>
@@ -90,10 +99,12 @@ interface OneEntryProps {
   at: number | null
   mayChange: boolean
   refresh(): void
+  /** No answer came to a deletion. */
+  onLost(): void
   onDeleted(): void
 }
 
-function OneEntry({ area, memory, entry: { number, versions }, at, mayChange, refresh, onDeleted }: OneEntryProps) {
+function OneEntry({ area, memory, entry: { number, versions }, at, mayChange, refresh, onLost, onDeleted }: OneEntryProps) {
   const { t, language } = useTexts()
   const { client } = useConsole()
   const id = useId()
@@ -127,7 +138,7 @@ function OneEntry({ area, memory, entry: { number, versions }, at, mayChange, re
             title={t('memory.delete.title', { entry: `${number}.${now.version}` })}
             confirm={t('memory.delete.now')}
             reasonLabel={t('memory.reason')}
-            send={(reason) => isGone(client('memory.delete_entry', { params, body: { version: now.version, reason } }))}
+            send={(reason) => isGone(client('memory.delete_entry', { params, body: { version: now.version, reason } }), onLost)}
             failed={(failure) => <NotDone failure={failure} />}
             refresh={refresh}
             at={at}
@@ -153,6 +164,8 @@ function Correct({ params, now, at, refresh }: { params: { area: string; memory:
     setSeen(now)
     setText(now.text)
   }
+  /** What was sent last. When only the answer got lost, the next version has this text. */
+  const [sent, setSent] = useState<{ version: number; text: string } | null>(null)
   return (
     <ReasonDialog
       label={t('memory.correct')}
@@ -160,10 +173,14 @@ function Correct({ params, now, at, refresh }: { params: { area: string; memory:
       confirm={t('memory.correct.now')}
       confirmLook="main"
       reasonLabel={t('memory.reason')}
-      send={(reason) => client('memory.correct', { params, body: { version: now.version, text, reason } })}
+      send={(reason) => {
+        setSent({ version: now.version, text: text.trim() })
+        return client('memory.correct', { params, body: { version: now.version, text, reason } })
+      }}
       failed={(failure) => <NotDone failure={failure} />}
       refresh={refresh}
       at={at}
+      hasArrived={() => sent !== null && now.version > sent.version && now.text === sent.text}
       said={() => t('memory.correct.done')}
       onDone={refresh}
     >
