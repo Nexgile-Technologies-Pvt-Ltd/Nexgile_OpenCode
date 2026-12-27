@@ -235,12 +235,14 @@ export function planContentsMove(folders: readonly ContentsFolder[], items: read
   const movingKeys = new Set(target.map(contentsKey));
   const now = childrenByFolder(folders, items).get(move.to) ?? [];
   const siblings = now.filter((c) => !movingKeys.has(c.key));
-  const names = siblings.flatMap((c) => (c.folder ? [c.folder.name] : []));
+  const beside = siblings.flatMap((c) => (c.folder ? [c.folder] : []));
   for (const ref of target) {
     if (ref.kind !== 'folder') continue;
-    const { name } = folderById.get(ref.id)!;
-    if (names.some((n) => sameFolderName(n, name))) return { ok: false, reason: 'name_taken', ref };
-    names.push(name);
+    const folder = folderById.get(ref.id)!;
+    const there = beside.find((f) => sameFolderName(f.name, folder.name));
+    // the one that has the name: a new folder is not there yet, so its own id would name nothing
+    if (there) return { ok: false, reason: 'name_taken', ref: { kind: 'folder', id: there.id } };
+    beside.push(folder);
   }
   let at = siblings.length;
   const anchor = move.before ?? move.after;

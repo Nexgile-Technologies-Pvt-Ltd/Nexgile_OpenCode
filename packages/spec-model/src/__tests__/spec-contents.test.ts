@@ -138,6 +138,8 @@ describe('a new folder', () => {
   });
   test('is refused beside one of its name, and below the last level', () => {
     expect(added({ to: null }, 'SHOP')).toBe('name_taken');
+    // it names the folder that is there, not the one that was not made
+    expect(planNewFolder(folders, items, { id: 'new', name: 'SHOP' }, { to: null })).toMatchObject({ reason: 'name_taken', ref: { kind: 'folder', id: 'shop' } });
     const deep = ['1', '2', '3', '4', '5'].map((id, i) => folder(id, i === 0 ? null : String(i), 'm'));
     expect(planNewFolder(deep, [], { id: 'new', name: 'New' }, { to: '5' })).toMatchObject({ ok: false, reason: 'too_deep' });
     expect(planNewFolder(deep, [], { id: 'new', name: 'New' }, { to: '4' })).toMatchObject({ ok: true });
