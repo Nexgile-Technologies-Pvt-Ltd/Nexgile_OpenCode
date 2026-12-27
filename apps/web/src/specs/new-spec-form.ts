@@ -26,6 +26,8 @@ export interface NewSpecValues {
   features: string[]
   /** RPL-2: what a feature spec's documents start from; null is the usual templates. */
   template: SpecStarterTemplate | null
+  /** DOC-7: the folder it goes into; null for none. */
+  folderId: string | null
 }
 
 export const NEW_SPEC_DEFAULTS: NewSpecValues = {
@@ -37,6 +39,7 @@ export const NEW_SPEC_DEFAULTS: NewSpecValues = {
   repositoryId: null,
   features: [],
   template: null,
+  folderId: null,
 }
 
 /** The project's repository when it has just one: the form starts with it, since a spec without one is not in the code. */
@@ -80,6 +83,7 @@ export function newSpecBody(values: NewSpecValues): CreateSpecRequest {
     ...(description ? { description } : {}),
     repositoryId: values.repositoryId,
     ...(values.type === 'feature' && values.template ? { template: values.template } : {}),
+    ...(values.folderId ? { folderId: values.folderId } : {}),
     ...(values.features.length > 0 ? { features: [...new Set(values.features)] } : {}),
   }
 }

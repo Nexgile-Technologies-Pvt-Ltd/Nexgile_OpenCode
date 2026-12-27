@@ -18,6 +18,9 @@
  * ACC-4: at the top, the **Get started** checklist for people who may create specs, while one of its five steps is
  * open (`home/ChecklistBlock.tsx`); **Show checklist** in its place brings it back once hidden.
  *
+ * DOC-7: the specs show as **Contents**, the specification in folders with its product and design documents (`contents/ContentsView.tsx`),
+ * or as **Latest changes**, the flat list. A project with folders starts with its contents; what the person chose is kept in this browser.
+ *
  * IMP-5: **Urgent fix** above the list, for people who may change work items.
  *
  * GRN-1.3: below it, **Start with the agent** with its **Get started** button, while the project has no spec and no
@@ -77,6 +80,11 @@ import { flowWords, phaseChoices, phaseOf, phaseWords, PHASE_FILTER_KEYS, TYPE_K
 import { canCreateProject, projectAllows, seesLess } from '../permissions'
 import { SpecsCombinedDownload } from '../repo/CombinedDownload'
 import { ProjectRepoActions } from '../repo/ProjectRepoActions'
+import { ContentsView } from '../contents/ContentsView'
+import { folderChoices } from '../contents/model'
+import { useContents } from '../contents/useContents'
+import { useViewState, type SpecsView } from '../contents/view-state'
+import { ViewSwitcher } from '../contents/ViewSwitcher'
 import { SpecsSearchBar } from '../search/SearchBox'
 import { specsProblem } from '../specs-errors'
 import { openChatWithSkill } from '../tests/draft-with-agent'
@@ -120,10 +128,13 @@ export interface SpecListProps {
    * every page of the list is in.
    */
   download?(specIds: readonly string[] | undefined, ready: boolean): ReactElement | null
+  /** DOC-7: the choice between the contents and this list, and the contents while they are chosen. */
+  switcher?: ReactNode
+  contents?: ReactNode
 }
 
 /** The spec list with its filters (unit tests render it with `react-dom/server`). */
-export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, actions, onNewSpec, onRetry, download }: SpecListProps) {
+export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, actions, onNewSpec, onRetry, download, switcher, contents }: SpecListProps) {
   const { t, i18n } = useTranslation()
   const [type, setType] = useState<TypeFilter>('all')
   const [phase, setPhase] = useState<PhaseFilter | 'all'>('all')
@@ -152,16 +163,18 @@ export function SpecList({ orgSlug, projectKey, snapshot, now, mayCreate, action
           </div>
         )}
       </header>
-      {snapshot.status === 'loading' && <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />}
-      {snapshot.status === 'error' && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
-      {snapshot.status === 'ready' && snapshot.items.length === 0 && (
+      {switcher}
+      {contents}
+      {!contents && snapshot.status === 'loading' && <SkeletonRows rows={4} label={t('specs.project.specs.loading')} />}
+      {!contents && snapshot.status === 'error' && <SpecsProblemNotice problem={problem} onRetry={onRetry} />}
+      {!contents && snapshot.status === 'ready' && snapshot.items.length === 0 && (
         <ProjectEmpty icon={FileText} data-specs-empty="specs">
           <h3 className="text-label-lg font-semibold">{t('specs.project.specs.emptyTitle')}</h3>
           <p className="text-label-sm text-foreground/70">{mayCreate ? t('specs.project.specs.emptyCreate') : t('specs.project.specs.emptyReadOnly')}</p>
           {mayCreate && <PrimaryButton onClick={onNewSpec} data-new-spec="">{t('specs.project.specs.newSpec')}</PrimaryButton>}
         </ProjectEmpty>
       )}
-      {snapshot.status === 'ready' && snapshot.items.length > 0 && (
+      {!contents && snapshot.status === 'ready' && snapshot.items.length > 0 && (
         <>
           <div className="spec-list-tools">
             <div className="flex flex-wrap gap-3" role="group" aria-label={t('specs.project.filter.label')}>
@@ -274,7 +287,13 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     const page = await client.call('specs.members.list', { params: { orgId: org.orgId, projectId: project.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } })
     return { items: peopleOf(page), nextCursor: page.nextCursor }
   })
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState<{ folderId: string | null } | null>(null)
+  // DOC-7: the specification in folders; without any the list of the latest changes shows first
+  const { state: contents, reload: reloadContents, actions: contentsActions } = useContents(client, org.orgId, project.id)
+  const [view, setView] = useViewState(project.id)
+  const inFolders = contents.status === 'ready' && contents.contents.tree.folders.length > 0
+  const shownView: SpecsView = view.view ?? (inFolders ? 'contents' : 'changes')
+  const folders = useMemo(() => (contents.status === 'ready' && contents.contents.enabled && contents.contents.mayEdit ? folderChoices(contents.contents.tree.folders, contents.items) : []), [contents])
   const [copying, setCopying] = useState(false)
   const mayCreate = projectAllows(project, 'spec.create')
   // SPJ-1: the server also checks that the person can view this project, which they do here
@@ -288,6 +307,11 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
     void refreshHome()
     left.refresh()
     void refreshGetStarted()
+  }
+  /** After something this page did itself; the contents read an event of the project by themselves. */
+  const refreshWithContents = () => {
+    refreshAll()
+    void reloadContents()
   }
   useProjectEvents(org.orgId, project.id, refreshAll)
   usePeriodicRefresh(refreshAll, PROJECT_REFRESH_MS)
@@ -308,7 +332,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         rights={{ repositories: projectAllows(project, 'repositories.manage') }}
         state={checklistState}
         onState={changeChecklist}
-        onNewSpec={() => setCreating(true)}
+        onNewSpec={() => setCreating({ folderId: null })}
         focusOnShow={checklistFocus === 'checklist'}
       />
       <ShowChecklistButton items={checklist} state={checklistState} onShow={() => changeChecklist('open')} focusOnMount={checklistFocus === 'show'} />
@@ -348,7 +372,7 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
         actions={part ? undefined : (
           <>
             <UrgentFixButton org={org} project={project} client={client} className={SPECS_CONTROL} />
-            <ProjectRepoActions client={client} orgId={org.orgId} project={project} onImported={refreshAll} />
+            <ProjectRepoActions client={client} orgId={org.orgId} project={project} onImported={refreshWithContents} />
             {mayCopy && (
               <SecondaryButton className={`${SPECS_CONTROL} gap-2`} onClick={() => setCopying(true)} data-copy-project-open="">
                 <Copy aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
@@ -357,11 +381,27 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
             )}
           </>
         )}
-        onNewSpec={() => setCreating(true)}
+        onNewSpec={() => setCreating({ folderId: null })}
         onRetry={() => void store.refresh()}
+        switcher={snapshot.status === 'ready' && snapshot.items.length === 0 && !inFolders && shownView === 'changes' ? null : <ViewSwitcher view={shownView} onView={next => setView({ view: next })} />}
+        contents={shownView === 'contents' && (
+          <ContentsView
+            state={contents}
+            actions={contentsActions}
+            orgSlug={org.slug}
+            projectKey={project.key}
+            mayCreate={mayCreate}
+            now={serverNow()}
+            view={view}
+            onView={setView}
+            onRetry={() => void reloadContents()}
+            onNewSpec={folderId => setCreating({ folderId })}
+            download={part ? undefined : specIds => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready />}
+          />
+        )}
         download={part ? undefined : (specIds, ready) => <SpecsCombinedDownload orgId={org.orgId} projectId={project.id} projectKey={project.key} specIds={specIds} ready={ready} />}
       />
-      {projectAllows(project, 'spec.delete') && !part && <DeletedSpecs client={client} orgId={org.orgId} projectId={project.id} refreshKey={changes} onRestored={refreshAll} />}
+      {projectAllows(project, 'spec.delete') && !part && <DeletedSpecs client={client} orgId={org.orgId} projectId={project.id} refreshKey={changes} onRestored={refreshWithContents} />}
       {guestMayAsk(org.guest, agentForGuest) && (
         <HomeAsk
           place={place}
@@ -392,10 +432,12 @@ function ProjectHome({ org, project, client }: { org: CurrentOrg; project: SpecP
           orgId={org.orgId}
           projectId={project.id}
           client={client}
-          onClose={() => setCreating(false)}
+          folders={folders}
+          folderId={creating.folderId}
+          onClose={() => setCreating(null)}
           onCreated={(spec) => {
             store.update(items => [spec, ...items.filter(s => s.id !== spec.id)])
-            setCreating(false)
+            setCreating(null)
             navigateShell(specPath(org.slug, project.key, spec.slug))
           }}
         />

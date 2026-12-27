@@ -5,7 +5,8 @@
  * meanwhile is no longer chosen, and the dialog says so), and the templates a feature spec starts from (the usual ones, RPL-2's
  * Data migration while `specs.data_migration` is on, or DSI-7's feature that uses AI while `specs.ai_features` is on). Both pickers are the desktop's own components
  * (`packages/app-ui`), which do not use the desktop client. Create sends one `Idempotency-Key` per submission (`Submitter`); the dialog keeps its values after a
- * failure, and the focus goes to its first field when it opens and back to New spec when it closes.
+ * failure, and the focus goes to its first field when it opens and back to New spec when it closes. DOC-7: the folder of the specification
+ * it goes into, when the project has any; the page can say one to start with.
  */
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -30,8 +31,18 @@ export interface NewSpecDialogProps {
   orgId: string
   projectId: string
   client: SpecsClient
+  /** DOC-7: the folders of the specification, in the order of its index, and the one the dialog starts with. */
+  folders?: readonly FolderChoice[]
+  folderId?: string | null
   onClose(): void
   onCreated(spec: Spec): void
+}
+
+export interface FolderChoice {
+  id: string
+  name: string
+  number: string
+  level: number
 }
 
 /** The words of a template beside the usual ones, and what it adds. */
@@ -41,12 +52,14 @@ const TEMPLATE_KEYS: Readonly<Record<SpecStarterTemplate, readonly [name: string
 }
 
 /** The form itself, apart from the dialog and the requests (unit tests render it with `react-dom/server`). */
-export function NewSpecFields({ values, onChange, repositories, features = null, starters = [], nameError, descriptionError, busy }: {
+export function NewSpecFields({ values, onChange, repositories, features = null, folders = [], starters = [], nameError, descriptionError, busy }: {
   values: NewSpecValues
   onChange(next: NewSpecValues): void
   repositories: readonly Pick<SpecProjectRepository, 'id' | 'fullName' | 'removed'>[] | null
   /** DOC-1: the project's features (none, or not read yet: the choice is not shown). */
   features?: readonly PickableFeature[] | null
+  /** DOC-7: the folders of the specification (none: the choice is not shown). */
+  folders?: readonly FolderChoice[]
   /** RPL-2: the templates a feature spec can start from beside the usual ones (their switches are on). */
   starters?: readonly SpecStarterTemplate[]
   nameError: string | null
@@ -74,6 +87,22 @@ export function NewSpecFields({ values, onChange, repositories, features = null,
         />
         {nameError && <p id={`${id}-name-error`} className="text-label-sm text-destructive">{nameError}</p>}
       </div>
+      {folders.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${id}-folder`} className="text-label-sm font-medium">{t('specs.contents.newSpec.folder')}</label>
+          <select
+            id={`${id}-folder`}
+            value={values.folderId ?? ''}
+            disabled={busy}
+            onChange={event => onChange({ ...values, folderId: event.target.value || null })}
+            className="h-9 rounded-md border border-border bg-background px-2 text-label-sm"
+            data-new-spec-folder=""
+          >
+            <option value="">{t('specs.contents.newSpec.none')}</option>
+            {folders.map(f => <option key={f.id} value={f.id}>{`${'\u2003'.repeat(f.level - 1)}${f.number} ${f.name}`}</option>)}
+          </select>
+        </div>
+      )}
       <SpecTypeToggle value={values.type} onChange={type => onChange({ ...values, type })} disabled={busy} />
       {values.type === 'feature'
         ? (
@@ -147,9 +176,9 @@ export function NewSpecFields({ values, onChange, repositories, features = null,
   )
 }
 
-export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: NewSpecDialogProps) {
+export function NewSpecDialog({ orgId, projectId, client, folders = [], folderId = null, onClose, onCreated }: NewSpecDialogProps) {
   const { t } = useTranslation()
-  const [values, setValues] = useState<NewSpecValues>(NEW_SPEC_DEFAULTS)
+  const [values, setValues] = useState<NewSpecValues>({ ...NEW_SPEC_DEFAULTS, folderId })
   const isOn: Readonly<Record<SpecStarterTemplate, boolean>> = { data_migration: useFlag('specs.data_migration', orgId), ai_feature: useFlag(AI_FEATURES_FLAG, orgId) }
   const starters = SPEC_STARTER_TEMPLATES.filter((template) => isOn[template])
   const [touched, setTouched] = useState(false)
@@ -201,7 +230,12 @@ export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: 
     if (checkNewSpec(values).length > 0) return
     setBusy(true)
     setProblem(null)
-    const outcome = await submitter.submit(newSpecBody(values.template && starters.includes(values.template) ? values : { ...values, template: null }))
+    const outcome = await submitter.submit(newSpecBody({
+      ...values,
+      template: values.template && starters.includes(values.template) ? values.template : null,
+      // a folder that somebody deleted since the dialog opened: the spec is in none
+      folderId: folders.some(f => f.id === values.folderId) ? values.folderId : null,
+    }))
     if (!open.current) return
     if (outcome.kind === 'failed' && codeOf(outcome.error) === 'not_found' && (await dropDeletedFeatures())) {
       if (!open.current) return
@@ -258,6 +292,7 @@ export function NewSpecDialog({ orgId, projectId, client, onClose, onCreated }: 
         }}
         repositories={repositories}
         features={features}
+        folders={folders}
         starters={starters}
         nameError={nameError}
         descriptionError={descriptionError}

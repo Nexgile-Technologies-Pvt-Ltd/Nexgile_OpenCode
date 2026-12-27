@@ -267,6 +267,8 @@ export const SPECS_GROUPS: Readonly<Record<string, KeyOwner>> = {
   plan: 'specs',
   // Specs product: DBR epic (imported databases, DBR-1.2).
   database: 'specs',
+  // Specs product: the specification in folders and its index (DOC-7).
+  contents: 'specs',
   // Specs product: DSI epic (API contracts of a spec, DSI-1).
   contracts: 'specs',
   // Specs product: RPL epic (a spec that moves data and its rehearsals, RPL-2).

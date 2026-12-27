@@ -37,6 +37,7 @@
  *   '<KEY>/design/<name>'                a system design document (SPC-09)
  *   '<KEY>/skills'                       the project's skills for the Specs agent (SSK-1)
  *   '<KEY>/skills/<name>'                a skill of the project (SSK-1)
+ *   '<KEY>/contents[/<folderId>]'        the complete index of the specification, or of one folder (DOC-7)
  *   '<KEY>/features'                     the project's living feature documents (DOC-1)
  *   '<KEY>/features/<name>'              a feature document, with its Changes (DOC-1)
  *   '<KEY>/features/<name>/second-look'  what an agent finds that reads the feature's code once more (RUL-6)
@@ -180,6 +181,8 @@ export type SpecsRoute =
   /** SSK-1: the project's skills, and one skill by its name. */
   | { page: 'skills'; key: string }
   | { page: 'skill'; key: string; name: string }
+  /** DOC-7: the complete index of the specification, or of one of its folders. */
+  | { page: 'contents'; key: string; folderId: string | null }
   /** DOC-1: the project's feature documents, and one feature by its name. */
   | { page: 'features'; key: string }
   | { page: 'feature'; key: string; name: string }
@@ -448,6 +451,10 @@ export function matchSpecsRoute(rest: string): SpecsRoute {
     if (fourth !== undefined || !isProjectDocName(third)) return NOT_FOUND
     return { page: 'skill', key, name: third }
   }
+  if (second === 'contents') {
+    if (third === undefined) return { page: 'contents', key, folderId: null }
+    return fourth === undefined && UUID.test(third) ? { page: 'contents', key, folderId: third.toLowerCase() } : NOT_FOUND
+  }
   if (second === 'features') {
     if (third === undefined) return { page: 'features', key }
     if (!isProjectDocName(third)) return NOT_FOUND
@@ -694,6 +701,11 @@ export function programmeWeeksPath(orgSlug: string, key: string, weekId?: string
 
 export function projectPath(orgSlug: string, key: string): string {
   return `${specsHomePath(orgSlug)}/${enc(key)}`
+}
+
+/** The complete index of the project's specification, or of one of its folders (DOC-7). */
+export function contentsPath(orgSlug: string, key: string, folderId: string | null = null): string {
+  return `${projectPath(orgSlug, key)}/contents${folderId ? `/${enc(folderId)}` : ''}`
 }
 
 /** The organisation's connections to SharePoint, Confluence and Jira (SRC-2), a page of its settings; `connect`: with the form for a new one of this kind. */

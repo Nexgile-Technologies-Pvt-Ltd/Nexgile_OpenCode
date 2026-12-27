@@ -22,6 +22,35 @@ The web side is `apps/web/src/specs/contents/`; the API is the section "The spec
 A folder is a place and nothing else. It gives nobody a right, it changes no approval, no branch and no file name in a repository, and a spec that
 moves keeps its address, its history, its work items and its links.
 
+## The Contents view
+
+The **Specs** tab of a project shows its specs in two ways. **Contents** is the specification in its parts; **Latest changes** is the list of
+specs by their last change. A project with folders opens with its contents. What you choose, and which folders you closed, is kept in this
+browser.
+
+- **New folder** makes one at the top. **New folder here** and **New spec here** are in the menu (⋯) of a folder; the New spec dialog also
+  asks for the folder.
+- **Move something** by dragging its row: on a folder to put it in, on the upper or lower edge of a row to put it before or after. Or use
+  **Move to…** in its menu, which shows every folder and works on a phone. A closed folder opens when you hold something over it.
+- **Move several at once**: tick them (Shift takes all between two), then **Move to…**, **New folder with these** or **Take out of its folder**.
+- **Find** a folder, spec or document by its words, its type or its state. The folders on the way to what is found stay.
+- A folder shows how many of its specs are finished and how many work items are done, with those of the folders in it.
+- What is in no folder stands at the end, under **Not in a folder**.
+
+With the keyboard: the arrow keys go through the rows and open or close a folder, Enter opens a spec, Space ticks a row, Tab goes to its menu, and
+Alt with an arrow key moves it: up and down past its neighbour, right into the folder before it, left out of its folder. Each move is said
+above the rows, and one that cannot be made says why.
+
+When two people change the folders at once, each sees the other's change within a second or two. The later one is not lost: it is made on the
+folders as they are then, or refused with the reason.
+
+## The full index
+
+**Full index** above the contents opens the index of everything (`/o/<org>/specs/<KEY>/contents`): folders, specs with their state, the documents of
+each spec, and the headings in them. A heading opens its document at that place. **Show** says how much of it you see, the search finds words in
+titles and headings, and **Print** puts the index on paper or into a PDF. **Open as an index** in a folder's menu, or a click on a folder in the index,
+shows that part alone, with the numbers it has in the whole.
+
 ## Who may do what
 
 | | Owner, Admin, Editor | Commenter, Viewer |
