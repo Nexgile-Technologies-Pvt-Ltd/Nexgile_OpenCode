@@ -22,9 +22,10 @@ export function runOf(plan: Pick<SpecWorkPlan, 'runs'>, story: WorkPlanStory): W
 }
 
 /** What an agent does with a story now. */
-export function runWord(run: Pick<WorkPlanRun, 'status' | 'waitsFor'>): 'waits' | 'starts' | 'works' | 'asks' {
+export function runWord(run: Pick<WorkPlanRun, 'status' | 'waitsFor' | 'heldBy'>): 'waits' | 'heldByRuns' | 'heldByBudget' | 'starts' | 'works' | 'asks' {
   if (run.status === 'needs_you') return 'asks'
   if (run.status === 'running') return 'works'
+  if (run.heldBy) return run.heldBy === 'active_runs' ? 'heldByRuns' : 'heldByBudget'
   return run.waitsFor.length > 0 ? 'waits' : 'starts'
 }
 

@@ -30,7 +30,7 @@ import { dependenciesOf, itemResource, readItem, requireItem } from '../specs/wo
 import { workItemsContext } from '../specs/work-items/routes.ts'
 import { scopeOn } from '../specs/scope/flag.ts'
 import { handoffEnvOf } from './env.ts'
-import { configuredHandoffEnv, createCloudRun, observeFinished, stopCloudRun, stopRunnerThread, type HandoffEnv } from './service.ts'
+import { budgetBounds, configuredHandoffEnv, createCloudRun, observeFinished, stopCloudRun, stopRunnerThread, type HandoffEnv } from './service.ts'
 import { createStoryRuns, storyRunOptions } from './stories.ts'
 import { activeRunOfItem, listRunsOfItem, readRun, runJson } from './store.ts'
 import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
@@ -74,8 +74,7 @@ export async function cloudRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>
     defaultWorkspaceId: mostRecentlyUsed(usable)?.id ?? null,
     repositories: repos.map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch })),
     defaultRepositoryId: await usualRepository(tx, item, repositoryIds),
-    defaultBudgetUsd: env.config.defaultBudgetUsd,
-    maxBudgetUsd: env.config.maxBudgetUsd,
+    ...budgetBounds(env.config),
     openPullRequestDefault: true,
     waitsForOpen: [
       ...waitsFor.filter((d) => d.status !== 'done' && d.status !== 'canceled').map((d) => ({ key: d.key, title: d.title.slice(0, 500), status: d.status })),

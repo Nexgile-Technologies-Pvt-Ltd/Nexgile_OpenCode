@@ -8,7 +8,7 @@ import { WorkPlanTree } from '../WorkPlanTree'
 
 const item = (n: number, over: Partial<WorkPlanItem> = {}): WorkPlanItem => ({ id: `item${n}`, key: `NEX-${n}`, title: `Step ${n}`, status: 'ready', statusName: null, type: 'feature', version: 1, assigneeId: null, assigneeName: null, waitsFor: [], ...over })
 const story = (id: string, items: Array<WorkPlanItem | null>, over: Partial<WorkPlanStory> = {}): WorkPlanStory => ({ id, title: `Story ${id}`, criteria: 1, notNow: false, tasks: items.map((of, n) => ({ id: `${id}.${n}`, title: `Step ${n}`, line: n + 1, optional: false, under: null, item: of })), ...over })
-const run = (over: Partial<WorkPlanRun> = {}): WorkPlanRun => ({ id: 'run1', storyId: '1', itemKeys: ['NEX-1'], status: 'running', waitsFor: [], requestedByName: 'Olivia Owner', ...over })
+const run = (over: Partial<WorkPlanRun> = {}): WorkPlanRun => ({ id: 'run1', storyId: '1', itemKeys: ['NEX-1'], status: 'running', waitsFor: [], heldBy: null, requestedByName: 'Olivia Owner', ...over })
 const planOf = (stories: WorkPlanStory[], runs: WorkPlanRun[] = []): SpecWorkPlan => ({ spec: { id: 'spec1', projectId: 'p1', slug: 'returns', title: 'Returns', type: 'feature' }, stories, others: [], runs })
 const options = (over: Partial<StoryRunOptions> = {}): StoryRunOptions => ({
   workspaces: [{ id: 'w1', name: 'shop', state: 'stopped', repositories: ['r1'] }, { id: 'w2', name: 'both', state: 'running', repositories: ['r1', 'r2'] }],
@@ -119,6 +119,10 @@ describe('which stories', () => {
     const page = html(<WorkPlanTree place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} plan={planOf([begun, next], [run({ itemKeys: ['NEX-2'] }), run({ id: 'run2', storyId: '2', itemKeys: ['NEX-3'], status: 'queued', waitsFor: ['NEX-2'] })])} />)
     expect(page).toContain('An agent works on it')
     expect(page).toContain('An agent starts when NEX-2 is done')
+    // a limit of the organisation leaves no room for it now
+    const held = (heldBy: WorkPlanRun['heldBy']) => html(<WorkPlanTree place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} plan={planOf([begun, next], [run({ id: 'run2', storyId: '2', itemKeys: ['NEX-3'], status: 'queued', heldBy })])} />)
+    expect(held('active_runs')).toContain('An agent starts when another one ends')
+    expect(held('daily_budget')).toContain('An agent starts when today&#x27;s budget has room, or after midnight UTC')
     // several keys read as several
     const two = html(<WorkPlanTree place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} plan={planOf([begun, next], [run({ id: 'run2', storyId: '2', itemKeys: ['NEX-3'], status: 'queued', waitsFor: ['NEX-2', 'NEX-9'] })])} />)
     expect(two).toContain('An agent starts when NEX-2 and NEX-9 are done')

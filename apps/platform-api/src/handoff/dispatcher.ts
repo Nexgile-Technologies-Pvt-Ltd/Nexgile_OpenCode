@@ -59,6 +59,7 @@ import {
   runActor,
   runAuditDetails,
   runRepository,
+  ROOM_JOB,
   runTarget,
   stopRunnerThread,
   WAITING_JOB,
@@ -67,7 +68,7 @@ import {
   type HandoffEnv,
 } from './service.ts'
 import { isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, readTaskPrompt, type RunRow } from './store.ts'
-import { storyBriefOf, waitingJob } from './stories.ts'
+import { roomJob, storyBriefOf, waitingJob } from './stories.ts'
 import { applyThreadChange, commentFinishedWithoutPr, type ThreadChangeInput } from './sync.ts'
 
 /** Calls of a runner time out after this (step 6). */
@@ -191,7 +192,7 @@ async function dispatch(payload: Record<string, unknown>, ctx: JobContext): Prom
     orgId,
     async (tx): Promise<PhaseOne> => {
       const run = await readRun(tx, runId, { lock: true })
-      if (!run || run.status !== 'queued' || run.waitsFor.length > 0) return { kind: 'skip' }
+      if (!run || run.status !== 'queued' || run.waitsFor.length > 0 || run.heldBy) return { kind: 'skip' }
       if (!env.flagEnabled('specs.run_in_cloud', { orgId, ...(run.requestedBy ? { userId: run.requestedBy } : {}) })) {
         return ended(env, tx, run, { status: 'refused', errorCode: 'feature_disabled', commentOnItem: true })
       }
@@ -446,11 +447,12 @@ async function resync(payload: Record<string, unknown>, ctx: JobContext): Promis
   )
 }
 
-/** The worker's cloud run jobs: dispatch, watchdog, resync and the look at what a queued run waits for. */
+/** The worker's cloud run jobs: dispatch, watchdog, resync, the look at what a queued run waits for, and the start of those that a limit held. */
 export function registerHandoffJobs(registry: JobRegistry): void {
   const sample = '01a2273d-97a2-7000-9e62-918f72541c99'
   if (!registry.has(DISPATCH_JOB)) registry.register(DISPATCH_JOB, { samplePayload: { runId: sample }, maxAttempts: DISPATCH_MAX_ATTEMPTS, handler: dispatch })
   if (!registry.has(WATCHDOG_JOB)) registry.register(WATCHDOG_JOB, { samplePayload: { runId: sample, deadline: 1_764_000_000_000 }, maxAttempts: 3, handler: watchdog })
   if (!registry.has(WAITING_JOB)) registry.register(WAITING_JOB, { samplePayload: { runId: sample, n: 1 }, maxAttempts: 3, handler: waitingJob })
+  if (!registry.has(ROOM_JOB)) registry.register(ROOM_JOB, { samplePayload: { orgId: sample }, maxAttempts: 3, handler: roomJob })
   if (!registry.has(RESYNC_JOB)) registry.register(RESYNC_JOB, { samplePayload: { runId: sample, n: 1 }, maxAttempts: 3, handler: resync })
 }

@@ -19,6 +19,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, t
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { createJobQueue, type JobQueue } from '@nexgile/db'
+import { CLOUD_RUN_LIMITS } from '@nexgile/platform-client'
 import { workItemThreadTask, type StartWorkItemThreadRequest } from '@nexgile/shared/threads/work-items'
 import { createFakeRunnerCalls, type FakeRunnerCalls } from './helpers/fake-runner-calls.ts'
 import { issueTestGrant } from './helpers/oauth.ts'
@@ -35,7 +36,7 @@ import { registerSpecsJobs } from '../src/specs/jobs.ts'
 import { addDependency, createWorkItem, removeDependency, unlinkLeftOut, updateWorkItem, type WorkItemsContext } from '../src/specs/work-items/service.ts'
 import { registerHandoffJobs } from '../src/handoff/dispatcher.ts'
 import { handoffEnvOf } from '../src/handoff/env.ts'
-import { configureHandoff, createCloudRun, DISPATCH_JOB, registerHandoffClaimCheck, RESYNC_EVERY_MS, RESYNC_JOB, WAITING_EVERY_MS, WAITING_JOB, WATCHDOG_JOB, type HandoffEnv } from '../src/handoff/service.ts'
+import { configureHandoff, createCloudRun, DISPATCH_JOB, registerHandoffClaimCheck, RESYNC_EVERY_MS, RESYNC_JOB, ROOM_JOB, WAITING_EVERY_MS, WAITING_JOB, WATCHDOG_JOB, type HandoffEnv } from '../src/handoff/service.ts'
 import { NO_PR_GRACE_MS, registerHandoffEventSink, type ThreadChangeInput } from '../src/handoff/sync.ts'
 import { WAITING_MAX_MS, watchWaitingRuns } from '../src/handoff/stories.ts'
 import { startCloudTask, type StartCloudTaskInput } from '../src/handoff/start-cloud-task.ts'
@@ -883,22 +884,16 @@ describe('refusals', () => {
     expect(await w.t.admin`select id from work_item_runs where work_item_id = ${(await item(key)).id}`).toHaveLength(0)
   })
 
-  test("the person's hour: 429 with Retry-After; the organisation's active runs: 402 quota_exceeded (active_runs)", async () => {
+  test("the person's hour: 429 with Retry-After", async () => {
     const one = await newItem()
     const two = await newItem()
     try {
-      const before = Number((((await w.t.admin`select count(*)::int as n from work_item_runs where requested_by = ${P.ravi.userId} and created_at > now() - interval '2 hours'`) as Array<{ n: number }>)[0]!.n))
+      const before = Number((((await w.t.admin`select count(distinct coalesce(request_id, id))::int as n from work_item_runs where requested_by = ${P.ravi.userId} and created_at > now() - interval '2 hours'`) as Array<{ n: number }>)[0]!.n))
       cfg.personRunsPerHour = before + 1
       expect((await create(P.ravi, one.key, { workspaceId: WS.ravi })).status).toBe(202)
       const limited = await create(P.ravi, two.key, { workspaceId: WS.ravi })
       expect([limited.status, limited.body.error.code]).toEqual([429, 'rate_limited'])
       expect(Number(limited.headers.get('Retry-After'))).toBeGreaterThan(0)
-      cfg.personRunsPerHour = DEFAULTS.personRunsPerHour
-      const active = Number((((await w.t.admin`select count(*)::int as n from work_item_runs where org_id = ${A} and status in ('queued', 'starting', 'running', 'needs_you')`) as Array<{ n: number }>)[0]!.n))
-      cfg.activePerOrg = active
-      const full = await create(P.dana, two.key)
-      expect([full.status, full.body.error.code]).toEqual([402, 'quota_exceeded'])
-      expect(full.body.error.details).toEqual({ limitKey: 'handoff.cloud_run.active_runs', limit: active, used: active })
     } finally {
       Object.assign(cfg, DEFAULTS)
       await stopActive()
@@ -906,30 +901,127 @@ describe('refusals', () => {
     expect(w.deps.metrics.registry.render()).toMatch(/handoff_budget_refusals_total\{limit="person_rate"\} [1-9]/)
   })
 
-  test("the day's budget of 10 USD with runs of 5: the third request answers 402 daily_budget; ten parallel requests reserve at most 10 USD", async () => {
+  const jobsOf = async (runId: string) => ((await w.t.admin`select kind from jobs where payload->>'runId' = ${runId} order by kind`) as Array<{ kind: string }>).map((j) => j.kind)
+  const room = async () => runQueued(ROOM_JOB)
+
+  test("over the organisation's runs at once a run waits for its turn, takes no place, and starts when another one ends or asks a person", async () => {
     await stopActive()
+    cfg.activePerOrg = 1
+    try {
+      const first = await created(P.dana, (await newItem()).key)
+      expect(first.heldBy).toBeNull()
+      const [second, third, fourth] = [await created(P.dana, (await newItem()).key), await created(P.dana, (await newItem()).key), await created(P.ravi, (await newItem()).key, { workspaceId: WS.ravi })]
+      for (const run of [second, third, fourth]) {
+        expect(run).toMatchObject({ status: 'queued', heldBy: 'active_runs' })
+        expect(await jobsOf(run!.id)).toEqual([WAITING_JOB])
+      }
+      // nothing starts while there is no room, also when it is looked at
+      await due(WAITING_JOB, second!.id)
+      expect(await runQueued(WAITING_JOB)).toEqual([null])
+      expect((await runRow(second!.id))!.heldBy).toBe('active_runs')
+      expect(await jobsOf(second!.id)).toEqual([WAITING_JOB, WAITING_JOB])
+
+      // the first one asks a person: that takes no place, and the one that waited longest starts
+      await due(DISPATCH_JOB, first.id)
+      await runQueued(DISPATCH_JOB)
+      await event((await runRow(first.id))!, { state: 'working' })
+      expect(await room()).toEqual([])
+      await event((await runRow(first.id))!, { state: 'needs_you', summary: 'Which carrier?' })
+      expect(await room()).toEqual([null])
+      expect((await runRow(second!.id))!).toMatchObject({ status: 'queued', heldBy: null, releasedAt: expect.any(Date) })
+      expect((await jobsOf(second!.id)).filter((kind) => kind !== WAITING_JOB)).toEqual([DISPATCH_JOB, WATCHDOG_JOB])
+      expect((await runRow(third!.id))!.heldBy).toBe('active_runs')
+
+      // stopped while it waits: it held no place, so nothing else starts for it
+      expect((await api.call(P.dana, 'POST', `${runPath(third!.id)}/stop`, {})).status).toBe(200)
+      expect(await room()).toEqual([])
+      expect((await runRow(third!.id))!).toMatchObject({ status: 'stopped', startedAt: null })
+
+      // the second one ends: the last that waits starts
+      expect((await api.call(P.dana, 'POST', `${runPath(second!.id)}/stop`, {})).status).toBe(200)
+      expect(await room()).toEqual([null])
+      expect((await runRow(fourth!.id))!).toMatchObject({ status: 'queued', heldBy: null })
+    } finally {
+      Object.assign(cfg, DEFAULTS)
+      await stopActive()
+    }
+  })
+
+  test('a held run whose item is finished meanwhile ends, and a limit on what waits keeps the queue bounded', async () => {
+    await stopActive()
+    cfg.activePerOrg = 1
+    try {
+      const running = await created(P.dana, (await newItem()).key)
+      const { key } = await newItem()
+      const held = await created(P.dana, key)
+      const it = await item(key)
+      expect((await api.call(P.owner, 'PATCH', `/api/v1/orgs/${A}/work-items/${key}`, { version: it.version, status: 'canceled' })).status).toBe(200)
+      expect((await api.call(P.dana, 'POST', `${runPath(running.id)}/stop`, {})).status).toBe(200)
+      expect(await room()).toEqual([null])
+      expect((await runRow(held.id))!).toMatchObject({ status: 'stopped', errorCode: 'nothing_left' })
+
+      cfg.activePerOrg = 0
+      const waiting = CLOUD_RUN_LIMITS.waitingPerOrg as number
+      ;(CLOUD_RUN_LIMITS as { waitingPerOrg: number }).waitingPerOrg = 1
+      try {
+        await created(P.dana, (await newItem()).key)
+        const refused = await create(P.dana, (await newItem()).key)
+        expect([refused.status, refused.body.error.code, refused.body.error.details]).toEqual([402, 'quota_exceeded', { limitKey: 'handoff.cloud_run.waiting_runs', limit: 1, used: 1 }])
+      } finally {
+        ;(CLOUD_RUN_LIMITS as { waitingPerOrg: number }).waitingPerOrg = waiting
+      }
+    } finally {
+      Object.assign(cfg, DEFAULTS)
+      await stopActive()
+    }
+  })
+
+  test("the day's budget of 10 USD with runs of 5: of ten parallel requests two start and eight wait; one that fits passes one that does not, and the next day the others start", async () => {
+    await stopActive()
+    const before = w.clock.now
     const spentToday = Number((((await w.t.admin`select coalesce(sum(spent_usd), 0)::float8 as s from work_item_runs where org_id = ${A} and finished_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'`) as Array<{ s: number }>)[0]!.s))
     cfg.orgDailyBudgetUsd = Math.round((spentToday + 10) * 10_000) / 10_000
     try {
       const keys = await Promise.all(Array.from({ length: 10 }, () => newItem()))
       const people = [P.dana, P.ravi]
-      const results = await Promise.allSettled(
+      const runs = await Promise.all(
         keys.map((k, i) =>
           w.t.db.withOrg(A, (tx) => createCloudRun(env, tx, { key: k.key, workspaceId: i % 2 ? WS.ravi : WS.dana, repositoryId: repoId, budgetUsd: 5, requestedBy: people[i % 2]!.userId, source: 'person' }), { userId: people[i % 2]!.userId }),
         ),
       )
-      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(2)
-      for (const r of results.filter((x) => x.status === 'rejected') as PromiseRejectedResult[]) {
-        expect(r.reason).toMatchObject({ code: 'quota_exceeded' })
-        expect(r.reason.details).toMatchObject({ limitKey: 'handoff.cloud_run.daily_budget' })
-      }
-      const reserved = Number((((await w.t.admin`select coalesce(sum(budget_usd), 0)::float8 as s from work_item_runs where org_id = ${A} and status in ('queued', 'starting', 'running', 'needs_you')`) as Array<{ s: number }>)[0]!.s))
-      expect(reserved).toBe(10)
+      expect(runs.filter((r) => r.heldBy === null)).toHaveLength(2)
+      expect(runs.filter((r) => r.heldBy === 'daily_budget')).toHaveLength(8)
+      const started = runs.filter((r) => r.heldBy === null)
+      const oldest = ((await w.t.admin`select id from work_item_runs where org_id = ${A} and status = 'queued' and held_by is not null order by created_at, id`) as Array<{ id: string }>).map((r) => r.id)
       // the route's answer
-      const third = await create(P.dana, (await newItem()).key, { budgetUsd: 5 }, undefined, freshApp())
-      expect([third.status, third.body.error.code]).toEqual([402, 'quota_exceeded'])
-      expect(third.body.error.details).toMatchObject({ limitKey: 'handoff.cloud_run.daily_budget', limit: cfg.orgDailyBudgetUsd, resetsAt: expect.any(String) })
+      const small = await created(P.dana, (await newItem()).key, { budgetUsd: 2 })
+      expect(small.heldBy).toBe('daily_budget')
+
+      // 3 USD are spent by one that ends: 2 are left of the day, too few for those of 5 and enough for the one of 2
+      await w.t.admin`update work_item_runs set spent_usd = 3, started_at = now(), status = 'running' where id = ${started[0]!.id}`
+      expect((await api.call(P.owner, 'POST', `${runPath(started[0]!.id)}/stop`, {})).status).toBe(200)
+      expect(await room()).toEqual([null])
+      expect((await runRow(small.id))!.heldBy).toBeNull()
+      expect((await runRow(oldest[0]!))!.heldBy).toBe('daily_budget')
+
+      // the next day: nothing is spent yet, and 2 are still reserved, so one or two of 5 have room, the oldest first. Nobody
+      // has to do anything: each is looked at every ten minutes
+      w.clock.now += 86_400_000
+      await w.t.admin`update work_item_runs set status = 'stopped', finished_at = now(), spent_usd = 0 where id = ${started[1]!.id}`
+      for (const id of [oldest[0]!, oldest[1]!]) {
+        await due(WAITING_JOB, id)
+        await runQueued(WAITING_JOB)
+      }
+      const [next, after] = [(await runRow(oldest[0]!))!, (await runRow(oldest[1]!))!]
+      expect([next.heldBy, after.heldBy]).toEqual(spentToday >= 2 ? [null, null] : [null, 'daily_budget'])
+      // a budget that is more than the whole day would never have room
+      cfg.orgDailyBudgetUsd = 4
+      const over = await create(P.dana, (await newItem()).key, { budgetUsd: 5 })
+      expect([over.status, over.body.error.code, over.body.error.details]).toEqual([422, 'budget_invalid', { max: 4 }])
+      expect((await created(P.dana, (await newItem()).key)).budgetUsd).toBe(4)
+      expect((await api.call(P.dana, 'GET', `/api/v1/orgs/${A}/work-items/${(await newItem()).key}/cloud-run-options`)).body).toMatchObject({ defaultBudgetUsd: 4, maxBudgetUsd: 4 })
     } finally {
+      w.clock.now = before
       Object.assign(cfg, DEFAULTS)
       await stopActive()
     }
@@ -1679,9 +1771,9 @@ describe('stories of a spec', () => {
     expect(await jobsOf(two!.id)).toEqual([WAITING_JOB])
     expect((await auditOf(two!.id))[0]!.details).toMatchObject({ item: s.c.key, items: 2, waitsFor: 1 })
     expect(await planRuns(s.specId)).toEqual([
-      { id: one!.id, storyId: '1', itemKeys: [s.a.key, s.b.key], status: 'queued', waitsFor: [], requestedByName: expect.any(String) },
-      { id: two!.id, storyId: '2', itemKeys: [s.c.key, s.d.key], status: 'queued', waitsFor: [s.a.key], requestedByName: expect.any(String) },
-      { id: three!.id, storyId: '3', itemKeys: [s.e.key], status: 'queued', waitsFor: [], requestedByName: expect.any(String) },
+      { id: one!.id, storyId: '1', itemKeys: [s.a.key, s.b.key], status: 'queued', waitsFor: [], heldBy: null, requestedByName: expect.any(String) },
+      { id: two!.id, storyId: '2', itemKeys: [s.c.key, s.d.key], status: 'queued', waitsFor: [s.a.key], heldBy: null, requestedByName: expect.any(String) },
+      { id: three!.id, storyId: '3', itemKeys: [s.e.key], status: 'queued', waitsFor: [], heldBy: null, requestedByName: expect.any(String) },
     ])
 
     await due(DISPATCH_JOB, one!.id)
@@ -1921,16 +2013,34 @@ describe('stories of a spec', () => {
     expect(done.startInCloud).toBeUndefined()
   })
 
-  test('every story counts for the limits of the organisation: a request over them starts none', async () => {
+  test('more stories than may run at once: the others wait for their turn, and one request counts once in the hour of the person', async () => {
+    await stopActive()
     const s = await returns()
+    const t = await returns()
     const saved = { ...cfg }
     try {
-      cfg.activePerOrg = 2
+      const asked = Number(((await w.t.admin`select count(distinct coalesce(request_id, id))::int as n from work_item_runs where requested_by = ${P.dana.userId} and source = 'person' and created_at > ${new Date(w.clock.now - 3_600_000)}`) as Array<{ n: number }>)[0]!.n)
+      cfg.activePerOrg = 1
+      cfg.personRunsPerHour = asked + 1
       const res = await start(P.dana, s.specId, ['1', '2', '3'])
-      expect(res.status, res.text).toBe(402)
-      expect(await planRuns(s.specId)).toEqual([])
+      expect(res.status, res.text).toBe(202)
+      const [one, two, three] = res.body.runs as Array<{ id: string; heldBy: string | null; waitsFor: string[] }>
+      // the second waits for the work of the first, which is no matter of room
+      expect([one, two, three].map((r) => [r!.waitsFor, r!.heldBy])).toEqual([[[], null], [[s.a.key], null], [[], 'active_runs']])
+      expect((await planRuns(s.specId)).map((r) => r.heldBy)).toEqual([null, null, 'active_runs'])
+      expect((await start(P.dana, t.specId, ['3'])).status).toBe(429)
+
+      // what the second waits for is done, and there is no room: from now on it waits for its turn
+      await status(s.a.id, 'done')
+      await look()
+      expect((await runRow(two!.id))!).toMatchObject({ waitsFor: [], heldBy: 'active_runs', releasedAt: null })
+      // the first ends: the second was handed over before the third
+      expect((await api.call(P.dana, 'POST', `${runPath(one!.id)}/stop`, {})).status).toBe(200)
+      await runQueued(ROOM_JOB)
+      expect([(await runRow(two!.id))!.heldBy, (await runRow(three!.id))!.heldBy]).toEqual([null, 'active_runs'])
     } finally {
       Object.assign(cfg, saved)
+      await stopActive()
     }
   })
 })

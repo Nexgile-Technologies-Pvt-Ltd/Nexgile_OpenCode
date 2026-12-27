@@ -22,7 +22,7 @@ import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { activeRunOf, awaitsPullRequest, canStop, CLOUD_RUN_POLL_MS, costValues, openThreadHref, resumeHref, runEndKey, runStatusKey, threadGoesOn, trustHref, waitsForTurn, waitsForWork } from './cloud-run-model'
+import { activeRunOf, awaitsPullRequest, canStop, CLOUD_RUN_POLL_MS, costValues, HELD_KEYS, openThreadHref, resumeHref, runEndKey, runStatusKey, threadGoesOn, trustHref, waitsForRoom, waitsForTurn, waitsForWork } from './cloud-run-model'
 import { serverNow } from '../../server-clock'
 
 /** Who started a run, in words. */
@@ -74,6 +74,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
   const stop = canStop(run, me, allowed)
   const started = run.startedAt ?? run.createdAt
   const lookingForPr = awaitsPullRequest(run, now)
+  const held = waitsForRoom(run)
   // nothing moves until someone answers: the way to the question is the one thing to press
   const goesOn = threadGoesOn(run)
   const asks = (run.status === 'needs_you' || goesOn === 'asks') && thread !== null
@@ -148,6 +149,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
         </div>
       )}
       {waitsForWork(run) && <p className="text-label-sm" data-run-waits-for-work="">{t('specs.cloudRun.panel.waitsForWork', { keys: formatList(run.waitsFor.slice(0, 5)), count: run.waitsFor.length })}</p>}
+      {held && <p className="text-label-sm" data-run-held={held}>{t(HELD_KEYS[held])}</p>}
       {waitsForTurn(run) && <p className="text-label-sm" data-run-waits="">{t('specs.cloudRun.panel.waitsForTurn')}</p>}
       {goesOn === 'works' && <p className="text-label-sm" data-run-works-again="">{t('specs.cloudRun.panel.worksAgain')}</p>}
       {asks && <p className="text-label-sm" data-run-asks="">{t('specs.cloudRun.panel.needsYou')}</p>}

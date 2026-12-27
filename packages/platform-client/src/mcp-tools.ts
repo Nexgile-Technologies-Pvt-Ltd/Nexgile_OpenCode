@@ -2977,6 +2977,8 @@ const GetWorkItemOutput = z.strictObject({
       createdAt: Timestamp,
       /** The items it waits for before it starts. */
       waitsFor: z.array(z.string().max(40)).max(1000),
+      /** It starts when a limit of the organisation leaves room: its runs at once, or the budget of the day (UTC). */
+      heldBy: z.enum(['active_runs', 'daily_budget']).optional(),
     })
     .optional(),
   /** Where the person can hand it to an agent in the cloud: the web page that asks them. `story`: the same for the whole story. */

@@ -423,7 +423,7 @@ export function workItemHandlers(deps: AppDeps): Handlers<R> {
         const runs = await activeRunsOfSpec(orgScope(ctx).tx, params.specId)
         return {
           ...plan,
-          runs: runs.map((run) => ({ id: run.id, storyId: run.storyId, itemKeys: itemKeysOf(run), status: run.status as ActiveRunStatus, waitsFor: run.waitsFor, requestedByName: run.requestedByName?.slice(0, 200) ?? null })),
+          runs: runs.map((run) => ({ id: run.id, storyId: run.storyId, itemKeys: itemKeysOf(run), status: run.status as ActiveRunStatus, waitsFor: run.waitsFor, heldBy: run.heldBy, requestedByName: run.requestedByName?.slice(0, 200) ?? null })),
         }
       },
     },

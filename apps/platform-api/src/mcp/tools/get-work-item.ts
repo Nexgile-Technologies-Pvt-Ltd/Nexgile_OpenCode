@@ -66,7 +66,7 @@ async function cloudAnswer(deps: McpToolDeps, ctx: McpToolContext, tx: OrgTx, or
   const run = await activeRunOfItem(tx, row.id)
   if (run) {
     const status = run.status as NonNullable<Answer['cloudRun']>['status']
-    return { cloudRun: { status, requestedBy: run.requestedByName ? run.requestedByName.slice(0, 200) : null, createdAt: run.createdAt.toISOString(), waitsFor: run.waitsFor } }
+    return { cloudRun: { status, requestedBy: run.requestedByName ? run.requestedByName.slice(0, 200) : null, createdAt: run.createdAt.toISOString(), waitsFor: run.waitsFor, ...(run.heldBy ? { heldBy: run.heldBy } : {}) } }
   }
   const { userId } = ctx.principal
   if (!isOpen(row) || !deps.app.flags.isEnabled('specs.run_in_cloud', { orgId: org.id, userId })) return {}

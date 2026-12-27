@@ -82,9 +82,10 @@ A story, which is a requirement of a spec, can be handed over as a whole from th
 - **Tasks that a tracker moves.** A task whose ticket sets its status ([jira.md](jira.md#who-decides)) is not moved by
   the run or by the merged pull request. A story that waits for it starts when the ticket is done in the tracker, and the card
   on the Plan page says so before you start.
-- **All of them or none.** When one of the stories cannot start (a limit, a task that has a run already, a task of somebody
-  else), none does, and the card says why. The budget is for each story. The limits below count each story as a run, also
-  while it waits.
+- **All of them or none.** When one of the stories cannot be handed over (a task that has a run already, a task of somebody
+  else), none is, and the card says why. The budget is for each story.
+- **More stories than may run at once.** You can hand them all over: those for which the organisation has no room now wait
+  for their turn ([limits](#limits)).
 
 ## The Cloud run panel
 
@@ -96,6 +97,7 @@ workspace reports the cost every 15 seconds.
 | Status | Means |
 |---|---|
 | Waits for other work | A run of a story whose tasks wait for a task outside it. |
+| Waits for its turn | A limit of the organisation leaves no room for it now ([limits](#limits)). It starts by itself. |
 | Queued | Waiting for the workspace's runner, or, as the panel then says, for its turn there: a workspace works on a few threads at a time. |
 | Starting | The runner is starting the thread (a stopped workspace is woken first). |
 | Running | The thread works. |
@@ -205,12 +207,17 @@ The thread runs under the project's thread approvals in your workspace, as any t
 
 ## Limits
 
-| Limit | Default | Refusal |
+| Limit | Default | What happens at it |
 |---|---|---|
-| A run's budget | 5 USD, at most 50 USD to start with | "The budget must be above 0 and at most 50 USD." |
-| Your runs in an hour | 20 (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`) | "You started many cloud runs in the last hour. Try again later." |
-| The organisation's runs going at once | 20 (`HND_CLOUD_RUNS_ACTIVE_PER_ORG`) | "The organisation already has 20 cloud runs going. Try again when one ends." |
-| The organisation's day (UTC) | 200 USD (`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD`): what finished runs spent plus the whole budget of each run still going | "The organisation's budget for cloud runs today (200 USD) is spent or reserved by runs going now." |
+| A run's budget | 5 USD, at most 50 USD to start with, and never more than the organisation's day | "The budget must be above 0 and at most 50 USD." |
+| What you ask for in an hour | 20 (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`); stories handed over at once are one | "You started as many cloud runs as one person may in an hour." |
+| The organisation's runs at work at once | 20 (`HND_CLOUD_RUNS_ACTIVE_PER_ORG`). One that asks a person something, or that waits, does not count | The run waits for its turn and starts when another one ends |
+| The organisation's day (UTC) | 200 USD (`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD`): what finished runs spent plus the whole budget of each run that started and has not ended | The run waits for its turn and starts when there is enough left for it, or on the next day |
+| The organisation's runs that wait | 500 | "500 cloud runs of the organisation wait already." |
+
+A run that waits for its turn starts by itself, the oldest first. One whose budget does not fit into what is left of the day
+lets a smaller one pass. It can be stopped like any other, and it ends after 30 days without a start. The item's page and the
+plan say what it waits for. An automation's run does not wait: it is refused, and the automation tries again at its next time.
 
 The organisation's plan may refuse to start a stopped workspace; the run then ends Refused ("The organisation's plan
 does not allow starting the workspace now."). Automations' runs count toward the organisation's limits too.

@@ -1,5 +1,5 @@
 /**
- * The `work_item_runs` rows of HND-02 (migrations 0059, 0062 and 0395): reading one run (with its items' keys, its
+ * The `work_item_runs` rows of HND-02 (migrations 0059, 0062, 0395 and 0406): reading one run (with its items' keys, its
  * workspace's and repository's names and the requester's name), an item's active run and its history, and the answer of
  * every cloud run route. A cloud task's run (`startCloudTask`) has no item: its key is null and its title is the task's. The
  * run of a story does several items: `workItemId` is the first of them, `moreItems` (`work_item_run_items`) the others.
@@ -7,7 +7,7 @@
  * that organisation as well.
  */
 import type { OrgTx } from '@nexgile/db'
-import { workItemKey, type CloudRun, type CloudRunMode, type CloudRunStatus } from '@nexgile/platform-client'
+import { workItemKey, type CloudRun, type CloudRunHeldBy, type CloudRunMode, type CloudRunStatus } from '@nexgile/platform-client'
 
 export interface RunRow {
   id: string
@@ -25,6 +25,8 @@ export interface RunRow {
   waitsFor: string[]
   /** When the last of them was done; null: it never waited, or still does. */
   releasedAt: Date | null
+  /** The limit of the organisation that it waits for, while it is `queued`. */
+  heldBy: CloudRunHeldBy | null
   /** A cloud task's title (its prompt's first line); null for a work item's run. */
   taskTitle: string | null
   /** The only sources its thread's session may use; null: the session's default. */
@@ -81,7 +83,7 @@ const COLUMNS = (tx: OrgTx) => tx.fragment`
   r.branch, r.pr_url as "prUrl", r.spent_usd::float8 as "spentUsd", r.last_event_at as "lastEventAt", r.sync_key as "syncKey",
   r.error_code as "errorCode", r.error_message as "errorMessage", r.created_at as "createdAt", r.started_at as "startedAt",
   r.finished_at as "finishedAt", r.updated_at as "updatedAt", r.task_title as "taskTitle", r.enabled_source_slugs as "enabledSourceSlugs",
-  r.story_id as "storyId", r.story_title as "storyTitle", r.waits_for as "waitsFor", r.released_at as "releasedAt",
+  r.story_id as "storyId", r.story_title as "storyTitle", r.waits_for as "waitsFor", r.released_at as "releasedAt", r.held_by as "heldBy",
   (select coalesce(json_agg(json_build_object('id', x.id, 'key', p.key || '-' || x.number) order by m.position), '[]'::json)
    from work_item_run_items m join work_items x on x.id = m.item_id and x.org_id = m.org_id where m.org_id = r.org_id and m.run_id = r.id) as "moreItems"`
 
@@ -158,6 +160,13 @@ export async function waitingRuns(tx: OrgTx, projectId: string): Promise<RunRow[
   return rows.map(normalise)
 }
 
+/** The organisation's runs that start when there is room, oldest first. */
+export async function heldRuns(tx: OrgTx, limit: number): Promise<string[]> {
+  const rows = await tx.named('handoff.runs.held')<{ id: string }>`
+    select id from work_item_runs where org_id = ${tx.orgId} and status = 'queued' and held_by is not null order by created_at, id limit ${limit}`
+  return rows.map((r) => r.id)
+}
+
 /** A cloud task's prompt while its thread does not have it yet (null once the run is running or final). */
 export async function readTaskPrompt(tx: OrgTx, id: string): Promise<string | null> {
   const rows = await tx.named('handoff.runs.task_prompt')<{ prompt: string | null }>`select task_prompt as prompt from work_item_runs where id = ${id} and org_id = ${tx.orgId}`
@@ -176,6 +185,7 @@ export function runJson(r: RunRow, mayOpen: boolean): CloudRun {
     story: r.storyId === null ? null : { id: r.storyId, title: r.storyTitle ?? r.storyId },
     itemKeys: itemKeysOf(r),
     waitsFor: r.waitsFor,
+    heldBy: r.status === 'queued' ? r.heldBy : null,
     projectId: r.projectId,
     workspaceId: r.workspaceId,
     workspaceName: r.workspaceName,

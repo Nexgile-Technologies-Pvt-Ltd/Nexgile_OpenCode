@@ -80,7 +80,14 @@ function Tasks({ tasks, place, ticketsOf }: { tasks: readonly WorkPlanTask[]; pl
   return <ul className="plan-tasks">{tasks.map(task => <Task key={task.id} task={task} place={place} ticketsOf={ticketsOf} />)}</ul>
 }
 
-const RUN_WORDS: Readonly<Record<ReturnType<typeof runWord>, string>> = { waits: 'specs.plan.run.waits', starts: 'specs.plan.run.starts', works: 'specs.plan.run.works', asks: 'specs.plan.run.asks' }
+const RUN_WORDS: Readonly<Record<ReturnType<typeof runWord>, string>> = {
+  waits: 'specs.plan.run.waits',
+  heldByRuns: 'specs.plan.run.heldByRuns',
+  heldByBudget: 'specs.plan.run.heldByBudget',
+  starts: 'specs.plan.run.starts',
+  works: 'specs.plan.run.works',
+  asks: 'specs.plan.run.asks',
+}
 
 /** What the agent in the cloud does with the story, or that a person is to look at what is built. The page of the task says the rest. */
 function StoryNow({ story, run, alone, place }: { story: WorkPlanStory; run: WorkPlanRun | null; alone: readonly WorkPlanItem[]; place: PlanPlace }) {

@@ -15,6 +15,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import {
+  CLOUD_RUN_LIMITS,
   CODE_RULE_LIMITS,
   MEMBERSHIP_DAYS_MAX,
   AGENT_CHAT_LIMITS,
@@ -1547,7 +1548,7 @@ function mcpRows(c: PlatformConfig): Limit[] {
   ]
 }
 
-/** HND-02's cloud runs of work items: each refusal of the person's hour, active runs and the day's budget is counted in `handoff_budget_refusals_total{limit}`. */
+/** HND-02's cloud runs of work items: each refusal is counted in `handoff_budget_refusals_total{limit}`. */
 function cloudRunRows(c: PlatformConfig): Limit[] {
   const h = c.handoff
   const usd = (n: number) => `${n.toFixed(2)} USD`
@@ -1555,16 +1556,17 @@ function cloudRunRows(c: PlatformConfig): Limit[] {
   return [
     row("A cloud run's budget when the request names none", 'run', usd(h.defaultBudgetUsd), 'HND_CLOUD_RUN_DEFAULT_BUDGET_USD', '—', 'the runner stops the thread at it: the run ends `stopped` / `budget_reached`'),
     row("A cloud run's budget", 'run', usd(h.maxBudgetUsd), 'HND_CLOUD_RUN_MAX_BUDGET_USD', '—', '422 `budget_invalid` (`details.max`)'),
-    row('Cloud runs a person starts', 'person', num(h.personRunsPerHour), 'HND_CLOUD_RUNS_PER_PERSON_PER_HOUR', '1 h', RATE_LIMITED),
-    row('Cloud runs not final', 'organisation', num(h.activePerOrg), 'HND_CLOUD_RUNS_ACTIVE_PER_ORG', 'at once', '402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.active_runs`)'),
+    row('Times a person asks for cloud runs (stories handed over at once are one)', 'person', num(h.personRunsPerHour), 'HND_CLOUD_RUNS_PER_PERSON_PER_HOUR', '1 h', RATE_LIMITED),
+    row('Cloud runs at work', 'organisation', num(h.activePerOrg), 'HND_CLOUD_RUNS_ACTIVE_PER_ORG', 'at once', "a person's next run waits for its turn; an automation's: 402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.active_runs`)"),
     row(
-      'Cost of cloud runs (spent by runs that finished today, plus the budget of each run not final)',
+      'Cost of cloud runs (spent by runs that finished today, plus the budget of each run that started and is not final)',
       'organisation',
       usd(h.orgDailyBudgetUsd),
       'HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD',
       '1 day (UTC)',
-      '402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.daily_budget`)',
+      "a person's next run waits for its turn; an automation's: 402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.daily_budget`)",
     ),
+    { what: 'Cloud runs that wait (for other work, or for their turn)', key: 'organisation', limit: num(CLOUD_RUN_LIMITS.waitingPerOrg), window: 'at once', over: '402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.waiting_runs`)', owner: 'HND-02' },
     { what: 'Cloud runs not final', key: 'work item', limit: '1', window: 'at once', over: '409 `run_active`, naming who started it', owner: 'HND-02' },
   ]
 }

@@ -6,9 +6,10 @@
  *   its owner or an editor: a viewer only reads), the repository (one of the workspace's, connected to the item's
  *   project), the items it waits for (409 `waits_for_open` unless `force`); then, under the organisation's hand-off
  *   lock, one active run per item (409 `run_active`), SPC-10's claim (409 `assigned_to_other` unless `takeOver`), the
- *   person's hourly rate (429), the organisation's active runs and day's budget (402 `quota_exceeded`). It assigns an
+ *   person's hourly rate (429), the organisation's active runs and day's budget (limits.ts: a person's run is held until
+ *   there is room, an automation's is refused with 402 `quota_exceeded`). It assigns an
  *   unassigned item to the person (a take-over reassigns it and tells the previous assignee), inserts the run `queued`
- *   and enqueues `handoff.dispatch` and `handoff.watchdog`, all in the caller's transaction. With `story` the run does
+ *   and enqueues `handoff.dispatch` and `handoff.watchdog` (`handoff.waiting` for one that starts later), all in the caller's transaction. With `story` the run does
  *   several items and every check holds for each of them; with `wait` it is queued behind the items they wait for
  *   (stories.ts) instead of being refused.
  * - `finishRun` gives a run its final status in one place (with the `work_item.cloud_run_finished` audit row, and a
@@ -22,7 +23,7 @@
  */
 import type { Db, OrgTx } from '@nexgile/db'
 import { createJobQueue, sqlState } from '@nexgile/db'
-import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, type CloudRunMode, type CloudRunStatus } from '@nexgile/platform-client'
+import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, CLOUD_RUN_LIMITS, CLOUD_RUN_WAITING_LIMIT_KEY, type CloudRunMode, type CloudRunStatus } from '@nexgile/platform-client'
 import type { PlatformCallActingFor } from '@nexgile/platform-client/internal'
 import { CLOUD_TASK_PROMPT_MAX, cloudTaskThreadTitle, workItemSyncText } from '@nexgile/shared/threads/work-items'
 import type { AuditDetailsOf } from '../audit/catalogue.ts'
@@ -42,8 +43,8 @@ import { keyOfRequest } from '../specs/project-requests/store.ts'
 import { dependenciesOf, keyOf, readItem, requireItem, type WorkItemRow } from '../specs/work-items/records.ts'
 import { textArray, uuidArray } from '../specs/work-items/rules.ts'
 import { addComment, setByTicket, updateWorkItem, type WorkItemsContext } from '../specs/work-items/service.ts'
-import { activeRuns, dailyCostDecision, lockOrgHandoff, personRateDecision, personRunsLastHour, runSpendToday, type HandoffLimit } from './limits.ts'
-import { activeRunOfItem, isFinal, itemKeyOf, itemKeysOf, readRun, waitingRuns, type RunRow } from './store.ts'
+import { lockOrgHandoff, noRoomFor, personRateDecision, personRunsLastHour, runsWaiting, type HandoffLimit, type NoRoom } from './limits.ts'
+import { activeRunOfItem, heldRuns, isFinal, itemKeyOf, itemKeysOf, readRun, waitingRuns, type RunRow } from './store.ts'
 
 export const DISPATCH_JOB = 'handoff.dispatch'
 export const WATCHDOG_JOB = 'handoff.watchdog'
@@ -51,6 +52,8 @@ export const RESYNC_JOB = 'handoff.resync'
 /** Looks whether what a queued run waits for is done; a change of an item asks at once (stories.ts), this one now and then. */
 export const WAITING_JOB = 'handoff.waiting'
 export const WAITING_EVERY_MS = 10 * 60_000
+/** Starts the runs that a limit of the organisation held, as soon as there is room (stories.ts). */
+export const ROOM_JOB = 'handoff.room'
 /** A run's thread is read again when it sent nothing for this long (and checked this often). */
 export const RESYNC_EVERY_MS = 10 * 60_000
 /** PLT-02 attempts of one dispatch; after the last, a runner that cannot be reached ends the run `runner_unavailable`. */
@@ -180,43 +183,51 @@ const NOT_STARTED_WORDS: Readonly<Record<string, string>> = {
   repository_gone: 'the repository is no longer in the workspace or connected to the project',
 }
 
+/** The most one run may spend, and what it may spend unless somebody chooses: no more than the organisation's runs together in a day. */
+export function budgetBounds(config: Pick<HandoffConfig, 'defaultBudgetUsd' | 'maxBudgetUsd' | 'orgDailyBudgetUsd'>): { defaultBudgetUsd: number; maxBudgetUsd: number } {
+  const maxBudgetUsd = Math.min(config.maxBudgetUsd, config.orgDailyBudgetUsd)
+  return { defaultBudgetUsd: Math.min(config.defaultBudgetUsd, maxBudgetUsd), maxBudgetUsd }
+}
+
 /** The budget a run keeps (the default when none is given, rounded to cents); 422 `budget_invalid` unless above 0 and at most the maximum. */
-function runBudget(env: HandoffEnv, budgetUsd: number | undefined): number {
-  const max = env.config.maxBudgetUsd
-  const budget = Math.round((budgetUsd ?? env.config.defaultBudgetUsd) * 100) / 100
+function runBudget(bounds: { defaultBudgetUsd: number; maxBudgetUsd: number }, budgetUsd: number | undefined): number {
+  const max = bounds.maxBudgetUsd
+  const budget = Math.round((budgetUsd ?? bounds.defaultBudgetUsd) * 100) / 100
   if (!Number.isFinite(budget) || !(budget > 0) || budget > max) {
     throw new ApiError('budget_invalid', `The budget must be above 0 and at most ${max} USD.`, { details: { max } })
   }
   return budget
 }
 
-/**
- * Step 10's limits, under the organisation's hand-off lock (the caller holds it): a person's hourly rate (429; not for
- * automations), the organisation's active runs and the day's budget (402 `quota_exceeded`).
- */
-async function checkRunLimits(env: HandoffEnv, tx: OrgTx, input: { source: 'person' | 'automation'; requestedBy: string; budget: number; nowMs: number }): Promise<void> {
-  const { nowMs } = input
-  if (input.source === 'person') {
-    const rate = personRateDecision(await personRunsLastHour(tx, input.requestedBy, nowMs), nowMs, env.config.personRunsPerHour)
-    if (!rate.allowed) {
-      refusedAt(env, tx.orgId, 'person_rate')
-      throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(rate.retryAfterSeconds) }, details: { retryAfterSeconds: rate.retryAfterSeconds } })
-    }
-  }
-  const activeCount = await activeRuns(tx)
-  if (activeCount >= env.config.activePerOrg) {
-    refusedAt(env, tx.orgId, 'active_runs')
-    throw new ApiError('quota_exceeded', "The organisation has as many cloud runs going as it may: wait for one to end, or stop one.", {
-      details: { limitKey: CLOUD_RUN_ACTIVE_LIMIT_KEY, limit: env.config.activePerOrg, used: activeCount },
+/** A person's hourly rate (429); the caller holds the organisation's hand-off lock. */
+async function checkPersonRate(env: HandoffEnv, tx: OrgTx, userId: string, nowMs: number): Promise<void> {
+  const rate = personRateDecision(await personRunsLastHour(tx, userId, nowMs), nowMs, env.config.personRunsPerHour)
+  if (rate.allowed) return
+  refusedAt(env, tx.orgId, 'person_rate')
+  throw new ApiError('rate_limited', undefined, { headers: { 'Retry-After': String(rate.retryAfterSeconds) }, details: { retryAfterSeconds: rate.retryAfterSeconds } })
+}
+
+/** The runs that wait are bounded too (402): each has its look every ten minutes. */
+async function checkMayWait(env: HandoffEnv, tx: OrgTx): Promise<void> {
+  const used = await runsWaiting(tx)
+  if (used < CLOUD_RUN_LIMITS.waitingPerOrg) return
+  refusedAt(env, tx.orgId, 'waiting_runs')
+  throw new ApiError('quota_exceeded', 'As many cloud runs of the organisation wait as may: stop one, or wait until one starts.', {
+    details: { limitKey: CLOUD_RUN_WAITING_LIMIT_KEY, limit: CLOUD_RUN_LIMITS.waitingPerOrg, used },
+  })
+}
+
+/** 402 `quota_exceeded` for an automation's run. */
+function refuseForRoom(env: HandoffEnv, orgId: string, room: NoRoom): never {
+  refusedAt(env, orgId, room.heldBy)
+  if (room.heldBy === 'active_runs') {
+    throw new ApiError('quota_exceeded', 'The organisation has as many cloud runs going as it may: wait for one to end, or stop one.', {
+      details: { limitKey: CLOUD_RUN_ACTIVE_LIMIT_KEY, limit: room.limit, used: room.used },
     })
   }
-  const spend = dailyCostDecision(await runSpendToday(tx, nowMs), input.budget, env.config.orgDailyBudgetUsd, nowMs)
-  if (!spend.allowed) {
-    refusedAt(env, tx.orgId, 'daily_budget')
-    throw new ApiError('quota_exceeded', "The organisation's cloud runs reached today's budget.", {
-      details: { limitKey: CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, limit: spend.limitUsd, used: roundUsd(spend.spentUsd), resetsAt: spend.resetsAt.toISOString() },
-    })
-  }
+  throw new ApiError('quota_exceeded', "The organisation's cloud runs reached today's budget.", {
+    details: { limitKey: CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, limit: room.limit, used: roundUsd(room.used), resetsAt: room.resetsAt!.toISOString() },
+  })
 }
 
 /** A new run's `handoff.dispatch` and `handoff.watchdog` jobs, in the transaction that inserts it. */
@@ -224,6 +235,11 @@ export async function enqueueRunJobs(env: HandoffEnv, tx: OrgTx, id: string, now
   await IN_TX.enqueue({ kind: DISPATCH_JOB, payload: { runId: id }, dedupeKey: `handoff:${id}`, maxAttempts: DISPATCH_MAX_ATTEMPTS }, tx)
   const deadline = nowMs + env.startTimeoutSeconds * 1000 + WATCHDOG_GRACE_MS
   await IN_TX.enqueue({ kind: WATCHDOG_JOB, payload: { runId: id, deadline }, dedupeKey: `handoff-watchdog:${id}`, maxAttempts: 3, runAt: new Date(deadline) }, tx)
+}
+
+/** A run of the organisation takes no place any more: the ones that a limit held may start. In the transaction that ended it. */
+export async function roomFreed(tx: OrgTx, reason: string): Promise<void> {
+  if ((await heldRuns(tx, 1)).length > 0) await IN_TX.enqueue({ kind: ROOM_JOB, payload: { orgId: tx.orgId }, dedupeKey: `handoff-room:${reason}`, maxAttempts: 3 }, tx)
 }
 
 /** The next look at what a queued run waits for, in the transaction that made or looked at it. */
@@ -256,6 +272,10 @@ export interface CreateCloudRunInput {
   story?: { id: string; title: string; itemIds: readonly string[] }
   /** Queue the run behind the items that its own wait for, instead of refusing it. */
   wait?: boolean
+  /** The same for runs that are asked for at once: they count as one in the person's hourly rate. */
+  requestId?: string
+  /** One of a request whose first run passed that rate. */
+  rateChecked?: boolean
   workspaceId: string
   repositoryId: string
   baseBranch?: string
@@ -348,7 +368,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
     items.push(row)
   }
   const item = items[0]!
-  const budget = runBudget(env, input.budgetUsd)
+  const budget = runBudget(input.source === 'person' ? budgetBounds(env.config) : env.config, input.budgetUsd)
   const slugs = sourceSlugs(input.enabledSourceSlugs)
   await checkWorkspace(tx, input.workspaceId, input.requestedBy)
   const repository = await runRepository(tx, { workspaceId: input.workspaceId, repositoryId: input.repositoryId, projectId: item.projectId })
@@ -372,7 +392,14 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
     const name = other.assigneeFormer ? 'Former member' : (other.assigneeName ?? null)
     throw new ApiError('assigned_to_other', `${keyOf(other)} is assigned to ${name ?? 'someone else'}. Take it over to run it.`, { details: { assigneeId: other.assigneeId, assigneeName: name } })
   }
-  await checkRunLimits(env, tx, { source: input.source, requestedBy: input.requestedBy, budget, nowMs })
+  const forced = (input.force ? open : input.wait ? await inCircle(tx, item.projectId, new Set(items.map(keyOf)), open) : []).slice(0, 1000)
+  const waitsFor = open.filter((key) => !forced.includes(key)).slice(0, 1000)
+  const waits = !input.force && waitsFor.length > 0
+  if (input.source === 'person' && !input.rateChecked) await checkPersonRate(env, tx, input.requestedBy, nowMs)
+  // one that waits for other work takes no place yet: it looks for one when that is done
+  const room = waits ? null : await noRoomFor(env.config, tx, budget, nowMs)
+  if (room && input.source === 'automation') refuseForRoom(env, tx.orgId, room)
+  if (waits || room) await checkMayWait(env, tx)
 
   // The claim: an unassigned item is the person's from now; a take-over reassigns it and tells the previous assignee.
   const work = input.work ?? env.work
@@ -383,16 +410,13 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
 
   const id = Bun.randomUUIDv7()
   const at = new Date(nowMs)
-  const forced = (input.force ? open : input.wait ? await inCircle(tx, item.projectId, new Set(items.map(keyOf)), open) : []).slice(0, 1000)
-  const waitsFor = open.filter((key) => !forced.includes(key)).slice(0, 1000)
-  const waits = !input.force && waitsFor.length > 0
   try {
     await tx.named('handoff.runs.insert')`
       insert into work_item_runs (id, org_id, project_id, work_item_id, workspace_id, repository_id, base_branch, requested_by, source, automation_run_id,
-                                  budget_usd, mode, open_pull_request, forced_waits, enabled_source_slugs, story_id, story_title, waits_for, status, created_at, updated_at)
+                                  budget_usd, mode, open_pull_request, forced_waits, enabled_source_slugs, story_id, story_title, waits_for, held_by, request_id, status, created_at, updated_at)
       values (${id}, ${tx.orgId}, ${item.projectId}, ${item.id}, ${input.workspaceId}, ${repository.id}, ${input.baseBranch ?? null}, ${input.requestedBy},
               ${input.source}, ${input.automationRunId ?? null}, ${budget}, ${input.mode ?? 'code'}, ${input.openPullRequest ?? true},
-              ${textArray(forced)}::text[], ${slugs}::text[], ${input.story?.id ?? null}, ${input.story?.title ?? null}, ${textArray(waits ? waitsFor : [])}::text[], 'queued', ${at}, ${at})`
+              ${textArray(forced)}::text[], ${slugs}::text[], ${input.story?.id ?? null}, ${input.story?.title ?? null}, ${textArray(waits ? waitsFor : [])}::text[], ${room?.heldBy ?? null}, ${input.requestId ?? null}, 'queued', ${at}, ${at})`
   } catch (err) {
     // The partial unique index (one run not final per item). The item's lock above orders requests, so only a run
     // inserted outside this function gets here.
@@ -404,7 +428,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
       insert into work_item_run_items (org_id, run_id, item_id, position)
       select ${tx.orgId}, ${id}, t.item_id, t.n from unnest(${uuidArray(items.slice(1).map((row) => row.id))}::uuid[]) with ordinality as t(item_id, n)`
   }
-  if (waits) await enqueueWaitingCheck(tx, id, 1, nowMs)
+  if (waits || room) await enqueueWaitingCheck(tx, id, 1, nowMs)
   else await enqueueRunJobs(env, tx, id, nowMs)
   const run = await readRun(tx, id)
   if (!run) throw new Error('work_item_runs: the insert returned no row')
@@ -448,6 +472,7 @@ export async function createCloudRun(env: HandoffEnv, tx: OrgTx, input: CreateCl
     forced_waits: forced.length,
     items: items.length,
     waits: waits ? waitsFor.length : 0,
+    held_by: room?.heldBy ?? null,
   })
   return run
 }
@@ -480,7 +505,7 @@ export async function createCloudTaskRun(env: HandoffEnv, tx: OrgTx, input: Crea
   }
   const prompt = typeof input.prompt === 'string' ? input.prompt.trim() : ''
   if (!prompt || prompt.length > CLOUD_TASK_PROMPT_MAX) throw invalid('prompt', `must be 1 to ${CLOUD_TASK_PROMPT_MAX} characters`)
-  const budget = runBudget(env, input.budgetUsd)
+  const budget = runBudget(env.config, input.budgetUsd)
   const slugs = sourceSlugs(input.enabledSourceSlugs)
   await checkWorkspace(tx, input.workspaceId, input.requestedBy)
   const repository = await runRepository(tx, { workspaceId: input.workspaceId, repositoryId: input.repositoryId, projectId: input.projectId })
@@ -488,7 +513,8 @@ export async function createCloudTaskRun(env: HandoffEnv, tx: OrgTx, input: Crea
 
   const nowMs = env.now()
   await lockOrgHandoff(tx)
-  await checkRunLimits(env, tx, { source: 'automation', requestedBy: input.requestedBy, budget, nowMs })
+  const room = await noRoomFor(env.config, tx, budget, nowMs)
+  if (room) refuseForRoom(env, tx.orgId, room)
   const id = Bun.randomUUIDv7()
   const at = new Date(nowMs)
   await tx.named('handoff.runs.insert_task')`
@@ -524,7 +550,7 @@ function runActive(run: RunRow): ApiError {
 // ── finish ──────────────────────────────────────────────────────────────────
 
 /** How long a run took until `endMs`: from the request, or from when what it waited for was done; none for one that only waited. */
-const durationOf = (run: RunRow, endMs: number): number => (run.waitsFor.length > 0 ? 0 : Math.max(0, endMs - (run.releasedAt ?? run.createdAt).getTime()))
+const durationOf = (run: RunRow, endMs: number): number => (run.waitsFor.length > 0 || run.heldBy ? 0 : Math.max(0, endMs - (run.releasedAt ?? run.createdAt).getTime()))
 
 export interface FinishInput {
   status: Extract<CloudRunStatus, 'finished' | 'failed' | 'stopped' | 'refused'>
@@ -548,6 +574,7 @@ export async function finishRun(env: HandoffEnv, tx: OrgTx, run: RunRow, f: Fini
     where id = ${run.id} and org_id = ${tx.orgId}`
   const row = await readRun(tx, run.id)
   if (!row) throw new Error('work_item_runs: the finished run is gone')
+  if (run.waitsFor.length === 0 && !run.heldBy) await roomFreed(tx, `${run.id}:${env.now()}`)
   await env.audit.record(
     {
       action: 'work_item.cloud_run_finished',

@@ -127,12 +127,19 @@ Until OPS-04 M2's specs dashboard exists, use Explore in Grafana (locally `http:
 
 ### The budget refusal
 
-- Run in cloud answers 402 `quota_exceeded` with `details.limitKey` `handoff.cloud_run.daily_budget` when the runs of
-  the organisation's UTC day, counting what finished runs spent and the whole budget of each run not final, would pass
-  `HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD` (default 200 USD); with `handoff.cloud_run.active_runs` when
-  `HND_CLOUD_RUNS_ACTIVE_PER_ORG` runs (default 20) are not final. A person's 21st run in an hour answers 429
-  `rate_limited` (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`). A run's own budget is at most `HND_CLOUD_RUN_MAX_BUDGET_USD`
-  (422 `budget_invalid` above it); the runner stops the thread when it reaches it (`budget_reached`).
+- A person's run is not refused at the organisation's limits: it is `queued` with `work_item_runs.held_by` set to
+  `daily_budget` when the runs of the UTC day, counting what finished runs spent and the whole budget of each run that started
+  and is not final, would pass `HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD` (default 200 USD), or to `active_runs` when
+  `HND_CLOUD_RUNS_ACTIVE_PER_ORG` runs (default 20) are at work. The job `handoff.room` starts held runs when a run ends, and
+  `handoff.waiting` looks at each every ten minutes. With 500 runs waiting, the next answers 402 `quota_exceeded` with
+  `details.limitKey` `handoff.cloud_run.waiting_runs`.
+- An automation's run is refused at the same limits: 402 `quota_exceeded` with `details.limitKey`
+  `handoff.cloud_run.daily_budget` or `handoff.cloud_run.active_runs`. A person's 21st request in an hour answers 429
+  `rate_limited` (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`; stories handed over at once are one request). A run's own budget is at
+  most `HND_CLOUD_RUN_MAX_BUDGET_USD` (422 `budget_invalid` above it); the runner stops the thread when it reaches it
+  (`budget_reached`).
+- Held runs that do not start although there is room: look for failed `handoff.room` and `handoff.waiting` jobs of the
+  organisation.
 - A few refusals on a busy day are expected: the limits protect the organisation. When the limit is too low for normal
   use, raise the variable (an environment variable of platform-api, [platform-api.md](../cloud/platform-api.md)) and
   restart; the day resets at midnight UTC either way. When one organisation's runs spend far more than others', look

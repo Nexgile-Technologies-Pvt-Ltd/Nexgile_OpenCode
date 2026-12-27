@@ -1138,6 +1138,8 @@ export const WorkPlanRun = z.strictObject({
   itemKeys: z.array(WorkItemKey).max(200),
   status: z.enum(['queued', 'starting', 'running', 'needs_you']),
   waitsFor: z.array(z.string().max(20)).max(1000),
+  /** It starts when this limit of the organisation leaves room for it (`CloudRun.heldBy`). */
+  heldBy: z.enum(['active_runs', 'daily_budget']).nullable(),
   requestedByName: z.string().max(200).nullable(),
 })
 export type WorkPlanRun = z.infer<typeof WorkPlanRun>

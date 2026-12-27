@@ -3,7 +3,7 @@
  * words of a refused request and of a run's end, and who sees Stop. `RunInCloudButton`, `RunInCloudDialog` and
  * `CloudRunPanel` draw it; `cloud-run-model.test.ts` checks it.
  */
-import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, CLOUD_RUN_ERRORS, isActiveCloudRunStatus, type CloudRun, type CloudRunOptions, type CloudRunStatus, type WorkItemStatus } from '@nexgile/platform-client'
+import { CLOUD_RUN_ERRORS, CLOUD_RUN_WAITING_LIMIT_KEY, isActiveCloudRunStatus, type CloudRun, type CloudRunHeldBy, type CloudRunOptions, type CloudRunStatus, type WorkItemStatus } from '@nexgile/platform-client'
 import { codeOf, invalidFields, retryAfterOf, statusOf } from '../../shell/errors'
 import { newWorkspacePath, withReturnTo, workspacePath } from '../../cloud/agents/agents-model'
 import { workItemPath } from '../paths'
@@ -43,9 +43,19 @@ export function threadGoesOn(run: Pick<CloudRun, 'status' | 'threadState'>): 'wo
 /** It has not begun: the tasks of its story wait for others, and it starts by itself when those are done. */
 export const waitsForWork = (run: Pick<CloudRun, 'status' | 'waitsFor'>): boolean => run.status === 'queued' && run.waitsFor.length > 0
 
+/** It has not begun: a limit of the organisation leaves no room, and it starts by itself when there is some. */
+export const waitsForRoom = (run: Pick<CloudRun, 'status' | 'heldBy'>): CloudRunHeldBy | null => (run.status === 'queued' ? run.heldBy : null)
+
+/** What the panel says about a run that waits for room. */
+export const HELD_KEYS: Readonly<Record<CloudRunHeldBy, string>> = {
+  active_runs: 'specs.cloudRun.panel.heldByRuns',
+  daily_budget: 'specs.cloudRun.panel.heldByBudget',
+}
+
 /** The words of a run's status: a run is running for the server from its thread's first word, also when that is "queued". */
-export function runStatusKey(run: Pick<CloudRun, 'status' | 'threadState' | 'waitsFor'>): string {
+export function runStatusKey(run: Pick<CloudRun, 'status' | 'threadState' | 'waitsFor' | 'heldBy'>): string {
   if (waitsForWork(run)) return 'specs.cloudRun.status.waiting'
+  if (waitsForRoom(run)) return 'specs.cloudRun.status.held'
   return RUN_STATUS_KEYS[waitsForTurn(run) ? 'queued' : run.status]
 }
 
@@ -153,8 +163,7 @@ export function createProblem(error: unknown): CreateProblem {
     case 'feature_disabled':
       return { key: 'specs.cloudRun.errors.featureDisabled' }
     case 'quota_exceeded':
-      if (d.limitKey === CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY) return { key: 'specs.cloudRun.errors.dailyBudget', values: { limit: typeof d.limit === 'number' ? d.limit : '' } }
-      if (d.limitKey === CLOUD_RUN_ACTIVE_LIMIT_KEY) return { key: 'specs.cloudRun.errors.activeRuns', values: { limit: typeof d.limit === 'number' ? d.limit : '' } }
+      if (d.limitKey === CLOUD_RUN_WAITING_LIMIT_KEY) return { key: 'specs.cloudRun.errors.waitingRuns', values: { limit: typeof d.limit === 'number' ? d.limit : '' } }
       return { key: 'specs.cloudRun.errors.quotaExceeded' }
     case 'rate_limited':
       return tooManyRuns(error)

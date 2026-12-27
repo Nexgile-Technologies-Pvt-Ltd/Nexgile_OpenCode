@@ -90,8 +90,12 @@ export const CLOUD_RUN_ERROR_CODES = Object.keys(CLOUD_RUN_ERRORS) as CloudRunEr
 export const CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY = 'handoff.cloud_run.daily_budget'
 /** The `details.limitKey` of the organisation's active runs refusal (402 `quota_exceeded`). */
 export const CLOUD_RUN_ACTIVE_LIMIT_KEY = 'handoff.cloud_run.active_runs'
+/** The `details.limitKey` when as many runs wait in the organisation as may (402 `quota_exceeded`). */
+export const CLOUD_RUN_WAITING_LIMIT_KEY = 'handoff.cloud_run.waiting_runs'
 
 export const CLOUD_RUN_LIMITS = {
+  /** Runs of an organisation that wait: for other work, for one of its runs to end or for a new day's budget. */
+  waitingPerOrg: 500,
   /** Runs of one list page. */
   listMax: 100,
   /** A run's `errorMessage` (masked thread text or the runner's message). */
@@ -128,6 +132,10 @@ export const CreateCloudRunBody = z.strictObject({
 })
 export type CreateCloudRunBody = z.input<typeof CreateCloudRunBody>
 
+/** The limits of an organisation that a run waits for: how many run at once, and the budget of the day (UTC). */
+export const CLOUD_RUN_HELD_BY = ['active_runs', 'daily_budget'] as const
+export type CloudRunHeldBy = (typeof CLOUD_RUN_HELD_BY)[number]
+
 export const CloudRun = z.strictObject({
   id: Id,
   /** Null for a cloud task's run (`startCloudTask` without a work item, SAG-04). */
@@ -141,6 +149,8 @@ export const CloudRun = z.strictObject({
   itemKeys: z.array(z.string().max(20)).max(CLOUD_RUN_LIMITS.storyItems),
   /** The run is `queued` until these items are done; none: it waits for nothing. */
   waitsFor: z.array(z.string().max(20)).max(1000),
+  /** The run is `queued` until this limit of the organisation leaves room for it; null: it does not wait for that. */
+  heldBy: z.enum(CLOUD_RUN_HELD_BY).nullable(),
   projectId: Id,
   workspaceId: Id,
   /** Null once the workspace was deleted. */

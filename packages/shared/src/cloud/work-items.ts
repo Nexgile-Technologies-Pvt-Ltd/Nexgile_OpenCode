@@ -74,8 +74,11 @@ export interface CloudWorkItemDetail extends Omit<CloudWorkItemSummary, 'spec' |
   spec: { slug: string; title: string; repository: string | null } | null
   /** Its story, with all the story's tasks in their order (the item among them). */
   story?: { id: string; title: string; tasks: CloudStoryTask[] }
-  /** An agent in the cloud works on it, or waits for the items `waitsFor`. */
-  cloudRun?: { status: 'queued' | 'starting' | 'running' | 'needs_you'; requestedBy: string | null; createdAt: string; waitsFor: string[] }
+  /**
+   * An agent in the cloud works on it, or waits: for the items `waitsFor`, or until a limit of the organisation leaves room
+   * (`heldBy`: its runs at once, or the budget of the day).
+   */
+  cloudRun?: { status: 'queued' | 'starting' | 'running' | 'needs_you'; requestedBy: string | null; createdAt: string; waitsFor: string[]; heldBy?: 'active_runs' | 'daily_budget' }
   /** The web pages where the person hands the item, or its whole story, to an agent in the cloud; absent when they cannot. */
   startInCloud?: { item: string; story: string | null }
   repositories: Array<{ fullName: string; defaultBranch: string | null }>

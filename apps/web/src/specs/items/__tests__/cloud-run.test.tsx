@@ -7,7 +7,7 @@
  * lists earlier runs.
  */
 import { describe, expect, test } from 'bun:test'
-import { CLOUD_RUN_ACTIVE_LIMIT_KEY, CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, type CloudRun, type CloudRunOptions, type WorkItemAssumption, type WorkItemOddity } from '@nexgile/platform-client'
+import { CLOUD_RUN_WAITING_LIMIT_KEY, type CloudRun, type CloudRunOptions, type WorkItemAssumption, type WorkItemOddity } from '@nexgile/platform-client'
 import { ALLOWED, en, render, textOf } from '../../__tests__/fixtures'
 import { afterCreatePath, newWorkspaceRequest, requestedRepository } from '../../../cloud/agents/new-workspace'
 import { returnToFromQuery } from '../../../shell/return-to'
@@ -27,6 +27,7 @@ import {
   runEndKey,
   runInCloudHref,
   runInCloudRequest,
+  runStatusKey,
   usd,
   workspaceAfterRepository,
   workspacesFor,
@@ -68,7 +69,7 @@ function run(overrides: Partial<CloudRun> = {}): CloudRun {
     id: RUN_ID,
     workItemId: '00000000-0000-4000-8000-00000000dd01',
     itemKey: 'NEX-3',
-    taskTitle: null, story: null, itemKeys: ['NEX-12'], waitsFor: [],
+    taskTitle: null, story: null, itemKeys: ['NEX-12'], waitsFor: [], heldBy: null,
     projectId: '00000000-0000-4000-8000-000000000501',
     workspaceId: WS_A,
     workspaceName: 'Alpha box',
@@ -329,8 +330,7 @@ describe('the dialog', () => {
     expect(createProblem({ status: 409, code: 'item_closed' }).key).toBe('specs.cloudRun.errors.itemClosed')
     expect(createProblem({ status: 422, code: 'budget_invalid', details: { max: 50 } })).toEqual({ key: 'specs.cloudRun.errors.budgetInvalid', values: { max: 50 } })
     expect(createProblem({ status: 403, code: 'feature_disabled' }).key).toBe('specs.cloudRun.errors.featureDisabled')
-    expect(createProblem({ status: 402, code: 'quota_exceeded', details: { limitKey: CLOUD_RUN_DAILY_BUDGET_LIMIT_KEY, limit: 200, used: 198 } })).toEqual({ key: 'specs.cloudRun.errors.dailyBudget', values: { limit: 200 } })
-    expect(createProblem({ status: 402, code: 'quota_exceeded', details: { limitKey: CLOUD_RUN_ACTIVE_LIMIT_KEY, limit: 20 } })).toEqual({ key: 'specs.cloudRun.errors.activeRuns', values: { limit: 20 } })
+    expect(createProblem({ status: 402, code: 'quota_exceeded', details: { limitKey: CLOUD_RUN_WAITING_LIMIT_KEY, limit: 500, used: 500 } })).toEqual({ key: 'specs.cloudRun.errors.waitingRuns', values: { limit: 500 } })
     expect(createProblem({ status: 402, code: 'quota_exceeded' }).key).toBe('specs.cloudRun.errors.quotaExceeded')
     expect(createProblem({ status: 429, code: 'rate_limited' }).key).toBe('specs.cloudRun.errors.rateLimited')
     expect(createProblem({ status: 429 }).key).toBe('specs.cloudRun.errors.rateLimited')
@@ -344,7 +344,7 @@ describe('the dialog', () => {
     expect(createProblem({ status: 400, code: 'validation_failed', details: [{ path: 'body.baseBranch', message: 'is not a branch name Git accepts' }] }).key).toBe('specs.cloudRun.errors.branchInvalid')
     // a signed-out answer is the session's: nothing is shown
     expect(createProblem({ status: 401, code: 'unauthenticated' }).silent).toBe(true)
-    for (const key of ['runActive', 'assignedToOther', 'assignedToSomeone', 'waitsForOpen', 'itemClosed', 'budgetInvalid', 'featureDisabled', 'dailyBudget', 'activeRuns', 'quotaExceeded', 'rateLimited', 'workspaceForbidden', 'workspaceNotFound', 'repositoryNotInWorkspace', 'branchInvalid']) {
+    for (const key of ['runActive', 'assignedToOther', 'assignedToSomeone', 'waitsForOpen', 'itemClosed', 'budgetInvalid', 'featureDisabled', 'waitingRuns', 'quotaExceeded', 'rateLimited', 'workspaceForbidden', 'workspaceNotFound', 'repositoryNotInWorkspace', 'branchInvalid']) {
       expect(en(`specs.cloudRun.errors.${key}`)).not.toBe(`specs.cloudRun.errors.${key}`)
     }
   })
@@ -373,6 +373,17 @@ describe('the run panel', () => {
     expect(panel([run()])).not.toContain('data-run-waits')
     // a run that ended while its thread waited says how it ended
     expect(panel([run({ status: 'stopped', threadState: 'queued', errorCode: 'stopped_by_person' })])).toMatch(/data-run-status-text="">Stopped<\/span>/)
+  })
+
+  test('a run for which a limit of the organisation leaves no room says that it waits, for what, and can be stopped', () => {
+    const runs = panel([run({ status: 'queued', threadState: null, heldBy: 'active_runs' })])
+    expect(runs).toMatch(/data-run-status-text="">Waits for its turn<\/span>/)
+    expect(textOf(runs)).toContain('This one starts by itself when another one ends.')
+    expect(runs).toContain('data-run-stop')
+    expect(textOf(panel([run({ status: 'queued', threadState: null, heldBy: 'daily_budget' })]))).toContain("The next day's budget begins at midnight UTC.")
+    // one that waits for other work says that first
+    expect(runStatusKey(run({ status: 'queued', threadState: null, waitsFor: ['NEX-11'], heldBy: null }))).toBe('specs.cloudRun.status.waiting')
+    expect(panel([run({ status: 'running' })])).not.toContain('data-run-held')
   })
 
   test('a run of a whole story says which one, leads to its tasks, and says what it waits for', () => {

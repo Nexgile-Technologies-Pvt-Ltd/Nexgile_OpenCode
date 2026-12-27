@@ -9,9 +9,13 @@
  * - `lookAgain` reads what a queued run waits for now. When nothing is left the run gets its dispatch and watchdog jobs, so the
  *   next story starts from a branch that has the merged work of the one before. It ends the run when somebody finished the
  *   story meanwhile (`nothing_left`) and after `WAITING_MAX_MS` (`waited_too_long`).
+ * - A run for which a limit of the organisation leaves no room (limits.ts: the runs at once, the day's budget) is `queued` with
+ *   the limit in `held_by`, whether it is a story or a single item. `lookAgain` starts it when there is room. `startHeld` looks at
+ *   all of them, oldest first: the job `handoff.room`, when a run ended or began to wait for a person, or when a limit was
+ *   changed. A run whose budget does not fit into what is left of the day lets a smaller one pass.
  * - Who looks: the activity subscriber `handoff.waiting` when an item is finished, canceled or deleted, and the job
  *   `handoff.waiting` every ten minutes for what is no change of an item (a dependency that was taken away, a request to another
- *   project).
+ *   project, a new day's budget).
  * - `storyBriefOf` is what the brief says of the story (brief.ts).
  */
 import type { OrgTx } from '@nexgile/db'
@@ -24,14 +28,15 @@ import type { StoryBrief } from '../specs/work-items/brief.ts'
 import { criteriaText, itemJson, itemViews, readItemsByIds, type SpecInfo, type WorkItemRow } from '../specs/work-items/records.ts'
 import { readWorkPlan } from '../specs/work-items/plan.ts'
 import { textArray, uuidArray } from '../specs/work-items/rules.ts'
-import { configuredHandoffEnv, createCloudRun, enqueueRunJobs, enqueueWaitingCheck, finishRun, handoffEnv, observeFinished, openWaitsOf, type CreateCloudRunInput, type HandoffEnv } from './service.ts'
-import { isUuid, itemIdsOf, itemKeyOf, readRun, waitingRuns, type RunRow } from './store.ts'
+import { budgetBounds, configuredHandoffEnv, createCloudRun, enqueueRunJobs, enqueueWaitingCheck, finishRun, handoffEnv, observeFinished, openWaitsOf, type CreateCloudRunInput, type HandoffEnv } from './service.ts'
+import { lockOrgHandoff, noRoomFor } from './limits.ts'
+import { heldRuns, isUuid, itemIdsOf, itemKeyOf, readRun, waitingRuns, type RunRow } from './store.ts'
 import { mostRecentlyUsed, projectRepositories, runnableWorkspaces, usualRepository } from './workspaces.ts'
 
 /** A run that waited this long for other work ends: nobody expects it any more. */
 export const WAITING_MAX_MS = 30 * 86_400_000
 
-export interface CreateStoryRunsInput extends Omit<CreateCloudRunInput, 'key' | 'story' | 'wait' | 'force' | 'source' | 'automationRunId' | 'enabledSourceSlugs'> {
+export interface CreateStoryRunsInput extends Omit<CreateCloudRunInput, 'key' | 'story' | 'wait' | 'requestId' | 'rateChecked' | 'force' | 'source' | 'automationRunId' | 'enabledSourceSlugs'> {
   specId: string
   /** The requirements, in the order they should start in. */
   stories: readonly string[]
@@ -59,8 +64,9 @@ export async function createStoryRuns(env: HandoffEnv, tx: OrgTx, input: CreateS
   const ids = wanted.flatMap((story) => [story.first.id, ...story.others.map((item) => item.id)])
   await tx.named('handoff.stories.lock_items')`select id from work_items where org_id = ${tx.orgId} and id = any(${uuidArray(ids)}::uuid[]) order by id for update`
   const runs: RunRow[] = []
+  const requestId = Bun.randomUUIDv7()
   for (const story of wanted) {
-    runs.push(await createCloudRun(env, tx, { ...common, source: 'person', key: story.first.key, story: { id: story.id, title: story.title, itemIds: story.others.map((item) => item.id) }, wait: true }))
+    runs.push(await createCloudRun(env, tx, { ...common, requestId, rateChecked: runs.length > 0, source: 'person', key: story.first.key, story: { id: story.id, title: story.title, itemIds: story.others.map((item) => item.id) }, wait: true }))
   }
   return runs
 }
@@ -78,8 +84,7 @@ export async function storyRunOptions(tx: OrgTx, env: Pick<HandoffEnv, 'config'>
     defaultWorkspaceId: mostRecentlyUsed(usable)?.id ?? null,
     repositories: repos.map((r) => ({ id: r.id, fullName: r.fullName, defaultBranch: r.defaultBranch })),
     defaultRepositoryId: await usualRepository(tx, { id: specId, projectId: spec.projectId, specId }, repositoryIds),
-    defaultBudgetUsd: env.config.defaultBudgetUsd,
-    maxBudgetUsd: env.config.maxBudgetUsd,
+    ...budgetBounds(env.config),
   }
 }
 
@@ -97,22 +102,27 @@ export async function storyBriefOf(tx: OrgTx, spec: SpecInfo | null, story: { id
   return { id: story.id, title: story.title, criteria: [...criteria.values()], tasks, others: left.filter((row) => row.id !== item.id && row.status !== 'done').map(itemJson) }
 }
 
-/** See the file comment. The run it ended or started, or null when it still waits (or did not wait). */
+const waits = (run: RunRow): boolean => run.status === 'queued' && (run.waitsFor.length > 0 || run.heldBy !== null)
+
+/** See the file comment. The run as it is now when it waited, and whether this ended it; null: it did not wait. */
 export async function lookAgain(env: HandoffEnv, tx: OrgTx, runId: string): Promise<{ run: RunRow; ended: boolean } | null> {
   const run = await readRun(tx, runId, { lock: true })
-  if (!run || run.status !== 'queued' || run.waitsFor.length === 0) return null
+  if (!run || !waits(run)) return null
   const nowMs = env.now()
   const items = (await readItemsByIds(tx, itemIdsOf(run))).filter((row) => row.status !== 'done' && row.status !== 'canceled')
   if (items.length === 0) return { run: await finishRun(env, tx, run, { status: 'stopped', errorCode: 'nothing_left' }), ended: true }
   if (nowMs - run.createdAt.getTime() >= WAITING_MAX_MS) return { run: await finishRun(env, tx, run, { status: 'stopped', errorCode: 'waited_too_long' }), ended: true }
   const open = (await openWaitsOf(tx, items)).filter((key) => !run.forcedWaits.includes(key)).slice(0, 1000)
   const at = new Date(nowMs)
+  if (open.length === 0) await lockOrgHandoff(tx)
+  const heldBy = open.length > 0 ? null : ((await noRoomFor(env.config, tx, run.budgetUsd, nowMs))?.heldBy ?? null)
+  const starts = open.length === 0 && heldBy === null
   await tx.named('handoff.runs.waits_for')`
-    update work_item_runs set waits_for = ${textArray(open)}::text[], released_at = ${open.length === 0 ? at : null}, updated_at = ${at} where id = ${run.id} and org_id = ${tx.orgId}`
-  if (open.length > 0) return null
+    update work_item_runs set waits_for = ${textArray(open)}::text[], held_by = ${heldBy}, released_at = ${starts ? at : null}, updated_at = ${at} where id = ${run.id} and org_id = ${tx.orgId}`
+  if (!starts) return { run: { ...run, waitsFor: open, heldBy }, ended: false }
   await enqueueRunJobs(env, tx, run.id, nowMs)
   env.logger.info('Cloud run: what it waited for is done', { event: 'handoff.run_released', run_id: run.id, org_id: run.orgId, item: itemKeyOf(run), waited_ms: nowMs - run.createdAt.getTime() })
-  return { run: { ...run, waitsFor: [], releasedAt: at }, ended: false }
+  return { run: { ...run, waitsFor: [], heldBy: null, releasedAt: at }, ended: false }
 }
 
 /** The job `handoff.waiting`: one look, and the next one in ten minutes while the run waits. */
@@ -125,13 +135,30 @@ export async function waitingJob(payload: Record<string, unknown>, ctx: JobConte
     ctx.orgId,
     async (tx) => {
       const looked = await lookAgain(env, tx, runId)
-      const run = looked ? null : await readRun(tx, runId)
-      if (run && run.status === 'queued' && run.waitsFor.length > 0) await enqueueWaitingCheck(tx, runId, n + 1, env.now())
+      if (looked && waits(looked.run)) await enqueueWaitingCheck(tx, runId, n + 1, env.now())
       return looked
     },
     { name: 'handoff.waiting' },
   )
   if (out?.ended) observeFinished(env, out.run)
+}
+
+/** The most held runs that one look goes through; the ones behind them have their own look every ten minutes. */
+const HELD_AT_ONCE = 200
+
+/** Starts the runs of an organisation that a limit held, oldest first, as far as there is room. Each has its own transaction. */
+export async function startHeld(env: HandoffEnv, orgId: string): Promise<void> {
+  const ids = await env.db.withOrg(orgId, (tx) => heldRuns(tx, HELD_AT_ONCE), { name: 'handoff.held_runs' })
+  for (const id of ids) {
+    const out = await env.db.withOrg(orgId, (tx) => lookAgain(env, tx, id), { name: 'handoff.room' })
+    if (out?.ended) observeFinished(env, out.run)
+    if (out?.run.heldBy === 'active_runs') return
+  }
+}
+
+/** The job `handoff.room`. */
+export async function roomJob(_payload: Record<string, unknown>, ctx: JobContext): Promise<void> {
+  if (ctx.orgId) await startHeld(handoffEnv(), ctx.orgId)
 }
 
 /** Looks at the waiting runs of a project as soon as one of its items is finished, canceled or deleted (main.ts, once per process). */

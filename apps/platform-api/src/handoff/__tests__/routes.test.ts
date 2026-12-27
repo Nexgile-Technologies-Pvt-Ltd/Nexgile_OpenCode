@@ -21,6 +21,7 @@ const run = (o: Partial<RunRow> = {}): RunRow => ({
   storyId: null,
   storyTitle: null,
   waitsFor: [],
+  heldBy: null,
   releasedAt: null,
   taskTitle: null,
   enabledSourceSlugs: null,

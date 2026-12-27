@@ -40,7 +40,7 @@ import { registerRunnerEventSink } from '../modules/runners/event-sinks.ts'
 import { readItem } from '../specs/work-items/records.ts'
 import { uuidArray } from '../specs/work-items/rules.ts'
 import { addComment, addLink, updateWorkItem } from '../specs/work-items/service.ts'
-import { configuredHandoffEnv, finishRun, IN_TX, observeFinished, RESYNC_EVERY_MS, RESYNC_JOB, runActor, runText, type FinishInput, type HandoffEnv } from './service.ts'
+import { configuredHandoffEnv, finishRun, IN_TX, observeFinished, RESYNC_EVERY_MS, RESYNC_JOB, roomFreed, runActor, runText, type FinishInput, type HandoffEnv } from './service.ts'
 import { activeRunOfItem, isFinal, isUuid, itemIdsOf, itemKeyOf, readRun, type RunRow } from './store.ts'
 
 /** A thread's change as the event (or a re-read) gives it. */
@@ -303,6 +303,8 @@ export async function applyThreadChange(env: HandoffEnv, tx: OrgTx, workspaceId:
     await tx.named('handoff.runs.pr_after_finish')`update work_item_runs set error_message = null where id = ${run.id} and org_id = ${tx.orgId}`
   }
   let current = (await readRun(tx, run.id)) as RunRow
+  // a thread that waits for a person takes no place
+  if (current.status === 'needs_you' && run.status !== 'needs_you') await roomFreed(tx, `${run.id}:${at.getTime()}`)
   let ended: RunRow | null = null
   if (end) {
     ended = await finishRun(env, tx, current, { ...end, errorMessage: runText(end.errorMessage) })

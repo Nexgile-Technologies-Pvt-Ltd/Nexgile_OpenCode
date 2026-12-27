@@ -2192,9 +2192,10 @@ SPC-01, and co-editing (SPC-02: the collaboration socket, which opens with a sin
 | MCP requests of one app (or one Ask the agent answer) running at once on a platform-api instance; the others wait their turn | OAuth grant, personal API token or answer | 4 (`MCP_CONCURRENT_REQUESTS_PER_GRANT`) | at once | a request that waits 30 s, or finds 256 waiting, answers 429 `rate_limited` with `Retry-After` | HND-01 |
 | A cloud run's budget when the request names none | run | 5.00 USD (`HND_CLOUD_RUN_DEFAULT_BUDGET_USD`) | — | the runner stops the thread at it: the run ends `stopped` / `budget_reached` | HND-02 |
 | A cloud run's budget | run | 50.00 USD (`HND_CLOUD_RUN_MAX_BUDGET_USD`) | — | 422 `budget_invalid` (`details.max`) | HND-02 |
-| Cloud runs a person starts | person | 20 (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`) | 1 h | 429 `rate_limited` with `Retry-After` | HND-02 |
-| Cloud runs not final | organisation | 20 (`HND_CLOUD_RUNS_ACTIVE_PER_ORG`) | at once | 402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.active_runs`) | HND-02 |
-| Cost of cloud runs (spent by runs that finished today, plus the budget of each run not final) | organisation | 200.00 USD (`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD`) | 1 day (UTC) | 402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.daily_budget`) | HND-02 |
+| Times a person asks for cloud runs (stories handed over at once are one) | person | 20 (`HND_CLOUD_RUNS_PER_PERSON_PER_HOUR`) | 1 h | 429 `rate_limited` with `Retry-After` | HND-02 |
+| Cloud runs at work | organisation | 20 (`HND_CLOUD_RUNS_ACTIVE_PER_ORG`) | at once | a person's next run waits for its turn; an automation's: 402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.active_runs`) | HND-02 |
+| Cost of cloud runs (spent by runs that finished today, plus the budget of each run that started and is not final) | organisation | 200.00 USD (`HND_CLOUD_RUN_ORG_DAILY_BUDGET_USD`) | 1 day (UTC) | a person's next run waits for its turn; an automation's: 402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.daily_budget`) | HND-02 |
+| Cloud runs that wait (for other work, or for their turn) | organisation | 500 | at once | 402 `quota_exceeded` (`details.limitKey`: `handoff.cloud_run.waiting_runs`) | HND-02 |
 | Cloud runs not final | work item | 1 | at once | 409 `run_active`, naming who started it | HND-02 |
 | One knowledge file | file | 50 MiB (`KNOWLEDGE_FILE_MAX_BYTES`) | — | 413 `payload_too_large` | SAG-02 |
 | One PDF or Word file (`.docx`) | file | 200 MiB (`KNOWLEDGE_LARGE_FILE_MAX_BYTES`) | — | 413 `payload_too_large` | DRD-12 |
