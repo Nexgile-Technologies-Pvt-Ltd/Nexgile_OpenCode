@@ -12788,6 +12788,8 @@
   "specs.contents.setUp.interfacesFor": "What the product exchanges with other systems, in which format, and what happens when one does not answer.",
   "specs.contents.setUp.introduction": "Introduction and scope",
   "specs.contents.setUp.introductionFor": "What the product is for, who uses it, what is part of it and what is not, and what its words mean.",
+  "specs.contents.setUp.leftOut_one": "{{count}} line does not fit: at most {{max}} folders are made in one step. Create these, then set up folders again for the rest.",
+  "specs.contents.setUp.leftOut_other": "{{count}} lines do not fit: at most {{max}} folders are made in one step. Create these, then set up folders again for the rest.",
   "specs.contents.setUp.madeCount_one": "{{count}} new folder",
   "specs.contents.setUp.madeCount_other": "{{count}} new folders",
   "specs.contents.setUp.more_one": "and {{count}} more",

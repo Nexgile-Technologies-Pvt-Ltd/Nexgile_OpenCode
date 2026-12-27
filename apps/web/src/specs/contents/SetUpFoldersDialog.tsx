@@ -6,13 +6,13 @@
 import { useId, useMemo, useRef, useState, type ComponentType, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Bot, FilePlus2, FileText, Folder, FolderPlus } from 'lucide-react'
-import type { SpecFolder } from '@nexgile/platform-client'
+import { SPEC_CONTENTS_LIMITS, type SpecFolder } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog, type SettingsDialogProps } from '../../settings/components/SettingsDialog'
 import { SpecsProblemNotice } from '../components/parts'
 import { SPECS_AREA, SPECS_LABEL } from '../components/specs-styles'
 import type { PartItem } from './model'
-import { arrangeBodies, linesOf, NAMED_STRUCTURES, planStructure, STRUCTURES, thereAlready, withoutFolders, type StructureId, type StructureInput } from './structures'
+import { arrangeBodies, linesLeftOut, linesOf, NAMED_STRUCTURES, planStructure, STRUCTURES, thereAlready, withoutFolders, type StructureId, type StructureInput } from './structures'
 import type { ContentsActions } from './useContents'
 import { useSending } from './useSending'
 
@@ -82,6 +82,7 @@ export function SetUpFoldersDialog({ folders, items, features, repositories, may
   const stay = loose.filter((i) => !placedIds.has(i.id)).length
   const nothing = made === 0 && placed === 0 && started === 0
   const names = WORDS[structure].names
+  const leftOut = names ? linesLeftOut(namesOf(structure), full).length : 0
 
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -222,6 +223,7 @@ export function SetUpFoldersDialog({ folders, items, features, repositories, may
                 ? t('specs.contents.setUp.nothing')
                 : [t('specs.contents.setUp.madeCount', { count: made }), ...(placed > 0 ? [t('specs.contents.setUp.placedCount', { count: placed })] : []), ...(started > 0 ? [t('specs.contents.setUp.startedCount', { count: started })] : []), ...(stay > 0 ? [t('specs.contents.setUp.stayCount', { count: stay })] : [])].join(' · ')}
             </p>
+            {leftOut > 0 && <p role="status" className="text-label-sm text-foreground" data-set-up-left-out={leftOut}>{t('specs.contents.setUp.leftOut', { count: leftOut, max: SPEC_CONTENTS_LIMITS.arrangeFolders })}</p>}
           </section>
           <SpecsProblemNotice problem={problem} />
         </div>

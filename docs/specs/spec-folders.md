@@ -64,6 +64,7 @@ and what goes into each folder, take out what you do not want, and press **Creat
 - **Start a spec in each new folder that would be empty** makes the first specs too, at most 50, each under the name of its folder.
 - A folder that is there already under its name is used. What is in a folder moves only if you ask for that; what no folder is made for stays
   where it is, and the dialog says how much that is.
+- One step makes 100 folders at most. When more lines were typed, the dialog says how many do not fit; set up folders again for the rest.
 - **Ask the agent for a proposal** opens the chat instead: the agent reads the specs and proposes folders that follow what they say.
 
 In the menu of a spec, **Divide with the agent** asks for smaller specs in place of a large one. In the menu of a folder, **Look through with the agent**

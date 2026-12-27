@@ -6,7 +6,7 @@ import type { SpecFolder } from '@nexgile/platform-client'
 import { ArrangeContentsBody } from '@nexgile/platform-client'
 import { en } from '../../__tests__/fixtures'
 import type { PartItem } from '../model'
-import { arrangeBodies, linesOf, planStructure, STRUCTURES, thereAlready, withoutFolders, type PlannedFolder, type StructureInput } from '../structures'
+import { arrangeBodies, linesLeftOut, linesOf, planStructure, STRUCTURES, thereAlready, withoutFolders, type PlannedFolder, type StructureInput } from '../structures'
 
 const id = (n: number) => `01a2273d-97a2-7000-9e62-${String(n).padStart(12, '0')}`
 const spec = (n: number, title: string, over: { folderId?: string | null; repositoryId?: string | null } = {}): PartItem =>
@@ -35,6 +35,17 @@ describe('a product that begins', () => {
 
   test('a part named like one of the folders is that folder, and not a second one', () => {
     expect(shape(plan({ names: 'operation\nCheckout' })).filter((x) => x.toLowerCase().startsWith('operation'))).toEqual(['operation'])
+  })
+
+  test('typed lines past what one step makes are named, so that nobody believes they were made', () => {
+    const typed = Array.from({ length: 120 }, (_, i) => `Part ${i}`).join('\n')
+    const p = plan({ names: typed })
+    expect(p.length).toBe(100)
+    const left = linesLeftOut(typed, p)
+    expect(left.length + p.filter((f) => f.name.startsWith('Part ')).length).toBe(120)
+    expect(left.at(-1)).toBe('Part 119')
+    // a line under the name of a folder of the structure is that folder, in any case
+    expect(linesLeftOut('foundations\nSearch\nsearch', plan({ names: 'foundations\nSearch' }))).toEqual([])
   })
 
   test('as a requirements document: the parts under Functions, each document where such a document has it', () => {

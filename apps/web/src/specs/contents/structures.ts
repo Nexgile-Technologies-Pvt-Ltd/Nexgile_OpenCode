@@ -47,6 +47,9 @@ export function linesOf(text: string): string[] {
   return out
 }
 
+/** The typed lines that no folder of the plan was made for, because one request makes `arrangeFolders` at most. */
+export const linesLeftOut = (text: string, plan: readonly Pick<PlannedFolder, 'name'>[]): string[] => linesOf(text).filter((line) => !plan.some((f) => sameFolderName(f.name, line)))
+
 interface Node {
   name: string
   description?: string | null
