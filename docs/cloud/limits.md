@@ -1159,8 +1159,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.suggestions.reject` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/reject) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.withdraw` (POST /api/v1/orgs/:orgId/suggestions/:suggestionId/withdraw) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
 | `specs.suggestions.write` (POST /api/v1/orgs/:orgId/documents/:documentId/suggestions/written) | person | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-04 |
+| `specs.systems.callback` (GET /api/v1/oauth/system-callback) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC |
+| `specs.systems.callback` (GET /api/v1/oauth/system-callback) | IP address | 60 | 1 min | 429 `rate_limited` with `Retry-After` | SRC |
 | `specs.systems.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/connected-systems) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SRC |
 | `specs.systems.set` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/connected-systems/:connectionId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SRC |
+| `specs.systems.signIn` (POST /api/v1/orgs/:orgId/connected-systems/:connectionId/sign-in) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC |
+| `specs.systems.signOut` (DELETE /api/v1/orgs/:orgId/connected-systems/:connectionId/sign-in) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | SRC |
 | `specs.templates.get` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/templates) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |
 | `specs.templates.put` (PUT /api/v1/orgs/:orgId/spec-projects/:projectId/templates/:type) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | DOC-5 |

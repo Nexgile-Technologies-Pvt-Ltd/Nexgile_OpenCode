@@ -74,7 +74,7 @@ function useConnectionForm(initial: ConnectionForm, check: (form: ConnectionForm
     initial,
     check,
     send,
-    labels: form => ({ ...FIELD_LABELS, places: FAMILY_KEYS[familyOf(form.kind)].places }),
+    labels: form => ({ ...FIELD_LABELS, ...(form.kind === 'mcp' ? { clientId: 'web.settings.connections.mcp.clientId', secret: 'web.settings.connections.mcp.clientSecret' } : {}), places: FAMILY_KEYS[familyOf(form.kind)].places }),
     describe(error, form) {
       const found = connectionProblem(error, form)
       report(error, found)
@@ -157,13 +157,13 @@ export function ConnectDialog({ taken, relays, kind, onConnected, onClose }: { t
       ) : (
         <>
           {state.summary}
-          <KindChoice kind={state.form.kind} chats={chats} systems={systems} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '' })} />
+          <KindChoice kind={state.form.kind} chats={chats} systems={systems} busy={state.busy} relays={relays} onPick={kind => state.change({ ...withoutCredential(state.form), kind, proof: emptyForm(kind).proof, places: '', ...([kind, state.form.kind].includes('mcp') ? { clientId: '' } : {}) })} />
           <RightsExplained key={state.form.kind} kind={state.form.kind} origin={window.location.origin} />
           {state.form.kind === 'slack' && <SlackAppText origin={window.location.origin} />}
           {state.form.kind === 'teams' && <TeamsAppParts origin={window.location.origin} clientId={state.form.clientId} />}
           <NameField {...state.fields} />
           <AddressFields {...state.fields} />
-          <CredentialFields {...state.fields} />
+          <CredentialFields {...state.fields} origin={window.location.origin} />
           <PlacesField {...state.fields} />
           <ProblemNotice problem={state.problem} />
         </>
@@ -231,7 +231,7 @@ export function CredentialDialog({ connection, onSaved, onClose }: { connection:
       wide
       scrollBody
       title={state.excess ? t('web.settings.connections.excess.title') : t('web.settings.connections.credentialTitle', { name: connection.name })}
-      description={state.excess ? undefined : <p>{t('web.settings.connections.credentialHelp')}</p>}
+      description={state.excess ? undefined : <p>{t(connection.signIn ? 'web.settings.connections.mcp.credentialHelp' : 'web.settings.connections.credentialHelp')}</p>}
       busy={state.busy}
       onClose={close}
       onSubmit={() => void state.submit(state.excess !== null)}
@@ -244,7 +244,7 @@ export function CredentialDialog({ connection, onSaved, onClose }: { connection:
           {state.summary}
           <p className="text-label-sm text-secondary"><KindAndAddress connection={connection} /></p>
           {connection.kind === 'sharepoint' && <ClientIdField {...state.fields} />}
-          <CredentialFields {...state.fields} keeps={connection.credential} />
+          <CredentialFields {...state.fields} keeps={connection.credential} origin={window.location.origin} />
           <ProblemNotice problem={state.problem} />
         </>
       )}

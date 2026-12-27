@@ -88,7 +88,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const hasCode = already.includes('code')
   const hasDocuments = already.includes('documents')
   const mayConnectSystems = useCanConnectSystems(org)
-  const systems = useProjectSystems(client, org.orgId, hasDocuments && project ? project.id : null).found
+  const { found: systems, load: readSystems } = useProjectSystems(client, org.orgId, hasDocuments && project ? project.id : null)
   const systemsOn = systems?.enabled ? systems.systems.filter(one => one.on) : []
 
   /** The project it is for, by its id or its name; null once the missing name is asked for. */
@@ -202,6 +202,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
               places={places.filter(one => one.projectId === project?.id)} onPlace={connectionId => void place(connectionId)}
               mayConnectSystems={mayConnectSystems} systemsOn={systemsOn} asked={asked}
               onAsk={(connectionId, isAsked) => setAsked(before => (isAsked ? [...before, connectionId] : before.filter(one => one !== connectionId)))}
+              projectId={project?.id ?? null} onSignedIn={readSystems}
             />
           )}
           <div className="grid gap-4 sm:grid-cols-2">

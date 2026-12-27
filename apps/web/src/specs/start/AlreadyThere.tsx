@@ -3,7 +3,7 @@
  * the one question that belongs to it. Everybody may give files; a repository and a place of a document system are for those
  * who may connect one, and the others read who that is.
  */
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, FileText, FolderSync, GitBranch, Lightbulb, Plug } from 'lucide-react'
 import type { ConnectedSystem, KnowledgeConnection, SpecProjectListItem, SpecProjectRepository } from '@nexgile/platform-client'
@@ -17,6 +17,8 @@ import { nameProps } from '../../shell/display'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { useKnownSession } from '../../shell/session'
 import { ShellLink } from '../../shell/ShellLink'
+import { SystemSignInButton, SystemSignInNotes } from '../../system-sign-in/SystemSignInParts'
+import { useSystemSignIn } from '../../system-sign-in/use-system-sign-in'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { choosable } from '../knowledge/choose-model'
 import { connectSystemPath } from '../knowledge/ConnectedSystems'
@@ -104,7 +106,7 @@ export function CodeThere({ client, project, value, disabled, onChange }: {
   )
 }
 
-export function DocumentsThere({ client, files, disabled, isInProject, hasPlaces, mayConnect, places, onPlace, mayConnectSystems, systemsOn, asked, onAsk }: {
+export function DocumentsThere({ client, files, disabled, isInProject, hasPlaces, mayConnect, places, onPlace, mayConnectSystems, systemsOn, asked, onAsk, projectId, onSignedIn }: {
   client: SpecsClient
   files: ChatFiles
   disabled: boolean
@@ -119,26 +121,38 @@ export function DocumentsThere({ client, files, disabled, isInProject, hasPlaces
   /** May say which other systems the agent asks (`useCanConnectSystems`). */
   mayConnectSystems: boolean
   /** The agent of the project asks them already. */
-  systemsOn: ReadonlyArray<Pick<ConnectedSystem, 'id' | 'name'>>
+  systemsOn: ReadonlyArray<Pick<ConnectedSystem, 'id' | 'name' | 'signIn'>>
   /** Chosen here just now, by the ids of their connections: they are switched on when the spec begins. */
   asked: readonly string[]
   onAsk(connectionId: string, isAsked: boolean): void
+  /** The project the spec goes into; null while it is a new one. */
+  projectId: string | null
+  /** The person signed in at a system of the project, so those of the project are read again. */
+  onSignedIn(): Promise<void>
 }) {
   const { t, i18n } = useTranslation()
   const { orgId, slug } = useCurrentOrg()
   const id = useId()
   const [connections, setConnections] = useState<readonly KnowledgeConnection[] | null>(null)
-  useEffect(() => {
+  const latest = useRef(0)
+  const read = useCallback(async () => {
     if (!mayConnect && !mayConnectSystems) return
-    let isLeft = false
-    client.call('specs.knowledgeConnections.list', { params: { orgId } }).then(
-      (answer) => { if (!isLeft) setConnections(answer.connections.filter(one => one.state !== 'paused')) },
-      () => { if (!isLeft) setConnections(null) },
-    )
-    return () => { isLeft = true }
+    const mine = ++latest.current
+    const found = await client.call('specs.knowledgeConnections.list', { params: { orgId } }).catch(() => null)
+    if (mine === latest.current) setConnections(found && found.connections.filter(one => one.state !== 'paused'))
   }, [client, orgId, mayConnect, mayConnectSystems])
+  useEffect(() => {
+    void read()
+    return () => void latest.current++
+  }, [read])
+  const signing = useSystemSignIn({ client, orgId, onChanged: async () => void (await Promise.all([read(), onSignedIn()])) })
   const copied = choosable(connections ?? [], i18n.language || 'en')
-  const systems = (connections ?? []).filter(one => one.kind === 'mcp' && one.state !== 'expired' && one.tools?.some(tool => tool.on) && !systemsOn.some(on => on.id === one.id))
+  const systems = (connections ?? []).filter(one => one.kind === 'mcp' && one.state !== 'expired' && (one.signIn || one.tools?.some(tool => tool.on)) && !systemsOn.some(on => on.id === one.id))
+  /** Where the person signs in first, so that the agent can look there for them: of the project's, and of those chosen just now. */
+  const signIns = [
+    ...systemsOn.map(one => ({ id: one.id, name: one.name, mine: one.signIn, projectId })),
+    ...systems.filter(one => asked.includes(one.id)).map(one => ({ id: one.id, name: one.name, mine: one.signIn?.mine ?? null, projectId: null })),
+  ]
   return (
     <fieldset className="spec-there" disabled={disabled} data-spec-documents="">
       <div className="spec-row">
@@ -179,6 +193,21 @@ export function DocumentsThere({ client, files, disabled, isInProject, hasPlaces
         </div>
       )}
       {systemsOn.length > 0 && <p className="chat-note" data-spec-systems-on="">{t('specs.start.systems.on', { names: formatList(systemsOn.map(one => one.name)) })}</p>}
+      {signIns.map(({ id: system, name, mine, projectId: of }) => {
+        const said = signing.of(system)
+        const signIn = () => signing.signIn(system, of)
+        return mine !== null && (mine !== 'done' || said) && (
+          <div key={system} className="spec-sign-in" data-spec-system-sign-in={mine}>
+            {mine !== 'done' && (
+              <div className="spec-row">
+                <p className="chat-note">{t(mine === 'ended' ? 'specs.start.systems.signInAgain' : 'specs.start.systems.signIn', { name })}</p>
+                <SystemSignInButton mine={mine} name={name} said={said} onSignIn={signIn} onSignOut={() => signing.signOut(system)} />
+              </div>
+            )}
+            <SystemSignInNotes said={said} onStartOver={signIn} />
+          </div>
+        )
+      })}
       {places.length > 0 && (
         <ul className="spec-copying" aria-label={t('specs.start.documents.copying')}>
           {places.map(one => <li key={one.id}><FolderSync aria-hidden="true" className="size-4" /><span {...nameProps(one.name, 60)} /><small>{t('specs.start.documents.isCopied')}</small></li>)}

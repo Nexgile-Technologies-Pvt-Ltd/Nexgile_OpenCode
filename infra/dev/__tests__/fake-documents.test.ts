@@ -6,10 +6,10 @@
  * Notion, Slack and Microsoft Teams (`apps/platform-api/src/knowledge/`).
  */
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test'
-import { createSign } from 'node:crypto'
+import { createHash, createSign } from 'node:crypto'
 import { join } from 'node:path'
 import { DEV_GITHUB, DEV_GITLAB } from '../fake-issues.ts'
-import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_LIBRARY, DEV_NOTION, DEV_SHAREPOINT, DEV_SLACK, DEV_TEAMS, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
+import { DEV_CONFLUENCE, DEV_CONFLUENCE_PUBLISHER, DEV_FIGMA, DEV_JIRA, DEV_LIBRARY, DEV_NOTION, DEV_PEOPLES_LIBRARY, DEV_SHAREPOINT, DEV_SLACK, DEV_TEAMS, FAKE_DOCUMENTS_PORT, parseArgs, startFakeDocuments, type FakeDocuments } from '../fake-documents.ts'
 
 const ROOT = join(import.meta.dir, '..', '..', '..')
 
@@ -65,7 +65,7 @@ describe('what it starts with', () => {
   it('says what to enter in Nexgile, and that works', async () => {
     const { body } = await own('/_dev')
     expect(body.sharepoint).toMatchObject({ tenant: docs.graph.tenantName, site: 'https://fabrikam.sharepoint.com/sites/handbook', apps: { reader: DEV_SHAREPOINT.reader } })
-    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'fail'].map(c => `POST /_dev/${c}`))
+    expect(Object.keys(body.commands)).toEqual(['app', 'site', 'library', 'file', 'list', 'sitepage', 'group', 'person', 'space', 'page', 'jira', 'ticket', 'webhook', 'figma', 'frame', 'drive', 'drivefile', 'google', 'notion', 'notionpage', 'policies', 'signins', 'notiontable', 'slack', 'slackchannel', 'slackmessage', 'slackaction', 'teams', 'teamschannel', 'teamsmessage', 'teamsaction', 'token', 'github', 'githubissue', 'gitlab', 'gitlabissue', 'fail'].map(c => `POST /_dev/${c}`))
     expect((await graph(handbook())).body.displayName).toBe('Handbook')
     // SRC-14: a list and pages beside its libraries, one of them a draft; the pages are a list of their own (SRC-6.3)
     const { id } = (await graph(handbook())).body
@@ -284,6 +284,38 @@ describe('the library of policies, over MCP', () => {
     expect((await own('/_dev/policies', { revoke: 'made-up-second', tools: ['search'] })).body).toMatchObject({ tools: ['search'], calls: [{ tool: 'search', arguments: { query: 'bicycle' }, token: 'made-up-second' }] })
     expect((await ask('made-up-second', 'tools/list')).status).toBe(401)
     expect((await ask(DEV_LIBRARY.token, 'tools/list')).text).not.toContain('Change a policy')
+  })
+})
+
+describe('the library where each person signs in', () => {
+  const at = (host: string, path: string, init: RequestInit = {}) => fetch(`${docs.server.url}${path}`, { ...init, headers: { 'x-fake-host': host, ...(init.headers as Record<string, string>) }, redirect: 'manual' })
+
+  it('shows a page to choose who one is, sends the browser back, and each person finds their own policies', async () => {
+    const { host, signInHost, path } = DEV_PEOPLES_LIBRARY
+    expect((await own('/_dev')).body.peoplesLibrary).toMatchObject({ address: `https://${host}${path}` })
+    const refused = await at(host, path, { method: 'POST', body: '{}' })
+    expect([refused.status, refused.headers.get('www-authenticate')!.includes(`https://${host}/.well-known/oauth-protected-resource${path}`)]).toEqual([401, true])
+    const { authorization_endpoint: page, registration_endpoint: register } = (await (await at(signInHost, '/.well-known/oauth-authorization-server')).json()) as Record<string, string>
+    expect([page, register]).toEqual([`${docs.server.url}/_dev/sign-in`, `https://${signInHost}/register`])
+
+    const redirect = 'http://localhost:5180/back'
+    const { client_id: client } = (await (await at(signInHost, '/register', { method: 'POST', body: JSON.stringify({ redirect_uris: [redirect] }) })).json()) as { client_id: string }
+    const verifier = 'v'.repeat(43)
+    const asked = new URLSearchParams({ response_type: 'code', client_id: client, redirect_uri: redirect, state: 'a"b', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', resource: `https://${host}${path}` })
+    const shown = await (await fetch(`${page}?${asked}`)).text()
+    const links = [...shown.matchAll(/href="\?([^"]*)">([^<]+)</g)].map(m => [m[2], new URLSearchParams(m[1]!.replaceAll('&#38;', '&'))] as const)
+    expect(links.map(([name]) => name)).toEqual([...Object.keys(DEV_PEOPLES_LIBRARY.people), 'Do not allow it'])
+    const follow = async (name: string) => new URL((await fetch(`${page}?${links.find(([n]) => n === name)![1]}`, { redirect: 'manual' })).headers.get('location')!)
+    const denied = await follow('Do not allow it')
+    expect([denied.searchParams.get('error'), denied.searchParams.get('state')]).toEqual(['access_denied', 'a"b'])
+    const code = (await follow('Eddie Editor')).searchParams.get('code')!
+    const form = { grant_type: 'authorization_code', code, client_id: client, redirect_uri: redirect, code_verifier: verifier, resource: `https://${host}${path}` }
+    const { access_token: access } = (await (await at(signInHost, '/token', { method: 'POST', body: new URLSearchParams(form) })).json()) as { access_token: string }
+    const search = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'search', arguments: { query: 'payment supplier' } } }
+    const found = await (await at(host, path, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', authorization: `Bearer ${access}` }, body: JSON.stringify(search) })).text()
+    expect([found.includes('POL-20'), found.includes('POL-31')]).toEqual([true, false])
+    const signins = await own('/_dev/signins', { signOut: 'Eddie Editor' })
+    expect(signins.body).toEqual({ people: [], calls: [{ tool: 'search', arguments: { query: 'payment supplier' }, person: 'Eddie Editor' }] })
   })
 })
 

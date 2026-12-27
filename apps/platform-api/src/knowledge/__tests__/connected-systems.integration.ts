@@ -9,17 +9,16 @@
  * Run by `bun run test:platform` with TEST_DATABASE_URL.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { ConnectedSystems, type KnowledgeConnection, KnowledgeConnectionResult, SYSTEM_LIMITS } from '@nexgile/platform-client'
 import { SPECS_MCP_TOOLS } from '@nexgile/platform-client/mcp-tools'
 import { createFakeMcp, type FakeMcp } from '../../../test/fakes/fake-mcp.ts'
 import { createFakeNetwork, type FakeNetwork } from '../../../test/fakes/fake-network.ts'
 import { serveSources, type SourceServer } from '../../../test/fakes/source-server.ts'
-import { addMember, type Answer, BASE, orgsWorld, type OrgsWorld, type Person, type TwoOrgContext, twoOrgs, type WorldApp } from '../../../test/helpers/two-orgs.ts'
+import { type AskAgent, answerTo, jobFor, refusal, textOf } from '../../../test/helpers/ask-agent.ts'
+import { addMember, type Answer, orgsWorld, type OrgsWorld, type Person, type TwoOrgContext, twoOrgs, type WorldApp } from '../../../test/helpers/two-orgs.ts'
 import { FlagService, staticFlagSource } from '../../flags/flags.ts'
 import { MemoryRateLimitStore, type RateLimitStore } from '../../http/middleware/rate-limit.ts'
-import { ensureInternalAgentClient, issueInternalAgentToken } from '../../modules/oauth/internal-agent.ts'
+import { ensureInternalAgentClient } from '../../modules/oauth/internal-agent.ts'
 import { createCapturingLogger } from '../../observability/logger.ts'
 import { createProjectDoc } from '../../specs/project-docs.ts'
 import { createProject, DEFAULT_SPECS_LIMITS, putMember } from '../../specs/store.ts'
@@ -191,7 +190,7 @@ describe('a project', () => {
       [off.id, false, ['Search policies', 'Read a policy']],
       [on.id, true, ['Search policies', 'Read a policy']],
     ])
-    expect(await systems(P.viewer)).toEqual({ systems: [{ id: on.id, name: 'Policies on', state: 'ok', on: true, tools: ['Search policies', 'Read a policy'] }], enabled: true, mayChoose: false })
+    expect(await systems(P.viewer)).toEqual({ systems: [{ id: on.id, name: 'Policies on', state: 'ok', on: true, tools: ['Search policies', 'Read a policy'], signIn: null }], enabled: true, mayChoose: false })
     expect((await get(on.id)).sourceCount).toBe(1)
 
     expect((await call(P.owner, 'DELETE', `${connections}/${on.id}?copies=keep`)).status).toBeLessThan(300)
@@ -222,45 +221,10 @@ describe('a project', () => {
   })
 })
 
-interface ToolResult {
-  isError?: boolean
-  structuredContent?: Record<string, unknown>
-  content: Array<{ type: string; text?: string }>
-}
-const textOf = (r: ToolResult) => r.content.map((x) => x.text ?? '').join('\n')
-const refusal = (r: ToolResult) => (r.isError ? r.structuredContent!.code : null)
-
-function agent(accessToken: string, via = app) {
-  const as = async <T>(fn: (client: Client) => Promise<T>): Promise<T> => {
-    const client = new Client({ name: 'nexgile-specs-agent', version: '1' })
-    await client.connect(new StreamableHTTPClientTransport(new URL(`${BASE}/mcp`), { fetch: (url, init) => via.fetch(String(url), init), requestInit: { headers: { Authorization: `Bearer ${accessToken}` } } }))
-    try {
-      return await fn(client)
-    } finally {
-      await client.close()
-    }
-  }
-  return {
-    ask: (args: Record<string, unknown> = {}) => as(async (client) => (await client.callTool({ name: 'read_connected_system', arguments: args })) as ToolResult),
-    tools: () => as(async (client) => (await client.listTools()).tools.map((t) => t.name)),
-  }
-}
-
+const agentFor = (agent: AskAgent) => ({ ...agent, ask: (args: Record<string, unknown> = {}) => agent.call('read_connected_system', args) })
 /** An answer of Ask the agent to `who`. */
-async function answerFor(who: Person, via = app) {
-  const [chatId, messageId] = [Bun.randomUUIDv7(), Bun.randomUUIDv7()]
-  await w.t.admin`insert into spec_agent_chats (id, org_id, project_id, user_id) values (${chatId}, ${A}, ${project}, ${who.userId})`
-  await w.t.admin`insert into spec_agent_chat_messages (id, org_id, chat_id, role, status, max_cost_usd) values (${messageId}, ${A}, ${chatId}, 'agent', 'streaming', 0.5)`
-  const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: who.userId, orgId: A, projectId: project, scopes: ['specs:read'], ttlSeconds: 900, now: new Date(w.clock.now), turn: { chatId, messageId } })
-  return agent(accessToken, via)
-}
-
-async function jobOf(source: 'person' | 'automation') {
-  const jobId = Bun.randomUUIDv7()
-  await w.t.admin`insert into agent_jobs (id, org_id, project_id, kind, source, requested_by, status, max_cost_usd, base_versions) values (${jobId}, ${A}, ${project}, 'draft', ${source}, ${P.editor.userId}, 'running', 1, '[]'::jsonb)`
-  const { accessToken } = await issueInternalAgentToken(w.t.db, { userId: P.editor.userId, orgId: A, projectId: project, scopes: ['specs:read'], ttlSeconds: 900, now: new Date(w.clock.now), jobId })
-  return agent(accessToken)
-}
+const answerFor = async (who: Person, via = app) => agentFor(await answerTo(w, via, { orgId: A, projectId: project, userId: who.userId }))
+const jobOf = async (source: 'person' | 'automation') => agentFor(await jobFor(w, app, { orgId: A, projectId: project, userId: P.editor.userId, source }))
 
 describe('the agent', () => {
   const ready = async (over: Record<string, unknown> = {}) => {

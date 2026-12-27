@@ -703,6 +703,12 @@
   "project_connected_systems": {
     "optional": true
   },
+  "connected_system_people": {
+    "optional": true
+  },
+  "connected_system_sign_ins": {
+    "optional": true
+  },
   "project_forks": {
     "optional": true
   },

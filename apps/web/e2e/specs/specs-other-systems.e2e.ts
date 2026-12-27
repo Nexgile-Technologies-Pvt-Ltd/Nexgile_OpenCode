@@ -12,6 +12,7 @@
  *   is in the document. Nothing that writes was called.
  *
  * axe on the pages and dialogs, and nothing scrolls sideways at 320 px. Each test has a token of its own at the shared library.
+ * `specs-system-sign-in.e2e.ts` has the systems where each person signs in.
  */
 import { randomUUID } from 'node:crypto'
 import type { Page } from '@playwright/test'
@@ -98,6 +99,7 @@ test('an Owner connects the library from a project, chooses what the agent may d
   await expect(page.locator('[data-choice="kind:mcp"]')).toBeChecked()
   await expect(form.locator('[data-connection-about="mcp"] li')).toHaveCount(4)
   await expectNoSeriousViolations(page)
+  await page.locator('[data-choice="proof:token"]').check()
   await field(page, 'name').fill('Policy library')
   await field(page, 'address').fill('https://mcp.fabrikam.test/nothing')
   await field(page, 'token').fill(mine.token)

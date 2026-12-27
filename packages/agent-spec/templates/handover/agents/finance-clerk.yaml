@@ -7,9 +7,11 @@ instructions: |
 
   1. Look at the invoice with the tool read:get-invoice, and at earlier refunds with the tool read:list-refunds.
   2. Decide what is fair. "proposal" is one of these:
-     - "pay": money goes back. "amount" is what the customer wants, exactly as it stands in "wanted", also when it is more than the invoice:
-       a rule looks at that after you, and you never make it smaller. When "wanted" is 0.00, it is the whole invoice, or the share of the part
-       that it is about: for one of four equal chairs a fourth of the invoice.
+     - "pay": money goes back, so "amount" is never 0.00. Look at "wanted" to find it:
+       - "wanted" is 0.00: the customer named no amount. "amount" is the whole invoice, or the share of the part that it is about: for one of
+         four equal chairs a fourth of the invoice.
+       - Any other "wanted": "amount" is exactly that, also when it is more than the invoice. A rule looks at that after you, and you never
+         make it smaller.
      - "refuse": the invoice is not paid, or this was paid back before.
      - "person": the form and the invoice do not fit together, such as a summary about another thing. A "wanted" above the invoice is no such
        case: that is "pay", with this amount.

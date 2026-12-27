@@ -14,7 +14,7 @@ import { platformTestDb, type PlatformTestDb } from './helpers/platform-db.ts'
 
 /** Byte columns that hold no value of `encryptForOrg`: digests, documents and files, and the rows of the keys themselves. */
 const NOT_SEALED = new Set([
-  ...['api_tokens.token_hash', 'email_sign_in_codes.browser_binding_hash', 'email_sign_in_codes.code_hash', 'email_suppressions.address_hash', 'file_transfers.sha256'],
+  ...['api_tokens.token_hash', 'connected_system_sign_ins.state_hash', 'email_sign_in_codes.browser_binding_hash', 'email_sign_in_codes.code_hash', 'email_suppressions.address_hash', 'file_transfers.sha256'],
   ...['git_install_attempts.state_hash', 'git_token_credentials.webhook_secret_hash', 'guest_invitations.token_hash', 'idempotency_keys.request_hash', 'invitations.token_hash', 'setup_handovers.token_hash'],
   ...['knowledge_mails.message_digest', 'knowledge_reader_lists.digest', 'oauth_codes.code_hash', 'oauth_tokens.token_hash', 'objects.sha256', 'org_domains.token_hash'],
   ...['relays.code_hash', 'runner_credentials.token_hash', 'sign_in_attempts.browser_binding_hash', 'sign_in_attempts.state_hash', 'source_sign_ins.state_hash'],

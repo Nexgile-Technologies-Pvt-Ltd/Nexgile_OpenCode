@@ -972,13 +972,13 @@ export const FLAGS = [
   {
     key: 'specs.connected_systems',
     description:
-      "Any other system with an MCP server as a place where a project's agent may look (docs/specs/other-systems.md): while off, no such system is asked by an agent, its tools are not listed, and none is connected, checked, given another credential or switched on for a project (403 feature_disabled). The list, switching one off, and pausing and removing a connection go on.",
+      "Any other system with an MCP server as a place where a project's agent may look (docs/specs/other-systems.md): while off, no such system is asked by an agent, its tools are not listed, and none is connected, checked, given another credential or switched on for a project, and nobody can sign in at one (403 feature_disabled). The list, switching one off, signing out, and pausing and removing a connection go on.",
     owner: OWNER,
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-27',
     gates: {},
-    enforcedIn: "knowledge/systems/routes.ts (switching one on), knowledge/connections/service.ts (connecting, checking, resuming and replacing the credential), mcp/tools/connected-systems.ts (both tools), mcp/tools/index.ts (their listing), and specs/agent-chat/turns.ts and specs/agent-jobs/dispatcher.ts (what the agent's instructions name)",
+    enforcedIn: "knowledge/systems/routes.ts (switching one on), knowledge/systems/people.ts (signing in), knowledge/connections/service.ts (connecting, checking, resuming and replacing the credential), mcp/tools/connected-systems.ts (both tools), mcp/tools/index.ts (their listing), and specs/agent-chat/turns.ts and specs/agent-jobs/dispatcher.ts (what the agent's instructions name)",
   },
   {
     key: 'specs.config_tables',

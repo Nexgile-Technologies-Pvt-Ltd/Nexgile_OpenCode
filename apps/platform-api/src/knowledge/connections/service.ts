@@ -73,7 +73,8 @@ import { SOURCE_PREVIEW } from '../sync-preview.ts'
 import { stopOpenRuns } from '../sync.ts'
 import { forgetThreadsOf } from '../threads/store.ts'
 import { putEntries } from '../../handover/store.ts'
-import { countProjectsOf, setTools, storeTools } from '../systems/store.ts'
+import { findSignIn, type OAuthRules, registerThere } from '../systems/oauth.ts'
+import { countProjectsOf, forgetPeople, setTools, storeTools } from '../systems/store.ts'
 import { endedAfter, isAddressOfMember, isOwnAccount } from './access.ts'
 import { checkConnection, closedDrivesOf, type CheckResult } from './check.ts'
 import { baseAddressOf, ConnectionProblem, credentialKindOf, findsPlaces, githubOwnerAddressOf, gitlabAddressOf, isCloud, mcpAddressOf, organisationAddressOf, placesOf, serviceAccountOf, SOURCE_BEING_REMOVED, SOURCE_DISCONNECTED, SOURCE_PAUSED_BY_CONNECTION, type ConnectionConfig, type ConnectionCredential, type StoredPlace } from './kinds.ts'
@@ -119,6 +120,11 @@ export interface ConnectionDeps {
   enabled(orgId: string): boolean
   /** The kill switch `specs.connected_systems`, without which no MCP server is called; absent: on. */
   systems?(orgId: string): boolean
+  /**
+   * Where each person signs in at an MCP server (../systems/people.ts): the address that the browser comes back to, and in development
+   * the one of the made-up systems, which is no HTTPS. Absent in a process where nobody can sign in.
+   */
+  signIn?: { redirect: string; development?: string | undefined }
   /** Tests and the local stack: where the made-up hosts are. */
   fetchRules?: FetchRules
   /** The same for the made-up Azure DevOps, which has a tenant of its own. */
@@ -250,6 +256,13 @@ type Checked = Omit<CheckResult, 'accountAddress'> & { ownAccount?: boolean }
 
 /** Signs in and reads the places; `config` then has what the check learned (`learnedBy`). */
 async function check(deps: ConnectionDeps, orgId: string, kind: KnowledgeConnectionKind, config: ConnectionConfig, credential: ConnectionCredential): Promise<Checked> {
+  // nobody's account is at hand: what it can do, each person's sign-in tells
+  if ('people' in credential) {
+    config.signIn = await findSignIn(config.address!, oauthOf(deps), AbortSignal.timeout(CHECK_TIMEOUT_MS)).catch((err: unknown) => {
+      throw problemOf(err)
+    })
+    return { places: [], missingRights: [], excessRights: [], problem: null }
+  }
   const { accountAddress, ...found } = await checkConnection(sessionOf(deps, kind, config, credential, AbortSignal.timeout(CHECK_TIMEOUT_MS))).catch((err: unknown) => {
     throw problemOf(err)
   })
@@ -257,6 +270,15 @@ async function check(deps: ConnectionDeps, orgId: string, kind: KnowledgeConnect
   // an address that nobody here has says nothing: it may be an account for programs, or a person's elsewhere
   const isMembers = own === null && accountAddress !== undefined && (await deps.db.withOrg(orgId, (tx) => isAddressOfMember(tx, accountAddress), { name: 'knowledge.connections.account' }))
   return { ...found, ...(isMembers ? { ownAccount: true } : own === null ? {} : { ownAccount: own }) }
+}
+
+const oauthOf = (deps: ConnectionDeps): OAuthRules => ({ ...rulesFor(deps, 'mcp'), development: deps.signIn?.development })
+
+/** Where each person signs in, Nexgile has to be known: as the client that was entered, or as the one that it registers itself. */
+async function madeKnown(deps: ConnectionDeps, config: ConnectionConfig, credential: ConnectionCredential): Promise<ConnectionCredential> {
+  if (!('people' in credential) || credential.people.clientId) return credential
+  if (!deps.signIn) throw new ConnectionProblem('client_needed', 'Nobody can sign in from here.')
+  return { people: await registerThere(config.signIn!, deps.signIn.redirect, oauthOf(deps), AbortSignal.timeout(CHECK_TIMEOUT_MS)) }
 }
 
 /** The end of the credential: the certificate's own, or what the person said. One that has passed is refused, and one that no token of the kind reaches (`null`: a tracker's token for writing). */
@@ -278,7 +300,7 @@ function requireCredentialOf(kind: KnowledgeConnectionKind, credential: GivenCre
   const token = kind === 'slack' ? given.signingSecret !== undefined : given.token !== undefined && given.signingSecret === undefined && given.header === undefined && (isCloud(kind) || given.email === undefined) && (kind === 'confluence_cloud' || given.organisationKey === undefined)
   // SRC-10: what a relay signs in with is on it, and never here
   if (kind === 'relay') throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is kept on the relay, in its own file' }] })
-  const wanted = kind === 'mcp' && ('open' in credential || 'header' in credential) ? true : kind === 'sharepoint' || kind === 'teams' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
+  const wanted = kind === 'mcp' && ('open' in credential || 'people' in credential || 'header' in credential) ? true : kind === 'sharepoint' || kind === 'teams' || app ? 'secret' in credential || 'certificate' in credential : kind === 'google_drive' ? 'serviceAccountKey' in credential : token
   if (!wanted) throw new ApiError('validation_failed', undefined, { details: [{ path: 'credential', message: 'is not a credential of this kind of connection' }] })
 }
 
@@ -301,8 +323,8 @@ function targetOf(body: CalledCreateBody): Partial<ConnectionConfig> {
   return body.kind === 'figma' || body.kind === 'google_drive' || body.kind === 'notion' || body.kind === 'slack' ? {} : { address: baseAddressOf(body.kind, body.address) }
 }
 
-/** Where the connection leads to, as only a check can tell: Atlassian's id of the site, the workspace in Slack with its address, and the tenant of Teams. */
-const learnedBy = ({ cloudId, workspaceId, address }: ConnectionConfig): Partial<ConnectionConfig> => ({ ...(cloudId ? { cloudId } : {}), ...(workspaceId ? { workspaceId, ...(address ? { address } : {}) } : {}) })
+/** Where the connection leads to, as only a check can tell: Atlassian's id of the site, the workspace in Slack with its address, the tenant of Teams, and where the people of an MCP server sign in. */
+const learnedBy = ({ cloudId, workspaceId, address, signIn }: ConnectionConfig): Partial<ConnectionConfig> => ({ ...(signIn ? { signIn } : {}), ...(cloudId ? { cloudId } : {}), ...(workspaceId ? { workspaceId, ...(address ? { address } : {}) } : {}) })
 
 /** The places of the connection once a check found these. */
 const placesAfter = (kind: KnowledgeConnectionKind, chosen: readonly StoredPlace[], found: readonly StoredPlace[]): StoredPlace[] => (findsPlaces(kind) ? [...found] : mergePlaces(chosen, found))
@@ -332,11 +354,12 @@ export async function createConnection(deps: ConnectionDeps, ctx: Pick<Knowledge
   if (body.kind === 'relay') return createRelay(deps, ctx, caller, body.name)
   requireSystems(deps, caller.orgId, body.kind)
   const made = await orRefused(deps, caller, { kind: body.kind, operation: 'create' }, async () => {
-    const credential = credentialFrom(body.credential)
-    const config: ConnectionConfig = { ...targetOf(body), ...saidBy(credential), places: 'places' in body ? placesOf(body.kind, body.places) : [] }
-    const expiresAt = endOf(body.kind, credential, body.credentialExpiresAt, deps.now())
-    const found = await check(deps, caller.orgId, body.kind, config, credential)
+    const entered = credentialFrom(body.credential)
+    const config: ConnectionConfig = { ...targetOf(body), ...saidBy(entered), places: 'places' in body ? placesOf(body.kind, body.places) : [] }
+    const expiresAt = endOf(body.kind, entered, body.credentialExpiresAt, deps.now())
+    const found = await check(deps, caller.orgId, body.kind, config, entered)
     requireScopes(body.kind, found)
+    const credential = await madeKnown(deps, config, entered)
     return { credential, config: { ...config, ...rightsOf(found), places: found.places }, expiresAt, problem: found.problem, found }
   })
   requireAccepted(made.found, 'acceptExcessRights' in body ? body.acceptExcessRights : undefined)
@@ -587,11 +610,12 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
   requireSystems(deps, caller.orgId, row.kind)
   if (body.clientId !== undefined && row.kind !== 'sharepoint' && !app) throw new ApiError('validation_failed', undefined, { details: [{ path: 'clientId', message: row.kind === 'teams' ? 'stays, because the app in Teams names it' : 'is only for an app of Microsoft Entra ID' }] })
   const made = await orRefused(deps, caller, { kind: row.kind, operation: 'credential', connectionId: id }, async () => {
-    const credential = credentialFrom(body.credential)
-    const config: ConnectionConfig = { ...structuredClone(row.config), ...saidBy(credential), ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }
-    const expiresAt = endOf(row.kind, credential, body.credentialExpiresAt, deps.now())
-    const found = await check(deps, caller.orgId, row.kind, config, credential)
+    const entered = credentialFrom(body.credential)
+    const config: ConnectionConfig = { ...structuredClone(row.config), signIn: undefined, ...saidBy(entered), ...(body.clientId ? { clientId: body.clientId.toLowerCase() } : {}) }
+    const expiresAt = endOf(row.kind, entered, body.credentialExpiresAt, deps.now())
+    const found = await check(deps, caller.orgId, row.kind, config, entered)
     requireScopes(row.kind, found)
+    const credential = await madeKnown(deps, config, entered)
     const lost = await lostBy(deps, caller.orgId, row, sessionOf(deps, row.kind, config, credential, AbortSignal.timeout(CHECK_TIMEOUT_MS)), found.places)
     if (lost.length > 0) throw new ConnectionProblem('places_closed', `With this credential we could not read what is read now: ${lost.map((p) => p.name ?? p.ref).join(', ').slice(0, 500)}. Nothing was changed.`)
     return { credential, config, expiresAt, ...found }
@@ -604,12 +628,13 @@ export async function changeCredential(deps: ConnectionDeps, caller: ConnectionC
       const { config } = made
       await storeCredential(tx, deps.encryptForOrg, id, made.credential, made.expiresAt)
       await storeCheck(tx, id, {
-        config: { ...now.config, ...saidBy(made.credential), ...(config.clientId ? { clientId: config.clientId } : {}), ...learnedBy(config), ...rightsOf(made), places: placesAfter(now.kind, now.config.places, made.places) },
+        config: { ...now.config, signIn: undefined, ...saidBy(made.credential), ...(config.clientId ? { clientId: config.clientId } : {}), ...learnedBy(config), ...rightsOf(made), places: placesAfter(now.kind, now.config.places, made.places) },
         problem: made.problem,
         at: new Date(deps.now()),
       })
       await record(deps, caller, 'specs.knowledge.connection_credential_changed', id, { kind: now.kind, sign_in: config.credential, expires_at: made.expiresAt?.toISOString() ?? null, ...excessCounts(made) }, tx)
       if (made.tools) await storeTools(tx, id, made.tools, false)
+      if (now.kind === 'mcp') await forgetPeople(tx, id)
       await readSoon(tx, { connectionId: id })
       return requireConnection(tx, id)
     },

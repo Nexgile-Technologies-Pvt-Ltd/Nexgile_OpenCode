@@ -99,6 +99,8 @@ export const connectionJson = (row: ConnectionRow, now: number): KnowledgeConnec
     responsible: row.responsibleId ? { userId: row.responsibleId, name: row.responsibleName } : null,
     ...(row.relay ? { relay: relayJson(row.relay, now) } : {}),
     ...(row.kind === 'mcp' ? { tools: (row.tools ?? []).map(toolJson) } : {}),
+    // who signed in there, and whether the reader did, is routes.ts's to say
+    ...(row.config.credential === 'people' ? { signIn: { mine: 'needed' as const, people: 0 } } : {}),
     createdBy: row.createdBy,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

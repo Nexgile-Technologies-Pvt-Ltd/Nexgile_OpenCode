@@ -7,12 +7,14 @@
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Cable, Check, CircleAlert, CircleHelp, Copy, Download, ExternalLink, TriangleAlert } from 'lucide-react'
-import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, TEAMS_WEBHOOK_PATH, type ConnectionToolKind, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionTool, type KnowledgeRelay } from '@nexgile/platform-client'
+import { KNOWLEDGE_COMPANY_RIGHTS, isChatKind, isTrackerKind, KNOWLEDGE_CONNECTION_KINDS, KNOWLEDGE_CONNECTION_LIMITS, KNOWLEDGE_CONNECTION_PLACE_RIGHTS, KNOWLEDGE_CONNECTION_RIGHTS, KNOWLEDGE_KINDS_WITHOUT_READERS, KNOWLEDGE_READER_PLACE_RIGHTS, KNOWLEDGE_READER_RIGHTS, writesNeedlessly, SYSTEM_CALLBACK_PATH, TEAMS_WEBHOOK_PATH, type ConnectionToolKind, type KnowledgeConnection, type KnowledgeConnectionKind, type KnowledgeConnectionTool, type KnowledgeRelay } from '@nexgile/platform-client'
 import { formatList, formatNumber } from '../../format'
 import { CONNECTION_GUIDES, guidePath } from '../../guides/guides'
 import { SecondaryButton } from '../../pages/page-parts'
 import { relayProblemKey } from '../../shell/relay-state'
 import { ShellLink } from '../../specs/components/parts'
+import { isBusy, signInKey } from '../../system-sign-in/SystemSignInParts'
+import type { SignInSaid } from '../../system-sign-in/use-system-sign-in'
 import { Choice, TextArea, useLine, type FormFieldsProps as FieldsOf } from '../components/form-fields'
 import { SettingsCard } from '../components/SettingsCard'
 import { ToldValue, ToldValues } from '../components/ToldValues'
@@ -27,7 +29,7 @@ export const SMALL_BUTTON = 'min-h-9 whitespace-nowrap !px-3 !text-label-sm max-
 
 // ── a connection ─────────────────────────────────────────────────────────────
 
-export type CardAction = 'check' | 'lookAfter' | 'edit' | 'tools' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'pause' | 'resume' | 'remove'
+export type CardAction = 'check' | 'signIn' | 'signOut' | 'lookAfter' | 'edit' | 'tools' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'pause' | 'resume' | 'remove'
 
 export interface ConnectionCardProps {
   connection: KnowledgeConnection
@@ -35,6 +37,8 @@ export interface ConnectionCardProps {
   now: number
   /** The action that runs now: its button says so, and the card's others wait. */
   running: CardAction | null
+  /** Where each person signs in: what there is to say about the reader's own sign-in, which waits for a window of its own. */
+  signing?: SignInSaid | null
   /** False while the kill switch is off, for a relay its own too: nothing that calls the document system works. */
   enabled: boolean
   /** REG-3: what the system's own words for a document's state mean can be said; false while that is switched off, and for a tracker. */
@@ -57,7 +61,7 @@ export const STATE_TONE: Readonly<Record<KnowledgeConnection['state'], string>> 
   paused: 'bg-fill-selected text-secondary',
 }
 
-export function ConnectionCard({ connection: c, locale, now, running, enabled, states, days, owner, me, gitPage, onAction }: ConnectionCardProps) {
+export function ConnectionCard({ connection: c, locale, now, running, signing = null, enabled, states, days, owner, me, gitPage, onAction }: ConnectionCardProps) {
   const { t } = useTranslation()
   const id = `connection-${c.id}`
   const ends = c.credentialExpiresAt ? formatDate(c.credentialExpiresAt, locale) : null
@@ -91,6 +95,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
             {c.state === 'paused'
               ? button('resume', t('web.settings.connections.resume'), t('web.settings.connections.resuming'), !enabled)
               : button('check', t('web.settings.connections.check'), t('web.settings.connections.checking'), !enabled)}
+            {c.signIn && c.signIn.mine !== 'done' && button('signIn', t(signInKey(c.signIn.mine)), t(signInKey(c.signIn.mine)), !enabled || c.state === 'paused' || isBusy(signing))}
             {button('edit', t('web.settings.connections.edit'), t('web.settings.connections.edit'), !enabled)}
             {(c.tools ?? []).some(tool => tool.does !== 'writes') && button('tools', t('web.settings.connections.mcp.choose'), t('web.settings.connections.mcp.choose'), !enabled)}
             {states && button('states', t('web.settings.connections.states.open'), t('web.settings.connections.states.open'), !enabled)}
@@ -99,6 +104,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
             {c.relay
               ? button('code', t(c.relay.pairedAt ? 'web.settings.connections.relay.pairAgain' : 'web.settings.connections.relay.pair'), t('web.settings.connections.relay.pair'), !enabled || c.state === 'paused')
               : button('credential', t('web.settings.connections.replaceCredential'), t('web.settings.connections.replaceCredential'), !enabled)}
+            {c.signIn?.mine === 'done' && button('signOut', t('web.systemSignIn.signOut'), t('web.systemSignIn.signOut'), isBusy(signing))}
             {me !== null && c.responsible?.userId !== me && button('lookAfter', t('web.settings.connections.lookAfter'), t('web.settings.connections.lookAfterBusy'))}
             {c.state !== 'paused' && button('pause', t('web.settings.connections.pause'), t('web.settings.connections.pausing'))}
             {button('remove', t('web.settings.connections.remove'), t('web.settings.connections.remove'), false, true)}
@@ -110,6 +116,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
             {notStarted ? t('web.settings.connections.relay.notStartedHelp') : c.lastErrorCode === 'relay_away' && c.relay?.lastSeenAt ? t('web.settings.connections.relay.awaySince', { time: formatShortDateTime(c.relay.lastSeenAt, locale) }) : t(problemKey(c.lastErrorCode, c.kind))}
           </Finding>
         )}
+        {c.signIn && c.state !== 'paused' && c.signIn.mine !== 'done' && <Finding tone="note" name="sign-in">{t(c.signIn.mine === 'ended' ? 'web.settings.connections.mcp.signInEnded' : (c.tools ?? []).length === 0 ? 'web.settings.connections.mcp.signInFirst' : 'web.settings.connections.mcp.signInNeeded')}</Finding>}
         {c.relay && c.state !== 'paused' && <RelayFindings relay={c.relay} locale={locale} />}
         {c.state !== 'paused' && c.accessEndedAt && <EndedFinding since={c.accessEndedAt} closes={c.filesCloseAt ?? null} locale={locale} now={now} />}
         {c.missingRights.length > 0 && (
@@ -129,7 +136,12 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
           </Fact>
           {c.relay ? <RelayFacts relay={c.relay} locale={locale} /> : <Fact label={t('web.settings.connections.lastCheck')}>{checked ?? t('web.settings.connections.never')}</Fact>}
           {c.kind === 'mcp'
-            ? <Fact label={t('web.settings.connections.mcp.askedBy')}><span data-connection-projects={c.sourceCount}>{t(c.sourceCount === 0 ? 'web.settings.connections.mcp.projectsNone' : 'web.settings.connections.mcp.projects', { count: c.sourceCount, number: formatNumber(c.sourceCount, { locale }) })}</span></Fact>
+            ? (
+                <>
+                  <Fact label={t('web.settings.connections.mcp.askedBy')}><span data-connection-projects={c.sourceCount}>{t(c.sourceCount === 0 ? 'web.settings.connections.mcp.projectsNone' : 'web.settings.connections.mcp.projects', { count: c.sourceCount, number: formatNumber(c.sourceCount, { locale }) })}</span></Fact>
+                  {c.signIn && <Fact label={t('web.settings.connections.mcp.signedIn')}><span data-connection-people={c.signIn.people}>{t(c.signIn.people === 0 ? 'web.settings.connections.mcp.peopleNone' : c.signIn.mine === 'done' ? 'web.settings.connections.mcp.peopleWithYou' : 'web.settings.connections.mcp.people', { count: c.signIn.people, number: formatNumber(c.signIn.people, { locale }) })}</span></Fact>}
+                </>
+              )
             : <Fact label={t('web.settings.connections.copies')}><span data-connection-files={c.fileCount}>{t(words.copied, { count: c.fileCount, number: formatNumber(c.fileCount, { locale }) })}</span></Fact>}
           {me !== null && (
             <Fact label={t('web.settings.connections.lookedAfter')}>
@@ -150,7 +162,7 @@ export function ConnectionCard({ connection: c, locale, now, running, enabled, s
           </p>
         )}
 
-        {c.tools && <ServerTools tools={c.tools} />}
+        {c.tools && <ServerTools tools={c.tools} isUnseen={c.signIn !== undefined && c.tools.length === 0} />}
 
         {c.kind !== 'mcp' && <div className="flex flex-col gap-2">
           {!(hasGit && c.places.length === 0) && <h3 id={`${id}-places`} className="text-label-sm font-semibold">{t(words.places)}</h3>}
@@ -198,14 +210,14 @@ export function ToolWords({ tool, id }: { tool: KnowledgeConnectionTool; id?: st
   )
 }
 
-/** What the agent may do in the system: the server's tools, each with whether it is on. */
-function ServerTools({ tools }: { tools: readonly KnowledgeConnectionTool[] }) {
+/** What the agent may do in the system: the server's tools, each with whether it is on. `isUnseen`: nobody signed in there yet, and only then does the server say what it has. */
+function ServerTools({ tools, isUnseen }: { tools: readonly KnowledgeConnectionTool[]; isUnseen: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   return (
     <div className="flex flex-col gap-2">
       <h3 id={id} className="text-label-sm font-semibold">{t('web.settings.connections.mcp.tools')}</h3>
-      {tools.length === 0 ? <p className="text-label-sm text-secondary">{t('web.settings.connections.mcp.noTools')}</p> : (
+      {tools.length === 0 ? <p className="text-label-sm text-secondary">{t(isUnseen ? 'web.settings.connections.mcp.toolsUnseen' : 'web.settings.connections.mcp.noTools')}</p> : (
         <ul aria-labelledby={id} className="flex max-h-96 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border">
           {tools.map(tool => (
             <li key={tool.name} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2 text-label-sm" data-tool={tool.name} data-tool-on={tool.on}>
@@ -688,17 +700,43 @@ const PROOF_KEYS: Readonly<Record<Proof, { label: string; long: string; hint: st
   secret: { label: 'web.settings.connections.credential.secret', long: 'web.settings.git.azure.method.secret', hint: 'web.settings.git.azure.method.secretHint' },
   token: { label: 'web.settings.connections.credential.token', long: 'web.settings.git.azure.method.token', hint: 'web.settings.git.azure.method.tokenHint' },
   open: { label: 'web.settings.connections.credential.open', long: 'web.settings.connections.mcp.method.open', hint: 'web.settings.connections.mcp.method.openHint' },
+  people: { label: 'web.settings.connections.credential.people', long: 'web.settings.connections.mcp.method.people', hint: 'web.settings.connections.mcp.method.peopleHint' },
 }
 /** The same for an MCP server, where the token is one account's. */
 const MCP_TOKEN_KEYS = { label: 'web.settings.connections.credential.token', long: 'web.settings.connections.mcp.method.token', hint: 'web.settings.connections.mcp.method.tokenHint' } as const
 
 /**
+ * Where each person signs in, Nexgile makes itself known there by itself. Not every system lets it: then the company's IT registers
+ * it with the address below, and what they get for that is entered here. The part is closed until it is needed.
+ */
+function RegisteredClient({ origin, ...props }: FormFieldsProps & { origin: string }) {
+  const { t } = useTranslation()
+  const field = useLine(props)
+  const [isOpen, setOpen] = useState(false)
+  const { form, problems } = props
+  const isNeeded = [form.clientId, form.secret, problems.clientId, problems.secret].some(Boolean)
+  return (
+    <details open={isOpen || isNeeded} onToggle={event => setOpen(event.currentTarget.open)} className="rounded-md border border-border px-3 py-2 text-label-sm" data-connection-client="">
+      <summary className="cursor-pointer font-medium">{t('web.settings.connections.mcp.client')}</summary>
+      <div className="flex flex-col gap-4 pb-1 pt-3">
+        <p className="text-secondary">{t('web.settings.connections.mcp.clientHelp')}</p>
+        <ToldValues>
+          <ToldValue name="redirect" label={t('web.settings.connections.mcp.redirect')} value={`${origin}${SYSTEM_CALLBACK_PATH}`} copy />
+        </ToldValues>
+        {field('clientId', t('web.settings.connections.mcp.clientId'), { mono: true, maxLength: 500, hint: t('web.settings.connections.mcp.clientIdHint') })}
+        {field('secret', t('web.settings.connections.mcp.clientSecret'), { type: 'password', mono: true, hint: t('web.settings.connections.mcp.clientSecretHint') })}
+      </div>
+    </details>
+  )
+}
+
+/**
  * The secret, the certificate with its key, the token, or the key file; what is typed is never shown again.
  * `tokenHint` and `endsHint`: other words under the two, where the credential is not the one that reads (JSY-2.2).
  * `toPublish`: it only writes (SRC-17). `keeps`: what a connection signs in with whose credential is replaced; an app stays
- * an app, and a token a token.
+ * an app, and a token a token. `origin`: the address of this Nexgile, where people come back to after they signed in elsewhere.
  */
-export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; endsHint?: string; toPublish?: boolean; keeps?: KnowledgeConnection['credential'] }) {
+export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; endsHint?: string; toPublish?: boolean; keeps?: KnowledgeConnection['credential']; origin?: string }) {
   const { t } = useTranslation()
   const field = useLine(props)
   const { form, busy, keeps, onChange } = props
@@ -717,11 +755,12 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
           name="proof"
           value={form.proof}
           busy={busy}
-          onPick={proof => onChange({ proof })}
+          onPick={proof => onChange({ proof, ...(isMcp ? { secret: '' } : {}) })}
           options={proofs.map(proof => (long ? { value: proof, label: t(keysOf(proof).long), hint: t(keysOf(proof).hint) } : { value: proof, label: t(keysOf(proof).label) }))}
         />
       )}
       {form.kind === 'azure_devops' && isApp(form) && (keeps === undefined ? <AppFields {...props} /> : <ClientIdField {...props} />)}
+      {way === 'people' && <RegisteredClient {...props} origin={props.origin ?? ''} />}
       {way === 'key' && <KeyFileField {...props} />}
       {way === 'token' && field('token', t('web.settings.connections.form.token'), { type: 'password', mono: true, hint: props.tokenHint ?? t(tokenHint(form.kind)) })}
       {form.kind === 'slack' && field('signingSecret', t('web.settings.connections.slack.signingSecret'), { type: 'password', mono: true, hint: t('web.settings.connections.slack.signingSecretHint') })}
@@ -735,7 +774,7 @@ export function CredentialFields(props: FormFieldsProps & { tokenHint?: string; 
           <TextArea {...props} field="privateKey" rows={4} label={t('web.settings.connections.form.privateKey')} hint={t('web.settings.connections.form.privateKeyHint')} />
         </>
       )}
-      {way !== 'certificate' && way !== 'open' && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date()) })}
+      {way !== 'certificate' && way !== 'open' && way !== 'people' && field('ends', t('web.settings.connections.form.ends'), { type: 'date', hint: props.endsHint ?? t(endsHint(form.kind)), min: firstExpiryDay(new Date()) })}
     </>
   )
 }

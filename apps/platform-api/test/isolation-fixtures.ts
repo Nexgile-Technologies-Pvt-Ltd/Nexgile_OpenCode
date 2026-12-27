@@ -3077,6 +3077,30 @@ function documentConnectionFixture(more: { query?: Record<string, string>; body?
   }
 }
 
+/** A connected system where each of A's people signs in, and what its Owner began there; `state` is in the address that brings them back. */
+async function aSystemSignIn(ctx: TwoOrgContext) {
+  const { deps, clock, t } = ctx.world
+  const [id, k] = [Bun.randomUUIDv7(), ++n]
+  const made = { name: `a-secret-system-${k}`, address: `https://a-secret-system-${k}.test/mcp`, issuer: `https://a-secret-login-${k}.test`, clientId: `a-secret-client-${k}` }
+  const state = `${A(ctx)}.${Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')}`
+  const signInId = Bun.randomUUIDv7()
+  const [userId, encrypt] = [ctx.members.A.owner.userId, deps.knowledgeConnections.encryptForOrg]
+  await t.db.withOrg(
+    A(ctx),
+    async (tx) => {
+      const metadata = { issuer: made.issuer, authorization_endpoint: `${made.issuer}/authorize`, token_endpoint: `${made.issuer}/token`, response_types_supported: ['code'], code_challenge_methods_supported: ['S256'] }
+      await insertDocumentConnection(tx, encrypt, {
+        id, kind: 'mcp', name: made.name, credential: { people: { clientId: made.clientId } }, expiresAt: null, problem: null, checkedAt: new Date(clock.now), createdBy: userId,
+        config: { address: made.address, credential: 'people', places: [], signIn: { server: made.issuer, metadata, resource: made.address } },
+      })
+      await tx.sql`insert into connected_system_sign_ins (org_id, id, state_hash, connection_id, user_id, verifier_encrypted, expires_at) values (${A(ctx)}, ${signInId}, ${createHash('sha256').update(state).digest()},
+        ${id}, ${userId}, ${packEncrypted(await encrypt(tx, { label: 'connected-system-sign-in', id: signInId }, 'a-verifier'))}, ${new Date(clock.now + 600_000)})`
+    },
+    { userId },
+  )
+  return { id, state, ids: [id, ...Object.values(made)] }
+}
+
 /** A system with an MCP server that A connected, with a tool, and A's project whose agent may ask there. */
 function connectedSystemFixture(more: (c: { id: string }) => { params?: Record<string, string>; body?: unknown } = () => ({})): IsolationFixture {
   return {
@@ -5789,6 +5813,26 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   'specs.documentMarks.remove': restrictedFixture((r, ctx) => ({ params: { orgId: A(ctx), documentId: r.documentId }, body: { mark: r.mark, reason: 'Checked by B' } })),
   'specs.systems.get': connectedSystemFixture(),
   'specs.systems.set': connectedSystemFixture((c) => ({ params: { connectionId: c.id }, body: { on: false } })),
+  'specs.systems.signIn': {
+    setup: async (ctx) => {
+      const s = await aSystemSignIn(ctx)
+      const body = { projectId: null }
+      return { input: { params: { orgId: A(ctx), connectionId: s.id }, body }, ids: s.ids, mixed: { params: { orgId: B(ctx), connectionId: s.id }, body } }
+    },
+  },
+  'specs.systems.signOut': {
+    setup: async (ctx) => {
+      const s = await aSystemSignIn(ctx)
+      return { input: { params: { orgId: A(ctx), connectionId: s.id } }, ids: s.ids }
+    },
+  },
+  // A's sign-in that B's people come back with is wrong_account: 303 to /oauth/done without A's connection
+  'specs.systems.callback': {
+    setup: async (ctx) => {
+      const s = await aSystemSignIn(ctx)
+      return { input: { query: { state: s.state, code: 'iso-code' } }, ids: s.ids, expect: 303, signedOutRedirect: { status: 303, location: '/oauth/done?kind=system&result=signed_out' } }
+    },
+  },
   'specs.figma.get': figmaFixture(),
   'specs.figma.update': figmaFixture(() => ({ body: { readyOnly: true } })),
   'specs.figma.addFile': figmaFixture((f) => ({ body: { connectionId: f.connectionId, link: 'https://www.figma.com/design/another/x' } })),

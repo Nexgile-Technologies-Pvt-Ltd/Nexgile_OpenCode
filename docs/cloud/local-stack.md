@@ -405,7 +405,7 @@ them in dependency order and waits for each health check before the services tha
 | `fake-gitlab` | `bun --watch infra/dev/fake-gitlab/server.ts`, only with `--gitlab=fake` | 4111 (HTTPS) | `GET /healthz` over TLS on 127.0.0.1 | off by default (RUN-19) |
 | `fake-llm` | `bun infra/dev/fake-llm.ts` | 4120 | `GET /v1/models` | always on |
 | `fake-oauth-mcp` | `bun infra/dev/fake-oauth-mcp.ts --port 4130`: an MCP server behind OAuth (discovery, registration, an authorize page with Approve and Deny, PKCE token exchange, tokens of their own per sign-in, refresh with rotation, RFC 7009 revocation at `/revoke`) and `GET /api/search` for API sources, for source sign-ins; `--token-lifetime <s>` (default 3600). Tests read one sign-in's counts, never a token, at `GET /_dev/sign-in?state=…` and shorten its tokens' lifetime with `POST` there before Approve | 4130 | `GET /healthz` | always on (WEB-16) |
-| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, a made-up Slack, two made-up Confluences, two made-up Jiras, two made-up GitHubs, two made-up GitLabs with issues and a library of policies with an MCP server ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
+| `fake-documents` | `bun --watch infra/dev/fake-documents.ts --port 4140`: a made-up Microsoft, a made-up Google, a made-up Notion, a made-up Slack, two made-up Confluences, two made-up Jiras, two made-up GitHubs, two made-up GitLabs with issues and two libraries of policies with an MCP server ([Fake document systems](#fake-document-systems)) | 4140 | `GET /healthz` | always on (SRC-2) |
 | `fake-azure-devops` | `bun --watch infra/dev/fake-azure-devops.ts --port 4141`: a made-up Azure DevOps organisation and the Microsoft tenant that signs in to it ([Fake Azure DevOps](#fake-azure-devops)) | 4141 | `GET /healthz` | always on (RPO-3) |
 | `fake-bitbucket` | `bun --watch infra/dev/fake-bitbucket.ts --port 4142`: a made-up workspace of Bitbucket Cloud and a made-up Data Center server ([Fake Bitbucket](#fake-bitbucket)) | 4142 | `GET /healthz` | always on (RPO-4) |
 | `dev-oidc` | `bun apps/platform-api/scripts/dev-oidc.ts --port 9400 --users infra/dev/seed/users.json` | 9400 | OIDC discovery | always on (PLT-03) |
@@ -860,7 +860,11 @@ At the made-up Microsoft a person can sign in too, as the agents of Nexgile Stud
 access `POST /v1.0/search/query` finds, and `/v1.0/drives/…/items/…` and `/v1.0/sites/…/pages/…` answer, only what this person may read
 (`fake-graph-people.ts`).
 
-The fakes themselves are `fake-graph.ts` (with `fake-graph-lists.ts` and `fake-graph-people.ts`), `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts`, `fake-teams.ts`, `fake-github-issues.ts` and `fake-gitlab-issues.ts` in `apps/platform-api/test/fakes/`,
+Two libraries of policies have an MCP server: `https://mcp.fabrikam.test/library` takes the token `made-up-mcp-token`, and at
+`https://mcp.northwind.test/library` each person signs in. Its page (`http://127.0.0.1:4140/_dev/sign-in`) lists Olivia Owner, Eddie Editor
+and Victor Viewer, who may see different policies there, and lets a person refuse (`fake-mcp.ts`, `fake-sign-in.ts`).
+
+The fakes themselves are `fake-graph.ts` (with `fake-graph-lists.ts` and `fake-graph-people.ts`), `fake-confluence.ts`, `fake-jira.ts`, `fake-figma.ts`, `fake-google-drive.ts`, `fake-notion.ts`, `fake-slack.ts`, `fake-teams.ts`, `fake-github-issues.ts`, `fake-gitlab-issues.ts`, `fake-mcp.ts` and `fake-sign-in.ts` in `apps/platform-api/test/fakes/`,
 with one server for all (`source-server.ts`): the platform's tests use them directly, as `apps/platform-api/test/fake-graph.test.ts`
 shows. `documented.ts` beside them has an example of each answer with the page of Microsoft, Google, Notion, Slack, Atlassian or Figma it follows, and
 `test/fake-documents-shapes.test.ts` compares every kind of answer with it. When a real system answers something else,
@@ -964,6 +968,11 @@ curl -d '{"token":"made-up-second-token"}' http://127.0.0.1:4140/_dev/policies
 curl -d '{"revoke":"made-up-second-token"}' http://127.0.0.1:4140/_dev/policies
 curl -d '{"policy":{"id":"POL-40","title":"Bicycles","text":"A bicycle is locked."}}' http://127.0.0.1:4140/_dev/policies
 curl -d '{"tools":["search","read_document"]}' http://127.0.0.1:4140/_dev/policies
+# the library where each person signs in: Eddie's sign-in there ends, Olivia signs out there, and it lets no program register itself any
+# more; the answer has who is signed in and what was asked there, as whom
+curl -d '{"end":"Eddie Editor"}' http://127.0.0.1:4140/_dev/signins
+curl -d '{"signOut":"Olivia Owner"}' http://127.0.0.1:4140/_dev/signins
+curl -d '{"registers":false}' http://127.0.0.1:4140/_dev/signins
 # the next request for a file waits, is refused with 429, or is cut off
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"slow","ms":5000}}' http://127.0.0.1:4140/_dev/fail
 curl -d '{"match":{"path":"/drives/"},"fault":{"kind":"status","status":429,"retryAfter":120}}' http://127.0.0.1:4140/_dev/fail

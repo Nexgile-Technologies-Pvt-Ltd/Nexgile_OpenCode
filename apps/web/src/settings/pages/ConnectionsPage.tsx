@@ -8,6 +8,7 @@
  * - A relay in the company's own network (SRC-10): when it was heard of, its version, what waits for it, what it turned down
  *   by its own file, and the code that pairs it.
  * - Any other system with an MCP server: what its server can do, and which of it the agent may use (`ConnectionToolsDialog.tsx`).
+ *   Where each person signs in, the reader does so here too (`ConnectionSignInDialog.tsx`).
  * - Who looks after it (SRC-9): they are told before its access ends, and each Owner and Admin can say that they do now.
  * - Check now, change, replace the credential, pause, resume and remove. One action of a card runs at a time.
  * - While the kill switch `specs.knowledge_connections` is off, the page says so and only pausing and removing work.
@@ -38,6 +39,8 @@ import { usePagedList } from '../components/use-paged-list'
 import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { ShellLink } from '../../specs/components/parts'
 import { orgGitSettingsPath } from '../../specs/paths'
+import { SystemSignInNotes } from '../../system-sign-in/SystemSignInParts'
+import { useSystemSignIn } from '../../system-sign-in/use-system-sign-in'
 import { reportSettingsProblem } from '../settings-crash'
 import { connectionProblem, FAMILY_KEYS, familyOf, kindAsked, pausedKey, relayRefreshMs, type ConnectionProblem } from './connection-model'
 import { ConnectDialog, CredentialDialog, EditConnectionDialog, RemoveConnectionDialog } from './ConnectionDialogs'
@@ -46,10 +49,11 @@ import { ConnectionDaysDialog, hasColumns } from './ConnectionDaysDialog'
 import { ConnectionOwnerDialog } from './ConnectionOwnerDialog'
 import { ConnectionPairDialog } from './ConnectionPairDialog'
 import { ConnectionStatesDialog, hasStates } from './ConnectionStatesDialog'
+import { ConnectionSignInDialog } from './ConnectionSignInDialog'
 import { ConnectionToolsDialog } from './ConnectionToolsDialog'
 import { PublishTargets } from './PublishTargets'
 
-type Dialog = { kind: 'connect'; of?: KnowledgeConnectionKind } | { kind: 'tools'; connection: KnowledgeConnection; isNew?: boolean } | { kind: 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'remove'; connection: KnowledgeConnection }
+type Dialog = { kind: 'connect'; of?: KnowledgeConnectionKind } | { kind: 'tools'; connection: KnowledgeConnection; isNew?: boolean } | { kind: 'signIn' | 'edit' | 'states' | 'days' | 'owner' | 'credential' | 'code' | 'remove'; connection: KnowledgeConnection }
 
 const byName = (a: KnowledgeConnection, b: KnowledgeConnection) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
 
@@ -102,10 +106,25 @@ export default function ConnectionsPage() {
     if (ran && isFocusLost()) document.querySelector<HTMLElement>(`[data-connection="${ran.id}"] button:not(${LOCKED})`)?.focus()
   }, [ran])
 
+  const put = (connection: KnowledgeConnection) => list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort(byName))
   function keep(connection: KnowledgeConnection, words: string) {
-    list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort(byName))
+    put(connection)
     setNotice(words)
   }
+
+  /** The reader's own sign-in at a system: with the first one its server says what the agent can do there, which is chosen next. */
+  const signing = useSystemSignIn({
+    client: platform,
+    orgId: org.orgId,
+    async onChanged(connectionId, isSignedIn) {
+      const { connection } = await platform.call('specs.knowledgeConnections.get', { params: { orgId: org.orgId, connectionId } })
+      const isFirst = !snapshot.items.some(c => c.id === connectionId && (c.tools ?? []).length > 0)
+      put(connection)
+      const next: Dialog | null = isSignedIn && isFirst && connection.tools?.some(tool => tool.does !== 'writes') ? { kind: 'tools', connection, isNew: true } : null
+      // another form that was opened meanwhile stays
+      setDialog(now => (now === null || now.kind === 'signIn' ? next : now))
+    },
+  })
 
   function open(next: Dialog) {
     setNotice(null)
@@ -148,7 +167,12 @@ export default function ConnectionsPage() {
   }
 
   function act(connection: KnowledgeConnection, action: CardAction) {
-    if (action === 'edit' || action === 'tools' || action === 'states' || action === 'days' || action === 'owner' || action === 'credential' || action === 'code' || action === 'remove') open({ kind: action, connection })
+    if (action === 'signIn' || action === 'signOut') {
+      setNotice(null)
+      setProblem(null)
+      if (action === 'signIn') signing.signIn(connection.id, null)
+      else signing.signOut(connection.id)
+    } else if (action === 'edit' || action === 'tools' || action === 'states' || action === 'days' || action === 'owner' || action === 'credential' || action === 'code' || action === 'remove') open({ kind: action, connection })
     else void run(connection, action)
   }
 
@@ -191,6 +215,7 @@ export default function ConnectionsPage() {
             locale={i18n.language || 'en'}
             now={serverNow()}
             running={running?.id === connection.id ? running.action : null}
+            signing={signing.of(connection.id)}
             enabled={connection.kind === 'relay' ? relaysOn : connection.kind === 'mcp' ? enabled && systemsOn : enabled}
             states={statesOn && hasStates(connection.kind)}
             days={daysOn && hasColumns(connection.kind)}
@@ -200,6 +225,7 @@ export default function ConnectionsPage() {
             onAction={action => act(connection, action)}
           />
           {problem?.id === connection.id && <ProblemNotice problem={problem.problem} />}
+          {dialog?.kind !== 'signIn' && <SystemSignInNotes said={signing.of(connection.id)} onStartOver={() => signing.signIn(connection.id, null)} />}
         </div>
       ))}
 
@@ -215,12 +241,17 @@ export default function ConnectionsPage() {
             close()
             // the code is what comes next, and its dialog takes the focus
             if (connection.kind === 'relay') {
-              list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort(byName))
+              put(connection)
               return setDialog({ kind: 'code', connection })
+            }
+            // and what the agent can do there is known once somebody signed in
+            if (connection.signIn && connection.signIn.mine !== 'done') {
+              put(connection)
+              return setDialog({ kind: 'signIn', connection })
             }
             // what the agent may do there is known only now
             if (connection.tools?.some(tool => tool.does !== 'writes')) {
-              list.update(items => [...items.filter(c => c.id !== connection.id), connection].sort(byName))
+              put(connection)
               return setDialog({ kind: 'tools', connection, isNew: true })
             }
             keep(connection, t(connection.state === 'ok' ? 'web.settings.connections.connected' : 'web.settings.connections.connectedFailing', { name: connection.name }))
@@ -237,6 +268,9 @@ export default function ConnectionsPage() {
             keep(connection, t('web.settings.connections.saved', { name: connection.name }))
           }}
         />
+      )}
+      {dialog?.kind === 'signIn' && (
+        <ConnectionSignInDialog connection={dialog.connection} said={signing.of(dialog.connection.id)} onSignIn={() => signing.signIn(dialog.connection.id, null)} onClose={close} />
       )}
       {dialog?.kind === 'tools' && (
         <ConnectionToolsDialog

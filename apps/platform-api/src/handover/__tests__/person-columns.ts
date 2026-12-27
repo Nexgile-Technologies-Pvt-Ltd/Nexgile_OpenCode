@@ -377,6 +377,8 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'oauth_grants.user_id',
     'oauth_requests.user_id',
     'source_sign_ins.user_id',
+    'connected_system_people.user_id',
+    'connected_system_sign_ins.user_id',
     'spec_comment_reads.user_id',
     'spec_doc_clients.user_id',
     'spec_document_files.requested_by',

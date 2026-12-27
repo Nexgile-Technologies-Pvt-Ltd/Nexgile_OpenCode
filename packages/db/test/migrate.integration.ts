@@ -85,6 +85,8 @@ describe('bun run db:migrate', () => {
       'config_table_rows',
       'config_table_versions',
       'config_tables',
+      'connected_system_people',
+      'connected_system_sign_ins',
       'contract_scope_marks',
       'control_follows',
       'control_proofs',
