@@ -94,8 +94,9 @@ export async function linkPerson(tx: OrgTx, id: string, userId: string): Promise
   return rows.length > 0
 }
 
-export async function keepRole(tx: OrgTx, id: string, role: OrgRole): Promise<void> {
-  await tx.named('directory.person_role')`update org_directory_people set last_role = ${role} where org_id = ${tx.orgId} and id = ${id}`
+/** The role somebody had when their membership ended, whoever ended it: they come back with it. */
+export async function keepRole(tx: OrgTx, userId: string, role: OrgRole): Promise<void> {
+  await tx.named('directory.person_role')`update org_directory_people set last_role = ${role} where org_id = ${tx.orgId} and user_id = ${userId}`
 }
 
 /** Somebody here ended this membership, whatever the directory says: the next sign-in does not bring it back. */

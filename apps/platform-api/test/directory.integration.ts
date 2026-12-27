@@ -405,6 +405,18 @@ describe('somebody who joins the company', () => {
     await scim(c, 'PATCH', `/Users/${id}`, on)
     expect(await roleOf(c, kim.userId)).toEqual(['viewer', null])
 
+    // back with the role they had last, not with the one of the first time the directory switched them off
+    const role = (to: string) => app.call(c.owner, 'PATCH', `/api/v1/orgs/${c.org.id}/members/${kim.userId}`, { role: to })
+    expect((await role('admin')).status).toBe(200)
+    await scim(c, 'PATCH', `/Users/${id}`, off)
+    await scim(c, 'PATCH', `/Users/${id}`, on)
+    expect(await roleOf(c, kim.userId)).toEqual(['admin', null])
+    expect((await role('viewer')).status).toBe(200)
+    expect((await app.call(c.owner, 'DELETE', `/api/v1/orgs/${c.org.id}/members/${kim.userId}`, undefined)).status).toBeLessThan(300)
+    await scim(c, 'PATCH', `/Users/${id}`, off)
+    await scim(c, 'PATCH', `/Users/${id}`, on)
+    expect(await roleOf(c, kim.userId)).toEqual(['viewer', null])
+
     // removed before the directory was connected: its first list does not bring them back
     const lee = (await ssoSignIn(`lee@${c.domain}`))!
     expect((await app.call(c.owner, 'DELETE', `/api/v1/orgs/${c.org.id}/members/${lee.userId}`, undefined)).status).toBeLessThan(300)

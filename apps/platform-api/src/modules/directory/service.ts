@@ -105,13 +105,15 @@ export async function settlePerson(env: DirectoryEnv, tx: OrgTx, caller: Caller,
   if (!userId && account && (await linkPerson(tx, person.id, account.userId))) userId = account.userId
   if (!person.active) return before === false ? { signOut: null } : switchOff(env, tx, caller, person, userId)
   if (!userId) return { signOut: null }
-  const isMember = (await tx.named('directory.is_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${userId}`).length > 0
-  if (isMember) await followDirectory(env, tx, [person.id])
+  if (await isMember(tx, userId)) await followDirectory(env, tx, [person.id])
   // somebody whom an administrator removed before the directory was connected is not brought back by its first list
   else if (before === null && (await removedByOthersSinceJoined(tx, userId, { butDirectory: true }))) await keepOut(tx, userId)
   else if (before !== true || !person.userId) await admit(env, tx, caller, { ...person, userId }, person.userId !== null || account?.proven === true)
   return { signOut: null }
 }
+
+const isMember = async (tx: OrgTx, userId: string): Promise<boolean> =>
+  (await tx.named('directory.is_member')`select 1 from memberships where org_id = ${tx.orgId} and user_id = ${userId}`).length > 0
 
 /** They are a member again, or for the first time, if a seat is free and nobody here ended their membership; otherwise their next sign-in decides. */
 async function admit(env: DirectoryEnv, tx: OrgTx, caller: Caller, person: PersonRow & { userId: string }, proven: boolean): Promise<void> {
@@ -143,13 +145,7 @@ export const roleBefore = (role: OrgRole | null): 'admin' | 'editor' | 'viewer' 
 async function switchOff(env: DirectoryEnv, tx: OrgTx, caller: Caller, person: PersonRow, userId: string | null): Promise<Settled> {
   const { actor, ...request } = directory(caller)
   const store = new OrgStore(env.db, env.now, env.limits, env.auditSink)
-  if (userId) {
-    const [member] = await tx.named('directory.member_role')<{ role: OrgRole }>`select role from memberships where org_id = ${tx.orgId} and user_id = ${userId}`
-    if (member) {
-      await keepRole(tx, person.id, member.role)
-      await store.removeByDirectory(tx, { ...request, auditActor: actor }, userId)
-    }
-  }
+  if (userId && (await isMember(tx, userId))) await store.removeByDirectory(tx, { ...request, auditActor: actor }, userId)
   const addresses = addressesOf(person)
   await endGuestsOfPerson({ audit: env.auditSink, now: env.now }, tx, { userId, emails: addresses })
   await store.withdrawInvitations(tx, { ...request, auditActor: actor }, addresses)
@@ -195,7 +191,7 @@ export interface DirectoryEntry {
   active: boolean
   /** Somebody here ended their membership since the directory switched them on. */
   keptOut: boolean
-  /** The role they had when the directory switched them off. */
+  /** The role they had when their membership ended. */
   role: 'admin' | 'editor' | 'viewer' | null
   groups: string[]
 }
@@ -214,6 +210,7 @@ export const isLastOwner = (err: unknown): boolean => isApiError(err) && typeof 
 /** Somebody whose membership is ended here stays out, although the directory has them switched on; a deleted organisation keeps nobody. */
 export function registerDirectoryHooks(): () => void {
   const removeKeptOut = registerOnMemberRemoved('directory.kept_out', async (tx, event) => {
+    await keepRole(tx, event.userId, event.role)
     if (event.reason === 'removed' && !event.byDirectory) await keepOut(tx, event.userId)
   })
   const removeForget = registerOnOrgDeleted('directory.forget', async (orgId, ctx) => {
