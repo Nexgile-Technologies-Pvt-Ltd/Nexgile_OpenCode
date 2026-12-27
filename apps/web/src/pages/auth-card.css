@@ -480,6 +480,8 @@
   .auth-side { padding-block: .25rem; }
   .auth-card { max-width: 43rem; }
   .auth-card [data-sign-in-email], .auth-accounts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  /* the first button says more than the second; in half of a narrow window it needs a second line, which pushes the legal links out */
+  .auth-accounts { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
   .auth-card [data-sign-in-email] > div { grid-column: 1 / -1; }
   .auth-card [data-sign-in-email] > [role='separator'] { display: none; }
   .auth-panel:has(.auth-work-email) > [role='separator'] { display: none; }
