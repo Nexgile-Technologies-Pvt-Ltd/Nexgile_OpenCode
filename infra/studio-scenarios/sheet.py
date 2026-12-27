@@ -84,12 +84,34 @@ def when(value):
     return datetime.fromisoformat(value.replace("Z", "+00:00")).replace(tzinfo=None) if value else None
 
 
+def ids_of(feature, scenarios):
+    """The scenarios of a feature, by their beginnings. Each beginning has to name some, and none may be named twice: the counts are added up."""
+    found, seen = {}, set()
+    for start in feature["scenarios"]:
+        found[start] = sorted(one["id"] for one in scenarios if one["id"].startswith(start))
+        if not found[start]:
+            sys.exit(f"features.json: no scenario begins with {start} ({feature['feature']})")
+        if seen & set(found[start]):
+            sys.exit(f"features.json: a scenario counts twice at {start} ({feature['feature']})")
+        seen |= set(found[start])
+    return found
+
+
+def named(ids):
+    """A long list of ids as a short one: FCT-101 to FCT-304 (23)."""
+    for of_start in ids.values():
+        if len(of_start) > 3:
+            yield f"{of_start[0]} to {of_start[-1]} ({len(of_start)})"
+        else:
+            yield from of_start
+
+
 def main():
     target = Path(sys.argv[1]) if len(sys.argv) > 1 else FOLDER / "studio-test-scenarios.xlsx"
     data = load("results.json", {"areas": {}, "scenarios": [], "results": []})
     seen = {result["id"]: result for result in data["results"]}
     areas, scenarios = data["areas"], data["scenarios"]
-    suites, defects = load("suites.json", []), load("defects.json", [])
+    suites, defects, features = load("suites.json", []), load("defects.json", []), load("features.json", [])
 
     book = Workbook()
     summary = book.active
@@ -118,6 +140,18 @@ def main():
     for number, defect in enumerate(defects, 2):
         found.cell(row=number, column=1).hyperlink = f"{ISSUES}{defect['issue']}"
     colours(found, f"G2:G{max(len(defects), 1) + 1}")
+
+    # Which scenarios stand behind each feature. A scenario can count for several of them.
+    covered = book.create_sheet("Features", 1)
+    ids, results = (f"Scenarios!${c}$2:${c}${last}" for c in "AH")
+    table(covered, "Features", ["Part", "Feature", "Where it is", "Scenarios", "Pass", "Fail", "Not run", "Which ones"],
+          [[f["part"], f["feature"], f["where"], None, None, None, None, ", ".join(named(ids_of(f, scenarios)))] for f in features],
+          [12, 56, 44, 11, 9, 9, 9, 60], {4: "#,##0", 5: "#,##0", 6: "#,##0", 7: "#,##0"})
+    for number, feature in enumerate(features, 2):
+        patterns = [f'"{start}*"' for start in feature["scenarios"]]
+        for column, word in enumerate([None, "pass", "fail", "not run"], 4):
+            also = f',{results},"{word}"' if word else ""
+            put(covered, number, column, "=" + "+".join(f"COUNTIFS({ids},{pattern}{also})" for pattern in patterns), form="#,##0", formula=True)
 
     ran = book.create_sheet("Automated suites")
     table(ran, "Suites", ["Suite", "What it checks", "Command", "Passed", "Failed", "Skipped", "Minutes", "Run at (UTC)", "Notes"],
@@ -169,7 +203,7 @@ def main():
 
     target.parent.mkdir(parents=True, exist_ok=True)
     book.save(target)
-    print(f"{target}: {len(rows)} scenarios, {len(defects)} defects, {len(suites)} suites")
+    print(f"{target}: {len(rows)} scenarios, {len(features)} features, {len(defects)} defects, {len(suites)} suites")
 
 
 main()

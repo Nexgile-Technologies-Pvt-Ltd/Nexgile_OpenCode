@@ -12,7 +12,7 @@ import { good, inFolder, put, refused } from '../command.ts'
 import { lampShop } from '../lamp-shop.ts'
 import { refusal, viewer, type Person } from '../people.ts'
 import { alone, approve, approveMap, ask, asking, boss, change, fileOf, named, newest, nextKey, numbered, page as openPage, publicKeyOf, second, signHere, step, studioKey, writer } from '../releasing.ts'
-import { areaPath, eventsOf, operator, runToEnd, visitor, type RunPage, type Said, type Visitor } from '../runtime.ts'
+import { type Access, areaPath, eventsOf, giveAccess, operator, type RunPage, runToEnd, type Said, visitor, type Visitor } from '../runtime.ts'
 import { must, same, short, type Kind, type Priority, type Scenario } from '../scenario.ts'
 import { textsOf } from '../shelf.ts'
 import { at, cleanLater, ORG, project, studio, type TextFile } from '../studio.ts'
@@ -46,7 +46,6 @@ async function release(id: string): Promise<StudioRelease> {
 interface Listed { package: string; version: string; digest: string; state: string; installed: { id: string; state: string; isActive: boolean } | null }
 const heardOf = (area: string, digest: string, state = 'published'): Promise<Listed> =>
   until(`the Runtime hears that the release is ${state}`, async () => (await (await operator()).take<{ releases: Listed[] }>(areaPath(area, '/studio/releases'))).releases.find((one) => one.digest === digest && one.state === state), 60_000)
-interface Access { kind: string; package: string; id: string; connections: string[] }
 /** An operator takes it out of the list of Studio and lets it work. `lacks`: who of it may not use a system yet, as the operator reads it. */
 async function putToWork(area: string, { digest }: StudioRelease): Promise<{ id: string; lacks: Access[] }> {
   await heardOf(area, digest)
@@ -54,11 +53,6 @@ async function putToWork(area: string, { digest }: StudioRelease): Promise<{ id:
   const { release: { id } } = await by.take<{ release: { id: string } }>(areaPath(area, `/studio/releases/${digest}/install`), { method: 'POST' })
   const { missingAccess } = await by.take<{ missingAccess: Access[] }>(areaPath(area, `/releases/${id}/activate`), { method: 'POST', body: { reason: 'It passed its tests.' } })
   return { id, lacks: missingAccess }
-}
-/** An administrator says who answers for them and gives them the systems that they ask for. */
-async function giveAccess(area: string, lacks: readonly Access[]): Promise<void> {
-  const by = await operator(), { id: sponsor } = await by.take<{ id: string }>('/api/v1/me'), until = new Date(Date.now() + 90 * 86_400_000).toISOString().slice(0, 10)
-  for (const { kind, package: of, id, connections } of lacks) await by.take(areaPath(area, `/identities/${kind}/${of}/${id}`), { method: 'PUT', body: { sponsor, until, connections: Object.fromEntries(connections.map((one) => [one, one])) } })
 }
 
 // ── the work itself ──────────────────────────────────────────────────────────
@@ -382,7 +376,7 @@ async function through(run: string): Promise<{ state: string; questions: string[
   for (const answered = new Set<string>(); ;) {
     const now = await until('the run asks or is over', async () => {
       const page = await look(run)
-      return (!['running', 'waiting'].includes(page.state) || page.waitsFor.some(({ id, about }) => about === 'question' && !answered.has(id))) && page
+      return (!['queued', 'running', 'waiting'].includes(page.state) || page.waitsFor.some(({ id, about }) => about === 'question' && !answered.has(id))) && page
     }, 180_000)
     const open = now.waitsFor.find(({ id, about }) => about === 'question' && !answered.has(id))
     if (!open) return { state: now.state, questions }

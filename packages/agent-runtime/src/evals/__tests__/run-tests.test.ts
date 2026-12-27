@@ -267,6 +267,20 @@ describe('people', () => {
     expect(later.bench.rooms[0]!.workflows.clock.now().toISOString()).toBe('2027-01-04T10:00:00.000Z')
   })
 
+  test('the first one says nothing, and then the stand-in answers: both stand in the test, one after the other', async () => {
+    const silent = { step: 'book', by: 'role:finance-lead', answer: 'none' as const }
+    const result = await run(large({ answers: [silent, { ...yes, by: 'role:finance-head', after: '2h' }] }))
+    expect(messages(result)).toEqual([])
+    expect(result.bench.rooms[0]!.workflows.clock.now().toISOString()).toBe('2027-01-06T10:00:00.000Z')
+    const asked = await run(large({ answers: [silent, { step: 'book', by: 'role:finance-head', answer: 'no', reason: 'The delay was agreed.' }, { step: 'ask-finance', value: { note: 'We told them.' } }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }))
+    expect(messages(asked)).toEqual([])
+    // the stand-in says nothing either: each of the two may stand in the test
+    const nobody = await run(large({ answers: [silent, { ...silent, by: 'role:finance-head' }, { step: 'ask-finance', value: { note: 'We told them.' } }], expect: { state: 'failed', actions: [{ action: 'book-refund', times: 0 }] } }))
+    expect(messages(nobody)).toEqual([])
+    // "nobody" is nobody: an answer after it belongs to another request
+    expect(messages(await run(large({ answers: [{ step: 'book', answer: 'none' }, { ...yes, by: 'role:finance-head' }, { step: 'ask-finance', value: { note: 'We told them.' } }], expect: { state: 'failed' } })))).toEqual(['answer: The test has an answer of "role:finance-head" for the step "book", and nobody was asked there.'])
+  })
+
   test('the case says nothing about somebody who is asked: a failure at this step, and no waiting', async () => {
     const result = await run(large({}))
     expect(result).toMatchObject({ result: 'failed', step: 'book' })
