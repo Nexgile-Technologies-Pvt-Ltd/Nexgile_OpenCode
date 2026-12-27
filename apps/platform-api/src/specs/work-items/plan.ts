@@ -9,7 +9,10 @@
  */
 import type { OrgTx } from '@nexgile/db'
 import { WORK_PLAN_LIMITS, type SpecWorkPlan, type WorkEpics } from '@nexgile/platform-client'
+import { SPEC_LANGUAGES } from '@nexgile/spec-model/ears-languages'
+import { withoutCodeSpans } from '@nexgile/spec-model/placeholders'
 import { requirementItemsOf } from '@nexgile/spec-model/requirement-changes'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { parseTasksMd } from '@nexgile/spec-model/tasks-md'
 import { workPlanOf, type PlanTask } from '@nexgile/spec-model/work-plan'
 import type { z } from 'zod'
@@ -120,6 +123,15 @@ const taskView = ({ step, under }: PlanTask<Step>): Task => ({
   item: step.item ? itemView(step.item) : null,
 })
 
+const HINT = /<\p{L}[^<>\n]*>/gu
+/** The `<…>` blanks that requirements.md and bugfix.md start with, in every language a project can write in. */
+const BLANKS = new Set(SPEC_LANGUAGES.flatMap((language) => [
+  ...(buildStarterDocument('requirements', '', undefined, 'feature', undefined, undefined, { language }).match(HINT) ?? []),
+  ...(buildStarterDocument('bugfix', '', undefined, 'bugfix', undefined, undefined, { language }).match(HINT) ?? []),
+]))
+/** What a requirement is called; empty while its line still holds a blank of the starter text. */
+const nameOf = (text: string): string => ((withoutCodeSpans(text).match(HINT) ?? []).some((hint) => BLANKS.has(hint)) ? '' : text.slice(0, WORK_PLAN_LIMITS.titleChars))
+
 /** See the file comment; null when the spec is gone. */
 export async function readWorkPlan(tx: OrgTx, specId: string, opts: { scope: boolean }): Promise<Plan | null> {
   const [spec] = await tx.named('specs.work_items.plan_spec')<{ id: string; projectId: string; slug: string; title: string; type: 'feature' | 'bugfix' }>`
@@ -137,13 +149,14 @@ export async function readWorkPlan(tx: OrgTx, specId: string, opts: { scope: boo
   const plan = workPlanOf(requirements, steps, spec.slug)
   return {
     spec: { id: spec.id, projectId: spec.projectId, slug: spec.slug, title: spec.title, type: spec.type },
-    stories: plan.stories.slice(0, WORK_PLAN_LIMITS.stories).map(({ requirement, tasks: own }) => ({
+    // one that nobody wrote yet is there only when a task names it
+    stories: plan.stories.map(({ requirement, tasks: own }) => ({
       id: requirement.id,
-      title: (requirement.title || requirement.text).slice(0, WORK_PLAN_LIMITS.titleChars),
+      title: nameOf(requirement.title || requirement.text),
       criteria: requirement.criteria.length,
       notNow: notNow.ids.has(requirement.id),
       tasks: own.slice(0, WORK_PLAN_LIMITS.tasks).map(taskView),
-    })),
+    })).filter((story) => story.title !== '' || story.tasks.length > 0).slice(0, WORK_PLAN_LIMITS.stories),
     others: plan.others.slice(0, WORK_PLAN_LIMITS.tasks).map(taskView),
   }
 }

@@ -14,6 +14,7 @@ import { SpecWorkPlan, WorkEpics, WorkItemDetail, WorkItemEventsPage, WorkItemsP
 import { decideSuggestion, parseSpecMarkdown, proposeBlockSuggestion, readSpecTasks, specSchema } from '@nexgile/spec-editor'
 import { parseTasksMd, selectRunnableTasks } from '@nexgile/spec-model'
 import { parseTasks } from '@nexgile/spec-model/grammar'
+import { buildStarterDocument } from '@nexgile/spec-model/starter-documents'
 import { addMember, orgsWorld, twoOrgs, type OrgsWorld, type Person, type TwoOrgContext } from '../../../../test/helpers/two-orgs.ts'
 import { ApiError } from '../../../http/errors.ts'
 import { JobRegistry, type JobContext } from '../../../jobs/registry.ts'
@@ -981,6 +982,10 @@ describe('tasks.md', () => {
       ['others', '3 Tidy up'],
     ])
     expect(before.others[0]).toMatchObject({ optional: true, line: 11, item: null })
+    // the blanks a document starts with are no story
+    const [blank] = await w.t.admin<{ id: string }[]>`select id from specs where project_id = ${s.id} and id <> ${s.planId}`
+    await w.t.admin`update spec_documents set markdown = ${buildStarterDocument('requirements', 'Login flow', undefined)} where spec_id = ${blank!.id} and kind = 'requirements'`
+    expect(SpecWorkPlan.parse((await api(P.viewer, 'GET', `${org()}/specs/${blank!.id}/plan`)).body)).toMatchObject({ stories: [], others: [] })
     const epics = async () => WorkEpics.parse((await api(P.viewer, 'GET', `${org()}/spec-projects/${s.id}/epics`)).body)
     expect((await epics()).epics.map((e) => [e.title, e.todo, e.doing, e.done])).toEqual(expect.arrayContaining([['Login flow', 0, 0, 0], [before.spec.title, 0, 0, 0]]))
 

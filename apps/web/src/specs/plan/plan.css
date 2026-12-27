@@ -68,7 +68,8 @@
 
 @media (max-width: 60rem) {
   .plan { grid-template-columns: minmax(0, 1fr); }
-  .plan-side { order: -1; }
+  /* what is left to do stands above a long tree */
+  .plan-side[data-first] { order: -1; }
 }
 @media (max-width: 40rem) {
   .plan-epic, .plan-story { padding-inline: .875rem; }

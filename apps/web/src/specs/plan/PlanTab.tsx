@@ -74,7 +74,7 @@ export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, probl
   const tasksDocument = specPath(orgSlug, projectKey, plan.spec.slug, 'tasks')
   const nothing = plan.stories.length === 0 && totals.tasks === 0
   // before the first approval the items are made by it; without approvals, and for steps that came later, by hand
-  const waits = step !== null && step.state !== 'approved'
+  const waits = step !== null && step.state !== 'approved' && totals.withoutItem > 0
   return (
     <div className="plan" data-spec-plan="">
       <section className="plan-card" aria-labelledby="plan-epic">
@@ -87,7 +87,7 @@ export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, probl
           ? <p className="p-5 text-label text-secondary" data-plan-empty="">{t('specs.plan.empty')} <ShellLink href={requirements} className="font-medium underline underline-offset-2">{t('specs.plan.emptyLink')}</ShellLink></p>
           : <WorkPlanTree plan={plan} place={place} />}
       </section>
-      <aside className="plan-card plan-side" aria-label={t('specs.plan.aboutLabel')}>
+      <aside className="plan-card plan-side" aria-label={t('specs.plan.aboutLabel')} data-first={totals.withoutItem > 0 || undefined}>
         <div>
           <h2>{t(totals.progress ? 'specs.plan.follows' : 'specs.plan.becomes')}</h2>
           <p>{t(totals.progress ? 'specs.plan.followsHint' : 'specs.plan.becomesHint')}</p>
@@ -97,8 +97,8 @@ export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, probl
           <div><dt><ListChecks aria-hidden="true" size={17} strokeWidth={1.7} />{t(plan.spec.type === 'bugfix' ? 'specs.plan.aBugLine' : 'specs.plan.aRequirement')}</dt><dd>{t('specs.plan.story')}</dd></div>
           <div><dt><Check aria-hidden="true" size={17} strokeWidth={1.7} />{t('specs.plan.aStep')}</dt><dd>{t('specs.plan.task')}</dd></div>
         </dl>
-        {totals.tasks > 0 && waits && step.actions.includes('approve') && <PrimaryButton onClick={onApprove} data-plan-approve="">{t('specs.plan.approve')}</PrimaryButton>}
-        {totals.tasks > 0 && waits && !step.actions.includes('approve') && <p data-plan-waits-approval="">{t('specs.plan.waitsApproval', { file: step.file })}</p>}
+        {waits && step.actions.includes('approve') && <PrimaryButton onClick={onApprove} data-plan-approve="">{t('specs.plan.approve')}</PrimaryButton>}
+        {waits && !step.actions.includes('approve') && <p data-plan-waits-approval="">{t('specs.plan.waitsApproval', { file: step.file })}</p>}
         {!waits && totals.withoutItem > 0 && (mayMake
           ? (
               <div className="grid gap-2">
