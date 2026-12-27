@@ -50,7 +50,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import type { Browser, Page } from '@playwright/test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { API_TOKEN_SCOPE_NAMES, type NotificationItem, type SpecProjectListItem, type SpecsRole } from '@nexgile/platform-client'
+import { API_TOKEN_SCOPES, type NotificationItem, type SpecProjectListItem, type SpecsRole } from '@nexgile/platform-client'
 import { SETTINGS_TABS_BY_ROLE } from '../../src/specs/__tests__/settings-tabs.ts'
 import { groupsOf } from '../../src/specs/pages/settings-groups.ts'
 import { expectNoSeriousViolations } from '../support/axe.ts'
@@ -1240,7 +1240,7 @@ async function codingAgentCall(team: SpecsTeam, projectKey: string): Promise<voi
   const owner = await signedInRequestContext(team.owner.email)
   try {
     const tokens = platformClient(owner.request)
-    const made = await tokens.call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: `Agent ${hex()}`, scopes: [...API_TOKEN_SCOPE_NAMES], expiresInDays: 1 } })
+    const made = await tokens.call('me.apiTokens.create', { params: { orgId: team.orgId }, body: { name: `Agent ${hex()}`, scopes: API_TOKEN_SCOPES.filter((s) => !s.madeElsewhere).map((s) => s.scope), expiresInDays: 1 } })
     const client = new Client({ name: 'acc4-e2e', version: '1.0.0' })
     try {
       await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', stack.web), { requestInit: { headers: { Authorization: `Bearer ${made.token}` } } }))

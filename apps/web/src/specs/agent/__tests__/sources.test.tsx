@@ -119,7 +119,7 @@ describe('the lists of the picker', () => {
     expect(asked).toEqual({ 'specs.knowledge.project.list': { limit: 20 }, 'specs.knowledge.org.list': { limit: 20, inProject: PROJECT } })
   })
 
-  test("with a search: files by name, the project's documents (not the job's own) and work items, each once", async () => {
+  test("with a search: files by name, the project's documents (not the job's own, and no skills) and work items, each once", async () => {
     const { client, calls } = fakeClient({
       'specs.knowledge.project.list': { items: [file(1, { name: 'Interview notes.md' })], nextCursor: null },
       'specs.search.query': {
@@ -128,6 +128,7 @@ describe('the lists of the picker', () => {
           hit({ objectType: 'document', documentId: id(50), title: 'Requirements of Login' }),
           hit({ objectType: 'document', documentId: DOC, title: 'This very document' }),
           hit({ objectType: 'document', documentId: id(52), specSlug: 'night-load-cap', title: 'Requirements' }),
+          hit({ objectType: 'document', documentId: id(53), documentKind: 'skill', title: 'Questions for each role' }),
           hit({ objectType: 'comment', documentId: id(51), title: 'A comment' }),
           hit({ objectType: 'work_item', objectId: id(60), title: 'Lock the account', anchor: { key: 'ACME-12' } as SpecsSearchResult['anchor'] }),
         ],

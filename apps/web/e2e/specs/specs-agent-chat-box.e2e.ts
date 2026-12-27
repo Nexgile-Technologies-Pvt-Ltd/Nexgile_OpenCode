@@ -143,7 +143,12 @@ async function settleAnswer(page: Page): Promise<void> {
 }
 
 async function openDrawer(page: Page): Promise<void> {
-  await toggle(page).click()
+  // DOC-7: beside the Specs tab the drawer stands open from the start on a screen of 1,440 px, and the button would close it
+  await expect(async () => {
+    if (!await question(page).isVisible()) await toggle(page).click()
+    await expect(question(page)).toBeVisible({ timeout: 3000 })
+  }).toPass({ timeout: 30_000 })
+  await question(page).click()
   await expect(question(page)).toBeFocused()
 }
 

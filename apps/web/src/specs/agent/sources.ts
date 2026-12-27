@@ -81,6 +81,8 @@ export async function loadPickableSources(client: Pick<PlatformClient, 'call'>, 
   for (const f of [...projectFiles.items, ...orgFiles.items])
     if (f.status === 'ready') add({ kind: 'knowledgeFile', id: f.id, label: f.name, originKey: f.projectId === null ? 'specs.agent.sources.origin.orgKnowledge' : 'specs.agent.sources.origin.projectKnowledge' })
   for (const hit of found.items) {
+    // a skill tells the agent how to work: it is nothing to write from, though the search finds its text too
+    if (hit.objectType === 'document' && hit.documentKind === 'skill') continue
     if (hit.objectType === 'document' && hit.documentId && hit.documentId !== ctx.documentId) add({ kind: 'document', id: hit.documentId, label: hit.specSlug ? `${hit.specSlug}: ${hit.title}` : hit.title, originKey: 'specs.agent.sources.origin.document' })
     else if (hit.objectType === 'work_item') add({ kind: 'workItem', id: hit.objectId, label: hit.anchor.key ? `${hit.anchor.key} ${hit.title}` : hit.title, originKey: 'specs.agent.sources.origin.workItem' })
   }

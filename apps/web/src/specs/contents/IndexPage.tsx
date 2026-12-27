@@ -86,6 +86,9 @@ function useHeadings(client: SpecsClient, orgId: string, projectId: string, want
   return { of: (id: string) => read.get(id)?.value ?? null, left: on ? wanted.filter((d) => read.get(d.id)?.at !== d.revision).length : 0, error, retry: () => setAgain((n) => n + 1) }
 }
 
+/** Each link of the index is at least 24 px high, so that a finger meets the one it wants; on paper the lines stand close. */
+const TAP = 'inline-block py-1 print:py-0'
+
 const plain = (s: string) => s.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
 
 function Index({ org, project, folderId, client }: { org: CurrentOrg; project: SpecProjectDetail; folderId: string | null; client: SpecsClient }) {
@@ -135,8 +138,8 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
           <PartIcon row={{ ...row, expanded: true }} className="size-4 shrink-0 self-center print:hidden" />
           <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
             {row.folder
-              ? <ShellLink href={contentsPath(org.slug, project.key, row.folder.id)} className={`min-w-0 wrap-anywhere font-semibold underline-offset-2 hover:text-accent hover:underline ${row.level === top ? 'text-label-lg' : 'text-label'}`}><span {...nameProps(row.title, 160)} /></ShellLink>
-              : <ShellLink href={partHref(org.slug, project.key, row.item!)} className="min-w-0 wrap-anywhere font-medium underline-offset-2 hover:text-accent hover:underline"><span {...nameProps(row.title, 200)} /></ShellLink>}
+              ? <ShellLink href={contentsPath(org.slug, project.key, row.folder.id)} className={`${TAP} min-w-0 wrap-anywhere font-semibold underline-offset-2 hover:text-accent hover:underline ${row.level === top ? 'text-label-lg' : 'text-label'}`}><span {...nameProps(row.title, 160)} /></ShellLink>
+              : <ShellLink href={partHref(org.slug, project.key, row.item!)} className={`${TAP} min-w-0 wrap-anywhere font-medium underline-offset-2 hover:text-accent hover:underline`}><span {...nameProps(row.title, 200)} /></ShellLink>}
             {state && <span className={`text-label-sm ${spec!.finished ? 'text-success' : 'text-muted-foreground'}`}>{state}</span>}
           </div>
         </div>
@@ -147,12 +150,12 @@ function Index({ org, project, folderId, client }: { org: CurrentOrg; project: S
           const least = Math.min(...list.map((h) => h.level))
           return (
             <div key={d.id} className="flex min-w-0 flex-col ps-3 text-label-sm sm:ps-6" data-index-document={d.id}>
-              {d.label && <ShellLink href={d.href} className="w-fit font-medium text-foreground/80 underline-offset-2 hover:text-accent hover:underline">{d.label}</ShellLink>}
+              {d.label && <ShellLink href={d.href} className={`${TAP} w-fit font-medium text-foreground/80 underline-offset-2 hover:text-accent hover:underline`}>{d.label}</ShellLink>}
               {list.length > 0 && (
                 <ul className="flex min-w-0 flex-col border-s border-border ps-3">
                   {list.map((h) => (
                     <li key={h.block} style={{ paddingInlineStart: `${(h.level - least) * 1}rem` }}>
-                      <ShellLink href={`${d.href}?block=${h.block}`} className="wrap-anywhere text-foreground/70 underline-offset-2 hover:text-accent hover:underline">{h.text}</ShellLink>
+                      <ShellLink href={`${d.href}?block=${h.block}`} className={`${TAP} wrap-anywhere text-foreground/70 underline-offset-2 hover:text-accent hover:underline`}>{h.text}</ShellLink>
                     </li>
                   ))}
                 </ul>
