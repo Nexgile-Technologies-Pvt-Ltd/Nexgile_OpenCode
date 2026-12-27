@@ -1,7 +1,7 @@
 import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShieldAlert } from 'lucide-react'
-import { RPC_CHANNELS } from '@nexgile/shared/protocol'
+import { RPC_CHANNELS, TRUST_REFUSED_NO_REPOSITORY } from '@nexgile/shared/protocol'
 import { useHostCapabilities, useRoleAllows } from '@/host'
 import { useFolderTrustWay, type FolderTrustWay } from '@/hooks/useFolderTrustWay'
 import { ComposerNotice } from './ComposerNotice'
@@ -30,7 +30,8 @@ export interface FolderTrustBannerProps {
  * (threads run only in a trusted folder). In a cloud workspace only its owner may trust a
  * folder: the others read who can instead of getting an action that is refused. There a folder in
  * a connected repository is trusted with that repository, which the notice names and its button
- * trusts; one that nobody can trust says so, to everyone, without a button.
+ * trusts; one that nobody can trust says so, to everyone, without a button. A chat in a workspace
+ * without a repository, where a first chat starts, has nothing to trust and shows no notice.
  */
 export function FolderTrustBanner({ chatId, workspaceId, onTrusted, onAnswered, ...props }: FolderTrustBannerProps & {
   /** The chat it stands in: in a cloud workspace it asks about the repository there, and says what that would run. */
@@ -43,7 +44,8 @@ export function FolderTrustBanner({ chatId, workspaceId, onTrusted, onAnswered, 
   const inCloud = useHostCapabilities().kind === 'web'
   const notice = <FolderTrustNotice {...props} {...way} />
   if (!inCloud || !chatId || !workspaceId || !onTrusted) return notice
-  if (!way.known) return null
+  // Not known yet, or a workspace without a repository: there is nothing to trust, and nobody who could
+  if (!way.known || way.refusal === TRUST_REFUSED_NO_REPOSITORY) return null
   if (way.refusal) return notice
   return <RepositoryTrustCard key={`${chatId}/${props.folder}`} path={way.repository?.path ?? props.folder} workspaceId={workspaceId} chatId={chatId} onTrusted={onTrusted} onAnswered={onAnswered} fallback={notice} className={props.className} />
 }
