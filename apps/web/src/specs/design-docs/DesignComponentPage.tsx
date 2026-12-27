@@ -17,6 +17,7 @@ import { platform } from '../../shell/platform'
 import { UsesPanel } from '../code-uses/UsesPanel'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { designComponentPath, designPath } from '../paths'
@@ -208,7 +209,7 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
       <ShellLink href={designPath(org.slug, project.key)} className="self-start text-label-sm hover:text-accent">
         {t('specs.designDocs.component.back')}
       </ShellLink>
-      <section aria-labelledby="component-definitions" className="flex flex-col gap-2" data-component-page={name}>
+      <section aria-labelledby="component-definitions" className={SPECS_SECTION} data-component-page={name}>
         <h2 id="component-definitions" className="text-label-lg font-semibold">{t('specs.designDocs.component.definedIn')}</h2>
         {state.status === 'loading' && <SkeletonRows rows={2} label={t('specs.designDocs.component.loading')} />}
         {state.status === 'error' && <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void load(false)} />}
@@ -227,7 +228,7 @@ function ComponentView({ org, project, name, client }: { org: CurrentOrg; projec
         )}
       </section>
       {usesOn && definitions.some(d => d.kind !== 'integration') && (
-        <section aria-labelledby="component-uses" className="flex min-w-0 flex-col gap-2" data-component-uses="">
+        <section aria-labelledby="component-uses" className={SPECS_SECTION} data-component-uses="">
           <h2 id="component-uses" className="text-label-lg font-semibold">{t('specs.codeUses.inTheCode')}</h2>
           <UsesPanel place={{ orgId: org.orgId, orgSlug: org.slug, projectId: project.id, projectKey: project.key }} client={client} name={name} repository={null} heading="h3" />
         </section>

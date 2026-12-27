@@ -21,6 +21,7 @@ import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { STATUS_KEYS as JOB_STATUS_KEYS } from '../agent/model'
 import { ROLE_KEYS, ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { SPECS_PANEL, SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { openThreadHref, RUN_STATUS_KEYS as CLOUD_RUN_STATUS_KEYS } from '../items/cloud-run-model'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -95,7 +96,7 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
         {run.test && <TestRunBadge />}
         <RunReason run={run} />
       </div>
-      <dl className="divide-y divide-border rounded-md border border-border px-3" aria-label={t('specs.automations.run.label')}>
+      <dl className={`${SPECS_PANEL} divide-y divide-border px-4 py-1.5 sm:px-5`} aria-label={t('specs.automations.run.label')}>
         <Line label={t('specs.automations.run.fired')} field="fired">
           {t(fired.key, fired.values)}
           {testsLink && (
@@ -177,7 +178,7 @@ export function RunDetailView({ orgSlug, projectKey, programme = false, run, aut
       </dl>
       {calls && <PendingCalls {...calls} />}
       {conversation && <RunConversation {...conversation} />}
-      <section className="flex flex-col gap-2" data-run-permissions="">
+      <section className={SPECS_SECTION} data-run-permissions="">
         <h2 className="text-label-lg font-semibold">{t('specs.automations.run.permissions')}</h2>
         {run.effectivePermissions ? (
           <>

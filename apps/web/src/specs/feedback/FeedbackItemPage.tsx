@@ -13,6 +13,7 @@
  * who may triage select words in the text (or type them) and **Quote in theme**; they remove a quote from the list.
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react'
+import { Inbox, Link2, ListChecks, Quote, type LucideIcon } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type FeedbackAttachment, type FeedbackItem, type FeedbackLink, type FeedbackStatus, type Spec, type SpecProjectDetail, type Theme } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
@@ -23,6 +24,7 @@ import { platform } from '../../shell/platform'
 import { useSession } from '../../shell/session'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import { useProjectSpecs, type SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
 import { feedbackItemPath, themePath } from '../paths'
@@ -32,7 +34,7 @@ import { findItemByKey } from './lookups'
 import { detailsOf, feedbackProblem, isFeedbackKey, mayTriage, quoteProblem, SETTABLE_STATUSES, SOURCE_KEYS, STATUS_KEYS, submitterWords, type FeedbackProblem } from './model'
 import { FeedbackFiles } from './FeedbackFiles'
 import { mayAddFiles } from './files'
-import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, SELECT, StatusBadge } from './parts'
+import { FeedbackNav, FeedbackProblemNotice, LabelledSelect, StatusBadge } from './parts'
 import { QuotedBody, QuoteForm, QuoteList, useBodySelection } from './quotes'
 import { useAppliedFeedback } from '../agent/chat/applied'
 import { useAgentContext } from '../agent/chat/drawer-state'
@@ -57,6 +59,8 @@ export interface FeedbackItemViewProps {
   bodyRef?: RefObject<HTMLParagraphElement>
   /** **Quote in theme**, for people who may triage. */
   quoteForm?: ReactNode
+  /** The documents that mention it. */
+  mentionedIn?: ReactNode
   /** The quote just made (its theme's key), or the quote being removed. */
   quoted?: string | null
   quoteBusy?: string | null
@@ -67,10 +71,10 @@ export interface FeedbackItemViewProps {
   onRemoveLink(linkId: string): void
 }
 
-function Section({ title, children, name }: { title: string; children: ReactNode; name: string }) {
+function Section({ title, children, name, icon: Icon }: { title: string; children: ReactNode; name: string; icon: LucideIcon }) {
   return (
-    <section className="flex flex-col gap-2" aria-label={title} data-feedback-section={name}>
-      <h3 className="text-label font-semibold">{title}</h3>
+    <section className={SPECS_SECTION} aria-label={title} data-feedback-section={name}>
+      <h3 className={SPECS_HEADING}><Icon aria-hidden="true" className={SPECS_HEADING_ICON} />{title}</h3>
       {children}
     </section>
   )
@@ -91,11 +95,11 @@ function DuplicateForm({ busy, onDuplicate }: { busy: boolean; onDuplicate(key: 
       }}
       data-feedback-duplicate-form=""
     >
-      <div className="flex flex-col gap-1">
+      <div className="flex min-w-0 flex-1 basis-36 flex-col gap-1.5">
         <label htmlFor={`${id}-dup`} className="text-label-sm font-medium">{t('specs.feedback.item.duplicateOf')}</label>
-        <input id={`${id}-dup`} value={key} onChange={(event) => setKey(event.target.value)} placeholder={t('specs.feedback.item.duplicatePlaceholder')} autoComplete="off" spellCheck={false} maxLength={12} className={`${SELECT} w-28 font-mono uppercase`} disabled={busy} data-feedback-duplicate-key="" />
+        <input id={`${id}-dup`} value={key} onChange={(event) => setKey(event.target.value)} placeholder={t('specs.feedback.item.duplicatePlaceholder')} autoComplete="off" spellCheck={false} maxLength={12} className={`${SPECS_FIELD} font-mono uppercase`} disabled={busy} data-feedback-duplicate-key="" />
       </div>
-      <SecondaryButton type="submit" disabled={busy || !valid}>{t('specs.feedback.item.markDuplicate')}</SecondaryButton>
+      <SecondaryButton type="submit" className={`${SPECS_CONTROL} shrink-0 text-label-sm`} disabled={busy || !valid}>{t('specs.feedback.item.markDuplicate')}</SecondaryButton>
     </form>
   )
 }
@@ -107,7 +111,7 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
   const metadata = Object.entries(item.metadata)
   const shownThemes = themes.filter((th) => th.status !== 'archived' || th.id === item.theme?.id)
   return (
-    <div className="flex flex-col gap-6" data-feedback-item={item.key}>
+    <div className="@container flex min-w-0 flex-col gap-4" data-feedback-item={item.key}>
       <FeedbackNav orgSlug={orgSlug} projectKey={projectKey} current={null} />
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2 text-label-sm">
@@ -123,70 +127,76 @@ export function FeedbackItemView(props: FeedbackItemViewProps) {
           {item.updatedAt !== item.createdAt && ` ${t('specs.feedback.item.changed', { when: relativeTime(item.updatedAt, now, i18n.language) ?? item.updatedAt })}`}
         </p>
       </div>
-      <div aria-live="polite">
+      <div aria-live="polite" className="empty:sr-only">
         {props.conflict && <Notice tone="info">{t('specs.feedback.errors.versionConflict')}</Notice>}
         <FeedbackProblemNotice problem={props.problem && !props.problem.conflict ? props.problem : null} />
       </div>
-      {/* the text an outsider wrote: plain text, its line breaks kept, the quoted parts marked */}
-      <QuotedBody body={item.body} quotes={item.quotes} {...(props.bodyRef ? { bodyRef: props.bodyRef } : {})} />
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* the text an outsider wrote: plain text, its line breaks kept, the quoted parts marked */}
+          <QuotedBody body={item.body} quotes={item.quotes} {...(props.bodyRef ? { bodyRef: props.bodyRef } : {})} />
 
-      {(item.quotes.length > 0 || props.quoteForm) && (
-        <Section title={t('specs.feedback.quotes.itemQuotes')} name="quotes">
-          <div aria-live="polite">{props.quoted && <Notice tone="info">{t('specs.feedback.quotes.quoted', { key: props.quoted })}</Notice>}</div>
-          {item.quotes.length > 0 && <QuoteList orgSlug={orgSlug} projectKey={projectKey} quotes={item.quotes} of="item" canTriage={canTriage} busy={props.quoteBusy ?? null} onRemove={(quoteId) => props.onRemoveQuote?.(quoteId)} />}
-          {props.quoteForm}
-        </Section>
-      )}
+          {(item.quotes.length > 0 || props.quoteForm) && (
+            <Section title={t('specs.feedback.quotes.itemQuotes')} name="quotes" icon={Quote}>
+              <div aria-live="polite" className="empty:sr-only">{props.quoted && <Notice tone="info">{t('specs.feedback.quotes.quoted', { key: props.quoted })}</Notice>}</div>
+              {item.quotes.length > 0 && <QuoteList orgSlug={orgSlug} projectKey={projectKey} quotes={item.quotes} of="item" canTriage={canTriage} busy={props.quoteBusy ?? null} onRemove={(quoteId) => props.onRemoveQuote?.(quoteId)} />}
+              {props.quoteForm}
+            </Section>
+          )}
 
-      {canTriage && (
-        <Section title={t('specs.feedback.item.triage')} name="triage">
-          <div className="flex flex-wrap items-end gap-3">
-            <LabelledSelect id={`${id}-status`} label={t('specs.feedback.field.status')} value={item.status} disabled={props.busy} onChange={(event) => props.onStatus(event.target.value as FeedbackStatus)} data-feedback-set-status="">
-              {item.status === 'duplicate' && <option value="duplicate">{t(STATUS_KEYS.duplicate)}</option>}
-              {SETTABLE_STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_KEYS[s])}</option>)}
-            </LabelledSelect>
-            <LabelledSelect id={`${id}-theme`} label={t('specs.feedback.field.theme')} value={item.theme?.id ?? ''} disabled={props.busy} onChange={(event) => props.onTheme(event.target.value || null)} data-feedback-set-theme="">
-              <option value="">{t('specs.feedback.filters.noTheme')}</option>
-              {shownThemes.map((th) => <option key={th.id} value={th.id}>{`${th.key} ${th.title}`}</option>)}
-            </LabelledSelect>
-          </div>
-          {item.status !== 'duplicate' && <DuplicateForm busy={Boolean(props.busy)} onDuplicate={props.onDuplicate} />}
-        </Section>
-      )}
+          {item.duplicateOf && (
+            <p className="text-label-sm" data-feedback-duplicate-of="">
+              {t('specs.feedback.item.duplicateOfLabel')}{' '}
+              <ShellLink href={feedbackItemPath(orgSlug, projectKey, item.duplicateOf.key)} className="underline-offset-2 hover:underline">
+                <span className="font-mono">{item.duplicateOf.key}</span> {item.duplicateOf.title}
+              </ShellLink>
+            </p>
+          )}
 
-      {item.duplicateOf && (
-        <p className="text-label-sm" data-feedback-duplicate-of="">
-          {t('specs.feedback.item.duplicateOfLabel')}{' '}
-          <ShellLink href={feedbackItemPath(orgSlug, projectKey, item.duplicateOf.key)} className="underline-offset-2 hover:underline">
-            <span className="font-mono">{item.duplicateOf.key}</span> {item.duplicateOf.title}
-          </ShellLink>
-        </p>
-      )}
+          {metadata.length > 0 && (
+            <Section title={t('specs.feedback.item.metadata')} name="metadata" icon={Inbox}>
+              <table className="w-full max-w-xl border-collapse text-left text-label-sm" data-feedback-metadata="">
+                <thead className="sr-only">
+                  <tr><th scope="col">{t('specs.feedback.item.metadataKey')}</th><th scope="col">{t('specs.feedback.item.metadataValue')}</th></tr>
+                </thead>
+                <tbody>
+                  {metadata.map(([key, value]) => (
+                    <tr key={key} className="border-b border-border align-top">
+                      <th scope="row" className="py-1 pr-4 font-mono font-normal text-foreground/70">{key}</th>
+                      <td className="break-all py-1">{String(value)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Section>
+          )}
 
-      {metadata.length > 0 && (
-        <Section title={t('specs.feedback.item.metadata')} name="metadata">
-          <table className="w-full max-w-xl border-collapse text-left text-label-sm" data-feedback-metadata="">
-            <thead className="sr-only">
-              <tr><th scope="col">{t('specs.feedback.item.metadataKey')}</th><th scope="col">{t('specs.feedback.item.metadataValue')}</th></tr>
-            </thead>
-            <tbody>
-              {metadata.map(([key, value]) => (
-                <tr key={key} className="border-b border-border align-top">
-                  <th scope="row" className="py-1 pr-4 font-mono font-normal text-foreground/70">{key}</th>
-                  <td className="break-all py-1">{String(value)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Section>
-      )}
+          {props.files}
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          {canTriage && (
+            <Section title={t('specs.feedback.item.triage')} name="triage" icon={ListChecks}>
+              <div className="flex flex-wrap items-end gap-3">
+                <LabelledSelect inPanel id={`${id}-status`} label={t('specs.feedback.field.status')} value={item.status} disabled={props.busy} onChange={(event) => props.onStatus(event.target.value as FeedbackStatus)} data-feedback-set-status="">
+                  {item.status === 'duplicate' && <option value="duplicate">{t(STATUS_KEYS.duplicate)}</option>}
+                  {SETTABLE_STATUSES.map((s) => <option key={s} value={s}>{t(STATUS_KEYS[s])}</option>)}
+                </LabelledSelect>
+                <LabelledSelect inPanel id={`${id}-theme`} label={t('specs.feedback.field.theme')} value={item.theme?.id ?? ''} disabled={props.busy} onChange={(event) => props.onTheme(event.target.value || null)} data-feedback-set-theme="">
+                  <option value="">{t('specs.feedback.filters.noTheme')}</option>
+                  {shownThemes.map((th) => <option key={th.id} value={th.id}>{`${th.key} ${th.title}`}</option>)}
+                </LabelledSelect>
+              </div>
+              {item.status !== 'duplicate' && <DuplicateForm busy={Boolean(props.busy)} onDuplicate={props.onDuplicate} />}
+            </Section>
+          )}
 
-      {props.files}
-
-      <Section title={t('specs.feedback.item.links')} name="links">
-        <FeedbackLinksView orgSlug={orgSlug} projectKey={projectKey} links={item.links} canTriage={canTriage} busy={props.linkBusy} onRemove={props.onRemoveLink} />
-        {props.addLink}
-      </Section>
+          <Section title={t('specs.feedback.item.links')} name="links" icon={Link2}>
+            <FeedbackLinksView orgSlug={orgSlug} projectKey={projectKey} links={item.links} canTriage={canTriage} busy={props.linkBusy} onRemove={props.onRemoveLink} />
+            {props.addLink}
+          </Section>
+          {props.mentionedIn}
+        </div>
+      </div>
     </div>
   )
 }
@@ -345,6 +355,7 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
         linkBusy={linkBusy}
         addLink={canTriage ? <AddFeedbackLink client={client} orgId={org.orgId} from={{ kind: 'item', id: item.id }} specs={specs.items as readonly Spec[]} onAdded={(link) => withLinks(withLink(item.links, link))} /> : null}
         files={<FeedbackFiles client={client} orgId={org.orgId} itemId={item.id} files={item.attachments} canAdd={mayAddFiles(item, me, canTriage, now)} onFiles={withFiles} />}
+        mentionedIn={<MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />}
         bodyRef={bodyRef}
         quoteForm={canTriage ? <QuoteForm key={quoteForms} body={item.body} themes={themes} picked={picked} busy={quoteBusy === 'new'} problem={quoteFailure} onQuote={(input) => void quote(input)} /> : null}
         quoted={quoted}
@@ -362,7 +373,6 @@ function ItemController({ org, project, itemKey, client }: { org: CurrentOrg; pr
           })
         }}
       />
-      <MentionedIn orgId={org.orgId} projectId={project.id} orgSlug={org.slug} projectKey={project.key} kind="feedback" itemRef={item.key} client={client} />
     </ProjectFrame>
   )
 }

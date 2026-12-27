@@ -29,9 +29,11 @@ import {
   type WorkItemPriority,
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { ListChecks } from 'lucide-react'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { CommentMarkdown } from '../comments/markdown'
 import { ShellLink } from '../components/parts'
+import { SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { PRIORITY_KEYS } from '../items/model'
 import { loadOrgPeople } from '../org-people'
@@ -40,7 +42,7 @@ import { featurePath } from '../paths'
 import { FEEDBACK_TRIAGERS, roleThatCounts } from '../permissions'
 import { parseLabelLine } from '../tests/model'
 import { fieldProblem, THEME_TYPE_KEYS, type FeedbackProblem } from './model'
-import { FeedbackProblemNotice, SELECT, TEXTAREA } from './parts'
+import { FeedbackProblemNotice, TEXTAREA } from './parts'
 
 /** 100 a page: SPC-01 allows 500 members in a project. */
 const PEOPLE_PAGES_MAX = 5
@@ -183,7 +185,7 @@ export function BriefOfOthers({ brief }: { brief: string | null }) {
   )
 }
 
-const FIELD = `${SELECT} w-full max-w-xs`
+const FIELD = `${SPECS_FIELD} disabled:opacity-60`
 const BRIEF_BYTES = (text: string) => new TextEncoder().encode(text).length
 
 export interface ThemeDetailsProps {
@@ -219,7 +221,7 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
   const shownBriefProblem = briefLocal ?? (briefSent ? briefProblem : null) ?? null
 
   const row = (field: string, title: string, control: ReactNode) => (
-    <div className="grid grid-cols-[9rem_1fr] items-start gap-2 max-md:grid-cols-1" data-theme-field-row={field}>
+    <div className="flex min-w-0 flex-col gap-1.5" data-theme-field-row={field}>
       {canTriage ? (
         <label htmlFor={`${id}-${field}`} className={label}>{title}</label>
       ) : (
@@ -235,8 +237,9 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
   )
 
   return (
-    <section className="flex flex-col gap-3 rounded-lg border border-border p-4" aria-labelledby={`${id}-heading`} data-theme-details="">
-      <h3 id={`${id}-heading`} className="text-label font-semibold">{t('specs.feedback.themes.field.heading')}</h3>
+    <section className={SPECS_SECTION} aria-labelledby={`${id}-heading`} data-theme-details="">
+      <h3 id={`${id}-heading`} className={SPECS_HEADING}><ListChecks aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.feedback.themes.field.heading')}</h3>
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
       {row(
         'type',
         t('specs.feedback.themes.field.type'),
@@ -279,11 +282,6 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
           )
         ),
       )}
-      {canTriage && theme.feature && (
-        <p className="-mt-2 text-label-sm md:pl-[9.5rem]">
-          <ShellLink href={featurePath(orgSlug, projectKey, theme.feature.name)} className="underline underline-offset-2" data-theme-feature-link="">{t('specs.feedback.themes.field.openFeature', { name: theme.feature.title || theme.feature.name })}</ShellLink>
-        </p>
-      )}
       {row(
         'assignee',
         t('specs.feedback.themes.field.assignee'),
@@ -297,7 +295,13 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
           readOnly('assignee', theme.assignee ? assigneeWords(theme.assignee, t) : t('specs.feedback.themes.field.unassigned'))
         ),
       )}
-      <div className="grid grid-cols-[9rem_1fr] items-start gap-2 max-md:grid-cols-1" data-theme-field-row="labels">
+      </div>
+      {canTriage && theme.feature && (
+        <p className="text-label-sm">
+          <ShellLink href={featurePath(orgSlug, projectKey, theme.feature.name)} className="underline underline-offset-2" data-theme-feature-link="">{t('specs.feedback.themes.field.openFeature', { name: theme.feature.title || theme.feature.name })}</ShellLink>
+        </p>
+      )}
+      <div className="flex min-w-0 flex-col gap-1.5" data-theme-field-row="labels">
         <span className={label} id={`${id}-labels-h`}>{t('specs.feedback.themes.field.labels')}</span>
         <div className="flex min-w-0 flex-col gap-2" role="group" aria-labelledby={`${id}-labels-h`}>
           {theme.labels.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.feedback.themes.field.noLabels')}</p>}
@@ -314,14 +318,14 @@ export function ThemeDetails({ theme, orgSlug, projectKey, canTriage, choices, b
               <label htmlFor={`${id}-label-add`} className="sr-only">{t('specs.feedback.themes.field.addLabels')}</label>
               <input
                 id={`${id}-label-add`}
-                className={`${SELECT} w-56 max-w-full`}
+                className={`${SPECS_FIELD} min-w-0 max-w-xl flex-1`}
                 value={labelDraft}
                 autoComplete="off"
                 placeholder={t('specs.feedback.themes.field.addLabelsHint')}
                 onChange={(event) => setLabelDraft(event.target.value)}
                 data-theme-label-input=""
               />
-              <SecondaryButton type="submit" disabled={busy || toAdd.length === 0 || tooMany || tooLong} data-theme-label-add="">{t('specs.feedback.themes.field.add')}</SecondaryButton>
+              <SecondaryButton type="submit" className={`${SPECS_CONTROL} shrink-0 text-label-sm`} disabled={busy || toAdd.length === 0 || tooMany || tooLong} data-theme-label-add="">{t('specs.feedback.themes.field.add')}</SecondaryButton>
               {tooMany && <p className="basis-full text-label-sm text-destructive" data-theme-label-error="">{t('specs.feedback.themes.field.tooManyLabels', { max: FEEDBACK_LIMITS.themeLabels })}</p>}
               {!tooMany && tooLong && <p className="basis-full text-label-sm text-destructive" data-theme-label-error="">{t('specs.feedback.themes.field.labelTooLong', { max: WORK_ITEM_LIMITS.labelChars })}</p>}
             </form>

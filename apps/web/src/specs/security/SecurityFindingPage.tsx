@@ -14,7 +14,7 @@
  * reads the finding only when it opens or after a change: every read is a row in the organisation's audit log.
  */
 import { serverNow } from '../../server-clock'
-import { SPECS_LIST, SPECS_SIDE as SIDE } from '../components/specs-styles'
+import { SPECS_LIST, SPECS_SECTION, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
@@ -75,14 +75,14 @@ export function FindingView({ orgSlug, projectKey, finding, me, people, now, bus
   const ago = (at: string) => relativeTime(at, now, i18n.language) ?? ''
   const item = finding.workItem
   return (
-    <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]" data-security-finding={finding.id} data-finding-version={finding.version}>
-      <div className="flex min-w-0 flex-col gap-5">
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]" data-security-finding={finding.id} data-finding-version={finding.version}>
+      <div className="flex min-w-0 flex-col gap-4">
         {problem && <SpecsProblemNotice problem={problem} />}
-        <section aria-labelledby={`${id}-what`} className="flex min-w-0 flex-col gap-2">
+        <section aria-labelledby={`${id}-what`} className={SPECS_SECTION}>
           <h2 id={`${id}-what`} className="text-label-lg font-semibold">{t('specs.security.page.what')}</h2>
           <div className="min-w-0 wrap-anywhere text-label" data-finding-description=""><CommentMarkdown body={finding.description} mentionLabel={name => name} /></div>
         </section>
-        <section aria-labelledby={`${id}-where`} className="flex min-w-0 flex-col gap-2">
+        <section aria-labelledby={`${id}-where`} className={SPECS_SECTION}>
           <h2 id={`${id}-where`} className="text-label-lg font-semibold">{t('specs.security.page.where')}</h2>
           <ul className="flex min-w-0 flex-col gap-1.5" data-finding-places="">
             {finding.evidence.map((place, index) => (

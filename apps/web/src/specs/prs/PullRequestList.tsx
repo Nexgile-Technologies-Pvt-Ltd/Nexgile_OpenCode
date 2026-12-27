@@ -66,7 +66,7 @@ export function PullRequestRow({ link, canUnlink, busy, now, onUnlink }: { link:
 export function PullRequestList({ links, status, canUnlink, busy = false, now, onUnlink }: PullRequestListProps) {
   const { t } = useTranslation()
   return (
-    <div className="flex flex-col gap-2" data-item-pull-requests="">
+    <div className="flex flex-col gap-2 empty:hidden" data-item-pull-requests="">
       {doneWithOpenPullRequest(status, links.map(l => l.ref)) && <p className="text-label-sm text-foreground/70" data-pr-done-open="">{t('specs.prs.doneWithOpen')}</p>}
       {links.length > 0 && <ul className="flex flex-col gap-2">{links.map(link => <PullRequestRow key={link.id} link={link} canUnlink={canUnlink} busy={busy} now={now} onUnlink={onUnlink} />)}</ul>}
     </div>

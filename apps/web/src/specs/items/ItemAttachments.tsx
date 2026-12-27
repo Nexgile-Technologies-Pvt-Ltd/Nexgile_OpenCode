@@ -12,6 +12,7 @@
  * same file may go through (the same `Idempotency-Key`, so one attachment) and Remove.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
+import { Paperclip } from 'lucide-react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ATTACHMENT_LIMITS, ATTACHMENT_VIDEO_TYPES, createIdempotencyKey, isAttachmentVideoType, type AttachmentSummary } from '@nexgile/platform-client'
@@ -19,6 +20,7 @@ import { formatAttachmentBytes } from '@nexgile/shared/protocol'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
 import { FILE_ACCEPT } from '../comments/CommentAttachments'
 import { attachmentFailure, attachmentFailureKey, uploadAttachment, type AttachmentUploadError } from '../editor/attachments/upload'
+import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 
 /** One file being attached. */
@@ -42,6 +44,8 @@ export interface ItemAttachmentsViewProps {
   max?: number
   /** The section's heading (an i18n key; "Attachments" unless given). */
   headingKey?: string
+  /** A panel of its own on the page; without it the list stands in a panel of the page around it. */
+  panel?: boolean
   /**
    * Videos play and images show in the list (an execution's evidence, TST-4.3: the test agent's recording): **Play** or
    * **Show** under the file's name opens it in place. Off unless given.
@@ -89,7 +93,7 @@ export function UploadRow({ upload, reason, onRetry, onRemove }: { upload: ItemU
   const { t } = useTranslation()
   const { id, name, state } = upload
   return (
-    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 text-label-sm" data-item-upload={state.phase}>
+    <li className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-label-sm" data-item-upload={state.phase}>
       <span className="min-w-0 truncate font-medium">{name}</span>
       {state.phase === 'failed' ? (
         <>
@@ -120,13 +124,13 @@ export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
   const items = props.items ?? []
   const full = props.max !== undefined && items.length + props.uploads.filter((u) => u.state.phase !== 'failed').length >= props.max
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2" data-item-attachments="">
-      <h2 id={headingId} className="text-label-lg font-semibold">{t(props.headingKey ?? 'specs.workItems.attachments.heading')}</h2>
+    <section aria-labelledby={headingId} className={props.panel ? SPECS_SECTION : 'flex flex-col gap-2'} data-item-attachments="">
+      <h2 id={headingId} className={props.panel ? SPECS_HEADING : 'text-label-lg font-semibold'}>{props.panel && <Paperclip aria-hidden="true" className={SPECS_HEADING_ICON} />}{t(props.headingKey ?? 'specs.workItems.attachments.heading')}</h2>
       {props.loadFailed ? (
         <Notice>
           <span className="flex flex-col items-start gap-1.5">
             <span>{t('specs.workItems.attachments.loadFailed')}</span>
-            <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onReload}>{t('specs.editor.attachments.retry')}</SecondaryButton>
+            <SecondaryButton className="!px-3 text-label-sm" onClick={props.onReload}>{t('specs.editor.attachments.retry')}</SecondaryButton>
           </span>
         </Notice>
       ) : props.items === null ? (
@@ -137,7 +141,7 @@ export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
       {(items.length > 0 || props.uploads.length > 0) && (
         <ul className="flex flex-col divide-y divide-border rounded-md border border-border" aria-label={t(props.headingKey ?? 'specs.workItems.attachments.heading')}>
           {items.map((a) => (
-            <li key={a.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 text-label-sm" data-item-attachment={a.id}>
+            <li key={a.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-label-sm" data-item-attachment={a.id}>
               <a href={a.url} className="min-w-0 truncate font-medium underline-offset-2 hover:underline" aria-label={t('specs.workItems.attachments.download', { name: a.name })} data-item-attachment-link="">
                 {a.name}
               </a>
@@ -179,7 +183,7 @@ export function ItemAttachmentsView(props: ItemAttachmentsViewProps) {
       {props.problem && <p role="alert" className="text-label-sm text-destructive">{t(props.problem)}</p>}
       {props.canWrite && (
         <div className="flex flex-wrap items-center gap-2">
-          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy || full} onClick={() => input.current?.click()} data-item-attach="">
+          <SecondaryButton className="!px-3 text-label-sm" disabled={props.busy || full} onClick={() => input.current?.click()} data-item-attach="">
             {t('specs.workItems.attachments.attach')}
           </SecondaryButton>
           {full && <span className="text-label-sm text-foreground/70" data-item-attach-full="">{t('specs.workItems.attachments.full', { max: props.max })}</span>}
@@ -372,6 +376,7 @@ export function ItemAttachments({
   canWrite,
   client,
   targetType = 'work_item',
+  panel = false,
 }: {
   orgId: string
   projectId: string
@@ -380,6 +385,7 @@ export function ItemAttachments({
   canWrite: boolean
   client: SpecsClient
   targetType?: ItemAttachmentTarget
+  panel?: boolean
 }) {
   const state = useItemAttachments({ orgId, projectId, itemId, itemKey, client, targetType })
   const evidence = targetType === 'test_execution'
@@ -387,6 +393,7 @@ export function ItemAttachments({
     <ItemAttachmentsView
       {...state.view}
       canWrite={canWrite}
+      panel={panel}
       {...(evidence ? { accept: EVIDENCE_ACCEPT, max: ATTACHMENT_LIMITS.perTestExecution, headingKey: 'specs.tests.execution.evidence' } : {})}
       {...(targetType === 'test_bug' ? { max: ATTACHMENT_LIMITS.perTestBug, headingKey: 'specs.tests.bugs.files' } : {})}
     />

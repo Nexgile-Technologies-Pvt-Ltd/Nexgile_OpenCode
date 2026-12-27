@@ -10,7 +10,8 @@
  * **Add context**: the picker (`ContextPicker`) of the project's targets; a document then asks for one of its
  * headings, or the whole document. While knowledge files are switched off, adding one says so (403 `feature_disabled`).
  */
-import { SPECS_SELECT as SELECT } from '../components/specs-styles'
+import { BookOpen } from 'lucide-react'
+import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION, SPECS_SELECT as SELECT } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, type WorkItemAssumption, type WorkItemContextLink, type WorkItemContextList, type WorkItemContextTarget, type WorkItemContextTargetKind, type WorkItemOddity } from '@nexgile/platform-client'
@@ -76,9 +77,10 @@ export function ItemContextView(props: ItemContextViewProps) {
   const total = props.context?.total ?? 0
   const full = total >= CONTEXT_MAX
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2" data-item-context="">
-      <div className="flex flex-wrap items-baseline gap-2">
-        <h2 id={headingId} className="text-label-lg font-semibold">
+    <section aria-labelledby={headingId} className={SPECS_SECTION} data-item-context="">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 id={headingId} className={SPECS_HEADING}>
+          <BookOpen aria-hidden="true" className={SPECS_HEADING_ICON} />
           {t('specs.workItems.context.heading')}
         </h2>
         {props.canWrite && props.context && (
@@ -93,7 +95,7 @@ export function ItemContextView(props: ItemContextViewProps) {
         <Notice>
           <span className="flex flex-col items-start gap-1.5">
             <span>{t('specs.workItems.context.loadFailed')}</span>
-            <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onReload}>
+            <SecondaryButton className="!px-3 text-label-sm" onClick={props.onReload}>
               {t('specs.workItems.context.retry')}
             </SecondaryButton>
           </span>
@@ -115,7 +117,7 @@ export function ItemContextView(props: ItemContextViewProps) {
                 const href = contextHref(props.orgSlug, props.projectKey, link)
                 const words = linkWords(link, t)
                 return (
-                  <li key={link.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 text-label-sm" data-context-link={link.id} data-context-kind={link.kind}>
+                  <li key={link.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-label-sm" data-context-link={link.id} data-context-kind={link.kind}>
                     {href ? (
                       <ShellLink href={href} className="min-w-0 truncate font-medium underline-offset-2 hover:underline" data-context-href="">
                         {words}
@@ -153,7 +155,7 @@ export function ItemContextView(props: ItemContextViewProps) {
           {notShared.map((link) => {
             const added = formatShortDateTime(link.createdAt, i18n.language || 'en') ?? ''
             return (
-              <li key={link.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5 text-label-sm" data-context-link={link.id}>
+              <li key={link.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2.5 text-label-sm" data-context-link={link.id}>
                 <span className="min-w-0">{t('specs.knowledge.notShared.title')}</span>
                 <span className="text-foreground/70">{t('specs.knowledge.notShared.linked', { when: added })}</span>
                 {props.canWrite && (
@@ -173,7 +175,7 @@ export function ItemContextView(props: ItemContextViewProps) {
       )}
       {props.canWrite && props.context && !props.adding && (
         <div className="flex flex-wrap items-center gap-2">
-          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={props.busy || full} onClick={props.onOpenAdd} data-context-add="">
+          <SecondaryButton className="!px-3 text-label-sm" disabled={props.busy || full} onClick={props.onOpenAdd} data-context-add="">
             {t('specs.workItems.context.add')}
           </SecondaryButton>
           {full && <span className="text-label-sm text-foreground/70">{t('specs.workItems.context.full', { max: CONTEXT_MAX })}</span>}
@@ -211,10 +213,10 @@ export function ItemContextView(props: ItemContextViewProps) {
                 </label>
               )}
               <div className="flex flex-wrap gap-2">
-                <PrimaryButton className="h-7 px-2 text-label-sm" disabled={props.busy || props.pending.headings === null} onClick={() => props.onAddDocument(heading || null)} data-context-confirm="">
+                <PrimaryButton className="!px-3 text-label-sm" disabled={props.busy || props.pending.headings === null} onClick={() => props.onAddDocument(heading || null)} data-context-confirm="">
                   {t('specs.workItems.context.addConfirm')}
                 </PrimaryButton>
-                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onCancelAdd} data-context-cancel="">
+                <SecondaryButton className="!px-3 text-label-sm" onClick={props.onCancelAdd} data-context-cancel="">
                   {t('specs.workItems.context.cancel')}
                 </SecondaryButton>
               </div>
@@ -223,7 +225,7 @@ export function ItemContextView(props: ItemContextViewProps) {
             <>
               {props.picker}
               <div>
-                <SecondaryButton className="h-7 px-2 text-label-sm" onClick={props.onCancelAdd} data-context-cancel="">
+                <SecondaryButton className="!px-3 text-label-sm" onClick={props.onCancelAdd} data-context-cancel="">
                   {t('specs.workItems.context.cancel')}
                 </SecondaryButton>
               </div>

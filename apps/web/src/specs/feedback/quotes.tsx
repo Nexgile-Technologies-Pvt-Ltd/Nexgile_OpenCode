@@ -16,15 +16,16 @@ import { useTranslation } from 'react-i18next'
 import { checkQuoteFields, FEEDBACK_QUOTE_LIMITS, type FeedbackQuote, type Theme } from '@nexgile/platform-client'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
+import { SPECS_AREA, SPECS_CONTROL, SPECS_LIST, SPECS_PANEL } from '../components/specs-styles'
 import { feedbackItemPath, themePath } from '../paths'
 import { bodyParts, fieldProblem, quotePlace, type FeedbackProblem } from './model'
-import { FeedbackProblemNotice, LabelledSelect, TEXTAREA } from './parts'
+import { FeedbackProblemNotice, LabelledSelect } from './parts'
 
 /** The item's text with its quoted parts marked. */
 export function QuotedBody({ body, quotes, bodyRef }: { body: string; quotes: readonly FeedbackQuote[]; bodyRef?: RefObject<HTMLParagraphElement> }) {
   const parts = bodyParts(body, quotes)
   return (
-    <p ref={bodyRef} className="whitespace-pre-wrap break-words rounded-md border border-border bg-foreground/[0.02] p-4 text-label" data-feedback-body="">
+    <p ref={bodyRef} className={`${SPECS_PANEL} whitespace-pre-wrap break-words p-4 text-label sm:p-5`} data-feedback-body="">
       {parts.map((part) =>
         part.quoteIds.length > 0 ? (
           <mark key={part.start} className="rounded-sm bg-transparent text-foreground underline decoration-accent decoration-2 underline-offset-4" data-feedback-quote-mark={part.quoteIds.join(' ')}>
@@ -108,7 +109,7 @@ export function QuoteForm({ body, themes, picked, busy, problem, onQuote }: Quot
   return (
     <form
       noValidate
-      className="flex flex-col gap-3 rounded-lg border border-border p-4"
+      className="flex flex-col gap-3"
       aria-busy={busy}
       data-quote-form=""
       onSubmit={(event: FormEvent) => {
@@ -135,13 +136,14 @@ export function QuoteForm({ body, themes, picked, busy, problem, onQuote }: Quot
           aria-invalid={wordsError ? true : undefined}
           aria-describedby={wordsError ? `${id}-words-error` : `${id}-help`}
           onChange={(event) => setWords(event.target.value)}
-          className={`${TEXTAREA} ${wordsError ? 'border-destructive' : 'border-border'}`}
+          className={SPECS_AREA}
           data-quote-words=""
         />
         {wordsError && <p id={`${id}-words-error`} className="text-label-sm text-destructive">{wordsError}</p>}
       </div>
       <div className="flex flex-wrap items-end gap-2">
         <LabelledSelect
+          inPanel
           id={`${id}-theme`}
           label={t('specs.feedback.quotes.theme')}
           value={themeId}
@@ -154,7 +156,7 @@ export function QuoteForm({ body, themes, picked, busy, problem, onQuote }: Quot
           <option value="">{t('specs.feedback.quotes.pickTheme')}</option>
           {open.map((th) => <option key={th.id} value={th.id}>{`${th.key} ${th.title}`}</option>)}
         </LabelledSelect>
-        <PrimaryButton type="submit" disabled={busy || open.length === 0} data-quote-submit="">
+        <PrimaryButton type="submit" className={`${SPECS_CONTROL} shrink-0 text-label-sm`} disabled={busy || open.length === 0} data-quote-submit="">
           {busy ? t('specs.feedback.quotes.quoting') : t('specs.feedback.quotes.submit')}
         </PrimaryButton>
       </div>
@@ -179,12 +181,12 @@ export interface QuoteListProps {
 export function QuoteList({ orgSlug, projectKey, quotes, of, canTriage, busy, onRemove }: QuoteListProps) {
   const { t } = useTranslation()
   return (
-    <ul className="flex flex-col gap-2" data-quotes-list={of}>
+    <ul className={SPECS_LIST} data-quotes-list={of}>
       {quotes.map((quote) => {
         const source = of === 'item' ? quote.theme : quote.item
         const href = of === 'item' ? themePath(orgSlug, projectKey, quote.theme.key) : feedbackItemPath(orgSlug, projectKey, quote.item.key)
         return (
-          <li key={quote.id} className="flex flex-col gap-1 border-b border-border pb-2 text-label-sm" data-quote={quote.id}>
+          <li key={quote.id} className="flex flex-col gap-1.5 px-3 py-2.5 text-label-sm" data-quote={quote.id}>
             <blockquote className="whitespace-pre-wrap break-words border-l-2 border-accent/60 pl-3 text-label" data-quote-text="">{quote.text}</blockquote>
             <div className="flex flex-wrap items-center gap-2 pl-3">
               <ShellLink href={href} className="min-w-0 break-words underline-offset-2 hover:underline" data-quote-source={source.key}>

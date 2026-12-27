@@ -31,6 +31,7 @@ import {
   bodyTemplateIsJson,
 } from '@nexgile/platform-client'
 import { formatNumber } from '../../format'
+import { SPECS_SECTION } from '../components/specs-styles'
 import { PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { STATUS_KEYS as WORK_ITEM_STATUS_KEYS } from '../items/model'
 import {
@@ -186,8 +187,9 @@ function Choices<V extends string>({ id, legend, options, chosen, onChange, disa
 
 function Section({ title, children, hint }: { title: string; children: ReactNode; hint?: string }) {
   return (
-    <fieldset className="flex flex-col gap-3 rounded-md border border-border p-4">
-      <legend className="px-1 text-label font-semibold">{title}</legend>
+    <fieldset className={SPECS_SECTION}>
+      {/* floated, so that it stands in the panel and not on its border */}
+      <legend className="float-left w-full text-label-lg font-semibold">{title}</legend>
       {hint && <p className="text-label-sm text-foreground/70">{hint}</p>}
       {children}
     </fieldset>
@@ -411,6 +413,7 @@ export function AutomationForm(p: AutomationFormProps) {
   return (
     <form className="flex flex-col gap-4" onSubmit={submit} noValidate data-automation-form="">
       {!p.canManage && <p className="text-label-sm text-foreground/70" data-automation-read-only="">{t(p.isNew ? 'specs.automations.editor.readOnlyNew' : 'specs.automations.editor.readOnly')}</p>}
+      <div className={SPECS_SECTION}>
       <TextField
         id={`${uid}-name`}
         label={t('specs.automations.editor.name')}
@@ -421,6 +424,7 @@ export function AutomationForm(p: AutomationFormProps) {
         onChange={(e) => set({ name: e.target.value })}
         data-automation-field="name"
       />
+      </div>
 
       <Section title={t('specs.automations.editor.when')}>
         {d.moreTriggers.length > 0 && <p className="text-label-sm text-foreground/70" data-automation-triggers-hint="">{t('specs.automations.editor.triggersAny')}</p>}

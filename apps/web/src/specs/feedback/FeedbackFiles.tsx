@@ -7,7 +7,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, FEEDBACK_ATTACHMENT_IMAGE_TYPES, FEEDBACK_ATTACHMENT_LIMITS, type FeedbackAttachment } from '@nexgile/platform-client'
+import { Paperclip } from 'lucide-react'
 import { SecondaryButton } from '../../pages/page-parts'
+import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import { attachmentFailure } from '../editor/attachments/upload'
 import { UploadRow, type ItemUpload } from '../items/ItemAttachments'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -112,8 +114,8 @@ export function FeedbackFiles({ client, orgId, itemId, files, canAdd, onFiles, d
   const taken = files.filter((f) => f.status === 'ready' || (f.status === 'uploading' && !mine.has(f.id))).length + uploads.filter((u) => u.state.phase !== 'failed').length
   const full = taken >= FEEDBACK_ATTACHMENT_LIMITS.perItem
   return (
-    <section className="flex flex-col gap-2" aria-label={t('specs.feedback.item.files')} data-feedback-section="files">
-      <h3 className="text-label font-semibold">{t('specs.feedback.item.files')}</h3>
+    <section className={SPECS_SECTION} aria-label={t('specs.feedback.item.files')} data-feedback-section="files">
+      <h3 className={SPECS_HEADING}><Paperclip aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.feedback.item.files')}</h3>
       {shown.length > 0 && (
         <ul className="flex flex-col gap-3" data-feedback-files="">
           {shown.map((file) => <FeedbackFileRow key={file.id} file={file} />)}
@@ -144,7 +146,7 @@ export function FeedbackFiles({ client, orgId, itemId, files, canAdd, onFiles, d
       )}
       {canAdd && (
         <div className="flex flex-wrap items-center gap-2">
-          <SecondaryButton className="h-7 px-2 text-label-sm" disabled={full} onClick={() => input.current?.click()} data-feedback-add-files="">
+          <SecondaryButton className="!px-3 text-label-sm" disabled={full} onClick={() => input.current?.click()} data-feedback-add-files="">
             {t('specs.feedback.files.add')}
           </SecondaryButton>
           <span className="text-label-sm text-foreground/70" data-feedback-files-hint="">{t(full ? 'specs.feedback.files.limitReached' : 'specs.feedback.files.hint', { max: FEEDBACK_ATTACHMENT_LIMITS.perItem })}</span>

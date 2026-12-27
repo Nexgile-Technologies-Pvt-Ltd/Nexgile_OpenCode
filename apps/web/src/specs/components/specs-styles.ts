@@ -12,3 +12,9 @@ export const SPECS_FILTER_SELECT = `${SPECS_SELECT} focus-visible:outline-none f
 export const SPECS_BADGE = 'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-label-sm'
 export const SPECS_SIDE = `${SPECS_PANEL} flex min-w-0 flex-col gap-3 p-4`
 export const SPECS_SECTION = `${SPECS_SIDE} sm:p-5`
+/** The heading of a panel, with its icon. */
+export const SPECS_HEADING = 'flex min-w-0 items-center gap-2 text-label-lg font-semibold'
+export const SPECS_HEADING_ICON = 'size-4 shrink-0 text-accent'
+export const SPECS_LABEL = 'text-label-sm font-medium text-foreground'
+/** A text of several lines, drawn as `SPECS_FIELD`. */
+export const SPECS_AREA = `${SPECS_FIELD} py-2.5`

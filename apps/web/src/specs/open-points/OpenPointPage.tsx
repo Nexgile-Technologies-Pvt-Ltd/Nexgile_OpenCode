@@ -20,7 +20,7 @@
  */
 import { isFocusLost } from '@nexgile/ui/focus-soon'
 import { serverNow } from '../../server-clock'
-import { SPECS_LINK, SPECS_SIDE as SIDE } from '../components/specs-styles'
+import { SPECS_LINK, SPECS_SECTION, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { createIdempotencyKey, isOddityKind, isSettledPoint, OPEN_POINT_LIMITS, type OpenPoint, type OpenPointDetail, type OpenPointEvent, type OpenPointLink, type OpenPointState, type SpecProjectDetail, type UpdateOpenPointBody } from '@nexgile/platform-client'
@@ -154,8 +154,8 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
   const dueWrong = due !== '' && due !== point.dueOn && due < today(now)
   const commentLong = Array.from(comment.trim()).length > OPEN_POINT_LIMITS.commentChars
   return (
-    <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]" data-open-point={point.key} data-open-point-state={point.state}>
-      <div className="flex min-w-0 flex-col gap-6">
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]" data-open-point={point.key} data-open-point-state={point.state}>
+      <div className="flex min-w-0 flex-col gap-4">
         <header className="flex min-w-0 flex-col gap-2">
           <p className="flex flex-wrap items-center gap-2 text-label-sm">
             <span className="font-mono">{point.key}</span>
@@ -211,29 +211,29 @@ export function PointView({ at, detail, me, rights, members, now, busy, problem,
         )}
         <ReliedOnBy point={point} />
         {assumption ? (
-          <AssumptionTexts point={point} />
+          <div className={`${SPECS_SECTION} empty:hidden`}><AssumptionTexts point={point} /></div>
         ) : oddity ? (
-          <OddityCode code={point.code} />
+          <div className={`${SPECS_SECTION} empty:hidden`}><OddityCode code={point.code} /></div>
         ) : behaviour ? (
-          <div className="grid min-w-0 gap-6 xl:grid-cols-2">
-            <section aria-labelledby={`${id}-rule`} className="flex min-w-0 flex-col gap-2">
+          <div className="grid min-w-0 items-start gap-4 xl:grid-cols-2">
+            <section aria-labelledby={`${id}-rule`} className={SPECS_SECTION}>
               <h3 id={`${id}-rule`} className="text-label font-semibold">{t(detail.tests.length > 0 ? 'specs.openPoints.rule.says' : 'specs.openPoints.rule.today')}</h3>
               <RuleOfPoint point={point} at={at} />
             </section>
-            <section aria-labelledby={`${id}-sides`} className="flex min-w-0 flex-col gap-2">
+            <section aria-labelledby={`${id}-sides`} className={SPECS_SECTION}>
               <h3 id={`${id}-sides`} className="text-label font-semibold">{t('specs.openPoints.rule.against')}</h3>
               <SideCards point={point} at={at} column />
             </section>
           </div>
         ) : (
-          <section aria-labelledby={`${id}-sides`} className="flex min-w-0 flex-col gap-2">
+          <section aria-labelledby={`${id}-sides`} className={SPECS_SECTION}>
             <h3 id={`${id}-sides`} className="text-label font-semibold">{t('specs.openPoints.side.label')}</h3>
             <SideCards point={point} at={at} />
           </section>
         )}
-        <TestsOfPoint tests={tests} at={at} />
-        {resting}
-        <section aria-labelledby={`${id}-history`} className="flex min-w-0 flex-col gap-3">
+        <div className={`${SPECS_SECTION} empty:hidden`}><TestsOfPoint tests={tests} at={at} /></div>
+        <div className={`${SPECS_SECTION} empty:hidden`}>{resting}</div>
+        <section aria-labelledby={`${id}-history`} className={SPECS_SECTION}>
           <h3 id={`${id}-history`} className="text-label font-semibold">{t('specs.openPoints.history.title')}</h3>
           {history.length > shown.length && <SecondaryButton className="w-fit" onClick={() => setAll(true)} data-point-history-all="">{t('specs.openPoints.history.earlier', { count: history.length - shown.length })}</SecondaryButton>}
           <ol className="flex min-w-0 flex-col divide-y divide-border" data-point-history={history.length}>

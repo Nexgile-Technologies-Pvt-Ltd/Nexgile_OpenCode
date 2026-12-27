@@ -34,6 +34,7 @@ import { navigateShell } from '../../shell/router'
 import { useSession } from '../../shell/session'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { SPECS_SECTION } from '../components/specs-styles'
 import { hostedRepositories } from '../database/model'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -109,7 +110,7 @@ export function AutomationControls(p: AutomationControlsProps) {
   // a paused automation is still enabled: Turn on ends the pause
   const on = isTurnedOn(a)
   return (
-    <section className="flex flex-col gap-3 rounded-md border border-border p-4" aria-label={t('specs.automations.detail.label')} data-automation-controls="">
+    <section className={SPECS_SECTION} aria-label={t('specs.automations.detail.label')} data-automation-controls="">
       <div className="flex flex-wrap items-center gap-2">
         <StateBadge automation={a} />
         <span className="text-label-sm" data-automation-run-as="">
@@ -178,7 +179,7 @@ export function RunHistory(p: RunHistoryProps) {
   const locale = i18n.language || 'en'
   const id = useId()
   return (
-    <section aria-labelledby={`${id}-title`} className="flex flex-col gap-3" data-automation-runs="">
+    <section aria-labelledby={`${id}-title`} className={SPECS_SECTION} data-automation-runs="">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id={`${id}-title`} className="text-label-lg font-semibold">{t('specs.automations.runs.title')}</h2>
         <div className="flex flex-col gap-1.5">

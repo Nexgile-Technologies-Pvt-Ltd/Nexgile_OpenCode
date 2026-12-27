@@ -2,6 +2,7 @@
  * The requests on the page of a work item (SGN-5): those it waits for, with the date promised, those it answers, and
  * **Ask another project**. Of the other project it shows the name and the key of its work item, as the request does.
  */
+import { Forward } from 'lucide-react'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { SpecProjectDetail, WorkItemDetail, WorkItemRequest } from '@nexgile/platform-client'
@@ -9,6 +10,7 @@ import { nameProps } from '../../shell/display'
 import { useFlag } from '../../shell/flags'
 import type { CurrentOrg } from '../../shell/OrgRoute'
 import { ShellLink } from '../components/parts'
+import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { projectRequestPath } from '../paths'
 import { dayWords } from '../urgent/model'
@@ -64,12 +66,12 @@ export function ItemRequestsSection({ org, project, item, client, onSent, on }: 
   if (!on && asked.length + answers.length === 0) return null
   const rows = { orgSlug: org.slug, projectKey: project.key, linked: on }
   return (
-    <section aria-labelledby={`${id}-h`} className="flex min-w-0 flex-col gap-2" data-item-requests-section="">
-      <h2 id={`${id}-h`} className="text-label-lg font-semibold">{t('specs.projectRequests.title')}</h2>
+    <section aria-labelledby={`${id}-h`} className={SPECS_SECTION} data-item-requests-section="">
+      <h2 id={`${id}-h`} className={SPECS_HEADING}><Forward aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.projectRequests.title')}</h2>
       {asked.length > 0 && <><h3 className="text-label font-semibold">{t('specs.projectRequests.side.asked')}</h3><RequestRows {...rows} side="asked" requests={asked} /></>}
       {answers.length > 0 && <><h3 className="text-label font-semibold">{t('specs.projectRequests.item.answers')}</h3><RequestRows {...rows} side="answers" requests={answers} /></>}
       {asked.length + answers.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.projectRequests.item.none')}</p>}
-      {open && <div><AskProjectButton org={org} project={project} client={client} subject={{ kind: 'item', id: item.id, key: item.key }} className="h-8 !px-2.5 text-label-sm" onSent={onSent} /></div>}
+      {open && <div><AskProjectButton org={org} project={project} client={client} subject={{ kind: 'item', id: item.id, key: item.key }} className="!px-3 text-label-sm" onSent={onSent} /></div>}
     </section>
   )
 }

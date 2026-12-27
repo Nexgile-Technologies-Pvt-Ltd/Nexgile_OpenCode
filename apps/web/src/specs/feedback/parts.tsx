@@ -8,6 +8,7 @@ import type { FeedbackStatus, ThemeStatus } from '@nexgile/platform-client'
 import { Inbox, Layers3 } from 'lucide-react'
 import { RequestError } from '../../notifications/RequestError'
 import { Notice, SecondaryButton } from '../../pages/page-parts'
+import { SPECS_FIELD } from '../components/specs-styles'
 import { SpecsSubNav } from '../components/SpecsSubNav'
 import { feedbackPath, themesPath } from '../paths'
 import { STATUS_KEYS, THEME_STATUS_KEYS, type FeedbackProblem } from './model'
@@ -25,12 +26,12 @@ export function FeedbackNav({ orgSlug, projectKey, current }: { orgSlug: string;
   return <SpecsSubNav name="feedback" label={t('specs.feedback.nav.label')} current={current} links={links} />
 }
 
-/** A select with its own visible label. */
-export function LabelledSelect({ id, label, children, className = '', ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { id: string; label: string; children: ReactNode }) {
+/** A select with its own visible label. `inPanel`: a field of a page's panel, as wide as its place, not one of a list's filters. */
+export function LabelledSelect({ id, label, children, className = '', inPanel = false, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & { id: string; label: string; children: ReactNode; inPanel?: boolean }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className={inPanel ? 'flex min-w-0 flex-1 basis-40 flex-col gap-1.5' : 'flex flex-col gap-1'}>
       <label htmlFor={id} className="text-label-sm font-medium">{label}</label>
-      <select id={id} className={`${SELECT} ${className}`} {...rest}>
+      <select id={id} className={`${inPanel ? `${SPECS_FIELD} disabled:opacity-60` : SELECT} ${className}`} {...rest}>
         {children}
       </select>
     </div>

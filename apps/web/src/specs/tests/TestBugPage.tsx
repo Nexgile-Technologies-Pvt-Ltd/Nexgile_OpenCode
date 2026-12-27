@@ -21,6 +21,7 @@
  *   the bug first. Both for people who may write tests.
  */
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { FileText, FlaskConical, History, Link2, MessageSquare, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { emptyAtOnce } from '@nexgile/ui/after-sending'
 import {
@@ -50,6 +51,7 @@ import { CommentMarkdown } from '../comments/markdown'
 import { appendMention, commentSince, NO_COMMENT, writtenComment, type ShownComment } from '../comments/model'
 import { ShellLink, SkeletonRows } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
+import { SPECS_AREA as AREA, SPECS_CONTROL, SPECS_FIELD, SPECS_HEADING, SPECS_HEADING_ICON, SPECS_LABEL as label, SPECS_LIST, SPECS_SECTION } from '../components/specs-styles'
 import { useProjectEvents, type SpecsClient } from '../hooks/useSpecsProject'
 import { toAnswer, useDrawnAnew, useSaveTurns } from '../hooks/save-turns'
 import { useFieldDraft } from '../hooks/useFieldDraft'
@@ -66,11 +68,13 @@ import { BUG_STATUS_KEYS, bugFaults, bugHistoryLine, fieldMax } from './bugs-mod
 import { testsProblem, type TestsProblem } from './errors'
 import { draftTestCasesWithAgent, requestTitle } from './draft-with-agent'
 import { faultOf, SOURCE_KEYS, testsRights, type CaseFault } from './model'
-import { AREA, CaseStatusBadge, FIELD, FieldFault, ResultBadge, TestsProblemNotice } from './parts'
+import { CaseStatusBadge, FieldFault, ResultBadge, TestsProblemNotice } from './parts'
 import { WRITER_ROLES } from './TestCasesPage'
 
 const ITEM_KEY = /^[A-Z][A-Z0-9]{1,5}-[1-9][0-9]{0,8}$/
-const label = 'text-label-sm font-medium text-foreground/70'
+const FIELD = `${SPECS_FIELD} min-w-0 disabled:opacity-70`
+const besideField = `${SPECS_CONTROL} shrink-0 text-label-sm`
+const readValue = 'flex min-h-11 flex-wrap items-center gap-2 text-label-sm'
 const noop = () => {}
 
 /** One change of the bug page: the fields it sends (without `version`). */
@@ -146,7 +150,7 @@ function TitleInput({ id, value, version, placeholder, invalid, describedBy, onF
   return (
     <input
       id={id}
-      className={`${FIELD} ${invalid ? 'border-destructive' : ''}`}
+      className={FIELD}
       value={field.draft}
       placeholder={placeholder}
       maxLength={fieldMax(TEST_BUG_LIMITS.titleChars)}
@@ -176,11 +180,11 @@ function DescriptionSection({ id, value, version, canEdit, saving, refused, onSa
   const fault = faultOf(faults, 'description') ?? refused
   const title = t('specs.tests.field.description')
   return (
-    <section aria-labelledby={`${id}-h`} className="flex flex-col gap-2" data-bug-section="description">
+    <section aria-labelledby={`${id}-h`} className={SPECS_SECTION} data-bug-section="description">
       <div className="flex items-center justify-between gap-2">
-        <h2 id={`${id}-h`} className="text-label-lg font-semibold">{title}</h2>
+        <h2 id={`${id}-h`} className={SPECS_HEADING}><FileText aria-hidden="true" className={SPECS_HEADING_ICON} />{title}</h2>
         {canEdit && !editing && (
-          <SecondaryButton onClick={() => setEditing(true)} aria-label={t('specs.tests.page.editSection', { section: title })} data-bug-edit="description">{t('specs.tests.page.edit')}</SecondaryButton>
+          <SecondaryButton className="!px-3 text-label-sm" onClick={() => setEditing(true)} aria-label={t('specs.tests.page.editSection', { section: title })} data-bug-edit="description">{t('specs.tests.page.edit')}</SecondaryButton>
         )}
       </div>
       {editing ? (
@@ -198,7 +202,7 @@ function DescriptionSection({ id, value, version, canEdit, saving, refused, onSa
           <label htmlFor={`${id}-input`} className="sr-only">{title}</label>
           <textarea
             id={`${id}-input`}
-            className={`${AREA} min-h-28 font-mono ${fault ? 'border-destructive' : ''}`}
+            className={`${AREA} min-h-32 font-mono`}
             value={draft}
             required
             maxLength={fieldMax(TEST_BUG_LIMITS.descriptionChars)}
@@ -243,7 +247,7 @@ function DeclineForm({ id, initial, saving, refused, onSave, onCancel }: { id: s
   const fault = faultOf(faults, 'declinedReason') ?? refused
   return (
     <form
-      className="flex flex-col gap-2 rounded-md border border-border p-3"
+      className="flex flex-col gap-2 rounded-lg bg-sunken p-4"
       noValidate
       data-bug-decline=""
       onSubmit={(event) => {
@@ -258,7 +262,7 @@ function DeclineForm({ id, initial, saving, refused, onSave, onCancel }: { id: s
       <textarea
         ref={ref}
         id={`${id}-reason`}
-        className={`${AREA} ${fault ? 'border-destructive' : ''}`}
+        className={`${AREA} min-h-20`}
         value={reason}
         required
         disabled={saving}
@@ -312,7 +316,7 @@ export function TestBugView(props: TestBugViewProps) {
   const regressionFull = bug.regressionCases.length >= TEST_BUG_LIMITS.casesPerBug
 
   return (
-    <article className="flex flex-col gap-6" data-test-bug={bug.key} data-bug-version={bug.version} data-bug-current-status={bug.status} aria-busy={saving}>
+    <article className="@container flex min-w-0 flex-col gap-4" data-test-bug={bug.key} data-bug-version={bug.version} data-bug-current-status={bug.status} aria-busy={saving}>
       {props.flash && <div aria-live="polite">{props.flash}</div>}
       {problem && (
         <div className="sticky top-2 z-20 flex flex-col gap-2 rounded-md border border-border bg-background p-2 shadow-minimal" data-bug-problem={problem.conflict ? 'conflict' : 'failed'}>
@@ -328,26 +332,29 @@ export function TestBugView(props: TestBugViewProps) {
         </div>
       )}
 
-      <section aria-labelledby={id('fields-h')} className="flex flex-col gap-3" data-bug-fields-section="">
+      <section aria-labelledby={id('fields-h')} className={SPECS_SECTION} data-bug-fields-section="">
         <h2 id={id('fields-h')} className="sr-only">{t('specs.tests.page.fields')}</h2>
-        <div className="grid grid-cols-[9rem_1fr] items-center gap-2 max-md:grid-cols-1">
+        <div className="grid min-w-0 grid-cols-1 items-start gap-4 @lg:grid-cols-2">
+          <div className="col-span-full flex min-w-0 flex-col gap-1.5">
           <label htmlFor={id('title')} className={label}>{t('specs.tests.bugs.titleLabel')}</label>
           <div className="min-w-0">
             {edit ? (
               <TitleInput id={id('title')} value={bug.title} version={bug.version} placeholder={bug.displayTitle} invalid={Boolean(titleFault)} describedBy={[id('title-hint'), titleFault ? id('title-fault') : null].filter(Boolean).join(' ')} onFaults={setTitleFaults} onSave={(title, version) => void props.onChange({ title }, version)} />
             ) : (
-              <span id={id('title')} className="break-words" {...nameProps(bug.displayTitle || bug.key, 300)} />
+              <span id={id('title')} className="break-words text-label" {...nameProps(bug.displayTitle || bug.key, 300)} />
             )}
             {edit && <p id={id('title-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.bugs.titleHint')}</p>}
             <FieldFault id={id('title-fault')} fault={titleFault} />
           </div>
+          </div>
 
+          <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={id('status')} className={label}>{t('specs.tests.field.status')}</label>
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             {edit ? (
               <select
                 id={id('status')}
-                className={`${FIELD} max-w-56`}
+                className={`${FIELD}`}
                 value={declining ? 'declined' : bug.status}
                 onChange={(event) => {
                   const next = event.target.value as TestBugStatus
@@ -362,17 +369,19 @@ export function TestBugView(props: TestBugViewProps) {
                 {TEST_BUG_STATUSES.map((s) => <option key={s} value={s}>{t(BUG_STATUS_KEYS[s])}</option>)}
               </select>
             ) : (
-              <span id={id('status')}><BugStatusBadge status={bug.status} /></span>
+              <span id={id('status')} className={readValue}><BugStatusBadge status={bug.status} /></span>
             )}
             {bug.status === 'resolved' && bug.resolvedAt && <span className="text-label-sm text-foreground/70" data-bug-resolved-at="">{t('specs.tests.bugs.resolvedWhen', { when: relativeTime(bug.resolvedAt, now, locale) ?? '' })}</span>}
           </div>
+          </div>
 
+          <div className="flex min-w-0 flex-col gap-1.5">
           <label htmlFor={id('assignee')} className={label}>{t('specs.tests.bugs.assignee')}</label>
           <div className="min-w-0">
             {edit ? (
               <select
                 id={id('assignee')}
-                className={`${FIELD} max-w-64 ${assigneeFault ? 'border-destructive' : ''}`}
+                className={`${FIELD}`}
                 value={assigneeId}
                 aria-invalid={assigneeFault ? true : undefined}
                 aria-describedby={assigneeFault ? id('assignee-fault') : undefined}
@@ -384,9 +393,10 @@ export function TestBugView(props: TestBugViewProps) {
                 {!assigneeKnown && <option value={assigneeId}>{bug.assignee?.name ?? t('specs.tests.assignee.former')}</option>}
               </select>
             ) : (
-              <span id={id('assignee')} data-bug-assignee-name="">{bug.assignee ? <span {...nameProps(bug.assignee.name ?? t('specs.tests.assignee.former'), 120)} /> : t('specs.tests.bugs.nobody')}</span>
+              <span id={id('assignee')} className={readValue} data-bug-assignee-name="">{bug.assignee ? <span {...nameProps(bug.assignee.name ?? t('specs.tests.assignee.former'), 120)} /> : t('specs.tests.bugs.nobody')}</span>
             )}
             <FieldFault id={id('assignee-fault')} fault={assigneeFault} />
+          </div>
           </div>
         </div>
 
@@ -401,7 +411,7 @@ export function TestBugView(props: TestBugViewProps) {
           />
         )}
         {bug.status === 'declined' && !declining && (
-          <div className="flex flex-col gap-1 rounded-md border border-border p-3" data-bug-declined="">
+          <div className="flex flex-col gap-1.5 rounded-lg bg-sunken px-4 py-3" data-bug-declined="">
             <p className="text-label-sm font-medium">{t('specs.tests.bugs.declinedBecause')}</p>
             <p className="whitespace-pre-wrap break-words text-label-sm" data-bug-declined-reason="">{bug.declinedReason}</p>
             {edit && (
@@ -410,7 +420,7 @@ export function TestBugView(props: TestBugViewProps) {
           </div>
         )}
 
-        <dl className="grid grid-cols-[9rem_1fr] gap-x-2 gap-y-2 text-label-sm max-md:grid-cols-1" data-bug-origin="">
+        <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 border-t border-border pt-3 text-label-sm @lg:grid-cols-[auto_minmax(0,1fr)]" data-bug-origin="">
           <dt className={label}>{t('specs.tests.bugs.reporter')}</dt>
           <dd className="flex flex-wrap items-center gap-2" data-bug-reporter="">
             <span>{t('specs.tests.bugs.filedBy', { name: bug.reporter?.name ?? (bug.source === 'person' ? t('specs.tests.assignee.former') : sourceWord(bug.source, bug.sourceRef)), when: relativeTime(bug.createdAt, now, locale) ?? '' })}</span>
@@ -451,207 +461,216 @@ export function TestBugView(props: TestBugViewProps) {
         </dl>
       </section>
 
-      <DescriptionSection id={id('description')} value={bug.description} version={bug.version} canEdit={edit} saving={saving} refused={problem?.faults && faultOf(problem.faults, 'description')} onSave={(description, version) => props.onChange({ description }, version)} />
-
-      {fromExecution && (
-        <div data-bug-evidence={bug.evidence.length}>
-          <ItemAttachmentsView items={bug.evidence} loadFailed={false} uploads={[]} canWrite={false} busy={false} problem={null} headingKey="specs.tests.bugs.evidence" onPick={noop} onRetryUpload={noop} onRemoveUpload={noop} onDelete={noop} onReload={noop} />
-          <p className="mt-1 text-label-sm text-foreground/70">{t('specs.tests.bugs.evidenceHint')}</p>
+      <div className="grid min-w-0 grid-cols-1 items-start gap-4 @4xl:grid-cols-[minmax(0,1fr)_minmax(0,24rem)] @4xl:grid-rows-[auto_1fr]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <DescriptionSection id={id('description')} value={bug.description} version={bug.version} canEdit={edit} saving={saving} refused={problem?.faults && faultOf(problem.faults, 'description')} onSave={(description, version) => props.onChange({ description }, version)} />
         </div>
-      )}
+        <div className="flex min-w-0 flex-col gap-4 @4xl:row-span-2">
+          {fromExecution && (
+            <div className={SPECS_SECTION} data-bug-evidence={bug.evidence.length}>
+              <ItemAttachmentsView items={bug.evidence} loadFailed={false} uploads={[]} canWrite={false} busy={false} problem={null} headingKey="specs.tests.bugs.evidence" onPick={noop} onRetryUpload={noop} onRemoveUpload={noop} onDelete={noop} onReload={noop} />
+              <p className="text-label-sm text-foreground/70">{t('specs.tests.bugs.evidenceHint')}</p>
+            </div>
+          )}
 
-      {props.attachments}
+          {props.attachments}
 
-      <section aria-labelledby={id('items-h')} className="flex flex-col gap-2" data-bug-work-items="">
-        <h2 id={id('items-h')} className="text-label-lg font-semibold">{t('specs.tests.page.workItems')}</h2>
-        {bug.workItems.length === 0 ? (
-          <p className="text-label-sm text-foreground/70">{t('specs.tests.bugs.noWorkItems')}</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {bug.workItems.map((w) => (
-              <li key={w.id} className="flex flex-wrap items-center gap-2 text-label-sm" data-bug-work-item={w.key} data-bug-work-item-status={w.status ?? 'deleted'}>
-                {w.deleted ? <span className="font-mono line-through">{w.key}</span> : <ShellLink href={workItemPath(orgSlug, projectKey, w.key)} className="font-mono underline-offset-2 hover:underline">{w.key}</ShellLink>}
-                {w.title !== null && <span className="min-w-0 flex-1 break-words" {...nameProps(w.title, 200)} />}
-                {w.deleted ? (
-                  <span className="text-foreground/70" data-bug-work-item-deleted="">{t('specs.tests.bugs.itemDeleted')}</span>
-                ) : (
-                  w.status && <span className="rounded-full border border-border px-2 py-0.5">{t(ITEM_STATUS_KEYS[w.status])}</span>
-                )}
-                <span className="text-foreground/70">{w.origin === 'created' ? t('specs.tests.bugs.itemMade') : t('specs.tests.bugs.itemLinked')}</span>
-                {edit && (
-                  <SecondaryButton className="h-6 px-1.5 text-label-sm" disabled={props.linkBusy} aria-label={t('specs.tests.page.unlinkItem', { key: w.key })} onClick={() => props.onUnlink(w.id, w.key)} data-bug-unlink={w.key}>
-                    {t('specs.tests.page.unlink')}
-                  </SecondaryButton>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {edit && (
-          <div className="flex flex-col gap-2 rounded-md border border-border p-3" data-bug-promote="">
-            <h3 className="text-label font-semibold">{t('specs.tests.bugs.promote')}</h3>
-            <p className="text-label-sm text-foreground/70">{t('specs.tests.bugs.promoteHint')}</p>
-            <form
-              className="flex flex-wrap items-end gap-2"
-              noValidate
-              onSubmit={(event) => {
-                event.preventDefault()
-                if (!itemOk || props.linkBusy) return
-                void props.onLink(itemKey).then((ok) => {
-                  if (ok) setItemDraft('')
-                })
-              }}
-            >
-              <div className="flex flex-col gap-1">
-                <label htmlFor={id('item-add')} className={label}>{t('specs.tests.page.linkItem')}</label>
-                <input id={id('item-add')} className={`${FIELD} w-40`} value={itemDraft} autoComplete="off" maxLength={20} placeholder={`${projectKey}-12`} disabled={full} aria-describedby={id('item-hint')} onChange={(event) => setItemDraft(event.target.value)} data-bug-link-input="" />
-              </div>
-              <SecondaryButton type="submit" disabled={props.linkBusy || !itemOk} data-bug-link="">{t('specs.tests.page.link')}</SecondaryButton>
-              <p id={id('item-hint')} className="basis-full text-label-sm text-foreground/70">{itemLinked ? t('specs.tests.bugs.itemAlready', { key: itemKey }) : t('specs.tests.page.linkItemHint')}</p>
-            </form>
-            {answer.mayCreateWorkItem ? (
-              <div className="flex flex-col items-start gap-1">
-                <PrimaryButton onClick={props.onCreateWorkItem} disabled={props.linkBusy || full} data-bug-create-item="">{props.linkBusy ? t('specs.tests.bugs.creatingItem') : t('specs.tests.bugs.createItem')}</PrimaryButton>
-                <p className="text-label-sm text-foreground/70">{t('specs.tests.bugs.createItemHint')}</p>
-              </div>
+          <section aria-labelledby={id('items-h')} className={SPECS_SECTION} data-bug-work-items="">
+            <h2 id={id('items-h')} className={SPECS_HEADING}><Link2 aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.tests.page.workItems')}</h2>
+            {bug.workItems.length === 0 ? (
+              <p className="text-label-sm text-foreground/70">{t('specs.tests.bugs.noWorkItems')}</p>
             ) : (
-              <p className="text-label-sm text-foreground/70" data-bug-create-item-denied="">{t('specs.tests.bugs.createItemDenied')}</p>
+              <ul className={SPECS_LIST}>
+                {bug.workItems.map((w) => (
+                  <li key={w.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-label-sm" data-bug-work-item={w.key} data-bug-work-item-status={w.status ?? 'deleted'}>
+                    {w.deleted ? <span className="font-mono line-through">{w.key}</span> : <ShellLink href={workItemPath(orgSlug, projectKey, w.key)} className="font-mono underline-offset-2 hover:underline">{w.key}</ShellLink>}
+                    {w.title !== null && <span className="min-w-0 flex-1 break-words" {...nameProps(w.title, 200)} />}
+                    {w.deleted ? (
+                      <span className="text-foreground/70" data-bug-work-item-deleted="">{t('specs.tests.bugs.itemDeleted')}</span>
+                    ) : (
+                      w.status && <span className="rounded-full border border-border px-2 py-0.5">{t(ITEM_STATUS_KEYS[w.status])}</span>
+                    )}
+                    <span className="text-foreground/70">{w.origin === 'created' ? t('specs.tests.bugs.itemMade') : t('specs.tests.bugs.itemLinked')}</span>
+                    {edit && (
+                      <SecondaryButton className="!px-3 text-label-sm" disabled={props.linkBusy} aria-label={t('specs.tests.page.unlinkItem', { key: w.key })} onClick={() => props.onUnlink(w.id, w.key)} data-bug-unlink={w.key}>
+                        {t('specs.tests.page.unlink')}
+                      </SecondaryButton>
+                    )}
+                  </li>
+                ))}
+              </ul>
             )}
-            {full && <p className="text-label-sm text-foreground/70" data-bug-items-full="">{t('specs.tests.bugs.errors.workItemsPerBug', { max: TEST_BUG_LIMITS.workItemsPerBug })}</p>}
-            <TestsProblemNotice problem={props.linkProblem ?? null} />
-          </div>
-        )}
-      </section>
-
-      <section aria-labelledby={id('regression-h')} className="flex flex-col gap-2" data-bug-regression={bug.regressionCases.length}>
-        <h2 id={id('regression-h')} className="text-label-lg font-semibold">{t('specs.tests.bugs.regression.heading')}</h2>
-        {bug.regressionCases.length === 0 ? (
-          <p className="text-label-sm text-foreground/70" data-bug-regression-none="">{t('specs.tests.bugs.regression.none')}</p>
-        ) : (
-          <ul className="flex flex-col gap-2">
-            {bug.regressionCases.map((c) => {
-              const n = Number(/^TC-(\d+)$/.exec(c.key)?.[1] ?? 0)
-              return (
-                <li key={c.id} className="flex flex-wrap items-center gap-2 text-label-sm" data-bug-regression-case={c.key} data-bug-regression-origin={c.origin}>
-                  {c.deleted || n === 0 ? <span className="font-mono line-through">{c.key}</span> : <ShellLink href={testCasePath(orgSlug, projectKey, n)} className="font-mono underline-offset-2 hover:underline">{c.key}</ShellLink>}
-                  <span className="min-w-0 flex-1 break-words" {...nameProps(c.title, 200)} />
-                  {c.deleted ? <span className="text-foreground/70" data-bug-regression-deleted="">{t('specs.tests.bugs.itemDeleted')}</span> : <CaseStatusBadge status={c.status} />}
-                  <span className="text-foreground/70">{c.origin === 'created' ? t('specs.tests.bugs.regression.made') : t('specs.tests.bugs.regression.byAgent')}</span>
-                </li>
-              )
-            })}
-          </ul>
-        )}
-        {edit && (
-          <div className="flex flex-col gap-3 rounded-md border border-border p-3" data-bug-regression-actions="">
-            <div className="flex flex-col items-start gap-1">
-              <PrimaryButton onClick={() => props.onCreateRegression?.()} disabled={props.regressionBusy || regressionFull} aria-describedby={id('regression-create-hint')} data-bug-regression-create="">
-                {props.regressionBusy ? t('specs.tests.bugs.creatingItem') : t('specs.tests.bugs.regression.create')}
-              </PrimaryButton>
-              <p id={id('regression-create-hint')} className="text-label-sm text-foreground/70">{bug.execution ? t('specs.tests.bugs.regression.createHint', { key: bug.case?.key ?? '' }) : t('specs.tests.bugs.regression.createHintBlank')}</p>
-            </div>
-            {props.findCoveringShown && (
-              <div className="flex flex-col items-start gap-1">
-                <SecondaryButton onClick={(event) => props.onFindCovering?.(event.currentTarget)} disabled={regressionFull} aria-describedby={id('regression-find-hint')} data-bug-regression-find="">
-                  {t('specs.tests.bugs.regression.find')}
-                </SecondaryButton>
-                <p id={id('regression-find-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.bugs.regression.findHint')}</p>
+            {edit && (
+              <div className="flex flex-col gap-3 border-t border-border pt-3" data-bug-promote="">
+                <h3 className="text-label font-semibold">{t('specs.tests.bugs.promote')}</h3>
+                <p className="text-label-sm text-foreground/70">{t('specs.tests.bugs.promoteHint')}</p>
+                <form
+                  className="flex flex-wrap items-end gap-2"
+                  noValidate
+                  onSubmit={(event) => {
+                    event.preventDefault()
+                    if (!itemOk || props.linkBusy) return
+                    void props.onLink(itemKey).then((ok) => {
+                      if (ok) setItemDraft('')
+                    })
+                  }}
+                >
+                  <div className="flex min-w-0 flex-1 basis-36 flex-col gap-1.5">
+                    <label htmlFor={id('item-add')} className={label}>{t('specs.tests.page.linkItem')}</label>
+                    <input id={id('item-add')} className={`${FIELD}`} value={itemDraft} autoComplete="off" maxLength={20} placeholder={`${projectKey}-12`} disabled={full} aria-describedby={id('item-hint')} onChange={(event) => setItemDraft(event.target.value)} data-bug-link-input="" />
+                  </div>
+                  <SecondaryButton type="submit" className={besideField} disabled={props.linkBusy || !itemOk} data-bug-link="">{t('specs.tests.page.link')}</SecondaryButton>
+                  <p id={id('item-hint')} className="basis-full text-label-sm text-foreground/70">{itemLinked ? t('specs.tests.bugs.itemAlready', { key: itemKey }) : t('specs.tests.page.linkItemHint')}</p>
+                </form>
+                {answer.mayCreateWorkItem ? (
+                  <div className="flex flex-col items-start gap-1">
+                    <PrimaryButton onClick={props.onCreateWorkItem} disabled={props.linkBusy || full} data-bug-create-item="">{props.linkBusy ? t('specs.tests.bugs.creatingItem') : t('specs.tests.bugs.createItem')}</PrimaryButton>
+                    <p className="text-label-sm text-foreground/70">{t('specs.tests.bugs.createItemHint')}</p>
+                  </div>
+                ) : (
+                  <p className="text-label-sm text-foreground/70" data-bug-create-item-denied="">{t('specs.tests.bugs.createItemDenied')}</p>
+                )}
+                {full && <p className="text-label-sm text-foreground/70" data-bug-items-full="">{t('specs.tests.bugs.errors.workItemsPerBug', { max: TEST_BUG_LIMITS.workItemsPerBug })}</p>}
+                <TestsProblemNotice problem={props.linkProblem ?? null} />
               </div>
             )}
-            {regressionFull && <p className="text-label-sm text-foreground/70" data-bug-regression-full="">{t('specs.tests.bugs.errors.casesPerBug', { max: TEST_BUG_LIMITS.casesPerBug })}</p>}
-            <TestsProblemNotice problem={props.regressionProblem ?? null} />
-          </div>
-        )}
-      </section>
+          </section>
 
-      <section aria-labelledby={id('talk-h')} className="flex flex-col gap-3" data-bug-discussion="">
-        <h2 id={id('talk-h')} className="text-label-lg font-semibold">{t('specs.tests.page.discussion')}</h2>
-        {comments.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.tests.page.noComments')}</p>}
-        <ol className="flex flex-col gap-3">
-          {comments.map((c) => (
-            <li key={c.id} className="flex flex-col gap-1 rounded-md border border-border p-3" data-bug-comment={c.id} data-bug-comment-source={c.source}>
-              <p className="flex flex-wrap items-center gap-2 text-label-sm text-foreground/70">
-                <span className="font-medium text-foreground" {...nameProps(c.authorName ?? (c.source === 'person' ? t('specs.tests.assignee.former') : sourceWord(c.source, c.sourceRef)))} />
-                {c.authorName && c.source !== 'person' && <span className="rounded bg-accent/10 px-1">{sourceWord(c.source, c.sourceRef)}</span>}
-                <time dateTime={c.createdAt}>{relativeTime(c.createdAt, now, locale) ?? ''}</time>
-              </p>
-              <div className="min-w-0 break-words"><CommentMarkdown body={c.body} mentionLabel={(name) => name} /></div>
-            </li>
-          ))}
-        </ol>
-        {rights.comment && (
-          <form
-            className="flex flex-col gap-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (!comment.text.trim() || props.commentBusy) return
-              void props.onComment(writtenComment(comment).trim()).then((ok) => {
-                if (ok) emptyAtOnce(() => setComment((now) => commentSince(comment, now)))
-              })
-            }}
-          >
-            <label htmlFor={id('comment')} className={label}>{t('specs.tests.page.addComment')}</label>
-            <textarea id={id('comment')} className={AREA} value={comment.text} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => { const text = event.target.value; setComment((now) => ({ ...now, text })) }} aria-describedby={id('comment-hint')} data-bug-comment-input="" />
-            <PersonalDataHint text={comment.text} onHide={(text) => setComment((now) => ({ ...now, text }))} />
-            <p id={id('comment-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.page.commentHint', { max: TEST_LIMITS.commentChars })}</p>
-            <div className="flex flex-wrap items-end gap-2">
-              {people.length > 0 && (
-                <>
-                  <div className="flex flex-col gap-1">
-                    <label htmlFor={id('mention')} className={label}>{t('specs.tests.page.mention')}</label>
-                    <select id={id('mention')} className={`${FIELD} w-56 max-w-full`} value={mention} onChange={(event) => setMention(event.target.value)} data-bug-mention-pick="">
-                      <option value="">{t('specs.tests.page.mentionNone')}</option>
-                      {people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
-                    </select>
+          <section aria-labelledby={id('regression-h')} className={SPECS_SECTION} data-bug-regression={bug.regressionCases.length}>
+            <h2 id={id('regression-h')} className={SPECS_HEADING}><FlaskConical aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.tests.bugs.regression.heading')}</h2>
+            {bug.regressionCases.length === 0 ? (
+              <p className="text-label-sm text-foreground/70" data-bug-regression-none="">{t('specs.tests.bugs.regression.none')}</p>
+            ) : (
+              <ul className={SPECS_LIST}>
+                {bug.regressionCases.map((c) => {
+                  const n = Number(/^TC-(\d+)$/.exec(c.key)?.[1] ?? 0)
+                  return (
+                    <li key={c.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-label-sm" data-bug-regression-case={c.key} data-bug-regression-origin={c.origin}>
+                      {c.deleted || n === 0 ? <span className="font-mono line-through">{c.key}</span> : <ShellLink href={testCasePath(orgSlug, projectKey, n)} className="font-mono underline-offset-2 hover:underline">{c.key}</ShellLink>}
+                      <span className="min-w-0 flex-1 break-words" {...nameProps(c.title, 200)} />
+                      {c.deleted ? <span className="text-foreground/70" data-bug-regression-deleted="">{t('specs.tests.bugs.itemDeleted')}</span> : <CaseStatusBadge status={c.status} />}
+                      <span className="text-foreground/70">{c.origin === 'created' ? t('specs.tests.bugs.regression.made') : t('specs.tests.bugs.regression.byAgent')}</span>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            {edit && (
+              <div className="flex flex-col gap-3 border-t border-border pt-3" data-bug-regression-actions="">
+                <div className="flex flex-col items-start gap-1">
+                  <PrimaryButton onClick={() => props.onCreateRegression?.()} disabled={props.regressionBusy || regressionFull} aria-describedby={id('regression-create-hint')} data-bug-regression-create="">
+                    {props.regressionBusy ? t('specs.tests.bugs.creatingItem') : t('specs.tests.bugs.regression.create')}
+                  </PrimaryButton>
+                  <p id={id('regression-create-hint')} className="text-label-sm text-foreground/70">{bug.execution ? t('specs.tests.bugs.regression.createHint', { key: bug.case?.key ?? '' }) : t('specs.tests.bugs.regression.createHintBlank')}</p>
+                </div>
+                {props.findCoveringShown && (
+                  <div className="flex flex-col items-start gap-1">
+                    <SecondaryButton onClick={(event) => props.onFindCovering?.(event.currentTarget)} disabled={regressionFull} aria-describedby={id('regression-find-hint')} data-bug-regression-find="">
+                      {t('specs.tests.bugs.regression.find')}
+                    </SecondaryButton>
+                    <p id={id('regression-find-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.bugs.regression.findHint')}</p>
                   </div>
-                  <SecondaryButton
-                    disabled={!mention}
-                    onClick={() => {
-                      const p = people.find((x) => x.userId === mention)
-                      if (!p) return
-                      setComment((now) => appendMention(now, { userId: p.userId, name: p.displayName ?? t('specs.tests.assignee.unnamed') }))
-                      setMention('')
-                    }}
-                    data-bug-mention-add=""
-                  >
-                    {t('specs.tests.page.insertMention')}
-                  </SecondaryButton>
-                </>
-              )}
-              <PrimaryButton type="submit" disabled={!comment.text.trim() || props.commentBusy} data-bug-comment-post="">{props.commentBusy ? t('specs.tests.page.posting') : t('specs.tests.page.postComment')}</PrimaryButton>
-            </div>
-            <TestsProblemNotice problem={props.commentProblem ?? null} />
-          </form>
-        )}
-      </section>
-
-      <section aria-labelledby={id('history-h')} className="flex flex-col gap-2" data-bug-history="">
-        <div className="flex items-center justify-between gap-2">
-          <h2 id={id('history-h')} className="text-label-lg font-semibold">{t('specs.tests.page.history')}</h2>
-          <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs((v) => !v)} data-bug-logs="">
-            {showLogs ? t('specs.tests.page.hideLogs') : t('specs.tests.page.showLogs')}
-          </SecondaryButton>
+                )}
+                {regressionFull && <p className="text-label-sm text-foreground/70" data-bug-regression-full="">{t('specs.tests.bugs.errors.casesPerBug', { max: TEST_BUG_LIMITS.casesPerBug })}</p>}
+                <TestsProblemNotice problem={props.regressionProblem ?? null} />
+              </div>
+            )}
+          </section>
         </div>
-        <ol id={id('history-list')} hidden={!showLogs} className="flex flex-col gap-1 text-label-sm">
-          {events.map((event) => {
-            const line = bugHistoryLine(event, bug.workItems, { status: statusWord, person })
-            const who = event.actorUserId ? (event.actorName ?? person(event.actorUserId)) : sourceWord(event.source, event.sourceRef)
-            return (
-              <li key={event.id} className="flex flex-wrap items-baseline gap-x-2" data-bug-event={event.field} data-bug-event-source={event.source}>
-                <span className="font-medium" {...nameProps(who)} />
-                {event.actorUserId && event.source !== 'person' && <span className="rounded bg-accent/10 px-1">{sourceWord(event.source, event.sourceRef)}</span>}
-                <span className="min-w-0 break-words">{t(line.key, line.values)}</span>
-                <time dateTime={event.at} className="text-foreground/70">{relativeTime(event.at, now, locale) ?? ''}</time>
-              </li>
-            )
-          })}
-        </ol>
-      </section>
+        <div className="flex min-w-0 flex-col gap-4">
+          <section aria-labelledby={id('talk-h')} className={SPECS_SECTION} data-bug-discussion="">
+            <h2 id={id('talk-h')} className={SPECS_HEADING}><MessageSquare aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.tests.page.discussion')}</h2>
+            {comments.length === 0 && <p className="text-label-sm text-foreground/70">{t('specs.tests.page.noComments')}</p>}
+            <ol className="flex flex-col gap-3 empty:hidden">
+              {comments.map((c) => (
+                <li key={c.id} className="flex flex-col gap-1.5 rounded-lg bg-sunken px-4 py-3" data-bug-comment={c.id} data-bug-comment-source={c.source}>
+                  <p className="flex flex-wrap items-center gap-2 text-label-sm text-foreground/70">
+                    <span className="font-medium text-foreground" {...nameProps(c.authorName ?? (c.source === 'person' ? t('specs.tests.assignee.former') : sourceWord(c.source, c.sourceRef)))} />
+                    {c.authorName && c.source !== 'person' && <span className="rounded bg-accent/10 px-1">{sourceWord(c.source, c.sourceRef)}</span>}
+                    <time dateTime={c.createdAt}>{relativeTime(c.createdAt, now, locale) ?? ''}</time>
+                  </p>
+                  <div className="min-w-0 break-words"><CommentMarkdown body={c.body} mentionLabel={(name) => name} /></div>
+                </li>
+              ))}
+            </ol>
+            {rights.comment && (
+              <form
+                className="flex flex-col gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  if (!comment.text.trim() || props.commentBusy) return
+                  void props.onComment(writtenComment(comment).trim()).then((ok) => {
+                    if (ok) emptyAtOnce(() => setComment((now) => commentSince(comment, now)))
+                  })
+                }}
+              >
+                <label htmlFor={id('comment')} className={label}>{t('specs.tests.page.addComment')}</label>
+                <textarea id={id('comment')} className={`${AREA} min-h-24`} value={comment.text} maxLength={TEST_LIMITS.commentChars + 100} onChange={(event) => { const text = event.target.value; setComment((now) => ({ ...now, text })) }} aria-describedby={id('comment-hint')} data-bug-comment-input="" />
+                <PersonalDataHint text={comment.text} onHide={(text) => setComment((now) => ({ ...now, text }))} />
+                <p id={id('comment-hint')} className="text-label-sm text-foreground/70">{t('specs.tests.page.commentHint', { max: TEST_LIMITS.commentChars })}</p>
+                <div className="flex flex-wrap items-end gap-2">
+                  {people.length > 0 && (
+                    <>
+                      <div className="flex min-w-0 max-w-full flex-col gap-1.5">
+                        <label htmlFor={id('mention')} className={label}>{t('specs.tests.page.mention')}</label>
+                        <select id={id('mention')} className={`${FIELD} !w-56 max-w-full`} value={mention} onChange={(event) => setMention(event.target.value)} data-bug-mention-pick="">
+                          <option value="">{t('specs.tests.page.mentionNone')}</option>
+                          {people.map((p) => <option key={p.userId} value={p.userId}>{p.displayName ?? t('specs.tests.assignee.unnamed')}</option>)}
+                        </select>
+                      </div>
+                      <SecondaryButton
+                        className={besideField}
+                        disabled={!mention}
+                        onClick={() => {
+                          const p = people.find((x) => x.userId === mention)
+                          if (!p) return
+                          setComment((now) => appendMention(now, { userId: p.userId, name: p.displayName ?? t('specs.tests.assignee.unnamed') }))
+                          setMention('')
+                        }}
+                        data-bug-mention-add=""
+                      >
+                        {t('specs.tests.page.insertMention')}
+                      </SecondaryButton>
+                    </>
+                  )}
+                  <PrimaryButton type="submit" className={`${besideField} ms-auto`} disabled={!comment.text.trim() || props.commentBusy} data-bug-comment-post="">{props.commentBusy ? t('specs.tests.page.posting') : t('specs.tests.page.postComment')}</PrimaryButton>
+                </div>
+                <TestsProblemNotice problem={props.commentProblem ?? null} />
+              </form>
+            )}
+          </section>
+
+          <section aria-labelledby={id('history-h')} className={SPECS_SECTION} data-bug-history="">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id={id('history-h')} className={SPECS_HEADING}><History aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.tests.page.history')}</h2>
+              <SecondaryButton aria-expanded={showLogs} aria-controls={id('history-list')} onClick={() => setShowLogs((v) => !v)} data-bug-logs="">
+                {showLogs ? t('specs.tests.page.hideLogs') : t('specs.tests.page.showLogs')}
+              </SecondaryButton>
+            </div>
+            <ol id={id('history-list')} hidden={!showLogs} className="divide-y divide-border border-t border-border text-label-sm">
+              {events.map((event) => {
+                const line = bugHistoryLine(event, bug.workItems, { status: statusWord, person })
+                const who = event.actorUserId ? (event.actorName ?? person(event.actorUserId)) : sourceWord(event.source, event.sourceRef)
+                return (
+                  <li key={event.id} className="flex flex-wrap items-baseline gap-x-2 gap-y-1 py-2.5" data-bug-event={event.field} data-bug-event-source={event.source}>
+                    <span className="font-medium" {...nameProps(who)} />
+                    {event.actorUserId && event.source !== 'person' && <span className="rounded bg-accent/10 px-1">{sourceWord(event.source, event.sourceRef)}</span>}
+                    <span className="min-w-0 break-words">{t(line.key, line.values)}</span>
+                    <time dateTime={event.at} className="ms-auto text-foreground/70">{relativeTime(event.at, now, locale) ?? ''}</time>
+                  </li>
+                )
+              })}
+            </ol>
+          </section>
+        </div>
+      </div>
 
       {rights.manage && (
-        <section aria-labelledby={id('danger-h')} className="flex flex-col items-start gap-2 rounded-md border border-destructive/40 p-3" data-bug-danger="">
-          <h2 id={id('danger-h')} className="text-label font-semibold">{t('specs.tests.page.deleteHeading')}</h2>
-          <p className="text-label-sm text-foreground/70">{t('specs.tests.bugs.deleteHint')}</p>
+        <section aria-labelledby={id('danger-h')} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/30 bg-raised p-4 sm:p-5" data-bug-danger="">
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 id={id('danger-h')} className={SPECS_HEADING}><Trash2 aria-hidden="true" className="size-4 shrink-0 text-destructive" />{t('specs.tests.page.deleteHeading')}</h2>
+            <p className="text-label-sm text-foreground/70">{t('specs.tests.bugs.deleteHint')}</p>
+          </div>
           <DangerButton onClick={props.onDelete} disabled={saving} data-bug-delete="">{t('specs.tests.bugs.delete')}</DangerButton>
         </section>
       )}
@@ -917,7 +936,7 @@ function BugController({ org, project, number, client }: { org: CurrentOrg; proj
           linkProblem={linkProblem}
           commentBusy={commentBusy}
           commentProblem={commentProblem}
-          attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={bug.id} itemKey={bug.key} canWrite={testsRights(answer.allowed).write} client={client} targetType="test_bug" />}
+          attachments={<ItemAttachments orgId={org.orgId} projectId={project.id} itemId={bug.id} itemKey={bug.key} panel canWrite={testsRights(answer.allowed).write} client={client} targetType="test_bug" />}
           onChange={(change, version = bug.version) => send(change, version)}
           onRetry={() => {
             setProblem(null)

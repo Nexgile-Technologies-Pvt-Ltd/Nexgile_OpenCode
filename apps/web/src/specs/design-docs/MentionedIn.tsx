@@ -5,10 +5,12 @@
  */
 import { LoadingStatus } from '../../shell/LoadingState'
 import { useCallback, useEffect, useState } from 'react'
+import { AtSign } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import type { Backlink } from '@nexgile/platform-client'
 import { platform } from '../../shell/platform'
 import { ShellLink } from '../components/parts'
+import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ownDocPath, specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
@@ -67,8 +69,9 @@ export function MentionedIn({ orgId, projectId, orgSlug, projectKey, kind, itemR
   })
   const id = `mentioned-in-${kind}`
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-2" data-mentioned-in-section={kind}>
-      <h3 id={id} className="text-label font-semibold">
+    <section aria-labelledby={id} className={SPECS_SECTION} data-mentioned-in-section={kind}>
+      <h3 id={id} className={SPECS_HEADING}>
+        <AtSign aria-hidden="true" className={SPECS_HEADING_ICON} />
         {t('specs.mentions.mentionedIn.title')}
       </h3>
       {state.status === 'loading' && <LoadingStatus aria-busy="true">{t('specs.mentions.mentionedIn.loading')}</LoadingStatus>}

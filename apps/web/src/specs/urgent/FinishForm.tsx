@@ -9,6 +9,7 @@ import { URGENT_FIX_LIMITS, type CloseUrgentFixBody, type TestCaseSummary, type 
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
+import { SPECS_SECTION } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { featurePath } from '../paths'
 import { needsNote, suggestedFeatures, waitsFor } from './model'
@@ -66,7 +67,7 @@ export function FinishView({ orgSlug, projectKey, fix, values, cases, busy, onCh
     </label>
   )
   return (
-    <section aria-labelledby={`${id}-h`} className="flex min-w-0 flex-col gap-4" data-urgent-finish={waits ?? 'ready'}>
+    <section aria-labelledby={`${id}-h`} className={SPECS_SECTION} data-urgent-finish={waits ?? 'ready'}>
       <div className="flex min-w-0 flex-col gap-1">
         <h2 id={`${id}-h`} className="text-label-lg font-semibold">{t('specs.urgentFixes.finish.title')}</h2>
         <p className="max-w-3xl text-label-sm text-foreground/70">{t('specs.urgentFixes.finish.description')}</p>

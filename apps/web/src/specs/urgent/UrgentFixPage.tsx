@@ -12,7 +12,7 @@
  * A fix that is gone, or of another project, is WEB-01's not-found page.
  */
 import { serverNow } from '../../server-clock'
-import { SPECS_SIDE as SIDE } from '../components/specs-styles'
+import { SPECS_SECTION, SPECS_SIDE as SIDE } from '../components/specs-styles'
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { CloseUrgentFixBody, SpecProjectDetail, UrgentFix, UrgentFixRuleChange } from '@nexgile/platform-client'
@@ -73,7 +73,7 @@ export function DraftSection({ fix, orgSlug, projectKey, busy, onDraft }: { fix:
   const reason = part === 'failed' && fix.draft ? reasonWords(fix.draft) : null
   const again = fix.allowed.includes('draft') && <div><SecondaryButton onClick={onDraft} disabled={busy} data-urgent-draft="">{t(fix.draft ? 'specs.urgentFixes.draft.again' : 'specs.urgentFixes.draft.start')}</SecondaryButton></div>
   return (
-    <section aria-labelledby={`${id}-h`} className="flex min-w-0 flex-col gap-4" data-urgent-draft-part={part}>
+    <section aria-labelledby={`${id}-h`} className={SPECS_SECTION} data-urgent-draft-part={part}>
       <h2 id={`${id}-h`} className="text-label-lg font-semibold">{t('specs.urgentFixes.report.title')}</h2>
       {sentence && <p className="text-label-sm" role={part === 'writing' ? 'status' : undefined}>{t(sentence)}</p>}
       {reason && <p className="text-label-sm">{t('specs.urgentFixes.draft.failed')} {t(reason.key, reason.values)}</p>}
@@ -117,7 +117,7 @@ export function ClosedSection({ fix, orgSlug, projectKey, now, busy, onReopen }:
   const when = fix.closedAt ? (relativeTime(fix.closedAt, now, i18n.language) ?? '') : ''
   const name = fix.closedBy?.displayName ?? t('specs.members.unnamed')
   return (
-    <section aria-labelledby={`${id}-h`} className="flex min-w-0 flex-col gap-2 text-label-sm" data-urgent-closed={fix.state}>
+    <section aria-labelledby={`${id}-h`} className={`${SPECS_SECTION} text-label-sm`} data-urgent-closed={fix.state}>
       <h2 id={`${id}-h`} className="text-label-lg font-semibold">{t(fix.state === 'withdrawn' ? 'specs.urgentFixes.closed.withdrawn' : 'specs.urgentFixes.closed.done')}</h2>
       <p>{t('specs.urgentFixes.closed.by', { name, when })}</p>
       {fix.test.case && <p>{t('specs.urgentFixes.finish.testCase')}: <ShellLink href={testCasePath(orgSlug, projectKey, Number(fix.test.case.key.slice(3)))} className="underline underline-offset-2 wrap-anywhere">{fix.test.case.key} <span {...nameProps(fix.test.case.title, 300)} /></ShellLink></p>}
@@ -242,8 +242,8 @@ function UrgentFixController({ org, project, fixId, client }: { org: CurrentOrg;
       {state.status === 'loading' && <SkeletonRows rows={4} label={t('specs.urgentFixes.list.loading')} />}
       {found && <SpecsProblemNotice problem={found} onRetry={() => void reload(false)} />}
       {fix && (
-        <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]" data-urgent-fix={fix.id} data-urgent-version={fix.version}>
-          <div className="flex min-w-0 flex-col gap-8 max-lg:order-2">
+        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]" data-urgent-fix={fix.id} data-urgent-version={fix.version}>
+          <div className="flex min-w-0 flex-col gap-4 max-lg:order-2">
             {problem && <SpecsProblemNotice problem={problem} />}
             <DraftSection {...at} fix={fix} busy={busy} onDraft={() => void run(() => client.call('specs.urgentFixes.draft', { params, body: { version: fix.version } }), t(draftSaid(fix)))} />
             {fix.state !== 'open' && <ClosedSection {...at} fix={fix} now={now} busy={busy} onReopen={() => void run(() => client.call('specs.urgentFixes.reopen', { params, body: { version: fix.version } }), t('specs.urgentFixes.said.reopened'))} />}

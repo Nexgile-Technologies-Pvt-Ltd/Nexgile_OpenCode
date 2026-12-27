@@ -18,7 +18,7 @@ import type { CurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
 import { ProjectFrame } from '../components/ProjectFrame'
-import { SPECS_PANEL } from '../components/SpecsScreen'
+import { SPECS_PANEL, SPECS_SECTION } from '../components/specs-styles'
 import { useQuietRead } from '../feature-rules/useQuietRead'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { WithProject } from '../pages/ProjectHomePage'
@@ -56,14 +56,14 @@ export function RequestView({ request: r, orgSlug, projectKey, now, onAct }: { r
   const project = r.project.key ? <ShellLink href={projectPath(orgSlug, r.project.key)} className={link}>{name}</ShellLink> : name
   const theirItem = <span className="font-mono" data-request-their-item="">{r.otherItemKey}</span>
   return (
-    <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]" data-request={r.key} data-request-version={r.version}>
-      <div className="flex min-w-0 flex-col gap-6 max-lg:order-2">
-        <section aria-labelledby={`${id}-need`} className="flex min-w-0 flex-col gap-2">
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]" data-request={r.key} data-request-version={r.version}>
+      <div className="flex min-w-0 flex-col gap-4 max-lg:order-2">
+        <section aria-labelledby={`${id}-need`} className={SPECS_SECTION}>
           <h2 id={`${id}-need`} className="text-label-lg font-semibold">{t('specs.projectRequests.field.need')}</h2>
           <p className="max-w-3xl whitespace-pre-line text-label-sm wrap-anywhere" data-request-need-text="">{r.need}</p>
         </section>
         {r.reason !== null && (
-          <section aria-labelledby={`${id}-reason`} className="flex min-w-0 flex-col gap-2">
+          <section aria-labelledby={`${id}-reason`} className={SPECS_SECTION}>
             <h2 id={`${id}-reason`} className="text-label-lg font-semibold">{t('specs.projectRequests.field.reason')}</h2>
             <p className="max-w-3xl whitespace-pre-line text-label-sm wrap-anywhere" data-request-reason-text="">{r.reason}</p>
           </section>

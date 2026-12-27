@@ -10,10 +10,11 @@ import { createIdempotencyKey, EXTERNAL_URL_MAX, ExternalUrl, externalUrlHost, t
 import { formatNumber } from '../../format'
 import { PrimaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
+import { SPECS_CONTROL, SPECS_FIELD, SPECS_LIST } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { ITEM_KEY_PATTERN, specPath, workItemPath } from '../paths'
 import { feedbackProblem, linkProblem, type FeedbackProblem } from './model'
-import { FeedbackProblemNotice, LabelledSelect, SELECT } from './parts'
+import { FeedbackProblemNotice, LabelledSelect } from './parts'
 
 export interface FeedbackLinksViewProps {
   orgSlug: string
@@ -36,13 +37,13 @@ export function FeedbackLinksView({ orgSlug, projectKey, links, canTriage, busy,
   const { t } = useTranslation()
   if (links.length === 0) return <p className="text-label-sm text-foreground/70" data-feedback-links-empty="">{t('specs.feedback.links.none')}</p>
   return (
-    <ul className="flex flex-col gap-1" data-feedback-links="">
+    <ul className={SPECS_LIST} data-feedback-links="">
       {links.map((link) => {
         const href = linkHref(orgSlug, projectKey, link)
         const host = link.toKind === 'external' && link.url ? externalUrlHost(link.url) : null
         const label = link.title ?? link.key ?? link.url ?? t('specs.feedback.links.deleted')
         return (
-          <li key={link.id} className="flex flex-wrap items-center gap-2 text-label-sm" data-feedback-link={link.toKind} data-link-key={link.key ?? undefined}>
+          <li key={link.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-label-sm" data-feedback-link={link.toKind} data-link-key={link.key ?? undefined}>
             <span className="text-foreground/70">{link.toKind === 'spec' ? t('specs.feedback.links.spec') : link.toKind === 'external' ? t('specs.feedback.links.external') : t('specs.feedback.links.workItem')}</span>
             {link.toKind === 'external' ? (
               host && link.url ? (
@@ -132,36 +133,36 @@ export function AddFeedbackLink({ client, orgId, from, specs, onAdded }: { clien
   return (
     <form noValidate onSubmit={(event) => void add(event)} className="flex flex-col gap-2" aria-label={t('specs.feedback.links.add')} data-feedback-link-add="">
       <div className="flex flex-wrap items-end gap-2">
-        <LabelledSelect id={`${id}-kind`} label={t('specs.feedback.links.kind')} value={kind} onChange={(event) => setKind(event.target.value as 'spec' | 'work_item' | 'external')} disabled={busy}>
+        <LabelledSelect inPanel id={`${id}-kind`} label={t('specs.feedback.links.kind')} value={kind} onChange={(event) => setKind(event.target.value as 'spec' | 'work_item' | 'external')} disabled={busy}>
           <option value="work_item">{t('specs.feedback.links.workItem')}</option>
           <option value="spec">{t('specs.feedback.links.spec')}</option>
           <option value="external">{t('specs.feedback.links.external')}</option>
         </LabelledSelect>
         {kind === 'external' ? (
           <>
-            <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5">
               <label htmlFor={`${id}-url`} className="text-label-sm font-medium">{t('specs.feedback.links.url')}</label>
-              <input id={`${id}-url`} type="url" value={url} onChange={(event) => setUrl(event.target.value)} autoComplete="off" spellCheck={false} placeholder={t('specs.feedback.links.urlPlaceholder')} className={`${SELECT} w-80 max-w-full`} disabled={busy} data-feedback-link-url-input="" />
+              <input id={`${id}-url`} type="url" value={url} onChange={(event) => setUrl(event.target.value)} autoComplete="off" spellCheck={false} placeholder={t('specs.feedback.links.urlPlaceholder')} className={SPECS_FIELD} disabled={busy} data-feedback-link-url-input="" />
             </div>
-            <div className="flex flex-col gap-1">
+            <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5">
               <label htmlFor={`${id}-title`} className="text-label-sm font-medium">{t('specs.feedback.links.urlTitle')}</label>
-              <input id={`${id}-title`} value={title} onChange={(event) => setTitle(event.target.value)} autoComplete="off" maxLength={200} className={`${SELECT} w-56 max-w-full`} disabled={busy} data-feedback-link-title-input="" />
+              <input id={`${id}-title`} value={title} onChange={(event) => setTitle(event.target.value)} autoComplete="off" maxLength={200} className={SPECS_FIELD} disabled={busy} data-feedback-link-title-input="" />
             </div>
           </>
         ) : kind === 'spec' ? (
-          <LabelledSelect id={`${id}-spec`} label={t('specs.feedback.links.whichSpec')} value={specId} onChange={(event) => setSpecId(event.target.value)} disabled={busy || specs.length === 0}>
+          <LabelledSelect inPanel id={`${id}-spec`} label={t('specs.feedback.links.whichSpec')} value={specId} onChange={(event) => setSpecId(event.target.value)} disabled={busy || specs.length === 0}>
             <option value="">{specs.length === 0 ? t('specs.feedback.links.noSpecs') : t('specs.feedback.links.pickSpec')}</option>
             {specs.map((spec) => <option key={spec.id} value={spec.id}>{spec.title}</option>)}
           </LabelledSelect>
         ) : (
-          <div className="flex flex-col gap-1">
+          <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1.5">
             <label htmlFor={`${id}-key`} className="text-label-sm font-medium">{t('specs.feedback.links.itemKey')}</label>
-            <input id={`${id}-key`} value={itemKey} onChange={(event) => setItemKey(event.target.value)} autoComplete="off" spellCheck={false} maxLength={16} placeholder={t('specs.feedback.links.itemKeyPlaceholder')} className={`${SELECT} w-32 font-mono uppercase`} disabled={busy} data-feedback-link-key="" />
+            <input id={`${id}-key`} value={itemKey} onChange={(event) => setItemKey(event.target.value)} autoComplete="off" spellCheck={false} maxLength={16} placeholder={t('specs.feedback.links.itemKeyPlaceholder')} className={`${SPECS_FIELD} font-mono uppercase`} disabled={busy} data-feedback-link-key="" />
           </div>
         )}
-        <PrimaryButton type="submit" disabled={busy || (kind === 'spec' ? !specId : kind === 'external' ? url.trim() === '' : itemKey.trim() === '')}>{busy ? t('specs.feedback.links.adding') : t('specs.feedback.links.add')}</PrimaryButton>
+        <PrimaryButton type="submit" className={`${SPECS_CONTROL} shrink-0 text-label-sm`} disabled={busy || (kind === 'spec' ? !specId : kind === 'external' ? url.trim() === '' : itemKey.trim() === '')}>{busy ? t('specs.feedback.links.adding') : t('specs.feedback.links.add')}</PrimaryButton>
       </div>
-      <div aria-live="polite"><FeedbackProblemNotice problem={problem} /></div>
+      <div aria-live="polite" className="empty:sr-only"><FeedbackProblemNotice problem={problem} /></div>
     </form>
   )
 }

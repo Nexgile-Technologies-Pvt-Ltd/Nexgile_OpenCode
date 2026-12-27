@@ -11,6 +11,7 @@
  * - Read again with the item (`reload`), and when the drawer beside the page shares or unshares a chat on this item.
  */
 import { LoadingStatus } from '../../shell/LoadingState'
+import { MessagesSquare } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PlatformClient, SharedAgentChat, SharedAgentChatMessage, SharedAgentChatSummary } from '@nexgile/platform-client'
@@ -19,6 +20,7 @@ import { relativeTime } from '../../cloud/agents/relative-time'
 import { SecondaryButton } from '../../pages/page-parts'
 import { ConfirmDialog } from '../../settings/components/ConfirmDialog'
 import { nameProps } from '../../shell/display'
+import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_SECTION } from '../components/specs-styles'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { SHARED_CHATS_CHANGED, sharedChatsProblem, type ShareProblem } from '../agent/chat/share'
 
@@ -116,11 +118,11 @@ function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSumm
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          <SecondaryButton className="h-7 px-2 text-label-sm" aria-expanded={open} aria-controls={`${id}-copy`} onClick={() => setOpen((o) => !o)} data-shared-chat-toggle="">
+          <SecondaryButton className="!px-3 text-label-sm" aria-expanded={open} aria-controls={`${id}-copy`} onClick={() => setOpen((o) => !o)} data-shared-chat-toggle="">
             {open ? t('specs.workItems.sharedChats.hide') : t('specs.workItems.sharedChats.show')}
           </SecondaryButton>
           {share.canUnshare && (
-            <SecondaryButton className="h-7 px-2 text-label-sm" aria-haspopup="dialog" onClick={() => onUnshare(share)} data-shared-chat-unshare="">
+            <SecondaryButton className="!px-3 text-label-sm" aria-haspopup="dialog" onClick={() => onUnshare(share)} data-shared-chat-unshare="">
               {t('specs.workItems.sharedChats.unshare')}
             </SecondaryButton>
           )}
@@ -131,7 +133,7 @@ function SharedChatRow({ share, props, onUnshare }: { share: SharedAgentChatSumm
         {open && copy?.status === 'error' && (
           <div className="flex flex-wrap items-center gap-2 text-label-sm" data-shared-chat-problem="">
             <span className="text-destructive">{t(copy.problem.key, copy.problem.values)}</span>
-            <SecondaryButton className="h-7 px-2 text-label-sm" onClick={() => setAttempt((n) => n + 1)}>
+            <SecondaryButton className="!px-3 text-label-sm" onClick={() => setAttempt((n) => n + 1)}>
               {t('specs.workItems.sharedChats.retry')}
             </SecondaryButton>
           </div>
@@ -156,7 +158,7 @@ export function SharedChatsList({ list, props, onRetry, onUnshare }: { list: Sha
     return (
       <div className="flex flex-wrap items-center gap-2 text-label-sm" data-item-shared-chats-problem="">
         <span className="text-destructive">{t(list.problem.key, list.problem.values)}</span>
-        <SecondaryButton className="h-7 px-2 text-label-sm" onClick={onRetry}>
+        <SecondaryButton className="!px-3 text-label-sm" onClick={onRetry}>
           {t('specs.workItems.sharedChats.retry')}
         </SecondaryButton>
       </div>
@@ -213,8 +215,9 @@ export function ItemSharedChats(props: ItemSharedChatsProps) {
   const drop = (share: SharedAgentChatSummary) => setList((s) => (s.status === 'ready' ? { status: 'ready', items: s.items.filter((x) => x.id !== share.id) } : s))
 
   return (
-    <section aria-labelledby={`${id}-h`} className="flex flex-col gap-2" data-item-shared-chats="">
-      <h2 id={`${id}-h`} ref={heading} tabIndex={-1} className="text-label-lg font-semibold outline-none">
+    <section aria-labelledby={`${id}-h`} className={SPECS_SECTION} data-item-shared-chats="">
+      <h2 id={`${id}-h`} ref={heading} tabIndex={-1} className={`${SPECS_HEADING} outline-none`}>
+        <MessagesSquare aria-hidden="true" className={SPECS_HEADING_ICON} />
         {t('specs.workItems.sharedChats.title')}
       </h2>
       <p className="text-label-sm text-foreground/70">{t('specs.workItems.sharedChats.intro')}</p>

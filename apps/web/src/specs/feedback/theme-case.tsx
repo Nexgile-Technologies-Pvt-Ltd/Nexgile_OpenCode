@@ -30,10 +30,11 @@ import {
   type ThemeCaseTextField,
   type ThemeDetail,
 } from '@nexgile/platform-client'
-import { Check, Copy } from 'lucide-react'
+import { Check, Copy, Scale } from 'lucide-react'
 import { formatDate, formatDateTime, formatNumber } from '../../format'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { ShellLink } from '../components/parts'
+import { SPECS_HEADING, SPECS_HEADING_ICON, SPECS_PANEL } from '../components/specs-styles'
 import type { SpecsClient } from '../hooks/useSpecsProject'
 import { compareCasesPath, feedbackPath } from '../paths'
 import { requestTitle } from '../tests/draft-with-agent'
@@ -192,9 +193,9 @@ export function ThemeCaseSection(props: ThemeCaseSectionProps) {
   const isOpen = c !== null && c.decision === null
   const canRemove = write && isOpen && c.decisions.length === 0
   return (
-    <section id="case" className="flex scroll-mt-20 flex-col gap-3 rounded-lg border border-border p-4" aria-labelledby={`${id}-heading`} data-theme-case={c?.state ?? 'none'}>
+    <section id="case" className={`${SPECS_PANEL} flex min-w-0 scroll-mt-20 flex-col gap-3 p-4 sm:p-5`} aria-labelledby={`${id}-heading`} data-theme-case={c?.state ?? 'none'}>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 id={`${id}-heading`} ref={heading} tabIndex={-1} className="scroll-my-20 text-label font-semibold outline-none">{t('specs.cases.heading')}</h3>
+        <h3 id={`${id}-heading`} ref={heading} tabIndex={-1} className={`${SPECS_HEADING} scroll-my-20 outline-none`}><Scale aria-hidden="true" className={SPECS_HEADING_ICON} />{t('specs.cases.heading')}</h3>
         {c && <CaseStateBadge state={c.state} laterOn={c.laterOn} />}
         {c && <ShellLink href={compareCasesPath(orgSlug, projectKey)} className="text-label-sm underline underline-offset-2" data-case-compare="">{t('specs.cases.compareLink')}</ShellLink>}
       </div>
