@@ -230,7 +230,7 @@ test('a page that does not load says so and is there again after one press', asy
 
 test('a chat that cannot begin keeps its message, and another page can be looked at meanwhile', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/status of 503/)
-  const mine = workspace({ name: 'Personal Workspace', repositories: [], owner: { userId: org.owner.userId, displayName: 'Olivia Owner', left: false }, lastActiveAt: null, cowork: { canRun: true } })
+  const mine = workspace({ name: 'Chats', repositories: [], owner: { userId: org.owner.userId, displayName: 'Olivia Owner', left: false }, lastActiveAt: null, cowork: { canRun: true } })
   let release!: () => void
   const held = new Promise<void>((resolve) => { release = resolve })
   const starts: string[] = []

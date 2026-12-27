@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'bun:test'
+import { setupI18n } from '@nexgile/shared/i18n'
 import { IDS } from '../../../shell/__tests__/fake-fetch'
 import { openWorkspacePath, workspaceActions } from '../agents-model'
 import { openPersonalWorkspace } from '../personal-workspace'
 import { WorkspacesStore, type AgentsClient } from '../workspaces-store'
 import { workspace } from './fixtures'
 
-function fixture(items: ReturnType<typeof workspace>[] | Error) {
+setupI18n()
+
+function fixture(items: ReturnType<typeof workspace>[] | Error, isOffline = false) {
   const writes: unknown[] = []
   const client: AgentsClient = {
     call: (async (route: string, input: unknown) => {
@@ -13,9 +16,13 @@ function fixture(items: ReturnType<typeof workspace>[] | Error) {
         if (items instanceof Error) throw items
         return { items, nextCursor: null }
       }
-      if (route !== 'workspaces.create') throw new Error(route)
       writes.push(input)
-      return { workspace: workspace({ name: 'Personal Workspace', repositories: [], cowork: { canRun: false } }) }
+      if (route === 'workspaces.update') {
+        if (isOffline) throw new Error('unavailable')
+        return { workspace: { ...(items as ReturnType<typeof workspace>[])[0], name: 'Chats' } }
+      }
+      if (route !== 'workspaces.create') throw new Error(route)
+      return { workspace: workspace({ name: 'Chats', repositories: [], cowork: { canRun: false } }) }
     }) as AgentsClient['call'],
   }
   const store = new WorkspacesStore({ client, orgId: IDS.acme })
@@ -43,10 +50,25 @@ describe('the private Cowork default', () => {
     const personal = await f.open()
     expect(personal?.id).not.toBe(base.id)
     expect(f.writes).toHaveLength(1)
-    expect(f.writes[0]).toMatchObject({ params: { orgId: IDS.acme }, body: { personal: true, repositoryIds: [] } })
+    expect(f.writes[0]).toMatchObject({ params: { orgId: IDS.acme }, body: { personal: true, name: 'Chats', repositoryIds: [] } })
     expect(f.store.find(personal!.id)).toEqual(personal!)
     expect(openWorkspacePath('acme-dev', personal!)).toBe('/o/acme-dev/agents/open')
     expect(workspaceActions(personal!)).not.toContain('start')
+  })
+
+  test('one with the old name gets the new one, once, and opens also when that fails', async () => {
+    const old = workspace({ name: 'Personal Workspace', repositories: [], cowork: { canRun: true } })
+    for (const isOffline of [false, true]) {
+      const f = fixture([old], isOffline)
+      expect(await f.open()).toEqual(old)
+      await Bun.sleep(0)
+      expect(f.writes).toEqual([{ params: { orgId: IDS.acme, workspaceId: old.id }, body: { name: 'Chats' } }])
+      expect(f.store.find(old.id)?.name).toBe(isOffline ? 'Personal Workspace' : 'Chats')
+    }
+    // a viewer may not change it
+    const f = fixture([old])
+    expect(await f.open(false)).toEqual(old)
+    expect(f.writes).toHaveLength(0)
   })
 
   test('a failed list or no create permission never causes a reservation', async () => {

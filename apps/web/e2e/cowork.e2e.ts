@@ -7,7 +7,7 @@ import { home } from '../src/home/__tests__/fixtures'
 test('email sign-up, verification and required terms lead straight to Home, and one click to a personal Cowork composer', async ({ page }) => {
   const required = [{ document: 'terms', version: '2026-12-02', url: '/legal/terms' }]
   const personal = { ...ACME, personal: true, slug: 'personal-abcdefghijkl', name: 'Personal' }
-  const ws = workspace({ name: 'Personal Workspace', repositories: [], lastActiveAt: null, cowork: { canRun: true } })
+  const ws = workspace({ name: 'Chats', repositories: [], lastActiveAt: null, cowork: { canRun: true } })
   const writes: string[] = []
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
@@ -147,7 +147,7 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
   const errors: string[] = []
   const workspaceCalls: string[] = []
   const sockets: string[] = []
-  const personal = workspace({ name: 'Personal Workspace', repositories: [], lastActiveAt: null, cowork: { canRun: false } })
+  const personal = workspace({ name: 'Chats', repositories: [], lastActiveAt: null, cowork: { canRun: false } })
   const created: unknown[] = []
   page.on('pageerror', error => errors.push(error.message))
   page.on('websocket', ws => sockets.push(new URL(ws.url()).pathname))
@@ -232,14 +232,14 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
   await page.reload()
   await expect(composer).toBeVisible()
   await expect(starters).toHaveCount(0)
-  await expect(app.locator('[data-host-menu]').first()).toContainText('Personal Workspace')
+  await expect(app.locator('[data-host-menu]').first()).toContainText('Chats')
   await expect(page.getByRole('button', { name: 'New workspace' })).toHaveCount(0)
   await app.locator('[data-host-menu]').first().click()
   await expect(page.getByRole('menuitem', { name: 'All workspaces' })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'New workspace' })).toBeVisible()
   expect(workspaceCalls).toContain('GET /api/v1/orgs/' + ACME.orgId + '/workspaces')
   expect(created).toHaveLength(1)
-  expect(created[0]).toMatchObject({ name: 'Personal Workspace', personal: true, repositoryIds: [] })
+  expect(created[0]).toMatchObject({ name: 'Chats', personal: true, repositoryIds: [] })
   expect(workspaceCalls.every(call => call.endsWith(' /api/v1/orgs/' + ACME.orgId + '/workspaces'))).toBe(true)
   expect(sockets.some(path => /runner|workspaces/.test(path))).toBe(false)
   expect(errors).toEqual([])
@@ -262,15 +262,15 @@ test('Cowork reserves one personal workspace, focuses New and reuses it after re
 })
 
 const REASONS = {
-  firstMessage: 'Your workspace starts with your first message. After that you find this page here.',
-  stopped: 'Your workspace is stopped. Send a message or open your previous chats to start it, then you find this page here.',
+  firstMessage: 'You find this page here after your first message.',
+  stopped: 'Your chats are paused. Send a message or open your previous chats, and you find this page here.',
   nothingShared: 'No workspace is shared with you yet. Ask an owner, admin or editor of this organisation to add you to one.',
   choose: 'Choose a workspace first. Chats, creations and tools belong to a workspace.',
 }
 
 for (const [who, role, items, reason] of [
-  ['an editor before the first message', 'editor', [workspace({ name: 'Personal Workspace', repositories: [], lastActiveAt: null, cowork: { canRun: true } })], REASONS.firstMessage],
-  ['an editor whose workspace is stopped', 'editor', [workspace({ name: 'Personal Workspace', repositories: [], state: 'stopped', cowork: { canRun: true } })], REASONS.stopped],
+  ['an editor before the first message', 'editor', [workspace({ name: 'Chats', repositories: [], lastActiveAt: null, cowork: { canRun: true } })], REASONS.firstMessage],
+  ['an editor whose workspace is stopped', 'editor', [workspace({ name: 'Chats', repositories: [], state: 'stopped', cowork: { canRun: true } })], REASONS.stopped],
   ['a viewer whom nobody has shared a workspace with', 'viewer', [], REASONS.nothingShared],
   ['a viewer who can open one of a colleague', 'viewer', [workspace({ name: 'price-match', myAccess: 'viewer' })], REASONS.choose],
 ] as const) {
@@ -324,7 +324,7 @@ for (const [who, role, items, reason] of [
 
 test('the address of a stopped personal workspace offers Start, without the steps of repositories it does not have (#1812)', async ({ page }) => {
   for (const [ws, steps] of [
-    [workspace({ name: 'Personal Workspace', repositories: [], state: 'stopped', desiredState: 'stopped', cowork: { canRun: true } }), 0],
+    [workspace({ name: 'Chats', repositories: [], state: 'stopped', desiredState: 'stopped', cowork: { canRun: true } }), 0],
     // whether a repository is trusted is asked in the chat, so there are the start and the checkout
     [workspace({ name: 'price-match', state: 'stopped', desiredState: 'stopped' }), 2],
   ] as const) {
@@ -413,7 +413,7 @@ test('switching products while a running Cowork connects does not start or recon
   await cowork.click()
   await expect.poll(() => !!finishHandshake).toBe(true)
   await expect(page.getByText('Opening Cowork…')).toBeVisible()
-  await expect(page.getByText('Starting your workspace…')).toHaveCount(0)
+  await expect(page.getByText('Getting your chats ready…')).toHaveCount(0)
   await expect(page.getByText('All workspaces', { exact: true })).toHaveCount(0)
   await specs.click()
   await expect(page.locator('[data-specs-home]')).toBeVisible()
