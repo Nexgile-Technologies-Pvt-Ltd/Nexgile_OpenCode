@@ -5,7 +5,7 @@
 #   The first FROM names it by digest.
 # - PostgreSQL is the image the final stage starts from, the one staging's own database uses (infra/fly/staging/db).
 # - The made-up business systems are one file, bundled before the build: the build context is this folder.
-FROM registry.fly.io/nexgile-staging-studio-runtime:runtime-3e81e5ae8bc6@sha256:bd9eeeec11c2b8dbe92853ad500b3331c0fa021887f07d8cffad6a2939fc9e51 AS runtime
+FROM registry.fly.io/nexgile-staging-studio-runtime:runtime-41a0798496ba@sha256:dc1532f9a2bb092a7b98f06ffe20b6a94c4b4761628aef133d6fbc451e533483 AS runtime
 
 FROM postgres:16.16@sha256:a58e0deb74f7f4e9241cabc21dc18b9ba9d1e6d311fe099edbfd52fc8692c811
 RUN set -eu; \
