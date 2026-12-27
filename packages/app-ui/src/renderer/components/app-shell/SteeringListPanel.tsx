@@ -410,7 +410,8 @@ function GenerateSteeringDocsDialog({
       } else {
         toast.info(t('steering.generate.nothingWritten'))
       }
-      if (refine) {
+      // Every file was kept: there is no draft for the agent to complete
+      if (refine && generated.written.length > 0) {
         // A chat in the same project explores it and completes the drafts
         const session = await onCreateSession(workspaceId, workingDirectory ? { workingDirectory } : undefined)
         // Explore cannot write files: ask before each write instead

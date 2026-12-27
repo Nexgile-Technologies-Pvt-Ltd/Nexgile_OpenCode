@@ -407,22 +407,41 @@ export function generateSteeringDocs(projectRoot: string, options: GenerateSteer
   return { steeringDir, written, skipped, analysis };
 }
 
+const DOC_CONTENTS: Record<FoundationSteeringDoc, string> = {
+  product: 'purpose, target users, key features, goals and non-goals.',
+  tech: 'languages, frameworks, libraries, tools, and the exact commands to install, build, test, lint and run.',
+  structure: 'folder layout, what lives where, naming and import conventions, and where new code and tests should go.',
+};
+
 /**
  * The prompt for the agent turn that turns the drafts into real steering docs.
- * The agent explores the project and rewrites each file in place.
+ * The agent explores the project and rewrites each draft in place. A file that
+ * was there before and was kept (`skipped`) is the person's: the agent reads it
+ * and leaves it as it is. Empty when every file was kept.
  */
-export function buildSteeringGenerationPrompt(projectRoot: string): string {
+export function buildSteeringGenerationPrompt(
+  projectRoot: string,
+  { skipped = [] }: Partial<Pick<GenerateSteeringResult, 'skipped'>> = {},
+): string {
   const dir = getProjectSteeringDir(projectRoot);
+  const drafts = FOUNDATION_STEERING_DOCS
+    .map(doc => ({ path: join(dir, `${doc}.md`), contents: DOC_CONTENTS[doc] }))
+    .filter(({ path }) => !skipped.includes(path));
+  // Every file was kept: there is nothing for the agent to complete
+  if (drafts.length === 0) return '';
+  const one = drafts.length === 1;
+  const files = one ? 'file' : `${drafts.length === 2 ? 'two' : 'three'} files`;
   return [
     'Generate the steering docs for this project.',
     '',
-    `Explore the project at ${projectRoot} (README, manifests, entry points, a sample of source and test files) and then rewrite these three files so they describe the project accurately and concisely:`,
+    `Explore the project at ${projectRoot} (README, manifests, entry points, a sample of source and test files) and then rewrite ${one ? `this ${files} so it describes` : `these ${files} so they describe`} the project accurately and concisely:`,
     '',
-    `- ${join(dir, 'product.md')}: purpose, target users, key features, goals and non-goals.`,
-    `- ${join(dir, 'tech.md')}: languages, frameworks, libraries, tools, and the exact commands to install, build, test, lint and run.`,
-    `- ${join(dir, 'structure.md')}: folder layout, what lives where, naming and import conventions, and where new code and tests should go.`,
+    ...drafts.map(({ path, contents }) => `- ${path}: ${contents}`),
     '',
     'Each file already holds a draft written from the project files. Keep the front matter exactly as it is (`inclusion: always`), replace every placeholder in italics with real content, drop the draft comment, and keep each file under about 150 lines. State only what you verified in the project; do not invent features or commands.',
-    'When you are done, list the three files you wrote.',
+    ...(skipped.length > 0
+      ? [`Do not change ${skipped.join(' or ')}: it was there before and the user chose to keep it. Do not repeat what it says; if something in it does not match the project, say so in your answer.`]
+      : []),
+    `When you are done, list the ${files} you wrote.`,
   ].join('\n');
 }

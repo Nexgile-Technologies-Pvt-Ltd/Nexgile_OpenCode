@@ -135,4 +135,24 @@ describe('generateSteeringDocs (KR-96)', () => {
     expect(prompt).toContain(join('/p', '.nexgile', 'steering', 'product.md'));
     expect(prompt).toContain('inclusion: always');
   });
+
+  it('asks the agent to complete the files it wrote, never one of the person that was kept', () => {
+    const root = nodeProject();
+    write(root, '.nexgile/steering/tech.md', 'mine');
+    const result = generateSteeringDocs(root);
+    const dir = join(root, '.nexgile', 'steering');
+    const [rewrite, rules] = buildSteeringGenerationPrompt(root, result).split('Each file already holds a draft');
+    expect(rewrite).toContain('rewrite these two files');
+    expect(rewrite).toContain(join(dir, 'product.md'));
+    expect(rewrite).toContain(join(dir, 'structure.md'));
+    expect(rewrite).not.toContain('tech.md');
+    expect(rules).toContain(`Do not change ${join(dir, 'tech.md')}`);
+    expect(rules).toContain('list the two files you wrote');
+
+    write(root, '.nexgile/steering/product.md', 'mine');
+    write(root, '.nexgile/steering/structure.md', 'mine');
+    const kept = generateSteeringDocs(root);
+    expect(kept.written).toEqual([]);
+    expect(buildSteeringGenerationPrompt(root, kept)).toBe('');
+  });
 });

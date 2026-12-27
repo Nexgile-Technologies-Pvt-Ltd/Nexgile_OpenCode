@@ -12,7 +12,7 @@ export interface GenerateSteeringDocsResult {
   steeringDir: string
   written: string[]
   skipped: string[]
-  /** Prompt for the agent turn that rewrites the drafts with real project knowledge. */
+  /** Prompt for the agent turn that rewrites the drafts (`written`) with real project knowledge; empty without a draft. */
   refinePrompt: string
 }
 
@@ -38,7 +38,7 @@ export function registerSteeringDocsHandlers(server: RpcServer, deps: HandlerDep
         steeringDir: result.steeringDir,
         written: result.written,
         skipped: result.skipped,
-        refinePrompt: buildSteeringGenerationPrompt(projectRoot),
+        refinePrompt: buildSteeringGenerationPrompt(projectRoot, result),
       }
     },
   )

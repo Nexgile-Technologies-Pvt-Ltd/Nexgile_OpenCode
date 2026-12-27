@@ -125,10 +125,12 @@ test('Generate steering docs writes product, tech and structure docs and the age
   await expect(window.getByRole('button', { name: 'product (Workspace, Always)' })).toBeVisible()
   await window.getByRole('button', { name: 'Generate steering docs' }).first().click()
   await expect(dialog.getByRole('switch', { name: 'Replace existing steering docs' })).toBeVisible()
-  await dialog.getByRole('switch', { name: 'Then ask the agent to explore the codebase and complete them' }).click()
   await dialog.getByRole('button', { name: 'Generate', exact: true }).click()
   await expect(window.getByText('The steering docs already exist and were kept').first()).toBeVisible()
   expect(readFileSync(productPath, 'utf-8')).toContain(REFINED)
+  // The kept docs are the person's: no chat starts in which the agent would rewrite them
+  await expect(window.getByRole('textbox', { name: 'Content' })).toHaveValue(new RegExp(REFINED))
+  await expect(window.getByRole('button', { name: 'Steering docs', exact: true })).toHaveCount(1)
 
   await window.getByRole('button', { name: 'Generate steering docs' }).first().click()
   await dialog.getByRole('switch', { name: 'Replace existing steering docs' }).click()
