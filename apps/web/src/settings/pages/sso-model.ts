@@ -106,6 +106,7 @@ export const SSO_CONFLICT_KEYS: Readonly<Record<string, string>> = {
   certificate_expiring: 'web.sso.conflict.certificate_expiring',
   no_active_provider: 'web.sso.conflict.no_active_provider',
   no_verified_domain: 'web.sso.conflict.no_verified_domain',
+  token_limit: 'web.sso.conflict.token_limit',
 }
 
 /** The words of a test that worked: with "You can now turn this provider on" only where the page has that button. */

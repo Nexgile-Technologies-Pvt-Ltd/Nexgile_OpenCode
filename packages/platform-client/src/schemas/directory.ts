@@ -23,16 +23,19 @@ export const DIRECTORY_TOKENS_MAX = 5
  * their first sign-in; `off`: switched off in the directory; `removed`: switched on there, but somebody here ended their membership.
  */
 export const DIRECTORY_STATES = ['member', 'waiting', 'off', 'removed'] as const
+/** The lists of people the page has: those, and `unknown`: members with an address at a confirmed domain whom the directory never sent. */
+export const DIRECTORY_LISTS = [...DIRECTORY_STATES, 'unknown'] as const
 
 export const DirectoryPersonEntry = z.strictObject({
+  /** Of their entry in the directory; of their account for somebody it does not know. */
   id: Id,
   userName: z.string().max(320),
   email: z.string().max(320).nullable(),
   displayName: z.string().max(200).nullable(),
-  state: z.enum(DIRECTORY_STATES),
+  state: z.enum(DIRECTORY_LISTS),
   /** Their role here, for a member. */
   role: z.enum(ORG_ROLES).nullable(),
-  /** When the directory switched them on or off last. */
+  /** When the directory switched them on or off last; for somebody it does not know, when they became a member. */
   since: Timestamp,
 })
 export type DirectoryPersonEntry = z.infer<typeof DirectoryPersonEntry>
@@ -42,7 +45,7 @@ export const DirectorySettings = z.strictObject({
   url: z.string().max(2048),
   tokens: z.array(ApiToken).max(DIRECTORY_TOKENS_MAX),
   people: z.strictObject({ member: z.number().int(), waiting: z.number().int(), off: z.number().int(), removed: z.number().int() }),
-  /** Members with an address at a confirmed domain whom the directory never sent: it does not take them out when they leave. */
+  /** How many are `unknown`: the directory does not take them out when they leave. */
   unknownMembers: z.number().int(),
   groups: z.strictObject({
     total: z.number().int(),
@@ -87,7 +90,8 @@ export const DIRECTORY_ROUTES = {
   'sso.directory.get': defineRoute({ ...settings('sso.directory.get', 'GET', ''), response: DirectorySettings }),
   'sso.directory.people': defineRoute({
     ...settings('sso.directory.people', 'GET', '/people'),
-    query: PageQuery.extend({ state: z.enum(DIRECTORY_STATES).optional(), q: z.string().trim().min(1).max(200).optional() }),
+    /** Without `state`: everybody the directory sent. */
+    query: PageQuery.extend({ state: z.enum(DIRECTORY_LISTS).optional(), q: z.string().trim().min(1).max(200).optional() }),
     response: Page(DirectoryPersonEntry),
   }),
   'sso.directory.token': defineRoute({

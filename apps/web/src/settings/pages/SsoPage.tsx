@@ -1,11 +1,12 @@
 /**
- * `/o/<slug>/settings/sso` (PLT-18 step 9): single sign-on for owners (`org.sso.manage`). Three parts:
+ * `/o/<slug>/settings/sso` (PLT-18 step 9): single sign-on for owners (`org.sso.manage`). Four parts:
  * - Domains: add an email domain, publish its TXT record, Verify, remove (PLT-18 step 3's routes), and whether people
  *   of a verified domain join without an invitation (`DomainJoin.tsx`);
  * - Identity providers: add one (OpenID Connect: issuer, client id and secret; SAML: the identity provider's metadata
  *   XML, pasted or read from a file, which fills its entity id, SSO URL and certificates), with this service's
  *   addresses to give the identity provider and Copy buttons; Test (the owner signs in through it and comes back here
  *   with `?test=succeeded` or `?test=failed&reason=`), Activate, Disable, Remove;
+ * - People from your directory (`DirectorySection.tsx`): the company's own list adds people and takes them out;
  * - Enforcement and sign-in: the enforcement switch with its warning and the owner break-glass explanation,
  *   just-in-time membership with its default role, the roles that groups give, and the single sign-on session lifetime (`PATCH …/sso/settings`).
  * A colleague who was handed this step (`org.handedStep`, docs/cloud/setup.md) adds and checks domains, adds a provider and
@@ -19,7 +20,7 @@ import { SettingsCard } from '../components/SettingsCard'
 import { ListCount } from '../components/SettingsList'
 import { useTranslation } from 'react-i18next'
 import { SettingsLoading } from '../components/SettingsLoading'
-import type { DomainJoinRoleName, SsoDomain, SsoGroupRole, SsoProvider, UpdateSsoSettingsBody } from '@nexgile/platform-client'
+import type { DirectorySettings, DomainJoinRoleName, SsoDomain, SsoGroupRole, SsoProvider, UpdateSsoSettingsBody } from '@nexgile/platform-client'
 import { useErrorSummary } from '../../pages/error-summary'
 import { DangerButton, Notice, PrimaryButton, SecondaryButton, TextField } from '../../pages/page-parts'
 import { useCurrentOrg } from '../../shell/OrgRoute'
@@ -28,11 +29,12 @@ import { ConfirmDialog } from '../components/ConfirmDialog'
 import { ProblemNotice } from '../components/ProblemNotice'
 import { SettingsColumn, SettingsPageHeading } from '../components/SettingsPageHeading'
 import { useLoaded } from '../components/use-loaded'
+import { usePeriodicRefresh } from '../components/use-periodic-refresh'
 import { settingsNow } from '../merge-settings'
 import { settingsPath } from '../registry'
+import { DirectorySection } from './DirectorySection'
 import { DomainJoin } from './DomainJoin'
 import { GroupRoles } from './GroupRoles'
-import type { SettingsProblem } from '../settings-errors'
 import {
   activeProviderOf,
   createBody,
@@ -62,6 +64,8 @@ import {
   type ProviderDraft,
   type SettingsDraft,
 } from './sso-model'
+import { groupsWithoutRole } from './directory-model'
+import { CopyValue, useWrite } from './sso-parts'
 
 interface SsoData {
   domains: SsoDomain[]
@@ -69,6 +73,9 @@ interface SsoData {
   /** The role that people of a verified domain join with by themselves; null: nobody does. `hidden` from who was handed the step. */
   joinRole: DomainJoinRoleName | null | 'hidden'
 }
+
+/** The directory works by itself: its people and groups change while the page is open. */
+const DIRECTORY_REFRESH_MS = 60_000
 
 const KIND_KEYS = { oidc: 'web.sso.providers.kind.oidc', saml: 'web.sso.providers.kind.saml' } as const
 const ACTION_KEYS: Readonly<Record<ProviderAction, string>> = {
@@ -107,6 +114,9 @@ export default function SsoPage() {
     ])
     return { domains: domains.items, providers: providers.items, joinRole: join ? join.role : 'hidden' }
   })
+  const directory = useLoaded<DirectorySettings | null>(org.orgId, async () => (handed ? null : platform.call('sso.directory.get', { params: { orgId: org.orgId } })))
+  const sent = directory.state.status === 'ready' ? directory.state.data : null
+  usePeriodicRefresh(() => { if (sent && sent.tokens.length > 0) directory.refresh() }, DIRECTORY_REFRESH_MS)
   const loadProblem = loaded.state.status === 'error' ? ssoProblem(loaded.state.error) : null
   const [outcome, setOutcome] = useState(() => testOutcomeFromQuery(window.location.search))
 
@@ -119,6 +129,8 @@ export default function SsoPage() {
   // A change is newer than the test the page came back from: its result is no longer said above everything
   const changed = () => {
     setOutcome(null)
+    // a provider that goes on or off, and the roles of its groups, are said with the directory too
+    directory.refresh()
     return loaded.refresh()
   }
 
@@ -148,62 +160,13 @@ export default function SsoPage() {
         <>
           <DomainsSection domains={loaded.state.data.domains} joinRole={loaded.state.data.joinRole} onChange={changed} />
           <ProvidersSection providers={loaded.state.data.providers} onChange={changed} />
-          {!handed && <EnforcementSection data={loaded.state.data} onChange={changed} />}
+          {sent && <DirectorySection settings={sent} onChange={changed} />}
+          {directory.state.status === 'error' && <ProblemNotice problem={ssoProblem(directory.state.error)} inline />}
+          {!handed && <EnforcementSection data={loaded.state.data} directory={sent} onChange={changed} />}
         </>
       )}
     </SettingsColumn>
   )
-}
-
-/** A value to give someone else (a DNS record, an address for the identity provider), with a Copy button. */
-function CopyValue({ label, value, name }: { label: string; value: string; name: string }) {
-  const { t } = useTranslation()
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
-  useEffect(() => {
-    if (state !== 'copied') return
-    const timer = setTimeout(() => setState('idle'), 3_000)
-    return () => clearTimeout(timer)
-  }, [state])
-  return (
-    <div className="flex flex-col gap-1" data-sso-copy={name}>
-      <span className="text-label-sm font-medium">{label}</span>
-      <div className="flex flex-wrap items-center gap-2">
-        <code className="min-w-0 flex-1 break-all rounded-md border border-border bg-foreground/[0.03] px-2 py-1 font-mono text-label-sm">{value}</code>
-        <SecondaryButton
-          onClick={() => {
-            Promise.resolve()
-              .then(() => navigator.clipboard.writeText(value))
-              .then(() => setState('copied'), () => setState('failed'))
-          }}
-        >
-          {t('web.sso.copy')}
-        </SecondaryButton>
-        <span role="status" className="text-label-sm text-secondary">
-          {state === 'copied' ? t('cloud.common.copied') : state === 'failed' ? t('cloud.common.copyFailed') : ''}
-        </span>
-      </div>
-    </div>
-  )
-}
-
-/** Runs one write of the page: busy while it runs, the refusal's words after. */
-function useWrite() {
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState<SettingsProblem | null>(null)
-  const run = async (write: () => Promise<unknown>, after: () => void, describe = ssoProblem) => {
-    if (busy) return
-    setBusy(true)
-    setProblem(null)
-    try {
-      await write()
-      after()
-    } catch (error) {
-      setProblem(describe(error))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return { busy, problem, run }
 }
 
 // ---- domains ----
@@ -556,7 +519,7 @@ function SamlMetadataField({ id, value, error, onChange }: { id: string; value: 
 
 // ---- enforcement ----
 
-function EnforcementSection({ data, onChange }: { data: SsoData; onChange(): void }) {
+function EnforcementSection({ data, directory, onChange }: { data: SsoData; directory: DirectorySettings | null; onChange(): void }) {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const id = useId()
@@ -649,7 +612,7 @@ function EnforcementSection({ data, onChange }: { data: SsoData; onChange(): voi
               <option value="editor">{t('web.sso.jit.role.editor')}</option>
             </select>
           </div>
-          <GroupRoles draft={draft.groups} lastTest={active.lastTest} tried={tried} onChange={groups => set({ groups })} />
+          <GroupRoles draft={draft.groups} lastTest={active.lastTest} directory={directory && directory.groups.total > 0 ? groupsWithoutRole(directory) : null} tried={tried} onChange={groups => set({ groups })} />
           <TextField
             id={`${id}-hours`}
             label={t('web.sso.session.label')}

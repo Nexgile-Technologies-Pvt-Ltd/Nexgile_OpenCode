@@ -15,9 +15,13 @@
  * A SAML provider that is on gets its next signing certificate on the same page, before the old one expires: the
  * two work side by side, so nobody is locked out meanwhile.
  *
+ * A company's directory (docs/cloud/directory.md) is connected on the same page: with the address and the token shown there it adds people
+ * and a group over SCIM, the group gets a role, and somebody it switches off is out at once.
+ *
  * Each test has its own organisation and domain; the fixture deletes the organisation and with it the domain and the
  * provider. Plans and the `.test` resolver are the local stack's: the case skips on staging.
  */
+import type { Locator, Page } from '@playwright/test'
 import { randomBytes } from 'node:crypto'
 import { createTestIdp, makeKeyPair, readAuthnRequest } from '../../platform-api/src/modules/sso/__tests__/saml-idp.ts'
 import { platformScript } from './support/admin.ts'
@@ -32,6 +36,32 @@ test.beforeAll(async () => {
   // PLT-11's test plans with PLT-18's `sso-test`; upsert is idempotent, so every worker may run it
   await platformScript(['scripts/plans.ts', 'upsert', '--file', 'test/fixtures/plans/dev-plans.json'])
 })
+
+/** On the page: the domain is added, its record found (the stack's resolver answers for `.test`), and it is verified. */
+async function verifyDomain(page: Page, domain: string): Promise<void> {
+  await page.getByLabel(en('web.sso.domains.addLabel'), { exact: true }).fill(domain)
+  await page.locator('[data-sso-domain-add]').click()
+  const domainRow = page.locator(`[data-sso-domain="${domain}"]`)
+  await expect(domainRow).toHaveAttribute('data-state', 'pending')
+  await expect(domainRow.locator('[data-sso-copy="record-name"] code')).toHaveText(`_nexgile-verification.${domain}`)
+  await domainRow.getByRole('button', { name: en('web.sso.domains.verify') }).click()
+  await expect(domainRow).toHaveAttribute('data-state', 'verified')
+  await expect(domainRow.getByText(en('web.sso.domains.result.found'))).toBeVisible()
+}
+
+/** On the page: the development sign-in, added as an OpenID Connect provider and not tested yet. */
+async function addDevelopmentSignIn(page: Page): Promise<Locator> {
+  await page.locator('[data-sso-provider-new]').click()
+  await page.getByLabel(en('web.sso.providers.form.displayName'), { exact: true }).fill('Development sign-in')
+  await page.getByLabel(en('web.sso.providers.form.issuer'), { exact: true }).fill(stack.oidc)
+  await page.getByLabel(en('web.sso.providers.form.clientId'), { exact: true }).fill('nexgile-web-dev')
+  await page.getByLabel(en('web.sso.providers.form.clientSecret'), { exact: true }).fill('dev-only')
+  await page.locator('[data-sso-provider-create]').click()
+  const providerRow = page.locator('[data-sso-provider]')
+  await expect(providerRow).toHaveAttribute('data-state', 'draft')
+  await expect(providerRow.locator('[data-sso-copy="redirect-uri"] code')).toHaveText(`${stack.web}/api/v1/auth/sso/oidc/callback`)
+  return providerRow
+}
 
 test.describe('single sign-on (PLT-18)', () => {
   test.beforeEach(() => {
@@ -56,26 +86,9 @@ test.describe('single sign-on (PLT-18)', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(en('web.sso.title'))
     await expect(page.getByText(en('web.sso.domains.none'))).toBeVisible()
 
-    // The domain: add, then Verify
-    await page.getByLabel(en('web.sso.domains.addLabel'), { exact: true }).fill(domain)
-    await page.locator('[data-sso-domain-add]').click()
-    const domainRow = page.locator(`[data-sso-domain="${domain}"]`)
-    await expect(domainRow).toHaveAttribute('data-state', 'pending')
-    await expect(domainRow.locator('[data-sso-copy="record-name"] code')).toHaveText(`_nexgile-verification.${domain}`)
-    await domainRow.getByRole('button', { name: en('web.sso.domains.verify') }).click()
-    await expect(domainRow).toHaveAttribute('data-state', 'verified')
-    await expect(domainRow.getByText(en('web.sso.domains.result.found'))).toBeVisible()
+    await verifyDomain(page, domain)
 
-    // The provider: the development sign-in, as an OpenID Connect provider
-    await page.locator('[data-sso-provider-new]').click()
-    await page.getByLabel(en('web.sso.providers.form.displayName'), { exact: true }).fill('Development sign-in')
-    await page.getByLabel(en('web.sso.providers.form.issuer'), { exact: true }).fill(stack.oidc)
-    await page.getByLabel(en('web.sso.providers.form.clientId'), { exact: true }).fill('nexgile-web-dev')
-    await page.getByLabel(en('web.sso.providers.form.clientSecret'), { exact: true }).fill('dev-only')
-    await page.locator('[data-sso-provider-create]').click()
-    const providerRow = page.locator('[data-sso-provider]')
-    await expect(providerRow).toHaveAttribute('data-state', 'draft')
-    await expect(providerRow.locator('[data-sso-copy="redirect-uri"] code')).toHaveText(`${stack.web}/api/v1/auth/sso/oidc/callback`)
+    const providerRow = await addDevelopmentSignIn(page)
 
     // Test: the owner signs in at the provider (their email as its hint, so no page) and comes back here
     await providerRow.getByRole('button', { name: en('web.sso.providers.action.test') }).click()
@@ -240,5 +253,101 @@ test.describe('single sign-on (PLT-18)', () => {
       await expect(row).toHaveAttribute('data-state', 'active')
       await expect(page.locator('[data-sso-metadata-form]')).toHaveCount(0)
     }
+  })
+
+  test('the directory of a company adds people and gives roles by group, and whom it switches off is out at once', async ({ page, browser, request, org, addMember, signInAs }) => {
+    const domain = `dir-${randomBytes(4).toString('hex')}.test`
+    const [leaver, newcomer, forgotten] = [`lea.leaver@${domain}`, `nina.new@${domain}`, `fred.forgotten@${domain}`]
+    await platformScript(['scripts/plans.ts', 'assign', '--org', org.id, '--plan', 'sso-test', '--operator', 'e2e'])
+    await addMember(org, leaver, 'editor')
+    await addMember(org, forgotten, 'viewer')
+    const leaverContext = await browser.newContext()
+    const leaverPage = await leaverContext.newPage()
+    await signInAs(leaverPage, leaver, `/o/${org.slug}/home`)
+    await leaverPage.goto('about:blank')
+
+    await signInAs(page, org.owner.email, `/o/${org.slug}/settings/sso`, { fresh: true })
+    await verifyDomain(page, domain)
+    const card = page.getByRole('region', { name: en('web.sso.directory.title') })
+    await expect(card.getByText(en('web.sso.directory.none'))).toBeVisible()
+    await expect(card.getByText(en('web.sso.directory.noProvider'))).toBeVisible()
+    const providerRow = await addDevelopmentSignIn(page)
+    await providerRow.getByRole('button', { name: en('web.sso.providers.action.test') }).click()
+    await expect(providerRow).toHaveAttribute('data-state', 'tested', { timeout: 20_000 })
+    await providerRow.getByRole('button', { name: en('web.sso.providers.action.activate') }).click()
+    await expect(providerRow).toHaveAttribute('data-state', 'active')
+    await expect(card.getByText(en('web.sso.directory.noProvider'))).toHaveCount(0)
+
+    // The token, shown once and together with the address it goes with
+    await card.locator('[data-directory-connect]').click()
+    await page.getByLabel(en('web.sso.directory.tokenName'), { exact: true }).fill('Entra ID')
+    await page.locator('[data-directory-token-create]').click()
+    const reveal = page.getByRole('dialog')
+    const token = await reveal.locator('[data-token-reveal-value]').inputValue()
+    expect(token).toMatch(/^ngs_/)
+    const address = await reveal.locator('[data-sso-copy="directory-address"] code').innerText()
+    await expectNoSeriousViolations(page)
+    await reveal.locator('[data-token-reveal-close]').click()
+    await reveal.locator('[data-token-reveal-done]').click()
+    await expect(card.locator('[data-directory-connection="quiet"]')).toBeVisible()
+
+    // The directory: a member it knows from now on, somebody new, and a group with both
+    const call = async (method: string, path: string, data?: unknown) => {
+      const answer = await request.fetch(`${address}${path}`, { method, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/scim+json' }, ...(data === undefined ? {} : { data }) })
+      expect(answer.ok(), `${method} ${path} answered ${answer.status()}`).toBe(true)
+      return answer.status() === 204 ? null : ((await answer.json()) as { id: string })
+    }
+    const add = (email: string, displayName: string) => call('POST', '/Users', { userName: email, displayName, active: true, emails: [{ value: email, type: 'work', primary: true }] })
+    const [lea, nina] = [(await add(leaver, 'Lea Leaver'))!, (await add(newcomer, 'Nina New'))!]
+    await call('POST', '/Groups', { displayName: 'Nexgile Admins', members: [{ value: lea.id }, { value: nina.id }] })
+
+    // Somebody who comes back to the page sees it: who is a member, who is expected, and the group without a role
+    await page.reload()
+    await expect(card.locator('[data-directory-connection="calls"]')).toBeVisible()
+    const tab = (state: string) => card.locator(`[data-directory-tab="${state}"]`)
+    await expect(tab('member')).toHaveText(`${en('web.sso.directory.state.member')}1`)
+    await expect(tab('member')).toHaveAttribute('aria-selected', 'true')
+    const people = card.locator('[data-settings-table="directory-people"]')
+    await expect(people.getByRole('row', { name: 'Lea Leaver' })).toContainText(en('web.orgs.role.editor'))
+    await tab('waiting').click()
+    await expect(people.getByRole('row', { name: 'Nina New' })).toContainText(newcomer)
+    await people.getByRole('searchbox').fill('nobody')
+    await expect(people.getByText(en('web.settings.table.noMatch'))).toBeVisible()
+    await people.getByRole('searchbox').fill('nina')
+    await expect(people.getByRole('row', { name: 'Nina New' })).toBeVisible()
+    // A member whom the directory never sent would keep their access after leaving: the page says so, and who it is
+    await card.locator('[data-directory-show-unknown]').click()
+    await expect(tab('unknown')).toBeFocused()
+    await expect(people.getByRole('row')).toHaveCount(2)
+    await expect(people).toContainText(forgotten)
+    const group = card.locator('[data-directory-group="Nexgile Admins"]')
+    await expect(group).toContainText(en('web.sso.directory.groupNoRole'))
+    await expectNoSeriousViolations(page)
+
+    // The group is offered under "Roles from groups"; with a role, its member has it at once
+    await page.locator('[data-sso-groups-offered="directory"]').getByRole('button', { name: 'Nexgile Admins' }).click()
+    await page.locator('[data-sso-groups]').getByLabel(en('web.sso.groups.roleOf', { group: 'Nexgile Admins' })).selectOption('admin')
+    await page.locator('[data-sso-settings-save]').click()
+    await expect(group.locator('[data-role="admin"]')).toBeVisible()
+    await page.reload()
+    await expect(people.getByRole('row', { name: 'Lea Leaver' })).toContainText(en('web.orgs.role.admin'))
+
+    // Lea leaves the company: the organisation does not open for her any more, and the page says where she stands
+    const opens = async () => (await leaverPage.request.get(`${stack.web}/api/v1/orgs/${org.id}`, { failOnStatusCode: false })).status()
+    expect(await opens()).toBe(200)
+    await call('PATCH', `/Users/${lea.id}`, { schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'], Operations: [{ op: 'Replace', path: 'active', value: 'False' }] })
+    expect(await opens()).not.toBe(200)
+    await leaverContext.close()
+    await page.reload()
+    await expect(tab('off')).toHaveText(`${en('web.sso.directory.state.off')}1`)
+    await expect(tab('member')).toHaveText(`${en('web.sso.directory.state.member')}0`)
+
+    // Without its token the directory is cut off, which the page does not keep quiet about; disconnected, it is forgotten
+    await card.getByRole('button', { name: en('web.sso.directory.removeTokenOf', { name: 'Entra ID' }) }).click()
+    await page.getByRole('dialog').getByRole('button', { name: en('web.sso.directory.removeToken'), exact: true }).click()
+    await expect(card.locator('[data-directory-connection="cut"]')).toBeVisible()
+    await card.locator('[data-directory-disconnect]').click()
+    await page.getByRole('dialog').getByRole('button', { name: en('web.sso.directory.disconnect'), exact: true }).click()
+    await expect(card.getByText(en('web.sso.directory.none'))).toBeVisible()
   })
 })

@@ -1,7 +1,7 @@
 /**
  * Roles from groups (#1147), a part of the single sign-on settings: which group of the company's identity provider has which role here, and
  * under which name the provider sends the groups. The groups of the last test are offered, so that nobody has to copy a name (or an id:
- * Entra ID sends those) from there.
+ * Entra ID sends those) from there. So are the groups of the company's directory, when one is connected (`DirectorySection.tsx`).
  */
 import { useId } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
@@ -13,12 +13,22 @@ import { GROUP_FAULT_KEYS, groupFaults, groupsToOffer, type GroupsDraft } from '
 const ROLE_KEYS: Readonly<Record<SsoGroupRole['role'], string>> = { admin: 'web.orgs.role.admin', editor: 'web.orgs.role.editor', viewer: 'web.orgs.role.viewer' }
 const FIELD = 'h-9 min-w-0 rounded-md border bg-background px-3 text-label outline-none focus-visible:ring-2 focus-visible:ring-accent'
 
-export function GroupRoles({ draft, lastTest, tried, onChange }: { draft: GroupsDraft; lastTest: SsoProvider['lastTest']; tried: boolean; onChange(draft: GroupsDraft): void }) {
+export interface GroupRolesProps {
+  draft: GroupsDraft
+  lastTest: SsoProvider['lastTest']
+  /** The groups of the company's directory that give no role yet; null or left out: it sent no groups. */
+  directory?: readonly string[] | null
+  tried: boolean
+  onChange(draft: GroupsDraft): void
+}
+
+export function GroupRoles({ draft, lastTest, directory = null, tried, onChange }: GroupRolesProps) {
   const { t } = useTranslation()
   const id = useId()
   const faults = groupFaults(draft.rows)
   const full = draft.rows.length >= SSO_GROUP_ROLES_MAX
   const offered = groupsToOffer(draft.rows, lastTest?.groups)
+  const fromDirectory = groupsToOffer(draft.rows, directory).filter(group => !offered.includes(group))
   const setRow = (at: number, change: Partial<SsoGroupRole>) => onChange({ ...draft, rows: draft.rows.map((row, i) => (i === at ? { ...row, ...change } : row)) })
   const add = (group: string) => onChange({ ...draft, rows: [...draft.rows, { group, role: 'viewer' }] })
 
@@ -31,7 +41,7 @@ export function GroupRoles({ draft, lastTest, tried, onChange }: { draft: Groups
   return (
     <fieldset className="flex min-w-0 flex-col gap-3" data-sso-groups="">
       <legend className="mb-1 text-label-sm font-medium">{t('web.sso.groups.title')}</legend>
-      <p className="text-label-sm text-secondary">{t('web.sso.groups.hint')}</p>
+      <p className="text-label-sm text-secondary">{t('web.sso.groups.hint')}{directory && <> {t('web.sso.groups.directoryHint')}</>}</p>
       {draft.rows.length > 0 && (
         <ul className="flex flex-col gap-2">
           {draft.rows.map((row, i) => {
@@ -78,25 +88,8 @@ export function GroupRoles({ draft, lastTest, tried, onChange }: { draft: Groups
           })}
         </ul>
       )}
-      {!full && offered.length > 0 && (
-        <div className="flex flex-col gap-1.5" data-sso-groups-offered="">
-          <p className="text-label-sm text-secondary">{t('web.sso.groups.offered')}</p>
-          <ul className="flex flex-wrap gap-2">
-            {offered.map(group => (
-              <li key={group} className="max-w-full">
-                <button
-                  type="button"
-                  onClick={() => add(group)}
-                  className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-background px-3 py-1 text-label-sm hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-                >
-                  <Plus aria-hidden="true" className="size-3.5 flex-none" />
-                  <bdi className="truncate">{group}</bdi>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      {!full && offered.length > 0 && <Offered name="test" label={t('web.sso.groups.offered')} groups={offered} onAdd={add} />}
+      {!full && fromDirectory.length > 0 && <Offered name="directory" label={t('web.sso.groups.offeredDirectory')} groups={fromDirectory} onAdd={add} />}
       {lastTest?.groups === null && <Notice tone="error">{t('web.sso.groups.tooMany')}</Notice>}
       {lastTest?.groups?.length === 0 && (draft.rows.length > 0 || draft.attribute.trim() !== '') && <Notice tone="info">{t('web.sso.groups.noneSent')}</Notice>}
       {full
@@ -114,5 +107,27 @@ export function GroupRoles({ draft, lastTest, tried, onChange }: { draft: Groups
         onChange={e => onChange({ ...draft, attribute: e.target.value })}
       />
     </fieldset>
+  )
+}
+
+function Offered({ name, label, groups, onAdd }: { name: 'test' | 'directory'; label: string; groups: readonly string[]; onAdd(group: string): void }) {
+  return (
+    <div className="flex flex-col gap-1.5" data-sso-groups-offered={name}>
+      <p className="text-label-sm text-secondary">{label}</p>
+      <ul className="flex max-h-44 flex-wrap gap-2 overflow-y-auto p-0.5">
+        {groups.map(group => (
+          <li key={group} className="max-w-full">
+            <button
+              type="button"
+              onClick={() => onAdd(group)}
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-border bg-background px-3 py-1 text-label-sm hover:bg-foreground/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+            >
+              <Plus aria-hidden="true" className="size-3.5 flex-none" />
+              <bdi className="truncate">{group}</bdi>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }

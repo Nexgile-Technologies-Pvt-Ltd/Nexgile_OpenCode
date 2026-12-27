@@ -4,7 +4,7 @@
  * first. The token is a prop of this dialog only: the tab drops it when the dialog closes, and it is never put in a
  * store, the address, browser storage, a log or a crash report.
  */
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { SettingsDialog } from '../../settings/components/SettingsDialog'
@@ -13,9 +13,11 @@ export interface TokenRevealDialogProps {
   token: string
   name: string
   onClose(): void
+  /** What is entered together with the token, under it (the address of the company's directory). */
+  children?: ReactNode
 }
 
-export function TokenRevealDialog({ token, name, onClose }: TokenRevealDialogProps) {
+export function TokenRevealDialog({ token, name, onClose, children }: TokenRevealDialogProps) {
   const { t } = useTranslation()
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
@@ -75,6 +77,7 @@ export function TokenRevealDialog({ token, name, onClose }: TokenRevealDialogPro
           <p role="status" className="min-h-5 text-label-sm text-foreground/70">
             {copied === 'yes' ? t('web.apiTokens.reveal.copied') : copied === 'no' ? t('web.apiTokens.reveal.copyFailed') : ''}
           </p>
+          {children}
         </div>
       )}
     </SettingsDialog>

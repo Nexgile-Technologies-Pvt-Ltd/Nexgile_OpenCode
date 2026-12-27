@@ -27,10 +27,10 @@ setupI18n()
 
 const tested = (groups: string[] | null | undefined): SsoProvider['lastTest'] => ({ at: '2026-12-26T00:00:00.000Z', outcome: 'succeeded', reason: null, attributes: {}, ...(groups === undefined ? {} : { groups }) })
 
-function render(draft: Partial<GroupsDraft>, lastTest: SsoProvider['lastTest'] = null, tried = false): string {
+function render(draft: Partial<GroupsDraft>, lastTest: SsoProvider['lastTest'] = null, tried = false, directory: string[] | null = null): string {
   return renderToStaticMarkup(
     <I18nextProvider i18n={i18n}>
-      <GroupRoles draft={{ rows: [], attribute: '', ...draft }} lastTest={lastTest} tried={tried} onChange={() => {}} />
+      <GroupRoles draft={{ rows: [], attribute: '', ...draft }} lastTest={lastTest} directory={directory} tried={tried} onChange={() => {}} />
     </I18nextProvider>,
   )
 }
@@ -68,6 +68,14 @@ describe('roles from groups', () => {
     expect(html).toContain('data-sso-groups-offered')
     expect(html).toContain('<bdi class="truncate">b ☎</bdi>')
     expect(html).not.toContain('<bdi class="truncate">a</bdi>')
+  })
+
+  test('the groups of the connected directory are offered beside them, each once, and it says that roles follow at once', () => {
+    const html = render({ rows: [{ group: 'a', role: 'admin' }] }, tested(['b']), false, ['a', 'b', 'c'])
+    expect(html.match(/<bdi class="truncate">.<\/bdi>/g)).toEqual(['<bdi class="truncate">b</bdi>', '<bdi class="truncate">c</bdi>'])
+    expect(html).toContain(i18n.t('web.sso.groups.offeredDirectory'))
+    expect(html).toContain('Your directory is connected')
+    expect(render({}, tested(['b']))).not.toContain('Your directory is connected')
   })
 
   test('too many groups for a token are said; none at all only to an owner who uses groups', () => {

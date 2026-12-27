@@ -497,6 +497,9 @@ describe('what the owners see', () => {
     expect([second.body.items.map((p: { displayName: string }) => p.displayName), second.body.nextCursor]).toEqual([['cem', 'dan'], null])
     expect((await people('?state=off')).body.items.map((p: { id: string }) => p.id)).toEqual([gone])
     expect((await people('?q=BEN')).body.items).toHaveLength(1)
+    // whom the directory never sent has a list too: somebody has to assign them there, or end their membership
+    expect((await people('?state=unknown')).body.items).toEqual([{ id: zoe.userId, userName: `zoe@${c.domain}`, email: `zoe@${c.domain}`, displayName: expect.any(String), state: 'unknown', role: 'editor', since: expect.any(String) }])
+    expect((await people('?state=unknown&q=ann')).body.items).toEqual([])
     expect((await people('?q=%25')).body.items).toEqual([])
     expect((await app.call(c.admin, 'GET', `/api/v1/orgs/${c.org.id}/directory/people`)).status).toBe(403)
 

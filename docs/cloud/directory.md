@@ -22,8 +22,9 @@ membership), `store.ts` (the tables of migration `0409_org_directory.sql`) and `
 1. Verify your domain and turn on a provider ([Entra ID](single-sign-on-entra-id.md), [Okta](single-sign-on-okta.md),
    [Google Workspace](single-sign-on-google-workspace.md)).
 2. As an owner, open Settings, **Single sign-on**, and under **People from your directory** select **Connect a directory**. Give the token a
-   name and copy the **address** and the **token**. The token is shown once. It lasts at most 366 days; make a new one before it ends,
-   enter it at the directory, and remove the old one. Up to 5 work at once, so that nothing stops in between.
+   name and copy the **address** and the **token**, which one dialog shows together. The token is shown once. It lasts at most 366 days; make a new one before it ends,
+   enter it at the directory, and remove the old one. Up to 5 work at once, so that nothing stops in between. The owners are told 7 days
+   before a token ends.
 3. Enter both at your directory, as below, and let it test the connection.
 4. Assign the people and groups who need Nexgile, and turn provisioning on.
 
@@ -91,8 +92,8 @@ them back, until the directory switches them off and on again.
 
 **A full organisation.** Without a free seat somebody waits, and comes in with their next sign-in when there is one.
 
-**Members the directory does not know.** The page counts members with an address at a verified domain whom the directory never sent. It
-does not take those out when they leave: assign them in the directory.
+**Members the directory does not know.** The page lists members with an address at a verified domain whom the directory never sent (**Not in
+your directory**). It does not take those out when they leave: assign them in the directory, or remove them on the Members page.
 
 **Disconnecting** stops the tokens and deletes the people and groups that the directory sent. Members stay members, with their roles.
 
@@ -139,7 +140,7 @@ The owners' own routes, signed in (`org.sso.manage`):
 | Route | Call |
 |---|---|
 | `sso.directory.get` | `GET /api/v1/orgs/:orgId/directory`: the address, the tokens, how many people are where, the groups with their roles |
-| `sso.directory.people` | `GET …/directory/people` `?state=&q=&cursor=&limit=` |
+| `sso.directory.people` | `GET …/directory/people` `?state=&q=&cursor=&limit=`; `state=unknown`: the members it never sent |
 | `sso.directory.token` | `POST …/directory/tokens` `{ name, expiresInDays? }`; a sign-in within 5 minutes; the answer holds the token once |
 | `sso.directory.forget` | `DELETE …/directory`; a sign-in within 5 minutes |
 
