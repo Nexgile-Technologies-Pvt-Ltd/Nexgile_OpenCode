@@ -49,6 +49,7 @@ import { approverNames, headerPhaseWords, stepsOf } from '../approvals/model'
 import { nameWords } from '../approvals/name-words'
 import { SpecApprovalsBar } from '../approvals/SpecApprovalsBar'
 import { PlainSteps, SpecLine } from '../approvals/SpecSteps'
+import { PartPlace } from '../contents/PartPlace'
 import { AddContractDialog } from '../contracts/ContractDialogs'
 import { ContractDocument } from '../contracts/ContractDocument'
 import { SpecFeaturesField } from '../features/SpecFeaturesField'
@@ -342,6 +343,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
       <WithFeatureNavigator client={client} orgId={org.orgId} orgSlug={org.slug} project={project} currentSpecId={ready?.id ?? null}>
         {ready && (
           <div ref={page} className="flex flex-col gap-4" data-spec-page={ready.slug}>
+            {/* DOC-7: its folders, its number, and the parts before and after it */}
+            <PartPlace client={client} orgId={org.orgId} orgSlug={org.slug} project={project} part={{ kind: 'spec', id: ready.id }} />
             {/* IMP-6: other open specs that change the same rule, feature or file */}
             {!part && <SpecOverlaps client={client} orgId={org.orgId} specId={ready.id} place={{ orgSlug: org.slug, projectKey: project.key }} mayEdit={projectAllows(project, 'document.edit')} refreshKey={`${eventsSeen}:${acted}`} />}
             {!part && <RepoSyncStatus client={client} orgId={org.orgId} project={project} spec={{ id: ready.id, slug: ready.slug, title: ready.title }} refreshKey={eventsSeen} onChanged={() => afterApproval(false)} />}

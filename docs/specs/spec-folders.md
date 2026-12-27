@@ -51,6 +51,12 @@ each spec, and the headings in them. A heading opens its document at that place.
 titles and headings, and **Print** puts the index on paper or into a PDF. **Open as an index** in a folder's menu, or a click on a folder in the index,
 shows that part alone, with the numbers it has in the whole.
 
+## On the page of a spec or document
+
+Above the title stand its place and its neighbours: **Full index**, the folders above it (each opens the index there), its number, and the part
+before and after it in the order of the index, so that the whole specification can be read from the first page to the last. What is in no folder
+says so. A project without folders shows none of this, and somebody with a part of the project sees no numbers.
+
 ## Who may do what
 
 | | Owner, Admin, Editor | Commenter, Viewer |
