@@ -1,0 +1,108 @@
+/**
+ * "Invite people" without a browser: what a typed or pasted text holds, the name on the picture of their first page, which
+ * spec is offered and what comes with it, and what happens to each address when some are refused or the server stops.
+ */
+import { describe, expect, test } from 'bun:test'
+import { INVITABLE_ROLES, type InvitationStartChoice } from '@nexgile/platform-client'
+import { en, render, textOf } from '../../specs/__tests__/fixtures'
+import { domainOf, firstNameOf, INVITE_AT_ONCE, readAddresses, withAddresses } from '../invite/addresses'
+import { inviteAll, type InviteOptions } from '../invite/invite-all'
+import { comesWith, firstOffer } from '../invite/InvitePeople'
+import { InvitePreview } from '../invite/InvitePreview'
+import type { InviteOutcome } from '../pages/members-model'
+
+const at = (...emails: string[]) => emails.map(email => ({ email, name: null }))
+
+describe('what a text holds', () => {
+  test('addresses with any separator, as a list, as links and in brackets', () => {
+    for (const text of ['a@acme.test, b@acme.test', 'a@acme.test;b@acme.test', 'a@acme.test b@acme.test', 'a@acme.test\nb@acme.test\r\n', 'mailto:a@acme.test\t<b@acme.test>', '(a@acme.test), "b@acme.test".']) {
+      expect([text, readAddresses(text)]).toEqual([text, { found: at('a@acme.test', 'b@acme.test'), rest: '' }])
+    }
+  })
+  test('the names a mail program puts beside them', () => {
+    expect(readAddresses('Priya Shah <priya@acme.test>, "Lena Fischer" <lena@acme.test>').found).toEqual([{ email: 'priya@acme.test', name: 'Priya Shah' }, { email: 'lena@acme.test', name: 'Lena Fischer' }])
+    expect(readAddresses('Shah, Priya <priya@acme.test>; "Fischer, Lena" <lena@acme.test>').found).toEqual([{ email: 'priya@acme.test', name: 'Priya Shah' }, { email: 'lena@acme.test', name: 'Lena Fischer' }])
+  })
+  test('what is no address stays, and nothing is made up from it', () => {
+    expect(readAddresses('a@acme.test, not-an-email, b@')).toEqual({ found: at('a@acme.test'), rest: 'not-an-email, b@' })
+    expect(readAddresses('b@acme a@acme.test')).toEqual({ found: [], rest: 'b@acme a@acme.test' })
+    expect(readAddresses('Priya')).toEqual({ found: [], rest: 'Priya' })
+    for (const nothing of ['', '  ', ',;\n']) expect(readAddresses(nothing)).toEqual({ found: [], rest: '' })
+  })
+  test('each address once, whatever its case, and no more than may be sent in an hour', () => {
+    expect(withAddresses(at('a@acme.test'), at('A@ACME.test', 'b@acme.test', 'b@acme.test'))).toEqual({ addresses: at('a@acme.test', 'b@acme.test'), over: [] })
+    const many = at(...Array.from({ length: INVITE_AT_ONCE + 2 }, (_, i) => `p${i}@acme.test`))
+    const { addresses, over } = withAddresses([], many)
+    expect([addresses.length, over.map(({ email }) => email)]).toEqual([INVITE_AT_ONCE, ['p20@acme.test', 'p21@acme.test']])
+  })
+  test('a first name only where the address says one', () => {
+    const name = (email: string, beside: string | null = null) => firstNameOf({ email, name: beside })
+    expect([name('priya.shah@acme.test'), name('lena-fischer@acme.test'), name('x@acme.test', 'Åsa Berg')]).toEqual(['Priya', 'Lena', 'Åsa'])
+    expect(['pshah@acme.test', 'p.shah@acme.test', 'info@acme.test', '2024.interns@acme.test'].map(email => name(email))).toEqual([null, null, null, null])
+    expect(domainOf('a@Acme.TEST')).toBe('acme.test')
+  })
+})
+
+describe('one call for each', () => {
+  const options: InviteOptions = { role: 'editor', start: null, sendEmail: true }
+  const invited = (email: string): InviteOutcome => ({ kind: 'invited', acceptUrl: `https://x.test/invite#token=${email}`, emailed: true, invitation: { id: email, email } as never })
+  const failed = (key: string, field?: 'email' | 'start'): InviteOutcome => ({ kind: 'failed', problem: { key, ...(field ? { field } : {}) } })
+  const form = (answers: Record<string, InviteOutcome>) => {
+    const calls: object[] = []
+    return { calls, submit: (values: { email: string }) => { calls.push(values); return Promise.resolve(answers[values.email] ?? invited(values.email)) } }
+  }
+
+  test('in the order of the field, counting as they go out', async () => {
+    const f = form({})
+    const counts: number[] = []
+    const result = await inviteAll(f, at('a@x.test', 'b@x.test'), options, count => counts.push(count))
+    expect([result.sent.map(({ email }) => email), result.kept, result.stopped, counts]).toEqual([['a@x.test', 'b@x.test'], [], null, [1, 2]])
+    expect(f.calls).toEqual([{ email: 'a@x.test', role: 'editor' }, { email: 'b@x.test', role: 'editor' }])
+  })
+  test('with what they see first, and without an email when the links are asked for', async () => {
+    const f = form({})
+    await inviteAll(f, at('a@x.test'), { role: 'viewer', start: { kind: 'agent', id: 'x' }, sendEmail: false })
+    expect(f.calls).toEqual([{ email: 'a@x.test', role: 'viewer', start: { kind: 'agent', id: 'x' }, sendEmail: false }])
+  })
+  test('a member already stays in the field with the reason, and the others are invited', async () => {
+    const result = await inviteAll(form({ 'b@x.test': failed('already', 'email') }), at('a@x.test', 'b@x.test', 'c@x.test'), options)
+    expect(result.sent.map(({ email }) => email)).toEqual(['a@x.test', 'c@x.test'])
+    expect([result.kept, result.stopped]).toEqual([[{ email: 'b@x.test', name: null, problem: { key: 'already', field: 'email' } }], null])
+  })
+  test('no seat, too many in an hour or a spec that is gone stop it: the rest stays and is not tried', async () => {
+    for (const outcome of [failed('seats'), failed('gone', 'start'), { kind: 'handled' } as const, { kind: 'busy' } as const]) {
+      const f = form({ 'b@x.test': outcome })
+      const result = await inviteAll(f, at('a@x.test', 'b@x.test', 'c@x.test'), options)
+      expect([result.sent.length, result.kept.map(({ email, problem }) => [email, problem]), result.stopped]).toEqual([1, [['b@x.test', null], ['c@x.test', null]], outcome.kind === 'failed' ? outcome.problem : null])
+      expect(f.calls).toHaveLength(2)
+    }
+  })
+})
+
+describe('what they see first', () => {
+  const spec = (isPrivate: boolean, name = 'Checkout revamp'): InvitationStartChoice => ({ kind: 'spec', id: name, name, place: 'Shop', isPrivate })
+  const agent: InvitationStartChoice = { kind: 'agent', id: 'a', name: 'Refund a customer', place: null, isPrivate: false }
+
+  test('the newest that everybody may see is offered, never a closed one', () => {
+    expect(firstOffer([spec(true, 'Secret'), spec(false), agent])?.name).toBe('Checkout revamp')
+    expect(firstOffer([spec(true)])).toBeNull()
+    expect(firstOffer([])).toBeNull()
+  })
+  test('the form says what else comes with it', () => {
+    expect(INVITABLE_ROLES.map(role => comesWith(spec(false), role))).toEqual([null, 'web.settings.invite.start.writes', null])
+    expect(INVITABLE_ROLES.map(role => comesWith(spec(true), role))).toEqual([null, 'web.settings.invite.start.writes', 'web.settings.invite.start.reads'])
+    expect(INVITABLE_ROLES.map(role => comesWith(agent, role))).toEqual([null, null, null])
+    expect(comesWith(null, 'editor')).toBeNull()
+  })
+  test('the picture greets them by name, names who invites and what they may do; nothing in it can be pressed', () => {
+    const html = render(<InvitePreview name="Priya" invitedBy="Marco Ruiz" orgName="Northwind" role="editor" start={spec(false)} hour={9} />)
+    const text = textOf(html)
+    for (const words of ['What Priya sees first', 'Good morning, Priya', 'Marco Ruiz invited you to Northwind.', 'Checkout revamp', en('web.home.welcome.spec.writes'), en('web.home.welcome.spec.open')]) expect(text).toContain(words)
+    expect(html).not.toMatch(/<(a|button)\b/)
+  })
+  test('for a viewer, without a name and without anything to show', () => {
+    expect(textOf(render(<InvitePreview name={null} invitedBy={null} orgName="Northwind" role="viewer" start={agent} hour={20} />))).toContain(en('web.home.welcome.agent.reads'))
+    const text = textOf(render(<InvitePreview name={null} invitedBy={null} orgName="Northwind" role="viewer" start={null} hour={20} />))
+    for (const words of [en('web.settings.invite.preview.titleAll'), 'You were invited to Northwind.', en('web.settings.invite.preview.nothing')]) expect(text).toContain(words)
+  })
+})

@@ -15,6 +15,8 @@ import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { cut } from '../identity/store.ts'
 import { OrgStore, type Actor } from '../orgs/store.ts'
 import { SSO_RECENT_AUTH_SECONDS } from '../sso/handlers.ts'
+import { actorOf as specsActorOf, specsContext } from '../../specs/http.ts'
+import { letIntoStart } from '../orgs/invitation-start.ts'
 import { isPublicEmailDomain } from '../sso/public-email-domains.ts'
 import { requireSsoFeature } from '../sso/service.ts'
 import { emailDomainOf } from '../sso/sign-in.ts'
@@ -91,7 +93,10 @@ export function companyHandlers(deps: AppDeps): {
         const invitation = (await openInvitations(deps.db, address.email, new Date(deps.now()))).find((open) => open.orgId === body.orgId)
         if (!invitation && !address.domain) throw new ApiError('not_found')
         const joined = invitation
-          ? await orgs.acceptInvitation(actor, invitation, (tx, m) => notifyMemberJoined(deps.notifier, tx, { ...m, invitationId: invitation.id }).then(() => undefined))
+          ? await orgs.acceptInvitation(actor, invitation, async (tx, { start, ...m }) => {
+              await letIntoStart(tx, specsContext(deps, ctx), specsActorOf(ctx), { ...m, start })
+              await notifyMemberJoined(deps.notifier, tx, { ...m, invitationId: invitation.id })
+            })
           : await orgs.joinByDomain(actor, body.orgId, address.domain!, (tx, m) => notifyMemberJoined(deps.notifier, tx, { ...m, invitationId: crypto.randomUUID() }).then(() => undefined))
         const org = (await orgs.meOrganisations(actor.userId, actor.sessionId)).memberships.find((m) => m.orgId === joined.orgId)
         // Removed between the two reads.

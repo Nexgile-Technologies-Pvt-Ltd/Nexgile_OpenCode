@@ -168,7 +168,7 @@ function StepRow({ step, panelId, isChosen, onHandOver, onTakeBack }: { step: Se
           </button>
         )}
         <ShellLink
-          href={settingsPath(org.slug, step.page)}
+          href={settingsPath(org.slug, step.page, step.part)}
           aria-label={t('web.home.setup.openOf', { action: t(step.action), name })}
           className="inline-flex min-h-10 items-center justify-center rounded-md border border-border bg-raised px-4 text-label font-semibold text-foreground no-underline hover:bg-fill-hover focus-visible:outline-2 focus-visible:outline-accent"
         >

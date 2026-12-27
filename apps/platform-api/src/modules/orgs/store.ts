@@ -18,7 +18,7 @@
 import { createJobQueue, sqlState, type Db, type OrgTx, type Tx } from '@nexgile/db'
 import type { AuditAction } from '../../audit/catalogue.ts'
 import { createAuditSink, type AuditActorType, type AuditEventInput, type AuditSink } from '../../audit/sink.ts'
-import { PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type DomainJoinRoleName, type InvitableRole, type OrgRole, type PersonalDataPolicy } from '@nexgile/platform-client'
+import { PERSONAL_DATA_KINDS, PERSONAL_SPACE_NAME, type DomainJoinRoleName, type InvitableRole, type InvitationStartRef, type OrgRole, type PersonalDataPolicy } from '@nexgile/platform-client'
 import { removedByOthersSinceJoined } from '../../audit/recorded.ts'
 import { AuthzRefusal } from '../../authz/authorize.ts'
 import { ApiError } from '../../http/errors.ts'
@@ -774,7 +774,7 @@ export class OrgStore {
    * A new invitation (`invitation.created`, the email as its SHA-256). It replaces an open invitation for the same
    * address; a person who is already a member gives 409 `already_member`; a full organisation 402.
    */
-  async createInvitation(tx: OrgTx, actor: Actor, input: { email: string; role: InvitableRole }): Promise<{ invitation: InvitationRow; token: string }> {
+  async createInvitation(tx: OrgTx, actor: Actor, input: { email: string; role: InvitableRole; start?: InvitationStartRef }): Promise<{ invitation: InvitationRow; token: string }> {
     // Seats are counted one change at a time per organisation.
     await lock(tx, `orgs.seats:${tx.orgId}`)
     await this.holdOrg(tx)
@@ -791,12 +791,13 @@ export class OrgStore {
     const id = Bun.randomUUIDv7()
     const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS)
     const rows = await tx.named('orgs.invite_insert')<{ created_at: Date }>`
-      insert into invitations (id, org_id, email, role, token_hash, invited_by, created_at, expires_at)
-      values (${id}, ${tx.orgId}, ${input.email}, ${input.role}, ${Buffer.from(hash)}, ${actor.userId}, ${now}, ${expiresAt}) returning created_at`
+      insert into invitations (id, org_id, email, role, token_hash, invited_by, created_at, expires_at, start_kind, start_id)
+      values (${id}, ${tx.orgId}, ${input.email}, ${input.role}, ${Buffer.from(hash)}, ${actor.userId}, ${now}, ${expiresAt}, ${input.start?.kind ?? null}, ${input.start?.id ?? null}) returning created_at`
     await this.record(tx, actor, 'invitation.created', { type: 'invitation', id }, {
       email_sha256: emailHash(input.email),
       role: input.role,
       ...(replaced[0] ? { replaced_invitation_id: replaced[0].id } : {}),
+      ...(input.start ? { start: input.start.kind, start_id: input.start.id } : {}),
     })
     return { invitation: { id, email: input.email, role: input.role, invitedBy: actor.userId, createdAt: rows[0]?.created_at ?? now, expiresAt }, token }
   }
@@ -901,16 +902,16 @@ export class OrgStore {
   async acceptInvitation(
     actor: Actor & { sessionId: string },
     invitation: { id: string; orgId: string },
-    /** Called in the transaction that adds the member (PLT-12's `member.joined`). */
-    onAccepted?: (tx: OrgTx, member: { userId: string; role: InvitableRole }) => Promise<void>,
+    /** Called in the transaction that adds the member (PLT-12's `member.joined`). `start`: what the invitation shows them first. */
+    onAccepted?: (tx: OrgTx, member: { userId: string; role: InvitableRole; start: InvitationStartRef | null }) => Promise<void>,
   ): Promise<{ orgId: string; role: InvitableRole }> {
     return this.db.withOrg(
       invitation.orgId,
       async (tx) => {
         await lock(tx, `orgs.seats:${tx.orgId}`)
         await this.holdOrg(tx)
-        const rows = await tx.named('orgs.accept_lock')<{ email: string; role: InvitableRole; invited_by: string; expires_at: Date; accepted_at: Date | null; revoked_at: Date | null }>`
-          select email::text as email, role, invited_by, expires_at, accepted_at, revoked_at from invitations where org_id = ${tx.orgId} and id = ${invitation.id} for update`
+        const rows = await tx.named('orgs.accept_lock')<{ email: string; role: InvitableRole; invited_by: string; expires_at: Date; accepted_at: Date | null; revoked_at: Date | null; start_kind: InvitationStartRef['kind'] | null; start_id: string | null }>`
+          select email::text as email, role, invited_by, expires_at, accepted_at, revoked_at, start_kind, start_id::text as start_id from invitations where org_id = ${tx.orgId} and id = ${invitation.id} for update`
         const inv = rows[0]
         const now = this.clock()
         if (!inv || inv.accepted_at || inv.revoked_at || inv.expires_at.getTime() <= now.getTime()) throw new ApiError('not_found')
@@ -939,7 +940,8 @@ export class OrgStore {
         await tx.named('orgs.accept_close')`update invitations set accepted_at = ${now}, accepted_by = ${actor.userId} where id = ${invitation.id} and org_id = ${tx.orgId}`
         await tx.named('orgs.accept_current')`update user_sessions set current_org_id = ${tx.orgId} where id = ${actor.sessionId} and user_id = ${actor.userId}`
         await this.record(tx, actor, 'invitation.accepted', { type: 'invitation', id: invitation.id }, { role: inv.role })
-        if (onAccepted) await onAccepted(tx, { userId: actor.userId, role: inv.role })
+        const start = inv.start_kind && inv.start_id ? { kind: inv.start_kind, id: inv.start_id } : null
+        if (onAccepted) await onAccepted(tx, { userId: actor.userId, role: inv.role, start })
         return { orgId: tx.orgId, role: inv.role }
       },
       { userId: actor.userId, name: 'invitations.accept' },

@@ -3,8 +3,8 @@
  * copy, which they accept in a second browser and then show in the owner's table after its next refresh (no
  * reload); role changes, removals, resends (the old link stops working) and revokes take effect on the server and in
  * the tables; an admin sees no controls on the owner's row and no Owner option; editors and viewers read only; the
- * last owner cannot demote themselves or leave; `#invite` opens the dialog; bad input and conflicts are worded and a
- * double press sends one invitation; the 21st invitation of one person in an hour shows the wait (a 429 answered by
+ * last owner cannot demote themselves or leave; `#invite` opens "Invite people"; several people at once, each with what
+ * they see first, which leads their first page; bad input and conflicts are worded and a double press sends one invitation; the 21st invitation of one person in an hour shows the wait (a 429 answered by
  * the test: the local stack multiplies rate limits by 100). axe on the page
  * and its dialogs at 1280 and 390 px.
  */
@@ -24,7 +24,10 @@ const tokenOf = (acceptUrl: string) => new URL(acceptUrl).hash.match(/token=([A-
 const membersTable = (page: Page) => page.locator('[data-settings-table="members"]')
 const invitationsTable = (page: Page) => page.locator('[data-settings-table="invitations"]')
 const memberRow = (page: Page, userId: string) => membersTable(page).locator(`tr[data-row-key="${userId}"]`)
-const inviteDialog = (page: Page) => page.locator('[data-settings-dialog="invite"]')
+const invitePage = (page: Page) => page.locator('[data-invite-people]')
+const addresses = (page: Page) => invitePage(page).getByLabel(en('web.settings.invite.addresses'), { exact: true })
+const send = (page: Page) => page.locator('[data-invite-send]')
+const roleCard = (page: Page, role: 'admin' | 'editor' | 'viewer') => page.locator(`[data-invite-role="${role}"]`)
 
 /** Counts `POST …/invitations` of the page. */
 function countInvites(page: Page, org: { id: string }): { readonly count: number } {
@@ -37,8 +40,8 @@ function countInvites(page: Page, org: { id: string }): { readonly count: number
 
 async function openInvite(page: Page) {
   await page.getByRole('button', { name: en('web.settings.members.invite'), exact: true }).click()
-  await expect(inviteDialog(page)).toBeVisible()
-  return inviteDialog(page)
+  await expect(page.getByRole('heading', { name: en('web.settings.invite.title'), level: 1 })).toBeVisible()
+  await expect(addresses(page)).toBeFocused()
 }
 
 async function serverRoles(page: Page, org: TestOrg): Promise<Record<string, string>> {
@@ -51,13 +54,14 @@ test('invite a new person as editor: a copyable link; they accept in a second br
   if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.goto(membersPath(org))
   await expect(memberRow(page, org.owner.userId)).toContainText('Olivia Owner')
-  const dialog = await openInvite(page)
-  await dialog.getByLabel(en('web.settings.members.email')).fill(email)
-  await dialog.getByLabel(en('web.settings.members.role')).selectOption('editor')
-  await expect(dialog.getByLabel(en('web.settings.members.role'))).toHaveAccessibleDescription(en('web.settings.members.roleHelp.editor'))
-  await dialog.getByRole('button', { name: en('web.settings.members.sendInvite') }).click()
-  await expect(dialog).toContainText(en('web.settings.members.invited', { email }))
-  const link = dialog.locator('[data-invitation-link]')
+  await openInvite(page)
+  await addresses(page).fill(email)
+  await expect(roleCard(page, 'editor').getByRole('radio')).toBeChecked()
+  await send(page).click()
+  const dialog = page.locator(`[data-invited="${email}"]`)
+  await expect(page.locator('[data-invite-sent="1"]')).toBeVisible()
+  await expect(dialog).toHaveAttribute('data-emailed', 'true')
+  const link = dialog.getByLabel(en('web.settings.invite.done.linkFor', { email }))
   const acceptUrl = await link.inputValue()
   expect(new URL(acceptUrl).pathname).toBe('/invite')
   expect(tokenOf(acceptUrl)).toHaveLength(43)
@@ -70,8 +74,9 @@ test('invite a new person as editor: a copyable link; they accept in a second br
     await expect(dialog.getByRole('status')).toHaveText(new RegExp(`${en('cloud.common.copied')}|${en('web.settings.members.copyFailed').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))
   }
   await expectNoSeriousViolations(page)
-  await dialog.getByRole('button', { name: en('web.settings.members.done') }).click()
-  await expect(dialog).toHaveCount(0)
+  await page.getByRole('button', { name: en('web.settings.members.done') }).click()
+  await expect(invitePage(page)).toHaveCount(0)
+  await expect(page).toHaveURL(`${stack.web}${membersPath(org)}`)
   await expect(invitationsTable(page)).toContainText(email)
 
   // The invited person, in a browser of their own: WEB-03's flow
@@ -212,21 +217,98 @@ test('the last owner cannot demote themselves or leave: last_owner, nothing chan
   expect((await serverRoles(page, org))[org.owner.userId]).toBe('owner')
 })
 
-test('#invite opens the Invite dialog (and tells an editor to ask an owner or admin)', async ({ page, org, addMember, signInAs }) => {
+test('#invite opens Invite people, the way back leads to the members, and an editor is told to ask an owner or admin', async ({ page, org, addMember, signInAs }) => {
   await page.goto(`${membersPath(org)}#invite`)
-  await expect(inviteDialog(page)).toBeVisible()
-  await expect(inviteDialog(page).getByLabel(en('web.settings.members.email'))).toBeFocused()
+  await expect(addresses(page)).toBeFocused()
   await expectNoSeriousViolations(page)
-  await page.keyboard.press('Escape')
-  await expect(inviteDialog(page)).toHaveCount(0)
-  // Closing drops the fragment, so Back or a reload does not open it again
+  await page.locator('[data-invite-back]').click()
+  await expect(invitePage(page)).toHaveCount(0)
+  // Going back drops the fragment, so a reload does not open it again
   await expect(page).toHaveURL(`${stack.web}${membersPath(org)}`)
+  await openInvite(page)
+  await page.goBack()
+  await expect(invitePage(page)).toHaveCount(0)
+  await expect(memberRow(page, org.owner.userId)).toBeVisible()
 
   await addMember(org, 'editor@acme.test', 'editor')
   await signInAs(page, 'editor@acme.test', membersPath(org))
   await page.goto(`${membersPath(org)}#invite`)
   await expect(page.getByRole('status').filter({ hasText: en('web.settings.members.inviteNotAllowed') })).toBeVisible()
-  await expect(inviteDialog(page)).toHaveCount(0)
+  await expect(invitePage(page)).toHaveCount(0)
+})
+
+test('several people at once see a spec first: their page leads to it, they may write in its project, and no two get the same link', async ({ page, browser, org, addMember, signInNew, consoleGuard }) => {
+  consoleGuard.allow(/status of 409/)
+  const client = platformClient(page.request)
+  const project = await client.call('specs.projects.create', { params: { orgId: org.id }, body: { name: 'Shop', key: 'SHOP', visibility: 'private' } })
+  const spec = await client.call('specs.specs.create', { params: { orgId: org.id, projectId: project.id }, body: { name: 'Checkout revamp', type: 'feature' } })
+  await addMember(org, 'editor@acme.test', 'editor')
+  const [priya, lena] = [`priya.shah-${randomBytes(3).toString('hex')}@example.test`, newEmail()]
+  await page.goto(`${membersPath(org)}#invite`)
+
+  // a list as a mail program copies it: chips at once, and the picture greets the first by name
+  const preview = page.locator('[data-invite-preview]')
+  await expect(preview).toContainText(en('web.settings.invite.preview.titleAll'))
+  await addresses(page).fill(`Priya Shah <${priya}>; editor@acme.test; ${lena};`)
+  await expect(page.locator('[data-invite-address]')).toHaveCount(3)
+  await expect(addresses(page)).toHaveValue('')
+  await expect(preview.getByRole('heading', { level: 2 }).first()).toHaveText(en('web.settings.invite.preview.title', { name: 'Priya' }))
+  await expect(send(page)).toHaveText(en('web.settings.invite.send_other', { count: 3 }))
+
+  // the project is private: nothing is offered by itself, and the form says what comes with the spec
+  const first = page.getByLabel(en('web.settings.invite.start.title'))
+  await expect(first).toHaveValue('')
+  await first.selectOption({ label: en('web.settings.invite.start.option', { name: 'Checkout revamp', place: 'Shop' }) })
+  await expect(first).toHaveAccessibleDescription(en('web.settings.invite.start.writes', { place: 'Shop' }))
+  await expect(preview).toContainText(en('web.home.welcome.spec.writes'))
+  await roleCard(page, 'viewer').click()
+  await expect(first).toHaveAccessibleDescription(en('web.settings.invite.start.reads', { place: 'Shop' }))
+  await expect(preview).toContainText(en('web.home.welcome.spec.reads'))
+  await roleCard(page, 'editor').click()
+  await expectNoSeriousViolations(page)
+
+  // two go out; who is a member already stays, with the reason
+  await send(page).click()
+  await expect(page.locator('[data-invite-sent="2"]')).toBeVisible()
+  await expect(page.locator('[data-invite-address]')).toHaveCount(1)
+  await expect(page.locator('[data-invite-refused]')).toHaveText(en('web.settings.invite.refused', { email: 'editor@acme.test', reason: en('web.settings.members.alreadyMember') }))
+  await expectNoSeriousViolations(page)
+  const links = await page.locator('[data-invitation-link]').evaluateAll(fields => fields.map(field => (field as HTMLInputElement).value))
+  expect(new Set(links.map(tokenOf)).size).toBe(2)
+
+  // Priya: the first page names who invited her and leads to the spec, where she can write
+  const theirs = await browser.newContext()
+  const guest = await theirs.newPage()
+  const them = await signInNew(guest, priya, '/welcome')
+  await guest.goto(links[0]!)
+  await guest.getByRole('button', { name: en('web.invite.accept') }).click()
+  await expect(guest).toHaveURL(url => url.pathname === `/o/${org.slug}/home`)
+  await expect(guest.locator('[data-home-line]')).toHaveText(en('web.home.welcome.invitedBy', { name: 'Olivia Owner', org: org.name }))
+  const card = guest.locator('[data-welcome="spec"]')
+  await expect(card.getByRole('heading')).toHaveText('Checkout revamp')
+  await expectNoSeriousViolations(guest)
+  await card.getByRole('link', { name: en('web.home.welcome.spec.open') }).click()
+  await expect(guest).toHaveURL(url => url.pathname.startsWith(`/o/${org.slug}/specs/SHOP/s/${spec.slug}`))
+  await expect(guest.getByRole('heading', { name: 'Checkout revamp' }).first()).toBeVisible()
+  const { items } = await client.call('specs.members.list', { params: { orgId: org.id, projectId: project.id } })
+  expect(items.find(({ userId }) => userId === them.id)?.role).toBe('editor')
+  await theirs.close()
+})
+
+test('links instead of emails: one for each address, and the server sends nothing', async ({ page, org }) => {
+  await page.goto(`${membersPath(org)}#invite`)
+  const bodies: unknown[] = []
+  page.on('request', (request) => { if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/invitations')) bodies.push(request.postDataJSON()) })
+  const [one, two] = [newEmail(), newEmail()]
+  await addresses(page).fill(`${one}, ${two},`)
+  await expect(page.locator('[data-invite-address]')).toHaveCount(2)
+  await page.locator('[data-invite-links]').click()
+  await expect(page.locator('[data-invite-sent="2"]')).toContainText(en('web.settings.invite.done.lineLinks'))
+  await expect(page.locator('[data-invited][data-emailed="false"]')).toHaveCount(2)
+  expect(bodies).toEqual([{ email: one, role: 'editor', sendEmail: false }, { email: two, role: 'editor', sendEmail: false }])
+  await page.locator('[data-invite-more]').click()
+  await expect(addresses(page)).toBeFocused()
+  await expect(page.locator('[data-invite-address]')).toHaveCount(0)
 })
 
 test('Invite: not-an-email sends nothing, a member is "already a member", the same email replaces its invitation, a double press sends one', async ({ page, org, addMember, consoleGuard }) => {
@@ -234,42 +316,43 @@ test('Invite: not-an-email sends nothing, a member is "already a member", the sa
   await addMember(org, 'editor@acme.test', 'editor')
   await page.goto(membersPath(org))
   const invites = countInvites(page, org)
-  const dialog = await openInvite(page)
-  const email = dialog.getByLabel(en('web.settings.members.email'))
-  const send = dialog.getByRole('button', { name: en('web.settings.members.sendInvite') })
+  await openInvite(page)
+  const email = addresses(page)
+  const refused = page.locator('[data-invite-refused]')
 
-  await send.click()
-  await expect(email).toHaveAccessibleDescription(en('web.settings.members.emailRequired'))
+  await send(page).click()
+  await expect(email).toHaveAccessibleDescription(new RegExp(en('web.settings.members.emailRequired')))
   await expect(email).toBeFocused()
   await email.fill('not-an-email')
-  await send.click()
+  await send(page).click()
   await expect(email).toHaveAttribute('aria-invalid', 'true')
-  await expect(email).toHaveAccessibleDescription(en('web.settings.members.emailInvalid'))
+  await expect(email).toHaveAccessibleDescription(new RegExp(en('web.settings.invite.notAnAddress')))
   expect(invites.count, 'no request for a bad email').toBe(0)
 
-  await email.fill('editor@acme.test')
-  await send.click()
-  await expect(email).toHaveAccessibleDescription(en('web.settings.members.alreadyMember'))
-  expect(invites.count).toBe(1)
-
-  // Case and spaces do not make another person (PLT-04 compares emails without case)
+  // Case and spaces do not make another person (PLT-04 compares emails without case); Enter only makes a chip
   await email.fill('  Editor@ACME.test ')
-  await send.click()
-  await expect(email).toHaveAccessibleDescription(en('web.settings.members.alreadyMember'))
-  expect(invites.count).toBe(2)
+  await expect(page.locator('[data-invite-address="Editor@ACME.test"]')).toBeVisible()
+  await page.keyboard.press('Enter')
+  expect(invites.count, 'Enter sends nothing').toBe(0)
+  await send(page).click()
+  await expect(refused).toContainText(en('web.settings.members.alreadyMember'))
+  expect(invites.count).toBe(1)
+  await page.getByRole('button', { name: en('web.settings.invite.remove', { email: 'Editor@ACME.test' }) }).click()
+  await expect(refused).toHaveCount(0)
+  await expect(email).toBeFocused()
 
   // The same address twice: the second replaces the first, one pending row
   const someone = newEmail()
   await email.fill(someone)
-  await send.dblclick()
-  await expect(dialog).toContainText(en('web.settings.members.invited', { email: someone }))
-  expect(invites.count, 'a double press sends one').toBe(3)
-  await dialog.getByRole('button', { name: en('web.settings.members.inviteAnother') }).click()
-  await dialog.getByLabel(en('web.settings.members.email')).fill(someone.toUpperCase())
-  await dialog.getByLabel(en('web.settings.members.role')).selectOption('viewer')
-  await dialog.getByRole('button', { name: en('web.settings.members.sendInvite') }).click()
-  await expect(dialog).toContainText(en('web.settings.members.invited', { email: someone.toUpperCase() }))
-  await dialog.getByRole('button', { name: en('web.settings.members.done') }).click()
+  await send(page).dblclick()
+  await expect(page.locator(`[data-invited="${someone}"]`)).toBeVisible()
+  expect(invites.count, 'a double press sends one').toBe(2)
+  await page.locator('[data-invite-more]').click()
+  await email.fill(someone.toUpperCase())
+  await roleCard(page, 'viewer').click()
+  await send(page).click()
+  await expect(page.locator(`[data-invited="${someone.toUpperCase()}"]`)).toBeVisible()
+  await page.getByRole('button', { name: en('web.settings.members.done') }).click()
   const rows = invitationsTable(page).locator('tr[data-row-key]')
   await expect(rows).toHaveCount(1)
   await expect(rows.first()).toContainText(someone.toUpperCase())
@@ -287,14 +370,15 @@ test('the 21st invitation of one person within an hour: the 429\'s wait shows an
   await page.route(`**/api/v1/orgs/${org.id}/invitations`, route => (route.request().method() === 'POST'
     ? route.fulfill({ status: 429, headers: { 'retry-after': '50', 'content-type': 'application/json' }, body: JSON.stringify({ error: { code: 'rate_limited', message: 'Too many requests.', requestId: 'req_e2e_429', details: { retryAfterSeconds: 50 } } }) })
     : route.fallback()))
-  const dialog = await openInvite(page)
-  await dialog.getByLabel(en('web.settings.members.email')).fill(newEmail())
-  const send = dialog.getByRole('button', { name: en('web.settings.members.sendInvite') })
-  await send.click()
-  await expect(dialog.getByRole('alert')).toHaveText(en('web.common.rateLimited', { seconds: 50 }))
-  await expect(send).toBeDisabled()
-  await expect(dialog.getByRole('alert')).toHaveText(/Try again in 4\d seconds\./, { timeout: 5_000 })
-  await send.click({ force: true })
+  await openInvite(page)
+  await addresses(page).fill(`${newEmail()}, ${newEmail()},`)
+  await send(page).click()
+  const wait = invitePage(page).getByRole('alert')
+  await expect(wait).toHaveText(en('web.common.rateLimited', { seconds: 50 }))
+  await expect(page.locator('[data-invite-address]'), 'both stay in the field').toHaveCount(2)
+  await expect(send(page)).toBeDisabled()
+  await expect(wait).toHaveText(/Try again in 4\d seconds\./, { timeout: 5_000 })
+  await send(page).click({ force: true })
   expect(invites.count, 'nothing more is sent while it waits').toBe(1)
   await expectNoSeriousViolations(page)
 })
@@ -302,7 +386,7 @@ test('the 21st invitation of one person within an hour: the 429\'s wait shows an
 test.describe('at 390 px', () => {
   test.use({ viewport: { width: 390, height: 844 } })
 
-  test('the Members page, its Invite dialog and a confirmation pass axe; wide-only columns fold into the name', async ({ page, org, addMember }) => {
+  test('the Members page, Invite people and a confirmation pass axe; wide-only columns fold into the name', async ({ page, org, addMember }) => {
     const editorId = await addMember(org, 'editor@acme.test', 'editor')
     await platformClient(page.request).call('orgs.invitations.create', { params: { orgId: org.id }, body: { email: newEmail(), role: 'viewer' } })
     await page.goto(membersPath(org))
@@ -319,7 +403,8 @@ test.describe('at 390 px', () => {
     }
     await openInvite(page)
     await expectNoSeriousViolations(page)
-    await page.keyboard.press('Escape')
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nothing wider than the phone').toBeLessThanOrEqual(390)
+    await page.locator('[data-invite-back]').click()
     await memberRow(page, editorId).getByRole('button', { name: en('web.settings.members.removeOf', { name: 'Eddie Editor' }) }).click()
     await expect(page.locator('[data-settings-dialog="remove-member"]')).toBeVisible()
     await expectNoSeriousViolations(page)
@@ -418,11 +503,11 @@ test('a long list pages with Load more, names that look like markup stay text, a
 test('dialogs keep the focus and give it back; an empty invitation list says so', async ({ page, org }) => {
   await page.goto(membersPath(org))
   await expect(page.getByText(en('web.settings.invitations.empty'))).toBeVisible()
-  const invite = page.getByRole('button', { name: en('web.settings.members.invite'), exact: true })
-  await invite.focus()
+  const own = memberRow(page, org.owner.userId).getByRole('button', { name: en('web.settings.members.leave') })
+  await own.focus()
   await page.keyboard.press('Enter')
-  const dialog = inviteDialog(page)
-  await expect(dialog.getByLabel(en('web.settings.members.email'))).toBeFocused()
+  const dialog = page.locator('[data-settings-dialog="leave"]')
+  await expect(dialog).toBeVisible()
   // Tab never reaches the page behind the modal dialog (it is inert): the focus is in the dialog, or has left the
   // document for the browser's own controls after the last button
   for (let i = 0; i < 8; i++) {
@@ -431,7 +516,7 @@ test('dialogs keep the focus and give it back; an empty invitation list says so'
   }
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await expect(invite).toBeFocused()
+  await expect(own).toBeFocused()
 })
 
 test('an admin who makes themselves an editor loses the controls at once', async ({ page, org, addMember, signInAs }) => {

@@ -5,10 +5,10 @@
  * worded by its code.
  */
 import { describe, expect, test } from 'bun:test'
-import { INVITABLE_ROLES, ORG_ROLES, PlatformApiError, type InvitationSummary, type OrgRole } from '@nexgile/platform-client'
+import { ORG_ROLES, PlatformApiError, type InvitationSummary, type OrgRole } from '@nexgile/platform-client'
 import { createWebPlatformClient } from '../../shell/platform'
 import { errorAnswer, fakeFetch, IDS, type Answer, type RecordedRequest } from '../../shell/__tests__/fake-fetch'
-import { canInvite, checkInviteEmail, inviteRoles, InviteForm, inviterName, lastDayFault, matchingMembers, mayEndMembership, mayPassOnThings, memberRowControls, membershipDays, membersProblem, removeProblem, sortInvitations } from '../pages/members-model'
+import { canInvite, checkInviteEmail, InviteForm, inviterName, lastDayFault, matchingMembers, mayEndMembership, mayPassOnThings, memberRowControls, membershipDays, membersProblem, removeProblem, sortInvitations } from '../pages/members-model'
 import { allMembers } from '../all-members'
 import { settingsProblem } from '../settings-errors'
 
@@ -64,10 +64,8 @@ describe('row controls per role', () => {
     expect(removeProblem(apiError(409, 'conflict', { reason: 'last_owner' })).key).toBe('web.settings.members.lastOwner')
   })
 
-  test('only owners and admins invite; Invite never offers Owner', () => {
+  test('only owners and admins invite', () => {
     expect(ORG_ROLES.filter(canInvite)).toEqual(['owner', 'admin'])
-    expect(inviteRoles()).toEqual(INVITABLE_ROLES)
-    expect(inviteRoles()).not.toContain('owner' as never)
   })
 })
 
@@ -216,6 +214,17 @@ describe('InviteForm', () => {
     expect(await invite()).toMatchObject({ kind: 'invited', acceptUrl: ACCEPT_URL, emailed: false })
     expect(await invite()).toMatchObject({ kind: 'invited', emailed: true })
     expect(await invite()).toMatchObject({ kind: 'invited', emailed: true }) // an older server does not say
+  })
+
+  test('what they see first and no email go along; a spec that is gone belongs under its own field', async () => {
+    let gone = false
+    const { client, requests } = inviteClient(() => (gone ? errorAnswer(400, 'validation_failed', [{ path: 'body.start.id', message: 'is not there any more' }]) : { status: 201, body: { invitation: invitation(), acceptUrl: ACCEPT_URL, emailed: false } }))
+    const form = new InviteForm({ client, orgId: IDS.acme })
+    const start = { kind: 'spec', id: '00000000-0000-4000-8000-0000000001b1' } as const
+    expect(await form.submit({ email: 'a@example.test', role: 'viewer', start, sendEmail: false })).toMatchObject({ kind: 'invited', emailed: false })
+    expect(requests[0]!.body).toEqual({ email: 'a@example.test', role: 'viewer', start, sendEmail: false })
+    gone = true
+    expect(await form.submit({ email: 'a@example.test', role: 'viewer', start })).toEqual({ kind: 'failed', problem: { key: 'web.settings.invite.startGone', field: 'start' } })
   })
 
   test('the email is sent trimmed', async () => {

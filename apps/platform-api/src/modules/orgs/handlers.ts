@@ -26,6 +26,7 @@
  * DELETE /api/v1/orgs/:orgId/members/:userId                orgs.members.remove       member.remove (member.leave for yourself)
  * POST   /api/v1/orgs/:orgId/invitations                    orgs.invitations.create   member.invite
  * GET    /api/v1/orgs/:orgId/invitations                    orgs.invitations.list     member.invite
+ * GET    /api/v1/orgs/:orgId/invitations/starts             orgs.invitations.starts   member.invite
  * DELETE /api/v1/orgs/:orgId/invitations/:invitationId      orgs.invitations.revoke   member.invite
  * POST   /api/v1/orgs/:orgId/invitations/:invitationId/resend  orgs.invitations.resend  member.invite
  * POST   /api/v1/invitations/lookup                         invitations.lookup        session
@@ -50,6 +51,8 @@ import { cut } from '../identity/store.ts'
 import { requireRecentAuth } from '../identity/recent-auth.ts'
 import { sessionOf } from '../identity/sessions.ts'
 import { acceptUrl, invitationTokenHash } from './invitation-token.ts'
+import { checkInvitationStart, invitationStarts, letIntoStart } from './invitation-start.ts'
+import { actorOf as specsActorOf, specsContext } from '../../specs/http.ts'
 import { invitationEmailGoesOut } from '../../notifications/email/invitation-limit.ts'
 import { notifyInvitation, notifyMemberJoined, notifyOrgDeletionScheduled } from '../../notifications/producers.ts'
 import { createOrgDeletionRequest } from '../../privacy/requests.ts'
@@ -153,6 +156,7 @@ export function orgHandlers(
   'orgs.members.remove': HandlerDef<Routes['orgs.members.remove']>
   'orgs.invitations.create': HandlerDef<Routes['orgs.invitations.create']>
   'orgs.invitations.list': HandlerDef<Routes['orgs.invitations.list']>
+  'orgs.invitations.starts': HandlerDef<Routes['orgs.invitations.starts']>
   'orgs.invitations.revoke': HandlerDef<Routes['orgs.invitations.revoke']>
   'orgs.invitations.resend': HandlerDef<Routes['orgs.invitations.resend']>
   'invitations.lookup': HandlerDef<Routes['invitations.lookup']>
@@ -477,9 +481,27 @@ export function orgHandlers(
       audit: { none: OWN_AUDIT },
       async handle(ctx, { body }) {
         const { tx, orgId } = orgScope(ctx)
+        if (body.start) {
+          // it gives a role on a project, which the scopes of a token say nothing about
+          if (ctx.principal.kind !== 'user') throw new ApiError('validation_failed', undefined, { details: [{ path: 'body.start', message: 'is chosen by a person in a browser, not with a token' }] })
+          await checkInvitationStart(tx, deps, ctx.principal.userId, body.start)
+        }
         await invitationQuota(orgId)
         ctx.responseHeaders.set('Cache-Control', 'no-store')
-        return withLink(await sendInvitation(tx, await store.createInvitation(tx, actorOf(ctx), { email: body.email, role: body.role })))
+        const made = await store.createInvitation(tx, actorOf(ctx), { email: body.email, role: body.role, ...(body.start ? { start: body.start } : {}) })
+        if (body.sendEmail === false) return { ...(await withLink(made)), emailed: false }
+        return withLink(await sendInvitation(tx, made))
+      },
+    },
+
+    'orgs.invitations.starts': {
+      authz: { action: 'member.invite', orgFrom: 'params.orgId' },
+      rateLimit: READS,
+      audit: null,
+      async handle(ctx) {
+        const { tx, role } = orgScope(ctx)
+        ctx.responseHeaders.set('Cache-Control', 'no-store')
+        return { items: await invitationStarts(tx, deps, { userId: signedInUser(ctx).userId, role }) }
       },
     },
 
@@ -546,9 +568,10 @@ export function orgHandlers(
         const found = await store.findOpenInvitation(tokenHash(body.token))
         if (!found) throw new ApiError('not_found')
         // PLT-12: the organisation's owners and admins hear of the new member, in the transaction that adds them.
-        return store.acceptInvitation({ ...actorOf(ctx), sessionId }, { id: found.id, orgId: found.orgId }, (tx, m) =>
-          notifyMemberJoined(deps.notifier, tx, { userId: m.userId, role: m.role, invitationId: found.id }).then(() => undefined),
-        )
+        return store.acceptInvitation({ ...actorOf(ctx), sessionId }, { id: found.id, orgId: found.orgId }, async (tx, m) => {
+          await letIntoStart(tx, specsContext(deps, ctx), specsActorOf(ctx), m)
+          await notifyMemberJoined(deps.notifier, tx, { userId: m.userId, role: m.role, invitationId: found.id })
+        })
       },
     },
 

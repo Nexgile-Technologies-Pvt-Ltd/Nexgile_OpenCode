@@ -131,12 +131,11 @@ test('the events of the Members page are listed; the filters narrow them; a CSV 
   // Through WEB-07's Members page: an invitation and a role change
   await page.goto(`/o/${org.slug}/settings/members`)
   await page.getByRole('button', { name: en('web.settings.members.invite'), exact: true }).click()
-  const invite = page.locator('[data-settings-dialog="invite"]')
-  await invite.getByLabel(en('web.settings.members.email')).fill(invited)
-  await invite.getByLabel(en('web.settings.members.role')).selectOption('viewer')
-  await invite.getByRole('button', { name: en('web.settings.members.sendInvite') }).click()
-  await expect(invite).toContainText(en('web.settings.members.invited', { email: invited }))
-  await page.keyboard.press('Escape')
+  await page.getByLabel(en('web.settings.invite.addresses'), { exact: true }).fill(invited)
+  await page.locator('[data-invite-role="viewer"]').click()
+  await page.locator('[data-invite-send]').click()
+  await expect(page.locator(`[data-invited="${invited}"]`)).toBeVisible()
+  await page.getByRole('button', { name: en('web.settings.members.done') }).click()
   await page.locator(`[data-settings-table="members"] tr[data-row-key="${editorId}"]`).getByRole('combobox', { name: en('web.settings.members.roleOf', { name: 'Eddie Editor' }) }).selectOption('viewer')
   await expect(page.getByRole('status').filter({ hasText: en('web.settings.members.roleChanged', { name: 'Eddie Editor', role: en('web.orgs.role.viewer') }) })).toBeVisible()
 

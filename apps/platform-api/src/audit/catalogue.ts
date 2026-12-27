@@ -24,6 +24,7 @@ import { KNOWLEDGE_FILE_CONTENT_TYPES } from '@nexgile/platform-client/schemas/s
 import { KNOWLEDGE_CONTENT_TYPES } from '../knowledge/limits.ts'
 import {
   CodePageSchema,
+  INVITATION_START_KINDS,
   ACCEPTED_DOCUMENTS,
   AGENT_CHAT_DOCUMENT_TYPES,
   AGENT_CHAT_PROPOSAL_KINDS,
@@ -801,8 +802,10 @@ export const AUDIT_ACTIONS = {
       email_sha256: z.string().max(64).regex(/^[0-9a-f]{64}$/),
       role: InvitableRole,
       replaced_invitation_id: Uuid.optional(),
+      start: z.enum(INVITATION_START_KINDS).optional(),
+      start_id: Uuid.optional(),
     }),
-    description: 'Someone was invited (the address is stored only as its SHA-256).',
+    description: 'Someone was invited (the address is stored only as its SHA-256). `start`: the spec or agent they see first; with a spec they get a role on its project when they join.',
     sample: { email_sha256: 'a'.repeat(64), role: 'editor' },
   },
   'invitation.revoked': {

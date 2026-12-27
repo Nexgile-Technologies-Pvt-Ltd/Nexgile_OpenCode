@@ -281,7 +281,6 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.members.description': 'team',
   'web.settings.members.lastOwner': 'team',
   'web.settings.members.removeDescription': 'team',
-  'web.settings.members.roleHelp.admin': 'team',
   'web.settings.members.seatsFull': 'team',
   'web.settings.members.seatsFullNoMax': 'team',
   'web.settings.workspaces.orgViewerOnly': 'team',
@@ -413,8 +412,9 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.settings.general.transferred': 'team',
   'web.settings.invitations.caption': 'team',
   'web.settings.members.caption': 'team',
+  'web.home.welcome.invited': 'team',
+  'web.home.welcome.invitedBy': 'team',
   'web.settings.members.inviteNotAllowed': 'team',
-  'web.settings.members.inviteTitle': 'team',
   'web.settings.network.readOnly': 'team',
   'web.settings.workspaces.transferNoOne': 'team',
   // SGN-2: a personal space has no guests; the emails to one name the organisation that shares, never the reader's space

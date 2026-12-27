@@ -3,11 +3,13 @@
  * something, and what is going on. Everybody has one page, and its order follows what there is: things that wait come before
  * the box; somebody's first day shows what the products are for; whoever may set the organisation up sees what is left.
  *
+ * Somebody who was invited finds what the invitation named at the top in their first week (`WelcomeCard.tsx`).
+ *
  * The order does not change below a person's hands: while there is something in the box, the parts stay where they are.
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
-import { roleAllows, type OrgHome, type OrgSetup } from '@nexgile/platform-client'
+import { roleAllows, type OrgHome, type OrgRole, type OrgSetup } from '@nexgile/platform-client'
 import { canCreateWorkspace, canInstallApp } from '../cloud/agents/agents-model'
 import type { ChatRepository } from '../cloud/agents/repository-search'
 import { useChatFiles } from '../cloud/agents/use-chat-files'
@@ -31,6 +33,7 @@ import { SetupList } from './SetupList'
 import { StartBox } from './StartBox'
 import { isAboutCode, suggestProduct } from './suggest-product'
 import { WaitingCards } from './WaitingCards'
+import { invitedLine, WelcomeCard, welcomePath } from './WelcomeCard'
 import { AgentsAtWork, Facts, Recent, Today } from './WorkParts'
 import './home.css'
 
@@ -48,7 +51,7 @@ function storeFor(key: string, make: () => HomeStore): HomeStore {
 
 export interface HomeViewProps {
   person: { id: string; displayName: string | null; workArea?: Parameters<typeof productsFor>[0] }
-  org: { orgId: string; slug: string; name: string; personal: boolean; role: Parameters<typeof canCreateWorkspace>[0] }
+  org: { orgId: string; slug: string; name: string; personal: boolean; role: OrgRole }
   products: { specs: boolean; studio: boolean }
   home: OrgHome
   setup: OrgSetup | null
@@ -89,16 +92,22 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
   const greeting = greetingKey(new Date(now).getHours())
   const name = person.displayName?.trim().split(/\s+/)[0] ?? ''
   const list = left > 0 && !hidden
+  const welcome = home.welcome ?? null
+  const start = welcome?.start ?? null
+  // whoever has worked here already knows who invited them, unless there is still something to show
+  const invited = welcome && (start || order.current === 'first') ? t(invitedLine(welcome.invitedBy), { name: welcome.invitedBy, org: org.name }) : null
   return (
     <div className="home" data-home={order.current}>
       <header>
         <h1 ref={heading} tabIndex={-1}>{name ? t(greeting.named, { name }) : t(greeting.plain)}</h1>
         <p data-home-line="">
           {waits ? t('web.home.waiting.count', { count: home.waitingTotal })
+            : invited ? invited
             : !mayStart ? t('web.home.line.look')
               : order.current === 'first' && list && !org.personal ? t('web.home.line.open', { name: org.name }) : t('web.home.line.start')}
         </p>
       </header>
+      {start && <WelcomeCard kind={start.kind} name={start.kind === 'spec' ? start.specName : start.name} mayWrite={start.mayWrite} role={org.role} line={waits && invited ? invited : undefined} href={welcomePath(org.slug, start)} />}
       {waits && <WaitingCards entries={home.waiting} total={home.waitingTotal} orgSlug={org.slug} now={now} />}
       {mayStart && (
         <StartBox

@@ -65,7 +65,7 @@
         white-space: normal;
         padding-inline-end: 2rem;
         padding-block: 0;
-        line-height: 2.125rem;
+        line-height: var(--select-line, 2.125rem);
 
         &::picker-icon {
           position: absolute;

@@ -1608,6 +1608,10 @@ The base tables:
   say that a merge request of GitLab or a pull request of Azure DevOps or Bitbucket made a change (`source`), as it does for GitHub's. Expand only.
 - `0398_pull_request_links_by_host.sql` puts the Git host into the unique index of an item's links to pull requests: a repository that is
   mirrored has one name on two hosts, which count their pull requests separately. Expand only.
+- `0399_setup_handovers.sql` ([setup.md](setup.md)) adds `setup_handovers` and the function `my_setup_handovers()`. Expand only.
+- `0400_invitation_start.sql` ([organisations-and-roles.md](organisations-and-roles.md#what-they-see-first)) adds to `invitations` the
+  spec or the agent of Studio that the invited person sees first (`start_kind`, `start_id`; no foreign key: it is read again
+  whenever it is shown). Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

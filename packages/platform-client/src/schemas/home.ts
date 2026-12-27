@@ -95,7 +95,21 @@ export const OrgHomeToday = z.discriminatedUnion('kind', [
 export const ORG_AI_MODELS = ['own', 'starter', 'none'] as const
 export const OrgAiModel = z.enum(ORG_AI_MODELS)
 
+/**
+ * Who invited the person, in their first week: with what they were invited to see, until they have worked on it; without
+ * it, until they have worked on anything. `mayWrite`: they can change it, not only read it.
+ */
+export const OrgHomeWelcome = z.strictObject({
+  invitedBy: Name.nullable(),
+  start: z.discriminatedUnion('kind', [
+    z.strictObject({ kind: z.literal('spec'), mayWrite: z.boolean(), ...SpecFields }),
+    z.strictObject({ kind: z.literal('agent'), mayWrite: z.boolean(), studioProjectId: Id, name: Name }),
+  ]).nullable(),
+})
+
 export const OrgHomeResponse = z.strictObject({
+  /** Null for whoever was not invited lately. Absent from an older server. */
+  welcome: OrgHomeWelcome.nullable().optional(),
   waiting: z.array(OrgHomeWaiting).max(ORG_HOME_LIMITS.waiting),
   waitingTotal: z.number().int().min(0),
   running: z.array(OrgHomeRun).max(ORG_HOME_LIMITS.running),
@@ -133,6 +147,7 @@ export type OrgHomeWaitingEntry = z.infer<typeof OrgHomeWaiting>
 export type OrgHomeRunEntry = z.infer<typeof OrgHomeRun>
 export type OrgHomeRecentEntry = z.infer<typeof OrgHomeRecent>
 export type OrgHomeTodayEntry = z.infer<typeof OrgHomeToday>
+export type OrgHomeWelcomeEntry = z.infer<typeof OrgHomeWelcome>
 export type OrgSetup = z.infer<typeof OrgSetupResponse>
 
 const OrgParams = z.strictObject({ orgId: Id })

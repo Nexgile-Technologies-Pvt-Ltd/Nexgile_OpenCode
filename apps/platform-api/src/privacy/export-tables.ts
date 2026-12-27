@@ -362,7 +362,7 @@ export const EXPORTED_COLUMNS: Record<ExportKind, Record<string, readonly string
     memberships: ['org_id', 'user_id', 'role', 'created_at', 'invited_by', 'ends_at'],
     users: ['id', 'primary_email', 'display_name'],
     // invitations.json
-    invitations: ['id', 'org_id', 'email', 'role', 'invited_by', 'created_at', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at'],
+    invitations: ['id', 'org_id', 'email', 'role', 'invited_by', 'created_at', 'expires_at', 'accepted_at', 'accepted_by', 'revoked_at', 'start_kind', 'start_id'],
     // workspaces/<id>/workspace.json
     workspaces: ['id', 'org_id', 'name', 'owner_user_id', 'kind', 'spec_project_id', 'resource_class', 'idle_stop_minutes', 'time_zone', 'created_at', 'last_active_at'],
     workspace_access: ['workspace_id', 'org_id', 'user_id', 'role', 'added_by', 'created_at'],

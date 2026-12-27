@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { I18nextProvider } from 'react-i18next'
 import { i18n, setupI18n } from '@nexgile/shared/i18n'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
-import type { OrgHomeWaitingEntry } from '@nexgile/platform-client'
+import type { OrgHome, OrgHomeWaitingEntry } from '@nexgile/platform-client'
 import { errorAnswer, fakeFetch, IDS, meBody } from '../../shell/__tests__/fake-fetch'
 import { createWebPlatformClient } from '../../shell/platform'
 import { matchShellRoute } from '../../shell/router'
@@ -126,6 +126,40 @@ describe('the page', () => {
   test('a name is text, whatever it holds', () => {
     const html = render({ home: home({ recent: [{ ...RECENT[1]!, specName: '<img src=x onerror=alert(1)>' } as never] }) })
     expect(html).not.toContain('<img')
+  })
+})
+
+describe('the first week of somebody who was invited', () => {
+  const spec = { kind: 'spec', mayWrite: true, projectKey: 'CHK', projectName: 'Checkout revamp', specSlug: 'loyalty', specName: 'Loyalty points' } as const
+  const page = (welcome: OrgHome['welcome'], props: Partial<HomeViewProps> = {}, part: Partial<OrgHome> = {}) => render({ org: { ...ORG, role: 'editor' }, home: home({ welcome, ...part }), ...props })
+  const line = (html: string) => /<p data-home-line="">([^<]*)</.exec(html)![1]
+
+  test('who invited them, and the spec at the top with what they may do there', () => {
+    const html = page({ invitedBy: 'Marco Ruiz', start: spec })
+    expect(line(html)).toBe('Marco Ruiz invited you to Acme.')
+    expect(html.indexOf('data-welcome="spec"')).toBeLessThan(html.indexOf('data-home-box'))
+    expect(html).toContain('href="/o/acme/specs/CHK/s/loyalty"')
+    expect(html).toContain(en['web.home.welcome.spec.writes'])
+    expect(html).toContain(`>${en['web.home.welcome.spec.open']}<`)
+  })
+  test('a viewer reads, an administrator approves; an agent of Studio has its own words', () => {
+    const viewer = page({ invitedBy: null, start: { ...spec, mayWrite: false } }, { org: { ...ORG, role: 'viewer' } })
+    expect([line(viewer), viewer.includes(en['web.home.welcome.spec.reads']), viewer.includes(`>${en['web.home.welcome.spec.read']}<`)]).toEqual(['You were invited to Acme.', true, true])
+    expect(page({ invitedBy: 'Marco Ruiz', start: spec }, { org: { ...ORG, role: 'admin' } })).toContain(en['web.home.welcome.spec.runs'])
+    const agent = page({ invitedBy: 'Marco Ruiz', start: { kind: 'agent', studioProjectId: id(5), name: 'Refund a customer', mayWrite: true } })
+    expect(agent).toContain(`href="/o/acme/studio/projects/${id(5)}"`)
+    expect(agent).toContain(en['web.home.welcome.agent.writes'])
+  })
+  test('without anything to show: the line alone, and only until there is work', () => {
+    const invited = { invitedBy: 'Marco Ruiz', start: null }
+    expect([line(page(invited)), page(invited).includes('data-welcome=')]).toEqual(['Marco Ruiz invited you to Acme.', false])
+    expect(line(page(invited, {}, { recent: RECENT }))).toBe(en['web.home.line.start'])
+    for (const none of [null, undefined]) expect(line(page(none))).toBe(en['web.home.line.start'])
+  })
+  test('what waits is counted in the line, and the card says who invited them', () => {
+    const html = page({ invitedBy: 'Marco Ruiz', start: spec }, {}, { waiting: [WAITING.approval], waitingTotal: 1 })
+    expect(line(html)).toBe('One thing waits for you')
+    expect(html).toContain('<p>Marco Ruiz invited you to Acme.</p>')
   })
 })
 

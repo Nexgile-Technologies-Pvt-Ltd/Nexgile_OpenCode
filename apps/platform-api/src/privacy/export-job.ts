@@ -222,8 +222,10 @@ async function invitationsPart(ctx: ExportPartContext): Promise<void> {
       accepted_at: Date | null
       accepted_by: string | null
       revoked_at: Date | null
+      start_kind: string | null
+      start_id: string | null
     }>`
-      select id, email, role, invited_by, created_at, expires_at, accepted_at, accepted_by, revoked_at
+      select id, email, role, invited_by, created_at, expires_at, accepted_at, accepted_by, revoked_at, start_kind, start_id
       from invitations where org_id = ${tx.orgId}
       order by created_at, id`,
     { name: 'privacy.export_invitations' },
@@ -240,6 +242,7 @@ async function invitationsPart(ctx: ExportPartContext): Promise<void> {
       acceptedAt: iso(r.accepted_at),
       acceptedBy: r.accepted_by,
       revokedAt: iso(r.revoked_at),
+      start: r.start_kind && { kind: r.start_kind, id: r.start_id },
     })),
   )
   ctx.count('invitations', rows.length)
