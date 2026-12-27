@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import en from '@nexgile/shared/i18n/locales/en.json' with { type: 'json' }
 import { ORG_ROLES, PERSONAL_SPACE_BLOCKED_ACTIONS, ROLE_ACTIONS, type OrgRole } from '@nexgile/platform-client'
-import { DEFAULT_PAGE_ORDER, KNOWN_PAGE_ORDER, notAllowedKey, OrgSettingsRegistry, pageAllowed, pageOrder, PENDING_PAGES, roleRank, settingsPath, type OrgSettingsPageDef } from '../registry'
+import { DEFAULT_PAGE_ORDER, KNOWN_PAGE_ORDER, notAllowedKey, OrgSettingsRegistry, pageAllowed, pageOrder, PENDING_PAGES, roleRank, SETTINGS_GROUPS, settingsGroups, settingsPath, type OrgSettingsPageDef } from '../registry'
 import { orgSettingsRegistry } from '../pages'
 
 const load = async () => ({ default: () => null })
@@ -92,14 +92,26 @@ describe('registering', () => {
 
 describe("the web app's pages (pages/index.ts)", () => {
   test('owners see every page, admins all but Billing and Single sign-on, editors and viewers the read-only ones with AI, Usage, Activity, Knowledge and Automations (WEB-16, WEB-17, WEB-18, PLT-18, OPS-07, SAG-02, SAG-04, SRC-2)', () => {
-    const owner = ['setup', 'general', 'data', 'members', 'guests', 'workspaces', 'git', 'secrets', 'ai', 'network', 'sso', 'api-tokens', 'usage', 'billing', 'audit', 'activity', 'knowledge', 'connections', 'unread-files', 'automations']
+    const owner = ['setup', 'general', 'data', 'members', 'guests', 'sso', 'workspaces', 'git', 'ai', 'automations', 'knowledge', 'connections', 'unread-files', 'secrets', 'network', 'api-tokens', 'audit', 'usage', 'billing', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages('owner'))).toEqual(owner)
     expect(ids(orgSettingsRegistry.allowedPages('admin'))).toEqual(owner.filter(id => id !== 'billing' && id !== 'sso'))
-    const readOnly = ['general', 'members', 'workspaces', 'git', 'ai', 'usage', 'activity', 'knowledge', 'automations']
+    const readOnly = ['general', 'members', 'workspaces', 'git', 'ai', 'automations', 'knowledge', 'usage', 'activity']
     expect(ids(orgSettingsRegistry.allowedPages('editor'))).toEqual(readOnly)
     expect(ids(orgSettingsRegistry.allowedPages('viewer'))).toEqual(readOnly)
     // ADR 0014: the owner of a personal space sees an owner's pages without Members, Guests (SGN-2.2) and Single sign-on
     expect(ids(orgSettingsRegistry.allowedPages('owner', true))).toEqual(owner.filter(id => !['members', 'guests', 'sso'].includes(id)))
+  })
+
+  test('each page names its group, and nobody sees a group without a page', () => {
+    for (const def of orgSettingsRegistry.all()) expect([def.id, def.group !== undefined]).toEqual([def.id, true])
+    const groups = (role: OrgRole, personal = false) => settingsGroups(orgSettingsRegistry.allowedPages(role, personal))
+    expect(groups('owner').map(group => group.id)).toEqual(Object.keys(SETTINGS_GROUPS) as (keyof typeof SETTINGS_GROUPS)[])
+    expect(groups('viewer').map(group => group.id)).toEqual(['organisation', 'people', 'agents', 'documents', 'usage'])
+    // nobody else is in a personal space
+    expect(groups('owner', true).map(group => group.id)).not.toContain('people')
+    // the picker of a phone has the same pages in the same order
+    expect(groups('owner').flatMap(group => ids(group.pages))).toEqual(ids(orgSettingsRegistry.allowedPages('owner')))
+    for (const group of groups('owner')) expect((en as Record<string, string>)[group.titleKey], group.id).toBeTruthy()
   })
 
   test('a page only owners may open sends nobody to an admin, who cannot open it either', () => {

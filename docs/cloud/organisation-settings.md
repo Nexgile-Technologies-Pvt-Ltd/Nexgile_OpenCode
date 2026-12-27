@@ -9,7 +9,18 @@ PLT-04 ([organisations-and-roles.md](organisations-and-roles.md)), PLT-05 ([gith
 ([api-tokens.md](api-tokens.md)) and PLT-16 ([billing.md](billing.md)).
 
 Open **Settings** from the organisation menu at the top of any page, or go to `/o/<organisation>/settings/general`. On
-a wide screen the pages are listed on the left; on a phone, pick one from the list at the top.
+a wide screen the pages are listed on the left; on a phone, pick one from the list at the top. They stand in six groups:
+
+| Group | Pages |
+|---|---|
+| Organisation | Setup, General, Data |
+| People | Members, Guests, Single sign-on |
+| Code and agents | Workspaces, Git, AI, Automations |
+| Documents | Knowledge, Connections, Files nobody can read |
+| Security | Secrets, Network access, API tokens, Audit log |
+| Usage | Usage and plan, Billing, Activity |
+
+A group without a page that your role can see is not shown.
 
 ## What each role sees
 
@@ -20,21 +31,21 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 | Data | export, download your own exports | as owner | not shown | not shown |
 | Members | invite, change roles, remove, pass on | invite, change roles, remove, pass on (not owners) | read only | read only |
 | Guests | who is a guest, end an access, the rules for guests | as owner | not shown | not shown |
+| Single sign-on | domains, identity providers, enforcement | not shown | not shown | not shown |
 | Workspaces | the workspaces you own or were added to; Settings, Stop and Delete for any workspace | as owner | the workspaces you were added to | as editor |
 | Git | install, remove, refresh | as owner | read only | read only |
-| Secrets | add, replace, delete | as owner | not shown | not shown |
 | AI | shared AI connections, the rules for AI | as owner | read only | read only |
-| Network access | the hosts workspaces may reach | as owner | not shown | not shown |
-| Single sign-on | domains, identity providers, enforcement | not shown | not shown | not shown |
-| API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
-| Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |
-| Billing | the subscription, plans, billing email | not shown | not shown | not shown |
-| Audit log | read, filter, export | as owner | not shown | not shown |
-| Activity | the organisation's activity, and the workspaces you can open | as owner | as owner | as owner |
+| Automations | pause and resume every automation | as owner | read only | read only |
 | Knowledge | the organisation's knowledge files and the rules for files | as owner | read only | read only |
 | Connections | the document systems knowledge is read from | as owner | not shown | not shown |
 | Files nobody can read | the copies whose readers are not known, with the reason | as owner | not shown | not shown |
-| Automations | pause and resume every automation | as owner | read only | read only |
+| Secrets | add, replace, delete | as owner | not shown | not shown |
+| Network access | the hosts workspaces may reach | as owner | not shown | not shown |
+| API tokens | service tokens up to Admin, revoke any member's token | as owner | not shown | not shown |
+| Audit log | read, filter, export | as owner | not shown | not shown |
+| Usage and plan | the plan, the meters, day by day, CSV export | as owner | the plan only | the plan only |
+| Billing | the subscription, plans, billing email | not shown | not shown | not shown |
+| Activity | the organisation's activity, and the workspaces you can open | as owner | as owner | as owner |
 
 A [personal space](organisations-and-roles.md) has no Members, Guests or Single sign-on: it has one person.
 

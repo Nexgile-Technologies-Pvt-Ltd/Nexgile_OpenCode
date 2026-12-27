@@ -1,7 +1,7 @@
 /**
  * `/o/:orgSlug/settings/:page` (WEB-07 step 1): the organisation settings frame. On wide screens a navigation on the
  * left, under 768 px a page picker above the page; both list the pages the person's role may see
- * (`allowedPages`, in `order`). The page itself loads the first time it shows.
+ * (`allowedPages`) in named groups. The page itself loads the first time it shows.
  *
  * - A registered page the role may not see (a direct URL): who can open it (`notAllowedKey`), never the page.
  * - A page another issue builds and has not registered yet (`PENDING_PAGES`, for example `usage` for WEB-18): WEB-01's
@@ -10,7 +10,7 @@
  * - The page of a step of the setup that was handed to them (docs/cloud/setup.md): that page (`HandedStep.tsx`), for
  *   somebody who is no member without the navigation, because nothing else of the settings is theirs.
  */
-import { lazy, Suspense, useEffect, useMemo, useRef, type ComponentType, type LazyExoticComponent } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, type ComponentType, type LazyExoticComponent } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   Activity, BookOpen, Boxes, Cable, ChartColumn, ClipboardList, CreditCard, Database, FileLock2, GitBranch,
@@ -30,7 +30,7 @@ import { useHandedStep } from '../setup-step/use-handed-step'
 import { ScrollDialogBodyContext } from './components/SettingsDialog'
 import { SettingsColumn, SettingsPageHeading } from './components/SettingsPageHeading'
 import { orgSettingsRegistry } from './pages'
-import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsPath, type OrgSettingsPageDef } from './registry'
+import { notAllowedKey, pageAllowed, PENDING_PAGES, settingsGroups, settingsPath, type OrgSettingsPageDef } from './registry'
 
 const loaded = new Map<string, LazyExoticComponent<ComponentType>>()
 
@@ -70,6 +70,8 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   const org = useCurrentOrg()
   const pageId = params.page ?? ''
   const pages = useMemo(() => orgSettingsRegistry.allowedPages(org.role, org.personal), [org.role, org.personal])
+  const groups = useMemo(() => settingsGroups(pages), [pages])
+  const id = useId()
   const def = orgSettingsRegistry.page(pageId)
   const activeLink = useRef<HTMLAnchorElement>(null)
   useEffect(() => {
@@ -116,7 +118,7 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
   return (
     <div className="flex min-h-full flex-col md:h-full md:flex-row md:overflow-hidden" data-org-settings="">
       <aside className="hidden w-60 shrink-0 overflow-y-auto overscroll-y-contain border-r border-border bg-navigator px-3 py-5 md:block">
-        <nav aria-label={navLabel} className="flex flex-col gap-5">
+        <nav aria-label={navLabel} className="flex flex-col gap-4">
           <div className="flex items-center gap-3 px-2">
             <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent-solid text-label-lg font-semibold uppercase text-on-accent">
               {Array.from(name)[0]}
@@ -126,27 +128,32 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
               <span className="block text-caption text-tertiary">{navLabel}</span>
             </div>
           </div>
-          <ul className="flex flex-col gap-0.5">
-            {pages.map(page => (
-              <li key={page.id} className={['git', 'usage', 'knowledge'].includes(page.id) ? 'mt-2 border-t border-border pt-2' : undefined}>
-                <a
-                  ref={page.id === pageId ? activeLink : undefined}
-                  href={settingsPath(org.slug, page.id)}
-                  aria-current={page.id === pageId ? 'page' : undefined}
-                  data-settings-nav={page.id}
-                  onClick={(event) => {
-                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
-                    event.preventDefault()
-                    go(page.id)
-                  }}
-                  className={`flex items-center gap-3 rounded-md px-3 py-2 text-label no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${page.id === pageId ? 'bg-accent-tint font-semibold text-accent' : 'text-secondary hover:bg-fill-hover hover:text-foreground'}`}
-                >
-                  <PageIcon id={page.id} />
-                  {t(page.titleKey)}
-                </a>
-              </li>
-            ))}
-          </ul>
+          {groups.map(group => (
+            <div key={group.id} className="flex flex-col gap-1" data-settings-group={group.id}>
+              <p id={`${id}-${group.id}`} className="px-3 text-label-sm font-medium text-tertiary">{t(group.titleKey)}</p>
+              <ul aria-labelledby={`${id}-${group.id}`} className="flex flex-col gap-0.5">
+                {group.pages.map(page => (
+                  <li key={page.id}>
+                    <a
+                      ref={page.id === pageId ? activeLink : undefined}
+                      href={settingsPath(org.slug, page.id)}
+                      aria-current={page.id === pageId ? 'page' : undefined}
+                      data-settings-nav={page.id}
+                      onClick={(event) => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return
+                        event.preventDefault()
+                        go(page.id)
+                      }}
+                      className={`flex items-center gap-3 rounded-md px-3 py-1.5 text-label no-underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${page.id === pageId ? 'bg-accent-tint font-semibold text-accent' : 'text-secondary hover:bg-fill-hover hover:text-foreground'}`}
+                    >
+                      <PageIcon id={page.id} />
+                      {t(page.titleKey)}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </nav>
       </aside>
       {/* Below 768 px the navigation is this list of the pages at the top (WEB-12: still a navigation landmark) */}
@@ -159,7 +166,11 @@ export default function OrgSettingsPage({ params }: ShellPageProps) {
           className="h-10 min-w-0 flex-1 rounded-md border border-border bg-raised px-2 text-label-sm"
         >
           {!pages.some(page => page.id === pageId) && <option value="" disabled>{t('web.settings.pickerChoose')}</option>}
-          {pages.map(page => <option key={page.id} value={page.id}>{t(page.titleKey)}</option>)}
+          {groups.map(group => (
+            <optgroup key={group.id} label={t(group.titleKey)}>
+              {group.pages.map(page => <option key={page.id} value={page.id}>{t(page.titleKey)}</option>)}
+            </optgroup>
+          ))}
         </select>
       </nav>
       {/* Start each page at the top while preserving the sidebar's scroll position. */}

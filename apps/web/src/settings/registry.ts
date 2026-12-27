@@ -2,7 +2,7 @@
  * The organisation settings registry (WEB-07 step 1): the pages of `/o/:orgSlug/settings/:page`. Each issue that adds a
  * page registers it with one line in `pages/index.ts` (WEB-16 `network`, WEB-17 `ai`, WEB-18 `api-tokens`, `usage`,
  * `billing`, `audit`, `activity`, OPS-07 `data`, PLT-18 `sso`, SPC pages from order 200); the frame
- * (`OrgSettingsPage.tsx`) lists the pages the person's role may see, in `order`.
+ * (`OrgSettingsPage.tsx`) lists the pages the person's role may see, by group and in `order` within one.
  *
  * The web app keeps no copy of PLT-04's matrix: a page that declares an `action` is shown when PLT-04's `ROLE_ACTIONS`
  * (`@nexgile/platform-client`, kept equal to the server's policy by its own test) gives that action to the role; only
@@ -16,12 +16,26 @@
 import type { ComponentType } from 'react'
 import { ORG_ROLES, personalSpaceAllows, roleAllows, type OrgRole } from '@nexgile/platform-client'
 
+/** The groups of the navigation, in its order, with the key of each name. */
+export const SETTINGS_GROUPS = {
+  organisation: 'web.settings.group.organisation',
+  people: 'web.settings.group.people',
+  agents: 'web.settings.group.agents',
+  documents: 'web.settings.group.documents',
+  security: 'web.settings.group.security',
+  usage: 'web.settings.group.usage',
+} as const
+export type SettingsGroupId = keyof typeof SETTINGS_GROUPS
+const GROUP_IDS = Object.keys(SETTINGS_GROUPS) as SettingsGroupId[]
+
 export interface OrgSettingsPageDef {
   /** The `:page` segment, for example `members`: lowercase letters, digits and inner dashes. */
   id: string
   /** The i18n key of its title in the navigation and its heading. */
   titleKey: string
-  /** Its place in the navigation; default: `KNOWN_PAGE_ORDER` for the ids there, else 1000. */
+  /** The group of the navigation it stands in; default: the first one. */
+  group?: SettingsGroupId
+  /** Its place in the group; default: `KNOWN_PAGE_ORDER` for the ids there, else 1000. */
   order?: number
   /** The PLT-04 action needed to see the page; none: every member (or `minRole`). */
   action?: string
@@ -58,7 +72,10 @@ export function roleRank(role: OrgRole): number {
   return ORG_ROLES.length - 1 - ORG_ROLES.indexOf(role)
 }
 
-/** The page's place in the navigation. */
+/** The group a page stands in. */
+export const pageGroup = (def: Pick<OrgSettingsPageDef, 'group'>): SettingsGroupId => def.group ?? 'organisation'
+
+/** The page's place in its group. */
 export function pageOrder(def: Pick<OrgSettingsPageDef, 'id' | 'order'>): number {
   return def.order ?? KNOWN_PAGE_ORDER[def.id] ?? DEFAULT_PAGE_ORDER
 }
@@ -91,15 +108,20 @@ export class OrgSettingsRegistry {
     return this.pages.get(id)
   }
 
-  /** Every registered page, in navigation order (then by id, so equal orders never swap). */
+  /** Every registered page, in navigation order: by group, then by `order` (then by id, so equal orders never swap). */
   all(): OrgSettingsPageDef[] {
-    return [...this.pages.values()].sort((a, b) => pageOrder(a) - pageOrder(b) || a.id.localeCompare(b.id))
+    return [...this.pages.values()].sort((a, b) => GROUP_IDS.indexOf(pageGroup(a)) - GROUP_IDS.indexOf(pageGroup(b)) || pageOrder(a) - pageOrder(b) || a.id.localeCompare(b.id))
   }
 
   /** The pages `role` may see, in navigation order (`personal`: in a personal space). */
   allowedPages(role: OrgRole, personal = false): OrgSettingsPageDef[] {
     return this.all().filter(def => pageAllowed(def, role, personal))
   }
+}
+
+/** The pages in their groups, without the groups that have none. */
+export function settingsGroups(pages: readonly OrgSettingsPageDef[]): Array<{ id: SettingsGroupId; titleKey: string; pages: OrgSettingsPageDef[] }> {
+  return GROUP_IDS.map(id => ({ id, titleKey: SETTINGS_GROUPS[id], pages: pages.filter(def => pageGroup(def) === id) })).filter(group => group.pages.length > 0)
 }
 
 /** The web app's registry: `pages/index.ts` fills it. */
