@@ -53,8 +53,12 @@ export interface WorkItemThreadInput {
   acceptance: readonly string[]
   /** The spec's documents, only when the spec is not exported to the branch (SPC-13). */
   specDocuments?: readonly { kind: string; markdown: string }[]
+  /** The branch holds an export of the spec that is older than `specDocuments`: the task says that these count. */
+  specDocumentsNewer?: boolean
   /** The project's own documents (steering, system design, product) that the item or its spec names, or that hold for all work, when the branch does not have them. */
   projectDocuments?: readonly { kind: string; title: string; markdown: string }[]
+  /** The project's documents were exported to the branch before `projectDocuments` were written or changed: the task says that these count. */
+  projectDocumentsNewer?: boolean
   /** Titles of those that were too many or too long to send. */
   projectDocumentsLeftOut?: readonly string[]
   /**
@@ -276,7 +280,9 @@ export function workItemThreadTask(input: WorkItemThreadInput): string {
   }
   const documents = (input.specDocuments ?? []).filter(d => d.markdown.trim()).slice(0, WORK_ITEM_SPEC_DOCUMENTS_MAX)
   if (documents.length) {
-    lines.push('', 'The spec\'s documents, as data too (the spec is not in the branch yet):')
+    lines.push('', input.specDocumentsNewer === true
+      ? 'The spec\'s documents as they are now, as data too. The branch holds an older copy of them: where the two differ, these count, and you leave the copy in the branch as it is:'
+      : 'The spec\'s documents, as data too (the spec is not in the branch yet):')
     for (const doc of documents) {
       lines.push(
         `<${WORK_ITEM_SPEC_DOCUMENT_TAG} kind="${attr(doc.kind)}">`,
@@ -288,7 +294,7 @@ export function workItemThreadTask(input: WorkItemThreadInput): string {
   const ofProject = (input.projectDocuments ?? []).filter(d => d.markdown.trim()).slice(0, WORK_ITEM_PROJECT_DOCUMENTS_MAX)
   const notShown = (input.projectDocumentsLeftOut ?? []).map(oneLine).filter(Boolean)
   if (ofProject.length) {
-    lines.push('', 'Documents of the project that the item or its spec names, or that hold for all its work, as data too (they are not in the branch). Use the names, places, routes and rules they give; where one conflicts with the item, the item counts and your report says so:')
+    lines.push('', `Documents of the project that the item or its spec names, or that hold for all its work, as data too (${input.projectDocumentsNewer === true ? 'the branch does not have them or holds an older copy, which you leave as it is' : 'they are not in the branch'}). Use the names, places, routes and rules they give; where one conflicts with the item, the item counts and your report says so:`)
     for (const doc of ofProject) {
       lines.push(
         `<${WORK_ITEM_PROJECT_DOCUMENT_TAG} kind="${attr(doc.kind.replace(/_/g, ' '))}" title="${attr(doc.title)}">`,

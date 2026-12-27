@@ -85,14 +85,27 @@ type PhaseOne = { kind: 'skip' } | { kind: 'ended'; row: RunRow } | Go
 
 const ended = async (env: HandoffEnv, tx: OrgTx, run: RunRow, f: FinishInput): Promise<PhaseOne> => ({ kind: 'ended', row: await finishRun(env, tx, run, f) })
 
-/** Whether SPC-13 merged an export of the spec to the run's base branch in its repository (then the branch has the spec). */
-async function specExported(tx: OrgTx, run: RunRow, specId: string, baseBranch: string | null): Promise<boolean> {
-  const rows = await tx.named('handoff.spec_exported')<{ id: string }>`
-    select e.id from spec_exports e join spec_project_repositories c on c.id = e.repository_id and c.org_id = e.org_id
+/**
+ * What the run's base branch holds of the spec (SPC-13): nothing (no export of it was merged there), an older copy
+ * (#1816: a document was written, changed or added in Specs since; a merged export leaves each document's text as the
+ * repository's sync state), or the documents as they are now.
+ */
+async function specInBranch(tx: OrgTx, run: RunRow, specId: string, baseBranch: string | null): Promise<'none' | 'older' | 'current'> {
+  const rows = await tx.named('handoff.spec_exported')<{ connectionId: string }>`
+    select e.repository_id as "connectionId" from spec_exports e join spec_project_repositories c on c.id = e.repository_id and c.org_id = e.org_id
     where e.org_id = ${tx.orgId} and e.project_id = ${run.projectId} and c.git_repository_id = ${run.repositoryId} and e.status = 'merged'
       and ${specId}::uuid = any(e.spec_ids) and (${baseBranch}::text is null or e.base_branch = ${baseBranch})
     limit 1`
-  return rows.length > 0
+  const connectionId = rows[0]?.connectionId
+  if (!connectionId) return 'none'
+  // the text is compared here, so it does not leave the database for the question
+  const changed = await tx.named('handoff.spec_changed_since_export')<{ id: string }>`
+    select d.id from spec_documents d
+    where d.org_id = ${tx.orgId} and d.spec_id = ${specId} and d.kind <> 'contract' and d.deleted_at is null and d.markdown ~ '[^[:space:]]'
+      and not exists (select 1 from spec_sync_states s
+                      where s.org_id = d.org_id and s.document_id = d.id and s.repository_id = ${connectionId} and s.base_markdown = d.markdown)
+    limit 1`
+  return changed.length > 0 ? 'older' : 'current'
 }
 
 /**
@@ -134,7 +147,7 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
   const brief = await buildBrief(tx, { item: json, spec, criteria, waitsFor: deps.waitsFor, subItems }, run.requestedBy, { logger: env.logger })
   const acceptance = acceptanceLines({ criteria, acceptance: item.acceptance }, subItems)
   const baseBranch = run.baseBranch ?? repository.defaultBranch
-  const withDocuments = spec && !(await specExported(tx, run, spec.id, baseBranch))
+  const inBranch = spec ? await specInBranch(tx, run, spec.id, baseBranch) : 'none'
   const projectDocuments = await runProjectDocuments(tx, run, { specId: spec?.id ?? null, baseBranch, texts: [brief, ...(spec?.documents.map((d) => d.markdown) ?? [])] })
   const base = env.publicUrl.replace(/\/+$/, '')
   const key = keyOf(item)
@@ -146,7 +159,8 @@ async function buildRequest(env: HandoffEnv, tx: OrgTx, run: RunRow, repository:
       title: item.title,
       brief,
       acceptance,
-      ...(withDocuments && spec ? { specDocuments: spec.documents.map((d) => ({ kind: d.kind, markdown: d.markdown })) } : {}),
+      ...(spec && inBranch !== 'current' ? { specDocuments: spec.documents.map((d) => ({ kind: d.kind, markdown: d.markdown })) } : {}),
+      ...(spec && inBranch === 'older' ? { specDocumentsNewer: true } : {}),
       ...projectDocuments,
       repository: repository.fullName,
       ...(run.baseBranch ? { baseBranch: run.baseBranch } : {}),
