@@ -1598,6 +1598,9 @@ The base tables:
 - `0395_work_item_run_stories.sql` ([work items](../specs/work-items.md#hand-stories-to-an-agent)) lets a cloud run do a whole story of a
   spec: `work_item_run_items` (tenant convention, key `(org_id, run_id, item_id)`) holds the tasks it does besides its first one, and
   `work_item_runs` gets `story_id` and `story_title`, `waits_for` (the keys it is queued behind) and `released_at`. Expand only.
+- `0396_plan_tickets.sql` ([../specs/jira.md](../specs/jira.md#make-a-whole-spec-in-jira)) adds, on the tenant convention, `plan_tickets`: the
+  ticket of a spec (its epic) and of each of its requirements (a story) in a tracker, above those of the work items in `tracker_links`; and
+  `plan_ticket_runs`: which types of ticket somebody chose for a spec last, and how far the job is that makes them. Expand only.
 - `rate_limit_windows` (unlogged), `idempotency_keys` and `schema_migrations` are global. They are listed with their
   reasons in `packages/db/migrations/GLOBAL_TABLES.md`. `idempotency_keys` (PLT-13) has no grant for `nexgile_app`:
   only `Db.system('idempotency')` reaches it, and every statement on it names its whole key

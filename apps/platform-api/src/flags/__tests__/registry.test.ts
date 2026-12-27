@@ -252,6 +252,7 @@ describe('the registry', () => {
       'specs.trackerSending.retry': 'specs.tracker_sending',
       'specs.workItems.makeTicket': 'specs.tracker_sending',
       'specs.workItems.retryTicket': 'specs.tracker_sending',
+      'specs.workItems.makePlanTickets': 'specs.tracker_sending',
       // SAG-05: the public feedback form's kill switch; a feedback item's file upload is behind cloud.uploads
       'specs.feedback.publicForm': 'specs.feedback_form',
       'specs.feedback.publicSubmit': 'specs.feedback_form',

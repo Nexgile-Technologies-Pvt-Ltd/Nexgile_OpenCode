@@ -1330,10 +1330,12 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `specs.workItems.get` (GET /api/v1/orgs/:orgId/work-items/:key) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.groups` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-items/groups) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.list` (GET /api/v1/orgs/:orgId/spec-projects/:projectId/work-items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.makePlanTickets` (POST /api/v1/orgs/:orgId/specs/:specId/plan/tickets) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `specs.workItems.makeTicket` (POST /api/v1/orgs/:orgId/work-items/:key/ticket) | person | 10 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `specs.workItems.move` (POST /api/v1/orgs/:orgId/work-items/:key/move) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.myWork` (GET /api/v1/orgs/:orgId/work-items) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-11 |
 | `specs.workItems.plan` (GET /api/v1/orgs/:orgId/specs/:specId/plan) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
+| `specs.workItems.planTickets` (GET /api/v1/orgs/:orgId/specs/:specId/plan/tickets) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | JSY-2 |
 | `specs.workItems.pullRequests` (GET /api/v1/orgs/:orgId/work-items/:key/pull-requests) | person | 600 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-12 |
 | `specs.workItems.removeContext` (DELETE /api/v1/orgs/:orgId/work-items/:key/context/:linkId) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |
 | `specs.workItems.removeDependency` (DELETE /api/v1/orgs/:orgId/work-items/:key/dependencies/:otherKey) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | SPC-10 |

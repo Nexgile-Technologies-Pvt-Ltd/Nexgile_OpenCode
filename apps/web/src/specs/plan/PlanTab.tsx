@@ -24,8 +24,11 @@ import { specWorkItemsPath } from '../views/model/query-url'
 import { BUILD_CARD_TITLE, BuildCard, type BuildPlace } from './BuildCard'
 import { askedStories, BUILD_IN_PARAM, choosable, firstChosen, forgetBuild, keptBuild, PLAN_BUILD_PARAM, type KeptBuild } from './build-model'
 import { totalsOf } from './model'
+import { NoTickets, TicketsOption, TicketsView, useMakeTickets, useTicketsChoice } from './TicketsCard'
+import { isRunning, thereNow, ticketsAt } from './tickets-model'
+import { usePlanTickets } from './use-plan-tickets'
 import { useWorkPlan } from './use-work-plan'
-import { PlanProgressBar, WorkPlanTree } from './WorkPlanTree'
+import { PlanProgressBar, PlanTickets, WorkPlanTree } from './WorkPlanTree'
 
 export interface PlanTabProps {
   client: SpecsClient
@@ -62,7 +65,7 @@ function useAsked(specId: string): { kept: KeptBuild | null; stories: string[] }
 }
 
 export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest }: PlanTabProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const { state, reload } = useWorkPlan(client, orgId, spec.id, refreshKey)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<WorkItemProblem | null>(null)
@@ -83,6 +86,23 @@ export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest 
     void reload()
   }, [reload])
   const again = useCallback(() => void reload(), [reload])
+
+  const { tickets, reload: reloadTickets, show: showTickets } = usePlanTickets(client, orgId, spec.id, refreshKey)
+  const choice = useTicketsChoice(tickets)
+  const asking = useMakeTickets(client, orgId, spec.id, i18n.language || 'en', showTickets)
+  const ticketsOf = useMemo(() => ticketsAt(tickets), [tickets])
+  /** Their tickets are made with the work items; `made`: the person pressed the button that makes these. */
+  const [also, setAlso] = useState(false)
+  const made = useRef(false)
+  const allMade = plan !== null && totalsOf(plan).withoutItem === 0
+  const { target, types } = choice
+  const { make: ask } = asking
+  useEffect(() => {
+    if (!allMade || !also || !made.current || !target || !types) return
+    made.current = false
+    setAlso(false)
+    void ask(target, types)
+  }, [allMade, also, target, types, ask])
   if (state.status === 'loading') return <SkeletonRows rows={8} label={t('specs.plan.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void reload(false)} />
   const make = async () => {
@@ -90,7 +110,9 @@ export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest 
     setProblem(null)
     try {
       await client.call('specs.workItems.generate', { params: { orgId, specId: spec.id } })
+      made.current = true
       await reload()
+      await reloadTickets()
     } catch (error) {
       setProblem(workItemProblem(error))
     } finally {
@@ -98,6 +120,24 @@ export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest 
     }
   }
   const free = rest.mayMake ? choosable(state.value) : []
+  const { withoutItem } = totalsOf(state.value)
+  // those who can make the work items here choose their tickets with them; the card is for what comes afterwards
+  const waits = rest.step !== null && rest.step.state !== 'approved'
+  const together = withoutItem > 0 && (waits ? rest.step!.actions.includes('approve') : rest.mayMake)
+  const shared = target && types && {
+    targets: tickets?.targets ?? [],
+    target,
+    types,
+    onTarget: (trackerId: string) => {
+      asking.clear()
+      choice.pick(trackerId)
+    },
+    onTypes: (next: typeof types) => {
+      asking.clear()
+      choice.change(next)
+    },
+  }
+  const option = together && target?.sending === true && !isRunning(target)
   const choose = (story: string, on: boolean) => {
     setDone(null)
     const next = new Set(chosen.map(one => one.id))
@@ -112,7 +152,15 @@ export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest 
       busy={busy}
       problem={problem}
       onMake={() => void make()}
-      onApprove={() => requestApprove(spec.id, 'tasks')}
+      onApprove={() => {
+        made.current = true
+        requestApprove(spec.id, 'tasks')
+      }}
+      ticketsOf={ticketsOf}
+      {...(shared && option ? { option: <TicketsOption {...shared} chosen={also} tasks={withoutItem} disabled={busy} onChoose={setAlso} /> } : {})}
+      tickets={shared
+        ? (!option || thereNow(target) > 0 || target.run !== null) && <TicketsView {...shared} place={rest} mayMake={rest.mayMake && !option && !(waits && withoutItem > 0 && target.sending)} busy={asking.busy} problem={asking.problem} onMake={() => void ask(target, types)} />
+        : tickets?.connect && rest.mayMake && <NoTickets place={rest} />}
       {...(free.length > 0 ? { choice: { free: new Set(free.map(story => story.id)), chosen, onChoose: choose } } : {})}
       done={done}
     >
@@ -149,10 +197,16 @@ export type PlanViewProps = Pick<PlanTabProps, 'orgSlug' | 'projectKey' | 'step'
   done?: ReactNode
   /** Who builds the chosen stories. */
   children?: ReactNode
+  /** The tickets of the epic, of a story and of a task. */
+  ticketsOf?: ReturnType<typeof ticketsAt>
+  /** Whether the tickets are made with the work items: it stands above the button that makes them. */
+  option?: ReactNode
+  /** What the tracker has of the plan, and what can be made there. */
+  tickets?: ReactNode
 }
 
 /** What the page shows of a plan (unit tests render it with `react-dom/server`). */
-export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, problem, onMake, onApprove, choice, done, children }: PlanViewProps) {
+export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, problem, onMake, onApprove, choice, done, children, ticketsOf, option, tickets }: PlanViewProps) {
   const { t } = useTranslation()
   const totals = totalsOf(plan)
   const place = { orgSlug, projectKey }
@@ -167,6 +221,7 @@ export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, probl
         <div className="plan-epic">
           <span className="plan-kind" data-kind="epic">{t('specs.plan.epic')}</span>
           <h2 id="plan-epic" {...nameProps(plan.spec.title, 200)} />
+          {ticketsOf && <PlanTickets tickets={ticketsOf('epic')} />}
           {totals.progress && <PlanProgressBar progress={totals.progress} />}
         </div>
         {nothing
@@ -182,6 +237,7 @@ export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, probl
                 <WorkPlanTree
                   plan={plan}
                   place={place}
+                  {...(ticketsOf ? { ticketsOf } : {})}
                   {...(choice ? { lead: story => <input type="checkbox" checked={choice.chosen.some(one => one.id === story.id)} disabled={!choice.free.has(story.id)} onChange={event => choice.onChoose(story.id, event.target.checked)} aria-label={t('specs.plan.build.choice', { story: story.title || story.id })} data-build-story={story.id} /> } : {})}
                 />
                 {choice && choice.chosen.length > 0 && (
@@ -205,6 +261,7 @@ export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, probl
             <div><dt><ListChecks aria-hidden="true" size={17} strokeWidth={1.7} />{t(plan.spec.type === 'bugfix' ? 'specs.plan.aBugLine' : 'specs.plan.aRequirement')}</dt><dd>{t('specs.plan.story')}</dd></div>
             <div><dt><Check aria-hidden="true" size={17} strokeWidth={1.7} />{t('specs.plan.aStep')}</dt><dd>{t('specs.plan.task')}</dd></div>
           </dl>
+          {option}
           {waits && step.actions.includes('approve') && <PrimaryButton onClick={onApprove} data-plan-approve="">{t('specs.plan.approve')}</PrimaryButton>}
           {waits && !step.actions.includes('approve') && <p data-plan-waits-approval="">{t('specs.plan.waitsApproval', { file: step.file })}</p>}
           {!waits && totals.withoutItem > 0 && (mayMake
@@ -224,6 +281,7 @@ export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, probl
             {totals.progress && <ShellLink href={specWorkItemsPath(orgSlug, projectKey, plan.spec.id)}>{t('specs.plan.openItems')}</ShellLink>}
           </p>
         </aside>
+        {tickets}
       </div>
     </div>
   )

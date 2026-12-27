@@ -11,9 +11,11 @@ import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
 import { initialsOf } from '../items/model'
 import { statusLabel } from '../items/statuses'
+import { TicketLink } from '../items/ticket'
 import { workItemPath } from '../paths'
 import { leftOf, runOf, runWord, waitsForReview } from './build-model'
 import { openAtFirst, storyProgress, type Progress } from './model'
+import type { TicketAt } from './tickets-model'
 import './plan.css'
 
 export interface PlanPlace {
@@ -34,7 +36,17 @@ export function PlanProgressBar({ progress }: { progress: Progress }) {
   )
 }
 
-function Task({ task, place }: { task: WorkPlanTask; place: PlanPlace }) {
+/** The tickets of an epic, a story or a task, each a link to its tracker. */
+export function PlanTickets({ tickets }: { tickets: readonly TicketAt[] }) {
+  const { t } = useTranslation()
+  if (tickets.length === 0) return null
+  return <span className="plan-tickets">{tickets.map(ticket => <TicketLink key={ticket.url} ticket={ticket}><span className="sr-only">{t('specs.plan.ticket')} </span>{ticket.key}</TicketLink>)}</span>
+}
+
+type TicketsOf = NonNullable<WorkPlanTreeProps['ticketsOf']>
+const NO_TICKETS: TicketsOf = () => []
+
+function Task({ task, place, ticketsOf }: { task: WorkPlanTask; place: PlanPlace; ticketsOf: TicketsOf }) {
   const { t } = useTranslation()
   const { item } = task
   const Icon = item ? STATUS_ICONS[item.status] : Circle
@@ -55,6 +67,7 @@ function Task({ task, place }: { task: WorkPlanTask; place: PlanPlace }) {
       </div>
       <p className="plan-facts">
         {item && <span className="font-mono">{item.key}</span>}
+        {item && <PlanTickets tickets={ticketsOf('task', item.key)} />}
         {item && item.waitsFor.length > 0 && item.status !== 'done' && <span data-plan-waits="">{t('specs.plan.waitsFor', { keys: item.waitsFor.join(', ') })}</span>}
         <span data-plan-status="">{item ? statusLabel(t, item) : t('specs.plan.noItem')}</span>
         {item?.assigneeName && <span className="plan-person" title={item.assigneeName}><span aria-hidden="true">{initialsOf(item.assigneeName)}</span><span className="sr-only">{t('specs.plan.doneBy', { name: item.assigneeName })}</span></span>}
@@ -63,8 +76,8 @@ function Task({ task, place }: { task: WorkPlanTask; place: PlanPlace }) {
   )
 }
 
-function Tasks({ tasks, place }: { tasks: readonly WorkPlanTask[]; place: PlanPlace }) {
-  return <ul className="plan-tasks">{tasks.map(task => <Task key={task.id} task={task} place={place} />)}</ul>
+function Tasks({ tasks, place, ticketsOf }: { tasks: readonly WorkPlanTask[]; place: PlanPlace; ticketsOf: TicketsOf }) {
+  return <ul className="plan-tasks">{tasks.map(task => <Task key={task.id} task={task} place={place} ticketsOf={ticketsOf} />)}</ul>
 }
 
 const RUN_WORDS: Readonly<Record<ReturnType<typeof runWord>, string>> = { waits: 'specs.plan.run.waits', starts: 'specs.plan.run.starts', works: 'specs.plan.run.works', asks: 'specs.plan.run.asks' }
@@ -85,7 +98,7 @@ function StoryNow({ story, run, place }: { story: WorkPlanStory; run: WorkPlanRu
   )
 }
 
-function Story({ story, open, onToggle, place, lead, run }: { story: WorkPlanStory; open: boolean; onToggle(): void; place: PlanPlace; lead?: ReactNode; run: WorkPlanRun | null }) {
+function Story({ story, open, onToggle, place, lead, run, ticketsOf }: { story: WorkPlanStory; open: boolean; onToggle(): void; place: PlanPlace; lead?: ReactNode; run: WorkPlanRun | null; ticketsOf: TicketsOf }) {
   const { t } = useTranslation()
   const id = useId()
   const progress = storyProgress(story)
@@ -103,6 +116,7 @@ function Story({ story, open, onToggle, place, lead, run }: { story: WorkPlanSto
               !story.notNow && story.tasks.length === 0 && t('specs.plan.noTask'),
             ].filter(Boolean).join(' · ')}
           </small>
+          <PlanTickets tickets={ticketsOf('story', story.id)} />
           <StoryNow story={story} run={run} place={place} />
         </div>
         {progress && <PlanProgressBar progress={progress} />}
@@ -113,7 +127,7 @@ function Story({ story, open, onToggle, place, lead, run }: { story: WorkPlanSto
         )}
       </div>
       <div id={`${id}-tasks`} role="group" aria-labelledby={`${id}-name`} hidden={!open || story.tasks.length === 0}>
-        {open && <Tasks tasks={story.tasks} place={place} />}
+        {open && <Tasks tasks={story.tasks} place={place} ticketsOf={ticketsOf} />}
       </div>
     </li>
   )
@@ -124,10 +138,12 @@ export interface WorkPlanTreeProps {
   place: PlanPlace
   /** What stands before a story, such as a box that chooses it. */
   lead?(story: WorkPlanStory): ReactNode
+  /** The tickets of a story, by its id, and of a task, by the key of its work item. */
+  ticketsOf?(level: 'story' | 'task', of: string): readonly TicketAt[]
 }
 
 /** The stories of a plan and the tasks that belong to none; what stands above them is the page's. */
-export function WorkPlanTree({ plan, place, lead }: WorkPlanTreeProps) {
+export function WorkPlanTree({ plan, place, lead, ticketsOf = NO_TICKETS }: WorkPlanTreeProps) {
   const { t } = useTranslation()
   const id = useId()
   // what a person opened or closed stays so when the plan is read again
@@ -138,13 +154,13 @@ export function WorkPlanTree({ plan, place, lead }: WorkPlanTreeProps) {
     <div className="plan-tree" data-plan-tree={plan.spec.slug}>
       {plan.stories.length > 0 && (
         <ol>
-          {plan.stories.map(story => <Story key={story.id} story={story} open={isOpen(story.id)} onToggle={() => setTurned(now => new Map(now).set(story.id, !isOpen(story.id)))} place={place} lead={lead?.(story)} run={runOf(plan, story)} />)}
+          {plan.stories.map(story => <Story key={story.id} story={story} open={isOpen(story.id)} onToggle={() => setTurned(now => new Map(now).set(story.id, !isOpen(story.id)))} place={place} lead={lead?.(story)} run={runOf(plan, story)} ticketsOf={ticketsOf} />)}
         </ol>
       )}
       {plan.others.length > 0 && (
         <section aria-labelledby={`${id}-others`} data-plan-others="">
           <h3 id={`${id}-others`}>{t('specs.plan.others')}</h3>
-          <Tasks tasks={plan.others} place={place} />
+          <Tasks tasks={plan.others} place={place} ticketsOf={ticketsOf} />
         </section>
       )}
     </div>

@@ -27,6 +27,7 @@ import { TrackerError } from '../errors.ts'
 import { ticketKeyOf } from '../groups.ts'
 import { stateOf } from '../mapping.ts'
 import { mappingOf } from '../mappings.ts'
+import { isOfPlan } from '../levels/store.ts'
 import { finishMade, isBeingMade } from '../send/making.ts'
 import { sendSoon } from '../send/queue.ts'
 import { findTracker, isUuid, type TrackerRow } from '../store.ts'
@@ -170,7 +171,7 @@ export async function applyTickets(deps: ApplyDeps, ctx: ApplyContext & { orgId:
 
 async function makeOne(tx: OrgTx, deps: ApplyDeps, ctx: Pick<ApplyContext, 'log' | 'now'>, trackerId: string, ticket: Arrival, into: Into): Promise<'made' | null> {
   const kept = await keptInStep(tx, trackerId)
-  if (!kept?.sync.newTickets.on || (await isBeingMade(tx, trackerId, ticket.externalId))) return null
+  if (!kept?.sync.newTickets.on || (await isBeingMade(tx, trackerId, ticket.externalId)) || (await isOfPlan(tx, trackerId, ticket.externalId))) return null
   return (await makeItem(tx, contextOf(deps, ctx), kept.tracker, kept.sync, ticket, into)) ? 'made' : null
 }
 

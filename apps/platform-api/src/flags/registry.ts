@@ -935,8 +935,8 @@ export const FLAGS = [
     killSwitch: true,
     defaultOn: true,
     created: '2026-12-23',
-    gates: { routes: ['specs.trackerSending.start', 'specs.trackerSending.retry', 'specs.workItems.makeTicket', 'specs.workItems.retryTicket'] },
-    enforcedIn: 'the four route gates above, trackers/send/routes.ts (each of them, and the projects offered for a new ticket) and trackers/send/send.ts (each job, and each call that changes a ticket, per organisation)',
+    gates: { routes: ['specs.trackerSending.start', 'specs.trackerSending.retry', 'specs.workItems.makeTicket', 'specs.workItems.retryTicket', 'specs.workItems.makePlanTickets'] },
+    enforcedIn: 'the five route gates above, trackers/send/routes.ts (each of them, and the projects offered for a new ticket), trackers/levels (the tickets of a whole spec) and trackers/send/send.ts (each job, and each call that changes a ticket, per organisation)',
   },
   {
     key: 'specs.tracker_comments',

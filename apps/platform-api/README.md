@@ -5804,6 +5804,17 @@ project and kept up to date, and work items can follow its tickets (JSY-2.1). No
   - Tests: `send/__tests__/{rules,deliver}.test.ts`, `jira/__tests__/{text,writer}.test.ts`, `sending.integration.ts` (Stop between two
     calls, a refusal, a week away, 1,000 changes within Jira's limits), `making.integration.ts`, and
     `apps/web/e2e/specs/specs-jira-sending.e2e.ts`. The made-up Jira refuses, limits and writes as Atlassian describes it.
+- **The levels of a spec** (`src/trackers/levels`, migration 0396; for people [jira.md](../../docs/specs/jira.md#make-a-whole-spec-in-jira)): the spec as an
+  epic, its requirements as stories, its work items under them.
+  - `rules.ts` decides without a database and without the tracker: the types of each level, what is made next and below what, what a ticket
+    says. `products.ts` has what differs (`LevelWords`: the names of an epic, and whether a task can stand under a story as it is).
+  - Routes (`routes.ts`): `specs.workItems.planTickets` shows what is there and what would be made; `specs.workItems.makePlanTickets` notes who
+    asked (`plan_ticket_runs`) and queues `trackers.levels`. One job makes the tickets one after the other (`make.ts`), each noted before the
+    tracker is asked (`plan_tickets` for the spec and its requirements, `making.ts` for a work item), so a lost answer makes no second one.
+  - `trackers.levels_follow` (`follow.ts`) keeps the tickets of the spec and its requirements in step; `trackers.levels_due` finds each minute what
+    waited or changed. Tickets of work items follow through `send/` as every other one.
+  - Kill switch: `specs.tracker_sending`. Audit: `specs.tracker.{spec_tickets_asked,spec_tickets_made}`.
+  - Tests: `levels/__tests__/{rules.test,levels.integration}.ts`, and in the browser `apps/web/e2e/specs/specs-plan-tickets.e2e.ts`.
 - **Tests**: `trackers/**/*.test.ts` (Markdown, fields, both clients against `test/fakes/fake-jira.ts`, whose answers are
   checked against Atlassian's published shapes), `trackers/__tests__/trackers.integration.ts`,
   `trackers-many.integration.ts` (40,000 tickets in 12 projects with a stop and a limit answer; prints the space they take),

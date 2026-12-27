@@ -92,7 +92,7 @@ const HOLDS_NONE: Record<string, string> = {
     spec_release_approvals person_deputies knowledge_principals knowledge_reader_lists`,
   'settings and names that people choose': `knowledge_labels knowledge_label_settings spec_project_variants approval_policy_templates approval_signatures feature_flags feature_flag_changes library_settings notification_preferences org_ai_connections org_ai_policies org_ai_settings org_git_settings org_plans
     org_slugs org_word_templates old_spec_plans organizations plans platform_settings design_standard_settings feedback_forms repository_templates spec_project_phases spec_work_item_statuses work_item_labels spec_saved_views parity_records
-    tracker_mappings tracker_people tracker_projects tracker_sync tracker_links code_imports demand_lists workspaces spec_document_files
+    tracker_mappings tracker_people tracker_projects tracker_sync tracker_links plan_tickets plan_ticket_runs code_imports demand_lists workspaces spec_document_files
     project_places feature_place_states project_topic_checks publish_targets publish_projects spec_publications spec_code_owner_people`,
   'keys and secrets, encrypted': `tracker_writers org_keys secrets workspace_keys runner_credentials git_token_credentials git_install_attempts spec_test_account_secrets spec_test_account_approvals`,
   'money, use and limits': `billing_customers billing_subscriptions billing_usage_reports billing_webhook_events quota_notices rate_limit_windows usage_daily usage_events abuse_signals subprocessor_notices`,

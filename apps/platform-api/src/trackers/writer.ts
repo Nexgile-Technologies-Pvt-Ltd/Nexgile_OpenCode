@@ -27,6 +27,25 @@ export interface TicketEdit {
   assignee?: string | null
 }
 
+/** The ticket that a new one is put under; `epic`: one that holds stories. */
+export interface TicketAbove {
+  id: string
+  key: string
+  epic: boolean
+}
+export interface NewTicket {
+  project: string
+  type: string
+  title: string
+  /** Markdown. */
+  purpose: string
+  /** It holds other tickets itself. */
+  epic?: boolean
+  above?: TicketAbove | null
+  /** The own field in which a ticket names its epic, where the project has one (`TrackerShape.epicField`). */
+  epicField?: string | null
+}
+
 export interface NamedChoice {
   id: string
   name: string
@@ -52,5 +71,5 @@ export interface TicketWriter {
   statuses(ticket: string): Promise<NamedChoice[]>
   move(ticket: string, transition: string, resolution: string | null): Promise<Refused | null>
   comment(ticket: string, markdown: string): Promise<Refused | null>
-  create(of: { project: string; type: string; title: string; purpose: string }): Promise<{ id: string; key: string } | Refused>
+  create(of: NewTicket): Promise<{ id: string; key: string } | Refused>
 }

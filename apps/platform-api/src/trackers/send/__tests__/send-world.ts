@@ -12,6 +12,10 @@ import { createApplyHandler } from '../../sync/apply.ts'
 import { createHearHandler } from '../../sync/hear.ts'
 import { TRACKER_APPLY_JOB, TRACKER_HEAR_JOB } from '../../sync/queue.ts'
 import { applyDeps, item, itemPath, set, syncing, syncPath } from '../../sync/__tests__/sync-world.ts'
+import { specsCheckOf } from '../../../specs/authz.ts'
+import { createFollowHandler, startDueLevels } from '../../levels/follow.ts'
+import { createLevelsHandler, type LevelsDeps, type LevelsOutcome } from '../../levels/make.ts'
+import { TRACKER_LEVELS_FOLLOW_JOB, TRACKER_LEVELS_JOB } from '../../levels/queue.ts'
 import { TRACKER_SEND_JOB } from '../queue.ts'
 import { createSendHandler, startDueSends, type SendDeps, type SendOptions, type SendOutcome } from '../send.ts'
 
@@ -21,6 +25,7 @@ export const sends = registry.counter('tracker_sends_total', 'x', ['result'])
 export const sending = { on: true }
 export const PUBLIC = 'https://app.nexgile.test'
 export const sendDeps = (): SendDeps => ({ connections, enabled: () => syncing.on && sending.on, auditSink: w.deps.auditSink, publicUrl: PUBLIC, sends })
+export const levelsDeps = (): LevelsDeps => ({ ...sendDeps(), check: specsCheckOf(w.deps), scope: () => true })
 
 export const SITE = 'https://fabrikam.atlassian.net'
 export const OWN_SITE = 'https://jira.fabrikam.test/tracker'
@@ -84,7 +89,9 @@ export async function shop(tickets: Array<Parameters<ReturnType<FakeJira['projec
   return { id: t.id, p, keys, items, connectionId: t.connectionId! }
 }
 
-const KINDS = [TRACKER_APPLY_JOB, TRACKER_HEAR_JOB, TRACKER_SEND_JOB]
+const KINDS = [TRACKER_APPLY_JOB, TRACKER_HEAR_JOB, TRACKER_SEND_JOB, TRACKER_LEVELS_JOB, TRACKER_LEVELS_FOLLOW_JOB]
+/** What the makings of a whole spec's tickets came to, in their order. */
+export const makings: LevelsOutcome[] = []
 export interface SettleOptions extends SendOptions {
   /** Jobs that wait for a later time are run too, at that time, up to this one; `false`: none of them. */
   later?: boolean | number
@@ -97,12 +104,13 @@ export async function settle(o: SettleOptions = {}): Promise<SendOutcome[]> {
   const until = later === true ? Number.POSITIVE_INFINITY : later === false ? null : later
   const out: SendOutcome[] = []
   for (let i = 0; i < 3_000; i++) {
-    const [job] = (await w.t.admin`select id, org_id, kind, payload, run_at, attempts from jobs where kind in (${KINDS[0]}, ${KINDS[1]}, ${KINDS[2]}) and status = 'queued' order by run_at, created_at limit 1`) as Job[]
+    const [job] = (await w.t.admin`select id, org_id, kind, payload, run_at, attempts from jobs where kind in (${KINDS[0]}, ${KINDS[1]}, ${KINDS[2]}, ${KINDS[3]}, ${KINDS[4]}) and status = 'queued' order by run_at, created_at limit 1`) as Job[]
     if (!job || job.run_at.getTime() > (until ?? w.clock.now)) return out
     if (job.run_at.getTime() > w.clock.now) w.clock.now = job.run_at.getTime()
     await before?.(job)
     const came = await runJob(job, options)
     if (job.kind === TRACKER_SEND_JOB) out.push(came as SendOutcome)
+    if (job.kind === TRACKER_LEVELS_JOB) makings.push(came as LevelsOutcome)
   }
   throw new Error('the jobs did not end')
 }
@@ -112,6 +120,10 @@ export async function runJob(job: Job, options: SendOptions & { signal?: AbortSi
     const result =
       job.kind === TRACKER_SEND_JOB
         ? await createSendHandler(sendDeps(), { random: () => 0, ...options })(job.payload, ctx)
+        : job.kind === TRACKER_LEVELS_JOB
+          ? await createLevelsHandler(levelsDeps(), { random: () => 0, ...options })(job.payload, ctx)
+        : job.kind === TRACKER_LEVELS_FOLLOW_JOB
+          ? await createFollowHandler(levelsDeps(), { random: () => 0, ...options })(job.payload, ctx)
         : job.kind === TRACKER_APPLY_JOB
           ? await createApplyHandler(applyDeps())(job.payload, ctx)
           : await createHearHandler({ connections, comments: () => true, apply: applyDeps(), metrics }, { random: () => 0 })(job.payload, ctx)
@@ -129,6 +141,7 @@ const scheduled = () => ({ db: w.t.db, log: capture.logger, now: () => new Date(
 export async function minute(trackerId: string): Promise<void> {
   await startDueReads({ enabled: () => syncing.on, comments: () => true, metrics }, scheduled())
   await startDueSends(sendDeps(), scheduled())
+  await startDueLevels(levelsDeps(), scheduled())
   await drain(trackerId)
   await settle({ later: w.clock.now + 30_000 })
 }

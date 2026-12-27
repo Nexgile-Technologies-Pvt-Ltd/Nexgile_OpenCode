@@ -669,7 +669,7 @@ function commandsOf(docs: FakeDocuments): Record<string, { takes: string; run(in
           return { id: i.id ?? jira.comment(i.key, { text: i.comment, ...(i.group ? { group: i.group } : {}), ...(i.internal ? { internal: true } : {}) }) }
         }
         const changes = i.title !== undefined || Object.keys(more).length > 0
-        if (!changes && !i.moveTo) return jira.see(i.key)
+        if (!changes && !i.moveTo) return { ...jira.see(i.key), parent: jira.parentOf(i.key) }
         if (changes) jira.change(i.key, { ...(i.title === undefined ? {} : { title: i.title }), ...more, silent: i.silent === true })
         return { key: i.moveTo ? jira.move(i.key, i.moveTo) : i.key }
       },

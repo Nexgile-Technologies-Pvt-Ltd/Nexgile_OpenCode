@@ -111,6 +111,21 @@ the first requirement that its `_Requirements:` line names, or that a step above
 - A story is done once all of its tasks are. Canceled tasks do not count. A story the team left out for now says
   **Not now**, and nothing is made of it.
 
+### The plan in your tracker
+
+When the team plans in Jira or Azure DevOps, the epic, its stories and its tasks can be tickets there, each under the one
+above it. This needs a project of the tracker that is [copied here](jira.md) and to which
+[changes are sent](jira.md#changes-that-go-to-jira). The Plan page then has **Make them in Jira, too**:
+
+- **With the approval**: tick it beside **Approve and create**. The tickets are made as soon as the work items are there.
+- **Afterwards**: the card counts what is missing. **Make 6 tickets in Jira** makes it.
+- **Before anybody pressed Start** the card is a test. It shows how the first ticket would look and how many there would be,
+  and links to the page where an Owner or Admin starts it. Nothing is sent.
+
+Under **The epic becomes**, **A story becomes** and **A task becomes** you choose the type of ticket, or **No ticket**. Each line of
+the plan then links to its ticket. What a ticket says, what is not made and what happens when the tracker refuses one is under
+[Make a whole spec in Jira](jira.md#make-a-whole-spec-in-jira).
+
 ## Items and tasks.md
 
 A task line that has an item carries a line `_Item: NEX-12_` under it:

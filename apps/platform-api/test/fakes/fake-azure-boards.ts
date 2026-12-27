@@ -145,6 +145,8 @@ export interface FakeAzureBoards {
   remove(id: number): void
   restore(id: number): void
   see(id: number): AzureItemView
+  /** The work item above it. */
+  parentOf(id: number): number | null
   /** A field that nobody can change from now on, with what a rule says; null: again. */
   refuse(field: string, words: string | null): void
   tooMany(how: 'error' | 'cut'): void
@@ -516,13 +518,21 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
   }
 
   /** The changes of a JSON Patch, or the refusal. */
-  function patchOf(request: SourceRequest, item: Item | null, project: BoardsProject, type: FakeType): { set: Json; formats: Record<string, 'Markdown'>; comment: string | null; said: string[] } | SourceAnswer {
+  function patchOf(request: SourceRequest, item: Item | null, project: BoardsProject, type: FakeType): { set: Json; formats: Record<string, 'Markdown'>; comment: string | null; said: string[]; parent: Item | null } | SourceAnswer {
     if (!/^application\/json-patch\+json\b/i.test(request.headers['content-type'] ?? '')) return failed(415, 'The request indicated a Content-Type that is not supported for method type.', 'VssRequestContentTypeNotSupportedException')
     const changes = JSON.parse(Buffer.from(request.body).toString()) as Array<{ op?: string; path?: string; value?: unknown }>
     const [set, formats, said]: [Json, Record<string, 'Markdown'>, string[]] = [{}, {}, []]
     const known = processOf(project.id).fields
     let comment: string | null = null
+    let parent: Item | null = null
     for (const { op, path = '', value } of changes) {
+      if (op === 'add' && path === '/relations/-') {
+        const link = value as { rel?: string; url?: string }
+        const to = items.get(Number(/\/_apis\/wit\/workItems\/(\d+)$/i.exec(link.url ?? '')?.[1]))
+        if (link.rel !== `${TREE}-Reverse` || !to || to.deleted) return failed(400, `TF401232: The work item of the link ${link.url} does not exist.`, 'WorkItemUnauthorizedAccessException')
+        parent = to
+        continue
+      }
       if (op === 'test' && path === '/rev') {
         if (item && value !== updateCount(item)) return failed(412, 'VS403351: Test Operation for path /rev failed.', 'TestPatchOperationFailedException')
         continue
@@ -574,7 +584,7 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
       const ways = typeof from === 'string' ? waysFrom(type, from) : [type.states[0]!.name]
       if (!ways.includes(String(to))) return broken(FIELD.state, 'LimitedToValues, HasValues, InvalidListValue')
     }
-    return { set, formats, comment, said }
+    return { set, formats, comment, said, parent }
   }
 
   function write(request: SourceRequest, who: BoardsCaller, item: Item | null, project: BoardsProject, type: FakeType): SourceAnswer {
@@ -587,6 +597,7 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
     const made = item === null
     const target = item ?? make(project, type, patch.set, by, context.now())
     Object.assign(target.formats, patch.formats)
+    if (patch.parent) linkUp(target, 'Parent', patch.parent)
     if (made) tell('workitem.created', target, by)
     else if (Object.keys(patch.set).length > 0) apply(target, patch.set, by)
     if (patch.comment !== null) say(target, { text: patch.comment, by })
@@ -795,6 +806,7 @@ export function createFakeAzureBoards(context: BoardsContext): { boards: FakeAzu
       itemBy(id).deleted = false
       apply(itemBy(id), {}, author, context.now(), 'workitem.restored')
     },
+    parentOf: (id) => itemBy(id).relations.find((r) => r.rel === `${TREE}-Reverse`)?.to ?? null,
     see(id) {
       const item = itemBy(id)
       const f = item.fields

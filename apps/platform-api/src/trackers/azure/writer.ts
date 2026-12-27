@@ -33,6 +33,9 @@ const FIELD_OF: Readonly<Record<string, WorkItemTicketField>> = {
   ...Object.fromEntries(DUE_FIELDS.map((id) => [id, 'dueDate' as const])),
 }
 
+/** The link from a work item to the one that it is a part of. */
+const PARENT = 'System.LinkTypes.Hierarchy-Reverse'
+
 type Change = { op: 'add' | 'replace' | 'remove'; path: string; value?: unknown }
 const set = (field: string, value: unknown): Change => ({ op: 'add', path: `/fields/${field}`, value })
 const asPatch = (method: 'POST' | 'PATCH', changes: readonly Change[]) => ({ method, headers: { 'content-type': 'application/json-patch+json' }, body: JSON.stringify(changes) })
@@ -147,11 +150,11 @@ export function azureWriter(session: ConnectionSession): TicketWriter {
 
     comment: (ticket, markdown) => change(ticket, [set('System.History', textThere(markdown, 'html'))]),
 
-    async create({ project, type: id, title, purpose }) {
+    async create({ project, type: id, title, purpose, above = null }) {
       const type = [...(await typesIn(project)).values()].find((t) => t.id === id)
       if (!type) return { gone: false, words: 'The project has this type of work item no more.', fields: {} }
       const text = textThere(purpose, 'html')
-      const res = await make(project, type, [set(TITLE, title), ...(text ? [set(bodyField(type, {}), text)] : [])], false)
+      const res = await make(project, type, [set(TITLE, title), ...(text ? [set(bodyField(type, {}), text)] : []), ...(above ? [{ op: 'add' as const, path: '/relations/-', value: { rel: PARENT, url: `${session.config.address}/_apis/wit/workItems/${above.id}` } }] : [])], false)
       if (res.status !== 200) return refusedOf(res)
       const made = numberIdOf(answerOf(res).id)
       if (!made) throw new TrackerError('not_understood')

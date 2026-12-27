@@ -94,6 +94,10 @@ it and reads the work item itself.
 may write in the project, without making a work item. When the rules of your process refuse a change, the work item shows the words of Azure DevOps, such as
 "TF401320: Rule Error for field Resolved Reason".
 
+**[A whole spec](jira.md#make-a-whole-spec-in-jira)** becomes a **Feature** (in the process Basic an **Epic**), each requirement a story of your
+process, and each task a **Task** under its story. You can choose other types. Azure DevOps lets every type stand under another one, so a
+task goes under its story also when it is no **Task**.
+
 ## How much it reads
 
 It asks for the numbers of the work items first and then for 200 of them in a call, 20,000 numbers at most in one question. A project of

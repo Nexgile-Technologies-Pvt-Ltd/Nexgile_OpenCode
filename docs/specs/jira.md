@@ -364,6 +364,37 @@ work item finds it by itself, and you cannot make a second one for ten minutes.
 Where Jira sets the assignee and nobody has said yet which account there the assignee is, nobody is assigned to the ticket,
 and then to the work item. The page says so before you press **Make a ticket**.
 
+### Make a whole spec in Jira
+
+The **Plan** page of a spec shows it as an [epic with its stories and tasks](work-items.md#epic-story-and-task). While changes are sent
+to a Jira project, everybody who may change work items can make all of them there at once:
+[Make them in Jira, too](work-items.md#the-plan-in-your-tracker).
+
+| In Nexgile | In Jira |
+| --- | --- |
+| The spec | An epic, with the introduction of the spec |
+| A requirement | A story in this epic, with its user story and acceptance criteria |
+| A task of the requirement | A sub-task of the story, with everything that [a ticket gets](#what-a-ticket-gets) |
+| A task of no requirement | An ordinary ticket in the epic |
+
+You choose the types. Without stories, a task becomes an ordinary ticket in the epic, because Jira has a sub-task only under another
+ticket. The tickets of the spec and of its requirements end with a link back to Nexgile.
+
+- **Nothing is made twice.** A work item that has a ticket keeps it where it is. When the tickets of a requirement's tasks, or of
+  the whole spec, already have one ticket above them, Nexgile takes that one as the story, or as the epic. When Jira does
+  not say whether it made a ticket, Nexgile looks for it by its title before it makes another one.
+- **What is over is not made**: tasks that are done or canceled, requirements whose tasks all are, and those that are
+  [not now](scope.md#what-not-now-does).
+- **Afterwards they stay in step.** A new title or text of the spec or of a requirement goes to its ticket. Their status follows the
+  tasks when Nexgile [sets the status](#who-sets-which-field); a status that means the same already is left as it is. Somebody who
+  changes the text of such a ticket in Jira loses the change the next time the requirement changes, so change the
+  requirement.
+- **New tasks and requirements** that come later are counted on the Plan page, and made with the next press.
+- **When Jira refuses a ticket**, the card shows its title with Jira's own words, and the others are made. When Jira refuses the
+  epic, or five more than it takes, it stops. Change what is asked for in Jira, or choose another type, and press again.
+- **When Jira asks to wait or does not answer**, the card says until when, and it goes on by itself. **Stop** under **Send changes to
+  Jira** counts here too.
+
 ### New tickets
 
 With **Make a work item of each new ticket**, a ticket that is made in Jira from then on becomes a work item by itself. You can

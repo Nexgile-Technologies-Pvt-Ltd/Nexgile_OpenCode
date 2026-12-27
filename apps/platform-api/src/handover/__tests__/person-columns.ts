@@ -200,6 +200,7 @@ export const NOBODY_LOOKS_AFTER: Readonly<Record<string, readonly string[]>> = {
     'project_requests.created_by',
     'organization_topics.created_by',
     'organization_topics.updated_by',
+    'plan_ticket_runs.asked_by',
     'project_topic_checks.checked_by',
     'project_topic_checks.systems_by',
     'project_topics.checked_by',

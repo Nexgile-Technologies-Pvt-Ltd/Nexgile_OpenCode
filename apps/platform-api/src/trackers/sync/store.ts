@@ -279,6 +279,7 @@ export async function arrivals(tx: OrgTx, trackerId: string, rule: Pick<SyncRow,
       and (${types.length === 0} or i.type_id = any(array(select value from jsonb_array_elements_text(${JSON.stringify(types)}::text::jsonb))))
       and (${labels.length === 0} or exists (select 1 from jsonb_array_elements_text(coalesce(i.facts->'labels', '[]'::jsonb)) has join jsonb_array_elements_text(${JSON.stringify(labels)}::text::jsonb) wanted on regexp_replace(lower(wanted), '\\s+', '-', 'g') = regexp_replace(lower(has), '\\s+', '-', 'g')))
       and not exists (select 1 from tracker_links l where l.org_id = i.org_id and l.tracker_id = i.tracker_id and l.external_id = i.external_id)
+      and not exists (select 1 from plan_tickets p where p.org_id = i.org_id and p.tracker_id = i.tracker_id and p.external_id = i.external_id)
     order by i.external_id`
 }
 
@@ -288,6 +289,7 @@ export async function takeArrival(tx: OrgTx, trackerId: string, externalId: stri
     update tracker_items i set item_made_at = ${now}
     where i.org_id = ${tx.orgId} and i.tracker_id = ${trackerId} and i.external_id = ${externalId}::bigint and i.state = 'here' and i.item_made_at is null
       and not exists (select 1 from tracker_links l where l.org_id = i.org_id and l.tracker_id = i.tracker_id and l.external_id = i.external_id)
+      and not exists (select 1 from plan_tickets p where p.org_id = i.org_id and p.tracker_id = i.tracker_id and p.external_id = i.external_id)
     returning ${COPIED(tx)}`
   return row ?? null
 }

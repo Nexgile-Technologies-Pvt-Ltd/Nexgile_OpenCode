@@ -3,7 +3,7 @@
  * person changes before they save it, what is sent, how a webhook is doing, and the sentence of a failed call. Who may be
  * chosen, and what a ticket makes of its work item, is decided by the server.
  */
-import { TRACKER_SYNC_LIMITS, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type Tracker, type TrackerSending, type TrackerSync, type TrackerSyncBody, type TrackerWebhook, type TrackerWebhookProblem, type WorkItemPriority, type WorkItemStatus } from '@nexgile/platform-client'
+import { TRACKER_SYNC_LIMITS, WORK_ITEM_STATUSES, WORK_ITEM_TICKET_FIELDS, type Tracker, type TrackerSync, type TrackerSyncBody, type TrackerWebhook, type TrackerWebhookProblem, type WorkItemPriority, type WorkItemStatus } from '@nexgile/platform-client'
 import { problemKey } from '../../settings/pages/connection-model'
 import { codeOf, detailString, invalidFields } from '../../shell/errors'
 import { projectSettingsPath } from '../paths'
@@ -120,7 +120,7 @@ export const azureHeader = (secret: string): string => `X-Nexgile-Secret:${secre
 // ── what is sent to the tracker ─────────────────────────────────────────────────────
 
 /** What nothing gets through for, in words; `when` and `rights` are for the sentences that take them. Null: all is well. */
-export function sendingProblem({ problem, waitsUntil }: Pick<TrackerSending, 'problem' | 'waitsUntil'>): { key: string; waits: boolean } | null {
+export function sendingProblem({ problem, waitsUntil }: { problem: string | null; waitsUntil: string | null }): { key: string; waits: boolean } | null {
   if (problem === null) return null
   if (waitsUntil !== null && problem === 'too_many_requests') return { key: 'specs.trackers.sync.sending.asksToWait', waits: true }
   if (waitsUntil !== null && problem === 'unreachable') return { key: 'specs.trackers.sync.sending.away', waits: true }
