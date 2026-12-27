@@ -236,6 +236,34 @@ test('5,000 lines: the list is there in a moment, and typing does not wait for i
   expect(p95).toBeLessThanOrEqual(runtimeBudgets().keystrokeToPaintMs)
 })
 
+test('whoever presses for a word gets its meaning, although the pointer that rests on another asks again', async ({ page, org }) => {
+  const project = await makeProject(page.request, org, 'Refunds', example('refund'))
+  let start!: () => void
+  const mayStart = new Promise<void>((resolve) => { start = resolve })
+  await page.route(/hints-worker/, async (route) => {
+    await mayStart
+    await route.continue()
+  })
+  await page.goto(codePath(org, project, REFUND, 39))
+  await cursorBehind(page, REFUND, 'title: Is')
+  await press(page, 'Home', 'ArrowRight', 'ArrowRight')
+  // The pointer rests on another word, and that is the first question, which waits for the worker
+  const asked = page.waitForRequest(/hints-worker/, { timeout: 15_000 })
+  await text(page, REFUND).locator('.cm-line', { hasText: 'id: decide' }).first().hover({ position: { x: 60, y: 10 } })
+  await asked
+  await press(page, 'Control+Shift+Space')
+  // The pointer asks again after each change in the editor, such as findings that come in, or here the focus that comes back
+  await text(page, REFUND).evaluate(async (editor: HTMLElement) => {
+    const wait = () => new Promise((resolve) => setTimeout(resolve, 100))
+    editor.blur()
+    await wait()
+    editor.focus()
+    await wait()
+  })
+  await expect(page.getByText(en('studio.code.hints.unknown'))).toHaveCount(0)
+  start()
+  await expect(about(page).filter({ hasText: 'title' })).toBeVisible()
+})
 test('without the worker nothing is offered, and writing goes on', async ({ page, org, consoleGuard }) => {
   consoleGuard.allow(/Failed to load|hints-worker|net::ERR/)
   const project = await makeProject(page.request, org, 'Refunds', example('refund'))
