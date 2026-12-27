@@ -16,6 +16,8 @@ The rules each route declares (PLT-13; the binder refuses a route without one). 
 | `ai.connections.list` (GET /api/v1/orgs/:orgId/ai-connections) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.rotateKey` (PUT /api/v1/orgs/:orgId/ai-connections/:connectionId/key) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.connections.update` (PATCH /api/v1/orgs/:orgId/ai-connections/:connectionId) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.cowork` (POST /api/v1/orgs/:orgId/ai/cowork) | person | 20 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
+| `ai.cowork.models` (GET /api/v1/orgs/:orgId/ai/cowork/models) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.hostedModel.get` (GET /api/v1/orgs/:orgId/ai-hosted-model) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.hostedModel.put` (PUT /api/v1/orgs/:orgId/ai-hosted-model) | person | 30 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
 | `ai.policy.get` (GET /api/v1/orgs/:orgId/ai-policy) | person | 120 | 1 min | 429 `rate_limited` with `Retry-After` | WEB-17 |
@@ -1628,6 +1630,7 @@ The load balancer or WAF in front of platform-api (OPS-02's `api-service` module
 | The same on Cloudflare's edge (staging), where each session or token of an address counts on its own | IP address | 12,000 | 1 min | 429 from the edge | OPS-13 |
 | A request body, at the edge | request | 50 MB (`edge_max_body_mb`) | — | 413 from the edge | OPS-13 |
 | A request body | request | 1 MiB (`PLATFORM_MAX_BODY_BYTES`) | — | 413 `payload_too_large` | PLT-01 |
+| A request body of `ai.cowork` | request | 512 KiB | — | 413 `payload_too_large` | WEB-17 |
 | A request body of `auth.email.start` | request | 16 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `auth.email.verify` | request | 4 KiB | — | 413 `payload_too_large` | PLT-03 |
 | A request body of `billing.webhook` | request | 1 MiB | — | 413 `payload_too_large` | PLT-16 |
