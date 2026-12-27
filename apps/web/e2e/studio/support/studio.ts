@@ -39,7 +39,7 @@ export async function leaveStudio(page: Page, org: StudioOrg): Promise<void> {
 }
 
 /** The header's link of a product. */
-export const productLink = (page: Page, area: 'agents' | 'specs' | 'studio') => page.locator(`header [data-product-nav] [data-product-link="${area}"]`)
+export const productLink = (page: Page, area: 'home' | 'agents' | 'specs' | 'studio') => page.locator(`header [data-product-nav] [data-product-link="${area}"]`)
 
 /** No part of the page is wider than the window. */
 export async function expectNoSidewaysScroll(page: Page, what: string): Promise<void> {

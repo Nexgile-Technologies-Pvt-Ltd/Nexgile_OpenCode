@@ -19,7 +19,7 @@ import { GUEST_INVITE_PATH } from '../guest/paths'
  * route pattern and the release), which is how on-call filters the web's errors per feature;
  * later issues report with their own area.
  */
-export const SHELL_AREAS = ['shell', 'auth', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames', 'specs', 'studio'] as const
+export const SHELL_AREAS = ['shell', 'auth', 'home', 'agents', 'workspace', 'settings', 'account', 'files', 'security', 'frames', 'specs', 'studio'] as const
 export type ShellArea = (typeof SHELL_AREAS)[number]
 
 export type ShellRouteName =
@@ -41,6 +41,8 @@ export type ShellRouteName =
   | 'inbox'
   | 'unsubscribe'
   | 'orgHome'
+  | 'home'
+  | 'coworkStart'
   | 'agents'
   | 'cowork'
   | 'agentsNew'
@@ -98,6 +100,8 @@ function placeholder(name: ShellRouteName, pattern: string, owner: string, signI
 const AccountLayout = lazy(() => import('../account/AccountLayout'))
 const AgentsHomePage = lazy(() => import('../cloud/agents/AgentsHomePage'))
 const NewWorkspacePage = lazy(() => import('../cloud/agents/NewWorkspacePage'))
+const loadHome = () => import('../home/HomePage')
+const HomePage = lazy(loadHome)
 const loadCowork = () => import('../cloud/agents/CoworkPage')
 const CoworkPage = lazy(loadCowork)
 const WorkspacePage = lazy(() => import('../cloud/agents/WorkspacePage'))
@@ -118,7 +122,7 @@ const StudioArea = lazy(loadStudio)
 
 // Code and translations only. No project reads, workspace creation or runner
 // connections until the chosen product actually renders.
-const productLoaders = { agents: loadCowork, specs: loadSpecs, studio: loadStudio }
+const productLoaders = { home: loadHome, agents: loadCowork, specs: loadSpecs, studio: loadStudio }
 const warmed = new Set<keyof typeof productLoaders>()
 export function warmProduct(area: keyof typeof productLoaders): void {
   if (warmed.has(area)) return
@@ -167,8 +171,12 @@ export const SHELL_ROUTES: readonly ShellRouteDefinition[] = [
   { name: 'inbox', pattern: '/inbox', page: lazy(() => import('../notifications/InboxPage')), signIn: true, area: 'account' },
   // An email's unsubscribe link (#t=…): works signed out, changes nothing until confirmed
   { name: 'unsubscribe', pattern: '/unsubscribe', page: lazy(() => import('../notifications/UnsubscribePage')), signIn: false, area: 'account' },
-  // The organisation's own address, as its General settings show it: the product the person last used there
+  // The organisation's own address, as its General settings show it: its first page
   { name: 'orgHome', pattern: '/o/:orgSlug', page: lazy(() => import('./OrgRedirect').then(module => ({ default: module.OrgHomeRedirect }))), signIn: true, area: 'shell' },
+  // The first page after a sign-in (docs/cloud/home.md)
+  { name: 'home', pattern: '/o/:orgSlug/home', page: HomePage, signIn: true, area: 'home' },
+  // A chat begins with its first message, not with a workspace
+  { name: 'coworkStart', pattern: '/o/:orgSlug/agents/start', page: lazy(() => import('../cloud/agents/StartChatPage')), signIn: true, area: 'agents' },
   // Cowork opens the personal app. The switcher and old links still reach the workspace list.
   { name: 'agents', pattern: '/o/:orgSlug/agents', page: AgentsHomePage, signIn: true, area: 'agents' },
   { name: 'cowork', pattern: '/o/:orgSlug/agents/open', page: CoworkPage, signIn: true, area: 'workspace' },

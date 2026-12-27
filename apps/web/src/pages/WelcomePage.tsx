@@ -25,13 +25,13 @@ import { useRoleLabel } from '../shell/OrgSwitcher'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { platform } from '../shell/platform'
 import { navigateShell } from '../shell/router'
-import { sessionStore, useSession } from '../shell/session'
+import { orgHomePath, sessionStore, useSession } from '../shell/session'
 import { organisationsOf, PERSONAL_SPACE_ONLY_YOU_KEY, personalSpaceOf, spaceName, welcomeStep } from '../shell/spaces'
 import { FirstRunPage } from './first-run/FirstRunPage'
 import { NameForm } from './NameForm'
 import { RequestError } from '../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton } from './page-parts'
-import { PersonalSpaceStarter, spaceHomePath, type PersonalSpaceProblem } from './personal-space'
+import { PersonalSpaceStarter, type PersonalSpaceProblem } from './personal-space'
 
 const CARD = 'min-w-0 rounded-xl border border-border bg-raised p-5 shadow-lift-1 sm:p-6'
 const ICON = 'grid size-10 shrink-0 place-items-center rounded-lg bg-accent-tint text-accent'
@@ -90,7 +90,7 @@ export default function WelcomePage() {
     setProblem(null)
     const outcome = await starter.start()
     setStarting(false)
-    if (outcome.kind === 'opened') navigateShell(spaceHomePath(outcome.slug))
+    if (outcome.kind === 'opened') navigateShell(orgHomePath(outcome.slug))
     else if (outcome.kind === 'failed') setProblem(outcome.problem)
   }
 

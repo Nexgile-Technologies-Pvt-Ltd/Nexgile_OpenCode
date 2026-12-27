@@ -1,0 +1,130 @@
+/**
+ * The first page of an organisation, `/o/:orgSlug/home` (docs/cloud/home.md): what waits for the person, the box to start
+ * something, and what is going on. Everybody has one page, and its order follows what there is: things that wait come before
+ * the box; somebody's first day shows what the products are for; whoever may set the organisation up sees what is left.
+ *
+ * The order does not change below a person's hands: while there are words in the box, the parts stay where they are.
+ */
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useTranslation } from 'react-i18next'
+import { roleAllows, type OrgHome, type OrgSetup } from '@nexgile/platform-client'
+import { canCreateWorkspace } from '../cloud/agents/agents-model'
+import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
+import { ErrorScreen } from '../shell/ErrorScreen'
+import { useProductFlags } from '../shell/flags'
+import { LoadingRows } from '../shell/LoadingState'
+import { useCurrentOrg } from '../shell/OrgRoute'
+import { usePageHeadingFocus } from '../shell/page-heading'
+import { platform } from '../shell/platform'
+import { sessionStore, useKnownSession } from '../shell/session'
+import { serverNow } from '../server-clock'
+import { forgetDraft } from './draft'
+import { greetingKey } from './greeting'
+import { HOME_REFRESH_MS, HomeStore } from './home-store'
+import { ProductCards } from './ProductCards'
+import { productsFor } from './products'
+import { isSetupHidden, setSetupHidden } from './setup-hidden'
+import { setupSteps } from './setup-steps'
+import { SetupList } from './SetupList'
+import { StartBox } from './StartBox'
+import { suggestProduct } from './suggest-product'
+import { WaitingCards } from './WaitingCards'
+import { AgentsAtWork, Facts, Recent, Today } from './WorkParts'
+import './home.css'
+
+/** One organisation's store at a time: going back to the page shows what was there at once, and reads it again. */
+let kept: { key: string; store: HomeStore } | null = null
+sessionStore.subscribe(() => {
+  if (sessionStore.snapshot().state !== 'signed-out') return
+  kept = null
+  forgetDraft()
+})
+function storeFor(key: string, make: () => HomeStore): HomeStore {
+  if (kept?.key !== key) kept = { key, store: make() }
+  return kept.store
+}
+
+export interface HomeViewProps {
+  person: { id: string; displayName: string | null; workArea?: Parameters<typeof productsFor>[0] }
+  org: { orgId: string; slug: string; name: string; personal: boolean; role: Parameters<typeof canCreateWorkspace>[0] }
+  products: { specs: boolean; studio: boolean }
+  home: OrgHome
+  setup: OrgSetup | null
+  now: number
+}
+
+type Order = 'waiting' | 'first' | 'quiet'
+
+/** What comes first: things that wait, what the products are for on somebody's first day, or the box alone. */
+export function orderOf(home: Pick<OrgHome, 'waiting' | 'running' | 'recent'>): Order {
+  if (home.waiting.length > 0) return 'waiting'
+  return home.running.length === 0 && home.recent.length === 0 ? 'first' : 'quiet'
+}
+
+export function HomeView({ person, org, products: on, home, setup, now }: HomeViewProps) {
+  const { t } = useTranslation()
+  const heading = usePageHeadingFocus()
+  const [text, setText] = useState('')
+  const [hidden, setHidden] = useState(() => isSetupHidden(org.orgId, person.id))
+  const mayStart = canCreateWorkspace(org.role)
+  const products = productsFor(person.workArea, on)
+  const fits = suggestProduct(text, products)
+  const order = useRef<Order>('quiet')
+  if (text.trim() === '') order.current = orderOf(home)
+  const steps = setup ? setupSteps(setup, org) : []
+  const left = steps.filter(step => !step.done).length
+  const hide = (next: boolean) => {
+    setHidden(next)
+    setSetupHidden(org.orgId, person.id, next)
+  }
+  const waits = order.current === 'waiting' && home.waiting.length > 0
+  const greeting = greetingKey(new Date(now).getHours())
+  const name = person.displayName?.trim().split(/\s+/)[0] ?? ''
+  const list = left > 0 && !hidden
+  return (
+    <div className="home" data-home={order.current}>
+      <header>
+        <h1 ref={heading} tabIndex={-1}>{name ? t(greeting.named, { name }) : t(greeting.plain)}</h1>
+        <p data-home-line="">
+          {waits ? t('web.home.waiting.count', { count: home.waitingTotal })
+            : !mayStart ? t('web.home.line.look')
+              : order.current === 'first' && list && !org.personal ? t('web.home.line.open', { name: org.name }) : t('web.home.line.start')}
+        </p>
+      </header>
+      {waits && <WaitingCards entries={home.waiting} total={home.waitingTotal} orgSlug={org.slug} now={now} />}
+      {mayStart && <StartBox orgSlug={org.slug} text={text} onText={setText} product={fits} slim={waits} />}
+      {mayStart && !waits && <ProductCards orgSlug={org.slug} products={products} fits={fits} text={text} pictures={order.current === 'first' && !list} />}
+      {(home.running.length > 0 || home.recent.length > 0) && (
+        <div className="home-panel home-now" data-alone={home.running.length === 0 || home.recent.length === 0 || undefined}>
+          {home.running.length > 0 && <AgentsAtWork runs={home.running} orgSlug={org.slug} now={now} />}
+          {home.recent.length > 0 && <Recent entries={home.recent} orgSlug={org.slug} now={now} />}
+        </div>
+      )}
+      {list && <SetupList steps={steps} orgSlug={org.slug} personal={org.personal} onHide={() => hide(true)} />}
+      {home.today.length > 0 && <Today entries={home.today} orgName={org.name} orgSlug={org.slug} now={now} />}
+      <Facts facts={home.facts}>
+        {left > 0 && hidden && <li><button type="button" className="home-quiet" onClick={() => hide(false)} data-home-setup-show="">{t('web.home.setup.show', { count: left })}</button></li>}
+      </Facts>
+    </div>
+  )
+}
+
+export default function HomePage() {
+  const { t } = useTranslation()
+  const org = useCurrentOrg()
+  const user = useKnownSession().session?.user
+  const { specsOn, studioOn } = useProductFlags(org.orgId)
+  const mayManage = roleAllows(org.role, 'org.update')
+  const key = `${user?.id}/${org.orgId}/${org.role}`
+  const store = useMemo(() => storeFor(key, () => new HomeStore(platform, org.orgId, mayManage)), [key, org.orgId, mayManage])
+  const { home, setup, error } = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
+  useEffect(() => void store.read(), [store])
+  usePeriodicRefresh(() => void store.read(), HOME_REFRESH_MS)
+  if (!user) return null
+  if (!home) {
+    return error === null
+      ? <LoadingRows className="mx-auto w-full max-w-5xl p-4 sm:p-8" label={t('web.home.loading')} />
+      : <ErrorScreen title={t('web.home.failed')} message={t('web.home.failedHint')} onRetry={() => void store.read()} />
+  }
+  return <HomeView key={key} person={user} org={{ ...org, personal: org.personal === true }} products={{ specs: specsOn, studio: studioOn }} home={home} setup={setup} now={serverNow()} />
+}

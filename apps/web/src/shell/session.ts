@@ -378,23 +378,20 @@ export function homeOrgFor(session: ShellSession): Membership | null {
   return current ?? [...pool].sort((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug))[0]!
 }
 
-/** What `/` knows besides the session (ACC-1, `product-area.ts`): the last product used, and whether a product is on. */
-export interface HomeChoice {
-  lastArea?: (orgId: string) => 'agents' | 'specs' | 'studio' | null
-  areaOn?: (orgId: string, area: 'specs' | 'studio') => boolean
+/** The first page of an organisation: what waits for the person, and the box to start something new. */
+export function orgHomePath(slug: string): string {
+  return `/o/${encodeURIComponent(slug)}/home`
 }
 
 /**
- * Choose an available product within the home organisation. RootRedirect
- * handles initial personal setup when there are no memberships or shares.
+ * Where `/` goes: the first page of the home organisation. RootRedirect handles somebody without an organisation and
+ * without anything shared with them.
  */
-export function homePathFor(session: ShellSession, home: HomeChoice = {}): string {
+export function homePathFor(session: ShellSession): string {
   const org = homeOrgFor(session)
   // A personal account can supply its display name later from Account.
   if (!org || (!org.personal && !session.user.displayName?.trim())) return '/welcome'
-  const last = home.lastArea?.(org.orgId) ?? 'agents'
-  const area = last !== 'agents' && (home.areaOn?.(org.orgId, last) ?? true) ? last : 'agents'
-  return `/o/${encodeURIComponent(org.slug)}/${area === 'agents' ? 'agents/open' : area}`
+  return orgHomePath(org.slug)
 }
 
 /** Sends the tab to `/sign-in?returnTo=<path>` when it is signed out (WEB-04 and later pages). */

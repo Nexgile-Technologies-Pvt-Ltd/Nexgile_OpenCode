@@ -69,7 +69,7 @@ test('signed out: the invitation waits through the sign-in, its details show, an
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/v1/invitations/accept') accepts += 1
   })
   await guest.getByRole('button', { name: en('web.invite.accept') }).dblclick()
-  await expect(guest).toHaveURL(url => url.pathname === `/o/${org.slug}/agents/open`)
+  await expect(guest).toHaveURL(url => url.pathname === `/o/${org.slug}/home`)
   expect(accepts, 'a double click sends one accept').toBe(1)
   await expect(guest.getByRole('button', { name: `Organisation: ${org.name}, Editor` })).toBeVisible()
   expect(await pendingOf(guest)).toBeNull()
@@ -152,7 +152,7 @@ test('somebody without an account joins with a code by email and gives their nam
   await expectNoSeriousViolations(invited)
   await invited.getByLabel(en('web.welcome.name.label')).fill('Dora Decker')
   await accept.click()
-  await expect(invited).toHaveURL(url => url.pathname === `/o/${org.slug}/agents/open`)
+  await expect(invited).toHaveURL(url => url.pathname === `/o/${org.slug}/home`)
 
   await page.goto(`${stack.web}/o/${org.slug}/settings/members`)
   await expect(page.getByRole('row', { name: /Dora Decker/ })).toBeVisible()
@@ -229,10 +229,9 @@ test('names that look like markup stay text in the switcher, on /welcome and on 
     await expect(member.locator('[data-invitation-org]')).toHaveText(orgName)
     await expect(member.locator('[data-invitation-inviter]')).toHaveText(inviterName)
     await member.getByRole('button', { name: en('web.invite.accept') }).click()
-    await expect(member).toHaveURL(url => url.pathname === `/o/${created.slug}/agents/open`)
+    await expect(member).toHaveURL(url => url.pathname === `/o/${created.slug}/home`)
     await expect(member.getByRole('button', { name: `Organisation: ${orgName}, Editor` })).toContainText(`${orgName} · Editor`)
-    // The code of Cowork has loaded: leaving before it does is an uncaught import error in WebKit and Firefox
-    await expect(member.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
+    await expect(member.locator('[data-home]')).toBeVisible()
     await member.goto('/welcome')
     await expect(member.getByRole('list', { name: en('web.welcome.yourOrgs') })).toContainText(orgName)
     await member.getByRole('button', { name: `Organisation: ${orgName}, Editor` }).click()

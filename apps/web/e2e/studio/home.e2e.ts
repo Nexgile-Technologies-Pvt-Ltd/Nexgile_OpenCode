@@ -4,8 +4,8 @@
  * - `studio.enabled` off, as everywhere at first: no link in the header, the address says that the feature is off without
  *   showing the page first, and `GET …/studio` answers 403 `feature_disabled` with the flag.
  * - On for the test's organisation: one click from Agents without a reload, the start page with what the owner may do, the
- *   note that nobody could approve a release and its link to Members, gone once there is a second admin; `/` comes back to
- *   Studio; Studio turned off while the tab is open is said on the next page, and `/` then opens Agents.
+ *   note that nobody could approve a release and its link to Members, gone once there is a second admin; Studio turned off
+ *   while the tab is open is said on the next page, and Home does not offer it then.
  * - An admin, an editor and a viewer read their own rights; somebody of another organisation finds nothing.
  * - A personal space says that no release can be approved there, and nothing of a team.
  * - The keyboard, axe, and 390 and 320 px.
@@ -68,12 +68,12 @@ test('off by default: no link, the address says so without showing the page firs
   await expect(page.getByText(en('web.notifications.types.studio.release.waits.title'), { exact: true })).toHaveCount(0)
 })
 
-test('on for one organisation: the start page, the second approver, the last product used, and the switch turned off meanwhile', async ({ page, org, addMember, consoleGuard }) => {
+test('on for one organisation: the start page, the second approver, and the switch turned off meanwhile', async ({ page, org, addMember, consoleGuard }) => {
   await openStudio(page.request, org)
   try {
     await page.goto(`/o/${org.slug}/agents`)
     const products = page.getByRole('navigation', { name: en('web.shell.products.label') })
-    await expect(products.getByRole('link')).toHaveText([en('web.shell.products.agents'), en('web.shell.products.specs'), en('web.shell.products.studio')])
+    await expect(products.getByRole('link')).toHaveText([en('web.shell.products.home'), en('web.shell.products.agents'), en('web.shell.products.specs'), en('web.shell.products.studio')])
     await page.evaluate(() => { (window as unknown as { __studioE2e?: string }).__studioE2e = 'same page' })
     await productLink(page, 'studio').click()
     await expect(page).toHaveURL(`${stack.web}${studioPaths.home(org.slug)}`)
@@ -94,7 +94,7 @@ test('on for one organisation: the start page, the second approver, the last pro
       await page.setViewportSize({ width, height: 800 })
       await expect(startPage(page)).toBeVisible()
       await expectNoSidewaysScroll(page, `the start page at ${width} px`)
-      for (const area of ['agents', 'specs', 'studio'] as const) {
+      for (const area of ['home', 'agents', 'specs', 'studio'] as const) {
         const box = await productLink(page, area).boundingBox()
         expect(box !== null && box.x >= 0 && box.x + box.width <= width, `${area} at ${width} px: ${JSON.stringify(box)}`).toBe(true)
       }
@@ -124,11 +124,6 @@ test('on for one organisation: the start page, the second approver, the last pro
     await page.goto(`${studioPaths.home(org.slug)}/nothing-here`)
     await expect(page.getByRole('heading', { level: 1, name: en('web.shell.notFound.title') })).toBeVisible()
 
-    // The short address of the organisation opens the product used last
-    await page.goto(`/o/${org.slug}`)
-    await expect(page).toHaveURL(`${stack.web}${studioPaths.home(org.slug)}`)
-    await expect(startPage(page)).toBeVisible()
-
     // Turned off while the tab is open: the tab does not know yet, the next page of Studio says it and the link goes
     await page.goto(`/o/${org.slug}/agents`)
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
@@ -138,16 +133,16 @@ test('on for one organisation: the start page, the second approver, the last pro
     await productLink(page, 'studio').click()
     await expect(page.getByRole('heading', { level: 1, name: en('web.flags.disabled') })).toBeVisible()
     await expect(productLink(page, 'studio')).toHaveCount(0)
-    // Studio is still the product used last, and it is off: the organisation opens on Agents
-    await page.goto(`/o/${org.slug}`)
-    await expect(page).toHaveURL(url => url.pathname === `/o/${org.slug}/agents/open`)
-    await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible()
+    // and the first page of the organisation does not offer it
+    await productLink(page, 'home').click()
+    await expect(page.locator('[data-home-product="agents"]')).toBeVisible()
+    await expect(page.locator('[data-home-product="studio"]')).toHaveCount(0)
   } finally {
     await closeStudio(page.request, org)
   }
 })
 
-test('/ comes back to Studio, and to Agents once it is off; a personal space says that nobody can approve a release there', async ({ page, signInNew }) => {
+test('a personal space says that nobody can approve a release there', async ({ page, signInNew }) => {
   const email = `stu1-${test.info().workerIndex}-${Date.now().toString(36)}@example.test`
   await signInNew(page, email, '/welcome')
   const { org } = await platformClient(page.request).call('me.personalSpace.create', {})
@@ -164,15 +159,6 @@ test('/ comes back to Studio, and to Agents once it is off; a personal space say
     await page.setViewportSize({ width: 320, height: 800 })
     await expectNoSidewaysScroll(page, 'a personal space at 320 px')
     await shot(page, 'studio-personal-320')
-    await page.setViewportSize({ width: 1280, height: 800 })
-
-    await page.goto('/')
-    await expect(page).toHaveURL(`${stack.web}${studioPaths.home(org.slug)}`)
-    await expect(startPage(page)).toBeVisible()
-    await closeStudio(page.request, org)
-    await page.goto('/')
-    await expect(page).toHaveURL(url => url.pathname === `/o/${org.slug}/agents/open`)
-    await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible()
   } finally {
     await closeStudio(page.request, org)
   }

@@ -15,6 +15,8 @@ interface StartChat {
   userId: string
   text: string
   signal: AbortSignal
+  /** The runner answers: what is left is to send the message. */
+  onRunner?(): void
 }
 
 /** Wake through the normal authenticated gateway. Only the session ID crosses
@@ -42,6 +44,7 @@ export async function startPersonalChat(args: StartChat): Promise<string> {
   const write = async () => {
     await connectRunner(host.client)
     signal.throwIfAborted()
+    args.onRunner?.()
     const [engine] = await host.api.getWorkspaces()
     if (!engine) throw new Error('Workspace was not initialized')
     await host.api.switchWorkspace(engine.id)

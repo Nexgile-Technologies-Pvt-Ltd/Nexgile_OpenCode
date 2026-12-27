@@ -17,6 +17,7 @@ import { matchStudioRoute, type StudioRoute } from './paths'
 import StudioHomePage from './StudioHomePage'
 
 const ProjectPage = lazy(() => import('./project/ProjectPage'))
+const StudioStartPage = lazy(() => import('./start/StudioStartPage'))
 const RuntimesPage = lazy(() => import('./runtimes/RuntimesPage'))
 const AgentsPage = lazy(() => import('./agents/AgentsPage'))
 const StorePage = lazy(() => import('./store/StorePage'))
@@ -31,6 +32,8 @@ function StudioPage({ route }: { route: StudioRoute }) {
   switch (route.page) {
     case 'home':
       return <StudioHomePage />
+    case 'start':
+      return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.start.starting')} />}><StudioStartPage /></Suspense>
     case 'runtimes':
       return <Suspense fallback={<LoadingRows className="p-4 sm:p-8" label={t('studio.runtimes.loading')} />}><RuntimesPage /></Suspense>
     case 'agents':

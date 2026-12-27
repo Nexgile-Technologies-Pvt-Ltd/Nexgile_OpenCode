@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { usePageHeadingFocus } from '../shell/page-heading'
 import { navigateShell } from '../shell/router'
-import { sessionStore } from '../shell/session'
+import { orgHomePath, sessionStore } from '../shell/session'
 import { slugFromName, SLUG_MAX_CHARS } from '../shell/slug'
 import { checkName, checkSlug, CreateOrgForm, ORG_NAME_MAX, type CreateOrgProblem } from './create-org'
 import { NAME_FAULT_KEYS, SLUG_FAULT_KEYS } from './create-org-messages'
@@ -18,7 +18,6 @@ import { useErrorSummary } from './error-summary'
 import { RequestError } from '../notifications/RequestError'
 import { Notice, PrimaryButton, SecondaryButton, TextField } from './page-parts'
 import { platform } from '../shell/platform'
-import { spaceHomePath } from './personal-space'
 
 const ORG_URL_PREFIX = '/o/'
 
@@ -75,7 +74,7 @@ export default function CreateOrgPage() {
     const outcome = await form.submit({ name, slug })
     setBusy(false)
     if (outcome.kind === 'created') {
-      navigateShell(spaceHomePath(outcome.slug))
+      navigateShell(orgHomePath(outcome.slug))
       return
     }
     if (outcome.kind === 'failed') {

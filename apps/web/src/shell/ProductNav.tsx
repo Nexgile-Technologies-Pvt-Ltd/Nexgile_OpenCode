@@ -1,13 +1,13 @@
 /**
- * The shell's switcher follows the current organisation and its feature flags.
- * Inside the web app Cowork uses the existing agents routes. All products
- * remember the last visit per person and organisation in this browser.
+ * The way from page to page: the first page of the current organisation, and its products by its feature flags.
+ * Inside the web app Cowork uses the existing agents routes. Coming back to a product opens the page it was left at,
+ * while the tab is open. On a phone the links are at the bottom, in reach of the thumb (shell-header.css).
  */
-import { Bot, FileText, MessagesSquare } from 'lucide-react'
+import { Bot, FileText, House, MessagesSquare } from 'lucide-react'
 import { useEffect, useRef, type MouseEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useProductFlags } from './flags'
-import { orgSlugOfPath, productAreaOf, rememberArea, type ProductArea } from './product-area'
+import { orgSlugOfPath, productAreaOf, type ProductArea } from './product-area'
 import { currentPath, navigateShell, useShellPath, useShellSearch, workspaceReturnUrl } from './router'
 import { warmProduct } from './routes'
 import { useKnownSession, type Membership, type SessionSnapshot } from './session'
@@ -28,16 +28,15 @@ export function productNavTarget(path: string, snap: SessionSnapshot): { org: Me
   return org ? { org, userId: snap.session.user.id, area: productAreaOf(path) } : null
 }
 
-function ProductNavFor({ org, userId, area }: { org: Membership; userId: string; area: ProductArea | null }) {
+function ProductNavFor({ org, area }: { org: Membership; area: ProductArea | null }) {
   const { pending, specsOn, studioOn } = useProductFlags(org.orgId)
   const path = useShellPath()
   const search = useShellSearch()
   // In-memory only. A new member or organisation starts with fresh links.
   const screens = useRef<Partial<Record<ProductArea, string>>>({})
   useEffect(() => {
-    if (area) rememberArea(userId, org.orgId, area)
     if (area === 'specs' || area === 'studio') screens.current[area] = path + search
-  }, [userId, org.orgId, area, path, search])
+  }, [area, path, search])
   useEffect(() => {
     if (!area || !window.requestIdleCallback) return
     const idle = window.requestIdleCallback(() => {
@@ -51,12 +50,12 @@ function ProductNavFor({ org, userId, area }: { org: Membership; userId: string;
   return <ProductLinks slug={org.slug} current={area} specsOn={specsOn} studioOn={studioOn} screens={screens.current} />
 }
 
-const PRODUCT_ICONS = { agents: MessagesSquare, specs: FileText, studio: Bot }
+const PRODUCT_ICONS = { home: House, agents: MessagesSquare, specs: FileText, studio: Bot }
 
 /** The links themselves, for an organisation slug, the current product and the answers of the flags. */
 export function ProductLinks({ slug, current, specsOn, studioOn = false, screens }: { slug: string; current: ProductArea | null; specsOn: boolean; studioOn?: boolean; screens?: Partial<Record<ProductArea, string>> }) {
   const { t } = useTranslation()
-  const products: { area: ProductArea; label: string }[] = [{ area: 'agents', label: t('web.shell.products.agents') }]
+  const products: { area: ProductArea; label: string }[] = [{ area: 'home', label: t('web.shell.products.home') }, { area: 'agents', label: t('web.shell.products.agents') }]
   if (specsOn) products.push({ area: 'specs', label: t('web.shell.products.specs') })
   if (studioOn) products.push({ area: 'studio', label: t('web.shell.products.studio') })
   return (

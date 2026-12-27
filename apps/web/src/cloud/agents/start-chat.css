@@ -1,0 +1,30 @@
+/* Where a chat begins: one column, the box first. */
+.chat-start { display: flex; min-height: 100%; width: 100%; max-width: 47rem; flex-direction: column; gap: 1.75rem; margin-inline: auto; padding: clamp(1.5rem, 12vh, 7.5rem) 1rem 2rem; }
+.chat-start header { text-align: center; }
+.chat-start h1:not(.sr-only) { font-size: clamp(1.75rem, 4vw, 2.75rem); font-weight: 650; line-height: 1.12; letter-spacing: -.035em; outline: none; text-wrap: balance; }
+.chat-start header p { margin-top: .625rem; color: var(--text-secondary); font-size: var(--fs-copy); line-height: 1.5rem; }
+
+.chat-start-box { border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: 1.25rem; background: var(--surface-raised); box-shadow: 0 18px 44px -22px rgb(18 38 48 / .28); }
+.chat-start-box:focus-within { border-color: var(--accent-text); }
+.chat-start-box textarea { display: block; width: 100%; padding: 1.125rem 1.25rem .5rem; resize: none; background: transparent; font-size: 1.125rem; line-height: 1.6875rem; outline: none; field-sizing: content; min-height: 6rem; max-height: 20rem; }
+.chat-start-box textarea::placeholder { color: var(--text-secondary); opacity: 1; }
+.chat-start-box > div { display: flex; align-items: center; justify-content: flex-end; gap: .5rem; padding: .5rem .75rem .75rem; }
+.chat-start-box button[type='submit'] { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; border-radius: .75rem; background: var(--accent-solid); color: var(--on-accent); }
+.chat-start-box button[type='submit']:disabled { opacity: .45; }
+.chat-start-box button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+.chat-start-run { display: grid; gap: 1.25rem; }
+.chat-start-said { width: fit-content; max-width: 85%; margin-inline-start: auto; padding: .875rem 1.125rem; border-radius: 1.125rem 1.125rem .25rem; background: var(--product-cowork-tint); font-size: var(--fs-copy); line-height: 1.5rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.chat-start-card { display: grid; gap: 1rem; padding: 1.5rem; border: 1px solid var(--border); border-radius: 1.25rem; background: var(--surface-raised); }
+.chat-start-card h2 { font-size: 1.375rem; font-weight: 600; line-height: 1.75rem; letter-spacing: -.02em; }
+.chat-start-card > p { margin-top: -.625rem; color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; }
+.chat-start-card ol { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11.5rem), 1fr)); gap: 1rem; }
+.chat-start-card li { display: flex; gap: .625rem; }
+.chat-start-card li > span { display: grid; width: 1.625rem; height: 1.625rem; flex: none; place-items: center; border: 1px solid var(--border); border-radius: 999px; color: var(--accent-text); }
+.chat-start-card li[data-how='done'] > span { border-color: transparent; background: var(--accent-solid); color: var(--on-accent); }
+.chat-start-card li[data-how='now'] > span { border-color: transparent; background: var(--product-cowork-tint); }
+.chat-start-card li[data-how='failed'] > span { border-color: var(--destructive); }
+.chat-start-card li b { display: block; font-size: var(--fs-label); font-weight: 600; line-height: 1.625rem; }
+.chat-start-card li small { display: block; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.125rem; }
+.chat-start-card li[data-how='later'] b { color: var(--text-secondary); }
+@media (max-width: 43rem) { .chat-start { padding-top: 1.5rem; } }

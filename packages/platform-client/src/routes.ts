@@ -23,6 +23,7 @@ import { KNOWLEDGE_SHARED_ROUTES } from './schemas/knowledge-shared.ts'
 import { GIT_IDENTITY_ROUTES } from './schemas/git-identities.ts'
 import { GUEST_ROUTES } from './schemas/guests.ts'
 import { HEALTH_ROUTES } from './schemas/health.ts'
+import { HOME_ROUTES } from './schemas/home.ts'
 import { INVITATION_ROUTES } from './schemas/invitations.ts'
 import { KEY_ROUTES } from './schemas/keys.ts'
 import { LEGAL_ROUTES } from './schemas/legal.ts'
@@ -172,6 +173,7 @@ export const ROUTES = {
   ...AUTH_ROUTES,
   ...ME_ROUTES,
   ...COMPANY_ROUTES,
+  ...HOME_ROUTES,
   ...ORG_ROUTES,
   ...MEMBER_ROUTES,
   ...INVITATION_ROUTES,

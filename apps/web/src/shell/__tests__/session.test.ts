@@ -7,7 +7,7 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError } from '@nexgile/platform-client'
-import { ERROR_RETRY_MAX_MS, ERROR_RETRY_MS, homePathFor, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SESSION_ENDED_MESSAGE, SessionStore, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
+import { ERROR_RETRY_MAX_MS, ERROR_RETRY_MS, homePathFor, orgHomePath, REAUTH_NOTICE_MS, REFRESH_AFTER_MS, SESSION_ENDED_MESSAGE, SessionStore, SIGNED_OUT_MESSAGE, type ShellSession } from '../session'
 
 const USER = { id: '00000000-0000-4000-8000-000000000001', email: 'owner@acme.test', emailVerified: true, displayName: 'Owner' }
 const ACME = { orgId: '00000000-0000-4000-8000-0000000000a1', slug: 'acme-dev', name: 'Acme Dev', role: 'owner' as const }
@@ -585,39 +585,22 @@ describe('homePathFor (the `/` redirect, step 3)', () => {
     expect(homePathFor(base)).toBe('/welcome')
   })
   test('personal use needs no profile form, team onboarding still asks for a name', () => {
-    expect(homePathFor({ user: { ...USER, displayName: null }, memberships: [{ ...ACME, personal: true }], currentOrgId: ACME.orgId })).toBe('/o/acme-dev/agents/open')
+    expect(homePathFor({ user: { ...USER, displayName: null }, memberships: [{ ...ACME, personal: true }], currentOrgId: ACME.orgId })).toBe('/o/acme-dev/home')
     for (const displayName of [null, '', '  ']) expect(homePathFor({ user: { ...USER, displayName }, memberships: [ACME], currentOrgId: ACME.orgId })).toBe('/welcome')
   })
   test('the current organisation, else the first by name', () => {
-    expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: BETA.orgId })).toBe('/o/beta/agents/open')
-    expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: null })).toBe('/o/acme-dev/agents/open')
-    expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: '00000000-0000-4000-8000-0000000000ff' })).toBe('/o/acme-dev/agents/open')
+    expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: BETA.orgId })).toBe('/o/beta/home')
+    expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: null })).toBe('/o/acme-dev/home')
+    expect(homePathFor({ ...base, memberships: [BETA, ACME], currentOrgId: '00000000-0000-4000-8000-0000000000ff' })).toBe('/o/acme-dev/home')
   })
   test('OPS-13: a suspended organisation is home only when all of them are', () => {
     const acmeSuspended = { ...ACME, suspended: true as const }
-    expect(homePathFor({ ...base, memberships: [BETA, acmeSuspended], currentOrgId: ACME.orgId })).toBe('/o/beta/agents/open')
-    expect(homePathFor({ ...base, memberships: [BETA, acmeSuspended], currentOrgId: null })).toBe('/o/beta/agents/open')
-    expect(homePathFor({ ...base, memberships: [acmeSuspended], currentOrgId: ACME.orgId })).toBe('/o/acme-dev/agents/open')
-    expect(homePathFor({ ...base, memberships: [{ ...BETA, suspended: true as const }, acmeSuspended], currentOrgId: BETA.orgId })).toBe('/o/beta/agents/open')
+    expect(homePathFor({ ...base, memberships: [BETA, acmeSuspended], currentOrgId: ACME.orgId })).toBe('/o/beta/home')
+    expect(homePathFor({ ...base, memberships: [BETA, acmeSuspended], currentOrgId: null })).toBe('/o/beta/home')
+    expect(homePathFor({ ...base, memberships: [acmeSuspended], currentOrgId: ACME.orgId })).toBe('/o/acme-dev/home')
+    expect(homePathFor({ ...base, memberships: [{ ...BETA, suspended: true as const }, acmeSuspended], currentOrgId: BETA.orgId })).toBe('/o/beta/home')
   })
-  test('ACC-1: the last product used in the home organisation, Specs only while its flag is on', () => {
-    const session = { ...base, memberships: [BETA, ACME], currentOrgId: BETA.orgId }
-    const asked: string[] = []
-    const stored = (area: 'agents' | 'specs' | 'studio' | null) => (orgId: string) => {
-      asked.push(orgId)
-      return area
-    }
-    expect(homePathFor(session, { lastArea: stored('specs'), areaOn: () => true })).toBe('/o/beta/specs')
-    expect(asked).toEqual([BETA.orgId])
-    expect(homePathFor(session, { lastArea: stored('agents'), areaOn: () => true })).toBe('/o/beta/agents/open')
-    expect(homePathFor(session, { lastArea: stored(null), areaOn: () => true })).toBe('/o/beta/agents/open')
-    expect(homePathFor(session, { lastArea: stored('specs'), areaOn: () => false })).toBe('/o/beta/agents/open')
-    // the flag is read for the home organisation, not another
-    expect(homePathFor(session, { lastArea: stored('specs'), areaOn: orgId => orgId === ACME.orgId })).toBe('/o/beta/agents/open')
-    // STU-1: Studio the same way, by its own flag
-    expect(homePathFor(session, { lastArea: stored('studio'), areaOn: (_org, area) => area === 'studio' })).toBe('/o/beta/studio')
-    expect(homePathFor(session, { lastArea: stored('studio'), areaOn: (_org, area) => area === 'specs' })).toBe('/o/beta/agents/open')
-    // no organisation: /welcome, whatever is stored
-    expect(homePathFor(base, { lastArea: stored('specs'), areaOn: () => true })).toBe('/welcome')
+  test('the short name is encoded', () => {
+    expect(orgHomePath('a b')).toBe('/o/a%20b/home')
   })
 })

@@ -1,5 +1,5 @@
 /**
- * `/` after a sign-in: the page a person last used, what was shared with a guest, or the first page for somebody who is
+ * `/` after a sign-in: the first page of the person's organisation, what was shared with a guest, or the first page for somebody who is
  * in no organisation yet (`/welcome`, or `pages/first-run` at once while the terms are still to be accepted). No space is
  * made without being asked for. Explicit return links go to their own routes.
  */

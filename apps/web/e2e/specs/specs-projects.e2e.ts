@@ -1410,12 +1410,12 @@ test('ACC-4: collapsed stays collapsed; Hide checklist hides it for that person 
 })
 
 /** ACC-1: the header's product links. */
-const productLink = (page: Page, area: 'agents' | 'specs') => page.locator('header [data-product-nav] [data-product-link="' + area + '"]')
+const productLink = (page: Page, area: 'home' | 'agents' | 'specs') => page.locator('header [data-product-nav] [data-product-link="' + area + '"]')
 
-/** Both product links are in the window, and the header does not scroll sideways. */
+/** The product links are in the window, and the header does not scroll sideways. */
 async function expectProductLinksInWindow(page: Page, what: string): Promise<void> {
   const viewport = page.viewportSize()!
-  for (const area of ['agents', 'specs'] as const) {
+  for (const area of ['home', 'agents', 'specs'] as const) {
     const box = await productLink(page, area).boundingBox()
     expect(box, `${what}: ${area}`).not.toBeNull()
     expect(box!.x >= 0 && box!.x + box!.width <= viewport.width, `${what}: ${area} at ${JSON.stringify(box)} in ${viewport.width} px`).toBe(true)
@@ -1433,7 +1433,7 @@ test('ACC-1: the header leads from Agents to Specs in one click and back, marks 
   await page.goto(`/o/${team.orgSlug}/agents`)
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   const products = page.getByRole('navigation', { name: en('web.shell.products.label') })
-  await expect(products.getByRole('link')).toHaveText([en('web.shell.products.agents'), en('web.shell.products.specs')])
+  await expect(products.getByRole('link')).toHaveText([en('web.shell.products.home'), en('web.shell.products.agents'), en('web.shell.products.specs')])
   await expect(productLink(page, 'agents')).toHaveAttribute('aria-current', 'page')
   await expect(productLink(page, 'specs')).not.toHaveAttribute('aria-current', /.*/)
   await expectNoSeriousViolations(page)
@@ -1479,13 +1479,13 @@ test('ACC-1: the header leads from Agents to Specs in one click and back, marks 
   await expect(productLink(page, 'specs')).toBeVisible()
   await shot(page, 'acc1-workspace')
 
-  // The keyboard: skip link, product name, Agents, Specs, then the header's end
+  // The keyboard: skip link, product name, Home, Agents, Specs, then the header's end
   await page.goto(specsPaths.home(team.orgSlug))
   await page.unrouteAll({ behavior: 'ignoreErrors' })
   await expect(projectRow(page, 'HDR')).toBeVisible()
   await focusDocumentStart(page)
   const stops: string[] = []
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     await page.keyboard.press('Tab')
     stops.push(await page.evaluate(() => {
       const active = document.activeElement as HTMLElement | null
@@ -1497,7 +1497,7 @@ test('ACC-1: the header leads from Agents to Specs in one click and back, marks 
       return active.tagName.toLowerCase()
     }))
   }
-  expect(stops).toEqual(['skip', 'product name', 'agents', 'specs', 'header end'])
+  expect(stops).toEqual(['skip', 'product name', 'home', 'agents', 'specs', 'header end'])
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Shift+Tab')
   await expect(productLink(page, 'agents')).toBeFocused()
@@ -1532,54 +1532,6 @@ test('ACC-1: the header leads from Agents to Specs in one click and back, marks 
     await page.goto(`/o/${team.orgSlug}/agents`)
     await expect(productLink(page, 'specs')).toBeVisible({ timeout: 5_000 })
   }).toPass({ timeout: 90_000 })
-})
-
-test('ACC-1: / opens the product a person last used in their organisation', async ({ page, signInNew }) => {
-  test.skip(!!STAGING_DIR(), 'needs a new person, which the staging run cannot sign in')
-  // A new person: their session's current organisation is theirs alone, which a shared test person's is not
-  const email = `acc1-${hex()}@example.test`
-  await signInNew(page, email, '/welcome')
-  const slug = `acc1-${hex()}${hex()}`
-  const { org } = await platformClient(page.request).call('orgs.create', { body: { name: `ACC-1 ${slug}`, slug } })
-  recordOrg({ id: org.id, slug: org.slug, owner: { email } })
-  try {
-    await page.goto(specsPaths.home(slug))
-    await expect(page.locator('[data-specs-empty="projects"]')).toBeVisible()
-    await page.goto('/')
-    await expect(page).toHaveURL(`${stack.web}${specsPaths.home(slug)}`)
-    await expect(page.locator('[data-specs-empty="projects"]')).toBeVisible()
-
-    await productLink(page, 'agents').click()
-    await expect(page).toHaveURL(url => url.pathname === `/o/${slug}/agents/open`)
-    await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible()
-    await page.goto('/')
-    await expect(page).toHaveURL(url => url.pathname === `/o/${slug}/agents/open`)
-    await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible()
-
-    // Specs again, then Specs turned off for the organisation: / opens Agents
-    await page.goto(`/o/${slug}/agents`)
-    await productLink(page, 'specs').click()
-    await expect(page).toHaveURL(`${stack.web}${specsPaths.home(slug)}`)
-    await expect(page.locator('[data-specs-empty="projects"]')).toBeVisible()
-    await setFlag('specs.enabled', '--deny-org', slug)
-    try {
-      await expect(async () => {
-        await page.goto('/')
-        await expect(page).toHaveURL(url => url.pathname === `/o/${slug}/agents/open`, { timeout: 5_000 })
-      }).toPass({ timeout: 90_000 })
-    } finally {
-      await setFlag('specs.enabled', '--remove-deny-org', slug)
-    }
-    await expect(page.locator('[data-workspace-app] [data-host-menu]').first()).toBeVisible()
-  } finally {
-    await page.goto('about:blank').catch(() => {})
-    const { request } = await signedInRequestContext(email)
-    try {
-      await platformClient(request).call('orgs.delete', { params: { orgId: org.id }, body: { confirmSlug: org.slug } })
-    } finally {
-      await request.dispose()
-    }
-  }
 })
 
 test('every Specs page passes axe at 1280 and 360 px and has no horizontal scroll at 360 px', async ({ page, browser, specsTeam, fakeGithub, consoleGuard }) => {

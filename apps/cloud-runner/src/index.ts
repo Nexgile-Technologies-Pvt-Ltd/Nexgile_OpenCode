@@ -1410,6 +1410,10 @@ const boot = bootstrapServer<SessionManagerT, HandlerDeps>({
       const connection = slug ? getLlmConnection(slug) : null
       return connection ? (isPiProvider(connection.providerType) ? 'pi' : 'claude') : 'unknown'
     }
+    usage.titleOf = (sessionId) => {
+      const session = sessionManager.sessions.get(sessionId)
+      return session?.hidden ? undefined : session?.name
+    }
     // ACC-5: a turn on Nexgile's own model is the platform's usage
     usage.connectionKindOf = (sessionId) => (sessionManager.sessions.get(sessionId)?.llmConnection === HOSTED_RUNNER_CONNECTION_SLUG ? 'platform' : 'byok')
     await sessionManager.initialize()
@@ -1665,6 +1669,7 @@ function createUsage() {
   const holder = {
     kick: undefined as (() => void) | undefined,
     backendOf: undefined as ((sessionId: string) => string) | undefined,
+    titleOf: undefined as ((sessionId: string) => string | undefined) | undefined,
     connectionKindOf: undefined as ((sessionId: string) => 'byok' | 'platform') | undefined,
     meter: undefined as unknown as UsageMeter,
     senderNotingServer: <T extends object>(server: T): T => server,
@@ -1678,6 +1683,7 @@ function createUsage() {
     registry: metrics,
     tracer: operator?.tracer ?? null,
     backendOf: sessionId => holder.backendOf?.(sessionId) ?? 'unknown',
+    titleOf: sessionId => holder.titleOf?.(sessionId),
     connectionKindOf: sessionId => holder.connectionKindOf?.(sessionId) ?? 'byok',
     ledger: turnLedger,
     ...(usageKillAt ? { killAt: usageKillAt, kill: () => process.kill(process.pid, 'SIGKILL') } : {}),

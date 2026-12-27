@@ -1,0 +1,156 @@
+/**
+ * The first page of an organisation: what waits for the signed-in person in all products, the agents at work for them,
+ * what they did last, what others did in the last day, and what is ready to use (docs/cloud/home.md).
+ *
+ * GET /api/v1/orgs/:orgId/home     orgs.home.get     org.read (session)
+ * GET /api/v1/orgs/:orgId/setup    orgs.setup.get    org.update (session)
+ *
+ * The answer holds only what the person may open on the pages it links to. Nothing is stored for it.
+ */
+import { z } from 'zod'
+import { defineRoute } from '../define.ts'
+import { Id, Timestamp } from './common.ts'
+import { CLOUD_RUN_STATUSES } from './handoff.ts'
+import { SpecPhaseSchema } from './specs-approvals.ts'
+import { SpecDocumentKindSchema } from './specs.ts'
+import { WORK_ITEM_PR_CHECKS, WORK_ITEM_PR_REVIEWS } from './specs-work-items.ts'
+
+export const ORG_HOME_LIMITS = {
+  /** Entries of `waiting` in the answer; `waitingTotal` counts the rest too. */
+  waiting: 12,
+  running: 6,
+  recent: 6,
+  today: 6,
+  /** How far back `today` looks. */
+  todayHours: 24,
+} as const
+
+const Name = z.string().max(200)
+const Title = z.string().max(300)
+const ProjectFields = { projectKey: z.string().max(16), projectName: Name }
+const SpecFields = { ...ProjectFields, specSlug: z.string().max(200), specName: Name }
+
+/** Where a chat or a thread of a cloud workspace is. */
+const ChatFields = { workspaceId: Id, runnerProjectId: z.string().max(200).nullable(), threadId: z.string().max(200).nullable() }
+
+/** One thing that goes on only when the person has done something. `at`: since when it waits. */
+export const OrgHomeWaiting = z.discriminatedUnion('kind', [
+  /** A part of a spec whose approval was asked of the person, or of somebody they stand in for. */
+  z.strictObject({ kind: z.literal('approval'), at: Timestamp, ...SpecFields, phase: SpecPhaseSchema, askedBy: Name.nullable(), standsInFor: Name.nullable() }),
+  /** A Studio release: `approve` for a second person, `sign` for whoever may publish it. */
+  z.strictObject({ kind: z.literal('release'), at: Timestamp, step: z.enum(['approve', 'sign']), studioProjectId: Id, releaseId: Id, name: Name, version: z.string().max(300), askedBy: Name.nullable() }),
+  /** An agent at work on a task of the person's stopped to ask them something. */
+  z.strictObject({ kind: z.literal('run'), at: Timestamp, runId: Id, title: Title, itemKey: z.string().max(32).nullable(), ...ProjectFields, ...ChatFields }),
+  /** A thread of a workspace of theirs waits for an answer. */
+  z.strictObject({ kind: z.literal('chat'), at: Timestamp, title: Name.nullable(), ...ChatFields }),
+  /** An agent finished a task of the person's with a pull request that is still open. */
+  z.strictObject({ kind: z.literal('pull_request'), at: Timestamp, runId: Id, title: Title, itemKey: z.string().max(32).nullable(), ...ProjectFields, url: z.string().max(2048), checks: z.enum(WORK_ITEM_PR_CHECKS).nullable(), review: z.enum(WORK_ITEM_PR_REVIEWS).nullable() }),
+  /** Questions somebody sent them. */
+  z.strictObject({ kind: z.literal('questions'), at: Timestamp, ...ProjectFields, setId: Id, title: Title, waiting: z.number().int().min(1), dueOn: z.iso.date() }),
+  /** An automation wants to use a tool that a person has to allow. */
+  z.strictObject({ kind: z.literal('automation'), at: Timestamp, ...ProjectFields, automationId: Id, runId: Id, name: Name, tool: z.string().max(64), expiresAt: Timestamp }),
+  /** Somebody answered in a conversation of theirs on a document. */
+  z.strictObject({ kind: z.literal('comments'), at: Timestamp, ...ProjectFields, specSlug: z.string().max(200).nullable(), documentKind: SpecDocumentKindSchema, documentName: Name.nullable(), title: Name, threads: z.number().int().min(1), threadId: Id }),
+])
+
+/** A task an agent does in the cloud now. */
+export const OrgHomeRun = z.strictObject({
+  runId: Id,
+  title: Title,
+  itemKey: z.string().max(32).nullable(),
+  ...ProjectFields,
+  /** Who gave the task to the agent; `mine` when it was the person. */
+  startedBy: Name.nullable(),
+  mine: z.boolean(),
+  status: z.enum(CLOUD_RUN_STATUSES),
+  startedAt: Timestamp,
+  spentUsd: z.number().min(0),
+  limitUsd: z.number().min(0),
+  /** Whether the person can open the agent's conversation. */
+  mayOpen: z.boolean(),
+  ...ChatFields,
+})
+
+/** What the person worked on last. */
+export const OrgHomeRecent = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('spec'), at: Timestamp, ...SpecFields }),
+  z.strictObject({ kind: z.literal('agent'), at: Timestamp, studioProjectId: Id, name: Name }),
+  z.strictObject({ kind: z.literal('chat'), at: Timestamp, title: Name, workspaceId: Id, sessionId: z.string().max(200).nullable(), runnerProjectId: z.string().max(200).nullable() }),
+])
+
+const Person = { userId: Id, person: Name }
+/** What another member did in the last day: the last thing of each, on what the person may see. */
+export const OrgHomeToday = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('approved'), at: Timestamp, ...Person, ...SpecFields, phase: SpecPhaseSchema }),
+  z.strictObject({ kind: z.literal('started'), at: Timestamp, ...Person, ...SpecFields }),
+  z.strictObject({ kind: z.literal('wrote'), at: Timestamp, ...Person, ...SpecFields }),
+  z.strictObject({ kind: z.literal('commented'), at: Timestamp, ...Person, ...SpecFields }),
+  z.strictObject({ kind: z.literal('released'), at: Timestamp, ...Person, studioProjectId: Id, name: Name }),
+  z.strictObject({ kind: z.literal('changed_agent'), at: Timestamp, ...Person, studioProjectId: Id, name: Name }),
+  z.strictObject({ kind: z.literal('joined'), at: Timestamp, ...Person }),
+])
+
+/** Which model answers: the organisation's own connection, the one Nexgile starts everybody with, or none yet. */
+export const ORG_AI_MODELS = ['own', 'starter', 'none'] as const
+export const OrgAiModel = z.enum(ORG_AI_MODELS)
+
+export const OrgHomeResponse = z.strictObject({
+  waiting: z.array(OrgHomeWaiting).max(ORG_HOME_LIMITS.waiting),
+  waitingTotal: z.number().int().min(0),
+  running: z.array(OrgHomeRun).max(ORG_HOME_LIMITS.running),
+  recent: z.array(OrgHomeRecent).max(ORG_HOME_LIMITS.recent),
+  today: z.array(OrgHomeToday).max(ORG_HOME_LIMITS.today),
+  facts: z.strictObject({
+    aiModel: OrgAiModel,
+    repositories: z.number().int().min(0),
+    /** What an agent may spend on a task when nobody says otherwise. */
+    taskLimitUsd: z.number().positive(),
+    /** An owner or administrator who can help; null when the person is the only one. */
+    helper: Name.nullable(),
+  }),
+})
+
+/** What is set up in an organisation, for whoever can do it. */
+export const OrgSetupResponse = z.strictObject({
+  aiModel: OrgAiModel,
+  people: z.strictObject({ members: z.number().int().min(1), invited: z.number().int().min(0) }),
+  /** `not_in_plan`: the plan has no company sign-in. `domain`: a domain is confirmed, and people still sign in on their own. */
+  signIn: z.enum(['not_in_plan', 'off', 'domain', 'on']),
+  git: z.strictObject({ connections: z.number().int().min(0), repositories: z.number().int().min(0) }),
+  limits: z.strictObject({
+    /** Somebody has looked at the AI rules and saved them. */
+    policySaved: z.boolean(),
+    taskLimitUsd: z.number().positive(),
+    dayLimitUsd: z.number().positive(),
+  }),
+})
+
+export type OrgHome = z.infer<typeof OrgHomeResponse>
+export type OrgHomeWaitingEntry = z.infer<typeof OrgHomeWaiting>
+export type OrgHomeRunEntry = z.infer<typeof OrgHomeRun>
+export type OrgHomeRecentEntry = z.infer<typeof OrgHomeRecent>
+export type OrgHomeTodayEntry = z.infer<typeof OrgHomeToday>
+export type OrgSetup = z.infer<typeof OrgSetupResponse>
+
+const OrgParams = z.strictObject({ orgId: Id })
+
+export const HOME_ROUTES = {
+  'orgs.home.get': defineRoute({
+    id: 'orgs.home.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/home',
+    params: OrgParams,
+    response: OrgHomeResponse,
+    auth: 'session',
+    scope: 'org',
+  }),
+  'orgs.setup.get': defineRoute({
+    id: 'orgs.setup.get',
+    method: 'GET',
+    path: '/api/v1/orgs/:orgId/setup',
+    params: OrgParams,
+    response: OrgSetupResponse,
+    auth: 'session',
+    scope: 'org',
+  }),
+} as const

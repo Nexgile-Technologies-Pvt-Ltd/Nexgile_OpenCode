@@ -45,9 +45,8 @@ If the sign-in did not complete, the sign-in page says why (cancelled, took too 
 account service could not be reached, the account is turned off, the email domain is not allowed) and offers the
 buttons again.
 
-The start page (`/`) takes you to your organisation's Agents home: the one you used last, else the first by name. If
-you last used **Specs** in that organisation in this browser, it opens its Specs home instead. With no organisation yet
-you land on **Welcome**.
+The start page (`/`) takes you to [Home](home.md), the first page of your organisation: the one you used last, else the
+first by name. With no organisation yet you land on **Welcome**.
 
 ### New to Nexgile Code
 
@@ -104,7 +103,7 @@ without choosing it. **Not you?** signs you out.
 It asks a person who has a space but no name for the name first, also when their organisation's own sign-in made their
 account without one.
 
-**Start a personal space** makes your personal space and opens its Agents home. Pressing it twice still makes one.
+**Start a personal space** makes your personal space and opens its [Home](home.md). Pressing it twice still makes one.
 Everything works there as in an organisation, except what needs other people: its settings have no **Members** and no
 **Single sign-on** page, and it cannot be renamed, handed to someone else or deleted on its own. It is deleted with
 your account.
@@ -118,17 +117,17 @@ your account.
   `nexgile`), and a URL name another organisation has is taken.
 
 One person can create at most 10 organisations: the ones you created and are still in count, the ones you were invited to
-do not, and neither does a deleted one. After **Create organisation** you are on its Agents home
-(`/o/<URL name>/agents`). Pressing the button twice, or again after a lost connection, still creates one organisation.
+do not, and neither does a deleted one. After **Create organisation** you are on its Home
+(`/o/<URL name>/home`). Pressing the button twice, or again after a lost connection, still creates one organisation.
 
 **The menu in the header** shows where you are working: the organisation and your role in it (for example "Acme Dev ·
 Owner"), or "Personal" in your personal space. Open it with a click or with the keyboard (Tab to it, then Enter, Space
 or the Down arrow; arrows move, Enter chooses, Escape closes). It says first who is signed in: your name and your
 email address. Then it lists **Personal**, marked "Only you", and your organisations under **Organisations**, each
 with your role (the current one checked); then **Settings**, **Start a personal space** if you have none, **Create
-organisation**, **Account** and **Sign out**. Choosing one opens its Agents home and makes it your current one.
+organisation**, **Account** and **Sign out**. Choosing one opens its Home and makes it your current one.
 
-The short address of an organisation, `/o/<URL name>`, opens the product you last used there, Agents or Specs.
+The short address of an organisation, `/o/<URL name>`, opens its Home.
 The address of an organisation you are not a member of shows "Page not found", the same as an address that does not
 exist.
 

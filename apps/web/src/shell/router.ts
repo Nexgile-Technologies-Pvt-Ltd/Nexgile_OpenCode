@@ -110,7 +110,7 @@ export function navigateShell(path: string, opts: { replace?: boolean } = {}): v
   else leaving(() => move(path, opts))
 }
 
-// One workspace host per document. The two sibling products can share its
+// One workspace host per document. The first page, the start of a chat and the two sibling products can share its
 // shell, but switching accounts, organisations or workspace hosts cannot.
 let appPath: string | undefined
 let openingPath: string | undefined
@@ -129,7 +129,7 @@ export function trackWorkspaceEntry(path: string): () => void {
 export function sharesWorkspaceDocument(workspace: string, path: string): boolean {
   const match = /^(\/o\/[^/]+)\/agents\/(?:open|w\/[^/]+)$/.exec(workspace)
   if (!match || !path.startsWith(match[1] + '/')) return false
-  return /^(specs|studio)(?:\/|$)/.test(path.slice(match[1]!.length + 1))
+  return /^(?:home|specs|studio|agents\/start)(?:\/|$)/.test(path.slice(match[1]!.length + 1))
 }
 
 export function retainedWorkspacePath(path: string): string | undefined {

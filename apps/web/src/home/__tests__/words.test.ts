@@ -1,0 +1,101 @@
+/** The words of the first page (docs/cloud/home.md): which product fits what was typed, a name for it, and the draft on its way to the product. */
+import { afterEach, describe, expect, test } from 'bun:test'
+import { forgetDraft, handOver, takeDraft } from '../draft'
+import { greetingKey } from '../greeting'
+import { productsFor, startPath } from '../products'
+import { suggestProduct, type HomeProduct } from '../suggest-product'
+import { TITLE_MAX, titleOf } from '../title-of'
+
+const ALL: HomeProduct[] = ['agents', 'specs', 'studio']
+
+describe('suggestProduct', () => {
+  test.each([
+    ['Which contract with our suppliers ends first?', 'agents'],
+    ['Compare these two supplier contracts', 'agents'],
+    ['Explain how the checkout works', 'agents'],
+    ['Summarise what changed in the shop last week', 'agents'],
+    ['Fix the failing test in the checkout', 'agents'],
+    ['hello', 'agents'],
+    ['Customers should keep their basket when they sign in', 'specs'],
+    ['As a customer, I want to pay by invoice', 'specs'],
+    ['Build a booking page for our clinics', 'specs'],
+    ['We need a new API for partners', 'specs'],
+    ['Every Monday, check the open invoices and remind whoever has not paid', 'studio'],
+    ['Whenever a letter of a customer arrives, answer it', 'studio'],
+    ['When a customer writes, look up the order and pay small refunds', 'studio'],
+    ['Automate our refund procedure', 'studio'],
+  ] as const)('%s: %s', (text, product) => {
+    expect(suggestProduct(text, ALL)).toBe(product)
+  })
+  test('nothing for no words', () => {
+    for (const text of ['', '  ', '\n']) expect(suggestProduct(text, ALL)).toBeNull()
+  })
+  test('never a product that is off', () => {
+    expect(suggestProduct('Every Monday, check the open invoices', ['agents', 'specs'])).toBe('agents')
+    expect(suggestProduct('Customers should keep their basket', ['agents', 'studio'])).toBe('agents')
+  })
+  test('a word inside another word is not that word', () => {
+    // "shallow", "mustard" and "special" hold "shall", "must" and "spec"
+    expect(suggestProduct('A shallow mustard with a special taste', ALL)).toBe('agents')
+  })
+  test('a very long text is read in no time', () => {
+    const started = performance.now()
+    suggestProduct('when a '.repeat(200_000), ALL)
+    expect(performance.now() - started).toBeLessThan(500)
+  })
+})
+
+describe('titleOf', () => {
+  test('the first sentence, without its full stop', () => {
+    expect(titleOf('Customers lose their basket. They should keep it.')).toBe('Customers lose their basket')
+    expect(titleOf('\n\n  Pay   by invoice  \nfor companies')).toBe('Pay by invoice')
+    expect(titleOf('Version 2.0 of the shop')).toBe('Version 2.0 of the shop')
+    expect(titleOf('What now?')).toBe('What now')
+  })
+  test('a long one is cut at a word, and never in the middle of a character', () => {
+    const cut = titleOf('Customers who have put something into their basket and sign in on another device lose it')
+    expect(cut).toBe('Customers who have put something into their basket and sign…')
+    expect(Array.from(cut).length).toBeLessThanOrEqual(TITLE_MAX)
+    expect(titleOf('😀'.repeat(80)).isWellFormed()).toBe(true)
+    expect(Array.from(titleOf('😀'.repeat(80)))).toHaveLength(TITLE_MAX)
+  })
+  test('nothing for no words', () => {
+    expect([titleOf(''), titleOf(' \n '), titleOf('...')]).toEqual(['', '', ''])
+  })
+})
+
+describe('the draft on its way', () => {
+  afterEach(forgetDraft)
+  test('is taken once, by the product and in the organisation it was meant for', () => {
+    handOver('specs', 'acme', { text: 'A basket that stays' })
+    expect(takeDraft('studio', 'acme')).toBeNull()
+    expect(takeDraft('specs', 'beta')).toBeNull()
+    expect(takeDraft('specs', 'acme')).toEqual({ text: 'A basket that stays' })
+    expect(takeDraft('specs', 'acme')).toBeNull()
+  })
+  test('no words hand nothing over, and take back what was on its way', () => {
+    handOver('specs', 'acme', { text: 'A basket that stays' })
+    handOver('agents', 'acme', { text: '  ' })
+    expect(takeDraft('specs', 'acme')).toBeNull()
+    expect(takeDraft('agents', 'acme')).toBeNull()
+  })
+})
+
+describe('the products of the first page', () => {
+  test('the one of the person\'s work comes first, and only what is on is offered', () => {
+    const on = { specs: true, studio: true }
+    expect(productsFor(null, on)).toEqual(['agents', 'specs', 'studio'])
+    expect(productsFor('product', on)).toEqual(['specs', 'agents', 'studio'])
+    expect(productsFor('operations', on)).toEqual(['studio', 'agents', 'specs'])
+    expect(productsFor('operations', { specs: true, studio: false })).toEqual(['agents', 'specs'])
+    expect(productsFor('product', { specs: false, studio: false })).toEqual(['agents'])
+  })
+  test('each begins on a page of its own', () => {
+    expect(ALL.map(product => startPath('a b', product))).toEqual(['/o/a%20b/agents/start', '/o/a%20b/specs/start', '/o/a%20b/studio/start'])
+  })
+})
+
+test('the greeting follows the clock', () => {
+  const at = (hour: number) => greetingKey(hour).named.split('.').at(-1)
+  expect([0, 4, 5, 11, 12, 17, 18, 23].map(at)).toEqual(['night', 'night', 'morning', 'morning', 'afternoon', 'afternoon', 'evening', 'evening'])
+})

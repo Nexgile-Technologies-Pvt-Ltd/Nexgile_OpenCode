@@ -92,6 +92,13 @@ async function editorsOf(tx: OrgTx, projectId: string, upTo: number): Promise<Ed
   return { json: { people: people.slice(0, L.editors), unknown: unknown.slice(-L.editors) }, ids, before: published.at(-1) ?? null }
 }
 
+/** Whether this person may approve the release of this version, as `approve` decides it, apart from what is missing for it. For their list of what waits. */
+export async function mayApproveVersion(tx: OrgTx, actor: { userId: string; role: OrgRole }, projectId: string, release: Pick<ReleaseRow, 'projectVersion' | 'askedBy'>): Promise<boolean> {
+  if (!mayApprove(actor.role)) return false
+  const editors = await editorsOf(tx, projectId, release.projectVersion)
+  return !editors.ids.includes(actor.userId) && (editors.json.unknown.length === 0 || release.askedBy !== actor.userId)
+}
+
 interface Situation {
   project: ProjectRow
   digest: string

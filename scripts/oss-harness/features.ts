@@ -27,7 +27,7 @@ export const FEATURE_GROUPS: readonly FeatureGroup[] = [
     title: 'Accounts, organisations, roles and sign-in',
     pages: [
       'cloud/sign-in', 'cloud/signing-in', 'cloud/single-sign-on', 'cloud/single-sign-on-entra-id', 'cloud/single-sign-on-google-workspace',
-      'cloud/single-sign-on-okta', 'cloud/organisations-and-roles', 'cloud/organisation-settings', 'cloud/api-tokens', 'cloud/oauth',
+      'cloud/single-sign-on-okta', 'cloud/organisations-and-roles', 'cloud/organisation-settings', 'cloud/api-tokens', 'cloud/oauth', 'cloud/home',
       'cloud/notifications', 'cloud/notifications-and-tokens', 'specs/roles', 'specs/guests', 'specs/deputies', 'specs/handover',
     ],
     routes: ['auth', 'me', 'orgs', 'invitations', 'sso', 'oauth', 'guests', 'guest', 'legal', 'waitlist', 'keys', 'notifications', 'handover', 'specs.guests', 'specs.members', 'specs.deputies'],

@@ -3789,6 +3789,8 @@ export const ISOLATION_FIXTURES: Record<RouteId, IsolationFixture> = {
   // The caller's own personal space (ADR 0014): nothing of A is read or written.
   'me.personalSpace.create': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   // What the caller's own address lets them join: A has invited nobody of B, and confirmed no domain.
+  'orgs.home.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
+  'orgs.setup.get': { setup: async (ctx) => ({ input: { params: { orgId: A(ctx) } }, ids: [] }) },
   'me.company.get': { setup: async () => ({ input: {}, ids: [], expect: 200 }) },
   'me.company.join': { setup: async (ctx) => ({ input: { body: { orgId: A(ctx) } }, ids: [] }) },
   'orgs.create': { setup: async () => ({ input: { body: { name: 'B side', slug: freshSlug() } }, ids: [], expect: 201 }) },
