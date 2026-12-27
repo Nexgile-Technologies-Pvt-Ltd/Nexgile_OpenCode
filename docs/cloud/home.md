@@ -87,11 +87,56 @@ first (**Your area** on the first page after signing up, and in your account).
 
 `/o/<short name>/agents/start`. Send the first message, and the rest happens by itself: your private workspace is found or
 made, its computer starts, and the message goes to the agent. The page shows the three steps; a first start takes a minute
-or two. You can look at Home, Specs or Studio meanwhile.
+or two. You can look at Home, Specs or Studio meanwhile: a note tells you when the agent has your message, and **Open the
+chat** in it leads there.
 
-When a step fails, your words are still there: **Retry** sends the same message, **Change the message** gives it back to
-the box. The usual reasons are written out: no workspace runner on this server, no hours left in the plan, or no right to
-make a workspace.
+**Attach files** (or drop them on the box) sends up to 10 files with the message. They are checked before anything starts:
+an empty or a too large one says so at once.
+
+When a step fails, your words, your files and the repository are still there: **Retry** sends the same message,
+**Change the message** gives it back to the box. The usual reasons are written out: no workspace runner on this server, no
+hours left in the plan, as many running workspaces as the plan allows, or no right to make a workspace.
+
+### Where is the code?
+
+Work on code asks one question more. **Repository** opens it below the box: the repositories of every Git account that your
+organisation connected, and code that somebody uploaded, in one list with a search. The ones you worked in last come first.
+**No repository** goes on without code. When Home sends you here with words about code ("fix the login test"), the question
+is open already and nothing starts before you answered it.
+
+A repository gets a private workspace of yours that holds only this repository. Your next chat about it goes on in the same
+one, which is much faster. A chat with several repositories, or in a shared workspace, starts in that workspace instead:
+**Use several repositories, or name the workspace yourself** leads to the form.
+
+### Set for you
+
+What the platform chose stands below the question, and **Change these** changes it: the size of the workspace, its time
+zone, and what the chat may cost. The size and the time zone belong to a new workspace; one that is there already keeps
+its own.
+
+### What a chat may cost
+
+A chat that begins here may cost 5 US dollars, or what you chose last: 1, 5, 10, 25 or no limit. When it has spent that, the
+agent stops, says so in the chat, and takes no message until somebody raises the limit. What it spent, the limit and the
+field to change it are in the chat's details (the **i** at the top). Whoever may write in the chat may change it.
+
+The cost is counted from the prices of the model. When the price of a model is not known, its work counts as $0.00 and the
+limit does not stop it; the chat's details say so.
+
+### May this repository run commands by itself?
+
+The agent works in a repository from the first message. What the repository brings for agents is left out until the owner
+of the workspace allows it: its hooks, skills, `AGENTS.md`, `CLAUDE.md` and steering files. Until then the agent asks before
+each command. The question stands above the message box and names the commands and files; **Show everything** lists all.
+
+- **Allow** is for this repository in this workspace, and is not asked again. The commands you saw are allowed with it. One
+  that was not on the screen, or that is added later, is reviewed by itself (**Review hooks**).
+- **Not now** puts the question away for this chat.
+- When the repository changed while you looked, the question shows what it brings now and asks again.
+- A repository with links that lead outside it cannot be allowed.
+
+Tasks that agents do on their own in a project (threads) wait until the repository is allowed. The project's page asks for
+it ([Connect a repository](connect-a-repository.md#starting-checking-out-and-trusting)).
 
 ## Specs begin with one question
 
@@ -121,5 +166,9 @@ before you have checked every rule and a second person has approved a release.
 - The page is `apps/web/src/home/HomePage.tsx`; which product fits the words is `suggest-product.ts`, and the draft on its
   way is `draft.ts`. The three start pages are `cloud/agents/StartChatPage.tsx`, `specs/start/SpecStartPage.tsx` and
   `studio/start/StudioStartPage.tsx`.
+- A chat begins in `cloud/agents/chat-start.ts` (the steps and their problems), `chat-workspace.ts` (which workspace) and
+  `first-message.ts` (the files and the message). The limit is `costLimitUsd` of a session: the engine checks it in
+  `packages/server-core/src/sessions/session-manager/chat-cost-limit.ts` before a message and after each answer of the
+  model. The question about a repository is `RepositoryTrustCard.tsx` in `packages/app-ui`.
 - Tests: `apps/platform-api/src/modules/home/__tests__/home.integration.ts`, `apps/web/src/home/__tests__/`, and in a
-  browser `apps/web/e2e/home.e2e.ts`.
+  browser `apps/web/e2e/home.e2e.ts` and `start-chat.e2e.ts` (its second half needs runner containers).

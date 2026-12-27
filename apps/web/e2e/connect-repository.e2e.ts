@@ -313,7 +313,7 @@ test.describe('the start-up view', () => {
     await deleteWorkspaces(org)
   })
 
-  test('starting, checking out and trusting a repository, then the project opens', async ({ page, org, fakeGithub, fakeModel }) => {
+  test('starting and checking out a repository, then the project opens and trust is asked there', async ({ page, org, fakeGithub, fakeModel }) => {
     const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
     const repo = `${installed.account}/hello-world`
     const startup = await recordStartup(page)
@@ -322,21 +322,11 @@ test.describe('the start-up view', () => {
     // Step 1: the platform starts the workspace
     await expect(page.getByText(en('cloud.workspace.startup.starting'))).toBeVisible()
     await expect(page.getByRole('list', { name: en('cloud.workspace.startup.stepsLabel') }).locator('[aria-current="step"]'))
-      .toHaveText(en('cloud.workspace.startup.stepOf', { step: 1, total: 3, label: en('cloud.workspace.startup.step.platform') }))
+      .toHaveText(en('cloud.workspace.startup.stepOf', { step: 1, total: 2, label: en('cloud.workspace.startup.step.platform') }))
 
-    // Step 2 and 3: the checkout, then the trust card with what trusting loads
-    const trust = page.getByRole('button', { name: en('cloud.trust.trust') })
-    await expect(trust).toBeVisible({ timeout: 120_000 })
-    await expect(page.locator(`[data-repository="${repo}"]`)).toHaveAttribute('data-state', 'ready')
-    await expect(page.getByText(en('cloud.trust.explain'))).toBeVisible()
-    await expect(page.getByRole('list', { name: en('cloud.workspace.startup.stepsLabel') }).locator('[aria-current="step"]'))
-      .toHaveText(en('cloud.workspace.startup.stepOf', { step: 3, total: 3, label: en('cloud.workspace.startup.step.trust') }))
-    // Started, checked out (the runner answers once its checkout is done), then the trust step, in that order
-    expect((await startup()).filter(entry => entry.startsWith('step:'))).toEqual(['step:1', 'step:2', 'step:3'])
-    await trust.click()
-
-    // Every repository ready and trusted: the shared app mounts, with the hello-world project as its first screen
-    await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 30_000 })
+    // Step 2: the checkout; then the shared app mounts by itself, with the hello-world project as its first screen
+    await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 120_000 })
+    expect((await startup()).filter(entry => entry.startsWith('step:'))).toEqual(['step:1', 'step:2'])
     const route = new URL(page.url()).searchParams.get('route')
     expect(route).toMatch(/^projects\/project\/[a-z0-9-]+$/)
     await expect(page).toHaveTitle(`hello-world · ${org.name}`)
@@ -346,20 +336,22 @@ test.describe('the start-up view', () => {
     await page.reload()
     await expect(page.getByRole('heading', { level: 1, name: 'hello-world' })).toBeVisible({ timeout: 60_000 })
     expect(new URL(page.url()).searchParams.get('route')).toBe(route)
-    await expect(page.getByText(/isn't trusted yet/)).toHaveCount(0)
+    // Threads run only in a repository the owner trusts: the project's page asks, and the notice goes with the answer
+    const notice = page.getByText(en('threads.folder.untrustedBody', { folder: 'hello-world' }))
+    await expect(notice).toBeVisible()
+    await page.getByRole('button', { name: en('chat.folderTrust.action') }).click()
+    await expect(notice).toHaveCount(0)
   })
 
   test('a workspace with two repositories shows both, opens the first one’s project, and a route in the address opens the other', async ({ page, org, fakeGithub, fakeModel }) => {
     const installed = await fakeGithub.installApp(org)
     const names = [`${installed.account}/hello-world`, `${installed.account}/specs-demo`]
     const id = await createFromNewWorkspace(page, org, ...names)
-    for (const name of names) await expect(page.locator(`[data-repository="${name}"]`)).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
-    await expect(page.locator('[data-trust]')).toHaveCount(2)
     const workspace = await asOwner(org, async client => (await client.call('workspaces.get', { params: { orgId: org.id, workspaceId: id } })).workspace)
     const main = workspace.repositories[0]!.fullName
     expect(names).toContain(main)
 
-    await trustAndOpen(page, fakeModel, { repositories: 2 })
+    await trustAndOpen(page, fakeModel)
     await expect(page.getByRole('heading', { level: 1, name: main.split('/')[1]! })).toBeVisible()
 
     // WEB-15's notification link: a `route` in the address opens that project instead of the main one
@@ -380,7 +372,7 @@ test.describe('the start-up view', () => {
     for (const name of names) await expect(page.locator(`tr[data-workspace-id="${id}"]`)).toContainText(name)
   })
 
-  test('a failed clone shows RUN-03’s failed state with Try again, which reaches ready after the fault is cleared', async ({ page, org, fakeGithub }) => {
+  test('a failed clone shows RUN-03’s failed state with Try again, which opens the workspace after the fault is cleared', async ({ page, org, fakeGithub }) => {
     const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
     const repo = `${installed.account}/hello-world`
     await fakeGithub.setFault(repo, 503)
@@ -390,21 +382,18 @@ test.describe('the start-up view', () => {
       await expect(row).toHaveAttribute('data-state', 'failed', { timeout: 120_000 })
       await expect(row).toContainText(en('cloud.workspace.repository.state.failed'))
       await expect(row.locator('.text-destructive')).toHaveText(/\S/)
-      await expect(page.getByRole('button', { name: en('cloud.trust.trust') })).toHaveCount(0)
       // A failed checkout never opens the workspace by itself
       await expect(page.locator('[data-workspace-app]')).toBeHidden()
 
       await fakeGithub.clearFaults()
       await row.getByRole('button', { name: en('cloud.common.tryAgain') }).click()
-      await expect(row).toHaveAttribute('data-state', 'ready', { timeout: 60_000 })
-      await expect(row.locator('.text-destructive')).toHaveCount(0)
-      await expect(page.getByRole('button', { name: en('cloud.trust.trust') })).toBeVisible()
+      await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
     } finally {
       await fakeGithub.clearFaults()
     }
   })
 
-  test('a workspace editor waits for the owner to trust, and the runner refuses their trust call', async ({ page, org, fakeGithub, addMember, signInAs }) => {
+  test('a workspace editor reads that only the owner may trust, and the runner refuses their trust call', async ({ page, org, fakeGithub, addMember, signInAs }) => {
     const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
     const repo = `${installed.account}/hello-world`
     const ws = await createSettledWorkspace(org, { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] })
@@ -412,10 +401,7 @@ test.describe('the start-up view', () => {
     await asOwner(org, client => client.call('workspaces.access.set', { params: { orgId: org.id, workspaceId: ws.id, userId: editorId }, body: { role: 'editor' } }))
 
     await signInAs(page, 'editor@acme.test', `/o/${org.slug}/agents/w/${ws.id}`)
-    await expect(page.locator('[data-waiting-owner]')).toHaveText(`${en('cloud.trust.waiting')} ${repo}`, { timeout: 120_000 })
-    await expect(page.getByRole('button', { name: en('cloud.trust.trust') })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: en('cloud.workspace.startup.open') })).toBeVisible()
-    await expectNoSeriousViolations(page)
+    await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 120_000 })
 
     // The editor's own runner connection: the summary is readable, the trust call is refused
     const target = { orgId: org.id, workspaceId: ws.id }
@@ -429,7 +415,11 @@ test.describe('the start-up view', () => {
     expect(refused).toMatchObject({ kind: 'error', code: 'FORBIDDEN_ROLE' })
     const after = await runnerCall(page, target, 'cloud-workspace:get-trust-summary', [checkout.path])
     expect(after).toMatchObject({ kind: 'result', result: { trusted: null } })
-    await expect(page.locator('[data-waiting-owner]')).toBeVisible()
+    // On the way of Run in cloud, which needs a trusted repository, the start-up view waits for the owner and says so
+    await page.goto(`/o/${org.slug}/agents/w/${ws.id}?returnTo=${encodeURIComponent(`/o/${org.slug}/specs`)}`)
+    await expect(page.locator('[data-waiting-owner]')).toHaveText(`${en('cloud.trust.waiting')} ${repo}`, { timeout: 60_000 })
+    await expect(page.getByRole('button', { name: en('cloud.trust.trust') })).toHaveCount(0)
+    await expectNoSeriousViolations(page)
   })
 
   for (const width of [1280, 390]) {
@@ -489,9 +479,11 @@ test.describe('the start-up view', () => {
         await expectNoSeriousViolations(page)
         await shot('checkout-failed')
 
-        // 4. Trust
+        // 4. Trust, which only somebody who goes back to Run in cloud is asked for here
         await fakeGithub.clearFaults()
         await row.getByRole('button', { name: en('cloud.common.tryAgain') }).click()
+        await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
+        await page.goto(`${new URL(page.url()).pathname}?returnTo=${encodeURIComponent(`/o/${org.slug}/specs`)}`)
         await expect(page.getByRole('button', { name: en('cloud.trust.trust') })).toBeVisible({ timeout: 60_000 })
         await expectNoSeriousViolations(page)
         await shot('trust')

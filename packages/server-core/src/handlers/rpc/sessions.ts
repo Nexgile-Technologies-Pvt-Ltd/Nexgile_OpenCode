@@ -595,6 +595,8 @@ export function registerSessionsHandlers(server: RpcServer, deps: HandlerDeps): 
           throw new Error(`Invalid supervised value: ${String(command.enabled)}. Expected a boolean`)
         }
         return sessionManager.setSessionSupervised(sessionId, command.enabled)
+      case 'setCostLimit':
+        return sessionManager.setSessionCostLimit(sessionId, command.usd)
       case 'respondHookConfirm':
         if (typeof command.messageId !== 'string' || !command.messageId) {
           throw new Error('respondHookConfirm needs the card message id')

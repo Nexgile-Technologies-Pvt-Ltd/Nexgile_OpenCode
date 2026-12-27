@@ -4,9 +4,9 @@
  * - `asOwner(org, fn)`: the organisation owner's platform client for setting data up.
  * - `createReadyWorkspace(page, org, deps)`: installs the fake App, creates a workspace on `hello-world` through the
  *   platform, opens its page and `trustAndOpen`s it (steps 8.2 and 8.3 of WEB-05 for tests that start on the app).
- * - `trustAndOpen(page, model)`: on a workspace page in its start-up view, trusts every repository as the owner, adds
- *   the model connection once the shared app mounts, and reloads onto the address's screen (the main repository's
- *   project unless the address names another).
+ * - `trustAndOpen(page, model)`: on a workspace page in its start-up view, waits for the shared app, trusts every
+ *   repository as the owner (`trustRepositories`), adds the model connection, and reloads onto the address's screen (the
+ *   main repository's project unless the address names another).
  * - `runnerCall(page, target, channel, args)`: one request over a WebSocket the test opens by hand to the gateway.
  * - `addModelConnection(page, model)`: adds an "OpenAI compatible" AI connection to the workspace's runner and makes
  *   it the default, through the RPC the settings form and onboarding send (`settings:setupLlmConnection`, then
@@ -156,32 +156,54 @@ export async function asOwner<T>(org: TestOrg, fn: (client: PlatformClient) => P
   }
 }
 
+/** `model` as the organisation's shared AI connection and its default, so that a new workspace has one at once. */
+export async function shareModel(org: TestOrg, model: ModelEndpoint): Promise<void> {
+  await asOwner(org, async (client) => {
+    const params = { orgId: org.id }
+    await client.call('ai.connections.create', {
+      params,
+      body: { slug: 'house', name: 'House model', presetId: 'custom', providerType: 'pi_compat', baseUrl: model.baseUrl, models: [model.model], defaultModel: model.model, apiKey: TEST_MODEL_KEY, workspaceScope: 'all' },
+    })
+    const { policy: { version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections } } = await client.call('ai.policy.get', { params })
+    await client.call('ai.policy.put', { params, body: { expectedVersion: version, allowedModels, allowedMcpServers, defaultPermissionMode, allowWorkspaceConnections, defaultConnectionSlug: 'house' } })
+  })
+}
+
 /**
- * On the workspace page's start-up view, as its owner: trusts each repository once its checkout is ready, then, with
- * the shared app mounted (on onboarding: a new workspace has no AI connection), adds `model` and reloads. Resolves
- * once the shared app shows the project in the address (`?route=`), which it returns. Each step and the reload go
+ * Trusts every repository of the workspace that is open on `page`, as its owner: the call of the chat's question and of
+ * the notice in the project (`cloud-workspace:trust-repository`, with the commit that was looked at). The page loads what
+ * the repositories bring at its next load.
+ */
+export async function trustRepositories(page: Page): Promise<void> {
+  const [, slug, workspaceId] = /^\/o\/([^/]+)\/agents\/w\/([0-9a-f-]{36})/.exec(new URL(page.url()).pathname) ?? []
+  const orgs = await (await page.request.get('/api/v1/orgs')).json() as { items: Array<{ id: string; slug: string }> }
+  const target = { orgId: orgs.items.find(org => org.slug === slug)!.id, workspaceId: workspaceId! }
+  const ask = async <T>(channel: string, args: unknown[] = []): Promise<T> => {
+    const outcome = await runnerCall(page, target, channel, args)
+    if (outcome.kind !== 'result') throw new Error(`${channel} was not answered: ${JSON.stringify(outcome)}`)
+    return outcome.result as T
+  }
+  const { repositories } = await ask<{ repositories: Array<{ path: string; trusted: unknown }> }>('cloud-workspace:get-status')
+  for (const { path, trusted } of repositories) {
+    if (trusted) continue
+    const { headSha } = await ask<{ headSha: string }>('cloud-workspace:get-trust-summary', [path])
+    await ask('cloud-workspace:trust-repository', [path, headSha])
+  }
+}
+
+/**
+ * On the page of a workspace that starts, as its owner: waits until its repositories are checked out and the shared app
+ * is there (on onboarding: a new workspace has no AI connection), trusts them, adds `model` and reloads. Resolves
+ * once the shared app shows the project in the address (`?route=`), which it returns. The first load and the reload go
  * through `loadUntilShown` (`guard`: the test's `consoleGuard`).
  */
-export async function trustAndOpen(page: Page, model: ModelEndpoint, options: { repositories?: number; guard?: ConsoleGuard } = {}): Promise<string> {
-  const count = options.repositories ?? 1
-  const app = page.locator('[data-workspace-app]')
-  const cards = page.locator('[data-trust]')
-  const trust = cards.first().getByRole('button', { name: en('cloud.trust.trust') })
-  // The shared app loads its modules once the last repository is trusted: one that a network change cut short leaves
-  // the shell's error page, so each step goes through `loadUntilShown`, which then loads the page again
-  let step: () => Promise<unknown> = async () => {}
-  for (let trusted = 0; ; trusted++) {
-    await loadUntilShown(page, step, trust.or(app).filter({ visible: true }).first(), { guard: options.guard, timeout: 120_000 })
-    if (await app.isVisible()) break
-    if (trusted === count) throw new Error(`the workspace page still asks to trust a repository after ${count}`)
-    const before = await cards.count()
-    step = async () => {
-      await trust.click()
-      await expect.poll(() => cards.count(), { timeout: 30_000, message: 'the trusted repository\'s card goes' }).toBeLessThan(before)
-    }
-  }
+export async function trustAndOpen(page: Page, model: ModelEndpoint, options: { guard?: ConsoleGuard } = {}): Promise<string> {
+  // The shared app loads its modules once the last repository is there: one that a network change cut short leaves
+  // the shell's error page, which `loadUntilShown` loads again
+  await loadUntilShown(page, async () => {}, page.locator('[data-workspace-app]'), { guard: options.guard, timeout: 120_000 })
   const route = new URL(page.url()).searchParams.get('route')
   if (!route) throw new Error(`the workspace page opened without a route in its address: ${page.url()}`)
+  await trustRepositories(page)
   await addModelConnection(page, model)
   // The project's screen is a module of its own, loaded after the shared app's: the page is ready once it shows
   await loadUntilShown(page, () => page.reload(), page.locator('[data-testid="project-name-menu"]'), { guard: options.guard, timeout: 60_000 })
@@ -253,7 +275,7 @@ export async function createReadyWorkspace(
   })
   const opened = page.locator('[data-startup], [data-workspace-app]').filter({ visible: true }).first()
   await loadUntilShown(page, () => page.goto(`/o/${org.slug}/agents/w/${workspace.id}`), opened, { guard: deps.guard, timeout: 60_000 })
-  const route = await trustAndOpen(page, deps.model, { repositories: 1 + others.length, guard: deps.guard })
+  const route = await trustAndOpen(page, deps.model, { guard: deps.guard })
   return { workspace, installed, route }
 }
 

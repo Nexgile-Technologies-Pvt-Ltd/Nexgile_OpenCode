@@ -92,8 +92,8 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
         </p>
       </header>
       {waits && <WaitingCards entries={home.waiting} total={home.waitingTotal} orgSlug={org.slug} now={now} />}
-      {mayStart && <StartBox orgSlug={org.slug} text={text} onText={setText} product={fits} slim={waits} />}
-      {mayStart && !waits && <ProductCards orgSlug={org.slug} products={products} fits={fits} text={text} pictures={order.current === 'first' && !list} />}
+      {mayStart && <StartBox orgSlug={org.slug} text={text} onText={setText} product={fits} slim={waits} hasCode={home.facts.repositories > 0} />}
+      {mayStart && !waits && <ProductCards orgSlug={org.slug} products={products} fits={fits} text={text} pictures={order.current === 'first' && !list} hasCode={home.facts.repositories > 0} />}
       {(home.running.length > 0 || home.recent.length > 0) && (
         <div className="home-panel home-now" data-alone={home.running.length === 0 || home.recent.length === 0 || undefined}>
           {home.running.length > 0 && <AgentsAtWork runs={home.running} orgSlug={org.slug} now={now} />}

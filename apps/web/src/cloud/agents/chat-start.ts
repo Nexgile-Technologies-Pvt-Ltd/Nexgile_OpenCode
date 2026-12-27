@@ -1,12 +1,14 @@
 /**
  * A chat that begins before there is a workspace to have it in (docs/cloud/home.md, "Cowork begins with a chat"): the
- * person's private workspace is found or made, its runner is started, and the first message is sent to it. One start at a
- * time, for the whole tab: whoever looks at another product meanwhile finds it going on.
+ * person's private workspace is found or made, its runner is started (with the code, for a chat about a repository), and the
+ * first message is sent to it. One start at a time, for the whole tab: whoever looks at another product meanwhile finds it
+ * going on.
  *
  * What went wrong stays with the words, so that "Try again" sends the same message.
  */
-import type { Workspace } from '@nexgile/platform-client'
+import type { ResourceClassName, Workspace } from '@nexgile/platform-client'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
+import type { ChatRepository } from './repository-search'
 
 /** In this order: the workspace is there, its runner answers, and the message is on its way. */
 export const CHAT_STEPS = ['workspace', 'runner', 'message'] as const
@@ -19,6 +21,27 @@ export interface ChatRequest {
   /** The organisation and the person: another account in this tab does not see the start of this one. */
   owner: string
   text: string
+  files: readonly File[]
+  /** The code it is about; null for a chat without any. */
+  repository: ChatRepository | null
+  settings: ChatSettings
+  /** One key for the making of a workspace, also when the same request goes again: a lost answer makes no second one. */
+  key: string
+}
+
+/** What the platform sets when nobody says otherwise (`chat-settings.ts`). */
+export interface ChatSettings {
+  size: ResourceClassName
+  timeZone: string
+  /** What the chat may cost, in US dollars; null for no limit. */
+  limitUsd: number | null
+}
+
+/** Why a chat did not start, where the page knows it better than from an answer's code. */
+export class ChatProblem extends Error {
+  constructor(readonly problem: AgentsProblem) {
+    super(problem.key)
+  }
 }
 
 export interface ChatStartState {
@@ -30,10 +53,10 @@ export interface ChatStartState {
 }
 
 export interface ChatStartDeps {
-  /** The person's own workspace; null when there is none and they may not make one. */
-  workspace(signal: AbortSignal): Promise<Workspace | null>
+  /** The person's own workspace for it; null when there is none and they may not make one. */
+  workspace(request: ChatRequest, signal: AbortSignal): Promise<Workspace | null>
   /** Starts the runner, sends the message and answers the address of the chat. */
-  send(args: { workspace: Workspace; text: string; signal: AbortSignal; onStep(step: ChatStep): void }): Promise<string>
+  send(args: { workspace: Workspace; request: ChatRequest; signal: AbortSignal; onStep(step: ChatStep): void }): Promise<string>
 }
 
 export class ChatStarter {
@@ -80,27 +103,21 @@ export class ChatStarter {
       if (mine() && this.state) this.set({ ...this.state, step: next })
     }
     try {
-      const workspace = await deps.workspace(signal)
+      const workspace = await deps.workspace(request, signal)
       signal.throwIfAborted()
-      if (!workspace) throw new NoWorkspace('cloud.start.notAllowed')
-      if (!workspace.cowork?.canRun) throw new NoWorkspace('cloud.cowork.noRunnerHere')
+      if (!workspace) throw new ChatProblem({ key: 'cloud.start.notAllowed' })
+      // Only the personal workspace says whether anything can run here; for another one the start says it
+      if (request.repository === null && !workspace.cowork?.canRun) throw new ChatProblem({ key: 'cloud.cowork.noRunnerHere' })
       step('runner')
-      const href = await deps.send({ workspace, text: request.text, signal, onStep: step })
+      const href = await deps.send({ workspace, request, signal, onStep: step })
       if (mine() && this.state) this.set({ ...this.state, href })
     } catch (error) {
       if (!mine() || !this.state) return
-      const known = error instanceof NoWorkspace ? { key: error.key } : agentsProblem(error, { onWorkspace: true })
+      const known = error instanceof ChatProblem ? error.problem : agentsProblem(error, { onWorkspace: true })
       this.set({ ...this.state, problem: known.key === 'web.common.unexpected' ? { key: 'cloud.cowork.startFailed' } : known })
     } finally {
       clearTimeout(timer)
       if (mine()) this.running = null
     }
-  }
-}
-
-/** There is nothing to send the message to, and `key` says why. */
-class NoWorkspace extends Error {
-  constructor(readonly key: 'cloud.start.notAllowed' | 'cloud.cowork.noRunnerHere') {
-    super(key)
   }
 }

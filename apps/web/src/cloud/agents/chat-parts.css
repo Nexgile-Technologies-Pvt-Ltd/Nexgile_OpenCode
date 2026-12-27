@@ -1,0 +1,65 @@
+/* What stands around the box where a chat begins: files, "Where is the code?" and "Set for you". Home uses them too. */
+.chat-tool { display: inline-flex; min-height: 2.5rem; max-width: 100%; align-items: center; gap: .5rem; padding: .375rem .8125rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: .75rem; background: var(--surface-raised); color: var(--text-secondary); font-size: var(--fs-label); font-weight: 500; line-height: 1.25rem; text-align: start; }
+.chat-tool:hover { background: var(--surface-sunken); color: var(--foreground); }
+.chat-tool svg { flex: none; }
+.chat-tool > span { min-width: 0; overflow-wrap: anywhere; }
+.chat-tool[data-on] { border-color: var(--product-cowork); background: var(--product-cowork-tint); color: var(--product-cowork); font-weight: 600; }
+.chat-tool:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+.chat-files { padding-inline: 1.5rem; }
+.chat-files ul { display: flex; flex-wrap: wrap; gap: .5rem; padding-block: .25rem .375rem; }
+.chat-files li { display: inline-flex; min-width: 0; max-width: 100%; align-items: center; gap: .5rem; padding-inline-start: .75rem; border-radius: .75rem; background: var(--surface-sunken); font-size: var(--fs-label-sm); line-height: 1.25rem; }
+.chat-files li > svg { color: var(--accent-text); }
+.chat-files li > span { min-width: 0; overflow-wrap: anywhere; }
+.chat-files li small { flex: none; color: var(--text-secondary); font-size: inherit; }
+.chat-files li button { display: grid; width: 2.5rem; height: 2.5rem; flex: none; place-items: center; border-radius: .75rem; color: var(--text-secondary); }
+.chat-files li button:hover { color: var(--foreground); }
+.chat-files li button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.chat-files-problem { color: var(--destructive); font-size: var(--fs-label-sm); line-height: 1.25rem; }
+.chat-files-problem:not(:empty) { padding-block: .25rem .5rem; }
+
+.chat-where { display: grid; grid-template-columns: minmax(0, 1.17fr) minmax(0, 1fr); gap: 1.5rem 2.25rem; padding: 1.25rem 1.5rem 1.5rem; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface-sunken) 60%, var(--surface-raised)); }
+.chat-where[data-alone] { grid-template-columns: minmax(0, 1fr); }
+.chat-note { color: var(--text-secondary); font-size: var(--fs-label); line-height: 1.375rem; }
+.chat-note + .chat-note { margin-top: .5rem; }
+.chat-note a, .chat-note button { border-radius: .25rem; color: var(--accent-text); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.chat-note :is(a, button):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+.code-picker { display: grid; min-width: 0; align-content: start; gap: .625rem; }
+.code-picker legend, .chat-set h2 { margin-bottom: .625rem; font-size: var(--fs-copy); font-weight: 600; line-height: 1.5rem; }
+.code-search { position: relative; }
+.code-search svg { position: absolute; top: 50%; inset-inline-start: .875rem; color: var(--text-secondary); pointer-events: none; transform: translateY(-50%); }
+.code-search input { width: 100%; min-height: 2.75rem; padding-inline: 2.5rem .875rem; border: 1px solid var(--border-control); border-radius: .75rem; background: var(--surface-raised); font-size: var(--fs-label); }
+.code-search input::placeholder { color: var(--text-secondary); opacity: 1; }
+.code-search input:focus-visible { border-color: var(--accent-text); outline: 2px solid var(--accent-text); outline-offset: -1px; }
+/* room for the ring of the first and last choice inside what scrolls */
+.code-list { display: grid; max-height: 17.5rem; grid-auto-rows: max-content; gap: .5rem; margin: -.25rem -.25rem 0; padding: .25rem; overflow-y: auto; }
+.code-list:empty { display: none; }
+.code-choice { position: relative; display: flex; min-height: 3.25rem; align-items: center; gap: .75rem; padding: .5rem .875rem; border: 1px solid color-mix(in srgb, var(--border-control) 45%, var(--border)); border-radius: .75rem; background: var(--surface-raised); cursor: pointer; }
+.code-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
+.code-choice svg { color: var(--accent-text); }
+.code-choice > span { min-width: 0; }
+.code-choice b { display: block; font-size: var(--fs-label); font-weight: 600; line-height: 1.25rem; overflow-wrap: anywhere; }
+.code-choice small { display: block; color: var(--text-secondary); font-size: var(--fs-label-sm); line-height: 1.125rem; }
+.code-choice:hover { border-color: var(--accent-text); }
+.code-choice:has(input:checked) { border-color: var(--product-cowork); background: var(--product-cowork-tint); box-shadow: inset 0 0 0 1px var(--product-cowork); }
+.code-choice:has(input:disabled) { cursor: not-allowed; opacity: .7; }
+.code-choice:has(input:focus-visible) { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+
+.chat-set { min-width: 0; }
+.chat-set dl { margin-bottom: .75rem; }
+.chat-set dl > div { display: flex; min-height: 2.8125rem; align-items: center; justify-content: space-between; gap: 1rem; border-top: 1px solid var(--border); font-size: var(--fs-label); line-height: 1.25rem; }
+.chat-set dl > div:last-child { border-bottom: 1px solid var(--border); }
+.chat-set dt { display: flex; flex: none; align-items: center; gap: .75rem; color: var(--text-secondary); }
+.chat-set dt svg { color: var(--accent-text); }
+.chat-set dd { min-width: 0; font-weight: 600; text-align: end; overflow-wrap: anywhere; }
+.chat-set select { width: 100%; min-height: 2.5rem; margin-block: .25rem; padding-inline: .625rem; border: 1px solid var(--border-control); border-radius: .625rem; background: var(--surface-raised); font-weight: 500; }
+.chat-set select:focus-visible { border-color: var(--accent-text); outline: 2px solid var(--accent-text); outline-offset: -1px; }
+
+@media (max-width: 43rem) {
+  .chat-where { grid-template-columns: minmax(0, 1fr); padding: 1rem 1.125rem 1.25rem; }
+  .chat-files { padding-inline: 1.125rem; }
+}
+@media (forced-colors: active) {
+  .code-choice:has(input:checked) { outline: 2px solid Highlight; }
+}

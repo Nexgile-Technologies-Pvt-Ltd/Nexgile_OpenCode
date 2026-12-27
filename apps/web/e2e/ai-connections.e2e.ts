@@ -57,7 +57,7 @@ import { browserStorageText, CONNECTION_LOST, en } from './support/session-check
 import { grant } from './support/sources.ts'
 import { holds } from './support/waits.ts'
 import { stack } from './support/stack.ts'
-import { addConnectionThroughForm, addModelConnection, asOwner, createSettledWorkspace, deleteWorkspaces, runnerCall, settled } from './support/workspace.ts'
+import { addConnectionThroughForm, addModelConnection, asOwner, createSettledWorkspace, deleteWorkspaces, runnerCall, settled, trustRepositories } from './support/workspace.ts'
 
 const REPO_ROOT = join(import.meta.dirname, '..', '..', '..')
 const PLATFORM_API_LOG = join(REPO_ROOT, 'infra', '.data', 'logs', 'platform-api.log')
@@ -137,13 +137,11 @@ async function createWorkspace(org: TestOrg, installed: InstalledApp): Promise<W
   return createSettledWorkspace(org, { name: 'hello-world', repositoryIds: [installed.repositories[0]!.id] })
 }
 
-/** On the workspace's start-up view as its owner: trusts the repository, and waits for the shared app. */
+/** On the workspace's start-up view as its owner: waits for the shared app, and trusts the repository. */
 async function trustAndMount(page: Page): Promise<void> {
   const app = page.locator('[data-workspace-app]')
-  const trust = page.locator('[data-trust]').first().getByRole('button', { name: en('cloud.trust.trust') })
-  await expect(trust.or(app)).toBeVisible({ timeout: 120_000 })
-  if (!(await app.isVisible())) await trust.click()
-  await expect(app).toBeVisible({ timeout: 60_000 })
+  await expect(app).toBeVisible({ timeout: 120_000 })
+  await trustRepositories(page)
 }
 
 /** A person of the organisation in their own browser context, on `returnTo`. */

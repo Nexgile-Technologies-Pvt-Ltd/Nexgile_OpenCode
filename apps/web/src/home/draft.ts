@@ -4,10 +4,16 @@
  *
  * `take` answers once: the product's page starts with the words, and a later visit of the same page starts empty.
  */
+import type { ChatRepository } from '../cloud/agents/repository-search'
 import type { HomeProduct } from './suggest-product'
 
 export interface HomeDraft {
   text: string
+  files?: readonly File[]
+  /** The code it is about. */
+  repository?: ChatRepository | null
+  /** The words are about code, and nobody said which: the page asks before it starts. */
+  isWhereAsked?: boolean
 }
 
 let waiting: { product: HomeProduct; orgSlug: string; draft: HomeDraft } | null = null

@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next'
 import { ShellLink } from '../shell/ShellLink'
 import { handOver } from './draft'
 import { PRODUCTS, startPath } from './products'
-import type { HomeProduct } from './suggest-product'
+import { isAboutCode, type HomeProduct } from './suggest-product'
 
 /** Made-up work, for the eyes only: the card's name and its line say the same in words. */
 function CoworkPicture() {
@@ -71,7 +71,7 @@ function StudioPicture() {
 
 const PICTURES: Readonly<Record<HomeProduct, () => ReactNode>> = { agents: CoworkPicture, specs: SpecsPicture, studio: StudioPicture }
 
-export function ProductCards({ orgSlug, products, fits, text, pictures }: { orgSlug: string; products: readonly HomeProduct[]; fits: HomeProduct | null; text: string; pictures: boolean }) {
+export function ProductCards({ orgSlug, products, fits, text, pictures, hasCode }: { orgSlug: string; hasCode: boolean; products: readonly HomeProduct[]; fits: HomeProduct | null; text: string; pictures: boolean }) {
   const { t } = useTranslation()
   const id = useId()
   return (
@@ -88,7 +88,7 @@ export function ProductCards({ orgSlug, products, fits, text, pictures }: { orgS
                 {fits === product && <span className="home-fits">{t('web.home.products.fits')}</span>}
               </p>
               <h2>
-                <ShellLink href={startPath(orgSlug, product)} onClick={() => handOver(product, orgSlug, { text })} aria-describedby={`${id}-${product}`} className="home-cover" data-home-product={product}>{t(does)}</ShellLink>
+                <ShellLink href={startPath(orgSlug, product)} onClick={() => handOver(product, orgSlug, { text, isWhereAsked: hasCode && isAboutCode(text) })} aria-describedby={`${id}-${product}`} className="home-cover" data-home-product={product}>{t(does)}</ShellLink>
               </h2>
               {pictures && <div className="home-picture" aria-hidden="true"><Picture /></div>}
             </li>

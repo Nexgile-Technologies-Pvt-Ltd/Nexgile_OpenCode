@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 import { hasNoPrice } from '@nexgile/shared/projects/usage'
 import type { SessionUsageBreakdown } from '@nexgile/shared/protocol'
 import { SessionFilesSection } from '../right-sidebar/SessionFilesSection'
+import { ChatCostLimit } from './ChatCostLimit'
 
 interface SessionInfoPopoverProps {
   sessionId: string
@@ -160,6 +161,7 @@ function SessionInfoPopoverContent({ sessionId, sessionFolderPath }: { sessionId
         />
       </div>
       <SessionUsageSection sessionId={sessionId} />
+      {session && <ChatCostLimit sessionId={sessionId} spentUsd={session.tokenUsage?.costUsd ?? 0} isUnpriced={!!session.tokenUsage && hasNoPrice(session.tokenUsage)} limitUsd={session.costLimitUsd} />}
       <div className="flex-1 min-h-0 overflow-y-auto">
         <SessionFilesSection
           sessionId={sessionId}

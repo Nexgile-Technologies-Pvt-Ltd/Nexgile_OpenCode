@@ -9,7 +9,7 @@ import { deleteOrg, expect, type TestOrg } from './fixtures.ts'
 import { recordOrg } from './people.ts'
 import { en } from './session-checks.ts'
 import { stack } from './stack.ts'
-import { addConnectionThroughForm, deleteWorkspaces } from './workspace.ts'
+import { addConnectionThroughForm, deleteWorkspaces, trustRepositories } from './workspace.ts'
 
 /** The fake GitHub's HTTPS listener as a runner container reaches it (PLT-07's `DEV_GH_HOST`): `gh` makes PR links on it. */
 export const DEV_GH_HOST = 'host.docker.internal:4112'
@@ -64,10 +64,8 @@ export async function createWorkspace(page: Page, org: TestOrg, hex: string): Pr
   await page.getByRole('button', { name: en('cloud.newWorkspace.create') }).click()
   await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/[0-9a-f-]{36}$`))
   const workspaceUrl = page.url()
-  const trust = page.getByRole('button', { name: en('cloud.trust.trust') })
-  await expect(trust).toBeVisible({ timeout: 180_000 })
-  await trust.click()
-  await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
+  await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 180_000 })
+  await trustRepositories(page)
   const projectRoute = new URL(page.url()).searchParams.get('route')
   expect(projectRoute).toMatch(/^projects\/project\/[a-z0-9-]+$/)
   return { org, repo, workspaceUrl, workspaceId: workspaceUrl.split('/').at(-1)!, projectRoute: projectRoute! }

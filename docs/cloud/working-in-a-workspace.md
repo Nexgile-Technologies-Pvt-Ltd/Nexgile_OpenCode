@@ -57,9 +57,10 @@ repository, such as a personal one, there is nothing to trust: a command that ca
 ## Opening a workspace
 
 **Open** on the Agents page goes to the workspace's page, `/o/<organisation>/agents/w/<workspace>`. If the workspace is
-stopped, the page starts it. The start-up view shows its steps: start the workspace, check out the repositories, then
-trust them (the first time, so that threads may run commands there). Then the app opens on the project of the
-workspace's first repository, unless the address names another screen (see [Links to a screen](#links-to-a-screen)).
+stopped, the page starts it. The start-up view shows its steps: start the workspace, then check out the repositories. Then
+the app opens on the project of the workspace's first repository, unless the address names another screen (see
+[Links to a screen](#links-to-a-screen)). Whether a repository may bring its own commands and instructions is asked there
+([Connect a repository](connect-a-repository.md#starting-checking-out-and-trusting)).
 
 Where the organisation shares an AI connection ([Organisation AI](organisation-ai.md)), a new workspace uses it from the
 start. Otherwise it has none yet: the app opens on its setup, as the desktop app does on a first start. Once a connection

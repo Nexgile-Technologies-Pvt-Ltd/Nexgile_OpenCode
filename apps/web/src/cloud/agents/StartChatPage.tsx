@@ -1,24 +1,36 @@
 /**
  * Where a chat with an agent begins, `/o/:orgSlug/agents/start` (docs/cloud/home.md): one box, and nothing to set up first.
- * With words from the first page (`home/draft.ts`) it starts at once. Until the runner has the message the page shows how
- * far it is; then the tab goes on to the chat itself.
+ * Whoever works on code says where it is; the workspace, its size and what the chat may cost are set for them and can be
+ * changed. With words from the first page (`home/draft.ts`) it starts at once, unless they are about code and nobody said
+ * which. Until the runner has the message the page shows how far it is; then the tab goes on to the chat itself.
  */
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ArrowUp, Check, LoaderCircle } from 'lucide-react'
+import { ArrowRight, Check, FileText, GitBranch, LoaderCircle } from 'lucide-react'
+import { createIdempotencyKey } from '@nexgile/platform-client'
+import { toast } from '@/lib/host-toast'
+import { START_TEXT_MAX } from '../../home/StartBox'
 import { takeDraft } from '../../home/draft'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { hostNameKey } from '../../shell/git-host-name'
 import { ShellLink } from '../../shell/ShellLink'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
 import { platform } from '../../shell/platform'
 import { sessionStore, useKnownSession } from '../../shell/session'
-import { canCreateWorkspace, usagePath } from './agents-model'
-import { CHAT_STEPS, ChatStarter, type ChatStartDeps, type ChatStartState } from './chat-start'
-import { openPersonalWorkspace } from './personal-workspace'
-import { startPersonalChat } from './start-personal-chat'
-import { workspacesStoreFor } from './workspaces-store'
+import { canCreateWorkspace, canInstallApp, usagePath } from './agents-model'
+import { AttachButton, AttachedFiles } from './ChatFiles'
+import { ChatSetForYou } from './ChatSetForYou'
+import { defaultSettings, keepLimit } from './chat-settings'
+import { CHAT_STEPS, ChatStarter, type ChatRequest, type ChatStartDeps, type ChatStartState } from './chat-start'
+import { openChatWorkspace } from './chat-workspace'
+import { CodePicker } from './CodePicker'
+import { sendFirstMessage } from './first-message'
+import { isPersonalWorkspace } from './personal-workspace'
+import { workspaceWith, type ChatRepository } from './repository-search'
+import { useChatFiles } from './use-chat-files'
+import { useWorkspaces, workspacesStoreFor } from './workspaces-store'
 import './start-chat.css'
 
 /** One start for the tab: it goes on while the person looks at another page of the shell. */
@@ -32,17 +44,27 @@ const STEP_WORDS = {
   runner: { name: 'cloud.start.steps.runner', does: 'cloud.start.steps.runnerDoes' },
   message: { name: 'cloud.start.steps.message', does: 'cloud.start.steps.messageDoes' },
 } as const
+/** With a repository the runner's step ends once the code is there. */
+const CODE_STEP = { name: 'cloud.start.steps.code', does: 'cloud.start.steps.codeDoes' } as const
 
 export function PreparingChat({ state, orgSlug, onRetry, onChange }: { state: ChatStartState; orgSlug: string; onRetry(): void; onChange(): void }) {
   const { t } = useTranslation()
   const at = state.href ? CHAT_STEPS.length : CHAT_STEPS.indexOf(state.step)
-  const { problem } = state
+  const { problem, request: { repository, files, text } } = state
+  const wordsOf = (step: (typeof CHAT_STEPS)[number]) => (step === 'runner' && repository ? CODE_STEP : STEP_WORDS[step])
+  const host = repository ? t(hostNameKey(repository.provider)) : ''
   return (
     <div className="chat-start-run" data-chat-start={problem ? 'failed' : state.step}>
-      <p className="chat-start-said" dir="auto">{state.request.text}</p>
+      <p className="chat-start-said" dir="auto">{text}</p>
+      {(repository || files.length > 0) && (
+        <ul className="chat-start-with" aria-label={t('cloud.start.with')}>
+          {repository && <li><GitBranch aria-hidden="true" className="size-4 shrink-0" />{repository.fullName}</li>}
+          {files.map(file => <li key={`${file.name}/${file.size}/${file.lastModified}`}><FileText aria-hidden="true" className="size-4 shrink-0" />{file.name}</li>)}
+        </ul>
+      )}
       <section aria-labelledby="chat-start-title" className="chat-start-card">
         <h2 id="chat-start-title">{problem ? t('cloud.start.failed') : t('cloud.start.preparing')}</h2>
-        {!problem && <p>{t('cloud.start.preparingHint')}</p>}
+        {!problem && <p>{t(repository ? 'cloud.start.preparingCodeHint' : 'cloud.start.preparingHint')}</p>}
         <ol>
           {CHAT_STEPS.map((step, index) => {
             const how = index < at ? 'done' : index > at ? 'later' : problem ? 'failed' : 'now'
@@ -50,14 +72,14 @@ export function PreparingChat({ state, orgSlug, onRetry, onChange }: { state: Ch
               <li key={step} data-step={step} data-how={how} aria-current={how === 'now' ? 'step' : undefined}>
                 <span aria-hidden="true">{how === 'done' ? <Check className="size-3.5" strokeWidth={3} /> : how === 'now' ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : null}</span>
                 <div>
-                  <b>{t(STEP_WORDS[step].name)}</b>
-                  <small>{t(STEP_WORDS[step].does)}</small>
+                  <b>{t(wordsOf(step).name)}</b>
+                  <small>{t(wordsOf(step).does, { host })}</small>
                 </div>
               </li>
             )
           })}
         </ol>
-        <p role="status" className="sr-only">{problem ? '' : t('cloud.start.now', { step: t(STEP_WORDS[state.step].name) })}</p>
+        <p role="status" className="sr-only">{problem ? '' : t('cloud.start.now', { step: t(wordsOf(state.step).name) })}</p>
         {problem && !problem.silent && (
           <>
             <Notice>{t(problem.key, problem.values)}{problem.usageLink && <> <ShellLink href={usagePath(orgSlug)} className="font-medium underline">{t('cloud.start.usage')}</ShellLink></>}</Notice>
@@ -82,15 +104,30 @@ export default function StartChatPage() {
   const owner = `${userId}/${orgId}`
   const state = useSyncExternalStore(starter.subscribe, starter.getSnapshot, starter.getSnapshot)
   const started = state?.request.owner === owner ? state : null
+  const workspaces = useWorkspaces(orgId).items
   const [text, setText] = useState('')
+  const [repository, setRepository] = useState<ChatRepository | null>(null)
+  const [isCodeOpen, setCodeOpen] = useState(false)
+  const [settings, setSettings] = useState(defaultSettings)
+  const files = useChatFiles()
+  const setFiles = files.set
   const box = useRef<HTMLTextAreaElement>(null)
 
   const deps = useMemo<ChatStartDeps>(() => ({
-    workspace: () => openPersonalWorkspace(platform, workspacesStoreFor(orgId), userId!, mayStart && creationOn),
-    send: ({ workspace, text: message, signal, onStep }) => startPersonalChat({
-      client: platform, workspaceId: workspace.id, orgId, slug, userId: userId!, text: message, signal, onRunner: () => onStep('message'),
+    workspace: (request, signal) => openChatWorkspace({ client: platform, store: workspacesStoreFor(orgId), userId: userId!, mayCreate: mayStart && creationOn, request, signal }),
+    send: ({ workspace, request, signal, onStep }) => sendFirstMessage({
+      client: platform, workspaceId: workspace.id, orgId, slug, userId: userId!, text: request.text, files: request.files, repository: request.repository?.fullName,
+      costLimitUsd: request.settings.limitUsd, signal, onRunner: () => onStep('message'),
     }),
   }), [orgId, slug, userId, mayStart, creationOn])
+
+  /** Puts a request back into the box: another start is under way, or the person wants to change it. */
+  const edit = useCallback((request: Pick<ChatRequest, 'text' | 'files' | 'repository'>, isAboutCode = request.repository !== null) => {
+    setText(request.text)
+    setFiles(request.files)
+    setRepository(request.repository)
+    setCodeOpen(isAboutCode)
+  }, [setFiles])
 
   // Words from the first page start at once; it answers only once, so a second visit of this page is an empty box
   const begun = useRef(false)
@@ -99,8 +136,9 @@ export default function StartChatPage() {
     begun.current = true
     const draft = takeDraft('agents', slug)
     if (!draft) return
-    if (!starter.begin({ owner, text: draft.text }, deps)) setText(draft.text)
-  }, [userId, slug, owner, deps])
+    const request = { owner, text: draft.text, files: draft.files ?? [], repository: draft.repository ?? null, settings: defaultSettings(), key: createIdempotencyKey() }
+    if (draft.isWhereAsked || !starter.begin(request, deps)) edit(request, draft.isWhereAsked || request.repository !== null)
+  }, [userId, slug, owner, deps, edit])
 
   const href = started?.href
   useEffect(() => {
@@ -108,19 +146,36 @@ export default function StartChatPage() {
     starter.forget()
     window.location.replace(href)
   }, [href])
+  // Whoever looks at another page meanwhile is told, and goes to the chat when they want to
+  useEffect(() => () => {
+    if (!starter.getSnapshot()) return
+    const stop = starter.subscribe(() => {
+      const now = starter.getSnapshot()
+      if (now && !now.href && !now.problem) return
+      stop()
+      if (!now || document.querySelector('[data-chat-start-page]')) return
+      if (now.href) toast.success(t('cloud.start.ready'), { duration: Infinity, action: { label: t('cloud.start.open'), onClick: () => window.location.assign(now.href!) } })
+      else toast.error(t('cloud.start.failed'))
+    })
+  }, [t])
 
-  const send = (message: string) => {
-    if (starter.begin({ owner, text: message }, deps)) setText('')
+  const send = (event: Pick<FormEvent, 'preventDefault'>) => {
+    event.preventDefault()
+    if (!starter.begin({ owner, text, files: files.files, repository, settings, key: createIdempotencyKey() }, deps)) return
+    setText('')
+    setFiles([])
   }
+  const existing = userId ? (repository ? workspaceWith(workspaces, userId, repository.id) : workspaces.find(ws => isPersonalWorkspace(ws, userId)) ?? null) : null
   return (
     <div className="chat-start" data-chat-start-page="">
       {started ? (
         <>
           <h1 ref={heading} tabIndex={-1} className="sr-only">{t('cloud.start.title')}</h1>
           <PreparingChat
-            state={started} orgSlug={slug} onRetry={() => send(started.request.text)}
+            state={started} orgSlug={slug} onRetry={() => starter.begin(started.request, deps)}
             onChange={() => {
-              setText(started.request.text)
+              edit(started.request)
+              setSettings(started.request.settings)
               starter.forget()
               requestAnimationFrame(() => box.current?.focus())
             }}
@@ -130,27 +185,43 @@ export default function StartChatPage() {
         <>
           <header>
             <h1 ref={heading} tabIndex={-1}>{t('cloud.start.title')}</h1>
-            <p>{mayStart ? t('cloud.start.line') : t('cloud.start.notAllowed')}</p>
+            <p>{!mayStart ? t('cloud.start.notAllowed') : isCodeOpen ? t('cloud.start.lineCode') : t('cloud.start.line')}</p>
           </header>
-          {mayStart && (
-            <form
-              className="chat-start-box"
-              onSubmit={(event) => {
-                event.preventDefault()
-                send(text)
-              }}
-            >
+          {mayStart && userId && (
+            <form className="chat-start-box" onSubmit={send} {...files.drop}>
               <textarea
-                ref={box} rows={3} value={text} dir="auto" autoFocus aria-label={t('cloud.start.title')} placeholder={t('cloud.start.placeholder')}
+                ref={box} rows={3} value={text} dir="auto" autoFocus maxLength={START_TEXT_MAX} aria-label={t('cloud.start.title')} placeholder={t('cloud.start.placeholder')}
                 onChange={event => setText(event.target.value)}
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
-                  event.preventDefault()
-                  send(text)
+                  send(event)
                 }}
               />
-              <div>
-                <button type="submit" disabled={!text.trim()} aria-label={t('cloud.cowork.send')} data-chat-send=""><ArrowUp aria-hidden="true" className="size-5" /></button>
+              <AttachedFiles files={files} />
+              <div className="chat-start-tools">
+                <AttachButton files={files} />
+                <button type="button" className="chat-tool" data-on={repository ? '' : undefined} aria-expanded={isCodeOpen} aria-controls="chat-where" onClick={() => setCodeOpen(now => !now)} data-chat-code="">
+                  <GitBranch aria-hidden="true" className="size-4" />
+                  <span>{repository?.fullName ?? t('cloud.start.code.add')}</span>
+                </button>
+                <button type="submit" className="chat-start-go" disabled={!text.trim()} data-chat-send="">
+                  {t('cloud.start.go')}
+                  <ArrowRight aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+                </button>
+              </div>
+              <div id="chat-where" className="chat-where" hidden={!isCodeOpen}>
+                {isCodeOpen && (
+                  <>
+                    <CodePicker orgId={orgId} orgSlug={slug} userId={userId} value={repository} onChange={setRepository} mayConnect={canInstallApp(role)} />
+                    <ChatSetForYou
+                      orgSlug={slug} repository={repository} existing={existing} settings={settings}
+                      onChange={(next) => {
+                        setSettings(next)
+                        if (next.limitUsd !== settings.limitUsd) keepLimit(next.limitUsd)
+                      }}
+                    />
+                  </>
+                )}
               </div>
             </form>
           )}

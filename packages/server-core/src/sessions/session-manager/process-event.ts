@@ -21,6 +21,7 @@ import { withoutRetractedMessages, type Message, type ToolDisplayMeta } from '@n
 import { formatPathsToRelative, formatToolInputPaths } from '@nexgile/shared/utils'
 import { noteLargeResultFileUse } from '../../decisions/large-results'
 import { countOpenTurn, countTurnUsage } from './turn-usage-count'
+import { stopTurnAtCostLimit } from './chat-cost-limit'
 import { noteToolOutcome } from './model-settings'
 import { isEmptySearchResult, isEmptyConflictMarkerResult } from '@nexgile/core/utils'
 import { allowInvestigatorRecovery } from './investigator-recovery'
@@ -1053,6 +1054,7 @@ export async function processEvent(this: SessionManager, managed: ManagedSession
         // Update only inputTokens (current context size) - other fields accumulate on complete
         managed.tokenUsage.inputTokens = event.usage.inputTokens
         if (event.turn) managed.openTurnUsage = event.turn
+        void stopTurnAtCostLimit.call(this, managed)
         if (event.usage.contextWindow) {
           managed.tokenUsage.contextWindow = event.usage.contextWindow
         }

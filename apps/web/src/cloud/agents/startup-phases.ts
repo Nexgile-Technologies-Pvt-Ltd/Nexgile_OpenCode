@@ -16,7 +16,9 @@
  *    summary again and does not trust by itself. Others wait for the owner. A checkout with links leading outside it
  *    cannot be trusted.
  *
- * The workspace is `ready` when every repository is ready and trusted; the person may open it before that.
+ * The view is over once every repository is checked out: a chat works in a repository that nobody trusted yet (nothing of
+ * it is loaded, and commands ask first), and asks for trust itself. Only whoever came here to trust one (`goesBack`) stays
+ * until every repository is trusted. With a checkout that failed the person may open the workspace as it is.
  */
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
 import type { CloudRepositoryStatus, CloudWorkspaceStatus, TrustSummary } from '@nexgile/shared/protocol'
@@ -110,6 +112,11 @@ export function needsTrust(repo: CloudRepositoryStatus): boolean {
 /** Every checkout ready and trusted: the workspace page can show its project. */
 export function allReady(repositories: readonly CloudRepositoryStatus[] | null): boolean {
   return repositories !== null && repositories.length > 0 && repositories.every(r => r.state === 'ready' && !!r.trusted)
+}
+
+/** Every checkout is there, trusted or not: the shared app opens, and asks for trust where something waits for it. */
+export function allCheckedOut(repositories: readonly CloudRepositoryStatus[] | null): boolean {
+  return repositories !== null && repositories.length > 0 && repositories.every(r => r.state === 'ready')
 }
 
 const OPENED_KEY = 'nexgile.web.workspaceOpened:'

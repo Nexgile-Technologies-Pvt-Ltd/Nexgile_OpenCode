@@ -2160,6 +2160,10 @@ export function FreeFormInput({
           <FolderTrustBanner
             folder={workingDirectory}
             onTrust={folder => void trustFolder(folder)}
+            chatId={sessionId}
+            workspaceId={workspaceId}
+            onTrusted={() => setFolderTrusted(true)}
+            onAnswered={() => requestAnimationFrame(() => richInputRef.current?.focus())}
             busy={trustingFolder}
             className={detachedToolbar ? 'mb-2' : 'mx-1.5 mt-1.5'}
           />

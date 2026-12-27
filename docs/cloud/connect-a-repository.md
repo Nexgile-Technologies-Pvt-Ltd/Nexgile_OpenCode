@@ -99,17 +99,21 @@ for each repository, each one ready, failed (with the reason and, for the worksp
 or disconnected (Nexgile no longer reaches it; what was checked out stays in the workspace, and it is connected again by
 itself, within about a minute, when Nexgile reaches it again).
 
-Then each repository asks to be **trusted**. Trusting lets the workspace load what the repository brings with it:
+Then the workspace opens, on the project of its first repository. Each repository asks to be **trusted** there: above the
+message box of a chat ("May this repository run commands by itself?") and on the project's page. Trusting lets the workspace load what the repository brings with it:
 context files (`AGENTS.md`, `CLAUDE.md`), skills, agents, steering files and hooks. **Hooks run commands** on the
-workspace, so trust only a repository whose contents you know. The trust card lists what would be loaded; **Trust this
-repository** trusts it at the commit you looked at. If the repository changed in the meantime, the card says so and
-shows the new list to review again.
+workspace, so trust only a repository whose contents you know. The question in the chat lists what would be loaded; **Allow**
+trusts it at the commit you looked at. If the repository changed in the meantime, the question says so and shows the new
+list to review again.
 
-Only the workspace's owner can trust its repositories. Editors and viewers see "Waiting for the workspace's owner to
-trust", with a button to copy the link to send the owner. A repository that holds links to files outside itself cannot
-be trusted.
+A chat works without an answer: nothing of the repository is loaded, and the agent asks before each command. Tasks that
+agents do on their own (threads) wait until each repository is trusted. Whoever comes from **Run in cloud** of a work item is
+asked right after the checkout, because that work needs it, and goes back to the item then.
 
-You can open the workspace before trusting, or although a checkout failed: threads wait until each repository is trusted.
+Only the workspace's owner can trust its repositories; editors and viewers read that the owner can. A repository that holds
+links to files outside itself cannot be trusted.
+
+You can open the workspace although a checkout failed.
 A reload of the page then opens the workspace at once, until something about its checkouts changes. What you do once it is
 open, and what happens when you close the tab or come back later, is in [Working in a workspace](working-in-a-workspace.md).
 

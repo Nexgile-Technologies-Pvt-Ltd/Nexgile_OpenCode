@@ -51,6 +51,7 @@ import { agentTelemetry, telemetryContext } from '../../telemetry'
 import { isWorkflowRunCommand } from '@nexgile/shared/tasks'
 import { handleWorkflowRunMessage } from './workflow-command'
 import { costLimitRefusal, translated } from './project-usage'
+import { chatCostRefusal } from './chat-cost-limit'
 import { UNFINISHED_TURN_REMINDER } from './unfinished-turn'
 import { bringBackThreadFolder } from './thread-folder'
 import { listCustomAgentCommandIds, parseCustomAgentCommand } from '@nexgile/shared/custom-agents'
@@ -546,6 +547,18 @@ export async function sendAdmittedMessage(
       endAdmission()
       onAck?.(userMessage.id, 'started')
       await refuseTurn.call(this, managed, refusal, translated('projectUsage.refusedTitle', 'Project cost limit reached'))
+      return
+    }
+  }
+
+  // The chat's own limit: the same, for a chat that somebody gave one
+  if (!_isAuthRetry && !activationResend) {
+    const refusal = chatCostRefusal(managed)
+    if (refusal) {
+      sessionLog.info(`sendMessage: ${sessionId} refused, it reached its own cost limit`)
+      endAdmission()
+      onAck?.(userMessage.id, 'started')
+      await refuseTurn.call(this, managed, refusal, translated('chat.costLimit.refusedTitle', 'Limit reached'))
       return
     }
   }

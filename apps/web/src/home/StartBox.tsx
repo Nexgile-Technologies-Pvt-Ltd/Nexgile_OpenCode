@@ -9,12 +9,12 @@ import { useTranslation } from 'react-i18next'
 import { navigateShell } from '../shell/router'
 import { handOver } from './draft'
 import { PRODUCTS, startPath } from './products'
-import type { HomeProduct } from './suggest-product'
+import { isAboutCode, type HomeProduct } from './suggest-product'
 
 /** What an agent takes as one message (`AGENT_CHAT_LIMITS.messageChars` is less than a spec's description may be). */
 export const START_TEXT_MAX = 10_000
 
-export function StartBox({ orgSlug, text, onText, product, slim }: {
+export function StartBox({ orgSlug, text, onText, product, slim, hasCode }: {
   orgSlug: string
   text: string
   onText(text: string): void
@@ -22,6 +22,8 @@ export function StartBox({ orgSlug, text, onText, product, slim }: {
   product: HomeProduct | null
   /** One line high, below the things that wait. */
   slim: boolean
+  /** The organisation connected repositories: a task about code is asked where it is. */
+  hasCode: boolean
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -37,7 +39,7 @@ export function StartBox({ orgSlug, text, onText, product, slim }: {
 
   const start = () => {
     if (product === null) return box.current?.focus()
-    handOver(product, orgSlug, { text })
+    handOver(product, orgSlug, { text, isWhereAsked: hasCode && isAboutCode(text) })
     navigateShell(startPath(orgSlug, product))
   }
   const onSubmit = (event: FormEvent) => {

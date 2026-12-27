@@ -20,7 +20,7 @@ import { gate } from './support/scripted.ts'
 import { en } from './support/session-checks.ts'
 import { stack } from './support/stack.ts'
 import { holds } from './support/waits.ts'
-import { addModelConnection, createSettledWorkspace, deleteWorkspaces } from './support/workspace.ts'
+import { createSettledWorkspace, deleteWorkspaces, trustAndOpen } from './support/workspace.ts'
 
 interface SpeechAnswer { status?: number; body: unknown; after?: Promise<void> }
 
@@ -119,14 +119,7 @@ test.describe('Voice input in a workspace', () => {
       await toneAsMicrophone(page)
       await page.setViewportSize({ width: 1280, height: 900 })
       await page.goto(`/o/${org.slug}/agents/w/${workspace.id}`)
-      const app = page.locator('[data-workspace-app]')
-      const trust = page.locator('[data-trust]').first().getByRole('button', { name: en('cloud.trust.trust') })
-      await expect(trust.or(app)).toBeVisible({ timeout: 120_000 })
-      if (!(await app.isVisible())) await trust.click()
-      await expect(app).toBeVisible({ timeout: 60_000 })
-      await addModelConnection(page, { baseUrl: speech.baseUrl, model: 'dictation-chat' })
-      await page.reload()
-      await expect(page.getByTestId('project-name-menu')).toBeVisible({ timeout: 60_000 })
+      await trustAndOpen(page, { baseUrl: speech.baseUrl, model: 'dictation-chat' })
 
       // The words come after what is typed
       const first = await newChat(page, openChat(page))

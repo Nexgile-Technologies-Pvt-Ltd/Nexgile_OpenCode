@@ -191,6 +191,7 @@ export async function createSession(
     taskDraft?: boolean;
     memoryEnabled?: boolean;
     memoryReadOnly?: boolean;
+    costLimitUsd?: number;
     startedBy?: string;
   }
 ): Promise<SessionConfig> {
@@ -233,6 +234,7 @@ export async function createSession(
     // Stored only when they differ from the default (memory on, read-write).
     ...(options?.memoryEnabled === false ? { memoryEnabled: false } : {}),
     ...(options?.memoryReadOnly ? { memoryReadOnly: true } : {}),
+    ...(options?.costLimitUsd ? { costLimitUsd: options.costLimitUsd } : {}),
     ...(options?.startedBy ? { startedBy: options.startedBy } : {}),
   };
 

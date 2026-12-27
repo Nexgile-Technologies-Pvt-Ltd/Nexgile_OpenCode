@@ -94,12 +94,8 @@ test.describe('the keyboard-only journey', () => {
     await page.keyboard.press('Enter')
     await expect(page).toHaveURL(new RegExp(`/o/${org.slug}/agents/w/[0-9a-f-]{36}$`))
 
-    // The trust step, by keyboard; then the model connection (an RPC, as onboarding sends it) and a reload
-    const trust = page.locator('[data-trust]').first().getByRole('button', { name: en('cloud.trust.trust') })
-    await expect(trust).toBeVisible({ timeout: 120_000 })
-    await tabTo(page, trust)
-    await page.keyboard.press('Enter')
-    await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 60_000 })
+    // The app opens by itself; the model connection (an RPC, as onboarding sends it) and a reload
+    await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 120_000 })
     await addModelConnection(page, model)
     await page.reload()
     await expect(page.locator('[data-testid="project-name-menu"]')).toBeVisible({ timeout: 60_000 })

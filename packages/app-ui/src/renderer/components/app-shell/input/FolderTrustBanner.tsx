@@ -2,9 +2,10 @@ import * as React from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShieldAlert } from 'lucide-react'
 import { RPC_CHANNELS } from '@nexgile/shared/protocol'
-import { useRoleAllows } from '@/host'
+import { useHostCapabilities, useRoleAllows } from '@/host'
 import { useFolderTrustWay, type FolderTrustWay } from '@/hooks/useFolderTrustWay'
 import { ComposerNotice } from './ComposerNotice'
+import { RepositoryTrustCard } from './RepositoryTrustCard'
 
 export interface FolderTrustBannerProps {
   /** The working folder, which is not trusted. */
@@ -31,8 +32,20 @@ export interface FolderTrustBannerProps {
  * a connected repository is trusted with that repository, which the notice names and its button
  * trusts; one that nobody can trust says so, to everyone, without a button.
  */
-export function FolderTrustBanner(props: FolderTrustBannerProps) {
-  return <FolderTrustNotice {...props} {...useFolderTrustWay(props.folder)} />
+export function FolderTrustBanner({ chatId, workspaceId, onTrusted, onAnswered, ...props }: FolderTrustBannerProps & {
+  /** The chat it stands in: in a cloud workspace it asks about the repository there, and says what that would run. */
+  chatId?: string
+  workspaceId?: string
+  onTrusted?: () => void
+  onAnswered?: () => void
+}) {
+  const way = useFolderTrustWay(props.folder)
+  const inCloud = useHostCapabilities().kind === 'web'
+  const notice = <FolderTrustNotice {...props} {...way} />
+  if (!inCloud || !chatId || !workspaceId || !onTrusted) return notice
+  if (!way.known) return null
+  if (way.refusal) return notice
+  return <RepositoryTrustCard key={`${chatId}/${props.folder}`} path={way.repository?.path ?? props.folder} workspaceId={workspaceId} chatId={chatId} onTrusted={onTrusted} onAnswered={onAnswered} fallback={notice} className={props.className} />
 }
 
 /** The notice, once it is known how the folder can be trusted, if at all. */

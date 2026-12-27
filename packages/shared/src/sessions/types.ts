@@ -67,6 +67,8 @@ export const SESSION_PERSISTENT_FIELDS = [
   'modeLocked',
   // Supervised mode (#35): pause after each step that edits files (stored only when on)
   'supervised',
+  // What this chat may cost, in US dollars (stored only when somebody set a limit)
+  'costLimitUsd',
   // Coding mode: PRs pinned to this session (chat-header PR carousel; see protocol/pr-watch BoundPr)
   'boundPrs',
   // Coding mode: per-PR monitor state (auto-fix toggle + what it last acted on), keyed by PR id
@@ -215,6 +217,8 @@ export interface SessionConfig {
   memoryEnabled?: boolean;
   /** Supervised mode (#35): the agent pauses after each step that edits files until the user reviews. */
   supervised?: boolean;
+  /** What this chat may cost, in US dollars: no turn starts once it is spent, and a running one stops there. Absent = no limit. */
+  costLimitUsd?: number;
   /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
   memoryReadOnly?: boolean;
   /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
@@ -392,6 +396,8 @@ export interface SessionHeader {
   memoryEnabled?: boolean;
   /** Supervised mode (#35): the agent pauses after each step that edits files until the user reviews. */
   supervised?: boolean;
+  /** What this chat may cost, in US dollars: no turn starts once it is spent, and a running one stops there. Absent = no limit. */
+  costLimitUsd?: number;
   /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
   memoryReadOnly?: boolean;
   /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */
@@ -542,6 +548,8 @@ export interface SessionMetadata {
   memoryEnabled?: boolean;
   /** Supervised mode (#35): the agent pauses after each step that edits files until the user reviews. */
   supervised?: boolean;
+  /** What this chat may cost, in US dollars: no turn starts once it is spent, and a running one stops there. Absent = no limit. */
+  costLimitUsd?: number;
   /** Sub-agent (spawned by another session): reads the parent's memory but never writes it. */
   memoryReadOnly?: boolean;
   /** Agent the session runs as (agents/builtin.ts, e.g. 'spec' for the Spec agent). Undefined = default agent. */

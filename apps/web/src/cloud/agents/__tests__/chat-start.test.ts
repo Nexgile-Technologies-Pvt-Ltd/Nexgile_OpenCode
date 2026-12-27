@@ -1,10 +1,12 @@
 /** A chat that begins before there is a workspace (docs/cloud/home.md): the steps, one start at a time, and what a failure leaves. */
 import { describe, expect, test } from 'bun:test'
 import { PlatformApiError, type Workspace } from '@nexgile/platform-client'
-import { ChatStarter, type ChatStartDeps, type ChatStartState } from '../chat-start'
+import { ChatProblem, ChatStarter, type ChatRequest, type ChatStartDeps, type ChatStartState } from '../chat-start'
 import { workspace } from './fixtures'
 
-const REQUEST = { owner: 'user/org', text: 'Compare the contracts' }
+const REQUEST: ChatRequest = {
+  owner: 'user/org', text: 'Compare the contracts', files: [], repository: null, settings: { size: 'small', timeZone: 'Europe/Berlin', limitUsd: 5 }, key: 'key-1',
+}
 const READY = workspace({ cowork: { canRun: true } } as Partial<Workspace>)
 
 function run(over: Partial<ChatStartDeps> = {}, timeoutMs?: number) {
@@ -19,9 +21,9 @@ function run(over: Partial<ChatStartDeps> = {}, timeoutMs?: number) {
   })
   const deps: ChatStartDeps = {
     workspace: async () => READY,
-    send: async ({ text, onStep }) => {
+    send: async ({ request, onStep }) => {
       onStep('message')
-      sent.push(text)
+      sent.push(request.text)
       return '/o/acme/agents/w/1?route=chat'
     },
     ...over,
@@ -72,6 +74,13 @@ describe('ChatStarter', () => {
     expect(await problemOf({ workspace: async () => null })).toBe('cloud.start.notAllowed')
     expect(await problemOf({ workspace: async () => workspace() })).toBe('cloud.cowork.noRunnerHere')
     expect(await problemOf({ send: async () => { throw new Error('boom') } })).toBe('cloud.cowork.startFailed')
+    expect(await problemOf({ send: async () => { throw new ChatProblem({ key: 'cloud.workspace.repository.error.disk_full' }) } })).toBe('cloud.workspace.repository.error.disk_full')
+  })
+  test('a workspace with a repository says nothing about a runner beforehand, so its start does', async () => {
+    const { starter, sent, deps, ended } = run({ workspace: async () => workspace() })
+    starter.begin({ ...REQUEST, repository: { id: 'r1', fullName: 'acme/shop', provider: 'github' } }, deps)
+    expect(await ended).toMatchObject({ problem: null, href: '/o/acme/agents/w/1?route=chat' })
+    expect(sent).toHaveLength(1)
   })
   test('a start that takes too long ends, and so does one that is forgotten', async () => {
     const never = ({ signal }: { signal: AbortSignal }) => new Promise<string>((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)))

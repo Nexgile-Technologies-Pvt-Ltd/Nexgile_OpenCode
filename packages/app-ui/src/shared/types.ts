@@ -773,6 +773,10 @@ export interface ElectronAPI {
   getTrustRefusal(path: string, ask?: { repository: true }): Promise<string | null | import('@nexgile/shared/protocol').TrustThroughRepository>
   /** A folder was trusted, or is no longer, here or on another member's page */
   onTrustChanged(callback: () => void): () => void
+  /** What trusting a connected repository's checkout would load; only in a cloud workspace */
+  getRepositoryTrust(path: string): Promise<import('@nexgile/shared/protocol').TrustSummary>
+  /** Trusts the checkout as it was shown: refused with `TRUST_STALE_HEAD` once it moved on from `headSha` */
+  trustRepository(path: string, headSha: string): Promise<import('@nexgile/shared/protocol').TrustSummary>
   /** Workspace permission preset (issue #13), or null for none */
   setPermissionPreset(workspaceId: string, preset: 'strict' | 'balanced' | 'trusted' | null): Promise<{ success: boolean; error?: string }>
   removePermissionRule(workspaceId: string, rule: import('@nexgile/shared/agent/modes').PermissionRule): Promise<{ success: boolean; error?: string }>

@@ -1,0 +1,175 @@
+/**
+ * Where a chat with an agent begins, `/o/:orgSlug/agents/start` (docs/cloud/home.md):
+ *
+ * - The box alone: files and a repository are added on the page, what is set can be changed, and it all fits a phone.
+ * - In runner containers: one press brings the message, the file and the code to the agent, with nothing else asked. The
+ *   repository's own commands wait for the question above the message box, which one press answers for good. A second
+ *   chat goes on in the same workspace, and a chat stops at what it may cost.
+ */
+import type { Page } from '@playwright/test'
+import { expectNoSeriousViolations } from './support/axe.ts'
+import { expect, test } from './support/fixtures.ts'
+import { NEEDS_RUNNER_CONTAINERS, runnerContainers } from './support/runners.ts'
+import { en } from './support/session-checks.ts'
+import { asOwner, deleteWorkspaces, shareModel } from './support/workspace.ts'
+import { expectNoSidewaysScroll } from './studio/support/studio.ts'
+
+const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(`${name}.png`), fullPage: true })
+const words = (page: Page) => page.getByRole('textbox', { name: en('cloud.start.title') })
+const send = (page: Page) => page.getByRole('button', { name: en('cloud.start.go'), exact: true })
+const choice = (page: Page, fullName: string) => page.locator(`[data-code-choice="${fullName}"]`).getByRole('radio')
+const note = (name: string, text: string) => ({ name, mimeType: 'text/plain', buffer: Buffer.from(text) })
+const attach = (page: Page, ...files: ReturnType<typeof note>[]) => page.locator('[data-chat-files-input]').setInputFiles(files)
+const trust = (page: Page) => page.getByTestId('repository-trust')
+
+test('one box: files, a repository and what is set for the chat, by keyboard and on a phone', async ({ page, org, fakeGithub }) => {
+  const { account } = await fakeGithub.installApp(org, { repositories: ['hello-world', 'specs-demo'] })
+  await page.goto(`/o/${org.slug}/agents/start`)
+  await expect(words(page)).toBeFocused()
+  await expect(send(page)).toBeDisabled()
+  await words(page).fill('Why does the greeting test fail?')
+
+  // Files: a second one with the same name takes the place of nothing, an empty one says why it is not there
+  await attach(page, note('greeting.log', 'expected "Hello"'), note('nothing.txt', ''))
+  await expect(page.locator('[data-chat-file]')).toHaveCount(1)
+  await expect(page.locator('.chat-files-problem')).toHaveText(en('cloud.start.files.empty', { name: 'nothing.txt' }))
+  await page.getByRole('button', { name: en('cloud.start.files.remove', { name: 'greeting.log' }) }).click()
+  await expect(page.locator('[data-chat-file]')).toHaveCount(0)
+  await attach(page, note('greeting.log', 'expected "Hello"'))
+
+  // "Where is the code?" opens in place; a search narrows the list, and Enter in it does not start the chat
+  const code = page.getByRole('button', { name: en('cloud.start.code.add'), exact: true })
+  await code.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText(en('cloud.start.lineCode'))).toBeVisible()
+  await expect(page.getByRole('radio', { name: en('cloud.start.code.without') })).toBeChecked()
+  const search = page.getByRole('searchbox', { name: en('cloud.start.code.search') })
+  await search.fill('hello')
+  await search.press('Enter')
+  await expect(page.locator('[data-code-choice]')).toHaveCount(2)
+  await choice(page, `${account}/hello-world`).check()
+  await expect(page.locator('[data-chat-code]')).toHaveText(`${account}/hello-world`)
+
+  // What is set, and how it is changed; the limit is remembered for the next chat
+  const set = page.locator('[data-chat-set]')
+  await expect(set.locator('[data-set="limit"] dd')).toHaveText('$5.00')
+  await set.getByRole('button', { name: en('cloud.start.set.change') }).click()
+  await set.getByLabel(en('cloud.start.set.limit')).selectOption('1')
+  await set.getByRole('button', { name: en('cloud.start.set.done') }).click()
+  await expect(set.locator('[data-set="limit"] dd')).toHaveText('$1.00')
+  await expectNoSeriousViolations(page)
+  await shot(page, 'start-code')
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 800 })
+    await expectNoSidewaysScroll(page, `the start page at ${width} px`)
+    await expectNoSeriousViolations(page)
+    await shot(page, `start-code-${width}`)
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await expectNoSeriousViolations(page)
+  await shot(page, 'start-code-dark')
+  await page.reload()
+  await page.getByRole('button', { name: en('cloud.start.code.add'), exact: true }).click()
+  await expect(set.locator('[data-set="limit"] dd')).toHaveText('$1.00')
+})
+
+test('nobody connected a repository: the page says who can, and a viewer reads why there is no box', async ({ page, org, addMember, signInAs, browser }) => {
+  await page.goto(`/o/${org.slug}/agents/start`)
+  await page.getByRole('button', { name: en('cloud.start.code.add'), exact: true }).click()
+  await expect(page.getByText(en('cloud.start.code.none'))).toBeVisible()
+  await expect(page.getByRole('link', { name: en('cloud.start.code.connect') })).toHaveAttribute('href', `/o/${org.slug}/settings/git`)
+  await expectNoSeriousViolations(page)
+
+  await addMember(org, 'viewer@acme.test', 'viewer')
+  const context = await browser.newContext()
+  const viewer = await context.newPage()
+  await signInAs(viewer, 'viewer@acme.test', `/o/${org.slug}/agents/start`)
+  await expect(viewer.getByText(en('cloud.start.notAllowed'))).toBeVisible()
+  await expect(words(viewer)).toHaveCount(0)
+  await context.close()
+})
+
+test.describe('from the box to the answer', () => {
+  test.skip(!runnerContainers(), NEEDS_RUNNER_CONTAINERS)
+  test.afterEach(async ({ org }) => {
+    await deleteWorkspaces(org)
+  })
+
+  test('the message, the file and the code reach the agent; the repository asks once; the next chat goes on in the same place', async ({ page, org, fakeGithub, scriptedModel }) => {
+    test.setTimeout(300_000)
+    const installed = await fakeGithub.installApp(org, { repositories: ['poisoned'] })
+    const repo = installed.repositories[0]!.fullName
+    const model = await scriptedModel(body => (JSON.stringify(body).includes('And a second question') ? { text: 'Here is the second answer.' } : { text: 'Here is the first answer.' }))
+    await shareModel(org, model)
+
+    await page.goto(`/o/${org.slug}/agents/start`)
+    await words(page).fill('What is in this repository?')
+    await attach(page, note('brief.txt', 'Read the brief first.'))
+    await page.locator('[data-chat-code]').click()
+    await choice(page, repo).check()
+    await send(page).click()
+    await expect(page.locator('[data-chat-start]')).toBeVisible()
+    await expect(page.getByRole('list', { name: en('cloud.start.with') })).toContainText(repo)
+    await expectNoSeriousViolations(page)
+
+    // Nothing was asked on the way: the chat is there with its file and its answer
+    await expect(page.locator('[data-workspace-app]')).toBeVisible({ timeout: 180_000 })
+    await expect(page.getByText('Here is the first answer.').first()).toBeVisible({ timeout: 90_000 })
+    await expect(page.getByText('brief.txt').first()).toBeVisible()
+    expect(JSON.stringify(model.requests.map(request => request.body))).toContain('What is in this repository?')
+    const workspacePath = new URL(page.url()).pathname
+
+    // The repository's commands wait for one question, which names them; allowed, it is not asked again
+    await expect(trust(page)).toContainText(en('chat.repositoryTrust.commandTitle', { repository: repo }))
+    await trust(page).getByRole('button', { name: en('chat.repositoryTrust.more') }).click()
+    await expect(trust(page).getByRole('list', { name: en('chat.repositoryTrust.files') })).toContainText('AGENTS.md')
+    await expectNoSeriousViolations(page)
+    await shot(page, 'chat-asks')
+    await trust(page).getByRole('button', { name: en('chat.repositoryTrust.allow'), exact: true }).focus()
+    await page.keyboard.press('Enter')
+    await expect(trust(page)).toHaveCount(0, { timeout: 30_000 })
+    await expect(page.locator('[contenteditable="true"]').first()).toBeFocused()
+    await expect(page.getByTestId('hook-review-banner')).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByText('Here is the first answer.').first()).toBeVisible({ timeout: 60_000 })
+    await expect(trust(page)).toHaveCount(0)
+
+    // What it may cost stands in the chat's details, and can be raised there
+    await page.getByRole('button', { name: en('chat.sessionInfo') }).first().click()
+    await expect(page.getByText(en('chat.costLimit.title'))).toBeVisible()
+    await shot(page, 'chat-details')
+
+    // A second chat about the same code: the same workspace, and no question
+    await page.goto(`/o/${org.slug}/agents/start`)
+    await words(page).fill('And a second question')
+    await page.locator('[data-chat-code]').click()
+    await choice(page, repo).check()
+    await expect(page.locator('[data-set="workspace"] dd')).toHaveText(en('cloud.start.set.yours'))
+    await words(page).press('Enter')
+    await expect(page.getByText('Here is the second answer.').first()).toBeVisible({ timeout: 120_000 })
+    expect(new URL(page.url()).pathname).toBe(workspacePath)
+    await expect(trust(page)).toHaveCount(0)
+    const { items } = await asOwner(org, client => client.call('workspaces.list', { params: { orgId: org.id }, query: {} }))
+    expect(items).toHaveLength(1)
+  })
+
+  test('put off, the question stays away in this chat and the agent works without the commands', async ({ page, org, fakeGithub, fakeModel }) => {
+    test.setTimeout(300_000)
+    const installed = await fakeGithub.installApp(org, { repositories: ['hello-world'] })
+    await shareModel(org, fakeModel)
+    await page.goto(`/o/${org.slug}/agents/start`)
+    await words(page).fill('Say hello')
+    await page.locator('[data-chat-code]').click()
+    await choice(page, installed.repositories[0]!.fullName).check()
+    await send(page).click()
+    await expect(trust(page)).toBeVisible({ timeout: 180_000 })
+    await trust(page).getByRole('button', { name: en('chat.repositoryTrust.later') }).click()
+    await expect(trust(page)).toHaveCount(0)
+    await expect(page.locator('[contenteditable="true"]').first()).toBeFocused()
+    await page.reload()
+    await expect(page.locator('[contenteditable="true"]').first()).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByText('Say hello').first()).toBeVisible({ timeout: 30_000 })
+    await expect(trust(page)).toHaveCount(0)
+  })
+})

@@ -31,6 +31,7 @@ import { resolveSessionCustomAgent, withAgentSources } from './custom-agent-sett
 import { buildServersFromSources, sourcesForSession } from './source-servers'
 import { hasConversationStarted, resolveSupportsBranching, type ManagedSession } from './managed-session'
 import { connectionModelWindow, connectionSwitchRefusal } from './connection-switch'
+import { validCostLimit } from './chat-cost-limit'
 import { translated } from './project-usage'
 import { getModelContextWindow, getModelDisplayName } from '@nexgile/shared/config/models'
 import { generateMessageId } from '@nexgile/shared/protocol'
@@ -815,6 +816,18 @@ export function setSessionSupervised(this: SessionManager, sessionId: string, en
   sessionLog.info(`Session ${sessionId}: supervised mode ${enabled ? 'on' : 'off'}`)
   this.persistSession(managed)
   this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { supervised: enabled } }, managed.workspace.id)
+}
+
+/** What the chat may cost, or null for no limit of its own. It counts from the next request of the agent, also in a running turn. */
+export function setSessionCostLimit(this: SessionManager, sessionId: string, usd: number | null): void {
+  const managed = this.sessions.get(sessionId)
+  const next = validCostLimit(usd)
+  if (!managed || managed.costLimitUsd === next) return
+  managed.costLimitUsd = next
+
+  sessionLog.info(`Session ${sessionId}: cost limit ${next ?? 'off'}`)
+  this.persistSession(managed)
+  this.sendEvent({ type: 'session_metadata_changed', sessionId, changes: { costLimitUsd: next ?? null } }, managed.workspace.id)
 }
 
 export function setSessionMemoryEnabled(this: SessionManager, sessionId: string, enabled: boolean): void {

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { forgetDraft, handOver, takeDraft } from '../draft'
 import { greetingKey } from '../greeting'
 import { productsFor, startPath } from '../products'
-import { suggestProduct, type HomeProduct } from '../suggest-product'
+import { isAboutCode, suggestProduct, type HomeProduct } from '../suggest-product'
 import { TITLE_MAX, titleOf } from '../title-of'
 
 const ALL: HomeProduct[] = ['agents', 'specs', 'studio']
@@ -43,6 +43,11 @@ describe('suggestProduct', () => {
     suggestProduct('when a '.repeat(200_000), ALL)
     expect(performance.now() - started).toBeLessThan(500)
   })
+})
+
+test('isAboutCode: work on code, and nothing that only sounds like it', () => {
+  for (const text of ['The basket is empty after a customer signs in. Find out why and fix it.', 'Review the last pull request', 'Which endpoints have no test?', 'Refactor the C# importer']) expect(isAboutCode(text)).toBe(true)
+  for (const text of ['Compare these two supplier contracts', 'How do customers react to the new prices?', 'Plan the store opening', 'Encode the letter']) expect(isAboutCode(text)).toBe(false)
 })
 
 describe('titleOf', () => {
