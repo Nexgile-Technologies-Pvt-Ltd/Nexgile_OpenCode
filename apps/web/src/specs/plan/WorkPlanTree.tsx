@@ -4,13 +4,15 @@
  */
 import { useId, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, Circle, CircleCheck, CircleDot, CirclePause, CircleSlash } from 'lucide-react'
-import type { SpecWorkPlan, WorkItemStatus, WorkPlanStory, WorkPlanTask } from '@nexgile/platform-client'
+import { Bot, ChevronDown, Circle, CircleCheck, CircleDot, CirclePause, CircleSlash, GitPullRequest } from 'lucide-react'
+import type { SpecWorkPlan, WorkItemStatus, WorkPlanRun, WorkPlanStory, WorkPlanTask } from '@nexgile/platform-client'
+import { formatList } from '../../format'
 import { nameProps } from '../../shell/display'
 import { ShellLink } from '../components/parts'
 import { initialsOf } from '../items/model'
 import { statusLabel } from '../items/statuses'
 import { workItemPath } from '../paths'
+import { leftOf, runOf, runWord, waitsForReview } from './build-model'
 import { openAtFirst, storyProgress, type Progress } from './model'
 import './plan.css'
 
@@ -65,7 +67,25 @@ function Tasks({ tasks, place }: { tasks: readonly WorkPlanTask[]; place: PlanPl
   return <ul className="plan-tasks">{tasks.map(task => <Task key={task.id} task={task} place={place} />)}</ul>
 }
 
-function Story({ story, open, onToggle, place, lead }: { story: WorkPlanStory; open: boolean; onToggle(): void; place: PlanPlace; lead?: ReactNode }) {
+const RUN_WORDS: Readonly<Record<ReturnType<typeof runWord>, string>> = { waits: 'specs.plan.run.waits', starts: 'specs.plan.run.starts', works: 'specs.plan.run.works', asks: 'specs.plan.run.asks' }
+
+/** What the agent in the cloud does with the story, or that a person is to look at what is built. The page of the task says the rest. */
+function StoryNow({ story, run, place }: { story: WorkPlanStory; run: WorkPlanRun | null; place: PlanPlace }) {
+  const { t } = useTranslation()
+  if (!run && !waitsForReview(story)) return null
+  const word = run ? runWord(run) : 'review'
+  const key = run ? run.itemKeys[0] : leftOf(story)[0]?.key
+  const words = run ? t(RUN_WORDS[runWord(run)], { keys: formatList(run.waitsFor.slice(0, 5)) }) : t('specs.plan.run.review')
+  const Icon = run ? Bot : GitPullRequest
+  return (
+    <p className="plan-run" data-plan-run={word}>
+      <Icon aria-hidden="true" size={16} strokeWidth={1.7} />
+      {key ? <ShellLink href={workItemPath(place.orgSlug, place.projectKey, key)}>{words}</ShellLink> : words}
+    </p>
+  )
+}
+
+function Story({ story, open, onToggle, place, lead, run }: { story: WorkPlanStory; open: boolean; onToggle(): void; place: PlanPlace; lead?: ReactNode; run: WorkPlanRun | null }) {
   const { t } = useTranslation()
   const id = useId()
   const progress = storyProgress(story)
@@ -83,6 +103,7 @@ function Story({ story, open, onToggle, place, lead }: { story: WorkPlanStory; o
               !story.notNow && story.tasks.length === 0 && t('specs.plan.noTask'),
             ].filter(Boolean).join(' · ')}
           </small>
+          <StoryNow story={story} run={run} place={place} />
         </div>
         {progress && <PlanProgressBar progress={progress} />}
         {story.tasks.length > 0 && (
@@ -117,7 +138,7 @@ export function WorkPlanTree({ plan, place, lead }: WorkPlanTreeProps) {
     <div className="plan-tree" data-plan-tree={plan.spec.slug}>
       {plan.stories.length > 0 && (
         <ol>
-          {plan.stories.map(story => <Story key={story.id} story={story} open={isOpen(story.id)} onToggle={() => setTurned(now => new Map(now).set(story.id, !isOpen(story.id)))} place={place} lead={lead?.(story)} />)}
+          {plan.stories.map(story => <Story key={story.id} story={story} open={isOpen(story.id)} onToggle={() => setTurned(now => new Map(now).set(story.id, !isOpen(story.id)))} place={place} lead={lead?.(story)} run={runOf(plan, story)} />)}
         </ol>
       )}
       {plan.others.length > 0 && (

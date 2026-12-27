@@ -324,12 +324,25 @@ the limits are in [run-in-cloud.md](run-in-cloud.md).
 
 ### Hand stories to an agent
 
-On a spec's [plan](#epic-story-and-task), check the stories that should be built now. The card beside them asks who builds
-them: an agent in the cloud, an agent on your computer, your own coding agent, or a colleague.
+On a spec's [plan](#epic-story-and-task), a person who may change work items checks the stories that should be built now;
+the next one nobody has begun is checked already. The card beside them asks who builds them:
 
-In the cloud each story is one run with one pull request that does all of its tasks ([run-in-cloud.md](run-in-cloud.md#stories)). A
-story whose tasks wait for tasks of another story starts by itself when those are done, which is when a person merged
-their pull request.
+- **An agent in the cloud.** Each story is one run with one pull request that does all of its tasks
+  ([run-in-cloud.md](run-in-cloud.md#stories)). You choose after how many US dollars a story stops and asks you, and the card
+  says what all of them cost at most. When you have no workspace with the repository, one is made: its page shows what
+  the repository brings along, and once you trusted it you are back on the plan and the work begins. What you asked for
+  is kept in the browser tab meanwhile, so the address alone starts nothing.
+- **An agent on my computer.** The tasks are assigned to you, and the desktop app opens on the first one.
+- **My own coding agent.** Copies the request with the keys of the tasks, for an agent that is
+  [connected](connect-coding-agents.md).
+- **A colleague.** Assigns the tasks, which tells the person and sets it in a linked ticket. Somebody who has tasks of the spec
+  already is proposed.
+
+Tasks that belong to somebody else are taken over only after you said so on the card.
+
+A story whose tasks wait for tasks of another story starts by itself when those are done, which is when a person merged
+their pull request. Until then the plan says what it waits for. A story that an agent works on, or that is built and waits for
+its review, cannot be chosen.
 
 ## Notifications
 

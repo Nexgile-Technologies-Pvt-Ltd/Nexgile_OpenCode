@@ -68,7 +68,7 @@ function run(overrides: Partial<CloudRun> = {}): CloudRun {
     id: RUN_ID,
     workItemId: '00000000-0000-4000-8000-00000000dd01',
     itemKey: 'NEX-3',
-    taskTitle: null,
+    taskTitle: null, story: null, itemKeys: ['NEX-12'], waitsFor: [],
     projectId: '00000000-0000-4000-8000-000000000501',
     workspaceId: WS_A,
     workspaceName: 'Alpha box',
@@ -373,6 +373,20 @@ describe('the run panel', () => {
     expect(panel([run()])).not.toContain('data-run-waits')
     // a run that ended while its thread waited says how it ended
     expect(panel([run({ status: 'stopped', threadState: 'queued', errorCode: 'stopped_by_person' })])).toMatch(/data-run-status-text="">Stopped<\/span>/)
+  })
+
+  test('a run of a whole story says which one, leads to its tasks, and says what it waits for', () => {
+    const story = { id: '2', title: 'The basket follows the customer' }
+    const waiting = panel([run({ status: 'queued', threadState: null, story, itemKeys: ['NEX-12', 'NEX-13'], waitsFor: ['NEX-11'] })])
+    expect(waiting).toMatch(/data-run-status-text="">Waits for other work<\/span>/)
+    expect(textOf(waiting)).toContain('It starts by itself when NEX-11 is done')
+    expect(textOf(waiting)).toContain('The basket follows the customer')
+    expect(waiting).toContain('href="/o/acme-dev/specs/NEX/items/NEX-13"')
+    expect(waiting).toContain('data-run-stop')
+    const works = panel([run({ story, waitsFor: [] })])
+    expect(works).toContain('data-run-story="2"')
+    expect(works).not.toContain('data-run-waits-for-work')
+    expect(panel([run()])).not.toContain('data-run-story')
   })
 
   test('a run that only read says where its answer is, not that a pull request is missing', () => {

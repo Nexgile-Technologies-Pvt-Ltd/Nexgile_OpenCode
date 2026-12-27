@@ -15,12 +15,14 @@ import { useTranslation } from 'react-i18next'
 import type { CloudRun } from '@nexgile/platform-client'
 import { relativeTime } from '../../cloud/agents/relative-time'
 import { Notice, PRIMARY_BUTTON_CLASS, SecondaryButton } from '../../pages/page-parts'
+import { formatList } from '../../format'
 import { nameProps } from '../../shell/display'
 import { AnswerMarkdown } from '../agent/chat/AnswerMarkdown'
 import { ShellLink, SpecsProblemNotice } from '../components/parts'
 import type { SpecsClient } from '../hooks/useSpecsProject'
+import { workItemPath } from '../paths'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
-import { activeRunOf, awaitsPullRequest, canStop, CLOUD_RUN_POLL_MS, costValues, openThreadHref, resumeHref, runEndKey, runStatusKey, threadGoesOn, trustHref, waitsForTurn } from './cloud-run-model'
+import { activeRunOf, awaitsPullRequest, canStop, CLOUD_RUN_POLL_MS, costValues, openThreadHref, resumeHref, runEndKey, runStatusKey, threadGoesOn, trustHref, waitsForTurn, waitsForWork } from './cloud-run-model'
 import { serverNow } from '../../server-clock'
 
 /** Who started a run, in words. */
@@ -87,6 +89,20 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
           </span>
           {run.mode === 'chat' && <span className="ml-2 text-foreground/70">{t('specs.cloudRun.panel.readOnly')}</span>}
         </dd>
+        {run.story && (
+          <>
+            <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.story')}</dt>
+            <dd data-run-story={run.story.id}>
+              <span {...nameProps(run.story.title, 200)} />
+              {run.itemKeys.length > 1 && (
+                <span className="block text-foreground/70">
+                  {t('specs.cloudRun.panel.storyTasks', { count: run.itemKeys.length })}{' '}
+                  {run.itemKeys.map((key, n) => <span key={key}>{n > 0 && ', '}<ShellLink href={workItemPath(orgSlug, projectKey, key)} className="font-mono underline underline-offset-2">{key}</ShellLink></span>)}
+                </span>
+              )}
+            </dd>
+          </>
+        )}
         <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.workspace')}</dt>
         <dd>{run.workspaceName !== null ? <span {...nameProps(run.workspaceName)} /> : <span className="text-foreground/70">{t('specs.cloudRun.panel.workspaceGone')}</span>}</dd>
         <dt className="font-medium text-foreground/70">{t('specs.cloudRun.panel.repository')}</dt>
@@ -131,6 +147,7 @@ export const CloudRunPanelView = forwardRef<HTMLHeadingElement, CloudRunPanelVie
           <AnswerMarkdown text={run.errorMessage} citations={[]} place={null} />
         </div>
       )}
+      {waitsForWork(run) && <p className="text-label-sm" data-run-waits-for-work="">{t('specs.cloudRun.panel.waitsForWork', { keys: formatList(run.waitsFor.slice(0, 5)) })}</p>}
       {waitsForTurn(run) && <p className="text-label-sm" data-run-waits="">{t('specs.cloudRun.panel.waitsForTurn')}</p>}
       {goesOn === 'works' && <p className="text-label-sm" data-run-works-again="">{t('specs.cloudRun.panel.worksAgain')}</p>}
       {asks && <p className="text-label-sm" data-run-asks="">{t('specs.cloudRun.panel.needsYou')}</p>}

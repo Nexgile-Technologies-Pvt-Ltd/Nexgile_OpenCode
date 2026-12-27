@@ -1,15 +1,18 @@
 /**
  * The Plan page of a spec, `…/s/:specSlug/plan` (docs/specs/work-items.md, "Epic, story and task"): the tree at the left and
  * what is to be done with it at the right. Before `tasks.md` is approved it says what the approval is going to make, and opens
- * the approval itself (the workflow bar's dialog); afterwards how far the work is, and makes the items of new steps.
+ * the approval itself (the workflow bar's dialog); afterwards how far the work is, and makes the items of new steps. A person
+ * who may change work items chooses stories there and says who builds them (`BuildCard`).
  */
-import { useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Check, FileText, ListChecks } from 'lucide-react'
-import type { SpecWorkPlan } from '@nexgile/platform-client'
+import type { SpecWorkPlan, WorkPlanStory } from '@nexgile/platform-client'
 import { RequestError } from '../../notifications/RequestError'
 import { PrimaryButton, SecondaryButton } from '../../pages/page-parts'
+import { serverNow } from '../../server-clock'
 import { nameProps } from '../../shell/display'
+import { navigateShell } from '../../shell/router'
 import type { StepView } from '../approvals/model'
 import { requestApprove } from '../approvals/store'
 import { ShellLink, SkeletonRows, SpecsProblemNotice } from '../components/parts'
@@ -18,6 +21,8 @@ import { workItemProblem, type WorkItemProblem } from '../items/errors'
 import { specPath } from '../paths'
 import { specsProblem } from '../specs-errors'
 import { specWorkItemsPath } from '../views/model/query-url'
+import { BUILD_CARD_TITLE, BuildCard, type BuildPlace } from './BuildCard'
+import { BUILD_IN_PARAM, choosable, firstChosen, forgetBuild, keptBuild, type KeptBuild } from './build-model'
 import { totalsOf } from './model'
 import { useWorkPlan } from './use-work-plan'
 import { PlanProgressBar, WorkPlanTree } from './WorkPlanTree'
@@ -30,16 +35,53 @@ export interface PlanTabProps {
   spec: { id: string; slug: string }
   /** The Tasks step of the workflow bar; null for a spec without approvals, and until they are read. */
   step: Pick<StepView, 'state' | 'actions' | 'file'> | null
-  /** The person makes work items here. */
+  /** The person makes work items here, and says who works on them. */
   mayMake: boolean
+  project: BuildPlace['project']
+  me: string
   refreshKey?: unknown
 }
 
-export function PlanTab({ client, orgId, spec, refreshKey, ...rest }: PlanTabProps) {
+/**
+ * The address a new workspace's page comes back to names it. What was asked for before is kept in the tab, once; the address
+ * itself loses the name, so a reload or a bookmark starts nothing.
+ */
+function useKeptBuild(specId: string): KeptBuild | null {
+  const [kept] = useState(() => {
+    if (typeof window === 'undefined') return null
+    const workspaceId = new URLSearchParams(window.location.search).get(BUILD_IN_PARAM)
+    return workspaceId ? keptBuild(window.sessionStorage, specId, workspaceId, serverNow()) : null
+  })
+  useEffect(() => {
+    if (!new URLSearchParams(window.location.search).has(BUILD_IN_PARAM)) return
+    forgetBuild(window.sessionStorage)
+    navigateShell(window.location.pathname, { replace: true })
+  }, [])
+  return kept
+}
+
+export function PlanTab({ client, orgId, spec, refreshKey, project, me, ...rest }: PlanTabProps) {
   const { t } = useTranslation()
   const { state, reload } = useWorkPlan(client, orgId, spec.id, refreshKey)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<WorkItemProblem | null>(null)
+  const kept = useKeptBuild(spec.id)
+  /** What the person chose; null until they did, when the next story stands there. */
+  const [picked, setPicked] = useState<ReadonlySet<string> | null>(() => (kept ? new Set(kept.body.stories) : null))
+  const [done, setDone] = useState<ReactNode>(null)
+  const plan = state.status === 'ready' ? state.value : null
+  const chosen = useMemo(() => {
+    if (!plan) return []
+    const wanted = picked ?? new Set(firstChosen(plan))
+    return choosable(plan).filter(story => wanted.has(story.id))
+  }, [plan, picked])
+  const place = useMemo((): BuildPlace => ({ client, orgId, orgSlug: rest.orgSlug, projectKey: rest.projectKey, project, me }), [client, orgId, rest.orgSlug, rest.projectKey, project, me])
+  const handedOver = useCallback((message: ReactNode, all = true) => {
+    setDone(message)
+    if (all) setPicked(new Set())
+    void reload()
+  }, [reload])
+  const again = useCallback(() => void reload(), [reload])
   if (state.status === 'loading') return <SkeletonRows rows={8} label={t('specs.plan.loading')} />
   if (state.status === 'error') return <SpecsProblemNotice problem={specsProblem(state.error)} onRetry={() => void reload(false)} />
   const make = async () => {
@@ -54,7 +96,45 @@ export function PlanTab({ client, orgId, spec, refreshKey, ...rest }: PlanTabPro
       setBusy(false)
     }
   }
-  return <PlanView {...rest} plan={state.value} busy={busy} problem={problem} onMake={() => void make()} onApprove={() => requestApprove(spec.id, 'tasks')} />
+  const free = rest.mayMake ? choosable(state.value) : []
+  const choose = (story: string, on: boolean) => {
+    setDone(null)
+    const next = new Set(chosen.map(one => one.id))
+    if (on) next.add(story)
+    else next.delete(story)
+    setPicked(next)
+  }
+  return (
+    <PlanView
+      {...rest}
+      plan={state.value}
+      busy={busy}
+      problem={problem}
+      onMake={() => void make()}
+      onApprove={() => requestApprove(spec.id, 'tasks')}
+      {...(free.length > 0 ? { choice: { free: new Set(free.map(story => story.id)), chosen, onChoose: choose } } : {})}
+      done={done}
+    >
+      {free.length > 0 && <BuildCard place={place} plan={state.value} chosen={chosen} waiting={kept} onDone={handedOver} onPlanChanged={again} />}
+    </PlanView>
+  )
+}
+
+/** With more stories than this the way to the card stands under them on a wide screen, too. */
+const LONG_PLAN = 8
+
+/** Which stories the person chose, and which they can. */
+export interface StoryChoice {
+  free: ReadonlySet<string>
+  chosen: readonly WorkPlanStory[]
+  onChoose(story: string, on: boolean): void
+}
+
+/** Said once and read out: the focus goes there, because the button that was pressed may be gone. */
+function Done({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => box.current?.focus(), [])
+  return <div ref={box} tabIndex={-1} role="status" className="plan-done" data-plan-done=""><Check aria-hidden="true" size={18} strokeWidth={2} /><p>{children}</p></div>
 }
 
 export type PlanViewProps = Pick<PlanTabProps, 'orgSlug' | 'projectKey' | 'step' | 'mayMake'> & {
@@ -63,10 +143,15 @@ export type PlanViewProps = Pick<PlanTabProps, 'orgSlug' | 'projectKey' | 'step'
   problem: WorkItemProblem | null
   onMake(): void
   onApprove(): void
+  choice?: StoryChoice
+  /** What was handed over just now. */
+  done?: ReactNode
+  /** Who builds the chosen stories. */
+  children?: ReactNode
 }
 
 /** What the page shows of a plan (unit tests render it with `react-dom/server`). */
-export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, problem, onMake, onApprove }: PlanViewProps) {
+export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, problem, onMake, onApprove, choice, done, children }: PlanViewProps) {
   const { t } = useTranslation()
   const totals = totalsOf(plan)
   const place = { orgSlug, projectKey }
@@ -85,37 +170,60 @@ export function PlanView({ orgSlug, projectKey, step, mayMake, plan, busy, probl
         </div>
         {nothing
           ? <p className="p-5 text-label text-secondary" data-plan-empty="">{t('specs.plan.empty')} <ShellLink href={requirements} className="font-medium underline underline-offset-2">{t('specs.plan.emptyLink')}</ShellLink></p>
-          : <WorkPlanTree plan={plan} place={place} />}
+          : (
+              <>
+                {choice && (
+                  <div className="plan-ask">
+                    <h3>{t('specs.plan.build.which')}</h3>
+                    <p>{t('specs.plan.build.whichHint')}</p>
+                  </div>
+                )}
+                <WorkPlanTree
+                  plan={plan}
+                  place={place}
+                  {...(choice ? { lead: story => <input type="checkbox" checked={choice.chosen.some(one => one.id === story.id)} disabled={!choice.free.has(story.id)} onChange={event => choice.onChoose(story.id, event.target.checked)} aria-label={t('specs.plan.build.choice', { story: story.title || story.id })} data-build-story={story.id} /> } : {})}
+                />
+                {choice && choice.chosen.length > 0 && (
+                  <button type="button" className="plan-next" data-long={plan.stories.length > LONG_PLAN || undefined} onClick={() => document.getElementById(BUILD_CARD_TITLE)?.focus()} data-plan-next="">
+                    <span>{t('specs.plan.build.who', { count: choice.chosen.length })}</span>
+                  </button>
+                )}
+              </>
+            )}
       </section>
-      <aside className="plan-card plan-side" aria-label={t('specs.plan.aboutLabel')} data-first={totals.withoutItem > 0 || undefined}>
-        <div>
-          <h2>{t(totals.progress ? 'specs.plan.follows' : 'specs.plan.becomes')}</h2>
-          <p>{t(totals.progress ? 'specs.plan.followsHint' : 'specs.plan.becomesHint')}</p>
-        </div>
-        <dl>
-          <div><dt><FileText aria-hidden="true" size={17} strokeWidth={1.7} />{t('specs.plan.theSpec')}</dt><dd>{t('specs.plan.epic')}</dd></div>
-          <div><dt><ListChecks aria-hidden="true" size={17} strokeWidth={1.7} />{t(plan.spec.type === 'bugfix' ? 'specs.plan.aBugLine' : 'specs.plan.aRequirement')}</dt><dd>{t('specs.plan.story')}</dd></div>
-          <div><dt><Check aria-hidden="true" size={17} strokeWidth={1.7} />{t('specs.plan.aStep')}</dt><dd>{t('specs.plan.task')}</dd></div>
-        </dl>
-        {waits && step.actions.includes('approve') && <PrimaryButton onClick={onApprove} data-plan-approve="">{t('specs.plan.approve')}</PrimaryButton>}
-        {waits && !step.actions.includes('approve') && <p data-plan-waits-approval="">{t('specs.plan.waitsApproval', { file: step.file })}</p>}
-        {!waits && totals.withoutItem > 0 && (mayMake
-          ? (
-              <div className="grid gap-2">
-                <p data-plan-new={totals.withoutItem}>{t('specs.plan.newTasks', { count: totals.withoutItem })}</p>
-                <SecondaryButton onClick={onMake} disabled={busy} aria-busy={busy} data-plan-make="">{t(busy ? 'specs.workItems.bar.creating' : 'specs.workItems.bar.create')}</SecondaryButton>
-              </div>
-            )
-          : <p>{t('specs.plan.newTasksRead', { count: totals.withoutItem })}</p>)}
-        {problem && <RequestError problem={problem} />}
-        {!nothing && <p className="plan-total" data-plan-total="">{t('specs.plan.total', { stories: t('specs.plan.stories', { count: totals.stories }), tasks: t('specs.plan.tasks', { count: totals.tasks }) })}</p>}
-        {totals.empty > 0 && totals.tasks > 0 && <p data-plan-uncovered={totals.empty}>{t('specs.plan.uncovered', { count: totals.empty })}</p>}
-        {totals.tasks === 0 && !nothing && <p data-plan-no-tasks="">{t('specs.plan.noTasks')}</p>}
-        <p className="flex flex-wrap gap-x-4 gap-y-1">
-          <ShellLink href={tasksDocument}>{t('specs.plan.openDocument')}</ShellLink>
-          {totals.progress && <ShellLink href={specWorkItemsPath(orgSlug, projectKey, plan.spec.id)}>{t('specs.plan.openItems')}</ShellLink>}
-        </p>
-      </aside>
+      <div className="plan-column">
+        {done && <Done>{done}</Done>}
+        {children}
+        <aside className="plan-card plan-side" aria-label={t('specs.plan.aboutLabel')} data-first={totals.withoutItem > 0 || undefined}>
+          <div>
+            <h2>{t(totals.progress ? 'specs.plan.follows' : 'specs.plan.becomes')}</h2>
+            <p>{t(totals.progress ? 'specs.plan.followsHint' : 'specs.plan.becomesHint')}</p>
+          </div>
+          <dl>
+            <div><dt><FileText aria-hidden="true" size={17} strokeWidth={1.7} />{t('specs.plan.theSpec')}</dt><dd>{t('specs.plan.epic')}</dd></div>
+            <div><dt><ListChecks aria-hidden="true" size={17} strokeWidth={1.7} />{t(plan.spec.type === 'bugfix' ? 'specs.plan.aBugLine' : 'specs.plan.aRequirement')}</dt><dd>{t('specs.plan.story')}</dd></div>
+            <div><dt><Check aria-hidden="true" size={17} strokeWidth={1.7} />{t('specs.plan.aStep')}</dt><dd>{t('specs.plan.task')}</dd></div>
+          </dl>
+          {waits && step.actions.includes('approve') && <PrimaryButton onClick={onApprove} data-plan-approve="">{t('specs.plan.approve')}</PrimaryButton>}
+          {waits && !step.actions.includes('approve') && <p data-plan-waits-approval="">{t('specs.plan.waitsApproval', { file: step.file })}</p>}
+          {!waits && totals.withoutItem > 0 && (mayMake
+            ? (
+                <div className="grid gap-2">
+                  <p data-plan-new={totals.withoutItem}>{t('specs.plan.newTasks', { count: totals.withoutItem })}</p>
+                  <SecondaryButton onClick={onMake} disabled={busy} aria-busy={busy} data-plan-make="">{t(busy ? 'specs.workItems.bar.creating' : 'specs.workItems.bar.create')}</SecondaryButton>
+                </div>
+              )
+            : <p>{t('specs.plan.newTasksRead', { count: totals.withoutItem })}</p>)}
+          {problem && <RequestError problem={problem} />}
+          {!nothing && <p className="plan-total" data-plan-total="">{t('specs.plan.total', { stories: t('specs.plan.stories', { count: totals.stories }), tasks: t('specs.plan.tasks', { count: totals.tasks }) })}</p>}
+          {totals.empty > 0 && totals.tasks > 0 && <p data-plan-uncovered={totals.empty}>{t('specs.plan.uncovered', { count: totals.empty })}</p>}
+          {totals.tasks === 0 && !nothing && <p data-plan-no-tasks="">{t('specs.plan.noTasks')}</p>}
+          <p className="flex flex-wrap gap-x-4 gap-y-1">
+            <ShellLink href={tasksDocument}>{t('specs.plan.openDocument')}</ShellLink>
+            {totals.progress && <ShellLink href={specWorkItemsPath(orgSlug, projectKey, plan.spec.id)}>{t('specs.plan.openItems')}</ShellLink>}
+          </p>
+        </aside>
+      </div>
     </div>
   )
 }

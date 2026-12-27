@@ -459,6 +459,8 @@ function SpecView({ org, project, specSlug, documentKind, contractId, impact, pl
                         spec={{ id: ready.id, slug: ready.slug }}
                         step={tasksStep}
                         mayMake={projectAllows(project, 'workItem.write')}
+                        project={project}
+                        me={session?.user.id ?? ''}
                         refreshKey={`${eventsSeen}:${acted}`}
                       />
                     )}

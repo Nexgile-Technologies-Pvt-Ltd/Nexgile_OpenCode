@@ -64,10 +64,11 @@ A story, which is a requirement of a spec, can be handed over as a whole from th
 - **The tasks move together.** They go to In progress when the thread works and to In review with the pull request, which is
   linked on each. A question, a reason for Blocked and a comment are said once, on the first task. Each task shows the run
   on its page.
-- **A story waits its turn.** When a task waits for a task outside the run that is not done, the run stays Queued and says
-  what it waits for. It starts when the last of those is done, so it works on a branch that has their merged code. If the
-  story was finished in the meantime the run ends, and after 30 days it ends too. Two stories that wait for each other would
-  never start: the later one starts, and its thread is told what may be missing.
+- **A story waits its turn.** When a task waits for a task outside the run that is not done, the panel shows **Waits for
+  other work** and names what it waits for. The run starts by itself when the last of those is done, so it works on a
+  branch that has their merged code. If the story was finished in the meantime the run ends, and after 30 days it ends
+  too. Two stories that wait for each other would never start: the later one starts, and its thread is told what may be
+  missing.
 - **All of them or none.** When one of the stories cannot start (a limit, a task that has a run already, a task of somebody
   else), none does, and the card says why. The budget is for each story. The limits below count each story as a run, also
   while it waits.
@@ -81,6 +82,7 @@ workspace reports the cost every 15 seconds.
 
 | Status | Means |
 |---|---|
+| Waits for other work | A run of a story whose tasks wait for a task outside it. |
 | Queued | Waiting for the workspace's runner, or, as the panel then says, for its turn there: a workspace works on a few threads at a time. |
 | Starting | The runner is starting the thread (a stopped workspace is woken first). |
 | Running | The thread works. |
