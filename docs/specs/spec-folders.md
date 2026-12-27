@@ -57,6 +57,34 @@ Above the title stand its place and its neighbours: **Full index**, the folders 
 before and after it in the order of the index, so that the whole specification can be read from the first page to the last. What is in no folder
 says so. A project without folders shows none of this, and somebody with a part of the project sees no numbers.
 
+## The agent writes in an organised way
+
+**[Ask the agent](ask-the-agent.md)** is the chat on the right of the project's pages. On a screen of 1,440 px and wider it stands open beside the
+Specs tab from the start, until you close it; then it is as you left it. It reads the specs, the documents, the knowledge files and the
+connected code, and it knows the folders with what belongs in each, and the index. Asked to write or change something, it
+
+1. looks first whether a spec or document covers the matter already, and suggests the change **there**, and in every other place that the change
+   makes wrong; it does not write the same rule in a second spec;
+2. proposes a new spec only when none covers it, **in the folder it belongs in**. The card names the folder, and **Create** makes it if it is new;
+3. proposes a **structure** first when a request needs three or more new specs, or a new order of those that are there: one card with the folders,
+   what belongs in each, the specs and documents that go into them, and the new specs with what each covers. One press of **Create** makes all of
+   it, or, if something is refused, nothing. Nothing is deleted, and what the card does not name stays where it is;
+4. then writes the new specs one or two an answer, those first that others build on: **Write the new specs** under the created card asks for that.
+
+When an answer has several of these cards, **Create all** creates them together, the structure first. The text of a new spec always arrives as
+[suggestions](suggestions.md) that a person accepts.
+
+A new chat on the Specs, Product and Design pages offers four starts. Each fills the question box, where you add what you know, and sends nothing:
+
+| Start | For |
+|---|---|
+| **A new product** | Nothing is written yet. The agent asks what it needs to know, then proposes the folders and the first specs |
+| **What the existing code does** | The product exists and its specification does not. It reads the code, documents and tickets, divides them by what the product's users do, and says what it read and what it did not |
+| **Put the specs in order** | Many specs in one list, or one that has grown too large |
+| **A change or an addition** | It finds every spec that the change touches, and suggests the new text in each |
+
+An agent outside the app reads the same index with the tool `read_spec_index` of the [MCP server](mcp.md#read_spec_index).
+
 ## Who may do what
 
 | | Owner, Admin, Editor | Commenter, Viewer |
@@ -105,7 +133,7 @@ works as before, and its specs are listed by their last change.
 ## Limits
 
 Five levels, 300 folders in a project, 120 characters for a name, 1,000 for its line, 500 things moved at once
-([limits](../cloud/limits.md)). Two folders beside each other cannot have the same name, in any case.
+([limits](../cloud/limits.md)). One card of the agent plans 50 new specs at most. Two folders beside each other cannot have the same name, in any case.
 
 The kill switch `specs.folders` ([runbook](../runbooks/kill-switches.md)) stops every change. The folders and the index stay
-readable while it is off.
+readable while it is off, and the agent is told nothing of them.

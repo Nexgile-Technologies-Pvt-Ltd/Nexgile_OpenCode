@@ -38,6 +38,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   list_done_work_items: { organisation: 'acme', project: 'NEX', from: '2026-12-01', to: '2026-12-15T18:00:00+05:30', spec: 'sign-in', limit: 100, cursor: 'next-page' },
   get_work_item: { item: ITEM },
   list_spec_documents: { project: 'NEX' },
+  read_spec_index: { project: 'NEX', headings: true },
   read_spec_document: { document: DOC, offset: 0, limit: 1000 },
   search_specs: { project: 'NEX', query: 'in:comments lockout decided', type: 'comment', limit: 10 },
   search_knowledge: { project: 'NEX', query: 'session expiry', limit: 5 },
@@ -87,6 +88,7 @@ const VALID: Record<string, Record<string, unknown>> = {
   propose_document: { type: 'system_design', title: 'Billing service', name: 'billing-service', scope: 'service', markdown: '## Overview\n\nCharges cards.', summary: 'A design document for billing' },
   propose_work_items: { spec: 'sign-in', items: [{ title: 'Lock after five tries', purpose: 'Stop guessing', type: 'feature' }], summary: 'Track the lockout' },
   propose_rename: { item: ITEM, title: 'Lock the account after five tries', summary: 'A clearer title' },
+  propose_structure: { folders: [{ path: ['Shop', 'Checkout'], description: 'From the cart to the order', parts: ['guest-checkout'], specs: [{ title: 'Card payments', type: 'feature', about: 'Paying by card.' }] }], summary: 'Checkout has a folder of its own' },
   propose_move: { item: ITEM, parent: null, summary: 'Make it a top-level item' },
   propose_delete: { comment: DOC, summary: 'My comment is answered' },
   propose_work_item_changes: {
@@ -184,7 +186,7 @@ const VALID: Record<string, Record<string, unknown>> = {
 }
 
 describe('SPECS_MCP_TOOLS', () => {
-  test("a hundred and fourteen tools (the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
+  test("a hundred and sixteen tools (DOC-7's two, the one that asks other systems, SCP-3's one, STU-3's six, SCP-14's one, SCP-10's one, IMP-9's one, DBR-7's one, SCP-6's one, DBR-10's four, DBR-2's one, RPO-10's two, RPL-8's one, IMP-8's two, RPL-9's one, SCP-12's two, JSY-3's two, DSI-5's one, CIX-8's one, IMP-1's one, HND-01's ten, SPC-14's one, SAG-02's two, KB-2's one, SAG-05's two, KB-1's one, AGT-2's two, TST-1's two, BRN-2's one, SYNC-1.1's two, SYNC-3's two, AGT-2.2's five, TST-2's one, GRN-2's one, AGT-4.2's one, AGT-3.1's two, GRN-1.1's two, TST-5's one, AGT-6's one, BRN-1.1's one, TST-4's one, AGT-8's two, CAG-1's five, KB-4's one, WI-2's one, UX-1's one, DSI-1's one, FB-3's five, UX-3's one, IMP-10's one, DSI-4's two, SCP-5's two, SCP-1's four, SCP-9's one, RPL-1's three, RPL-5's one, RPL-6's one, RPL-7's one, SGN-4.2's two, REG-1's two, JSY-1's one, RPO-5.1's one, RPO-5.2's one and TRC-8's one), snake_case, each read or write, with a title and a description", () => { 
     expect(SPECS_MCP_TOOL_NAMES).toEqual([
       'whoami',
       'list_projects',
@@ -192,6 +194,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'list_done_work_items',
       'get_work_item',
       'list_spec_documents',
+      'read_spec_index',
       'read_spec_document',
       'search_specs',
       'search_knowledge',
@@ -249,6 +252,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'suggest_spec_change',
       'comment_on_document',
       'propose_document',
+      'propose_structure',
       'propose_work_items',
       'propose_rename',
       'propose_move',
@@ -301,7 +305,7 @@ describe('SPECS_MCP_TOOLS', () => {
       'update_feedback_theme',
       'merge_feedback_themes',
     ])
-    expect(SPECS_MCP_TOOL_NAMES.length).toBe(114)
+    expect(SPECS_MCP_TOOL_NAMES.length).toBe(116)
     for (const name of SPECS_MCP_TOOL_NAMES) {
       const def = SPECS_MCP_TOOLS[name]
       expect(name).toMatch(/^[a-z][a-z_]*[a-z]$/)
@@ -774,7 +778,7 @@ describe('SPECS_MCP_TOOLS', () => {
 
   test('AGT-2.2: the proposal tools are the chat\'s, with their limits and exactly one target', () => {
     // GRN-2's Questions card is the chat's too, and a read: it changes nothing of the project
-    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'propose_test_links', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'propose_open_point', 'propose_terms', 'ask_questions'])
+    expect(SPECS_MCP_CHAT_ONLY_TOOLS).toEqual(['list_topics', 'read_parity_folder', 'read_demand_section', 'list_demands', 'search_web', 'read_web_page', 'propose_document', 'propose_structure', 'propose_work_items', 'propose_rename', 'propose_move', 'propose_delete', 'propose_work_item_changes', 'propose_wireframe', 'propose_contract', 'propose_test_cases', 'propose_test_links', 'suggest_quality_targets', 'suggest_from_copy', 'suggest_measured_targets', 'record_topics', 'propose_demands', 'propose_demand_links', 'propose_parity', 'propose_difference_reasons', 'propose_cutover', 'propose_closing', 'check_platform_upgrade', 'propose_merge', 'propose_question_sets', 'propose_goal_links', 'propose_open_point', 'propose_terms', 'ask_questions'])
     for (const name of SPECS_MCP_CHAT_ONLY_TOOLS) expect(SPECS_MCP_TOOLS[name].access).toBe(['ask_questions', 'search_web', 'read_web_page', 'read_demand_section', 'list_demands', 'list_topics', 'read_parity_folder'].includes(name) ? 'read' : 'write')
     expect(SPECS_MCP_LIMITS.proposalMarkdownChars).toBe(20_000)
     expect(SPECS_MCP_LIMITS.proposalSections).toBe(50)

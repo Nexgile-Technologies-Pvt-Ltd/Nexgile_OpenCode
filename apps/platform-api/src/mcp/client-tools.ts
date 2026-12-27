@@ -111,6 +111,9 @@
  * and `compare_code_releases` (the code of the project's releases), for the same callers.
  * CIX-8 adds the read tool `read_code_file_as_rules` (a process or a decision table of a repository in words; coding agents
  * have it too).
+ * DOC-7 adds the read tool `read_spec_index` (the folders of the specification with their numbered specs and documents, and the
+ * headings of these; coding agents have it too) and the chat's `propose_structure` (how the specification is divided, which the person
+ * creates with one press), chat-only.
  * DBR-7 adds the chat's `propose_test_links` (which rule a test case checks, which waits on the page of the tests for a
  * person), chat-only.
  */
@@ -129,6 +132,7 @@ export const SPECS_AGENT_READ_TOOLS: readonly SpecsMcpToolName[] = Object.freeze
   'list_done_work_items',
   'get_work_item',
   'list_spec_documents',
+  'read_spec_index',
   'read_spec_document',
   'search_specs',
   'search_knowledge',
@@ -196,6 +200,7 @@ export const SPECS_AGENT_WRITE_TOOLS: readonly SpecsMcpToolName[] = Object.freez
   'comment_on_document',
   'add_comment',
   'propose_document',
+  'propose_structure',
   'propose_work_items',
   'propose_rename',
   'propose_move',

@@ -59,7 +59,7 @@ decides what it may do (Viewer and Commenter read; Editor, Admin and Owner chang
   bug the team triages); they act as the person who asked with source `agent`
   (the **Spec agent** badge, the chat and the answer as reference), only in the chat's project and only while the
   answer streams. Any other write tool, and every write while `specs.agent_writes` is off, answers `forbidden`
-  ([ask-the-agent.md](ask-the-agent.md)). The seven proposal tools (`propose_document`, `propose_work_items`,
+  ([ask-the-agent.md](ask-the-agent.md)). The eight proposal tools (`propose_document`, DOC-7's `propose_structure`, `propose_work_items`,
   `propose_rename`, `propose_move`, `propose_delete`; AGT-2.2; TST-2's `propose_test_cases` and WI-2's
   `propose_work_item_changes`), UX-1's `propose_wireframe`, DSI-1's `propose_contract`, REG-1's `propose_open_point`, DSI-4's `propose_terms`, DBR-7's `propose_test_links`, SCP-5's `suggest_quality_targets`, IMP-8's `suggest_measured_targets`, SCP-10's `suggest_from_copy`, SCP-12's `list_topics` and `record_topics`, SCP-1's
   `read_demand_section`, `propose_demands`, `list_demands` and `propose_demand_links`, RPL-1's `read_parity_folder` and `propose_parity`, RPL-6's `propose_difference_reasons`, RPL-9's `propose_closing`, IMP-9's `check_platform_upgrade`, RPL-8's `propose_merge`, SCP-6's `propose_question_sets`, SCP-14's `propose_goal_links` and RPL-5's `propose_cutover` are the chat's alone: they are listed only for a
@@ -204,6 +204,18 @@ documents, each with its file name (`name`). Its text ends with the address of a
 page, `…/o/<organisation>/specs/<project key>/s/<spec>/<kind>`, and one of the list's as an example, for an agent to
 copy into a link (GRN-4.1: models linked a document id or an address of their own). Errors: `not_found`,
 `ambiguous_item`.
+
+### `read_spec_index`
+
+Read (DOC-7, `specs:read`, [spec-folders.md](spec-folders.md)). The specification of one `project` as people read it: `folders`, in order, each
+with its `id`, its `number` (`2.1`), its `path` (its names from the top) and its `description` (what belongs in it), and `parts`, the specs and the
+product, steering and system design documents in the same order, each with its `number`, its `folder` (null: in none), its `kind`, `id`, `title`, a
+spec's `slug` and whether it is `finished`, a document's `name`, and its `documents`. `folder` (an id) keeps one folder with what is in it; with
+`headings` the first 60 documents of the answer have their `headings` too (`level`, `text`; `more`: how many are not listed). At most 600
+parts; `moreParts` says how many more there are. Somebody with a role on a part of the project gets that part, without numbers (`numbered`:
+false) and without descriptions, which speak of the whole. The person must be able to read the project's documents. Errors: `not_found` (the
+project, or a folder that is not in it), `ambiguous_item`, `invalid_input`, `feature_disabled` while the kill switch `specs.folders` is off
+(the tool is not listed then).
 
 ### `read_spec_document`
 
@@ -1691,6 +1703,10 @@ holds 16 or more letters and digits in a row that take turns at least four times
 use, a title with nothing to make a name of, too many sections), `source_refused`, `secret_found` (a chat about a prototype), `limit_reached` (30 proposals in an
 answer), `request_id_reused`.
 
+DOC-7: `folder` is the folder of the specification that a `spec`, `product`, `steering` or `system_design` document goes into, as its names from
+the top (`["Shop", "Checkout"]`, at most 5). One that is there under that name, in any case, is the one it means; one that is not there is made
+when the person presses **Create**, and the answer says so. On another `type` it is `invalid_input`. While `specs.folders` is off it is left out.
+
 The epic BRN (#615): for a `system_design`, the answer adds a note naming each code link that is no file or folder of
 the default branch of the project's first connected repository (at most eight, then how many more), and asks for the
 design again under the same name with the paths corrected. The links resolve as the created document's would (a
@@ -1710,6 +1726,21 @@ RPO-1: in a project with several repositories, a link that names one (`#[[file:o
 that repository's default branch; a path without a name that is not in the first repository but in exactly one other is
 answered with the reference to write. For a document of any type but `note`, a name that is no connected repository is
 named in the answer with the connected ones, also when GitHub cannot be asked.
+
+### `propose_structure`
+
+Write, Ask the agent turns only (DOC-7, [spec-folders.md](spec-folders.md)). Adds a proposal of how the specification is divided to the turn's
+answer and answers its id; the person creates all of it with one press, or nothing. `folders` (1 to 100, in the order they are read) each have
+a `path` (their names from the top, at most 5), and optionally a `description` (what belongs there), `parts` (the specs, by slug or id, and the
+product, steering and system design documents, by id, that go into it) and `specs` (new specs with their `title`, `type`, `flow` and what they are
+`about`, at most 50 in all: **Create** makes them with their starter text, `about` as the introduction). A folder that is there is used, one above it
+that is not named is made too, and what the call does not name stays where it is. A part that is in that folder already is left out and keeps its
+place. The answer names what is in no folder still. A second call in the same answer replaces the first proposal.
+Refused with `invalid_input`: one part in two folders, a document that belongs to a spec (the spec is named instead) or that has no place in the
+folders (a feature, a skill), a planned spec whose address the project has already (it is named, to be put in the folder instead), the same
+planned spec twice, more folders than a project may have (300), and a call that would change nothing. Other errors: `not_found` (a part), `forbidden`
+(the person may not edit the project's specs or create any, the kill switch `specs.agent_writes`, the answer ended), `limit_reached`,
+`request_id_reused`, `feature_disabled` while `specs.folders` is off (not listed then).
 
 ### `propose_work_items`
 
@@ -2601,6 +2632,10 @@ internal `/metrics`; the alert and what to do are in the runbook
 Changes to the tools' names, descriptions or schemas, newest first. `tools-snapshot.test.ts` fails until a change is
 listed here and its snapshot updated. A removed or renamed tool keeps its old name as an alias for one release.
 
+- **2026-12 (DOC-7):** `read_spec_index` (the folders of the specification with their numbered specs and documents, and the headings of these) for
+  every client, and `propose_structure` (how the specification is divided, as one card) for the Ask the agent chat. `propose_document` takes
+  `folder`. So that all tools of the chat still fit in their room, `propose_document` names `suggest_spec_change` for the words of `sources`,
+  `evidence` and `states`, which it takes in the same way.
 - **2026-12:** `read_connected_system`, a read tool of Nexgile's own agent: it looks something up in another system of the organisation that
   has an MCP server. So that all tools of the chat still fit in their room, the descriptions of `get_workflow_state`, `set_workflow_state`,
   `list_tracker_items`, `list_linked_documents`, `suggest_quality_targets`, `record_topics`, `ask_questions`, `report_security_finding`,

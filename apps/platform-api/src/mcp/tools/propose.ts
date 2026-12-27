@@ -59,6 +59,9 @@
  * feature document and no system design is proposed, since nothing of a prototype is live, and a text with a credential
  * answers `secret_found`, also one of a shape that no rule knows: a key in the prototype's code is told without its value.
  *
+ * DOC-7: `propose_document` takes `folder`, the folder of the specification a new spec or product, steering or system design document
+ * goes into, by its names from the top. `propose_structure` is in propose-structure.ts.
+ *
  * RPO-8: in an automation's run `propose_document` proposes nothing, since nobody reads the answer: its call waits under
  * Needs attention (always Confirm, agent-turn.ts), and the call a person approved makes the system design document as
  * the run-as person, with the text as suggestions, as Create does in a chat. Only system design documents. `beforeHold`
@@ -117,6 +120,8 @@ import {
 import { planFeatureMove } from '../../specs/feature-tree.ts'
 import { mayOnKnowledgeFile } from '../../knowledge/authz.ts'
 import { planFolderMove } from '../../knowledge/folders.ts'
+import { pathInProject } from '../../specs/folders/for-agent.ts'
+import { FOLDERS_FLAG } from '../../specs/folders/service.ts'
 import { SpecsForbidden, type SpecsAction, type SpecsActor, type SpecsTarget } from '../../specs/authz.ts'
 import { linksOfMarkdown } from '../../specs/design-docs/links.ts'
 import { designLinkProblems, designLinksNote, REFUSED_AGAIN, REPLACES, unconnectedNamesIn, unconnectedNote } from '../../specs/design-docs/proposal-links.ts'
@@ -187,6 +192,7 @@ const KIND_WORDS: Record<AgentChatProposal['kind'], string> = {
   work_item_changes: 'set of work item changes',
   feedback: 'feedback change',
   contract: 'new API contract',
+  structure: 'structure of the specification',
 }
 
 /** Adds the proposal in `place`'s project, after `check` (in the same transaction), and answers its id. */
@@ -253,7 +259,7 @@ const RIGHT_WORDS: Partial<Record<SpecsAction, string>> = {
  * Whether the person may make the change proposed (`personOf`); a refusal says that their role does not allow it, so
  * the answer can tell them instead of proposing it.
  */
-async function checkRight(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, action: SpecsAction, on: SpecsTarget): Promise<void> {
+export async function checkRight(deps: McpToolDeps, tx: OrgTx, ctx: McpToolContext, action: SpecsAction, on: SpecsTarget): Promise<void> {
   try {
     await authorizeAction(deps, tx, personOf(ctx), action, on)
   } catch (err) {
@@ -310,6 +316,7 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
   let ruleIds: Awaited<ReturnType<typeof ownRuleIds>> = { markdown: input.markdown, renumbered: new Map() }
   /** The rules with evidence, and those it says it concluded. */
   const accounted = new Set<string>()
+  let folderSaid = ''
   return {
     async check(tx) {
       const made = await documentProposal(tx)
@@ -320,7 +327,7 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
       }
       return { ...made, markdown: ruleIds.markdown, ...(await askedSources(tx, made, ruleIds.markdown)) }
     },
-    said: () => (input.type === 'system_design' ? codeSpanPathsNote(input.markdown) : '') + sourcesSaid() + evidenceSaid(),
+    said: () => folderSaid + (input.type === 'system_design' ? codeSpanPathsNote(input.markdown) : '') + sourcesSaid() + evidenceSaid(),
   }
 
   /** TRC-1: the proposal's sources, each with the place of the proposed text it is for. RUL-1: and its evidence. RUL-2: and the rules it concluded. */
@@ -358,6 +365,18 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
     return Boolean(place.turn.recovery) || (await codeRunOfChat(tx, { projectId: place.projectId, chatId: place.turn.chatId })) === 'code'
   }
 
+  /** DOC-7: the folder of the specification the document goes into, named as the folders that are there are; Create makes the others. */
+  async function folderOf(tx: OrgTx): Promise<{ folder?: string[] }> {
+    if (!input.folder) return {}
+    if (input.type === 'note' || input.type === 'feature') {
+      throw new McpToolFailure('invalid_input', `folder: only specs and product, steering and system design documents go into the folders of the specification. ${input.type === 'feature' ? 'A feature goes under another one with parent.' : 'Leave it out for a note.'}`)
+    }
+    if (!deps.app.flags.isEnabled(FOLDERS_FLAG, { orgId: tx.orgId, userId: ctx.principal.userId })) return {}
+    const known = await pathInProject(tx, place.projectId, input.folder)
+    folderSaid = known.folderId === null ? ` Its folder "${known.names.join(' / ')}" is not there yet: Create makes it.` : ''
+    return { folder: known.names }
+  }
+
   /** RUL-1: what the answer says of ids that changed, of evidence, of rules it concluded (RUL-2), and of those with neither. */
   function evidenceSaid(): string {
     const changed = renumberedNote(ruleIds.renumbered)
@@ -378,7 +397,7 @@ async function askedDocument(deps: McpToolDeps, ctx: McpToolContext, place: Turn
   }
 
   async function documentProposal(tx: OrgTx): Promise<NewDocumentProposal> {
-    const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown }
+    const base = { kind: 'document' as const, summary: input.summary, title: input.title, markdown: input.markdown, ...(await folderOf(tx)) }
     // BRN-1.2: a feature goes under another feature, by name
     if (input.parent !== undefined && input.type !== 'feature') throw new McpToolFailure('invalid_input', 'parent: only a feature document goes under another feature.')
     if (input.type === 'note') {
@@ -467,6 +486,7 @@ async function createDesign(deps: McpToolDeps, ctx: McpToolContext, place: TurnP
     specs: specsContextOf(deps, ctx),
     workItems: workItemsContextOf(deps, ctx),
     suggestions: suggestionsEnvOf(deps),
+    foldersEnabled: (who) => deps.app.flags.isEnabled(FOLDERS_FLAG, who),
   }
   const { created, named, where } = await inOrg(deps, ctx, place.org, 'propose_document', async (tx) => {
     const proposal: DocumentProposal = { ...(await asked.check(tx)), id: 'p1', applied: null }

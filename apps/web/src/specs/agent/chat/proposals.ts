@@ -8,8 +8,9 @@
  */
 import { AGENT_CHAT_CONFIRMED_KINDS, testBugKey, testCaseKey, type AgentChatApplied, type AgentChatDocumentType, type AgentChatProposal, type AgentChatTargetType } from '@nexgile/platform-client'
 import type { SpecDocKind } from '@nexgile/spec-model/types'
-import { designDocPath, featurePath, knowledgePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath } from '../../paths'
+import { contentsPath, designDocPath, featurePath, knowledgePath, projectDocPath, specContractPath, specPath, testCasePath, testsPath, themePath } from '../../paths'
 import type { ChatPlace } from './answer'
+import { countsLine, structureCounts } from './structure'
 
 type T = (key: string, values?: Record<string, unknown>) => string
 
@@ -164,6 +165,8 @@ export function proposalLine(p: AgentChatProposal, t: T): string | null {
       return p.repository
         ? t('specs.agent.chat.proposal.contractFrom', { name: p.name, spec: p.spec.title, file: `${p.repository.fullName}/${p.repository.path}` })
         : t('specs.agent.chat.proposal.contract', { name: p.name, spec: p.spec.title })
+    case 'structure':
+      return structureCounts(p, t)
   }
 }
 
@@ -196,6 +199,8 @@ export function applyLabel(p: AgentChatProposal, t: T): string {
       )
     case 'contract':
       return t('specs.agent.chat.proposal.createDocument')
+    case 'structure':
+      return t('specs.agent.chat.proposal.structureCreate')
   }
 }
 
@@ -242,6 +247,10 @@ export function appliedLine(p: AgentChatProposal, applied: AgentChatApplied, t: 
     }
     case 'contract':
       return t('specs.agent.chat.proposal.documentCreated', { title: applied.contract?.name ?? p.name })
+    case 'structure': {
+      const made = applied.structure ? countsLine({ folders: applied.structure.folders, specs: applied.structure.specs.length, placed: applied.structure.placed }, t) : ''
+      return made ? t('specs.agent.chat.proposal.structureCreated', { made }) : t('specs.agent.chat.proposal.structureNothing')
+    }
   }
 }
 
@@ -284,6 +293,8 @@ export function createdHref(p: AgentChatProposal, place: ChatPlace | null): stri
   if (p.kind === 'feedback') return p.applied?.theme && place ? themePath(place.orgSlug, place.projectKey, themeKey(p.applied.theme.number)) : null
   // DSI-1: the API contract it made
   if (p.kind === 'contract') return p.applied?.contract && place ? specContractPath(place.orgSlug, place.projectKey, p.applied.contract.specSlug, p.applied.contract.id) : null
+  // DOC-7: the complete index, where the new folders stand
+  if (p.kind === 'structure') return p.applied && place ? contentsPath(place.orgSlug, place.projectKey) : null
   if (p.kind !== 'document' || !p.applied?.created || !place) return null
   const c = p.applied.created
   switch (c.type) {

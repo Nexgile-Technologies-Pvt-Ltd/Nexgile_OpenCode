@@ -53,6 +53,7 @@ import {
   type AgentProject,
   type AgentTarget,
 } from './drawer-state'
+import { offersStarters } from './SpecStarters'
 import { chatStoreFor, type ChatClient, type ChatStore } from './store'
 import { contextSkillCategories } from './skill-menu'
 import type { SkillCategoryName } from '@nexgile/platform-client'
@@ -376,6 +377,7 @@ function AgentDrawer({ project, client }: { project: AgentProject; client: ChatC
           skills={skills}
           share={share}
           part={project.part === true}
+          starters={!project.part && offersStarters(looking?.context)}
           models={pick}
           tabs={tabs}
           canDownload={typeof client.download === 'function'}

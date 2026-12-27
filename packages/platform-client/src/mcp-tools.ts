@@ -51,6 +51,7 @@ import { SPECS_REPOSITORY_PROVIDERS } from './schemas/git.ts'
 import { CODE_RELEASE_ERRORS, CODE_REPOSITORY_ERRORS, CODE_REPOSITORY_STEPS } from './schemas/specs-code-repositories.ts'
 import { CodeCoverage, DOCUMENT_LINK_STATUSES } from './schemas/specs-design-docs.ts'
 import { RECOVERY_RUN_STATES } from './schemas/specs-recovery.ts'
+import { CONTENTS_DOCUMENTS, SPEC_CONTENTS_LIMITS } from './schemas/specs-contents.ts'
 import { DESIGN_EXPORT_PATH_CHARS, DesignScopeSchema, NO_DEVICE_NAME, PROJECT_DOC_DEVICE_NAME, PROJECT_DOC_NAME_PATTERN } from './schemas/specs-project-docs.ts'
 import { PROJECT_REPOSITORIES_MAX, SPEC_PROJECT_KEY_PATTERN, SpecDocumentKindSchema, SpecFlowSchema, SpecsRoleSchema, SpecTypeSchema } from './schemas/specs.ts'
 import { SECURITY_FINDING_LIMITS, SecurityFindingKindSchema, SecurityFindingSeveritySchema } from './schemas/specs-findings.ts'
@@ -221,6 +222,9 @@ export const SPECS_MCP_LIMITS = {
   longRunFiles: 500,
   /** `list_spec_documents`: the specs listed. */
   specs: 1000,
+  /** `read_spec_index` (DOC-7): the parts of one answer, and the documents whose headings one answer holds. */
+  indexParts: 600,
+  indexHeadingDocuments: SPEC_CONTENTS_LIMITS.headingDocuments,
   /** `search_specs` (SPC-14): the words of a query (code points) and the results. */
   searchQueryChars: SPECS_SEARCH_LIMITS.queryChars,
   searchResultsDefault: 10,
@@ -625,6 +629,14 @@ const GetWorkItemInput = z.strictObject({
 })
 
 const ListSpecDocumentsInput = z.strictObject({ organisation: Organisation.optional(), project: ProjectRef, spec: SpecRef.optional() })
+
+/** DOC-7: the index of a project's specification, or of one folder of it. */
+const ReadSpecIndexInput = z.strictObject({
+  organisation: Organisation.optional(),
+  project: ProjectRef,
+  folder: Id.optional().describe('Only this folder (id)'),
+  headings: z.boolean().optional().describe(`Also the headings of the first ${SPECS_MCP_LIMITS.indexHeadingDocuments} documents`),
+})
 
 const ReadSpecDocumentInput = z
   .strictObject({
@@ -2296,6 +2308,55 @@ const ProposeContractInput = z
   })
   .refine((v) => (v.text === undefined) !== (v.repository === undefined), { message: 'give either text (a contract you draft), or repository (a file to take over)' })
 
+/** DOC-7: the name of a folder of the specification, on one line. */
+const FolderNameInput = z.string().trim().min(1).max(SPEC_CONTENTS_LIMITS.nameChars).refine(oneLine, { message: 'must not contain control characters' })
+const FolderPathInput = z.array(FolderNameInput).min(1).max(SPEC_CONTENTS_LIMITS.depth)
+
+/** DOC-7: how the specification is divided. */
+const ProposeStructureInput = z.strictObject({
+  folders: z
+    .array(
+      z.strictObject({
+        path: FolderPathInput.describe('Names from the top: ["Shop", "Checkout"]. One that is there is used'),
+        description: z
+          .string()
+          .trim()
+          .max(SPEC_CONTENTS_LIMITS.descriptionChars)
+          .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+          .optional()
+          .describe('What belongs in it'),
+        parts: z
+          .array(z.string().min(1).max(SPECS_MCP_LIMITS.refChars))
+          .max(SPEC_CONTENTS_LIMITS.entries)
+          .optional()
+          .describe('Specs (slug) and product, steering and system design documents (id) that go into it, in order'),
+        specs: z
+          .array(
+            z.strictObject({
+              title: ProposedTitle,
+              type: SpecTypeSchema.optional(),
+              flow: SpecFlowSchema.optional(),
+              about: z
+                .string()
+                .trim()
+                .max(AGENT_CHAT_LIMITS.plannedSpecChars)
+                .refine(multiLine, { message: 'must not contain control characters other than line breaks and tabs' })
+                .optional()
+                .describe('What it covers and does not: its introduction'),
+            }),
+          )
+          .max(SPEC_CONTENTS_LIMITS.arrangeSpecs)
+          .optional()
+          .describe('New specs, to be written afterwards'),
+      }),
+    )
+    .min(1)
+    .max(SPEC_CONTENTS_LIMITS.arrangeFolders)
+    .describe(`In order, at most ${SPEC_CONTENTS_LIMITS.arrangeSpecs} new specs in all. What you do not name stays where it is`),
+  summary: ProposalSummary,
+  requestId: RequestId.optional(),
+})
+
 const ProposeDocumentInput = z.strictObject({
   type: z
     .enum(AGENT_CHAT_DOCUMENT_TYPES)
@@ -2317,6 +2378,9 @@ const ProposeDocumentInput = z.strictObject({
     .regex(PROJECT_DOC_NAME_PATTERN, { message: 'must be 1 to 64 lower-case letters, digits and dashes, starting with a letter or digit' })
     .optional()
     .describe('feature only: the name of the feature it goes under in the feature tree (a feature of the project, or one you propose before it); without it, the top'),
+  folder: FolderPathInput.optional().describe(
+    'Not for feature or note: its folder in the specification, names from the top (["Shop", "Checkout"]); made if new',
+  ),
   markdown: z
     .string()
     .max(SPECS_MCP_LIMITS.proposalMarkdownChars)
@@ -2986,6 +3050,34 @@ const GetWorkItemOutput = z.strictObject({
   repositories: z.array(z.strictObject({ fullName: z.string().max(512), defaultBranch: z.string().max(256).nullable() })).max(100),
   url: Url,
   version: z.number().int().min(1),
+})
+
+const IndexNumber = z.string().max(40)
+const ReadSpecIndexOutput = z.strictObject({
+  /** Null for somebody with a part of the project: the numbers would not be those that everybody else sees. */
+  numbered: z.boolean(),
+  folders: z.array(z.strictObject({ id: Id, number: IndexNumber, path: z.array(z.string().max(SPEC_CONTENTS_LIMITS.nameChars)).max(SPEC_CONTENTS_LIMITS.depth), description: z.string().max(SPEC_CONTENTS_LIMITS.descriptionChars).nullable() })),
+  /** The specs and documents in the order of the index; `folder` null and no number: in no folder. */
+  parts: z
+    .array(
+      z.strictObject({
+        number: IndexNumber,
+        folder: Id.nullable(),
+        kind: z.enum(['spec', ...CONTENTS_DOCUMENTS]),
+        id: Id,
+        slug: z.string().max(100).optional(),
+        name: z.string().max(64).optional(),
+        title: z.string().max(200),
+        /** Of a spec: all its phases are approved and its work is done. */
+        finished: z.boolean().optional(),
+        documents: z
+          .array(z.strictObject({ id: Id, kind: SpecDocumentKindSchema, headings: z.array(z.strictObject({ level: z.number().int().min(1).max(6), text: z.string().max(300) })).optional(), more: z.number().int().min(1).optional() }))
+          .max(40),
+      }),
+    )
+    .max(SPECS_MCP_LIMITS.indexParts),
+  /** Parts that the answer does not hold: ask for one folder. */
+  moreParts: z.number().int().min(0),
 })
 
 const ListSpecDocumentsOutput = z.strictObject({
@@ -5531,6 +5623,14 @@ export const SPECS_MCP_TOOLS = {
     input: ListSpecDocumentsInput,
     output: ListSpecDocumentsOutput,
   }),
+  read_spec_index: tool({
+    access: 'read',
+    title: 'Read the index of the specification',
+    description:
+      "A project's specification in order: its folders with what belongs in each, and the numbered specs and documents in them. Read it before you write a new spec: to find the one that covers the matter, and the folder for a new one.",
+    input: ReadSpecIndexInput,
+    output: ReadSpecIndexOutput,
+  }),
   read_spec_document: tool({
     access: 'read',
     title: 'Read a spec document',
@@ -6003,6 +6103,15 @@ export const SPECS_MCP_TOOLS = {
       'Propose a new spec, product, steering, system design or feature document, or knowledge note, in the project of this chat, with the Markdown to start with. Nothing is created now: the person sees the proposal under your answer and presses Create; your text then arrives in the new document as suggestions they review.',
     input: ProposeDocumentInput,
     output: ProposeDocumentOutput,
+  }),
+  propose_structure: tool({
+    access: 'write',
+    chatOnly: true,
+    title: 'Propose the structure of the specification',
+    description:
+      "Propose how the project's specification is divided, as one card: folders in folders, the specs and documents in each, and new specs to write. For a new specification, to put one in order, to divide a large spec, or to move specs. Nothing is deleted.",
+    input: ProposeStructureInput,
+    output: ProposalOutput,
   }),
   propose_work_items: tool({
     access: 'write',

@@ -80,6 +80,7 @@ import { outlinesOn } from '../../knowledge/outline/switch.ts'
 import type { ObjectsService } from '../../modules/storage/objects-service.ts'
 import { documentAccess, findLiveProject, type SpecsActor, type SpecsCheck } from '../authz.ts'
 import type { CommentsEnv } from '../comments.ts'
+import { FOLDERS_FLAG } from '../folders/service.ts'
 import { askAboutCard } from '../restricted/cards.ts'
 import { withRestricted } from '../restricted/carry.ts'
 import { RESTRICTED_FLAG } from '../restricted/switch.ts'
@@ -101,6 +102,7 @@ import { refuseWhenNotReady } from '../agent-jobs/readiness.ts'
 import { refuseUnofferedModel, turnModelOf } from './models.ts'
 import { resolveCitations } from './citations.ts'
 import { fitText } from '../fit-text.ts'
+import { applyStructure } from './structure.ts'
 import { readableContext, requireReadableContext, storedChatContext, type ChatContext, type ContextReader } from './context.ts'
 import { attachToQuestion, deleteChatFiles, messageAttachmentOf, takeableAttachments } from './attachments.ts'
 import { withLinksThatOpen } from './own-links.ts'
@@ -238,7 +240,8 @@ export interface AgentChatEnv {
       | 'specs.unused_code'
       | 'specs.code_releases'
       | 'specs.scope'
-      | 'specs.restricted_sources',
+      | 'specs.restricted_sources'
+      | 'specs.folders',
     ctx: { orgId: string; userId?: string },
   ) => boolean
   /** PLT-11's usage recorder (`specs.agent_chat_turns`). */
@@ -1298,6 +1301,7 @@ function servicesOf(env: AgentChatEnv, input: ApplyInput): ProposalServices {
     workItems: input.workItems,
     suggestions: env.suggestions,
     ...(env.comments ? { comments: env.comments } : {}),
+    foldersEnabled: (ctx) => env.flagEnabled(FOLDERS_FLAG, ctx),
     ...(env.knowledge ? { knowledge: { ...env.knowledge, enabled: (ctx) => env.flagEnabled('specs.knowledge', ctx), foldersEnabled: (ctx) => env.flagEnabled('specs.knowledge_folders', ctx), documentsEnabled: (ctx) => env.flagEnabled('specs.knowledge_documents', ctx) } } : {}),
   }
 }
@@ -1477,6 +1481,17 @@ async function applyChecked(env: AgentChatEnv, input: ApplyInput): Promise<Appli
           await placeEarlyChildren(tx, services, changer, chat.projectId, children, created.id)
           await setApplied(tx, message, proposal.id, { at, created, suggestionIds: [], skipped: 0 })
           return { kind: 'sections', chat, proposal, created }
+        }
+        case 'structure': {
+          // DOC-7: the folders, what goes into them and the planned specs, together, as the person
+          if (!env.flagEnabled(FOLDERS_FLAG, { orgId: tx.orgId, userId: person.userId })) throw new ApiError('feature_disabled', 'The folders of the specification are turned off for now.', { details: { flag: FOLDERS_FLAG } })
+          await env.checkSpecs(tx, person, 'document.edit', { projectId: chat.projectId })
+          if (proposal.folders.some((f) => f.specs.length > 0)) await env.checkSpecs(tx, person, 'spec.create', { projectId: chat.projectId })
+          const structure = await applyStructure(tx, services.specs, changer, chat.projectId, proposal)
+          const applied: AgentChatApplied = { at, structure }
+          const row = await setApplied(tx, message, proposal.id, applied)
+          await auditApplied(env, tx, input, chat, proposal, structure.folders + structure.placed + structure.specs.length, 0, applied)
+          return { kind: 'done', message: row }
         }
         case 'contract': {
           // DSI-1: the contract as the person, who may edit the spec's documents; a file taken over is read after the mark

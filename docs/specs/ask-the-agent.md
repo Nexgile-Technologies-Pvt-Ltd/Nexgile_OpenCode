@@ -30,6 +30,11 @@ or its side panel's tab. The shortcut and the button put the focus in the questi
   link in it, so that you see where the link leads. Drag its left edge, or use the arrow keys on it (Home for the
   widest, End for the narrowest), to make it 320 to 720 px wide. Whether it is open and its width are kept in this
   browser.
+- **Open from the start** (DOC-7): on screens 1,440 px and wider the drawer stands open beside the **Specs** tab for somebody who
+  never opened or closed it in this browser. It takes no focus, and it goes when you leave the tab. Close it once, and it stays closed.
+- **Four starts for the specification** (DOC-7): a new chat on the Specs, Product and Design pages, and in their documents, offers
+  **A new product**, **What the existing code does**, **Put the specs in order** and **A change or an addition**
+  ([spec-folders.md](spec-folders.md#the-agent-writes-in-an-organised-way)). One fills the question box and sends nothing.
 - It is not on the project's **Agent** page, which shows the same chats in full. The page and the drawer share them: a
   chat opened on the Agent page is the one the drawer shows on the project's other pages, so you can start a chat
   there and go on with it beside a work item or a document. Both read the list again each time they open, so a chat
@@ -402,6 +407,9 @@ in your name without you seeing it first. So everything the agent can do waits f
   the document; a page that tries the network is refused. Its own switch is `specs.agent_wireframes`. Attach screens
   to follow (screenshots, or a design file exported as PNG; UX-2) and the wireframe takes their layout, spacing and
   colours, never their logo or their words: a screenshot's names and addresses stay out of it.
+- **How the specification is divided** (DOC-7, [spec-folders.md](spec-folders.md#the-agent-writes-in-an-organised-way)): the agent knows the
+  folders and the index of the specification. It changes the spec that covers a matter in place of writing a second one, names the folder of a
+  new one, and proposes a whole structure (folders, what goes into them, new specs) as one card. Its own switch is `specs.folders`.
 - **An API contract** (DSI-1, [API contracts](api-contracts.md)): the agent drafts an OpenAPI or AsyncAPI file from a
   spec's requirements, or takes over an API file of a connected repository, and proposes it with the acceptance criteria
   each route is for; **Create** adds it to the spec. It changes a contract the spec has with suggestions, as any

@@ -39,6 +39,7 @@ import { deleteComment, type CommentsEnv } from '../comments.ts'
 import type { CellByName } from '../config-tables/service.ts'
 import { moveFeature } from '../feature-tree.ts'
 import { setSpecFeatures, specFeatures } from '../features.ts'
+import { placeAtPath } from '../folders/for-agent.ts'
 import { checkNamedSources, codeSource, conclusionSource, sourcesByPart, type CheckedSource, type NamedSource, type SourceOfText } from '../requirement-sources.ts'
 import { codeRepositories } from '../rule-evidence/check.ts'
 import type { CheckedCode } from '../rule-evidence/rows.ts'
@@ -95,6 +96,9 @@ export const nextProposalNumber = (proposals: readonly Pick<AgentChatProposal, '
 const isSameDocument = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean =>
   a.kind === 'document' && b.kind === 'document' && a.documentType === b.documentType && a.documentType !== 'spec' && (a.name ?? a.title) === (b.name ?? b.title)
 
+/** DOC-7: an answer proposes one structure: one it proposes again is the corrected one. */
+const isSameStructure = (a: NewAgentChatProposal, b: NewAgentChatProposal): boolean => a.kind === 'structure' && b.kind === 'structure'
+
 /**
  * Adds a proposal to the turn's answer while it streams (its row locked): `p<n>` after the ones it holds. A document that
  * the answer proposes again replaces its earlier proposal, so the person never has two of one name to choose from. 403
@@ -104,7 +108,7 @@ export async function addTurnProposal(tx: OrgTx, messageId: string, proposal: Ne
   const message = await readMessage(tx, messageId, { lock: true })
   if (!message || message.role !== 'agent' || message.status !== 'streaming') throw new ApiError('forbidden', 'This answer has ended; nothing more can be proposed from it.')
   const max = AGENT_CHAT_LIMITS.proposalsPerMessage
-  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal))
+  const kept = message.proposals.filter((p) => !isSameDocument(p, proposal) && !isSameStructure(p, proposal))
   if (kept.length >= max) {
     throw new ApiError('limit_reached', `An answer carries at most ${max} proposals: say what else you would change in the answer instead.`, { details: { limit: 'proposals_per_message', max } })
   }
@@ -319,6 +323,8 @@ export interface ProposalServices {
   workItems: WorkItemsContext
   suggestions: SuggestionsEnv
   comments?: CommentsEnv
+  /** DOC-7: the kill switch `specs.folders`. */
+  foldersEnabled?: (ctx: { orgId: string; userId: string }) => boolean
   knowledge?: {
     objects: ObjectsService
     context: KnowledgeContext
@@ -376,6 +382,7 @@ export async function createProposedDocument(
         limit 1`
       if (feature) await setSpecFeatures(tx, s.specs, person, spec.id, [feature.id])
     }
+    if (proposal.folder) await inFolder(tx, s, person, projectId, proposal.folder, { kind: 'spec', id: spec.id })
     return { type: 'spec', id: doc.id, specId: spec.id, specSlug: spec.slug, name: null }
   }
   if (proposal.documentType === 'note') throw new Error('a note is made by createProposedNote')
@@ -416,7 +423,13 @@ export async function createProposedDocument(
       if (linked.length < MAX_FEATURES_PER_SPEC) await setSpecFeatures(tx, s.specs, person, made.specId, [...linked.map((f) => f.id), doc.id])
     }
   }
+  if (proposal.folder) await inFolder(tx, s, person, projectId, proposal.folder, { kind: 'document', id: doc.id })
   return { type: proposal.documentType, id: doc.id, specId: null, specSlug: null, name: doc.name }
+}
+
+/** DOC-7: into the folder the card names. While the folders are turned off the document is made all the same and stands in none. */
+async function inFolder(tx: OrgTx, s: ProposalServices, person: SpecsChangeActor, projectId: string, folder: readonly string[], entry: { kind: 'spec' | 'document'; id: string }): Promise<void> {
+  if (s.foldersEnabled?.({ orgId: tx.orgId, userId: person.userId })) await placeAtPath(tx, s.specs, person, projectId, folder, entry)
 }
 
 /** Features that were created before the one they go under move under it, those that are still at the top. */
@@ -468,6 +481,7 @@ function madeBy(proposal: AgentChatProposal, applied: AgentChatApplied): AgentCh
     ...(created && proposal.kind === 'document' ? [{ what: `${MADE_NAMES[created.type]} "${proposal.title}"${created.name ? ` (name ${created.name})` : ''}`, id: created.id }] : []),
     ...(applied.workItems ?? []).map((i) => ({ what: `the work item ${i.key}`, id: i.id })),
     ...(applied.testCases ?? []).map((c) => ({ what: `the test case TC-${c.number}`, id: c.id })),
+    ...(applied.structure?.specs ?? []).map((made) => ({ what: `the first document of the spec "${made.title}"`, id: made.documentId })),
     ...(applied.contract ? [{ what: `the API contract "${applied.contract.name}"`, id: applied.contract.id }] : []),
   ]
 }

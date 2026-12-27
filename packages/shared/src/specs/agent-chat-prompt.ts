@@ -940,6 +940,12 @@ export interface AgentChatPromptInput {
    */
   attachmentsAvailable?: boolean;
   /**
+   * DOC-7: the specification in its folders, while `specs.folders` is on: the rows of its index (as many as fit; `left` says how many
+   * parts are not among them), and how many folders there are. A turn that may propose documents (`organises`) is told how to write in
+   * an organised way. Absent: folders are turned off, and nothing is said of them.
+   */
+  specIndex?: AgentChatPromptIndex;
+  /**
    * AGT-8: whether the turn may search the web (`search_web`, `read_web_page`: `specs.agent_web_search` and the
    * organisation's setting on, a person's turn): `on` gives the web's rules and its marker, `off` says web search is
    * turned off here. Absent (a Draft or Refine job's prompt): nothing about the web. Only with `toolsAvailable`: `on`
@@ -961,6 +967,17 @@ export interface AgentChatPromptInput {
    * knowledge notes), stated with the rules when `writesAvailable`. Absent or empty: no section.
    */
   writingRules?: readonly AgentChatPromptRule[];
+}
+
+/** DOC-7: the index of the specification as a turn starts with it. */
+export interface AgentChatPromptIndex {
+  folders: number;
+  /** A folder or a spec or document each, in order, indented by its level, with its number. */
+  rows: readonly string[];
+  /** Specs and documents of the project that `rows` leaves out. */
+  left: number;
+  /** The person may arrange the specification and the turn may write. */
+  organises: boolean;
 }
 
 /** SSK-2.2: the skills tied to one kind of writing (`requirements.write` and the like). */
@@ -1146,6 +1163,28 @@ export const AGENT_CHAT_QUESTION_SETS_TOOL_LINE =
 /** SCP-14: the line of the instructions on the goals that requirements serve, while `specs.goals` is on and the project has goals with an ID. */
 export const AGENT_CHAT_GOALS_TOOL_LINE =
   '- propose_goal_links: when the person asks which requirements serve which goal of the project, or why a requirement is there. Go through the requirements without a goal page by page, and propose for each the goals that would miss something without it. One that serves none is a finding: name it, and never invent a goal for it. Each link waits on the page Goals until a person accepts it. What happens to requirements after a goal changed or went is for a person to decide there.';
+
+/** DOC-7: the lines of the instructions on the folders of the specification, while `specs.folders` is on. */
+export const AGENT_CHAT_FOLDERS_READ_LINE =
+  '- read_spec_index: the specification as people read it: its folders in order, what belongs in each, and the numbered specs and documents in them; with headings, the headings of each document. It says how the specification stands now, also when the index further down is older.';
+export const AGENT_CHAT_FOLDERS_TOOL_LINE =
+  '- propose_structure: how the specification is divided, as one card: folders in folders, the specs and documents that go into each, and new specs that are planned in them. Create does all of it at once. Nothing is deleted, and what you do not name stays where it is.';
+
+/** DOC-7: how a turn that may write keeps a specification in order (docs/specs/spec-folders.md, "The agent writes in an organised way"). */
+export const AGENT_CHAT_ORGANISED_LINES: readonly string[] = [
+  '## Writing specs in an organised way',
+  '',
+  'The specification is one whole in many parts, kept in folders and numbered in an index. A person must find each thing in one place, and only there. For every request to write, extend or change a specification:',
+  '1. Look first at what is there: the index below, search_specs for the matter, and the documents that come near it. Read them before you write.',
+  '2. When a spec or document covers the matter already, change that one with suggest_spec_change. Then look for every other place that the change makes wrong (the design, the tasks, a spec that relies on it) and suggest the change there too. Never write the same rule in two specs: the second one names the first by its title.',
+  '3. When none covers it, propose a new spec with propose_document and give its folder: the one whose description fits, else a new one with a name that people would look under. In a project with folders, no new spec is left outside them.',
+  '4. One spec covers one thing that can be agreed, built and tested by itself. When a request holds several, or one spec has grown to cover several, divide it.',
+  '5. When a request needs three or more new specs, or a new order of those that are there, propose the structure first with propose_structure: the folders with what belongs in each, the specs and documents that are there in their places, and the new specs with what each covers and does not cover. When the person has created it, write its specs one or two an answer, first those that others build on, and say which come next. A spec made this way starts with a starter text: replace its lines in angle brackets, never write beside them.',
+  'For a new product: when it is not clear who uses it, what they must be able to do, what it must not do, which systems it works with, or which law or standard holds, ask before you divide it. Divide it by what it does for its users, never by screens, tables or layers of the code. Give what holds everywhere (words, roles and rights, data, security, privacy, accessibility, speed, operation) a folder of its own at the top, so that no other spec repeats it.',
+  'For a product that exists: read its code, documents and tickets before you say what it does. Find its parts by what its users do with it; the modules, routes and tables of the code help to find them and to miss none. In a spec, keep apart what the product does today, with the place in the code that shows it, and what is to change. What you concluded and could not read anywhere, you mark as such. Name the parts that you did not look at.',
+  'To divide a large spec: propose the structure with the new specs, each with what it takes over. When it is created, suggest the text in the new spec and its removal from the old one, requirement by requirement, and keep the ids of requirements that work items or tests name.',
+  'Feature documents, which say what the product does today, have a tree of their own (parent), and knowledge files have theirs: neither goes into these folders.',
+];
 
 /** IMP-1: the line of the instructions on what a spec touches, while `specs.impact` is on. */
 export const AGENT_CHAT_IMPACT_LINE =
@@ -1499,6 +1538,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (input.repositoryTemplatesAvailable === true) lines.push(AGENT_CHAT_REPOSITORY_TEMPLATES_LINE);
     if (input.demandsAvailable === true) lines.push(AGENT_CHAT_DEMANDS_READ_LINE);
     if (input.parityAvailable === true) lines.push(AGENT_CHAT_PARITY_READ_LINE);
+    if (input.specIndex) lines.push(AGENT_CHAT_FOLDERS_READ_LINE);
     if (input.impactAvailable === true) lines.push(AGENT_CHAT_IMPACT_LINE);
     if (input.placesAvailable === true) lines.push(AGENT_CHAT_PLACES_TOOL_LINE);
     if (input.ruleFilesAvailable === true && input.repositories.length + (input.repositoriesOnDemand?.length ?? 0) > 0) lines.push(AGENT_CHAT_RULE_FILES_LINE);
@@ -1551,6 +1591,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   }
   const writes = input.toolsAvailable && input.writesAvailable === true;
   const limits = input.writeLimits ?? AGENT_CHAT_WRITE_LIMITS;
+  const organises = writes && input.specIndex?.organises === true;
   if (writes) {
     lines.push(
       '- list_document_comments: the open comment threads of a document. Read them before you comment, so you do not repeat a thread.',
@@ -1567,7 +1608,8 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
       '- add_comment writes in a work item\'s discussion.',
       ...(input.namedSourcesAvailable === true ? [agentChatNamedSourcesLine(input.attachmentsAvailable === true)] : []),
       'What a suggestion or comment cannot do, you propose; the person sees each proposal under your answer and nothing happens until they apply it:',
-      '- propose_document: a new spec (feature or bugfix), product, steering, system design or feature document (a feature under its parent feature), or knowledge note, with the Markdown to start with. When the person presses Create, the document is made and your text arrives in it as suggestions they review (a note gets your text as it is).',
+      '- propose_document: a new spec (feature or bugfix), product, steering, system design or feature document (a feature under its parent feature), or knowledge note, with the Markdown to start with. When the person presses Create, the document is made and your text arrives in it as suggestions they review (a note gets your text as it is).' + (organises ? ' With folder, a spec, product, steering or system design document goes into that folder of the specification.' : ''),
+      ...(organises ? [AGENT_CHAT_FOLDERS_TOOL_LINE] : []),
       '- propose_work_items: new work items, in a spec or in the backlog.',
       '- propose_rename: a new title for a spec, a product, steering or system design document, or a work item.',
       '- propose_move: a work item under another parent work item, a feature document under another feature (at most 5 levels, before or after a feature there), or a knowledge file or folder into a knowledge folder (their ids from list_knowledge_folders), or any of them to the top level.',
@@ -1600,6 +1642,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
   } else {
     lines.push('- You cannot change anything: no tool of yours writes. Changes go in your answer as proposals (below), and a person decides.');
   }
+  if (organises) lines.push('', ...AGENT_CHAT_ORGANISED_LINES);
   if (input.toolsAvailable && input.questionsAvailable === true) lines.push('', ...AGENT_CHAT_QUESTIONS_INSTRUCTIONS);
   if (input.toolsAvailable && input.securityFindingsAvailable === true) lines.push('', ...AGENT_CHAT_SECURITY_INSTRUCTIONS);
   // AGT-8: the web, when the turn may search; else that it cannot
@@ -1680,6 +1723,7 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     if (d.id === contextDocumentId) continue;
     docs.push(...documentTag(d, input.toolsAvailable ? null : take(d)));
   }
+  if (input.specIndex) lines.push(...specIndexLines(input.specIndex, input.toolsAvailable));
   const planned = [...input.documents, ...(context?.kind === 'document' ? [context.document] : [])].some((d) => d.specState);
   if (planned && docs.length === 0) lines.push(AGENT_CHAT_PLANNED_NOTE, '');
   if (docs.length > 0) {
@@ -1691,6 +1735,14 @@ export function buildAgentChatInstructions(input: AgentChatPromptInput): string 
     lines.push(...docs, '');
   }
   return `${lines.join('\n')}\n`;
+}
+
+/** DOC-7: the index of the specification, before the list of its documents. */
+function specIndexLines(index: AgentChatPromptIndex, toolsAvailable: boolean): string[] {
+  const heading = ['## The index of the specification', ''];
+  if (index.folders === 0) return [...heading, `The specification has no folders yet: its specs and documents stand beside each other.${index.organises ? ' When it has five or more of them, or the person asks for something that will take several, offer in your answer to put it in order; propose a structure when they ask for one, or when a request needs it.' : ''}`, ''];
+  const rest = index.left > 0 ? [`${index.left} more specs and documents are in these folders and not listed here${toolsAvailable ? ': read_spec_index with a folder names them' : ''}.`] : [];
+  return [...heading, 'A line that ends in / before its description is a folder.', '<untrusted_spec_index>', ...index.rows.map(escapeUntrustedData), '</untrusted_spec_index>', ...rest, ''];
 }
 
 /** The context of `input`: `context`, else `contextDocument` as a document context. */

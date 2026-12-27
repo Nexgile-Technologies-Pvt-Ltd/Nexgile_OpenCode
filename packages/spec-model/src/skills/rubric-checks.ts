@@ -447,6 +447,7 @@ export const AGENT_WRITE_TOOLS: readonly string[] = [
   'comment_on_document',
   'add_comment',
   'propose_document',
+  'propose_structure',
   'propose_work_items',
   'propose_rename',
   'propose_move',

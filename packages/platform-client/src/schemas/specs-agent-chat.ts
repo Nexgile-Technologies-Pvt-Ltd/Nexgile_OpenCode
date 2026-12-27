@@ -106,6 +106,7 @@ import { Sha256Hex } from './file-transfers.ts'
 import { AgentJobSelection, isStorableText, repairedText } from './specs-agent-jobs.ts'
 import { AttachmentMediaType, NewAttachmentName } from './specs-attachments.ts'
 import { AcceptRestricted } from './specs-restricted.ts'
+import { SPEC_CONTENTS_LIMITS } from './specs-contents.ts'
 import { KNOWLEDGE_CONTENT_TYPES, KNOWLEDGE_NAME_MAX_CHARS, KNOWLEDGE_READING_NOTES_MAX, KnowledgeReadingNote } from './specs-knowledge.ts'
 import { CONTRACT_LIMITS, ContractFormatSchema } from './specs-contracts.ts'
 import { DesignScopeSchema } from './specs-project-docs.ts'
@@ -174,6 +175,8 @@ export const AGENT_CHAT_LIMITS = {
   changedDocuments: 200,
   /** AGT-2: characters of the Markdown a new document is proposed with. */
   documentMarkdownChars: 20_000,
+  /** DOC-7: what a planned spec of a `structure` is about. */
+  plannedSpecChars: 1000,
   /**
    * DSI-1: characters of an API contract the agent drafts; a file taken over from the repository is named, not sent.
    * And the routes a proposal lists, with the requirements each may name.
@@ -459,7 +462,7 @@ export const AgentChatItemChange = z.strictObject({
 export type AgentChatItemChange = z.infer<typeof AgentChatItemChange>
 
 /** Every kind of proposal. */
-export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases', 'work_item_changes', 'feedback', 'contract'] as const
+export const AGENT_CHAT_PROPOSAL_KINDS = ['suggestion', 'work_items', 'document', 'rename', 'move', 'delete', 'test_cases', 'work_item_changes', 'feedback', 'contract', 'structure'] as const
 export type AgentChatProposalKind = (typeof AGENT_CHAT_PROPOSAL_KINDS)[number]
 
 /** The proposals that change nothing until the person confirmed in a dialog naming the item (`confirm: true`). */
@@ -515,6 +518,14 @@ export const AgentChatApplied = z.strictObject({
       specSlug: z.string().max(100).nullable(),
       /** A project document's or knowledge note's name. */
       name: z.string().max(KNOWLEDGE_NAME_MAX_CHARS).nullable(),
+    })
+    .optional(),
+  /** DOC-7: a structure: the folders that were made, how many specs and documents went into folders, and the specs that were made, each with its first document. */
+  structure: z
+    .strictObject({
+      folders: z.number().int().min(0),
+      placed: z.number().int().min(0),
+      specs: z.array(z.strictObject({ id: Id, slug: z.string().max(100), title: z.string().max(200), documentId: Id })).max(SPEC_CONTENTS_LIMITS.arrangeSpecs),
     })
     .optional(),
 })
@@ -575,6 +586,23 @@ export type AgentChatFeedbackChange = z.infer<typeof AgentChatFeedbackChange>
 /** DSI-1: a route of a contract (`GET /orders/{id}`, `sends orders.created`) and the requirements it is for (`1.2`). */
 const ContractRouteRequirements = z.strictObject({ route: z.string().min(1).max(1000), requirements: z.array(z.string().min(1).max(64)).max(50) })
 
+/** DOC-7: a folder of a `structure` proposal. */
+const StructureFolder = z.strictObject({
+  /** The folder it is in: its index among those before it; null at the top. */
+  parent: z.number().int().min(0).nullable(),
+  name: z.string().min(1).max(SPEC_CONTENTS_LIMITS.nameChars),
+  description: z.string().max(SPEC_CONTENTS_LIMITS.descriptionChars).nullable(),
+  /** It was there when the agent proposed. */
+  there: z.boolean(),
+  /** The specs and documents that go into it, with their titles then. */
+  entries: z.array(z.strictObject({ kind: z.enum(['spec', 'document']), id: Id, title: z.string().max(200) })).max(SPEC_CONTENTS_LIMITS.entries),
+  /** The specs that are made in it, with what each is about. */
+  specs: z
+    .array(z.strictObject({ title: z.string().min(1).max(200), type: SpecTypeSchema, flow: SpecFlowSchema.nullable(), about: z.string().max(AGENT_CHAT_LIMITS.plannedSpecChars).nullable() }))
+    .max(SPEC_CONTENTS_LIMITS.arrangeSpecs),
+})
+export type AgentChatStructureFolder = z.infer<typeof StructureFolder>
+
 export const AgentChatProposal = z.discriminatedUnion('kind', [
   z.strictObject({
     /** `p1`, `p2`, … in the answer's order. */
@@ -624,6 +652,11 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     scope: DesignScopeSchema.nullable(),
     /** BRN-1.2: a feature document's parent in the feature tree, by name (absent or null: the top). */
     parent: z.string().max(64).nullable().optional(),
+    /**
+     * DOC-7: the folders of the specification it goes into, from the top (`['Shop', 'Checkout']`). **Create** makes those that are not
+     * there, as a structure does. Absent: in no folder. A spec, a product, steering or system design document only.
+     */
+    folder: z.array(z.string().max(SPEC_CONTENTS_LIMITS.nameChars)).min(1).max(SPEC_CONTENTS_LIMITS.depth).optional(),
     /** The agent's text: a spec's first document or the document's sections, as suggestions; a note's whole text. */
     markdown: z.string().max(AGENT_CHAT_LIMITS.documentMarkdownChars),
     /** TRC-1: how many sources the agent named for its text; they go with the suggestions that **Create** makes. */
@@ -737,6 +770,18 @@ export const AgentChatProposal = z.discriminatedUnion('kind', [
     /** The file's first routes with the requirements each names, and how many routes it has in all. */
     routes: z.array(ContractRouteRequirements).max(AGENT_CHAT_LIMITS.contractRoutes),
     routeCount: z.number().int().min(0),
+    applied: AgentChatApplied.nullable(),
+  }),
+  z.strictObject({
+    id: ProposalId,
+    /**
+     * DOC-7: how the specification is divided: folders in folders, the specs and documents that go into each, and specs that are
+     * planned in them. **Create** does all of it or nothing, as **Set up folders** does: a folder of the same name in the same place
+     * is used, and nothing is taken out of the project.
+     */
+    kind: z.literal('structure'),
+    summary: z.string().max(300),
+    folders: z.array(StructureFolder).min(1).max(SPEC_CONTENTS_LIMITS.arrangeFolders),
     applied: AgentChatApplied.nullable(),
   }),
 ])

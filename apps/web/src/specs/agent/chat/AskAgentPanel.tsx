@@ -78,6 +78,7 @@ import { answerProblemKey, draftToAskAgain, problemIsAt, problemPlace, questionT
 import type { ChangesClient } from './changes'
 import { changeCounts, changeHref, changeLabel, changeThread, plainClick } from './answer-changes'
 import { appliedLine, applyLabel, confirmCopy, createdHref, itemChangeLine, itemChangesNote, mayApply, pressProposal, proposalLine, type ConfirmedProposal, type FeedbackProposal } from './proposals'
+import { ProposedStructure } from './ProposedStructure'
 import { cardStanding, type CardAnswers } from './questions'
 import { QuestionsCard } from './QuestionsCard'
 import { attachmentFileHref, fileStatusKey, messageRefHref, messageRefKind, messageRefLabel, referenceKindKey, refOfMember, refOfSent, refOfTarget } from './references'
@@ -90,6 +91,8 @@ import { ChatHistoryList, ChatMenu, RenameChatDialog, type ChatAction, type Chat
 import { QuestionBox, type SkillOffer } from './SkillPicker'
 import { draftLines } from '../../feedback/case-model'
 import { skillOfSent, skillsSourceFor, skillTitles, useSkills, type ChatSkill, type SkillsClient } from './skill-menu'
+import { SpecStarters } from './SpecStarters'
+import { createdTogether } from './structure'
 import { canShareChat } from './share'
 import { ShareChatDialog, type ShareSource } from './ShareChatDialog'
 import { modelsSourceFor, useModels, type ModelsClient, type ModelsState } from './chat-models'
@@ -113,6 +116,12 @@ export interface AskAgentViewProps {
   onAskDelete(chatId: string | null): void
   onDelete(chatId: string): void
   onApply(messageId: string, proposalId: string): void
+  /** DOC-7: **Create all**: these proposals of an answer one after the other, until one is refused. */
+  onApplyAll?(messageId: string, proposalIds: readonly string[]): void
+  /** DOC-7: sends this request of a button of an answer. */
+  onAsk?(text: string): void
+  /** DOC-7: a new chat offers to write, order or update the specification. */
+  starters?: boolean
   /** GRN-2: the answers to the open Questions card, or its skip. */
   onAnswer?(answers: CardAnswers): void
   /** AGT-2.2: a move or a delete asks first (the dialog is `AskAgent`'s). */
@@ -655,6 +664,7 @@ function ProposalCard({
   onApply,
   onAskConfirm,
   onFollow,
+  onWrite,
 }: {
   message: AgentChatMessage
   proposal: AgentChatProposal
@@ -667,6 +677,8 @@ function ProposalCard({
   onApply(messageId: string, proposalId: string): void
   onAskConfirm?: AskAgentViewProps['onAskConfirm']
   onFollow?(): void
+  /** DOC-7: asks the agent to write the specs a structure made. */
+  onWrite?: (() => void) | undefined
 }) {
   const { t } = useTranslation()
   const applied = proposal.applied
@@ -696,6 +708,12 @@ function ProposalCard({
           {t(proposal.phase.id ? 'specs.agent.chat.proposal.phase' : 'specs.agent.chat.proposal.newPhase', { name: proposal.phase.name })}
         </p>
       )}
+      {proposal.kind === 'document' && proposal.folder && (
+        <p className="break-words text-label-sm text-foreground/70" data-proposal-folder="">
+          {t('specs.agent.chat.proposal.inFolder', { path: proposal.folder.join(' / ') })}
+        </p>
+      )}
+      {proposal.kind === 'structure' && <ProposedStructure proposal={proposal} place={place} busy={busy} onWrite={onWrite} {...(onFollow ? { onFollow } : {})} />}
       {proposal.kind === 'work_items' && <ProposedWorkItems proposal={proposal} />}
       {proposal.kind === 'test_cases' && <ProposedTestCases proposal={proposal} />}
       {proposal.kind === 'work_item_changes' && <ProposedItemChanges proposal={proposal} place={place} {...(onFollow ? { onFollow } : {})} />}
@@ -888,6 +906,7 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
   const note = toolsNoteKey(message)
   const again = props.onAskAgain && !props.setup ? questionToAskAgain(props.state.messages, message.id) : null
   const text = visibleAnswerText(message.text, streaming)
+  const together = createdTogether(message)
   return (
     <li className="flex flex-col gap-1.5 rounded-md border border-border px-2 py-1.5" data-chat-message="agent" data-answer-status={message.status} aria-busy={streaming || undefined}>
       <span className="sr-only">{t('specs.agent.chat.agent')}</span>
@@ -958,9 +977,15 @@ function Message({ message, props }: { message: AgentChatMessage; props: AskAgen
           problem={problemIsAt(props.state.problem, message.id, p.id) ? props.state.problem : null}
           onApply={props.onApply}
           onAskConfirm={props.onAskConfirm}
+          onWrite={props.onAsk && props.state.messages.at(-1)?.id === message.id ? () => props.onAsk?.(t('specs.agent.chat.proposal.structureWriteRequest')) : undefined}
           {...(props.onFollow ? { onFollow: props.onFollow } : {})}
         />
       ))}
+      {together.length > 0 && props.onApplyAll && (
+        <PrimaryButton className="h-7 self-start px-2 text-label-sm" disabled={props.state.busy} onClick={() => props.onApplyAll?.(message.id, together)} data-proposals-create-all="">
+          {t('specs.agent.chat.proposal.createAll', { count: together.length })}
+        </PrimaryButton>
+      )}
       {!streaming && props.answerCard?.messageId === message.id && props.answerCard.card}
       {message.questions && message.questions.length > 0 && !streaming && (
         <QuestionsCard
@@ -1256,6 +1281,21 @@ function ChatBody({ props, streaming, open, canSend, queue, chars, tooLong, wait
           ))}
         </ol>
       )}
+      {props.starters && !props.setup && !state.opening && state.chatId === null && state.messages.length === 0 && (
+        <SpecStarters
+          draft={state.draft}
+          onDraft={(text) => {
+            props.onDraft(text)
+            // the box has the request once this press was rendered: the caret goes to its end, where the person goes on
+            requestAnimationFrame(() => {
+              const box = document.getElementById(questionId)
+              if (!(box instanceof HTMLTextAreaElement)) return
+              box.focus()
+              box.setSelectionRange(box.value.length, box.value.length)
+            })
+          }}
+        />
+      )}
       <p className="sr-only" aria-live="polite" data-chat-live="">
         {liveWords(state.messages, t)}
       </p>
@@ -1416,6 +1456,8 @@ export interface AskAgentProps {
   store: ChatStore
   /** SGN-7: the person has a role on a part of the project only: its skills and its code are not offered. */
   part?: boolean
+  /** DOC-7: a new chat offers to write, order or update the specification (`SpecStarters.tsx`). */
+  starters?: boolean
   place: ChatPlace | null
   onCiteHere?: AskAgentViewProps['onCiteHere']
   /** ACC-2: the project whose agent's readiness decides between the question box and the setup card. */
@@ -1564,7 +1606,7 @@ function useSetupCard(r: AskAgentProps['readiness']): { setup: ReactNode; setupD
 }
 
 /** The view with its store: the editor's tab and the project page. */
-export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems, models, part = false }: AskAgentProps) {
+export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chip, questionRef, layout, changes, pick, skills, share, tabs, canDownload, chatMenuItems, models, part = false, starters = false }: AskAgentProps) {
   const { i18n, t } = useTranslation()
   const state = useChatState(store)
   // AGT-5: answers that end while this view shows the chat are read
@@ -1710,9 +1752,13 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
     ) : null
   // TRC-9: Create on a card whose sources were left out makes nothing, and what waited goes: the agent writes again without them
   const writeAgain = () => void store.ask(t('specs.restricted.writeAgain'))
-  const create = async (messageId: string, proposalId: string, confirm?: boolean) => {
+  const create = async (messageId: string, proposalId: string, confirm?: boolean): Promise<boolean> => {
     const proposal = await store.apply(messageId, proposalId, confirm)
     if (proposal && !proposal.applied) writeAgain()
+    return Boolean(proposal?.applied)
+  }
+  const createAll = async (messageId: string, proposalIds: readonly string[]) => {
+    for (const id of proposalIds) if (!(await create(messageId, id))) return
   }
   const held =
     changes && state.chatId !== null ? (
@@ -1835,6 +1881,9 @@ export function AskAgent({ store, place, onCiteHere, readiness, sendOptions, chi
         onAskDelete={setConfirmingDelete}
         onDelete={onDelete}
         onApply={(messageId, proposalId) => void create(messageId, proposalId)}
+        onApplyAll={(messageId, proposalIds) => void createAll(messageId, proposalIds)}
+        onAsk={(text) => void store.ask(text)}
+        starters={starters}
         onAnswer={(answers) => void store.answer(answers)}
         onAskConfirm={(messageId, proposal) => setConfirming({ messageId, proposal })}
         {...(onCiteHere ? { onCiteHere } : {})}

@@ -2176,7 +2176,8 @@ tested its security, and it was tried with a real Confluence Data Center, ShareP
 - **When**: the folders of a specification (DOC-7) misbehave: a move loses the order or takes long, a structure makes wrong specs, or the
   contents of a project do not open.
 - **What stops**: nobody makes, renames, moves or deletes a folder, puts a spec into one or applies a structure (403 `feature_disabled`). The Specs
-  tab lists the specs as it did without folders, and the agent proposes no structure.
+  tab lists the specs as it did without folders. The agent is told nothing of folders: `read_spec_index` and `propose_structure` are not in its
+  list, a new document it proposes goes into none, and **Create** on a structure proposed before answers 403.
 - **What stays**: the folders and the order are kept. The contents can be read by their address, downloads and exports keep the order, and every
   spec opens, is written and approved as always, since a folder decides nothing about it.
 - **Command and back on**: `kill specs.folders`, then `set specs.folders --enabled true`; a page shows the change when it is loaded again.

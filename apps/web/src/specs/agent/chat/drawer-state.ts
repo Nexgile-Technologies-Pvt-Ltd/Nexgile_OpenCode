@@ -10,6 +10,8 @@
  *   one (`context: null`) until they look at something else.
  * - Open and width are kept per browser (`localStorage`, `nexgile.specs.agentDrawer`); a browser that refuses storage
  *   only loses that convenience.
+ * - DOC-7: on the pages of the specification the drawer stands open from the start on a wide screen (`useAgentDrawerOpenHere`), until
+ *   the person closes or opens it once: from then on it is as they left it. It takes no focus, and goes with those pages.
  * - `openAgentDrawer` remembers where the focus was, so Escape and the close button give it back.
  *
  * The shortcut is Alt+J (⌥J on a Mac), which no browser of the policy keeps (docs/cloud/supported-browsers.md).
@@ -68,6 +70,8 @@ export interface AgentDrawerState {
 export const DRAWER_WIDTH = { min: 320, max: 720, initial: 400 } as const
 /** The page narrows beside the drawer from this width; below it the drawer lies over the page. */
 export const DRAWER_BESIDE_MIN_PX = 1280
+/** DOC-7: from this width the drawer stands open from the start on the pages of the specification: the page keeps the width of a laptop beside it. */
+export const DRAWER_FROM_START_MIN_PX = 1440
 /** Below this width the drawer is a full-screen sheet. */
 export const DRAWER_SHEET_MAX_PX = 768
 
@@ -96,6 +100,15 @@ export function readKept(storage: Pick<Storage, 'getItem'> | null = safeStorage(
     return { open: v.open === true, width: typeof v.width === 'number' ? clampWidth(v.width) : DRAWER_WIDTH.initial }
   } catch {
     return { open: false, width: DRAWER_WIDTH.initial }
+  }
+}
+
+/** Whether the person opened or closed the drawer in this browser before. */
+export function hasChosen(storage: Pick<Storage, 'getItem'> | null = safeStorage()): boolean {
+  try {
+    return storage === null || storage.getItem(STORAGE_KEY) !== null
+  } catch {
+    return true
   }
 }
 
@@ -198,6 +211,30 @@ export function removeAgentChip(): void {
   if (shown) set({ removed: contextKey(shown.context) })
 }
 
+/** The drawer is open only because the page shows the specification. */
+let isOpenForPage = false
+
+/**
+ * DOC-7: a page of a project is there, one of the specification (`here`) or another one; null while that is not known. For somebody who
+ * never opened or closed the drawer in this browser it stands open beside the specification, on a screen that has the room, and closes
+ * on the project's other pages. Nothing is kept of that, so the choice stays theirs.
+ */
+export function useAgentDrawerOpenHere(here: boolean | null): void {
+  useEffect(() => {
+    if (here !== null) openForPage(here, window.innerWidth)
+  }, [here])
+}
+
+export function openForPage(here: boolean, screenWidth: number, chosen: boolean = hasChosen()): void {
+  if (here && !chosen && !state.open && screenWidth >= DRAWER_FROM_START_MIN_PX) {
+    isOpenForPage = true
+    set({ open: true })
+  } else if (!here && isOpenForPage) {
+    isOpenForPage = false
+    if (!chosen) set({ open: false })
+  }
+}
+
 /** Opens the drawer and asks it to focus its question box; remembers where the focus was. */
 export function openAgentDrawer(opts: { from?: Element | null } = {}): void {
   const from = opts.from ?? (typeof document === 'undefined' ? null : document.activeElement)
@@ -279,6 +316,7 @@ export function framePageOf(tab: string | null): AgentChatContextPage | null {
 export function resetAgentDrawer(): void {
   const k = readKept()
   returnFocus = null
+  isOpenForPage = false
   // the drawer remembers the last new-chat request it answered: the count goes on
   state = { project: null, frame: null, target: null, removed: null, open: k.open, width: k.width, focusRequest: 0, newChatRequest: state.newChatRequest }
   for (const listener of [...listeners]) listener()

@@ -450,32 +450,58 @@ function closedOnce<T>(value: T, inside = false): T {
  */
 const SAID_ONCE_A_LIST: ReadonlySet<string> = new Set(['requestId', 'project', 'cursor', 'summary', 'spec', 'document', 'item'])
 
+/** Arguments with a long shape that two tools take in the same way (what a text rests on): the second one keeps the shape and names the first for the words. */
+const EXPLAINED_ONCE_A_LIST: ReadonlySet<string> = new Set(['sources', 'evidence', 'states'])
+
+/** What the tools of a list before this one said of their arguments; `explained`: which tool explains one of `EXPLAINED_ONCE_A_LIST`. */
+interface SaidInList {
+  words: Set<string>
+  explained: Map<string, string>
+  tool: string
+}
+
 /** Whether a tool before this one takes the very same argument; noted for the ones after it. */
-function sameAsBefore(name: string, definition: unknown, inList: Set<string>): boolean {
+function sameAsBefore(name: string, definition: unknown, { words }: SaidInList): boolean {
   if (!SAID_ONCE_A_LIST.has(name) || typeof (definition as { type?: unknown } | null)?.type !== 'string') return false
   const whole = JSON.stringify([name, 'whole', definition])
-  return inList.has(whole) || !inList.add(whole)
+  return words.has(whole) || !words.add(whole)
+}
+
+/** The shape of an argument that a tool before this one explains, with that tool's name; null for the first. */
+function explainedBefore(name: string, definition: unknown, { explained, tool }: SaidInList): unknown {
+  if (!EXPLAINED_ONCE_A_LIST.has(name)) return null
+  const whole = JSON.stringify([name, definition])
+  const first = explained.get(whole)
+  if (first === undefined) explained.set(whole, tool)
+  return first === undefined ? null : { description: `As in ${first}`, ...(undescribed(definition) as object) }
+}
+
+/** A definition without the descriptions in it (an argument may itself be called `description`). */
+function undescribed(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(undescribed)
+  if (value === null || typeof value !== 'object') return value
+  return Object.fromEntries(Object.entries(value).flatMap(([k, v]) => (k === 'description' && typeof v === 'string' ? [] : [[k, undescribed(v)]])))
 }
 
 /**
  * The arguments with each description once: one of the same name that has the same words further down goes without them
  * (300 tokens in the tools of one chat: `paths` stands five times in `set_workflow_state`). `inList` has what the tools
  * before this one said of the arguments of `SAID_ONCE_A_LIST` (1,500 tokens): one that is the same as there has its type
- * only, without the least and the largest length (400 more).
+ * only, without the least and the largest length (400 more), and one of `EXPLAINED_ONCE_A_LIST` its shape (700 more).
  */
-function describedOnce<T>(value: T, inList: Set<string>, said = new Set<string>(), name?: string): T {
+function describedOnce<T>(value: T, inList: SaidInList, said = new Set<string>(), name?: string): T {
   if (Array.isArray(value)) return value.map((v) => describedOnce(v, inList, said)) as T
   if (value === null || typeof value !== 'object') return value
   return Object.fromEntries(
     Object.entries(value).flatMap(([k, v]) => {
       if (name !== undefined && k === 'description' && typeof v === 'string') {
         const words = JSON.stringify([name, v])
-        const before = SAID_ONCE_A_LIST.has(name) ? inList : said
+        const before = SAID_ONCE_A_LIST.has(name) ? inList.words : said
         if (before.has(words)) return []
         before.add(words)
       }
       // under `properties` a key is an argument's own name
-      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, sameAsBefore(n, p, inList) ? { type: (p as { type?: unknown }).type } : describedOnce(p, inList, said, n)]))]]
+      if (k === 'properties' && v !== null && typeof v === 'object') return [[k, Object.fromEntries(Object.entries(v).map(([n, p]) => [n, sameAsBefore(n, p, inList) ? { type: (p as { type?: unknown }).type } : (explainedBefore(n, p, inList) ?? describedOnce(p, inList, said, n))]))]]
       return [[k, describedOnce(v, inList, said)]]
     }),
   ) as T
@@ -489,7 +515,7 @@ function describedOnce<T>(value: T, inList: Set<string>, said = new Set<string>(
  * each tool that no other argument is taken (`closedOnce`) and what an argument is (`describedOnce`); an argument that a tool does not know is refused by name.
  */
 export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation = false): ListToolsResult {
-  const saidInList = new Set<string>()
+  const inList = { words: new Set<string>(), explained: new Map<string, string>() }
   const short = (tool: ListToolsResult['tools'][number]) => {
     const { $schema: _, ...inputSchema } = shortDefinition(tool.inputSchema)
     if (oneOrganisation && inputSchema.properties && !inputSchema.required?.includes('organisation')) {
@@ -497,7 +523,7 @@ export function shortList({ tools, ...rest }: ListToolsResult, oneOrganisation =
       inputSchema.properties = properties
     }
     const { outputSchema, ...said } = shortDefinition(tool)
-    return { ...said, ...(outputSchema && { outputSchema: orRefusal(outputSchema) }), inputSchema: oneOrganisation ? describedOnce(closedOnce(inputSchema), saidInList) : inputSchema }
+    return { ...said, ...(outputSchema && { outputSchema: orRefusal(outputSchema) }), inputSchema: oneOrganisation ? describedOnce(closedOnce(inputSchema), { ...inList, tool: tool.name }) : inputSchema }
   }
   return { ...rest, tools: tools.map(short) }
 }

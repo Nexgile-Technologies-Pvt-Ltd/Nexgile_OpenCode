@@ -67,6 +67,7 @@ export const RESTRICTED_TOOL_RULES: Readonly<Partial<Record<SpecsMcpToolName, Ru
   propose_open_point: 'waits',
   propose_terms: 'waits',
   propose_document: 'card',
+  propose_structure: 'card',
   propose_work_items: 'card',
   propose_work_item_changes: 'card',
   propose_rename: 'card',

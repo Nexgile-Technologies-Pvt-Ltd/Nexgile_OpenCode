@@ -26,7 +26,7 @@ import { useFlag } from '../../shell/flags'
 import { useOptionalCurrentOrg } from '../../shell/OrgRoute'
 import { platform } from '../../shell/platform'
 import { AGENT_DRAWER_ID } from '../agent/chat/AgentDrawer'
-import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer } from '../agent/chat/drawer-state'
+import { agentShortcutLabel, framePageOf, setAgentProject, toggleAgentDrawer, useAgentDrawer, useAgentDrawerOpenHere } from '../agent/chat/drawer-state'
 import { guestMayAsk, useAgentReadiness } from '../agent/readiness'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { PROJECT_TITLE } from '../../pages/page-headings'
@@ -161,6 +161,8 @@ export function ProjectFrame({ orgSlug, project, current, title, children, band,
   useSpecsTitle(named || project.name, named ? project.name : null)
   const drawer = useAgentDrawer()
   const withDrawer = org !== null && current !== 'ask' && !agentOff
+  // DOC-7: beside the specification the agent is there from the start, on a wide screen
+  useAgentDrawerOpenHere(loading || !withDrawer ? null : current === 'specs')
   // AGT-6: a role that may comment may share a chat on a work item
   const canShare = project.allowed.includes('document.comment') && !part
   useEffect(() => {

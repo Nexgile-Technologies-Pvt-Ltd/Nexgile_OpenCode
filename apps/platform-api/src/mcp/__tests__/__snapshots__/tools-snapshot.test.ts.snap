@@ -1946,6 +1946,255 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "idempotentHint": true,
       "openWorldHint": false,
       "readOnlyHint": true,
+      "title": "Read the index of the specification",
+    },
+    "description": "A project's specification in order: its folders with what belongs in each, and the numbered specs and documents in them. Read it before you write a new spec: to find the one that covers the matter, and the folder for a new one.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "folder": {
+          "description": "Only this folder (id)",
+          "format": "uuid",
+          "type": "string",
+        },
+        "headings": {
+          "description": "Also the headings of the first 60 documents",
+          "type": "boolean",
+        },
+        "organisation": {
+          "description": "Its slug (whoami); without it, all of yours",
+          "type": "string",
+        },
+        "project": {
+          "description": "A project key such as NEX, or its id",
+          "maxLength": 100,
+          "type": "string",
+        },
+      },
+      "required": [
+        "project",
+      ],
+      "type": "object",
+    },
+    "name": "read_spec_index",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "folders": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "anyOf": [
+                      {
+                        "maxLength": 1000,
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string",
+                  },
+                  "number": {
+                    "maxLength": 40,
+                    "type": "string",
+                  },
+                  "path": {
+                    "items": {
+                      "maxLength": 120,
+                      "type": "string",
+                    },
+                    "maxItems": 5,
+                    "type": "array",
+                  },
+                },
+                "required": [
+                  "id",
+                  "number",
+                  "path",
+                  "description",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "moreParts": {
+              "minimum": 0,
+              "type": "integer",
+            },
+            "numbered": {
+              "type": "boolean",
+            },
+            "parts": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "documents": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "headings": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "level": {
+                                "maximum": 6,
+                                "minimum": 1,
+                                "type": "integer",
+                              },
+                              "text": {
+                                "maxLength": 300,
+                                "type": "string",
+                              },
+                            },
+                            "required": [
+                              "level",
+                              "text",
+                            ],
+                            "type": "object",
+                          },
+                          "type": "array",
+                        },
+                        "id": {
+                          "format": "uuid",
+                          "type": "string",
+                        },
+                        "kind": {
+                          "enum": [
+                            "requirements",
+                            "bugfix",
+                            "design",
+                            "tasks",
+                            "product",
+                            "steering",
+                            "system_design",
+                            "skill",
+                            "knowledge",
+                            "feature",
+                            "contract",
+                          ],
+                          "type": "string",
+                        },
+                        "more": {
+                          "minimum": 1,
+                          "type": "integer",
+                        },
+                      },
+                      "required": [
+                        "id",
+                        "kind",
+                      ],
+                      "type": "object",
+                    },
+                    "maxItems": 40,
+                    "type": "array",
+                  },
+                  "finished": {
+                    "type": "boolean",
+                  },
+                  "folder": {
+                    "anyOf": [
+                      {
+                        "format": "uuid",
+                        "type": "string",
+                      },
+                      {
+                        "type": "null",
+                      },
+                    ],
+                  },
+                  "id": {
+                    "format": "uuid",
+                    "type": "string",
+                  },
+                  "kind": {
+                    "enum": [
+                      "spec",
+                      "product",
+                      "steering",
+                      "system_design",
+                    ],
+                    "type": "string",
+                  },
+                  "name": {
+                    "maxLength": 64,
+                    "type": "string",
+                  },
+                  "number": {
+                    "maxLength": 40,
+                    "type": "string",
+                  },
+                  "slug": {
+                    "maxLength": 100,
+                    "type": "string",
+                  },
+                  "title": {
+                    "maxLength": 200,
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "number",
+                  "folder",
+                  "kind",
+                  "id",
+                  "title",
+                  "documents",
+                ],
+                "type": "object",
+              },
+              "maxItems": 600,
+              "type": "array",
+            },
+          },
+          "required": [
+            "numbered",
+            "folders",
+            "parts",
+            "moreParts",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Read the index of the specification",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true,
       "title": "Read a spec document",
     },
     "description": "The Markdown of a spec document (an API contract's YAML or JSON), by id or spec and kind, in pages of 100000 characters: if truncated, read on from offset plus the length returned. pendingSuggestions: wait, not in the text. ruleStates: rules a planned spec changes, not in the code yet. ruleCertainty: how sure a feature's rules are (concluded: uncertain). changedSources: places quoting a file whose words changed. apiCallers: who calls a contract's routes. With release: as it was then.",
@@ -22895,50 +23144,41 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "additionalProperties": false,
       "properties": {
         "evidence": {
-          "description": "The code your rules rest on: for each rule the lines that decide it, in one place or several. Each piece is compared with the file: if the lines hold other code, nothing is written. Never name lines you did not read. A rule without code goes without evidence.",
+          "description": "As in suggest_spec_change",
           "items": {
             "properties": {
               "commit": {
-                "description": "The whole id of the commit you read the file at; without it, the newest of the default branch",
                 "type": "string",
               },
               "lineFrom": {
-                "description": "The first line that decides the rule, counted from 1",
                 "minimum": 1,
                 "type": "integer",
               },
               "lineTo": {
-                "description": "The last one (at most 20 lines in all); without it, only the first",
                 "minimum": 1,
                 "type": "integer",
               },
               "part": {
-                "description": "What these lines show when a rule has several pieces: the limit, the exception",
                 "maxLength": 80,
                 "type": "string",
               },
               "path": {
-                "description": "The file from the root of the repository, such as src/billing/refund.ts",
                 "maxLength": 1024,
                 "type": "string",
               },
               "quote": {
-                "description": "These lines, copied as they are (spaces do not count); of a file read with read_code_file_as_rules, the line as it gave it",
                 "maxLength": 8000,
                 "type": "string",
               },
               "repository": {
-                "description": "owner/name of the repository; say it when several are connected",
                 "maxLength": 512,
                 "type": "string",
               },
               "routine": {
-                "description": "The function, method, paragraph or procedure the lines are in",
                 "maxLength": 200,
                 "type": "string",
               },
               "rule": {
-                "description": "The rule it is for, by the id its line has once your text is accepted: REQ-BIL-014. In another document than a feature: a criterion, a requirement or the words of a heading",
                 "maxLength": 200,
                 "type": "string",
               },
@@ -22963,6 +23203,15 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
             "quick",
           ],
           "type": "string",
+        },
+        "folder": {
+          "description": "Not for feature or note: its folder in the specification, names from the top (["Shop", "Checkout"]); made if new",
+          "items": {
+            "maxLength": 120,
+            "type": "string",
+          },
+          "maxItems": 5,
+          "type": "array",
         },
         "markdown": {
           "description": "The text to start with, as Markdown (at most 20000 characters). Each top-level section becomes one suggestion the person reviews, after the document's starter text; for a spec it goes into its first document (requirements, design for design-first, the bug report for a bugfix). A note gets it as its whole text.",
@@ -22996,23 +23245,20 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "sources": {
-          "description": "What your text rests on: knowledge files, files attached to this chat, copied tickets and their comments, values of configuration tables. One entry for each place and each passage. Each quote is looked for: if one is not there, nothing is written. Never name what you did not read.",
+          "description": "As in suggest_spec_change",
           "items": {
             "properties": {
               "anchor": {
-                "description": "The place it is for, as the document will have it once your text is accepted: a criterion (1.2, AC-PAY-003.1), a requirement (3, REQ-PAY-003), or the words of a heading",
                 "maxLength": 200,
                 "type": "string",
               },
               "cell": {
-                "description": "In place of fileId and quote: a value as read_config_tables answered it",
                 "properties": {
                   "column": {
                     "maxLength": 200,
                     "type": "string",
                   },
                   "row": {
-                    "description": "The row, by its key columns",
                     "items": {
                       "properties": {
                         "column": {
@@ -23055,32 +23301,26 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                 "type": "object",
               },
               "comment": {
-                "description": "With ticket: the number of its comment",
                 "minimum": 1,
                 "type": "integer",
               },
               "fileId": {
-                "description": "The knowledge file's id, or the id of a file attached to this chat",
                 "format": "uuid",
                 "type": "string",
               },
               "point": {
-                "description": "In place of fileId and quote: the assumption it rests on, by its key (OP-12)",
                 "maxLength": 20,
                 "type": "string",
               },
               "quote": {
-                "description": "The whole sentence or table row it rests on, copied word for word from what you read, at most 1000 characters",
                 "maxLength": 4000,
                 "type": "string",
               },
               "section": {
-                "description": "The heading the words are under in the file",
                 "maxLength": 300,
                 "type": "string",
               },
               "ticket": {
-                "description": "In place of fileId: a copied ticket (SHOP-14 or #1234)",
                 "maxLength": 255,
                 "type": "string",
               },
@@ -23102,21 +23342,18 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
           "type": "string",
         },
         "states": {
-          "description": "feature documents only: name every rule you concluded, with the reason; a rule with evidence counts as read without being named. Only a person confirms a rule.",
+          "description": "As in suggest_spec_change",
           "items": {
             "properties": {
               "reason": {
-                "description": "concluded only: from what, in one sentence",
                 "maxLength": 300,
                 "type": "string",
               },
               "rule": {
-                "description": "The rule, by the id its line begins with, as in evidence",
                 "maxLength": 200,
                 "type": "string",
               },
               "state": {
-                "description": "read: lines of code say it, and evidence in this call names them. concluded: you followed it from several places or from names",
                 "enum": [
                   "read",
                   "concluded",
@@ -23225,6 +23462,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "work_item_changes",
                         "feedback",
                         "contract",
+                        "structure",
                       ],
                       "type": "string",
                     },
@@ -23269,6 +23507,175 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
       "type": "object",
     },
     "title": "Propose a new document",
+  },
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": false,
+      "title": "Propose the structure of the specification",
+    },
+    "description": "Propose how the project's specification is divided, as one card: folders in folders, the specs and documents in each, and new specs to write. For a new specification, to put one in order, to divide a large spec, or to move specs. Nothing is deleted.",
+    "execution": {
+      "taskSupport": "forbidden",
+    },
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "folders": {
+          "description": "In order, at most 50 new specs in all. What you do not name stays where it is",
+          "items": {
+            "properties": {
+              "description": {
+                "description": "What belongs in it",
+                "maxLength": 1000,
+                "type": "string",
+              },
+              "parts": {
+                "description": "Specs (slug) and product, steering and system design documents (id) that go into it, in order",
+                "items": {
+                  "maxLength": 100,
+                  "type": "string",
+                },
+                "maxItems": 500,
+                "type": "array",
+              },
+              "path": {
+                "description": "Names from the top: ["Shop", "Checkout"]. One that is there is used",
+                "items": {
+                  "maxLength": 120,
+                  "type": "string",
+                },
+                "maxItems": 5,
+                "type": "array",
+              },
+              "specs": {
+                "description": "New specs, to be written afterwards",
+                "items": {
+                  "properties": {
+                    "about": {
+                      "description": "What it covers and does not: its introduction",
+                      "maxLength": 1000,
+                      "type": "string",
+                    },
+                    "flow": {
+                      "enum": [
+                        "requirements-first",
+                        "design-first",
+                        "bugfix",
+                        "quick",
+                      ],
+                      "type": "string",
+                    },
+                    "title": {
+                      "maxLength": 200,
+                      "type": "string",
+                    },
+                    "type": {
+                      "enum": [
+                        "feature",
+                        "bugfix",
+                      ],
+                      "type": "string",
+                    },
+                  },
+                  "required": [
+                    "title",
+                  ],
+                  "type": "object",
+                },
+                "maxItems": 50,
+                "type": "array",
+              },
+            },
+            "required": [
+              "path",
+            ],
+            "type": "object",
+          },
+          "maxItems": 100,
+          "type": "array",
+        },
+        "requestId": {
+          "type": "string",
+        },
+        "summary": {
+          "type": "string",
+        },
+      },
+      "required": [
+        "folders",
+        "summary",
+      ],
+      "type": "object",
+    },
+    "name": "propose_structure",
+    "outputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "proposal": {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "maxLength": 3,
+                  "type": "string",
+                },
+                "kind": {
+                  "enum": [
+                    "suggestion",
+                    "work_items",
+                    "document",
+                    "rename",
+                    "move",
+                    "delete",
+                    "test_cases",
+                    "work_item_changes",
+                    "feedback",
+                    "contract",
+                    "structure",
+                  ],
+                  "type": "string",
+                },
+              },
+              "required": [
+                "id",
+                "kind",
+              ],
+              "type": "object",
+            },
+          },
+          "required": [
+            "proposal",
+          ],
+          "type": "object",
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "code": {
+              "type": "string",
+            },
+            "details": {
+              "type": "object",
+            },
+            "message": {
+              "type": "string",
+            },
+          },
+          "required": [
+            "code",
+            "message",
+          ],
+          "type": "object",
+        },
+      ],
+      "type": "object",
+    },
+    "title": "Propose the structure of the specification",
   },
   {
     "annotations": {
@@ -23434,6 +23841,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "work_item_changes",
                     "feedback",
                     "contract",
+                    "structure",
                   ],
                   "type": "string",
                 },
@@ -23544,6 +23952,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "work_item_changes",
                     "feedback",
                     "contract",
+                    "structure",
                   ],
                   "type": "string",
                 },
@@ -23680,6 +24089,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "work_item_changes",
                     "feedback",
                     "contract",
+                    "structure",
                   ],
                   "type": "string",
                 },
@@ -23787,6 +24197,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "work_item_changes",
                     "feedback",
                     "contract",
+                    "structure",
                   ],
                   "type": "string",
                 },
@@ -23926,6 +24337,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "work_item_changes",
                     "feedback",
                     "contract",
+                    "structure",
                   ],
                   "type": "string",
                 },
@@ -24266,6 +24678,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                         "work_item_changes",
                         "feedback",
                         "contract",
+                        "structure",
                       ],
                       "type": "string",
                     },
@@ -24511,6 +24924,7 @@ exports[`the tools clients see tools/list matches the snapshot 1`] = `
                     "work_item_changes",
                     "feedback",
                     "contract",
+                    "structure",
                   ],
                   "type": "string",
                 },

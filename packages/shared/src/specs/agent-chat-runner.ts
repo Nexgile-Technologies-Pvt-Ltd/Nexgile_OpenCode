@@ -374,6 +374,8 @@ export const SPEC_AGENT_CHAT_WRITE_TOOLS: readonly string[] = [
   'add_comment',
   // AGT-2.2: proposals the person applies in the chat
   'propose_document',
+  // DOC-7: how the specification is divided, which the person creates with one press
+  'propose_structure',
   'propose_work_items',
   'propose_rename',
   'propose_move',

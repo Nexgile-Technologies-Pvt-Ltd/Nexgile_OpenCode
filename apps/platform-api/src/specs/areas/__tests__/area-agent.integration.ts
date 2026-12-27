@@ -158,6 +158,7 @@ const across: Record<string, Record<string, unknown>> = {
   list_work_items: { project: KEY, assignee: 'anyone' },
   list_done_work_items: { project: KEY, from: '2020-01-01' },
   list_spec_documents: { project: KEY },
+  read_spec_index: { project: KEY, headings: true },
   search_specs: { query: SECRET },
   search_knowledge: { project: KEY, query: SECRET },
   list_test_cases: { project: KEY },
@@ -221,7 +222,7 @@ describe('the tools with the token of somebody who has a part', () => {
     }
     expect(told).toEqual({})
     // the same calls do tell somebody with a role on the project of it
-    expect(loud).toEqual(['list_work_items', 'list_spec_documents', 'search_specs', 'search_knowledge', 'list_test_cases'])
+    expect(loud).toEqual(['list_work_items', 'list_spec_documents', 'read_spec_index', 'search_specs', 'search_knowledge', 'list_test_cases'])
   })
 
   test('any other tool does not know the project', async () => {
@@ -327,6 +328,7 @@ describe("the agent of somebody's part", () => {
           ['read_spec_document', { spec: s.pricing.slug, project: KEY, kind: 'requirements' }],
           ['read_spec_document', { document: s.pricing.docs.requirements }],
           ['list_spec_documents', { project: KEY }],
+          ['read_spec_index', { project: KEY, headings: true }],
           ['get_work_item', { item: s.pricing.itemKey }],
           ['list_test_cases', { project: KEY, query: 'Seasonal' }],
           ['list_live_features', { project: KEY }],

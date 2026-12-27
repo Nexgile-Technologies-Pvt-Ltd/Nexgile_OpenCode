@@ -20,10 +20,12 @@ import {
   chipOf,
   clampWidth,
   closeAgentDrawer,
+  DRAWER_FROM_START_MIN_PX,
   DRAWER_WIDTH,
   framePageOf,
   isAgentShortcut,
   openAgentDrawer,
+  openForPage,
   questionContext,
   readKept,
   removeAgentChip,
@@ -170,6 +172,35 @@ describe('open, close and the focus', () => {
     }
     openAgentDrawer()
     expect(agentDrawerSnapshot().open).toBe(true)
+  })
+})
+
+describe('open from the start beside the specification (DOC-7)', () => {
+  const open = () => agentDrawerSnapshot().open
+  const WIDE = DRAWER_FROM_START_MIN_PX
+
+  test('for somebody who never chose, on a screen with the room; it goes with those pages, and nothing is kept of it', () => {
+    openForPage(true, WIDE - 1)
+    expect(open()).toBe(false)
+    openForPage(true, WIDE)
+    expect(open()).toBe(true)
+    // on to another page of the specification, then to the work items
+    openForPage(true, WIDE)
+    expect(open()).toBe(true)
+    openForPage(false, WIDE)
+    expect(open()).toBe(false)
+    expect(stored).toEqual({})
+  })
+
+  test('closed by the person, it stays closed; opened by them, it stays open on every page', () => {
+    openForPage(true, WIDE)
+    closeAgentDrawer()
+    openForPage(false, WIDE)
+    openForPage(true, WIDE)
+    expect(open()).toBe(false)
+    openAgentDrawer()
+    openForPage(false, WIDE)
+    expect(open()).toBe(true)
   })
 })
 

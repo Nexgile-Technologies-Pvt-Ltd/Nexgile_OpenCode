@@ -75,6 +75,8 @@
  * client, not listed while `specs.rule_files` is off.
  * DBR-10 added `read_program`, `record_screen`, `record_try` and `note_program` (program.ts), for the token of a session
  * that goes through a program whose source is lost and for nobody else.
+ * DOC-7 added the read tool `read_spec_index` (the folders of the specification and what is in them, numbered), for every client, and
+ * the turn's `propose_structure` (chat-only); neither is listed while `specs.folders` is off.
  * DBR-7 added the turn's `propose_test_links` (chat-only), not listed while `specs.test_case_rules` is off.
  */
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
@@ -145,6 +147,7 @@ import { listKnowledgeFoldersTool } from './list-knowledge-folders.ts'
 import { listWorkItemsTool } from './list-work-items.ts'
 import { DONE_WORK_ITEMS_OFF, doneWorkItemsOn, listDoneWorkItemsTool } from './list-done-work-items.ts'
 import { proposeTermsTool } from './propose-terms.ts'
+import { proposeStructureTool, STRUCTURE_OFF } from './propose-structure.ts'
 import { proposeOpenPointTool } from './propose-open-point.ts'
 import { proposeWireframeTool, WIREFRAMES_OFF } from './propose-wireframe.ts'
 import { CONTRACTS_OFF, proposeContractTool } from './propose-contract.ts'
@@ -157,6 +160,7 @@ import { readCodeFileAsRulesTool, RULE_FILES_OFF, ruleFilesOn } from './read-cod
 import { readKnowledgeFileTool } from './read-knowledge-file.ts'
 import { readSharedChatsTool } from './read-shared-chats.ts'
 import { readSkillTool } from './read-skill.ts'
+import { FOLDERS_OFF, folderToolsOn, isFolderTool, readSpecIndexTool } from './read-spec-index.ts'
 import { readSpecDocumentTool } from './read-spec-document.ts'
 import { readWireframeTool } from './read-wireframe.ts'
 import { recordTestResultTool } from './record-test-result.ts'
@@ -194,6 +198,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   listDoneWorkItemsTool,
   getWorkItemTool,
   listSpecDocumentsTool,
+  readSpecIndexTool,
   readSpecDocumentTool,
   searchSpecsTool,
   searchKnowledgeTool,
@@ -251,6 +256,7 @@ export const SPECS_MCP_TOOL_MODULES: readonly SpecsMcpToolModule[] = [
   suggestSpecChangeTool,
   commentOnDocumentTool,
   proposeDocumentTool,
+  proposeStructureTool,
   proposeWorkItemsTool,
   proposeRenameTool,
   proposeMoveTool,
@@ -378,6 +384,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const demandsOff = (name: string) => isDemandTool(name) && !demandToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // SCP-12: the topics to check only while their kill switch is on
   const topicsOff = (name: string) => isTopicTool(name) && !topicToolsOn(deps, ctx, ctx.agentTurn?.orgId)
+  // DOC-7: the folders of the specification only while their kill switch is on
+  const foldersOff = (name: string) => isFolderTool(name) && !folderToolsOn(deps, ctx, ctx.agentTurn?.orgId)
   // IMP-1: what a spec touches only while its kill switch is on
   const impactOff = (name: string) => name === 'get_spec_impact' && !impactToolOn(deps, ctx, ctx.agentTurn?.orgId)
   // REG-1: the project's open points only while their kill switch is on
@@ -408,7 +416,7 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
   const outsidePart = (name: string) => ctx.agentTurn?.areas === true && !AREA_TOOLS.has(name)
   // CIX-8: processes and decision tables in words only while their kill switch is on
   const ruleFilesOff = (name: string) => name === 'read_code_file_as_rules' && !ruleFilesOn(deps, ctx, ctx.agentTurn?.orgId)
-  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !testLinksOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
+  const listed = (name: string) => listedWhenOn(name) && !outsidePart(name) && !programmesOff(name) && !questionsOff(name) && !workflowsOff(name) && !testCasesOff(name) && !itemChangesOff(name) && !wireframesOff(name) && !contractsOff(name) && !webOff(name) && !doneOff(name) && !feedbackOff(name) && !findingsOff(name) && !termsOff(name) && !testLinksOff(name) && !qualityOff(name) && !variantsOff(name) && !measurementsOff(name) && !templatesOff(name) && !demandsOff(name) && !topicsOff(name) && !questionSetsOff(name) && !goalsOff(name) && !impactOff(name) && !foldersOff(name) && !pointsOff(name) && !changeRequestsOff(name) && !outlineOff(name) && !trackerItemsOff(name) && !ticketOff(name) && !framesOff(name) && !configTablesOff(name) && !systemsOff(name) && !parityOff(name) && !runsOff(name) && !cutoverOff(name) && !isClosingOff(name) && !platformUpgradesOff(name) && !mergeOff(name) && !openOff(name) && !searchAllOff(name) && !ruleFilesOff(name) && !codeReleasesOff(name)
   for (const m of modules) if (listed(m.name)) m.register(server, deps, ctx)
   // GRN-1.1, TST-2, WI-2, UX-1, DSI-1, FB-3, IMP-10: a workflow tool, propose_test_cases, propose_work_item_changes,
   // propose_wireframe, propose_contract, a feedback write or report_security_finding the caller would have, while its switch is off, says so (`feature_disabled`)
@@ -455,6 +463,8 @@ export function registerSpecsMcpTools(server: McpServer, deps: McpToolDeps, ctx:
                                 ? GOALS_OFF
                               : impactOff(name)
                                 ? IMPACT_OFF
+                              : foldersOff(name)
+                                ? (name === 'propose_structure' ? STRUCTURE_OFF : FOLDERS_OFF)
                               : pointsOff(name)
                                 ? OPEN_POINTS_OFF
                               : changeRequestsOff(name)
