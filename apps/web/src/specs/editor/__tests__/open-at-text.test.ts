@@ -27,17 +27,19 @@ function page(above: number, { between = 160, steps = false, line = true, width 
 describe('how far to scroll', () => {
   const at = { top: HEADER, bottom: WINDOW }
   test('not at all while the first line is in the window', () => {
-    expect(scrollToText({ ...at, tabs: 400, line: 700 })).toBe(0)
+    expect(scrollToText({ ...at, tabs: 400, line: { top: 700, height: 30 } })).toBe(0)
     expect(scrollToText({ ...at, tabs: 400, line: null })).toBe(0)
   })
   test('the steps come to the top when it is below, or when the text that is loading would be', () => {
-    expect(scrollToText({ ...at, tabs: 1103, line: 1587 })).toBe(1103 - HEADER - 8)
+    expect(scrollToText({ ...at, tabs: 1103, line: { top: 1587, height: 30 } })).toBe(1103 - HEADER - 8)
     expect(scrollToText({ ...at, tabs: 800, line: null })).toBe(800 - HEADER - 8)
-    // one line has to be seen whole
-    expect(scrollToText({ ...at, tabs: 700, line: WINDOW - 10 })).not.toBe(0)
+    // one line has to be seen whole, and a title of two lines; of a picture the beginning is enough
+    expect(scrollToText({ ...at, tabs: 700, line: { top: WINDOW - 10, height: 30 } })).not.toBe(0)
+    expect(scrollToText({ ...at, tabs: 700, line: { top: WINDOW - 40, height: 72 } })).not.toBe(0)
+    expect(scrollToText({ ...at, tabs: 700, line: { top: WINDOW - 100, height: 900 } })).toBe(0)
   })
   test('and when another document was opened from far down', () => {
-    expect(scrollToText({ ...at, tabs: -3000, line: -2800 })).toBeLessThan(0)
+    expect(scrollToText({ ...at, tabs: -3000, line: { top: -2800, height: 30 } })).toBeLessThan(0)
   })
 })
 

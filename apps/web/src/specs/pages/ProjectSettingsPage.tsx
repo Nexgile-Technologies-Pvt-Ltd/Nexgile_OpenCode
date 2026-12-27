@@ -43,8 +43,9 @@
  * - Publishing (everyone who can see the project; editing with `project.manage`; while `specs.publishing` is on): SRC-17's
  *   `publishing/PublishingSettings.tsx`.
  *
- * `/settings` alone opens the first tab the person may see. A tab they may not see is WEB-01's not-found page, as for
- * anything else hidden. A refusal (403) reads the project again, so the tabs follow the person's current rights.
+ * The tabs are listed in groups (`settings-groups.ts`). `/settings` alone opens the first tab the person may see. A tab
+ * they may not see is WEB-01's not-found page, as for anything else hidden. A refusal (403) reads the project again, so the
+ * tabs follow the person's current rights.
  */
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -99,6 +100,7 @@ import { checkProject, projectChanges, projectValues, PROJECT_DESCRIPTION_MAX, P
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { ProjectLoading, WithProject, type ProjectControls } from './ProjectHomePage'
 import { VisibilityField } from './NewProjectPage'
+import { groupsOf } from './settings-groups'
 
 /** SPJ-2: an archived project is deleted for good this many days after it was archived (SPC-01's `SPECS_RETENTION_DAYS`). */
 export const ARCHIVE_RETENTION_DAYS = 30
@@ -192,6 +194,8 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
     ...(!publishingOn && { publishing: 'specs.publishing' }),
   }
   const tabs = allowed.filter(item => !off[item])
+  const groups = groupsOf(tabs)
+  const id = useId()
   const first = tabs[0] ?? null
 
   // `/settings` alone: the first tab the person may see, without a history entry
@@ -203,11 +207,11 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
     const list = navList.current
     const current = list?.querySelector('[aria-current="page"]')
     if (!list || !current) return
+    // the list can go on below the window until the page is scrolled: the open tab comes to the middle when it is not in sight
     const viewport = list.getBoundingClientRect()
     const link = current.getBoundingClientRect()
-    const left = Math.min(0, link.left - viewport.left) + Math.max(0, link.right - viewport.right)
-    const top = Math.min(0, link.top - viewport.top) + Math.max(0, link.bottom - viewport.bottom)
-    list.scrollBy({ left, top })
+    const bottom = Math.min(viewport.bottom, window.innerHeight)
+    if (link.top < viewport.top || link.bottom > bottom) list.scrollBy({ top: (link.top + link.bottom - viewport.top - bottom) / 2 })
   }, [tab, testsOn, urgentOn, requestsOn, ticketsOn, programmesOn, figmaOn, publishingOn, areasOn, variantsOn])
 
   if (tab === null) return first ? <ProjectLoading orgSlug={org.slug} /> : <NotFoundPage />
@@ -233,29 +237,38 @@ function ProjectSettings({ org, project, tab, client, controls }: { org: Current
               }}
               data-settings-section=""
             >
-              {tabs.map(item => <option key={item} value={item}>{t(SETTINGS_TAB_KEYS[item])}</option>)}
+              {groups.map(group => (
+                <optgroup key={group.id} label={t(group.titleKey)}>
+                  {group.tabs.map(item => <option key={item} value={item}>{t(SETTINGS_TAB_KEYS[item])}</option>)}
+                </optgroup>
+              ))}
             </select>
           </label>
           <div ref={navList} data-specs-segments="spacious" className="hidden min-h-0 overflow-x-hidden overflow-y-auto [scrollbar-width:thin] md:block md:rounded-t-none">
-            <ul className="flex w-max min-w-full gap-0.5 md:w-full md:flex-col">
-              {tabs.map(item => {
-                const Icon = SETTINGS_TAB_ICONS[item]
-                const active = item === tab
-                return (
-                  <li key={item}>
-                    <ShellLink
-                      href={projectSettingsPath(org.slug, project.key, item)}
-                      aria-current={active ? 'page' : undefined}
-                      data-settings-tab={item}
-                      className={`flex min-h-9 items-center gap-2.5 border-s-2 px-2.5 py-1.5 text-label-sm whitespace-nowrap no-underline focus-visible:ring-inset md:whitespace-normal ${active ? 'border-accent bg-accent-tint font-semibold text-accent' : 'border-transparent font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
-                    >
-                      <Icon aria-hidden="true" className="size-4 shrink-0" />
-                      <span className="min-w-0 wrap-anywhere">{t(SETTINGS_TAB_KEYS[item])}</span>
-                    </ShellLink>
-                  </li>
-                )
-              })}
-            </ul>
+            {groups.map(group => (
+              <div key={group.id} className="not-first:mt-3" data-settings-group={group.id}>
+                <p id={`${id}-${group.id}`} className="px-3 pt-1 pb-1.5 text-label-sm text-foreground/70">{t(group.titleKey)}</p>
+                <ul aria-labelledby={`${id}-${group.id}`} className="flex w-full flex-col gap-0.5">
+                  {group.tabs.map(item => {
+                    const Icon = SETTINGS_TAB_ICONS[item]
+                    const active = item === tab
+                    return (
+                      <li key={item}>
+                        <ShellLink
+                          href={projectSettingsPath(org.slug, project.key, item)}
+                          aria-current={active ? 'page' : undefined}
+                          data-settings-tab={item}
+                          className={`flex min-h-9 items-center gap-2.5 border-s-2 px-2.5 py-1.5 text-label-sm whitespace-nowrap no-underline focus-visible:ring-inset md:whitespace-normal ${active ? 'border-accent bg-accent-tint font-semibold text-accent' : 'border-transparent font-medium text-muted-foreground hover:bg-fill-hover hover:text-foreground'}`}
+                        >
+                          <Icon aria-hidden="true" className="size-4 shrink-0" />
+                          <span className="min-w-0 wrap-anywhere">{t(SETTINGS_TAB_KEYS[item])}</span>
+                        </ShellLink>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ))}
           </div>
         </nav>
         <div className={`${SPECS_PANEL} @container min-w-0 flex-1 p-4 sm:p-6`}>

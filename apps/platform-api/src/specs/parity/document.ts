@@ -2,8 +2,8 @@
  * A parity plan as a Word file or a PDF (RPL-1): what stands in it, as a shared document's own nodes, so that nothing
  * a feature, a rule or a reason says can be read as Markdown. The file itself is made as any other (`specs/doc-files`).
  *
- * The numbers come first, then the features that are still open, then each feature of the old system with what stands for
- * it, its decision and its rules, and last what is on the new system only. The words of the old system's rules are left
+ * The numbers come first, then what is still open (features, and decided features with rules nobody decided), then each
+ * feature of the old system with what stands for it, its decision and its rules, and last what is on the new system only. The words of the old system's rules are left
  * out as in the list and in the CSV: the items come from `itemsJson`, which leaves them out.
  */
 import type { JSONContent } from '@tiptap/core'
@@ -82,7 +82,13 @@ export function parityDocument(plan: ParityPlan, items: readonly ParityItem[], w
   const features = items.filter((i) => i.level === 'feature')
   const old = features.filter((i) => i.old !== null)
   const added = features.filter((i) => i.old === null)
-  const open = old.filter((i) => i.state === 'open')
+  const open = old.flatMap((i): string[] => {
+    const name = i.old!.name
+    if (i.state === 'open') return [i.waiting ? t('specs.parity.file.open.waiting', { name }) : name]
+    // a feature can be decided while rules of it are not
+    const count = (rulesOf.get(i.id) ?? []).filter((r) => r.old !== null && r.state === 'open').length
+    return count > 0 ? [t('specs.parity.file.open.rules', { name, count, formatted: number(count) })] : []
+  })
   const side = (s: ParityPlan['old'] | ParityPlan['new']) => (s.folder ? t('specs.parity.head.sideFolder', { project: s.projectName, folder: s.folder.title }) : s.projectName)
   const partners = (i: ParityItem) => [...new Set(i.new.filter((n) => n.gone === null).map((n) => n.name))]
   /** A rule of the new system in a rule's row, below the name of its feature where that is another one than its row's feature. */
@@ -105,7 +111,7 @@ export function parityDocument(plan: ParityPlan, items: readonly ParityItem[], w
       ? paragraph(text(t('specs.parity.file.open.none')))
       : {
           type: N.bulletList,
-          content: open.map((i) => ({ type: N.listItem, content: [paragraph(text(i.waiting ? t('specs.parity.file.open.waiting', { name: i.old!.name }) : i.old!.name))] })),
+          content: open.map((what) => ({ type: N.listItem, content: [paragraph(text(what))] })),
         },
     heading(1, t('specs.parity.file.features')),
   ]

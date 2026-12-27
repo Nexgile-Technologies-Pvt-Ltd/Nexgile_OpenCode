@@ -126,6 +126,18 @@ describe('the inventory of a repository', () => {
     expect(own(object('Order__c'))).toEqual([])
   })
 
+  test("what the vendor's notes say of its program reaches an enhancement in it and a copy of it, too", () => {
+    const hook = (body: string) => inventory({ 'src/zhook.enho.xml': abapGit('ENHO', `<TOOL>HOOK_IMPL</TOOL><ORIGINAL_OBJECT><PGMID>R3TR</PGMID>${body}</ORIGINAL_OBJECT>`) }).objects[0]!
+    const include = hook('<ORG_OBJ_TYPE>PROG</ORG_OBJ_TYPE><ORG_OBJ_NAME>MV45AF0B</ORG_OBJ_NAME><ORG_MAIN_TYPE>PROG</ORG_MAIN_TYPE><ORG_MAIN_NAME>SAPMV45A</ORG_MAIN_NAME><PROGRAMNAME>SAPMV45A</PROGRAMNAME>')
+    expect({ of: include.of, uses: include.uses }).toEqual({ of: 'SAPMV45A', uses: ['sapmv45a', 'mv45af0b'] })
+    // a class is a program with a name of SAP's making
+    const inClass = hook('<ORG_OBJ_TYPE>CLAS</ORG_OBJ_TYPE><ORG_OBJ_NAME>CL_SALV_TABLE</ORG_OBJ_NAME><PROGRAMNAME>CL_SALV_TABLE=================CP</PROGRAMNAME>')
+    expect({ of: inClass.of, uses: inClass.uses }).toEqual({ of: 'CL_SALV_TABLE', uses: ['cl_salv_table'] })
+    const copies = inventory({ 'src/zsapmv45a.prog.abap': 'PROGRAM zsapmv45a.\n', 'src/zorder_print.prog.abap': '*& Copy of standard program RVADOR01\nREPORT zorder_print.\n' })
+    expect(copies.objects.map(o => o.uses)).toEqual([['rvador01'], ['sapmv45a']])
+    expect(byName(inventory({ 'src/zx_salesorder.ddls.asddls': 'extend view I_SalesOrder with ZX_SalesOrder {\n  vbak.zzdepot\n}\n' }).objects).get('DDLS ZX_SALESORDER')!.uses).toContain('i_salesorder')
+  })
+
   test('no secret and no comment becomes a name', () => {
     const key = ['sk', 'live', 'Abcdef0123456789Abcdef01'].join('_')
     const { objects } = inventory({ 'classes/A.cls': `public class A {\n  // ConnectApi.Secret.inComment\n  static final String API_KEY = '${key}';\n  void a() { ConnectApi.ChatterFeeds.postFeedElement(null, 'me'); }\n}\n` })

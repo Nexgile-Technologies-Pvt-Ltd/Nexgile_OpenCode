@@ -336,7 +336,11 @@ Drive, Notion, Confluence and what a relay reads, and only where Nexgile has tur
 are described below ([SharePoint](#choose-what-is-copied-from-sharepoint), [Google Drive](#choose-what-is-copied-from-google-drive),
 [Notion](#choose-what-is-copied-from-notion)). Of a relay you choose one of its sources, as a whole.
 
-1. **Connect a place** opens the choice. Choose the connection, then the **space**: type a part of its name or its key, or
+While nothing is copied there yet, the page asks **Where are your documents?** Choose the place: Confluence, SharePoint, Google Drive,
+Notion or your own network, and in a project also [another system](other-systems.md) that the agent asks. When it is connected, **Choose what
+is read** opens the choice below for it. When it is not, the page leads to the form of its connection and to the guide for your IT.
+
+1. **Connect a place**, or **Choose what is read** the first time, opens the choice. Choose the connection, then the **space**: type a part of its name or its key, or
    paste its address. The list has every space the connection's account can read. An archived space and a person's own
    space cannot be chosen, and the line under the field says why.
 2. Choose what is copied from it:

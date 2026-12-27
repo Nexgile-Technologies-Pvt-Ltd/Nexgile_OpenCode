@@ -8,7 +8,8 @@
  * notifications and emails about a source lead to `#sources`, which moves the focus here once the sources are read.
  *
  * People who may choose what a connection copies (`canConnect`, SRC-4.2) see the section also when there is no source yet:
- * **Connect a place** opens `ChoosePlaceDialog`, and a source that was only counted is a row of its own until it starts.
+ * `WhereDocuments` asks where the documents are. **Connect a place** opens `ChoosePlaceDialog`, and a source that was only
+ * counted is a row of its own until it starts.
  *
  * SRC-6: the same people say in `ReadersDialog` who can read the files of a source.
  * SRC-8: and in `SharingDialog` for whom a source of the organisation is. What the answer says of sources that others share
@@ -39,6 +40,7 @@ import { deleteAfterKey } from './removal-model'
 import { RemoveSourceDialog } from './RemoveSourceDialog'
 import { ScriptSources } from './ScriptSources'
 import { SharingDialog } from './SharingDialog'
+import { WhereDocuments } from './WhereDocuments'
 import { changesSoon, connectedSources, everyWords, filesDiffer, isPreview, newsOf, NOT_COPIED_PAGE, openRun, phaseOf, phaseWords, SOURCES_ANCHOR, SOURCES_REFRESH_MS, SOURCES_WORKING_MS, sourceProblem, type ConnectedSource } from './sources-model'
 import { LEVELS } from './trust-model'
 
@@ -73,7 +75,7 @@ interface RowState {
   notCopied?: NotCopiedState | null
 }
 
-type OpenDialog = { kind: 'choose'; review?: string; change?: ConnectedSource } | { kind: 'remove' | 'readers' | 'sharing'; source: ConnectedSource }
+type OpenDialog = { kind: 'choose'; review?: string; change?: ConnectedSource; connection?: string } | { kind: 'remove' | 'readers' | 'sharing'; source: ConnectedSource }
 
 export function KnowledgeSources({ scope, canManage, canDecide, canConnect = false, canApprove = false, orgSlug = '', client, only, onFilesChanged, onRead, round = 0 }: KnowledgeSourcesProps) {
   const { t, i18n } = useTranslation()
@@ -93,6 +95,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
   const [dialog, setDialog] = useState<OpenDialog | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const list = useRef<HTMLUListElement>(null)
+  const connect = useRef<HTMLButtonElement>(null)
   const seen = useRef<ConnectedSource[]>([])
   const cameHere = useRef(typeof window !== 'undefined' && window.location.hash === `#${SOURCES_ANCHOR}`)
   const filter = useRef(only)
@@ -148,6 +151,8 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
   usePeriodicRefresh(() => void refresh(), working ? SOURCES_WORKING_MS : SOURCES_REFRESH_MS)
 
   const ready = sources !== null && sources.length > 0
+  /** Nothing is copied yet, and this person can change that. */
+  const asks = canConnect && sources !== null && !ready
   useEffect(() => {
     if (!ready || !cameHere.current) return
     cameHere.current = false
@@ -169,6 +174,11 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
     }
     focusNext.current = null
   }, [sources, focusName])
+
+  // The button the dialog was opened from is gone once a source was counted, and stands in the heading then, or the other way round
+  useEffect(() => {
+    if (dialog === null && focusNext.current === null && isFocusLost()) connect.current?.focus()
+  }, [dialog])
 
   const params = (source: KnowledgeSource) => ({ orgId, sourceId: source.id })
 
@@ -335,13 +345,13 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
           <FolderSync aria-hidden="true" className={projectId === null ? 'size-10 shrink-0 rounded-lg bg-accent-tint p-2.5 text-accent' : 'size-5 shrink-0 text-accent'} />
           <div className="flex min-w-0 flex-1 basis-40 flex-col gap-1">
             <h2 id={SOURCES_ANCHOR} ref={heading} tabIndex={-1} className="scroll-mt-4 rounded text-label-lg font-semibold outline-none focus-visible:ring-2 focus-visible:ring-accent">
-              {t('specs.knowledge.sources.title')}
+              {t(asks ? 'specs.knowledge.where.title' : 'specs.knowledge.sources.title')}
             </h2>
-            {(ready || canConnect) && <p className="text-label-sm text-foreground/70">{t(ready ? 'specs.knowledge.sources.intro' : 'specs.knowledge.sources.introNone')}</p>}
+            {(ready || asks) && <p className="text-label-sm text-foreground/70">{t(ready ? 'specs.knowledge.sources.intro' : 'specs.knowledge.where.intro')}</p>}
           </div>
         </div>
-        {canConnect && (
-          <SecondaryButton className="min-h-9 gap-2 max-sm:w-full" onClick={() => setDialog({ kind: 'choose' })} data-knowledge-connect="">
+        {canConnect && ready && (
+          <SecondaryButton ref={connect} className="min-h-9 gap-2 max-sm:w-full" onClick={() => setDialog({ kind: 'choose' })} data-knowledge-connect="">
             <Plus aria-hidden="true" className="size-4 shrink-0" />
             {t('specs.knowledge.choose.title')}
           </SecondaryButton>
@@ -350,6 +360,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
       <p role="status" className="sr-only" data-knowledge-sources-announcement="">
         {announcement}
       </p>
+      {asks && <WhereDocuments orgId={orgId} orgSlug={orgSlug} isInProject={projectId !== null} client={client} chooseRef={connect} onChoose={(connection) => setDialog({ kind: 'choose', connection })} />}
       {ready && (
         <ul ref={list} className={SPECS_LIST}>
           {sources.map((source) => {
@@ -406,6 +417,7 @@ export function KnowledgeSources({ scope, canManage, canDecide, canConnect = fal
           client={client}
           {...(dialog.review ? { review: dialog.review } : {})}
           {...(dialog.change ? { change: dialog.change } : {})}
+          {...(dialog.connection ? { connection: dialog.connection } : {})}
           deleteAfter={(sources ?? []).find((s) => s.id === (dialog.review ?? dialog.change?.id))?.deleteAfterDays ?? null}
           onChanged={() => void refresh()}
           onStarted={(source, first) => {

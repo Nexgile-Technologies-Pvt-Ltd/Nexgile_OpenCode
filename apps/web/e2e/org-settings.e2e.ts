@@ -55,16 +55,14 @@ async function dropOrg(org: { id: string }, owner = 'owner@acme.test'): Promise<
 }
 
 const t = (id: string) => en(`web.settings.${id}.title`)
-/** SAG-02's Knowledge and SAG-04's Automations come last (order 200 and 210); every member sees both. SRC-2's Connections (205, `knowledge.connect`) and SRC-7's Files nobody can read (206) are between them for owners and admins. */
-const SPECS_PAGES = () => [en('specs.knowledge.org.title'), en('specs.automations.org.title')]
-/** Editors and viewers: the read-only pages, Usage (its plan block), Activity (WEB-18), Knowledge and Automations. */
-const PAGES = () => [...['general', 'members', 'workspaces', 'git', 'ai', 'usage', 'activity'].map(t), ...SPECS_PAGES()]
+/** In the order of the navigation's groups (`SETTINGS_GROUPS`). Editors and viewers: the read-only pages, Automations (SAG-04), Knowledge (SAG-02), Usage (its plan block) and Activity (WEB-18). */
+const PAGES = () => [...['general', 'members', 'workspaces', 'git', 'ai'].map(t), en('specs.automations.org.title'), en('specs.knowledge.org.title'), t('usage'), t('activity')]
 /**
  * Owners also see Setup (docs/cloud/setup.md), Data (OPS-07, `org.export`), Guests (SGN-2.2), Secrets (`secret.org.manage`), Network access (WEB-16),
  * Single sign-on (PLT-18, owners only), API tokens, Billing and Audit log (WEB-18); admins all but Billing and Single sign-on. Every
  * member sees AI (WEB-17), read only below admin, and SAG-02's Knowledge and SAG-04's Automations.
  */
-const MANAGER_PAGES = () => [en('web.setup.title'), t('general'), en('web.privacy.org.title'), ...['members', 'guests', 'workspaces', 'git', 'secrets', 'ai', 'network'].map(t), en('web.sso.title'), ...['apiTokens', 'usage', 'billing', 'audit', 'activity'].map(t), en('specs.knowledge.org.title'), t('connections'), t('unreadFiles'), en('specs.automations.org.title')]
+const MANAGER_PAGES = () => [en('web.setup.title'), t('general'), en('web.privacy.org.title'), t('members'), t('guests'), en('web.sso.title'), t('workspaces'), t('git'), t('ai'), en('specs.automations.org.title'), en('specs.knowledge.org.title'), t('connections'), t('unreadFiles'), ...['secrets', 'network', 'apiTokens', 'audit', 'usage', 'billing', 'activity'].map(t)]
 const ADMIN_PAGES = () => MANAGER_PAGES().filter(name => name !== t('billing') && name !== en('web.sso.title'))
 
 test('pages per role: the owner sees every page, an admin all but Billing, an editor and a viewer the read-only ones with Usage and Activity; the switcher opens Settings', async ({ page, org, addMember, signInAs }) => {
@@ -116,8 +114,8 @@ test('desktop settings scroll independently and keep the sidebar position across
   await expect(sidebar).toHaveJSProperty('scrollTop', sidebarTop)
   await expect(page.locator('#main')).toHaveJSProperty('scrollTop', 0)
 
-  await sidebar.locator('[data-settings-nav="automations"]').click()
-  await expect(page.getByRole('heading', { name: en('specs.automations.org.title'), level: 1 })).toBeVisible()
+  await sidebar.locator('[data-settings-nav="activity"]').click()
+  await expect(page.getByRole('heading', { name: t('activity'), level: 1 })).toBeVisible()
   await expect(sidebar).toHaveJSProperty('scrollTop', sidebarTop)
   await expect(content).toHaveJSProperty('scrollTop', 0)
 })
@@ -368,8 +366,8 @@ test('names in other scripts: an 80-character name with right-to-left text and e
     expect(saved).toBe(name)
     expect(name).toHaveLength(80)
     await expect(page.getByLabel(en('web.orgs.create.name'), { exact: true })).toHaveValue(name)
-    // The navigation's line and the switcher show it (shortened with its full text in the title)
-    await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') }).locator('p')).toHaveAttribute('title', name)
+    // The navigation's first line and the switcher show it (shortened with its full text in the title)
+    await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') }).locator('p').first()).toHaveAttribute('title', name)
     await expectNoSeriousViolations(page)
   } finally {
     // Close the page first: its requests after the deletion would answer 404, and leaving it for another page would

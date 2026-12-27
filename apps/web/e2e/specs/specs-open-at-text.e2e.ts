@@ -11,10 +11,7 @@ import { editorSpec } from './support/spec-editor.ts'
 import { clientOf, expect, openShown, openSpec, specsPaths, test } from './support/specs-fixtures.ts'
 
 const firstLine = (page: Page) => page.locator('.ProseMirror > *').first()
-/**
- * Whether the first 24 px of the text, one line, are in the window with nothing over them. The page promises no more: a heading can take two
- * lines and a design begins with a box of several, and how much of that fits depends on the letters of the machine.
- */
+/** Whether the first 24 px of the text, one line, are in the window with nothing over them. */
 const lineShows = (page: Page) => firstLine(page).evaluate((element) => {
   const { left, top } = element.getBoundingClientRect()
   return [2, 23].every((down) => element.contains(document.elementFromPoint(left + 20, top + down)))
@@ -37,7 +34,7 @@ test('a spec and a design open at their first line: under the title on a desktop
     for (const kind of ['requirements', 'tasks']) {
       if (kind === 'tasks') await page.locator('[data-document-tab="tasks"]').click()
       await expect(page.locator(`[data-spec-document="${kind}"]`)).toBeVisible()
-      await expect.poll(() => lineShows(page)).toBe(true)
+      await expect(firstLine(page)).toBeInViewport({ ratio: 1 })
       await expect(steps(page)).toBeInViewport()
       for (const step of ['requirements', 'design', 'tasks']) await expect(page.locator(`[data-document-tab="${step}"]`)).toBeInViewport({ ratio: 1 })
       if (phone) await expect.poll(() => fromTop(page)).toBeLessThan(0)
@@ -50,6 +47,7 @@ test('a spec and a design open at their first line: under the title on a desktop
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(size.width)
 
     await openShown(page, team, `${specsPaths.project(team.orgSlug, spec.project.key)}/design/billing`, firstLine(page))
+    // A design begins with a box of several lines. The first one has to be seen; how many more fit depends on the letters of the machine
     await expect.poll(() => lineShows(page)).toBe(true)
   }
 

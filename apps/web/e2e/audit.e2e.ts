@@ -314,7 +314,7 @@ test('details are text: an img tag in details and in a real user agent shows lit
   await expectNoSeriousViolations(page, { include: 'dialog[data-settings-dialog="audit-details"]' })
   await details.getByRole('button', { name: en('web.settings.audit.close') }).click()
   // The organisation's name shows as text in the settings frame too
-  await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') }).locator('p')).toHaveText(XSS)
+  await expect(page.getByRole('navigation', { name: en('web.settings.navLabel') }).locator('p').first()).toHaveText(XSS)
 })
 
 /**

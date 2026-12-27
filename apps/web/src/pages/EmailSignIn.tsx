@@ -342,7 +342,7 @@ export function EmailSignIn({ returnTo, primary, hint, knownEmail, onStep, clien
   }
 
   return (
-    <form noValidate onSubmit={submitEmail} className="flex flex-col gap-4" data-sign-in-email="">
+    <form noValidate onSubmit={submitEmail} className="auth-email flex flex-col gap-4" data-sign-in-email="">
       {problem && <Notice>{problem}</Notice>}
       <TextField
         ref={emailField}

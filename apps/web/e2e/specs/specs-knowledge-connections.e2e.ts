@@ -293,6 +293,6 @@ test.describe('at 320 px', () => {
     await tabTo(page.locator('[data-knowledge-discard]'))
     await press('Enter')
     await expect(page.locator('[data-knowledge-connected]')).toHaveCount(0)
-    await expect(page.getByRole('heading', { level: 2, name: words('sources.title') })).toBeFocused()
+    await expect(page.getByRole('heading', { level: 2, name: words('where.title') })).toBeFocused()
   })
 })

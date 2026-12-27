@@ -87,22 +87,36 @@ const ABAP_USES: readonly RegExp[] = [
   String.raw`\bauthority-check\s+object\s+'${ID}'`,
   String.raw`\b(?:id|exporting\s+name\s*=)\s+'${ID}'`,
 ].map(source => new RegExp(source, 'gi'))
+/** A statement about many things at once, `TABLES: bseg, mara.`. */
+const ABAP_CHAIN_RE = /\b(?:tables|nodes|interfaces|include)\s*:([^.]*)\./gi
+const ABAP_CHAINED_RE = new RegExp(String.raw`(?:^|,)\s*${ID}`, 'gi')
 /** A type of the language itself, or a word of a statement. */
 const ABAP_WORDS: ReadonlySet<string> = new Set([
-  'string', 'xstring', 'decfloat16', 'decfloat34', 'int8', 'utclong', 'any', 'data', 'object', 'table', 'standard', 'sorted', 'hashed', 'simple', 'numeric', 'clike', 'csequence', 'xsequence', 'corresponding',
+  'string', 'xstring', 'decfloat16', 'decfloat34', 'int8', 'utclong', 'any', 'data', 'object', 'table', 'standard', 'sorted', 'hashed', 'simple', 'numeric', 'clike', 'csequence', 'xsequence', 'corresponding', 'structure', 'type',
   'value', 'values', 'lines', 'line', 'screen', 'database', 'dataset', 'memory', 'the', 'and', 'with', 'range', 'ref', 'begin', 'end', 'key', 'default', 'optional', 'super', 'initial',
 ])
+/** Fields of a table or structure: `mara-matnr`. Nothing else in ABAP is written so, since a minus has spaces around it. */
+const ABAP_FIELD_RE = /(?<![\w/-])((?:\/[a-z0-9_]+\/)?[a-z][a-z0-9_]{2,39})-([a-z][a-z0-9_]{2,39})/gi
 /** Elements of a file of abapGit that name another object. */
-const ABAPGIT_USES_RE = /<(?:ROLLNAME|DOMNAME|REFTABLE|PRECFIELD|CHECKTABLE|SQLTAB|REFCLSNAME|CLSNAME|ENHSPOTNAME|SPOT_NAME|BADI_NAME|BADINAME|PGMNA|PROGRAM|OBJ_NAME|MEMBER|EXIT_NAME|TCODE)>([^<]{3,60})<\//g
+const ABAPGIT_USES_RE = /<(?:ROLLNAME|DOMNAME|REFTABLE|PRECFIELD|CHECKTABLE|SQLTAB|REFCLSNAME|CLSNAME|ENHSPOTNAME|SPOT_NAME|BADI_NAME|BADINAME|PGMNA|PROGRAM|PROGRAMNAME|ORG_OBJ_NAME|ORG_MAIN_NAME|OBJ_NAME|MEMBER|EXIT_NAME|TCODE)>([^<]{3,60})<\//g
+
+/** The object of a program that SAP makes of it: `CL_SALV_TABLE=================CP` is the class `CL_SALV_TABLE`. */
+export const objectOfPool = (program: string): string => program.replace(/=+\w*$/, '')
 
 function sapUses(text: string, isXml: boolean): Map<string, number> {
   const found = new Map<string, number>()
-  const add = (name: string) => {
-    const small = name.trim().toLowerCase()
-    if (!ABAP_WORDS.has(small) && /[a-z]/.test(small)) found.set(small, 0)
+  const add = (name: string, rank = 0) => {
+    const small = objectOfPool(name.trim().toLowerCase())
+    if (!ABAP_WORDS.has(small) && /[a-z]/.test(small) && !found.has(small)) found.set(small, rank)
   }
   if (isXml) for (const [, name] of text.matchAll(ABAPGIT_USES_RE)) add(name!)
-  else for (const re of ABAP_USES) for (const [, name] of text.matchAll(re)) add(name!)
+  else {
+    for (const re of ABAP_USES) for (const [, name] of text.matchAll(re)) add(name!)
+    for (const [, chain] of text.matchAll(ABAP_CHAIN_RE)) for (const [, name] of chain!.matchAll(ABAP_CHAINED_RE)) add(name!)
+    // the fields of SAP's tables that the file names; those of its own structures and variables have any name
+    const tables = new Set(found.keys())
+    for (const [, table, field] of text.matchAll(ABAP_FIELD_RE)) if (tables.has(table!.toLowerCase()) && !/^(?:[zy]|\/)/i.test(table!)) add(field!, 1)
+  }
   return found
 }
 

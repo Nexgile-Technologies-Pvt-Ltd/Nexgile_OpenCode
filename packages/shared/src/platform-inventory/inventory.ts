@@ -16,13 +16,13 @@ import { platformOf } from '../codebase-index/metadata-symbols.ts'
 import { isPlatformFile, languageOfClass } from '../codebase-index/platform-code.ts'
 import { redactSecretsInText } from '../utils/redaction.ts'
 import { apiCallsIn, API_CALLS_MAX, versionNumber } from './api-versions.ts'
-import { itsOwnName, NAMES_MAX, usesIn, withoutComments } from './names.ts'
+import { itsOwnName, NAMES_MAX, objectOfPool, usesIn, withoutComments } from './names.ts'
 import { salesforceFile, salesforceOwner, type PlacedFile } from './salesforce-files.ts'
 import { isOwnSapName, isSapExitInclude, SAP_SETTINGS, sapFile } from './sap-files.ts'
 import { wayOf, type InventoryPlatform, type InventoryWay, type ObjectOrigin } from './ways.ts'
 
 /** Changes when the same text gives other facts: what was kept before is read again. */
-export const FACTS_VERSION = 2
+export const FACTS_VERSION = 3
 /** Files of a component that are named; the others are counted. */
 export const FILES_NAMED = 40
 /** A program longer than this is data. */
@@ -122,7 +122,8 @@ function sapFacts(path: string, file: PlacedFile, lines: readonly string[], text
     const element = (name: string) => new RegExp(`<${name}>([^<]{1,60})</`).exec(text)?.[1]?.trim()
     if (file.type === 'ENHO') {
       const tool = element('TOOL')
-      said(tool === 'BADI_IMPL' ? 'badi' : 'hook', element('PGMNA') ?? element('PROGRAMNAME') ?? element('SPOT_NAME') ?? null)
+      const program = element('PGMNA') ?? element('ORG_MAIN_NAME') ?? element('PROGRAMNAME') ?? element('ORG_OBJ_NAME')
+      said(tool === 'BADI_IMPL' ? 'badi' : 'hook', program ? objectOfPool(program) : element('SPOT_NAME'))
     }
     if (file.type === 'TABL' && element('TABCLASS') === 'APPEND') said('append', element('SQLTAB'))
     return facts
@@ -262,6 +263,9 @@ function objectOf({ file, files: unsorted }: Group, print: (parts: readonly stri
   const uses = new Set<string>()
   // of an object of the vendor, also when the team only has settings in it: what is said of itself
   if (platform === 'sap' ? !isOwnSapName(type, name) : salesforceOwner({ type, name }) === 'salesforce') uses.add(itsOwnName(platform, name))
+  // what is said of SAP's program is said of an enhancement in it and of its copy, too
+  const belongsTo = from?.of ?? of ?? null
+  if (platform === 'sap' && belongsTo) uses.add(itsOwnName(platform, belongsTo))
   for (const f of files) for (const use of f.facts?.uses ?? []) if (uses.size < NAMES_MAX) uses.add(use)
   return {
     platform,
@@ -270,7 +274,7 @@ function objectOf({ file, files: unsorted }: Group, print: (parts: readonly stri
     key: `${platform} ${type}:${name}`.toLowerCase(),
     class: wayOf(platform, way)!.class,
     way,
-    of: from?.of ?? of ?? null,
+    of: belongsTo,
     at: from?.line ? { path: from.path, line: from.line } : null,
     files: files.slice(0, FILES_NAMED).map(f => f.path),
     fileCount: files.length,
