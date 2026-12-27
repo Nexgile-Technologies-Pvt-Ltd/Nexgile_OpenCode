@@ -52,6 +52,17 @@ export function waitsOutside(stories: readonly WorkPlanStory[]): string[] {
 }
 
 /**
+ * The tasks among `keys` that stand under "Tasks without a requirement" and that nobody builds: not begun, and no agent has
+ * them. They belong to no story, so no story's run does them and this page hands them to nobody: what waits for them would
+ * wait for good (#1834). Their own page hands them over.
+ */
+export function nobodyBuilds(plan: Pick<SpecWorkPlan, 'others' | 'runs'>, keys: readonly string[]): WorkPlanItem[] {
+  const waited = new Set(keys)
+  const built = new Set(plan.runs.flatMap(run => run.itemKeys))
+  return plan.others.flatMap(({ item }) => (item && waited.has(item.key) && !built.has(item.key) && (item.status === 'ready' || item.status === 'backlog') ? [item] : []))
+}
+
+/**
  * The tasks left of these stories whose ticket sets `field` (docs/specs/jira.md, "Who sets which field"), with the tracker of the
  * first: nothing here moves them then. A run and a merged pull request leave their status, and a take-over leaves them with
  * their person, so what waits for them starts only when their tickets are done there.

@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'bun:test'
 import type { SpecWorkPlan, StoryRunOptions, WorkPlanItem, WorkPlanRun, WorkPlanStory } from '@nexgile/platform-client'
 import { render as html } from '../../__tests__/fixtures'
-import { buildProblem, BuilderChoice, CloudFields, ColleagueFields, TicketNotes } from '../BuildCard'
-import { askedStories, choosable, desktopItemHref, firstChosen, firstCloudChoice, forgetBuild, holders, keepBuild, KEPT_FOR_MS, keptBuild, knowsBest, leftOf, limitChoices, planWithWorkspace, runOf, runWord, setByTicket, storyRunsBody, waitsOutside, type CloudChoice } from '../build-model'
+import { buildProblem, BuilderChoice, CloudFields, ColleagueFields, NobodyBuilds, TicketNotes } from '../BuildCard'
+import { askedStories, choosable, desktopItemHref, firstChosen, firstCloudChoice, forgetBuild, holders, keepBuild, KEPT_FOR_MS, keptBuild, knowsBest, leftOf, limitChoices, nobodyBuilds, planWithWorkspace, runOf, runWord, setByTicket, storyRunsBody, waitsOutside, type CloudChoice } from '../build-model'
 import { WorkPlanTree } from '../WorkPlanTree'
 
 const item = (n: number, over: Partial<WorkPlanItem> = {}): WorkPlanItem => ({ id: `item${n}`, key: `NEX-${n}`, title: `Step ${n}`, status: 'ready', statusName: null, type: 'feature', version: 1, assigneeId: null, assigneeName: null, waitsFor: [], ...over })
@@ -75,6 +75,41 @@ describe('which stories', () => {
     expect(both).toContain('Jira sets the status of 2 of these tasks.')
     expect(both).not.toContain('data-build-ticket-assignee')
     expect(html(<TicketNotes stories={[story('3', [item(5)])]} takeOver />)).toBe('')
+  })
+
+  test('a story that waits for a task without a requirement which nobody builds: the card and the plan say so and lead to the task (#1834)', () => {
+    const other = (n: number, over: Partial<WorkPlanItem> = {}) => ({ id: `0.${n}`, title: `Step ${n}`, line: n, optional: false, under: null, item: item(n, over) })
+    const waiting = story('1', [item(3, { waitsFor: ['NEX-1'] }), item(4, { waitsFor: ['NEX-3', 'NEX-2'] })])
+    const plan = (others: ReturnType<typeof other>[], runs: WorkPlanRun[] = []): SpecWorkPlan => ({ ...planOf([waiting], runs), others })
+    // the set-up task is ready and no agent has it; the one somebody began and the one nothing waits for are not named
+    const setUp = plan([other(1), other(2, { status: 'in_progress' }), other(9)])
+    expect(nobodyBuilds(setUp, waitsOutside([waiting])).map(one => one.key)).toEqual(['NEX-1'])
+    expect(nobodyBuilds(plan([other(1, { status: 'backlog' }), other(2)]), waitsOutside([waiting])).map(one => one.key)).toEqual(['NEX-1', 'NEX-2'])
+    // an agent has it, it is built and waits for a person, or it is done: somebody is at it
+    expect(nobodyBuilds(plan([other(1)], [run({ storyId: null, itemKeys: ['NEX-1'] })]), ['NEX-1'])).toEqual([])
+    expect(nobodyBuilds(plan([other(1, { status: 'in_review' })]), ['NEX-1'])).toEqual([])
+    expect(nobodyBuilds(plan([other(1, { status: 'done' })]), ['NEX-1'])).toEqual([])
+    // a task of another story is that story's: only what belongs to no story is named
+    expect(nobodyBuilds(plan([]), ['NEX-7'])).toEqual([])
+
+    const card = html(<NobodyBuilds place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} tasks={nobodyBuilds(setUp, waitsOutside([waiting]))} />)
+    expect(card).toContain('data-build-nobody')
+    expect(card).toContain('One task that this waits for belongs to no story, and nobody builds it yet. Hand it over on its page, or what waits for it never starts:')
+    expect(card).toContain('href="/o/acme-dev/specs/NEX/items/NEX-1"')
+    expect(html(<NobodyBuilds place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} tasks={[{ key: 'NEX-1' }, { key: 'NEX-2' }]} />)).toContain('2 tasks that this waits for belong to no story, and nobody builds them yet.')
+    expect(html(<NobodyBuilds place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} tasks={[]} />)).toBe('')
+
+    // the plan of a story that was handed over and waits
+    const queued = run({ status: 'queued', itemKeys: ['NEX-3', 'NEX-4'], waitsFor: ['NEX-1'] })
+    const tree = (of: SpecWorkPlan) => html(<WorkPlanTree place={{ orgSlug: 'acme-dev', projectKey: 'NEX' }} plan={of} />)
+    const stuck = tree(plan([other(1)], [queued]))
+    expect(stuck).toContain('An agent starts when NEX-1 is done')
+    expect(stuck).toContain('data-plan-run-nobody')
+    expect(stuck).toContain('Nobody builds that task yet, and it belongs to no story. Hand it over on its page:')
+    expect(tree(plan([other(1)], [queued, run({ id: 'run2', storyId: null, itemKeys: ['NEX-1'] })]))).not.toContain('data-plan-run-nobody')
+    expect(tree(plan([other(1, { status: 'in_review' })], [queued]))).not.toContain('data-plan-run-nobody')
+    // a story that runs waits for nothing
+    expect(tree(plan([other(1)], [run({ itemKeys: ['NEX-3', 'NEX-4'] })]))).not.toContain('data-plan-run-nobody')
   })
 
   test('the words of a run', () => {

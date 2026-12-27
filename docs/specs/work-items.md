@@ -364,6 +364,11 @@ A story whose tasks wait for tasks of another story starts by itself when those 
 their pull request. Until then the plan says what it waits for. A story that an agent works on, or that is built and waits for
 its review, cannot be chosen.
 
+**A task without a requirement belongs to no story**, so no story's agent builds it and the card does not hand it over. Its
+own page does: **Run in cloud** there, or give it to a person. A set-up step that everything else waits for is often such a
+task. When a story waits for one that nobody has begun and no agent has, the card and the plan say so and lead to the
+task's page, because that story would otherwise never start.
+
 ## Notifications
 
 - **Assigned to you**, when someone else assigns you an item (also by email).

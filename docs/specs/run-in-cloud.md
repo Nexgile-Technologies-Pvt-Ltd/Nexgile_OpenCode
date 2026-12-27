@@ -69,6 +69,10 @@ A story, which is a requirement of a spec, can be handed over as a whole from th
   branch that has their merged code. If the story was finished in the meantime the run ends, and after 30 days it ends
   too. Two stories that wait for each other would never start: the later one starts, and its thread is told what may be
   missing.
+- **A story does not build a task without a requirement.** Such a task belongs to no story
+  ([work-items.md](work-items.md#epic-story-and-task)) and is handed over on its own page. A story that waits for one that
+  nobody builds would wait until its 30 days are over: the Plan page says so under the story and on the card, with a link
+  to the task.
 - **Tasks that a tracker moves.** A task whose ticket sets its status ([jira.md](jira.md#who-decides)) is not moved by
   the run or by the merged pull request. A story that waits for it starts when the ticket is done in the tracker, and the card
   on the Plan page says so before you start.
