@@ -9,10 +9,12 @@
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useTranslation } from 'react-i18next'
+import { CalendarDays } from 'lucide-react'
 import { roleAllows, type OrgHome, type OrgRole, type OrgSetup } from '@nexgile/platform-client'
 import { canCreateWorkspace, canInstallApp } from '../cloud/agents/agents-model'
 import type { ChatRepository } from '../cloud/agents/repository-search'
 import { useChatFiles } from '../cloud/agents/use-chat-files'
+import { formatDate } from '../format'
 import { usePeriodicRefresh } from '../settings/components/use-periodic-refresh'
 import { ErrorScreen } from '../shell/ErrorScreen'
 import { useProductFlags } from '../shell/flags'
@@ -100,6 +102,7 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
     <div className="home" data-home={order.current}>
       <header>
         <h1 ref={heading} tabIndex={-1}>{name ? t(greeting.named, { name }) : t(greeting.plain)}</h1>
+        <span className="home-date"><CalendarDays aria-hidden="true" size={16} />{formatDate(now)}</span>
         <p data-home-line="">
           {waits ? t('web.home.waiting.count', { count: home.waitingTotal })
             : invited ? <>{invited}{!mayStart && !start && ` ${t('web.home.line.look')}`}</>
@@ -116,13 +119,13 @@ export function HomeView({ person, org, products: on, home, setup, now }: HomeVi
         />
       )}
       {mayStart && !waits && <ProductCards orgSlug={org.slug} products={products} fits={fits} draft={draft} pictures={order.current === 'first' && !list} />}
-      {(home.running.length > 0 || home.recent.length > 0) && (
-        <div className="home-panel home-now" data-alone={home.running.length === 0 || home.recent.length === 0 || undefined}>
-          {home.running.length > 0 && <AgentsAtWork runs={home.running} orgSlug={org.slug} now={now} />}
+      {home.running.length > 0 && <AgentsAtWork runs={home.running} orgSlug={org.slug} now={now} />}
+      {(home.recent.length > 0 || list) && (
+        <div className="home-details">
           {home.recent.length > 0 && <Recent entries={home.recent} orgSlug={org.slug} now={now} />}
+          {list && <SetupList steps={steps} orgSlug={org.slug} personal={org.personal} onHide={() => hide(true)} />}
         </div>
       )}
-      {list && <SetupList steps={steps} orgSlug={org.slug} personal={org.personal} onHide={() => hide(true)} />}
       {home.today.length > 0 && <Today entries={home.today} orgName={org.name} orgSlug={org.slug} now={now} />}
       <Facts facts={home.facts}>
         {left > 0 && hidden && <li><button type="button" className="home-quiet" onClick={() => hide(false)} data-home-setup-show="">{t('web.home.setup.show', { count: left })}</button></li>}
@@ -145,7 +148,7 @@ export default function HomePage() {
   if (!user) return null
   if (!home) {
     return error === null
-      ? <LoadingRows className="mx-auto w-full max-w-5xl p-4 sm:p-8" label={t('web.home.loading')} />
+      ? <LoadingRows className="w-full p-4 sm:p-8" label={t('web.home.loading')} />
       : <ErrorScreen title={t('web.home.failed')} message={t('web.home.failedHint')} onRetry={() => void store.read()} />
   }
   return <HomeView key={key} person={user} org={{ ...org, personal: org.personal === true }} products={{ specs: specsOn, studio: studioOn }} home={home} setup={setup} now={serverNow()} />

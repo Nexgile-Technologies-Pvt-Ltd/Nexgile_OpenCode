@@ -105,6 +105,8 @@
 /* A phone: the products are a bar at the bottom of the window, in reach of the thumb. */
 @media (max-width: 43rem) {
   .shell-bar { padding: .5rem .75rem; min-height: 3rem; }
+  /* One row with the name of the product: a long name of an organisation is shortened before the tools take a row of their own */
+  .shell-tools { flex: 1 1 12rem; justify-content: flex-end; }
   [data-shell-frame]:has(.product-nav) { position: relative; padding-bottom: calc(3.75rem + env(safe-area-inset-bottom)); }
   .shell-header .product-nav {
     position: absolute;
@@ -115,6 +117,8 @@
     border-top: 1px solid var(--border);
     background: var(--background);
   }
+  /* A notice stands above the navigation, not on it: the products stay in reach while it shows */
+  body:has(.product-nav) [data-sonner-toaster][data-y-position='bottom'] { bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
   .shell-header .product-nav ul { width: 100%; }
   .shell-header .product-nav li { flex: 1; min-width: 0; }
   .shell-header [data-product-link] {
@@ -139,6 +143,7 @@
 }
 
 @media (max-width: 24rem) {
+  .shell-tools { flex: 0 1 auto; }
   .shell-tools [data-org-switcher] > span { display: none; }
   .shell-bar { padding-inline: .5rem; column-gap: .25rem; }
   .shell-brand:has(> .shell-beta) .shell-name { display: none; }

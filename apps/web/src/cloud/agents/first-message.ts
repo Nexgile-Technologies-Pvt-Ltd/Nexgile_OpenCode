@@ -13,7 +13,7 @@ import { connectRunner } from '../../host/connection'
 import { CloudRpcClient } from '../../host/connectors/cloud-client'
 import { isStillComing } from '../../host/connectors/close-codes'
 import { connectToCloudWorkspace } from '../../host/connectors/platform'
-import { createWebHost } from '../../host/create-web-host'
+import { createWebHost, type WebHost } from '../../host/create-web-host'
 import { workspacePath } from './agents-model'
 import { attachmentOf } from './chat-files'
 import { ChatProblem } from './chat-start'
@@ -40,6 +40,9 @@ interface FirstMessage {
   signal: AbortSignal
   /** The runner answers and has the code: what is left is to send the message. */
   onRunner?(): void
+  onSession?(host: WebHost, sessionId: string): void
+  /** Transfer ownership only after the session and its first message or draft exist. */
+  keepConnection?(host: WebHost, workspace: Workspace): boolean
 }
 
 function mayUse(ws: Workspace, userId: string, repository: string | undefined): boolean {
@@ -85,8 +88,8 @@ export async function sendFirstMessage(args: FirstMessage): Promise<string> {
     if (!engine) throw new Error('Workspace was not initialized')
     await host.api.switchWorkspace(engine.id)
     const checkout = repository === undefined ? null : await checkoutOf(repository)
-    args.onRunner?.()
     const setup = await host.api.getSetupNeeds()
+    if (setup.isFullyConfigured || !args.onSession) args.onRunner?.()
     const attachments = await Promise.all((args.files ?? []).map(attachmentOf))
     signal.throwIfAborted()
     const session = await host.api.createSession(engine.id, {
@@ -101,6 +104,7 @@ export async function sendFirstMessage(args: FirstMessage): Promise<string> {
         ...one, storedPath: stored[index]!.storedPath, markdownPath: stored[index]!.markdownPath,
         mimeType: stored[index]!.mimeType, base64: stored[index]!.resizedBase64 ?? one.base64,
       }))
+      args.onSession?.(host, session.id)
       if (attachments.length > 0) await host.api.sendMessage(session.id, text, sent, stored)
       else await host.api.sendMessage(session.id, text)
     } else {
@@ -113,10 +117,13 @@ export async function sendFirstMessage(args: FirstMessage): Promise<string> {
     }
     return workspacePath(slug, workspaceId) + '?' + new URLSearchParams({ route: routes.view.allSessions(session.id) })
   }
+  let transferred = false
   try {
-    return await Promise.race([write(), cancelled])
+    const href = await Promise.race([write(), cancelled])
+    if (!signal.aborted) transferred = args.keepConnection?.(host, connection.workspace) ?? false
+    return href
   } finally {
     signal.removeEventListener('abort', abort)
-    host.dispose()
+    if (!transferred) host.dispose()
   }
 }

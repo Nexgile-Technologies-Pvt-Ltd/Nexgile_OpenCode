@@ -318,6 +318,17 @@
   }
 }
 
+/* All five tools on one line: the number of people is read out, and the avatars show it. */
+@container spec (84rem <= width < 92rem) {
+  [data-grouped-editor] [data-presence-count] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 /* Keep collaborators and the panel toggle beside the mode picker when the tools need another line. */
 @container spec (width < 84rem) {
   [data-grouped-editor] [data-editor-control-actions] {

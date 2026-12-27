@@ -50,7 +50,7 @@ The tasks that agents do in the cloud now, yours first, then those of the projec
 has spent and what it may spend. **Watch** opens the chat when you have access to its workspace; otherwise the link leads
 to the task.
 
-### Go on where you stopped
+### Recent work
 
 Your last specs, agents and chats. A chat is known from what its workspace reported in the last days; the workspace need
 not run for this.
@@ -98,10 +98,14 @@ first (**Your area** on the first page after signing up, and in your account).
 
 ## Cowork begins with a chat
 
-`/o/<short name>/agents/start`. Send the first message, and the rest happens by itself: your private workspace is found or
-made, its computer starts, and the message goes to the agent. The page shows the three steps; a first start takes a minute
-or two. You can look at Home, Specs or Studio meanwhile: a note tells you when the agent has your message, and **Open the
-chat** in it leads there.
+When Home suggests **Start in Cowork**, press Enter to open Cowork with your message already visible.
+You can also click the **Cowork** card to send your message there. **Preparing your chat…** appears while
+Cowork opens your private workspace and wakes the runner. Keep the browser tab open. Once the runner is
+ready, the message and reply appear together in the new conversation. If the workspace still needs a
+model, Cowork saves your message as a draft while you configure it.
+
+You can switch to Home, Specs or Studio while the runner starts. Return to Cowork to see the conversation.
+For a repository task, `/o/<short name>/agents/start` handles repository selection and checkout.
 
 **Attach files** (or drop them on the box) sends up to 10 files with the message. They are checked before anything starts:
 an empty or a too large one says so at once.
@@ -185,6 +189,9 @@ goes on in Specs, in Studio or as a creation, has the words without the links. T
 name a new one: only you see it until you add people. Then the spec is made, named after your first sentence, and the
 agent writes the first draft of its requirements while you watch: the document opens with the **Agent** tab beside it. If no
 AI model can answer now the spec is there all the same, and its page says what is missing.
+
+When the project has a spec of the same name already, the page says so and lets you choose: **Open it**, or **Start another
+one**, which gets a number after its name, such as "Basket (2)".
 
 ### What is there already?
 

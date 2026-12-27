@@ -85,7 +85,7 @@ import {
   isWorkItemsNavigation,
   DEFAULT_NAVIGATION_STATE,
 } from '../../shared/types'
-import { sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
+import { addSessionAtom, forceSessionMessagesReloadAtom, sessionMetaMapAtom, updateSessionMetaAtom, type SessionMeta } from '@/atoms/sessions'
 import { sourcesAtom } from '@/atoms/sources'
 import { showChatNotStarted } from '@/lib/chat-not-started'
 import { MCP_INSTALL_ACTION, requestMcpInstall } from '@/lib/mcp-install-request'
@@ -997,6 +997,16 @@ export function NavigationProvider({
       }
 
       if (newNavState) {
+        // Home can send the first turn over another connection. Read it before
+        // validating the destination against this app's older session list.
+        if (options?.refreshSession && isSessionsNavigation(newNavState) && newNavState.details) {
+          const id = newNavState.details.sessionId
+          const session = await store.set(forceSessionMessagesReloadAtom, id).catch(() => null)
+          if (visibility && !visibility.isActive()) return
+          if (session?.id === id && session.workspaceId === workspaceId && !store.get(sessionMetaMapAtom).has(id)) {
+            store.set(addSessionAtom, session)
+          }
+        }
         if (!initialRouteRestoredRef.current) navigatedBeforeRestoreRef.current = true
         // Resolve auto-selection (pure — no side effects)
         const resolvedState = resolveAutoSelection(newNavState, options)
@@ -1018,7 +1028,7 @@ export function NavigationProvider({
         }
       }
     },
-    [isReady, handleActionNavigation, resolveAutoSelection, store, pushPanel, workspaceId, getSemanticHistoryKey]
+    [isReady, handleActionNavigation, resolveAutoSelection, store, pushPanel, workspaceId, getSemanticHistoryKey, visibility]
   )
 
   // =========================================================================

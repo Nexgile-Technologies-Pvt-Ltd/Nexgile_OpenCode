@@ -18,6 +18,8 @@ export type ChatStep = (typeof CHAT_STEPS)[number]
 export const CHAT_START_TIMEOUT_MS = 330_000
 
 export interface ChatRequest {
+  /** Open inside Cowork, including while the first message is waiting for a runner. */
+  fromHome?: boolean
   /** The organisation and the person: another account in this tab does not see the start of this one. */
   owner: string
   text: string
@@ -48,6 +50,8 @@ export interface ChatStartState {
   request: ChatRequest
   step: ChatStep
   problem: AgentsProblem | null
+  /** A final answer can arrive before the full transcript renderer has mounted. */
+  reply?: string
   /** Where the chat is, once the message is there. */
   href: string | null
 }
@@ -72,6 +76,12 @@ export class ChatStarter {
   }
 
   readonly getSnapshot = (): ChatStartState | null => this.state
+
+  showReply(request: ChatRequest, text: string): void {
+    if (this.state?.request === request && !this.state.problem && text.trim()) {
+      this.set({ ...this.state, reply: text })
+    }
+  }
 
   private set(state: ChatStartState | null): void {
     this.state = state

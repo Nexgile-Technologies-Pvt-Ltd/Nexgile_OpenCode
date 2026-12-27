@@ -4,12 +4,13 @@
  * asks for it as a step of its own (its button says Continue, and the page moves on once the session has the name).
  * `/invite` asks for it too (`InvitedName`): whoever accepts an invitation has a space and never sees `/welcome`.
  */
-import { DISPLAY_NAME_MAX_LENGTH, type PlatformClient } from '@nexgile/platform-client'
+import { DISPLAY_NAME_MAX_LENGTH, type PlatformClient, type WorkArea } from '@nexgile/platform-client'
 import { useId, useState, type FormEvent } from 'react'
 import { useTranslation } from 'react-i18next'
 import { platform } from '../shell/platform'
 import { sessionStore } from '../shell/session'
 import { NAME_PROBLEM_KEYS, saveDisplayName } from './display-name'
+import { WorkAreaField } from './first-run/WorkAreaField'
 import { PrimaryButton, TextField } from './page-parts'
 
 export interface NameFormProps {
@@ -21,6 +22,8 @@ export interface NameFormProps {
   submitLabel?: string
   /** Focus the field when the form shows (a step that asks for nothing else). */
   autoFocus?: boolean
+  /** Ask what they mostly do too: somebody new, whose home page follows it. The button is as wide as the fields then. */
+  asksArea?: boolean
   /** Called once the name is saved and the session has it. */
   onSaved?: () => void
   /** Tests give a client of their own. */
@@ -41,10 +44,11 @@ export function InvitedName({ submitLabel, onSaved }: { submitLabel: string; onS
   )
 }
 
-export function NameForm({ initial, label, hint, submitLabel, autoFocus = false, onSaved, client = platform }: NameFormProps) {
+export function NameForm({ initial, label, hint, submitLabel, autoFocus = false, asksArea = false, onSaved, client = platform }: NameFormProps) {
   const { t } = useTranslation()
   const id = useId()
   const [value, setValue] = useState(initial)
+  const [area, setArea] = useState<WorkArea | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
@@ -61,7 +65,7 @@ export function NameForm({ initial, label, hint, submitLabel, autoFocus = false,
     setBusy(true)
     setError(null)
     setSaved(false)
-    const outcome = await saveDisplayName(client, value)
+    const outcome = await saveDisplayName(client, value, area)
     if (outcome.kind === 'saved') {
       setValue(outcome.displayName)
       // The name is saved either way: a refresh that fails keeps the old session, and the next one shows the name
@@ -75,7 +79,7 @@ export function NameForm({ initial, label, hint, submitLabel, autoFocus = false,
   }
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-2" data-name-form="">
+    <form onSubmit={submit} noValidate className={`flex flex-col ${asksArea ? 'gap-5' : 'gap-2'}`} data-name-form="">
       <TextField
         id={`${id}-name`}
         name="name"
@@ -91,7 +95,8 @@ export function NameForm({ initial, label, hint, submitLabel, autoFocus = false,
           setSaved(false)
         }}
       />
-      <div className="flex items-center gap-3">
+      {asksArea && <WorkAreaField value={area} onChange={setArea} disabled={busy} />}
+      <div className={asksArea ? 'flex flex-col' : 'flex items-center gap-3'}>
         <PrimaryButton type="submit" disabled={busy || value.trim() === initial.trim()}>{busy ? t('web.account.name.saving') : (submitLabel ?? t('web.account.name.save'))}</PrimaryButton>
         {saved && <span role="status" className="text-label-sm text-foreground/70">{t('web.account.name.saved')}</span>}
       </div>

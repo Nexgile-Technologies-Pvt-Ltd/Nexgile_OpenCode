@@ -7,6 +7,9 @@
 import type { ChatRepository } from '../cloud/agents/repository-search'
 import type { HomeProduct } from './suggest-product'
 
+/** Chat prompts share the agent message limit, including edits after a failed start. */
+export const START_TEXT_MAX = 10_000
+
 export interface HomeDraft {
   text: string
   files?: readonly File[]

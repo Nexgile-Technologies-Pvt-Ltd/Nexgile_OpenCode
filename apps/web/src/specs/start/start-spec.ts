@@ -8,7 +8,7 @@
  * reason to stop: the spec is there, and its page says what is missing.
  */
 import { AGENT_JOB_LIMITS, type Spec, type SpecProjectDetail, type SpecProjectListItem } from '@nexgile/platform-client'
-import { titleOf } from '../../home/title-of'
+import { titleOf, TITLE_MAX } from '../../home/title-of'
 import { codeOf, detailString } from '../../shell/errors'
 import { makeOnce, type Once } from '../../studio/once'
 import type { SpecsClient } from '../hooks/useSpecsProject'
@@ -19,6 +19,8 @@ import { placesRead, readDocuments, type DocumentDeps, type ReadDocuments } from
 /** Another key when the first one is another project's, which the person may not even see. */
 const KEY_TRIES = 6
 const KEY_WITHOUT_LETTERS = 'PRJ'
+/** Characters kept for the number, so that the address of the spec holds it too. */
+const NUMBER_ROOM = 6
 
 /** `key` and its variants: `NC`, `NC2`, `NC3` … */
 export function projectKeys(name: string): string[] {
@@ -33,8 +35,27 @@ export function startableProjects(projects: readonly SpecProjectListItem[]): Spe
     .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt) || a.name.localeCompare(b.name))
 }
 
+/** The spec of the project that has the name already, and the number for another one of the same name. */
+export interface Twin {
+  slug: string
+  number: number
+}
+
+/** The spec a start was refused for (409 `conflict` `slug_taken`); null for every other failure. */
+export function twinOf(error: unknown): Twin | null {
+  const slug = detailString(error, 'reason') === 'slug_taken' ? detailString(error, 'slug') : undefined
+  return slug ? { slug, number: Number(/-(\d+)$/.exec(detailString(error, 'suggestedSlug') ?? '')?.[1] ?? 2) } : null
+}
+
+/** The name of a spec from the words it began with; `number` for another one of the same name: `Basket (2)`. */
+export function specNameOf(text: string, number?: number): string {
+  return number ? `${titleOf(text, TITLE_MAX - NUMBER_ROOM)} (${number})` : titleOf(text)
+}
+
 export interface StartSpec {
   text: string
+  /** Another spec of a name that is there (`Twin`). */
+  number?: number
   /** A project that is there, or the name of a new one. */
   project: { id: string; key: string } | { name: string }
   /** The Git repository the agent reads before it writes; null: none, or the project has its own already. */
@@ -102,7 +123,7 @@ export class SpecStarter {
     return documents
   }
 
-  async start({ text, project: chosen, repositoryId, files = [], sourceIds = [], systemIds = [] }: StartSpec, onStep: (step: StartStep) => void = () => {}): Promise<StartedSpec> {
+  async start({ text, number, project: chosen, repositoryId, files = [], sourceIds = [], systemIds = [] }: StartSpec, onStep: (step: StartStep) => void = () => {}): Promise<StartedSpec> {
     onStep({ at: 'project' })
     const project = 'id' in chosen ? chosen : await this.project(chosen.name)
     if (repositoryId) {
@@ -119,7 +140,7 @@ export class SpecStarter {
       await placesRead({ ...this.deps, client: this.client }, { orgId: this.orgId, projectId: project.id }, sourceIds)
     }
     onStep({ at: 'spec' })
-    const body = { name: titleOf(text), type: 'feature' as const, flow: 'requirements-first' as const, designLevel: 'high-level' as const, description: text.trim() }
+    const body = { name: specNameOf(text, number), type: 'feature' as const, flow: 'requirements-first' as const, designLevel: 'high-level' as const, description: text.trim() }
     const spec = await this.once({ ...body, project: project.id }, idempotencyKey => this.client.call('specs.specs.create', { params: { orgId: this.orgId, projectId: project.id }, body }, { idempotencyKey }))
     const sources = documents.ready.slice(0, AGENT_JOB_LIMITS.sourcesMax).map(file => ({ kind: 'knowledgeFile' as const, id: file.id }))
     const draft = { kind: 'draft' as const, target: 'requirements' as const, specId: spec.id, ...(sources.length > 0 ? { sources } : {}) }

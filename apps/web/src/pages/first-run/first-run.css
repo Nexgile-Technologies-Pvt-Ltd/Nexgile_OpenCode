@@ -17,6 +17,12 @@
   font-weight: 650;
 }
 .first-run-name { font-size: 1.25rem; font-weight: 600; line-height: 1.75rem; letter-spacing: -.015em; }
+/* On a phone the name has the line for itself, and the chip stands under it. */
+@media (max-width: 30rem) {
+  .first-run-head { flex-wrap: wrap; row-gap: .5rem; }
+  .first-run-head > div { flex-basis: calc(100% - 4.25rem); }
+  .first-run-chip { margin-inline-start: 4.25rem; }
+}
 .first-run-chip {
   display: inline-flex;
   flex: none;

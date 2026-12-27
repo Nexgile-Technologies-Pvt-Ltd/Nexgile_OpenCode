@@ -185,7 +185,6 @@ export const KEEPS_ORGANISATION_WORDING: Record<string, KeepReason> = {
   'web.apiTokens.noOrganisation': 'organisations',
   'web.invite.missing': 'organisations',
   'web.invite.orgFull': 'organisations',
-  'web.invite.organisation': 'organisations',
   'web.invite.signInHint': 'signedOut',
   'web.orgs.create.description': 'organisations',
   'web.orgs.create.limitReached': 'organisations',

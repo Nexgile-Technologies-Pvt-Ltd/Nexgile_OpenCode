@@ -124,7 +124,12 @@ const StudioArea = lazy(loadStudio)
 
 // Code and translations only. No project reads, workspace creation or runner
 // connections until the chosen product actually renders.
-const productLoaders = { home: loadHome, agents: loadCowork, specs: loadSpecs, studio: loadStudio }
+const productLoaders = {
+  home: loadHome,
+  agents: () => Promise.all([loadCowork(), import('../pages/WorkspaceAppPage')]),
+  specs: loadSpecs,
+  studio: loadStudio,
+}
 const warmed = new Set<keyof typeof productLoaders>()
 export function warmProduct(area: keyof typeof productLoaders): void {
   if (warmed.has(area)) return

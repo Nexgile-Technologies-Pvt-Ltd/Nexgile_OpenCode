@@ -1,5 +1,5 @@
 /** Below the box: the agents at work, what the person did last, what others did today, and what is ready to use. */
-import { ArrowRight, Bot, Coins, FileText, GitBranch, MessagesSquare, Sparkles, UserRound } from 'lucide-react'
+import { ArrowRight, Bot, ChevronRight, Coins, FileText, GitBranch, History, MessagesSquare, Sparkles, UserRound } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { OrgHome, OrgHomeRecentEntry, OrgHomeRunEntry, OrgHomeTodayEntry, SpecPhase } from '@nexgile/platform-client'
@@ -28,7 +28,7 @@ export function AgentsAtWork({ runs, orgSlug, now }: { runs: readonly OrgHomeRun
   const { t } = useTranslation()
   const id = useId()
   return (
-    <section aria-labelledby={id} className="home-work" data-home-work="">
+    <section aria-labelledby={id} className="home-panel home-work" data-home-work="">
       <h2 id={id}>{t('web.home.work.title')}</h2>
       <ul>
         {runs.map((run) => {
@@ -68,18 +68,17 @@ export function Recent({ entries, orgSlug, now }: { entries: readonly OrgHomeRec
   const { t } = useTranslation()
   const id = useId()
   return (
-    <section aria-labelledby={id} className="home-recent" data-home-recent="">
-      <h2 id={id}>{t('web.home.recent.title')}</h2>
+    <section aria-labelledby={id} className="home-panel home-recent" data-home-recent="">
+      <h2 id={id}><History aria-hidden="true" size={19} />{t('web.home.recent.title')}</h2>
       <ul>
         {entries.map((entry) => {
           const { area, Icon, name, href, key } = recentOf(entry, orgSlug)
           return (
             <li key={key}>
               <span className="home-mark" data-area={area}><Icon aria-hidden="true" className="size-4" /></span>
-              <span className="min-w-0 flex-1">
-                <ShellLink href={href} className="home-cover" data-home-recent-link="" {...nameProps(name, 200)} />
-                <small>{t(AREA_WHEN[area], { when: formatRelative(entry.at, now) })}</small>
-              </span>
+              <ShellLink href={href} className="home-cover" data-home-recent-link="" {...nameProps(name, 200)} />
+              <small>{t(AREA_WHEN[area], { when: formatRelative(entry.at, now) })}</small>
+              <ChevronRight className="rtl:rotate-180" aria-hidden="true" size={16} />
             </li>
           )
         })}

@@ -23,14 +23,14 @@ import { useSpecsProjects, type SpecsClient } from '../hooks/useSpecsProject'
 import { useCanConnectPlaces, usePlacesOffered } from '../knowledge/use-can-connect'
 import { useCanConnectSystems, useProjectSystems } from '../knowledge/use-connected-systems'
 import { SPEC_DESCRIPTION_MAX } from '../new-spec-form'
-import { newSpecPath, specsHomePath } from '../paths'
+import { newSpecPath, specPath, specsHomePath } from '../paths'
 import { canCreateProject } from '../permissions'
 import { PROJECT_NAME_MAX } from '../project-form'
 import { specsProblem, type SpecsProblem } from '../specs-errors'
 import { AlreadyThere, CodeThere, DocumentsThere, mayConnectCode, type Already } from './AlreadyThere'
 import { addDocuments } from './documents'
 import { ProjectSpecs } from './ProjectSpecs'
-import { SpecStarter, startableProjects, type StartStep } from './start-spec'
+import { SpecStarter, specNameOf, startableProjects, twinOf, type StartStep, type Twin } from './start-spec'
 import './spec-start.css'
 
 const ChoosePlaceDialog = lazy(() => import('../knowledge/ChoosePlaceDialog').then(module => ({ default: module.ChoosePlaceDialog })))
@@ -73,6 +73,8 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
   const [step, setStep] = useState<StartStep | null>(null)
   const [missing, setMissing] = useState<'text' | 'name' | null>(null)
   const [problem, setProblem] = useState<SpecsProblem | null>(null)
+  /** The project has a spec of this name: it is opened, or another one begins beside it. */
+  const [twin, setTwin] = useState<Twin | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const nameField = useRef<HTMLInputElement>(null)
   const here = useRef(true)
@@ -100,7 +102,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
     return null
   }
 
-  async function start(event?: FormEvent) {
+  async function start(event?: FormEvent, number?: number) {
     event?.preventDefault()
     if (busy || !isRead) return
     if (text.trim() === '') {
@@ -111,10 +113,11 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
     if (!target) return
     setMissing(null)
     setProblem(null)
+    setTwin(null)
     setBusy(true)
     try {
       const started = await starter.start({
-        text, project: target,
+        text, number, project: target,
         repositoryId: hasCode && mayConnectCode(project ?? null) ? repository?.id : null,
         files: hasDocuments ? files.files : [],
         sourceIds: hasDocuments ? places.filter(one => one.projectId === project?.id).map(one => one.id) : [],
@@ -127,7 +130,9 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
       navigateShell(newSpecPath(org.slug, started.projectKey, started.spec.slug))
     } catch (error) {
       if (!here.current) return
-      setProblem(specsProblem(error))
+      const same = project ? twinOf(error) : null
+      setTwin(same)
+      setProblem(same ? null : specsProblem(error))
       setBusy(false)
       setStep(null)
     }
@@ -189,6 +194,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
           aria-label={t('specs.start.title')} placeholder={t('specs.start.placeholder')} aria-invalid={missing === 'text' || undefined} aria-describedby={missing === 'text' ? `${id}-missing` : undefined}
           onChange={(event) => {
             setText(event.target.value)
+            setTwin(null)
             if (missing === 'text') setMissing(null)
           }}
         />
@@ -213,6 +219,7 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
                   id={`${id}-project`} value={selected} disabled={busy || !isRead} data-spec-start-project=""
                   onChange={(event) => {
                     setChosen(event.target.value)
+                    setTwin(null)
                     if (missing === 'name') setMissing(null)
                   }}
                 >
@@ -238,6 +245,13 @@ export default function SpecStartPage({ client = platform }: { client?: SpecsCli
             )}
           </div>
           <SpecsProblemNotice problem={problem} />
+          {twin && project && (
+            <div className="spec-twin" role="alert" data-spec-start-twin={twin.slug}>
+              <p>{t('specs.start.twin.there', { name: specNameOf(text), project: project.name })}</p>
+              <ShellLink href={specPath(org.slug, project.key, twin.slug)} className="chat-tool">{t('specs.start.twin.open')}</ShellLink>
+              <button type="button" className="chat-tool" onClick={() => void start(undefined, twin.number)}>{t('specs.start.twin.another')}</button>
+            </div>
+          )}
           <div className="start-go">
             <p role="status" data-spec-start-step={step?.at ?? ''}>
               {step ? stepWords(step) : project ? (project.visibility === 'private' ? t('specs.start.seenByMembers') : t('specs.start.seenByAll')) : t('specs.start.seenByYou')}

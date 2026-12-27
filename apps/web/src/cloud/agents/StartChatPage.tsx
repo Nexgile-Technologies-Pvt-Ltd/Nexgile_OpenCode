@@ -9,35 +9,26 @@ import { useTranslation } from 'react-i18next'
 import { ArrowRight, Check, FileText, GitBranch, LoaderCircle } from 'lucide-react'
 import { createIdempotencyKey } from '@nexgile/platform-client'
 import { toast } from '@/lib/host-toast'
-import { START_TEXT_MAX } from '../../home/StartBox'
-import { takeDraft } from '../../home/draft'
+import { START_TEXT_MAX, takeDraft } from '../../home/draft'
 import { Notice, PrimaryButton, SecondaryButton } from '../../pages/page-parts'
 import { hostNameKey } from '../../shell/git-host-name'
 import { ShellLink } from '../../shell/ShellLink'
 import { useFlag } from '../../shell/flags'
 import { useCurrentOrg } from '../../shell/OrgRoute'
 import { usePageHeadingFocus } from '../../shell/page-heading'
-import { platform } from '../../shell/platform'
-import { sessionStore, useKnownSession } from '../../shell/session'
+import { useKnownSession } from '../../shell/session'
 import { canCreateWorkspace, canInstallApp, usagePath } from './agents-model'
 import { AttachButton, AttachedFiles } from './ChatFiles'
 import { ChatSetForYou } from './ChatSetForYou'
 import { defaultSettings, keepLimit } from './chat-settings'
-import { CHAT_STEPS, ChatStarter, type ChatRequest, type ChatStartDeps, type ChatStartState } from './chat-start'
-import { openChatWorkspace } from './chat-workspace'
+import { CHAT_STEPS, type ChatRequest, type ChatStartState } from './chat-start'
+import { chatDeps, starter } from './chat-launch'
 import { CodePicker } from './CodePicker'
-import { sendFirstMessage } from './first-message'
 import { isPersonalWorkspace } from './personal-workspace'
 import { workspaceWith, type ChatRepository } from './repository-search'
 import { useChatFiles } from './use-chat-files'
-import { useWorkspaces, workspacesStoreFor } from './workspaces-store'
+import { useWorkspaces } from './workspaces-store'
 import './start-chat.css'
-
-/** One start for the tab: it goes on while the person looks at another page of the shell. */
-const starter = new ChatStarter()
-sessionStore.subscribe(() => {
-  if (sessionStore.snapshot().state === 'signed-out') starter.forget()
-})
 
 const STEP_WORDS = {
   workspace: { name: 'cloud.start.steps.workspace', does: 'cloud.start.steps.workspaceDoes' },
@@ -103,7 +94,7 @@ export default function StartChatPage() {
   const mayStart = canCreateWorkspace(role)
   const owner = `${userId}/${orgId}`
   const state = useSyncExternalStore(starter.subscribe, starter.getSnapshot, starter.getSnapshot)
-  const started = state?.request.owner === owner ? state : null
+  const started = state?.request.owner === owner && !state.request.fromHome ? state : null
   const workspaces = useWorkspaces(orgId).items
   const [text, setText] = useState('')
   const [repository, setRepository] = useState<ChatRepository | null>(null)
@@ -113,13 +104,7 @@ export default function StartChatPage() {
   const setFiles = files.set
   const box = useRef<HTMLTextAreaElement>(null)
 
-  const deps = useMemo<ChatStartDeps>(() => ({
-    workspace: (request, signal) => openChatWorkspace({ client: platform, store: workspacesStoreFor(orgId), userId: userId!, mayCreate: mayStart && creationOn, request, signal }),
-    send: ({ workspace, request, signal, onStep }) => sendFirstMessage({
-      client: platform, workspaceId: workspace.id, orgId, slug, userId: userId!, text: request.text, files: request.files, repository: request.repository?.fullName,
-      costLimitUsd: request.settings.limitUsd, signal, onRunner: () => onStep('message'),
-    }),
-  }), [orgId, slug, userId, mayStart, creationOn])
+  const deps = useMemo(() => chatDeps(orgId, slug, userId!, mayStart && creationOn), [orgId, slug, userId, mayStart, creationOn])
 
   /** Puts a request back into the box: another start is under way, or the person wants to change it. */
   const edit = useCallback((request: Pick<ChatRequest, 'text' | 'files' | 'repository'>, isAboutCode = request.repository !== null) => {
@@ -148,7 +133,8 @@ export default function StartChatPage() {
   }, [href])
   // Whoever looks at another page meanwhile is told, and goes to the chat when they want to
   useEffect(() => () => {
-    if (!starter.getSnapshot()) return
+    const current = starter.getSnapshot()
+    if (!current || current.request.fromHome) return
     const stop = starter.subscribe(() => {
       const now = starter.getSnapshot()
       if (now && !now.href && !now.problem) return

@@ -4,7 +4,7 @@ import { PlatformApiError, SPEC_PROJECT_KEY_PATTERN, type SpecProjectListItem } 
 import type { SpecsClient } from '../../hooks/useSpecsProject'
 import { asksForAgentPanel, matchSpecsRoute, newSpecPath, specPath, specStartPath } from '../../paths'
 import { matchShellRoute } from '../../../shell/router'
-import { projectKeys, SpecStarter, startableProjects } from '../start-spec'
+import { projectKeys, SpecStarter, specNameOf, startableProjects, twinOf } from '../start-spec'
 
 const refused = (status: number, code: string) => new PlatformApiError({ status, code: code as never, message: code, routeId: 'specs.specs.create' })
 
@@ -51,6 +51,24 @@ describe('SpecStarter', () => {
     expect(keys('specs.projects.create')).toHaveLength(1)
     expect(keys('specs.specs.create')).toHaveLength(2)
     expect(new Set(keys('specs.specs.create')).size).toBe(1)
+  })
+  test('the same idea again: the refusal names the spec that is there, and another one gets a number', async () => {
+    const taken = new PlatformApiError({ status: 409, code: 'conflict', message: 'taken', routeId: 'specs.specs.create', details: { reason: 'slug_taken', slug: 'a-basket-that-stays', suggestedSlug: 'a-basket-that-stays-3' } })
+    const { calls, starter: start } = starter(({ id, body }) => (id === 'specs.specs.create' && body.name === 'A basket that stays' ? taken : undefined))
+    const wanted = { text: 'A basket that stays. On every device.', project: { id: 'p1', key: 'CHK' } }
+    const refusal = await start.start(wanted).catch((error: unknown) => error)
+    expect(twinOf(refusal)).toEqual({ slug: 'a-basket-that-stays', number: 3 })
+    await start.start({ ...wanted, number: 3 })
+    const specs = calls.filter(call => call.id === 'specs.specs.create')
+    expect(specs.map(call => call.body.name)).toEqual(['A basket that stays', 'A basket that stays (3)'])
+    expect(specs[1]!.body.description).toBe(wanted.text)
+    expect(twinOf(refused(409, 'conflict'))).toBeNull()
+    expect(twinOf(new TypeError('network'))).toBeNull()
+  })
+  test('a long name keeps room for the number', () => {
+    const name = specNameOf('word '.repeat(40), 12)
+    expect(name.endsWith('… (12)')).toBe(true)
+    expect(name.length).toBeLessThanOrEqual(60)
   })
   test('an agent that cannot draft now does not stop the spec; another refusal does', async () => {
     const without = starter(({ id }) => (id === 'specs.agentJobs.create' ? refused(409, 'agent_not_ready') : undefined))

@@ -126,6 +126,8 @@ export interface HostWorkspaceMenu {
   }
   /** A first prompt while the web host's personal workspace is asleep. */
   Composer?: ComponentType
+  /** The first transcript is ready, or the user needs to configure a provider first. */
+  onSessionShown?(sessionId: string | null): void
   focusComposer?(): void
   /**
    * Set only while the app runs without a workspace (the web host's Cowork before the first message, or for a person

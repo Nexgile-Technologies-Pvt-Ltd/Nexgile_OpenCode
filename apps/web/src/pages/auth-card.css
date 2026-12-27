@@ -25,6 +25,11 @@
   background: transparent;
 }
 [data-shell-frame]:has(.auth-page) .shell-bar { padding-inline: var(--auth-gutter); }
+/* Signed in, the header also has the bell and the way to other spaces: more than fits above the form alone. */
+[data-shell-frame]:has(.auth-page):has(.shell-tools nav) {
+  & > .shell-header { width: 100%; }
+  .shell-bar { padding-inline: max(2rem, calc((var(--auth-side) - var(--auth-width)) / 2)) 2rem; }
+}
 
 .auth-side {
   display: flex;
@@ -420,6 +425,7 @@
   .auth-page { grid-template: 'form' 1fr 'products' auto 'legal' auto / minmax(0, 1fr); }
   [data-shell-frame]:has(.auth-page) > .shell-header { position: static; width: auto; }
   [data-shell-frame]:has(.auth-page) .shell-bar { padding-inline: max(1rem, calc((100% - 25rem) / 2)); }
+  [data-shell-frame]:has(.auth-page):has(.shell-tools nav) .shell-bar { padding-inline: 1rem; }
   .auth-side { padding: 1rem 1.25rem; }
   .auth-aside { padding: 2rem var(--auth-gutter); }
   .auth-aside > div { max-width: 25rem; }
