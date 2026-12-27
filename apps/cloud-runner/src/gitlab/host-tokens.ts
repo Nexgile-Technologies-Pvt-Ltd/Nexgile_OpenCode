@@ -149,6 +149,23 @@ export function hostTokenOf(c: GitTokenCredential, allowHttp: boolean): HostToke
   }
 }
 
+/**
+ * The ports that an HTTP(S) remote of a connection can have, `''` for the protocol's own: the one of its `host`, of its
+ * URL and of the address people use for it. A remote of the same host name on another port belongs to another server
+ * (#1839).
+ */
+export function webPortsOf(e: Pick<HostToken, 'host' | 'webBase' | 'webUrl'>): string[] {
+  const ports = new Set<string>()
+  for (const address of [`${e.webBase.startsWith('http:') ? 'http' : 'https'}://${e.host}`, e.webBase, e.webUrl]) {
+    try {
+      ports.add(new URL(address).port)
+    } catch {
+      // an address that is none names no port
+    }
+  }
+  return [...ports]
+}
+
 const sameName = (provider: HostTokenProvider, a: string, b: string) => (provider === 'generic' ? a === b : a.toLowerCase() === b.toLowerCase())
 
 export class GitHostTokens {

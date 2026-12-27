@@ -27,6 +27,7 @@ export const ROUTE_TITLE_KEYS: Readonly<Record<ShellRouteName | 'notFound', stri
   oauthDone: 'web.titles.oauthDone',
   invite: 'web.titles.invite',
   guestInvite: 'web.titles.guestInvite',
+  setupStep: 'web.titles.setupStep',
   guestHome: 'web.titles.shared',
   // The document's own title, once it is read: GuestDocumentPage
   guestDocument: 'web.titles.sharedDocument',

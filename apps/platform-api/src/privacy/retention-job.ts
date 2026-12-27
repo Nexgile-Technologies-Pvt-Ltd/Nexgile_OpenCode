@@ -2,7 +2,8 @@
  * The retention job (OPS-07 step 2): `privacy.retention`, hourly, on the privacy clock (clock.ts). It enforces the
  * periods of docs/privacy/data-inventory.md that no other job does:
  *
- * - invitations 7 days after they expired, were revoked or were accepted (PLT-04's `invitations.cleanup` keeps 30);
+ * - invitations 7 days after they expired, were revoked or were accepted (PLT-04's `invitations.cleanup` keeps 30), and
+ *   handed-over steps of a setup 7 days after they ended;
  * - used or expired sign-in state 7 days after it ended: `sign_in_attempts` (PLT-03 deletes them after a day) and
  *   `git_install_attempts` (PLT-05), and `user_git_link_attempts` (BRN-4's "Link your GitHub account");
  * - webhook payloads after 7 days (`webhook_deliveries.payload`; the row stays for PLT-05's 14-day replay check);
@@ -61,6 +62,7 @@ export interface RetentionDeps {
 
 export interface RetentionSummary {
   invitations: number
+  setupHandovers: number
   signInAttempts: number
   installAttempts: number
   gitLinkAttempts: number
@@ -109,6 +111,8 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
     async (tx) => {
       const invitations = await tx.named('privacy.retention_invitations')`
         delete from invitations where expires_at < ${short} or revoked_at < ${short} or accepted_at < ${short} returning id`
+      const handovers = await tx.named('privacy.retention_setup_handovers')`
+        delete from setup_handovers where expires_at < ${short} or revoked_at < ${short} returning id`
       const signIns = await tx.named('privacy.retention_sign_ins')`
         delete from sign_in_attempts where coalesce(consumed_at, expires_at) < ${short} or expires_at < ${short} returning id`
       const installs = await tx.named('privacy.retention_install_attempts')`
@@ -133,6 +137,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
         order by w.org_id, w.id`
       return {
         invitations: invitations.length,
+        handovers: handovers.length,
         signIns: signIns.length,
         installs: installs.length,
         links: links.length,
@@ -150,6 +155,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
     if (n > 0) deps.metrics.retentionDeleted.inc({ data }, n)
   }
   count('invitations', deleted.invitations)
+  count('setup_handovers', deleted.handovers)
   count('sign_in_attempts', deleted.signIns)
   count('git_install_attempts', deleted.installs)
   count('git_link_attempts', deleted.links)
@@ -175,6 +181,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
   const { overdue } = await updateGauges(deps, now, log)
   const summary: RetentionSummary = {
     invitations: deleted.invitations,
+    setupHandovers: deleted.handovers,
     signInAttempts: deleted.signIns,
     installAttempts: deleted.installs,
     gitLinkAttempts: deleted.links,
@@ -190,6 +197,7 @@ export async function runRetention(deps: RetentionDeps, now: Date, log: Logger):
   log.info('Retention run done', {
     event: 'privacy_retention',
     invitations_deleted: summary.invitations,
+    setup_handovers_deleted: summary.setupHandovers,
     sign_in_attempts_deleted: summary.signInAttempts,
     install_attempts_deleted: summary.installAttempts,
     git_link_attempts_deleted: summary.gitLinkAttempts,

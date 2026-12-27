@@ -20,7 +20,7 @@
  * The others take `--settings <file>`, or the file that NEXGILE_AGENTS_SETTINGS names, or /etc/nexgile-agents/runtime.yaml. It ends with 2 when a
  * setting is wrong, and with 1 when something else is. docs/agents/runtime.md is the guide.
  */
-import { StoreError } from '@nexgile/agent-runtime/store'
+import { openingError, StoreError } from '@nexgile/agent-runtime/store'
 import { draftMap } from './draft-map.ts'
 import { KEYS_USAGE, keysCommand, readKeysCommand } from './keys-command.ts'
 import { migrateDatabase, startProgram, type Program } from './program.ts'
@@ -129,7 +129,8 @@ export async function main(args: string[], output: Output, env: Record<string, s
       program = await startProgram(settings, { signal: told, env, ...(settings.development ? { stopMs: DEVELOPMENT_STOP_MS } : {}) })
     } catch (err) {
       if (told.aborted) return 0
-      throw err
+      // a part of it may be the first that finds no free connection, and its library says so in its own words
+      throw openingError(err, 'the start of the program')
     }
     if (!told.aborted) await new Promise((resolve) => told.addEventListener('abort', resolve, { once: true }))
     await program.stop()

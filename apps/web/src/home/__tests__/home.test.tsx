@@ -16,7 +16,7 @@ import { HomeStore } from '../home-store'
 import { setupSteps } from '../setup-steps'
 import { waitingId } from '../WaitingCards'
 import { chatPath, waitingWords, type Words } from '../waiting-words'
-import { home, id, NOW, RECENT, RUNNING, setup, TODAY, WAITING } from './fixtures'
+import { ago, home, id, NOW, RECENT, RUNNING, setup, TODAY, WAITING } from './fixtures'
 
 setupI18n()
 const say = ({ key, values }: Words): string => i18n.t(key, values)
@@ -150,6 +150,16 @@ describe('the setup list', () => {
     expect(said({ signIn: 'domain' }, 'signIn')[1]).toBe('Go on')
     expect(said({ git: { connections: 1, repositories: 12 } }, 'git')).toEqual(['12 repositories are connected.', 'Change'])
     expect(said({}, 'limits')).toEqual(['Safe defaults are on: up to $5.00 a task and $200.00 a day.', 'Review'])
+  })
+  test('a step that a colleague has says who and until when; it can be handed over only where there are colleagues', () => {
+    const handover = { id: id(70), step: 'git' as const, email: 'it@acme.test', createdAt: ago(5), expiresAt: '2026-12-30T10:00:00.000Z', acceptedAt: null }
+    const git = (part: Parameters<typeof setup>[0], who = {}) => steps(part, who).find(step => step.id === 'git')!
+    expect(say(git({ handovers: [handover] }).state)).toBe('it@acme.test has the link until Dec 30, 2026.')
+    expect(say(git({ handovers: [{ ...handover, acceptedAt: ago(5) }] }).state)).toBe('it@acme.test is on it. The step stays open to them until Dec 30, 2026.')
+    // done is said as done, whoever did it
+    expect(say(git({ handovers: [handover], git: { connections: 1, repositories: 12 } }).state)).toBe('12 repositories are connected.')
+    expect(steps({ handovers: [handover] }).map(step => [step.id, step.handStep, step.handover !== null])).toEqual([['ai', null, false], ['people', null, false], ['signIn', 'sign_in', false], ['git', 'git', true], ['limits', 'limits', false]])
+    expect(steps({}, { personal: true }).every(step => step.handStep === null)).toBe(true)
   })
   test('shows while something is left, and leads to the settings', () => {
     const html = render({ setup: setup() })

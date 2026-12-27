@@ -36,16 +36,20 @@
  * (`Db.withGuest`), where row-level security shows only their documents; any other route runs in the organisation's, as
  * for a member, after the same check there.
  *
+ * Somebody who has one step of the organisation's setup (docs/cloud/setup.md) is let in on the routes of that step only
+ * (`handover-routes.ts`), a member without the role for it as well as somebody who is no member (`decideHandover`).
+ *
  * A role on a part of a project (SGN-7, docs/adr/0027-project-areas.md) counts only on the routes of `area-routes.ts`:
  * the resolver of a project's object gives it there (`OrgTx.areasOf`) and answers 404 anywhere else.
  */
 import { sqlState, type Db, type FileReader, type OrgTx } from '@nexgile/db'
-import { PERSONAL_SPACE_BLOCKED_ACTIONS, type OrgRole } from '@nexgile/platform-client'
+import { PERSONAL_SPACE_BLOCKED_ACTIONS, type OrgRole, type SetupHandoverStepName } from '@nexgile/platform-client'
 import type { Principal, RequestContext } from '../http/context.ts'
 import { ApiError } from '../http/errors.ts'
 import { INTERNAL_AGENT_CLIENT_ID } from '../modules/oauth/internal-agent-client.ts'
 import type { Action } from './actions.ts'
 import { guestProjects, guestStay, type GuestStay } from './guest.ts'
+import { heldStep, type HeldStep } from './handover.ts'
 import { POLICY, roleAllows } from './policy.ts'
 import { scopesCover } from './scopes.ts'
 
@@ -234,6 +238,16 @@ function denied(reason: DenyReason, status: 403 | 404): Denied {
   return { allow: false, reason, status }
 }
 
+/** Whether the person's primary email is in a domain the organisation verified (a lapsed domain no longer counts). */
+async function inVerifiedDomain(tx: OrgTx, userId: string): Promise<boolean> {
+  const [inDomain] = await tx.named('authz.sso_domain')<{ found: boolean }>`
+    select exists (
+      select 1 from users u join org_domains d on d.org_id = ${tx.orgId} and d.state = 'verified'
+        and d.domain = rtrim(lower(substring(u.primary_email::text from '@([^@]+)$')), '.')::citext
+      where u.id = ${userId}) as found`
+  return inDomain?.found === true
+}
+
 /** The decision for `action` on `target`, read in `tx` (a transaction of `target.orgId`). */
 export async function decide(
   tx: OrgTx,
@@ -274,13 +288,7 @@ export async function decide(
     const providerId = rows[0]?.sso_provider_id
     const subject = ssoSubject(principal)
     if (role && !suspended && providerId && subject && subject.identityProviderId !== providerId && !options.ssoEnforcementOff) {
-      // Only members whose primary email is in a domain the organisation verified (a lapsed domain no longer counts).
-      const [inDomain] = await tx.named('authz.sso_domain')<{ found: boolean }>`
-        select exists (
-          select 1 from users u join org_domains d on d.org_id = ${target.orgId} and d.state = 'verified'
-            and d.domain = rtrim(lower(substring(u.primary_email::text from '@([^@]+)$')), '.')::citext
-          where u.id = ${userId}) as found`
-      if (inDomain?.found) {
+      if (await inVerifiedDomain(tx, userId)) {
         if (role !== 'owner') return { allow: false, reason: 'sso_required', status: 403, signInUrl: ssoSignInUrl(rows[0]?.slug ?? '') }
         breakGlass = { providerId, principalKey: subject.principalKey }
       }
@@ -316,6 +324,8 @@ export interface OrgScope {
   guest?: GuestStay
   /** Set for a guest with a role on a whole project (SGN-10): only on a route of `GUEST_PROJECT_ROUTES`, and then without `guest`. */
   projectGuest?: GuestStay
+  /** Set for somebody let in by a step of the setup they were handed (docs/cloud/setup.md): only on a route of `HANDOVER_ROUTES`. */
+  handover?: HeldStep
   /** The transaction the membership was read in; absent for `transaction: 'authz-only'` routes. */
   tx?: OrgTx
   /** An owner let in without the organisation's enforced identity provider (PLT-18): the caller records it. */
@@ -338,8 +348,8 @@ export interface Authorizer {
    * transaction. A denial runs nothing and commits nothing.
    */
   inOrg<T>(principal: Principal, action: Action, target: AuthzTarget, fn: (scope: OrgScope & { tx: OrgTx }) => Promise<T>, opts?: InOrgOptions): Promise<AuthorizedResult<T>>
-  /** The decision on a transaction already open for `target.orgId`. */
-  check(tx: OrgTx, principal: Principal, action: Action, target: AuthzTarget): Promise<Decision>
+  /** The decision on a transaction already open for `target.orgId`. `handover`: the steps of the setup that let somebody do this too. */
+  check(tx: OrgTx, principal: Principal, action: Action, target: AuthzTarget, opts?: Pick<InOrgOptions, 'handover'>): Promise<Decision>
   /** The decision for a guest of the organisation (SGN-2), on a transaction already open for `target.orgId`. */
   checkGuest(tx: OrgTx, userId: string, action: Action, target: AuthzTarget): Promise<Decision>
 }
@@ -356,6 +366,8 @@ export interface InOrgOptions {
   areas?: boolean
   /** The route is made for guests with a role on a whole project too (SGN-10, `GUEST_PROJECT_ROUTES`). */
   projectGuests?: boolean
+  /** The steps of the setup whose holder may call the route (docs/cloud/setup.md, `HANDOVER_ROUTES`). */
+  handover?: readonly SetupHandoverStepName[]
 }
 
 /** A guest let in: who, and the object the route is about (a document, a thread, a comment or a file of one; null: their own page). */
@@ -420,6 +432,27 @@ export async function decideProjectGuest(tx: OrgTx, principal: Principal, action
   return { decision: granted.has(action) ? allow : denied('resource', 403), stay }
 }
 
+/**
+ * The decision for somebody who has one of `steps` of the organisation's setup, after `decide()` refused them for want of a
+ * membership or of a role. Only a person in a session: no token, and nobody's agent. Who comes from a domain of the
+ * organisation signs in through its provider where that is enforced, as its members do.
+ */
+export async function decideHandover(tx: OrgTx, principal: Principal, steps: readonly SetupHandoverStepName[], options: DecideOptions = {}): Promise<{ decision: Decision; held: HeldStep | null }> {
+  if (principal.kind !== 'user') return { decision: NOT_MEMBER, held: null }
+  const held = await heldStep(tx, principal.userId, steps)
+  if (!held) return { decision: NOT_MEMBER, held }
+  const [enforced] = await tx.named('authz.handover_sso')<{ id: string; slug: string }>`
+    select p.id, o.slug from org_identity_providers p join organizations o on o.id = p.org_id where p.org_id = ${tx.orgId} and p.state = 'active' and p.enforced`
+  const subject = ssoSubject(principal)
+  if (enforced && subject && subject.identityProviderId !== enforced.id && !options.ssoEnforcementOff && (await inVerifiedDomain(tx, principal.userId))) {
+    return { decision: { allow: false, reason: 'sso_required', status: 403, signInUrl: ssoSignInUrl(enforced.slug) }, held: null }
+  }
+  return { decision: { allow: true, role: 'viewer' }, held }
+}
+
+/** Whether a step of the setup is asked about after this refusal. */
+const mayHoldStep = (decision: Denied): boolean => decision.reason === 'not_member' || decision.reason === 'role'
+
 /** The authorizer of the service: memberships and organisations in PostgreSQL. */
 export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authorizer {
   const grants = options.grants ?? defaultResourceGrants
@@ -446,7 +479,19 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
       const value = await db.withOrg(
         target.orgId,
         async (tx) => {
-          const decision = seen(action, await decide(tx, principal, action, target, grants, decideOptions))
+          const decision = await decide(tx, principal, action, target, grants, decideOptions)
+          if (!decision.allow && opts?.handover && mayHoldStep(decision)) {
+            const theirs = await decideHandover(tx, principal, opts.handover, decideOptions)
+            if (theirs.decision.allow && theirs.held) {
+              seen(action, theirs.decision)
+              return run(tx, { orgId: target.orgId, role: theirs.decision.role, handover: theirs.held, tx })
+            }
+            if (!theirs.decision.allow && theirs.decision.reason === 'sso_required') {
+              refusal = seen(action, theirs.decision) as Denied
+              return undefined
+            }
+          }
+          seen(action, decision)
           if (!decision.allow) {
             refusal = decision
             return undefined
@@ -498,8 +543,12 @@ export function dbAuthorizer(db: Db, options: DbAuthorizerOptions = {}): Authori
       if (options.guestsOn?.(target.orgId, userId) === false) return NOT_MEMBER
       return seen(action, (await decideGuest(tx, userId, action, target, grants)).decision)
     },
-    async check(tx, principal, action, target) {
+    async check(tx, principal, action, target, opts) {
       const decision = await decide(tx, principal, action, target, grants, decideOptions)
+      if (!decision.allow && opts?.handover && mayHoldStep(decision)) {
+        const theirs = await decideHandover(tx, principal, opts.handover, decideOptions)
+        if (theirs.decision.allow || theirs.decision.reason === 'sso_required') return seen(action, theirs.decision)
+      }
       const userId = memberIdOf(principal)
       // SGN-10: on a transaction made for people with less than a membership (a tool of the MCP server), a guest of a project
       if (decision.allow || decision.reason !== 'not_member' || !userId || tx.areasOf !== userId || !projectGuestsOn(target.orgId, userId)) return seen(action, decision)

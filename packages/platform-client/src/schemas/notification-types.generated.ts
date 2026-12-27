@@ -13,6 +13,7 @@ export interface PublicNotificationTypeEntry {
 
 export const NOTIFICATION_TYPES_PUBLIC: readonly PublicNotificationTypeEntry[] = [
   { type: 'invitation.received', category: 'organization', defaults: { inApp: false, email: true }, mandatory: true, titleKey: 'web.notifications.types.invitation.received.title' },
+  { type: 'setup.step_received', category: 'organization', defaults: { inApp: false, email: true }, mandatory: true, titleKey: 'web.notifications.types.setup.step_received.title' },
   { type: 'member.joined', category: 'organization', defaults: { inApp: true, email: false }, mandatory: false, titleKey: 'web.notifications.types.member.joined.title' },
   { type: 'guest.invitation_received', category: 'specs', defaults: { inApp: false, email: true }, mandatory: true, titleKey: 'web.notifications.types.guest.invitation_received.title' },
   { type: 'guest.questions', category: 'specs', defaults: { inApp: false, email: true }, mandatory: true, titleKey: 'web.notifications.types.guest.questions.title' },

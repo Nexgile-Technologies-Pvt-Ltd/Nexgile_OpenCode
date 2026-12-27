@@ -39,8 +39,8 @@ describe('the catalogue and its words', () => {
     }
   })
 
-  test('invitation.received, guest.invitation_received (SGN-2), guest.questions (SCP-6) and org.deletion_scheduled (OPS-07) are the email-only types; mandatory types are read from the catalogue', () => {
-    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'guest.invitation_received', 'guest.questions', 'org.deletion_scheduled'])
+  test('invitation.received, setup.step_received (a step of the setup handed over), guest.invitation_received (SGN-2), guest.questions (SCP-6) and org.deletion_scheduled (OPS-07) are the email-only types; mandatory types are read from the catalogue', () => {
+    expect(NOTIFICATION_TYPES_PUBLIC.filter(isEmailOnly).map(info => info.type)).toEqual(['invitation.received', 'setup.step_received', 'guest.invitation_received', 'guest.questions', 'org.deletion_scheduled'])
     expect(notificationTypeInfo('api_token.expiring')?.mandatory).toBe(true)
     expect(notificationTypeInfo('nope')).toBeUndefined()
   })
@@ -116,7 +116,7 @@ describe('linesOf', () => {
   }
 
   test('every type says what it is about, except the ones about the space itself, which the row names', () => {
-    const alone = ['guest.questions', 'invitation.received', 'guest.invitation_received', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice']
+    const alone = ['guest.questions', 'invitation.received', 'guest.invitation_received', 'org.deletion_scheduled', 'org.suspended', 'privacy.breach_notice', 'setup.step_received']
     const silent = NOTIFICATION_TYPES_PUBLIC.map(info => info.type).filter(type => {
       const { subject, detail } = linesOf({ type, payload: SAMPLE_PAYLOADS[type] }, { somebody: 'somebody', locale: 'en' })
       return !subject && !detail

@@ -224,8 +224,9 @@ export function createEmailSender(o: EmailSenderOptions): { run(): Promise<SendS
       }
     }
     if (isInvitationEmail(type)) {
-      const p = data as { invitationId?: string; acceptUrl?: string }
-      const table = type === 'invitation.received' ? tx.fragment`invitations` : tx.fragment`guest_invitations`
+      const sent = data as { invitationId?: string; acceptUrl?: string; handoverId?: string; url?: string }
+      const p = type === 'setup.step_received' ? { invitationId: sent.handoverId, acceptUrl: sent.url } : sent
+      const table = type === 'invitation.received' ? tx.fragment`invitations` : type === 'setup.step_received' ? tx.fragment`setup_handovers` : tx.fragment`guest_invitations`
       const [inv] = await tx.named('email.invitation')<{ open: boolean; token_hash: Uint8Array }>`
         select (accepted_at is null and revoked_at is null and expires_at > ${now}) as open, token_hash
         from ${table} where id = ${p.invitationId ?? null}::uuid and org_id = ${tx.orgId}`

@@ -7,6 +7,8 @@ import type { OrgTx } from '@nexgile/db'
 import type { OrgHome, OrgSetup } from '@nexgile/platform-client'
 import type { AppDeps } from '../../http/deps.ts'
 import { hostedModelGate, hostedModelState } from '../ai-settings/hosted-model.ts'
+import { handoverJson } from '../setup-handovers/handlers.ts'
+import { openHandovers } from '../setup-handovers/store.ts'
 import { SSO_FEATURE } from '../sso/service.ts'
 
 type SetupDeps = Pick<AppDeps, 'config' | 'flags' | 'usage'>
@@ -52,5 +54,6 @@ export async function setupOf(tx: OrgTx, deps: SetupDeps, now: Date): Promise<Or
     signIn: signsIn ? 'on' : hasDomain ? 'domain' : inPlan ? 'off' : 'not_in_plan',
     git: await repositoriesOf(tx),
     limits: { policySaved, taskLimitUsd: deps.config.handoff.defaultBudgetUsd, dayLimitUsd: deps.config.handoff.orgDailyBudgetUsd },
+    handovers: (await openHandovers(tx, now)).map(handoverJson),
   }
 }

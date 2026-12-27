@@ -28,9 +28,9 @@ const CONNECTED_SYSTEM: Readonly<Record<NotificationPayload<'knowledge.connectio
   relay: 'web.settings.connections.kind.relay',
   jira_cloud: 'web.settings.connections.kind.jiraCloud',
   jira_datacenter: 'web.settings.connections.kind.jiraDataCenter',
+  azure_devops: 'web.settings.connections.kind.azureDevOps',
   github_issues: 'web.settings.connections.kind.githubIssues',
   gitlab_issues: 'web.settings.connections.kind.gitlabIssues',
-  azure_devops: 'web.settings.connections.kind.azureDevOps',
   figma: 'web.settings.connections.kind.figma',
   slack: 'web.settings.connections.kind.slack',
   teams: 'web.settings.connections.kind.teams',
@@ -122,6 +122,21 @@ export const EMAIL_TEMPLATES: { [T in NotificationType]: EmailTemplate<T> } = {
       ],
       action: { label: { key: `${P}.invitation.received.action` }, href: data.acceptUrl },
       reason: { key: `${P}.invitation.received.reason` },
+    }
+  },
+  'setup.step_received': (data) => {
+    const subject: Msg = data.askedBy
+      ? { key: `${P}.setup.step_received.subject_${data.step}`, params: { name: data.askedBy, orgName: data.orgName } }
+      : { key: `${P}.setup.step_received.subject_${data.step}_anonymous`, params: { orgName: data.orgName } }
+    return {
+      subject,
+      heading: subject,
+      paragraphs: [
+        { key: `${P}.setup.step_received.body_${data.step}`, params: { orgName: data.orgName } },
+        { key: `${P}.setup.step_received.only`, params: { date: longDate(data.expiresAt) } },
+      ],
+      action: { label: { key: `${P}.setup.step_received.action` }, href: data.url },
+      reason: { key: `${P}.setup.step_received.reason` },
     }
   },
   'member.joined': (data, ctx) => {

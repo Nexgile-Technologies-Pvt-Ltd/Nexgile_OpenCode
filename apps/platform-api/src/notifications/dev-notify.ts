@@ -17,6 +17,7 @@ export const DEV_NOTIFY_REFUSED: Readonly<Partial<Record<NotificationType, strin
   'guest.invitation_received': 'it is sent to an email address with an invitation link; invite a guest from a document or a spec',
   'guest.questions': 'it is sent to the email address of a guest who is asked questions; ask one from a question set of a project',
   'invitation.received': 'it is sent to an email address with an invitation link; invite through the Members page or the invitations route',
+  'setup.step_received': 'it is sent to an email address with a link to one step of the setup; hand a step over on the Setup page',
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

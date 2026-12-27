@@ -310,6 +310,9 @@ audit rows until retention or OPS-07 removes them.
 | `invitation.revoked` | `invitation` | (none) |  | An open invitation was revoked. |
 | `invitation.resent` | `invitation` | (none) |  | An invitation was sent again with a new link. |
 | `invitation.accepted` | `invitation` | `role` | `member.joined` (org) | An invitation was accepted; the person joined with its role. |
+| `setup.handed_over` | `setup_handover` | `step`, `email_sha256`, `replaced_handover_id` |  | A step of the setup was handed over to a colleague for 7 days (the address is stored only as its SHA-256). |
+| `setup.handover_accepted` | `setup_handover` | `step` |  | The colleague opened the step that was handed over to them. |
+| `setup.handover_revoked` | `setup_handover` | `step` |  | A step of the setup that was handed over was taken back. |
 | `secret.created` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces` |  | A secret was created (its label, scope and kind; never its value). |
 | `secret.updated` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `share_with_workspaces` |  | A secret's value was replaced (its label, scope and kind; never the value). |
 | `secret.deleted` | `secret` | `label`, `scope`, `kind`, `workspace_id`, `reason` |  | A secret was deleted, by a person or with its workspace (reason workspace_deleted). |

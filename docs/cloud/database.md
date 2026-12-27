@@ -108,6 +108,9 @@ The base tables:
   `invitations.lookup`. `org_slugs` holds every slug in use and those given up by a rename (reserved for 30 days):
   its primary key keeps a slug unique across organisations whatever row-level security shows. See
   [organisations-and-roles.md](organisations-and-roles.md).
+- `setup_handovers`: one step of an organisation's setup handed over to a colleague ([setup.md](setup.md)), on the tenant
+  convention. The colleague is no member, so what was handed to them is read with the function `my_setup_handovers()` in a
+  `withUser` transaction; finding one by the token of its link is the system task `invitations.lookup`.
 - `audit_events` and `jobs`: `org_id` may be null for platform rows. Their `with check` also accepts
   `org_id is null` when `app.org_id` is unset, so a platform row can be inserted only outside `withOrg`. `using` never
   matches null, so no `nexgile_app` query ever reads a platform row. Platform rows are read through `Db.system()`. One

@@ -66,9 +66,9 @@ test('a new limit is read before it is activated, open runs stay with the old on
 })
 
 test('a release whose agents may not use a system yet says so before and after it is activated, until somebody gives the access', async ({ context, bench }) => {
-  const { releaseId: first } = await bench.tell('bookings', { area: 'fell' })
-  const { releaseId: second } = await bench.tell('bookingRelease', { area: 'fell', limit: LIMIT('8000.00') })
-  const operator = await open(bench, context, 'fell', `/${second}`)
+  const { releaseId: first } = await bench.tell('bookings', { area: 'chapel' })
+  const { releaseId: second } = await bench.tell('bookingRelease', { area: 'chapel', limit: LIMIT('8000.00') })
+  const operator = await open(bench, context, 'chapel', `/${second}`)
   const title = (text: string) => main(operator).getByText(text)
   await expect(title('Before it can use its systems here, somebody has to give the access')).toBeVisible()
   await expect(main(operator)).toContainText('“Books refunds” may not use yet: ledgerly.')
@@ -81,15 +81,15 @@ test('a release whose agents may not use a system yet says so before and after i
 
   const other = await context.browser()!.newContext()
   try {
-    const page = await open(bench, other, 'fell', `/${second}`, ['administrator'], 'Dora of access')
+    const page = await open(bench, other, 'chapel', `/${second}`, ['administrator'], 'Dora of access')
     await main(page).getByRole('link', { name: 'Say who answers for it and what it may use' }).click()
-    await expect(page).toHaveURL(`${bench.address}/areas/fell/access`)
-    const { missing } = (await (await page.request.get(`${bench.address}/api/v1/areas/fell/identities`)).json()) as { missing: Array<{ kind: string; package: string; id: string; connections: string[] }> }
+    await expect(page).toHaveURL(`${bench.address}/areas/chapel/access`)
+    const { missing } = (await (await page.request.get(`${bench.address}/api/v1/areas/chapel/identities`)).json()) as { missing: Array<{ kind: string; package: string; id: string; connections: string[] }> }
     expect(missing.length).toBeGreaterThan(0)
-    const { id: sponsor } = await bench.signInAs(await context.browser()!.newContext(), 'Paula Sponsor', { fell: ['approver'] })
+    const { id: sponsor } = await bench.signInAs(await context.browser()!.newContext(), 'Paula Sponsor', { chapel: ['approver'] })
     for (const { kind, package: of, id, connections } of missing) {
       const until = new Date(Date.now() + 100 * 86_400_000).toISOString().slice(0, 10)
-      const answer = await page.request.put(`${bench.address}/api/v1/areas/fell/identities/${kind}/${of}/${id}`, { data: { sponsor, until, connections: Object.fromEntries(connections.map((one) => [one, one])) }, headers: { origin: new URL(bench.address).origin } })
+      const answer = await page.request.put(`${bench.address}/api/v1/areas/chapel/identities/${kind}/${of}/${id}`, { data: { sponsor, until, connections: Object.fromEntries(connections.map((one) => [one, one])) }, headers: { origin: new URL(bench.address).origin } })
       expect(answer.ok(), await answer.text()).toBe(true)
     }
   } finally {
@@ -98,7 +98,7 @@ test('a release whose agents may not use a system yet says so before and after i
   // the page of the operator hears of it by itself
   await expect(title('It is active, and its calls to these systems are refused')).toHaveCount(0, { timeout: 20_000 })
   await expect(main(operator)).not.toContainText('may not use yet')
-  await operator.goto(`${bench.address}/areas/fell/releases/${first}`)
+  await operator.goto(`${bench.address}/areas/chapel/releases/${first}`)
   await expect(region(operator, 'Release')).toBeVisible()
   await expect(main(operator)).not.toContainText('may not use yet')
 })

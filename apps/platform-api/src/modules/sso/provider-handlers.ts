@@ -38,7 +38,7 @@ import { normalizeIssuer } from '@nexgile/server-core/account/oidc'
 import { sqlState, type OrgTx } from '@nexgile/db'
 import { auditActor } from '../../audit/route-hook.ts'
 import type { AuditAction } from '../../audit.ts'
-import { orgScope } from '../../authz/authorize.ts'
+import { AuthzRefusal, orgScope } from '../../authz/authorize.ts'
 import { betaSignupGate } from '../../beta/allowlist.ts'
 import type { HandlerDef } from '../../http/bind-routes.ts'
 import type { RequestContext } from '../../http/context.ts'
@@ -283,6 +283,10 @@ export function ssoProviderHandlers(deps: AppDeps): {
         const { tx } = orgScope(ctx)
         await requireSsoFeature(deps.usage.quotas, tx)
         requireRecentAuth(ctx, SSO_RECENT_AUTH_SECONDS)
+        // whoever was handed the company sign-in connects it; who comes in through it, and as what, an owner decides
+        if (orgScope(ctx).handover && (body.jitEnabled || (body.defaultRole ?? 'viewer') !== 'viewer' || body.groupRoles?.length)) {
+          throw new AuthzRefusal('org.sso.manage', 'handover', 'forbidden', { message: 'Who may join through the provider is for an owner to decide.', details: { reason: 'handover' } })
+        }
         const userId = userIdOf(ctx)
         await orgWrite(params.orgId)
         const issuer = body.kind === 'oidc' ? issuerOf(body.oidcIssuer, config.env) : null

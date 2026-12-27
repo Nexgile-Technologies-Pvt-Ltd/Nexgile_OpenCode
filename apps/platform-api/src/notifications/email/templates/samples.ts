@@ -28,6 +28,14 @@ export const SAMPLE_PAYLOADS: { [T in NotificationType]: NotificationPayload<T> 
     acceptUrl: `${SAMPLE_PUBLIC_URL}/invite#token=${'A'.repeat(43)}`,
     expiresAt: '2026-12-07T10:00:00.000Z',
   },
+  'setup.step_received': {
+    handoverId: '0195d8a4-6c1e-7a00-8000-0000000000d7',
+    orgName: SAMPLE_ORG.name,
+    askedBy: 'Sam Rivera',
+    step: 'sign_in',
+    url: `${SAMPLE_PUBLIC_URL}/setup-step#token=${'A'.repeat(43)}`,
+    expiresAt: '2026-12-07T10:00:00.000Z',
+  },
   'member.joined': { memberId: '0195d8a4-6c1e-7a00-8000-0000000000e1', memberName: 'Alex Kim', role: 'viewer' },
   'guest.invitation_received': {
     invitationId: '0195d8a4-6c1e-7a00-8000-0000000000d2',

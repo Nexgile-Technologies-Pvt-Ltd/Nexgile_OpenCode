@@ -15,6 +15,7 @@ a wide screen the pages are listed on the left; on a phone, pick one from the li
 
 | Page | Owner | Admin | Editor | Viewer |
 |---|---|---|---|---|
+| Setup | what is left to set up; hand a step over to a colleague ([setup.md](setup.md)) | as owner, without the company sign-in | not shown | not shown |
 | General | change, transfer, delete | change | read only | read only |
 | Data | export, download your own exports | as owner | not shown | not shown |
 | Members | invite, change roles, remove, pass on | invite, change roles, remove, pass on (not owners) | read only | read only |

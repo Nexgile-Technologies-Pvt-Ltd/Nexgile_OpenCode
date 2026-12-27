@@ -10,12 +10,13 @@
  * - `notifyWorkspaceFailed`: PLT-07's transition to `failed` → the workspace's owner and the organisation's owners and
  *   admins;
  * - `notifyInvitation`: PLT-04's invitation and its resend → an email to the invited address;
+ * - `notifySetupHandover`: a step of the setup handed over → an email to the colleague's address;
  * - `notifyMemberJoined`: PLT-04's accepted invitation → the organisation's owners and admins (batched);
  * - `notifyOrgDeletionScheduled`: OPS-07's organisation deletion → an email to every owner with the restore deadline;
  * - `SpecsNotifier`: what SPC-04, SPC-05, SPC-07 and SPC-10 call for their `specs.*` types (added with their rows).
  */
 import type { OrgTx } from '@nexgile/db'
-import type { WorkspaceFailureReason } from '@nexgile/platform-client'
+import type { SetupHandoverStepName, WorkspaceFailureReason } from '@nexgile/platform-client'
 import type { RunnerEventSink } from '../modules/runners/event-sinks.ts'
 import { workspaceWriters } from '../modules/runners/access.ts'
 import type { WorkspaceRow } from '../modules/runners/store.ts'
@@ -95,6 +96,24 @@ export async function notifyInvitation(
     actorId: inv.invitedBy,
     // One email per invitation and token: a resend makes a new token, and sends again.
     dedupeKey: `invitation:${inv.invitationId}:${inv.sendKey}`,
+  })
+}
+
+/** The email with the link to one step of the setup (docs/cloud/setup.md). */
+export async function notifySetupHandover(
+  notifier: Notifier,
+  tx: OrgTx,
+  h: { handoverId: string; step: SetupHandoverStepName; email: string; url: string; expiresAt: Date; handedBy: string; sendKey: string },
+): Promise<NotifyResult> {
+  const [org] = await tx.named('notifications.org_name')<{ name: string }>`select name from organizations where id = ${tx.orgId}`
+  const [asker] = await tx.named('notifications.inviter_name')<{ display_name: string | null }>`select display_name from users where id = ${h.handedBy}`
+  return notifier.notify(tx, {
+    type: 'setup.step_received',
+    orgId: tx.orgId,
+    recipients: { email: h.email },
+    payload: { handoverId: h.handoverId, orgName: (org?.name ?? '').slice(0, 200), askedBy: asker?.display_name ? asker.display_name.slice(0, 200) : null, step: h.step, url: h.url, expiresAt: h.expiresAt.toISOString() },
+    actorId: h.handedBy,
+    dedupeKey: `setup.handover:${h.handoverId}:${h.sendKey}`,
   })
 }
 

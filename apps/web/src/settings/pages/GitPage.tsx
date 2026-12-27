@@ -12,6 +12,9 @@
  * person adds and removes one by one, have no switch (PLT-06). RPO-9: while `cloud.git_relay` is on, a Git server inside the company's network, which a relay there reaches
  * (`RelayGitDialog.tsx`); its card says how that relay does (`RelayedConnection.tsx`), and is read again while the page is open.
  *
+ * A colleague who was handed this step (`org.handedStep`, docs/cloud/setup.md) sees what is connected and connects a host;
+ * the repositories, removing a connection and the rules below stay with the organisation's people.
+ *
  * PLT-05's install callback lands here: `?installed=1` shows a banner with "Create a workspace", `?error=<code>` the
  * words of `cloud.github.installError.<code>` (never an unknown value as it came) with Try again; the query is then
  * taken out of the address, so a reload does not say it again. This page replaces WEB-04's install return page.
@@ -95,6 +98,7 @@ export default function GitPage() {
   const { t } = useTranslation()
   const org = useCurrentOrg()
   const { canManage } = gitControls(org.role)
+  const handed = org.handedStep !== undefined
   const [returned] = useState(() => installReturnOf(window.location.search))
   const [installations, setInstallations] = useState<GitInstallation[] | null>(null)
   const [loadProblem, setLoadProblem] = useState<SettingsProblem | null>(null)
@@ -104,7 +108,8 @@ export default function GitPage() {
   useFlag('cloud.git_relay', org.orgId)
   // behind a rollout flag (RPO-9): offered only once the platform answered that it is on
   const on: Record<DialogHost, boolean> = { gitlab: true, generic: true, azure_devops: useFlag('cloud.azure_devops', org.orgId), bitbucket: useFlag('cloud.bitbucket', org.orgId), relay: flagsStore.isSetOn(org.orgId, 'cloud.git_relay') }
-  const offered = DIALOG_HOSTS.filter(host => on[host])
+  // a relay is chosen from the organisation's own, which stay with its people
+  const offered = DIALOG_HOSTS.filter(host => on[host] && !(handed && host === 'relay'))
   const [connecting, setConnecting] = useState<{ host: DialogHost; replacing?: GitInstallation } | null>(null)
   const [saved, setSaved] = useState<(HostConnected & { host: DialogHost; replaced: boolean }) | null>(null)
   const [hooksOf, setHooksOf] = useState<{ host: HooksHost; installation: GitInstallation } | null>(null)
@@ -155,7 +160,7 @@ export default function GitPage() {
   return (
     <SettingsColumn>
       <div className="flex flex-wrap items-center justify-between gap-3 max-sm:[&>div]:w-full">
-        <SettingsPageHeading title={t('web.settings.git.title')}>{t('web.settings.git.description')}</SettingsPageHeading>
+        <SettingsPageHeading title={t(handed ? 'web.home.setup.git.name' : 'web.settings.git.title')}>{t(handed ? 'web.setupStep.git.description' : 'web.settings.git.description')}</SettingsPageHeading>
         {canManage && installations !== null && (offered.length > 0 || returned.kind !== 'error') && (
           <div className="flex flex-wrap gap-2 max-sm:[&>div]:w-full">
             {offered.map(host => <SecondaryButton key={host} className="min-h-9 max-sm:w-full" onClick={() => setConnecting({ host })} data-host-connect={host}>{t(HOSTS[host].words.connect)}</SecondaryButton>)}
@@ -170,7 +175,7 @@ export default function GitPage() {
             <p className="font-semibold" {...(installedOn ? { 'data-git-installed-on': installedOn } : {})}>{installedOn ? t('cloud.github.installed.titleOn', { account: installedOn }) : t('cloud.github.installed.title')}</p>
             <p className="text-foreground/70">{t('cloud.github.installed.description')}</p>
           </div>
-          {canCreateWorkspace(org.role) && (
+          {!handed && canCreateWorkspace(org.role) && (
             <PrimaryButton className="ms-auto min-h-9 max-sm:w-full" onClick={() => navigateShell(newWorkspacePath(org.slug))}>{t('cloud.github.createWorkspace')}</PrimaryButton>
           )}
         </div>
@@ -231,7 +236,8 @@ export default function GitPage() {
           </div>
         </SettingsCard>
       )}
-      {installations?.map((inst) => {
+      {handed && installations && installations.length > 0 && <ConnectedHosts installations={installations} />}
+      {!handed && installations?.map((inst) => {
         const its = dialogHostOf(inst)
         const host = its && on[its] ? its : null
         const hooks = host && hooksHostOf(inst)
@@ -251,10 +257,10 @@ export default function GitPage() {
       })}
 
       {/* SCP-9: what new repositories start from; read again when a connection was removed */}
-      {installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
+      {!handed && installations && installations.length > 0 && hasRoute('specs.repositoryTemplates.list') && <RepositoryTemplatesPanel key={installations.length} />}
 
       {/* BRN-4: whose access the agent reads with */}
-      {hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}
+      {!handed && hasRoute('git.settings.get') && <PersonAccessPanel canEdit={canManage} />}
 
       {connecting && (
         <Connect
@@ -306,6 +312,30 @@ export default function GitPage() {
         />
       )}
     </SettingsColumn>
+  )
+}
+
+/** What is connected, for the colleague who was handed the step: what it is and since when, and nothing to change. */
+function ConnectedHosts({ installations }: { installations: readonly GitInstallation[] }) {
+  const { t, i18n } = useTranslation()
+  return (
+    <SettingsCard id="settings-git-connected" icon={GitBranch} title={t('web.settings.git.connections')} footer={<p className="text-label-sm text-secondary">{t('web.setupStep.git.done')}</p>}>
+      <ul className="flex flex-col divide-y divide-border">
+        {installations.map((inst) => {
+          const created = formatDate(inst.createdAt, i18n.language || 'en')
+          return (
+            <li key={inst.id} className="flex flex-col gap-0.5 py-3 first:pt-0 last:pb-0" data-connected-host={inst.accountLogin}>
+              <span className="break-all text-label font-semibold" {...nameProps(inst.accountLogin)} />
+              <span className="text-label-sm text-secondary">
+                {t(installationTypeKey(inst))}
+                {inst.connection && <> · <span className="[overflow-wrap:anywhere]">{inst.connection.host}</span></>}
+                {created && <> · {t('web.settings.git.connectedOn', { date: created })}</>}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </SettingsCard>
   )
 }
 

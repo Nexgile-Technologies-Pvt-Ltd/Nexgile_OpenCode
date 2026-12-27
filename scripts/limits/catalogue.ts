@@ -270,6 +270,7 @@ import { GITHUB_WAKE_WINDOW_SECONDS } from '../../apps/platform-api/src/modules/
 import { OBJECT_CLASSES } from '../../apps/platform-api/src/modules/storage/classes.ts'
 import { PERIOD_LIMITS, type LimitKey } from '../../apps/platform-api/src/modules/usage/limits.ts'
 import { STREAMS_PER_USER } from '../../apps/platform-api/src/notifications/stream.ts'
+import { HANDOVERS_PER_ORG_DAY } from '../../apps/platform-api/src/modules/setup-handovers/handlers.ts'
 import { GUEST_INVITATIONS_PER_ORG_DAY, GUEST_INVITATIONS_PER_ORG_HOUR } from '../../apps/platform-api/src/specs/guests/invitation-quota.ts'
 import { PAGE_EDIT_LIMITS } from '../../apps/platform-api/src/doc-files/page-edits.ts'
 import { PAGE_EDITS_TOLD } from '../../apps/platform-api/src/specs/publishing/edits.ts'
@@ -343,6 +344,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['me.export.*', 'OPS-07'],
   ['legal.*', 'OPS-14'],
   ['orgs.*', 'PLT-04'],
+  ['orgs.setup.*', 'PLT-04'],
   ['orgs.timeZone.*', 'TRC-4'],
   ['orgs.domainJoin.*', 'PLT-18'],
   ['orgs.egress.*', 'RUN-09'],
@@ -355,6 +357,7 @@ export const ROUTE_OWNERS: ReadonlyArray<readonly [pattern: string, owner: strin
   ['orgs.restore', 'OPS-07'],
   ['orgs.exports.*', 'OPS-07'],
   ['invitations.*', 'PLT-04'],
+  ['setupHandovers.*', 'PLT-04'],
   ['secrets.*', 'PLT-09'],
   ['keys.*', 'PLT-09'],
   ['audit.*', 'PLT-10'],
@@ -888,6 +891,7 @@ function accountArea(c: PlatformConfig, plan: Record<string, unknown> = defaultP
       },
       { what: 'Organisations a person created and belongs to', key: 'person', limit: withVariable(num(c.orgs.maxOrgsPerUser), 'PLATFORM_MAX_ORGS_PER_USER'), window: 'at once', over: quota('orgs_per_user'), owner: 'PLT-04', variables: ['PLATFORM_MAX_ORGS_PER_USER'] },
       { what: 'Members and open invitations (`members.max`)', key: 'organisation', limit: withVariable(num(c.orgs.defaultMaxMembers), 'PLATFORM_DEFAULT_MAX_MEMBERS'), window: 'at once', over: quota('members'), owner: 'PLT-04, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_MEMBERS'] },
+      { what: 'Steps of the setup handed over to a colleague', key: 'organisation', limit: num(HANDOVERS_PER_ORG_DAY), window: '1 day', over: '429 `rate_limited` with `Retry-After`', owner: 'PLT-04' },
       { what: 'Workspaces (`workspaces.max`)', key: 'organisation', limit: withVariable(num(c.runners.maxWorkspaces), 'PLATFORM_DEFAULT_MAX_WORKSPACES'), window: 'at once', over: planQuota('workspaces.max'), owner: 'PLT-07, PLT-11', variables: ['PLATFORM_DEFAULT_MAX_WORKSPACES'] },
       {
         what: 'Workspaces running (`runners.running.max`)',

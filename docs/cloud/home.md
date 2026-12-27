@@ -66,6 +66,9 @@ Only for owners and administrators (`org.update`), and only while something is l
 | Git host | A Git host is connected |
 | Limits and policies | Somebody looked at the AI rules and saved them |
 
+The same steps are on one page under Settings, **Setup**, where company sign-in, the Git host and the limits can be handed
+over to a colleague by email ([setup.md](setup.md)).
+
 A personal space has nobody to invite and no company sign-in, so these two are left out. **Hide this** puts the list away
 in this browser; the line at the end of the page brings it back.
 

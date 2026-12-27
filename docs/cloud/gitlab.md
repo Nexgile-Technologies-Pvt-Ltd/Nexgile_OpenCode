@@ -100,7 +100,7 @@ one in every webhook.
 - A workspace opens these projects: the agent and the people in it clone, pull, commit and push over HTTPS. The thread opens a
   merge request and shows its state.
 - **Work items follow their merge requests.** A merge request that names a work item, such as `SHOP-12`, is linked to it, and the item
-  moves with it ([how](../specs/pull-requests.md)). With the webhook at once, and without it within an hour.
+  moves with it. With the webhook at once, and without it within an hour.
 - Drift checks compare a merge request with the specs that it is linked to. The result is a commit status with the name **Nexgile
   drift check** and one note. They need the webhook.
 

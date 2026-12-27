@@ -51,6 +51,7 @@ import { routeGates } from '../flags/registry.ts'
 import { isAction, type Action } from '../authz/actions.ts'
 import { AREA_ROUTES } from '../authz/area-routes.ts'
 import { GUEST_PROJECT_ROUTES } from '../authz/guest-project-routes.ts'
+import { HANDOVER_ROUTES } from '../authz/handover-routes.ts'
 import { AuthzRefusal, bindAuthorizer, deniedError, isServiceToken, memberIdOf, type AuthzTarget, type Denied, type OrgScope, type ResourceRef } from '../authz/authorize.ts'
 import { isOAuthScope, isScope, scopesCover } from '../authz/scopes.ts'
 import { ReadersToCheck } from '../knowledge/readers/fresh.ts'
@@ -980,6 +981,8 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
       const readerId = isServiceToken(ctx.principal) ? null : memberIdOf(ctx.principal)
       const areas = readerId !== null && AREA_ROUTES.has(route.id) && deps.flags.isEnabled('specs.areas', { orgId, userId: readerId })
       const projectGuests = GUEST_PROJECT_ROUTES.has(route.id)
+      const steps = HANDOVER_ROUTES.get(route.id)
+      const handover = steps ? { handover: steps } : {}
       handle = () => (readerId ? asReader({ userId: readerId, areas: areas || ctx.org?.projectGuest !== undefined }, () => handler.handle(ctx, input)) : handler.handle(ctx, input))
       const refuse = async (decision: Denied): Promise<never> => {
         // A caller outside the organisation gets a platform row (the organisation may not exist); members get theirs.
@@ -1003,9 +1006,9 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
           target,
           async (scope) => {
             await breakGlass(scope)
-            return { orgId: scope.orgId, role: scope.role, ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}) }
+            return { orgId: scope.orgId, role: scope.role, ...(scope.guest ? { guest: scope.guest } : {}), ...(scope.projectGuest ? { projectGuest: scope.projectGuest } : {}), ...(scope.handover ? { handover: scope.handover } : {}) }
           },
-          { name: `authz.${route.id}`, ...guests, areas, projectGuests },
+          { name: `authz.${route.id}`, ...guests, areas, projectGuests, ...handover },
         )
         if (!decided.allowed) return refuse(decided.decision)
         ctx.org = decided.value
@@ -1048,7 +1051,7 @@ function handlerStage(route: AnyRouteDef, handler: AnyHandlerDef, deps: AppDeps,
               if (scope.tx) await keep(scope.tx, res)
               return { res, replayed: false }
             },
-            { name: `route.${route.id}`, ...guests, areas, projectGuests },
+            { name: `route.${route.id}`, ...guests, areas, projectGuests, ...handover },
           )
         } catch (err) {
           if (started) {

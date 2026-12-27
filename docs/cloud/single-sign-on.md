@@ -57,6 +57,10 @@ Single sign-on is configured by the organisation's **owners** only: the action `
 ([organisations-and-roles.md](organisations-and-roles.md)). Admins, editors and viewers get 403 on every route here;
 someone outside the organisation gets 404.
 
+An owner who may not change the company's DNS or identity provider hands the first part of this over: a colleague who is no
+member can add and check domains, connect a provider and test it, for 7 days. Turning it on stays with the owners
+([setup.md](setup.md)).
+
 Every change (of a domain or an identity provider, and a provider's Test) needs a sign-in within the last 5 minutes: otherwise the answer
 is 401 `reauth_required` with `details.signInUrl`, which signs the owner in again and comes back. Reading the list does
 not.

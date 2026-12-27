@@ -312,6 +312,33 @@ const FIXTURES: Partial<Record<RouteId, (c: PlatformClient) => Promise<unknown>>
     return invited.call('invitations.lookup', { body: { token: tokenOf(inv.acceptUrl) } })
   },
   'invitations.accept': async () => (await addMember(await shared(), 'editor')).accepted,
+  'orgs.setup.handovers.create': async () => {
+    const o = await shared()
+    return o.c.call('orgs.setup.handovers.create', { params: { orgId: o.orgId }, body: { step: 'limits', email: uniqueAddress('limits') } })
+  },
+  'orgs.setup.handovers.revoke': async () => {
+    const o = await shared()
+    const made = await o.c.call('orgs.setup.handovers.create', { params: { orgId: o.orgId }, body: { step: 'limits', email: uniqueAddress('taken-back') } })
+    return (await o.c.call('orgs.setup.handovers.revoke', { params: { orgId: o.orgId, handoverId: made.handover.id } })) ?? 'no content'
+  },
+  'setupHandovers.lookup': async () => {
+    const o = await shared()
+    const { colleague, token } = await handedOver(o, 'git')
+    return colleague.call('setupHandovers.lookup', { body: { token } })
+  },
+  'setupHandovers.accept': async () => {
+    const o = await shared()
+    const { colleague, token } = await handedOver(o, 'git')
+    return colleague.call('setupHandovers.accept', { body: { token } })
+  },
+  'setupHandovers.mine': async () => {
+    const o = await shared()
+    const { colleague, token } = await handedOver(o, 'git')
+    await colleague.call('setupHandovers.accept', { body: { token } })
+    const mine = await colleague.call('setupHandovers.mine', {})
+    expect(mine.items).toHaveLength(1)
+    return mine
+  },
   'me.currentOrg.set': async () => {
     const o = await shared()
     return o.c.call('me.currentOrg.set', { body: { orgId: o.orgId } })
@@ -919,6 +946,13 @@ const workspace = () =>
     expect(created.workspace).toMatchObject({ state: 'pending', desiredState: 'running', myAccess: 'owner' })
     return { ...g, id: created.workspace.id, answer: created }
   })())
+
+/** A step of the setup of `o` handed over to somebody who is no member, and the token of their link. */
+async function handedOver(o: Awaited<ReturnType<typeof newOrg>>, step: 'git' | 'limits') {
+  const email = uniqueAddress(step)
+  const made = await o.c.call('orgs.setup.handovers.create', { params: { orgId: o.orgId }, body: { step, email } })
+  return { colleague: clientOf(await signIn(baseUrl, email)), token: tokenOf(made.url) }
+}
 
 /** A member of `o` with `role`, through an invitation the owner makes and the invited person accepts. */
 async function addMember(o: Awaited<ReturnType<typeof newOrg>>, role: 'admin' | 'editor' | 'viewer') {
