@@ -2496,6 +2496,10 @@ export default function App() {
     },
   }), [handleOpenFile, handleOpenUrl, linkInterceptor.openFileExternal, linkInterceptor.handleOpenImages, focusedSessionId, store, t, sendMessageKey])
 
+  React.useEffect(() => {
+    if (appState === 'onboarding' || appState === 'reauth') peekAppHost()?.workspaceMenu?.onSessionShown?.(null)
+  }, [appState])
+
   // Loading state - show splash screen
   if (appState === 'loading') {
     return <SplashScreen isExiting={false} />

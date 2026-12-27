@@ -65,6 +65,8 @@ type PageState =
   | { phase: 'mounted' }
 
 export interface WorkspaceAppPageProps {
+  /** Pass null when the parent already displays the pending turn over the app. */
+  connectingFallback?: ReactNode
   /** Keep one loading message while the personal app connects and mounts. */
   cowork?: boolean
   /** The connection to use; asked again on each Retry. Unused with `host`. */
@@ -93,7 +95,7 @@ export interface WorkspaceAppPageProps {
 
 let mountedOnce = false
 
-export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, memberId, featureFlags, libraryOrganisation, useAnswerHandoffs, cowork }: WorkspaceAppPageProps) {
+export default function WorkspaceAppPage({ connection, host: givenHost, retryControls, onMounted, workspaceMenu, view = 'app', workspaceAccess, memberId, featureFlags, libraryOrganisation, useAnswerHandoffs, cowork, connectingFallback }: WorkspaceAppPageProps) {
   const { t } = useTranslation()
   // What this page reads its words from: under a personal space's route it asks for the personal wording
   const wording = usePageWording()
@@ -164,10 +166,13 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
       }
       if (signal.aborted) return
       const creation = props.current.view === 'creation'
-      const workspaces = await host.api.getWorkspaces()
-      if (signal.aborted) return
-      const workspaceId = (creation ? pickCreationWorkspace : pickRunnerWorkspace)(workspaces, search)
-      if (workspaceId) await host.api.switchWorkspace(workspaceId)
+      // A personal host handed over by Home already selected its runner workspace.
+      if (!host.runnerWorkspaceId || creation || new URLSearchParams(search).has('ws')) {
+        const workspaces = await host.api.getWorkspaces()
+        if (signal.aborted) return
+        const workspaceId = (creation ? pickCreationWorkspace : pickRunnerWorkspace)(workspaces, search)
+        if (workspaceId) await host.api.switchWorkspace(workspaceId)
+      }
       await whenWorkspaceActive(signal)
       if (signal.aborted || !appElement.current || entryPath !== currentPath()) return
       const appHost = sharedAppHost(host, {
@@ -220,7 +225,9 @@ export default function WorkspaceAppPage({ connection, host: givenHost, retryCon
   return (
     <div ref={container} className="relative isolate h-full w-full">
       <div ref={appElement} className="h-full w-full" data-workspace-app="" hidden={state.phase !== 'mounted'} />
-      {state.phase === 'connecting' && <LoadingScreen label={t(cowork ? 'cloud.cowork.opening' : 'web.shell.connecting')} />}
+      {state.phase === 'connecting' && (connectingFallback === undefined
+        ? <LoadingScreen label={t(cowork ? 'cloud.cowork.opening' : 'web.shell.connecting')} />
+        : connectingFallback)}
       {state.phase === 'failed' && (
         <ErrorScreen message={state.message} onRetry={retry}>
           {retryControls}

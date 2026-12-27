@@ -10,13 +10,10 @@ import { AttachButton, AttachedFiles } from '../cloud/agents/ChatFiles'
 import { CodePicker } from '../cloud/agents/CodePicker'
 import type { ChatRepository } from '../cloud/agents/repository-search'
 import type { ChatFiles } from '../cloud/agents/use-chat-files'
-import { navigateShell } from '../shell/router'
-import { handOver, type HomeDraft } from './draft'
-import { PRODUCTS, startPath } from './products'
+import { START_TEXT_MAX, type HomeDraft } from './draft'
+import { PRODUCTS } from './products'
+import { startProduct } from './start-product'
 import type { HomeProduct } from './suggest-product'
-
-/** What an agent takes as one message (`AGENT_CHAT_LIMITS.messageChars` is less than a spec's description may be). */
-export const START_TEXT_MAX = 10_000
 
 export function StartBox({ orgSlug, draft, files, code, onText, product, slim }: {
   orgSlug: string
@@ -46,8 +43,7 @@ export function StartBox({ orgSlug, draft, files, code, onText, product, slim }:
 
   const start = () => {
     if (product === null) return box.current?.focus()
-    handOver(product, orgSlug, draft)
-    navigateShell(startPath(orgSlug, product))
+    startProduct(orgSlug, product, draft)
   }
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()

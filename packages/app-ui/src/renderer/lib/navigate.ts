@@ -35,6 +35,8 @@ export interface NavigateOptions {
   skipAutoSelect?: boolean
   /** Take the place of the current history entry: Back then leads to what was before it, not to it */
   replace?: boolean
+  /** A newly created session may not be in the mounted app's cache yet. */
+  refreshSession?: boolean
 }
 
 /**

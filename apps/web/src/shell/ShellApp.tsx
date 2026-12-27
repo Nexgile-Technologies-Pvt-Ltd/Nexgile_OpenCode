@@ -15,6 +15,7 @@
  * title after a route change.
  */
 import { Suspense, useLayoutEffect, type ReactNode } from 'react'
+import { CoworkFallback } from '../cloud/agents/HomeChatFrame'
 import { webCrashReporter } from '../host/shell-host'
 import { crashRouteOf } from '../host/crash'
 import { NotificationsRuntime } from '../notifications/shell-parts'
@@ -72,9 +73,12 @@ export function ShellApp({ routes = SHELL_ROUTES }: { routes?: readonly ShellRou
     const row = routes.find(item => item.name === target.name)
     const Page = row?.page
     const page = Page && row ? guardPage(row, target.params, <Page params={target.params} />, visible) : <NotFoundPage />
+    const fallback = (target.name === 'cowork' || target.name === 'workspace') && session && membership && !membership.suspended
+      ? <CoworkFallback orgId={membership.orgId} userId={session.user.id} />
+      : <LoadingScreen />
     return (
       <ShellErrorBoundary key={target.pattern ?? target.path} onError={(error, stack) => reportShellCrash(routes, error, stack)}>
-        <Suspense fallback={<LoadingScreen />}>{page}</Suspense>
+        <Suspense fallback={fallback}>{page}</Suspense>
       </ShellErrorBoundary>
     )
   }

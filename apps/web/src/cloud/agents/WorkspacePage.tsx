@@ -62,13 +62,15 @@ import { ShellHeaderEnd } from '../../shell/ShellHeaderEnd'
 import { useWholeTitle } from '../../shell/titles'
 import { agentsProblem, type AgentsProblem } from './agents-errors'
 import { answerHandoffs } from './answer-handoffs'
-import { agentsGonePath, agentsPath } from './agents-model'
+import { agentsGonePath, agentsPath, workspacePath } from './agents-model'
 import { firstScreenRoute, hasAppRoute, hrefWithRoute, projectsOf } from './first-screen'
 import { isWorkspaceStatus } from './startup-phases'
 import { DiskFullNotice } from './DiskFullNotice'
 import { TimeZoneNotice } from './TimeZoneNotice'
 import { mayKeepTimeZone } from './timezone-notice'
 import { createWorkspaceMenu } from './workspace-menu'
+import { finishHomeChat, HomeChat, useHomeChatEntry } from './HomeChat'
+import { takeChatConnection } from './chat-launch'
 import { WorkspaceStartup } from './WorkspaceStartup'
 import { workspacesStoreFor } from './workspaces-store'
 
@@ -209,21 +211,31 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
       store.upsert(ws)
       setWorkspace(ws)
     }
-    connectToCloudWorkspace({
-      orgId: org.orgId,
-      workspaceId,
-      signal: controller.signal,
-      client: platform,
-      onWorkspace: remember,
-      onStatus: (next) => {
-        log(`[cloud-connect] ${next.kind}${next.kind === 'starting' ? ` (${next.state})` : next.kind === 'failed' ? ` (${next.code})` : ''}`)
-        setStatus(next)
-        setPhase(current => (current === 'loading' ? 'startup' : current))
-      },
-    }).then((conn) => {
+    const connect = async () => {
+      // Let a discarded StrictMode effect exit before taking sole ownership of the live socket.
+      await Promise.resolve()
       if (controller.signal.aborted) return
-      remember(conn.workspace)
-      created = createWebHost(conn, { createClient: (url, options) => new CloudRpcClient(url, options) })
+      const prepared = !creation && !backTo ? takeChatConnection(org.orgId, workspaceId) : undefined
+      if (prepared) {
+        remember(prepared.workspace)
+        created = prepared.host
+      } else {
+        const conn = await connectToCloudWorkspace({
+          orgId: org.orgId,
+          workspaceId,
+          signal: controller.signal,
+          client: platform,
+          onWorkspace: remember,
+          onStatus: (next) => {
+            log(`[cloud-connect] ${next.kind}${next.kind === 'starting' ? ` (${next.state})` : next.kind === 'failed' ? ` (${next.code})` : ''}`)
+            setStatus(next)
+            setPhase(current => (current === 'loading' ? 'startup' : current))
+          },
+        })
+        if (controller.signal.aborted) return
+        remember(conn.workspace)
+        created = createWebHost(conn, { createClient: (url, options) => new CloudRpcClient(url, options) })
+      }
       made = new ConnectionWatch({
         client: created.client as CloudRpcClient,
         platform,
@@ -233,17 +245,24 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         log,
         onWorkspace: remember,
       })
+      setHost(created)
+      setWatch(made)
+      if (prepared) {
+        // The personal runner was already validated, selected and used for this exact chat.
+        setConnected(true)
+        setPhase('app')
+        return
+      }
       stopListening = created.client.onConnectionStateChanged((state) => {
         if (state.status !== 'connected') return
         setConnected(true)
         stopListening?.()
         stopListening = null
       })
-      setHost(created)
-      setWatch(made)
       setPhase(current => (current === 'loading' ? 'startup' : current))
       created.client.connect()
-    }).catch((error: unknown) => {
+    }
+    void connect().catch((error: unknown) => {
       if (controller.signal.aborted) return
       if (error instanceof CloudConnectError && error.code === 'not_found') {
         log('[cloud-connect] not found', error.message)
@@ -260,7 +279,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
       made?.dispose()
       created?.dispose()
     }
-  }, [org.orgId, workspaceId, validId, store])
+  }, [org.orgId, workspaceId, validId, store, creation, backTo])
 
   const watchSnap = useSyncExternalStore(watch?.subscribe ?? noWatch, watch?.getSnapshot ?? (() => IDLE_WATCH), watch?.getSnapshot ?? (() => IDLE_WATCH))
   const screen = watchSnap.screen
@@ -335,6 +354,7 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
 
   // WEB-08: the runner names a cloud browser's holder by the platform user id
   const memberId = useSyncExternalStore(sessionStore.subscribe, () => sessionStore.snapshot().session?.user.id)
+  const chat = useHomeChatEntry()
   // WEB-08: the organisation's switches for the terminal and the browser (OPS-16)
   const featureFlags = useMemo(() => hostFeatureFlags(org.orgId), [org.orgId])
   // SAG-03: a skill page publishes to this organisation's Skills Library, for people who may publish
@@ -354,17 +374,27 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   }, [backTo, visible])
   const retry = useCallback(() => watch?.retry(), [watch])
 
-  const workspaceMenu = useMemo(() => createWorkspaceMenu({
-    orgId: org.orgId,
-    orgSlug: org.slug,
-    role: org.role,
-    currentId: workspaceId,
-    store,
-    accountHref: '/account',
-    signOut: () => void sessionStore.signOut(),
-  }), [org.orgId, org.slug, org.role, workspaceId, store])
+  const workspaceMenu = useMemo(() => {
+    const menu = createWorkspaceMenu({
+      orgId: org.orgId,
+      orgSlug: org.slug,
+      role: org.role,
+      currentId: workspaceId,
+      store,
+      accountHref: '/account',
+      signOut: () => void sessionStore.signOut(),
+    })
+    menu.onSessionShown = sessionId => finishHomeChat(workspacePath(org.slug, workspaceId), sessionId)
+    return menu
+  }, [org.orgId, org.slug, org.role, workspaceId, store])
 
   if (phase === 'notFound' || (screen === 'notFound' && !appRan)) return <NotFoundPage />
+
+  // A retained workspace has a live app and may have another session selected.
+  // Keep its host mounted until the private chat has its own session address.
+  const pending = !creation && chat && memberId
+    ? <HomeChat key={chat.request.key} chat={chat} slug={org.slug} orgId={org.orgId} userId={memberId} />
+    : null
 
   const startupRunner = connected ? host?.client ?? null : null
   const disabled = status?.kind === 'failed' && status.code === 'feature_disabled'
@@ -418,20 +448,24 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
         {access === 'viewer' && <ViewOnlyBanner />}
         <DiskFullNotice runner={startupRunner} />
         {mayKeepTimeZone(access) && !creation && <TimeZoneNotice api={host.api} workspaceId={workspaceId} clock={workspace?.timeZone} />}
-        <AppBox covered={overlay !== null}>
-          <WorkspaceAppPage
-            connection={() => { throw new Error('the workspace page passes its host') }}
-            host={host}
-            cowork={openingCowork}
-            view={view}
-            workspaceMenu={workspaceMenu}
-            workspaceAccess={access}
-            memberId={memberId}
-            featureFlags={featureFlags}
-            libraryOrganisation={libraryOrganisation}
-            useAnswerHandoffs={useAnswerHandoffs}
-          />
-        </AppBox>
+        <div className="relative flex min-h-0 flex-1 flex-col" data-cowork-host="">
+          <AppBox covered={overlay !== null || !!pending}>
+            <WorkspaceAppPage
+              connection={() => { throw new Error('the workspace page passes its host') }}
+              host={host}
+              cowork={openingCowork}
+              connectingFallback={pending ? null : undefined}
+              view={view}
+              workspaceMenu={workspaceMenu}
+              workspaceAccess={access}
+              memberId={memberId}
+              featureFlags={featureFlags}
+              libraryOrganisation={libraryOrganisation}
+              useAnswerHandoffs={useAnswerHandoffs}
+            />
+          </AppBox>
+          {!overlay && pending && <div className="absolute inset-0 z-10">{pending}</div>}
+        </div>
         {overlay}
       </div>
     )
@@ -451,7 +485,10 @@ export default function WorkspacePage({ params, view = 'app' }: WorkspacePagePro
   )
   return (
     <div className="relative h-full w-full">
-      {creation ? <ShellFrame headerEnd={<ShellHeaderEnd />}>{startup}</ShellFrame> : startup}
+      {creation ? <ShellFrame headerEnd={<ShellHeaderEnd />}>{startup}</ShellFrame> : (
+        <div className="h-full" hidden={!!pending}>{startup}</div>
+      )}
+      {pending}
       {overlay}
     </div>
   )

@@ -2,11 +2,12 @@
  * The three products below the box: what each is for in four or five words, and on somebody's first day a small picture of
  * a piece of work in it. A card is a link to where one starts in it and takes what is in the box along.
  */
-import { FileText, ShieldCheck, Check, UserRound } from 'lucide-react'
+import { ArrowRight, FileText, ShieldCheck, Check, UserRound } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ShellLink } from '../shell/ShellLink'
-import { handOver, type HomeDraft } from './draft'
+import type { HomeDraft } from './draft'
+import { startProduct } from './start-product'
 import { PRODUCTS, startPath } from './products'
 import type { HomeProduct } from './suggest-product'
 
@@ -78,18 +79,29 @@ export function ProductCards({ orgSlug, products, fits, draft, pictures }: { org
     <section aria-label={t('web.home.products.label')}>
       <ul className="home-products" data-pictures={pictures || undefined} data-home-products="">
         {products.map((product) => {
-          const { Icon, name, does } = PRODUCTS[product]
+          const { Icon, name, does, start } = PRODUCTS[product]
           const Picture = PICTURES[product]
           return (
             <li key={product} className="home-product" data-area={product} data-fits={fits === product || undefined}>
-              <p className="home-product-name" id={`${id}-${product}`}>
-                <Icon aria-hidden="true" className="size-5 shrink-0" strokeWidth={1.75} />
-                {t(name)}
-                {fits === product && <span className="home-fits">{t('web.home.products.fits')}</span>}
-              </p>
-              <h2>
-                <ShellLink href={startPath(orgSlug, product)} onClick={() => handOver(product, orgSlug, draft)} aria-describedby={`${id}-${product}`} className="home-cover" data-home-product={product}>{t(does)}</ShellLink>
-              </h2>
+              <div className="home-product-intro">
+                <span className="home-product-icon"><Icon aria-hidden="true" size={22} strokeWidth={1.75} /></span>
+                <div>
+                  <h2 className="home-product-name">
+                    <ShellLink
+                      href={startPath(orgSlug, product)} aria-label={t(start)} aria-describedby={`${id}-${product}`}
+                      className="home-cover" data-home-product={product}
+                      onClick={event => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return
+                        event.preventDefault()
+                        startProduct(orgSlug, product, draft)
+                      }}
+                    >{t(name)}</ShellLink>
+                    {fits === product && <span className="home-fits">{t('web.home.products.fits')}</span>}
+                  </h2>
+                  <p id={`${id}-${product}`}>{t(does)}</p>
+                </div>
+                <ArrowRight aria-hidden="true" className="home-product-arrow rtl:rotate-180" size={18} />
+              </div>
               {pictures && <div className="home-picture" aria-hidden="true"><Picture /></div>}
             </li>
           )

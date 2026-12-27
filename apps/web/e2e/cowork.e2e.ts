@@ -2,7 +2,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { ACME, errorAnswer, meBody } from '../src/shell/__tests__/fake-fetch'
 import { workspace } from '../src/cloud/agents/__tests__/fixtures'
-import { home } from '../src/home/__tests__/fixtures'
+import { home, RECENT, setup } from '../src/home/__tests__/fixtures'
 
 test('sign-in layout fits the viewport and product previews share the sign-in accent', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 })
@@ -160,6 +160,56 @@ test('email sign-up, verification and required terms lead straight to Home, and 
   expect(writes.filter(path => path.endsWith('/workspaces'))).toHaveLength(1)
   expect(writes.some(path => /\/start$|\/git\//.test(path) && !path.startsWith('/auth/'))).toBe(false)
   expect(errors).toEqual([])
+})
+
+test('Home layout uses the available width and stacks recent work and setup on phones', async ({ page }) => {
+  const recent = [...RECENT, ...['Delivery options', 'Order summary', 'Payment confirmation'].map((specName, index) => ({
+    kind: 'spec' as const, at: RECENT[0]!.at, projectKey: 'CHK', projectName: 'Checkout', specSlug: `checkout-${index}`, specName,
+  }))]
+  await page.route('**/api/**', route => {
+    const path = new URL(route.request().url()).pathname
+    if (path.endsWith('/me')) return route.fulfill({ json: meBody({ memberships: [{ ...ACME, personal: true }] }) })
+    if (path.endsWith('/flags')) return route.fulfill({ json: { flags: { 'specs.enabled': true, 'studio.enabled': true } } })
+    if (path.endsWith('/home')) return route.fulfill({ json: home({ recent }) })
+    if (path.endsWith('/setup')) return route.fulfill({ json: setup() })
+    return route.fulfill({ json: { items: [], nextCursor: null } })
+  })
+  await page.goto('/o/acme-dev/home')
+  const composer = page.locator('[data-home-box]')
+  const work = page.locator('[data-home-recent]')
+  const steps = page.locator('[data-home-setup]')
+  await expect(work.getByRole('link')).toHaveCount(recent.length)
+  await expect(steps.locator('[data-home-step]')).toHaveCount(3)
+  await expect(page.locator('[data-home-product]')).toHaveCount(3)
+  for (const [width, height] of [[1920, 910], [1280, 720], [390, 844], [320, 568]] as const) {
+    await page.setViewportSize({ width, height })
+    const main = page.locator('main')
+    expect(await main.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    expect((await composer.boundingBox())!.width).toBeGreaterThan(width * .9)
+    const left = (await work.boundingBox())!
+    const right = (await steps.boundingBox())!
+    const list = work.getByRole('list')
+    const heading = work.getByRole('heading')
+    const top = (await heading.boundingBox())!.y
+    await list.evaluate(el => { el.scrollTop = el.scrollHeight })
+    expect(await list.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+    expect((await heading.boundingBox())!.y).toBe(top)
+    expect(await list.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+    await list.evaluate(el => { el.scrollTop = 0 })
+    if (width >= 1280) {
+      expect(right.y).toBe(left.y)
+      expect(right.x).toBeGreaterThan(left.x + left.width)
+      expect(await main.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
+    } else {
+      expect(right.y).toBeGreaterThan(left.y + left.height)
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await page.locator('[data-home-setup-hide]').click()
+  await expect(steps).toHaveCount(0)
+  expect((await work.boundingBox())!.width).toBe((await composer.boundingBox())!.width)
+  await page.locator('[data-home-setup-show]').click()
+  await expect(steps).toBeVisible()
 })
 
 test('the first product bar uses session flags while the full flags request is pending', async ({ page }) => {
@@ -424,6 +474,153 @@ function runnerAnswers(name: string, configured: boolean) {
     'artifacts:getPolicy': { policy: { enabled: true, allowedTypes: [] } },
   }
   return { answers, session }
+}
+
+for (const initial of ['stopped', 'running'] as const) {
+  test(`Home sends once inside Cowork and opens the conversation with the reply (runner ${initial})`, async ({ page }) => {
+    await homeMessage(page, initial)
+  })
+}
+
+async function homeMessage(page: Page, initial: 'stopped' | 'running') {
+  const ws = workspace({ name: 'Chats', state: initial, repositories: [], cowork: { canRun: true } })
+  const { answers, session } = runnerAnswers(ws.name, true)
+  const previous = { ...session, id: 'chat-before', name: 'Older conversation' }
+  answers['sessions:get'] = initial === 'running' ? [previous] : []
+  answers['session:event'] = null
+  const writes: string[] = []
+  const messages: unknown[] = []
+  const errors: string[] = []
+  const paths: string[] = []
+  let creates = 0
+  let handshakes = 0
+  const consoleErrors: string[] = []
+  page.on('console', message => {
+    if (message.type() === 'error') consoleErrors.push(message.text().slice(0, 350))
+  })
+  let showTranscript!: () => void
+  const transcriptReady = new Promise<void>(resolve => { showTranscript = resolve })
+  let wake!: () => void
+  const waiting = new Promise<void>(resolve => { wake = resolve })
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('framenavigated', frame => { if (frame === page.mainFrame()) paths.push(frame.url()) })
+  await page.route('**/api/**', async route => {
+    const req = route.request()
+    const path = new URL(req.url()).pathname
+    const send = (json: unknown) => route.fulfill({ json })
+    if (path.endsWith('/me')) return send(meBody({ memberships: [{ ...ACME, personal: true }] }))
+    if (path.endsWith('/flags')) return send({ flags: { 'cloud.workspace.create': true, 'specs.enabled': true } })
+    if (path.endsWith('/home')) return send(home())
+    if (path.endsWith('/setup')) return send(setup())
+    if (path.includes('/workspaces') && req.method() !== 'GET') writes.push(path)
+    if (path.endsWith('/workspaces')) return send({ items: [ws], nextCursor: null })
+    if (path.endsWith('/' + ws.id + '/start')) {
+      await waiting
+      ws.state = ws.desiredState = 'running'
+    }
+    if (path.includes('/workspaces/')) return send({ workspace: ws })
+    return send({ items: [], nextCursor: null })
+  })
+  await page.routeWebSocket(/\/workspaces\/[^/]+\/rpc/, socket => {
+    socket.onMessage(async data => {
+      const { id, type, channel, args } = JSON.parse(String(data))
+      if (type === 'handshake') {
+        handshakes++
+        socket.send(JSON.stringify({ id, type: 'handshake_ack', clientId: 'cowork', registeredChannels: Object.keys(answers) }))
+      }
+      if (type !== 'request') return
+      if (initial === 'stopped' && channel === 'sessions:getMessages') await transcriptReady
+      if (channel === 'sessions:create') {
+        creates++
+        await waiting
+      }
+      if (channel === 'sessions:sendMessage') {
+        messages.push(args)
+        if (initial === 'stopped') {
+          const emit = (event: object) => socket.send(JSON.stringify({ id: crypto.randomUUID(), type: 'event', channel: 'session:event', args: [event] }))
+          emit({ type: 'text_complete', sessionId: previous.id, text: 'Wrong conversation' })
+          emit({ type: 'text_complete', sessionId: session.id, text: 'Internal step', isIntermediate: true })
+          emit({ type: 'text_complete', sessionId: session.id, text: 'Hello from Cowork' })
+        }
+        answers['sessions:get'] = [session, previous]
+        answers['sessions:getMessages'] = { ...session, messages: [
+          { id: 'm1', role: 'user', content: args[1], timestamp: Date.now() },
+          { id: 'm2', role: 'assistant', content: 'Hello from Cowork', timestamp: Date.now() + 1 },
+        ] }
+      }
+      const result = channel === 'sessions:getMessages' && args[0] === previous.id ? previous : Object.hasOwn(answers, channel) ? answers[channel] : []
+      socket.send(JSON.stringify({ id, type: 'response', channel, result }))
+    })
+  })
+  if (initial === 'running') {
+    await page.goto('/o/acme-dev/agents/open')
+    await expect(page.locator('[data-workspace-app]')).toBeVisible()
+    await expect(page.getByText(previous.name, { exact: true }).first()).toBeVisible()
+    await page.locator('[data-product-link=home]').click()
+  } else {
+    await page.goto('/o/acme-dev/home')
+  }
+  const input = page.locator('[data-home-box] textarea')
+  await input.fill('hello')
+  // A final screenshot misses a loader or a blank frame between the two routes.
+  const timeOrigin = await page.evaluate(() => {
+    function frame() {
+      if (location.pathname.includes('/agents/')) {
+        const text = document.querySelector('main')?.innerText ?? ''
+        if (!text.includes('hello') || text.includes('Opening Cowork')) {
+          document.documentElement.dataset.chatInterrupted = text.slice(0, 100) || 'blank'
+          return
+        }
+        if (text.includes('Hello from Cowork') && !document.querySelector('[data-home-message]')) return
+      }
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+    return performance.timeOrigin
+  })
+  if (initial === 'running') await page.locator('[data-home-product=agents]').click()
+  else await input.press('Enter')
+  try {
+    if (initial === 'stopped') {
+      await expect(page).toHaveURL(url => url.pathname === '/o/acme-dev/agents/open')
+      await expect(page.locator('[data-home-message]')).toHaveText('hello')
+      await expect.poll(() => writes.length).toBe(1)
+    } else {
+      await expect(page.locator('[data-home-message]')).toHaveText('hello')
+      await expect.poll(() => creates).toBe(1)
+    }
+    await expect(page.locator('[data-chat-start] [role=status]')).toHaveText(initial === 'running' ? 'Sending message…' : 'Preparing your chat…')
+    await expect(page.locator('.home-chat-rail')).toHaveCount(0)
+    await expect(page.locator('[data-chat-start-page]')).toHaveCount(0)
+    expect(messages).toHaveLength(0)
+    await page.locator('[data-product-link=home]').click()
+    await expect(input).toBeVisible()
+    await page.locator('[data-product-link=agents]').click()
+    await expect(page.locator('[data-home-message]')).toBeVisible()
+  } finally {
+    wake()
+  }
+  await expect(page).toHaveURL(url => url.pathname.endsWith('/w/' + ws.id) && url.searchParams.get('route') === 'allSessions/session/' + session.id)
+  if (initial === 'stopped') {
+    try {
+      await expect(page.locator('[data-home-reply]')).toHaveText('Hello from Cowork')
+      await expect(page.locator('[data-home-message]')).toHaveText('hello')
+    } finally {
+      showTranscript()
+    }
+  }
+  await expect(page.locator('[data-chat-start]')).toHaveCount(0)
+  expect(await page.getByRole('heading', { name: 'Something went wrong' }).isVisible(), [...errors, ...consoleErrors].join('\n')).toBe(false)
+  await expect(page.getByText('Hello from Cowork', { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(timeOrigin)
+  expect(await page.evaluate(() => document.documentElement.dataset.chatInterrupted)).toBeUndefined()
+  expect(creates).toBe(1)
+  if (initial === 'stopped') expect(handshakes).toBe(1)
+  expect(messages).toHaveLength(1)
+  expect(messages[0]).toEqual(expect.arrayContaining([session.id, 'hello']))
+  expect(writes).toEqual(initial === 'running' ? [] : ['/api/v1/orgs/' + ACME.orgId + '/workspaces/' + ws.id + '/start'])
+  expect(paths.some(url => url.includes('/agents/start') || url.includes('hello'))).toBe(false)
+  expect(errors).toEqual([])
 }
 
 test('switching products while a running Cowork connects does not start or reconnect it', async ({ page }) => {

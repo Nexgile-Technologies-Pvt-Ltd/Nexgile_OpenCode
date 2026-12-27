@@ -59,6 +59,7 @@ import { AnswerHandoffsProvider } from '@/components/chat/AnswerHandoffs'
 import { useArtifactSidePanel } from '@/components/artifacts/useArtifactSidePanel'
 import { artifactToBringBack, nextDisplacedArtifact, sidePaneToClose, type DisplacedArtifact, type SidePaneTurnsState } from '@/components/artifacts/side-pane-turns'
 import { dispatchFocusInputEvent } from '@/components/app-shell/input/focus-input-events'
+import { peekAppHost } from '@/host'
 
 // The terminal (xterm) loads on first use, not at startup
 /**
@@ -439,6 +440,9 @@ const ChatPage = React.memo(function ChatPage({ sessionId, hideHeader = false, t
   const ensureMessagesLoaded = useSetAtom(ensureSessionMessagesLoadedAtom)
   const forceMessagesReload = useSetAtom(forceSessionMessagesReloadAtom)
   const [messagesLoadError, setMessagesLoadError] = React.useState<string | null>(null)
+  React.useLayoutEffect(() => {
+    if (messagesLoaded || messagesLoadError) peekAppHost()?.workspaceMenu?.onSessionShown?.(sessionId)
+  }, [sessionId, messagesLoaded, messagesLoadError])
   const [messagesRetrying, setMessagesRetrying] = React.useState(false)
   const autoForcedReloadSessionRef = React.useRef<string | null>(null)
   const shouldForceInitialMessagesReload = React.useMemo(() => {

@@ -48,6 +48,19 @@ describe('ChatStarter', () => {
     await ended
     expect(sent).toHaveLength(1)
   })
+  test('a fast reply belongs only to the request that opened the conversation', async () => {
+    const { starter, deps, ended } = run()
+    const first = { ...REQUEST, fromHome: true }
+    starter.begin(first, deps)
+    await ended
+    starter.showReply({ ...first, owner: 'someone-else/org' }, 'Other chat')
+    expect(starter.getSnapshot()?.reply).toBeUndefined()
+    starter.showReply(first, 'Here is the comparison')
+    expect(starter.getSnapshot()?.reply).toBe('Here is the comparison')
+    starter.forget()
+    starter.showReply(first, 'Late reply')
+    expect(starter.getSnapshot()).toBeNull()
+  })
   test('a failure keeps the words and says at which step; the same request can go again', async () => {
     let refuse = true
     const { starter, deps, ended } = run({
