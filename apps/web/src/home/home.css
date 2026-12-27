@@ -157,6 +157,13 @@ main:has(> .home) { background: color-mix(in srgb, var(--surface-sunken) 65%, va
 .home-wait-body li:not(:first-child):not([data-mark]) { color: var(--text-secondary); }
 .home-wait-body li svg { margin-top: .1875rem; color: var(--success); }
 .home-wait-body li[data-mark='bad'] svg { color: var(--destructive); }
+/* One or two cards are as wide as the page: the button stands beside the words then, and not across all of it. */
+@media (min-width: 53rem) {
+  .home-waiting[data-count='1'] .home-wait-body { flex-direction: row; align-items: center; }
+}
+@media (min-width: 72rem) {
+  .home-waiting[data-count='2'] .home-wait-body { flex-direction: row; align-items: end; }
+}
 .home-more { margin-top: .875rem; color: var(--text-secondary); font-size: var(--fs-label-sm); text-align: center; }
 
 /* Give recent work and setup a column each when both are present. */
