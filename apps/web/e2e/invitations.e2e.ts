@@ -154,7 +154,7 @@ test('somebody without an account joins with a code by email and gives their nam
   await invited.getByLabel(en('web.welcome.name.label')).fill('Dora Decker')
   await invited.getByRole('radio', { name: new RegExp(`^${en('web.workArea.product.name')}`) }).check()
   await invited.setViewportSize({ width: 320, height: 900 })
-  await expectNoSidewaysScroll(invited, 'the invitation at 320 px')
+  expect(await invited.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'the page moves sideways at 320 px').toBeLessThanOrEqual(0)
   await accept.click()
   await expect(invited).toHaveURL(url => url.pathname === `/o/${org.slug}/home`)
   // Both are kept: the home page follows what they mostly do
